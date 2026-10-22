@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C621
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C613 manual test of main-next; also on c600-rabbits
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,9 @@
 :END:
 :CLOCK:
 CLOCK: [2026-10-21 Wed 17:05]--[2026-10-21 Wed 17:06] => 0:01
+CLOCK: [2026-10-21 Wed 18:14]--[2026-10-21 Wed 18:37] => 0:23
+CLOCK: [2026-10-21 Wed 18:37]--[2026-10-21 Wed 18:55] => 0:18
+CLOCK: [2026-10-21 Wed 18:55]--[2026-10-21 Wed 19:15] => 0:20
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -25,6 +28,28 @@ CLOCK: [2026-10-21 Wed 17:05]--[2026-10-21 Wed 17:06] => 0:01
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
 - Card state TODO → STARTED [2026-10-21 Wed 18:13]
+  Agent: opus-5.5-medium
+  Session-ID: 0294c6ad-1d92-4b9b-a5ac-a980672730f8
+- Clock-in [2026-10-21 Wed 18:14]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Clock-out [2026-10-21 Wed 18:37]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Clock-in [2026-10-21 Wed 18:37]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Clock-out [2026-10-21 Wed 18:55]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Clock-in [2026-10-21 Wed 18:55]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Clock-out [2026-10-21 Wed 19:15]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Card state STARTED → DONE [2026-10-21 Wed 19:20]
+  Note: Landed 5c389513: printable isearch keys resolve to core/minibuffer-self-insert
   Agent: opus-5.5-medium
   Session-ID: 0294c6ad-1d92-4b9b-a5ac-a980672730f8
 :END:
@@ -83,17 +108,17 @@ Bracketed paste is a separate delivery form: record its existing behavior,
 but do not silently extend contents-search paste behavior under this card.
 
 Done when:
-- [ ] A failing-on-main resolver/dispatch regression proves that printable
+- [X] A failing-on-main resolver/dispatch regression proves that printable
   isearch input has a named shared text-input command and its own EventId.
-- [ ] The shared query editor consumes that resolved insertion command for
+- [X] The shared query editor consumes that resolved insertion command for
   document and source contents searches; Unicode and shifted text survive.
-- [ ] A real event-loop check sends C-s, a word in one write, RET, and
+- [X] A real event-loop check sends C-s, a word in one write, RET, and
   opens statistics. Every consumed printable key has its own actual command;
   cancellation, prefix and unrelated unnamed events are not relabeled.
-- [ ] Private-terminal checks at 100 and 54 columns include slow and burst
+- [X] Private-terminal checks at 100 and 54 columns include slow and burst
   edits, acceptance/cancellation and opened screenshots. Record paste behavior
   separately, including whether it is consumed at all.
-- [ ] Command documentation, help area and context docs describe the shared
+- [X] Command documentation, help area and context docs describe the shared
   insertion command. Standard code and docs checks pass.
 No additional measurement is required by this attribution gate.
 
@@ -102,29 +127,120 @@ retention loss; paste requires a new product behavior; or two distinct attempts
 cannot isolate the loss. Stop before adding per-mode insertion behavior or
 report-side command inference, both of which violate the generic-interface rule.
 
-* TODO Admission regression
+* DONE Admission regression
 :PROPERTIES:
 :ID: org:01a15044-20fa-73d0-aea1-7e08ccd3f956
 :ADDED: [2026-10-21 Wed 17:13]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-21 Wed 18:20] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+:END:
 
 Exercise the live isearch map and exact-event trace before adding a command; distinguish typed characters from bracketed paste.
 
-* TODO Shared insertion command
+** Admission finding
+:PROPERTIES:
+:ID: org:01a1612e-9927-77ab-a06e-393e8fb2027b
+:ADDED: [2026-10-21 Wed 18:16]
+:END:
+The live event-loop trace retains distinct EventIds for all six characters
+of =needle=, delivered either in one write or slowly. Each reaches the
+=text-search= legacy handler without a command. The loss is command
+resolution, before reporting or retention, and is not specific to bursts.
+
+Bracketed paste is decoded separately. Sending =PASTE= in a bracketed-paste
+envelope leaves the contents-search query empty; it is not inserted. This
+card preserves that behavior.
+
+The real-loop admission regression fails on unchanged main search code:
+a retained printable-key EventId has no command record. The observer sends
+C-s, =needle= in one write, RET, and =g i= before exporting statistics.
+
+* DONE Shared insertion command
 :PROPERTIES:
 :ID: org:01a160f4-4530-74ef-bf1e-171ff83e9dbc
 :ADDED: [2026-10-21 Wed 17:13]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-21 Wed 18:26] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+:END:
 
 Give printable search insertion a qualified command through the shared input map and existing Unicode editor.
 
-* TODO Attribution acceptance
+** Shared command
+:PROPERTIES:
+:ID: org:01a16137-1905-7087-976e-d043ec1da28d
+:ADDED: [2026-10-21 Wed 18:26]
+:END:
+=core/minibuffer-self-insert= resolves printable native-search input before
+admission. Fresh-key lookup and stateful delivery share the same fallback;
+explicit bindings, prefixes and control keys retain their prior resolution.
+The existing shared query editor consumes the command's original key payload.
+
+Resolver and document/source dispatch regressions pass, including Unicode,
+shifted letters and punctuation, retained raw input, and missing payloads.
+Bracketed paste still resolves independently and is not inserted into native
+contents search. No report grouping or retention logic changes.
+
+* DONE Attribution acceptance
 :PROPERTIES:
 :ID: org:01a160f4-452f-7133-97ef-f6038f086d14
 :ADDED: [2026-10-21 Wed 17:13]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-21 Wed 19:15] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+:END:
 
 Extend the existing statistics observer with the burst and slow controls, then verify terminal behavior and docs.
+
+** Acceptance evidence
+:PROPERTIES:
+:ID: org:01a1613c-3431-708c-9450-5822202373ab
+:ADDED: [2026-10-21 Wed 18:31]
+:END:
+The real-loop observer passes for Org and Rust at 100 and 54 columns. It
+sends C-s, =needle= in one write, RET and =g i=, plus a slow-edit cancellation
+control. Each consumed printable key retains its own EventId, one actual
+=core/minibuffer-self-insert= command and one completion. Trace and context
+retention report no loss. Acceptance and cancellation retain their commands;
+prefixes, undefined sequences and an unrelated control key receive no
+invented command.
+
+Bracketed paste remains a distinct event with no insertion command. The
+observer confirms that its payload leaves the active query empty in both
+modes and widths. Paste contents are not captured in the trace.
+
+Private-terminal checks also cover slow cancellation and burst acceptance
+in Org and Rust at both widths. Opened screenshots show intact search
+prompts, selected matches, Unicode text, source syntax and modelines. The
+statistics views visibly name =core/minibuffer-self-insert=. Private viewers
+and the tmux server have been stopped. No latency measurement was added.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a16141-4cde-7605-a855-43fb2cb3c415
+:ADDED: [2026-10-21 Wed 18:37]
+:END:
+Resolved by the supervisor: the existing worker scheduling flake is tracked
+by [[file:../C809/index.org][C809]]. Its isolated retry passes. The supervisor
+approved treating that failure as an exception and proceeding with this
+card; worker code remains outside scope.
+
+The corpus refusal quota is fixed on main. The final rebased commit passes
+format, the full workspace suite with =RUST_TEST_THREADS=1=, and clippy with
+warnings denied. All repository parity, plain-marker and C621 regression
+checks pass. C809 also passes in this final full run, in addition to its
+isolated retry. The docs check passes.
+
+Implementation: [[file-rev:5c389513:src/tui/keymap.rs][resolver]],
+[[file-rev:5c389513:src/tui/search_ui.rs][shared editor]] and
+[[file-rev:5c389513:scripts/interaction_stats_check.py][event-loop observer]].
 
 * COMMENT grooming
 :PROPERTIES:
