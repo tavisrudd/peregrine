@@ -4934,7 +4934,11 @@ fn run_core_loop(
         );
         let now = Instant::now();
         runtime.frame.display.timer.pass(now);
-        runtime.frame.display.presenter.tick_damage(output, now)?;
+        runtime.frame.display.presenter.tick_damage_on_screen(
+            output,
+            now,
+            runtime.frame.display.surface,
+        )?;
         runtime.reconcile_window_panels();
         // A view newly shown in the window takes its kept tree width.
         runtime.apply_tree_share();
@@ -5591,11 +5595,11 @@ fn run_core_loop(
             if let Some((due, reason, class)) = pulse_due.filter(|_| !companion_waiting) {
                 if !key_input::poll(due.saturating_duration_since(Instant::now()))? {
                     if reason == "damage-overlay" {
-                        runtime
-                            .frame
-                            .display
-                            .presenter
-                            .tick_damage(output, Instant::now())?;
+                        runtime.frame.display.presenter.tick_damage_on_screen(
+                            output,
+                            Instant::now(),
+                            runtime.frame.display.surface,
+                        )?;
                         continue;
                     }
                     // Run the ordinary result collection on each animation

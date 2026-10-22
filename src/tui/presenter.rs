@@ -984,6 +984,23 @@ impl ScreenPresenter {
         self.damage.as_deref().and_then(|overlay| overlay.due)
     }
 
+    /// A pending resize must be admitted before replaying the accepted image.
+    /// Query the terminal only for a due decoration, never on the off path.
+    pub(super) fn tick_damage_on_screen(
+        &mut self,
+        output: &mut UiOutput,
+        now: Instant,
+        screen: ScreenSize,
+    ) -> io::Result<()> {
+        if self.damage_deadline().is_some_and(|due| now >= due)
+            && output.size()? == (screen.width as u16, screen.height as u16)
+            && !output.region_changed()
+        {
+            self.tick_damage(output, now)?;
+        }
+        Ok(())
+    }
+
     /// Fade only terminal decorations: no composition, diff, commit, proof
     /// publication, or interaction damage is created by this idle tick.
     pub(super) fn tick_damage(&mut self, output: &mut impl Write, now: Instant) -> io::Result<()> {
@@ -1373,7 +1390,11 @@ fn write_frame(
     if controls.cursor_changed || written.rows != 0 || decorated {
         let start = bytes.len();
         restore_cursor(bytes, canvas.cursor(), controls.origin);
-        written.bytes += bytes.len() - start;
+        // Diagnostic bytes, including their own cursor restoration, are
+        // excluded from the real frame's write accounting.
+        if controls.cursor_changed || written.rows != 0 {
+            written.bytes += bytes.len() - start;
+        }
     }
     if let Some(sequence) = controls.pointer {
         bytes.extend_from_slice(sequence.as_bytes());
@@ -1873,6 +1894,7 @@ mod tests {
         presenter.cycle_damage();
         presenter.present(&mut Vec::new(), &mut canvas).unwrap();
         assert_eq!(presenter.last_written().rows, 0);
+        assert_eq!(presenter.last_written().bytes, 0);
         assert!(presenter.damage_deadline().is_some());
         assert!(presenter
             .damage
@@ -1881,6 +1903,44 @@ mod tests {
             .cells
             .iter()
             .all(Option::is_some));
+    }
+
+    #[test]
+    fn damage_tick_skips_an_image_whose_terminal_size_changed() {
+        let mut presenter = ScreenPresenter::default();
+        let mut canvas = frame(&["resize"], 100, 1);
+        presenter.cycle_damage();
+        presenter.present(&mut Vec::new(), &mut canvas).unwrap();
+        let due = presenter.damage_deadline().unwrap();
+        let after_fade = due + DAMAGE_FADE;
+        let screen = ScreenSize {
+            width: 100,
+            height: 1,
+        };
+        let (_master, mut resized) = terminal_pair(54, 1);
+        presenter
+            .tick_damage_on_screen(&mut resized, after_fade, screen)
+            .unwrap();
+        assert_eq!(presenter.damage_deadline(), Some(due));
+        assert!(presenter
+            .damage
+            .as_ref()
+            .unwrap()
+            .cells
+            .iter()
+            .all(Option::is_some));
+        let (_master, mut current) = terminal_pair(100, 1);
+        presenter
+            .tick_damage_on_screen(&mut current, after_fade, screen)
+            .unwrap();
+        assert!(presenter.damage_deadline().is_none());
+        assert!(presenter
+            .damage
+            .as_ref()
+            .unwrap()
+            .cells
+            .iter()
+            .all(Option::is_none));
     }
 
     #[test]

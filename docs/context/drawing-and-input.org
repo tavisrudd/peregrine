@@ -1169,7 +1169,10 @@ wake. Tree-only views and viewport previews always answer with point.
   idle fades read that accepted copy, even when a private composition has changed
   the canvas or its palette. Tint encoding does not mutate cells, palette entries,
   retained composer images or correspondence proofs. Fade-only
-  writes bypass composition, diff and ordinary damage reporting. The loop includes
+  writes, including their cursor restoration, bypass composition, diff and
+  ordinary damage reporting. A due fade checks the terminal size before replaying
+  the accepted image; a resize leaves restoration to the next real frame.
+  The loop includes
   the presenter's optional deadline in its existing waits; disabled state has no
   deadline, and the last restoration retires the timer. A terminal-shift admission
   hook reserves green highlighting for scroll reuse; repainted gaps remain red.
