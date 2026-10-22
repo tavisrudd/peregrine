@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C842
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C364 bug hunt finding (2026-10-21)
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,21 @@
 :ID: org:01a161f2-4b80-7670-b276-b646a91a5605
 :ADDED: [2026-10-21 Wed 21:50]
 :END:
+:CLOCK:
+CLOCK: [2026-10-21 Wed 22:35]--[2026-10-21 Wed 23:14] => 0:39
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-21 Wed 22:30]
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+- Clock-in [2026-10-21 Wed 22:35]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-out [2026-10-21 Wed 23:14]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Card state STARTED → DONE [2026-10-21 Wed 23:14]
+  Note: Landed 9f4997ef
   Agent: opus-5.5-medium
   Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
 :END:
@@ -53,20 +66,52 @@ Out of scope: other recursive walkers (TOML =table_path=), outline
 cancellation ([[file:../C291/index.org][C291]]), and Elisp grammar changes.
 
 Done when:
-- [ ] A regression that fails on main outlines 100,000 nested =progn= forms
+- [X] A regression that fails on main outlines 100,000 nested =progn= forms
   around a =defun= on a 2 MiB thread without overflow.
-- [ ] A documented maximum grouping depth stops descent, like C282's
+- [X] A documented maximum grouping depth stops descent, like C282's
   JSON bound; definitions inside =progn=, =eval-and-compile= and
   =with-eval-after-load= keep their order and labels.
 
 Stop and record if: the colour pass or another walk of the same tree
 overflows first on the deep input; file that walk as its own card.
 
-* TODO Heap-stack grouping walk
+* DONE Heap-stack grouping walk
 :PROPERTIES:
 :ID: org:01a161f2-4b80-7670-b276-b643a9ddf416
 :ADDED: [2026-10-21 Wed 21:50]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-21 Wed 22:47] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+:END:
 
 Replace the recursion with an explicit stack of child cursors in source
 order, and stop descending at the documented depth.
+
+
+The grouping walk now keeps child cursors on a heap stack and opens at most
+256 nested grouping forms. It lists definitions at that boundary, emits one
+omission marker for deeper groups and continues with later siblings. Labels,
+source order and flat symbol depth remain unchanged for the three supported
+grouping forms.
+
+The isolated regression parsed 100,000 nested forms successfully on the
+original code, then aborted in the pool worker's recursive outline walk.
+With the bounded walk it passes on a 2 MiB worker stack, retaining the
+surrounding definitions. Boundary coverage checks the final accepted depth,
+omission marker and later siblings; mixed groups retain definition labels
+and order.
+
+A private terminal check at 100 and 54 columns opened the same deep input,
+showed the marker and surrounding definitions, and navigated to the later
+definition. Screenshots were inspected at both widths. The source view and
+colour pass survived; input files remained unchanged.
+
+Implementation:
+[[file-rev:9f4997ef:src/source_outline/elisp.rs][bounded grouping walk]].
+The source-view context documents the 256-group limit and omission behavior.
+
+After rebasing onto current main and refreshing the corpus snapshot,
+formatting, full workspace tests and clippy with warnings denied all pass.
+The documentation search and card check pass as well.

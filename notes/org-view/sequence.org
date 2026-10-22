@@ -59,7 +59,6 @@ cards in flight. C778 comes first: every other member depends on it.
 :ADDED: [2026-10-05 Mon 19:36]
 :END:
 
-- [[file:../C817/index.org][C817]] — Cursor-only frame repaint-parity test flakes at 54 columns.
 - [[file:../C823/index.org][C823]] — Bracketed paste is never enabled.
 - [[file:../C826/index.org][C826]] — Atomic writes for fix-org-links.
 - [[file:../C825/index.org][C825]] — Sanitized nested errors on CLI stderr.

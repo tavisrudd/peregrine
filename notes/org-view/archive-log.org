@@ -582,6 +582,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-21 Wed 22:16] [[file:../C364/index.org][C364]] — Report notes/C364/report--bug-hunt-2026-10.org; findings filed as C825-C827, C829-C848, C851-C853
 - [2026-10-21 Wed 22:51] [[file:../C849/index.org][C849]] — Report notes/C849/report--perf-sweep-2026-10.org; findings filed as C854-C865
 - [2026-10-21 Wed 23:00] [[file:../C837/index.org][C837]] — Landed 43cb07bd
+- [2026-10-21 Wed 23:14] [[file:../C842/index.org][C842]] — Landed 9f4997ef
 * meta
 :PROPERTIES:
 :LANE:     org-view

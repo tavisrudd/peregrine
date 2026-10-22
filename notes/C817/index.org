@@ -2,13 +2,14 @@
 :PROPERTIES:
 :CARD_ID:  C817
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Observed on a C800 workspace run (2026-10-21)
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
 :ID: org:01a16185-e56c-7026-be74-d5677a1872c3
 :ADDED: [2026-10-21 Wed 19:52]
+:CLOCK_SESSION_ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
 :END:
 :LOGBOOK:
 - Clock-in [2026-10-21 Wed 20:02]
@@ -17,9 +18,23 @@
 - Clock-out [2026-10-21 Wed 20:03]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Card state TODO → STARTED [2026-10-21 Wed 23:14]
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+- Clock-in [2026-10-21 Wed 23:16]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-out [2026-10-21 Wed 23:16]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-in [2026-10-21 Wed 23:17]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
 :END:
 :CLOCK:
 CLOCK: [2026-10-21 Wed 20:02]--[2026-10-21 Wed 20:03] => 0:01
+CLOCK: [2026-10-21 Wed 23:16]--[2026-10-21 Wed 23:16] => 0:00
+CLOCK: [2026-10-21 Wed 23:17]
 :END:
 #+title: C817 — Cursor-only frame repaint-parity test flakes at 54 columns
 #+date: 2026-10-21
@@ -105,6 +120,35 @@ Supervisor decision (2026-10-21): test-only; a production drawing change needs s
 :END:
 
 Add a test-only outline gate and prove the missing readiness condition deterministically.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a16241-45bb-71db-83ed-b2bcad73b47e
+:ADDED: [2026-10-21 Wed 23:16]
+:END:
+The proposed missing-outline cause conflicts with an existing fixture wait.
+Both source cases call
+[[file-rev:9f4997ef:src/tui/frame_state.rs][rust_session_from_path]],
+which calls =wait_for_outline()= before waiting for the first syntax viewport
+and installing the view. The same wait is present at the card's cited
+revision =5847d397=. It landed with
+[[file:../C653/index.org][C653]] in =ca0fea49=.
+
+A test-only gate could prove that =!waiting()= alone does not imply an
+installed outline, but that would bypass the current fixture's earlier
+outline wait and would not establish the reported flake's cause. No runtime
+failure has been reproduced; the build hold prevents execution.
+
+Should Readiness evidence instead investigate readiness after final geometry
+and refit, retaining the existing outline wait, before selecting a controlled
+regression? That is the proposed next step after builds resume. No source has
+been changed and no build, test or terminal workload has been started.
+
+Supervisor answer (2026-10-21): Yes. Keep the existing outline wait and
+investigate readiness after final geometry and refit before choosing a
+controlled regression. Stay inside the allowed test fixture paths. If the
+cause is a runtime defect, stop and report the evidence for review. Builds
+have resumed; the quiet-host measurement is postponed.
 
 * TODO Settled fixture
 :PROPERTIES:
