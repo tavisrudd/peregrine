@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C812
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Inferred by the C621 review (2026-10-21); not traced
 :CREATED_BY: opus-5.5-medium
@@ -24,9 +24,34 @@
 - Card state TODO → STARTED [2026-10-21 Wed 23:01]
   Agent: opus-5.5-medium
   Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+- Clock-in [2026-10-21 Wed 23:01]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Clock-out [2026-10-22 Thu 02:07]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Clock-in [2026-10-22 Thu 08:08]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Clock-out [2026-10-22 Thu 08:57]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Clock-in [2026-10-22 Thu 09:00]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Clock-out [2026-10-22 Thu 09:06]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Card state STARTED → DONE [2026-10-22 Thu 09:06]
+  Note: Landed 2d0eb963 461ca5ac
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
 :END:
 :CLOCK:
 CLOCK: [2026-10-21 Wed 19:23]--[2026-10-21 Wed 19:24] => 0:01
+CLOCK: [2026-10-21 Wed 23:01]--[2026-10-22 Thu 02:07] => 3:06
+CLOCK: [2026-10-22 Thu 08:08]--[2026-10-22 Thu 08:57] => 0:49
+CLOCK: [2026-10-22 Thu 09:00]--[2026-10-22 Thu 09:06] => 0:06
 :END:
 #+title: C812 — Typing in overlay pickers is attributed to Unknown
 #+date: 2026-10-21
@@ -92,26 +117,26 @@ completion-controller extraction, new paste semantics, guessing commands from
 raw characters after dispatch and expanding C811's editing behaviour.
 
 Done when:
-- [ ] Before implementation, type one burst into each listed picker and inspect
+- [X] Before implementation, type one burst into each listed picker and inspect
   its retained event/report at 100 and 54 columns. Record command identity,
   winning map and actual handler; distinguish a dispatch gap from trace eviction
   or a legitimately unbound key.
-- [ ] A resolution regression fails on main for ordinary printable input in each
+- [X] A resolution regression fails on main for ordinary printable input in each
   affected active picker map, then resolves C811's single self-insert command
   through shared metadata. Explicit bindings and prefixes still take precedence;
   inactive picker maps do not capture typing.
-- [ ] Common command admission precedes picker consumption and retains the
+- [X] Common command admission precedes picker consumption and retains the
   original EventId, input payload and owner. No picker adds its own
   command-attribution implementation or synthesizes a second input/completion.
-- [ ] Every retained burst keystroke with insertion semantics has the real
+- [X] Every retained burst keystroke with insertion semantics has the real
   self-insert command in the report, with one completed/coalesced outcome under
   the existing lifecycle policy. Unknown remains available for actually unnamed
   or evicted evidence.
-- [ ] Unicode, modifiers, query cursor/editing, empty matches, selection and
+- [X] Unicode, modifiers, query cursor/editing, empty matches, selection and
   acceptance/cancellation are unchanged. Typeahead survives ready-result/overlay
   transitions only for its admitted owner; stale closed/replaced pickers reject
   it.
-- [ ] The real report checker covers find-file, buffer search, mark search, M-x,
+- [X] The real report checker covers find-file, buffer search, mark search, M-x,
   xref and ChoiceList in isolated fixtures, plus entry/native search as
   controls. Open report/picker screenshots at both widths; no latency
   measurement is required.
@@ -123,41 +148,128 @@ precise prerequisite instead of changing the report label.
 
 Decision (supervisor, 2026-10-21): depends on [[file:../C811/index.org][C811]], whose single command overlays declare and consume.
 
-* TODO Live gap classification
+* DONE Live gap classification
 :PROPERTIES:
 :ID: org:01a16168-a38f-7093-9d00-7054525bb4e1
 :ADDED: [2026-10-21 Wed 19:20]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-21 Wed 23:09] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
 :END:
 
 Capture bursts and retained ownership evidence for each picker; keep any
 already-correct cases as controls.
 
-* TODO Shared fallback regression
+At =ed62b9b8=, isolated bursts of =needle= in every listed overlay retain
+all six physical key events at both 100 and 54 columns. Every insertion has
+its decoded key, original EventId and owning major mode, but no command or
+winning-map record. The recorded legacy handlers are:
+
+| Overlay       | Handler         | Owning major mode |
+|---------------+-----------------+-------------------|
+| Find file     | file-picker     | core/org-mode     |
+| Buffer search | file-picker     | core/org-mode     |
+| Mark search   | mark-picker     | core/org-mode     |
+| M-x           | command-palette | core/org-mode     |
+| Xref          | xref-picker     | core/rust-mode    |
+| Choice list   | choice-list     | core/org-mode     |
+
+No trace records were evicted or dropped. This is missing named admission,
+not lost evidence or an unbound input: each query consumes the burst. The
+current report labels retained legacy episodes =Handler: command-palette=
+(and the other actual handlers), rather than =Unknown=. Its category label
+therefore already distinguishes this case, while command identity remains
+absent. Picker and report screenshots were opened at both widths.
+
+The find-file overlay is opened with =core/find-project-file=. The default
+=x f= command opens directory mode, a separate existing named-insertion path.
+
+* DONE Shared fallback regression
 :PROPERTIES:
 :ID: org:01a16173-2547-71ca-82a5-eb9afb279b29
 :ADDED: [2026-10-21 Wed 19:31]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-21 Wed 23:13] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
 :END:
 
 Declare insertion eligibility through C811's mode data and test precedence and
 inactive modes.
 
-* TODO Common admission
+The shared resolution regression fails on the original default maps and passes
+when the listed overlays declare C811's existing typing command. It checks
+Unicode/Shift input, modifier rejection, explicit binding and prefix priority,
+winning fallback-map evidence and inactive-owner rejection. The existing warm
+fallback/allocation fixture now includes the overlay modes too.
+
+* DONE Common admission
 :PROPERTIES:
 :ID: org:01a16173-2547-71ca-82a5-eb997e1ad574
 :ADDED: [2026-10-21 Wed 19:31]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-22 Thu 08:19] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
 :END:
 
 Route the resolved insertion command with its original payload/identity before
 existing overlay consumption.
 
-* TODO Acceptance
+Printable overlay insertion resolves before early consumers mutate their query
+or preview owner. Shared command admission retains the original EventId and
+pre-mutation resource owner; the original event supplies the existing editor's
+payload. Later dispatch reuses the resolution and admission. Existing handlers
+supply their own implementation evidence.
+
+Zoxide paste resolves its existing explicit binding through that same admission
+helper before the entry editor consumes the original text. The injected paste
+retains one self-insert command and the established Unicode/control sanitation.
+No event or completion is synthesized.
+
+* DONE Acceptance
 :PROPERTIES:
 :ID: org:01a16173-2547-71ca-82a5-eb98fe3e4465
 :ADDED: [2026-10-21 Wed 19:31]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-22 Thu 08:22] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+:END:
 
 Verify all picker reports, editing/typeahead semantics and both terminal widths,
 then update the attribution context.
+
+The private-tmux report observer passes all listed overlays at 100 and 54
+columns, with directory and native-search controls and isolated zoxide history.
+Each burst key retains the real self-insert identity, winning map, original
+owner, actual handler and one terminal outcome/sample. No trace records are
+evicted or dropped. Unicode cursor editing, modifier rejection, empty matches,
+selection and acceptance/cancellation keep their existing behavior.
+
+Typing after cancellation is unbound in the ordinary window. After the report
+buffer is adopted, replacement-palette typing retains its new map and resource
+owner, including burst followers. Admission creates no held insertion command;
+queued physical inputs keep the existing replay lifecycle. An explicitly
+injected bracketed paste checks zoxide's existing paste route without changing
+terminal paste enablement.
+
+Implementation: =2d0eb963=.
+[[file-rev:2d0eb963:src/tui.rs][Shared overlay admission]],
+[[file-rev:2d0eb963:src/tui/keymap.rs][typing declarations]] and
+[[file-rev:2d0eb963:scripts/interaction_stats_check.py][report observer]].
+
+Fmt, the full workspace tests and Clippy with warnings denied pass on the
+rebased branch.
+
+Opened desktop and phone screenshots show the same picker queries and the
+self-insert group in the statistics report. Retained legacy episodes keep their
+actual handler labels, and unnamed input still uses Unknown.
 
 Supervisor note (2026-10-21): [[file:../C811/index.org][C811]] found that the
 zoxide picker's early paste route in the event loop calls the menu directly
@@ -165,6 +277,25 @@ and skips command admission, so a zoxide paste's interaction report has no
 command. It belongs with this card's shared admission work. Paste only reaches
 the viewer as a paste event once [[file:../C823/index.org][C823]] enables
 bracketed paste.
+
+Review fix: Early palette consumption now leaves prefix and undefined sequences
+to ordinary dispatch. A printable key bound to another command also bypasses
+query editing, so only self-insert admits its text payload. The custom-prefix
+regression covers both the palette and shared minibuffer maps, bound-command
+continuations, undefined continuations and subsequent Unicode insertion.
+
+Insertion ownership is read inside the menu guard. Zoxide paste bindings other
+than self-insert retain an explicit unbound disposition instead of disappearing
+without execution evidence.
+
+Focused keymap, overlay and zoxide tests, formatting and Clippy with warnings
+denied pass. Private-terminal checks at 100 and 54 columns retain burst command
+attribution, Unicode cursor editing and cancellation. Both opened screenshots
+show the expected query and intact layout; custom bindings are covered by the
+regression test. The supervisor requested focused checks for this fix round.
+
+Review implementation:
+[[file-rev:461ca5ac:src/tui.rs][palette prefix routing]].
 
 * COMMENT grooming
 :PROPERTIES:
