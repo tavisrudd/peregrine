@@ -189,6 +189,7 @@ struct DecodedCell<'a> {
 }
 impl Row {
     fn begin(&mut self, width: usize) {
+        let width = width.min(usize::from(u16::MAX));
         #[cfg(test)]
         {
             self.mutations += 1;
@@ -264,9 +265,14 @@ impl Row {
         })
     }
     fn put(&mut self, column: usize, hit: Hit, word: bool, #[cfg(test)] mouse: Option<Hit>) {
-        let boundary =
-            NonZeroU16::new(u16::try_from(column + 1).expect("terminal row indices fit in u16"))
-                .expect("one-based boundary");
+        let Some(boundary) = column
+            .checked_add(1)
+            .and_then(|index| u16::try_from(index).ok())
+            .and_then(NonZeroU16::new)
+            .filter(|_| column < self.cells.len())
+        else {
+            return;
+        };
         let flags = (u8::from(hit.affinity == Affinity::After) * AFTER) | (u8::from(word) * WORD);
         #[cfg(test)]
         let flags = flags
@@ -295,17 +301,74 @@ impl Row {
         self.retained_owner = NonZeroUsize::new(owner.map_or(usize::MAX, |owner| owner.handle + 1));
     }
     fn copy_owner(&mut self, from: &Row, witness: &Witness, handle: usize, width: usize) {
-        for column in 0..width {
-            if let Some(cell) = from.cell(column).filter(|cell| cell.owner == witness) {
-                self.claim(column..column + 1, handle, witness);
-                self.put(
-                    column,
-                    cell.motion_hit,
-                    cell.word,
-                    #[cfg(test)]
-                    cell.mouse_hit,
-                );
+        let width = width.min(from.cells.len()).min(self.cells.len());
+        for (index, owner) in from.owners.iter().enumerate() {
+            if from
+                .retained_owner
+                .is_some_and(|kept| kept.get() != owner.handle + 1)
+                || owner.witness != *witness
+            {
+                continue;
             }
+            let later = &from.owners[index + 1..];
+            let mut start = owner.columns.start.min(width);
+            let end = owner.columns.end.min(width);
+            while start < end {
+                // Later claims mask earlier spans, even when their witness
+                // is not being kept. Resolve overlaps once per span segment.
+                if let Some(blocked) = later
+                    .iter()
+                    .filter(|other| other.columns.contains(&start))
+                    .map(|other| other.columns.end)
+                    .max()
+                {
+                    start = blocked.min(end);
+                    continue;
+                }
+                let stop = later
+                    .iter()
+                    .filter(|other| other.columns.start > start)
+                    .map(|other| other.columns.start)
+                    .min()
+                    .unwrap_or(end)
+                    .min(end);
+                self.copy_proven_span(from, start..stop, handle, witness);
+                start = stop;
+            }
+        }
+    }
+    fn copy_proven_span(
+        &mut self,
+        from: &Row,
+        columns: Range<usize>,
+        handle: usize,
+        witness: &Witness,
+    ) {
+        let mut start = columns.start;
+        while start < columns.end {
+            // Erasures can leave holes inside an ownership span. Preserve
+            // the painted neighbor there; only contiguous proved slices copy.
+            let Some(offset) = from.cells[start..columns.end]
+                .iter()
+                .position(Option::is_some)
+            else {
+                break;
+            };
+            start += offset;
+            let end = from.cells[start..columns.end]
+                .iter()
+                .position(Option::is_none)
+                .map_or(columns.end, |offset| start + offset);
+            let range = start..end;
+            self.claim(range.clone(), handle, witness);
+            self.cells[range.clone()].copy_from_slice(&from.cells[range.clone()]);
+            self.boundaries[range.clone()].copy_from_slice(&from.boundaries[range.clone()]);
+            #[cfg(test)]
+            {
+                self.mouse_bytes[range.clone()].copy_from_slice(&from.mouse_bytes[range]);
+                self.mutations += end - start;
+            }
+            start = end;
         }
     }
     fn discard(&mut self) {
@@ -356,7 +419,7 @@ struct Draft {
 }
 impl Draft {
     fn begin(&mut self, width: usize, height: usize) {
-        assert!(width <= usize::from(u16::MAX), "terminal width fits in u16");
+        let width = width.min(usize::from(u16::MAX));
         for row in &mut self.rows[..self.used] {
             row.discard();
         }
@@ -1202,6 +1265,115 @@ mod tests {
         cells.completed();
         assert!(cells.cell_at(&right, y, x + 4).is_none());
         assert!(cells.cell_at(&left, y, x).is_none());
+    }
+
+    #[test]
+    fn owner_merges_copy_visible_spans_without_overwriting_holes_or_neighbours() {
+        let nav = navigation("* H\nbody\n");
+        let left = nav
+            .app
+            .position_witness(buffer(&nav), nav.app.frame_layout());
+        let mut right = left.clone();
+        right.top += 1;
+        let mut from = Row::default();
+        let mut to = Row::default();
+        from.begin(16);
+        to.begin(16);
+        from.claim(0..12, 0, &left);
+        for column in 0..12 {
+            from.put(
+                column,
+                Hit {
+                    byte: usize::MAX - column,
+                    affinity: Affinity::After,
+                },
+                true,
+                Some(Hit {
+                    byte: column,
+                    affinity: Affinity::Before,
+                }),
+            );
+        }
+        from.claim(4..6, 1, &right);
+        from.cells[8] = None;
+        to.claim(0..16, 2, &right);
+        for column in 0..16 {
+            to.put(
+                column,
+                Hit {
+                    byte: 100 + column,
+                    affinity: Affinity::Before,
+                },
+                false,
+                None,
+            );
+        }
+        to.copy_owner(&from, &left, 3, 16);
+        for column in 0..16 {
+            let cell = to.cell(column).unwrap();
+            if column < 12 && !(4..6).contains(&column) && column != 8 {
+                assert!(cell.owner == &left);
+                assert_eq!(cell.motion_hit.byte, usize::MAX - column);
+                assert_eq!(cell.motion_hit.affinity, Affinity::After);
+                assert_eq!(cell.mouse_hit.unwrap().byte, column);
+                assert!(cell.word);
+            } else {
+                assert!(cell.owner == &right);
+                assert_eq!(cell.motion_hit.byte, 100 + column);
+            }
+        }
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..64 {
+                to.begin(16);
+                to.claim(0..16, 2, &right);
+                for column in 0..16 {
+                    to.put(
+                        column,
+                        Hit {
+                            byte: column,
+                            affinity: Affinity::Before,
+                        },
+                        false,
+                        None,
+                    );
+                }
+                to.copy_owner(&from, &left, 3, 16);
+            }
+        });
+        assert_eq!(allocations, 0, "warm span merges allocate nothing");
+        from.keep_owner(&right);
+        to.begin(16);
+        to.claim(0..16, 2, &right);
+        to.put(
+            0,
+            Hit {
+                byte: 100,
+                affinity: Affinity::Before,
+            },
+            false,
+            None,
+        );
+        to.copy_owner(&from, &left, 3, 16);
+        assert!(to.cell(0).unwrap().owner == &right);
+        assert_eq!(to.cell(0).unwrap().motion_hit.byte, 100);
+    }
+
+    #[test]
+    fn oversized_proof_widths_are_clamped_without_aliasing_the_last_cell() {
+        let mut cells = PresentedCells::default();
+        cells.begin(usize::MAX, 1);
+        assert_eq!(cells.pending.width, usize::from(u16::MAX));
+        let mut row = Row::default();
+        row.begin(usize::from(u16::MAX) + 1);
+        assert_eq!(row.cells.len(), usize::from(u16::MAX));
+        let hit = Hit {
+            byte: usize::MAX,
+            affinity: Affinity::Before,
+        };
+        row.put(usize::from(u16::MAX) - 1, hit, false, None);
+        row.put(usize::from(u16::MAX), hit, true, None);
+        row.put(usize::MAX, hit, true, None);
+        assert_eq!(row.cells.last().unwrap().unwrap().flags, 0);
     }
 
     #[test]

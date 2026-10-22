@@ -468,7 +468,10 @@ wake. Tree-only views and viewport previews always answer with point.
 :ADDED:    [2026-09-30 Wed 12:28]
 :END:
 - =src/tui/cell_map.rs=: one accepted viewport proof image with transactional
-  scratch for painted rows. A cell
+  scratch for painted rows. Mixed rows compare witnesses once per owner span
+  and bulk-copy visible cell and boundary slices; later claims and erased
+  holes preserve neighboring proofs. Oversized proof widths clamp to the
+  terminal's 16-bit column range. A cell
   uses a four-byte optional row-local boundary index and flags; its full
   =usize= source offset belongs to the row boundary array. Row spans own
   witnesses, supporting side-by-side windows and overlapping writes without
