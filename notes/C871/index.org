@@ -1,0 +1,141 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C871
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Tavis 2026-10-22: examine the diffing algorithm and make it as cheap as possible, avoiding per-cell checks (quadtree, per-row checksums, etc.)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+:ID: org:01a1651a-3d51-741c-9a89-53004401f31c
+:ADDED: [2026-10-22 Thu 12:33]
+:DEPENDS_ON: C759
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C759 [2026-10-22 Thu 12:33]
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+:END:
+#+title: C871 — Cheapest frame diff without per-cell checks
+#+date: 2026-10-22
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1651a-d3a6-774c-b1d7-a53e48e6fc84
+:ADDED: [2026-10-22 Thu 12:33]
+:END:
+
+Tavis (2026-10-22): examine the frame diff and make it as cheap as
+possible, avoiding per-cell checks; ideas named: a quadtree, per-row
+checksums, and similar.
+
+Today, at main =434a40d3=: the terminal surface in
+[[file-rev:434a40d3:crates/ov-render/src/surface.rs][the ov-render surface]]
+keeps a front (last written) and a back (staged) image of 16-byte
+=StyledCell= values (glyph, arena, foreground, background, attributes,
+flags; compared as two machine words). Painters stage dirty rectangles;
+=diff()= walks every cell inside each dirty rectangle, compares back with
+front, and yields changed runs that never split a wide glyph. Kept rows from
+[[file:../C781/index.org][C781]] are skipped before the diff, and
+[[file:../C759/index.org][C759]] is adding per-window paint records and row
+span damage, so unchanged windows and chrome stop being staged at all.
+
+Candidate techniques to evaluate (the design picks, with numbers):
+- Exact producer damage: painters report the spans they changed (C759's
+  row spans), so the diff never looks outside them; this removes most
+  compares without any hashing.
+- Per-row fingerprints maintained while painting (a running hash or a row
+  generation), so an unchanged row is rejected with one compare. Equality
+  of fingerprints must not be trusted alone unless collisions are
+  impossible by construction (a generation counter, not a hash); a hash can
+  only filter, with an exact compare when it differs or as a debug check.
+- Whole-row slice compares: rows of plain 16-byte cells compared with one
+  slice equality (memcmp or SIMD) before any per-cell walk, then the first
+  and last differing cell found by prefix and suffix scans (as in ncurses'
+  firstchar and lastchar), so only the changed middle is walked.
+- Quadtree or other two-dimensional structures: terminals are written by
+  row, so evaluate and most likely reject; say why with numbers.
+
+Supervisor proposal (2026-10-22), the starting point for the design note:
+the cheapest diff is the one that never runs, so the diff trims inside
+known damage instead of searching for it.
+1. Region level: C759's paint records keep unchanged windows, panes,
+   modelines and the echo area out of staging entirely.
+2. Row level: a row generation bumped by every staged write, with the front
+   image keeping the committed generation; an equal generation proves an
+   unchanged row with one integer compare. No content hash: hashing a row
+   costs about what comparing it does and can collide.
+   Tavis: generations can be small wrapping integers (=u8=). That is exact
+   provided a row's generation is bumped at most once per frame (when the
+   row is first dirtied, not on every write) and the front image takes the
+   back generation on every successful commit; the two then differ by zero
+   or one, so wrapping cannot fake a match. Failed or partial writes already
+   force a full image, so the front never lags by more than one frame.
+   Tavis: pack them densely. Keep the row generations in their own
+   contiguous array beside the cells (structure of arrays), one byte per
+   row: XOR the back and front arrays a machine word (eight rows) at a time
+   and jump to dirty rows with =trailing_zeros=, so unchanged rows are
+   skipped eight at a time without touching their cells. With a dirty bit
+   per row instead, a 48-row frame is one =u64= bitset.
+3. Within a written row: one whole-row slice compare; if unequal, prefix
+   and suffix scans find the first and last differing cell, and only that
+   middle is walked into runs. Inside it, gaps stay open only where moving
+   the terminal cursor is cheaper than rewriting the cells between.
+4. No two-dimensional structure: terminals write by row.
+Per operation: Left/Right within a line diffs nothing (cursor only);
+Up/Down with the current-line highlight diffs two rows; scroll uses the
+terminal's scroll ([[file:../C760/index.org][C760]]) and diffs the new
+rows; minibuffer typing diffs the echo row's changed cells; hover, pulse
+and search diff their spans; a syntax chunk diffs its visible rows; resize,
+theme change and a failed write skip the diff and write the full image.
+Composition gets the same treatment through C759, since it costs more than
+the diff today.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1651a-d3a6-774c-b1d7-a53d98b050cc
+:ADDED: [2026-10-22 Thu 12:33]
+:END:
+
+Design card: a short design note, approved by Tavis before any code, that
+measures today's diff cost (instructions and time per frame for a cursor
+key, a scroll, a full repaint, at 170 by 48 and a large 400 by 100 frame),
+picks the cheapest correct combination, and states its invariants (wide
+glyph safety, failed writes forcing a full image, partial writes).
+
+Allowed paths: =crates/ov-render/src/surface.rs=, =crates/ov-render/src/cell.rs=,
+=src/tui/presenter.rs=, =src/tui/frame_present.rs= (diff and staging only),
+their tests and benchmarks, =docs/context/drawing-and-input.org=.
+Depends on C759's damage spans.
+
+Done when:
+- [ ] Design note with measured baseline, approved by Tavis.
+- [ ] The chosen diff: no per-cell compare on unchanged rows or outside
+  damage; changed rows walk only their changed middle.
+- [ ] Equivalence tests against a full-image diff, including wide glyphs,
+  combining marks, partial and failed writes, resize and full repaint.
+- [ ] Measured with the quick gate and a diff microbenchmark at both sizes,
+  control against candidate.
+
+Stop and record if: removing per-cell compares needs producers to report
+damage they cannot know exactly (then the fingerprint filter stays with an
+exact fallback).
+
+* TODO Design note and baseline
+:PROPERTIES:
+:ID: org:01a1651a-d3a6-774c-b1d7-a53c0adeac42
+:ADDED: [2026-10-22 Thu 12:33]
+:END:
+
+* TODO Damage-bounded row diff
+:PROPERTIES:
+:ID: org:01a1651a-d3a6-774c-b1d7-a53b4c8f1814
+:ADDED: [2026-10-22 Thu 12:33]
+:END:
+
+* TODO Equivalence tests and measurement
+:PROPERTIES:
+:ID: org:01a1651a-d3a6-774c-b1d7-a53a63dcab77
+:ADDED: [2026-10-22 Thu 12:33]
+:END:
