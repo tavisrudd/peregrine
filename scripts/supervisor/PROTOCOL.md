@@ -82,7 +82,9 @@ to the supervisor, not to you.
    two spaces, keep bracket notation such as `argv[0]` inside
    `=verbatim=`, and never break a line inside a link: keep
    `[[target][description]]` on one line (the fused renderer refuses a
-   description that spans lines).
+   description that spans lines). Write results under the task heading
+   they belong to, never under the `* COMMENT grooming` heading: the
+   corpus tests reject linked text under a COMMENT heading.
 
 ## Code rules you will trip on
 
