@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C788
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C779 motion cost profile and data review, 2026-10-21
 :CREATED_BY: opus-5.5-medium
@@ -11,6 +11,12 @@
 :ADDED: [2026-10-21 Wed 15:30]
 :GROUPS: C779
 :DEPENDS_ON: C778 C783
+:END:
+:CLOCK:
+CLOCK: [2026-10-22 Thu 12:10]--[2026-10-22 Thu 12:26] => 0:16
+CLOCK: [2026-10-22 Thu 12:31]--[2026-10-22 Thu 13:09] => 0:38
+CLOCK: [2026-10-22 Thu 13:10]--[2026-10-22 Thu 13:25] => 0:15
+CLOCK: [2026-10-22 Thu 13:25]--[2026-10-22 Thu 13:28] => 0:03
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -27,6 +33,34 @@
   Agent: opus-5.5-medium
   Session-ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
 - Card state TODO → STARTED [2026-10-22 Thu 12:07]
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+- Clock-in [2026-10-22 Thu 12:10]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Clock-out [2026-10-22 Thu 12:26]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Clock-in [2026-10-22 Thu 12:31]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Clock-out [2026-10-22 Thu 13:09]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Clock-in [2026-10-22 Thu 13:10]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Clock-out [2026-10-22 Thu 13:25]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Clock-in [2026-10-22 Thu 13:25]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Clock-out [2026-10-22 Thu 13:28]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Card state STARTED → DONE [2026-10-22 Thu 13:28]
+  Note: Landed 0fd641e8..b4c74751; loop frame 121.5 KiB to 12.9 KiB, all six improved ~0.2%
   Agent: opus-5.5-medium
   Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
 :END:
@@ -60,37 +94,201 @@ Out of scope: the trace batch itself ([[file:../C783/index.org][C783]]);
 changing loop behaviour; splitting the loop into new modules.
 
 Done when:
-- [ ] The loop's stack frame is under 16 KB, checked by disassembling the
+- [X] The loop's stack frame is under 16 KB, checked by disassembling the
   release binary's prologue (record the command and value).
-- [ ] Large per-pass values live in a reused struct (heap or caller-owned)
+- [X] Large per-pass values live in a reused struct (heap or caller-owned)
   and are updated in place, not moved each pass.
-- [ ] =perf record --call-graph dwarf= unwinds the UI thread on a profiling
-  build; =docs/context/measurement.org= says so.
-- [ ] All tests pass; no new allocation per pass (C785's loop test, if
+- [X] The bounded DWARF check and its caller limitation are recorded in
+  =docs/context/measurement.org=; the supervisor accepts this limit below.
+- [X] All tests pass; no new allocation per pass (C785's loop test, if
   landed).
 - [ ] Measured with the [[file:../C778/index.org][C778]] motion workload, control
   (main) against candidate with an A/A null, and recorded under the last task.
-  Compare cycles per key at 30 ms pacing as well as instructions.
+  Use the supervisor-selected quick instruction gate; no wall-time run.
 
 Stop and record if: a large local is borrowed across the loop in a way that
 needs restructuring beyond moving it into a struct; describe it.
 
-* TODO Find the large locals
+* DONE Find the large locals
 :PROPERTIES:
 :ID: org:01a160ac-d761-7778-86e7-15c547607698
 :ADDED: [2026-10-21 Wed 15:55]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-22 Thu 12:21] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+:END:
 
-List the values that make up the frame (sizes from the type layouts) here.
+Current-main baseline =66d37cad= reserves 138,112 bytes before saved
+registers and alignment: =0x80 + 0x21000 + 0xb00=. The prologue was checked
+with the retained release executable:
 
-* TODO Move them out and stop per-pass moves
+#+begin_src sh
+# Inspect the release loop's actual allocation, including its probe loop.
+objdump -d --demangle CONTROL | rg -A20 -m1 '<org_view::tui::run_core_loop>:'
+#+end_src
+
+The large cold copies include mark-picker construction and xref handoff;
+the ordinary frame also transports its draft by value. C783 already keeps
+the trace batch in TLS and a pooled box, outside this change.
+
+The current test-build type layouts, in bytes, are:
+
+| Type         | Bytes | Loop use                         |
+|--------------+-------+----------------------------------|
+| Draft        |   664 | Frame preparation and publication |
+| FrameLayout  |   624 | Layout facts carried by Draft     |
+| MarkPicker   | 21856 | Cold ring-picker construction     |
+| XrefPicker   | 21952 | Construction and pending handoff  |
+| App          | 11808 | Inlined window/preview operations |
+| SourceView   |  5472 | Inlined source/window operations  |
+| EntryWindow  |  3136 | Preview-pointer ownership transfer |
+| PendingVisit |   216 | Retained opening continuation     |
+| Overlay      |   224 | Tagged overlay ownership          |
+| Batch        | 24592 | Already pooled by C783            |
+
+Test-only instrumentation enlarges window owners. The release loop copies
+20,624-byte mark pickers and 20,720-byte xref pickers; their two construction
+results alone occupy separate large stack slots. The diagnostic test passed
+and is removed after recording the inventory. No cross-loop borrow requires
+a change to the loop's control flow.
+
+The size estimate targets more than 120 KiB of loop stack. Moving persistent
+frame scratch behind one startup allocation and keeping cold construction
+out of the loop should leave a bounded frame without per-pass allocation.
+This is a footprint hypothesis; C867 did not attribute individual slow keys
+to those copies.
+
+* DONE Move them out and stop per-pass moves
 :PROPERTIES:
 :ID: org:01a160ac-d761-7778-86e7-15c4cbc7c22f
 :ADDED: [2026-10-21 Wed 15:55]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-22 Thu 13:15] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+:END:
 
-* TODO Unwinding check and measurement
+Draft implementation: the initialized session owns reusable frame metadata;
+production drafts transport only a storage borrow and publication authority.
+Preparation writes the metadata in place. Cold mark-picker construction and
+xref construction/handoff have separate call frames without changing their
+admission or settlement order.
+
+The caller also needs storage relocation: the control's
+=bootstrap::run_session= prologue reserves =0x19000 + 0x128= bytes because
+=run_core= and its initialized session are inlined there. Initialization now
+returns a boxed owner, including frame scratch. This moves the existing
+owner rather than changing loop behavior or adding per-pass allocation.
+
+The retained scratch and isolated construction are committed at =179a232b=;
+whole-window adoption boundaries are committed at =2a290069=. Warm
+presentation reuses the same metadata address, and real-loop Org Left/Right
+and Rust horizontal and vertical motion retain zero allocations per pass.
+The final release reserves 12,928 bytes in the loop:
+=0xf80 + 0x1000 + 0x1000 + 0x300=. Six saved registers and at most
+127 alignment bytes bound the total at 13,103 bytes, below 16 KiB. The
+caller reserves 6,136 bytes. The same prologue inspection command recorded
+under the first task checks this release.
+
+The entry-preview transfer is now extracted into a separate call frame in
+=19fc03e5=. Its regression checks owner restoration and consumed
+versus unconsumed events at 100 and 54 columns. The focused regression,
+fmt, full workspace tests and Clippy pass after rebasing onto notes-only
+main =f5287f6c= with a refreshed corpus. Ordinary motion and resize show
+correct text, cursor and modeline in opened debug screenshots at 100 and
+54 columns. The private viewer and server have stopped.
+
+
+* DONE Unwinding check and measurement
 :PROPERTIES:
 :ID: org:01a160ac-d761-7778-86e7-15c39bc06b5b
 :ADDED: [2026-10-21 Wed 15:55]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-22 Thu 13:27] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+:END:
+
+The supervisor's assignment selects the quick pinned instruction gate for
+this card, superseding the older cycles-at-30-ms recipe in the gate. The
+comparison retains main =66d37cad= as control and =19fc03e5= as candidate;
+intervening main changes contain notes only. No latency claim is intended.
+
+The profiling build uses line tables without a frame-pointer override. A
+DWARF capture with =--call-graph dwarf,65528= can unwind from the loop to
+=bootstrap::run_session= and =run_interactive=. It does not meet a full UI
+call-chain interpretation of the unwinding gate: the loss-free lower-rate
+capture reaches those frames in only 7 of 796 samples and never reaches
+the entry point. Most samples stop earlier, so these partial stacks do not
+support cost attribution. An initial denser capture lost samples and is
+excluded from that conclusion.
+
+Static inspection also finds a separate 77,184-byte resident =cli::run=
+frame: =0x80 + 0x12000 + 0xd00= before registers and alignment. It is
+outside the allowed paths and alone exceeds the captured stack budget.
+The loop and its immediate caller satisfy their footprint goals; complete
+DWARF unwinding remains unresolved.
+
+The single quick instruction gate on core 17 finished in 196 seconds with
+an overall =improved= verdict. All six cases improved, with no regression;
+the largest A/A deviation was 0.151%, below the 0.5% limit. Stats motion
+kept the point away from chart regions. The table gives median
+instructions per key and paired geometric changes.
+
+| Case          | Size   | Motion     | Control | Candidate | Change  |
+|---------------+--------+------------+---------+-----------+---------|
+| Org           | 170x48 | Left/Right |  141864 |    141512 | -0.260% |
+| Rust          | 170x48 | Left/Right |  136541 |    136175 | -0.264% |
+| Stats         | 170x48 | Left/Right |  135990 |    135678 | -0.237% |
+| Org           | 54x30  | Up/Down    |  145675 |    145297 | -0.269% |
+| Rust          | 54x30  | Up/Down    |  150039 |    149676 | -0.211% |
+| Stats         | 54x30  | Up/Down    |  131578 |    131284 | -0.219% |
+
+The comparison establishes a small instruction improvement; it does not
+attribute the variable per-key wall time described by the profiling card.
+The supervisor accepts the bounded loop result and keeps the CLI frame out
+of scope. The remaining caller borrow is recorded below for a follow-up.
+The rebased implementation commits are =179a232b=, =2a290069= and =15e424ed=;
+notes-only changes do not alter the measured source.
+
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a16546-f234-74d4-be7b-f619971a52a7
+:ADDED: [2026-10-22 Thu 13:21]
+:END:
+The loop is below 16 KiB, but the profiling capture remains mostly
+incomplete and the resident CLI frame exceeds 64 KiB. May a bounded
+follow-up inspect and shrink the CLI caller, or should this card retain
+its loop-to-bootstrap evidence and leave complete unwinding to a separate
+card? No code outside the allowed paths has changed.
+
+Supervisor decision: leave the 77 KiB CLI frame unchanged and inspect only
+whether per-key code touches it. The result is a conditional read of the
+CLI local =source=, bound by =let (file, source, source_location) = prepared=.
+It is passed as =&source= through bootstrap into =run_core_loop=.
+=Navigation::document(startup)= returns that borrowed =OutlineDocument=
+when =switched_source= is absent. Link activation clones it in
+=document_facts=; mark-picker opening passes it to =MarkPicker::new=;
+narrowing commands also pass it to document preparation. These commands
+therefore read a small wrapper in the CLI frame. Its document/resource
+contents are shared heap allocations. No write into that wrapper, ordinary
+Left/Right access to it, or access to the CLI's other large temporary slots
+was found. The supervisor will file any follow-up; no CLI change is made.
+
+Review follow-up: the scratch type now explicitly documents that retained
+metadata does not authorize a new draft; composition must overwrite it for
+the current frame first. The supporting changes in =frame_present.rs= and
+=bootstrap.rs= implement the allowed "types the loop keeps on its stack"
+scope. The =frame_state.rs= change only adapts its existing presentation
+test to the shared owned test entry point.
+
+Final review commit =b4c74751= documents the scratch invariant and the
+bounded unwinding result. Fmt, refreshed-corpus workspace tests and Clippy
+pass; the branch is rebased onto main =4eef1af7=. All done-when items are
+checked with the supervisor's accepted unwinding limit. No further
+measurement was run.

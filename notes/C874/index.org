@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C874
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C869 ranked handoff 3: non-user residual with long composition phases
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
 :ID: org:01a1652f-baa9-7030-8045-6fe92292c753
 :ADDED: [2026-10-22 Thu 12:56]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-22 Thu 13:28]
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
 :END:
 #+title: C874 — Kernel time in long-composition outliers
 #+date: 2026-10-22

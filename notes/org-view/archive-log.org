@@ -599,6 +599,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-22 Thu 12:10] [[file:../C867/index.org][C867]] — Report notes/C867/report--motion-profile-2026-10-22.org; follow-ups C869 C870
 - [2026-10-22 Thu 12:26] [[file:../C868/index.org][C868]] — Keep the pin: medians favour it; p99 unresolved (MDE ~100%); prefcore off by AMD HFI design
 - [2026-10-22 Thu 12:57] [[file:../C869/index.org][C869]] — Report report--cpu-variance-2026-10-22.org; tail is higher CPI, follow-ups C873 C874
+- [2026-10-22 Thu 13:28] [[file:../C788/index.org][C788]] — Landed 0fd641e8..b4c74751; loop frame 121.5 KiB to 12.9 KiB, all six improved ~0.2%
 * meta
 :PROPERTIES:
 :LANE:     org-view

@@ -46,7 +46,6 @@ cards in flight. C778 comes first: every other member depends on it.
 - [[file:../C872/index.org][C872]] — Release build for the host CPU level.
 - [[file:../C787/index.org][C787]] — Shared state touched per key should not churn atomics or share lines.
 - [[file:../C870/index.org][C870]] — Terminal output kernel worker on the UI core.
-- [[file:../C874/index.org][C874]] — Kernel time in long-composition outliers.
 - [[file:../C789/index.org][C789]] — Interaction statistics chart cells should not stall motion.
 - [[file:../C866/index.org][C866]] — Environment is read only at startup.
 - [[file:../C776/index.org][C776]] — Kept-row frames: tighter paint revision and test gaps.
