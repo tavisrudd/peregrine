@@ -180,3 +180,5 @@ commit card notes only when no worker's fast-forward is pending.
 - Review and bug-hunt workers (C364) write findings into their report only;
   a supervisor Claude sub-agent vets the findings and files the cards
   (2026-10-21).
+- The research worker runs at high reasoning effort for deep reviews such as
+  C364 (`codex --yolo -c model_reasoning_effort=high`) (2026-10-21).
