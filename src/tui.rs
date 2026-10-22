@@ -3833,6 +3833,60 @@ fn settle_pending_xref(runtime: &mut frame_state::SessionRuntime) {
     settle_xref_search(runtime, picker);
 }
 
+/// Keep the entry owner's existing take/restore operation out of the loop's
+/// persistent frame. True consumes the mouse command, including a pending pick.
+#[inline(never)]
+fn entry_preview_pointer(
+    runtime: &mut frame_state::SessionRuntime,
+    command: ViewCommand,
+    mouse: MouseEvent,
+    serial: Option<u64>,
+) -> io::Result<bool> {
+    let Some(mut entries) = runtime.navigation.app.entries.take() else {
+        return Ok(false);
+    };
+    if !entries.preview_contains(
+        runtime.frame.display.presented,
+        mouse.row as usize,
+        mouse.column as usize,
+    ) {
+        runtime.navigation.app.entries = Some(entries);
+        return Ok(false);
+    }
+    runtime.frame.input.admit_command(command);
+    interaction_context::command(command, entries.root());
+    if command == ViewCommand::PreviewOpenPoint
+        && runtime.navigation.primary.pick_invocation.is_some()
+    {
+        entries.preview_pick_click(
+            &mut runtime.navigation,
+            mouse.row as usize,
+            mouse.column as usize,
+            serial,
+        )?;
+        runtime.navigation.app.entries = Some(entries);
+        runtime.frame.display.redraw = true;
+        return Ok(true);
+    }
+    let opened = entries.preview_pointer(
+        &mut runtime.navigation,
+        command,
+        mouse.row as usize,
+        mouse.column as usize,
+        serial,
+        (
+            runtime.frame.display.requested.width,
+            runtime.frame.display.requested.height,
+        ),
+    )?;
+    runtime.navigation.app.entries = Some(entries);
+    if let Some((key, buffer)) = opened {
+        runtime.navigation.accept_picked(key, buffer);
+    }
+    runtime.frame.display.redraw = true;
+    Ok(true)
+}
+
 /// Acts on a finished `M-.` search that has not shown anything: follows a
 /// single result, opens the picker for several, and only echoes otherwise.
 fn settle_xref_search(runtime: &mut frame_state::SessionRuntime, picker: XrefPicker) {
@@ -6577,48 +6631,10 @@ fn run_core_loop(
                                 runtime.frame.display.redraw = true;
                                 continue;
                             }
-                        } else if runtime.frame.input.overlay.is_none() {
-                            if let Some(mut entries) = runtime.navigation.app.entries.take() {
-                                if entries.preview_contains(
-                                    runtime.frame.display.presented,
-                                    mouse.row as usize,
-                                    mouse.column as usize,
-                                ) {
-                                    runtime.frame.input.admit_command(command);
-                                    interaction_context::command(command, entries.root());
-                                    if command == ViewCommand::PreviewOpenPoint
-                                        && runtime.navigation.primary.pick_invocation.is_some()
-                                    {
-                                        entries.preview_pick_click(
-                                            &mut runtime.navigation,
-                                            mouse.row as usize,
-                                            mouse.column as usize,
-                                            serial,
-                                        )?;
-                                        runtime.navigation.app.entries = Some(entries);
-                                        runtime.frame.display.redraw = true;
-                                        continue;
-                                    }
-                                    let opened = entries.preview_pointer(
-                                        &mut runtime.navigation,
-                                        command,
-                                        mouse.row as usize,
-                                        mouse.column as usize,
-                                        serial,
-                                        (
-                                            runtime.frame.display.requested.width,
-                                            runtime.frame.display.requested.height,
-                                        ),
-                                    )?;
-                                    runtime.navigation.app.entries = Some(entries);
-                                    if let Some((key, buffer)) = opened {
-                                        runtime.navigation.accept_picked(key, buffer);
-                                    }
-                                    runtime.frame.display.redraw = true;
-                                    continue;
-                                }
-                                runtime.navigation.app.entries = Some(entries);
-                            }
+                        } else if runtime.frame.input.overlay.is_none()
+                            && entry_preview_pointer(runtime, command, mouse, serial)?
+                        {
+                            continue;
                         }
                     }
                     if runtime.frame.input.overlay.is_none()

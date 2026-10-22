@@ -666,6 +666,44 @@ fn character_motion_with_a_visible_tree_keeps_body_rows_and_matches_a_full_repai
     }
 }
 
+#[test]
+fn entry_preview_pointer_restores_the_owner_and_preserves_consumption() {
+    use super::super::entry_view::{EntryPolicy, EntrySource, EntryWindow, OwnedSnapshot};
+    for width in [100, 54] {
+        let fixture = Fixture::new(&format!("entry-preview-pointer-{width}"));
+        let mut session = session(&fixture, width);
+        let policy = EntryPolicy::default();
+        let mut entries = EntryWindow::from_snapshot(
+            &crate::directory::DirectorySource,
+            &crate::mode::DIRECTORY_MODE,
+            OwnedSnapshot::new(crate::directory::DirectorySource.seed(&fixture.root, policy).unwrap()),
+            policy,
+            None,
+        );
+        entries.show_root_preview();
+        let layout = session.frame.place_selected_layout(session.navigation.app.frame_layout());
+        let preview = entries.allocations(layout).preview;
+        assert!(preview.width > 1 && preview.height > 2);
+        session.frame.display.presented = layout;
+        session.navigation.app.entries = Some(entries);
+        let command = ViewCommand::PreviewHover;
+        let mut mouse = MouseEvent {
+            kind: MouseEventKind::Moved,
+            row: layout.echo.y as u16,
+            column: 0,
+            modifiers: KeyModifiers::NONE,
+        };
+        assert!(!crate::tui::entry_preview_pointer(&mut session, command, mouse, None).unwrap());
+        assert_eq!(session.frame.input.last_admitted_command, None);
+        assert_eq!(session.navigation.app.entries.as_ref().unwrap().root(), fixture.root);
+        mouse.row = (preview.y + 1) as u16;
+        mouse.column = (preview.x + 1) as u16;
+        assert!(crate::tui::entry_preview_pointer(&mut session, command, mouse, None).unwrap());
+        assert_eq!(session.frame.input.last_admitted_command, Some(command));
+        assert_eq!(session.navigation.app.entries.as_ref().unwrap().root(), fixture.root);
+    }
+}
+
 /// Entry listings bypass draw_windows. A retained document with exactly the
 /// listing's layout must clear before drawing and compose the listing once.
 #[test]
