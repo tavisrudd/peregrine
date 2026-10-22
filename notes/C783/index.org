@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C783
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C779 motion cost profile and data review, 2026-10-21
 :CREATED_BY: opus-5.5-medium
@@ -11,10 +11,10 @@
 :ADDED: [2026-10-21 Wed 15:30]
 :GROUPS: C779
 :DEPENDS_ON: C778
-:CLOCK_SESSION_ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
 :END:
 :CLOCK:
-CLOCK: [2026-10-22 Thu 08:08]
+CLOCK: [2026-10-22 Thu 08:08]--[2026-10-22 Thu 08:53] => 0:45
+CLOCK: [2026-10-22 Thu 08:56]--[2026-10-22 Thu 09:43] => 0:47
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -33,6 +33,19 @@ CLOCK: [2026-10-22 Thu 08:08]
 - Clock-in [2026-10-22 Thu 08:08]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-out [2026-10-22 Thu 08:53]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-in [2026-10-22 Thu 08:56]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-out [2026-10-22 Thu 09:43]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Card state STARTED → DONE [2026-10-22 Thu 09:43]
+  Note: Landed b7649c80..c26cc836, gate 16342770; 1.9-6.0% fewer instructions, 1 wake/key
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
 :END:
 #+title: C783 — Event trace flush should not move whole batches or wake per key
 #+date: 2026-10-21
@@ -73,13 +86,14 @@ Done when:
   a flush moves a pointer, not 24.6 KB; or only the live records are sent,
   whichever is simpler. No allocation per flush in steady state (allocation
   test).
-- [ ] The collector is woken at most once per frame, after the terminal
+- [X] The collector is woken at most once per frame, after the terminal
   write, or when a batch passes half capacity; the flush at the top of the
   loop no longer wakes it.
-- [ ] Existing event trace and collector tests pass; a test asserts no
+- [X] Existing event trace and collector tests pass; a test asserts no
   records are lost across many flushes, and one asserts an empty flush sends
   nothing.
-- [ ] Measured with the [[file:../C778/index.org][C778]] motion workload, control
+- [X] Measured with the
+  [[file:../C778/index.org][C778]] motion workload, control
   (main) against candidate with an A/A null, and recorded under the last task.
   Also record collector wakes per key (from =/proc= context switches).
 
@@ -99,11 +113,11 @@ and ask.
 :END:
 
 Implemented in the
-[[file-rev:eb803e80:src/event_trace.rs][recycled transport]].
+[[file-rev:b7649c80:src/event_trace.rs][recycled transport]].
 Empty flushes borrow only the TLS length. Nonempty flushes copy their live
 prefix into a preallocated box and send a small lease; consuming or rejecting
 the lease returns its box. The fixed TLS array and capacity settings are
-unchanged. Pool contention and exhaustion use existing explicit loss counts.
+unchanged. Pool exhaustion and full queues use existing explicit loss counts.
 Repeated publication, full-queue recovery and empty-flush regressions pass,
 including zero allocations over thousands of reuse cycles. Formatting, the
 full workspace suite and Clippy with warnings denied pass without failures.
@@ -119,16 +133,54 @@ implementation and will be read from the required comparison. One collector
 notification after the frame should replace the ordinary two notifications.
 
 
-* TODO One wake per frame after the write
+* DONE One wake per frame after the write
 :PROPERTIES:
 :ID: org:01a160ac-d6be-74e1-8f57-ea3ad0d5212f
 :ADDED: [2026-10-21 Wed 15:55]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-22 Thu 08:35] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+:END:
 
-* TODO Quick regression gate
+Below the queue-pressure threshold, small pre-frame publications queue
+without notifying the collector. The post-frame boundary notifies once for
+pending data, including data published by another boundary when the final
+TLS batch is empty. Worker boundaries
+also defer small batches; half-full handling or worker batches can notify
+before the frame. Explicit snapshot and dump requests retain their immediate
+notification and accepted-prefix drain.
+
+Deterministic regressions cover quiet publication, one notification per frame,
+half-capacity publication and an empty final boundary. The first explicit
+snapshot and dump include a complete interaction from deferred batches without
+another frame, including its presentation fields. No frame-late interaction
+change was observed. Formatting, the full workspace suite and Clippy pass.
+The new quick-gate task takes priority before the measurement task.
+
+Review fixes add queue-depth backpressure as well as per-batch pressure:
+small publications wake above half transport capacity even across loop
+passes without a completed frame. The free-pool mutex now waits only for a
+nonblocking receive and recovers a poisoned guard. It no longer discards a
+batch merely because another producer briefly holds that guard. New
+regressions cover repeated small publications without any frame, and two
+simultaneous producers recovering the poisoned pool without lost records.
+[[file-rev:c26cc836:src/event_trace.rs][The review fix]]
+passes formatting, the full workspace suite, Clippy with warnings denied
+and the Python motion tests. Source is rebased onto main at =16342770=.
+
+
+
+* DONE Quick regression gate
 :PROPERTIES:
 :ID: org:01a1643b-605d-7164-b700-18bb4fa5d908
 :ADDED: [2026-10-22 Thu 08:29]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-22 Thu 09:26] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
 :END:
 
 Tavis (2026-10-22): every card needs a performance regression answer in ten
@@ -165,8 +217,143 @@ minutes):
   uncorrected across many cases, directions and quantiles, so isolated
   flags are expected by chance. Add a one-line caveat to that report.
 
-* TODO Tests and measurement
+The
+[[file-rev:16342770:scripts/bench_motion.py][calibrated instruction gate]]
+is implemented separately from the trace changes. Its
+[[file-rev:16342770:docs/context/measurement.org::*Quick instruction gate][measurement recipe]]
+retains calibration and assumptions. Six cases cover all three surfaces:
+170 by 48 Left/Right and 54 by 30 Up/Down. Input waits for the previous
+completed frame, then the final dump checks separate completed records
+without coalescing. Latency's
+fixed 30 ms deadline remains unchanged. Stats motion uses plain transport
+text, with complete-body guards against opening a chart detail pane.
+
+A three-pair pinned A/A pilot took 135.3 seconds on the normally loaded
+host. Paired-log SDs ranged from 0.000019 to 0.000411. Simultaneous 95%
+upper SD bounds account for short-pilot uncertainty; noncentral-t sizing
+chooses 3, 4, 3, 7, 6 and 5 rounds for at least 90% model-based power at a
+1% regression. Holm correction covers regression and TOST claims together.
+A fresh same-binary gate took 171.7 seconds end to end: every case passed
+equivalence within +/-1%, and the largest A/A deviation was 0.145%.
+Per-case MDEs range from 0.20% to 0.96%. The recipe retains the pilot counts,
+variance assumptions, cadence probe and reproducible command.
+
+The same pilot compared immediate response-gated input with a 30 ms
+minimum gap. All simultaneous 95% intervals fit within +/-1%; this bounds
+a cadence effect without claiming exact equality. No Stats detail pane
+opened and every key had a distinct completed record in the valid runs.
+The historical motion report now qualifies its uncorrected directional
+flags and its unchecked adjacent Stats row. C783's own candidate/control
+measurement and collector-wake counts remain under the following task.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a16451-9739-7723-a7ed-35d429cc2168
+:ADDED: [2026-10-22 Thu 08:53]
+:END:
+The new pinned A/A pilot stopped on a fixed 30 ms key deadline, with
+40.869 ms worst send-start lateness after 6.2 seconds.
+It completed 0 cases. No retry, pacing change or longer run followed.
+No pilot SD or power-sized gate result can be claimed from this attempt.
+
+The quick-gate draft is in the worktree: six fixed cases, paired run-level
+t statistics and noncentral-t power, Holm correction across regression and
+TOST equivalence claims, MDE reporting, pinned instruction-only presets and
+Stats text anchoring with complete-body screen guards. Python tests pass.
+Stats setup screenshots at both sizes show ordinary text and no detail pane.
+The recipe still needs pilot numbers and measured gate duration before its
+separate commit can be ready. Both event-trace tasks are committed and green.
+
+Should the short pilot wait for host reservation before a newly authorized
+attempt, or should the uncalibrated gate draft be reviewed first? The driver
+must keep its existing pacing and deadline checks. The retained control and
+this failed pilot's evidence are preserved.
+
+Supervisor answer: the quick gate must work on a normally loaded host while
+other workers build. Instruction-only runs use closed-loop pacing: send the
+next key only after observing a completed frame or record for the previous
+key, with a generous per-key hang guard. Separate completed records and no
+coalescing determine validity. Latency mode keeps the fixed deadline and its
+abort unchanged. Run the new pinned A/A pilot without a host reservation.
+Measure the cadence-related instruction difference once in that pilot,
+calibrate rounds, record the gate duration and report its separate commit.
+
+The pilot will use identical control binaries in all arms: control and null
+use immediate response-gated input for the variance estimate; the third arm
+uses a response-gated 30 ms minimum gap to check extra idle-loop work. This
+cadence probe is instruction-only and has no fixed deadline or latency claim.
+
+* DONE Tests and measurement
 :PROPERTIES:
 :ID: org:01a160ac-d6be-74e1-8f57-ea395b2a1e67
 :ADDED: [2026-10-21 Wed 15:55]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-22 Thu 09:41] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+:END:
+UI instructions per key are lower by 1.86% to 5.95% in the quick comparison.
+The collector's voluntary context-switch proxy is exactly 1 per key for
+candidate, versus control medians of 1.625 to 1.750. Record contents and
+separate per-key completion remain intact. No latency claim is made.
+
+The comparison uses release main =16342770= against the reviewed candidate
+built at =911e651e=; its source is identical to rebased =c26cc836=. Both use
+Rust 1.99.0. The committed quick gate ran on CPU 18, with the driver on 19,
+under normal host load (one-minute load average 2.0 to 7.5). It completed in
+175.1 seconds, with no abort or extra rounds. Every run completed all 16
+keys separately, without coalescing or trace loss; Stats screen guards
+verified no chart detail pane. One warm-up per arm is excluded below.
+
+Instruction figures are per-arm run medians. Change is the geometric mean
+of paired candidate/control ratios; A/A is the largest absolute null ratio
+deviation. Rounds are paired runs per arm, not independent keys. MDE is the
+90%-power instruction regression detectable at the conservative corrected
+alpha, using the larger of planning and live A/A SD.
+
+| Surface | Size   | Rounds | Control/key | Candidate/key | Change | A/A max |   MDE |
+|---------+--------+--------+-------------+---------------+--------+---------+-------|
+| Org     | 170x48 |      3 |    259042.7 |      249908.2 | -3.53% |  0.010% | 0.91% |
+| Rust    | 170x48 |      4 |    490372.8 |      481262.7 | -1.86% |  0.004% | 0.69% |
+| Stats   | 170x48 |      3 |    228081.4 |      218910.9 | -4.02% |  0.025% | 0.20% |
+| Org     | 54x30  |      7 |    166046.5 |      156878.1 | -5.52% |  0.062% | 0.96% |
+| Rust    | 54x30  |      6 |    322882.2 |      313754.0 | -2.82% |  0.049% | 0.80% |
+| Stats   | 54x30  |      5 |    153274.4 |      144158.3 | -5.95% |  0.105% | 0.91% |
+
+Every gate verdict is =inconclusive=: the observed improvements lie outside
+its strict +/-1% TOST equivalence bound. Holm-adjusted regression and
+equivalence p-values are both 1.0 for every case. This is a completed,
+adequately powered comparison with lower point estimates, not a claim of
+passing equivalence from a non-rejection. No rounds were added to seek a
+preferred verdict. The candidate removes about 9,100 UI instructions per
+ordinary motion key across the cases, consistent with avoiding whole-array
+transport work.
+
+Collector deltas use the unique =ov-interaction-= task's =/proc= status,
+read just after counter enable and just before disable in these same runs.
+Voluntary switches are a scheduling/wake proxy that can include timer wakes;
+they do not directly count =unpark= calls. Involuntary switches were zero
+in every measured arm. These are per-run medians of switches per key.
+Terminal rows per frame match across all three arms.
+
+| Surface | Size   | Control wakes/key | Candidate | A/A null | Rows/frame |
+|---------+--------+-------------------+-----------+----------+------------|
+| Org     | 170x48 |            1.7500 |    1.0000 |   1.6875 |          0 |
+| Rust    | 170x48 |            1.7500 |    1.0000 |   1.7500 |          0 |
+| Stats   | 170x48 |            1.6875 |    1.0000 |   1.6875 |          0 |
+| Org     | 54x30  |            1.6250 |    1.0000 |   1.6875 |          2 |
+| Rust    | 54x30  |            1.6875 |    1.0000 |   1.6875 |          3 |
+| Stats   | 54x30  |            1.6875 |    1.0000 |   1.6250 |          3 |
+
+Formatting, the full workspace suite, Clippy with warnings denied and the
+Python benchmark tests pass. Steady-state transport, empty flush and frame
+publication regressions remain allocation-free. Deterministic tests cover
+queue-pressure draining without frames, concurrent poisoned-pool recovery,
+and an explicit first snapshot/dump that includes the complete deferred
+interaction without requiring a newer frame. No frame-late statistics
+change was observed.
+
+Reproduce the instruction comparison with clean retained binaries of main
+=16342770= and candidate =c26cc836= and the
+[[file-rev:16342770:docs/context/measurement.org::*Quick instruction gate][quick instruction recipe]].
