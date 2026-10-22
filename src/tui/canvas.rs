@@ -876,6 +876,10 @@ impl Canvas {
     }
 
     pub(super) fn surface(&self) -> &WindowSurface {
+        debug_assert!(
+            !self.body_clear_pending,
+            "an unplanned protected body must be cleared before staging"
+        );
         &self.surface
     }
 
@@ -914,6 +918,19 @@ impl Canvas {
         paint: Option<(super::cell_map::BodyPaint, Option<usize>)>,
     ) {
         self.plan_body_record(layout, paint);
+        self.clear_planned_body();
+    }
+
+    /// A painter that never supplied a body plan cannot retain cells. Clear
+    /// its protected rows, then ask composition to draw the frame again in
+    /// full: clearing here also discards anything that painter just drew.
+    pub(super) fn finish_body_plan(&mut self) -> bool {
+        let unplanned = self.body_clear_pending;
+        self.clear_planned_body();
+        unplanned
+    }
+
+    fn clear_planned_body(&mut self) {
         if !std::mem::take(&mut self.body_clear_pending) {
             return;
         }

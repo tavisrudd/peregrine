@@ -564,6 +564,56 @@ fn cursor_only_frames_keep_body_rows_and_match_a_full_repaint() {
     }
 }
 
+/// Entry listings bypass draw_windows and must not inherit a document's
+/// protected body, even when the caller supplies exactly the same layout.
+#[test]
+fn unplanned_directory_body_clears_a_retained_document_with_the_same_layout() {
+    use super::super::entry_view::{EntryPolicy, EntrySource, EntryWindow, OwnedSnapshot};
+    for width in [100, 54] {
+        let fixture = Fixture::new(&format!("unplanned-directory-body-{width}"));
+        let mut session = session(&fixture, width);
+        publish_checked(&mut session, "initial document");
+        assert!(publish_checked(&mut session, "kept document").0);
+        let layout = session.navigation.app.frame_layout();
+        let canvas = &mut session.frame.display.canvas;
+        let height = canvas.height();
+        canvas.begin_retained_frame(width, height, layout, true);
+        canvas.permit_kept_body(true);
+        let policy = EntryPolicy::default();
+        let mut entries = EntryWindow::from_snapshot(
+            &crate::directory::DirectorySource,
+            &crate::mode::DIRECTORY_MODE,
+            OwnedSnapshot::new(crate::directory::DirectorySource.seed(&fixture.root, policy).unwrap()),
+            policy,
+            None,
+        );
+        entries.fit(layout);
+        while entries.wait_ready() {}
+        session.navigation.app.entries = Some(entries);
+        // Hold geometry fixed deliberately: ordinary provider admission may
+        // also change header policy, which would invalidate reuse earlier.
+        session.navigation.app.draw_in(canvas, layout).unwrap();
+        assert!(canvas.finish_body_plan(), "a directory supplies no body plan");
+        let body = layout.rects.body;
+        for y in body.y..body.y + body.height {
+            assert!(canvas.painted_rows()[y]);
+            assert!(ov_text::strip_ansi(&canvas.row_ansi(y)).trim().is_empty());
+        }
+        // The fallback recomposes after clearing, so it preserves the new
+        // listing as well as removing old document cells and cluster facts.
+        canvas.begin_frame(width, height);
+        session.navigation.app.draw_in(canvas, layout).unwrap();
+        assert!((body.y..body.y + body.height)
+            .any(|y| !ov_text::strip_ansi(&canvas.row_ansi(y)).trim().is_empty()));
+        let expected = canvas.image();
+        session.frame.display.presenter.present(&mut TestOutput::new(), canvas).unwrap();
+        canvas.begin_retained_frame(width, height, layout, false);
+        session.navigation.app.draw_in(canvas, layout).unwrap();
+        assert!(!canvas.finish_body_plan());
+        canvas.assert_image(&expected, "directory full-frame fallback");
+    }
+}
+
 /// C781 counts actual row staging, diff access and commit, rather than
 /// terminal output (an unchanged compared row can emit no bytes).
 #[test]

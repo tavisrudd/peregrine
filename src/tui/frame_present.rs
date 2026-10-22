@@ -249,7 +249,8 @@ fn compose(
         menu_active,
         true,
     )?;
-    if !frame.display.canvas.kept_body_broken() {
+    let unplanned = frame.display.canvas.finish_body_plan();
+    if !unplanned && !frame.display.canvas.kept_body_broken() {
         return Ok(draft);
     }
     compose_once(
