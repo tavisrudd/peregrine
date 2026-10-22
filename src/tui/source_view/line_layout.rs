@@ -525,6 +525,7 @@ mod tests {
 
         // A syntax change invalidates the prepared faces while the cached
         // syntax row is already available, as during a theme replacement.
+        view.paint_changed();
         view.literal_styled[0] = false;
         assert!(view.row_styled(1), "the syntax cache alone is ready");
         assert!(!view.first_viewport_ready());

@@ -42,23 +42,49 @@ impl RetainedCache<Key, LiteralProjection> {
     }
 }
 
+/// Neutral source facts, shared by every width and mode-capability consumer.
+/// Each physical line is scanned once while its immutable interpretation loads.
+pub(super) fn link_candidates(source: &[u8], starts: &[usize]) -> Vec<bool> {
+    starts
+        .iter()
+        .enumerate()
+        .map(|(index, &start)| {
+            let end = starts.get(index + 1).copied().unwrap_or(source.len());
+            may_hold_link(&source[start..end])
+        })
+        .collect()
+}
+
 /// Window styling overlays immutable shared source geometry.
 #[derive(Default)]
 pub(super) struct ProjectionLines {
     base: Option<Arc<Retired<Vec<buffer::LiteralLine>>>>,
     /// Line index of the first base line; a partial projection starts later.
     first: usize,
-    styled: HashMap<usize, buffer::LiteralLine>,
+    styled: IndexMap<buffer::LiteralLine>,
+    /// Enabled only by the kept-row regression, outside allocation counting.
+    #[cfg(test)]
+    pub(super) lookup_counts: Option<Vec<std::cell::Cell<usize>>>,
 }
 impl ProjectionLines {
     pub(super) fn new(base: Arc<Retired<Vec<buffer::LiteralLine>>>, first: usize) -> Self {
         Self {
             base: Some(base),
             first,
-            styled: HashMap::new(),
+            styled: IndexMap::default(),
+            #[cfg(test)]
+            lookup_counts: None,
         }
     }
     pub(super) fn get(&self, index: usize) -> Option<&buffer::LiteralLine> {
+        #[cfg(test)]
+        if let Some(count) = self
+            .lookup_counts
+            .as_ref()
+            .and_then(|counts| counts.get(index))
+        {
+            count.set(count.get() + 1);
+        }
         self.styled
             .get(&index)
             .or_else(|| self.base.as_ref()?.get(index.checked_sub(self.first)?))
@@ -90,14 +116,14 @@ impl Drop for ProjectionLines {
 
 #[derive(Default)]
 pub(super) struct ProjectionLinks {
-    base: Option<Arc<Retired<HashMap<usize, CommentLinks>>>>,
-    extra: HashMap<usize, CommentLinks>,
+    base: Option<Arc<Retired<IndexMap<CommentLinks>>>>,
+    extra: IndexMap<CommentLinks>,
 }
 impl ProjectionLinks {
-    pub(super) fn new(base: Arc<Retired<HashMap<usize, CommentLinks>>>) -> Self {
+    pub(super) fn new(base: Arc<Retired<IndexMap<CommentLinks>>>) -> Self {
         Self {
             base: Some(base),
-            extra: HashMap::new(),
+            extra: IndexMap::default(),
         }
     }
     pub(super) fn get(&self, line: &usize) -> Option<&CommentLinks> {
@@ -152,7 +178,7 @@ pub(super) struct LiteralProjection {
     pub first: usize,
     /// Display rows of every line; one for each line outside a partial window.
     pub counts: Arc<Vec<usize>>,
-    pub links: Arc<Retired<HashMap<usize, CommentLinks>>>,
+    pub links: Arc<Retired<IndexMap<CommentLinks>>>,
     pub width: usize,
     pub wrapped: bool,
     pub options: crate::tui::line_layout::WrapOptions,
@@ -224,7 +250,7 @@ impl LiteralProjection {
     ) -> Result<Self, String> {
         let mut lines = Vec::new();
         let mut line_columns = Vec::new();
-        let mut links_by_line = HashMap::new();
+        let mut links_by_line = IndexMap::default();
         let mut projector = buffer::LiteralProjector::new(width, options, wrapped);
         let (first, take, offset) = match &window {
             Some((range, starts)) => (

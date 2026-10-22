@@ -1,9 +1,12 @@
 use super::async_open::{WorkerJob, WorkerPermit};
 mod highlight;
 pub(crate) use highlight::highlight_excerpt;
+mod index_cache;
 mod interpretation;
+use index_cache::IndexMap;
 mod line_layout;
 mod projection;
+mod readiness;
 pub(in crate::tui) mod reload;
 mod search_work;
 mod service;
@@ -236,9 +239,8 @@ struct SourceSearchRows<'a> {
     permit: Option<&'a WorkerPermit>,
 }
 
-/// Whether a source line can hold a comment link. Only lines with `[[` or
-/// `http` reach the comment link parser; the check is per line, so opening
-/// a file does not scan it.
+/// Candidate marker test for preparation and uncached search producers.
+/// Retained interpretations answer from their precomputed per-line bits.
 fn may_hold_link(line: &[u8]) -> bool {
     memchr::memmem::find(line, b"[[").is_some() || memchr::memmem::find(line, b"http").is_some()
 }
@@ -1787,11 +1789,12 @@ pub(super) struct SourceView {
     mode: SourceMode,
     tree_visible: bool,
     pointer_tree: Option<bool>,
-    cache: HashMap<usize, Arc<Vec<String>>>,
+    cache: IndexMap<Arc<Vec<String>>>,
     /// Ready row offsets of partially highlighted preview chunks. A missing
     /// entry means that every row of the cached chunk is ready.
-    partial: HashMap<usize, [bool; CHUNK]>,
-    typed_cache: HashMap<usize, Arc<SyntaxChunk>>,
+    partial: IndexMap<[bool; CHUNK]>,
+    typed_cache: IndexMap<Arc<SyntaxChunk>>,
+    viewport_readiness: readiness::ViewportReadiness,
     /// Cached chunks whose rows are approximate: drawable, but still
     /// requested until exact rows replace them.
     approximate: HashSet<usize>,
@@ -1800,7 +1803,7 @@ pub(super) struct SourceView {
     #[cfg(test)]
     requested: Vec<usize>,
     /// Exact row coverage of outstanding viewport-only syntax requests.
-    pending_visible: HashMap<usize, Vec<usize>>,
+    pending_visible: IndexMap<Vec<usize>>,
     request: SourceDemand,
     result: mpsc::Receiver<HighlightResult>,
     /// Results a test's blocking wait took off the channel before `poll`
@@ -2070,10 +2073,10 @@ impl SourceView {
         // An empty viewport request cancels queued chunks and the idle full
         // pass at the next chunk boundary, then the worker blocks on recv.
         self.request.suspend(self.highlight_epoch);
-        self.cache = HashMap::new();
+        self.cache = IndexMap::default();
         self.literal_styled.fill(false);
         self.partial.clear();
-        self.typed_cache = HashMap::new();
+        self.typed_cache = IndexMap::default();
         self.approximate.clear();
         self.pending = HashSet::new();
         self.comment_links = ProjectionLinks::default();
@@ -2537,6 +2540,7 @@ impl SourceView {
                     .map(|_| std::sync::atomic::AtomicU8::new(0))
                     .collect(),
             ),
+            link_candidates: Arc::new(projection::link_candidates(&bytes, &line_starts)),
             line_starts,
             marks: super::mark_ring::MarkRing::default(),
             outline: Arc::new(Vec::new()),
@@ -2636,14 +2640,15 @@ impl SourceView {
             mode: SourceMode::Source,
             tree_visible: false,
             pointer_tree: None,
-            cache: HashMap::new(),
-            partial: HashMap::new(),
-            typed_cache: HashMap::new(),
+            cache: IndexMap::default(),
+            partial: IndexMap::default(),
+            typed_cache: IndexMap::default(),
+            viewport_readiness: readiness::ViewportReadiness::default(),
             approximate: HashSet::new(),
             pending: HashSet::new(),
             #[cfg(test)]
             requested: Vec::new(),
-            pending_visible: HashMap::new(),
+            pending_visible: IndexMap::default(),
             request: request_tx,
             result: result_rx,
             #[cfg(test)]
@@ -3505,6 +3510,7 @@ impl SourceView {
     }
 
     fn rebuild_visibility(&mut self, screen_offset: usize) {
+        self.viewport_readiness.invalidate();
         if let Some(point) = self.source_point() {
             self.cursor_visibility
                 .capture_before_projection(super::cell_map::Hit {
@@ -4328,7 +4334,7 @@ impl SourceView {
         origin: usize,
         row: usize,
         marker: usize,
-        styled_rows: &'a mut HashMap<usize, StyledSourceRow>,
+        styled_rows: &'a mut IndexMap<StyledSourceRow>,
     ) -> (std::borrow::Cow<'a, str>, Vec<LinkHit>) {
         if self.buffer.comment_link_syntax.is_none() || !self.buffer.may_hold_link(line) {
             let index = line.saturating_sub(1);
@@ -5389,18 +5395,25 @@ impl SourceView {
     }
 
     pub(super) fn first_viewport_ready(&self) -> bool {
-        if !self.projection_covers_viewport() {
-            return false;
-        }
-        if self.tree_only() && self.frame_layout().companion.is_none() {
-            return true;
-        }
-        let first = self.frame_layout().content_top(self.top);
-        let end = (first + self.viewport()).min(self.visible.len);
-        (first..end).all(|row| {
-            self.visible
-                .line_at(row)
-                .is_none_or(|line| self.row_styled(line) && self.literal_style_ready(line))
+        let layout = self.frame_layout();
+        let first = layout.content_top(self.top);
+        let end = (first + layout.rects.body.height).min(self.visible.len);
+        let key = readiness::Key {
+            top: self.top,
+            height: layout.rects.body.height,
+            first,
+            end,
+            geometry_ready: self.projection_covers_viewport(),
+            tree_without_contents: self.tree_only() && layout.companion.is_none(),
+        };
+        self.viewport_readiness.get(key, || {
+            key.geometry_ready
+                && (key.tree_without_contents
+                    || (first..end).all(|row| {
+                        self.visible.line_at(row).is_none_or(|line| {
+                            self.row_styled(line) && self.literal_style_ready(line)
+                        })
+                    }))
         })
     }
 
@@ -5519,6 +5532,7 @@ impl SourceView {
         typed: Option<Arc<SyntaxChunk>>,
         reset: bool,
     ) {
+        self.viewport_readiness.invalidate();
         // Rows offscreen are painted afresh when they scroll into view.
         let first = self.frame_layout().content_top(self.top);
         let end = (first + self.viewport()).min(self.visible.len);
@@ -5753,6 +5767,7 @@ impl SourceView {
                 .filter_map(|row| self.visible.line_at(row))
                 .map(|line| (line - 1) / CHUNK)
                 .collect();
+            let cached_chunks = self.cache.len();
             self.cache.retain(|chunk, _| {
                 chunk.abs_diff(center) < 8
                     || visible_chunks.contains(chunk)
@@ -5764,6 +5779,9 @@ impl SourceView {
                 .retain(|chunk, _| self.cache.contains_key(chunk));
             self.approximate
                 .retain(|chunk| self.cache.contains_key(chunk));
+            if self.cache.len() != cached_chunks {
+                self.viewport_readiness.invalidate();
+            }
         }
         self.prepare_visible_large_styles();
         if changed {
@@ -5776,6 +5794,7 @@ impl SourceView {
     /// frame keeps body rows across this change.
     fn paint_changed(&mut self) {
         self.paint_revision = self.paint_revision.wrapping_add(1);
+        self.viewport_readiness.invalidate();
     }
 
     pub(super) fn waiting(&self) -> bool {
@@ -6450,7 +6469,17 @@ impl SourceView {
         layout: super::window::FrameLayout,
         now: Instant,
     ) -> io::Result<()> {
-        self.visible_links.clear();
+        // Hit boxes belong to the cells that produced them. Keep those of
+        // retained body rows; every other layer rebuilds its hits below.
+        let body_start = layout.rects.body.y - layout.rects.total.y;
+        {
+            let body = canvas.region(layout.rects.body);
+            self.visible_links.retain(|hit| {
+                hit.row
+                    .checked_sub(body_start)
+                    .is_some_and(|row| row < layout.rects.body.height && !body.paints(row))
+            });
+        }
         let point_row = self.visible_row();
         let current_line = self.current_line_frame_in(layout.active);
         let width = layout.rects.body.width;
@@ -6564,6 +6593,11 @@ impl SourceView {
             let canvas = &mut body;
             let body_start = layout.rects.body.y - layout.rects.total.y;
             for row in 0..layout.rects.body.height {
+                // Styling publications invalidate the body paint before this
+                // plan. Kept cells and their hit boxes need no row preparation.
+                if !canvas.paints(row) {
+                    continue;
+                }
                 let Some(line_number) = self.visible.line_at(content_top + row) else {
                     break;
                 };
@@ -6616,11 +6650,6 @@ impl SourceView {
                     } else {
                         self.visible_links.extend(links.hits(local_row, 0));
                     }
-                }
-                // A kept row retains its presented cells and proofs; its link
-                // hits above still belong to this frame.
-                if !canvas.paints(screen_row) {
-                    continue;
                 }
                 let chunk = index / CHUNK;
                 let offset = index % CHUNK;
@@ -7083,7 +7112,7 @@ impl SourceView {
             let rows = layout.panel.candidates.height;
             let first = first_visible_match(count, search.occurrences.selected, rows);
             let matcher = Orderless::new(&search.query);
-            let mut styled_rows = HashMap::new();
+            let mut styled_rows = IndexMap::default();
             for row in 0..count.saturating_sub(first).min(rows.min(canvas.height())) {
                 let index = first + row;
                 let occurrence = search.occurrences.at(index).unwrap();
@@ -8259,6 +8288,8 @@ pub(super) struct XrefContext {
     pub(super) point_byte: Option<usize>,
 }
 
+#[cfg(test)]
+mod cache_tests;
 #[cfg(test)]
 mod embedded_tests;
 #[cfg(test)]
@@ -11636,7 +11667,7 @@ mod tests {
             }))
             .unwrap();
         let worker = thread::spawn(move || highlight_worker(setup, request_rx, result_tx, None));
-        let mut rows = HashMap::new();
+        let mut rows = IndexMap::default();
         loop {
             match result_rx.recv().unwrap() {
                 HighlightResult::Chunk {

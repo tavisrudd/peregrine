@@ -264,6 +264,14 @@ document facade. Resize continues to retain source caches and native owners.
   source authority, so a visible link label can be highlighted without inventing
   a source position for it.
 
+- =src/tui/source_view/index_cache.rs=: sparse line/chunk caches use integer
+  identity hashing. Literal overrides, parsed links, syntax rows, partial row
+  coverage and pending viewport requests share this index-keyed map type.
+- =src/tui/source_view/readiness.rs=: caches the viewport readiness answer by
+  top, body height, covered rows, geometry status and cache generation. Syntax
+  installation/retirement, paint changes and visibility rebuilds invalidate it;
+  repeated unchanged probes do not walk the rows again.
+
 =mode::yaml= supplies literal-scalar line ranges, indentation and optional syntax
 tokens through =Highlight::embedded_regions=. The loader selects =yaml-mode=
 for YAML paths and MIME types; the descriptor inherits fundamental wrapping and
@@ -891,6 +899,17 @@ underlay while fading the remaining span to its ordinary background.
 :ID: org:01a13be2-afa1-75d8-b98d-41a7e47f9023
 :ADDED: [2026-10-14 Wed 12:27]
 :END:
+
+Source body painting checks the retained-row mask before literal styling,
+link preparation or horizontal slicing. Kept rows retain their existing link
+hit boxes with their cells and proofs; repainted rows rebuild their hits.
+Visible syntax publication, theme changes and prepared large-line styles
+invalidate the body paint before that mask is planned, so later styling forces
+a repaint instead of remaining hidden behind retained cells.
+
+Source interpretation preparation computes a neutral candidate bit for each
+physical line. Windows and width projections share those immutable bits;
+checking for possible comment links does not rescan source bytes during drawing.
 Syntax context-only advancement consumes the same base/embedded parse and
 highlight iterators as emitted rows but retains no discarded style-region vector.
 Checkpoint and highlight-stack state remain exact; sparse visible emission still
