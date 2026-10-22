@@ -195,6 +195,37 @@ pub(super) struct Tracker {
     closed_phases: Vec<(Phase, Instant, Instant)>,
 }
 
+/// Populate the reserved payload before admitting input. Reserving a hash table
+/// initializes its control bytes but can leave observation pages untouched.
+/// Placeholder entries never pass through the tracker or emit trace records.
+fn resident_observations() -> HashMap<u64, Observation> {
+    let mut observed = HashMap::with_capacity(CAPACITY);
+    let now = Instant::now();
+    let placeholder = Observation {
+        id: 0,
+        started: now,
+        kind: Kind::Key,
+        group: 0,
+        first_response: None,
+        phase: Phase::Queue,
+        phase_since: now,
+        task_done: false,
+        render_ready: false,
+        started_recorded: false,
+        class: trace::EventClass::Interaction,
+        usage: None,
+        usage_enabled_at_admission: false,
+    };
+    // Use the allocation's actual capacity, including its hash-table slack.
+    for id in 0..observed.capacity() as u64 {
+        observed.insert(id, Observation { id, ..placeholder });
+    }
+    // Keep the payload writes observable before the placeholders are removed.
+    std::hint::black_box(&observed);
+    observed.clear();
+    observed
+}
+
 impl Default for Tracker {
     fn default() -> Self {
         Self {
@@ -206,7 +237,7 @@ impl Default for Tracker {
             current: None,
             continuation: None,
             pending: [None; GROUPS],
-            observed: HashMap::with_capacity(CAPACITY),
+            observed: resident_observations(),
             #[cfg(test)]
             statistics: super::interaction_statistics::Statistics::default(),
             #[cfg(test)]
@@ -1023,6 +1054,32 @@ mod lifecycle_tests {
                 kind: Kind::Key,
             }),
         )
+    }
+
+    #[test]
+    fn resident_observations_admit_only_real_events_without_growing() {
+        let mut tracker = Tracker::default();
+        assert!(tracker.observed.is_empty());
+        assert!(tracker.pending.iter().all(Option::is_none));
+        assert!(tracker.current_context().is_none());
+        let capacity = tracker.observed.capacity();
+        let now = Instant::now();
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            // Reuse the placeholder IDs as real input, then churn well past
+            // the live-observation bound without growing its allocation.
+            for id in 0..(CAPACITY * 4) as u64 {
+                tracker.enter(key(id, now), now);
+                tracker.feedback(now, true);
+                tracker.complete(now, true, false);
+            }
+        });
+        assert_eq!(allocations, 0);
+        assert_eq!(tracker.observed.capacity(), capacity);
+        assert!(tracker.observed.is_empty());
+        assert_eq!(
+            tracker.statistics.count(Kind::Key, Outcome::Presented),
+            (CAPACITY * 4) as u64
+        );
     }
 
     #[test]

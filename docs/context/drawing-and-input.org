@@ -75,6 +75,13 @@ The generic cursor boundary no-op closes explicitly before unrelated animation
 painting. This does not establish general per-cell causal attribution for every
 simultaneous input and autonomous update.
 
+=Tracker= constructs its observation hash table by populating its allocated
+capacity and clearing those placeholders before admitting input. This moves
+payload first writes into startup while retaining the existing live-observation
+bound and allocation. Placeholders emit no trace records. The per-key lookup,
+insert and completion paths do not perform a warm-up pass. This establishes
+initial residency; it does not pin pages against later memory reclamation.
+
 The frame retains result-dependent isearch commands in a preallocated bounded
 sequence while its window's current query is pending. Their owner is the mode
 runtime, window and query generation. Repeats and direction changes retain their
