@@ -132,6 +132,12 @@ impl Palette {
         (value & RGB_TAG != 0).then_some([(value >> 16) as u8, (value >> 8) as u8, value as u8])
     }
 
+    /// An indexed terminal colour, without exposing the palette's storage.
+    pub(super) fn indexed_of(&self, id: u16) -> Option<u8> {
+        let value = *self.values.get(usize::from(id))?;
+        (value & RGB_TAG == 0).then_some(value as u8)
+    }
+
     pub(super) fn generation(&self) -> u64 {
         self.generation
     }
@@ -171,6 +177,17 @@ pub(super) fn push_decimal(out: &mut Vec<u8>, value: u32) {
         push_decimal(out, value / 10);
     }
     out.push(b'0' + (value % 10) as u8);
+}
+
+fn write_rgb(out: &mut Vec<u8>, channel: u8, rgb: [u8; 3]) {
+    out.extend_from_slice(b"\x1b[");
+    push_decimal(out, u32::from(channel));
+    out.extend_from_slice(b";2");
+    for value in rgb {
+        out.push(b';');
+        push_decimal(out, u32::from(value));
+    }
+    out.push(b'm');
 }
 
 /// Where one character of the last `Canvas::text` call landed.
@@ -2528,8 +2545,40 @@ impl Canvas {
     }
 
     fn write_style(&self, style: Style, out: &mut Vec<u8>) {
+        self.write_style_background(style, None, out);
+    }
+
+    /// Encode a temporary presentation background without changing cells,
+    /// palette identities, damage, or correspondence proofs.
+    pub(super) fn encode_background(
+        &self,
+        cell: &StyledCell,
+        background: Option<[u8; 3]>,
+        out: &mut Vec<u8>,
+    ) {
+        self.write_style_background(Style::of(cell), background, out);
+        let mut scratch = [0; 4];
+        if let Some(glyph) = self.glyph(cell, &mut scratch) {
+            out.extend_from_slice(glyph.as_bytes());
+        }
+    }
+
+    /// Write only the physical background override between an already
+    /// encoded normal style and its glyph. Reverse video swaps channels.
+    pub(super) fn encode_background_override(
+        background: [u8; 3],
+        reversed: bool,
+        out: &mut Vec<u8>,
+    ) {
+        write_rgb(out, if reversed { 38 } else { 48 }, background);
+    }
+
+    fn write_style_background(&self, style: Style, background: Option<[u8; 3]>, out: &mut Vec<u8>) {
         out.extend_from_slice(b"\x1b[0m");
-        if style.fg != DEFAULT_COLOR {
+        let reversed = style.attrs & Face::REVERSE != 0;
+        if let Some(rgb) = background.filter(|_| reversed) {
+            write_rgb(out, 38, rgb);
+        } else if style.fg != DEFAULT_COLOR {
             self.palette.write_color(out, 38, style.fg);
         }
         for (bit, code) in ATTRIBUTE_CODES {
@@ -2537,7 +2586,9 @@ impl Canvas {
                 out.extend_from_slice(code);
             }
         }
-        if style.bg != DEFAULT_COLOR {
+        if let Some(rgb) = background.filter(|_| !reversed) {
+            write_rgb(out, 48, rgb);
+        } else if style.bg != DEFAULT_COLOR {
             self.palette.write_color(out, 48, style.bg);
         }
     }
@@ -2750,6 +2801,43 @@ pub(super) fn needle_at(text: &str, needle: &str, at: Option<usize>) -> Option<u
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn temporary_background_encoding_preserves_palette_cells_and_reverse_video() {
+        for reversed in [false, true] {
+            let mut original = Canvas::new(1, 1);
+            original.text(0, 0, "\x1b[38;5;196m\x1b[48;5;21mX", 1);
+            let mut cell = original.row(0)[0];
+            if reversed {
+                cell.attrs |= Face::REVERSE;
+            }
+            assert_eq!(original.palette.indexed_of(cell.fg), Some(196));
+            assert_eq!(original.palette.indexed_of(cell.bg), Some(21));
+            let generation = original.generation();
+            let before = original.row(0).to_vec();
+            let mut output = Vec::new();
+            original.encode_background(&cell, Some([150, 100, 100]), &mut output);
+            let mut decoded = Canvas::new(1, 1);
+            decoded.text(0, 0, std::str::from_utf8(&output).unwrap(), 1);
+            assert_eq!(decoded.row_text(0), "X");
+            let actual = decoded.row(0)[0];
+            let channel = if reversed { actual.fg } else { actual.bg };
+            assert_eq!(decoded.palette.rgb_of(channel), Some([150, 100, 100]));
+            assert_eq!(actual.attrs, cell.attrs);
+            assert_eq!(original.row(0), before);
+            assert_eq!(original.generation(), generation);
+            output.clear();
+            original.encode_background(&cell, None, &mut output);
+            let mut restored = Canvas::new(1, 1);
+            restored.text(0, 0, std::str::from_utf8(&output).unwrap(), 1);
+            assert_eq!(restored.row_text(0), "X");
+            assert_eq!(
+                restored.palette.indexed_of(restored.row(0)[0].fg),
+                Some(196)
+            );
+            assert_eq!(restored.palette.indexed_of(restored.row(0)[0].bg), Some(21));
+        }
+    }
+
     #[test]
     fn scoped_attribute_suppression_covers_writes_patches_and_copy_without_allocating() {
         use super::{Canvas, Patch, Style};

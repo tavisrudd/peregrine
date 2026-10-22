@@ -175,6 +175,11 @@ impl FrameComposer {
     }
 
     /// Row `y` of the staged image.
+    /// Rectangles staged for the pending frame, before comparison.
+    pub fn staged_damage(&self) -> &[Rect] {
+        &self.dirty
+    }
+
     pub fn row(&self, y: usize) -> &[StyledCell] {
         &self.back[y * self.width..(y + 1) * self.width]
     }
@@ -802,6 +807,19 @@ mod tests {
             glyph,
             ..StyledCell::default()
         }
+    }
+
+    #[test]
+    fn staged_damage_reports_forced_image_and_unchanged_staging() {
+        let mut composer = FrameComposer::new(4, 2, 4).unwrap();
+        let window = WindowSurface::new(4, 2).unwrap();
+        composer.stage_spans(&window, &[]).unwrap();
+        assert_eq!(composer.staged_damage(), &[Rect::new(0, 0, 4, 2)]);
+        composer.commit();
+        let span = Rect::new(1, 1, 2, 1);
+        composer.stage_spans(&window, &[span]).unwrap();
+        assert_eq!(composer.staged_damage(), &[span]);
+        assert_eq!(composer.diff().count(), 0, "staging is distinct from change");
     }
 
     #[test]

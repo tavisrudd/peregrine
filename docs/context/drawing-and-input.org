@@ -1163,6 +1163,19 @@ wake. Tree-only views and viewport previews always answer with point.
   =set_clipboard= writes an OSC 52 clipboard
   sequence between frames (never inside one), and refuses text whose base64
   form is longer than =CLIPBOARD_LIMIT= (64 KiB).
+  =core/toggle-damage-overlay= cycles off, differ and compositor. Presenter-owned
+  optional cell ages shade final terminal write spans or actual composer staging.
+  Enabled frames freeze normal glyph/style bytes in a reusable bounded arena;
+  idle fades read that accepted copy, even when a private composition has changed
+  the canvas or its palette. Tint encoding does not mutate cells, palette entries,
+  retained composer images or correspondence proofs. Fade-only
+  writes bypass composition, diff and ordinary damage reporting. The loop includes
+  the presenter's optional deadline in its existing waits; disabled state has no
+  deadline, and the last restoration retires the timer. A terminal-shift admission
+  hook reserves green highlighting for scroll reuse; repainted gaps remain red.
+  The named damage faces supply the tint and unknown-default underlay. Indexed
+  backgrounds use the conventional xterm palette; reverse-video cells override
+  the physical background channel while retaining their attributes.
 - =src/tui/key_input.rs=: the one =poll= and =read= of terminal input, which fold an
   ESC before a key (or =ESC ESC [ C=) into the key with Alt; a lone Esc carries
   the end of its =ESC_WINDOW= wait, which the interaction timer records as an

@@ -661,6 +661,12 @@ faces! {
     PULSE_START "pulse-highlight-start" = bg(44, 93, 164);
     /// The colour the landing pulse fades to on a row with no background.
     PULSE_REST "pulse-rest" = bg(12, 19, 27);
+    /// Peak colour mixed faintly into repainted cells by the damage overlay.
+    DAMAGE_REPAINT "damage-repaint" = bg(230, 55, 55);
+    /// Peak colour for terminal-shifted cells (scroll reuse).
+    DAMAGE_SHIFT "damage-shift" = bg(45, 190, 85);
+    /// Damage overlay underlay when a cell uses the unknown terminal default.
+    DAMAGE_REST "damage-rest" = bg(12, 19, 27);
     /// The file info panel's header band.
     FILE_INFO_HEADER "file-info-header" = bg(30, 30, 30);
     /// The file info panel's title.
@@ -973,6 +979,63 @@ const LEVELS: [FaceId; 8] = [
 /// The face of a heading at `level` (1 and up).
 pub(crate) fn level(level: usize) -> FaceId {
     LEVELS[level.clamp(1, LEVELS.len()) - 1]
+}
+
+/// Blend a diagnostic tint into a cell's resolved background. Indexed colors
+/// use the conventional xterm palette; an unknown terminal default uses the
+/// configurable damage-rest face. Light themes can set that underlay too.
+pub(super) fn damage_background(
+    rgb: Option<[u8; 3]>,
+    indexed: Option<u8>,
+    shifted: bool,
+    strength: f32,
+) -> [u8; 3] {
+    const ANSI: [[u8; 3]; 16] = [
+        [0, 0, 0],
+        [128, 0, 0],
+        [0, 128, 0],
+        [128, 128, 0],
+        [0, 0, 128],
+        [128, 0, 128],
+        [0, 128, 128],
+        [192, 192, 192],
+        [128, 128, 128],
+        [255, 0, 0],
+        [0, 255, 0],
+        [255, 255, 0],
+        [0, 0, 255],
+        [255, 0, 255],
+        [0, 255, 255],
+        [255, 255, 255],
+    ];
+    let under = rgb
+        .or_else(|| {
+            indexed.map(|index| match index {
+                0..=15 => ANSI[usize::from(index)],
+                16..=231 => {
+                    let index = index - 16;
+                    let channel = |n: u8| if n == 0 { 0 } else { 55 + 40 * n };
+                    [
+                        channel(index / 36),
+                        channel(index / 6 % 6),
+                        channel(index % 6),
+                    ]
+                }
+                _ => [8 + 10 * (index - 232); 3],
+            })
+        })
+        .or(DAMAGE_REST.bg)
+        .unwrap_or_default();
+    let peak = if shifted {
+        DAMAGE_SHIFT.bg
+    } else {
+        DAMAGE_REPAINT.bg
+    }
+    .unwrap_or(under);
+    let strength = strength.clamp(0.0, 1.0) * 0.18;
+    std::array::from_fn(|i| {
+        (f32::from(under[i]) + (f32::from(peak[i]) - f32::from(under[i])) * strength).round() as u8
+    })
 }
 
 /// A composited, flat theme: every face resolved, with its SGR string.
@@ -1990,6 +2053,28 @@ pub(crate) fn take_problems() -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn damage_blends_light_dark_and_indexed_backgrounds() {
+        for base in [[240, 240, 240], [12, 19, 27]] {
+            assert_eq!(damage_background(Some(base), None, false, 0.0), base);
+            let red = damage_background(Some(base), None, false, 1.0);
+            assert!(red[0] > red[1] && red[0] > red[2]);
+            assert!(red.iter().zip(base).all(|(a, b)| a.abs_diff(b) < 45));
+            let green = damage_background(Some(base), None, true, 1.0);
+            assert!(green[1] > green[0] && green[1] > green[2]);
+        }
+        assert_eq!(damage_background(None, Some(16), false, 0.0), [0, 0, 0]);
+        assert_eq!(
+            damage_background(None, Some(231), false, 0.0),
+            [255, 255, 255]
+        );
+        assert_eq!(damage_background(None, Some(196), false, 0.0), [255, 0, 0]);
+        assert_eq!(
+            damage_background(None, Some(255), false, 0.0),
+            [238, 238, 238]
+        );
+    }
 
     #[test]
     fn directory_prompt_has_independent_name_and_shared_minibuffer_defaults() {

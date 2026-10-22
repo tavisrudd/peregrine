@@ -4934,6 +4934,7 @@ fn run_core_loop(
         );
         let now = Instant::now();
         runtime.frame.display.timer.pass(now);
+        runtime.frame.display.presenter.tick_damage(output, now)?;
         runtime.reconcile_window_panels();
         // A view newly shown in the window takes its kept tree width.
         runtime.apply_tree_share();
@@ -5569,17 +5570,34 @@ fn run_core_loop(
         let mut deadline_frame = false;
         if early_event.is_none() && !runtime.frame.input.has_deferred_input() && !controller_backlog
         {
-            let pulse_due = runtime.frame.readiness_deadline(
+            let mut pulse_due = runtime.frame.readiness_deadline(
                 &mut runtime.navigation,
                 runtime.frontend.as_ref(),
                 mode_updates_allowed,
             );
+            if let Some(due) = runtime.frame.display.presenter.damage_deadline() {
+                if pulse_due.is_none_or(|(old, _, _)| due < old) {
+                    pulse_due = Some((
+                        due,
+                        "damage-overlay",
+                        crate::event_trace::EventClass::Animation,
+                    ));
+                }
+            }
             // A visible preview still loading must reach result collection
             // before a header hold or pulse deadline can put the loop to sleep.
             let companion_waiting = runtime.navigation.source_view.is_none()
                 && runtime.navigation.app.link_preview_waiting();
             if let Some((due, reason, class)) = pulse_due.filter(|_| !companion_waiting) {
                 if !key_input::poll(due.saturating_duration_since(Instant::now()))? {
+                    if reason == "damage-overlay" {
+                        runtime
+                            .frame
+                            .display
+                            .presenter
+                            .tick_damage(output, Instant::now())?;
+                        continue;
+                    }
                     // Run the ordinary result collection on each animation
                     // deadline. Its waits are disabled for this already-paced
                     // frame, so one pending job cannot delay the others.
@@ -6097,6 +6115,7 @@ fn run_core_loop(
                         .as_ref()
                         .map(LinkPulse::next_deadline),
                     runtime.navigation.header().due(),
+                    runtime.frame.display.presenter.damage_deadline(),
                     runtime.frame.input.overlay.due(),
                 ]
                 .into_iter()
@@ -7870,6 +7889,12 @@ fn run_core_loop(
                         } else {
                             runtime.navigation.recenter_current();
                         }
+                        runtime.frame.display.redraw = true;
+                        continue;
+                    }
+                    KeyResolution::Command(ViewCommand::ToggleDamageOverlay) => {
+                        let message = runtime.frame.display.presenter.cycle_damage();
+                        runtime.navigation.echo(message.to_owned());
                         runtime.frame.display.redraw = true;
                         continue;
                     }

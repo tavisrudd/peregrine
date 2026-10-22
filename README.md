@@ -1852,6 +1852,24 @@ frame, resolving `auto` against the terminal's width, and the echo area shows
 the new rate; saved configuration is unchanged. `ESC` or `C-g` leaves the rate
 as it was. The menu takes the same completion keys as the theme menus.
 
+### Repaint damage
+
+`M-x toggle-damage-overlay` cycles **off**, **differ** and **compositor**.
+Differ marks cells actually written to the terminal; compositor marks cells
+staged for comparison, including paints whose contents did not change.
+Repainted cells receive a faint red background that fades over 320 ms.
+Later damage to a cell restarts its fade. Turning the overlay off restores
+all tinted cells immediately. Its own tint and fade writes never enter the
+frame's damage or retained image.
+
+The overlay is off by default and schedules no idle work while disabled.
+Once the last tint fades, its timer stops. The `damage-repaint` and
+`damage-rest` faces customize the tint and the underlay used when the terminal's
+default background is unknown; light themes should set `damage-rest` to their
+background. Explicit cell backgrounds are blended in place. Indexed colors
+use the conventional xterm palette. A `damage-shift` face is reserved for
+terminal scroll reuse; shifted-region reporting will arrive with that feature.
+
 ### Background threads
 
 On Linux hosts with at least four physical cores and known, differing maximum
@@ -3350,6 +3368,9 @@ keeps its own colour and weight; the selected row's match stays `isearch`.
 | `fold-marker`                   | #6e7076                                  | The ellipsis after a folded definition's first line.                   |
 | `pulse-highlight-start`         | on #2c5da4                               | The landing pulse at its brightest.                                    |
 | `pulse-rest`                    | on #0c131b                               | The colour the landing pulse fades to on a row with no background.     |
+| `damage-repaint`                | on #e63737                               | Peak colour mixed faintly into repainted cells by the damage overlay.  |
+| `damage-shift`                  | on #2dbe55                               | Peak colour for terminal-shifted cells (scroll reuse).                 |
+| `damage-rest`                   | on #0c131b                               | Damage overlay underlay when a cell uses the unknown terminal default. |
 | `file-info-header`              | on #1e1e1e                               | The file info panel's header band.                                     |
 | `file-info-title`               | #d2b48c bold                             | The file info panel's title.                                           |
 | `file-info-section`             | #919191                                  | The file info panel's section headings.                                |

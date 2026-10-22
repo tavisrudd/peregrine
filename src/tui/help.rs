@@ -182,6 +182,7 @@ const AREAS: &[Area] = &[
             Command::DumpInteractionStats,
             Command::StartMemorySampling,
             Command::StopMemorySampling,
+            Command::ToggleDamageOverlay,
             Command::Help,
         ],
         mode: None,

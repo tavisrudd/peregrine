@@ -168,6 +168,7 @@ pub(crate) enum Command {
     StartMemorySampling,
     /// Stop idle platform-memory sampling.
     StopMemorySampling,
+    ToggleDamageOverlay,
     FileInfo,
     Execute,
     FindDefinition,
@@ -1608,6 +1609,7 @@ impl Command {
             Self::ClosePreview => "Close the explicit companion preview while keeping its host buffer and point.",
             Self::InspectAction => "Activate the exact prepared action at point: a button runs its named command; a chart cell opens a lower preview pane listing its frozen contributors, slowest first.",
             Self::StartMemorySampling => "Sample this process's platform memory about every 500 ms while the statistics collector is idle, for the idle memory strip in *interaction-stats*. Idle samples never become interaction records. Off by default.",
+            Self::ToggleDamageOverlay => "Cycle repaint damage visualization: off, terminal differ, compositor. Repainted cells fade red; terminal-shifted cells fade green.",
             Self::StopMemorySampling => "Stop idle platform-memory sampling; retained idle samples stay in the strip and the dump.",
             Self::InteractionStats => "Select an existing statistics window or open one, and refresh its frozen snapshot.",
             Self::RefreshInteractionStats => "Refresh interaction statistics on the first invocation; consecutive invocations center the current line, then place it at the top and bottom.",
@@ -1804,6 +1806,7 @@ impl Command {
         Self::DumpInteractionStats,
         Self::StartMemorySampling,
         Self::StopMemorySampling,
+        Self::ToggleDamageOverlay,
         Self::Help,
         Self::PreviousBuffer,
         Self::NextBuffer,
@@ -1999,6 +2002,7 @@ impl Command {
             Self::RefreshInteractionStats => Id::global("interaction-stats-refresh-or-recenter"),
             Self::DumpInteractionStats => Id::global("interaction-stats-dump"),
             Self::StartMemorySampling => Id::global("interaction-stats-memory-sampling-start"),
+            Self::ToggleDamageOverlay => Id::global("toggle-damage-overlay"),
             Self::StopMemorySampling => Id::global("interaction-stats-memory-sampling-stop"),
             Self::Help => Id::global("describe-bindings"),
             Self::PreviousBuffer => Id::global("previous-buffer"),
@@ -2406,6 +2410,7 @@ impl Command {
             | Self::DumpInteractionStats
             | Self::StartMemorySampling
             | Self::StopMemorySampling
+            | Self::ToggleDamageOverlay
             | Self::Help
             | Self::Suspend
             | Self::LoadTheme
