@@ -15,7 +15,7 @@ impl App {
         layout: window::FrameLayout,
     ) -> io::Result<()> {
         if let Some(entries) = &mut self.entries {
-            if layout.active && !layout.tree {
+            if layout.active {
                 // Entries bypass draw_windows, so clear any protected body
                 // before drawing; they cannot retain document body rows.
                 canvas.plan_body(layout, None);

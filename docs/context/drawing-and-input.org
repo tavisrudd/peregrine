@@ -1687,8 +1687,9 @@ definitions-only project index offers =M-.= without advertising =M-k=.
   resize or identity reset falls back to a full frame. Debug-only row receipts
   observe staging, diff access and commit; release workloads omit them.
   Entry listings bypass the shared window painter, so they plan with no
-  retained-body record and clear the protected body before drawing. Tree-only
-  layouts do not protect a body. These paths compose once. An unplanned
+  retained-body record and clear the protected body before drawing, including
+  when the tree is shown. These paths compose once. A visible outline companion
+  does not disable retained contents rows. An unplanned
   protected body asserts in debug builds and forces full recomposition only
   as a release safety net. The staging boundary also asserts that no protected
   body awaits its plan.

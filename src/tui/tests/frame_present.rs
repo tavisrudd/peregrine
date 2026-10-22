@@ -564,6 +564,54 @@ fn cursor_only_frames_keep_body_rows_and_match_a_full_repaint() {
     }
 }
 
+#[test]
+fn character_motion_with_a_visible_tree_keeps_body_rows_and_matches_a_full_repaint() {
+    for source in [false, true] {
+        for width in [100, 170] {
+            let fixture = Fixture::new(&format!("kept-visible-tree-{source}-{width}"));
+            let mut session = cursor_test_session(&fixture, width, source);
+            if let Some(view) = session.navigation.source_view.as_mut() {
+                view.wait_for_outline();
+            }
+            window::companion_command(companion_view(&mut session.navigation), ViewCommand::ToggleTree);
+            fit_active_view(
+                session.frame.display.requested,
+                &mut session.navigation.app,
+                session.navigation.source_view.as_mut(),
+                &mut session.navigation.stage_rx,
+            );
+            while session.navigation.stage_rx.is_some() {
+                preparation::advance_stage(&mut session.navigation.stage_rx,
+                                           &mut session.navigation.app);
+                std::thread::yield_now();
+            }
+            if let Some(view) = session.navigation.source_view.as_mut() {
+                view.wait_for_outline();
+            }
+            settle_highlighting(&mut session);
+            let layout = session.navigation.window().frame_layout();
+            assert!(layout.companion.is_some(), "the outline tree is visible beside contents");
+            assert!(!layout.tree, "contents owns character motion");
+            publish_checked(&mut session, "initial visible-tree frame");
+            for command in [ViewCommand::ForwardChar, ViewCommand::BackwardChar,
+                            ViewCommand::ForwardChar] {
+                run_cursor_fixture(&mut session, command, None);
+                let before = session.frame.display.canvas.composition_passes;
+                let draft = frame_present::prepare(&mut session, false, false).unwrap().unwrap();
+                assert!(session.navigation.window().frame_layout().companion.is_some());
+                assert!(session.frame.display.canvas.keeps_body(), "source={source}, width={width}");
+                assert_eq!(session.frame.display.canvas.composition_passes - before, 1);
+                frame_present::publish(PresentFacets {
+                    navigation: &mut session.navigation,
+                    frame: &mut session.frame,
+                    messages: &mut session.messages,
+                }, &mut TestOutput::new(), draft, None).unwrap();
+            }
+            frame_present::verify_presented(&mut session, "kept motion beside visible tree").unwrap();
+        }
+    }
+}
+
 /// Entry listings bypass draw_windows. A retained document with exactly the
 /// listing's layout must clear before drawing and compose the listing once.
 #[test]
