@@ -2,17 +2,16 @@
 :PROPERTIES:
 :CARD_ID:  C878
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C874: warmed loop allocation test failed with a stale notice in the workspace run, passes alone
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
 :ID: org:01a1656c-8b29-725f-a51f-0b700da1ae18
 :ADDED: [2026-10-22 Thu 14:02]
-:CLOCK_SESSION_ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
 :END:
 :CLOCK:
-CLOCK: [2026-10-23 Fri 14:46]
+CLOCK: [2026-10-23 Fri 14:46]--[2026-10-23 Fri 16:10] => 1:24
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-23 Fri 14:43]
@@ -21,6 +20,13 @@ CLOCK: [2026-10-23 Fri 14:46]
 - Clock-in [2026-10-23 Fri 14:46]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-out [2026-10-23 Fri 16:10]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Card state STARTED → DONE [2026-10-23 Fri 16:10]
+  Note: ce8f7d82
+  Agent: opus-5.5-medium
+  Session-ID: f6e0a83f-f5e6-409f-b018-084de4c1f053
 :END:
 #+title: C878 — Loop allocation test flakes in the full workspace run
 #+date: 2026-10-22
@@ -53,24 +59,53 @@ Allowed paths: =src/tui/tests/navigation_fit.rs= and the code the cause
 points at (ask first if it is outside test fixtures).
 
 Done when:
-- [ ] The cause stated with evidence and fixed; many full parallel runs
+- [X] The cause stated with evidence and fixed; many full parallel runs
   pass.
 
-* TODO Reproduce and fix
+* DONE Reproduce and fix
 :PROPERTIES:
 :ID: org:01a1656c-e866-7019-aef7-b8fc6d2ac1ab
 :ADDED: [2026-10-22 Thu 14:03]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-23 Fri 16:10] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+:END:
 
-Initial hypothesis: the Org allocation fixture supplies a nonexistent
-=loop-allocation.org= path to an in-memory document. That constructor still
-records a backing path, but no loaded file stamp. The monitor's initial
-missing-file observation then legitimately marks the resource stale and
-queues the notice reported on C874. The tests already isolate their loop
-in child processes, which makes ordinary shared Rust globals less likely.
+The cause is the Org fixture's nonexistent =loop-allocation.org= backing
+path. The [[file-rev:4dcb9cf2:src/document.rs::from_source_with][source constructor]] records the path but cannot
+capture a loaded stamp. The [[file-rev:4dcb9cf2:src/tui/file_monitor.rs::loaded_baselines][file monitor's baseline]] therefore requires its
+first missing-file observation to be published.
+[[file-rev:4dcb9cf2:src/resource.rs::observe_disk][Freshness publication]] marks the resource stale and queues a real
+file-change notice. Its arrival can fall inside warm-up or inside the
+counted motion.
 
-Run the unmodified full workspace suite with its normal parallel test
-runner, stopping the baseline series at the first matching failure or ten
-runs. If confirmed, keep real monitoring covered with an immutable private
-file and a validated loaded baseline, then require ten full parallel passes.
-No sleeps, deadline increases or production changes are planned.
+The unmodified allocation symptom did not recur in ten full parallel runs:
+both loop tests pass in all ten; nine workspace runs pass overall. One run
+fails only in =worker::tests::latest_worker_takes_the_newest_waiting_request=
+(the run-count assertion expects at most two), before any source change.
+This unrelated baseline failure is recorded for the supervisor.
+
+A freshness invariant outside the allocation counter reproduces the actual
+stale-file condition under the full parallel suite. The Org child fails on
+warm-up pass 0 (=Right=), with =loaded stamp=None= and the visible
+=File changed on disk; press C-l for the newest version.= notice. The source
+variant passes. This establishes the invalid fixture even when the notice
+arrives early enough for the original allocation counter to pass.
+
+The fixture now writes its immutable text to a private real file before
+loading, so the initial monitor comparison has a valid baseline. Monitoring
+remains active. The shared helper requires a loaded file stamp and verifies
+freshness after every warm-up and counted pass, keeping the original zero
+allocation and actual-point-movement assertions. No sleeps, deadlines,
+production code or timeout values change. Both focused loop tests pass;
+two full parallel workspace runs, fmt and clippy pass on the initial base.
+The fixture-only fix is committed as
+[[file-rev:ce8f7d82:src/tui/tests/navigation_fit.rs][the monitored loop fixture correction]]
+and has ten consecutive full parallel workspace passes on base 2d87d7b9,
+with both guarded loop regressions passing each time. These use the normal
+runner without test filters or a test-thread override. Final rebase onto
+main 4dcb9cf2 is complete as ce8f7d82; fmt, the additional full workspace
+run and clippy pass on that final code. The branch is clean and ready for
+review. Only the test file changes; no production comparison is needed.
