@@ -1769,7 +1769,12 @@ A click in the other window selects it and lands there; the wheel scrolls the
 window under the pointer without selecting it. Hovering a link highlights it and
 echoes its target in whichever window it is in, as Emacs's `mouse-face` does;
 the hover ends when the pointer leaves the link and whenever another window is
-selected. Hover stays live while a picker or prompt is open, and ends while a
+selected. For an Org-file target, the echo appends its `#+title` in the
+`link-target-title` face when the background lookup finishes. Missing,
+unreadable or untitled files keep the target alone without an error. The
+lookup reads only the first 64 KiB or 256 lines, so a title beyond that prefix
+is not shown. A held hover keeps its result; hovering again checks the file.
+Hover stays live while a picker or prompt is open, and ends while a
 confirmation window is. Dragging the divider between side-by-side windows with
 the left button
 (`core/mouse-drag-vertical-line`, bound to `<vertical-line> <down-mouse-1>`)
@@ -3376,6 +3381,7 @@ keeps its own colour and weight; the selected row's match stays `isearch`.
 | `completions-annotations`       | #898c91                                  | Locations and descriptions beside picker results.                      |
 | `xref-location`                 | #8c8c8c                                  | The file and line of a definition in the xref picker.                  |
 | `position-notice`               | #808080                                  | The position notice in the echo area, which fades from this colour.    |
+| `link-target-title`             | #898c91                                  | The target Org file's title beside its hovered link target in the echo area. |
 | `outline-path`                  | #808080                                  | Separators and the ellipsis of an outline path in heading search.      |
 | `outline-id`                    | #60656f                                  | A heading's ID beside it in the tree.                                  |
 | `vertical-border`               | #5a5a5a                                  | Divider between a buffer's tree companion and contents.                |

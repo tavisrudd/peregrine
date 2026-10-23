@@ -48,6 +48,14 @@ transaction. The byte ceiling is enforced during chunked reading, with a
 one-byte overflow probe so a file exactly at the ceiling is valid. A growing
 file cannot bypass that ceiling; oversize input fails without publishing bytes.
 
+Metadata prefixes are distinct from complete snapshots. The worker-only
+=read_file_prefix= helper returns at most its byte and line limits, with a
+single regular-file FileStamp check for cache validation. It never admits
+that prefix as ResourceData or rejects a large file merely because its tail
+exceeds the prefix limit. Cancellation is checked between bounded chunks.
+Held hover metadata intentionally keeps the accepted result until re-entry.
+
+
 * Resource authority
 :PROPERTIES:
 :ID: org:01a11a9a-34af-703e-9964-d27100161ab5

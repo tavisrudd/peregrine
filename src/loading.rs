@@ -36,6 +36,61 @@ pub(crate) fn read_file_snapshot_bounded(
     )
 }
 
+/// A bounded metadata prefix, not authority for a complete resource snapshot.
+/// A matching cached stamp skips the read. All file operations stay on the
+/// caller's worker; held hovers intentionally retain their accepted result.
+pub(crate) struct FilePrefix {
+    pub stamp: crate::resource::FileStamp,
+    pub bytes: Option<Vec<u8>>,
+}
+
+pub(crate) fn read_file_prefix(
+    path: &Path,
+    permit: &WorkerPermit,
+    max_bytes: usize,
+    max_lines: usize,
+    cached: Option<&crate::resource::FileStamp>,
+) -> io::Result<FilePrefix> {
+    use io::Read;
+    permit.check().map_err(io::Error::other)?;
+    let mut file = open_candidate(path)?;
+    let metadata = file.metadata()?;
+    if !metadata.is_file() {
+        return Err(io::Error::other("not a regular file"));
+    }
+    let stamp = crate::resource::FileStamp::from_metadata(&metadata);
+    if cached == Some(&stamp) {
+        return Ok(FilePrefix { stamp, bytes: None });
+    }
+    let mut bytes = Vec::with_capacity(max_bytes.min(4096));
+    let mut chunk = [0; 4096];
+    let mut lines = 0;
+    while bytes.len() < max_bytes && lines < max_lines {
+        permit.check().map_err(io::Error::other)?;
+        let limit = chunk.len().min(max_bytes - bytes.len());
+        let count = file.read(&mut chunk[..limit])?;
+        if count == 0 {
+            break;
+        }
+        let mut end = count;
+        for (index, byte) in chunk[..count].iter().enumerate() {
+            if *byte == b'\n' {
+                lines += 1;
+                if lines == max_lines {
+                    end = index + 1;
+                    break;
+                }
+            }
+        }
+        bytes.extend_from_slice(&chunk[..end]);
+    }
+    permit.check().map_err(io::Error::other)?;
+    Ok(FilePrefix {
+        stamp,
+        bytes: Some(bytes),
+    })
+}
+
 fn read_text_file_snapshot_after(
     path: &Path,
     permit: &WorkerPermit,
@@ -275,6 +330,46 @@ mod tests {
     use super::*;
     use std::fs::FileTimes;
     use std::os::unix::{ffi::OsStrExt, fs::symlink};
+
+    #[test]
+    fn metadata_prefix_bounds_lines_and_bytes_and_reuses_the_stamp() {
+        let fixture = crate::test_fixtures::FixtureDir::new(&[(
+            "prefix.org",
+            b"#+title: First\nsecond\nthird\n",
+        )]);
+        let path = fixture.path().join("prefix.org");
+        let permit = WorkerPermit::for_test();
+        let prefix = read_file_prefix(&path, &permit, 64 * 1024, 2, None).unwrap();
+        assert_eq!(
+            prefix.bytes.as_deref(),
+            Some(&b"#+title: First\nsecond\n"[..])
+        );
+        assert!(
+            read_file_prefix(&path, &permit, 64 * 1024, 2, Some(&prefix.stamp))
+                .unwrap()
+                .bytes
+                .is_none()
+        );
+        let limited = read_file_prefix(&path, &permit, 5, 256, None).unwrap();
+        assert_eq!(limited.bytes.as_deref(), Some(&b"#+tit"[..]));
+        fs::write(&path, b"#+title: Replacement title\n").unwrap();
+        let changed =
+            read_file_prefix(&path, &permit, 64 * 1024, 256, Some(&prefix.stamp)).unwrap();
+        assert_ne!(changed.stamp, prefix.stamp);
+        assert_eq!(
+            changed.bytes.as_deref(),
+            Some(&b"#+title: Replacement title\n"[..])
+        );
+        assert!(read_file_prefix(fixture.path(), &permit, 65536, 256, None).is_err());
+        assert!(read_file_prefix(
+            &fixture.path().join("missing.org"),
+            &permit,
+            65536,
+            256,
+            None
+        )
+        .is_err());
+    }
 
     #[test]
     fn content_detection_uses_loaded_bytes_and_preserves_explicit_mode() {

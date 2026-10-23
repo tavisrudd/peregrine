@@ -953,6 +953,26 @@ impl AuxiliaryPreview {
             shown.buffer.view_mut().clear_preview_hover()
         }
     }
+    /// Lend only the hovered link from the same accepted auxiliary provider.
+    pub(super) fn hover_title(&self) -> Option<super::hover_title::Source<'_>> {
+        let painted = self.engine.painted.as_ref()?;
+        let Placement::Auxiliary {
+            shown: Some(shown), ..
+        } = &self.engine.placement
+        else {
+            return None;
+        };
+        let source = shown.buffer.view().hover_title()?;
+        if shown.buffer.geometry_pending() {
+            return None;
+        }
+        let witness = shown
+            .buffer
+            .view()
+            .preview_witness(painted.stamp.buffer, painted.layout);
+        (painted.stamp == PaintStamp::of(&witness)).then_some(source)
+    }
+
     /// Resolve only an accepted producer-proved auxiliary cell; the provider
     /// remains provisional and its action data stays in its frozen snapshot.
     pub(super) fn prepared_action_at(

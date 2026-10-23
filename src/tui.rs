@@ -84,6 +84,7 @@ mod fill_column;
 mod frame_echo;
 mod frame_present;
 mod frame_rate;
+mod hover_title;
 pub(crate) use frame_rate::FpsPolicy;
 mod frame_state;
 mod line_layout;
@@ -5000,6 +5001,8 @@ fn run_core_loop(
         {
             runtime.frame.display.redraw = true;
         }
+        let hover_target = hover_title::target(&runtime.navigation, &runtime.frame);
+        runtime.frame.display.redraw |= runtime.frame.hover_title.poll(hover_target);
         let point_target = point_information::target(&runtime.navigation);
         if runtime
             .frame

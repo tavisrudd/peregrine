@@ -139,6 +139,14 @@ pub(super) trait LinkHover {
     }
     /// The hovered link's target while it is echoed.
     fn link_hover_echo(&self) -> Option<&str>;
+    /// The hovered link in an accepted auxiliary provider, if any.
+    fn auxiliary_hover_title(&self) -> Option<super::hover_title::Source<'_>> {
+        None
+    }
+    /// The displayed hover's immutable origin for optional shared metadata.
+    fn hover_title(&self) -> Option<super::hover_title::Source<'_>> {
+        None
+    }
 }
 
 /// Checks `clear_link_hover` on any view: a hovered link and a hovered
@@ -414,7 +422,8 @@ pub(super) trait InteractionReadiness {
 
 /// Everything a picker preview asks of a view.
 pub(super) trait PreviewView:
-    StyledRows
+    LinkHover
+    + StyledRows
     + InteractionReadiness
     + super::modeline::ModelineData
     + super::point_information::PointInformation
@@ -429,7 +438,8 @@ pub(super) trait PreviewView:
 }
 
 impl<
-        T: StyledRows
+        T: LinkHover
+            + StyledRows
             + InteractionReadiness
             + super::modeline::ModelineData
             + super::point_information::PointInformation

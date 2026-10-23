@@ -639,6 +639,8 @@ faces! {
     XREF_LOCATION "xref-location" = fg(140, 140, 140);
     /// The position notice in the echo area, which fades from this colour.
     POSITION_NOTICE "position-notice" = fg(128, 128, 128);
+    /// The target Org file's title beside its hovered link target in the echo area.
+    LINK_TARGET_TITLE "link-target-title" = fg(137, 140, 145);
     /// Separators and the ellipsis of an outline path in heading search.
     OUTLINE_PATH "outline-path" = fg(128, 128, 128);
     /// A heading's ID beside it in the tree.

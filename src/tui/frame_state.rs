@@ -23,6 +23,7 @@ pub(super) struct FrameRuntime {
     pub display: FrameDisplay,
     pub echo: FrameEcho,
     pub point_information: super::point_information::Controller,
+    pub hover_title: super::hover_title::Controller,
     pub interaction_dump: super::interaction_dump::Controller,
 }
 pub(super) struct FrameInput {
@@ -1253,6 +1254,11 @@ impl SessionRuntime {
             let serial = self.frame.display.presenter.presented_serial();
             self.frame.display.redraw |=
                 self.navigation.window_mut().auxiliary_hover(mouse, serial);
+            let mut hovered = self
+                .navigation
+                .window()
+                .auxiliary_hover_title()
+                .map(|_| self.navigation.selected_window_ref().window);
             let frame = self.frame.selection.id();
             for layout in &self.frame.display.others {
                 if let Some(view) = self.navigation.parked_view_mut(window::WindowRef {
@@ -1260,7 +1266,13 @@ impl SessionRuntime {
                     window: layout.window,
                 }) {
                     self.frame.display.redraw |= view.view_mut().auxiliary_hover(mouse, serial);
+                    if view.view().auxiliary_hover_title().is_some() {
+                        hovered = Some(layout.window);
+                    }
                 }
+            }
+            if let Some(window) = hovered {
+                self.frame.input.hover_window = Some(window);
             }
         }
         let contains = |layout: window::FrameLayout| {
@@ -2951,6 +2963,7 @@ mod tests {
         keymap.set_modes(&crate::mode::ORG_MODE, &[], &[]);
         FrameRuntime {
             point_information: Default::default(),
+            hover_title: Default::default(),
             interaction_dump: Default::default(),
             selection: window::Frame::with_min_columns(FrameId(id), WindowId::FIRST, minimum),
             input: FrameInput {

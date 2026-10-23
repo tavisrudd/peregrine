@@ -10,7 +10,7 @@ use super::{
 use crate::document::{OutlineDocument, PreparedRevision};
 use std::{collections::VecDeque, io, time::Duration};
 
-mod target;
+pub(super) mod target;
 
 /// Window-local intent. The preview engine owns its provisional interpretation,
 /// requests and publication; this owner supplies only selection and placement.
@@ -355,6 +355,11 @@ impl Companion {
     }
     pub(super) fn commit_paint(&mut self, serial: Option<u64>) {
         self.preview.commit_paint(serial);
+    }
+    pub(super) fn hover_title(&self) -> Option<super::hover_title::Source<'_>> {
+        (self.visible && self.preview.error().is_none())
+            .then(|| self.preview.hover_title())
+            .flatten()
     }
     pub(super) fn hover(
         &mut self,

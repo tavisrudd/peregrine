@@ -8266,6 +8266,27 @@ impl buffer::LinkHover for SourceView {
     fn link_hover_echo(&self) -> Option<&str> {
         self.hovered_link.and(self.echo_message())
     }
+    fn hover_title(&self) -> Option<super::hover_title::Source<'_>> {
+        let (row, start, end) = self.hovered_link?;
+        let hit = self
+            .visible_links
+            .iter()
+            .find(|hit| hit.row == row && hit.start == start && hit.end == end)?;
+        let echo = self
+            .echo_message
+            .as_ref()
+            .filter(|echo| echo.kind() == super::message_log::EchoKind::Transient)?;
+        if &**echo != hit.target.as_str() {
+            return None;
+        }
+        Some(super::hover_title::Source {
+            target: echo,
+            path: &self.path,
+            resource: &self.buffer.resource,
+            document: None,
+            offset: None,
+        })
+    }
 }
 
 impl buffer::Fit for SourceView {

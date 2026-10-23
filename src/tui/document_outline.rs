@@ -539,6 +539,49 @@ impl buffer::LinkHover for App {
     fn link_hover_echo(&self) -> Option<&str> {
         self.hovered_link.and(self.echo_message.as_deref())
     }
+    fn auxiliary_hover_title(&self) -> Option<super::hover_title::Source<'_>> {
+        self.link_preview
+            .as_deref()
+            .and_then(super::link_preview::Companion::hover_title)
+    }
+    fn hover_title(&self) -> Option<super::hover_title::Source<'_>> {
+        if let Some(source) = self
+            .link_preview
+            .as_deref()
+            .and_then(super::link_preview::Companion::hover_title)
+        {
+            return Some(source);
+        }
+        let document = self.buffer.prepared_document();
+        let echo = self
+            .echo_message
+            .as_ref()
+            .filter(|echo| echo.kind() == super::message_log::EchoKind::Transient)?;
+        let offset = if let Some(link) = self.header.hovered_link(&document.revision()) {
+            if &**echo != link.target.as_str() {
+                return None;
+            }
+            link.offset
+        } else {
+            let fact = super::buffer::LineLinks::hovered_preview_link(self)?;
+            let target = if fact.anchor {
+                echo.strip_prefix('#')?
+            } else {
+                echo
+            };
+            if target != fact.target {
+                return None;
+            }
+            fact.prepared_offset
+        };
+        Some(super::hover_title::Source {
+            target: echo,
+            path: self.buffer.path(),
+            resource: document.resource(),
+            document: Some(document),
+            offset: Some(offset),
+        })
+    }
 }
 
 impl outline_tree::PreambleEntry for OutlineItem {

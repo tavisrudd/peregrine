@@ -78,7 +78,7 @@ fn request_resolved_with_client(
         ),
     };
     let preparation = LinkPreparation {
-        document,
+        document: Some(document),
         source,
         link: target,
         target_error,
@@ -99,8 +99,8 @@ fn request_resolved_with_client(
     }
 }
 
-struct LinkPreparation {
-    document: OutlineDocument,
+pub(in crate::tui) struct LinkPreparation {
+    document: Option<OutlineDocument>,
     source: Option<Arc<Snapshot>>,
     link: crate::file_link::LinkTarget,
     target_error: Option<String>,
@@ -119,6 +119,54 @@ impl TargetPreparation for LinkPreparation {
     }
 
     fn prepare(&self, permit: &WorkerPermit, request: &Request) -> Result<Buffer, String> {
+        let destination = self.resolve(permit)?;
+        navigation::load_link_preview(
+            permit,
+            request,
+            destination.link,
+            destination.snapshot,
+            destination.initial,
+        )
+    }
+}
+
+/// The same destination facts feed full previews and bounded hover metadata.
+pub(in crate::tui) struct Destination {
+    pub link: FileLink,
+    snapshot: Option<(
+        Arc<crate::resource::ResourceData>,
+        &'static crate::mode::MajorMode,
+    )>,
+    initial: Option<InitialTarget>,
+}
+
+impl LinkPreparation {
+    pub(in crate::tui) fn for_hover(
+        document: Option<OutlineDocument>,
+        source: Option<Arc<Snapshot>>,
+        resolved: Result<crate::file_link::LinkTarget, String>,
+        fallback: BufferKey,
+    ) -> Self {
+        let (link, target_error) = match resolved {
+            Ok(link) => (link, None),
+            Err(error) => (crate::file_link::LinkTarget::new("", None), Some(error)),
+        };
+        Self {
+            document,
+            source,
+            link,
+            target_error,
+            fallback,
+            identity: PreparationIdentity {
+                producer: crate::command_name::Name::core("link-hover-title"),
+                revision: 0,
+                options: 0,
+            },
+            client: crate::frontend::active(),
+        }
+    }
+
+    pub(in crate::tui) fn resolve(&self, permit: &WorkerPermit) -> Result<Destination, String> {
         permit.check()?;
         if let Some(error) = &self.target_error {
             return Err(error.clone());
@@ -140,7 +188,11 @@ impl TargetPreparation for LinkPreparation {
                 None,
                 None,
             )?;
-            return navigation::load_link_preview(permit, request, link, None, None);
+            return Ok(Destination {
+                link,
+                snapshot: None,
+                initial: None,
+            });
         }
         if crate::tui::is_web_link(self.link.text()) {
             return Err("External links have no passive preview".to_owned());
@@ -156,7 +208,11 @@ impl TargetPreparation for LinkPreparation {
             .as_ref()
             .map_or(&self.fallback.0, |source| &source.path);
         let source = self.source.as_ref().map_or_else(
-            || Ok(&*self.document),
+            || {
+                self.document
+                    .as_deref()
+                    .ok_or_else(|| "This link has no source file position".to_owned())
+            },
             |source| source.resource.text().map_err(|error| error.to_string()),
         )?;
         match super::super::link_resolution::local_target(permit, &self.link, source, path)? {
@@ -165,25 +221,27 @@ impl TargetPreparation for LinkPreparation {
                     .source
                     .as_ref()
                     .ok_or("This link has no source file position")?;
-                let mode = if Arc::ptr_eq(&snapshot.resource, self.document.resource()) {
-                    self.document.mode()
+                let mode = if let Some(document) = self
+                    .document
+                    .as_ref()
+                    .filter(|document| Arc::ptr_eq(&snapshot.resource, document.resource()))
+                {
+                    document.mode()
                 } else {
                     crate::mode::mode_for_resource(&snapshot.path, &snapshot.resource)
                         .map_err(|error| error.to_string())?
                 };
-                navigation::load_link_preview(
-                    permit,
-                    request,
-                    FileLink {
+                Ok(Destination {
+                    link: FileLink {
                         path: snapshot.path.clone(),
                         revision: snapshot.resource.revision.clone(),
                         line: None,
                         search: None,
                         column: None,
                     },
-                    Some((snapshot.resource.clone(), mode)),
-                    Some(initial),
-                )
+                    snapshot: Some((snapshot.resource.clone(), mode)),
+                    initial: Some(initial),
+                })
             }
             Some(InternalLink::IdElsewhere(id)) => {
                 let initial = InitialTarget::Jump(JumpTarget::Id(id));
@@ -198,19 +256,17 @@ impl TargetPreparation for LinkPreparation {
                             .to_owned(),
                     );
                 }
-                navigation::load_link_preview(
-                    permit,
-                    request,
-                    FileLink {
+                Ok(Destination {
+                    link: FileLink {
                         path: resolved.path,
                         revision: None,
                         line: None,
                         search: None,
                         column: None,
                     },
-                    None,
-                    Some(initial),
-                )
+                    snapshot: None,
+                    initial: Some(initial),
+                })
             }
             None => {
                 if crate::tui::empty_file_link_path(self.link.text()) {
@@ -244,9 +300,11 @@ impl TargetPreparation for LinkPreparation {
                     false,
                 )?;
                 match classified {
-                    LinkDestination::File { link, .. } => {
-                        navigation::load_link_preview(permit, request, link, None, None)
-                    }
+                    LinkDestination::File { link, .. } => Ok(Destination {
+                        link,
+                        snapshot: None,
+                        initial: None,
+                    }),
                     LinkDestination::PreparedHere { .. } => {
                         unreachable!("file classifier returns only filesystem destinations")
                     }

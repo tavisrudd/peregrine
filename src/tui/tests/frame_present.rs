@@ -1800,3 +1800,50 @@ fn scrolling_one_window_keeps_another_windows_tree_pane() {
     }
     assert!(stable_layouts > 0, "exercise retained trees after the header transition");
 }
+
+
+#[test]
+fn hover_title_publication_changes_only_echo_and_matches_a_full_repaint() {
+    use super::super::{buffer::LinkHover, hover_title};
+    for width in [100, 54] {
+        for split in [false, true] {
+            let fixture = Fixture::new(&format!("hover-title-{width}-{split}"));
+            fs::write(fixture.path("a.org"), "* Hover\nSee [[file:b.org][target label]].\n").unwrap();
+            fs::write(fixture.path("b.org"), "#+title: The target title\n* Target\n").unwrap();
+            let mut session = session(&fixture, width);
+            if split { session.run_window_command(ViewCommand::SplitWindowBelow); refit(&mut session); }
+            publish_checked(&mut session, "initial hover title fixture");
+            let at = (0..28).find_map(|row| {
+                let text = session.frame.display.canvas.row_text(row);
+                text.find("target label").map(|column| (column, row))
+            }).unwrap();
+            let layout = session.frame.display.presented;
+            session.navigation.app.hover_link(MouseEvent {
+                kind: MouseEventKind::Moved, column: at.0 as u16, row: at.1 as u16,
+                modifiers: KeyModifiers::NONE,
+            }, layout, window::MouseTarget::Window(layout.window));
+            let target = hover_title::target(&session.navigation, &session.frame).unwrap();
+            session.frame.hover_title.prepare_publication(target);
+            publish_checked(&mut session, "target remains visible before title publication");
+            assert!(session.frame.display.canvas.row_text(29).contains("file:b.org"));
+            session.frame.hover_title.wait_ready();
+            let target = hover_title::target(&session.navigation, &session.frame).unwrap();
+            assert!(session.frame.hover_title.poll(Some(target)));
+            let (kept, written) = publish_checked(&mut session, "hover title echo-only publication");
+            assert!(kept);
+            assert_eq!(written.rows, 1, "only the echo row changes");
+            let echo = session.frame.display.canvas.row_text(29);
+            assert!(echo.contains("file:b.org"));
+            assert!(echo.contains("The target title"));
+            let column = super::super::visible_width(&echo[..echo.find("The target title").unwrap()]);
+            let target_column = echo.find("file:b.org").unwrap();
+            let title_face = session.frame.display.canvas.palette.rgb(super::super::faces::LINK_TARGET_TITLE.fg.unwrap());
+            let cells = session.frame.display.canvas.surface().cells();
+            assert_eq!(cells[29 * width + column].fg, title_face);
+            assert_ne!(cells[29 * width + column].fg, cells[29 * width + target_column].fg);
+            session.frame.echo.notice = Some(("higher priority notice".to_owned(), None));
+            publish_checked(&mut session, "hover title preserves notice priority");
+            assert!(session.frame.display.canvas.row_text(29).contains("higher priority notice"));
+        }
+    }
+}

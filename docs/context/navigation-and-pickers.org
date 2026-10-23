@@ -2243,6 +2243,15 @@ reached by movement belongs to that movement, and an owner whose poll selected
 nothing is dropped so a later reflow or revision load stays unattributed.
 Hover-selected loads have no owner yet.
 
+Hover echo does not require a companion. The shared title controller uses
+the same destination-only resolver as link previews, preserving authored
+bases and immutable origin facts without loading a buffer. An Org title
+from the bounded file prefix is appended to the existing target when ready.
+Missing or unreadable targets and files without a title retain target-only
+echo. The metadata never changes navigation, source authority or preview
+selection, and stale completions cannot label another hovered link.
+
+
 Link previews prepare an independent interpretation, preserving the source
 snapshot and explicit mode. They do not change canonical origin or peer folds.
 Prepared producers report their resolved physical provider key separately from

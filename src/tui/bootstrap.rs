@@ -848,6 +848,7 @@ pub(super) fn initialize<'a>(
         frame: frame_state::FrameRuntime {
             interaction_dump: super::interaction_dump::Controller::new(state_dir),
             point_information: Default::default(),
+            hover_title: Default::default(),
             selection: input_frame,
             input: frame_state::FrameInput {
                 overlay,

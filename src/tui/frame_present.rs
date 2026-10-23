@@ -499,9 +499,12 @@ fn compose_once(
         Overlay::None => navigation.window().minibuffer_prompt(),
         _ => None,
     };
+    let other_hover = frame_state::other_hover_echo(navigation, frame);
+    let hover_target = super::hover_title::target(navigation, frame);
+    let hover_echo = frame.hover_title.echo(hover_target, layout.echo.width);
     let sources = frame_echo::EchoSources {
         overlay: overlay_echo,
-        other_hover: frame_state::other_hover_echo(navigation, frame),
+        other_hover,
         source: navigation
             .source_view
             .as_ref()
@@ -511,7 +514,8 @@ fn compose_once(
             .point_information
             .echo(super::point_information::target(navigation)),
         overlay_menu_active: menu_active,
-    };
+    }
+    .with_hover(hover_echo);
     let prompt = frame_echo::PromptDisplay {
         prompt,
         fallback_notice: navigation.window().minibuffer_notice(),

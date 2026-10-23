@@ -63,6 +63,28 @@ pub(super) struct EchoSources<'a> {
     pub overlay_menu_active: bool,
 }
 
+/// Optional hover metadata uses the same compositor and priority as its target.
+pub(super) struct AnnotatedEcho<'a> {
+    sources: EchoSources<'a>,
+    hover: Option<Text<'a>>,
+}
+impl<'a> From<EchoSources<'a>> for AnnotatedEcho<'a> {
+    fn from(sources: EchoSources<'a>) -> Self {
+        Self {
+            sources,
+            hover: None,
+        }
+    }
+}
+impl<'a> EchoSources<'a> {
+    pub(super) fn with_hover(self, hover: Option<Text<'a>>) -> AnnotatedEcho<'a> {
+        AnnotatedEcho {
+            sources: self,
+            hover,
+        }
+    }
+}
+
 /// Borrowed frame footer and window query; the window retains its cursor.
 #[derive(Clone, Copy)]
 pub(super) struct PromptDisplay<'a> {
@@ -150,14 +172,15 @@ impl FrameEcho {
         }
     }
 
-    pub(super) fn paint(
+    pub(super) fn paint<'a>(
         &mut self,
         canvas: &mut Canvas,
         rect: canvas::Rect,
         now: Instant,
-        sources: EchoSources<'_>,
-        prompt: PromptDisplay<'_>,
+        sources: impl Into<AnnotatedEcho<'a>>,
+        prompt: PromptDisplay<'a>,
     ) {
+        let AnnotatedEcho { sources, hover } = sources.into();
         let position_phase = self
             .position_notice
             .as_ref()
@@ -172,10 +195,13 @@ impl FrameEcho {
         let left = match sources.overlay {
             OverlayEcho::Exclusive(echo) => echo.map(Text::plain),
             OverlayEcho::Ordinary => notice
-                .or(sources.other_hover)
-                .or(sources.source)
-                .or(sources.document)
                 .map(Text::plain)
+                .or(hover)
+                .or(sources
+                    .other_hover
+                    .or(sources.source)
+                    .or(sources.document)
+                    .map(Text::plain))
                 .or(sources
                     .point_information
                     .filter(|_| prompt.prompt.is_none())),
