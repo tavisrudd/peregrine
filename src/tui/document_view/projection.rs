@@ -11,6 +11,8 @@ const PREVIEW_BLOCK_CAP: usize = 256 * 1024;
 pub(super) struct HoverWitness {
     revision: crate::document::PreparedRevision,
     target: (usize, usize),
+    /// The text of a link that owns its target, which no range identifies.
+    owned: Option<String>,
     anchor: bool,
     pointer: MouseEvent,
 }
@@ -50,6 +52,10 @@ impl App {
                 self.source_byte_base.checked_add(hit.drawn.target.0)?,
                 self.source_byte_base.checked_add(hit.drawn.target.1)?,
             ),
+            owned: hit
+                .drawn
+                .owned
+                .map(|_| self.view.drawn_target(hit.drawn, &self.source)),
             anchor: hit.drawn.anchor,
             pointer: self.hover_pointer?,
         })
@@ -70,7 +76,13 @@ impl App {
                 self.source_byte_base.checked_add(hit.drawn.target.0)?,
                 self.source_byte_base.checked_add(hit.drawn.target.1)?,
             );
-            (target == witness.target && hit.drawn.anchor == witness.anchor)
+            let owned = hit
+                .drawn
+                .owned
+                .map(|_| self.view.drawn_target(hit.drawn, &self.source));
+            (target == witness.target
+                && owned == witness.owned
+                && hit.drawn.anchor == witness.anchor)
                 .then_some((hit.row, hit.start, hit.end))
         });
         if hovered.is_none()
@@ -204,13 +216,13 @@ impl App {
             self.literals.view(first_byte..last_byte),
             Some(self.buffer.prepared_document().todo_keywords()),
         );
-        if let Some(row) = org_title_row(
-            self,
-            self.source_byte_base == 0 && first_byte == 0,
-            window::render_width(self.rendered_width),
-        ) {
-            prepend_org_title_row(&mut rendered, &row);
-        }
+        let starts = self.source_byte_base == 0 && first_byte == 0;
+        let width = window::render_width(self.rendered_width);
+        prepend_org_leading_rows(
+            &mut rendered,
+            org_title_row(self, starts, width).as_deref(),
+            org_card_link_rows(self, starts, width).as_ref(),
+        );
         let local_line = anchor_line - first_line + 1;
         let selected = cursor_leading_row
             .filter(|row| first_byte == 0 && *row < leading_unmapped_rows(&rendered.source_lines))
@@ -913,10 +925,11 @@ impl App {
             view,
         );
         view.bind_positions(self.buffer.prepared_document(), self.source_byte_base);
-        if let Some(row) = org_title_row(self, self.source_byte_base == 0, render_width) {
-            let view = Arc::get_mut(&mut self.view).expect("unshared rows");
-            prepend_org_title_row(view, &row);
-        }
+        let starts = self.source_byte_base == 0;
+        let title = org_title_row(self, starts, render_width);
+        let cards = org_card_link_rows(self, starts, render_width);
+        let view = Arc::get_mut(&mut self.view).expect("unshared rows");
+        prepend_org_leading_rows(view, title.as_deref(), cards.as_ref());
         let view = Arc::get_mut(&mut self.view).expect("unshared rows");
         view.index_rows();
         view.prepare_source_appearance(self.buffer.prepared_document(), self.source_byte_base);

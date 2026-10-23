@@ -67,7 +67,7 @@ pub(crate) struct SourceFacts {
     pub(crate) todo: std::sync::Arc<crate::render::TodoKeywords>,
     properties: Vec<Property>,
     len: usize,
-    card: Option<(usize, Option<usize>)>,
+    card: Option<CardProperties>,
     base_directories: Vec<BaseDirectory>,
 }
 struct Property {
@@ -119,7 +119,18 @@ enum PropertyKind {
     CustomId,
     CardId,
     TodoState,
+    Groups,
+    DependsOn,
     BaseDirectory,
+}
+
+/// Property indexes of the proven meta drawer.
+#[derive(Clone, Copy)]
+struct CardProperties {
+    id: usize,
+    state: Option<usize>,
+    groups: Option<usize>,
+    depends_on: Option<usize>,
 }
 
 /// Immutable buffer facts from one proven metadata drawer.
@@ -127,6 +138,23 @@ enum PropertyKind {
 pub(crate) struct CardMetadata<'a> {
     pub(crate) id: &'a str,
     pub(crate) state: Option<&'a str>,
+    /// Raw `:GROUPS:` value; see [`card_ids`].
+    pub(crate) groups: Option<&'a str>,
+    /// Raw `:DEPENDS_ON:` value; see [`card_ids`].
+    pub(crate) depends_on: Option<&'a str>,
+}
+
+/// The card IDs in a `:GROUPS:` or `:DEPENDS_ON:` value: whitespace or comma
+/// separated, in order. A word that is not a card ID (`C` and digits, which
+/// also keeps path separators out of the link target) is skipped.
+pub(crate) fn card_ids(value: &str) -> impl Iterator<Item = &str> {
+    value
+        .split(|c: char| c == ',' || c.is_whitespace())
+        .filter(|word| {
+            word.strip_prefix('C').is_some_and(|digits| {
+                !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit())
+            })
+        })
 }
 
 /// Worker copies poll between bounded UTF-8 chunks, including long labels.
@@ -503,6 +531,10 @@ impl SourceFacts {
                         PropertyKind::BaseDirectory
                     } else if key.eq_ignore_ascii_case("TODO_STATE") {
                         PropertyKind::TodoState
+                    } else if key.eq_ignore_ascii_case("GROUPS") {
+                        PropertyKind::Groups
+                    } else if key.eq_ignore_ascii_case("DEPENDS_ON") {
+                        PropertyKind::DependsOn
                     } else {
                         continue;
                     };
@@ -652,18 +684,26 @@ impl SourceFacts {
             if title != "meta" && title != "COMMENT meta" {
                 continue;
             }
-            let mut state_index = None;
-            for (index, state) in properties.iter().enumerate() {
+            let mut found = CardProperties {
+                id: index,
+                state: None,
+                groups: None,
+                depends_on: None,
+            };
+            for (index, other) in properties.iter().enumerate() {
                 check()?;
-                if state.kind == PropertyKind::TodoState
-                    && state.owner == property.owner
-                    && state.drawer == property.drawer
-                {
-                    state_index = Some(index);
-                    break;
+                if other.owner != property.owner || other.drawer != property.drawer {
+                    continue;
                 }
+                let slot = match other.kind {
+                    PropertyKind::TodoState => &mut found.state,
+                    PropertyKind::Groups => &mut found.groups,
+                    PropertyKind::DependsOn => &mut found.depends_on,
+                    _ => continue,
+                };
+                slot.get_or_insert(index);
             }
-            card = Some((index, state_index));
+            card = Some(found);
             break;
         }
         Ok(Self {
@@ -713,10 +753,13 @@ impl SourceFacts {
     }
 
     pub(crate) fn card_metadata(&self) -> Option<CardMetadata<'_>> {
-        let (id, state) = self.card?;
+        let card = self.card?;
+        let value = |index: Option<usize>| index.map(|index| self.properties[index].value.as_str());
         Some(CardMetadata {
-            id: &self.properties[id].value,
-            state: state.map(|state| self.properties[state].value.as_str()),
+            id: &self.properties[card.id].value,
+            state: value(card.state),
+            groups: value(card.groups),
+            depends_on: value(card.depends_on),
         })
     }
 
@@ -904,6 +947,30 @@ mod tests {
     }
 
     #[test]
+    fn card_metadata_reads_groups_and_dependencies() {
+        let text = "* COMMENT meta\n:PROPERTIES:\n:CARD_ID: C776\n:GROUPS: C779, C780 C781\n:DEPENDS_ON: C778\n:END:\n* Body\n:PROPERTIES:\n:GROUPS: C1\n:END:\n";
+        let facts = SourceFacts::build(text, None).unwrap();
+        let card = facts.card_metadata().unwrap();
+        assert_eq!(card.state, None);
+        assert_eq!(
+            card_ids(card.groups.unwrap()).collect::<Vec<_>>(),
+            ["C779", "C780", "C781"]
+        );
+        assert_eq!(
+            card_ids(card.depends_on.unwrap()).collect::<Vec<_>>(),
+            ["C778"]
+        );
+        assert_eq!(
+            card_ids("C1,,C2 ../x C C3x c4").collect::<Vec<_>>(),
+            ["C1", "C2"]
+        );
+        let plain = "* meta\n:PROPERTIES:\n:CARD_ID: C1\n:END:\n";
+        let facts = SourceFacts::build(plain, None).unwrap();
+        let card = facts.card_metadata().unwrap();
+        assert_eq!((card.groups, card.depends_on), (None, None));
+    }
+
+    #[test]
     fn card_metadata_requires_its_own_proven_meta_drawer() {
         for heading in ["meta", "COMMENT meta"] {
             let text = format!("#+title: Review\n* {heading}\n:PROPERTIES:\n:CARD_ID: C483\n:TODO_STATE: WAITING\n:END:\n* Body\n");
@@ -912,7 +979,9 @@ mod tests {
                 facts.card_metadata(),
                 Some(CardMetadata {
                     id: "C483",
-                    state: Some("WAITING")
+                    state: Some("WAITING"),
+                    groups: None,
+                    depends_on: None,
                 })
             );
             let state = text.find(":TODO_STATE:").unwrap();

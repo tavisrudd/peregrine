@@ -68,7 +68,7 @@ mod pointer_context;
 mod visit_ring;
 #[cfg(test)]
 use document_view::chrome::distinct_org_title;
-use document_view::chrome::{org_title_row, prepend_org_title_row};
+use document_view::chrome::{org_card_link_rows, org_title_row, prepend_org_leading_rows};
 use document_view::position::leading_unmapped_rows;
 use document_view::viewport_preview::ViewportPreview;
 use document_view::App;
@@ -417,7 +417,7 @@ const CODE_HOLD_POLL: Duration = Duration::from_millis(1);
 impl App {
     fn preview_link_fact(&self, hit: &crate::render::RowLink) -> Option<buffer::PreviewLink<'_>> {
         Some(buffer::PreviewLink {
-            target: self.source.get(hit.drawn.target.0..hit.drawn.target.1)?,
+            target: self.view.drawn_target_str(hit.drawn, &self.source)?,
             anchor: hit.drawn.anchor,
             minimum_columns: hit.end.saturating_add(1),
             prepared_offset: self.source_byte_base.checked_add(hit.drawn.target.0)?,
@@ -2374,8 +2374,8 @@ impl App {
             .map(|hit| buffer::HoverFact {
                 span: (hit.row, hit.start, hit.end),
                 target: self
-                    .source
-                    .get(hit.drawn.target.0..hit.drawn.target.1)
+                    .view
+                    .drawn_target_str(hit.drawn, &self.source)
                     .unwrap_or(""),
                 anchor: hit.drawn.anchor,
             })
@@ -2477,7 +2477,7 @@ impl App {
             row: hit.row,
             start: hit.start,
             end: hit.end,
-            target: hit.drawn.target_text(&self.source),
+            target: self.view.drawn_target(hit.drawn, &self.source),
             prepared_offset: self.source_byte_base.checked_add(hit.drawn.target.0),
         }
     }

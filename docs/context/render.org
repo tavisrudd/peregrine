@@ -106,7 +106,17 @@ from the canonical =SourceFacts= property records. Only an actual top-level
 drawer qualifies; =TODO_STATE= comes from that same drawer. Producer-marked
 literal metadata keys cannot supply these facts. Sections retain the canonical fact, while replacing
 prepared content replaces its metadata. State display sanitation happens during
-cold fact preparation. Other document capabilities default to no card metadata.
+cold fact preparation. The same drawer's raw =GROUPS= and =DEPENDS_ON= values
+are lent too; =card_ids= splits them on commas and whitespace and keeps only
+=C<digits>= words. =org_card_link_rows= (=chrome.rs=) builds a =Groups:= and a
+=Depends on:= row from them, and =prepend_org_leading_rows= inserts them with
+the title row, all mapped to no source line. Each ID is a link that owns its
+target: a =Drawn= with =owned= set indexes =RenderOutput::owned_targets= (text
+=file:../C<ID>/index.org=) and has an empty source range, and =index_rows=
+accepts it on an unmapped row. Readers go through =RenderOutput::drawn_target=
+so hover, preview, Enter and mouse hits share one path with source-range
+links. No other card file is read, so the rows hold IDs only. Other document
+capabilities default to no card metadata.
 
 Canonical =PreparedDocument= owns one immutable =SourceFacts= cell. Whole and
 section documents share it independently of their local =DocumentFacts= line

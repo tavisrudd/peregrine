@@ -551,25 +551,114 @@ pub(in crate::tui) fn org_title_row(
     }
 }
 
-/// Inserts the title row above the rendered document. The row maps to no
-/// source line, so "first row at or after line N" lookups skip it and
-/// `source_lines` stays monotonic wherever `#+TITLE` sits in the file.
-pub(in crate::tui) fn prepend_org_title_row(rendered: &mut RenderOutput, row: &str) {
-    let shift = row.len() + 1;
+/// The "Groups:" and "Depends on:" rows of a card view, each card ID a link
+/// that owns its target `file:../C<ID>/index.org` (a sibling card file).
+pub(in crate::tui) struct CardLinkRows {
+    /// The finished rows, each ended by a newline.
+    text: String,
+    rows: usize,
+    /// One owned link target per ID drawn, in drawing order.
+    targets: Vec<String>,
+}
+
+/// The card link rows for a view that starts at the top of the whole
+/// document, or `None` when it has none. The IDs are only links: no other
+/// card is read, so the rows never change after the first render.
+pub(in crate::tui) fn org_card_link_rows(
+    app: &App,
+    starts_document: bool,
+    max_width: usize,
+) -> Option<CardLinkRows> {
+    if !starts_document || !app.buffer.major_mode().org_source() {
+        return None;
+    }
+    let card = app.buffer.prepared_document().card_metadata()?;
+    let label_face = faces::ORG_DOCUMENT_INFO_KEYWORD;
+    let link_face = faces::LINK.ansi;
+    let mut rows = CardLinkRows {
+        text: String::new(),
+        rows: 0,
+        targets: Vec::new(),
+    };
+    for (label, value) in [("Groups:", card.groups), ("Depends on:", card.depends_on)] {
+        let mut ids = value
+            .into_iter()
+            .flat_map(crate::document::structure::card_ids)
+            .peekable();
+        if ids.peek().is_none() {
+            continue;
+        }
+        let mut used = label_width(label);
+        let mut row = format!("{label_face}{}\x1b[0m", shorten_label(label, max_width));
+        let mut first = true;
+        for id in ids {
+            let separator = if first { " " } else { ", " };
+            used = used
+                .saturating_add(separator.len())
+                .saturating_add(label_width(id));
+            if used > max_width {
+                break;
+            }
+            first = false;
+            row.push_str(separator);
+            row.push_str(&format!("{link_face}{id}\x1b[0m"));
+            rows.targets.push(format!("file:../{id}/index.org"));
+        }
+        rows.text.push_str(&row);
+        rows.text.push('\n');
+        rows.rows += 1;
+    }
+    (rows.rows > 0).then_some(rows)
+}
+
+/// Inserts the title row and the card link rows above the rendered
+/// document, in that order. None of them maps to a source line, so "first
+/// row at or after line N" lookups skip them and `source_lines` stays
+/// monotonic wherever `#+TITLE` sits in the file. The card
+/// links own their targets and come first in the drawing order, ahead of
+/// every link the document draws.
+pub(in crate::tui) fn prepend_org_leading_rows(
+    rendered: &mut RenderOutput,
+    title: Option<&str>,
+    cards: Option<&CardLinkRows>,
+) {
+    let mut leading = String::new();
+    let mut count = 0;
+    if let Some(title) = title {
+        leading.push_str(title);
+        leading.push('\n');
+        count += 1;
+    }
+    if let Some(cards) = cards {
+        leading.push_str(&cards.text);
+        count += cards.rows;
+        let first = rendered.owned_targets.len() as u32;
+        rendered.owned_targets.extend(cards.targets.iter().cloned());
+        let drawn = (0..cards.targets.len() as u32).map(|n| crate::render::Drawn::owned(first + n));
+        rendered.drawn.splice(0..0, drawn);
+    }
+    if count == 0 {
+        return;
+    }
+    let shift = leading.len();
     for run in &mut rendered.provenance {
         run.rendered.start += shift;
         run.rendered.end += shift;
     }
     rendered.shift_position_layout(shift);
-    rendered.text.insert_str(0, &format!("{row}\n"));
-    rendered.source_first_lines.insert(0, None);
-    rendered.source_lines.insert(0, None);
+    rendered.text.insert_str(0, &leading);
+    rendered
+        .source_first_lines
+        .splice(0..0, std::iter::repeat_n(None, count));
+    rendered
+        .source_lines
+        .splice(0..0, std::iter::repeat_n(None, count));
     for heading in &mut rendered.headings {
-        heading.row += 1;
+        heading.row += count;
     }
     for block in &mut rendered.code_blocks {
-        block.start_row += 1;
-        block.end_row += 1;
+        block.start_row += count;
+        block.end_row += count;
     }
 }
 
@@ -774,6 +863,31 @@ org-emphasis-marker = { fg = "#6789ab" }
                 });
                 assert_eq!(allocations, 0);
             }
+        }
+    }
+
+    fn card_text(properties: &str) -> String {
+        format!(
+            "#+TITLE: Review\n* COMMENT meta\n:PROPERTIES:\n:CARD_ID: C776\n:TODO_STATE: STARTED\n{properties}:END:\n* Section\n{}",
+            "BODY\n".repeat(60)
+        )
+    }
+
+    #[test]
+    fn card_link_rows_stay_out_of_the_sticky_header() {
+        let text = card_text(":GROUPS: C779\n:DEPENDS_ON: C778 C777\n");
+        for width in [100, 54] {
+            let mut app = App::new(&text, Path::new("notes/C776/index.org"), width, 30);
+            let rows = app.plain_rows();
+            assert!(rows[1].starts_with("Groups: C779"), "{rows:?}");
+            assert!(rows[2].starts_with("Depends on: C778, C777"), "{rows:?}");
+            // Scroll so the title rows are above the viewport.
+            let canvas = draw_header(&mut app, width);
+            assert!(app.top > 2);
+            let header = canvas.row_text(0);
+            assert!(!header.contains("Groups:"), "{header}");
+            assert!(!header.contains("Depends on:"), "{header}");
+            assert!(!header.contains("C779"), "{header}");
         }
     }
 }

@@ -954,6 +954,13 @@ The title keeps its existing width clipping and source-free row; reloads update
 the state and remove card mode when `CARD_ID` disappears. Filenames do not activate
 card mode, and ordinary Org titles remain unchanged.
 
+When that drawer also sets `GROUPS` or `DEPENDS_ON` (card IDs separated by
+commas or spaces), `Groups:` and `Depends on:` rows follow the `Title:` row.
+Each ID is a link to the sibling card file `../C<ID>/index.org`, followed with
+Enter or a click like any other link, and shows no title. The rows have no
+source text, never appear in the window header, and drop trailing IDs that do
+not fit the width.
+
 ### Help
 
 `?` opens `*help*` from any buffer (Org, Markdown, source, a commit view or

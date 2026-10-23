@@ -608,3 +608,93 @@ fn long_org_title_draws_at_narrow_terminal_widths() {
         app.draw(&mut Canvas::new(200, 60)).unwrap();
     }
 }
+
+fn card_source(properties: &str) -> String {
+    format!(
+        "#+TITLE: Review\n* COMMENT meta\n:PROPERTIES:\n:CARD_ID: C776\n:TODO_STATE: STARTED\n{properties}:END:\n* Body\nParagraph [[file:x.org][x]].\n"
+    )
+}
+
+#[test]
+fn card_group_and_dependency_rows_hold_links_that_own_their_targets() {
+    let source = card_source(":GROUPS: C779, C780\n:DEPENDS_ON: C778\n");
+    for width in [100, 54] {
+        let app = App::new(&source, Path::new("notes/C776/index.org"), width, 24);
+        let rows = app.plain_rows();
+        assert_eq!(rows[0], "Title: STARTED Review");
+        assert_eq!(rows[1], "Groups: C779, C780");
+        assert_eq!(rows[2], "Depends on: C778");
+        assert_eq!(&app.view.source_lines[..3], &[None, None, None]);
+        let hits = app.link_hits();
+        let targets: Vec<_> = hits.iter().map(|hit| hit.target.as_str()).collect();
+        assert_eq!(
+            targets,
+            [
+                "file:../C779/index.org",
+                "file:../C780/index.org",
+                "file:../C778/index.org",
+                "file:x.org"
+            ]
+        );
+        assert_eq!((hits[0].row, hits[0].start, hits[0].end), (1, 8, 12));
+        assert_eq!((hits[1].row, hits[1].start, hits[1].end), (1, 14, 18));
+        assert_eq!(hits[2].row, 2);
+        // The link under the pointer is the one whose columns it covers.
+        let mouse = |column: u16, row: u16| crossterm::event::MouseEvent {
+            kind: crossterm::event::MouseEventKind::Moved,
+            column,
+            row,
+            modifiers: KeyModifiers::NONE,
+        };
+        let layout = app.frame_layout();
+        let body = layout.body_input(crate::tui::window::MouseTarget::Window(layout.window));
+        let at = |app: &App, column: u16, offset: u16| app.link_at_in(mouse(column, offset), body);
+        let first_row = (0..30u16)
+            .find(|row| at(&app, 9, *row).as_deref() == Some("file:../C779/index.org"))
+            .expect("the first Groups link is hit-testable");
+        assert_eq!(
+            at(&app, 15, first_row).as_deref(),
+            Some("file:../C780/index.org")
+        );
+        assert_eq!(at(&app, 13, first_row), None);
+    }
+}
+
+#[test]
+fn card_link_rows_cover_missing_cards_odd_values_and_narrow_widths() {
+    // No card is read: an ID with no card file still shows and links.
+    let source = card_source(":GROUPS:  C999,,not-an-id C1/../x\n");
+    let app = App::new(&source, Path::new("notes/C776/index.org"), 100, 24);
+    assert_eq!(app.plain_rows()[1], "Groups: C999");
+    assert_eq!(app.link_hits()[0].target, "file:../C999/index.org");
+    let source = card_source(":GROUPS: C779 C780 C781\n:DEPENDS_ON: C778\n");
+    for width in 8..30 {
+        let app = App::new(&source, Path::new("notes/C776/index.org"), width, 24);
+        for row in app.plain_rows().iter().skip(1).take(2) {
+            assert!(crate::tui::label_width(row) <= width, "{width}: {row}");
+        }
+        for hit in app.link_hits() {
+            assert!(hit.end <= width, "{width}");
+        }
+    }
+    let narrow = App::new(&source, Path::new("notes/C776/index.org"), 14, 24);
+    assert_eq!(narrow.plain_rows()[1], "Groups: C779");
+    assert_eq!(narrow.plain_rows()[2], "Depends on:");
+}
+
+#[test]
+fn cards_without_group_properties_render_as_before() {
+    let plain = card_source("");
+    let app = App::new(&plain, Path::new("notes/C776/index.org"), 100, 24);
+    let rows = app.plain_rows();
+    assert_eq!(rows[0], "Title: STARTED Review");
+    assert!(!rows
+        .iter()
+        .any(|row| row.contains("Groups:") || row.contains("Depends on:")));
+    assert_eq!(rows[1], "● Body");
+    assert_eq!(app.link_hits().len(), 1);
+    assert_eq!(app.view.source_lines[0], None);
+    let ordinary = "#+TITLE: T\n* Body\n:PROPERTIES:\n:GROUPS: C1\n:END:\n";
+    let app = App::new(ordinary, Path::new("x.org"), 100, 24);
+    assert!(!app.plain_rows().iter().any(|row| row.contains("Groups:")));
+}

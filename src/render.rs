@@ -640,6 +640,10 @@ pub(crate) struct HeadingRow {
 pub(crate) struct Drawn {
     pub(crate) target: (usize, usize),
     pub(crate) anchor: bool,
+    /// A link that owns its target text instead of naming a source range:
+    /// an index into [`RenderOutput::owned_targets`], with an empty `target`
+    /// range. Use [`RenderOutput::drawn_target`] to read either kind.
+    pub(crate) owned: Option<u32>,
 }
 
 impl Drawn {
@@ -647,6 +651,16 @@ impl Drawn {
         Self {
             target: (start, end),
             anchor: false,
+            owned: None,
+        }
+    }
+
+    /// A link whose target is `RenderOutput::owned_targets[index]`.
+    pub(crate) fn owned(index: u32) -> Self {
+        Self {
+            target: (0, 0),
+            anchor: false,
+            owned: Some(index),
         }
     }
 
@@ -654,6 +668,7 @@ impl Drawn {
         Self {
             target: (start, end),
             anchor: true,
+            owned: None,
         }
     }
 
@@ -761,6 +776,9 @@ pub(crate) struct RenderOutput {
     /// The links and anchors drawn, in drawing order; written only by a
     /// coloured render.
     pub(crate) drawn: Vec<Drawn>,
+    /// Target texts of the [`Drawn::owned`] links, such as the card links
+    /// the title rows add above the rendered source.
+    pub(crate) owned_targets: Vec<String>,
     /// Filled by [`RenderOutput::index_rows`].
     index: RowIndex,
     row_face_spans: Vec<RowFace>,
@@ -795,6 +813,7 @@ impl RenderOutput {
             code_blocks: self.code_blocks.clone(),
             fallback: self.fallback,
             drawn: self.drawn.clone(),
+            owned_targets: self.owned_targets.clone(),
             index: self.index.clone(),
             row_face_spans: self.row_face_spans.clone(),
             row_face_rows: self.row_face_rows.clone(),
@@ -807,6 +826,25 @@ impl RenderOutput {
         };
         permit.check()?;
         Ok(copied)
+    }
+    /// The borrowed text of a drawn link's target, without an anchor's `#`.
+    pub(crate) fn drawn_target_str<'a>(&'a self, drawn: Drawn, source: &'a str) -> Option<&'a str> {
+        match drawn.owned {
+            Some(index) => self.owned_targets.get(index as usize).map(String::as_str),
+            None => source.get(drawn.target.0..drawn.target.1),
+        }
+    }
+    /// A drawn link's target as link following names it, whether it owns its
+    /// text or names a range of `source`; an anchor gets its `#`.
+    pub(crate) fn drawn_target(&self, drawn: Drawn, source: &str) -> String {
+        match drawn.owned {
+            Some(index) => self
+                .owned_targets
+                .get(index as usize)
+                .cloned()
+                .unwrap_or_default(),
+            None => drawn.target_text(source),
+        }
     }
     pub(crate) fn shift_position_layout(&mut self, bytes: usize) {
         self.conversion_layout.shift(bytes);
@@ -1892,7 +1930,7 @@ impl RenderOutput {
                             }
                         }
                     } else if sequence == link {
-                        active = take(false).filter(|_| mapped(row));
+                        active = take(false).filter(|entry| entry.owned.is_some() || mapped(row));
                         if borders > 0 {
                             let cell = borders - 1;
                             if cell_links.len() <= cell {
@@ -6542,6 +6580,7 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> RendererImpl<MAPPED, KEEP_
     /// kept in `out.fallback`.
     pub(crate) fn render(&mut self, input: &RenderInput<'_>, out: &mut RenderOutput) {
         out.map_revision = None;
+        out.owned_targets.clear();
         #[cfg(test)]
         {
             out.recipe_index_layout = None;
@@ -8154,6 +8193,7 @@ fn render_reference_with_policy<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
         code_blocks,
         fallback: None,
         drawn,
+        owned_targets: Vec::new(),
         index: RowIndex::default(),
         row_face_spans: Vec::new(),
         row_face_rows: Vec::new(),
