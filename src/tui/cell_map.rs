@@ -5,7 +5,6 @@ use crate::{
     resource::ResourceBytes,
 };
 use std::{
-    collections::HashMap,
     num::{NonZeroU16, NonZeroUsize},
     ops::Range,
     sync::Arc,
@@ -553,7 +552,7 @@ impl KeptProof {
 struct Image {
     epoch: u64,
     kept: Vec<KeptProof>,
-    kept_index: HashMap<ProofRegion, usize>,
+    kept_index: rustc_hash::FxHashMap<ProofRegion, usize>,
     width: usize,
     rows: Vec<Row>,
     owners: Vec<Witness>,
@@ -584,7 +583,7 @@ struct Draft {
     rows: Vec<Row>,
     slots: Vec<Option<NonZeroUsize>>,
     kept: Vec<KeptProof>,
-    kept_index: HashMap<ProofRegion, usize>,
+    kept_index: rustc_hash::FxHashMap<ProofRegion, usize>,
     used: usize,
     owners: Vec<Witness>,
     cursor: Option<(usize, usize)>,

@@ -556,6 +556,9 @@ impl window::WindowInput for App {
 }
 
 impl window::WindowPaint for App {
+    fn has_auxiliary_paint(&self) -> bool {
+        self.link_preview.is_some()
+    }
     fn stage_auxiliary_paint(
         &mut self,
         owner: buffer_store::BufferId,
@@ -671,14 +674,14 @@ impl window::WindowPaint for App {
     }
     fn tree_paint_state(
         &self,
-        layout: window::FrameLayout,
+        layout: &window::FrameLayout,
         buffer: Option<buffer_store::BufferId>,
     ) -> Option<(cell_map::PaintWitness, [u64; 6])> {
         if self.tree_search().is_some() || self.pending_view.is_some() {
             return None;
         }
         let tree = self.tree_cache.as_ref()?;
-        let mut witness = self.paint_witness(buffer, layout);
+        let mut witness = self.paint_witness(buffer, *layout);
         witness.top = tree.top;
         Some((
             witness,
@@ -697,14 +700,14 @@ impl window::WindowPaint for App {
     }
     fn modeline_paint(
         &mut self,
-        layout: window::FrameLayout,
+        layout: &window::FrameLayout,
     ) -> Option<(cell_map::PaintOwner, u64)> {
         self.modeline_text(layout.rects.modeline.width);
         Some(self.modeline.paint_identity())
     }
     fn body_paint(
         &mut self,
-        layout: window::FrameLayout,
+        layout: &window::FrameLayout,
         buffer: Option<buffer_store::BufferId>,
         now: Instant,
     ) -> Option<(cell_map::BodyPaint, Option<usize>)> {
@@ -733,7 +736,7 @@ impl window::WindowPaint for App {
             .filter(|row| *row < layout.rects.body.height);
         let decoration = Some(self.current_line_frame_in(layout.active));
         let paint = cell_map::BodyPaint {
-            witness: self.paint_witness(buffer, layout),
+            witness: self.paint_witness(buffer, *layout),
             decoration,
             search: None,
             hover: self.hovered_link,

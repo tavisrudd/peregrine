@@ -1482,6 +1482,19 @@ impl Canvas {
             .kept
             .filter(|kept| self.body.painting && kept.body == rect)
         {
+            debug_assert!(
+                self.kept_chrome.iter().all(|chrome| {
+                    chrome.width == 0
+                        || chrome.height == 0
+                        || rect.width == 0
+                        || rect.height == 0
+                        || chrome.x.saturating_add(chrome.width) <= rect.x
+                        || rect.x.saturating_add(rect.width) <= chrome.x
+                        || chrome.y.saturating_add(chrome.height) <= rect.y
+                        || rect.y.saturating_add(rect.height) <= chrome.y
+                }),
+                "body and chrome allocations must be disjoint"
+            );
             return kept.paints(y);
         }
         if self.kept_chrome.iter().any(|kept| {

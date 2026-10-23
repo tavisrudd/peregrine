@@ -909,7 +909,8 @@ pub(super) struct Navigation {
     pub(super) primary: WindowState,
     /// The window whose state the live fields hold: the selected window.
     selected: super::window::WindowRef,
-    attached_windows: HashMap<super::window::WindowRef, AttachedWindow>,
+    // Internally allocated numeric identities; registry storage is unchanged.
+    attached_windows: rustc_hash::FxHashMap<super::window::WindowRef, AttachedWindow>,
     pub(super) displayed_identity: Option<ProviderIdentity>,
     /// The document on screen, or an empty placeholder while a source file
     /// is on screen.
@@ -1336,7 +1337,7 @@ impl Navigation {
                 ..WindowState::default()
             },
             selected: super::window::WindowRef::PRIMARY,
-            attached_windows: HashMap::new(),
+            attached_windows: rustc_hash::FxHashMap::default(),
             displayed_identity: Some(displayed_identity),
             app,
             source_view: None,

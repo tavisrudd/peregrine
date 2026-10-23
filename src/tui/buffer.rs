@@ -237,6 +237,20 @@ pub(super) trait StorePoint {
     }
 }
 
+/// The styling and geometry facts observed under one owner admission.
+#[derive(Clone, Copy)]
+pub(super) struct RowReadiness {
+    pub styled: bool,
+    pub geometry_pending: bool,
+}
+
+impl RowReadiness {
+    pub fn combine(&mut self, other: Self) {
+        self.styled &= other.styled;
+        self.geometry_pending |= other.geometry_pending;
+    }
+}
+
 /// Rows on screen and their styling.
 pub(super) trait StyledRows {
     /// Geometry still being prepared cannot be drawn through a styling timeout.
@@ -248,6 +262,15 @@ pub(super) trait StyledRows {
     /// answers whether every one of them is styled, or can never be.
     fn visible_rows_styled(&mut self) -> bool {
         true
+    }
+
+    /// Poll styling before reading geometry, with one owner admission.
+    fn row_readiness(&mut self) -> RowReadiness {
+        let styled = self.visible_rows_styled();
+        RowReadiness {
+            styled,
+            geometry_pending: self.geometry_pending(),
+        }
     }
 }
 
@@ -269,12 +292,12 @@ pub(super) fn hold_for_styling(
     since: &mut Option<Instant>,
     now: Instant,
 ) -> bool {
-    let ready = view.visible_rows_styled();
-    if view.geometry_pending() {
+    let readiness = view.row_readiness();
+    if readiness.geometry_pending {
         *since = None;
         return true;
     }
-    if ready {
+    if readiness.styled {
         *since = None;
         return false;
     }
@@ -427,6 +450,29 @@ mod tests {
         fn visible_rows_styled(&mut self) -> bool {
             self.0
         }
+    }
+
+    #[test]
+    fn readiness_reads_geometry_after_styling_can_install_it() {
+        struct Installing {
+            pending: bool,
+        }
+        impl StyledRows for Installing {
+            fn visible_rows_styled(&mut self) -> bool {
+                self.pending = false;
+                true
+            }
+            fn geometry_pending(&self) -> bool {
+                self.pending
+            }
+        }
+        let mut rows = Installing { pending: true };
+        let mut since = Some(Instant::now());
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            assert!(!hold_for_styling(&mut rows, &mut since, Instant::now()));
+        });
+        assert_eq!(allocations, 0);
+        assert!(since.is_none());
     }
 
     #[test]

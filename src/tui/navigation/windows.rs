@@ -30,6 +30,10 @@ struct ParkedView {
     view: Buffer,
 }
 impl AttachedWindow {
+    /// The runtime of this already validated frame-scoped attachment.
+    pub(in crate::tui) fn runtime(&self) -> RuntimeId {
+        self.attachment.runtime()
+    }
     fn location(&self) -> FileMark {
         let mut saved = Self::view_location(&self.view);
         if self.view.is_memory_only() && self.view.major_mode().generator().is_none() {
@@ -345,7 +349,7 @@ impl Navigation {
     pub(super) fn take_reload_windows(
         &mut self,
         peers: &[reload::PreparedWindow],
-    ) -> HashMap<WindowRef, AttachedWindow> {
+    ) -> rustc_hash::FxHashMap<WindowRef, AttachedWindow> {
         peers
             .iter()
             .filter_map(|peer| {
@@ -363,7 +367,7 @@ impl Navigation {
     }
     pub(super) fn install_reload_windows(
         &mut self,
-        old: HashMap<WindowRef, AttachedWindow>,
+        old: rustc_hash::FxHashMap<WindowRef, AttachedWindow>,
         prepared: Vec<reload::PreparedWindow>,
     ) {
         let runtime = self.primary.runtime.expect("reload primary is admitted");
@@ -408,23 +412,24 @@ impl Navigation {
 /// Live content windows: the selected window's state is in the live fields;
 /// every other window is parked here and exchanged on selection.
 impl Navigation {
+    /// Borrow one applicable peer for the current frame pass.
+    pub(in crate::tui) fn parked_window(&self, reference: WindowRef) -> Option<&AttachedWindow> {
+        self.attached_windows
+            .get(&reference)
+            .filter(|window| self.store.window_applicable(&window.attachment))
+    }
+
     /// The applicable interpretation attached to a parked window.
     pub(in crate::tui) fn parked_runtime(
         &self,
         reference: WindowRef,
     ) -> Option<super::super::buffer_store::RuntimeId> {
-        self.attached_windows
-            .get(&reference)
-            .filter(|window| self.store.window_applicable(&window.attachment))
-            .map(|window| window.attachment.runtime())
+        self.parked_window(reference).map(AttachedWindow::runtime)
     }
 
     /// A parked window's view, read without refreshing its buffer state.
     pub(in crate::tui) fn parked_view(&self, reference: WindowRef) -> Option<&Buffer> {
-        self.attached_windows
-            .get(&reference)
-            .filter(|window| self.store.window_applicable(&window.attachment))
-            .map(|window| &window.view)
+        self.parked_window(reference).map(|window| &window.view)
     }
 
     /// A parked window's view, reconciled with its buffer's shared state.
@@ -432,16 +437,6 @@ impl Navigation {
         self.attached_window_mut(reference)
             .ok()
             .map(|window| &mut window.view)
-    }
-
-    pub(in crate::tui) fn poll_parked_selection(&mut self, reference: WindowRef) -> bool {
-        let Ok(window) = self.attached_window_mut(reference) else {
-            return false;
-        };
-        window
-            .view
-            .entry_window()
-            .is_some_and(|entries| entries.poll_selection(window.state.selection_session.as_mut()))
     }
 
     /// Entry capability and provider identity belong to the attached window.

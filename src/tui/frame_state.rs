@@ -681,6 +681,25 @@ struct VisibleStyledRows<'a> {
 }
 
 impl buffer::StyledRows for VisibleStyledRows<'_> {
+    fn row_readiness(&mut self) -> buffer::RowReadiness {
+        let mut readiness = match self.navigation.source_view.as_mut() {
+            Some(view) => buffer::StyledRows::row_readiness(view),
+            None => buffer::StyledRows::row_readiness(&mut self.navigation.app),
+        };
+        for (id, _) in self.leaves {
+            if *id == self.selected {
+                continue;
+            }
+            let reference = window::WindowRef {
+                frame: self.frame,
+                window: *id,
+            };
+            if let Ok(peer) = self.navigation.attached_window_mut(reference) {
+                readiness.combine(buffer::StyledRows::row_readiness(peer.view.view_mut()));
+            }
+        }
+        readiness
+    }
     fn geometry_pending(&self) -> bool {
         let selected_pending = self.navigation.source_view.as_ref().map_or_else(
             || self.navigation.app.reflow_pending(),
@@ -703,23 +722,7 @@ impl buffer::StyledRows for VisibleStyledRows<'_> {
     }
 
     fn visible_rows_styled(&mut self) -> bool {
-        let mut ready = match self.navigation.source_view.as_mut() {
-            Some(view) => buffer::StyledRows::visible_rows_styled(view),
-            None => buffer::StyledRows::visible_rows_styled(&mut self.navigation.app),
-        };
-        for (id, _) in self.leaves {
-            if *id == self.selected {
-                continue;
-            }
-            let reference = window::WindowRef {
-                frame: self.frame,
-                window: *id,
-            };
-            if let Some(view) = self.navigation.parked_view_mut(reference) {
-                ready &= buffer::StyledRows::visible_rows_styled(view.view_mut());
-            }
-        }
-        ready
+        self.row_readiness().styled
     }
 }
 
@@ -1729,10 +1732,12 @@ impl SessionRuntime {
                 continue;
             }
             let reference = self.reference(id);
-            if let Some(view) = self.navigation.parked_view_mut(reference) {
-                changed |= view.poll_background(interval);
+            if let Ok(peer) = self.navigation.attached_window_mut(reference) {
+                changed |= peer.view.poll_background(interval);
+                if let Some(entries) = peer.view.entry_window() {
+                    changed |= entries.poll_selection(peer.state.selection_session.as_mut());
+                }
             }
-            changed |= self.navigation.poll_parked_selection(reference);
         }
         changed
     }
@@ -2277,12 +2282,16 @@ impl FrameRuntime {
         for index in 0..self.display.others.len() {
             let layout = self.display.others[index];
             let reference = self.reference(layout.window);
-            if let Some(owner) = navigation.parked_runtime(reference) {
-                if let Some(view) = navigation.parked_view_mut(reference) {
-                    view.view_mut().stage_auxiliary_paint(owner.buffer, layout);
-                }
+            let Ok(peer) = navigation.attached_window_mut(reference) else {
+                continue;
+            };
+            let runtime = peer.runtime();
+            if peer.view.view().has_auxiliary_paint() {
+                peer.view
+                    .view_mut()
+                    .stage_auxiliary_paint(runtime.buffer, layout);
             }
-            if let Some((runtime, _, entries)) = navigation.parked_entry_window(reference) {
+            if let Some(entries) = peer.view.entry_window() {
                 entry_pointer::stage_window(entries, runtime, layout);
             }
         }
@@ -2293,10 +2302,15 @@ impl FrameRuntime {
         for index in 0..self.display.others.len() {
             let layout = self.display.others[index];
             let reference = self.reference(layout.window);
-            if let Some(view) = navigation.parked_view_mut(reference) {
-                view.view_mut().commit_auxiliary_paint(serial);
+            let Ok(peer) = navigation.attached_window_mut(reference) else {
+                continue;
+            };
+            // A covered companion still has an owner: committing without a
+            // staged paint revokes its old hits through the ordinary path.
+            if peer.view.view().has_auxiliary_paint() {
+                peer.view.view_mut().commit_auxiliary_paint(serial);
             }
-            if let Some((_, _, entries)) = navigation.parked_entry_window(reference) {
+            if let Some(entries) = peer.view.entry_window() {
                 entry_pointer::commit_window(entries, serial);
                 entries.commit_preview_paint(serial, at);
             }
@@ -2352,14 +2366,11 @@ impl FrameRuntime {
         for index in 0..self.display.others.len() {
             let placed = self.display.others[index];
             let reference = self.reference(placed.window);
-            let owner = navigation
-                .parked_runtime(reference)
-                .map(|runtime| runtime.buffer);
-            let Some(view) = navigation.parked_view_mut(reference) else {
+            let Ok(peer) = navigation.attached_window_mut(reference) else {
                 continue;
             };
-            self.display.canvas.positions.buffer = owner;
-            view.draw_in(&mut self.display.canvas, placed)?;
+            self.display.canvas.positions.buffer = Some(peer.runtime().buffer);
+            peer.view.draw_in(&mut self.display.canvas, placed)?;
         }
         self.display.canvas.positions.buffer = positions;
         // Dividers own their column through each window's modeline. The
@@ -2453,13 +2464,11 @@ impl FrameRuntime {
         self.display.accepted_parked.clear();
         for layout in &self.display.others {
             let reference = self.reference(layout.window);
-            if let (Some(runtime), Some(view)) = (
-                navigation.parked_runtime(reference),
-                navigation.parked_view(reference),
-            ) {
+            if let Some(peer) = navigation.parked_window(reference) {
+                let runtime = peer.runtime();
                 self.display
                     .accepted_parked
-                    .push((runtime, view.position_witness(runtime.buffer, *layout)));
+                    .push((runtime, peer.view.position_witness(runtime.buffer, *layout)));
             }
         }
     }
@@ -5247,6 +5256,68 @@ mod tests {
         assert_eq!(
             parked_app(&mut session, other).source_point(),
             point.as_ref()
+        );
+        // Admit the current companion, then publish a covering frame without
+        // staging it. Its owner remains present and must revoke old hit rights.
+        session.stage_other_entry_rows();
+        session
+            .frame
+            .display
+            .presenter
+            .present(&mut Vec::new(), &mut session.frame.display.canvas)
+            .unwrap();
+        session.commit_other_entry_rows();
+        let before_cover = body(&session);
+        let (row, column) = before_cover
+            .iter()
+            .enumerate()
+            .find_map(|(row, text)| {
+                text.find("Beta paragraph").map(|column| {
+                    (
+                        pane.y + 1 + row,
+                        pane.x + text[..column].chars().count() + 2,
+                    )
+                })
+            })
+            .expect("a copied paragraph cell in the companion");
+        let serial = session.frame.display.presenter.presented_serial();
+        let owner = session
+            .navigation
+            .parked_runtime(session.reference(other))
+            .unwrap()
+            .buffer;
+        let proves_old_point = |session: &mut SessionRuntime| {
+            let mut companion = parked_app(session, other).link_preview.take().unwrap();
+            let proved = companion
+                .proves_point(
+                    &mut session.navigation,
+                    owner,
+                    ViewCommand::PreviewOpenPoint,
+                    row,
+                    column,
+                    serial,
+                )
+                .unwrap();
+            parked_app(session, other).link_preview = Some(companion);
+            proved
+        };
+        assert!(proves_old_point(&mut session));
+        draw_frame(&mut session, width);
+        session
+            .frame
+            .display
+            .presenter
+            .present(&mut Vec::new(), &mut session.frame.display.canvas)
+            .unwrap();
+        session.commit_other_entry_rows();
+        assert!(!proves_old_point(&mut session));
+        session.auxiliary_input(event).unwrap();
+        land_other_window(&mut session);
+        draw_frame(&mut session, width);
+        assert_eq!(
+            body(&session),
+            before_cover,
+            "unstaged companion hits expire"
         );
     }
 

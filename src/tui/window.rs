@@ -30,26 +30,28 @@ pub(super) use tree::{Axis, WindowTree};
 /// A window's typed memo for immutable geometry. Callers supply all policy
 /// inputs and defer expensive header-boundary queries until a cache miss.
 pub(super) struct LayoutCache<K: Copy> {
-    cached: std::cell::Cell<Option<(K, FrameLayout)>>,
+    cached: std::cell::RefCell<Option<(K, FrameLayout)>>,
 }
 
 impl<K: Copy> Default for LayoutCache<K> {
     fn default() -> Self {
         Self {
-            cached: std::cell::Cell::new(None),
+            cached: std::cell::RefCell::new(None),
         }
     }
 }
 
 impl<K: Copy + PartialEq> LayoutCache<K> {
     pub(super) fn get(&self, key: K, resolve: impl FnOnce() -> FrameLayout) -> FrameLayout {
-        if let Some((previous, layout)) = self.cached.get() {
-            if previous == key {
-                return layout;
+        // Compare the key in place; copying the entire cached key/layout just
+        // to test a hit defeats the prepared layout's purpose.
+        if let Some((previous, layout)) = self.cached.borrow().as_ref() {
+            if previous == &key {
+                return *layout;
             }
         }
         let layout = resolve();
-        self.cached.set(Some((key, layout)));
+        *self.cached.borrow_mut() = Some((key, layout));
         layout
     }
 }
@@ -742,7 +744,7 @@ impl FrameLayout {
         self.link_preview_space == LinkPreviewSpace::Below
     }
 
-    pub(super) fn panel_rows_for_height(self, height: usize) -> usize {
+    pub(super) fn panel_rows_for_height(&self, height: usize) -> usize {
         ResponsivePolicy::candidate_rows(height, self.panel_space.capacity)
             .saturating_add(usize::from(self.panel_space.active))
     }
@@ -784,11 +786,11 @@ impl FrameLayout {
         self
     }
 
-    pub(super) fn content_top(self, top: usize) -> usize {
+    pub(super) fn content_top(&self, top: usize) -> usize {
         top.saturating_add(self.covered_rows())
     }
 
-    fn covered_rows(self) -> usize {
+    fn covered_rows(&self) -> usize {
         if self.tree || self.preamble_end.is_none() {
             0
         } else {
@@ -1070,7 +1072,7 @@ impl FrameLayout {
 
     /// Whether a surface cell lies in this window's columns, from its header
     /// row through its modeline, companion included.
-    pub(super) fn window_contains(self, column: usize, row: usize) -> bool {
+    pub(super) fn window_contains(&self, column: usize, row: usize) -> bool {
         let left = self
             .companion
             .map_or(self.rects.total.x, |tree| tree.total.x);
@@ -1081,13 +1083,13 @@ impl FrameLayout {
     }
 
     /// The width of the frame this layout was placed in.
-    pub(super) fn surface_width(self) -> usize {
+    pub(super) fn surface_width(&self) -> usize {
         self.surface.width
     }
 
     /// Panel coordinates for input already routed to this frame's surface.
     /// Drawing retains the absolute panel rectangles in this same snapshot.
-    pub(super) fn frame_panel(self) -> PanelRects {
+    pub(super) fn frame_panel(&self) -> PanelRects {
         let local = |rect: Rect| Rect {
             x: rect.x.saturating_sub(self.surface.x),
             y: rect.y.saturating_sub(self.surface.y),
@@ -1102,12 +1104,12 @@ impl FrameLayout {
 
     /// An already-routed frame event belongs to an allocated panel, even if
     /// the current buffer has since closed its search.
-    pub(super) fn panel_input(self, target: MouseTarget) -> bool {
+    pub(super) fn panel_input(&self, target: MouseTarget) -> bool {
         target == MouseTarget::Frame(self.frame)
             && (self.panel.prompt.height != 0 || self.panel.candidates.height != 0)
     }
 
-    pub(super) fn candidate_input(self, mouse: MouseEvent, target: MouseTarget) -> bool {
+    pub(super) fn candidate_input(&self, mouse: MouseEvent, target: MouseTarget) -> bool {
         let candidates = self.frame_panel().candidates;
         target == MouseTarget::Frame(self.frame)
             && (mouse.row as usize)
@@ -1120,7 +1122,7 @@ impl FrameLayout {
 
     /// The target of the leaf's main rectangles: the whole-window tree is
     /// addressed as its owner's companion.
-    pub(super) fn leaf_target(self) -> MouseTarget {
+    pub(super) fn leaf_target(&self) -> MouseTarget {
         if self.tree {
             MouseTarget::Companion(self.window)
         } else {
@@ -1128,7 +1130,7 @@ impl FrameLayout {
         }
     }
 
-    fn addressed_window(self, target: MouseTarget) -> Option<WindowRects> {
+    fn addressed_window(&self, target: MouseTarget) -> Option<WindowRects> {
         match target {
             MouseTarget::Window(id) if id == self.window => Some(self.rects),
             MouseTarget::Companion(id) if id == self.window => {
@@ -1138,7 +1140,7 @@ impl FrameLayout {
         }
     }
 
-    pub(super) fn body_input(self, target: MouseTarget) -> Option<InputRegion> {
+    pub(super) fn body_input(&self, target: MouseTarget) -> Option<InputRegion> {
         let rects = self.addressed_window(target)?;
         let mut region = InputRegion::from_allocation(rects.body, rects.total, self.surface)?;
         if target == MouseTarget::Window(self.window) {
@@ -1147,20 +1149,20 @@ impl FrameLayout {
         Some(region)
     }
 
-    pub(super) fn header_input(self, target: MouseTarget) -> Option<InputRegion> {
+    pub(super) fn header_input(&self, target: MouseTarget) -> Option<InputRegion> {
         let rects = self.addressed_window(target)?;
         InputRegion::from_allocation(rects.header, rects.total, self.surface)
     }
 
     /// Bounded native fallback uses visible eligibility; ordinary wheel policies
     /// do not acquire a body restriction. Mapping retains the original origin.
-    pub(super) fn mouse_body(self, target: MouseTarget) -> Option<Rect> {
+    pub(super) fn mouse_body(&self, target: MouseTarget) -> Option<Rect> {
         self.body_input(target).map(|body| body.visible)
     }
 
     /// A covered menu row belongs to frame input even over a divider or a
     /// parked window. Read the last presented layout before any mouse handler.
-    pub(super) fn prefix_menu_contains(self, mouse: MouseEvent) -> bool {
+    pub(super) fn prefix_menu_contains(&self, mouse: MouseEvent) -> bool {
         self.prefix_menu.is_some_and(|rect| {
             InputRegion {
                 origin: (0, 0),
@@ -1173,7 +1175,7 @@ impl FrameLayout {
     /// Route against the presented layout, clipping synthetic minimum-body
     /// rows to the surface. The echo and panel belong to the frame even when
     /// they overlap a window's minimum geometry in a tiny terminal.
-    pub(super) fn route_mouse(self, mouse: MouseEvent) -> Option<RoutedMouse> {
+    pub(super) fn route_mouse(&self, mouse: MouseEvent) -> Option<RoutedMouse> {
         let contains = |rect: Rect| {
             (mouse.column as usize)
                 .checked_sub(rect.x)
@@ -1292,6 +1294,10 @@ impl FrameLayout {
 /// A projection painter supplies rows and effects; the frame composes the
 /// same companion and contents leaves for every major mode.
 pub(super) trait WindowPaint {
+    /// Whether this owner has auxiliary hit authority to stage and commit.
+    fn has_auxiliary_paint(&self) -> bool {
+        false
+    }
     /// Stage auxiliary providers with the host's real owner before presentation.
     fn stage_auxiliary_paint(
         &mut self,
@@ -1352,7 +1358,7 @@ pub(super) trait WindowPaint {
     /// there is no presented `buffer`).
     fn tree_paint_state(
         &self,
-        _layout: FrameLayout,
+        _layout: &FrameLayout,
         _buffer: Option<super::buffer_store::BufferId>,
     ) -> Option<(super::cell_map::PaintWitness, [u64; 6])> {
         None
@@ -1360,7 +1366,7 @@ pub(super) trait WindowPaint {
 
     fn tree_paint(
         &self,
-        layout: FrameLayout,
+        layout: &FrameLayout,
         buffer: Option<super::buffer_store::BufferId>,
     ) -> Option<super::cell_map::BodyPaint> {
         let (witness, revisions) = self.tree_paint_state(layout, buffer)?;
@@ -1377,13 +1383,13 @@ pub(super) trait WindowPaint {
     }
     fn modeline_paint(
         &mut self,
-        _layout: FrameLayout,
+        _layout: &FrameLayout,
     ) -> Option<(super::cell_map::PaintOwner, u64)> {
         None
     }
     fn chrome_paint(
         &mut self,
-        layout: FrameLayout,
+        layout: &FrameLayout,
         now: Instant,
         role: super::cell_map::PaintRole,
     ) -> Option<(super::cell_map::PaintOwner, u64)> {
@@ -1396,7 +1402,7 @@ pub(super) trait WindowPaint {
 
     fn body_paint(
         &mut self,
-        _layout: FrameLayout,
+        _layout: &FrameLayout,
         _buffer: Option<super::buffer_store::BufferId>,
         _now: Instant,
     ) -> Option<(super::cell_map::BodyPaint, Option<usize>)> {
@@ -1432,7 +1438,7 @@ pub(super) fn draw_windows(
             tree: true,
             ..layout
         };
-        let paint = view.tree_paint(tree_layout, canvas.positions.buffer);
+        let paint = view.tree_paint(&tree_layout, canvas.positions.buffer);
         companion_needed = canvas.plan_tree(tree_layout, paint);
         if companion_needed {
             view.paint_leaf(canvas, tree_layout, now)?;
@@ -1460,7 +1466,7 @@ pub(super) fn draw_windows(
             chrome_needed |=
                 canvas.plan_chrome(layout, role, rect, Some(u64::from(companion_focused)));
         } else {
-            let revision = view.chrome_paint(layout, now, role);
+            let revision = view.chrome_paint(&layout, now, role);
             chrome_needed |= canvas.plan_owned_chrome(layout, role, rect, revision);
         }
     }
@@ -1471,7 +1477,7 @@ pub(super) fn draw_windows(
     let planned = !layout.tree;
     if planned {
         let paint =
-            view.body_paint(layout, canvas.positions.buffer, now)
+            view.body_paint(&layout, canvas.positions.buffer, now)
                 .map(|(mut paint, row)| {
                     paint.search = canvas
                         .source_search
@@ -1482,7 +1488,7 @@ pub(super) fn draw_windows(
         canvas.plan_body(layout, paint);
     }
     let body_needed = if layout.tree {
-        canvas.plan_tree(layout, view.tree_paint(layout, canvas.positions.buffer))
+        canvas.plan_tree(layout, view.tree_paint(&layout, canvas.positions.buffer))
     } else {
         canvas.body_needs_paint()
     };
@@ -1491,7 +1497,7 @@ pub(super) fn draw_windows(
     }
     if planned && (body_needed || chrome_needed || companion_needed) {
         let paint =
-            view.body_paint(layout, canvas.positions.buffer, now)
+            view.body_paint(&layout, canvas.positions.buffer, now)
                 .map(|(mut paint, row)| {
                     paint.search = canvas
                         .source_search
@@ -2224,6 +2230,27 @@ pub(super) fn synchronize_companion(view: &mut dyn CompanionView) {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn layout_cache_releases_its_borrow_before_resolving_a_miss() {
+        let app = crate::tui::App::new(
+            "* Heading\nbody\n",
+            std::path::Path::new("layout-cache.org"),
+            54,
+            30,
+        );
+        let layout = app.frame_layout();
+        let cache = LayoutCache::<usize>::default();
+        cache.get(0, || layout);
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            cache.get(1, || {
+                assert_eq!(cache.get(0, || panic!("existing entry")), layout);
+                layout
+            });
+            assert_eq!(cache.get(1, || panic!("warm hit")), layout);
+        });
+        assert_eq!(allocations, 0);
+    }
+
+    #[test]
     fn an_undrawn_retained_window_queries_body_once_but_a_painter_still_revalidates() {
         use crate::tui::cell_map::{BodyPaint, PaintOwner, PaintRole};
         struct View {
@@ -2240,7 +2267,7 @@ mod tests {
             }
             fn chrome_paint(
                 &mut self,
-                _: FrameLayout,
+                _: &FrameLayout,
                 _: Instant,
                 _: PaintRole,
             ) -> Option<(PaintOwner, u64)> {
@@ -2248,7 +2275,7 @@ mod tests {
             }
             fn body_paint(
                 &mut self,
-                _: FrameLayout,
+                _: &FrameLayout,
                 _: Option<crate::tui::buffer_store::BufferId>,
                 _: Instant,
             ) -> Option<(BodyPaint, Option<usize>)> {

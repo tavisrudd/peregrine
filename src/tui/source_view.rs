@@ -5421,9 +5421,9 @@ impl SourceView {
             return;
         }
         // A completed exact whole-file cache covers every viewport, fold and
-        // mark without asking the chunk maps again. Retirement/theme changes
-        // clear fully_cached; partial or approximate installations cannot use
-        // this proof. A changed demand still updates the worker membership.
+        // mark without asking the chunk maps again. Retirement and syntax-colour
+        // changes clear fully_cached; partial or approximate installations cannot
+        // use this proof. A changed demand still updates worker membership.
         if !scope_changed
             && self.fully_cached
             && self.cache.len() == self.buffer.total.div_ceil(CHUNK)
@@ -8048,13 +8048,13 @@ impl super::window::WindowPaint for SourceView {
     }
     fn tree_paint_state(
         &self,
-        layout: FrameLayout,
+        layout: &FrameLayout,
         buffer: Option<super::buffer_store::BufferId>,
     ) -> Option<(super::cell_map::PaintWitness, [u64; 6])> {
         if self.tree_search().is_some() || self.tree_projection_dirty {
             return None;
         }
-        let mut witness = self.paint_witness(buffer, layout);
+        let mut witness = self.paint_witness(buffer, *layout);
         witness.top = self.tree.top;
         Some((
             witness,
@@ -8073,14 +8073,14 @@ impl super::window::WindowPaint for SourceView {
     }
     fn modeline_paint(
         &mut self,
-        layout: FrameLayout,
+        layout: &FrameLayout,
     ) -> Option<(super::cell_map::PaintOwner, u64)> {
         self.modeline_text(layout.rects.modeline.width);
         Some(self.modeline.paint_identity())
     }
     fn body_paint(
         &mut self,
-        layout: FrameLayout,
+        layout: &FrameLayout,
         buffer: Option<super::buffer_store::BufferId>,
         now: Instant,
     ) -> Option<(super::cell_map::BodyPaint, Option<usize>)> {
@@ -8104,7 +8104,7 @@ impl super::window::WindowPaint for SourceView {
             .filter(|row| *row < layout.rects.body.height);
         let decoration = Some(self.current_line_frame_in(layout.active));
         let paint = super::cell_map::BodyPaint {
-            witness: self.paint_witness(buffer, layout),
+            witness: self.paint_witness(buffer, *layout),
             decoration,
             search: None,
             hover: self.hovered_link,
