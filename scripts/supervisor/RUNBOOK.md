@@ -118,7 +118,10 @@ Before landing, and before any wall-time run that depends on new code:
 5. `make deploy` (standing authorization in `AGENTS.md`).
 6. Release the worktree in `c`: `git branch -f codex/codex-<n>/C<ID> main`
    (so the branch holds the committed DONE card), `c worktree complete <ID>
-   --commit <landed sha>`, then delete the branch. Switch the worker to its
+   --commit <landed sha>`, then `c worktree integrate <ID> --commit <main sha
+   holding the DONE card>`, then delete the branch. Skipping the integrate
+   step leaves the card "awaiting integration" in `c` (Tavis, 2026-10-22).
+   A record whose branch was already deleted integrates directly. Switch the worker to its
    next card on a fresh branch, `c set <next> started` and commit on main,
    then `c worktree assign <next> --path WT` (a completed card's worktree is
    reusable).
