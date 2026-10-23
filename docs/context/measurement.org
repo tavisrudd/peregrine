@@ -437,7 +437,7 @@ are observer pacing, not UI-thread execution time.
 :ADDED:    [2026-09-30 Wed 12:28]
 :END:
 
-=scripts/retain-bin.sh [REV] [--tree] [--tests] [--profile P] [--baseline]=
+=scripts/retain-bin.sh [REV] [--tree] [--tests] [--profile P] [--baseline | --target-cpu CPU]=
 builds =org-view= at =REV= (default =HEAD=) in a detached worktree with the
 shared target directory =~/.cache/org-view/target=, copies it to
 =~/.cache/org-view/bin/org-view-<rev>-native=, hashes it, and appends a row to
@@ -446,7 +446,11 @@ the foreign files, =rustc -V=, profile, sha256 and recipe. =--tree= retains
 the working tree as it stands, named with a hash of its diff and marked dirty.
 Builds use =-C target-cpu=native=, as the deployed Nix package does, so a
 control matches what runs; =--baseline= builds for baseline x86-64 under the
-plain name. Executables retained before 2026-10-22 are baseline builds.
+plain name. =--target-cpu= explicitly selects =native=, =x86-64=,
+=x86-64-v3= or =x86-64-v4=. Explicit v3/v4 builds carry their target CPU
+in the executable suffix and retention recipe, so another level cannot
+silently satisfy a retention request. The options are mutually exclusive.
+Executables retained before 2026-10-22 are baseline builds.
 Instruction counts are not comparable across target levels: compare a
 native control with a native candidate.
 =--tests= also retains the test executable, so the ignored
@@ -710,6 +714,30 @@ stop is inconclusive, with planned MDEs retained, and is not an invitation
 to add rounds. Exit codes are 0 for pass or improved, 1 for regression and
 2 for inconclusive.
 Pilot mode calibrates only and returns no comparison verdict.
+
+For target-level comparisons, =--motion-counter cycles= selects the UI
+thread's =cycles:u= counter instead of =instructions:u=. The default remains
+instructions. The same counter boundaries, no-inheritance rule, full-enabled
+check, workload, response gating and A/A arm apply. Cycle reports use
+=cycles_per_key= and =cycle_ratio=; they never label cycles as instructions.
+With =--motion-quick=, explicit =--rounds= chooses the cohort, with at least
+three pairs; the instruction pilot, power plan and equivalence verdict are
+not used. Cycle mode returns descriptive results, not a pass/regress verdict.
+
+The existing paired-statistics section reports candidate/control, A/A and
+candidate/A/A geometric ratios with simultaneous 95% Student-t confidence
+intervals on paired per-run log ratios. Bonferroni covers those three
+contrasts across the cases of one comparison. Runs, not individual keys,
+are the independent units. This assumes stationary, approximately normal
+paired logs; a constant short sample has unknown uncertainty rather than
+a zero-width interval. Separate target comparisons are separate families.
+Cycle intervals can be broad under load and do not establish equivalence
+or 90% power at 1%. Wall-time approval is required for cycle runs too.
+
+#+begin_src sh
+# Same quick cases, three paired rounds, descriptive cycle intervals only.
+python3 scripts/bench_ab.py CONTROL CANDIDATE --motion-quick --motion-counter cycles --rounds 3 --cpu 18
+#+end_src
 
 Full latency runs are reserved for cards naming a latency goal. Use a pilot
 of paired per-run latency medians to size rounds at the declared effect,

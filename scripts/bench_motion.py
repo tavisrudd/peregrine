@@ -255,6 +255,34 @@ def paired_statistics(control, candidate, null, planning_sigma):
             "regression_p": regression, "improvement_p": improvement, "equivalence_p": equivalence}
 
 
+def cycle_statistics(control, candidate, null, cases=len(QUICK_CASES)):
+    """Simultaneous paired log-ratio CIs, without instruction calibration.
+
+    Runs, not keys, are independent units. Bonferroni covers three contrasts
+    across the selected cases. Intervals assume stationary normal paired logs;
+    they describe uncertainty, not equivalence or a powered gate verdict.
+    """
+    if not (len(control) == len(candidate) == len(null) and len(control) >= 3):
+        raise MotionStop("cycle intervals require >=3 matched per-run values")
+    if any(not math.isfinite(v) or v <= 0 for values in (control, candidate, null) for v in values):
+        raise MotionStop("cycle intervals require positive finite counts")
+    critical = student_critical(FAMILY_ALPHA / (2 * 3 * cases), len(control) - 1)
+    def interval(numerator, denominator):
+        logs = [math.log(a / b) for a, b in zip(numerator, denominator)]
+        mean, sd = statistics.mean(logs), statistics.stdev(logs)
+        # A constant short cohort cannot establish zero uncertainty.
+        margin = critical * sd / math.sqrt(len(logs)) if sd else None
+        return {"geometric_ratio": math.exp(mean),
+                "confidence_interval": ([math.exp(mean - margin), math.exp(mean + margin)]
+                                        if margin is not None else None),
+                "paired_log_sd": sd}
+    return {"rounds": len(control), "family_confidence": 1 - FAMILY_ALPHA,
+            "method": "Bonferroni paired Student t on per-run log ratios; no equivalence verdict",
+            "candidate_control": interval(candidate, control),
+            "null_control": interval(null, control),
+            "candidate_null": interval(candidate, null)}
+
+
 def quick_verdicts(cases):
     pvalues = {(name, claim): case["statistics"][claim + "_p"]
                for name, case in cases.items() for claim in QUICK_CLAIMS}
@@ -297,6 +325,12 @@ def configure_quick(args, parser):
     args.motion_instructions_only = True
     args.motion_keys = QUICK_KEYS
     args.timeout = min(args.timeout, 20)
+    if args.motion_counter == "cycles":
+        if getattr(args, "motion_pilot", False):
+            parser.error("the instruction power pilot cannot calibrate cycles")
+        if args.rounds < 3:
+            parser.error("cycle intervals require at least three paired rounds")
+        return
     if getattr(args, "motion_pilot", False):
         if args.control.resolve() != args.candidate.resolve():
             parser.error("the quick pilot requires the same control binary in both arms")
@@ -316,6 +350,8 @@ def stats_frame_guard(rows, expected):
 
 
 def add_arguments(parser):
+    parser.add_argument("--motion-counter", choices=("instructions", "cycles"), default="instructions",
+                        help="UI-thread user counter; cycles uses paired CIs, not instruction-power verdicts")
     parser.add_argument("--motion", action="store_true",
                         help="compare fixed interior cursor workloads on the UI thread only")
     parser.add_argument("--motion-quick", action=QuickPreset, nargs=0, default=False,
@@ -562,31 +598,32 @@ def direction_comparisons(samples, keys):
             "null_max_abs_delta_us": noise, "comparisons": comparisons}
 
 
-def counter_value(text):
-    rows = [line.split(",") for line in text.splitlines() if ",instructions:u," in line]
+def counter_value(text, event="instructions:u"):
+    rows = [line.split(",") for line in text.splitlines() if f",{event}," in line]
     if len(rows) != 1:
-        raise MotionStop("UI-thread instructions:u counter unavailable: " + text)
+        raise MotionStop(f"UI-thread {event} counter unavailable: " + text)
     row = rows[0]
     if row[0].startswith("<") or not row[0]:
-        raise MotionStop("UI-thread instruction counter was not counted: " + text)
+        raise MotionStop("UI-thread counter was not counted: " + text)
     if len(row) < 5 or not math.isfinite(float(row[4])) or float(row[4]) != 100.0:
-        raise MotionStop("UI-thread instruction counter was multiplexed: " + text)
+        raise MotionStop("UI-thread counter was multiplexed: " + text)
     return int(float(row[0]))
 
 
 class Counter:
     """One existing thread, with inheritance off; acknowledged measurement boundaries."""
-    def __init__(self, pid, cpu, path):
+    def __init__(self, pid, cpu, path, event="instructions:u"):
         if not sys.platform.startswith("linux") or not Path(f"/proc/{pid}/task/{pid}").is_dir():
             raise MotionStop("cannot identify the viewer main/UI thread")
         self.ui_affinity = sorted(os.sched_getaffinity(pid))
         if cpu is not None and self.ui_affinity != [cpu]:
             raise MotionStop("UI thread is not pinned to the requested core")
         self.path = path
+        self.event = event
         read, self.write = os.pipe()
         self.ack, ack_write = os.pipe()
         self.command = ["perf", "stat", "--no-inherit", "--tid", str(pid),
-                        "-e", "instructions:u", "-x,", "--delay=-1",
+                        "-e", event, "-x,", "--delay=-1",
                         "--control", f"fd:{read},{ack_write}", "-o", str(path)]
         try:
             self.process = subprocess.Popen(self.command, pass_fds=(read, ack_write),
@@ -615,7 +652,7 @@ class Counter:
         _, error = self.process.communicate(timeout=5)
         if self.process.returncode not in (0, 130, -signal.SIGINT):
             raise MotionStop("UI-thread perf failed: " + error.decode(errors="replace"))
-        return counter_value(self.path.read_text())
+        return counter_value(self.path.read_text(), self.event)
 
     def close(self):
         if self.process.poll() is None:
@@ -984,7 +1021,8 @@ def run_case(args, binary, surface, direction, size, root, env, repo):
         view.settle_after_dump()
         view.begin_frames()
         counter_cpu = None if getattr(args, "motion_unpinned", False) else args.cpu
-        counter = view.counter = Counter(view.process_pid, counter_cpu, root / "instructions.csv")
+        metric = args.motion_counter
+        counter = view.counter = Counter(view.process_pid, counter_cpu, root / f"{metric}.csv", metric + ":u")
         if args.motion_instructions_only:
             # Parse the initial screen outside counting, then observe only the
             # existing raw pipe stream. No extra viewer requests are measured.
@@ -994,7 +1032,7 @@ def run_case(args, binary, surface, direction, size, root, env, repo):
         minimum_gap = getattr(args, "motion_pilot_gap", 0.0)
         sent, worst = (send_motion_closed(view, keys, completion, minimum_gap=minimum_gap)
                        if args.motion_instructions_only else send_motion(view, keys))
-        instructions = counter.finish()
+        count = counter.finish()
         view.finish_sender()
         view.finish_frames()
         view.replay_frames()
@@ -1002,8 +1040,8 @@ def run_case(args, binary, surface, direction, size, root, env, repo):
         result = evidence(report, marker, keys, not args.motion_instructions_only)
         if view.frames < len(result["presentations"]):
             raise MotionStop("terminal stream missed motion frames; viewport proof is incomplete")
-        return {**result, "instructions_per_key": instructions / len(keys),
-                "instructions": instructions, "ui_tid": view.process_pid,
+        return {**result, metric + "_per_key": count / len(keys),
+                metric: count, "ui_tid": view.process_pid,
                 "counter_command": counter.command, "ui_affinity": counter.ui_affinity,
                 "frames_observed": view.frames,
                 "source": source, "keys": keys, "sent_offsets_ms": sent,
@@ -1050,6 +1088,8 @@ def run_motion(args, parser, common):
 def run_pinned_motion(args, common, driver_cpu):
     started = time.monotonic()
     quick = getattr(args, "motion_quick", False)
+    cycles = args.motion_counter == "cycles"
+    metric = args.motion_counter + "_per_key"
     pilot = getattr(args, "motion_pilot", False)
     args.motion_deadline = started + (510 if quick else 1740)
     stamp = dt.datetime.now().strftime("%Y%m%dT%H%M%S")
@@ -1067,12 +1107,12 @@ def run_pinned_motion(args, common, driver_cpu):
                    "target_power": TARGET_POWER, "effect_bound": EFFECT_BOUND,
                    "pilot_variance_confidence": 0.95,
                    "variance_bounds": "simultaneous Bonferroni upper SD bounds from three paired A/A rounds",
-                   "pilot_log_sd": PILOT_LOG_SD} if quick else None),
+                   "pilot_log_sd": PILOT_LOG_SD} if quick and not cycles else None),
                "interval_ms": None if args.motion_instructions_only else INTERVAL * 1000, "rounds": args.rounds,
                "validation_only": args.rounds < 3,
                "viewer_unpinned": args.motion_unpinned,
                "latency_percentiles_reported": not args.motion_instructions_only,
-               "counter_scope": "viewer main/UI thread only; instructions:u; no inheritance",
+               "counter_scope": f"viewer main/UI thread only; {args.motion_counter}:u; no inheritance",
                "counter_boundary": "after dump echo clearing/settling through final drain; excludes setup/dump/replay",
                "rows_source": "unique raw presentation frame/serial, including provisional frames",
                "send_transport": "persistent tmux control client; nonblocking writes; acknowledgements after counting",
@@ -1087,7 +1127,7 @@ def run_pinned_motion(args, common, driver_cpu):
                "faces": faces,
                "arms": {arm: common.manifest_row(binary) for arm, binary in arms.items()},
                "cases": {}}
-    if quick and not pilot:
+    if quick and not pilot and not cycles:
         receipt["power_plan"] = quick_power_plan()
         forecast = sum(3 * (plan["rounds"] + 1) * PILOT_RUN_SECONDS[name]
                        for name, plan in receipt["power_plan"].items())
@@ -1106,8 +1146,8 @@ def run_pinned_motion(args, common, driver_cpu):
                         if quick and (surface, direction, size) not in QUICK_CASES:
                             continue
                         name = case_name(surface, direction, size)
-                        sigma = pilot_sd_upper(PILOT_LOG_SD[name]) if quick and not pilot else None
-                        rounds = (PILOT_ROUNDS if pilot else required_rounds(sigma)) if quick else args.rounds
+                        sigma = pilot_sd_upper(PILOT_LOG_SD[name]) if quick and not pilot and not cycles else None
+                        rounds = (PILOT_ROUNDS if pilot else required_rounds(sigma)) if quick and not cycles else args.rounds
                         samples = {arm: [] for arm in arms}
                         loads = []
                         for round_index in range(-1, rounds):
@@ -1136,7 +1176,7 @@ def run_pinned_motion(args, common, driver_cpu):
                                 "worst_send_lateness_ms": max(
                                     (r["worst_send_lateness_ms"] for r in rows
                                      if r["worst_send_lateness_ms"] is not None), default=None),
-                                "instructions_per_key": common.summarize([r["instructions_per_key"] for r in rows]),
+                                metric: common.summarize([r[metric] for r in rows]),
                                 "latency_us": (quantiles([v for r in rows for v in r["latency_us"]])
                                                if not args.motion_instructions_only else None),
                                 "directions": ({key: direction_distribution(
@@ -1145,18 +1185,23 @@ def run_pinned_motion(args, common, driver_cpu):
                                     if not args.motion_instructions_only else None),
                                 "rows_written_per_frame": frame_rows([v for r in rows for v in r["rows_written_per_frame"]]),
                             }
-                        values = {arm: [r["instructions_per_key"] for r in rows] for arm, rows in samples.items()}
+                        values = {arm: [r[metric] for r in rows] for arm, rows in samples.items()}
                         receipt["cases"][name] = {"arms": by_arm, "loadavg_per_round": loads,
                             "direction_comparisons": (direction_comparisons(samples, DIRECTIONS[direction])
                                 if not args.motion_instructions_only else None),
-                            "instruction_ratio": common.ratios(values["candidate"], values["control"]),
+                            ("cycle_ratio" if cycles else "instruction_ratio"): common.ratios(values["candidate"], values["control"]),
                             "null_ratio": common.ratios(values["control-null"], values["control"])}
-                        if quick:
-                            if pilot:
+                        if quick or cycles:
+                            if cycles:
+                                receipt["cases"][name]["statistics"] = cycle_statistics(
+                                    values["control"], values["candidate"], values["control-null"],
+                                    cases=len(QUICK_CASES) if quick else len(SIZES) * len(SURFACES) * len(DIRECTIONS))
+                            elif pilot:
                                 sigma = pilot_sd_upper(statistics.stdev(
                                     math.log(n / c) for n, c in zip(values["control-null"], values["control"])))
-                            receipt["cases"][name]["statistics"] = paired_statistics(
-                                values["control"], values["candidate"], values["control-null"], sigma)
+                            if not cycles:
+                                receipt["cases"][name]["statistics"] = paired_statistics(
+                                    values["control"], values["candidate"], values["control-null"], sigma)
                             receipt["cases"][name]["median_run_seconds"] = statistics.median(
                                 row["run_seconds"] for rows in samples.values() for row in rows)
     except (MotionStop, OSError, subprocess.SubprocessError) as error:
@@ -1170,21 +1215,23 @@ def run_pinned_motion(args, common, driver_cpu):
         print("motion STOP: " + str(error), file=sys.stderr)
         return 2 if quick else 1
     receipt["elapsed_seconds"] = time.monotonic() - started
-    if quick and not pilot:
+    if quick and not pilot and not cycles:
         quick_verdicts(receipt["cases"])
         verdicts = {case["statistics"]["verdict"] for case in receipt["cases"].values()}
         receipt["verdict"] = quick_overall_verdict(verdicts)
+    if cycles:
+        receipt["verdict"] = "descriptive; no instruction-calibrated equivalence verdict"
     (out / "receipt.json").write_text(json.dumps(receipt, indent=2) + "\n")
-    lines = ["Motion: UI-thread instructions/key; latency in microseconds; raw rows/frame.",
-             "Instruction-only validation; no latency percentiles." if args.motion_instructions_only else
+    lines = [f"Motion: UI-thread {args.motion_counter}/key; latency in microseconds; raw rows/frame.",
+             "Counter-only validation; no latency percentiles." if args.motion_instructions_only else
              "Latency: p10/p50/p90/p99 from completed interaction samples."]
     for name, case in receipt["cases"].items():
-        lines.append(name + " instruction ratio=" + str(case["instruction_ratio"]) + " null=" + str(case["null_ratio"]))
+        lines.append(name + f" {args.motion_counter} ratio=" + str(case["cycle_ratio" if cycles else "instruction_ratio"]) + " null=" + str(case["null_ratio"]))
         for arm, values in case["arms"].items():
             lines.append(arm + " " + json.dumps(values, sort_keys=True))
         if case["direction_comparisons"]:
             lines.append("direction comparisons " + json.dumps(case["direction_comparisons"], sort_keys=True))
-        if quick:
+        if quick or cycles:
             lines.append("paired statistics " + json.dumps(case["statistics"], sort_keys=True))
     if quick:
         lines.append(f"Quick {'pilot' if pilot else 'gate'}: {receipt.get('verdict', 'calibration only')}; "
@@ -1401,6 +1448,69 @@ class MotionTests(unittest.TestCase):
             with self.assertRaises(MotionStop):
                 evidence(report, 0, ["Left", "Right"], True)
 
+    def test_cycle_quick_report_never_uses_instruction_power_or_verdicts(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        import tempfile
+        from scripts import bench_ab as common
+        with tempfile.TemporaryDirectory() as directory:
+            args = SimpleNamespace(motion_quick=True, motion_pilot=False, motion_counter="cycles",
+                motion_keys=16, motion_instructions_only=True, motion_unpinned=False,
+                cpu=18, rounds=3, out=Path(directory) / "report", label="cycle-test",
+                control=Path("/control"), candidate=Path("/candidate"))
+            row = {"cycles_per_key": 100, "worst_send_lateness_ms": None,
+                   "rows_written_per_frame": [0], "run_seconds": .01}
+            with patch(__name__ + ".run_case", return_value=row), \
+                    patch.object(common, "manifest_row", return_value={}), \
+                    patch(__name__ + ".paired_statistics", side_effect=AssertionError("instruction stats")), \
+                    patch(__name__ + ".quick_power_plan", side_effect=AssertionError("instruction power")), \
+                    patch(__name__ + ".quick_verdicts", side_effect=AssertionError("instruction verdict")), \
+                    patch("builtins.print"):
+                self.assertEqual(run_pinned_motion(args, common, 19), 0)
+            receipt = json.loads((args.out / "receipt.json").read_text())
+            self.assertIsNone(receipt["quick_statistics_model"])
+            self.assertNotIn("power_plan", receipt)
+            for case in receipt["cases"].values():
+                self.assertIn("cycle_ratio", case)
+                self.assertNotIn("instruction_ratio", case)
+                self.assertNotIn("verdict", case["statistics"])
+                self.assertIn("null_control", case["statistics"])
+
+    def test_cycles_select_the_event_and_reject_wrong_or_multiplexed_data(self):
+        self.assertEqual(counter_value("456,,cycles:u,999,100.00,,\n", "cycles:u"), 456)
+        for text in ("456,,instructions:u,999,100.00,,",
+                     "<not counted>,,cycles:u,999,100,,", "456,,cycles:u,999,50.0,,"):
+            with self.assertRaises(MotionStop):
+                counter_value(text, "cycles:u")
+
+    def test_cycle_quick_uses_explicit_rounds_without_instruction_calibration(self):
+        from unittest.mock import patch
+        parser = argparse.ArgumentParser()
+        add_arguments(parser)
+        parser.add_argument("--rounds", type=int, default=3)
+        parser.add_argument("--timeout", type=float, default=120)
+        args = parser.parse_args(["--motion-quick", "--motion-counter", "cycles"])
+        with patch(__name__ + ".required_rounds", side_effect=AssertionError("instruction power")):
+            configure_quick(args, parser)
+        self.assertEqual(args.rounds, 3)
+        self.assertTrue(args.motion_instructions_only)
+
+    def test_cycle_intervals_use_paired_runs_and_include_the_null(self):
+        control = [1000, 10000, 100000, 1000000]
+        null = [value * ratio for value, ratio in zip(control, [1.01, .99, 1.02, .98])]
+        candidate = [value * ratio for value, ratio in zip(null, [.79, .8, .81, .8])]
+        stats = cycle_statistics(control, candidate, null)
+        self.assertEqual(stats["rounds"], 4)
+        self.assertNotIn("verdict", stats)
+        self.assertNotIn("equivalence_p", stats)
+        self.assertLess(stats["candidate_null"]["confidence_interval"][1], 1)
+        self.assertLess(stats["null_control"]["confidence_interval"][0], 1)
+        self.assertGreater(stats["null_control"]["confidence_interval"][1], 1)
+        constant = cycle_statistics(control, control, control)
+        self.assertIsNone(constant["candidate_control"]["confidence_interval"])
+        with self.assertRaises(MotionStop):
+            cycle_statistics([100, 100], [100, 100], [100, 100])
+
     def test_counter_is_user_mode_fully_enabled_or_fails(self):
         self.assertEqual(counter_value("123,,instructions:u,999,100.00,,\n"), 123)
         for text in ("123,,instructions,999,100.00,,", "<not counted>,,instructions:u,999,100,,",
@@ -1475,7 +1585,7 @@ class MotionTests(unittest.TestCase):
         counter = operations.counter
         counter.finish.return_value = 400
         result = {"presentations": [1, 2, 3, 4]}
-        args = SimpleNamespace(cpu=18, motion_keys=4, motion_instructions_only=True)
+        args = SimpleNamespace(cpu=18, motion_keys=4, motion_instructions_only=True, motion_counter="cycles")
         with patch.object(Viewer, "__init__", initialize), \
                 patch(__name__ + ".source_target", return_value=("source", {})), \
                 patch(__name__ + ".Counter", return_value=counter), \
@@ -1494,6 +1604,8 @@ class MotionTests(unittest.TestCase):
         latency_send.assert_not_called()
         self.assertIsNone(row["worst_send_lateness_ms"])
         self.assertEqual(row["pacing"], "completed-frame")
+        self.assertEqual(row["cycles_per_key"], 100)
+        self.assertNotIn("instructions_per_key", row)
 
     def test_control_sends_are_nonblocking_and_never_spawn_or_wait(self):
         from unittest.mock import Mock, patch

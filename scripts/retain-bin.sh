@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Retain an org-view executable as a performance control.
 #
-# Usage: scripts/retain-bin.sh [REV] [--tree] [--tests] [--profile P] [--baseline] [--force]
+# Usage: scripts/retain-bin.sh [REV] [--tree] [--tests] [--profile P] [--baseline | --target-cpu CPU] [--force]
 #
 #   REV        revision to build (default HEAD). Built in a detached worktree,
 #              so the executable is reproducible from REV.
@@ -16,9 +16,10 @@
 #              package, and native executables carry a -native suffix; the
 #              plain names, like every executable retained before this
 #              change, are baseline builds.
+#   --target-cpu CPU  native, x86-64, x86-64-v3 or x86-64-v4; explicit level.
 #   --force    replace an executable already retained under the same name.
 #
-# Executables go to ~/.cache/org-view/bin/org-view-<rev>[-dirty-<hash>][-native] (and
+# Executables go to ~/.cache/org-view/bin/org-view-<rev>[-dirty-<hash>][-CPU] (and
 # org-view-tests-<...>). Each retained file appends a row to
 # ~/.cache/org-view/bin/MANIFEST.tsv. Builds share ~/.cache/org-view/target.
 # Cargo runs under `choom -n 1000` with CARGO_BUILD_JOBS defaulting to 6,
@@ -40,14 +41,31 @@ tree=0
 tests=0
 profile=release
 force=0
-baseline=0
+target_cpu=native
+target_set=0
 while (($#)); do
   case "$1" in
     --tree) tree=1 ;;
     --tests) tests=1 ;;
     --profile) profile="$2"; shift ;;
     --force) force=1 ;;
-    --baseline) baseline=1 ;;
+    --baseline|--target-cpu)
+      if ((target_set)); then
+        echo "choose only one of --baseline or --target-cpu" >&2
+        exit 2
+      fi
+      target_set=1
+      if [[ "$1" == --baseline ]]; then
+        target_cpu=x86-64
+      else
+        [[ $# -ge 2 ]] || { echo "--target-cpu requires a CPU level" >&2; exit 2; }
+        target_cpu="$2"; shift
+      fi
+      case "$target_cpu" in
+        native|x86-64|x86-64-v3|x86-64-v4) ;;
+        *) echo "unsupported target CPU: $target_cpu" >&2; exit 2 ;;
+      esac
+      ;;
     -h|--help) sed -n '2,27p' "$0"; exit 0 ;;
     -*) echo "unknown option: $1" >&2; exit 2 ;;
     *) rev="$1" ;;
@@ -61,7 +79,11 @@ recipe="scripts/retain-bin.sh"
 ((tree)) && recipe+=" --tree"
 ((tests)) && recipe+=" --tests"
 [[ "$profile" != release ]] && recipe+=" --profile $profile"
-((baseline)) && recipe+=" --baseline"
+if [[ "$target_cpu" == x86-64 ]]; then
+  recipe+=" --baseline"
+elif ((target_set)); then
+  recipe+=" --target-cpu $target_cpu"
+fi
 ((tree)) || recipe+=" $sha"
 
 if ((tree)); then
@@ -130,8 +152,8 @@ export OV_BUILD_LOCK_FD=7
 # Non-release profiles get their own names, so a debug build is never reused
 # as a release control.
 [[ "$profile" != release ]] && suffix="$suffix-$profile"
-# Native and baseline builds of one revision are different executables.
-((baseline)) || suffix="$suffix-native"
+# Target levels of one revision are different executables.
+[[ "$target_cpu" == x86-64 ]] || suffix="$suffix-$target_cpu"
 name="org-view-$suffix"
 tests_name="org-view-tests-$suffix"
 if [[ -e "$bin_dir/$name" && $force == 0 ]] && { ((tests == 0)) || [[ -e "$bin_dir/$tests_name" ]]; }; then
@@ -152,11 +174,11 @@ if ((tree == 0)); then
 fi
 
 # Match the deployed package (flake.nix): build for this host's CPU unless
-# --baseline asks for the portable target.
-if ((baseline)); then
+# --baseline asks for the portable target; explicit levels are comparison arms.
+if [[ "$target_cpu" == x86-64 ]]; then
   unset RUSTFLAGS
 else
-  export RUSTFLAGS="-C target-cpu=native"
+  export RUSTFLAGS="-C target-cpu=$target_cpu"
 fi
 
 # guarded-cargo takes the host-wide build lock and applies choom and the job cap.

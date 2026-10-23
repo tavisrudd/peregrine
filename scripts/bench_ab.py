@@ -1124,6 +1124,54 @@ def fmt_ratio(stats: dict | None) -> str:
     return f"{stats['median']:.5f} [{stats['min']:.5f}, {stats['max']:.5f}]"
 
 
+
+class RetainTargetTests(unittest.TestCase):
+    def test_target_level_controls_flags_name_and_recipe(self):
+        import shutil
+        import tempfile
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            scripts = root / "scripts"
+            scripts.mkdir()
+            shutil.copyfile(REPO / "scripts/retain-bin.sh", scripts / "retain-bin.sh")
+            guard = scripts / "guarded-cargo"
+            guard.write_text("""#!/usr/bin/env python3
+import json, os, pathlib, sys
+if sys.argv[1] == 'metadata':
+    print(json.dumps({'packages': [{'name': 'org-view'}]}))
+elif sys.argv[1] == 'build':
+    path = pathlib.Path(os.environ['CARGO_TARGET_DIR']) / 'release' / 'org-view'
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(os.environ.get('RUSTFLAGS', '<unset>'))
+""")
+            guard.chmod(0o755)
+            env = {**os.environ, "OV_PERF_CACHE": str(root / "cache"),
+                   "OV_BUILD_LOCK": str(root / "build.lock"), "RUSTFLAGS": "foreign flags"}
+            for option, cpu, suffix in [(["--baseline"], "x86-64", ""),
+                                        (["--target-cpu", "x86-64-v3"], "x86-64-v3", "-x86-64-v3"),
+                                        (["--target-cpu", "x86-64-v4"], "x86-64-v4", "-x86-64-v4"),
+                                        ([], "native", "-native")]:
+                result = subprocess.run(["bash", str(scripts / "retain-bin.sh"), "--tree", *option],
+                                        cwd=REPO, env=env, text=True, capture_output=True, check=True)
+                binary = Path(next(line.removeprefix("retained: ") for line in result.stdout.splitlines()
+                                   if line.startswith("retained: ")))
+                if suffix:
+                    self.assertTrue(binary.name.endswith(suffix))
+                else:
+                    self.assertNotIn("-native", binary.name)
+                    self.assertNotIn("-x86-64", binary.name)
+                self.assertEqual(binary.read_text(), "<unset>" if cpu == "x86-64" else f"-C target-cpu={cpu}")
+                manifest = (root / "cache/bin/MANIFEST.tsv").read_text().splitlines()[-1]
+                self.assertIn(binary.name, manifest)
+                if option:
+                    self.assertIn(" ".join(option), manifest)
+            for option in (["--target-cpu", "bogus"], ["--target-cpu"],
+                           ["--baseline", "--target-cpu", "x86-64-v3"]):
+                result = subprocess.run(["bash", str(scripts / "retain-bin.sh"), *option],
+                                        cwd=REPO, env=env, capture_output=True)
+                self.assertEqual(result.returncode, 2)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("control", type=Path, help="retained control executable")
