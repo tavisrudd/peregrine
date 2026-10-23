@@ -1,0 +1,75 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C897
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User request 2026-10-23: extend the Org card minor mode title with Groups and Depends on lines from :GROUPS: and :DEPENDS_ON: in the meta drawer
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: f6e0a83f-f5e6-409f-b018-084de4c1f053
+:ID: org:01a16a32-a3e9-72f0-93af-5d384147de68
+:ADDED: [2026-10-23 Fri 12:17]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-23 Fri 12:17]
+  Agent: opus-5.5-medium
+  Session-ID: f6e0a83f-f5e6-409f-b018-084de4c1f053
+:END:
+#+title: C897 — Card title shows Groups and Depends on lines
+#+date: 2026-10-23
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a16a32-a3e9-72f0-93af-5d373eb2b0de
+:ADDED: [2026-10-23 Fri 12:17]
+:END:
+
+An Org card's view shows a =Title:= row with the card's =TODO_STATE= before the
+title (=org_title_row= in =src/tui/document_view/chrome.rs=, from
+=Document::card_metadata=, parsed in =src/document/structure.rs= from the top
+=meta= or =COMMENT meta= property drawer). The user wants, below that row:
+
+- =Groups:= followed by each group card as a link and its title, comma
+  separated, when =:GROUPS:= is set in the meta drawer;
+- =Depends on:= in the same format when =:DEPENDS_ON:= is set.
+
+[[file:../C776/index.org][C776]] has both (=:GROUPS: C779=,
+=:DEPENDS_ON: C778=).
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a16a32-a3e9-72f0-93af-5d365737122b
+:ADDED: [2026-10-23 Fri 12:17]
+:END:
+
+Allowed paths: =src/document/structure.rs= (card metadata parsing),
+=src/document.rs=, =src/tui/document_view/chrome.rs= and the title-row
+insertion, a small worker job for the titles, their tests, =README.md=,
+=docs/context/render.org=, =docs/context/navigation-and-pickers.org=.
+
+Design notes:
+- Parse the two properties with =TODO_STATE= in the same proven meta
+  drawer; IDs are whitespace or comma separated.
+- Each ID is a followable link to the sibling card file =../C<ID>/index.org=
+  relative to the card, so it works on disk and under =cards:=.
+- Another card's title needs a file read: do it off the UI thread through
+  =WorkerJob=, cache by card ID, and show the ID alone until the title
+  arrives. A missing card shows the ID alone.
+- Rows map to no source line, like the title row; fit the width with the
+  existing shortening helpers and =unicode-width=.
+
+Done when:
+- [ ] C776 shows =Groups: C779 <title>= and =Depends on: C778 <title>= rows
+  under its title, with working links, at 100 and 54 columns.
+- [ ] Cards without the properties look unchanged.
+- [ ] Tests cover parsing, several IDs, a missing card and narrow widths.
+- [ ] No file read on the UI thread.
+
+* TODO Card title shows Groups and Depends on lines
+:PROPERTIES:
+:ID: org:01a16a32-a3e9-72f0-93af-5d35a326f743
+:ADDED: [2026-10-23 Fri 12:17]
+:END:
+
+Parse the properties, add the rows, load linked titles off the UI thread.
