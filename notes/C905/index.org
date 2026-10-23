@@ -9,6 +9,12 @@
 :SESSION_ID: f6e0a83f-f5e6-409f-b018-084de4c1f053
 :ID: org:01a16ad5-a6a9-754f-a597-1515c11e711a
 :ADDED: [2026-10-23 Fri 15:15]
+:DEPENDS_ON: C903
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C903 [2026-10-23 Fri 15:24]
+  Agent: opus-5.5-medium
+  Session-ID: f6e0a83f-f5e6-409f-b018-084de4c1f053
 :END:
 #+title: C905 — Preview readiness and code-highlight worksets armed by triggers
 #+date: 2026-10-23
@@ -42,6 +48,20 @@ instead of scanning the array.
 Allowed paths: =src/tui/preview.rs=, =src/tui/document_view/highlighting.rs=,
 =src/tui/document_view/viewport_preview.rs=, the calls in =src/tui.rs=, their
 tests, =docs/context/navigation-and-pickers.org=, =docs/context/render.org=.
+
+Approach (Tavis, 2026-10-23): one integer of dirty bits on the frame
+state with named constants; trigger sites set bits with plain =|== on the UI
+thread; worker bits go into the C894 doorbell word once it lands (the existing
+wake path until then) and the UI takes that word into the dirty bits once per
+wake; one straight-line update function checks =dirty == 0= first, then each
+bit in today's adoption order, and a subsystem with work left sets its bit
+again; per-owner dirty flags only where there are several owners; the
+earliest deadline is one field whose expiry sets its bit. No trait,
+registration, dispatch table or scheduler. Measure an idle loop pass
+(pinned instruction count) before and after.
+
+Depends on [[file:../C903/index.org][C903]], which adds the dirty word and the
+ordered update function.
 
 Done when:
 - [ ] Unrelated input turns read at most one pending or generation field

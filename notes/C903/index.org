@@ -43,6 +43,21 @@ copy.
 Allowed paths: =src/tui/source_view.rs=, =src/tui/frame_state.rs=, their
 tests, =docs/context/source-view.org=.
 
+Approach (Tavis, 2026-10-23): one integer of dirty bits on the frame
+state with named constants; trigger sites set bits with plain =|== on the UI
+thread; worker bits go into the C894 doorbell word once it lands (the existing
+wake path until then) and the UI takes that word into the dirty bits once per
+wake; one straight-line update function checks =dirty == 0= first, then each
+bit in today's adoption order, and a subsystem with work left sets its bit
+again; per-owner dirty flags only where there are several owners; the
+earliest deadline is one field whose expiry sets its bit. No trait,
+registration, dispatch table or scheduler. Measure an idle loop pass
+(pinned instruction count) before and after.
+
+This card lands first: its first commit adds the dirty word and the ordered
+update function, with a test that an unrelated key sets no bits, and the idle
+pass measurement before any subsystem moves. C904 to C906 build on it.
+
 Done when:
 - [ ] Unrelated input turns read at most one pending or generation field
   for this owner; a regression proves they do not enter the work.
