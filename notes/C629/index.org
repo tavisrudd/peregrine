@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C629
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C618 session: make test failed once with ParseIntError Empty at src/tui/external.rs:860; wait_for(&pid_file) only waits for existence
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,7 @@
 :END:
 :CLOCK:
 CLOCK: [2026-10-21 Wed 17:08]--[2026-10-21 Wed 17:09] => 0:01
+CLOCK: [2026-10-23 Fri 16:18]--[2026-10-23 Fri 16:31] => 0:13
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -25,6 +26,16 @@ CLOCK: [2026-10-21 Wed 17:08]--[2026-10-21 Wed 17:09] => 0:01
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
 - Card state TODO → STARTED [2026-10-23 Fri 16:13]
+  Agent: opus-5.5-medium
+  Session-ID: f6e0a83f-f5e6-409f-b018-084de4c1f053
+- Clock-in [2026-10-23 Fri 16:18]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-out [2026-10-23 Fri 16:31]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Card state STARTED → DONE [2026-10-23 Fri 16:31]
+  Note: 5e687ffc
   Agent: opus-5.5-medium
   Session-ID: f6e0a83f-f5e6-409f-b018-084de4c1f053
 :END:
@@ -68,18 +79,18 @@ external handoff behavior, shared worker refactoring and performance measurement
 Do not modify unrelated flaky tests or introduce new dependencies.
 
 Done when:
-- [ ] The fixture publishes a newline-terminated PID and the test waits for
+- [X] The fixture publishes a newline-terminated PID and the test waits for
   a complete positive PID, not mere file existence or a parseable prefix.
-- [ ] A deterministic failing-on-main synchronization regression holds the
+- [X] A deterministic failing-on-main synchronization regression holds the
   PID file empty and then partially written; the reader remains pending until
   the terminating newline arrives and returns the complete positive PID.
   Use a gated writer and bounded receive assertions, not guessed sleeps.
-- [ ] Missing/incomplete publication times out with a useful path/content
+- [X] Missing/incomplete publication times out with a useful path/content
   diagnostic. Malformed completed data fails explicitly without signaling PID
   zero or a process group.
-- [ ] The original cancellation assertion still observes Interrupted and
+- [X] The original cancellation assertion still observes Interrupted and
   proves the recorded child has been killed and reaped (ESRCH).
-- [ ] Standard code/docs checks pass. This is test-only, so terminal screenshots
+- [X] Standard code/docs checks pass. This is test-only, so terminal screenshots
   and measurements are unnecessary.
 
 Stop and record if: A deterministic fixture exposes a production reaping failure; fixing the race
@@ -89,29 +100,65 @@ or weakening the cancellation/reaping assertions.
 
 Decision (supervisor, 2026-10-21): the card's grooming asked for one shared wait-for-complete-PID helper. Allowed paths also include the test module of =src/tui/external/editor.rs=; both reap tests use the one newline-delimited PID wait, written once in test support shared by both modules.
 
-* TODO Complete-PID regression
+* DONE Complete-PID regression
 :PROPERTIES:
 :ID: org:01a1511b-468b-723a-8b4c-513e9b96ec73
 :ADDED: [2026-10-21 Wed 17:13]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-23 Fri 16:25] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+:END:
 
 Make the existing test-only wait operation read a newline-delimited positive PID and test its gated empty/partial states.
 
-* TODO Reap-fixture synchronization
+The gated reader failed with the original existence-only wait: opening the
+empty publication returned before the writer advanced. The shared test helper
+now waits through empty and partial reads, including a parseable prefix, and
+accepts only a newline-terminated positive PID. Missing and incomplete records
+have bounded path/content diagnostics; malformed completed records fail before
+any signal can be sent. The focused publication tests pass without sleeps.
+
+* DONE Reap-fixture synchronization
 :PROPERTIES:
 :ID: org:01a160f4-4571-72da-a5b9-a3f9a1fc7173
 :ADDED: [2026-10-21 Wed 17:13]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-23 Fri 16:26] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+:END:
 
 Publish a complete PID record and use that wait before dropping the job, retaining the existing result/ESRCH checks.
 
-* TODO Bounded validation
+Both reap fixtures use the shared complete-PID wait. The link stub publishes
+its PID with a newline; cancellation still requires =Interrupted= followed by
+=ESRCH= for that exact positive PID. The editor retains its controller polling
+and existing reaping deadline. All external-handoff tests pass.
+
+* DONE Bounded validation
 :PROPERTIES:
 :ID: org:01a160f4-4571-72da-a5b9-a3f8afec1f2e
 :ADDED: [2026-10-21 Wed 17:13]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-23 Fri 16:31] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+:END:
 
 Run the affected tests and standard checks, recording whether the original failure was reproduced deterministically.
+
+The synchronization race is fixed in
+[[file-rev:5e687ffc:src/tui/external.rs][shared test support]] and the
+[[file-rev:5e687ffc:src/tui/external/editor.rs][editor reap fixture]].
+The deterministic gated regression fails with the original existence-only
+reader and passes with complete-record publication. Both cancellation tests
+pass in three consecutive full workspace runs using the default parallel test
+runner. Formatting, all-target workspace clippy, and card checks pass. The
+branch is rebased onto main; production behavior and deadlines are unchanged.
 
 * COMMENT grooming
 :PROPERTIES:
