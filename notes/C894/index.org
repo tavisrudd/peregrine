@@ -1,0 +1,53 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C894
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User request 2026-10-23 after the C873 C3 result: MWAITX while typing, as asg in ~/src/sessions does; try pm_qos_resume_latency_us first
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: f6e0a83f-f5e6-409f-b018-084de4c1f053
+:ID: org:01a169f7-c083-7448-b5c0-2dd10b6d5559
+:ADDED: [2026-10-23 Fri 11:13]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-23 Fri 11:13]
+  Agent: opus-5.5-medium
+  Session-ID: f6e0a83f-f5e6-409f-b018-084de4c1f053
+:END:
+#+title: C894 — Keep the UI core in shallow idle only while typing
+#+date: 2026-10-23
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a169f7-c083-7448-b5c0-2dd093002daf
+:ADDED: [2026-10-23 Fri 11:13]
+:END:
+
+[[file:../C873/index.org][C873]] showed that keeping the UI's fast cores out
+of C3 cuts motion p99 by about a third to a half (Org 256 to 136 µs, Rust 245
+to 151 µs, Stats 216 to 164 µs) with unchanged instructions per key. The user
+prefers keeping the core shallow only while typing, as asg does in
+=~/src/sessions= with MWAITX, and asked to try the system setting
+=pm_qos_resume_latency_us= first. Prior art:
+[[id:org:01a1665e-ef37-702a-a168-79a673ea73a5][the MWAITX prior-art report]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a169f7-c083-7448-b5c0-2dcf1cd892d7
+:ADDED: [2026-10-23 Fri 11:13]
+:END:
+
+Research first; implementation scope is set after the pm_qos trial and the
+wake-latency research.
+
+* TODO MWAITX wake latency research
+:PROPERTIES:
+:ID: org:01a169f7-c083-7448-b5c0-2dce2f893b84
+:ADDED: [2026-10-23 Fri 11:13]
+:END:
+
+Find the wake latency of MWAITX on Zen 5 once armed: from the sessions notes
+and code, and from published measurements. Compare a monitored-line wake with
+the kernel's poll wake that the C873 companion design would still use.
