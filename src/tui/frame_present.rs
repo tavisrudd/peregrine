@@ -322,6 +322,12 @@ fn compose(
     if !unplanned && !frame.display.canvas.kept_body_broken() {
         return Ok(());
     }
+    // This rejected pass may have installed a projection and adjusted point.
+    // Its repair must refresh echo position and the header's cadence against
+    // that new state. Both updates are idempotent when input is unchanged.
+    // Each attempt also needs its Composite/Task boundaries: suppressing the
+    // repair's phases would charge its canvas work to Task and hide the retry.
+    // Only the repaired draft is published; these are not two output frames.
     compose_once(
         PresentFacets {
             navigation,
