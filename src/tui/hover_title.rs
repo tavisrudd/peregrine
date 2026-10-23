@@ -35,6 +35,11 @@ pub(super) fn target<'a>(
     nav: &'a Navigation,
     frame: &super::frame_state::FrameRuntime,
 ) -> Option<Target<'a>> {
+    #[cfg(test)]
+    frame
+        .hover_title
+        .probes
+        .set(frame.hover_title.probes.get() + 1);
     let window = frame
         .input
         .hover_window
@@ -78,6 +83,14 @@ struct Entry {
 
 #[derive(Default)]
 pub(super) struct Controller {
+    /// Pointer input or prepared-link completion requests one reconciliation.
+    /// Only a live hover or job
+    /// keeps the latch set afterwards; plain motion never probes its target.
+    needs_poll: bool,
+    #[cfg(test)]
+    pub(super) probes: std::cell::Cell<usize>,
+    #[cfg(test)]
+    pub(super) polls: usize,
     capture: Option<Capture>,
     job: Option<WorkerJob<Option<Arc<str>>>>,
     cache: Arc<Mutex<VecDeque<Entry>>>,
@@ -88,6 +101,14 @@ pub(super) struct Controller {
 }
 
 impl Controller {
+    pub(super) fn needs_poll(&self) -> bool {
+        self.needs_poll
+    }
+
+    pub(super) fn request_reconcile(&mut self) {
+        self.needs_poll = true;
+    }
+
     #[cfg(test)]
     pub(super) fn wait_ready(&mut self) {
         if let Some(job) = self.job.as_mut() {
@@ -110,6 +131,10 @@ impl Controller {
     }
 
     pub(super) fn poll(&mut self, target: Option<Target<'_>>) -> bool {
+        #[cfg(test)]
+        {
+            self.polls += 1;
+        }
         let same = match (&self.capture, target) {
             (Some(capture), Some(target)) => capture.matches(target),
             (None, None) => true,
@@ -173,6 +198,7 @@ impl Controller {
             self.style_key = None;
             changed |= self.title.is_some();
         }
+        self.needs_poll = target.is_some() || self.job.is_some();
         changed
     }
 

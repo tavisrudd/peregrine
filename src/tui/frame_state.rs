@@ -1645,6 +1645,17 @@ impl SessionRuntime {
         OtherWindowInput::Selected
     }
 
+    /// A dormant title controller costs one latch check, with no view borrow,
+    /// target reconstruction or worker polling on ordinary motion turns.
+    #[inline]
+    pub(super) fn poll_hover_title(&mut self) -> bool {
+        if !self.frame.hover_title.needs_poll() {
+            return false;
+        }
+        let target = super::hover_title::target(&self.navigation, &self.frame);
+        self.frame.hover_title.poll(target)
+    }
+
     /// The pointer left the selected window's contents (a frame row, a
     /// divider or another window): clear its link hover.
     pub(super) fn pointer_left(&mut self) {
@@ -1656,6 +1667,7 @@ impl SessionRuntime {
     /// The pointer moved to `mouse`: a link hovered in another window ends
     /// once the pointer is no longer over that window.
     pub(super) fn pointer_at(&mut self, mouse: MouseEvent) {
+        self.frame.hover_title.request_reconcile();
         let Some(window) = self.frame.input.hover_window else {
             return;
         };

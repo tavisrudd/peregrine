@@ -500,8 +500,12 @@ fn compose_once(
         _ => None,
     };
     let other_hover = frame_state::other_hover_echo(navigation, frame);
-    let hover_target = super::hover_title::target(navigation, frame);
-    let hover_echo = frame.hover_title.echo(hover_target, layout.echo.width);
+    let hover_echo = if frame.hover_title.needs_poll() {
+        let target = super::hover_title::target(navigation, frame);
+        frame.hover_title.echo(target, layout.echo.width)
+    } else {
+        None
+    };
     let sources = frame_echo::EchoSources {
         overlay: overlay_echo,
         other_hover,

@@ -419,7 +419,14 @@ the gap.
   compositor and changes only the echo row. The =link-target-title= face is
   independent of the target foreground; width and theme changes refit cached
   text without another read. Notice, overlay and prompt priority is unchanged.
-  Unchanged hover reconciliation and warm echo borrowing allocate nothing.
+  Pointer input and prepared-link completion request one reconciliation.
+  Its latch stays active only
+  while a link remains hovered or its title job is pending. Idle turns and
+  echo composition skip the borrowed-target probe and controller poll;
+  ordinary motion performs only the activity-field check. Reflow only
+  preserves or clears a prior hover, so it cannot create work while idle.
+  Unchanged active-hover reconciliation and warm echo borrowing allocate
+  nothing.
 
 The neutral =target_selection::OutlineLevels= and =OutlineExtents= contracts
 supply structural queries to motion and tree adapters. Window state application

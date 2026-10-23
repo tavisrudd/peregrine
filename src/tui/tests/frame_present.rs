@@ -1847,3 +1847,77 @@ fn hover_title_publication_changes_only_echo_and_matches_a_full_repaint() {
         }
     }
 }
+
+#[test]
+fn no_hover_turns_and_frames_do_not_probe_or_poll_title_metadata() {
+    for width in [100, 54] {
+        let fixture = Fixture::new(&format!("idle-hover-title-{width}"));
+        let mut session = session(&fixture, width);
+        publish_checked(&mut session, "idle title fixture");
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..32 { assert!(!session.poll_hover_title()); }
+        });
+        assert_eq!(allocations, 0);
+        for command in [ViewCommand::ForwardChar, ViewCommand::BackwardChar,
+                        ViewCommand::LineDown, ViewCommand::LineUp] {
+            run_cursor_fixture(&mut session, command, None);
+            assert!(!session.poll_hover_title());
+            publish_checked(&mut session, "plain motion has no title metadata work");
+        }
+        assert_eq!(session.frame.hover_title.probes.get(), 0);
+        assert_eq!(session.frame.hover_title.polls, 0);
+        session.pointer_at(MouseEvent { kind: MouseEventKind::Moved, column: 0, row: 0,
+                                       modifiers: KeyModifiers::NONE });
+        assert!(session.frame.hover_title.needs_poll());
+        assert!(!session.poll_hover_title());
+        assert!(!session.frame.hover_title.needs_poll());
+        let probes = session.frame.hover_title.probes.get();
+        let polls = session.frame.hover_title.polls;
+        assert_eq!((probes, polls), (1, 1), "an input miss reconciles once");
+        for _ in 0..32 { assert!(!session.poll_hover_title()); }
+        publish_checked(&mut session, "idle again after a pointer miss");
+        assert_eq!(session.frame.hover_title.probes.get(), probes);
+        assert_eq!(session.frame.hover_title.polls, polls);
+    }
+}
+
+#[test]
+fn pointer_input_admits_a_title_and_hover_end_retires_its_activity() {
+    use super::super::buffer::LinkHover;
+    let fixture = Fixture::new("hover-title-activity");
+    fs::write(fixture.path("a.org"), "* Hover\nSee [[file:b.org][target label]].\n").unwrap();
+    fs::write(fixture.path("b.org"), "#+title: Activity title\n").unwrap();
+    let mut session = session(&fixture, 100);
+    publish_checked(&mut session, "title activity fixture");
+    let (column, row) = (0..28).find_map(|row| {
+        session.frame.display.canvas.row_text(row).find("target label").map(|column| (column, row))
+    }).unwrap();
+    let mouse = MouseEvent { kind: MouseEventKind::Moved, column: column as u16,
+                             row: row as u16, modifiers: KeyModifiers::NONE };
+    session.pointer_at(mouse);
+    let layout = session.frame.display.presented;
+    session.navigation.app.hover_link(mouse, layout, window::MouseTarget::Window(layout.window));
+    session.poll_hover_title();
+    assert!(session.frame.hover_title.needs_poll());
+    session.frame.hover_title.wait_ready();
+    session.poll_hover_title();
+    publish_checked(&mut session, "title admitted from real pointer routing");
+    assert!(session.frame.display.canvas.row_text(29).contains("Activity title"));
+    // Reflow and focus can clear a hover without another mouse event.
+    session.navigation.app.clear_link_hover();
+    session.poll_hover_title();
+    assert!(!session.frame.hover_title.needs_poll());
+    let before = (session.frame.hover_title.probes.get(), session.frame.hover_title.polls);
+    for _ in 0..32 { assert!(!session.poll_hover_title()); }
+    publish_checked(&mut session, "hover ended without a new pointer event");
+    assert_eq!((session.frame.hover_title.probes.get(), session.frame.hover_title.polls), before);
+    // A prepared-link completion can restore this hover after the original
+    // mouse event has finished. It requests one new reconciliation.
+    session.navigation.app.hover_link(mouse, layout, window::MouseTarget::Window(layout.window));
+    session.frame.hover_title.request_reconcile();
+    session.poll_hover_title();
+    session.frame.hover_title.wait_ready();
+    session.poll_hover_title();
+    publish_checked(&mut session, "hover restored by a prepared-link completion");
+    assert!(session.frame.display.canvas.row_text(29).contains("Activity title"));
+}

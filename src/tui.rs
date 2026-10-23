@@ -5001,8 +5001,9 @@ fn run_core_loop(
         {
             runtime.frame.display.redraw = true;
         }
-        let hover_target = hover_title::target(&runtime.navigation, &runtime.frame);
-        runtime.frame.display.redraw |= runtime.frame.hover_title.poll(hover_target);
+        if runtime.poll_hover_title() {
+            runtime.frame.display.redraw = true;
+        }
         let point_target = point_information::target(&runtime.navigation);
         if runtime
             .frame
@@ -5657,6 +5658,14 @@ fn run_core_loop(
                 };
                 match opened {
                     Ok(Opened::LinkDestination(destination)) => {
+                        // A prepared jump can restore mouse hover after its
+                        // original click's idle turn has already completed.
+                        if matches!(
+                            &*destination,
+                            navigation::LinkDestination::PreparedHere { .. }
+                        ) {
+                            runtime.frame.hover_title.request_reconcile();
+                        }
                         runtime.navigation.app.echo_message = None;
                         runtime.navigation.pending_source_open =
                             place_classified_link(runtime, *destination).and_then(|destination| {
