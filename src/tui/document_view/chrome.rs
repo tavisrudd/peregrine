@@ -289,6 +289,15 @@ impl HeaderOutline for App {
             .is_some_and(|face| face.start < heading.title_range.end);
         if item.keyword.is_none()
             && item.title() == &document[heading.title_range.clone()]
+            // Visible markers leave raw/display text equal despite inline faces.
+            // This conservative proof runs only on a heading preparation miss.
+            && !item.title().bytes().any(|byte| {
+                matches!(
+                    byte,
+                    b'*' | b'_' | b'=' | b'~' | b'+' | b'`' | b'[' | b']' | b'\\' | b'/'
+                        | b'<' | b'>' | b'&'
+                )
+            })
             && !annotated
             && !document
                 .literals()
@@ -658,6 +667,57 @@ mod tests {
             );
             assert_ne!(canvas.row(0)[at].fg, canvas.row(0)[at - 2].fg);
         }
+    }
+
+    #[test]
+    fn visible_inline_markers_keep_faces_across_a_theme_switch() {
+        let (theme, problems) = faces::parse_faces_file(
+            r##"[themes.changed]
+hide-emphasis-markers = false
+org-verbatim = { fg = "#123456" }
+org-emphasis-marker = { fg = "#6789ab" }
+"##,
+        );
+        assert!(problems.is_empty(), "{problems:?}");
+        for width in [100, 54] {
+            faces::show_emphasis_markers();
+            let text = format!("* Title _under_ =code= pre界\n{}", "BODY\n".repeat(40));
+            let mut app = App::new(&text, Path::new("markers.org"), width, 30);
+            for changed in [false, true] {
+                if changed {
+                    faces::activate(&[&theme.themes["changed"]]);
+                }
+                let mut canvas = draw_header(&mut app, width);
+                let label = canvas.row_text(0);
+                assert!(label.contains("Title _under_ =code= pre界"), "{label}");
+                let under = label_width(&label[..label.find("under").unwrap()]);
+                assert_ne!(canvas.row(0)[under].attrs & ov_render::Face::UNDERLINE, 0);
+                for (needle, face) in [
+                    ("code", faces::ORG_VERBATIM),
+                    ("_under", faces::ORG_EMPHASIS_MARKER),
+                    ("_ =", faces::ORG_EMPHASIS_MARKER),
+                    ("=code", faces::ORG_EMPHASIS_MARKER),
+                    ("= pre", faces::ORG_EMPHASIS_MARKER),
+                ] {
+                    let at = label_width(&label[..label.find(needle).unwrap()]);
+                    assert_eq!(canvas.palette.rgb_of(canvas.row(0)[at].fg), face.fg);
+                }
+                let rect = Rect {
+                    x: 0,
+                    y: 0,
+                    width,
+                    height: 1,
+                };
+                let now = Instant::now();
+                let (_, allocations) = crate::alloc_count::count_allocations(|| {
+                    for _ in 0..20 {
+                        app.with_header(|header, app| header.draw(app, &mut canvas, rect, now));
+                    }
+                });
+                assert_eq!(allocations, 0, "warm marker-visible header");
+            }
+        }
+        faces::activate(&[]);
     }
 
     #[test]

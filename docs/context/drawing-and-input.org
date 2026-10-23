@@ -2261,7 +2261,9 @@ reuse them. A changed preparation or theme clears that cache. Ordinary
 range-cache hits do no face work. Even a viewport refresh or width change
 reuses the cached heading faces.
 The document adapter proves plain unannotated titles need no inline faces
-from existing structural facts. Other headings are prepared once, unwrapped,
+from existing structural facts and a conservative inline-syntax check. Raw
+and display title equality alone is insufficient when markers are visible.
+Other headings are prepared once, unwrapped,
 through the ordinary renderer, including canonical literal and appearance
 spans. This serves Org, Markdown and generated documents without a buffer-kind
 branch; adapters without
