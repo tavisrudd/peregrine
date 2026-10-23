@@ -161,6 +161,7 @@ One implementer for the group; each card is its own commit.
 - [[file:../C890/index.org][C890]] — Shared entry-host overlay dispatch and hosted command availability.
 - [[file:../C892/index.org][C892]] — Failed entry refresh keeps installed choices.
 - [[file:../C889/index.org][C889]] — Bound generated path-tree expansion.
+- [[file:../C893/index.org][C893]] — Zoxide menu keeps the best 4,096 choices with a notice.
 
 ** 3. User requests and decided designs
 :PROPERTIES:

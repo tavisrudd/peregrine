@@ -657,3 +657,20 @@ commits for provenance, and existing C737/C739 notes also refer to them.
 Deleting the only ref could make those historical sources unavailable after
 Git pruning; the checked-out c723 worktree also needs separate supervisor
 handling. No full merge is warranted, and no deletion was performed here.
+
+* User decisions
+:PROPERTIES:
+:ID: org:01a169ba-ccc4-74af-a305-b27483bcf4e5
+:ADDED: [2026-10-23 Fri 10:06]
+:END:
+Recorded 2026-10-23 after the inventory:
+- Typed-query focus (U11) stays as decided on
+  [[file:../C584/index.org][C584]] and [[file:../C597/index.org][C597]]:
+  the user chose the tree's shared-stem selection; no card.
+- Choice overflow (U8): show the best 4,096 choices with a notice that
+  survives filtering, instead of an error. Filed as its own card.
+- Initial failure (U5, U7) and clicks during query replacement (U10) keep
+  the C737 and C739 behaviour; no card.
+- Deferred filesystem validation (U4) stays a deferred design question.
+- The branch is retired: the card is cancelled and its commits are kept on
+  =archive/c723=.

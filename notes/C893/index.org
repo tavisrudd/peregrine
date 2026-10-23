@@ -1,0 +1,54 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C893
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User decision 2026-10-23 on the C723 branch inventory (U8)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: f6e0a83f-f5e6-409f-b018-084de4c1f053
+:ID: org:01a169ba-cc9c-767a-871d-9e2a52226cfe
+:ADDED: [2026-10-23 Fri 10:06]
+:END:
+#+title: C893 — Zoxide menu keeps the best 4,096 choices with a notice
+#+date: 2026-10-23
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a169ba-cc9c-767a-871d-9e29f260357d
+:ADDED: [2026-10-23 Fri 10:06]
+:END:
+
+With more than 4,096 eligible zoxide paths, =Snapshot::from_paths= rejects the
+whole load and the menu shows an error. The user decided (2026-10-23) to keep
+the best-ranked 4,096 and show a notice that survives filtering. The native
+reader already stops after one overflow witness. Evidence and cited lines:
+[[id:org:01a169a5-15e6-771a-8d3b-b652919a7cb4][choice overflow policy]] in the
+C723 branch inventory.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a169ba-cc9c-767a-871d-9e28aad10743
+:ADDED: [2026-10-23 Fri 10:06]
+:END:
+
+Allowed paths: =src/tui/zoxide.rs=, =src/tui/zoxide/database.rs=, the shared
+entry notice interface in =src/tui/entry_view.rs=, their tests, =README.md=,
+=docs/context/navigation-and-pickers.org=.
+
+Done when:
+- [ ] Exactly 4,096 shows all choices with no notice; 4,097 or more shows the
+  top 4,096 in rank order with a notice, for native and fallback sources.
+- [ ] The notice survives query and count updates; duplicates and
+  malformed trailing records are covered.
+- [ ] Checked at 100 and 54 columns.
+
+* TODO Zoxide menu keeps the best 4,096 choices with a notice
+:PROPERTIES:
+:ID: org:01a169ba-cc9c-767a-871d-9e27bde18b20
+:ADDED: [2026-10-23 Fri 10:06]
+:END:
+
+Truncate at the consumer and add a shared source notice; never truncate
+silently.
