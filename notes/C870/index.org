@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C870
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C867 ranked waste 6: kernel output worker preempts the UI during write
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,42 @@
 :ID: org:01a16505-300c-715f-9e08-b6c49ea2d725
 :ADDED: [2026-10-22 Thu 12:10]
 :END:
+:CLOCK:
+CLOCK: [2026-10-22 Thu 18:34]--[2026-10-22 Thu 18:36] => 0:02
+CLOCK: [2026-10-22 Thu 18:38]--[2026-10-22 Thu 18:42] => 0:04
+CLOCK: [2026-10-22 Thu 18:42]--[2026-10-22 Thu 18:45] => 0:03
+CLOCK: [2026-10-22 Thu 18:50]--[2026-10-22 Thu 18:56] => 0:06
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-22 Thu 18:32]
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+- Clock-in [2026-10-22 Thu 18:34]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-out [2026-10-22 Thu 18:36]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-in [2026-10-22 Thu 18:38]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-out [2026-10-22 Thu 18:42]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-in [2026-10-22 Thu 18:42]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-out [2026-10-22 Thu 18:45]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-in [2026-10-22 Thu 18:50]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-out [2026-10-22 Thu 18:56]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Card state STARTED → DONE [2026-10-22 Thu 19:05]
+  Note: flush_to_ldisc on events_unbound, one work item per write; keep the writer, no change
   Agent: opus-5.5-medium
   Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
 :END:
@@ -48,18 +82,187 @@ Allowed paths: this card and its notes; a viewer change only after the
 supervisor approves its design.
 
 Done when:
-- [ ] The worker, its trigger and its placement, with trace evidence.
-- [ ] A recommendation: viewer-side change, a system setting for Tavis to
+- [X] The worker, its trigger and its placement, with trace evidence.
+- [X] A recommendation: viewer-side change, a system setting for Tavis to
   decide, or no action, with the expected effect on p99.
 
-* TODO Identify the output worker
+* DONE Identify the output worker
 :PROPERTIES:
 :ID: org:01a16505-6d25-7453-973a-ce758fadad5a
 :ADDED: [2026-10-22 Thu 12:10]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-22 Thu 18:56] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+:END:
 
-* TODO Recommendation
+The terminal-output work item is =flush_to_ldisc= on =events_unbound=.
+In the 400-key Org Left/Right trace, every key makes one 43-byte write and
+queues exactly one such item; all 400 items have matched execution ends.
+Queueing occurs inside the UI write. The repeated work pointer identifies
+the receiving PTY port, not a fresh worker allocated for every key.
+
+Execution uses kworker/u97 threads on CPUs 0-3,12-15. Queue events report
+=req_cpu=384= (the unbound/current-CPU request sentinel) and =cpu=-1=.
+This is an unbound pool, not work explicitly pinned by the viewer. The host
+uses =workqueue.default_affinity_scope=cache_shard=, shard size 8, and a
+workqueue mask covering 0-23. The UI's cache domain, read from CPU 0's last
+cache shared-CPU list, is exactly 0-3,12-15. Queueing from that domain chooses
+a local unbound pool, so its worker can compete with the UI. Its task mask
+still permits 0-23: locality preference is not a strict affinity guarantee.
+The separate domain containing CPU 20 is 4-11,16-23.
+
+Tmux input takes the reverse path: its writes on CPU 20 queue
+=flush_to_ldisc= in the other domain, executed by kworker/u98 threads before
+they wake the UI. The completed short diagnostic contains one input work
+item and one output work item per key. Output workers wake tmux, not the
+collector. This accounts for kernel actors outside the viewer's thread list.
+
+The [[https://docs.kernel.org/core-api/workqueue.html][upstream workqueue documentation]]
+explains cache-domain selection and non-strict affinity. The
+[[https://kernel.googlesource.com/pub/scm/linux/kernel/git/torvalds/linux/+/8934827db5403eae57d4537114a9ff88b0a8460f/drivers/tty/tty_buffer.c][upstream tty buffer implementation]]
+initializes this work function and queues it when pushing received bytes to
+the line discipline. These sources corroborate the mechanism; host queue,
+function and CPU identities come from the running kernel's trace.
+
+| Evidence population                 | Median us | p99 us | Maximum us |
+|-------------------------------------+-----------+--------+------------|
+| 400 kernel write syscall intervals  |     6.031 | 26.319 |     50.464 |
+| 400 output work execution intervals |     3.662 | 11.321 |     31.258 |
+
+Work execution intervals are elapsed start/end spans, not exclusive CPU
+charges; they can include scheduling interruptions. Their time mostly lies
+after the UI syscall: 399 of 400 start after its exit. The remaining item
+runs on CPU 12 while the writing UI runs on CPU 13. No captured UI switch
+interrupts any of these 400 write syscalls. This does not bound preemption
+between syscall return and the application's flush marker.
+
+A separate 32-key diagnostic has complete phase/statistics export, terminal
+replay, one changed presentation per key, retained body, no trace transport
+loss and no observed UI switch inside any admitted frame. All output work
+starts after flush and runs on a different CPU from that key's UI write.
+One representative event (867) has this handoff, relative to admission:
+
+| Offset us | Actor  | Event                         |
+|-----------+--------+-------------------------------|
+|    92.685 | UI/2   | Enters its 43-byte write       |
+|    96.011 | UI/2   | Queues output flip-buffer work |
+|   100.439 | UI/2   | Write syscall returns         |
+|   101.028 | UI/2   | Frame flush marker            |
+|   109.707 | Work/3 | Starts flush_to_ldisc         |
+|   112.091 | Work/3 | Requests tmux wake            |
+|   113.484 | Work/3 | Ends work                     |
+
+Clock alignment uses the exported Unix/relative epoch and bracketing
+monotonic/realtime reads. The best bracket widths are 120/191 ns, with 5 ns
+drift between them; internal epoch capture adds unmeasured sequencing
+uncertainty. Ordering within the perf trace is independent of that alignment.
+The table illustrates overlap, not sub-microsecond timestamp accuracy.
+
+The historical timer-woken kworker/2:2 cannot be assigned a work function
+from its thread name. Workers are reused. Current traces show CPU-2 bound
+work including =vmstat_update= on =mm_percpu_wq=, =psi_avgs_work= and
+=delayed_vfree_work= on =events=. Some vmstat execution spans reach
+69.85 us. That is evidence that unrelated maintenance shares this core,
+not proof that one of these was C867's 42.6 us preemptor. Terminal byte
+batching cannot be credited with removing that historical timer event.
+
+Collection uses clean main f582ca61cd65, Rust 1.99.0 native release retained
+with scripts/retain-bin.sh, Linux 7.2.4, Org at 170x48, 30 ms key deadlines,
+full usage, production UI placement and driver/tmux CPU 20. The Org corpus
+hash is recorded below. System-wide perf captures workqueue queue/start/end,
+scheduler switches/wakes/migrations, timer expiry and softirqs; read/write
+syscalls are restricted to the viewer and private tmux. No lost-record
+notification appears in the decoded 400-key stream; all target writes and
+work items pair. Full capture and tracing perturb timing.
+
+#+begin_example
+BINARY SHA256: 1398359b509e84847bf0e4d35eccac7bffd08de18acd1a512ba106b7bd2730c2
+ORG SHA256: 8c8f099b045dce99fcc919afebcb8452780ece104b4eb235fa3081167399139d
+#+end_example
+
+Collection is finite: 16.3 seconds supplied the complete kernel-only
+400-key trace, but missing wcwidth prevented its application export. After
+fixing dependencies, another attempt stopped at a missed deadline. A
+32-key dry run passed replay, export and decoding after moving perf's
+reader from CPU 20 to 23; the final authorized run also missed a deadline.
+Elapsed collection totals 39.9 seconds, including the 5.7-second dry run.
+No deadline was relaxed and no keys were trimmed to salvage a latency
+population. External ergodis rustc and higher-priority ZFS work overlapped;
+one diagnosed driver wake waited 32.5 ms behind z_wr_iss. Failed cohorts
+supply no application latency quantiles. Phone/vertical cohorts were not
+reached, and no new quiet-host application p99 result is claimed.
+
+* DONE Recommendation
 :PROPERTIES:
 :ID: org:01a16505-6d25-7453-973a-ce749e3556bc
 :ADDED: [2026-10-22 Thu 12:10]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-22 Thu 18:56] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+:END:
+
+Keep the current synchronous writer. The
+[[file-rev:f582ca61:src/tui/presenter.rs][presenter write_frame path]]
+already batches cursor controls, damage and synchronization boundaries in
+one submission. These cursor frames produce one 43-byte syscall and one
+output work item. Shrinking an already tiny write does not eliminate the
+queue operation. Splitting it would risk more work; batching across keys
+would deliberately delay the first key. Larger scroll/repaint writes were
+not reached in this investigation, so no claim covers their chunking.
+
+A writer on another cache domain could move the issuing locality of tty
+work away from the UI without a system setting. It would add queueing and
+at least a completion handoff, however. Correct presentation accounting
+must still acknowledge the actual terminal flush; returning after enqueue
+would merely hide delay from the statistics. Buffer reuse, resize ordering,
+terminal errors and shutdown would also need an ownership design. There is
+no measured net benefit here to justify that architectural change.
+
+Expected p99 effect: no demonstrated positive saving from a viewer change.
+The historical output-worker preemption contributed 16 us to one maximum
+among 400 keys, whose remaining 305 us was recorded CPU time. Removing that
+single contribution does not establish a p99 shift. Current diagnostic
+keys have no matching in-frame preemption; current kernel writes have none
+either. An offload might prevent a similar occasional 16 us same-core loss,
+but its handoff cost could exceed it. This is a sizing hypothesis, not an
+estimated population-p99 improvement. The timer-worker 42.6 us event is a
+separate unresolved kernel cause. Continue attribution on
+[[file:../C874/index.org][kernel time in composition outliers]]
+before adding a permanent per-frame handoff.
+
+A system-wide experiment could exclude UI CPUs from the unbound workqueue
+mask, subject to Tavis's decision. It affects unrelated kernel work and
+cross-cache traffic, and does not move bound timer maintenance. There is
+no per-viewer PTY setting in this evidence that selects its kernel worker's
+CPU. Do not repin individual kworkers: they are shared and reused. No system
+settings, worker affinity, PTY modes or viewer source were changed.
+
+Reproduction uses the committed
+[[file-rev:f582ca61:scripts/bench_motion.py][interior motion helper]]
+with the retained revision, ordinary Org row and full usage. After settling,
+record the events below with acknowledged perf enable/disable boundaries;
+match queue and execute records by work pointer and inspect which task
+runs during each UI switch-out. Follow output-worker sched_waking to tmux.
+Export interaction statistics before teardown to retain application phases.
+Keep the 30 ms deadline guard: interference is a failed latency cohort, not
+a reason to change the workload. Use Python with both pyte and wcwidth.
+
+#+begin_example
+workqueue:workqueue_queue_work
+workqueue:workqueue_execute_start
+workqueue:workqueue_execute_end
+sched:sched_switch
+sched:sched_waking
+sched:sched_wakeup
+sched:sched_migrate_task
+timer:timer_expire_entry
+syscalls:sys_enter_write / syscalls:sys_exit_write (UI and private tmux only)
+#+end_example
+
+The investigation is complete with the cohort limitations above. The branch
+is rebased onto main a4576c51, with no source diff. Formatting and c check
+pass. The private tmux server and all temporary tracing artifacts are gone.

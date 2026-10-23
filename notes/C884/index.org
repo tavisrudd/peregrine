@@ -1,0 +1,69 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C884
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   Tavis 2026-10-22: core/kill-buffer statistics 7 calls, min 992 us, p50 287 ms, p99/max 661 ms
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+:ID: org:01a16681-b2c1-72b5-9e01-933bbf9e0cc2
+:ADDED: [2026-10-22 Thu 19:05]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-22 Thu 19:05]
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+:END:
+#+title: C884 — kill-buffer is often slow
+#+date: 2026-10-22
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a16681-e4e8-76a5-bacc-708dd0fb3890
+:ADDED: [2026-10-22 Thu 19:05]
+:END:
+
+Tavis (2026-10-22): =core/kill-buffer= (bound to =q=; kills the current
+buffer, shows the previous one, or quits) is often slow. His interaction
+statistics on main: 7 calls, min 992 µs, p50 287 ms, p90 and maximum
+661 ms. Hundreds of milliseconds for showing an already-loaded previous
+buffer is far over the frame budget in =performance.org=.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a16681-e4e8-76a5-bacc-708c858ac049
+:ADDED: [2026-10-22 Thu 19:05]
+:END:
+
+Diagnose first: trace the slow kills (the statistics detail view's phases,
+plus a profile) and say where the time goes: releasing the killed buffer's
+state on the UI thread (dropping large projections, caches or trees),
+re-rendering or re-projecting the previous buffer instead of reusing its
+retained state, synchronous reload, worker joins, or file I/O. Then fix it:
+the UI thread shows the previous buffer within one frame; heavy drops move
+off the UI thread (dropped on a worker, as the background-work rules
+allow) and the previous buffer reuses its retained projection.
+
+Allowed paths: the kill-buffer command path in =src/tui/navigation.rs= and
+the buffer store, the views' release paths, their tests,
+=docs/context/navigation-and-pickers.org=; ask before touching rendering.
+
+Done when:
+- [ ] Cause attributed with evidence (phases and profile).
+- [ ] kill-buffer p99 under one frame (16 ms) on Org and source buffers of
+  the sizes Tavis uses, measured; quick gate passes.
+- [ ] A regression test for the off-thread release or the reuse.
+
+* TODO Attribute slow kills
+:PROPERTIES:
+:ID: org:01a16681-e4e8-76a5-bacc-708b9212603c
+:ADDED: [2026-10-22 Thu 19:05]
+:END:
+
+* TODO Fix and measure
+:PROPERTIES:
+:ID: org:01a16681-e4e8-76a5-bacc-708a083972a2
+:ADDED: [2026-10-22 Thu 19:05]
+:END:
