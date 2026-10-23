@@ -53,18 +53,24 @@ Design notes:
   drawer; IDs are whitespace or comma separated.
 - Each ID is a followable link to the sibling card file =../C<ID>/index.org=
   relative to the card, so it works on disk and under =cards:=.
-- Another card's title needs a file read: do it off the UI thread through
-  =WorkerJob=, cache by card ID, and show the ID alone until the title
-  arrives. A missing card shows the ID alone.
+- Links only for now (Tavis, 2026-10-23): show the card IDs as links, with
+  no titles, to avoid flicker from late-arriving titles. Titles are a later
+  card.
+- Links carry their own target (Tavis chose this over row actions or plain
+  text): extend the shared link model so a link may hold an owned target
+  path instead of a source byte range; hover, Enter, mouse and pulse work
+  through the existing generic paths.
 - Rows map to no source line, like the title row; fit the width with the
   existing shortening helpers and =unicode-width=.
 
 Done when:
-- [ ] C776 shows =Groups: C779 <title>= and =Depends on: C778 <title>= rows
+- [ ] C776 shows =Groups: C779= and =Depends on: C778= rows
   under its title, with working links, at 100 and 54 columns.
+- [ ] The rows appear only in the body under =Title:=, never in the
+  window header (Tavis, 2026-10-23); a test scrolls past them and checks
+  the header.
 - [ ] Cards without the properties look unchanged.
 - [ ] Tests cover parsing, several IDs, a missing card and narrow widths.
-- [ ] No file read on the UI thread.
 
 * TODO Card title shows Groups and Depends on lines
 :PROPERTIES:
@@ -72,4 +78,17 @@ Done when:
 :ADDED: [2026-10-23 Fri 12:17]
 :END:
 
-Parse the properties, add the rows, load linked titles off the UI thread.
+Parse the properties, add the rows with links that carry their own target.
+
+Design. =Drawn= (src/render.rs) gains =owned: Option<u32>=, an index into a
+new =RenderOutput::owned_targets=; an owned link has an empty source range.
+=RenderOutput::drawn_target= and =drawn_target_str= read either kind, and
+hover, preview, Enter and mouse hits (=App::link_hit= and the hover and
+preview facts in src/tui.rs) call them instead of slicing the source. The
+hover witness in src/tui/document_view/projection.rs also compares the owned
+text. =index_rows= no longer requires a mapped source line for an owned link.
+=copy_prepared= copies the table and =render()= clears it. The card parser
+(src/document/structure.rs) keeps =:GROUPS:= and =:DEPENDS_ON:= with
+=TODO_STATE=, and =org_card_link_rows= in chrome.rs builds the rows, which
+=prepend_org_leading_rows= inserts with the title row. The header reads
+outline headings only, so it never sees them.

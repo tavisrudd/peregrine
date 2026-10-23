@@ -1,0 +1,59 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C898
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   Found by the C895 sub-agent 2026-10-23; user asked to fix: tests/query_output.rs failed on a warning from the user's real faces.toml
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: f6e0a83f-f5e6-409f-b018-084de4c1f053
+:ID: org:01a16a3a-d367-7633-8cae-e5ad39eb823e
+:ADDED: [2026-10-23 Fri 12:26]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-23 Fri 12:26]
+  Agent: opus-5.5-medium
+  Session-ID: f6e0a83f-f5e6-409f-b018-084de4c1f053
+:END:
+#+title: C898 — Integration tests isolate the viewer from the user's config
+#+date: 2026-10-23
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a16a3a-d367-7633-8cae-e5ac79efbbc8
+:ADDED: [2026-10-23 Fri 12:26]
+:END:
+
+Integration tests under =tests/= launch the built viewer with
+=Command::new(env!("CARGO_BIN_EXE_org-view"))= and inherit the developer's
+environment, so the viewer reads the real =~/.config/org-view= (and may write
+=~/.local/state=). A stale face in the user's =faces.toml= made
+=initial_query_errors_have_nonzero_status_but_empty_results_succeed= fail on a
+warning. Only =tests/cli_stderr.rs= sets =XDG_CONFIG_HOME= and
+=XDG_STATE_HOME= today.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a16a3a-d367-7633-8cae-e5ab06efd50d
+:ADDED: [2026-10-23 Fri 12:26]
+:END:
+
+Allowed paths: =tests/= (a shared helper module and its callers), and any
+unit test under =src/= that spawns the viewer binary.
+
+Done when:
+- [ ] One shared test helper builds the viewer command with private
+  =XDG_CONFIG_HOME=, =XDG_STATE_HOME= and =XDG_CACHE_HOME= directories, and
+  every test that spawns the viewer uses it.
+- [ ] A test proves a broken config in the real =HOME= no longer reaches a
+  spawned viewer.
+- [ ] fmt, the workspace tests and clippy pass.
+
+* TODO Integration tests isolate the viewer from the user's config
+:PROPERTIES:
+:ID: org:01a16a3a-d367-7633-8cae-e5aaf2c83b6f
+:ADDED: [2026-10-23 Fri 12:26]
+:END:
+
+Add the helper and move every spawning test onto it.
