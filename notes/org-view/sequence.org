@@ -41,7 +41,6 @@ The user selected the cursor-motion pilot group (2026-10-21) to follow the
 cards in flight. C778 comes first: every other member depends on it.
 
 - [[file:../C779/index.org][C779]] — Cursor motion at first-principles cost (optimization pilot; design card).
-- [[file:../C776/index.org][C776]] — Kept-row frames: tighter paint revision and test gaps.
 
 ** 1. Real bugs
 :PROPERTIES:
