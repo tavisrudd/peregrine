@@ -2,13 +2,23 @@
 :PROPERTIES:
 :CARD_ID:  C871
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Tavis 2026-10-22: examine the diffing algorithm and make it as cheap as possible, avoiding per-cell checks (quadtree, per-row checksums, etc.)
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
 :ID: org:01a1651a-3d51-741c-9a89-53004401f31c
 :ADDED: [2026-10-22 Thu 12:33]
+:END:
+:CLOCK:
+CLOCK: [2026-10-22 Thu 12:58]--[2026-10-22 Thu 13:06] => 0:08
+CLOCK: [2026-10-22 Thu 13:07]--[2026-10-22 Thu 13:24] => 0:17
+CLOCK: [2026-10-22 Thu 13:27]--[2026-10-22 Thu 13:43] => 0:16
+CLOCK: [2026-10-22 Thu 13:47]--[2026-10-22 Thu 13:50] => 0:03
+CLOCK: [2026-10-22 Thu 13:50]--[2026-10-22 Thu 14:00] => 0:10
+CLOCK: [2026-10-22 Thu 16:00]--[2026-10-22 Thu 16:48] => 0:48
+CLOCK: [2026-10-22 Thu 16:48]--[2026-10-22 Thu 16:57] => 0:09
+CLOCK: [2026-10-22 Thu 17:01]--[2026-10-22 Thu 17:11] => 0:10
 :END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C759 [2026-10-22 Thu 12:33]
@@ -18,6 +28,58 @@
   Agent: opus-5.5-medium
   Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
 - Card state TODO → STARTED [2026-10-22 Thu 12:57]
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+- Clock-in [2026-10-22 Thu 12:58]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-out [2026-10-22 Thu 13:06]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-in [2026-10-22 Thu 13:07]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-out [2026-10-22 Thu 13:24]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-in [2026-10-22 Thu 13:27]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-out [2026-10-22 Thu 13:43]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-in [2026-10-22 Thu 13:47]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-out [2026-10-22 Thu 13:50]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-in [2026-10-22 Thu 13:50]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-out [2026-10-22 Thu 14:00]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-in [2026-10-22 Thu 16:00]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-out [2026-10-22 Thu 16:48]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-in [2026-10-22 Thu 16:48]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-out [2026-10-22 Thu 16:57]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-in [2026-10-22 Thu 17:01]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-out [2026-10-22 Thu 17:11]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Card state STARTED → DONE [2026-10-22 Thu 17:11]
+  Note: Landed b14edb74 1a622838 (rebased); staged diff cycles -54-75%, quick gate improved 6/6
   Agent: opus-5.5-medium
   Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
 :END:
@@ -127,32 +189,339 @@ Depends on C759's damage spans for the implementation; the design note and
 baseline start before C759 lands (supervisor decision, 2026-10-22).
 
 Done when:
-- [ ] Design note with measured baseline, approved by Tavis.
-- [ ] The chosen diff: no per-cell compare on unchanged rows or outside
+- [X] Design note with measured baseline, approved by Tavis.
+- [X] The chosen diff: no per-cell compare on unchanged rows or outside
   damage; changed rows walk only their changed middle.
-- [ ] Equivalence tests against a full-image diff, including wide glyphs,
+- [X] Equivalence tests against a full-image diff, including wide glyphs,
   combining marks, partial and failed writes, resize and full repaint.
-- [ ] Measured with the quick gate and a diff microbenchmark at both sizes,
+- [X] Measured with the quick gate and a diff microbenchmark at both sizes,
   control against candidate.
 
 Stop and record if: removing per-cell compares needs producers to report
 damage they cannot know exactly (then the fingerprint filter stays with an
 exact fallback).
 
-* TODO Design note and baseline
+* DONE Design note and baseline
 :PROPERTIES:
 :ID: org:01a1651a-d3a6-774c-b1d7-a53c0adeac42
 :ADDED: [2026-10-22 Thu 12:33]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-22 Thu 13:27] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+:END:
 
-* TODO Damage-bounded row diff
+The baseline and short design proposal are ready for Tavis. No repository
+source or C759 file changed. The
+[[id:org:01a16543-5070-70e7-827c-a4bf30cc024d][design note]]
+contains the exact shapes, supporting invariants and reproducible driver.
+Its baseline uses unchanged ov-render at f5287f6c, Rust 1.99.0 release,
+CPU 20 and ASLR off. Sixty short counter runs took 3.60 seconds. All
+counters were fully enabled; three N/2N differences per case agree within
+0.02 instructions per frame. These are hot diff-iterator costs, including
+minimal consumption, excluding compose/stage/commit/encode/output.
+
+| Operation      | 170x48 instructions / us | 400x100 instructions / us |
+|----------------+--------------------------+---------------------------|
+| Cursor LR      | 11,022 / .559            | 24,408 / 1.170            |
+| Cursor UD      | 14,394 / .707            | 31,920 / 1.548            |
+| Scroll         | 100,475 / 4.894          | 457,028 / 25.207          |
+| Forced repaint | 2,719 / .158             | 5,579 / .308              |
+
+Times are descriptive batch medians, not per-key p99. The large vertical
+case ranges from 1.538 to 2.116 microseconds; one process has 57 context
+switches. The report preserves that spread rather than treating the build
+hold as proof of uncontended execution. Forced repaint already bypasses
+cell equality; the table does not say full terminal repaint is cheaper.
+
+Proposed combination:
+1. C759's accepted region records omit unchanged producers; conservative
+   row spans bound every remaining comparison, including glyph repairs.
+2. Prefer a transaction dirty-row bitset: 8/16 bytes for these heights,
+   against 96/200 bytes for two u8 generation arrays. Reuse equivalent
+   C759 row selection if supplied. A clean bit proves no pending write;
+   a set bit does not prove different contents, so exact filtering stays.
+3. One exact bulk prefix/suffix primitive per span proves equality or finds
+   the changed middle. Omit a separate whole-row equality pass and the
+   scalar changed-run walk the presenter currently merges again. Encode
+   the middle once; do not compare outside known spans or scan for holes.
+4. Trim each staged span to its first and last changed cell. Separate
+   spans on the same physical row stay separate; kept gaps are not emitted.
+   Preserve the cluster-row fallback and use the coherent canvas for output.
+5. Select a comparison backend once at presenter startup. The host's
+   AVX-512 mask can locate first/last differing cells four at a time; keep
+   a portable/reference backend. Put bounded, layout-checked unsafe byte
+   loads in presenter.rs and leave ov-render's unsafe-code ban intact.
+6. Keep 16-byte cells initially. Eight-byte cells halve payload traffic but
+   need different glyph/arena/style identities and producer changes; the
+   hot baseline cannot quantify their cold-cache benefit. No hash or tree:
+   a quadtree adds thousands of internal nodes to already-known row damage.
+
+Required invariants: only successful complete output accepts front and
+producer records; abandonment resets pending bits; a partial/failed write
+forces all rows even with empty subsequent damage. Back may be stale in
+kept gaps. Trim boundaries preserve old/new wide glyphs and combining
+clusters; arena/palette resets force full output. If u8 generations are
+preferred, assign accepted+1 only on first write, copy even for byte-equal
+successful rows, and restore on discard, so abandoned frames cannot wrap
+back to a false equality. No per-cell identity is weakened.
+
+The body of the design note is supported by a reproducible baseline
+appendix. There is no measured candidate gain yet. The next implementation
+would wait for C759's actual span representation and retain a fresh control
+on that main. Keep the quick and microbenchmark gates, allocation check and
+full-image equivalence oracle. SIMD acceptance needs cycles/time as well:
+counts alone do not compare different vector widths.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a16546-4222-70dc-a38d-904a036ba652
+:ADDED: [2026-10-22 Thu 13:21]
+:END:
+
+Does Tavis approve this combination: C759 records/spans, a transaction row
+bitset, exact bulk prefix/suffix trimming without a redundant equality
+pass, unchanged output coalescing/cluster safety, and 16-byte cells?
+The bounded bulk comparator would live in presenter.rs, supplied to the
+safe composer through a typed callback; surface.rs owns row selection and
+wide-glyph bounds, and cell.rs asserts bytewise layout. This uses the
+existing allowed implementation/test/doc paths and leaves C759 files alone.
+Implementation and SIMD benefit remain subject to approval and measurement;
+only the baseline driver has been compiled, outside the repository.
+
+Approval (Tavis, 2026-10-22): the proposed design is approved, including
+C759 records/spans, a transaction row bitset, exact bulk prefix/suffix trim
+without a separate equality pass, unchanged per-span interval and cluster
+safety, 16-byte cells, startup backend selection and a portable reference,
+with unsafe code confined to presenter.rs.
+
+Sequencing: implement comparator backends, cell layout assertions, exhaustive
+equivalence tests and the cycles/time microbenchmark now. Do not touch
+surface.rs or C759's staging files until the supervisor announces C759's
+landing. Send code-complete only after the later integration. Retain a fresh
+main control before editing.
+
+* DONE Damage-bounded row diff
 :PROPERTIES:
 :ID: org:01a1651a-d3a6-774c-b1d7-a53b4c8f1814
 :ADDED: [2026-10-22 Thu 12:33]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-22 Thu 16:35] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+:END:
+C759 landed at fed08449, and the supervisor authorized integration. The
+component branch has been rebased onto that main. Both retained performance arms use the native target level. Earlier comparator measurements remain baseline-only history.
 
-* TODO Equivalence tests and measurement
+The independent comparator supplies portable and AVX-512 backends, layout
+assertions and exact-boundary tests. Integration preserves the public
+=diff()= iterator and its exact changed-run semantics; the presenter uses
+an additional callback-based trim path. The original iterator type
+and its callback-free state stay intact.
+A transaction row bitset skips untouched rows. Producer spans and their
+wide-glyph halos bound each comparison; output acceptance, cluster fallback
+and C759's per-owner coalescing remain unchanged.
+
+The post-C759 native viewer and test control at fed08449 are retained.
+The native microbenchmark control uses an isolated snapshot of that crate,
+so later working-tree edits cannot change it. Integration is committed at 20706bda on current main:
+[[file-rev:20706bda:crates/ov-render/src/surface.rs][Span diff and row bitset]],
+[[file-rev:20706bda:src/tui/presenter.rs][presenter integration]].
+The area context describes the new diff path. The randomized wide-glyph
+terminal model replays both iterators and compares complete screens.
+Additional span probes cover bitset word boundaries, poisoned kept gaps,
+unchanged accepted writes, discard and forced full output. Formatting,
+full workspace tests and all-target clippy pass. The original public
+iterator keeps its signature, fields and exact-run behavior; only the new
+trim iterator carries the callback. No canvas or cell-map producer changed.
+
+Private terminal checks at 100 and 54 columns covered split and single
+panes, cursor motion, resize and explicit repaint with wide and combining
+text. Opened screenshots show aligned panes and clean wrapped text with no
+escape residue. The private server and viewer are stopped. The retained native candidate passes the quick gate and final comparison
+below.
+
+* DONE Equivalence tests and measurement
 :PROPERTIES:
 :ID: org:01a1651a-d3a6-774c-b1d7-a53a63dcab77
 :ADDED: [2026-10-22 Thu 12:33]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-22 Thu 16:52] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+:END:
+The comparator agrees with an independent cell-by-cell reference across
+all valid four-byte alignments modulo 64 and every length through 407 cells.
+Short rows exhaust every change mask; lengths through 129 exhaust each
+single changed position. Larger rows cover edge, vector-boundary and sparse
+first/last changes. Field-bit checks include every bit of the cell, with
+actual wide and combining-glyph cells, and protected pages test both ends
+of each input independently. Warm equal and changed comparisons allocate
+nothing. These checks establish exact cell bounds; old/new glyph expansion,
+failed output and complete-image equivalence remain integration gates.
+
+The ignored comparator microbenchmark supports reference, portable and
+AVX-512 backends, lengths 170 and 400, and equal, early, late, sparse and
+dense changes. It reports elapsed loop time. Pinned external perf N/2N
+pairs collect user instructions and cycles, with a repeated reference arm
+for the A/A null. This isolated component comparison cannot claim C759
+producer savings or replace the final frame-level microbenchmark and quick
+motion regression gate.
+
+The isolated comparator measurement at 03f8904f completed on CPU 20 in
+10.43 seconds: 240 short processes, three N/2N pairs per case and backend,
+with a duplicated reference arm. This is the baseline target level, Rust
+1.99.0 release, ASLR disabled, 100,000 and 200,000 comparisons per pair;
+all counters were fully enabled. Entries
+below are user cycles / elapsed nanoseconds per row. Reference entries pool
+the six A/A slopes; portable and AVX-512 entries take three-slope medians.
+
+170 cells:
+
+| Change | Reference   | Portable    | AVX-512    |
+|--------+-------------+-------------+------------|
+| Equal  | 457.8/145.3 | 306.8/94.8  | 174.1/53.6 |
+| First  | 494.9/146.4 | 334.8/106.4 | 242.2/73.5 |
+| Last   | 463.2/141.7 | 467.9/142.8 | 179.3/55.0 |
+| Sparse | 481.3/147.1 | 207.4/63.9  | 120.3/37.3 |
+| Dense  | 474.4/145.2 | 27.7/8.2    | 18.7/5.8   |
+
+400 cells:
+
+| Change | Reference    | Portable    | AVX-512     |
+|--------+--------------+-------------+-------------|
+| Equal  | 1000.0/305.8 | 648.4/198.4 | 411.4/125.8 |
+| First  | 958.9/293.5  | 741.8/226.7 | 527.6/161.1 |
+| Last   | 991.6/303.9  | 739.9/227.1 | 415.7/127.5 |
+| Sparse | 990.9/305.2  | 338.3/103.3 | 254.9/79.0  |
+| Dense  | 997.7/306.0  | 27.2/8.3    | 18.5/5.7    |
+
+First and last change one endpoint cell; sparse changes the quarter and
+three-quarter positions; dense changes every cell's background. Relative to
+the reference, AVX-512 uses 45-98% fewer cycles across these shapes. Its
+largest observed cycle slope is below both other backends' smallest slope
+in every case. This supports the approved startup selection on this host.
+Portable late-change trimming at 170 cells offers no demonstrated advantage
+over the reference; the portable backend remains the exact fallback.
+
+The A/A median cycle/time difference reaches 21.3%; these are descriptive
+hot-loop measurements, not a powered frame-level acceptance or a per-key
+tail result. Instruction slopes vary by less than 0.016 instructions per
+row within each arm. At 400 cells, AVX-512 uses 2,042 instructions for an
+equal row versus 6,851 for the reference, and 102 versus 6,057 for dense
+changes. These counts support reduced work; cycles and time establish the
+vector backend's benefit. The processes record 435 context switches in
+all, at most five each; those and page faults cover process startup too.
+N/2N subtraction removes fixed startup work, not variable scheduling noise.
+
+Only the hot comparator loop is timed. This is the new component against
+its cell-by-cell oracle in the same binary, rather than the old composer
+pipeline. It excludes row selection, staging, acceptance, glyph-boundary
+expansion, encoding and terminal output. It cannot claim C759 savings or
+predict full-key p99. The frame-level microbenchmark, quick motion gate and
+complete-image correctness checks still follow integration after C759.
+
+The ignored harness is committed beside the comparator. Reproduction uses
+release tests, startup-only C871_DIFF_BACKEND, C871_DIFF_WIDTH,
+C871_DIFF_CASE and C871_DIFF_ITERS configuration, and the exact
+=tui::presenter::row_compare::tests::row_compare_harness= test. Repeat the
+100,000/200,000 pairs pinned to CPU 20 with perf user instructions/cycles;
+run the reference twice for the null. Obtain the executable with
+=scripts/retain-bin.sh REV --tests --baseline= at the measured revision. A fresh quiet
+host approval is required for cycles/time reproduction.
+
+The integrated native comparison uses control fed08449 and candidate
+20706bda, both Rust 1.99.0 release with target-cpu=native. The quick motion
+gate on CPU 20 completed in 190.0 seconds. Its overall verdict is improved;
+all six cases reject the corrected improvement null. No regression or
+inconclusive verdict occurs. The largest A/A ratio deviation is 0.124%,
+below the 0.5% diagnostic bound, and every current MDE is below 1% (the
+largest is 0.905%). These are paired per-run UI user instruction counts,
+with Holm correction and the documented power plan, not latency results.
+
+| Surface | Size   | Control/key | Candidate/key | Change | Verdict  |
+|---------+--------+-------------+---------------+--------+----------|
+| Org     | 170x48 |     110,076 |       109,672 | -0.36% | improved |
+| Rust    | 170x48 |     105,384 |       104,986 | -0.40% | improved |
+| Stats   | 170x48 |     102,404 |       102,006 | -0.39% | improved |
+| Org     | 54x30  |     132,320 |       131,991 | -0.22% | improved |
+| Rust    | 54x30  |     142,996 |       141,147 | -1.29% | improved |
+| Stats   | 54x30  |     116,350 |       114,846 | -1.30% | improved |
+
+Desktop uses Left/Right and phone uses Up/Down. Stats keeps point off chart
+areas. The gate validates one completed interaction and presentation per
+key with no coalescing or trace loss. Desktop motion writes no cell rows;
+phone row counts match the control. Reproduce with the committed
+=scripts/bench_ab.py CONTROL CANDIDATE --motion-quick --cpu 20= recipe,
+after retaining both revisions with the current native-default script.
+
+The integrated frame comparison completed in 9.06 seconds on CPU 20:
+180 short processes, three N/2N pairs per case, candidate and duplicated
+control arms, ASLR disabled. Both arms use native release code. The control
+is the preserved fed08449 standalone driver from the design appendix;
+the candidate is 20706bda's ignored frame harness. Every counter was at
+least 99.99% enabled. Control entries below pool six A/A slopes; candidate
+entries take three-slope medians. Each entry is control/candidate per frame.
+
+| Size    | Shape     | Instructions    | User cycles      | Elapsed ns       |
+|---------+-----------+-----------------+------------------+------------------|
+| 170x48  | Noop      | 91/97           | 15.7/16.6        | 4.9/5.6          |
+| 170x48  | Cursor LR | 9,659/4,073     | 1,850.5/790.5    | 560.6/238.6      |
+| 170x48  | Cursor UD | 12,690/3,673    | 2,293.6/685.8    | 695.9/208.1      |
+| 170x48  | Scroll    | 101,346/23,086  | 16,606.8/6,655.7 | 5,067.0/2,012.3  |
+| 170x48  | Full      | 2,720/2,924     | 503.6/538.8      | 154.8/166.6      |
+| 400x100 | Noop      | 91/108          | 15.6/17.7        | 4.8/5.8          |
+| 400x100 | Cursor LR | 21,205/8,414    | 3,810.5/1,748.8  | 1,156.4/530.8    |
+| 400x100 | Cursor UD | 27,916/6,931    | 4,809.8/1,483.5  | 1,459.4/449.0    |
+| 400x100 | Scroll    | 464,426/75,767  | 83,133.0/21,180.3 | 25,211.3/6,472.4 |
+| 400x100 | Full      | 5,580/5,992     | 995.9/1,059.5    | 303.1/324.9      |
+
+Staged cursor and scroll shapes use 54-75% fewer cycles and 58-84% fewer
+instructions. Noop adds 6/17 instructions and approximately one nanosecond.
+Forced full adds 204/412 instructions, 6-7% cycles and 12/22 nanoseconds.
+That small absolute overhead is retained as an explicit tradeoff; full
+output still bypasses cell comparison. The UI quick gate improves all six
+cases. The two consumers are separate executables, so the microbenchmark
+cannot isolate every instruction of iterator overhead from consumption.
+
+The A/A median cycle differences reach 3.4%, and elapsed differences reach
+8.6%. One noop control slope drops to 8.5 cycles, while its other slopes
+are near 15.5; tiny empty-loop percentages are particularly fragile.
+The changed-row candidate cycle ranges stay below both control ranges.
+The processes record 214 context switches, at most 41 in one candidate
+noop process; process counters include startup. N/2N subtraction removes
+fixed setup, not variable scheduler noise. These are hot-loop descriptive
+medians, with no per-key tail or whole-frame latency claim.
+
+Timing includes diff iteration and minimal run consumption, excluding
+compose, stage, commit, encode and terminal output. LR conservatively
+stages four unchanged rows; current C759 cursor-only retention ordinarily
+stages none. UD changes two full-width backgrounds; scroll shifts body
+ink over three quarters of each row; full forces all rows. Checksums and
+expected emitted row/cell counts agree. Both sizes pass warm allocation
+regressions and complete-image equivalence, including wide glyph repairs.
+
+Reproduce the candidate with the retained native release test executable's
+=tui::presenter::row_compare::tests::frame_diff_harness= test, setting
+C871_DIFF_WIDTH, C871_DIFF_CASE and C871_DIFF_ITERS at startup. Width
+170 selects height 48; width 400 selects height 100. Use the design appendix driver at control fed08449, built with
+=-C target-cpu=native=. Compare N and 2N, repeat the control for A/A, and
+request a quiet-host window for user cycles and elapsed time. The completed
+measurement sequence remains below the card's ten-minute budget.
+
+The reviewed implementation is rebased onto notes-only main 9c637f49 as
+1c819eb3 and 8ff5bb4f. The review follow-up is committed at 1a622838.
+Formatting, focused surface and presenter tests, refreshed full workspace
+tests and all-target clippy with warnings denied pass. Temporary
+measurement and UI artifacts are removed; retained executables remain
+available. The measurement tables retain their original measured revisions.
+
+Review follow-up: runs are trimmed independently within each staged span;
+they are not joined across a physical row. The right-halo check now stops
+at the staged rectangle boundary, so kept scratch immediately after a span
+is never consulted. A regression poisons that kept cell with a continuation
+and verifies the emitted run stays inside its span. Existing wide-glyph
+and complete-image equivalence assertions remain intact.

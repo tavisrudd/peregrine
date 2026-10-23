@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C866
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Tavis 2026-10-22: no env var reads in handlers, only on startup
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
 :ID: org:01a1644d-182d-718f-bfc8-e7e9dd30ae07
 :ADDED: [2026-10-22 Thu 08:48]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-22 Thu 17:11]
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
 :END:
 #+title: C866 — Environment is read only at startup
 #+date: 2026-10-22

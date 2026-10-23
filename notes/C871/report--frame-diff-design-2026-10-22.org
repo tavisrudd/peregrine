@@ -1,0 +1,338 @@
+#+title: Frame diff design and baseline, 2026-10-22
+
+* Decision proposal
+:PROPERTIES:
+:ID: org:01a16543-5070-70e7-827c-a4bf30cc024d
+:ADDED: [2026-10-22 Thu 13:17]
+:END:
+
+Use C759's region records and bounded row spans first, then a transaction
+row bitset, then exact bulk prefix/suffix trimming inside each damaged
+span. Keep 16-byte cells and the presenter's current first-to-last changed
+interval per row. Do not add hashes, a quadtree, or a second whole-row
+equality pass. Unchanged regions must reach no staging or comparison loop;
+unknown producer changes retain an exact comparison fallback.
+
+This is a design for approval, not implemented or measured candidate code.
+The baseline below establishes today's work before C759. Retain a fresh
+post-C759 control for implementation; do not credit this card with C759's
+producer savings. The quick instruction gate remains a work check, while
+SIMD acceptance also needs retained cycles/time and a null: instruction
+counts alone do not compare the performance of different vector widths.
+
+* Measured baseline
+:PROPERTIES:
+:ID: org:01a16543-5070-70e7-827c-a4be8cff7301
+:ADDED: [2026-10-22 Thu 13:17]
+:END:
+
+Revision f5287f6c, Rust 1.99.0, baseline x86-64, release with thin LTO and one
+codegen unit. A temporary driver uses the unchanged
+[[file-rev:f5287f6c:crates/ov-render/src/surface.rs][FrameComposer]]
+and
+[[file-rev:f5287f6c:crates/ov-render/src/cell.rs][StyledCell]].
+Measured driver SHA-256:
+
+#+begin_example
+069171de4215384efe5b025a7b3b73183a8383b1fa15ae4095fe7ecea3445f95
+#+end_example
+
+The measured loop consumes diff runs with a minimal row/cell checksum;
+painting, staging, commit, encoding and terminal output are outside it.
+It is hot iterator throughput, not complete UI frame latency or a p99 study.
+
+Same-row cursor motion stages identical header, point, modeline and echo
+rows. Vertical motion changes two full highlight rows and stages unchanged
+chrome. Scroll changes the body with three unchanged chrome rows; text
+occupies three quarters of each row. Forced repaint invalidates physical
+terminal state. Empty damage is an overhead control, not a candidate.
+These are synthetic shapes for the current row contract, not an instrumented
+per-mode claim about every real key.
+
+Instructions are median N/2N differences from three pairs per case. Time is
+the median of three pair means of batch wall time per iteration; brackets
+give their full range. All counter enabled fractions are 100%. Instruction
+spread across the three differences is below 0.02 instructions per frame.
+The minimal consumer/loop is included; the empty control is not subtracted.
+
+| Size    | Case           | Instructions/frame | Time us/frame [range]  |
+|---------+----------------+--------------------+------------------------|
+| 170x48  | Empty damage   | 89                 | 0.005 [0.005-0.007]    |
+| 170x48  | Cursor LR      | 11,022             | 0.559 [0.547-0.771]    |
+| 170x48  | Cursor UD      | 14,394             | 0.707 [0.707-0.909]    |
+| 170x48  | Scroll         | 100,475            | 4.894 [4.818-4.915]    |
+| 170x48  | Forced repaint | 2,719              | 0.158 [0.158-0.158]    |
+| 400x100 | Empty damage   | 89                 | 0.005 [0.005-0.005]    |
+| 400x100 | Cursor LR      | 24,408             | 1.170 [1.160-1.187]    |
+| 400x100 | Cursor UD      | 31,920             | 1.548 [1.538-2.116]    |
+| 400x100 | Scroll         | 457,028            | 25.207 [24.115-25.724] |
+| 400x100 | Forced repaint | 5,579              | 0.308 [0.306-0.308]    |
+
+Collection used 60 short perf processes and took 3.60 seconds after waiting
+for no rustc. CPU 20 and ASLR-off were fixed. The approved build hold does
+not constitute a captured host-activity timeline. There are 91 process
+context switches in total, 57 in one large vertical-motion run. Time and
+cycles vary more than instructions; no quiet-state purity, per-key tail
+cause, population confidence interval or performance improvement is claimed.
+The related idle/cache question stays on
+[[file:../C873/index.org][C873]].
+
+Forced repaint is cheaper in this table because diff already yields full
+row slices without equality checks. Its encoding/output still touches the
+whole image. A real scroll currently compares body cells; terminal scroll
+reuse is future
+[[file:../C760/index.org][C760]], not an existing baseline saving.
+
+Release disassembly of a plain StyledCell slice equality wrapper shows
+scalar loads, XOR/OR and a branch every 16 bytes, not a libc memcmp call.
+Custom PartialEq prevents assuming Rust slice equality is a byte-comparison
+primitive. Target-level work on
+[[file:../C872/index.org][C872]]
+must also verify emitted code rather than assume changing flags fixes this.
+
+* Chosen combination
+:PROPERTIES:
+:ID: org:01a16543-5070-70e7-827c-a4bd6c3cdbac
+:ADDED: [2026-10-22 Thu 13:17]
+:END:
+
+1. Region proof: consume
+   [[file:../C759/index.org][C759's approved records and row spans]].
+   Exact keep proofs exclude unchanged windows and chrome. Candidate damage
+   may conservatively overestimate a change, but must include every changed
+   cell and wide-glyph repair. Do not search outside those bounds, and do
+   not merge through protected columns just to reduce rectangle count.
+2. Row selection: maintain one reusable dirty bitset in the composer,
+   derived while staging spans. It needs one u64 for 48 rows and two for
+   100, versus 96/200 bytes for two u8 generation arrays. Iterate set bits;
+   a zero word skips 64 rows without touching cells or revisiting every
+   rectangle for each skipped row. This is transaction
+   damage, not a content fingerprint. If C759 already supplies the same
+   deduplicated row selection, reuse it instead of duplicating metadata.
+3. Exact edge finding: use one bulk comparator over each staged span.
+   Scan equal blocks from the front; reaching the end proves equality.
+   Otherwise scan from the back up to that first difference, returning one
+   exact changed middle. A separate whole-span memcmp then prefix scan
+   duplicates work. Do not enumerate scalar changed-cell runs merely to
+   merge them back into one row interval in
+   [[file-rev:f5287f6c:src/tui/presenter.rs][write_frame]].
+4. Hardware backend: the pure ov-render crate keeps its unsafe-code ban.
+   Supply the bulk edge comparator from presenter.rs through one small
+   typed comparison capability. Resolve the backend once at presenter
+   startup; no per-row CPU-feature or environment queries. The host backend
+   can compare four cells with an AVX-512 byte mask, using first/last set
+   bits to find cell boundaries. Keep a correct portable/reference backend.
+   Local unsafe loads require checked slice bounds, no tail overread,
+   verified CPU features and explicit no-padding/bitwise-equality layout
+   assertions in cell.rs. No new dependency or unsafe renderer policy.
+5. Output: preserve today's one changed interval per physical row, plus
+   the existing cluster-row fallback. For separate damaged spans, find
+   edges separately without inspecting their kept gap, then encode a merged
+   interval from the coherent persistent canvas, not stale back-buffer gap
+   cells. The encoder alone walks the emitted middle. Preserve current
+   output coalescing for this step; do not add a scalar hole search or an
+   unmeasured cursor-jump heuristic to the diff optimization.
+6. Full image: unknown physical terminal state, resize or identity reset
+   bypass bitsets and comparison and emit the complete staged image. This
+   path already avoids equality work. Scroll-region reuse must later join
+   the same successful-output transaction rather than silently shift front.
+
+A staged but byte-identical row still needs the bulk equality fallback.
+Only an untouched row, or C759's accepted keep proof, can avoid every cell
+read. Hash equality cannot prove unchanged contents; an unequal hash only
+proves a difference. Hashing adds a pass without replacing exact equality.
+
+The exact API waits for C759's landed span representation. The intended
+implementation paths are surface.rs, presenter.rs, cell.rs layout assertions,
+existing tests/benchmarks, and the drawing context doc. No C759-owned file
+is edited in this first task; no implementation starts before approval.
+
+* Correctness invariants
+:PROPERTIES:
+:ID: org:01a16543-5070-70e7-827c-a4bcbcbe514d
+:ADDED: [2026-10-22 Thu 13:17]
+:END:
+
+- The accepted front is the last completely written and flushed image.
+  Commit clears dirty bits and accepts producer records, cells, cursor and
+  hit authority together. A no-cell-change frame still completes this
+  transaction; equality does not leave pending metadata behind.
+- Repeated writes to a row only set its transaction bit. Abandonment
+  restores or discards pending spans, clears pending bits, and retains
+  front. Failed or partial output commits nothing and forces a complete
+  image next time, including when the next damage set would be empty.
+- Back storage outside staged spans may be stale after a whole-image swap.
+  A clean bit proves no pending change, not physical back/front byte
+  equality. Never compare, swap into front or encode stale kept gaps.
+  Bulk comparison reads only valid staged spans; merged output reads the
+  coherent canvas. Commit copies only accepted spans unless the whole back
+  image is valid for swapping.
+- Trimmed boundaries expand to complete wide glyphs using both images and
+  the producer repair halo, clipped to the row. A continuation cannot start
+  an emitted interval and a lead cannot finish it. Existing old/new cluster
+  facts force complete-row output where terminal glyph width is uncertain.
+- Byte equality must equal StyledCell's field equality, including arena,
+  glyph, colours, attributes and flags. Every byte is initialized and there
+  is no padding. Arena/palette identity resets revoke reuse even when raw
+  cell IDs happen to match. No content hash substitutes for these rules.
+- If u8 generations are preferred, set pending generation to accepted plus
+  one on first staged write, not by repeated increments across abandoned
+  frames. Copy it on every successful commit, even for identical bytes;
+  restore it on discard. Pending is then zero or one ahead, so wrapping is
+  safe. A plain per-frame increment without discard handling is insufficient.
+
+The equivalence oracle must compare with a full-image diff across separated
+spans/splits, unchanged staged rows, wide and combining glyphs, identity
+reuse, repeated abandoned frames, short writes and flush failures, followed
+by retry with no logical damage. Include unaligned vector boundaries and
+short/masked tails. Keep warm-path allocation checks and the quick gate.
+
+* Hardware and rejected work
+:PROPERTIES:
+:ID: org:01a16543-5070-70e7-827c-a4bbb518290d
+:ADDED: [2026-10-22 Thu 13:17]
+:END:
+
+Four staged cursor rows imply about 4W cell comparisons today; vertical
+motion about 5W; scroll about WH, or approximately 32 bytes loaded per
+comparison from two 16-byte cells. The measured instruction scaling follows
+those shapes. C759 removes whole groups of these events before any SIMD.
+No speedup factor is assigned to the unmeasured bulk backend.
+
+One 170x48 image is 127.5 KiB; front/back total 255 KiB, and canvas plus both
+is 382.5 KiB. At 400x100 the corresponding values are 625 KiB, 1.22 MiB and
+1.83 MiB. The large diff payload exceeds this core's nominal 1 MiB L2.
+An 8-byte cell halves those payloads but requires compact glyph/arena and
+resolved-style identities with stable accepted lifetimes. That reaches
+producer storage beyond this card's minimal diff change and adds lookup
+cost. Keep 16-byte cells here; consider compaction separately if remaining
+traffic warrants it after C759 and bulk trimming. It is promising for large
+scroll/repaint traffic, not necessary to get zero cell reads for keep rows.
+
+A cell-leaf quadtree has roughly WH/3 internal nodes: about 2,720 or 13,333
+for these sizes, before padding. Even a hypothetical 16-byte internal node
+adds about 42.5 or 208 KiB versus an 8/16-byte row bitset, plus ancestor
+updates and traversal. These are metadata estimates, not a quadtree timing
+measurement. Producers already know region damage and terminal output is
+row-oriented; the tree supplies no missing proof.
+
+* Baseline reproduction
+:PROPERTIES:
+:ID: org:01a16543-5070-70e7-827c-a4ba76b88310
+:ADDED: [2026-10-22 Thu 13:17]
+:END:
+
+Build the driver below against the committed ov-render revision f5287f6c
+in a private cache crate. Its Cargo dependency points at that checkout;
+release settings are codegen-units=1 and lto="thin". Use guarded-cargo from
+the worktree, with CARGO_TARGET_DIR beneath its target directory. Do not
+replace a retained comparison binary or change production source.
+
+For each size and case, run three N/2N pairs under perf stat with
+instructions:u, cycles:u, branches:u, branch-misses:u, task-clock,
+context-switches and page-faults, taskset CPU 20 and setarch -R. N is one
+million for noop, 50,000 for cursor-lr, 40,000 for cursor-ud, 2,000/500 for
+170/400 scroll, and 100,000 for full. Rotate case order between rounds and
+alternate pair order. Subtract process instruction counts and divide by N;
+take the mean of the two reported batch-ns/iteration times within each pair.
+Reject unavailable or multiplexed counters. The slice mode is not part of
+the timed baseline; its exported wrapper permits the equality disassembly.
+
+#+begin_src rust
+use ov_render::{FrameComposer, StyledCell, WindowSurface};
+use std::{hint::black_box, time::Instant};
+
+#[no_mangle]
+#[inline(never)]
+pub fn c871_slice_equal(a: &[StyledCell], b: &[StyledCell]) -> bool {
+    a == b
+}
+
+#[inline(never)]
+fn consume_diff(frame: &FrameComposer) -> (usize, usize) {
+    let mut rows = 0usize;
+    let mut cells = 0usize;
+    for run in black_box(frame).diff() {
+        rows += 1;
+        cells += black_box(run.cells).len();
+    }
+    (rows, cells)
+}
+
+fn main() {
+    let args: Vec<_> = std::env::args().collect();
+    let case = args[1].as_str();
+    let width: usize = args[2].parse().unwrap();
+    let height: usize = args[3].parse().unwrap();
+    let iters: usize = args[4].parse().unwrap();
+    let mut canvas = WindowSurface::new(width, height).unwrap();
+    let ink = width * 3 / 4;
+    for y in 0..height {
+        for x in 0..ink {
+            canvas.cells_mut()[y * width + x].glyph = (1 + y * 53 + x % 51) as u32;
+        }
+    }
+    let mut frame = FrameComposer::new(width, height, height).unwrap();
+    frame.stage_rows(&canvas, &vec![true; height]).unwrap();
+    frame.commit();
+    let mut painted = vec![false; height];
+    if case != "noop" {
+        painted[0] = true;
+        painted[height - 2] = true;
+        painted[height - 1] = true;
+    }
+    match case {
+        "noop" => {},
+        "cursor-lr" => painted[height / 2] = true,
+        "cursor-ud" => {
+            for y in [height / 2, height / 2 + 1] {
+                painted[y] = true;
+                for cell in &mut canvas.cells_mut()[y * width..(y + 1) * width] {
+                    cell.bg = 7;
+                }
+            }
+        },
+        "scroll" => {
+            painted.fill(true);
+            for y in 1..height - 2 {
+                for x in 0..ink {
+                    canvas.cells_mut()[y * width + x].glyph = (1 + (y + 1) * 53 + x % 51) as u32;
+                }
+            }
+        },
+        "full" => {
+            painted.fill(true);
+            frame.terminal_state_unknown();
+        },
+        "slice" => painted.fill(true),
+        _ => panic!("unknown case"),
+    }
+    frame.stage_rows(&canvas, &painted).unwrap();
+    let expected = match case {
+        "noop" | "cursor-lr" | "slice" => (0, 0),
+        "cursor-ud" => (2, width * 2),
+        "scroll" => (height - 3, ink * (height - 3)),
+        "full" => (height, width * height),
+        _ => unreachable!(),
+    };
+    assert_eq!(consume_diff(&frame), expected);
+    let mut checksum = 0usize;
+    for _ in 0..100 {
+        checksum ^= consume_diff(&frame).1;
+    }
+    let started = Instant::now();
+    if case == "slice" {
+        for _ in 0..iters {
+            let value = usize::from(c871_slice_equal(black_box(frame.row(0)), black_box(frame.presented_row(0))));
+            checksum = checksum.wrapping_add(black_box(value));
+        }
+    } else {
+        for _ in 0..iters {
+            let (rows, cells) = consume_diff(&frame);
+            checksum = checksum.wrapping_add(black_box(rows.wrapping_add(cells)));
+        }
+    }
+    let ns = started.elapsed().as_nanos();
+    println!("{} {} {} {} {} {}", case, width, height, iters, ns, black_box(checksum));
+}
+#+end_src
