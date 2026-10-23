@@ -92,8 +92,8 @@ lands. The supervisor assigns, reviews, lands, deploys and cleans up.
 ## Reviewing
 
 Before landing, and before any wall-time run that depends on new code:
-- The deep code review goes to the review worker (codex-3, Codex at high
-  effort) per `REVIEW.md`: send it the card, branch, base and "Done when"
+- The deep code review goes to the review worker (codex-3, Codex at medium
+  effort, high for extra-tricky reviews) per `REVIEW.md`: send it the card, branch, base and "Done when"
   items; it writes a `** Review <date>` heading in the card and mails
   `review:`. The supervisor does not repeat that line-by-line review.
 - The supervisor reviews at the high level: scope and allowed paths, the
@@ -186,8 +186,8 @@ commit card notes only when no worker's fast-forward is pending.
 - Review and bug-hunt workers (C364) write findings into their report only;
   a supervisor Claude sub-agent vets the findings and files the cards
   (2026-10-21).
-- The research worker runs at high reasoning effort for deep reviews such as
-  C364 (`codex --yolo -c model_reasoning_effort=high`) (2026-10-21).
+- The research worker ran at high reasoning effort for C364 (2026-10-21);
+  superseded by the effort rule below (2026-10-23).
 - Measurement budget (2026-10-22): focus on execution. A card's regression
   check is the quick motion gate (pinned instructions, under ten minutes);
   no full run exceeds thirty minutes. Gates are sized by power analysis
@@ -226,8 +226,10 @@ commit card notes only when no worker's fast-forward is pending.
 - Temporary bump (2026-10-21): a second research worker, codex-5 at high
   effort, ran the C849 performance sweep beside C364; it retired when C849
   closed.
-- Deep code reviews go to a Codex review worker at high effort (codex-3,
-  `REVIEW.md`); the supervisor reviews at the high level and owns the
-  workflow (2026-10-23).
+- Deep code reviews go to the Codex review worker (codex-3, `REVIEW.md`); the
+  supervisor reviews at the high level and owns the workflow (2026-10-23).
+- Reasoning effort (2026-10-23): never xhigh. Medium for implementation and
+  most reviews; high only for extra-tricky work such as lock-free or
+  concurrency design (C894). The review worker runs at medium by default.
 - Tavis pauses ergodis on request when an org-view measurement is ready to
   run (2026-10-23): ask him, then GO once the host is quiet.
