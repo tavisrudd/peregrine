@@ -4542,15 +4542,28 @@ fn poll_frontend_requests(
 }
 
 /// Optional work has one frame-owned word and one straight-line adoption
-/// boundary. Owners migrate here in demand-then-result order; no producer is
-/// enrolled by this scaffolding alone.
-fn update_optional_work(runtime: &mut frame_state::SessionRuntime) {
+/// boundary, in the existing source demand-then-result adoption order.
+fn update_optional_work(runtime: &mut frame_state::SessionRuntime) -> bool {
     if runtime.frame.optional_dirty == 0 {
-        return;
+        return false;
     }
-    // Reserved source phases are attached in the next migration step.
-    runtime.frame.optional_dirty &=
-        !(frame_state::SOURCE_DEMAND_DIRTY | frame_state::SOURCE_RESULTS_DIRTY);
+    let dirty = std::mem::take(&mut runtime.frame.optional_dirty);
+    let mut changed = false;
+    if let Some(view) = runtime.navigation.source_view.as_mut() {
+        if dirty & frame_state::SOURCE_DEMAND_DIRTY != 0 {
+            view.submit_visible_demand();
+        }
+        if dirty & frame_state::SOURCE_RESULTS_DIRTY != 0 {
+            changed |= view.poll();
+        }
+        runtime.frame.optional_dirty |= view.optional_work();
+        runtime.frame.optional_deadline = view
+            .waiting()
+            .then(|| Instant::now() + Duration::from_millis(16));
+    } else {
+        runtime.frame.optional_deadline = None;
+    }
+    changed
 }
 
 fn run_core_loop(
@@ -4578,7 +4591,14 @@ fn run_core_loop(
         Internal,
     }
     loop {
-        update_optional_work(runtime);
+        if runtime
+            .frame
+            .optional_deadline
+            .is_some_and(|due| Instant::now() >= due)
+        {
+            runtime.frame.optional_deadline = None;
+            runtime.frame.optional_dirty |= frame_state::SOURCE_RESULTS_DIRTY;
+        }
         runtime
             .frame
             .input
@@ -5947,11 +5967,14 @@ fn run_core_loop(
                     continue;
                 }
             }
-            if let Some(view) = &mut runtime.navigation.source_view {
-                if view.poll() {
-                    runtime.frame.display.redraw = true;
-                    continue;
-                }
+            if let Some(view) = runtime.navigation.source_view.as_ref() {
+                runtime.frame.optional_dirty |= view.optional_work();
+            }
+            if update_optional_work(runtime) {
+                runtime.frame.display.redraw = true;
+                continue;
+            }
+            if let Some(view) = &runtime.navigation.source_view {
                 if view.waiting() && !deadline_frame && !key_input::poll(Duration::from_millis(16))?
                 {
                     continue;
@@ -6086,6 +6109,7 @@ fn run_core_loop(
                         runtime.frame.display.surface.height,
                     )
                 {
+                    runtime.frame.optional_dirty |= frame_state::SOURCE_RESULTS_DIRTY;
                     runtime.frame.input.interaction_timing.forget_input(&event);
                     runtime
                         .frame
@@ -6165,6 +6189,7 @@ fn run_core_loop(
                         runtime.frame.display.surface.height,
                     )
                 {
+                    runtime.frame.optional_dirty |= frame_state::SOURCE_RESULTS_DIRTY;
                     runtime.frame.input.interaction_timing.forget_input(&event);
                     runtime
                         .frame
@@ -6230,6 +6255,7 @@ fn run_core_loop(
                     runtime.frame.display.surface.height,
                 ) && !terminal_changed
                 {
+                    runtime.frame.optional_dirty |= frame_state::SOURCE_RESULTS_DIRTY;
                     runtime.frame.input.interaction_timing.forget_current();
                     // The loop top already drained what the wake was for.
                     runtime

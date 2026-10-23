@@ -209,6 +209,10 @@ document facade. Resize continues to retain source caches and native owners.
   query by the test-only =src/ts_highlight/generator.rs=.
   =src/tui/source_view/service.rs=: one worker, central result ingestion, shared
   immutable chunk/outline readiness and independent window demand membership.
+  Publication and collection generations admit the service mutex only when
+  results were published. =SourceService::readiness= lends its committed and
+  collected generations without consuming them or locking; each window retains
+  its own consumed generation through bounded subscriber draining.
   Approximate rows are kept apart from readiness and replayed to a window that
   asks for their chunk later, until its exact rows arrive.
   Partial chunk merging preserves both ANSI coverage and typed row palettes, so
@@ -338,8 +342,30 @@ separate allocation cost. Source-worker lifecycle regressions live in
   That proof covers every viewport, fold, narrowing and mark in the immutable
   snapshot. Syntax retirement and cancellation clear it; incomplete or
   approximate installations reject it. Changed demand still reaches the source
-  service. This shortcut does not skip result polling, geometry preparation or
-  the shared frame readiness check, and adds no separate paint-retention path.
+  service. Viewport, projection, folds, theme, demand policy and search marks
+  arm the window's demand bit; unchanged Visible demand has its own proof and
+  does not require whole-file completion. Submission clears that bit and still
+  uses the exact missing-row/pending-row coverage rules. Cache retirement and
+  preparation adoption invalidate dependent demand and readiness.
+
+  The frame owns one =optional_dirty= word, named source-demand bit zero and
+  source-results bit one, and one =optional_deadline=. The straight-line
+  =update_optional_work= returns immediately for a zero word and admits demand
+  before ordinary result adoption. UI triggers use plain bitwise assignment;
+  existing wakes arm result admission until the shared worker doorbell arrives.
+  Source styling admission uses the same owner implementation and cannot adopt
+  semantic search after composition. No registry, dispatch table or scheduler
+  is involved. Parked windows and previews keep independent owner progress.
+
+  =SourceView::source_result_readiness= lends a subscriber's committed/consumed
+  pair without a lock or state change. Publication precedes generation advance
+  and notification. Collection acknowledges its captured generation only after
+  the bounded service and subscriber drains finish, so a racing publication,
+  another subscriber or a remaining backlog cannot erase readiness. Settled
+  admission checks the generation and returns without service locks, channel
+  probes, demand reconstruction or allocations. Projection, literal-style and
+  search jobs keep their existing pending guards and bounded fallback; the
+  frame's earliest optional deadline preserves progress without input.
 - Retained source windows reconcile the session theme during shared buffer
   geometry polling, even when their size is unchanged. Syntax changes reuse
   the existing highlight demand and readiness hold; face-only changes still
@@ -578,7 +604,9 @@ separate allocation cost. Source-worker lifecycle regressions live in
   replay readiness already ingested by another window.
   Requested chunk results and full-pass completion notify the event loop only
   after successful channel publication. Unrequested background parse progress
-  stays quiet; the existing readiness polling remains a fallback. Notification
+  stays quiet; a pending owner's bounded deadline remains a fallback, with
+  collection still gated by publication generation. Outline publication and
+  worker disconnect also advance readiness before waking. Notification
   does not inherit the file-opening input's context across the persistent
   syntax thread's lifetime. The interpretation-owned raw thread remains existing
   lifecycle debt; this notification path adds no worker or scheduler.

@@ -3238,6 +3238,47 @@ mod tests {
         assert_eq!(allocations, 0);
     }
 
+    #[test]
+    fn unrelated_source_key_keeps_both_source_bits_clear() {
+        let fixture = Fixture::new("unrelated-source-optional-work");
+        for width in [100, 54] {
+            let mut session = rust_session(&fixture, width);
+            session
+                .navigation
+                .source_view
+                .as_mut()
+                .unwrap()
+                .wait_for_frame_fixture();
+            present_cursor_frame(&mut session, width);
+            for _ in 0..3 {
+                session.frame.optional_dirty |= session
+                    .navigation
+                    .source_view
+                    .as_ref()
+                    .unwrap()
+                    .optional_work();
+                super::super::update_optional_work(&mut session);
+            }
+            let readiness = session
+                .navigation
+                .source_view
+                .as_ref()
+                .unwrap()
+                .source_result_readiness();
+            assert_eq!(session.frame.optional_dirty, 0);
+            dispatch_and_drain(
+                &mut session,
+                ViewCommand::ForwardChar,
+                KeyEvent::new(KeyCode::Right, KeyModifiers::NONE),
+            );
+            let view = session.navigation.source_view.as_ref().unwrap();
+            assert_eq!(view.optional_work(), 0);
+            assert_eq!(view.source_result_readiness(), readiness);
+            assert_eq!(session.frame.optional_dirty, 0);
+            assert_eq!(session.frame.optional_deadline, None);
+        }
+    }
+
     fn session(fixture: &Fixture, width: usize) -> SessionRuntime {
         session_on(fixture, "a.org", width, TEST_MINIMUM)
     }

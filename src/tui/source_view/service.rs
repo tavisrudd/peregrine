@@ -60,6 +60,8 @@ struct ServiceState {
 pub(super) struct SourceService {
     requests: mpsc::Sender<WorkerInput>,
     state: Mutex<ServiceState>,
+    publications: Arc<AtomicU64>,
+    collected: AtomicU64,
 }
 /// A window's demand membership; dropping it cannot cancel another window.
 pub(super) struct SourceDemand {
@@ -78,6 +80,14 @@ impl Drop for FixturePublicationGate {
     }
 }
 impl SourceService {
+    /// Non-consuming doorbell/readiness facts. Reading a settled service never
+    /// acquires its mutex. Subscriber consumption remains window-owned.
+    pub(in crate::tui) fn readiness(&self) -> (u64, u64) {
+        (
+            self.publications.load(Ordering::Acquire),
+            self.collected.load(Ordering::Acquire),
+        )
+    }
     pub(super) fn start(
         setup: WorkerSetup,
         token: Arc<()>,
@@ -92,9 +102,18 @@ impl SourceService {
             line_starts: setup.line_starts.clone(),
             worker: requests.clone(),
         });
-        spawn_highlight_worker(setup, input, output, token.clone())?;
+        let publications = Arc::new(AtomicU64::new(0));
+        spawn_highlight_worker_recording(
+            setup,
+            input,
+            output,
+            token.clone(),
+            Some(publications.clone()),
+        )?;
         let service = Arc::new(Self {
             requests,
+            publications,
+            collected: AtomicU64::new(0),
             state: Mutex::new(ServiceState {
                 chunks,
                 next_id: 0,
@@ -364,6 +383,11 @@ impl SourceService {
     }
 }
 impl SourceDemand {
+    /// One acquire load admits publication work for each subscriber. A view
+    /// retains its own observed value, so another view cannot consume its hint.
+    pub(super) fn publication_generation(&self) -> u64 {
+        self.service.publications.load(Ordering::Acquire)
+    }
     pub(super) fn service(&self) -> Arc<SourceService> {
         self.service.clone()
     }
@@ -386,15 +410,20 @@ impl SourceDemand {
         let subscriber = state.subscribers.get(&self.id).expect("live source demand");
         for ready in state.ready.values() {
             if let HighlightResult::Chunk { chunk, .. } = ready {
-                if (request.full_pass
+                let requested = (request.full_pass
                     && matches!(ready, HighlightResult::Chunk { visible: None, .. }))
                     || request
                         .chunks
                         .iter()
                         .position(|wanted| wanted == chunk)
-                        .is_some_and(|at| SourceService::covers(ready, &request, at))
+                        .is_some_and(|at| SourceService::covers(ready, &request, at));
+                if requested
+                    && subscriber
+                        .result
+                        .send(ready.for_epoch(request.epoch))
+                        .is_ok()
                 {
-                    let _ = subscriber.result.send(ready.for_epoch(request.epoch));
+                    self.service.publications.fetch_add(1, Ordering::Release);
                 }
             }
         }
@@ -409,13 +438,24 @@ impl SourceDemand {
                         .get(chunk)
                         .is_some_and(|ready| SourceService::covers(ready, &request, at))
                 });
-            if exact == Some(false) {
-                let _ = subscriber.result.send(provisional.for_epoch(request.epoch));
+            if exact == Some(false)
+                && subscriber
+                    .result
+                    .send(provisional.for_epoch(request.epoch))
+                    .is_ok()
+            {
+                self.service.publications.fetch_add(1, Ordering::Release);
             }
         }
         if request.full_pass && SourceService::full_ready(&state) {
             if let Some(complete) = &state.complete {
-                let _ = subscriber.result.send(complete.for_epoch(request.epoch));
+                if subscriber
+                    .result
+                    .send(complete.for_epoch(request.epoch))
+                    .is_ok()
+                {
+                    self.service.publications.fetch_add(1, Ordering::Release);
+                }
             }
         }
         let subscriber = state
@@ -471,7 +511,14 @@ impl SourceDemand {
             state.complete = None;
         }
     }
-    pub(super) fn poll(&self) {
+    /// Drain only a published generation. A bounded drain keeps the generation
+    /// outstanding until an empty/disconnected observation; callers retain the
+    /// returned backlog even if their own mailbox happened to be short.
+    pub(super) fn poll(&self) -> bool {
+        let (published, collected) = self.service.readiness();
+        if published == collected {
+            return false;
+        }
         let mut state = self
             .service
             .state
@@ -480,13 +527,18 @@ impl SourceDemand {
         for _ in 0..MAX_RESULTS_PER_POLL {
             match state.results.try_recv() {
                 Ok(result) => SourceService::ingest(&mut state, result),
-                Err(mpsc::TryRecvError::Empty) => break,
+                Err(mpsc::TryRecvError::Empty) => {
+                    self.service.collected.store(published, Ordering::Release);
+                    return false;
+                }
                 Err(mpsc::TryRecvError::Disconnected) => {
                     state.disconnected = true;
-                    break;
+                    self.service.collected.store(published, Ordering::Release);
+                    return false;
                 }
             }
         }
+        true
     }
     pub(super) fn start_outline(
         &self,
@@ -504,6 +556,7 @@ impl SourceDemand {
         if send.is_none() && whole.is_none() {
             return;
         }
+        let publications = self.service.publications.clone();
         state.outline.job = Some(WorkerJob::spawn("Source outline", move |permit| {
             permit.check()?;
             let Some(whole) = whole else {
@@ -512,7 +565,10 @@ impl SourceDemand {
                 let prepared = prepare_outline(symbols, total, mode);
                 permit.check()?;
                 if let Some(send) = send {
-                    let _ = send.send(prepared);
+                    if send.send(prepared).is_ok() {
+                        publications.fetch_add(1, Ordering::Release);
+                        crate::wake::result_ready();
+                    }
                 }
                 return Ok(());
             };
@@ -522,7 +578,10 @@ impl SourceDemand {
                 .unwrap_or_else(|| Arc::new(crate::resource::line_starts(&source)));
             let mut outline = |symbols| {
                 if let Some(send) = &send {
-                    let _ = send.send(prepare_outline(symbols, total, mode));
+                    if send.send(prepare_outline(symbols, total, mode)).is_ok() {
+                        publications.fetch_add(1, Ordering::Release);
+                        crate::wake::result_ready();
+                    }
                 }
             };
             let mut sent = false;
@@ -620,12 +679,14 @@ impl SourceDemand {
             .clone();
         let (entered, entry) = mpsc::channel();
         let (release, held) = mpsc::channel();
+        let publications = self.service.publications.clone();
         self.service
             .requests
             .send(WorkerInput::FixturePublication(Box::new(move || {
                 let _ = entered.send(());
-                if held.recv().is_ok() {
-                    let _ = output.send(result);
+                if held.recv().is_ok() && output.send(result).is_ok() {
+                    publications.fetch_add(1, Ordering::Release);
+                    crate::wake::result_ready();
                 }
             })))
             .unwrap();
@@ -633,6 +694,16 @@ impl SourceDemand {
             .recv()
             .expect("source fixture worker ended before publication gate");
         FixturePublicationGate(release)
+    }
+
+    #[cfg(test)]
+    pub(super) fn stop_fixture_worker(&self) {
+        self.service
+            .requests
+            .send(WorkerInput::FixturePublication(Box::new(|| {
+                panic!("scripted source worker failure");
+            })))
+            .unwrap();
     }
 
     #[cfg(test)]

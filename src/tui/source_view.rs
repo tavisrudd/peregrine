@@ -16,6 +16,7 @@ mod typed_syntax;
 use super::buffer;
 use super::canvas::{self, Canvas, Patch, Style};
 use super::faces::{self, FaceId, SyntaxColours};
+use super::frame_state::{SOURCE_DEMAND_DIRTY, SOURCE_RESULTS_DIRTY};
 use super::header_line::{HeaderAnchor, HeaderLine, HeaderOutline, HeaderVisibility, WithHeader};
 use super::message_log::{Echo, EchoKind};
 use super::motion::{
@@ -53,7 +54,10 @@ use std::{
     io,
     ops::Range,
     path::{Path, PathBuf},
-    sync::{mpsc, Arc},
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        mpsc, Arc,
+    },
     thread,
     time::{Duration, Instant},
 };
@@ -839,6 +843,24 @@ enum HighlightDemand {
     FullCache,
 }
 
+/// Captured only by demand-producing mutations, never by an idle admission.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct DemandKey {
+    top: usize,
+    first: usize,
+    height: usize,
+    projection: u64,
+    outline: u64,
+    folds: u64,
+    theme: u64,
+    search: u64,
+    selected: Option<usize>,
+    matches: usize,
+    picker_rows: usize,
+    demand: HighlightDemand,
+    tree: bool,
+}
+
 /// What the highlight worker needs to know about one file.
 #[derive(Clone)]
 struct WorkerSetup {
@@ -876,25 +898,58 @@ struct HighlightWork {
     visible: Option<Vec<usize>>,
 }
 
+/// Closing the worker's sender is also a readiness transition, including an
+/// unwind. The receiver must not wait forever for a final row after failure.
+struct SourcePublicationEnd(Option<Arc<AtomicU64>>);
+
+impl Drop for SourcePublicationEnd {
+    fn drop(&mut self) {
+        if let Some(publications) = &self.0 {
+            publications.fetch_add(1, Ordering::Release);
+            crate::wake::result_ready();
+        }
+    }
+}
+
 /// Start the highlight worker thread. It holds `token` until it exits.
+#[cfg(test)]
 fn spawn_highlight_worker(
     setup: WorkerSetup,
     requests: mpsc::Receiver<WorkerInput>,
     results: mpsc::Sender<HighlightResult>,
     token: Arc<()>,
 ) -> io::Result<()> {
+    spawn_highlight_worker_recording(setup, requests, results, token, None)
+}
+
+fn spawn_highlight_worker_recording(
+    setup: WorkerSetup,
+    requests: mpsc::Receiver<WorkerInput>,
+    results: mpsc::Sender<HighlightResult>,
+    token: Arc<()>,
+    publications: Option<Arc<AtomicU64>>,
+) -> io::Result<()> {
     let context = crate::event_trace::current();
     thread::Builder::new()
         .name("ov-highlight-source".to_owned())
         .spawn(move || {
             let _token = token;
-            highlight_worker(setup, requests, results, context);
+            let _completion = SourcePublicationEnd(publications.clone());
+            highlight_worker_publishing(
+                setup,
+                requests,
+                results,
+                context,
+                crate::wake::result_ready,
+                publications.as_deref(),
+            );
         })
         .map(drop)
 }
 
 /// `context` is the interaction that opened the view; the worker's setup is
 /// traced as its stages.
+#[cfg(test)]
 fn highlight_worker(
     setup: WorkerSetup,
     requests: mpsc::Receiver<WorkerInput>,
@@ -906,13 +961,27 @@ fn highlight_worker(
 
 /// Requested rows and terminal readiness transitions wake their consumer only
 /// after publication. Background parsing keeps the existing quiet policy.
+#[cfg(test)]
 fn publish_highlight_result<T>(
     results: &mpsc::Sender<T>,
     result: T,
     requested: bool,
     notify: &mut impl FnMut(),
 ) -> bool {
+    publish_highlight_result_recorded(results, result, requested, notify, None)
+}
+
+fn publish_highlight_result_recorded<T>(
+    results: &mpsc::Sender<T>,
+    result: T,
+    requested: bool,
+    notify: &mut impl FnMut(),
+    publications: Option<&AtomicU64>,
+) -> bool {
     crate::worker::publish_result(results, result, || {
+        if let Some(publications) = publications {
+            publications.fetch_add(1, Ordering::Release);
+        }
         if requested {
             notify();
         }
@@ -1244,12 +1313,24 @@ fn syntax_colours(highlight: &dyn crate::mode::Highlight) -> SyntaxColours {
 /// tree-sitter mode's exact rows come from its whole parse's runs. New
 /// requests are read between chunks. With `full_eligible`, idle time walks
 /// the rest of the file and reports completion.
+#[cfg(test)]
 fn highlight_worker_notifying(
     setup: WorkerSetup,
     requests: mpsc::Receiver<WorkerInput>,
     results: mpsc::Sender<HighlightResult>,
     context: Option<crate::event_trace::Context>,
+    notify: impl FnMut(),
+) {
+    highlight_worker_publishing(setup, requests, results, context, notify, None);
+}
+
+fn highlight_worker_publishing(
+    setup: WorkerSetup,
+    requests: mpsc::Receiver<WorkerInput>,
+    results: mpsc::Sender<HighlightResult>,
+    context: Option<crate::event_trace::Context>,
     mut notify: impl FnMut(),
+    publications: Option<&AtomicU64>,
 ) {
     let whole = whole_parse(&setup).is_some();
     let WorkerSetup {
@@ -1303,7 +1384,13 @@ fn highlight_worker_notifying(
                     syntax: request.syntax,
                     approximate: false,
                 };
-                if !publish_highlight_result(&results, message, true, &mut notify) {
+                if !publish_highlight_result_recorded(
+                    &results,
+                    message,
+                    true,
+                    &mut notify,
+                    publications,
+                ) {
                     return;
                 }
             }
@@ -1436,17 +1523,24 @@ fn highlight_worker_notifying(
                     syntax,
                     approximate: false,
                 };
-                if !publish_highlight_result(&results, message, true, &mut notify) {
+                if !publish_highlight_result_recorded(
+                    &results,
+                    message,
+                    true,
+                    &mut notify,
+                    publications,
+                ) {
                     return;
                 }
             }
             if !full_reported {
                 full_reported = true;
-                if !publish_highlight_result(
+                if !publish_highlight_result_recorded(
                     &results,
                     HighlightResult::FullComplete(Err(error), syntax, epoch),
                     true,
                     &mut notify,
+                    publications,
                 ) {
                     return;
                 }
@@ -1524,11 +1618,12 @@ fn highlight_worker_notifying(
                         Some(error) => Err(error.clone()),
                         None => Ok(()),
                     };
-                    if !publish_highlight_result(
+                    if !publish_highlight_result_recorded(
                         &results,
                         HighlightResult::FullComplete(result, syntax, epoch),
                         true,
                         &mut notify,
+                        publications,
                     ) {
                         return;
                     }
@@ -1588,7 +1683,13 @@ fn highlight_worker_notifying(
                     syntax,
                     approximate: true,
                 };
-                if !publish_highlight_result(&results, message, true, &mut notify) {
+                if !publish_highlight_result_recorded(
+                    &results,
+                    message,
+                    true,
+                    &mut notify,
+                    publications,
+                ) {
                     return;
                 }
             }
@@ -1625,7 +1726,13 @@ fn highlight_worker_notifying(
                             syntax,
                             approximate: false,
                         };
-                        if !publish_highlight_result(&results, message, true, &mut notify) {
+                        if !publish_highlight_result_recorded(
+                            &results,
+                            message,
+                            true,
+                            &mut notify,
+                            publications,
+                        ) {
                             return;
                         }
                     }
@@ -1645,7 +1752,13 @@ fn highlight_worker_notifying(
                 }
             }
         };
-        if !publish_highlight_result(&results, message, from_queue, &mut notify) {
+        if !publish_highlight_result_recorded(
+            &results,
+            message,
+            from_queue,
+            &mut notify,
+            publications,
+        ) {
             return;
         }
     }
@@ -1795,6 +1908,13 @@ pub(super) struct SourceView {
     partial: IndexMap<[bool; CHUNK]>,
     typed_cache: IndexMap<Arc<SyntaxChunk>>,
     viewport_readiness: readiness::ViewportReadiness,
+    /// Each attached window has independent demand and consumption progress.
+    source_dirty: u32,
+    demand_key: Option<DemandKey>,
+    demand_scope_changed: bool,
+    publication_seen: u64,
+    #[cfg(test)]
+    preparation_entries: usize,
     /// Cached chunks whose rows are approximate: drawable, but still
     /// requested until exact rows replace them.
     approximate: HashSet<usize>,
@@ -1832,6 +1952,7 @@ pub(super) struct SourceView {
     full_eligible: bool,
     full_pending: bool,
     fully_cached: bool,
+    outline_started: bool,
     outline_ready: bool,
     outline_generation: u64,
     zoom: Option<usize>,
@@ -2713,6 +2834,12 @@ impl SourceView {
             partial: IndexMap::default(),
             typed_cache: IndexMap::default(),
             viewport_readiness: readiness::ViewportReadiness::default(),
+            source_dirty: SOURCE_DEMAND_DIRTY | SOURCE_RESULTS_DIRTY,
+            demand_key: None,
+            demand_scope_changed: false,
+            publication_seen: 0,
+            #[cfg(test)]
+            preparation_entries: 0,
             approximate: HashSet::new(),
             pending: HashSet::new(),
             #[cfg(test)]
@@ -2736,6 +2863,7 @@ impl SourceView {
             full_eligible,
             full_pending,
             fully_cached: false,
+            outline_started: false,
             outline_ready: false,
             outline_generation: 0,
             zoom: None,
@@ -2883,6 +3011,11 @@ impl SourceView {
     }
 
     fn start_outline(&mut self) {
+        if self.outline_started {
+            return;
+        }
+        self.outline_started = true;
+        self.source_dirty |= SOURCE_RESULTS_DIRTY;
         self.request.start_outline(
             self.buffer.source.clone(),
             self.buffer.major_mode,
@@ -5417,6 +5550,51 @@ impl SourceView {
     fn request_visible_with_demand(&mut self, demand: HighlightDemand) {
         let scope_changed = self.worker_setup.demand != demand;
         self.worker_setup.demand = demand;
+        self.demand_scope_changed |= scope_changed;
+        if !scope_changed
+            && self.fully_cached
+            && self.cache.len() == self.buffer.total.div_ceil(CHUNK)
+            && self.partial.is_empty()
+            && self.approximate.is_empty()
+        {
+            return;
+        }
+        if self.fully_cached {
+            // A cache retirement invalidates the old complete-cache proof even
+            // when the placed viewport itself has not changed.
+            self.source_dirty |= SOURCE_DEMAND_DIRTY;
+        }
+        let layout = self.frame_layout();
+        let key = DemandKey {
+            top: self.top,
+            first: layout.content_top(self.top),
+            height: layout.rects.body.height,
+            projection: self.projection_generation,
+            outline: self.outline_generation,
+            folds: self.fold_generation,
+            theme: self.theme_generation,
+            search: self.search_generation,
+            selected: self.search().map(|search| search.occurrences.selected),
+            matches: self
+                .search()
+                .map_or(0, |search| search.occurrences.occurrences.len()),
+            picker_rows: self.picker_rows(),
+            demand,
+            tree: layout.tree,
+        };
+        if self.demand_key != Some(key) || scope_changed {
+            self.demand_key = Some(key);
+            self.source_dirty |= SOURCE_DEMAND_DIRTY;
+        }
+    }
+
+    pub(super) fn submit_visible_demand(&mut self) {
+        if self.source_dirty & SOURCE_DEMAND_DIRTY == 0 {
+            return;
+        }
+        self.source_dirty &= !SOURCE_DEMAND_DIRTY;
+        let scope_changed = std::mem::take(&mut self.demand_scope_changed);
+        let demand = self.worker_setup.demand;
         if !self.highlighting || self.buffer.total == 0 {
             return;
         }
@@ -5511,14 +5689,20 @@ impl SourceView {
             && !self.fully_cached;
         #[cfg(test)]
         self.requested.extend(&needed);
-        let _ = self.request.send(Request {
-            epoch: self.highlight_epoch,
-            chunks: needed,
-            visible,
-            full_pass: self.full_pending,
-            syntax: self.worker_setup.syntax,
-            context: crate::event_trace::current(),
-        });
+        if self
+            .request
+            .send(Request {
+                epoch: self.highlight_epoch,
+                chunks: needed,
+                visible,
+                full_pass: self.full_pending,
+                syntax: self.worker_setup.syntax,
+                context: crate::event_trace::current(),
+            })
+            .is_err()
+        {
+            self.source_dirty |= SOURCE_RESULTS_DIRTY;
+        }
     }
 
     pub(super) fn first_viewport_ready(&self) -> bool {
@@ -5716,12 +5900,34 @@ impl SourceView {
     // semantic search result after the frame's contents have been composed.
     fn poll_preparation(&mut self) -> bool {
         self.refresh_buffer_state();
+        if self.preparation_work() == 0 {
+            return false;
+        }
+        #[cfg(test)]
+        {
+            self.preparation_entries += 1;
+        }
+        let mut collect = self.source_dirty & SOURCE_RESULTS_DIRTY != 0
+            || self.results_backlog
+            || self.publication_seen != self.request.publication_generation();
+        #[cfg(test)]
+        {
+            collect |= !self.held_results.is_empty();
+        }
+        self.source_dirty &= !SOURCE_RESULTS_DIRTY;
         let old_projection = self.projection_generation;
         let layout = self.frame_layout();
         if !layout.tree {
             self.project_rows(layout.rects.body.width);
         }
-        self.request.poll();
+        self.submit_visible_demand();
+        collect |= self.source_dirty & SOURCE_RESULTS_DIRTY != 0;
+        self.source_dirty &= !SOURCE_RESULTS_DIRTY;
+        // Capture before draining. A publication racing the drain keeps its
+        // newer generation outstanding, including one already in the channel.
+        let published = self.request.publication_generation();
+        collect |= published != self.publication_seen;
+        let service_backlog = collect && self.request.poll();
         let mut changed = old_projection != self.projection_generation;
         changed |= self.poll_literal_style();
         if let Some(result) = self.projection_job.as_ref().and_then(WorkerJob::poll) {
@@ -5736,7 +5942,7 @@ impl SourceView {
             }
             changed = true;
         }
-        if !self.outline_ready {
+        if collect && !self.outline_ready {
             if let Some(outline) = self.request.outline() {
                 self.install_outline((*outline).clone());
                 changed = true;
@@ -5745,8 +5951,11 @@ impl SourceView {
         // Take a bounded number of worker results per poll, so no producer
         // can keep the UI thread from drawing; the rest wait for the next
         // turn of the event loop.
-        self.results_backlog = false;
+        self.results_backlog = service_backlog;
         for taken in 0.. {
+            if !collect {
+                break;
+            }
             if taken == MAX_RESULTS_PER_POLL {
                 self.results_backlog = true;
                 break;
@@ -5755,6 +5964,7 @@ impl SourceView {
                 Ok(result) => result,
                 Err(mpsc::TryRecvError::Empty) => break,
                 Err(mpsc::TryRecvError::Disconnected) => {
+                    changed |= std::mem::replace(&mut self.full_pending, false);
                     if !self.pending.is_empty() {
                         let first = self.frame_layout().content_top(self.top);
                         let end = (first + self.viewport()).min(self.visible.len);
@@ -5919,6 +6129,7 @@ impl SourceView {
                 .retain(|chunk| self.cache.contains_key(chunk));
             if self.cache.len() != cached_chunks {
                 self.viewport_readiness.invalidate();
+                self.source_dirty |= SOURCE_DEMAND_DIRTY;
             }
         }
         // Cached readiness proves an idle large-line scan has no work. A live
@@ -5933,6 +6144,9 @@ impl SourceView {
             // still updates readiness, but cannot revoke an unchanged body.
             self.viewport_readiness.invalidate();
         }
+        if !self.results_backlog {
+            self.publication_seen = published;
+        }
         changed
     }
 
@@ -5941,6 +6155,42 @@ impl SourceView {
     fn paint_changed(&mut self) {
         self.paint_revision = self.paint_revision.wrapping_add(1);
         self.viewport_readiness.invalidate();
+        self.source_dirty |= SOURCE_DEMAND_DIRTY;
+    }
+
+    /// Local producer bits plus a single shared publication-generation load.
+    /// Pending jobs retain the existing bounded fallback until every producer
+    /// can carry its cause through the doorbell.
+    fn preparation_work(&self) -> u32 {
+        let mut dirty = self.source_dirty;
+        let (committed, consumed) = self.source_result_readiness();
+        if committed != consumed
+            || self.results_backlog
+            || self.projection_job.is_some()
+            || self.literal_style_job.is_some()
+        {
+            dirty |= SOURCE_RESULTS_DIRTY;
+        }
+        #[cfg(test)]
+        if !self.held_results.is_empty() {
+            dirty |= SOURCE_RESULTS_DIRTY;
+        }
+        dirty
+    }
+
+    pub(super) fn optional_work(&self) -> u32 {
+        self.preparation_work()
+            | if self.search_work_pending() {
+                SOURCE_RESULTS_DIRTY
+            } else {
+                0
+            }
+    }
+
+    /// A subscriber's committed/consumed pair, independent of which peer last
+    /// drained the shared service. This accessor is non-consuming and lock-free.
+    pub(in crate::tui) fn source_result_readiness(&self) -> (u64, u64) {
+        (self.request.publication_generation(), self.publication_seen)
     }
 
     pub(super) fn waiting(&self) -> bool {
@@ -6028,6 +6278,7 @@ impl SourceView {
         // The tree does not request syntax, so the contents may have missed
         // chunks (after a resize or a jump) while it was open.
         if was_tree && !self.tree_only() {
+            self.source_dirty |= SOURCE_DEMAND_DIRTY;
             self.request_visible();
         }
         close
@@ -7513,7 +7764,7 @@ impl PointMotion for SourceView {
         let top = self
             .frame_layout()
             .logical_top(rows.top.max(0) as usize, rows.point, moved);
-        let changed = top != self.top || rows.point != self.visible_row();
+        let viewport_changed = top != self.top;
         self.clear_hover();
         self.top = top;
         if rows.point != self.visible_row() {
@@ -7526,10 +7777,9 @@ impl PointMotion for SourceView {
                 .map_or(1, |columns| columns[part]);
             self.set_source_column(self.point, column);
         }
-        // Installing another cell on the same displayed row does not change
-        // syntax demand. In particular, do not rebuild a pending chunk request
-        // for each interior cell of a wide glyph or tab.
-        if changed {
+        // Point motion within this viewport changes no syntax demand, including
+        // displayed-row moves and interiors of wide glyphs or tabs.
+        if viewport_changed {
             self.request_visible();
         }
     }
@@ -7805,7 +8055,6 @@ impl buffer::StyledRows for SourceView {
             // Suspended, or the worker could not start: rows stay plain.
             return true;
         }
-        self.request_visible();
         self.first_viewport_ready()
     }
 }
@@ -7813,12 +8062,17 @@ impl buffer::StyledRows for SourceView {
 impl buffer::PickerPanel for SourceView {
     fn set_picker(&mut self, picker: Option<buffer::PickerRows>) {
         let was_previewing = self.previewing();
-        self.external_picker_rows = picker.map(|picker| picker.rows);
-        self.picker_contents_only = picker.is_none_or(|picker| picker.contents_only);
         self.current_line_highlight.set_picker(picker);
         if picker.is_none_or(|picker| !picker.contents_only) {
             self.start_outline();
         }
+        let rows = picker.map(|picker| picker.rows);
+        let contents_only = picker.is_none_or(|picker| picker.contents_only);
+        if self.external_picker_rows == rows && self.picker_contents_only == contents_only {
+            return;
+        }
+        self.external_picker_rows = rows;
+        self.picker_contents_only = contents_only;
         self.top = self.top.min(self.max_top());
         let demand = if self.previewing() {
             HighlightDemand::Visible
@@ -10809,6 +11063,7 @@ mod tests {
         view.pending.insert(2);
         let paint = view.paint_revision;
         send.send(result(2, "approximate", None, true)).unwrap();
+        view.source_dirty |= SOURCE_RESULTS_DIRTY;
         view.poll();
         assert_eq!(view.paint_revision, paint, "offscreen approximate rows");
         assert!(view.row_styled(line), "approximate rows are drawable");
@@ -10817,6 +11072,7 @@ mod tests {
         assert!(view.waiting());
 
         send.send(result(2, "exact", Some(vec![0]), false)).unwrap();
+        view.source_dirty |= SOURCE_RESULTS_DIRTY;
         view.poll();
         assert_eq!(view.paint_revision, paint, "offscreen exact replacement");
         assert!(view.approximate.is_empty());
@@ -10828,6 +11084,7 @@ mod tests {
         assert_eq!(view.cache[&2][0], "exact");
 
         send.send(result(2, "late", None, true)).unwrap();
+        view.source_dirty |= SOURCE_RESULTS_DIRTY;
         view.poll();
         assert_eq!(
             view.cache[&2][0], "exact",
@@ -10836,9 +11093,11 @@ mod tests {
         assert!(view.approximate.is_empty());
 
         send.send(result(3, "approximate", None, true)).unwrap();
+        view.source_dirty |= SOURCE_RESULTS_DIRTY;
         view.poll();
         assert!(view.approximate.contains(&3));
         drop(send);
+        view.source_dirty |= SOURCE_RESULTS_DIRTY;
         view.poll();
         assert!(
             view.approximate.is_empty(),
@@ -12513,7 +12772,9 @@ mod tests {
             search: None,
             column: None,
         };
-        let view = SourceView::open(&link, 80, 20).unwrap();
+        let mut view = SourceView::open(&link, 80, 20).unwrap();
+        assert_ne!(view.optional_work() & SOURCE_DEMAND_DIRTY, 0);
+        view.submit_visible_demand();
         assert!(!view.requested.is_empty());
         assert!(
             view.requested.iter().all(|chunk| *chunk >= 3800 / CHUNK),
@@ -12563,13 +12824,16 @@ mod tests {
         let mut scans = view.request_scans;
         // A demand change must reach the source service even with no missing rows.
         view.request_visible_with_demand(HighlightDemand::Nearby);
+        view.submit_visible_demand();
         assert_eq!(view.request_scans, scans + 1);
         scans = view.request_scans;
         view.request_visible();
+        view.submit_visible_demand();
         assert_eq!(view.request_scans, scans);
 
         view.cache.remove(&0);
         view.request_visible();
+        view.submit_visible_demand();
         assert_eq!(view.request_scans, scans + 1);
         assert!(view.requested.contains(&0));
         assert!(
@@ -12581,11 +12845,13 @@ mod tests {
         view.partial.insert(0, [false; CHUNK]);
         scans = view.request_scans;
         view.request_visible();
+        view.submit_visible_demand();
         assert_eq!(view.request_scans, scans + 1);
         view.partial.clear();
         view.approximate.insert(0);
         scans = view.request_scans;
         view.request_visible();
+        view.submit_visible_demand();
         assert_eq!(view.request_scans, scans + 1);
         view.approximate.clear();
 
@@ -12593,6 +12859,7 @@ mod tests {
         assert!(!view.fully_cached);
         scans = view.request_scans;
         view.resume_highlighting();
+        view.submit_visible_demand();
         assert!(
             view.request_scans > scans,
             "cancellation retires the complete-cache proof"
@@ -12707,6 +12974,7 @@ mod tests {
         view.handle(Event::Key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE)));
         view.wait_for_search_work();
         assert!(!view.tree_only());
+        view.submit_visible_demand();
         assert!(
             !view.pending.is_empty(),
             "leaving the tree must request syntax"
@@ -13529,6 +13797,216 @@ mod tests {
         .err()
         .unwrap();
         assert!(error.contains("ambiguous"), "{error}");
+    }
+
+    #[test]
+    fn settled_source_admission_skips_demand_scans_and_result_collection() {
+        use buffer::{PickerPanel, StyledRows};
+        let source: String = (0..400)
+            .map(|row| format!("fn source_item_{row}() {{}}\n"))
+            .collect();
+        for preview in [false, true] {
+            let (mut view, path) = open_ready(
+                &format!("settled-source-admission-{preview}"),
+                "rs",
+                &source,
+                None,
+            );
+            view.resize(170, 48);
+            if preview {
+                view.suspend_highlighting();
+                view.set_picker(Some(buffer::PickerRows {
+                    contents_only: true,
+                    rows: 10,
+                    current_line: false,
+                }));
+                view.resume_highlighting();
+            }
+            view.wait_for_frame_fixture();
+            for _ in 0..3 {
+                view.visible_rows_styled();
+                view.poll();
+            }
+            let entries = view.preparation_entries;
+            let scans = view.request_scans;
+            let readiness = view.source_result_readiness();
+            assert_eq!(readiness.0, readiness.1);
+            assert_eq!(view.optional_work(), 0);
+            let (_, allocations) = crate::alloc_count::count_allocations(|| {
+                for _ in 0..100 {
+                    assert!(view.visible_rows_styled());
+                    assert!(view.visible_rows_styled());
+                    assert!(!view.poll());
+                    assert_eq!(view.source_result_readiness(), readiness);
+                }
+            });
+            assert_eq!(allocations, 0);
+            assert_eq!(view.preparation_entries, entries);
+            assert_eq!(view.request_scans, scans);
+            if preview {
+                view.top = CHUNK;
+                view.request_visible();
+                assert_ne!(view.optional_work() & SOURCE_DEMAND_DIRTY, 0);
+                view.wait_until("changed visible demand", SourceView::first_viewport_ready);
+                assert!(view.request_scans > scans);
+            }
+            fs::remove_file(path).unwrap();
+        }
+    }
+
+    #[test]
+    fn late_source_publication_arms_collection_after_settled_admission() {
+        let (mut view, path) = open_ready(
+            "source-publication-admission",
+            "rs",
+            "fn first() {}\nfn second() {}\n",
+            None,
+        );
+        view.wait_for_frame_fixture();
+        for _ in 0..3 {
+            view.poll();
+        }
+        let published = view.source_result_readiness();
+        let entries = view.preparation_entries;
+        let paint = view.paint_revision;
+        let result = HighlightResult::Chunk {
+            epoch: view.highlight_epoch,
+            chunk: 0,
+            visible: None,
+            rows: Ok(view.cache[&0].clone()),
+            typed: None,
+            syntax: view.worker_setup.syntax,
+            approximate: false,
+        };
+        let gate = view.request.gate_fixture_publication(result);
+        for _ in 0..100 {
+            assert!(!view.poll());
+        }
+        assert_eq!(view.preparation_entries, entries);
+        assert_eq!(view.source_result_readiness(), published);
+        // This is the pacing boundary: a result published after the first
+        // readiness observation must still be admitted before the next frame.
+        drop(gate);
+        view.request.wait_fixture_idle(|| {});
+        let (committed, consumed) = view.source_result_readiness();
+        assert_ne!(committed, consumed);
+        assert_ne!(view.optional_work() & SOURCE_RESULTS_DIRTY, 0);
+        assert!(buffer::StyledRows::visible_rows_styled(&mut view));
+        assert!(view.paint_revision > paint);
+        assert_eq!(view.source_result_readiness(), (committed, committed));
+        fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn bounded_subscriber_drain_does_not_acknowledge_its_remaining_records() {
+        let (mut view, path) =
+            open_ready("source-bounded-publication", "rs", "fn first() {}\n", None);
+        view.wait_for_frame_fixture();
+        for _ in 0..3 {
+            view.poll();
+        }
+        let result = HighlightResult::Chunk {
+            epoch: view.highlight_epoch,
+            chunk: 0,
+            visible: None,
+            rows: Ok(view.cache[&0].clone()),
+            typed: None,
+            syntax: view.worker_setup.syntax,
+            approximate: false,
+        };
+        for _ in 0..=MAX_RESULTS_PER_POLL {
+            drop(view.request.gate_fixture_publication(result.clone()));
+            view.request.wait_fixture_idle(|| {});
+        }
+        let (committed, consumed) = view.source_result_readiness();
+        assert_ne!(committed, consumed);
+        assert!(view.poll());
+        assert!(view.results_backlog);
+        assert_eq!(view.source_result_readiness(), (committed, consumed));
+        assert_ne!(view.optional_work() & SOURCE_RESULTS_DIRTY, 0);
+        assert!(view.poll());
+        assert!(!view.results_backlog);
+        assert_eq!(view.source_result_readiness(), (committed, committed));
+        fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn source_generation_is_published_before_waking_and_includes_quiet_results() {
+        let publications = AtomicU64::new(0);
+        let (send, receive) = mpsc::channel();
+        assert!(publish_highlight_result_recorded(
+            &send,
+            1,
+            true,
+            &mut || {
+                assert_eq!(publications.load(Ordering::Acquire), 1);
+                assert_eq!(receive.try_recv(), Ok(1));
+            },
+            Some(&publications),
+        ));
+        let mut unexpected_wake = || panic!("quiet or failed publication woke");
+        assert!(publish_highlight_result_recorded(
+            &send,
+            2,
+            false,
+            &mut unexpected_wake,
+            Some(&publications),
+        ));
+        assert_eq!(publications.load(Ordering::Acquire), 2);
+        assert_eq!(receive.try_recv(), Ok(2));
+        drop(receive);
+        assert!(!publish_highlight_result_recorded(
+            &send,
+            3,
+            true,
+            &mut unexpected_wake,
+            Some(&publications),
+        ));
+        assert_eq!(publications.load(Ordering::Acquire), 2);
+    }
+
+    #[test]
+    fn source_worker_unwind_keeps_disconnect_collection_armed() {
+        let publications = Arc::new(AtomicU64::new(0));
+        let (send, receive) = mpsc::channel::<()>();
+        let stopped = std::panic::catch_unwind({
+            let publications = publications.clone();
+            move || {
+                let _completion = SourcePublicationEnd(Some(publications));
+                let _sender = send;
+                panic!("scripted source worker failure");
+            }
+        });
+        assert!(stopped.is_err());
+        assert_eq!(publications.load(Ordering::Acquire), 1);
+        assert_eq!(receive.try_recv(), Err(mpsc::TryRecvError::Disconnected));
+    }
+
+    #[test]
+    fn demand_after_worker_failure_adopts_plain_rows_without_another_publication() {
+        let (mut view, path) = open_ready(
+            "source-after-worker-failure",
+            "rs",
+            "fn first() {}\nfn second() {}\n",
+            None,
+        );
+        view.wait_for_frame_fixture();
+        let worker = view.highlight_worker_token();
+        view.request.stop_fixture_worker();
+        // The existing token is held through worker teardown, after the sender
+        // closes and the unwind publication is recorded. No sleep races a job.
+        while worker.strong_count() > 1 {
+            thread::yield_now();
+        }
+        view.poll();
+        view.suspend_highlighting();
+        view.resume_highlighting();
+        assert!(view.poll());
+        assert!(view.pending.is_empty());
+        assert!(!view.waiting());
+        assert!(view.first_viewport_ready());
+        assert!(view.error.as_ref().unwrap().contains("showing plain text"));
+        fs::remove_file(path).unwrap();
     }
 
     /// Source work admitted by an otherwise idle pass: styling before and
