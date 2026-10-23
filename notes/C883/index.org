@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C883
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Tavis 2026-10-22: accepted ~0.09% off cost for C875, asked whether we could easily monomorphize; try hoisting the overlay check out of the loop's call sites into one per-pass selection of monomorphized helpers, without duplicating run_core_loop
 :CREATED_BY: opus-5.5-medium
@@ -13,6 +13,10 @@
 :END:
 :CLOCK:
 CLOCK: [2026-10-22 Thu 22:00]--[2026-10-22 Thu 22:10] => 0:10
+CLOCK: [2026-10-23 Fri 09:24]--[2026-10-23 Fri 10:04] => 0:40
+CLOCK: [2026-10-23 Fri 10:05]--[2026-10-23 Fri 10:18] => 0:13
+CLOCK: [2026-10-23 Fri 10:19]--[2026-10-23 Fri 10:24] => 0:05
+CLOCK: [2026-10-23 Fri 10:24]--[2026-10-23 Fri 10:27] => 0:03
 :END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C875 [2026-10-22 Thu 18:30]
@@ -27,6 +31,34 @@ CLOCK: [2026-10-22 Thu 22:00]--[2026-10-22 Thu 22:10] => 0:10
 - Clock-out [2026-10-22 Thu 22:10]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-in [2026-10-23 Fri 09:24]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-out [2026-10-23 Fri 10:04]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-in [2026-10-23 Fri 10:05]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-out [2026-10-23 Fri 10:18]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-in [2026-10-23 Fri 10:19]
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a16996-7f1e-7e73-a58b-22e707df2006
+- Clock-out [2026-10-23 Fri 10:24]
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a16996-7f1e-7e73-a58b-22e707df2006
+- Clock-in [2026-10-23 Fri 10:24]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-out [2026-10-23 Fri 10:27]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Card state STARTED → DONE [2026-10-23 Fri 10:27]
+  Note: 687152d5
+  Agent: opus-5.5-medium
+  Session-ID: f6e0a83f-f5e6-409f-b018-084de4c1f053
 :END:
 #+title: C883 — Damage overlay off path without per-pass checks
 #+date: 2026-10-22
@@ -64,31 +96,161 @@ Allowed paths: =src/tui.rs= (the overlay call sites only),
 =src/tui/presenter.rs=, their tests.
 
 Done when:
-- [ ] The off-path cost located; either removed (quick gate equivalent) or
+- [X] The off-path cost located; either removed (quick gate equivalent) or
   recorded as not worth the code size.
 
-* TODO Locate and hoist
+* DONE Locate and hoist
 :PROPERTIES:
 :ID: org:01a16661-57bd-7206-a620-10262f1274f8
 :ADDED: [2026-10-22 Thu 18:30]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-23 Fri 10:02] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+:END:
 
-Paused at the supervisor's overnight stop before source edits or
-measurement. The worktree remains clean at main 95918049. The control
-retain's release build completed, but its test build was still running;
-the owned retain process group was terminated for the pause, so this is
-not a completed retained control.
+One enabled-state decision per loop pass selects small monomorphized
+deadline helpers. The off instantiations contain only a return; enabled
+helpers read the presenter's current deadline at the existing readiness
+and terminal-input merge sites. The large loop is not duplicated.
 
-Static inspection finds one enabled-state read per loop pass, reused by
-three call sites: prepare/tick before composition, the readiness-deadline
-merge, and the terminal-input-deadline merge. The frame encoder already
-uses the no-decoration instantiation. No instruction-cost attribution or
-performance conclusion has been established yet.
+The change is retained under the card's stated criteria: the quick gate
+passes equivalence with no regression flagged, and the hot loop shrinks.
+This is not a proven instruction speedup or proof of zero overlay overhead.
+Two indirect calls to the disabled helper remain.
 
-Next: finish retaining the native main control and tests, then compare
-the loop's generated instructions with a diagnostic build whose overlay
-loop hooks are unreachable. Try selecting small monomorphized deadline
-helpers once per pass without duplicating run_core_loop. Keep deadline
-reads at their existing phases: a real presentation can create a new
-restore deadline after the initial mode selection. Check the instruction
-gate and hot-loop code size before deciding whether to keep the change.
+The helper regression checks ordinary earlier/equal/later deadlines,
+ordinary ownership on ties, zero allocations, deadlines installed after
+mode selection, and retirement of overlay storage before a later merge.
+Deadline queries cannot be hoisted before presentation: a real frame can
+create or replace the next restore deadline. The ordinary deadline scans
+and the presenter's no-decoration frame writer stay unchanged.
+
+Generated-code attribution uses native release Rust 1.99.0. Control main
+95918049 and comparison base 72aef6f0 have identical compiled source and
+build configuration; their difference is notes and the supervisor runbook.
+The diagnostic reference makes the loop's enabled predicate and
+overlay-timer branch compile-time false, and filters out the presenter's
+decorated-frame dispatch. It is an attribution build, not a production mode.
+
+In the control, the early loop hook executes a load, stack store, test and
+branch when off. Each deadline site adds a comparison and branch. These
+eight directly identified instructions, plus the presenter's optional
+decoration dispatch, are the explicit checks. The compiler also changes
+register allocation and surrounding publication code when the call sites
+are removed. Static counts below include cold and error paths and are not
+executed instructions per key.
+
+| Native text                       | Control | No call sites | Helpers |
+|-----------------------------------+---------+---------------+---------|
+| run_core_loop bytes               |  210302 |        210627 |  209342 |
+| Publication bytes                 |   25506 |         27233 |   25506 |
+| Ordinary write closure bytes      |    2515 |          2515 |    2515 |
+| run_core_loop static instructions |   40452 |         40353 |   40353 |
+
+The ordinary write closure has the same instruction/register sequence
+after discarding relocation differences. The helper candidate leaves the
+publication function's size and static instruction count unchanged. The
+new merge functions occupy 126 bytes total: 51 and 74 for enabled input
+and animation merging, and one shared one-byte return for both disabled
+instantiations. They reduce the loop by 960 bytes; its stack allocation
+is unchanged. A static immutable callback table carries the per-pass mode.
+
+Both pinned comparisons use CPU 20, the standard six-case quick gate, its
+response-gated keys, rotating paired arms and A/A null. No wall-time or
+latency distributions are measured. Each table entry is the paired geometric
+instruction change relative to native main control; every case passes
+equivalence and none flags regression or corrected improvement.
+
+| Surface | Size   | No call sites | Helpers  |
+|---------+--------+---------------+----------|
+| Org     | 170x48 |      -0.0578% | -0.0037% |
+| Rust    | 170x48 |      -0.0825% | +0.0213% |
+| Stats   | 170x48 |      -0.0601% | -0.0121% |
+| Org     | 54x30  |      -0.0322% | +0.0269% |
+| Rust    | 54x30  |      -0.0891% | +0.0234% |
+| Stats   | 54x30  |      -0.0812% | -0.0064% |
+
+The diagnostic comparison takes 183.6 seconds and the helper gate 185.9
+seconds, about 370 seconds total. The largest A/A deviation is 0.1783% in
+the diagnostic and 0.1302% in the helper gate, below the 0.5% invalidation
+threshold. Configured detection limits remain below one percent. Output,
+completion and presentation checks pass, including keeping Stats point
+off chart areas. Both comparisons use the same source fixture snapshot.
+The diagnostic means are consistent with the small accepted off cost, but
+do not isolate every historical instruction to a source statement.
+
+Implementation:
+[[file-rev:501c2728:src/tui/presenter.rs][pass and deadline helpers]],
+[[file-rev:501c2728:src/tui.rs][the three loop call sites]].
+The measured dirty candidate contains the same compiled source as this
+commit; intervening main changes are docs, notes and supervisor instructions
+only. The branch is rebased onto dfaa701e.
+
+Formatting, the full workspace suite and all-target clippy pass with
+warnings denied. A private terminal at 100x30 and 54x30 exercises off,
+differ and compositor, cursor motion, resizing and restoring after idle.
+Opened screenshots show readable tint and wide/combining text; settled
+body text remains complete through restoration. An observed tinted body
+returns to untinted without further viewer input. The private server and
+viewer are stopped.
+
+The frozen source corpus hashes are:
+- Org: =8c8f099b045dce99fcc919afebcb8452780ece104b4eb235fa3081167399139d=.
+- Rust: =ea31c777e3f3f68f7bdf4675deed7e22282c081c70ce9694dc0353f88cbc6ef0=.
+Stats uses the committed driver's generated frozen snapshot. To reproduce
+the helper gate from the candidate checkout, retain native control
+95918049 and candidate 501c2728 with Rust 1.99.0, then run:
+
+#+begin_src sh
+# Standard instruction-only motion cases and A/A null, pinned to core 20.
+scripts/bench_ab.py CONTROL CANDIDATE --motion-quick --cpu 20
+#+end_src
+
+** Review 2026-10-23
+:PROPERTIES:
+:ID: org:01a169ca-5bd8-77bf-ae5a-8f657bc99772
+:ADDED: [2026-10-23 Fri 10:23]
+:END:
+
+Verdict: land =e1c07281=. No defects found against merge base =b2967f8d=. No
+pre-existing defects were reproduced in the checked paths.
+
+The enabled-state selection remains at the start of the pass. Both deadline
+merges query the current presenter independently, after presentation can install
+or replace a restore deadline. Equal deadlines keep the ordinary owner; retired
+storage safely yields no deadline. Runtime toggles immediately continue the loop
+and select fresh callbacks. Off mode retains storage until its restoring
+publication, as before.
+
+[[file-rev:e1c07281:src/tui.rs::5585][Readiness merge]],
+[[file-rev:e1c07281:src/tui.rs::6123][terminal-input merge]] and
+[[file-rev:e1c07281:src/tui.rs::7895][runtime toggle]].
+
+The callback table and generic merge share behavior for both deadline
+representations. There is one =run_core_loop=, no per-mode copy, and no new
+allocation or blocking work. The added allocation regression covers live
+deadline installation, earlier/equal/later ordinary deadlines, tie ownership and
+retired storage.
+
+[[file-rev:e1c07281:src/tui/presenter.rs::1003][Callback implementation]].
+
+The accepted six-case quick gate establishes equivalence, with no corrected
+improvement or regression. It does not demonstrate an instruction gain or
+eliminate overlay overhead: two indirect calls remain while disabled. Keeping
+this is justified narrowly by the code-size criterion: the reported loop shrinks
+by 960 bytes for 126 bytes of merge helpers. This is a reasonable bounded
+tradeoff, not a proven speedup.
+
+The measured source matches historical =501c2728= in both changed files. The
+final base also contains later
+[[file:../C886/index.org][C886]] header changes, so those measurements are not an
+exact final-revision comparison. The gate was not rerun, as instructed.
+
+A fresh debug build passed. Private-terminal checks at 100 and 54 columns
+exercised differ, compositor, idle restoration, both resize directions and rapid
+off/on cycling. Tinted cells returned to normal without further input; off
+restored the screen and stayed off during movement. Both opened screenshots
+retained readable wide and combining text. The private terminal and reviewer
+scratch artifacts were removed.
