@@ -4937,19 +4937,11 @@ fn run_core_loop(
         );
         let now = Instant::now();
         runtime.frame.display.timer.pass(now);
-        let damage_enabled = runtime.frame.display.presenter.damage_enabled();
-        if damage_enabled {
-            runtime
-                .frame
-                .display
-                .presenter
-                .prepare_damage_output(output);
-            runtime.frame.display.presenter.tick_damage_on_screen(
-                output,
-                now,
-                runtime.frame.display.surface,
-            )?;
-        }
+        let damage_pass = runtime.frame.display.presenter.damage_pass(
+            output,
+            now,
+            runtime.frame.display.surface,
+        )?;
         runtime.reconcile_window_panels();
         // A view newly shown in the window takes its kept tree width.
         runtime.apply_tree_share();
@@ -5590,18 +5582,7 @@ fn run_core_loop(
                 runtime.frontend.as_ref(),
                 mode_updates_allowed,
             );
-            if let Some(due) = damage_enabled
-                .then(|| runtime.frame.display.presenter.damage_deadline())
-                .flatten()
-            {
-                if pulse_due.is_none_or(|(old, _, _)| due < old) {
-                    pulse_due = Some((
-                        due,
-                        "damage-overlay",
-                        crate::event_trace::EventClass::Animation,
-                    ));
-                }
-            }
+            damage_pass.merge_pulse(&runtime.frame.display.presenter, &mut pulse_due);
             // A visible preview still loading must reach result collection
             // before a header hold or pulse deadline can put the loop to sleep.
             let companion_waiting = runtime.navigation.source_view.is_none()
@@ -6138,16 +6119,8 @@ fn run_core_loop(
                 .into_iter()
                 .flatten()
                 .min();
-                // Keep the ordinary deadline scan unchanged while disabled.
-                // An extra None in that array still costs work on every key.
-                let flash_due = if damage_enabled {
-                    match runtime.frame.display.presenter.damage_deadline() {
-                        Some(due) => Some(flash_due.map_or(due, |old| old.min(due))),
-                        None => flash_due,
-                    }
-                } else {
-                    flash_due
-                };
+                let mut flash_due = flash_due;
+                damage_pass.merge_input(&runtime.frame.display.presenter, &mut flash_due);
                 let wheel_due = runtime
                     .frame
                     .input

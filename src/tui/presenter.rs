@@ -997,6 +997,80 @@ pub(super) enum PresentationEvent {
     Flushed { changed: bool },
 }
 
+type AnimationDeadline = (Instant, &'static str, crate::event_trace::EventClass);
+
+/// One mode selection per pass, with independently timed deadline queries.
+pub(super) struct DamagePass {
+    pulse: fn(&ScreenPresenter, &mut Option<AnimationDeadline>),
+    input: fn(&ScreenPresenter, &mut Option<Instant>),
+}
+
+impl DamagePass {
+    const OFF: Self = Self::new::<false>();
+    const ON: Self = Self::new::<true>();
+
+    const fn new<const ENABLED: bool>() -> Self {
+        Self {
+            pulse: merge_damage_deadline::<ENABLED, AnimationDeadline>,
+            input: merge_damage_deadline::<ENABLED, Instant>,
+        }
+    }
+
+    #[inline]
+    pub(super) fn merge_pulse(
+        &self,
+        presenter: &ScreenPresenter,
+        ordinary: &mut Option<AnimationDeadline>,
+    ) {
+        (self.pulse)(presenter, ordinary);
+    }
+
+    #[inline]
+    pub(super) fn merge_input(&self, presenter: &ScreenPresenter, ordinary: &mut Option<Instant>) {
+        (self.input)(presenter, ordinary);
+    }
+}
+
+trait DamageDeadline: Copy {
+    fn time(self) -> Instant;
+    fn restore(at: Instant) -> Self;
+}
+
+impl DamageDeadline for Instant {
+    fn time(self) -> Instant {
+        self
+    }
+    fn restore(at: Instant) -> Self {
+        at
+    }
+}
+
+impl DamageDeadline for AnimationDeadline {
+    fn time(self) -> Instant {
+        self.0
+    }
+    fn restore(at: Instant) -> Self {
+        (
+            at,
+            "damage-overlay",
+            crate::event_trace::EventClass::Animation,
+        )
+    }
+}
+
+fn merge_damage_deadline<const ENABLED: bool, T: DamageDeadline>(
+    presenter: &ScreenPresenter,
+    ordinary: &mut Option<T>,
+) {
+    if ENABLED {
+        if let Some(due) = presenter.damage_deadline() {
+            if ordinary.is_none_or(|old| due < old.time()) {
+                *ordinary = Some(T::restore(due));
+            }
+        }
+    }
+}
+
 impl ScreenPresenter {
     pub(super) fn cycle_damage(&mut self) -> &'static str {
         match self.damage.as_deref_mut() {
@@ -1027,6 +1101,22 @@ impl ScreenPresenter {
     #[inline]
     pub(super) fn damage_enabled(&self) -> bool {
         self.damage.is_some()
+    }
+
+    #[inline]
+    pub(super) fn damage_pass(
+        &mut self,
+        output: &mut UiOutput,
+        now: Instant,
+        screen: ScreenSize,
+    ) -> io::Result<&'static DamagePass> {
+        if self.damage_enabled() {
+            self.prepare_damage_output(output);
+            self.tick_damage_on_screen(output, now, screen)?;
+            Ok(&DamagePass::ON)
+        } else {
+            Ok(&DamagePass::OFF)
+        }
     }
 
     pub(super) fn prepare_damage_output(&mut self, output: &UiOutput) {
@@ -2119,6 +2209,63 @@ mod tests {
 
     fn plain(bytes: &[u8]) -> String {
         ov_text::strip_ansi(std::str::from_utf8(bytes).unwrap())
+    }
+
+    #[test]
+    fn damage_pass_helpers_read_live_deadlines_without_allocating() {
+        use crate::event_trace::EventClass::{Animation, Interaction};
+        let now = Instant::now();
+        let due = now + DAMAGE_FADE;
+        let screen = ScreenSize {
+            width: 54,
+            height: 1,
+        };
+        let (_master, mut output) = terminal_pair(54, 1);
+        output.decoration_ready_override = Some(false);
+        let mut presenter = ScreenPresenter::default();
+        let off = presenter.damage_pass(&mut output, now, screen).unwrap();
+        presenter.cycle_damage();
+        let on = presenter.damage_pass(&mut output, now, screen).unwrap();
+        // Publication can create a deadline after the pass has selected its mode.
+        presenter.damage.as_mut().unwrap().due = Some(due);
+        let cases = [
+            (None, Some((due, "damage-overlay", Animation))),
+            (
+                Some((now, "ordinary", Interaction)),
+                Some((now, "ordinary", Interaction)),
+            ),
+            (
+                Some((due, "ordinary", Interaction)),
+                Some((due, "ordinary", Interaction)),
+            ),
+            (
+                Some((due + DAMAGE_STEP, "ordinary", Interaction)),
+                Some((due, "damage-overlay", Animation)),
+            ),
+        ];
+        let ((), allocations) = crate::alloc_count::count_allocations(|| {
+            for (ordinary, expected) in cases {
+                let mut pulse = ordinary;
+                off.merge_pulse(&presenter, &mut pulse);
+                assert_eq!(pulse, ordinary);
+                let mut input = ordinary.map(|entry| entry.0);
+                off.merge_input(&presenter, &mut input);
+                assert_eq!(input, ordinary.map(|entry| entry.0));
+                on.merge_pulse(&presenter, &mut pulse);
+                assert_eq!(pulse, expected);
+                on.merge_input(&presenter, &mut input);
+                assert_eq!(input, expected.map(|entry| entry.0));
+            }
+        });
+        assert_eq!(allocations, 0);
+        // Storage can retire after a restoring publication in this same pass.
+        presenter.damage = None;
+        let mut pulse = None;
+        on.merge_pulse(&presenter, &mut pulse);
+        assert!(pulse.is_none());
+        let mut input = None;
+        on.merge_input(&presenter, &mut input);
+        assert!(input.is_none());
     }
 
     #[test]
