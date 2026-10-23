@@ -229,3 +229,5 @@ commit card notes only when no worker's fast-forward is pending.
 - Deep code reviews go to a Codex review worker at high effort (codex-3,
   `REVIEW.md`); the supervisor reviews at the high level and owns the
   workflow (2026-10-23).
+- Tavis pauses ergodis on request when an org-view measurement is ready to
+  run (2026-10-23): ask him, then GO once the host is quiet.
