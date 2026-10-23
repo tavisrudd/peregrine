@@ -42,7 +42,6 @@ cards in flight. C778 comes first: every other member depends on it.
 
 - [[file:../C779/index.org][C779]] — Cursor motion at first-principles cost (optimization pilot; design card).
 - [[file:../C872/index.org][C872]] — Release build for the host CPU level.
-- [[file:../C787/index.org][C787]] — Shared state touched per key should not churn atomics or share lines.
 - [[file:../C883/index.org][C883]] — Damage overlay off path without per-pass checks.
 - [[file:../C789/index.org][C789]] — Interaction statistics chart cells should not stall motion.
 - [[file:../C776/index.org][C776]] — Kept-row frames: tighter paint revision and test gaps.
