@@ -9,8 +9,9 @@ lands. The supervisor assigns, reviews, lands, deploys and cleans up.
 ## Files
 
 - Tracked, in `scripts/supervisor/`: `PROTOCOL.md` (the worker contract),
-  `RUNBOOK.md` (this file), `send.sh`, `status.sh` and
-  `merge-refinement.py` (merges a vetted card refinement).
+  `RUNBOOK.md` (this file), `REVIEW.md` (the review worker's brief),
+  `send.sh`, `status.sh` and `merge-refinement.py` (merges a vetted card
+  refinement).
 - Runtime, untracked, in `~/.cache/org-view/supervisor/`:
   - `mailbox.log`: one line per worker report (format in `PROTOCOL.md`).
   - `panes.txt`: `codex-1=%ID codex-2=%ID ...` on one line.
@@ -91,12 +92,14 @@ lands. The supervisor assigns, reviews, lands, deploys and cleans up.
 ## Reviewing
 
 Before landing, and before any wall-time run that depends on new code:
-- Spawn a read-only review agent on the branch with the review brief (the
-  memory note `review-brief`): correctness, tests that fail on broken code,
-  the `AGENTS.md` architecture rules (no per-mode branching, one
-  implementation per behaviour), `performance.org` (no allocation or
-  per-row branching in hot loops, bounded and cancellable background work),
-  docs updated, the card's scope respected.
+- The deep code review goes to the review worker (codex-3, Codex at high
+  effort) per `REVIEW.md`: send it the card, branch, base and "Done when"
+  items; it writes a `** Review <date>` heading in the card and mails
+  `review:`. The supervisor does not repeat that line-by-line review.
+- The supervisor reviews at the high level: scope and allowed paths, the
+  design against `AGENTS.md` and recorded user decisions, whether the
+  reviewer's findings are real and in scope, the gate evidence, and the
+  workflow (card state, commits, landing, cleanup).
 - For UI-visible changes, open at least one of the worker's screenshots
   yourself, or take one.
 - Check the card's "Done when" items against the evidence, not the
@@ -223,3 +226,6 @@ commit card notes only when no worker's fast-forward is pending.
 - Temporary bump (2026-10-21): a second research worker, codex-5 at high
   effort, ran the C849 performance sweep beside C364; it retired when C849
   closed.
+- Deep code reviews go to a Codex review worker at high effort (codex-3,
+  `REVIEW.md`); the supervisor reviews at the high level and owns the
+  workflow (2026-10-23).
