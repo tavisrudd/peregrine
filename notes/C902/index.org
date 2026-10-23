@@ -1,0 +1,68 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C902
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User request 2026-10-23 after C899's idle hover poll: find global should-I-do-something checks that run every loop pass instead of after the event that can make them true
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: f6e0a83f-f5e6-409f-b018-084de4c1f053
+:ID: org:01a16ac8-d0f0-74ee-a0dd-18b50d374256
+:ADDED: [2026-10-23 Fri 15:01]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-23 Fri 15:01]
+  Agent: opus-5.5-medium
+  Session-ID: f6e0a83f-f5e6-409f-b018-084de4c1f053
+:END:
+#+title: C902 — Audit per-turn polls that should run only after their triggers
+#+date: 2026-10-23
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a16ac8-d0f0-74ee-a0dd-18b456b86dc2
+:ADDED: [2026-10-23 Fri 15:01]
+:END:
+
+[[file:../C899/index.org][C899]]'s hover-title controller first polled on every
+loop pass, costing about 0.1% of instructions on plain motion with no link
+hovered. Tavis (2026-10-23): it must run only while a link is hovered, and
+the same inversion should not exist elsewhere. The pattern: a global
+"should I do something" check evaluated every turn or frame, when the work
+can only become due after a known trigger (an input, a worker completion, a
+hover change, a deadline, a resize). The fix is to arm the work from its
+trigger and skip it entirely otherwise.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a16ac8-d0f0-74ee-a0dd-18b36d180006
+:ADDED: [2026-10-23 Fri 15:01]
+:END:
+
+Research only: no source edits, builds or measurements. Read
+=performance.org= and =docs/context/drawing-and-input.org= first.
+
+Walk the UI loop (=run_core_loop= and everything it calls per pass:
+prepare, tick, poll, compose, present, deadline merges, echo, header,
+previews, pickers, overlays, collectors) and list every check or poll that
+runs unconditionally per pass or per frame. For each: where it is, what can
+make it true (its trigger), what it costs when idle (an estimate from the
+code, not a measurement), and how it could be armed from its trigger
+instead. Separate real inversions from checks that are already a single
+cheap field read.
+
+Done when:
+- [ ] A report =report--per-turn-polls.org= in this card lists each site with
+  file and line, trigger, idle cost class and proposed gating, ranked by
+  likely cost.
+- [ ] A short recommendation of which sites deserve fix cards, and a
+  proposed one-paragraph rule for =performance.org=.
+
+* TODO Audit per-turn polls that should run only after their triggers
+:PROPERTIES:
+:ID: org:01a16ac8-d0f0-74ee-a0dd-18b26199fae5
+:ADDED: [2026-10-23 Fri 15:01]
+:END:
+
+Audit the loop and write the ranked report.
