@@ -9,12 +9,17 @@
 :SESSION_ID: f6e0a83f-f5e6-409f-b018-084de4c1f053
 :ID: org:01a169f7-c083-7448-b5c0-2dd10b6d5559
 :ADDED: [2026-10-23 Fri 11:13]
-:CLOCK_SESSION_ID: 01a16a0b-c48f-7541-9874-b73706d4581a
 :END:
 :CLOCK:
 CLOCK: [2026-10-23 Fri 11:14]--[2026-10-23 Fri 11:30] => 0:16
 CLOCK: [2026-10-23 Fri 11:36]--[2026-10-23 Fri 11:38] => 0:02
-CLOCK: [2026-10-23 Fri 11:38]
+CLOCK: [2026-10-23 Fri 11:38]--[2026-10-23 Fri 12:12] => 0:34
+CLOCK: [2026-10-23 Fri 12:36]--[2026-10-23 Fri 13:19] => 0:43
+CLOCK: [2026-10-23 Fri 13:19]--[2026-10-23 Fri 13:21] => 0:02
+CLOCK: [2026-10-23 Fri 13:27]--[2026-10-23 Fri 14:01] => 0:34
+CLOCK: [2026-10-23 Fri 14:08]--[2026-10-23 Fri 14:10] => 0:02
+CLOCK: [2026-10-23 Fri 14:26]--[2026-10-23 Fri 14:42] => 0:16
+CLOCK: [2026-10-23 Fri 14:43]--[2026-10-23 Fri 14:54] => 0:11
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-23 Fri 11:13]
@@ -33,6 +38,45 @@ CLOCK: [2026-10-23 Fri 11:38]
   Agent: gpt-6.1-sol-high
   Session-ID: 01a16a0b-c48f-7541-9874-b73706d4581a
 - Clock-in [2026-10-23 Fri 11:38]
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a16a0b-c48f-7541-9874-b73706d4581a
+- Clock-out [2026-10-23 Fri 12:12]
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a16a0b-c48f-7541-9874-b73706d4581a
+- Clock-in [2026-10-23 Fri 12:36]
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a16a0b-c48f-7541-9874-b73706d4581a
+- Clock-out [2026-10-23 Fri 13:19]
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a16a0b-c48f-7541-9874-b73706d4581a
+- Clock-in [2026-10-23 Fri 13:19]
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a16996-7f1e-7e73-a58b-22e707df2006
+- Clock-out [2026-10-23 Fri 13:21]
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a16996-7f1e-7e73-a58b-22e707df2006
+- Clock-in [2026-10-23 Fri 13:27]
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a16a0b-c48f-7541-9874-b73706d4581a
+- Clock-out [2026-10-23 Fri 14:01]
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a16a0b-c48f-7541-9874-b73706d4581a
+- Clock-in [2026-10-23 Fri 14:08]
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a16a0b-c48f-7541-9874-b73706d4581a
+- Clock-out [2026-10-23 Fri 14:10]
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a16a0b-c48f-7541-9874-b73706d4581a
+- Clock-in [2026-10-23 Fri 14:26]
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a16a0b-c48f-7541-9874-b73706d4581a
+- Clock-out [2026-10-23 Fri 14:42]
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a16a0b-c48f-7541-9874-b73706d4581a
+- Clock-in [2026-10-23 Fri 14:43]
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a16a0b-c48f-7541-9874-b73706d4581a
+- Clock-out [2026-10-23 Fri 14:54]
   Agent: gpt-6.1-sol-high
   Session-ID: 01a16a0b-c48f-7541-9874-b73706d4581a
 :END:
@@ -86,6 +130,26 @@ placement, worker result notification in =src/worker.rs=, their tests,
 =README.md=, =docs/context/drawing-and-input.org=,
 =docs/context/background-work.org=.
 
+Listener redesign (Tavis, 2026-10-23): make the hop cheaper and simpler.
+- The listener only copies raw terminal bytes, with each chunk's read time,
+  into a byte ring; the UI keeps decoding as on main (escape, lone Esc,
+  paste, mouse, cursor-position replies), so cursor queries need no pause.
+- A single-producer, single-consumer ring: fixed buffer, head and tail on
+  separate 128-byte-aligned lines with one writer each, each side caching
+  the other's index, plain Release and Acquire only (no locks, no
+  read-modify-write), batched publish and drain.
+- One doorbell line watched by MONITORX: the listener's tail and a worker
+  result flag set by plain stores; nothing else on it.
+- The listener runs on the SMT sibling of the UI core, so it wakes from the
+  core's shallow state and the hand-off stays in that core's caches.
+- Pause for suspend and editor handoff only, on a separate control line.
+- No allocations anywhere on the input path, listener or UI, after startup.
+- Layout asserted at compile time; a producer/consumer stress test for byte
+  order and lost wakes; allocation tests for both sides.
+
+Active window (Tavis, 2026-10-23): MWAITX runs for 3 seconds after the last
+key, mouse or paste input, in slices of at most 250 µs; then the kernel wait.
+
 Toggle (Tavis, 2026-10-23): the same build has a launch-time on/off switch
 for the whole behaviour. Off is exactly today's path: the UI reads the
 terminal itself and waits in the kernel, with no listener thread. On adds
@@ -111,7 +175,7 @@ Done when:
 - [ ] The UI waits with MWAITX during a bounded window after activity and
   in the kernel after it; no lost wake (publish before epoch, recheck after
   arming), tested.
-- [ ] The hint and off settings work and are documented; unsupported
+- [X] The hint and off settings work and are documented; unsupported
   hardware falls back.
 - [ ] The standard regression timings against main: the quick gate and
   motion p50 and p99 on the C873 workloads at 30 ms pacing, quiet host, one
@@ -484,9 +548,291 @@ execution requires the supervisor's measurement hold and GO.
 :ID: org:01a16a07-a1ce-710a-aa7f-ec10f4965038
 :ADDED: [2026-10-23 Fri 11:30]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-23 Fri 13:19] \\
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a16a0b-c48f-7541-9874-b73706d4581a
+- State "TODO"       from "DONE" [2026-10-23 Fri 13:43] \\
+  Review 2026-10-23 worker readiness
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a16a0b-c48f-7541-9874-b73706d4581a
+- State "DONE"       from "TODO" [2026-10-23 Fri 14:10] \\
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a16a0b-c48f-7541-9874-b73706d4581a
+- State "TODO"       from "DONE" [2026-10-23 Fri 14:53] \\
+  Raw byte listener redesign: design approval first
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a16a0b-c48f-7541-9874-b73706d4581a
+:END:
 
 Move terminal reading to a listener thread with a bounded queue and an epoch,
 keeping the UI's kernel wait. Behaviour-preserving; terminal contract tests.
+
+** Raw byte listener design
+:PROPERTIES:
+:ID: org:01a16ac1-0129-760e-af0c-70f720bf29ec
+:ADDED: [2026-10-23 Fri 14:53]
+:END:
+Design for approval only; no source changes, builds or measurements. The
+round 2 commits remain on the branch. This replaces the decoded-event FIFO
+and its epoch; the three-second activity window, 250-microsecond recovery
+slice, separate hint and whole-feature off switch remain.
+
+*** Types and layout
+:PROPERTIES:
+:ID: org:01a16ac1-0129-760e-af0c-70f6a97ea295
+:ADDED: [2026-10-23 Fri 14:53]
+:END:
+=ByteRing= owns one startup-allocated 64 KiB power-of-two byte array.
+=Producer= and =Consumer= are unique handles, not cloneable. Each holds its
+own cursor and cached opposite cursor outside shared cache lines. The
+listener owns Producer; UI owns Consumer and all decoder state. The shared
+allocation and file descriptors live until both handles and scoped worker
+notifiers are released; no per-read Arc clone is needed.
+
+The byte array contains raw-read records, not decoded events. A 16-byte
+=ReadHeader= holds a session-relative monotonic read time, payload length,
+record kind and errno. A data record has at most 1,024 raw bytes, matching
+main's physical read size; header plus payload rounds up to 16 bytes.
+A wrap-padding record handles the end of the array without splitting a
+header. No second descriptor ring or descriptor index is needed. EOF,
+read failure and SIGWINCH use zero-byte status records; UI interprets them,
+queries physical size and discards identified same-size wake transport.
+The listener never parses a key, mouse report, paste or cursor reply.
+
+#+begin_example
+Shared, alignment 128:
+  offset   0: Doorbell, size 128
+                tail: AtomicU64       listener writes
+                worker_ready: AtomicBool
+                padding only
+  offset 128: HeadLine, size 128
+                head: AtomicU64       UI writes
+                padding only
+  offset 256: ControlLine, size 128
+                command: AtomicU64    UI writes
+                acknowledgement: AtomicU64   listener writes
+                padding only
+  offset 384: immutable configuration / handles, outside these lines
+  separately aligned: fixed byte storage
+#+end_example
+
+=tail= and =head= count occupied record bytes, including headers and padding,
+using local wrapping arithmetic. Occupancy is =tail.wrapping_sub(head)= and
+never exceeds capacity, which is less than half the counter range. Physical
+indices mask by capacity minus one. No atomic increment is used.
+
+Compile-time assertions cover size and alignment 128 for each shared line,
+field offsets, non-overlap, record-header size/alignment, power-of-two ring
+capacity and lock-free native 64-bit atomics. The MONITORX address is stable
+and its line contains only tail, worker_ready and padding. File descriptors,
+Arc counts, cancellation, parser state and control flags cannot share it.
+UnsafeCell access has one narrow safety contract: a producer writes only
+unpublished free bytes; a consumer reads only acquired published bytes and
+releases capacity only after its last reference or copy has ended.
+
+*** Publish and drain
+:PROPERTIES:
+:ID: org:01a16ac1-0129-760e-af0c-70f5c3824294
+:ADDED: [2026-10-23 Fri 14:53]
+:END:
+1. The producer uses its private tail and cached head. It refreshes head
+   with Acquire only when cached capacity is insufficient. It reserves a
+   complete record, reads directly into that record's payload, then records
+   the raw read-completion time and length. A short read ends the current
+   batch. A bounded batch contains at most four physical reads and 4 KiB of
+   payload before publication; it never waits to fill a batch.
+2. After every record in the batch is initialized, the listener publishes
+   its new tail once with Release. It then writes the existing nonblocking
+   kernel notification descriptor once for that batch. There is no mutex,
+   condition variable, CAS, exchange or fetch_add in this transport.
+3. UI first uses its cached tail. On exhaustion it loads tail with Acquire,
+   which makes complete headers and bytes readable. It drains records in
+   batches into startup-owned parser storage, preserving their boundaries
+   and times. A partial record stays pinned until consumed or copied; no
+   borrowed span survives a head release. UI publishes the consumed head
+   once with Release. The producer's next Acquire permits reuse.
+4. Full means insufficient record space: the listener stops reading the tty.
+   It excludes the tty descriptor from poll entirely, including HUP, while
+   still serving the control/signal descriptors. Proposed capacity recovery
+   is a one-millisecond kernel-poll timeout only while full, followed by a
+   head Acquire. This avoids a second monitored line and any UI-to-listener
+   wake syscall on an ordinary key. It is backpressure, not a busy spin;
+   pause and stop remain immediately wakeable through the control pipe.
+
+These orderings protect both publication and reuse. Cached indices can
+underestimate work or space but cannot authorize an unsafe access. No byte
+is dropped, overwritten, reordered or reread when a batch crosses a wrap.
+The ring never grows. Status records retain FIFO order with accepted reads;
+resize signals may coalesce as they already do in the terminal signal pipe.
+
+*** Doorbell and waits
+:PROPERTIES:
+:ID: org:01a16ac1-0129-760e-af0c-70f498da5725
+:ADDED: [2026-10-23 Fri 14:53]
+:END:
+The old incrementing epoch is deleted. Workers retain their channels and
+scoped session notifier, including the source and opener launch fixes.
+After publishing a result, each producer always stores worker_ready=true
+with Release, then writes the kernel descriptor. It does not first test
+whether the flag is already true. Workers never write tail. Listener data
+publication writes tail, not worker_ready.
+
+UI clears worker_ready with a plain Release store only at the start of a
+result-collection pass, before visiting every existing result owner. Probes
+only load it with Acquire. This preserves the accepted zero-timeout probe
+fix. A publication either reaches collection or leaves a true flag for the
+next pass; a delayed notification can cause an extra empty collection but
+cannot consume a result's readiness. Multiple workers can store true;
+result-channel synchronization still protects each payload independently.
+Only UI stores false, and never while armed for a wait.
+
+Before sleeping, UI drains stale kernel bytes, checks cached/raw byte
+readiness, decoder readiness, worker_ready, terminal ending and deadlines,
+then arms MONITORX on Doorbell and repeats the Acquire readiness checks.
+A store before arming is found by the recheck; a store after arming wakes
+the monitor, even if it writes the same true value. No return is labeled a
+hardware cause or turned into input. While active, MWAITX uses the minimum
+of the UI deadline, remaining three-second window and 250-microsecond slice.
+Outside it, the same predicates surround kernel polling. A publication
+always retains its kernel notification; no conditional sleeping-flag
+handshake is assumed safe with Release/Acquire alone.
+
+Fatal/hangup callbacks remain async-signal-safe. Their separate cause flags
+stay outside Doorbell; the exceptional callback may store the worker-ready
+flag and write its descriptor to force a recheck. No callback writes the
+listener's tail or parses bytes. Native SIGWINCH enters as a raw status
+record and UI decides geometry. Suspend control does not use SIGWINCH as a
+synthetic resize. Ordinary workers never route through the listener.
+
+*** UI decoding and timestamps
+:PROPERTIES:
+:ID: org:01a16ac1-0129-760e-af0c-70f3a0b29a8e
+:ADDED: [2026-10-23 Fri 14:53]
+:END:
+Use one grammar, not a copied decoder. The enabled source feeds the existing
+vendored crossterm parse rules on UI and retains the existing key_input Alt
+folding, mouse translation and cursor filtering. Main/off still use their
+current direct terminal reader and kernel waits, without a listener or ring.
+A narrow streaming parser/reader interface must expose the existing grammar
+and cursor-query loop to the UI-owned byte source; it cannot invoke the old
+physical terminal reader behind the listener. Public legacy entry points
+continue selecting their existing backend.
+
+Every successful listener read gets its own timestamp immediately after
+read returns, before publication. Multiple events in one read share that
+read time, with distinct interaction identities. An event spanning records
+keeps the earliest constituent time. UI draining or replay never restamps
+it. Batch publication must not merge record times. Parse errors, cursor
+replies, worker notifications and padding mint no user interaction.
+
+Lone Esc still uses the existing ten-millisecond lookahead policy. Its
+first deadline is the Esc record's read time plus ESC_WINDOW, not UI dequeue
+time. Already buffered lookahead is accepted only if its recorded arrival
+falls within that wait. A later chunk remains unread/lookahead for the next
+event. Repeated lookahead in the existing Alt-arrow folding uses each
+preceding accepted constituent's time, preserving main's per-step window.
+If a deadline already passed, UI need not sleep again. EscapeWait ends at
+the deciding arrival or logical expiry; later UI delay belongs to Queue.
+Fragmented UTF-8 and escape sequences retain partial state and origin.
+
+Cursor queries write their existing request and filter replies through this
+same UI decoder while the listener continues copying bytes. Unrelated keys
+retain order and original times. Both inline entry and inline resize remove
+their listener pause guards. Cursor parsing never moves to the listener.
+
+For later timing comparison, off/main also need raw-read timestamp metadata
+at the physical-read boundary; today's post-crossterm-event timestamp is not
+identical to the new raw-chunk boundary. This is instrumentation in the
+existing reader, not a replacement off path, and needs approval below.
+No p50 improvement is claimed from comparing different origin boundaries.
+
+*** Placement and terminal ownership
+:PROPERTIES:
+:ID: org:01a16ac1-0129-760e-af0c-70f2a37fd844
+:ADDED: [2026-10-23 Fri 14:53]
+:END:
+Select a fast UI logical CPU and its online SMT sibling from the inherited
+mask, with equal package/core topology identities. On this host the example
+is UI 3 and listener 15, replacing UI 3/listener 0. Verify both applied masks
+at startup before enabling hardware waiting. Unknown topology, a singleton
+mask, disabled placement or a failed pair keeps kernel waiting. Existing
+collector/worker masks and child restoration retain their present policies.
+
+ControlLine is independent of Doorbell and capacity. UI stores a locally
+numbered Run, Pause or Stop command with Release and writes a dedicated
+control pipe. Listener Acquire-loads it, finishes/publishes at most its
+in-flight raw read, stops touching the tty, then Release-stores the matching
+acknowledgement. UI Acquire-checks the exact generation before suspend or
+editor transfer. Resume follows terminal-mode restoration and writes Run.
+Nested ownership holds are counted only on UI. No key, mouse, paste, cursor
+query or ordinary resize performs this handshake. Shutdown uses Stop and
+joins the owned service; it does not require ring capacity or UI draining.
+Startup placement acknowledgement also lives on the control plane.
+
+RawTty must use an independently opened, validated handle for the same tty,
+with O_NONBLOCK and CLOEXEC established at startup. A dup plus O_NONBLOCK
+would change fd 0's shared file-description flags and is not sufficient.
+The listener polls and reads that handle alone. UI query code reads the
+ring, and the shell/editor never inherits this private handle. Pause and
+stop can therefore interrupt a wait without contending with another reader.
+
+*** Deletions and validation
+:PROPERTIES:
+:ID: org:01a16ac1-0129-760e-af0c-70f10c833b97
+:ADDED: [2026-10-23 Fri 14:53]
+:END:
+Delete the decoded InputEvent FIFO, its shared Mutex/Condvar, queue admission
+and parked-state machinery, listener-side Decoder and mouse/event handling,
+per-event notification increments and the separate UiEpoch fetch_add.
+Delete cursor-query pause guards and ordinary transport-resize injection.
+Replace separate-physical-core selection with SMT-sibling selection. Retain
+the producer notification scopes, direct off path, hint/CPUID/timer backend,
+three-second window and ownership guards only for actual terminal release.
+
+Verification will use compile-time layout assertions, tiny-capacity stress
+rings with many wraps and forced counter rollover, byte/time/order parity,
+full-ring backpressure, and stop/pause while full. Controlled schedules cover
+publication before arm, during recheck and after arm, multiple worker stores
+around clear-before-collection, and stale kernel bytes. A real producer test
+continues proving source/opener delivery with SIGWINCH blocked. Independent
+allocation tests count listener raw-read/publication and UI drain/decoding,
+including fragmented UTF-8, escapes, mouse, cursor queries and paste under
+whatever payload policy is approved. Tests must exercise the complete
+boundary, not just memcpy or atomic helpers. Existing real-PTY contracts and
+private-terminal checks at 100/54 run in both modes. Timing remains a later
+supervisor-scheduled standard comparison; no wake-time microbenchmark.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a16ac1-0129-760e-af0c-70f0c4be973f
+:ADDED: [2026-10-23 Fri 14:53]
+:END:
+Please review the raw-byte design above before any implementation. Three
+items need explicit approval rather than an implementation assumption.
+
+1. Scope: reuse requires changes under vendored crossterm, currently outside
+   the allowed paths: its streaming parser/source boundary, shared parse
+   grammar, internal event reader/filter and cursor-query reader injection,
+   plus tests. Reusing the private parser cannot be done through its current
+   public event::poll/read API without another physical reader. If paste
+   becomes a borrowed/leased payload, its shared InputEvent representation
+   and generic paste consumers also need scope; no per-mode parser is planned.
+2. Allocation policy: current crossterm grows its sequence buffer, event and
+   cursor-query retention queues, and constructs Event::Paste(String).
+   A fixed ring cannot by itself make that UI path allocation-free.
+   Arbitrarily large atomic paste and arbitrarily many keys retained during
+   a cursor query cannot fit fixed startup storage. Which finite payload/
+   retention limits and overflow behavior may replace that contract, or
+   should paste/retention keep an explicit allocation exception? No bound,
+   truncation, streaming command semantics or exception is assumed here.
+3. Measurement origins: approve raw-read timestamp metadata for the legacy
+   off/main reader as well, preserving its decoder and kernel-wait path, so
+   the later two-arm comparison starts at the same physical read boundary.
+
+The full-ring one-millisecond recovery and zero-byte terminal status records
+are also explicit parts of the proposed transport for review. No code,
+parser fork, build, timing run or branch rewrite has been made for this design.
 
 ** Question for supervisor
 :PROPERTIES:
@@ -541,14 +887,369 @@ MWAITX. Capture once, keep the hint separate, test both paths and document
 the proposed name in README. Nothing from this card merges without Tavis's
 approval; the supervisor will provide a preview build.
 
-* TODO MWAITX wait in the UI loop
+** Listener implementation
+:PROPERTIES:
+:ID: org:01a16a22-64d6-71dc-a04c-496b03c2b117
+:ADDED: [2026-10-23 Fri 12:00]
+:END:
+The listener implementation is in =86e3653f=; review fix round 1 is in
+=4ba86551=, rebased onto main =e8618b61=. The fix preserves readiness through
+probes and discards late unchanged-size transport envelopes. Formatting,
+workspace tests and warning-free Clippy pass after the rebase. C896 landed
+separately. Combined listener and wait terminal checks pass at 100 and 54
+columns in both launch modes.
+
+The approved startup setting is =OV_UI_ACTIVE_WAIT=, default =on=. Off
+retains the original UI decoder and kernel wait, with no listener. The MWAITX
+implementation and separate =OV_UI_WAIT_HINT= setting are recorded below.
+Standard comparisons remain in the Motion comparison task; no wall-time
+measurement or wake-time microbenchmark has run. Tavis's approval remains
+required before any part of C894 merges.
+
+The bounded FIFO preserves observed input identity and timestamps; UI applies
+accepted mouse geometry. Publication advances a session-owned isolated epoch
+and wakes UI directly. Existing worker signal requests also reach UI without
+waiting for the listener. Only cursor queries and terminal transfers stop and
+acknowledge the reader; queue saturation cannot prevent that acknowledgement
+or shutdown. Cursor replies still use the existing UI parser.
+
+Focused tests cover real PTY UTF-8 and escape fragments, lone Esc, ordered
+mouse/paste, cursor replies with retained keys, resize and an acknowledged
+handoff in both modes. Queue tests cover saturation, nested pauses, cancellation
+and zero warm publication/dequeue allocations. Private tmux checks at 100 and
+54 cover search, movement, paging, resize, suspend/resume and quit in both
+modes. All four screenshots were opened: Unicode, tables, wrapping, modelines
+and current-line markers retained the same layout and colours, with no escape
+residue. Functional SIGWINCH overlap, terminal-loss and fatal-signal cleanup
+checks passed at both widths and both switch settings. A private terminal
+editor also read its input and returned the foreground terminal successfully
+at both widths in both modes; the listener did not consume editor input.
+
+The existing terminal-wake check's full mode labels are clipped at 54 columns;
+the narrow functional check instead asserted the visible label prefix and both
+occurrence rows. This is a limitation of that observer's text predicate.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a16a2d-d1bd-72f3-9c3f-c0492a90a5cf
+:ADDED: [2026-10-23 Fri 12:12]
+:END:
+The listener exposes a retained-canvas gap-cache failure during ordinary
+split resizing. Request scope for =src/tui/canvas.rs= and its regression tests;
+no canvas source has been changed.
+
+Reproducer: open an Org file at 100 by 30, split with =C-x 2=, then alternate
+54 and 100 columns while waiting for the two modelines after each resize.
+The on path reliably exits on regrowth with a panic in
+=Canvas::begin_retained_frame=: a gap ending at column 100 is applied to a
+row of width 54. The same sequence passes with =OV_UI_ACTIVE_WAIT=off=.
+The existing core-event terminal checker reaches this failure as well.
+
+The cached =gap_shape= and =gaps= in
+[[file-rev:50de9fec:src/tui/canvas.rs][the shared canvas]] survive =start_frame= replacing the surface. Gap rebuild tests only the
+protected rectangles, not surface dimensions. An unchanged protected shape,
+including an empty one, can therefore reuse rectangles from another width.
+The backtrace runs through the normal frame preparation and composition path.
+
+Proposed fix: include canvas dimensions in the gap-cache key, rebuilding with
+the existing retained vectors when dimensions change. Add a canvas regression
+with unchanged protected rectangles across shrink and growth, including the
+empty shape. This adds no per-mode behaviour or interaction handoff.
+
+The input wait now returns to worker-result collection without fabricating a
+resize event; that independently preserves terminal FIFO order, but did not
+remove this canvas failure. Workspace tests pass with that change. Initial
+terminal checks at 100 and 54, both launch settings, pass; the broader repeated
+split-resize gate prevents a ready report. No wall-time comparison or MWAITX
+work has started.
+
+Supervisor answer, 2026-10-23: the canvas defect is a separate main fix on
+[[file:../C896/index.org][C896]]. Preserve the listener as a WIP commit, switch to the new canvas
+branch from main, implement the dimension key and regression, and report
+C896 ready after the required checks. Then return to C894, rebase onto the
+canvas branch and continue the listener's split-resize gate. C894 still
+requires Tavis's approval before merging.
+
+C896 landed separately on main as =e98b0818=. C894 is rebased onto main,
+without the duplicate canvas commit. The listener now passes the repeated
+split-resize gate and broader event checks at both widths.
+
+** Review 2026-10-23
+:PROPERTIES:
+:ID: org:01a16a78-dcb5-72ff-8789-b547e86dfffa
+:ADDED: [2026-10-23 Fri 13:34]
+:END:
+Verdict: =a6fca1a5=, fix first. Reviewed against merge base =9b595f87=.
+This covers the listener task only. Tavis's approval remains required before
+any part of this card lands.
+
+1. P2: A readiness probe consumes worker readiness before result collection.
+   [[file-rev:a6fca1a5:src/tui/input_listener.rs][poll, lines 149–161]]
+   clears =REQUESTED= even for =poll(Duration::ZERO)=. After the loop's result
+   collection, let a worker publish while the listener has not yet queued
+   its SIGWINCH envelope. In
+   [[file-rev:a6fca1a5:src/tui/input_orchestration.rs][read_terminal:117]],
+   =missed_resize= probes readiness, consumes that request, sees unchanged
+   dimensions and continues into =read_interruptible=. That read waits
+   again; only the listener's later resize releases it. Worker delivery
+   therefore depends on listener progress despite the direct wake socket.
+   Also, when a blocking read consumes the request first, the later
+   same-size synthetic resize is no longer recognized by =is_wake= and
+   enters the ordinary resize/redraw path. Removing its stamp does not
+   suppress that behavior. Preserve worker readiness until the collection
+   boundary, propagate an explicit worker-ready outcome through probes,
+   and discard identified unchanged-size transport resizes in the listener.
+   Add a regression that holds the reader, publishes a worker result,
+   probes with zero timeout, then enters the blocking read; collection must
+   resume without a terminal event. Also assert that its late transport
+   envelope cannot request a resize redraw. The existing parked-listener
+   test calls the blocking read directly and misses this sequence.
+
+Keys, mouse and paste have one new boundary: listener -> bounded FIFO -> UI.
+Real resize uses that same FIFO; ordinary input has no acknowledgement.
+The shared decoder is reused, with no mode branches. Pause/acknowledge is
+confined to inline cursor queries and terminal ownership transfers. Worker
+results currently use the process signal callback to notify the UI socket;
+the planned producer-owned epoch notifier belongs to the next task. That
+replacement must publish directly from each producer before MWAITX can
+provide the intended wake benefit.
+
+Queue publication precedes the Release epoch update. Draining the socket
+rechecks the queue before blocking. The queue is preallocated and bounded;
+a saturated reader retains one additional decoded event and still admits
+pause and cancellation. Full-queue shutdown does not require draining.
+The listener owns its decoder and holds no UI decoder mutex across a wait.
+The warm allocation test exercises the added queue/notification/dequeue
+operations, while the existing decoder retains paste-payload allocation.
+Off selects the existing UI decoder/read implementation and creates no
+listener; thread inspection confirmed this independently.
+
+The reviewer built the debug binary and checked both modes in a private
+terminal at 100 and 54 columns. Repeated row-split resize loops, Unicode
+search, movement, suspend/resume and quit passed. Opened screenshots showed
+correct wrapping, table alignment, heading faces and modelines, with no
+escape residue. Separate private PTY checks passed EOF, SIGTERM cleanup and
+termios restoration, and inline cursor queries with fragmented replies,
+queued keyboard input and resize in both modes at both widths. The new
+fragment, lone-Esc, ordered paste/mouse and saturation tests were inspected;
+no measurement was rerun. No additional pre-existing defect was identified.
+
+Listener fix round 1 is committed separately as =2d5bc5e6= after the MWAITX
+implementation. Worker readiness remains set until collection starts; probes
+carry an explicit worker-ready outcome. Signal transport has a separate flag
+so an unchanged-size envelope remains identifiable after collection. The new
+regression parks the reader, publishes a result, probes with zero timeout,
+then enters the blocking read before delivering the late envelope. It verifies
+collection can resume without a terminal event and that the late envelope
+cannot request resize/redraw. The focused regression, full workspace tests,
+formatting and warning-free Clippy pass. Producer-owned epoch publication
+lands separately in the MWAITX task.
+
+* DONE MWAITX wait in the UI loop
 :PROPERTIES:
 :ID: org:01a16a07-a1ce-710a-aa7f-ec0faa1eec68
 :ADDED: [2026-10-23 Fri 11:30]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-23 Fri 14:10] \\
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a16a0b-c48f-7541-9874-b73706d4581a
+- State "TODO"       from "DONE" [2026-10-23 Fri 14:28] \\
+  Review follow-up: producer scope and singleton fallback
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a16a0b-c48f-7541-9874-b73706d4581a
+- State "DONE"       from "TODO" [2026-10-23 Fri 14:42] \\
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a16a0b-c48f-7541-9874-b73706d4581a
+:END:
 
 Add the CPUID check, the MONITORX and MWAITX wait with the hint setting, the
 activity window and the fallback. Worker completions advance the epoch.
+
+Round 2 is ready for review: =8c80fdd2= carries the notifier through the raw
+producer launches, =2713ab09= requires an applied separate-core pair, and
+=55eb4b66= shortens the activity window to three seconds while keeping the
+250-microsecond slice. Formatting, workspace tests and warning-free Clippy
+pass after rebasing onto main =e8618b61=. Both launch modes and singleton
+fast/dense CPU launches pass terminal checks at 100 and 54 columns.
+
+The implementation is in =984563f5=, with startup placement in =80566838=.
+The supervisor approved =OV_UI_ACTIVE_WAIT= as the whole-feature switch and
+assigned this task separately from the listener review fixes. Timing
+comparisons still require measure and GO.
+
+The UI uses a three-second activity window and 250-microsecond recovery
+slice, bounded further by existing UI deadlines. Each wait arms the isolated
+epoch and rechecks readiness and its Acquire epoch before sleeping. Hardware
+returns only cause rechecks. Workers carry the session notifier with their
+existing execution context and publish before advancing the epoch directly;
+no input or result takes another thread hop. Signal-safe and pre-session
+producers retain their direct signal callback fallback.
+
+Startup checks AMD MONITORX and invariant TSC support. The separate hint
+setting accepts unsigned EAX values: =0x00= defaults to C1, =0xf0= requests
+C0, and other values remain experimental. Invalid hints retain the listener
+with kernel waiting. Off retains the original UI reader, without starting a
+listener. The settings are captured once and documented together in README.
+No prefetch, busy-spin calibration or wake-time benchmark is added.
+
+Stable startup placement selects different fast physical cores sharing L3
+for UI and listener; the collector keeps its slower-core mask. Other workers
+and external programs retain the original mask. If this pair cannot be applied,
+the UI uses kernel waiting, including for a singleton inherited mask. Unknown
+hardware and platforms also use that fallback.
+This adds no handshake to ordinary events or result publication.
+
+Deterministic tests cover publication before and during arming, readiness
+races, spurious returns, deadline/activity clipping, feature and hint gates,
+direct and nested-worker notification ownership, and zero warm wait-path
+allocations. A native functional test exercises hardware timeout and result
+publication without collecting latency samples. Formatting, workspace tests
+and warning-free Clippy pass after rebasing onto main =e8618b61=.
+
+Private terminal checks at 100 and 54 columns pass for the default C1 hint,
+C0, invalid-hint fallback and the whole-feature off path. Thread inspection
+confirms off starts no listener. Enabled hardware sessions use UI CPU 3 and
+listener CPU 0, different physical cores sharing L3. Functional process-state
+checks observe active waiting, kernel polling after inactivity, and renewed
+active waiting after input; no latency samples were collected. Off and
+invalid-hint sessions kernel-block while idle.
+
+Search, movement, suspend/resume, quit and repeated split resizing pass.
+All four on/off screenshots were opened: Unicode, wrapping, tables, heading
+faces, current-line markers and both modelines remain correct at both widths.
+The existing broader core-event checks also pass in both modes at 100 and 54,
+covering source return, async picker acceptance, links, tree input and mixed
+split resizing. Private terminal processes and scratch artifacts are removed.
+
+Round 2 addresses the follow-up review below. The Motion comparison
+remains unstarted; its quick gate and motion p50/p99 require state=measure and
+GO. No wake-time microbenchmark has run, and no performance gain is claimed.
+Tavis's approval is still required before any C894 commit merges.
+
+** Review 2026-10-23 follow-up
+:PROPERTIES:
+:ID: org:01a16aa8-1d97-7403-9596-dd260efc2a70
+:ADDED: [2026-10-23 Fri 14:26]
+:END:
+Verdicts against merge base =89f6df5f=: =2d5bc5e6=, land;
+=d220146f=, fix first; =f942a6f2=, fix first. Two P2 findings remain.
+The earlier listener review applies to its rebased =d2b67c40= equivalent.
+Tavis's approval and the outstanding motion comparison still gate landing.
+
+1. P2: Some session producers still notify through the kernel signal path.
+   The new notification scope in
+   [[file-rev:d220146f:src/worker.rs][TraceCapture and thread helpers]]
+   does not cover the raw thread in
+   [[file-rev:f942a6f2:src/tui/source_view.rs][spawn_highlight_worker:886–904]].
+   Reproduction: enable the listener, then follow an Org link into a Rust
+   file. A syscall trace identifies =ov-highlight-source= calling
+   =kill(getpid(), SIGWINCH)= on result publication. This producer starts
+   after the listener, so it is not the documented pre-session exception.
+   Its empty notification scope makes
+   [[file-rev:d220146f:src/wake.rs][published:212–230]]
+   fall back to signal delivery instead of advancing the epoch directly
+   from that producer. The raw
+   [[file-rev:f942a6f2:src/tui/external.rs][opener thread:431–447]]
+   also lacks the scope when it publishes a failure notice. Carry the
+   shared session notifier through these actual producer boundaries,
+   keeping the signal-safe fallback for exceptional callbacks. Add a
+   regression using the real source-service producer that proves direct
+   epoch publication without SIGWINCH; the nested WorkerJob test alone
+   does not cover these threads. Repairs to these producer launch sites
+   require the supervisor to extend the allowed paths.
+
+2. P2: A single-CPU launch bypasses the required separate-core topology.
+   [[file-rev:f942a6f2:src/tui/input_listener.rs][start:115–131]]
+   leaves hardware waiting enabled whenever the current mask has one CPU,
+   even though no listener placement was found. Reproduction: launch the
+   on mode with =taskset -c 3=. Both UI and =ov-input-listen= have allowed
+   mask =3=; the listener cannot run concurrently with its waiting consumer.
+   A single dense-core mask also passes this exception. This does not meet
+   the required distinct fast physical cores in one CCX. Keep kernel
+   waiting when a valid pair cannot be applied, and test the startup
+   fallback itself, including a singleton inherited mask. The
+   [[file-rev:f942a6f2:README.md][README]] single-CPU exception should follow
+   that corrected contract.
+
+The prior P2 is fixed: readiness probes return a typed worker outcome and
+leave collection readiness set until collection begins. Late unchanged-size
+transport resizes are discarded before entering the FIFO. The requested
+held-reader regression passes and fails with its old probe-time clearing
+restored; both zero-probe and late-envelope assertions are present.
+
+The CPUID gate checks AMD, MONITORX and invariant TSC. Unsupported hardware
+and invalid hints retain kernel waiting. Hint zero defaults to C1, =0xf0=
+is documented as C0, and other encodings remain explicitly unverified.
+The isolated epoch is armed before readiness and Acquire rechecks. Queue
+and result publication precede its Release update; returns only trigger
+rechecks. The requested timer interval is capped by the caller's remaining
+UI wait, activity expiry and recovery slice. Activity expiry selects kernel
+polling, and only key, mouse or paste activity extends the window.
+
+Ordinary input still crosses once from listener to UI, with no new command
+relay or per-mode branch. The bounded queue moves event ownership without
+per-event allocation; the warm queue and monitor regressions pass. Off
+starts no listener and retains the existing decoder and kernel read path.
+Default placement was independently observed as UI CPU 3, listener CPU 0
+and collector on the dense mask; no whole-fast-mask warming was added.
+
+Focused input, wake and affinity checks passed, including real-PTY fragments,
+lone Esc, ordered paste/mouse, cursor replies, handoff, EOF/fatal handling,
+saturation, shutdown, native wait publication and allocation assertions.
+Private-terminal search, movement, repeated split resizing, suspend/resume
+and quit passed at 100 and 54 columns in both modes. All four opened
+screenshots showed correct Unicode, tables, wrapping, heading faces,
+current-line markers and modelines. Functional process-state checks passed
+for C1, C0 and invalid-hint fallback, including inactivity returning to
+kernel polling. No timing samples or performance comparison were run.
+No additional pre-existing defect was identified.
+
+The supervisor approved round 2 scope for the source highlight and opener
+launch sites and their tests. An audit found no other ordinary raw producers:
+the worker pool and dedicated helpers already carry the scoped notifier;
+the disk-log writer does not notify UI. The terminal-watch thread uses the
+exceptional hangup signal boundary. Other raw constructors are test fixtures.
+Both ordinary launch sites now capture and install the shared session scope.
+A real SourceService regression blocks SIGWINCH before exec, then requires
+source-row publication and opener failure notices to advance the UI epoch;
+it also checks that no SIGWINCH is pending. The producer fix is committed as
+=8c80fdd2=; formatting, workspace tests and warning-free Clippy pass.
+
+The placement fix removes the inherited single-CPU exception and waits for
+one startup acknowledgement that listener placement succeeded before enabling
+hardware waiting. Invalid or unapplied pairs use the kernel. Isolated startup
+regressions cover disabled placement and singleton inherited CPU masks. The
+fix is committed as =2713ab09= after the same checks passed.
+
+Tavis additionally selected a three-second activity window, retaining the
+250-microsecond recovery slice. The separate =55eb4b66= commit includes
+README and context updates plus tests just before and at activity expiry.
+All three commits pass formatting, workspace tests and warning-free Clippy;
+post-rebase checks pass on main =e8618b61=.
+
+Private terminal checks pass in both modes at 100 and 54 columns, including
+search, movement, suspend/resume, quit and repeated split resizing. A normal
+paired launch actively waits after input, enters kernel polling after the
+three-second window, and resumes active waiting after another key. Singleton
+launches on fast CPU 3 and dense CPU 17 remain kernel-blocked after input.
+The off path starts no listener. All four on/off screenshots were opened:
+Unicode, wrapping, tables, heading faces, current-line markers and both
+modelines remain correct. The broader core-event routes also pass in both
+modes at both widths, including following a Rust source link after startup,
+picker acceptance, external dispatch, tree input and mixed split resizing.
+
+No interaction-origin code changed in this round. The motion comparison
+remains unstarted for the supervisor to schedule after Ergodis is paused;
+no timing samples or wake-time benchmark were collected. Tavis's approval
+still gates merging.
+
+In listener mode,
+[[file-rev:8c80fdd2:src/tui/key_input.rs][ObservedRaw::read]]
+stamps origin immediately after crossterm's terminal event read returns,
+before enqueue; UI preserves it, and
+main/off use the identical application-read boundary, rather than a raw
+=read(2)= timestamp.
 
 * TODO Motion comparison
 :PROPERTIES:
@@ -558,3 +1259,4 @@ activity window and the fallback. Worker completions advance the epoch.
 
 Run the standard regression timings against main and record p50, p99 and
 CPI; no separate wake-time benchmark.
+

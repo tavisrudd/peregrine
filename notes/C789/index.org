@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C789
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C779 motion cost profile and data review, 2026-10-21
 :CREATED_BY: opus-5.5-medium
@@ -11,6 +11,17 @@
 :ADDED: [2026-10-21 Wed 15:30]
 :GROUPS: C779
 :DEPENDS_ON: C778
+:END:
+:CLOCK:
+CLOCK: [2026-10-23 Fri 10:29]--[2026-10-23 Fri 10:38] => 0:09
+CLOCK: [2026-10-23 Fri 10:38]--[2026-10-23 Fri 10:51] => 0:13
+CLOCK: [2026-10-23 Fri 11:04]--[2026-10-23 Fri 11:09] => 0:05
+CLOCK: [2026-10-23 Fri 11:19]--[2026-10-23 Fri 11:28] => 0:09
+CLOCK: [2026-10-23 Fri 11:48]--[2026-10-23 Fri 12:17] => 0:29
+CLOCK: [2026-10-23 Fri 12:19]--[2026-10-23 Fri 13:05] => 0:46
+CLOCK: [2026-10-23 Fri 13:06]--[2026-10-23 Fri 13:35] => 0:29
+CLOCK: [2026-10-23 Fri 14:06]--[2026-10-23 Fri 14:08] => 0:02
+CLOCK: [2026-10-23 Fri 14:33]--[2026-10-23 Fri 14:43] => 0:10
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -24,6 +35,64 @@
   Agent: opus-5.5-medium
   Session-ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
 - Card state TODO → STARTED [2026-10-23 Fri 10:29]
+  Agent: opus-5.5-medium
+  Session-ID: f6e0a83f-f5e6-409f-b018-084de4c1f053
+- Clock-in [2026-10-23 Fri 10:29]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-out [2026-10-23 Fri 10:38]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-in [2026-10-23 Fri 10:38]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-out [2026-10-23 Fri 10:51]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-in [2026-10-23 Fri 11:04]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-out [2026-10-23 Fri 11:09]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-in [2026-10-23 Fri 11:19]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-out [2026-10-23 Fri 11:28]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-in [2026-10-23 Fri 11:48]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-out [2026-10-23 Fri 12:17]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-in [2026-10-23 Fri 12:19]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-out [2026-10-23 Fri 13:05]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-in [2026-10-23 Fri 13:06]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-out [2026-10-23 Fri 13:35]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-in [2026-10-23 Fri 14:06]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-out [2026-10-23 Fri 14:08]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-in [2026-10-23 Fri 14:33]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-out [2026-10-23 Fri 14:43]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Card state STARTED → DONE [2026-10-23 Fri 14:53]
+  Note: 9401bcfc
   Agent: opus-5.5-medium
   Session-ID: f6e0a83f-f5e6-409f-b018-084de4c1f053
 :END:
@@ -60,39 +129,326 @@ previews ([[file:../C751/index.org][C751]] covers asynchronous preview
 readiness for them).
 
 Done when:
-- [ ] Measured first: Left/Right across a histogram row and a timeline row at
+- [X] Measured first: Left/Right across a histogram row and a timeline row at
   170 by 48 (latency distribution, rows written), recorded here.
-- [ ] Moving onto a chart cell presents point at once; the preview appears in
+- [X] Moving onto a chart cell presents point at once; the preview appears in
   a later frame when ready, with no 1 ms spin.
-- [ ] A visible preview disables kept rows only for rows it covers.
-- [ ] Tests: a pending preview does not block the motion frame; motion with
+- [X] A visible preview disables kept rows only for rows it covers.
+- [X] Tests: a pending preview does not block the motion frame; motion with
   a visible preview keeps the rows it does not cover and matches a full
   repaint.
-- [ ] Re-measured on the same chart rows.
+- [X] Re-measured on the same chart rows.
 
 Stop and record if: the measurement shows chart-row motion within 20 per
 cent of prose-row motion; close the card with the numbers.
 
-* TODO Measure chart-row motion
+* DONE Measure chart-row motion
 :PROPERTIES:
 :ID: org:01a160ac-d780-738c-b124-fd35d2204d51
 :ADDED: [2026-10-21 Wed 15:55]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-23 Fri 11:52] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+:END:
+Baseline on native main aa8ee0dde375, Rust 1.99.0, 170x48. Three rotated
+rounds reuse one frozen Stats snapshot per round. Each row population has
+256 Left/Right keys per round, 768 total, over two adjacent positions;
+both chart positions contain distinct populated actions. Keys wait for
+the preceding point frame with a 30 ms minimum gap. This is an isolated
+response-gated population, not the fixed-deadline C778 latency population.
 
-* TODO Present point without waiting for the preview
+| Row       | p50 µs | p95 µs | p99 µs | Max µs | Mean rows/frame | p99 rows |
+|-----------+--------+--------+--------+--------+-----------------+----------|
+| Prose     |    193 |    464 |    511 |    589 |            0.00 |        0 |
+| Histogram |    437 |    868 |    950 |   2497 |            6.33 |        7 |
+| Timeline  |    467 |    938 |   1006 |   2548 |            6.00 |        6 |
+
+First-response and completed-result distributions coincide in this
+baseline: point waits for details. Rows come from unique raw presentation
+frame/serial records, including provisional frames. Every key has a
+separate changed point frame and presented outcome; no coalescing or trace
+transport loss was found. Published cursor movement is checked against
+complete terminal frames and the selected frozen row text.
+
+Histogram p50 is 2.26 times prose and p99 is 1.86 times prose. Timeline
+p50 is 2.42 times prose and p99 is 1.97 times prose. All three rounds
+show the same separation. The 20 percent stop rule does not apply; the
+supervisor confirmed continuing with the code tasks in order. First entry
+into each chart was recorded separately: histogram 1344–2526 µs and
+timeline 2536–2559 µs across three entries, not enough for a tail estimate.
+
+The successful capture takes 121.3 seconds. UI is pinned to 20 after
+startup, driver to 21. Workers retain 0–23 and collector 4–11,16–23.
+Usage capture stays at the default. The observed initial load average is
+0.94, with no rustc process; Ergodis was paused and other workers held.
+The earlier reported 1.4 load and two residual rustc processes belong to
+the failed setup window, which produced no timed cohort.
+
+The native control and tests were retained before any source edit. The
+private driver reuses the committed motion Viewer, persistent control
+sender, frame decoder and dump-evidence checks, selecting histogram bars
+and timeline dots instead of the normal off-chart Stats anchor. Setup was
+verified without a timed cohort before the successful quiet window.
+
+* DONE Present point without waiting for the preview
 :PROPERTIES:
 :ID: org:01a160ac-d780-738c-b124-fd347cc90fb0
 :ADDED: [2026-10-21 Wed 15:55]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-23 Fri 12:22] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+:END:
 
-* TODO Kept rows with a visible preview
+
+Point publishes while a gated inspection worker remains pending,
+then publishes details after the worker completes. The focused regression
+passes. Inspection uses asynchronous readiness; the shared styled-row
+fence still protects refits of an already visible preview.
+
+The focused gated-worker regression also verifies completion wake delivery
+in an isolated process, so parallel tests cannot consume its wake. Point
+publishes while the worker is blocked; after completion, details publish
+without another input. Only link companion loaders opt into completion
+wakes. Other picker loader and readiness policies remain unchanged.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a16a32-c6b3-7096-83bc-9b2e5d69f839
+:ADDED: [2026-10-23 Fri 12:17]
+:END:
+The card permits the statistics preview but excludes other picker preview
+readiness. Finishing the no-polling change needs an explicit shared loader
+policy: the current loader publishes its result quietly, so an idle UI
+would otherwise need another input before showing completed details.
+
+May I add =src/tui/preview.rs= for an opt-in completion wake in
+=PreviewOptions::LINK_COMPANION=, using the existing
+=LatestWorker::spawn_waking=? Other picker options keep quiet workers and
+their existing readiness. Passive link companions keep synchronous
+readiness; their loader would also notify on completion.
+
+The relevant implementation is the
+[[file-rev:aa8ee0dde375:src/tui/preview.rs::preview_worker][quiet preview loader]] and the existing
+[[file-rev:aa8ee0dde375:src/worker.rs::spawn_waking][completion-waking worker constructor]].
+May I also update only the point-following chart-inspection paragraph in
+[[file-rev:aa8ee0dde375:docs/context/drawing-and-input.org::Point-following chart inspection][drawing and input]]?
+It currently promises that point waits for details and would contradict
+the approved point-first behavior. No shared preview changes have been
+made yet; the authorized draft remains uncommitted.
+
+Supervisor answer: approved. Add the opt-in completion wake in the shared
+preview module for link companions, using the existing waking worker.
+Other picker workers and readiness stay unchanged. Test that completed
+details appear in an idle UI without another input. Update only the
+point-following chart-inspection paragraph in drawing and input.
+
+* DONE Kept rows with a visible preview
 :PROPERTIES:
 :ID: org:01a160ac-d780-738c-b124-fd33d2ebf95e
 :ADDED: [2026-10-21 Wed 15:55]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-23 Fri 12:34] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- State "TODO"       from "DONE" [2026-10-23 Fri 13:03] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- State "DONE"       from "TODO" [2026-10-23 Fri 13:06] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+:END:
 
-* TODO Tests and re-measure
+Inspection visibility no longer opts the entire host body out of retention.
+The shared canvas plans its pane allocation separately. Linked-selection
+changes advance the existing host paint revision; stable selections compare
+retained identities without per-poll reference-count changes. Actual changes
+to host emphasis still invalidate the host cells.
+
+The gated fixture checks an uncovered host row at desktop and phone widths,
+not merely whether any pane retained a body. Motion beside visible details
+with unchanged selection keeps that row. First detail publication,
+replacement and close agree with a full repaint, including linked
+highlights outside point's own row. Full host invalidation for changed
+linked highlights is accepted by the supervisor; unrelated-row retention
+across those changes belongs to a follow-up.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a16a5d-eabb-740e-ae20-a84ecab32bc9
+:ADDED: [2026-10-23 Fri 13:05]
+:END:
+The stricter cross-target probe fails. Point moves from action 0 to action 1;
+the old linked set is actions 0 and 4, and the new set is actions 1 and 5.
+Host row 8 belongs to neither set and lies outside the lower preview, but
+it is still painted when the replacement selection appears. The probe is
+an uncommitted extension of the existing full-repaint parity regression.
+
+The committed draft is correct but conservative: selection changes advance
+[[file-rev:9401bcfc:src/tui/link_preview.rs::host_selection_changed][the host paint revision]].
+[[file-rev:9401bcfc:src/tui/cell_map.rs::same_base][BodyPaint compares all revisions]];
+[[file-rev:9401bcfc:src/tui/canvas.rs::plan_body_record][the canvas retains only a matching base]].
+Thus every host row is invalidated on a changed linked highlight. Removing
+that revision update would retain incorrect old highlights. Stable-selection
+motion keeps unrelated host rows, but this stricter chart-target motion does
+not. I marked the retention task complete too early and have reopened it.
+
+Does the gate allow full host invalidation when linked highlight content
+changes, provided mere preview visibility no longer disables retention?
+If the gate requires unrelated host rows to stay retained across target
+changes too, I propose extending the generic body paint proof with
+row-specific styling generations and comparing them against the accepted
+frame. Selection transitions would use cached row action facts; unproved
+geometry or content changes would still repaint the whole body.
+
+That stricter fix needs scope approval for =src/tui/cell_map.rs=,
+=src/tui/canvas.rs=, =src/tui/prepared_action.rs= beyond its tests, and
+=src/tui.rs= beyond the opt-out condition for the owner/proof plumbing.
+Chart rendering and preview content would remain unchanged. No production
+change outside the approved paths has been made.
+
+The committed draft f8ccf0f4 passes fmt, full workspace tests and clippy
+on current base 9b595f8781f8. The only uncommitted source change is the
+failing stricter regression. No post-change latency run has started.
+
+Supervisor answer: the gate allows full host invalidation when the linked
+highlight set changes. Preview visibility alone must not disable retention,
+and stable-selection motion must keep unrelated host rows. Row-specific
+styling generations are out of scope and are tracked in
+[[file:../C900/index.org][the row-specific retention follow-up]].
+
+Finding retained for that follow-up: =point 0->1=, linked highlights
+={0,4}->{1,5}=, and host row 8 is repainted despite belonging to neither
+highlight set or the lower preview. The failing stricter probe is removed.
+The committed parity test covers the accepted boundary: unchanged-selection
+motion retains an uncovered row, while changed highlights invalidate the
+host and match a full repaint. No production scope is widened.
+
+* DONE Tests and re-measure
 :PROPERTIES:
 :ID: org:01a160ac-d780-738c-b124-fd32ac190c09
 :ADDED: [2026-10-21 Wed 15:55]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-23 Fri 14:42] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+:END:
+The implementation is rebased onto main e8618b61 as
+[[file-rev:9401bcfc:src/tui/link_preview.rs][the point-first inspection change]].
+Fmt, the full workspace tests and clippy pass after refreshing the build
+script's corpus snapshot. The branch is clean and ready for review. The
+recorded native measurements precede this final rebase; the final rebased
+code is covered by the workspace checks.
+The committed parity regression also passes in the native release test
+binary: stable-selection motion keeps an uncovered host row; changed
+highlights, pending replacement and close match a full repaint.
+
+Private terminal checks at 100 and 54 columns confirm that a chart click
+loads details without another input, point moves beside the visible pane,
+and closing restores the host. Both opened screenshots show aligned chart
+and detail content, wrapped contributor text at phone width, and the linked
+yellow histogram selection without stray terminal controls. Setup-only
+verification passes prose, histogram and timeline row selection without a
+timed cohort.
+
+The [[file-rev:9b595f8781f8:scripts/bench_ab.py][quick instruction gate]] passes equivalence in all six cases on core 20,
+comparing native control 9b595f8781f8 with native candidate f8ccf0f49e74.
+Both use Rust 1.99.0. The interleaved comparison includes the A/A null and
+Holm correction. Paired geometric changes range from -0.0179 to +0.0121
+percent; the largest A/A deviation is 0.1638 percent and the largest
+current MDE is 0.9049 percent. The gate takes 189.8 seconds and reports no
+latency claim.
+
+The native f8ccf0f49e74 re-measure completes all nine cohorts in 121.5
+seconds. It repeats the baseline's 170x48 prose, histogram and timeline
+positions, three rotated rounds of 256 keys per population, with UI on 20,
+driver on 21 and a 30 ms minimum gap after point-frame acknowledgement.
+Workers retain 0–23 and the collector 4–11,16–23. Usage capture stays at
+the default. Ergodis was paused and other workers held; initial one-minute
+load was 0.44. The process-name probe counted two rustc entries without
+recording their scheduler state, so that count does not establish whether
+they were running.
+
+| Row       | Baseline p50 µs | Current p50 µs | Baseline p99 µs | Current p99 µs | Baseline mean rows | Current mean rows |
+|-----------+-----------------+----------------+-----------------+----------------+--------------------+-------------------|
+| Prose     |             193 |            190 |             511 |            226 |               0.00 |              0.00 |
+| Histogram |             437 |            426 |             950 |            468 |               6.33 |              5.32 |
+| Timeline  |             467 |            460 |            1006 |            525 |               6.00 |              5.98 |
+
+Current p95 is 220, 458 and 491 µs respectively; maxima are 250, 507 and
+624 µs. Histogram p99 rows falls from 7 to 6; timeline stays at 6 and
+prose at 0. Rows are unique raw presentation frame/serial writes and vary
+with the frozen snapshot's selected memberships; they are not a general
+paint bound. Every population has 768 distinct completed motion frames,
+without coalescing or trace transport loss. First-response and completed-key
+latencies coincide in these cached two-target sweeps.
+
+The three first-entry point responses are 315–373 µs for histogram and
+360–462 µs for timeline, against baseline ranges of 1344–2526 and
+2536–2559 µs. These are three entries per chart, not a tail estimate or
+a measurement of final detail-content arrival. The gated-worker regression
+proves that point can publish before details and that completion wakes an
+idle UI without another input.
+
+Warm chart medians remain 2.24 and 2.42 times prose. Changed linked
+highlights still invalidate the whole host, the accepted boundary tracked
+for further work in [[file:../C900/index.org][the row-specific retention follow-up]].
+
+The original latency baseline is aa8ee0dde375. Intervening main changes
+mean that a comparison against those historical timings describes current
+behaviour rather than an isolated latency effect of this patch. The matched
+instruction comparison above isolates the patch from those changes.
+
+** Review 2026-10-23
+:PROPERTIES:
+:ID: org:01a16ac1-2357-7188-9e6a-e0484f939ef2
+:ADDED: [2026-10-23 Fri 14:53]
+:END:
+Verdict: =9401bcfc=, land; no defects found. Reviewed against merge base
+=e8618b61=. The accepted full-host invalidation on linked-highlight changes
+remains on [[file:../C900/index.org][the row-specific invalidation follow-up]].
+
+Pending inspection no longer holds the point draft or contributes to the
+one-millisecond companion owner wait. The explicit action companion opts
+into shared asynchronous readiness once, preserving first-fill state across
+replacement. Refits of an already shown provider retain the existing
+complete-frame styling fence. Completion wakes use the existing waking
+LatestWorker, selected only by LINK_COMPANION options; other picker workers
+remain quiet and keep their existing readiness. Passive link companions
+retain synchronous readiness. No statistics-specific input or paint path
+was added.
+
+The retained host selection keeps an Arc identity across replacement, so
+allocator reuse cannot alias a new overlay. Only changed selection identity
+advances the host paint revision; stable observation avoids reference-count
+churn. Preview allocation remains independently planned by the canvas.
+Appearance, replacement and dismissal match the full-repaint oracle, while
+stable-selection motion retains the tested uncovered host row at desktop
+and phone widths. Changed linked sets conservatively invalidate the host,
+as explicitly accepted.
+
+Both new regressions reject their corresponding old behavior: reinstating
+the inspection frame hold blocks the point draft, and reinstating the
+preview-wide body opt-out fails uncovered-row retention. With the reviewed
+code restored, those regressions and the existing asynchronous, cleared-pane
+and quiet-loader readiness checks pass. The gated worker proves separate
+point/detail publications and a completion wake without another input.
+The reviewer worktree is clean; no source fix or commit was made.
+
+Private-terminal checks on =*interaction-stats*= passed at 100 and 54
+columns for histogram and timeline inspection, idle completion and
+appearance/dismissal. Desktop point-following and phone explicit activation
+retain their existing distinction. All six opened screenshots showed
+correct chart geometry, linked histogram emphasis, contributor wrapping and
+restored host cells after close, without stray terminal controls.
+
+The recorded instruction gate reports all six cases equivalent. The card
+correctly distinguishes its historical latency baseline from the matched
+instruction comparison and records that measurement preceded the final
+rebase. No measurement was rerun. No additional pre-existing defect was
+identified.

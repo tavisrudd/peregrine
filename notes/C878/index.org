@@ -2,13 +2,25 @@
 :PROPERTIES:
 :CARD_ID:  C878
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C874: warmed loop allocation test failed with a stale notice in the workspace run, passes alone
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
 :ID: org:01a1656c-8b29-725f-a51f-0b700da1ae18
 :ADDED: [2026-10-22 Thu 14:02]
+:CLOCK_SESSION_ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+:END:
+:CLOCK:
+CLOCK: [2026-10-23 Fri 14:46]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-23 Fri 14:43]
+  Agent: opus-5.5-medium
+  Session-ID: f6e0a83f-f5e6-409f-b018-084de4c1f053
+- Clock-in [2026-10-23 Fri 14:46]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
 :END:
 #+title: C878 — Loop allocation test flakes in the full workspace run
 #+date: 2026-10-22
@@ -49,3 +61,16 @@ Done when:
 :ID: org:01a1656c-e866-7019-aef7-b8fc6d2ac1ab
 :ADDED: [2026-10-22 Thu 14:03]
 :END:
+
+Initial hypothesis: the Org allocation fixture supplies a nonexistent
+=loop-allocation.org= path to an in-memory document. That constructor still
+records a backing path, but no loaded file stamp. The monitor's initial
+missing-file observation then legitimately marks the resource stale and
+queues the notice reported on C874. The tests already isolate their loop
+in child processes, which makes ordinary shared Rust globals less likely.
+
+Run the unmodified full workspace suite with its normal parallel test
+runner, stopping the baseline series at the first matching failure or ten
+runs. If confirmed, keep real monitoring covered with an immutable private
+file and a validated loaded baseline, then require ten full parallel passes.
+No sleeps, deadline increases or production changes are planned.
