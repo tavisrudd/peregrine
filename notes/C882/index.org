@@ -2,13 +2,22 @@
 :PROPERTIES:
 :CARD_ID:  C882
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: CANCELLED
 :MODE:     CONTRACT
 :ORIGIN:   C866 review: external.rs dropping_link_worker_cancels_and_reaps_the_client waits only for the pid file to exist, so parse can see it empty under load
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
 :ID: org:01a1665b-c33d-7270-85ce-b951ffa047e3
 :ADDED: [2026-10-22 Thu 18:24]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-23 Fri 16:13]
+  Agent: opus-5.5-medium
+  Session-ID: f6e0a83f-f5e6-409f-b018-084de4c1f053
+- Card state STARTED → CANCELLED [2026-10-23 Fri 16:13]
+  Note: Duplicate of C629 (same test, refined there)
+  Agent: opus-5.5-medium
+  Session-ID: f6e0a83f-f5e6-409f-b018-084de4c1f053
 :END:
 #+title: C882 — Link-worker test reads an empty pid file
 #+date: 2026-10-22

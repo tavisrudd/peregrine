@@ -48,7 +48,6 @@ cards in flight. C778 comes first: every other member depends on it.
 :ADDED: [2026-10-05 Mon 19:36]
 :END:
 
-- [[file:../C882/index.org][C882]] — Link-worker test reads an empty pid file.
 - [[file:../C823/index.org][C823]] — Bracketed paste is never enabled.
 - [[file:../C840/index.org][C840]] — Source reflow failure recovery.
 - [[file:../C833/index.org][C833]] — Linear URL and drawer date scans.
@@ -75,7 +74,6 @@ One implementer for the group; each card is its own commit.
 - [[file:../C900/index.org][C900]] — Body paint keeps rows unaffected by linked-highlight changes.
 - [[file:../C626/index.org][C626]] — Mode update failures name the buffer, provider and operation.
 - [[file:../C627/index.org][C627]] — Interaction context attributes the log view to the stats mode.
-- [[file:../C629/index.org][C629]] — Link handoff and editor reap tests read the PID file before it is written.
 - [[file:../C644/index.org][C644]] — Break down pre-first-frame and main-thread directory setup.
 - [[file:../C751/index.org][C751]] — Asynchronous preview readiness for x d and other pickers.
 - [[file:../C745/index.org][C745]] — Asynchronous previews as their own interaction category.

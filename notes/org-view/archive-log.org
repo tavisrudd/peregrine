@@ -629,6 +629,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-23 Fri 15:15] [[file:../C902/index.org][C902]] — 19 inversions; fix cards C903-C906; rule 8 in performance.org
 - [2026-10-23 Fri 15:46] [[file:../C899/index.org][C899]] — 0a24ebd3 e39fca5a
 - [2026-10-23 Fri 16:10] [[file:../C878/index.org][C878]] — ce8f7d82
+- [2026-10-23 Fri 16:13] [[file:../C882/index.org][C882]] — CANCELLED: Duplicate of C629 (same test, refined there)
 * meta
 :PROPERTIES:
 :LANE:     org-view
