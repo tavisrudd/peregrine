@@ -1,0 +1,59 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C885
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   Tavis 2026-10-22: now that motion is much faster, drop the histogram latency floor back to 10 us as before
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+:ID: org:01a1669a-471b-723a-9a80-73be51395591
+:ADDED: [2026-10-22 Thu 19:32]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-22 Thu 19:32]
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+:END:
+#+title: C885 — Latency plots start at 10 µs again
+#+date: 2026-10-22
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1669a-702b-70c3-8a57-16f834bdb494
+:ADDED: [2026-10-22 Thu 19:32]
+:END:
+
+Tavis (2026-10-22): motion is now much faster (keys as fast as 11-24 µs), so
+the interaction statistics latency plots should start at 10 µs again, as
+they did before C692 raised the distribution floor to 30 µs. In
+=src/tui/interaction_statistics.rs=, =DISTRIBUTION_FLOOR_US= is 30 (the
+latency histograms) and =TIMELINE_FLOOR_US= is 45 (the recent-events plot,
+labelled "45 µs"); the comment saying the fastest real interactions take
+about 45 µs is no longer true.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1669a-702b-70c3-8a57-16f738ea0336
+:ADDED: [2026-10-22 Thu 19:32]
+:END:
+
+Set both floors to 10 µs, relabel the timeline's lowest tick "10 µs", and
+fix the comments. Keep the log scale, the 50 ms ceiling, the 60 fps line
+and the counts of faster results in the first column. Check the plots at
+desktop and phone width with screenshots (the chart cells must still fit
+and keep their labels), and update the tests that pin the old floors.
+
+Allowed paths: =src/tui/interaction_statistics.rs=, its tests, README.md
+and =docs/context/navigation-and-pickers.org= where they mention the floors.
+
+Done when:
+- [ ] Both plots start at 10 µs, checked in a private terminal at both
+  widths with opened screenshots; tests updated.
+
+* TODO Lower the latency floors
+:PROPERTIES:
+:ID: org:01a1669a-702b-70c3-8a57-16f626fd8d0d
+:ADDED: [2026-10-22 Thu 19:32]
+:END:
