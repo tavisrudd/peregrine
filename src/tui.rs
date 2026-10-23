@@ -4934,11 +4934,19 @@ fn run_core_loop(
         );
         let now = Instant::now();
         runtime.frame.display.timer.pass(now);
-        runtime.frame.display.presenter.tick_damage_on_screen(
-            output,
-            now,
-            runtime.frame.display.surface,
-        )?;
+        let damage_enabled = runtime.frame.display.presenter.damage_enabled();
+        if damage_enabled {
+            runtime
+                .frame
+                .display
+                .presenter
+                .prepare_damage_output(output);
+            runtime.frame.display.presenter.tick_damage_on_screen(
+                output,
+                now,
+                runtime.frame.display.surface,
+            )?;
+        }
         runtime.reconcile_window_panels();
         // A view newly shown in the window takes its kept tree width.
         runtime.apply_tree_share();
@@ -5579,7 +5587,10 @@ fn run_core_loop(
                 runtime.frontend.as_ref(),
                 mode_updates_allowed,
             );
-            if let Some(due) = runtime.frame.display.presenter.damage_deadline() {
+            if let Some(due) = damage_enabled
+                .then(|| runtime.frame.display.presenter.damage_deadline())
+                .flatten()
+            {
                 if pulse_due.is_none_or(|(old, _, _)| due < old) {
                     pulse_due = Some((
                         due,
@@ -6119,7 +6130,9 @@ fn run_core_loop(
                         .as_ref()
                         .map(LinkPulse::next_deadline),
                     runtime.navigation.header().due(),
-                    runtime.frame.display.presenter.damage_deadline(),
+                    damage_enabled
+                        .then(|| runtime.frame.display.presenter.damage_deadline())
+                        .flatten(),
                     runtime.frame.input.overlay.due(),
                 ]
                 .into_iter()

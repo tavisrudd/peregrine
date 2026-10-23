@@ -2523,6 +2523,7 @@ impl Canvas {
     /// Append `cells` of this canvas to `out` as terminal output: SGR when
     /// the style changes, then each glyph. `current` is the style the
     /// terminal has, `None` when unknown.
+    #[inline(always)] // Keep the ordinary encoder identical across diagnostic instantiations.
     pub(super) fn encode(
         &self,
         cells: &[StyledCell],
@@ -2544,8 +2545,20 @@ impl Canvas {
         }
     }
 
+    #[inline(always)] // Do not charge ordinary cells for diagnostic style sharing.
     fn write_style(&self, style: Style, out: &mut Vec<u8>) {
-        self.write_style_background(style, None, out);
+        out.extend_from_slice(b"\x1b[0m");
+        if style.fg != DEFAULT_COLOR {
+            self.palette.write_color(out, 38, style.fg);
+        }
+        for (bit, code) in ATTRIBUTE_CODES {
+            if style.attrs & bit != 0 {
+                out.extend_from_slice(code);
+            }
+        }
+        if style.bg != DEFAULT_COLOR {
+            self.palette.write_color(out, 48, style.bg);
+        }
     }
 
     /// Encode a temporary presentation background without changing cells,
@@ -2556,7 +2569,10 @@ impl Canvas {
         background: Option<[u8; 3]>,
         out: &mut Vec<u8>,
     ) {
-        self.write_style_background(Style::of(cell), background, out);
+        self.write_style(Style::of(cell), out);
+        if let Some(background) = background {
+            Self::encode_background_override(background, cell.attrs & Face::REVERSE != 0, out);
+        }
         let mut scratch = [0; 4];
         if let Some(glyph) = self.glyph(cell, &mut scratch) {
             out.extend_from_slice(glyph.as_bytes());
@@ -2571,26 +2587,6 @@ impl Canvas {
         out: &mut Vec<u8>,
     ) {
         write_rgb(out, if reversed { 38 } else { 48 }, background);
-    }
-
-    fn write_style_background(&self, style: Style, background: Option<[u8; 3]>, out: &mut Vec<u8>) {
-        out.extend_from_slice(b"\x1b[0m");
-        let reversed = style.attrs & Face::REVERSE != 0;
-        if let Some(rgb) = background.filter(|_| reversed) {
-            write_rgb(out, 38, rgb);
-        } else if style.fg != DEFAULT_COLOR {
-            self.palette.write_color(out, 38, style.fg);
-        }
-        for (bit, code) in ATTRIBUTE_CODES {
-            if style.attrs & bit != 0 {
-                out.extend_from_slice(code);
-            }
-        }
-        if let Some(rgb) = background.filter(|_| !reversed) {
-            write_rgb(out, 48, rgb);
-        } else if style.bg != DEFAULT_COLOR {
-            self.palette.write_color(out, 48, style.bg);
-        }
     }
 
     /// Row `y` as its glyphs, without styles.

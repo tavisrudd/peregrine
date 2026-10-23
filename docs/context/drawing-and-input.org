@@ -1171,9 +1171,19 @@ wake. Tree-only views and viewport previews always answer with point.
   retained composer images or correspondence proofs. Fade-only
   writes, including their cursor restoration, bypass composition, diff and
   ordinary damage reporting. A due fade checks the terminal size before replaying
-  the accepted image; a resize leaves restoration to the next real frame.
-  The loop includes
-  the presenter's optional deadline in its existing waits; disabled state has no
+  the accepted image; a size change invalidates its old deadline, allowing
+  missed-resize recovery to run before another fade wait. A tint is written once
+  and restored once after 300 ms; there are no intermediate animation ticks.
+  The full-output predicate distinguishes forced physical replacement from ordinary staging.
+  Forced output or damage above a quarter of the screen admits only a bottom
+  modeline indicator. Changed cells coalesce glyph/style runs within an 8 KiB
+  diagnostic budget, with expired visible tints restored first. Unshown new
+  tints are dropped, not queued for animation. A nonblocking writable probe
+  defers restoration when the controlling tty backs up; a slow previous flush
+  (over 8 ms) suppresses new diagnostic writes on the next frame.
+  Diagnostic setup is a cold call; ordinary cell/style encoding stays inline.
+  One enabled-state branch guards loop fade work. The loop includes the
+  presenter's optional deadline in its existing waits; disabled state has no
   deadline, and the last restoration retires the timer. A terminal-shift admission
   hook reserves green highlighting for scroll reuse; repainted gaps remain red.
   The named damage faces supply the tint and unknown-default underlay. Indexed

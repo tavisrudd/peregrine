@@ -174,12 +174,18 @@ impl FrameComposer {
         self.dirty.len()
     }
 
-    /// Row `y` of the staged image.
-    /// Rectangles staged for the pending frame, before comparison.
+    /// Whether the pending transaction must replace the physical image.
+    pub fn requires_full_output(&self) -> bool {
+        !self.initialized || self.force_full
+    }
+
+    /// The actual staged footprint, including wide-glyph expansion and a
+    /// forced complete image. Read-only diagnostics do not change the diff.
     pub fn staged_damage(&self) -> &[Rect] {
         &self.dirty
     }
 
+    /// Row `y` of the staged image.
     pub fn row(&self, y: usize) -> &[StyledCell] {
         &self.back[y * self.width..(y + 1) * self.width]
     }
@@ -814,12 +820,18 @@ mod tests {
         let mut composer = FrameComposer::new(4, 2, 4).unwrap();
         let window = WindowSurface::new(4, 2).unwrap();
         composer.stage_spans(&window, &[]).unwrap();
+        assert!(composer.requires_full_output());
         assert_eq!(composer.staged_damage(), &[Rect::new(0, 0, 4, 2)]);
         composer.commit();
         let span = Rect::new(1, 1, 2, 1);
         composer.stage_spans(&window, &[span]).unwrap();
         assert_eq!(composer.staged_damage(), &[span]);
-        assert_eq!(composer.diff().count(), 0, "staging is distinct from change");
+        assert!(!composer.requires_full_output());
+        assert_eq!(
+            composer.diff().count(),
+            0,
+            "staging is distinct from change"
+        );
     }
 
     #[test]

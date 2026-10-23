@@ -1857,8 +1857,13 @@ as it was. The menu takes the same completion keys as the theme menus.
 `M-x toggle-damage-overlay` cycles **off**, **differ** and **compositor**.
 Differ marks cells actually written to the terminal; compositor marks cells
 staged for comparison, including paints whose contents did not change.
-Repainted cells receive a faint red background that fades over 320 ms.
-Later damage to a cell restarts its fade. Turning the overlay off restores
+Damaged cells receive a faint red tint once, then restore once after about
+300 ms. There are no intermediate fade updates. Full repaints (including
+resize and palette changes), or damage larger than a quarter of the screen,
+briefly tint only the bottom modeline as the full-repaint indicator.
+Adjacent cells share cursor and style output. Diagnostic writes are bounded
+and skipped under terminal backpressure or after a flush slower than 8 ms.
+Later damage to a cell restarts its restore deadline. Turning the overlay off restores
 all tinted cells immediately. Its own tint and fade writes never enter the
 frame's damage or retained image.
 

@@ -775,6 +775,37 @@ impl UiOutput {
         self.presentation.borrow().changed
     }
 
+    /// Diagnostics may wait; ordinary frame publication keeps its I/O policy.
+    fn decoration_ready(&self) -> bool {
+        #[cfg(all(target_os = "wasi", target_vendor = "wasmer"))]
+        {
+            true
+        }
+        #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
+        {
+            let fd = match &self.transport {
+                Transport::Stdout(stdout) => stdout.as_raw_fd(),
+                Transport::Tty(tty) => tty.borrow().get_ref().as_raw_fd(),
+            };
+            #[cfg(target_os = "linux")]
+            {
+                let mut queued = 0i32;
+                // SAFETY: fd remains open and queued is writable ioctl storage.
+                if unsafe { libc::ioctl(fd, libc::TIOCOUTQ, &mut queued) } == 0 && queued > 0 {
+                    return false;
+                }
+            }
+            let mut descriptor = libc::pollfd {
+                fd,
+                events: libc::POLLOUT,
+                revents: 0,
+            };
+            // SAFETY: one initialized pollfd, inspected synchronously without waiting.
+            (unsafe { libc::poll(&mut descriptor, 1, 0) > 0 })
+                && descriptor.revents & libc::POLLOUT != 0
+        }
+    }
+
     pub(super) fn mark_presented(&mut self, cursor: Option<(usize, usize)>) {
         let mut presentation = self.presentation.borrow_mut();
         presentation.changed = false;
@@ -980,6 +1011,17 @@ impl ScreenPresenter {
         }
     }
 
+    #[inline]
+    pub(super) fn damage_enabled(&self) -> bool {
+        self.damage.is_some()
+    }
+
+    pub(super) fn prepare_damage_output(&mut self, output: &UiOutput) {
+        if let Some(overlay) = self.damage.as_deref_mut() {
+            overlay.output_ready = output.decoration_ready();
+        }
+    }
+
     pub(super) fn damage_deadline(&self) -> Option<Instant> {
         self.damage.as_deref().and_then(|overlay| overlay.due)
     }
@@ -992,11 +1034,20 @@ impl ScreenPresenter {
         now: Instant,
         screen: ScreenSize,
     ) -> io::Result<()> {
-        if self.damage_deadline().is_some_and(|due| now >= due)
-            && output.size()? == (screen.width as u16, screen.height as u16)
-            && !output.region_changed()
+        if !self.damage_deadline().is_some_and(|due| now >= due) {
+            return Ok(());
+        }
+        if output.size()? != (screen.width as u16, screen.height as u16) || output.region_changed()
         {
+            // Retaining an overdue fade here would make its zero-duration
+            // wait repeatedly continue before missed-resize recovery can run.
+            self.invalidate();
+            return Ok(());
+        }
+        if output.decoration_ready() {
             self.tick_damage(output, now)?;
+        } else if let Some(overlay) = self.damage.as_deref_mut() {
+            overlay.due = Some(now + DAMAGE_STEP);
         }
         Ok(())
     }
@@ -1013,10 +1064,15 @@ impl ScreenPresenter {
         self.bytes.clear();
         self.bytes.extend_from_slice(b"\x1b[?2026h\x1b[?7l");
         overlay.now = now;
-        overlay.paint(self.origin, &mut self.bytes);
+        if !overlay.paint(self.origin, &mut self.bytes) {
+            return Ok(());
+        }
         restore_cursor(&mut self.bytes, self.cursor, self.origin);
         self.bytes.extend_from_slice(b"\x1b[0m\x1b[?7h\x1b[?2026l");
-        if let Err(error) = output.write_all(&self.bytes).and_then(|()| output.flush()) {
+        let flush_started = Instant::now();
+        let result = output.write_all(&self.bytes).and_then(|()| output.flush());
+        overlay.last_flush_slow = flush_started.elapsed() > DAMAGE_SLOW_FLUSH;
+        if let Err(error) = result {
             self.invalidate();
             return Err(error);
         }
@@ -1210,9 +1266,7 @@ impl ScreenPresenter {
         // The disabled instantiation has no decoration traversal or per-run
         // branch; the no-op observer is eliminated at compile time.
         let written = if let Some(overlay) = self.damage.as_deref_mut() {
-            overlay.begin(canvas);
-            overlay.staged_damage(canvas, composer.staged_damage());
-            let result = write_frame(
+            let result = write_decorated_frame(
                 output,
                 composer,
                 canvas,
@@ -1277,6 +1331,32 @@ struct FrameControls<F> {
     /// A pointer-shape sequence to send with this frame.
     pointer: Option<&'static str>,
     observe: F,
+}
+
+// Diagnostic setup must not change normal publication's inlining budget.
+#[cold]
+#[inline(never)]
+fn write_decorated_frame(
+    output: &mut impl Write,
+    composer: &FrameComposer,
+    canvas: &Canvas,
+    front_clusters: &[bool],
+    controls: FrameControls<impl FnMut(PresentationEvent)>,
+    buffers: (&mut Vec<u8>, &mut Written),
+    overlay: &mut DamageOverlay,
+) -> io::Result<()> {
+    overlay.begin(canvas);
+    overlay.full_repaint = composer.requires_full_output();
+    overlay.staged_damage(canvas, composer.staged_damage());
+    write_frame(
+        output,
+        composer,
+        canvas,
+        front_clusters,
+        controls,
+        buffers,
+        overlay,
+    )
 }
 
 fn write_frame(
@@ -1403,16 +1483,20 @@ fn write_frame(
     // Submit cursor hide, damage and cursor restoration together. Encoding
     // never leaves a hidden cursor waiting on another application write.
     (controls.observe)(PresentationEvent::Encoded);
+    decoration.start_flush();
     output.write_all(bytes)?;
     output.flush()?;
+    decoration.finish_flush();
     (controls.observe)(PresentationEvent::Flushed {
         changed: controls.clear || controls.cursor_changed || written.rows != 0,
     });
     Ok(())
 }
 
-const DAMAGE_FADE: Duration = Duration::from_millis(320);
-const DAMAGE_STEP: Duration = Duration::from_millis(40);
+const DAMAGE_FADE: Duration = Duration::from_millis(300);
+const DAMAGE_STEP: Duration = Duration::from_millis(80);
+const DAMAGE_BYTE_LIMIT: usize = 8192;
+const DAMAGE_SLOW_FLUSH: Duration = Duration::from_millis(8);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum DamageMode {
@@ -1421,7 +1505,7 @@ enum DamageMode {
     Compositor,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum DamageKind {
     Paint,
     Shift,
@@ -1431,6 +1515,8 @@ enum DamageKind {
 struct Tint {
     started: Instant,
     kind: DamageKind,
+    /// Last physical shade; MAX means ordinary output overwrote the tint.
+    level: u8,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -1441,6 +1527,7 @@ struct DamageCell {
     rgb: Option<[u8; 3]>,
     indexed: Option<u8>,
     reversed: bool,
+    width: usize,
 }
 
 struct DamageOverlay {
@@ -1453,9 +1540,16 @@ struct DamageOverlay {
     generation: u64,
     now: Instant,
     due: Option<Instant>,
+    full_repaint: bool,
+    written_cells: usize,
+    output_ready: bool,
+    last_flush_slow: bool,
+    flush_started: Option<Instant>,
 }
 
 trait FrameDecoration {
+    fn start_flush(&mut self) {}
+    fn finish_flush(&mut self) {}
     fn written(&mut self, _row: usize, _from: usize, _to: usize) {}
     fn encode(&mut self, _canvas: &Canvas, _origin: usize, _bytes: &mut Vec<u8>) -> bool {
         false
@@ -1475,11 +1569,18 @@ impl DamageOverlay {
             generation: 0,
             now: Instant::now(),
             due: None,
+            full_repaint: false,
+            written_cells: 0,
+            output_ready: true,
+            last_flush_slow: false,
+            flush_started: None,
         }
     }
 
     fn begin(&mut self, canvas: &Canvas) {
         self.now = Instant::now();
+        self.full_repaint = false;
+        self.written_cells = 0;
         let size = (canvas.width(), canvas.height());
         if size != self.size || self.generation != canvas.generation() {
             self.size = size;
@@ -1500,13 +1601,18 @@ impl DamageOverlay {
             self.base.clear();
             // Each style has bounded SGR channels/attributes and the canvas
             // caps a grapheme at 32 bytes. Reserve before the enabled loop.
-            self.base.reserve(size.0 * size.1 * 128);
+            self.base.reserve(size.0 * size.1 * 160);
             self.due = None;
         }
     }
 
     fn staged_damage(&mut self, canvas: &Canvas, spans: &[ov_render::Rect]) {
-        if self.mode != DamageMode::Compositor {
+        let area = self.size.0.saturating_mul(self.size.1);
+        let staged = spans.iter().fold(0usize, |count, span| {
+            count.saturating_add(span.width.saturating_mul(span.height))
+        });
+        self.full_repaint |= self.mode == DamageMode::Compositor && staged > area / 4;
+        if self.mode != DamageMode::Compositor || self.full_repaint {
             return;
         }
         for span in spans {
@@ -1535,9 +1641,14 @@ impl DamageOverlay {
         let (width, height) = self.size;
         for y in rect.y.min(height)..rect.y.saturating_add(rect.height).min(height) {
             for x in rect.x.min(width)..rect.x.saturating_add(rect.width).min(width) {
-                self.cells[y * width + x] = Some(Tint {
+                let slot = &mut self.cells[y * width + x];
+                let level = slot
+                    .filter(|tint| tint.kind == kind)
+                    .map_or(u8::MAX, |tint| tint.level);
+                *slot = Some(Tint {
                     started: self.now,
                     kind,
+                    level,
                 });
             }
         }
@@ -1546,7 +1657,27 @@ impl DamageOverlay {
 
 impl FrameDecoration for DamageOverlay {
     fn written(&mut self, row: usize, from: usize, to: usize) {
-        if self.mode == DamageMode::Differ {
+        // Ordinary output owns these cells again, including whole-row cluster
+        // fallbacks. Previous diagnostic shades there no longer need restoring.
+        for slot in &mut self.cells[row * self.size.0 + from..row * self.size.0 + to] {
+            if self.mode == DamageMode::Compositor && !self.full_repaint {
+                if let Some(tint) = slot {
+                    tint.level = u8::MAX;
+                }
+            } else {
+                *slot = None;
+            }
+        }
+        self.written_cells = self.written_cells.saturating_add(to - from);
+        if self.written_cells > self.cells.len() / 4 {
+            self.full_repaint = true;
+            for slot in &mut self.cells {
+                if slot.is_some_and(|tint| tint.level == u8::MAX) {
+                    *slot = None;
+                }
+            }
+        }
+        if self.mode == DamageMode::Differ && !self.full_repaint {
             self.mark(
                 ov_render::Rect::new(from, row, to - from, 1),
                 DamageKind::Paint,
@@ -1554,8 +1685,34 @@ impl FrameDecoration for DamageOverlay {
         }
     }
 
+    fn start_flush(&mut self) {
+        self.flush_started = Some(Instant::now());
+    }
+    fn finish_flush(&mut self) {
+        self.last_flush_slow = self
+            .flush_started
+            .take()
+            .is_some_and(|start| start.elapsed() > DAMAGE_SLOW_FLUSH);
+    }
+
     fn encode(&mut self, canvas: &Canvas, origin: usize, bytes: &mut Vec<u8>) -> bool {
         if self.cells.is_empty() {
+            return false;
+        }
+        if self.full_repaint && self.mode != DamageMode::Off {
+            // Frame convention: the echo is last, the bottom modeline above it.
+            self.mark(
+                ov_render::Rect::new(0, self.size.1.saturating_sub(2), self.size.0, 1),
+                DamageKind::Paint,
+            );
+        }
+        if self.mode != DamageMode::Off && (!self.output_ready || self.last_flush_slow) {
+            for slot in &mut self.cells {
+                if slot.is_some_and(|tint| tint.level == u8::MAX) {
+                    *slot = None;
+                }
+            }
+            self.schedule_restore();
             return false;
         }
         // Freeze presentation bytes while this real frame owns the canvas.
@@ -1581,6 +1738,7 @@ impl FrameDecoration for DamageOverlay {
                 rgb: canvas.palette.rgb_of(color),
                 indexed: canvas.palette.indexed_of(color),
                 reversed,
+                width: if cell.is_wide_lead() { 2 } else { 1 },
             };
         }
         self.paint(origin, bytes)
@@ -1588,62 +1746,158 @@ impl FrameDecoration for DamageOverlay {
 }
 
 impl DamageOverlay {
+    fn level(&self, tint: Tint) -> u8 {
+        if self.mode == DamageMode::Off {
+            return 0;
+        }
+        u8::from(self.now.saturating_duration_since(tint.started) < DAMAGE_FADE)
+    }
+
+    fn schedule_restore(&mut self) {
+        self.due = self
+            .cells
+            .iter()
+            .flatten()
+            .filter(|tint| tint.level != u8::MAX)
+            .map(|tint| tint.started + DAMAGE_FADE)
+            .min()
+            .map(|due| {
+                if due <= self.now {
+                    self.now + DAMAGE_STEP
+                } else {
+                    due
+                }
+            });
+    }
+
+    fn encode_row(&self, row: usize, origin: usize, clear: bool, bytes: &mut Vec<u8>) {
+        let start = row * self.size.0;
+        let slots = &self.cells[start..start + self.size.0];
+        let whole = self.clusters[row];
+        let mut next_column = None;
+        let mut previous: Option<(usize, usize, Option<[u8; 3]>)> = None;
+        for (column, slot) in slots.iter().enumerate() {
+            let changed = slot.is_some_and(|tint| {
+                if clear {
+                    tint.level != u8::MAX
+                } else {
+                    tint.level != self.level(tint)
+                }
+            });
+            if !whole && !changed {
+                continue;
+            }
+            let cell = &self.appearance[start + column];
+            if cell.glyph == cell.end {
+                continue;
+            }
+            if next_column != Some(column) && !whole || next_column.is_none() {
+                push_move(
+                    bytes,
+                    row.saturating_add(origin),
+                    if whole { 0 } else { column },
+                );
+            }
+            next_column = Some(column + cell.width);
+            let level = if clear {
+                0
+            } else {
+                slot.map_or(0, |tint| self.level(tint))
+            };
+            let background = slot.filter(|_| level != 0).map(|tint| {
+                super::faces::damage_background(
+                    cell.rgb,
+                    cell.indexed,
+                    matches!(tint.kind, DamageKind::Shift),
+                    1.0,
+                )
+            });
+            if previous.is_none_or(|(a, b, color)| {
+                color != background || self.base[a..b] != self.base[cell.start..cell.glyph]
+            }) {
+                bytes.extend_from_slice(&self.base[cell.start..cell.glyph]);
+                if let Some(background) = background {
+                    Canvas::encode_background_override(background, cell.reversed, bytes);
+                }
+                previous = Some((cell.start, cell.glyph, background));
+            }
+            bytes.extend_from_slice(&self.base[cell.glyph..cell.end]);
+        }
+    }
+
     fn paint(&mut self, origin: usize, bytes: &mut Vec<u8>) -> bool {
+        let initial = bytes.len();
+        bytes.extend_from_slice(b"\x1b[?25l");
+        let limit = if self.mode == DamageMode::Off {
+            usize::MAX
+        } else {
+            initial + DAMAGE_BYTE_LIMIT - 128
+        };
         let mut painted = false;
-        let mut due = None;
-        for row in 0..self.size.1 {
-            let start = row * self.size.0;
-            let slots = &mut self.cells[start..start + self.size.0];
-            // Match the real encoder's whole-row fallback for clusters whose
-            // width a terminal can interpret differently. Untinted neighbours
-            // are replayed from the frozen image, never classified as damage.
-            let whole = self.clusters[row] && slots.iter().any(Option::is_some);
-            let mut moved = false;
-            for (column, slot) in slots.iter_mut().enumerate() {
-                let tint = *slot;
-                if tint.is_none() && !whole {
+        for restoring in [true, false] {
+            for row in 0..self.size.1 {
+                let start = row * self.size.0;
+                let expires = self.cells[start..start + self.size.0]
+                    .iter()
+                    .flatten()
+                    .any(|tint| tint.level != u8::MAX && self.level(*tint) == 0);
+                if expires != restoring {
                     continue;
                 }
-                let active = tint.filter(|tint| {
-                    self.mode != DamageMode::Off
-                        && self.now.saturating_duration_since(tint.started) < DAMAGE_FADE
-                });
-                let cell = &self.appearance[start + column];
-                if cell.glyph != cell.end {
-                    if !painted {
-                        bytes.extend_from_slice(b"\x1b[?25l");
+                // Cells never tinted need no restoring write after expiry.
+                for column in 0..self.size.0 {
+                    if self.cells[start + column]
+                        .is_some_and(|tint| tint.level == u8::MAX && self.level(tint) == 0)
+                    {
+                        self.cells[start + column] = None;
                     }
-                    painted = true;
-                    if !whole || !moved {
-                        push_move(
-                            bytes,
-                            row.saturating_add(origin),
-                            if whole { 0 } else { column },
-                        );
-                        moved = true;
-                    }
-                    bytes.extend_from_slice(&self.base[cell.start..cell.glyph]);
-                    if let Some(tint) = active {
-                        let elapsed = self.now.saturating_duration_since(tint.started);
-                        let background = super::faces::damage_background(
-                            cell.rgb,
-                            cell.indexed,
-                            matches!(tint.kind, DamageKind::Shift),
-                            1.0 - elapsed.as_secs_f32() / DAMAGE_FADE.as_secs_f32(),
-                        );
-                        Canvas::encode_background_override(background, cell.reversed, bytes);
-                    }
-                    bytes.extend_from_slice(&self.base[cell.glyph..cell.end]);
                 }
-                if let Some(tint) = active {
-                    let next = (self.now + DAMAGE_STEP).min(tint.started + DAMAGE_FADE);
-                    due = Some(due.map_or(next, |old: Instant| old.min(next)));
-                } else {
-                    *slot = None;
+                let slots = &self.cells[start..start + self.size.0];
+                if !slots
+                    .iter()
+                    .flatten()
+                    .any(|tint| tint.level != self.level(*tint))
+                {
+                    continue;
+                }
+                let row_start = bytes.len();
+                self.encode_row(row, origin, false, bytes);
+                let mut clear = false;
+                if bytes.len() - row_start > DAMAGE_BYTE_LIMIT - 128 {
+                    bytes.truncate(row_start);
+                    if slots.iter().flatten().all(|tint| tint.level == u8::MAX) {
+                        // An unusually expensive cluster/style row is not tinted:
+                        // accepting it would make bounded restoration impossible.
+                        self.cells[start..start + self.size.0].fill(None);
+                        continue;
+                    }
+                    self.encode_row(row, origin, true, bytes);
+                    clear = true;
+                }
+                if bytes.len() > limit {
+                    bytes.truncate(row_start);
+                    continue;
+                }
+                painted |= bytes.len() != row_start;
+                for column in 0..self.size.0 {
+                    if let Some(tint) = self.cells[start + column] {
+                        let level = if clear { 0 } else { self.level(tint) };
+                        self.cells[start + column] = (level != 0).then_some(Tint { level, ..tint });
+                    }
                 }
             }
         }
-        self.due = due;
+        // Unshown new tints are dropped, not queued for animation. Only
+        // already-visible shades own restore deadlines.
+        for slot in &mut self.cells {
+            if slot.is_some_and(|tint| tint.level == u8::MAX) {
+                *slot = None;
+            }
+        }
+        self.schedule_restore();
+        if !painted {
+            bytes.truncate(initial);
+        }
         painted
     }
 }
@@ -1921,14 +2175,9 @@ mod tests {
         presenter
             .tick_damage_on_screen(&mut resized, after_fade, screen)
             .unwrap();
-        assert_eq!(presenter.damage_deadline(), Some(due));
-        assert!(presenter
-            .damage
-            .as_ref()
-            .unwrap()
-            .cells
-            .iter()
-            .all(Option::is_some));
+        assert!(presenter.damage_deadline().is_none());
+        assert!(presenter.presented_serial().is_none());
+        presenter.present(&mut Vec::new(), &mut canvas).unwrap();
         let (_master, mut current) = terminal_pair(100, 1);
         presenter
             .tick_damage_on_screen(&mut current, after_fade, screen)
@@ -1970,7 +2219,7 @@ mod tests {
         presenter
             .tick_damage(&mut output, stamps[0] + DAMAGE_STEP)
             .unwrap();
-        assert_eq!(plain(&output), "a漢e\u{301}");
+        assert!(output.is_empty(), "no intermediate fade output");
         assert_eq!(
             presenter.presented_serial(),
             serial,
@@ -2056,15 +2305,15 @@ mod tests {
         let overlay = presenter.damage.as_mut().unwrap();
         overlay.cells.fill(None);
         overlay.mark(ov_render::Rect::new(0, 0, 1, 1), DamageKind::Paint);
+        overlay.paint(0, &mut Vec::new());
         let at = overlay.now;
         let mut output = Vec::new();
         presenter
-            .tick_damage(&mut output, at + DAMAGE_STEP)
+            .tick_damage(&mut output, at + DAMAGE_FADE)
             .unwrap();
         assert_eq!(plain(&output), "e\u{301}KEEP");
         let overlay = presenter.damage.as_ref().unwrap();
-        assert!(overlay.cells[0].is_some());
-        assert!(overlay.cells[1..].iter().all(Option::is_none));
+        assert!(overlay.cells.iter().all(Option::is_none));
         presenter.present(&mut Vec::new(), &mut canvas).unwrap();
         assert_eq!(presenter.last_written().rows, 0);
     }
@@ -2182,16 +2431,206 @@ mod tests {
     }
 
     #[test]
+    fn damage_idle_output_stops_after_full_resize_damage() {
+        for mode in [DamageMode::Differ, DamageMode::Compositor] {
+            let mut presenter = ScreenPresenter::default();
+            presenter.cycle_damage();
+            if mode == DamageMode::Compositor {
+                presenter.cycle_damage();
+            }
+            for width in [100, 54, 100, 54] {
+                presenter.invalidate();
+                let mut canvas = frame(&["cards list"], width, 29);
+                presenter.present(&mut io::sink(), &mut canvas).unwrap();
+                let at = presenter.damage.as_ref().unwrap().now;
+                let serial = presenter.presented_serial();
+                let modeline = 27;
+                assert!(presenter
+                    .damage
+                    .as_ref()
+                    .unwrap()
+                    .cells
+                    .iter()
+                    .enumerate()
+                    .all(|(index, tint)| tint.is_none() || index / width == modeline));
+                let mut restores = 0;
+                for step in 1..=32 {
+                    let mut output = Vec::new();
+                    presenter
+                        .tick_damage(&mut output, at + DAMAGE_STEP * step)
+                        .unwrap();
+                    assert!(output.len() <= width + 256, "only modeline restoration");
+                    restores += usize::from(!output.is_empty());
+                }
+                assert_eq!(restores, 1, "one restore, no fade stream");
+                assert!(presenter.damage_deadline().is_none());
+                let mut output = Vec::new();
+                for step in 33..=96 {
+                    presenter
+                        .tick_damage(&mut output, at + DAMAGE_STEP * step)
+                        .unwrap();
+                }
+                assert!(output.is_empty(), "settled overlay must be silent");
+                assert_eq!(presenter.presented_serial(), serial);
+            }
+        }
+    }
+
+    #[test]
+    fn damage_coalesces_neighbouring_cells_and_skips_unchanged_levels() {
+        let mut presenter = ScreenPresenter::default();
+        let text = "x".repeat(100);
+        let mut canvas = frame(&[&text], 100, 1);
+        presenter.cycle_damage();
+        presenter.present(&mut io::sink(), &mut canvas).unwrap();
+        let at = presenter.damage.as_ref().unwrap().now;
+        let mut output = Vec::new();
+        presenter
+            .tick_damage(&mut output, at + DAMAGE_FADE)
+            .unwrap();
+        assert_eq!(plain(&output), text);
+        assert!(
+            output.len() < 256,
+            "one styled run, not a style/CUP per cell"
+        );
+        output.clear();
+        presenter
+            .tick_damage(&mut output, at + DAMAGE_FADE + Duration::from_millis(1))
+            .unwrap();
+        assert!(output.is_empty());
+    }
+
+    #[test]
+    fn damage_byte_budget_defers_work_and_still_retires_every_tint() {
+        let mut presenter = ScreenPresenter::default();
+        let mut canvas = Canvas::new(54, 100);
+        let row = "\x1b[48;2;20;30;40ma\x1b[48;2;50;60;70mb".repeat(27);
+        for y in 0..100 {
+            canvas.text(y, 0, &row, 54);
+        }
+        presenter.cycle_damage();
+        presenter.present(&mut io::sink(), &mut canvas).unwrap();
+        let at = presenter.damage.as_ref().unwrap().now;
+        let mut writes = 0;
+        for step in 1..=64 {
+            let mut output = Vec::new();
+            presenter
+                .tick_damage(&mut output, at + DAMAGE_STEP * step)
+                .unwrap();
+            assert!(output.len() <= DAMAGE_BYTE_LIMIT);
+            writes += usize::from(!output.is_empty());
+        }
+        assert!(writes > 0);
+        assert!(presenter.damage_deadline().is_none());
+        assert!(presenter
+            .damage
+            .as_ref()
+            .unwrap()
+            .cells
+            .iter()
+            .all(Option::is_none));
+    }
+
+    #[test]
+    fn damage_quarter_screen_budget_uses_only_the_full_repaint_indicator() {
+        let canvas = Canvas::new(20, 8);
+        for mode in [DamageMode::Differ, DamageMode::Compositor] {
+            let mut overlay = DamageOverlay::new();
+            overlay.mode = mode;
+            overlay.begin(&canvas);
+            if mode == DamageMode::Differ {
+                overlay.written(0, 0, 20);
+                overlay.written(1, 0, 20);
+                assert!(!overlay.full_repaint);
+                overlay.written(2, 0, 1);
+            } else {
+                overlay.staged_damage(&canvas, &[ov_render::Rect::new(0, 0, 20, 3)]);
+            }
+            assert!(overlay.full_repaint);
+            overlay.encode(&canvas, 0, &mut Vec::new());
+            assert!(overlay
+                .cells
+                .iter()
+                .enumerate()
+                .all(|(index, tint)| tint.is_none() || index / 20 == 6));
+        }
+    }
+
+    #[test]
+    fn damage_slow_flush_suppresses_new_overlay_writes() {
+        let mut presenter = ScreenPresenter::default();
+        let mut canvas = frame(&["body"], 20, 8);
+        presenter.present(&mut io::sink(), &mut canvas).unwrap();
+        presenter.cycle_damage();
+        presenter.damage.as_mut().unwrap().last_flush_slow = true;
+        canvas.text(0, 0, "Body", 4);
+        presenter.present(&mut io::sink(), &mut canvas).unwrap();
+        assert!(presenter.damage_deadline().is_none());
+        assert!(presenter
+            .damage
+            .as_ref()
+            .unwrap()
+            .cells
+            .iter()
+            .all(Option::is_none));
+    }
+
+    #[test]
+    fn damage_backpressure_defers_a_tick_without_writing() {
+        let (_master, mut output) = terminal_pair(54, 1);
+        let Transport::Tty(tty) = &output.transport else {
+            unreachable!()
+        };
+        let fd = tty.borrow().get_ref().as_raw_fd();
+        // SAFETY: this test owns a fresh pty; only this descriptor becomes nonblocking.
+        let flags = unsafe { libc::fcntl(fd, libc::F_GETFL) };
+        assert!(flags >= 0);
+        assert_eq!(
+            unsafe { libc::fcntl(fd, libc::F_SETFL, flags | libc::O_NONBLOCK) },
+            0
+        );
+        let fill = [b'x'; 4096];
+        for _ in 0..256 {
+            // SAFETY: fill is readable for its entire length and fd stays open.
+            if unsafe { libc::write(fd, fill.as_ptr().cast(), fill.len()) } < 0 {
+                break;
+            }
+        }
+        assert!(!output.decoration_ready());
+        let mut presenter = ScreenPresenter::default();
+        let mut canvas = frame(&["backpressure"], 54, 1);
+        presenter.cycle_damage();
+        presenter.present(&mut io::sink(), &mut canvas).unwrap();
+        let now = presenter.damage_deadline().unwrap();
+        presenter
+            .tick_damage_on_screen(
+                &mut output,
+                now,
+                ScreenSize {
+                    width: 54,
+                    height: 1,
+                },
+            )
+            .unwrap();
+        assert_eq!(presenter.damage_deadline(), Some(now + DAMAGE_STEP));
+        let Transport::Tty(tty) = &output.transport else {
+            unreachable!()
+        };
+        assert!(tty.borrow().buffer().is_empty());
+    }
+
+    #[test]
     fn shifted_damage_hook_keeps_newly_painted_gap_red() {
         let mut presenter = ScreenPresenter::default();
-        let mut canvas = frame(&["rows"], 4, 1);
+        let mut canvas = frame(&["rows"], 8, 4);
         presenter.cycle_damage();
         presenter.present(&mut Vec::new(), &mut canvas).unwrap();
+        presenter.damage.as_mut().unwrap().begin(&canvas);
         presenter.record_shifted_damage(ov_render::Rect::new(0, 0, 4, 1));
         let overlay = presenter.damage.as_mut().unwrap();
         overlay.written(0, 0, 1);
         assert!(matches!(overlay.cells[0].unwrap().kind, DamageKind::Paint));
-        assert!(overlay.cells[1..]
+        assert!(overlay.cells[1..4]
             .iter()
             .all(|slot| matches!(slot.unwrap().kind, DamageKind::Shift)));
     }
