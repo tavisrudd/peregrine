@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C776
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Discovery in the C755 review, 2026-10-21
 :CREATED_BY: opus-5.5-medium
@@ -11,6 +11,10 @@
 :ADDED: [2026-10-21 Wed 14:28]
 :GROUPS: C779
 :DEPENDS_ON: C778
+:END:
+:CLOCK:
+CLOCK: [2026-10-23 Fri 11:57]--[2026-10-23 Fri 12:18] => 0:21
+CLOCK: [2026-10-23 Fri 12:19]--[2026-10-23 Fri 13:29] => 1:10
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -24,6 +28,22 @@
   Agent: opus-5.5-medium
   Session-ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
 - Card state TODO → STARTED [2026-10-23 Fri 11:57]
+  Agent: opus-5.5-medium
+  Session-ID: f6e0a83f-f5e6-409f-b018-084de4c1f053
+- Clock-in [2026-10-23 Fri 11:57]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-out [2026-10-23 Fri 12:18]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-in [2026-10-23 Fri 12:19]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-out [2026-10-23 Fri 13:29]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Card state STARTED → DONE [2026-10-23 Fri 13:37]
+  Note: ea0d6bae eee7b864 4d71a57a 
   Agent: opus-5.5-medium
   Session-ID: f6e0a83f-f5e6-409f-b018-084de4c1f053
 :END:
@@ -66,33 +86,188 @@ Out of scope: anything [[file:../C781/index.org][C781]] or
 it and drop items it already resolved.
 
 Done when:
-- [ ] The paint revision advances only when styling or search results land on
+- [X] The paint revision advances only when styling or search results land on
   rows inside the viewport; a test lands an offscreen chunk and asserts the
   next motion frame keeps rows.
-- [ ] The kept-rows decision is made once per frame, not per row.
-- [ ] A second compose does not repeat the echo refresh, pace note or timing
+- [X] The kept-rows decision is made once per frame, not per row.
+- [X] A second compose does not repeat the echo refresh, pace note or timing
   phases, or a comment says why a repeat is required.
-- [ ] The equivalence test covers truncated source, a mouse click that moves
+- [X] The equivalence test covers truncated source, a mouse click that moves
   point, and a Markdown window.
-- [ ] Existing frame tests and the allocation test pass.
+- [X] Existing frame tests and the allocation test pass.
 
 Stop and record if: narrowing the revision to visible rows needs projection
 changes outside =source_view.rs=; describe and stop.
 
-* TODO Paint revision only for visible rows
+* DONE Paint revision only for visible rows
 :PROPERTIES:
 :ID: org:01a160ae-6445-71e7-825b-72ffa3134b61
 :ADDED: [2026-10-21 Wed 15:56]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-23 Fri 12:26] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+:END:
 
-* TODO Per-frame kept-rows decision and single compose side effects
+Source progress preserves the body paint record unless an adoption changes
+visible rows. The broad polling bumps are removed; cache installers retain
+their visible-chunk guard. Offscreen large-line adoption still installs
+prepared rows and advances readiness without revoking visible paint.
+Active search keeps its existing full-paint policy, so search progress
+needs no independent body-paint generation.
+
+Implemented in =6b7df69a=. Tests cover exact and approximate offscreen
+publications, a subsequent retained motion frame, visible style replacement,
+active search's full-paint policy, and large-line publication after viewport
+movement. Full checks and the final quick instruction gate pass.
+
+The saving applies to frames after offscreen publications, which formerly
+recomposed a viewport. Ordinary settled motion is unchanged; the quick gate
+checks for regression rather than a promised settled-motion gain.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a16a33-4946-7431-a8d4-b6229e324da1
+:ADDED: [2026-10-23 Fri 12:18]
+:END:
+The visible-row restriction reaches an adoption site outside the allowed
+file: =poll_literal_style= in =src/tui/source_view/line_layout.rs=. It
+checks width, wrapping, options and epoch, clears =literal_style_line=,
+then unconditionally calls =paint_changed= while installing the prepared
+literal row. If point/viewport moved before this publication, it can bump
+paint for an offscreen line. Cancellation runs later in
+=prepare_visible_large_styles=, after this poll has already installed it.
+
+This reaches the card's stop rule for projection work outside
+=source_view.rs=. May the scope include only the paint-revision guard at
+that adoption point and its regression? The proposed guard retains the
+prepared row and readiness update, but advances paint only if
+=result.line= maps into the current viewport. It does not change geometry,
+projection construction, job scheduling or the shared styling interface.
+No outside-path edit or workaround has been made.
+
+Supervisor approval: scope adds only the paint-revision guard at this
+adoption point and its regression. Keep installing the prepared row and
+readiness; advance paint only if =result.line= maps into the current
+viewport. No geometry, projection, scheduling or interface change.
+
+* DONE Per-frame kept-rows decision and single compose side effects
 :PROPERTIES:
 :ID: org:01a160ae-6445-71e7-825b-72fea03c1ee6
 :ADDED: [2026-10-21 Wed 15:56]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-23 Fri 12:33] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+:END:
 
-* TODO Missing equivalence cases
+[[file:../C781/index.org][C781]] and [[file:../C759/index.org][C759]] already moved
+body-retention eligibility and paint-record comparison into per-frame/per-region planning. =paints_row= now queries
+the resulting damage mask; its row-specific check is still necessary.
+That item is dropped as already resolved, without changing the canvas.
+
+The comment inside =compose= explains the deliberate complete repair
+prologue. A rejected draw can install projection and adjust point, so
+echo position and header cadence must be read from the repaired state.
+Those updates are idempotent for unchanged input. Separate Composite/Task
+intervals attribute both attempts rather than hiding the retry as task
+work. Only the repaired draft publishes. No prepare or body-paint hunk
+was changed. Workspace tests, allocation checks, formatting and clippy
+pass.
+
+* DONE Missing equivalence cases
 :PROPERTIES:
 :ID: org:01a160ae-6445-71e7-825b-72fdbfcb342a
 :ADDED: [2026-10-21 Wed 15:56]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-23 Fri 13:10] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+:END:
+
+The terminal check at 100 and 54 columns covers Markdown motion and mouse
+point moves, plus Rust wrapping, truncation and the same point input.
+Opened screenshots show intact inline faces, syntax colours and truncated
+edges without stale rows; screen text also confirms the wrapped rows and
+continuation markers. The private terminal is stopped.
+The equivalence oracle now passes for truncated source, mouse clicks that
+move point and Markdown, at both widths. It compares cells, terminal
+cursor and accepted source proofs with a full repaint. Workspace tests,
+formatting and clippy pass, including the existing warm allocation
+regressions.
+
+
+The quick instruction gate passes in 181 seconds on core 18. Both arms
+are Rust 1.99 native release builds: control =8adfb2a8= and candidate
+=df9188a8=, its matching base plus this card's changes. The interleaved
+A/A null has a largest absolute paired deviation of 0.158%, below the
+0.5% refusal threshold. Each case passes Holm-corrected equivalence within
+1%; no regression or improvement is established. The current MDEs are
+0.27% to 0.90%, using paired runs rather than keys as independent samples.
+
+| Surface | Size   | Motion     | Pairs | Paired change | MDE   |
+|---------+--------+------------+-------+---------------+-------|
+| Org     | 170x48 | Left/Right |     4 |       +0.028% | 0.50% |
+| Rust    | 170x48 | Left/Right |     4 |       +0.019% | 0.79% |
+| Stats   | 170x48 | Left/Right |     3 |       +0.027% | 0.27% |
+| Org     | 54x30  | Up/Down    |     8 |       +0.015% | 0.90% |
+| Rust    | 54x30  | Up/Down    |     6 |       -0.005% | 0.87% |
+| Stats   | 54x30  | Up/Down    |     6 |       -0.003% | 0.78% |
+
+This is a regression check of settled motion; it does not measure the
+saving after an offscreen publication. That saving is proved by the
+retained-frame regression. No latency comparison was run. Reproduce with
+the committed quick-gate recipe and matching native arms; the candidate
+patch consists only of this card's paint guard, compose comment and tests.
+
+The measured patch was rebased onto =9b595f87= without conflicts; its
+commits are =6b7df69a=, =850a0f1d= and =a6e72376=. Final integration
+checks pass with a refreshed notes corpus: formatting, workspace tests
+and clippy, with no warnings.
+
+** Review 2026-10-23
+:PROPERTIES:
+:ID: org:01a16a7b-e7af-7244-b01c-fabb0258407a
+:ADDED: [2026-10-23 Fri 13:37]
+:END:
+Verdict: land =6b7df69a=, =850a0f1d= and =a6e72376=, reviewed against
+merge base =9b595f87=. No new defects or additional pre-existing findings.
+
+The broad poll-level paint bumps are removed. Chunk adoption retains its
+viewport-overlap guard; the approved large-line guard uses the current
+viewport at adoption, preserves the prepared row and version update, and
+invalidates readiness even offscreen. The regression schedules styling,
+moves the viewport before adoption, and checks both visible and offscreen
+outcomes. Active search still opts out of retained body painting; its
+publication test compares the resulting image with a full repaint.
+Projection, fold, theme and outline identities still invalidate their
+respective retained records, so removing the broad bumps loses no such
+invalidation.
+
+The kept-body decision is already made in frame/region planning on this
+base. The remaining row-mask lookup answers whether that particular row
+must paint. No canvas change is needed. The compose comment satisfies the
+explicit alternative in the gate: a repaired projection can move point,
+so echo position must refresh; unchanged input makes that refresh and the
+header cadence assignment idempotent. Separate Composite/Task intervals
+attribute each composition attempt. Only the repaired draft publishes.
+
+The added oracle cases cover Markdown, truncated source and a mouse press
+that resolves a different proved cell. The shared full-repaint comparison
+checks cell contents and faces, grapheme storage, cursor and source proofs.
+The offscreen-publication test also checks that the next motion keeps rows.
+The changed loops allocate no workspace; existing warm draw/presentation
+allocation regressions remain applicable.
+
+The reviewer built the debug binary and checked Markdown and Rust in a
+private terminal at 100 and 54 columns. Movement, mouse point moves,
+wrapped/truncated source and viewport jumps during initial styling passed.
+Opened screenshots showed intact Markdown faces, syntax colors, Unicode,
+truncation markers and modelines, without stale cells. The deterministic
+adoption regression supplies the scheduling/adoption interleaving that a
+terminal check cannot guarantee. Worker integration checks are recorded
+above. The reported six-case paired quick gate establishes equivalence,
+not a measured settled-motion gain; it was not rerun.
