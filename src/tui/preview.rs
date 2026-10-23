@@ -50,37 +50,45 @@ pub(super) struct PreviewOptions {
     /// Pickers may follow a ready superseded candidate during repeated input.
     /// Passive companions publish only their current selection.
     publish_superseded: bool,
+    /// Wake an idle host when its auxiliary details finish loading.
+    wake_on_ready: bool,
 }
 
 impl PreviewOptions {
     pub(super) const LINK_COMPANION: Self = Self {
         current_line: true,
         publish_superseded: false,
+        wake_on_ready: true,
     };
     /// `x f` previews a file in general.
     pub(super) const FIND_FILE: Self = Self {
         current_line: false,
         publish_superseded: true,
+        wake_on_ready: false,
     };
     /// `x b` previews a buffer at its point.
     pub(super) const BUFFERS: Self = Self {
         current_line: true,
         publish_superseded: true,
+        wake_on_ready: false,
     };
     /// `r` previews a mark.
     pub(super) const MARKS: Self = Self {
         current_line: true,
         publish_superseded: true,
+        wake_on_ready: false,
     };
     /// `g m` previews a mark in the buffer on screen.
     pub(super) const FILE_MARKS: Self = Self {
         current_line: true,
         publish_superseded: true,
+        wake_on_ready: false,
     };
     /// `M-.` and `M-k` preview a definition or reference.
     pub(super) const XREF: Self = Self {
         current_line: true,
         publish_superseded: true,
+        wake_on_ready: false,
     };
 }
 
@@ -283,8 +291,8 @@ struct Pending {
 
 /// The same cancellable loader serves previews that replace the window and
 /// auxiliary previews drawn beside a host that stays installed.
-fn preview_worker() -> LatestWorker<Request, Loaded> {
-    LatestWorker::spawn("Preview", |permit, request: Request| {
+fn preview_worker(wake_on_ready: bool) -> LatestWorker<Request, Loaded> {
+    let load = |permit: &crate::worker::WorkerPermit, request: Request| {
         let buffer = load_preview(permit, &request)?;
         let key = request.target.preparation.as_ref().map_or_else(
             || request.target.key.clone(),
@@ -295,7 +303,12 @@ fn preview_worker() -> LatestWorker<Request, Loaded> {
             target: request.target,
             buffer,
         })
-    })
+    };
+    if wake_on_ready {
+        LatestWorker::spawn_waking("Preview", load)
+    } else {
+        LatestWorker::spawn("Preview", load)
+    }
 }
 
 type SearchJob = crate::worker::WorkerJob<Arc<super::search_ui::SourceHighlights>>;
@@ -1587,8 +1600,9 @@ impl Preview {
         }
         let (width, height) = self.size(nav);
         let picker = self.picker();
+        let wake_on_ready = self.options.wake_on_ready;
         self.worker
-            .get_or_insert_with(preview_worker)
+            .get_or_insert_with(|| preview_worker(wake_on_ready))
             .request(Request {
                 target: target.clone(),
                 width,

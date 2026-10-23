@@ -139,9 +139,17 @@ retains one observed point, carrying it only across adoption of the same prepare
 document. This preserves dismissal and explicit click precedence at stationary
 point. Unchanged points and unchanged target identities allocate nothing; new
 targets use the existing cold inspection request path. Blank gaps retain the last
-selection. Pending inspection preparation holds the accepted contents frame;
-covering overlays can still publish independently. All content and related-action
-membership preparation remains worker-only.
+selection. Action inspections use the shared asynchronous readiness policy:
+point publishes while the first pane is empty or the previous complete details
+remain visible. Worker completion wakes result collection; pending inspection
+loading does not request a one-millisecond owner poll or hold the host interaction.
+Refitting a shown provider still uses the shared complete-frame styling fence.
+A visible inspection does not disable retention of the host body; the shared
+canvas plans the preview allocation separately. Changing the linked selection
+invalidates the host paint revision so previous emphasis is cleared before
+new emphasis is painted. Stable selections reuse their identity without
+cloning it on each poll. All content and related-action membership preparation
+remains worker-only.
 
 Prepared action spans explicitly opt into shared link hover. Cold projection
 preparation maps only copied source runs into cached terminal-column ranges;

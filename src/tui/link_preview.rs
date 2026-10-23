@@ -3,7 +3,7 @@ use super::{
     buffer::{LineLinks, PreviewLink, SelectedLink},
     canvas::{Canvas, Rect},
     motion::PointMotion,
-    preview::{AuxiliaryPreview, PreviewOptions, Target},
+    preview::{AuxiliaryPreview, PreviewOptions, PreviewReadiness, Target},
     window::{FrameLayout, LinkPreviewSpace},
     App, Navigation,
 };
@@ -16,6 +16,9 @@ mod target;
 /// requests and publication; this owner supplies only selection and placement.
 pub(super) struct Companion {
     preview: AuxiliaryPreview,
+    /// Last host overlay observed by the paint revision. Retain its identity
+    /// across replacement so an allocator cannot recycle it before comparison.
+    host_selection: Option<std::sync::Arc<super::prepared_action::Selection>>,
     explicit: bool,
     revision: Option<PreparedRevision>,
     offset: Option<LinkKey>,
@@ -139,6 +142,20 @@ impl Companion {
             .then(|| self.preview.action_selection())
             .flatten()
     }
+    fn host_selection_changed(&mut self) -> bool {
+        let current = self.action_selection();
+        let same = match (&self.host_selection, current) {
+            (None, None) => true,
+            (Some(previous), Some(current)) => std::sync::Arc::ptr_eq(previous, current),
+            _ => false,
+        };
+        if same {
+            return false;
+        }
+        self.host_selection = current.cloned();
+        true
+    }
+
     pub(super) fn set_source_layout(&mut self, defaults: super::line_wrap::Defaults) {
         self.preview.set_source_layout(defaults);
     }
@@ -146,6 +163,7 @@ impl Companion {
     fn new() -> Self {
         Self {
             preview: AuxiliaryPreview::new(PreviewOptions::LINK_COMPANION),
+            host_selection: None,
             explicit: false,
             revision: None,
             offset: None,
@@ -287,7 +305,7 @@ impl Companion {
         changed | visibility_changed | (visible && self.preview.poll())
     }
     pub(super) fn waiting(&self) -> bool {
-        self.visible && self.preview.waiting()
+        self.visible && self.preview.interaction_waiting()
     }
     pub(super) fn holding_frame(&self) -> bool {
         self.visible && self.preview.holding_frame()
@@ -498,6 +516,13 @@ impl App {
             .link_preview
             .take()
             .unwrap_or_else(|| Box::new(Companion::new()));
+        // Action inspection follows the host's point frame. Reuse the shared
+        // async policy, preserving first-fill state across target changes.
+        if companion.preview.readiness() != PreviewReadiness::Asynchronous {
+            companion
+                .preview
+                .set_readiness(PreviewReadiness::Asynchronous);
+        }
         companion.explicit = true;
         companion.revision = Some(self.buffer.prepared_document().revision());
         companion.selected = Some(action.target());
@@ -506,6 +531,9 @@ impl App {
         self.link_preview_space = LinkPreviewSpace::Below;
         self.link_preview_covered = false;
         companion.set_source_layout(self.source_layout);
+        if companion.host_selection_changed() {
+            self.paint_revision = self.paint_revision.wrapping_add(1);
+        }
         self.link_preview = Some(companion);
         self.keep_point_visible();
     }
@@ -553,10 +581,18 @@ impl App {
         true
     }
 
+    #[cfg(test)]
     pub(super) fn inspection_waiting(&self) -> bool {
-        self.link_preview
-            .as_ref()
-            .is_some_and(|companion| companion.explicit && companion.waiting())
+        self.link_preview.as_ref().is_some_and(|companion| {
+            companion.explicit && companion.visible && companion.preview.waiting()
+        })
+    }
+
+    #[cfg(test)]
+    pub(super) fn settle_inspection_for_test(&mut self) {
+        if let Some(companion) = self.link_preview.as_mut() {
+            companion.preview.settle_for_test();
+        }
     }
 
     pub(super) fn poll_link_preview(&mut self, covered: bool, interval: Duration) -> bool {
@@ -572,8 +608,12 @@ impl App {
             self.link_preview_space = LinkPreviewSpace::Below;
             let layout = self.frame_layout();
             let changed = companion.update_placement(layout.link_preview, interval, false);
+            let selection_changed = companion.host_selection_changed();
+            if selection_changed {
+                self.paint_revision = self.paint_revision.wrapping_add(1);
+            }
             self.link_preview = Some(companion);
-            return changed;
+            return changed | selection_changed;
         }
         // Incomplete host projections do not establish absence of a link. Keep
         // the last settled intent while still updating cover and placement.

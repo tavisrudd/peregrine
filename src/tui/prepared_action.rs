@@ -445,12 +445,7 @@ mod tests {
                 id: ActionId(0),
             });
             host.poll_link_preview(false, std::time::Duration::ZERO);
-            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
-            while host.link_preview_waiting() {
-                assert!(std::time::Instant::now() < deadline);
-                host.poll_link_preview(false, std::time::Duration::ZERO);
-                std::thread::sleep(std::time::Duration::from_millis(1));
-            }
+            host.settle_inspection_for_test();
             let row = (0..host.view.row_count())
                 .find(|row| !host.view.row_actions(*row).is_empty())
                 .unwrap();
@@ -648,12 +643,7 @@ mod tests {
                 id: ActionId(0),
             });
             host.poll_link_preview(false, std::time::Duration::ZERO);
-            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
-            while host.link_preview_waiting() {
-                assert!(std::time::Instant::now() < deadline, "inspection pending");
-                host.poll_link_preview(false, std::time::Duration::ZERO);
-                std::thread::sleep(std::time::Duration::from_millis(1));
-            }
+            host.settle_inspection_for_test();
             let mut canvas = super::super::canvas::Canvas::new(width, 30);
             host.draw(&mut canvas).unwrap();
             let rows = (0..30)

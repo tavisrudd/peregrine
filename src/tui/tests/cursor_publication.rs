@@ -315,7 +315,28 @@ fn cursor_command_recovers_point_below_viewport_with_one_publication() {
 }
 
 #[test]
-fn automatic_action_preview_holds_cursor_replay_until_details_are_ready() {
+fn automatic_action_preview_publishes_cursor_replay_before_details_are_ready() {
+    // Wake delivery is process-wide. Isolate this check from other tests that
+    // legitimately consume or produce wakes on their own worker threads.
+    const CHILD: &str = "OV_TEST_IDLE_INSPECTION_WAKE";
+    if std::env::var_os(CHILD).is_none() {
+        let output = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "tui::frame_state::tests::automatic_action_preview_publishes_cursor_replay_before_details_are_ready",
+                "--nocapture",
+            ])
+            .env(CHILD, "1")
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}\n{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        return;
+    }
     use crate::document::actions::{ActionDocument, ActionId, ActionProvider, SourceAction};
     use crate::org_node::{OrgBlock, StyledLine};
     use std::sync::{
@@ -385,37 +406,15 @@ fn automatic_action_preview_holds_cursor_replay_until_details_are_ready() {
         runtime.frame.input.pending_cursor.is_some(),
         "move must require row replay"
     );
-    assert!(super::frame_present::prepare_owned(&mut runtime, false, false)
+    let point_draft = super::frame_present::prepare_owned(&mut runtime, false, false)
         .unwrap()
-        .is_none());
+        .expect("pending inspection must not fence the point frame");
     assert!(runtime.frame.input.pending_cursor.is_none());
     assert_ne!(cursor_hit(&runtime), before);
     assert!(runtime.navigation.app.inspection_waiting());
-    runtime.frame.display.styling_hold_since = Some(Instant::now() - Duration::from_secs(1));
-    let (_, allocations) = crate::alloc_count::count_allocations(|| {
-        for _ in 0..100 {
-            assert!(super::frame_present::prepare_owned(&mut runtime, false, false)
-                .unwrap()
-                .is_none());
-        }
-    });
-    assert_eq!(allocations, 0);
-    assert_eq!(runtime.frame.display.presenter.presented_serial(), accepted);
-    ready.store(true, Ordering::Release);
-    let deadline = Instant::now() + Duration::from_secs(5);
-    let draft = loop {
-        runtime
-            .navigation
-            .app
-            .poll_link_preview(false, Duration::ZERO);
-        if let Some(draft) = super::frame_present::prepare_owned(&mut runtime, false, false).unwrap() {
-            break draft;
-        }
-        assert!(Instant::now() < deadline);
-        std::thread::yield_now();
-    };
-    assert!(!runtime.navigation.app.inspection_waiting());
-    assert!((0..30).any(|row| runtime
+    assert!(!runtime.navigation.app.link_preview_waiting());
+    assert!(!ready.load(Ordering::Acquire));
+    assert!(!(0..30).any(|row| runtime
         .frame
         .display
         .canvas
@@ -425,7 +424,64 @@ fn automatic_action_preview_holds_cursor_replay_until_details_are_ready() {
         runtime.frame.input.cursor_publication,
         super::frame_present::CursorPublicationState::Published
     ));
+    let mut output = TestOutput::new();
+    frame_present::publish(
+        PresentFacets {
+            navigation: &mut runtime.navigation,
+            frame: &mut runtime.frame,
+            messages: &mut runtime.messages,
+        },
+        &mut output,
+        point_draft,
+        None,
+    )
+    .unwrap();
+    let point_serial = runtime.frame.display.presenter.presented_serial();
+    assert_eq!(point_serial, accepted.map(|serial| serial + 1));
+    let (_, allocations) = crate::alloc_count::count_allocations(|| {
+        for _ in 0..100 {
+            assert!(runtime.navigation.app.inspection_waiting());
+            assert!(!runtime.navigation.app.link_preview_waiting());
+        }
+    });
+    assert_eq!(allocations, 0);
+    crate::wake::clear();
+    ready.store(true, Ordering::Release);
+    runtime.navigation.app.settle_inspection_for_test();
+    assert!(
+        crate::wake::is_wake(&crossterm::event::Event::Resize(100, 30), 100, 30),
+        "completed details must wake an idle UI without another input"
+    );
+    let draft = super::frame_present::prepare_owned(&mut runtime, false, false)
+        .unwrap()
+        .expect("worker completion may publish the details independently");
+    assert!(!runtime.navigation.app.inspection_waiting());
+    assert!((0..30).any(|row| runtime
+        .frame
+        .display
+        .canvas
+        .row_text(row)
+        .contains("Details ready")));
+    assert!(matches!(
+        runtime.frame.input.cursor_publication,
+        super::frame_present::CursorPublicationState::None
+    ));
     assert!(draft.layout.link_preview.is_some());
+    frame_present::publish(
+        PresentFacets {
+            navigation: &mut runtime.navigation,
+            frame: &mut runtime.frame,
+            messages: &mut runtime.messages,
+        },
+        &mut output,
+        draft,
+        None,
+    )
+    .unwrap();
+    assert_eq!(
+        runtime.frame.display.presenter.presented_serial(),
+        point_serial.map(|serial| serial + 1)
+    );
 
     // A new overlay is independent interaction. A pending inspection must not
     // prevent its menu from painting or require the worker to finish first.
@@ -443,9 +499,11 @@ fn automatic_action_preview_holds_cursor_replay_until_details_are_ready() {
         &runtime.frame.input.keymap,
         &crate::mode::ORG_MODE,
     ));
-    assert!(super::frame_present::prepare_owned(&mut runtime, false, true)
-        .unwrap()
-        .is_some());
+    assert!(
+        super::frame_present::prepare_owned(&mut runtime, false, true)
+            .unwrap()
+            .is_some()
+    );
     assert!(runtime.navigation.app.inspection_waiting());
 }
 

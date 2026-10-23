@@ -167,10 +167,9 @@ pub(super) fn prepare<Storage: AsRef<FrameScratch> + AsMut<FrameScratch>>(
     for _ in 0..4 {
         // Cursor replay can install its final point inside this loop. Observe
         // selection only after it settles, before any publishable composition.
-        // The details and cursor are one movement result, even when the worker
-        // takes longer than the ordinary temporary styling hold. A link preview
-        // selected here keeps the interaction open until its own content is
-        // installed, rather than loading the previous row's target next turn.
+        // Inspection loading is follow-up work, so point can publish first.
+        // The shared preview readiness policy below still protects any refit
+        // of an already shown provider from an incomplete frame.
         if runtime.frame.input.pending_cursor.is_none() && runtime.navigation.source_view.is_none()
         {
             let covered = !runtime.frame.input.overlay.is_none();
@@ -182,9 +181,6 @@ pub(super) fn prepare<Storage: AsRef<FrameScratch> + AsMut<FrameScratch>>(
                     .navigation
                     .app
                     .poll_link_preview(covered, runtime.frame.display.frame_rate.interval());
-            }
-            if !covered && runtime.navigation.app.inspection_waiting() {
-                return Ok(None);
             }
         }
         compose(

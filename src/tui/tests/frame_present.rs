@@ -726,6 +726,143 @@ fn cursor_only_frames_keep_body_rows_and_match_a_full_repaint() {
 }
 
 #[test]
+fn visible_inspection_keeps_uncovered_rows_and_updates_linked_selection() {
+    use crate::document::actions::{ActionDocument, ActionId, ActionProvider, SourceAction};
+    use crate::org_node::{OrgBlock, StyledLine};
+    use std::sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc,
+    };
+
+    fn checked(session: &mut SessionRuntime, context: &str) -> bool {
+        // The loop collects ready owner results before admitting a frame.
+        session.navigation.app.poll_link_preview(false, std::time::Duration::ZERO);
+        let draft = frame_present::prepare_owned(session, false, false)
+            .unwrap()
+            .expect("inspection frame publishes");
+        let body = draft.layout.rects.body;
+        assert!(body.height > 4);
+        let painted = session.frame.display.canvas.painted_rows()[body.y + 4];
+        frame_present::publish(
+            PresentFacets {
+                navigation: &mut session.navigation,
+                frame: &mut session.frame,
+                messages: &mut session.messages,
+            },
+            &mut TestOutput::new(),
+            draft,
+            None,
+        )
+        .unwrap();
+        frame_present::verify_presented(session, context).unwrap();
+        painted
+    }
+
+    struct Related(Arc<AtomicBool>);
+    impl ActionProvider for Related {
+        fn prepare(
+            &self,
+            action: ActionId,
+            permit: &crate::worker::WorkerPermit,
+        ) -> Result<ActionDocument, String> {
+            while !self.0.load(Ordering::Acquire) {
+                permit.check()?;
+                std::thread::yield_now();
+            }
+            Ok(ActionDocument {
+                label: "*retained-detail*".into(),
+                projection: crate::document::Projection::plain(
+                    format!("Detail {}", action.0).into(),
+                ),
+            })
+        }
+        fn related_actions(
+            &self,
+            action: ActionId,
+            _: &crate::worker::WorkerPermit,
+        ) -> Result<Vec<ActionId>, String> {
+            Ok(vec![action, ActionId(action.0 + 4)])
+        }
+    }
+    for width in [100, 54] {
+        let fixture = Fixture::new("kept-inspection");
+        let mut session = session(&fixture, width);
+        let mut projection = crate::org_node::write_blocks(
+            &[OrgBlock::StyledLiteral(
+                (0..60)
+                    .map(|id| StyledLine {
+                        text: format!("# chart row {id:02} with prose beside the action"),
+                        faces: Vec::new(),
+                        actions: vec![SourceAction {
+                            start: 0,
+                            end: 1,
+                            id: ActionId(id),
+                            hover: false,
+                        }],
+                    })
+                    .collect(),
+            )],
+            width,
+        );
+        let ready = Arc::new(AtomicBool::new(false));
+        projection.actions.provider = Some(Arc::new(Related(ready.clone())));
+        let document = crate::mode::inspection_document(projection).unwrap();
+        let first = document.actions().spans[0].start;
+        let second = document.actions().spans[1].start;
+        let path = Path::new("*retained-actions*");
+        let mut app = App::from_document(&document, path, width, 30);
+        let column = app.view.row_actions(0)[0].start;
+        app.set_prepared_point_from_row_byte(0, column + 2);
+        session.navigation = Navigation::new(app, None, false, path.into());
+        session.lay_out_windows(ScreenSize { width, height: 30 });
+        checked(&mut session, "inspection origin");
+        assert!(session.navigation.app.inspect_action_at(first));
+        checked(&mut session, "inspection point before details");
+        ready.store(true, Ordering::Release);
+        session.navigation.app.settle_inspection_for_test();
+        let painted = checked(&mut session, "linked selection appears");
+        assert!(
+            painted,
+            "new linked styling invalidates the host's old cells"
+        );
+        assert!(session
+            .navigation
+            .app
+            .link_preview
+            .as_ref()
+            .unwrap()
+            .action_selection()
+            .is_some());
+        for command in [ViewCommand::ForwardChar, ViewCommand::BackwardChar] {
+            run_cursor_fixture(&mut session, command, None);
+            let painted = checked(&mut session, "motion beside visible inspection");
+            assert!(
+                !painted,
+                "visible details must not disable host row retention at {width}"
+            );
+        }
+        ready.store(false, Ordering::Release);
+        assert!(session.navigation.app.inspect_action_at(second));
+        let painted = checked(
+            &mut session,
+            "old linked styling clears while replacement loads",
+        );
+        assert!(
+            painted,
+            "clearing the old linked styling invalidates host cells"
+        );
+        ready.store(true, Ordering::Release);
+        session.navigation.app.settle_inspection_for_test();
+        let painted = checked(&mut session, "replacement linked selection appears");
+        assert!(painted, "replacement linked styling invalidates host cells");
+        let painted = checked(&mut session, "unchanged replacement inspection");
+        assert!(!painted);
+        assert!(session.navigation.app.close_explicit_preview());
+        checked(&mut session, "closed inspection clears linked styling");
+    }
+}
+
+#[test]
 fn character_motion_with_a_visible_tree_keeps_body_rows_and_matches_a_full_repaint() {
     for source in [false, true] {
         for width in [100, 170] {

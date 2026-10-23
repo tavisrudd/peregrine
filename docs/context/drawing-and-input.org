@@ -193,13 +193,13 @@ replacing the snapshot or selecting another inspection revokes the old overlay.
 
 Point-following chart inspection uses the shared action-provider policy and
 window-local exact-point observation cache. Frame preparation observes settled
-point after private cursor replay, before publishing a new frame; after a replay
-it also polls the passive link preview, whose readiness then holds the
-interaction until the replayed row's preview is published. An uncovered
-pending inspection holds the accepted image until its details are ready, so
-cursor movement and details publish together; independent overlays can paint
-while that worker remains pending. The shared responsive phone-width heuristic
-selects desktop behavior from frame width, independently of pane or split width.
+point after private cursor replay, before publishing a new frame. Inspection
+loading is asynchronous: point publishes while details are pending, and the
+link companion wakes the idle UI when its loader publishes a result. The shared
+styled-row fence still protects refits of an already visible preview. Passive
+link previews retain their synchronous readiness. The shared responsive
+phone-width heuristic selects desktop behavior from frame width, independently
+of pane or split width.
 
 Lower inspection boxes use the shared auxiliary chrome policy without a modeline
 or outside bottom gap. Responsive allocation gives four rows back to the host

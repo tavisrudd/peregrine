@@ -712,7 +712,7 @@ impl window::WindowPaint for App {
         buffer: Option<buffer_store::BufferId>,
         now: Instant,
     ) -> Option<(cell_map::BodyPaint, Option<usize>)> {
-        // Rows that a pulse, search, picker, preview, link inspection or
+        // Rows that a pulse, search, picker, viewport preview or
         // pending highlighting may change are painted every frame.
         if self.entries.is_some()
             || self.viewport_preview.is_some()
@@ -723,10 +723,6 @@ impl window::WindowPaint for App {
                 .link_flash
                 .as_ref()
                 .is_some_and(|pulse| !pulse.finished(now))
-            || self
-                .link_preview
-                .as_ref()
-                .is_some_and(|preview| preview.action_selection().is_some())
             || self.waiting_for_code_highlighting()
         {
             return None;
