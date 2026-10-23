@@ -261,6 +261,10 @@ pub(super) struct Canvas {
     next_leaves: Vec<(super::window::WindowId, Rect)>,
     accepted_peers: Vec<super::window::FrameLayout>,
     next_peers: Vec<super::window::FrameLayout>,
+    accepted_dividers: Vec<(Rect, u64)>,
+    next_dividers: Vec<(Rect, u64)>,
+    divider_revision: u64,
+    layout_changed: bool,
     gap_shape: Vec<Rect>,
     gaps: Vec<ov_render::Rect>,
     pub(super) hot_line: Option<super::window::MouseTarget>,
@@ -784,6 +788,10 @@ impl Canvas {
             next_leaves: Vec::new(),
             accepted_peers: Vec::new(),
             next_peers: Vec::new(),
+            accepted_dividers: Vec::new(),
+            next_dividers: Vec::new(),
+            divider_revision: 0,
+            layout_changed: false,
             gap_shape: Vec::new(),
             gaps: Vec::new(),
             cursor_request: None,
@@ -909,6 +917,9 @@ impl Canvas {
             return;
         }
         for record in self.positions.accepted_paints() {
+            if self.layout_changed && !self.region_still_allocated(record, &layout) {
+                continue;
+            }
             let rect = record.rect();
             if rect.width != 0 && rect.height != 0 {
                 self.protected_bodies.push((rect, false));
@@ -959,28 +970,137 @@ impl Canvas {
         }
     }
 
-    /// Reject changed allocations before doing any partial composition.
+    /// Retire only regions whose owning allocation changed. The whole-frame
+    /// equality is a fast path, never a reason to invalidate unrelated owners.
     pub(super) fn plan_layout(
         &mut self,
         layout: super::window::FrameLayout,
         leaves: &[(super::window::WindowId, Rect)],
         peers: &[super::window::FrameLayout],
-    ) -> bool {
+        dividers: &[Rect],
+    ) {
         let same = self.accepted_layout == Some(layout)
             && self.accepted_leaves == leaves
             && self.accepted_peers == peers;
+        self.layout_changed = !same;
+        self.next_dividers.clear();
+        if same {
+            self.next_dividers
+                .extend_from_slice(&self.accepted_dividers);
+        } else {
+            for &divider in dividers {
+                let old = self
+                    .accepted_dividers
+                    .iter()
+                    .find(|(rect, _)| *rect == divider);
+                let old_headers = || {
+                    Self::divider_headers(
+                        self.accepted_layout.as_ref(),
+                        &self.accepted_peers,
+                        divider,
+                    )
+                };
+                let new_headers = || Self::divider_headers(Some(&layout), peers, divider);
+                let unchanged = old.is_some()
+                    && self.accepted_layout.is_some_and(|previous| {
+                        previous.panel.prompt == layout.panel.prompt
+                            && previous.panel.candidates == layout.panel.candidates
+                            && previous.echo == layout.echo
+                            && previous.prefix_menu == layout.prefix_menu
+                    })
+                    && old_headers().count() == new_headers().count()
+                    && old_headers().all(|header| new_headers().any(|next| header == next));
+                let revision = if unchanged {
+                    old.expect("unchanged divider").1
+                } else {
+                    self.divider_revision = self.divider_revision.wrapping_add(1);
+                    self.divider_revision
+                };
+                self.next_dividers.push((divider, revision));
+            }
+        }
         self.next_peers.clear();
         self.next_peers.extend_from_slice(peers);
         self.next_layout = Some(layout);
         self.next_leaves.clear();
         self.next_leaves.extend_from_slice(leaves);
-        same
+    }
+
+    /// Frame split borders depend on adjacent header backgrounds, not focus.
+    /// Compare exact patches only when layouts change; keep the revision in
+    /// the ordinary accepted paint record rather than hashing geometry.
+    fn divider_headers<'a>(
+        layout: Option<&'a super::window::FrameLayout>,
+        peers: &'a [super::window::FrameLayout],
+        divider: Rect,
+    ) -> impl Iterator<Item = Rect> + 'a {
+        layout.into_iter().chain(peers).filter_map(move |layout| {
+            let header = layout.rects.header;
+            (header.width != 0
+                && header.height != 0
+                && header.x + header.width == divider.x
+                && header.y >= divider.y
+                && header.y < divider.y + divider.height)
+                .then_some(Rect {
+                    x: divider.x,
+                    y: header.y,
+                    width: divider.width,
+                    height: header.height,
+                })
+        })
+    }
+
+    fn region_still_allocated(
+        &self,
+        record: &super::cell_map::PaintRecord,
+        selected: &super::window::FrameLayout,
+    ) -> bool {
+        use super::cell_map::{Paint, PaintRole};
+        let current =
+            if record.layout.frame == selected.frame && record.layout.window == selected.window {
+                Some(selected)
+            } else {
+                self.next_peers.iter().find(|peer| {
+                    peer.frame == record.layout.frame && peer.window == record.layout.window
+                })
+            };
+        match &record.paint {
+            Paint::Body(_) => current == Some(&record.layout),
+            Paint::Chrome {
+                role: PaintRole::Echo,
+                rect,
+                ..
+            } => *rect == selected.echo,
+            Paint::Chrome {
+                role: PaintRole::Divider,
+                rect,
+                ..
+            } => {
+                self.next_dividers
+                    .iter()
+                    .any(|(current, _)| current == rect)
+                    || current.is_some_and(|layout| layout.divider == Some(*rect))
+            }
+            Paint::Chrome { role, rect, .. } => current.is_some_and(|layout| match role {
+                PaintRole::Header => {
+                    *rect == layout.rects.header
+                        || layout.companion.is_some_and(|tree| *rect == tree.header)
+                }
+                PaintRole::Modeline => *rect == layout.rects.modeline,
+                PaintRole::Tree => {
+                    (layout.tree && *rect == layout.rects.body)
+                        || layout.companion.is_some_and(|tree| *rect == tree.body)
+                }
+                PaintRole::Echo | PaintRole::Divider => unreachable!(),
+            }),
+        }
     }
 
     /// Accept only the already-composed surface, together with its existing
     /// paint records. An abandoned draft or failed write cannot authorize reuse.
     pub(super) fn accept_surface(&mut self) {
         self.surface_accepted = true;
+        std::mem::swap(&mut self.accepted_dividers, &mut self.next_dividers);
         std::mem::swap(&mut self.accepted_peers, &mut self.next_peers);
         self.accepted_layout = self.next_layout;
         std::mem::swap(&mut self.accepted_leaves, &mut self.next_leaves);
@@ -1193,12 +1313,30 @@ impl Canvas {
             }
         }
         self.body_clear_pending = self.protected_bodies.iter().any(|(_, planned)| !planned);
+        let frame_divider = (role == super::cell_map::PaintRole::Divider)
+            .then(|| {
+                self.next_dividers
+                    .iter()
+                    .find(|(current, _)| *current == rect)
+            })
+            .flatten();
+        let identity = match (frame_divider, identity) {
+            (Some((_, revision)), Some(super::cell_map::ChromePaint::Revision(hot))) => {
+                Some(super::cell_map::ChromePaint::FrameDivider {
+                    revision: *revision,
+                    hot: hot != 0,
+                })
+            }
+            (_, identity) => identity,
+        };
         let record =
             identity
                 .filter(|_| self.body.permitted)
                 .map(|identity| super::cell_map::PaintRecord {
                     paint: super::cell_map::Paint::Chrome {
-                        owner: if role == super::cell_map::PaintRole::Echo {
+                        owner: if role == super::cell_map::PaintRole::Echo
+                            || frame_divider.is_some()
+                        {
                             super::cell_map::PaintScope::Frame(layout.frame)
                         } else {
                             super::cell_map::PaintScope::Window(super::window::WindowRef {

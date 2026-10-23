@@ -160,6 +160,7 @@ impl Eq for PaintOwner {}
 #[derive(Clone, PartialEq, Eq)]
 pub(super) enum ChromePaint {
     Revision(u64),
+    FrameDivider { revision: u64, hot: bool },
     Producer { owner: PaintOwner, revision: u64 },
     Pane(BodyPaint),
     Text(TextPaint),
@@ -216,9 +217,21 @@ impl PaintRecord {
             Paint::Chrome {
                 role: PaintRole::Echo,
                 ..
+            } | Paint::Chrome {
+                identity: ChromePaint::FrameDivider { .. },
+                ..
             }
         ) {
             true
+        } else if matches!(
+            self.paint,
+            Paint::Chrome {
+                role: PaintRole::Modeline,
+                ..
+            }
+        ) {
+            // The minibuffer owns input without changing this window's band.
+            self.layout.active == other.layout.active && self.chrome_hot == other.chrome_hot
         } else if matches!(self.paint, Paint::Chrome { .. }) {
             self.layout.active == other.layout.active
                 && self.layout.input_active == other.layout.input_active

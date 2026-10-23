@@ -386,16 +386,23 @@ fn compose_once(
     let previewing = frame.input.overlay.preview_mut().is_some();
     let may_keep = keep_body
         && !ghosting
-        && (frame.input.overlay.is_none() || previewing)
+        && (matches!(
+            frame.input.overlay,
+            Overlay::None
+                | Overlay::CommandPalette(_)
+                | Overlay::Choice(_)
+                | Overlay::TextPrompt(_)
+        ) || previewing)
         && layout.prefix_menu.is_none();
     frame.plan_other_windows(navigation, layout);
-    let same_layout =
-        frame
-            .display
-            .canvas
-            .plan_layout(layout, &frame.display.leaves, &frame.display.others);
+    frame.display.canvas.plan_layout(
+        layout,
+        &frame.display.leaves,
+        &frame.display.others,
+        &frame.display.dividers,
+    );
     if may_keep {
-        let presented = same_layout && frame.display.presenter.keeps_image(&frame.display.canvas);
+        let presented = frame.display.presenter.keeps_image(&frame.display.canvas);
         frame
             .display
             .canvas

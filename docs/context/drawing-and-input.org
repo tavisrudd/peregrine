@@ -1767,8 +1767,12 @@ the background pass's attachment. No authority is cached across passes.
   its own damage record answers row checks before unrelated chrome records.
   Headers and modelines have independent producer-owned revisions, including
   an owner identity so a replacement view cannot collide with a fresh
-  cache's revision. Echo identity compares resolved message/notice/prompt
-  text, styling, cursor and animation phases before formatting or decoding
+  cache's revision. A modeline depends on window focus and divider highlight,
+  not minibuffer input ownership or tree ownership. Bounded command, choice
+  and text minibuffers permit ordinary region retention; confirmation and
+  full-frame overlays keep their covering fallback. Echo identity compares
+  resolved message/notice/prompt text, styling, cursor and animation phases
+  before formatting or decoding
   the row. Exact text keys recycle capacity with the accepted/pending
   records, so changing position text does not allocate once warm.
   Unchanged chrome skips composition and staging; changed fields
@@ -1788,9 +1792,17 @@ the background pass's attachment. No authority is cached across passes.
   scanning the visible windows on every cell lookup. Internal proof-region
   and parked-window ID maps use the already locked =rustc-hash= hasher;
   their storage, key equality and authority checks stay the same. Kept hit
-  metadata remains available. Geometry is checked before partial composition,
-  and uncovered row spans are indexed only when the producer layout changes. Unchanged
-  dividers have records in the same list. Inactive kept regions skip dimming;
+  metadata remains available. A changed placed layout retires only its
+  affected producer rectangles. Unchanged windows retain their own body and
+  chrome records across a peer's tree toggle, resize or focus change; old
+  allocations that disappeared become gaps to clear. Whole-layout equality
+  only accelerates the unchanged case. Uncovered row spans are indexed only
+  when the protected producer geometry changes. Frame dividers use their
+  own frame-scoped records, keyed by hover state and exact adjacent header
+  patches and covering frame bands; focus changes do not change an unrelated
+  border's identity. A changed prompt or candidate band revokes border pixels
+  that the previous overlay could have covered.
+  Inactive kept regions skip dimming;
   newly composed regions receive it through the ordinary painter.
   Header identities belong to =HeaderLine= and modeline identities to
   =ModelineCache=. Each provider resolves its modeline text arguments in one

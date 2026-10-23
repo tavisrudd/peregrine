@@ -1211,6 +1211,182 @@ fn tree_header_owner_changes_at_phone_width_and_beside_a_split() {
     }
 }
 
+// The encoder positions every painted run with CUP. Count cells and erases,
+// not cursor placement or SGR, so a no-write assertion also catches the
+// cluster-safe whole-row fallback crossing a retained neighbour.
+fn rows_written_in(bytes: &[u8], rect: canvas::Rect, width: usize, height: usize) -> usize {
+    use unicode_width::UnicodeWidthChar;
+    let text = std::str::from_utf8(bytes).unwrap();
+    let mut chars = text.chars().peekable();
+    let (mut row, mut column) = (0usize, 0usize);
+    let mut rows = std::collections::BTreeSet::new();
+    let mut written = |y: usize, from: usize, to: usize| {
+        if y >= rect.y && y < rect.y + rect.height
+            && from < rect.x + rect.width && rect.x < to {
+            rows.insert(y);
+        }
+    };
+    while let Some(ch) = chars.next() {
+        if ch == '\x1b' {
+            match chars.next().expect("escape introducer") {
+                '[' => {
+                    let mut parameters = String::new();
+                    let command = loop {
+                        let next = chars.next().expect("complete CSI");
+                        if ('@'..='~').contains(&next) { break next; }
+                        parameters.push(next);
+                    };
+                    match command {
+                        'H' | 'f' => {
+                            let mut values = parameters.split(';').map(|p|
+                                p.parse::<usize>().unwrap_or(1).max(1) - 1);
+                            row = values.next().unwrap_or(0);
+                            column = values.next().unwrap_or(0);
+                        }
+                        'K' => written(row, column, width),
+                        'J' => { for y in 0..height { written(y, 0, width); } },
+                        'm' | 'h' | 'l' => {},
+                        other => panic!("unhandled frame CSI {other}"),
+                    }
+                }
+                ']' => loop {
+                    match chars.next().expect("complete OSC") {
+                        '\x07' => break,
+                        '\x1b' => { assert_eq!(chars.next(), Some('\\')); break; },
+                        _ => {},
+                    }
+                },
+                other => panic!("unhandled frame escape {other}"),
+            }
+        } else if !ch.is_control() {
+            let cells = ch.width().unwrap_or(0);
+            written(row, column, column + cells);
+            column += cells;
+        }
+    }
+    rows.len()
+}
+
+fn publish_with_untouched_windows(
+    session: &mut SessionRuntime,
+    untouched: &[(window::WindowId, canvas::Rect)],
+    context: &str,
+) {
+    let before = session.frame.display.canvas.composition_passes;
+    let menu_active = session.frame.input.overlay.is_menu();
+    let draft = frame_present::prepare_owned(session, false, menu_active).unwrap().unwrap();
+    assert_eq!(session.frame.display.canvas.composition_passes - before, 1, "{context}");
+    for (_, rect) in untouched {
+        assert!(!session.frame.display.canvas.damage().iter().any(|span|
+            span.x < rect.x + rect.width && rect.x < span.x + span.width
+                && span.y < rect.y + rect.height && rect.y < span.y + span.height),
+            "{context}: an unchanged window must not be composed: {rect:?}");
+    }
+    let mut output = TestOutput::new();
+    frame_present::publish(PresentFacets { navigation: &mut session.navigation,
+        frame: &mut session.frame, messages: &mut session.messages },
+        &mut output, draft, None).unwrap();
+    for (_, rect) in untouched {
+        assert_eq!(rows_written_in(&output.bytes, *rect,
+            session.frame.display.surface.width, session.frame.display.surface.height), 0,
+            "{context}: zero terminal rows written in {rect:?}");
+    }
+    frame_present::verify_presented(session, context).unwrap();
+}
+
+#[test]
+fn changing_one_windows_tree_and_focus_keeps_unaffected_windows() {
+    for source in [false, true] {
+        for width in [54, 270] {
+            for windows in [2, 3] {
+                let fixture = Fixture::new("local-layout-invalidation");
+                let mut session = cursor_test_session(&fixture, width, source);
+                for _ in 1..windows {
+                    session.run_window_command(if width > 100 { ViewCommand::SplitWindowRight }
+                        else { ViewCommand::SplitWindowBelow });
+                }
+                settle_retention_layout(&mut session);
+                for _ in 0..3 { publish_checked(&mut session, "warm split layouts"); }
+                let selected = session.frame.selection.selected();
+                let selected_rect = session.frame.display.leaves.iter()
+                    .find(|(id, _)| *id == selected).unwrap().1;
+                let mut untouched: Vec<_> = session.frame.display.leaves.iter().copied()
+                    .filter(|(id, _)| *id != selected).collect();
+                untouched.extend(session.frame.display.dividers.iter().copied()
+                    .filter(|rect| rect.x != selected_rect.x + selected_rect.width
+                        && rect.x + rect.width != selected_rect.x)
+                    .map(|rect| (selected, rect)));
+                for command in [ViewCommand::ToggleTree, ViewCommand::HideTree] {
+                    window::companion_command(companion_view(&mut session.navigation), command);
+                    settle_retention_layout(&mut session);
+                    publish_with_untouched_windows(&mut session, &untouched, "one tree toggled");
+                }
+                session.run_window_command(ViewCommand::OtherWindow);
+                settle_retention_layout(&mut session);
+                let new_selected = session.frame.selection.selected();
+                let mut untouched: Vec<_> = untouched.into_iter()
+                    .filter(|(id, _)| *id != new_selected && *id != selected).collect();
+                untouched.extend(session.frame.display.dividers.iter().copied()
+                    .map(|rect| (selected, rect)));
+                publish_with_untouched_windows(&mut session, &untouched, "focus affects only two owners");
+            }
+        }
+    }
+}
+
+#[test]
+fn echo_messages_fades_and_prompt_typing_keep_modelines() {
+    fn modelines(session: &SessionRuntime) -> Vec<(window::WindowId, canvas::Rect)> {
+        std::iter::once(&session.frame.display.presented)
+            .chain(session.frame.display.others.iter())
+            .map(|layout| (layout.window, layout.rects.modeline)).collect()
+    }
+    for source in [false, true] {
+        for width in [54, 170] {
+            let fixture = Fixture::new("echo-keeps-modeline");
+            let mut session = cursor_test_session(&fixture, width, source);
+            session.run_window_command(ViewCommand::SplitWindowBelow);
+            settle_retention_layout(&mut session);
+            for _ in 0..3 { publish_checked(&mut session, "warm echo fixture"); }
+            let chrome = modelines(&session);
+            for message in [Some("first message"), Some("second message"), None] {
+                session.frame.echo.notice = message.map(|text| (text.to_owned(), None));
+                publish_with_untouched_windows(&mut session, &chrome, "echo message only");
+            }
+            for label in ["12/340", "13/340"] {
+                session.frame.echo.position_notice = Some(position_notice::PositionNotice {
+                    label: label.to_owned(), since: Instant::now(),
+                    fade: position_notice::NoticeFade::Position,
+                });
+                publish_with_untouched_windows(&mut session, &chrome, "position notice only");
+            }
+            session.frame.echo.clear_position_notice();
+            // The mtime fade has broad plateaus; avoid racing the full oracle
+            // across a position fade's 40 ms phase boundary on a loaded host.
+            for milliseconds in [0, 700, 1300, 1900] {
+                session.frame.echo.mtime_notice = Some(position_notice::PositionNotice {
+                    label: "modified".to_owned(),
+                    since: Instant::now() - std::time::Duration::from_millis(milliseconds),
+                    fade: position_notice::NoticeFade::Mtime,
+                });
+                publish_with_untouched_windows(&mut session, &chrome, "notice fade only");
+            }
+            text_prompt::TextPrompt::open(&mut session.navigation.app,
+                &mut session.navigation.source_view);
+            session.frame.input.overlay = Overlay::TextPrompt(text_prompt::TextPrompt::new(
+                "Fill column:", "80".to_owned(), text_prompt::Purpose::FillColumn));
+            settle_retention_layout(&mut session);
+            for _ in 0..3 { publish_checked(&mut session, "open minibuffer"); }
+            let chrome = modelines(&session);
+            for code in [KeyCode::Char('1'), KeyCode::Backspace] {
+                let Overlay::TextPrompt(prompt) = &mut session.frame.input.overlay else { unreachable!() };
+                prompt.handle(&Event::Key(KeyEvent::new(code, KeyModifiers::NONE)));
+                publish_with_untouched_windows(&mut session, &chrome, "minibuffer text only");
+            }
+        }
+    }
+}
+
 #[test]
 fn modeline_divider_hover_leave_and_drag_end_match_a_full_repaint() {
     let fixture = Fixture::new("modeline-divider-identity");
