@@ -29,13 +29,23 @@ unchanged and frequency explaining only some cohorts. Keys arrive about
 L1 and L2, so a key after an idle gap may run on a cold core. The clean
 maxima (532 µs Org, 688 µs Stats) fit that.
 
-* Scope and gate
+Tavis (2026-10-22): MWAITX is the way to do this. AMD's user-mode
+=monitorx=/=mwaitx= lets a thread wait on a cache line with a timeout in a
+shallow state and wake within nanoseconds when the line is written, so the
+UI core never drops into C3 between keys and needs no root setting. Prior
+art to research first: =~/src/sessions= wakes cores this way; start at
+=src/daemon/cl_wait.rs=, =src/daemon/fused/mod.rs= and
+=src/tui_session/driver.rs=.
+
 :PROPERTIES:
 :ID: org:01a16530-2761-73a3-b556-53a35407bfdc
 :ADDED: [2026-10-22 Thu 12:56]
 :END:
 
-An experiment, then a recommendation. Tavis runs the root commands: disable
+Research first: how =~/src/sessions= uses MWAITX (or related waits) to keep
+cores warm and wake them when needed, what it waits on, its timeouts, power
+cost and fallbacks, and how that maps onto org-view's UI thread (it blocks
+in the input poll between keys). Then the experiment and a recommendation. Tavis runs the root commands: disable
 C3 on the UI's fast cores (0-3, 12-15) for the measurement and enable it
 again afterwards. Compare C3 enabled against disabled with the same binary
 and the C778 motion workload at fixed 30 ms pacing, quiet host, interleaved,
