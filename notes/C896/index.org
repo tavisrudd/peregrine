@@ -1,0 +1,57 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C896
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   Discovered by codex-1 on C894 2026-10-23: split resize 100/54 panics in Canvas::begin_retained_frame
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: f6e0a83f-f5e6-409f-b018-084de4c1f053
+:ID: org:01a16a2e-5216-76fd-a3ad-279032350ca2
+:ADDED: [2026-10-23 Fri 12:13]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-23 Fri 12:13]
+  Agent: opus-5.5-medium
+  Session-ID: f6e0a83f-f5e6-409f-b018-084de4c1f053
+:END:
+#+title: C896 — Retained canvas gap cache keyed by surface dimensions
+#+date: 2026-10-23
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a16a2e-5216-76fd-a3ad-278fff3ccde1
+:ADDED: [2026-10-23 Fri 12:13]
+:END:
+
+The cached =gap_shape= and =gaps= in =src/tui/canvas.rs= survive =start_frame=
+replacing the surface, and the gap rebuild checks only the protected
+rectangles. An unchanged protected shape, including an empty one, reuses
+rectangles from another width: a gap ending at column 100 is applied to a
+54-column row and =Canvas::begin_retained_frame= panics. Reproducer: an Org
+file at 100 by 30, =C-x 2=, then alternate 54 and 100 columns. Found by the
+C894 input listener's timing; latent on main. Details:
+[[id:org:01a16a2d-d1bd-72f3-9c3f-c0492a90a5cf][the C894 question]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a16a2e-5215-75df-a282-60cf86939842
+:ADDED: [2026-10-23 Fri 12:13]
+:END:
+
+Allowed paths: =src/tui/canvas.rs= and its tests.
+
+Done when:
+- [ ] The gap-cache key includes the canvas dimensions; a change rebuilds
+  with the retained vectors.
+- [ ] A canvas regression with unchanged protected rectangles (including
+  none) across shrink and growth fails before the fix.
+
+* TODO Retained canvas gap cache keyed by surface dimensions
+:PROPERTIES:
+:ID: org:01a16a2e-5215-75df-a282-60cebd74647f
+:ADDED: [2026-10-23 Fri 12:13]
+:END:
+
+Key the gap cache by dimensions and add the regression.
