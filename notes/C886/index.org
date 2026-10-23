@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C886
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C885: the shared outline header rebuilds plain labels, so 'Record 1 · 8.30 ms' shows its unit in heading colour; Tavis wants µs/ms shaded everywhere in the statistics view
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,9 @@
 :END:
 :CLOCK:
 CLOCK: [2026-10-22 Thu 21:06]--[2026-10-22 Thu 22:09] => 1:03
+CLOCK: [2026-10-23 Fri 09:24]--[2026-10-23 Fri 09:44] => 0:20
+CLOCK: [2026-10-23 Fri 09:47]--[2026-10-23 Fri 09:55] => 0:08
+CLOCK: [2026-10-23 Fri 09:55]--[2026-10-23 Fri 10:02] => 0:07
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-22 Thu 21:05]
@@ -23,6 +26,28 @@ CLOCK: [2026-10-22 Thu 21:06]--[2026-10-22 Thu 22:09] => 1:03
 - Clock-out [2026-10-22 Thu 22:09]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-in [2026-10-23 Fri 09:24]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-out [2026-10-23 Fri 09:44]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-in [2026-10-23 Fri 09:47]
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a16996-7f1e-7e73-a58b-22e707df2006
+- Clock-out [2026-10-23 Fri 09:55]
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a16996-7f1e-7e73-a58b-22e707df2006
+- Clock-in [2026-10-23 Fri 09:55]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-out [2026-10-23 Fri 10:02]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Card state STARTED → DONE [2026-10-23 Fri 10:02]
+  Note: c62a7195 b287621a 6a8fd1e2
+  Agent: opus-5.5-medium
+  Session-ID: f6e0a83f-f5e6-409f-b018-084de4c1f053
 :END:
 #+title: C886 — Outline header keeps the heading's own faces
 #+date: 2026-10-22
@@ -62,12 +87,17 @@ the source header adapter if it needs the same, their tests,
 Done when:
 - [X] "Record 1 · 8.30 ms" shows its unit shaded in the header; other
   headings keep their inline faces; screenshots at both widths.
-- [ ] Quick gate passes (no per-key cost).
+- [X] Quick gate passes (no per-key cost).
 
-* TODO Header keeps heading faces
+* DONE Header keeps heading faces
 :PROPERTIES:
 :ID: org:01a166ad-ae0a-76a1-a06f-3abecf04d9b3
 :ADDED: [2026-10-22 Thu 19:53]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-23 Fri 10:01] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
 :END:
 
 The shared header keeps plain labels for fitting and source-hit coordinates,
@@ -113,7 +143,8 @@ The follow-up keeps added face state behind one pointer so moving
 HeaderLine through its existing generic access does not copy extra vectors.
 Plain headings can answer from their prepared facts without rendering:
 unchanged raw/display title, no keyword, styled code literal or
-appearance. Styled headings retain the same prepared cache and ordinary renderer fallback.
+appearance. Styled headings retain the same prepared cache and ordinary
+renderer fallback.
 The failed comparison remains evidence; the revised candidate gets one
 quick gate after checks, without adding cases or rounds.
 
@@ -123,15 +154,122 @@ plain-text literals are inert; their face query allocates zero and does not
 invoke the renderer. Code literals and appearance annotations still take
 the ordinary prepared path.
 
-Paused for the night with the revised cache draft uncommitted in the
-worktree. Its formatting and full workspace tests pass. Clippy was queued
-behind another worker's retained test build and cancelled before starting
-on the supervisor's pause instruction. No revised candidate or second
-quick gate has run. The first candidate's failed gate remains above.
+The revised implementation is =075ae771=, rebased onto current main.
+Formatting, fresh-corpus workspace tests and clippy pass with zero
+warnings. Repeated terminal checks at 100 and 54 columns retain gray
+units beside heading-coloured numbers, code/emphasis/link faces and
+intact body/modeline text. All six revised screenshots were opened.
+The private tmux server is stopped.
 
-Next: run clippy, commit the cache revision, rebase onto current main,
-touch build.rs and rerun the full checks. Recheck terminal faces at both
-widths, retain a matching native candidate and run the revised quick gate
-once. The retained 108566f1 control includes C787; later main changes so
-far affect presenter tests only. Do not mark the task done until the
-performance gate passes.
+The revised quick gate compares native candidate =075ae771a5ab= with
+control =108566f12684=; later main changes affect presenter tests and
+supervisor documentation, leaving release code unchanged. Both arms use
+Rust 1.99.0 and the native target level. No latency claim is made.
+
+The revised gate still reports =regress=: phone Org Up/Down increases
+by 0.0842% (about 115 instructions per key by the run medians), with
+Holm-corrected regression p=0.00290. The other five cases pass corrected
+equivalence. This is a smaller regression than the prototype, but it does
+not meet the card's no-per-key-cost gate. The run completes in 184.0
+seconds with no abort, coalescing or trace-loss failure. No extra run or
+code iteration follows, as instructed.
+
+Ratios are geometric means of paired per-run candidate/control values.
+MDE is the current 90%-power minimum detectable instruction increase;
+Null is the largest absolute A/A ratio deviation.
+
+| Case        | Rounds | Ratio    | Null   | MDE   | Verdict |
+|-------------+--------+----------+--------+-------+---------|
+| Org 170 LR  |      4 | 1.000647 | 0.023% | 0.50% | pass    |
+| Rust 170 LR |      4 | 1.000155 | 0.025% | 0.79% | pass    |
+| Stats170 LR |      3 | 1.000973 | 0.000% | 0.24% | pass    |
+| Org 54 UD   |      8 | 1.000842 | 0.110% | 0.90% | regress |
+| Rust 54 UD  |      6 | 0.999854 | 0.154% | 0.87% | pass    |
+| Stats54 UD  |      6 | 1.001859 | 0.186% | 0.78% | pass    |
+
+Stopped at the authorized budget boundary. The source commits and
+checks are complete, and the header faces work at both widths, but the
+quick-gate checkbox and task remain open. Supervisor disposition is the
+next step; this worker will not adjust the implementation or repeat the
+comparison without further instruction.
+
+Supervisor disposition (2026-10-23): accepted. The one rejected case adds
+about 115 instructions per key (0.084%), below that case's A/A deviation
+of 0.110%, and the other five cases pass equivalence. Header faces are the
+requested behaviour; this cost does not justify another iteration. The
+quick-gate item is met by this disposition, pending the code review.
+
+Fix round 1 is complete in =6a8fd1e2=, rebased onto =dfaa701e=. The
+plain-title proof conservatively rejects potential inline syntax, so
+visible markers cannot disguise a styled heading as plain text. This
+check runs only on a heading preparation miss; the per-key range-hit
+path is unchanged. Generated plain titles and warmed header draws retain
+zero-allocation coverage.
+
+The regression covers marker-visible Org underline, code and both
+markers, including a theme switch that changes code and marker colours.
+Formatting, fresh-corpus workspace tests and clippy pass with zero
+warnings. The exact reported heading is checked in a real terminal at
+100 and 54 columns with markers shown. Both screenshots were opened:
+underline, green code, gray markers and the CJK suffix remain intact.
+The private server is stopped. The supervisor-accepted quick gate above
+is preserved; no additional measurement was run.
+
+** Review 2026-10-23
+:PROPERTIES:
+:ID: org:01a169af-efe5-7535-9571-b38e92402383
+:ADDED: [2026-10-23 Fri 09:55]
+:END:
+
+- =2ba3bf47=: land with the corrected follow-up; not as a standalone
+  performance candidate, whose earlier quick gate was rejected.
+- =075ae771=: fix first. One P2 defect in the final series.
+
+1. P2, [[file-rev:075ae771:src/tui/document_view/chrome.rs][chrome.rs]],
+   lines 290-299: raw/display title equality does not prove an unstyled
+   heading when emphasis markers are visible. Start with a faces theme
+   setting =hide-emphasis-markers = false= and this Org heading, followed
+   by enough body paragraphs to scroll it above the viewport:
+
+   #+begin_example
+   * Title _under_ =code= pre界
+   #+end_example
+
+   At both 100 and 54 columns the header is entirely heading blue, without
+   the underline, green code or grey marker faces that its body heading
+   has. All shortcut predicates pass: no keyword, raw equals display,
+   no appearance annotation and no Code literal. Ordinary Org inline
+   markup is not a Code literal. The same terminal fixture keeps those
+   faces on =2ba3bf47=; =075ae771= introduces the early return.
+   Smallest fix: make the plain-title proof reject potentially styled
+   inline syntax, using prepared facts or a conservative cold-path check,
+   while retaining the allocation-free plain generated-title path. Add
+   marker-visible Org code/emphasis coverage, including theme switching;
+   face preparation must still remain outside the per-key range hit.
+
+Cache review: the boxed owner preserves the existing early range return.
+The preparation key uses canonical PreparedRevision identity, canonical
+heading byte offset and theme generation. Width/point changes reuse it;
+changed preparation/theme clears the heading map before reuse. The shared
+HeaderOutline defaults preserve source adapters, with no new mode/kind
+branch. UTF-8 fitting clips spans to visible label bytes before converting
+cells, so the ellipsis keeps heading chrome. Existing regressions cover
+repeat/revisit preparation, changed revision, theme hold invalidation,
+section offsets, and zero-allocation warmed drawing/plain generated facts.
+
+Independent debug terminal checks used a private server and private XDG
+state. Org code/underline/link faces and Markdown code/italic/link faces
+passed at 100/54. A live generated =Record 1 · 9.65 ms= header retained
+heading-coloured numbers and =#808080= units at both widths; the exact
+8.30 ms synthetic case is covered by the worker's regression. Wide Unicode
+text before a clipped code span kept its blue ellipsis at 54 columns.
+Source headers, resizing and header-prefix navigation remained usable.
+All nine screenshots were opened. The marker-visible failure was
+also compared with the first commit's debug binary. No source was edited.
+The private server/viewers and review scratch artifacts were removed.
+
+The supervisor's accepted final quick gate is preserved: phone Org
+Up/Down adds 0.0842%; the other five cases pass corrected equivalence.
+No quick gate or other performance measurement was rerun. Standard check
+results remain the worker's evidence; reviewer builds were for UI checks.
+No unrelated pre-existing defect was identified in this review.
