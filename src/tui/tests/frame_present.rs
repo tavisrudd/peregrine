@@ -552,12 +552,88 @@ fn wrapped_fixture(fixture: &Fixture) -> std::path::PathBuf {
     path
 }
 
+fn markdown_motion_session(fixture: &Fixture, width: usize) -> SessionRuntime {
+    let mut runtime = session(fixture, width);
+    let path = fixture.path("motion.md");
+    let text = "# Markdown motion\n\n".to_owned()
+        + &(0..60)
+            .map(|row| format!("Paragraph {row} with **emphasis**, `code` and ordinary words.\n\n"))
+            .collect::<String>();
+    fs::write(&path, &text).unwrap();
+    let document = OutlineDocument::from_source(&crate::mode::MARKDOWN_MODE, &text, &path);
+    let app = App::from_document(&document, &path, width, 30);
+    runtime.navigation.switch_buffer(
+        (path, None),
+        navigation::Buffer::Document(Box::new(navigation::DocumentBuffer::new(app, document))),
+        navigation::Leave::BACK,
+    );
+    runtime
+        .frame
+        .input
+        .keymap
+        .set_modes(&crate::mode::MARKDOWN_MODE, &[], &[]);
+    runtime.lay_out_windows(ScreenSize { width, height: 30 });
+    runtime
+}
+
+/// Follow the ordinary pointer path: route against accepted layout, resolve a
+/// proved cell, let the owner handle the press, then install its exact stop.
+fn click_another_presented_point(runtime: &mut SessionRuntime) {
+    use super::super::{cursor_dispatch, motion::CursorWindow};
+    let layout = runtime.frame.display.presented;
+    let before = runtime.navigation.source_view.as_ref().map_or_else(
+        || runtime.navigation.app.character_hit(),
+        |view| view.character_hit(),
+    );
+    let body = layout.rects.body;
+    let (routed, point) = (body.y + 1..body.y + body.height.min(8))
+        .flat_map(|row| (body.x + 2..body.x + body.width.min(12)).map(move |column| (row, column)))
+        .find_map(|(row, column)| {
+            let routed = layout.route_mouse(MouseEvent {
+                kind: MouseEventKind::Down(MouseButton::Left),
+                column: column as u16,
+                row: row as u16,
+                modifiers: KeyModifiers::NONE,
+            })?;
+            let point = cursor_dispatch::pointer_point(
+                runtime,
+                routed.event.row as usize,
+                routed.event.column as usize,
+            )?;
+            (Some(point.target.hit.byte) != before.map(|hit| hit.byte)).then_some((routed, point))
+        })
+        .expect("a different proved source cell is visible");
+    let expected = point.target.hit.byte;
+    if let Some(view) = runtime.navigation.source_view.as_mut() {
+        view.handle_in_with_position(
+            Event::Mouse(routed.event),
+            Some((layout, routed.target)),
+            Some(point.clone()),
+        );
+        cursor_dispatch::install_stop(view, point, true);
+        assert_eq!(view.character_hit().map(|hit| hit.byte), Some(expected));
+    } else {
+        runtime.navigation.app.mouse_in_with_position(
+            routed.event,
+            layout,
+            routed.target,
+            Some(point.clone()),
+        );
+        cursor_dispatch::install_stop(&mut runtime.navigation.app, point, true);
+        assert_eq!(
+            runtime.navigation.app.character_hit().map(|hit| hit.byte),
+            Some(expected)
+        );
+    }
+}
+
 /// C755: a frame where only point moved keeps the selected window's
 /// presented body rows and paints just point's rows, and every such frame
 /// shows exactly what a full repaint would: character, word and line motion,
 /// across wrapped rows, with the current-line highlight appearing on the
-/// first motion, in Org and source windows at desktop and phone widths and
-/// beside a split.
+/// first motion, in Org, Markdown, wrapped and truncated source windows at
+/// desktop and phone widths and beside a split. A mouse press then moves point
+/// using the accepted cell image and gets the same full-repaint oracle.
 #[test]
 fn cursor_only_frames_keep_body_rows_and_match_a_full_repaint() {
     use ViewCommand::*;
@@ -575,14 +651,32 @@ fn cursor_only_frames_keep_body_rows_and_match_a_full_repaint() {
         BackwardWord,
         LineDown,
     ];
-    for (name, split) in [("org", false), ("source", false), ("wrapped", false), ("org", true)] {
+    for (name, split) in [
+        ("org", false), ("markdown", false), ("source", false),
+        ("wrapped", false), ("truncated", false), ("org", true),
+    ] {
         for width in [100, 54] {
             let fixture = Fixture::new(&format!("kept-body-{name}-{split}-{width}"));
             let mut session = match name {
                 "org" => session(&fixture, width),
+                "markdown" => markdown_motion_session(&fixture, width),
                 "source" => rust_session(&fixture, width),
                 _ => rust_session_from_path(&fixture, width, wrapped_fixture(&fixture)),
             };
+            if name == "truncated" {
+                super::super::line_wrap::LineWrapOwner::configure_line_wrap(
+                    session.navigation.source_view.as_mut().unwrap(),
+                    super::super::line_wrap::Defaults {
+                        style: super::super::line_wrap::Style::Off,
+                    },
+                );
+                assert_eq!(
+                    super::super::line_wrap::LineWrapOwner::line_wrap_settings(
+                        session.navigation.source_view.as_ref().unwrap(),
+                    ).style(),
+                    super::super::line_wrap::Style::Off,
+                );
+            }
             if split {
                 // Side by side where the frame is wide enough, else stacked.
                 let split = if width >= 100 {
@@ -622,6 +716,11 @@ fn cursor_only_frames_keep_body_rows_and_match_a_full_repaint() {
                 }
             }
             assert!(kept_frames > motions.len() / 2, "{context}: {kept_frames} kept");
+            let top = window_top(&session);
+            click_another_presented_point(&mut session);
+            assert_eq!(window_top(&session), top, "{context}: a visible click does not scroll");
+            let (kept, _) = publish_checked(&mut session, &format!("{context} mouse point move"));
+            assert!(kept, "{context}: a mouse point move keeps body rows");
         }
     }
 }
