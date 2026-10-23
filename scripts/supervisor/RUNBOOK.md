@@ -233,3 +233,6 @@ commit card notes only when no worker's fast-forward is pending.
   concurrency design (C894). The review worker runs at medium by default.
 - Tavis pauses ergodis on request when an org-view measurement is ready to
   run (2026-10-23): ask him, then GO once the host is quiet.
+- Luna for simple work (2026-10-23): a well-specified, simpler implementation
+  card (a test flake, a bounded fix with clear Done-when items) can run on
+  Luna (`codex --yolo -m gpt-6-luna`); Sol at medium for the rest.
