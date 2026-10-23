@@ -559,7 +559,7 @@ impl Statistics {
         )
         .into()]));
         overview.body.push(OrgBlock::Paragraph(vec![format!(
-            "Process ID {}.",
+            "Process ID {}",
             std::process::id()
         )
         .into()]));

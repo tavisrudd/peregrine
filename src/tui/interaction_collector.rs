@@ -2805,7 +2805,7 @@ mod tests {
         let snapshot = aggregate.statistics.snapshot(100).projection;
         assert!(snapshot.contains("Resident memory · latest"));
         assert!(snapshot.contains("ms at snapshot"));
-        assert!(snapshot.contains(&format!("Process ID {}.", std::process::id())));
+        assert!(snapshot.contains(&format!("Process ID {}", std::process::id())));
         assert!(snapshot.contains("● Resident memory"));
     }
 
