@@ -266,6 +266,7 @@ pub(super) struct Canvas {
     divider_revision: u64,
     layout_changed: bool,
     gap_shape: Vec<Rect>,
+    gap_dimensions: (usize, usize),
     gaps: Vec<ov_render::Rect>,
     pub(super) hot_line: Option<super::window::MouseTarget>,
     cursor_request: Option<CursorRequest>,
@@ -793,6 +794,7 @@ impl Canvas {
             divider_revision: 0,
             layout_changed: false,
             gap_shape: Vec::new(),
+            gap_dimensions: (0, 0),
             gaps: Vec::new(),
             cursor_request: None,
             cursor_point: None,
@@ -927,13 +929,16 @@ impl Canvas {
         }
         self.body_clear_pending = !self.protected_bodies.is_empty();
         self.painted_rows.fill(false);
-        let shape_changed = self.gap_shape.len() != self.protected_bodies.len()
+        let dimensions = (self.width(), self.height());
+        let shape_changed = self.gap_dimensions != dimensions
+            || self.gap_shape.len() != self.protected_bodies.len()
             || self
                 .gap_shape
                 .iter()
                 .zip(&self.protected_bodies)
                 .any(|(old, (rect, _))| old != rect);
         if shape_changed {
+            self.gap_dimensions = dimensions;
             self.gap_shape.clear();
             self.gap_shape
                 .extend(self.protected_bodies.iter().map(|(rect, _)| *rect));
@@ -3298,6 +3303,76 @@ mod tests {
                 assert!(canvas.plan_chrome(layout, role, chrome, Some(1)));
                 assert!(canvas.positions.pending_paint_at(0).is_some());
             }
+        }
+    }
+
+    #[test]
+    fn retained_gaps_follow_surface_dimensions_with_unchanged_protected_rectangles() {
+        use super::super::{cell_map::PaintRole, window};
+
+        fn layout(width: usize, height: usize) -> window::FrameLayout {
+            window::FrameLayout::in_rect(
+                window::FrameId(0),
+                window::WindowId::FIRST,
+                rect(0, 0, width, height),
+                window::PanelRequest::default(),
+                0,
+            )
+        }
+        fn present(canvas: &mut Canvas, width: usize, height: usize, protected: Option<Rect>) {
+            canvas.begin_frame(width, height);
+            canvas.permit_kept_body(true);
+            if let Some(protected) = protected {
+                canvas.plan_chrome(layout(width, height), PaintRole::Echo, protected, Some(1));
+            }
+            for row in 0..height {
+                canvas.text(row, 0, &"X".repeat(width), width);
+            }
+            canvas.positions.completed();
+            canvas.verified_surface();
+        }
+
+        let body = rect(2, 1, 8, 2);
+        for protected in [Some(body), None] {
+            let mut canvas = Canvas::new(100, 8);
+            // Populate the cache before an empty protected shape as well.
+            present(&mut canvas, 100, 8, Some(body));
+            canvas.begin_retained_frame(100, 8, layout(100, 8), true);
+            let capacity = (canvas.gap_shape.capacity(), canvas.gaps.capacity());
+            for (width, height) in [(100, 8), (54, 6), (100, 8), (100, 6), (54, 8)] {
+                present(&mut canvas, width, height, protected);
+                canvas.begin_retained_frame(width, height, layout(width, height), true);
+                assert_eq!(
+                    (canvas.gap_shape.capacity(), canvas.gaps.capacity()),
+                    capacity
+                );
+                for row in 0..height {
+                    let expected: String = (0..width)
+                        .map(|column| {
+                            if protected.is_some_and(|rect| {
+                                (rect.y..rect.y + rect.height).contains(&row)
+                                    && (rect.x..rect.x + rect.width).contains(&column)
+                            }) {
+                                'X'
+                            } else {
+                                ' '
+                            }
+                        })
+                        .collect();
+                    assert_eq!(
+                        canvas.row_text(row),
+                        expected,
+                        "{width}x{height}, row {row}"
+                    );
+                }
+            }
+            let (_, allocations) = crate::alloc_count::count_allocations(|| {
+                for _ in 0..8 {
+                    canvas.verified_surface();
+                    canvas.begin_retained_frame(54, 8, layout(54, 8), true);
+                }
+            });
+            assert_eq!(allocations, 0);
         }
     }
 
