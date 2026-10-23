@@ -1,0 +1,56 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C891
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Discovered by the C723 branch inventory (codex-3, vetted by supervisor 2026-10-23)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: f6e0a83f-f5e6-409f-b018-084de4c1f053
+:ID: org:01a169a7-798c-76c2-b96e-541cde0afac1
+:ADDED: [2026-10-23 Fri 09:45]
+:END:
+#+title: C891 — Entry input intent survives pending query and domain changes
+#+date: 2026-10-23
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a169a7-798c-76c2-b96e-541b9f30403f
+:ADDED: [2026-10-23 Fri 09:45]
+:END:
+
+Three ordering defects in the shared entry controller, all present on main
+for directory mode as well as zoxide:
+- a match step (=C-s=) issued while a query job runs is dropped;
+- wheel or movement during a pending query reschedules and discards the
+  projection repeatedly;
+- movement across a changing candidate domain (=M-p=, =End=, =RET= in one
+  burst) acts on the old domain.
+Evidence, items 4 to 6: [[id:org:01a169a5-15e5-7208-b18f-319ccb0aefc3][findings still relevant on main]]
+in the C723 branch inventory.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a169a7-798c-76c2-b96e-541a7a80992a
+:ADDED: [2026-10-23 Fri 09:45]
+:END:
+
+Allowed paths: =src/tui/entry_view.rs=, =src/tui/entry_pointer.rs=,
+=src/tui/search_ui.rs=, their tests, =docs/context/navigation-and-pickers.org=.
+
+Done when:
+- [ ] Each defect reproduced by a deterministic test before its fix.
+- [ ] Pending match steps and endpoint moves apply to the result they were
+  issued against; wheel input carries selection by identity without
+  restarting query work.
+- [ ] One commit per defect; quick gate passes.
+
+* TODO Entry input intent survives pending query and domain changes
+:PROPERTIES:
+:ID: org:01a169a7-798c-76c2-b96e-5419e0fc7a42
+:ADDED: [2026-10-23 Fri 09:45]
+:END:
+
+Reproduce, then fix each defect separately through one bounded shared
+intent contract.

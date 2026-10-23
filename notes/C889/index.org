@@ -1,0 +1,52 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C889
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Discovered by the C723 branch inventory (codex-3, vetted by supervisor 2026-10-23)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: f6e0a83f-f5e6-409f-b018-084de4c1f053
+:ID: org:01a169a7-7922-70f9-82ae-fda755b3ff4d
+:ADDED: [2026-10-23 Fri 09:45]
+:END:
+#+title: C889 — Bound generated path-tree expansion
+#+date: 2026-10-23
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a169a7-7921-7694-a5b9-5981c2ca6685
+:ADDED: [2026-10-23 Fri 09:45]
+:END:
+
+=PathTree::from_paths= clones every missing ancestor of every admitted path
+into several containers with no node, depth or byte bound of its own, and
+probes =.git= for each node. The 4,096-choice limit caps it indirectly, so
+this is a robustness bound, not an observed stall. Evidence:
+[[id:org:01a169a5-15e6-771a-8d3b-b65881e208c1][expanded-tree admission]] in the C723
+branch inventory. Coordinate storage accounting with [[file:../C724/index.org][C724]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a169a7-7921-7694-a5b9-5980e18b85ea
+:ADDED: [2026-10-23 Fri 09:45]
+:END:
+
+Allowed paths: =src/tui/entry_view/path_tree.rs=, =src/tui/zoxide.rs=,
+their tests, =docs/context/navigation-and-pickers.org=.
+
+Done when:
+- [ ] Deep, wide and long-path fixtures stop at explicit node, depth and
+  byte bounds before excess allocation, with checked arithmetic.
+- [ ] Raw identity and rank order unchanged; a cancelled build publishes
+  nothing.
+- [ ] Tree and project-probe counts appear in the stage record.
+
+* TODO Bound generated path-tree expansion
+:PROPERTIES:
+:ID: org:01a169a7-7921-7694-a5b9-597f2705615c
+:ADDED: [2026-10-23 Fri 09:45]
+:END:
+
+Add admission bounds to the shared tree builder before path copies.

@@ -1,0 +1,57 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C890
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Discovered by the C723 branch inventory (codex-3, vetted by supervisor 2026-10-23)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: f6e0a83f-f5e6-409f-b018-084de4c1f053
+:ID: org:01a169a7-7957-740d-9b16-c31f238f3c1d
+:ADDED: [2026-10-23 Fri 09:45]
+:END:
+#+title: C890 — Shared entry-host overlay dispatch and hosted command availability
+#+date: 2026-10-23
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a169a7-7957-740d-9b16-c31e283dfd11
+:ADDED: [2026-10-23 Fri 09:45]
+:END:
+
+The run loop takes or matches the zoxide overlay variant separately for
+polling, holds, pointers and commands, and the command context disables window
+input under the overlay, so =core/entry-parent= is hidden although the modal
+=C-l= binding exists. The C723 branch's final split (small work and input
+capabilities, a hosted-entry command fact) fits =AGENTS.md=. Evidence:
+[[id:org:01a169a5-15e6-771a-8d3b-b651fc888227][overlay capabilities]] in the C723
+branch inventory. =Menu::applicable= also clones the resource key on every
+poll.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a169a7-7957-740d-9b16-c31ddb4879f6
+:ADDED: [2026-10-23 Fri 09:45]
+:END:
+
+Allowed paths: =src/tui.rs=, =src/tui/overlay.rs=, =src/tui/zoxide.rs=,
+=src/tui/keymap.rs=, =src/tui/preview.rs=, their tests,
+=docs/context/navigation-and-pickers.org=, =docs/context/drawing-and-input.org=.
+
+Done when:
+- [ ] Overlay polling, input and completion go through one capability
+  owner; no zoxide variant match remains in the run loop.
+- [ ] Bound hosted entry commands agree across key dispatch, =*help*= and
+  =M-x=.
+- [ ] Origin check allocates zero; other overlays unchanged in behaviour
+  and quick gate.
+
+* TODO Shared entry-host overlay dispatch and hosted command availability
+:PROPERTIES:
+:ID: org:01a169a7-7957-740d-9b16-c31c39aa1878
+:ADDED: [2026-10-23 Fri 09:45]
+:END:
+
+Introduce the overlay work and input capabilities and the hosted-entry
+command context; port design, not the branch's code.

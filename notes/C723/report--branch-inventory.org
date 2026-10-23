@@ -1,0 +1,659 @@
+#+title: Zoxide branch inventory
+
+* Result
+:PROPERTIES:
+:ID: org:01a169a5-15e6-771a-8d3b-b65f746bef04
+:ADDED: [2026-10-23 Fri 09:43]
+:END:
+
+The branch contains useful shared-controller work, but should not be merged or
+cherry-picked as a series. Its native reader and asynchronous-preview outcome
+already exist on main. Some remaining differences are deliberate main policy;
+others are unfixed performance, resource-admission or input-ordering problems.
+
+This inventory covers all 24 commits in =main..c723=, with branch head
+=e1421105=, main =e9ca4b78= and merge base =3e2e4c4f=. Main has 331 commits
+after that base outside the branch. File line numbers below refer to that main
+snapshot. The detached worker checkout has identical relevant source files.
+This was static inspection only: no builds, measurements or terminal checks.
+No source, card state, branch or worker worktree was changed.
+
+The normalized inventory has 26 items: 7 LANDED, 7 SUPERSEDED and 12 UNIQUE.
+These count behavior/tooling groups, not commits; several commits mix groups.
+UNIQUE means absent from main, including proposals and deliberately omitted
+behavior. It does not mean the branch implementation is ready to port.
+
+The scope decisions on [[file:notes/C737/index.org][C737]] and
+[[file:notes/C739/index.org][C739]] matter. C737 deliberately retained an open
+error menu, the overflow error and the static settings source. C739 required
+an initially empty preview pane, without loading labels, and preserved other
+pickers' behavior. This report does not reverse those decisions.
+
+* Item dispositions
+:PROPERTIES:
+:ID: org:01a169a5-15e6-771a-8d3b-b65eb46c7800
+:ADDED: [2026-10-23 Fri 09:43]
+:END:
+
+| Item | Disposition | Behavior or fix                               |
+|------+-------------+-----------------------------------------------|
+| L1   | LANDED      | Native formats, bounded reads and stages      |
+| L2   | LANDED      | Startup source base; absolute-path autonomy   |
+| L3   | LANDED      | Acceptance-time captured symlink policy       |
+| L4   | LANDED      | Exclusions and default home in both formats   |
+| L5   | LANDED      | Bounded process-output prefix decoding        |
+| L6   | LANDED      | Menu observer and native phase profile hook   |
+| L7   | LANDED      | Sample-owned UI phase retention               |
+| S1   | SUPERSEDED  | Owned-source settings transport               |
+| S2   | SUPERSEDED  | Async preview and complete-provider retention |
+| S3   | SUPERSEDED  | Probe experiment helper and serial decision   |
+| S4   | SUPERSEDED  | Missing-text repair after preview scrolling   |
+| S5   | SUPERSEDED  | Interim loading and synchronous placeholders  |
+| S6   | SUPERSEDED  | Branch-specific release acceptance records    |
+| S7   | SUPERSEDED  | Earlier native rejection/parity assumptions   |
+| U1   | UNIQUE      | Prepared chrome avoids input-thread I/O       |
+| U2   | UNIQUE      | Expanded-tree limits and detailed probe facts |
+| U3   | UNIQUE      | Query refinement and viewport-only text       |
+| U4   | UNIQUE      | Deferred filesystem validation design         |
+| U5   | UNIQUE      | Initial failure dismissal and CLI diagnostics |
+| U6   | UNIQUE      | Retain choices and typed refresh errors       |
+| U7   | UNIQUE      | Initial-source publication and short deadline |
+| U8   | UNIQUE      | Top-4096 admission with persistent notice     |
+| U9   | UNIQUE      | Shared overlay work/input and hosted commands |
+| U10  | UNIQUE      | Presented-row clicks during query replacement |
+| U11  | UNIQUE      | Typed-match focus and modal match keys        |
+| U12  | UNIQUE      | Real-CLI database parity driver               |
+
+** Landed evidence
+:PROPERTIES:
+:ID: org:01a169a5-15e6-771a-8d3b-b65d59bedf51
+:ADDED: [2026-10-23 Fri 09:43]
+:END:
+
+L1: =06e79c05= installs the native binary/text reader, descriptor bounds,
+compact decoded records, ranking, fallback and shared worker-stage wrapper.
+See [[file-rev:e9ca4b78:src/tui/zoxide/database.rs][database.rs]], lines 103,
+196, 371 and 452, and [[file-rev:e9ca4b78:src/worker.rs][worker.rs]], line 232.
+The native path remains read-only; fallback can run zoxide's ordinary writes.
+
+L2: =06e79c05= and =5b2f3165= preserve the captured source base and derive
+policy on the first loading worker. =b087d05d= and =10803a29= centralize raw
+environment capture. Database lines 110-117 require startup cwd only for
+relative data directories; fallback lines 206-227 use the same rule. The
+branch's unused browsing-root parameter is absent.
+
+L3: [[file-rev:e9ca4b78:src/tui/zoxide.rs][zoxide.rs]], lines 329-340 and
+383-407, passes the captured flag into destination validation and chooses
+metadata or symlink_metadata before fresh root-policy preparation. This covers
+the branch's acceptance correction, rather than relying on earlier eligibility.
+
+L4: Database lines 183-190 apply captured exclusions independently of format;
+lines 339-359 implement explicit globs and escaped default home. =22f91cf3=
+also handles lossy home spelling. Binary exclusions are not outstanding.
+
+L5: Database lines 753-755 stop after =CHOICE_LIMIT + 1= distinct valid paths.
+Trailing unpublished relative/NUL/invalid records are not scanned. The prefix
+bound is landed even though main rejects overflow at the consumer.
+
+L6: =2018871c= installs
+[[file-rev:e9ca4b78:scripts/zoxide_profile.py][zoxide_profile.py]]. Its current
+contents differ from the branch by one comment. That includes query observers,
+rotating paired/null runs and separate options/preview evidence. Database line
+1571 retains the ignored native phase/output hook. These are not missing tools.
+
+L7: =cdcbd52e= implements sample-owned UI phase spans. See
+[[file-rev:e9ca4b78:src/tui/interaction_event_context.rs][event context]],
+lines 51-155, and
+[[file-rev:e9ca4b78:src/tui/interaction_details.rs][interaction details]],
+lines 1485-1544 and 1678-1680. Expired raw worker/milestone evidence remains
+distinct from retained UI phases. The old all-phases-lost proposal is not an
+unimplemented branch feature; the original record's exact cause remains unknown.
+
+** Supersession evidence
+:PROPERTIES:
+:ID: org:01a169a5-15e6-771a-8d3b-b65c14897dfb
+:ADDED: [2026-10-23 Fri 09:43]
+:END:
+
+S1: C737 replaced the owned/static Source enum and session field with a
+startup-initialized static source. Zoxide lines 24-44 and database lines 41-75
+provide immutable captured policy without the branch's interface conversion.
+This matches current behavior, though it does not offer independently
+configured sources within one process. Do not reintroduce that conversion just
+to repeat C866's environment-capture work.
+
+S2: =da54e1cb=, =472f120c= and =0f3f32f5= implement an explicit shared preview
+readiness option. Zoxide line 227 opts in; shared
+[[file-rev:e9ca4b78:src/tui/preview.rs][preview.rs]], lines 475-540 and 699-724,
+separates first fill, replacement and exact selected-target completion. C739
+retains the complete previous provider and refit hold. Unlike the branch's
+waking-worker change, current main bounds a short asynchronous polling grace.
+No preview-continuity port is needed. =f4c3c9e8= subsequently sizes directory
+preview scans to visible rows, and =6ff4ca9c= shares status/chrome fallback.
+
+S3: =51733669= replaces the branch's generic test-only probe helper and Python
+driver with a local pooled experiment in
+[[file-rev:e9ca4b78:src/tui/zoxide/probe_profile.rs][probe_profile.rs]]. It
+compares ordered flags and retains serial production probes. The same cold
+filesystem question remains unproved; the retired helper is not a production
+fix to recover. C737 records both the warm overhead and the cold-evidence limit.
+
+S4: The main PathTree materializes every row. EntryProjection has no
+materialized range, so preview scrolling cannot leave its text range. The
+branch's rescheduling repair is needed only if U3 is adopted; main's
+[[file-rev:e9ca4b78:src/tui/entry_view.rs][entry_view.rs]], lines 2304-2344,
+therefore has no equivalent missing-text defect today.
+
+S5: The branch introduced loading feedback, then removed it in =e1421105=.
+Main never adopted that source hold or synchronous placeholder. Preview lines
+621-648 always draw/stage a non-error synchronous provider, and C739 chooses
+plain empty first-fill space. The false idle placeholder and query loading
+flash are absent. Restoring their intermediate tests would regress main policy.
+
+S6: =cc02bc2f= and =d90e7968= change notes only. Their comparisons describe
+old branch arms and mixed/null-limited results, not acceptance of a port onto
+today's main. C737-C744 provide later native/preview evidence. Preserve the
+historical reports, but do not carry their green checks onto new code.
+
+S7: C737's later fixes supersede stricter branch decoding assumptions:
+=5621deff= retries zoxide-readable incompatible records through fallback,
+=2ccf872f= treats dangling database links as absent, =e2441d09= explicitly
+disclaims CLI equal-score order, and =d1c40a9b= uses a validated UTF-8 arena.
+Database lines 417-449 and 501-506 show the resulting contracts. Deterministic
+reverse stored ordinal remains; universal CLI tie parity is not promised.
+
+* Commit coverage
+:PROPERTIES:
+:ID: org:01a169a5-15e6-771a-8d3b-b65b0e0eb6e5
+:ADDED: [2026-10-23 Fri 09:43]
+:END:
+
+Every commit in =git log --reverse main..c723= appears below. The item table
+and evidence sections supply each row's disposition, including mixed commits.
+
+| Commit   | Introduced behavior or correction      | Items                    |
+|----------+----------------------------------------+--------------------------|
+| 4ec5f7f1 | Native loading, chrome, limits, tools  | L1,L2,L6,S1,S7,U1,U2,U12 |
+| ba405ff0 | Visible options, refinement, preview   | L6,S2,U3                 |
+| 2ee636eb | Deferred validation proposal           | U4                       |
+| 8f3e7365 | Failed-source restore and polling      | U5,U7,S5                 |
+| 9c208022 | Destination symlink validation         | L3                       |
+| 161fad9a | Pooled metadata experiment             | S3                       |
+| 4861a0d5 | Startup-relative source base           | L2                       |
+| 93441c57 | Preview scroll/restore rescheduling    | S4                       |
+| b34c6215 | Failed refresh retains facts           | U6                       |
+| 39279b86 | Bounded hold and loading feedback      | S5,U7                    |
+| fa7a80f6 | Cleanup before standalone diagnostics  | U5                       |
+| 1db9b939 | Binary and text exclusions             | L4,S7                    |
+| f7c90efd | Best choices and persistent notice     | L5,U8                    |
+| 8601d246 | Overlay work/completion; owner         | U9                       |
+| cc02bc2f | First-review and release notes         | S6                       |
+| 08687025 | Absolute source independent of cwd     | L2                       |
+| 629b93c9 | Stop fallback parsing; derive notice   | L5,U8                    |
+| 151ce47b | Source/query split; retained witness   | U6,U7,U10                |
+| ae2487ab | Preview retention and placeholder      | S2,S5                    |
+| f0979696 | Capability-based modal input           | U9                       |
+| 7ff8f38e | First typed match and C-s/C-r bindings | U11                      |
+| 8fb5f7be | First real options publication gate    | U7                       |
+| d90e7968 | Second-review release notes            | S6                       |
+| e1421105 | Short source job; input capability     | S5,U7,U9                 |
+
+Additional main source references used below:
+- [[file-rev:e9ca4b78:src/tui/entry_view/path_tree.rs][path_tree.rs]].
+- [[file-rev:e9ca4b78:src/tui/keymap.rs][keymap.rs]].
+- [[file-rev:e9ca4b78:src/tui/entry_pointer.rs][entry_pointer.rs]].
+- [[file-rev:e9ca4b78:src/tui/overlay.rs][overlay.rs]].
+- [[file-rev:e9ca4b78:src/tui.rs][tui.rs]].
+
+The original design and follow-up cards were also recorded on main by
+=4fc1e750=. Their unfinished packed-tree, shared-row and retention plans do
+not constitute additional implemented branch fixes. Existing cards are named
+below instead of proposing duplicates.
+
+* Unique items
+:PROPERTIES:
+:ID: org:01a169a5-15e6-771a-8d3b-b65a8296c8ed
+:ADDED: [2026-10-23 Fri 09:43]
+:END:
+
+** U1 Prepared entry chrome
+:PROPERTIES:
+:ID: org:01a169a5-15e6-771a-8d3b-b6593b18af90
+:ADDED: [2026-10-23 Fri 09:43]
+:END:
+
+Proposed card title: Prepare entry labels without input-thread filesystem I/O.
+
+The defect remains. Menu construction calls EntryWindow::from_snapshot at
+zoxide line 215; entry_view lines 1290-1296 call display_path and construct
+root chrome. [[file-rev:e9ca4b78:src/paths.rs][paths.rs]], lines 77-85, performs
+canonicalization and ancestor filesystem probes. Entry selection repeats that
+helper at entry_view line 1748. C866 removed repeated environment reads, not
+these filesystem calls. The branch supplies EntryChrome and a lexical seed;
+its initial fix does not by itself remove every selection-label call.
+
+Scope: the shared snapshot/chrome capability, seed inputs, and prepared
+selection labels. Port size: medium, roughly a few hundred lines including
+regressions and adapter plumbing. Fit: shared immutable facts and explicit
+display policy fit AGENTS.md; a zoxide-only label renderer would not.
+
+Done when: injected filesystem counters prove no menu/selection input-path
+probes; raw targets, project labels and Unicode output remain correct; all
+entry hosts retain their intended labels; warm input/drawing allocations stay
+bounded and desktop/phone UI and retained comparisons pass.
+
+** U2 Expanded-tree admission
+:PROPERTIES:
+:ID: org:01a169a5-15e6-771a-8d3b-b65881e208c1
+:ADDED: [2026-10-23 Fri 09:43]
+:END:
+
+Proposed card title: Bound generated path-tree expansion and expose probe
+counts.
+
+The defect remains. PathTree::from_paths, lines 33-75, clones every missing
+ancestor into multiple containers without a node, depth or aggregate-byte cap.
+The database byte/record/choice limits do not bound that expanded storage
+tightly. A supported database can contain long absolute paths with many unique
+ancestors; path cloning occurs before existence of those ancestor nodes matters.
+The branch adds 65,536-node, 4,096-depth and conservative 64 MiB bounds, plus
+tree/project stage counts. Main has only the enclosing zoxide-path-tree stage
+at zoxide line 93, with .git work interleaved at path_tree line 50.
+
+Scope: shared tree admission before path copies, checked arithmetic, and
+bounded node/probe accounting. Port size: small to medium. Fit: one shared
+builder and WorkerPermit checks; coordinate its storage accounting with
+[[file:notes/C724/index.org][C724]], without requiring packed storage first.
+
+Done when: deterministic deep/wide/long-path fixtures fail within admission
+bounds before excess allocation; exact raw identity/order remains; cancelled
+builds publish nothing; probe counts and stages identify the accepted tree;
+allocation ceilings and retained comparisons cover the changed loops.
+
+** U3 Query and viewport preparation
+:PROPERTIES:
+:ID: org:01a169a5-15e6-771a-8d3b-b6579e65c5d7
+:ADDED: [2026-10-23 Fri 09:43]
+:END:
+
+Proposed card title: Reuse path-tree query facts and prepare only visible text.
+
+The missing optimization remains. Query::project at zoxide lines 168-182 calls
+PathTree::project on every geometry projection. Path_tree lines 102-148 rebuild
+the matcher and membership; lines 164-264 format every logical row even when
+the budget is small. Geometry changes therefore repeat matching, and plain
+query extensions rescan the complete ranked domain. The branch separates
+immutable Matches/logical rows, conservative refinement and viewport text.
+
+Scope: EntryQuery defaults, shared tree facts, materialized-range publication,
+and every scroll/restore/resize path. Port size: large, several hundred
+production lines plus broad regressions; do not cherry-pick ba405ff0. Fit:
+generic capabilities fit, but changed pointer/publication behavior must be
+explicit and isolated. Rework changed loops to avoid per-row formatting and
+frame-constant branches; the old patch is not a performance-rule waiver.
+C737 intentionally deferred this scope. Extend
+[[file:notes/C724/index.org][C724]] and coordinate with
+[[file:notes/C725/index.org][C725]] rather than file a duplicate storage card.
+
+Done when: refinement/full-scan membership agrees across operators and domain
+changes; geometry does not rematch; only viewport text is materialized; S4's
+scroll repair is included; source, query and actual-frame authority remain
+distinct; all hosts preserve timing/output, with measured preparation and
+allocation evidence. No cold-filesystem speedup follows from this alone.
+
+** U4 Deferred filesystem validation
+:PROPERTIES:
+:ID: org:01a169a5-15e6-771a-8d3b-b6564db34061
+:ADDED: [2026-10-23 Fri 09:43]
+:END:
+
+Proposed card title: Decide whether zoxide may display unvalidated history.
+
+This is a unique design, not implemented branch code. The eager dependency
+remains: database lines 542-578 check eligible destinations serially, and
+path_tree line 50 probes .git for every expanded node before publication.
+The proposal removes default existence checks and defers project facts, while
+Enter validates the exact selected destination. It can show missing or
+symlink-disallowed history until acceptance, changing membership semantics.
+Later branch discussion prioritizes the probe experiment instead; C737 leaves
+probes serial and explicitly cancels its deferred-project task.
+
+Scope: a behavior decision and bounded design, followed by a separate runtime
+card only if accepted. Port size: large; there is no patch to transplant.
+Fit: shared query/project-fact interfaces and bounded worker ownership are
+required; no custom scheduler or per-path jobs. Snapshot project styling and
+cancelled blocked-syscall ownership need explicit contracts.
+
+Done when: the user decides missing-entry, symlink and capacity behavior;
+the design specifies consistent styling, cancellation and validation races;
+injected gates can prove the proposed options path avoids offscreen probes.
+Do not claim that warm measurements reproduce the original cold-ZFS stall.
+
+** U5 Initial failure outcome
+:PROPERTIES:
+:ID: org:01a169a5-15e6-771a-8d3b-b65590269421
+:ADDED: [2026-10-23 Fri 09:43]
+:END:
+
+Proposed card title: Decide and implement initial zoxide failure completion.
+
+The behavior is absent, but the branch's silent-exit defect is absent too.
+Main's zoxide Action at lines 186-190 has no Failed variant; Menu::poll at
+290-315 leaves source errors in the menu. finish_zoxide_menu at tui lines
+4213-4255 has no error completion. Thus missing history keeps an error menu
+until cancellation, including standalone picking; it does not silently exit
+as the intermediate branch did. C737 explicitly chose this behavior.
+
+Scope: only if that policy changes, restore the exact caller on initial failure
+and return standalone errors through normal terminal cleanup. Port size:
+medium, with shared completion work from U9. Fit: typed shared completion and
+one lifecycle owner; do not copy failure handling into each view.
+
+Done when: a missing/empty/corrupt/failing source has the decided result;
+directory query/cursor, parked picker and collection survive restoration;
+direct CLI failures emit diagnostics after cleanup, with exit 2 distinct from
+cancel 1; no stale result or empty intermediate frame publishes at either width.
+No immediate defect card is warranted solely to duplicate fa7a80f6.
+
+** U6 Failed refresh retention
+:PROPERTIES:
+:ID: org:01a169a5-15e6-771a-8d3b-b654eb869744
+:ADDED: [2026-10-23 Fri 09:43]
+:END:
+
+Proposed card title: Preserve entry choices and source-error identity on
+refresh.
+
+The underlying defect remains, although the branch-only automatic menu close
+does not. Entry_view lines 2144-2149 clear installed query results on refresh
+failure. Refresh at lines 2425-2428 also discards accepted query facts. A loaded
+window refreshed against an unreadable source loses its choices and selection.
+The sole notice string also serves editable query notices: installation at
+1919-1957 can replace its text. There is no distinct refresh error or first
+installed-snapshot fact. The zoxide menu has no default refresh binding, so
+reproduce through the shared EntryRefresh command or an explicit test adapter,
+not a claimed existing M-z refresh key.
+
+Scope: shared optional failed-refresh retention and typed error/lifecycle state.
+Port size: medium. Fit: reusable controller policy, not an overlay-specific
+snapshot copy. Include recovery when a query or later refresh succeeds; the
+branch still leaves its separate error sticky after the third review.
+
+Done when: a gated failed refresh preserves installed query/selection/choices
+for opted-in hosts; initial and subsequent errors are distinct; later success
+clears obsolete source errors without hiding newer query errors; other hosts
+retain their specified behavior and all normal checks pass.
+
+** U7 Initial options admission
+:PROPERTIES:
+:ID: org:01a169a5-15e6-771a-8d3b-b653239d4f13
+:ADDED: [2026-10-23 Fri 09:43]
+:END:
+
+Proposed card title: Admit modal source rows before first options publication.
+
+Main lacks the branch's first-source admission contract. Zoxide lines 238-239
+fit an empty seed and then start refresh; entry_view lines 2797-2804 stage rows
+without a source-refresh/first-real-snapshot predicate. Its hold at 2888-2891
+covers preview preparation, not navigation-source acquisition. A delayed source
+can therefore permit empty seed publication. This is a static dependency
+finding, not a newly observed screen flash. C737 requires no blank flashes.
+
+Scope: opt-in shared source readiness, one initial publication owner and a
+finite complete loading/error policy compatible with no loading indicators.
+Port size: medium to large; combine lifecycle implementation with U5/U6 only
+after their policies are settled. Fit: explicit controller policy and typed
+owner facts; keep ordinary discovery follow-ups outside the admission barrier.
+
+The branch head is not a complete fix: its two-second deadline bounds refresh,
+but source_pending also holds for later query/projection jobs before first
+publication. The refresh can finish while sustained typing keeps replacing
+those jobs. Their lifetime is not bounded by the refresh deadline.
+
+Done when: gated source, early seed-query results, sustained typing and stale
+completion cannot publish empty seed authority or hold indefinitely; ordinary
+discovery is unchanged; query echo/cancellation follows the decided policy;
+successful options and preview publications remain independently evidenced.
+
+** U8 Choice overflow policy
+:PROPERTIES:
+:ID: org:01a169a5-15e6-771a-8d3b-b652919a7cb4
+:ADDED: [2026-10-23 Fri 09:43]
+:END:
+
+Proposed card title: Decide and preserve the best bounded zoxide choices.
+
+The behavior remains absent by an explicit C737 decision. Native eligibility
+stops at one overflow witness at database line 576, but Snapshot::from_paths
+at zoxide lines 88-90 rejects the entire load above 4,096. Main has no
+source_notice capability. With 4,097 eligible paths the menu reports an error,
+where the branch truncates ranked paths and retains a notice while filtering.
+This applies to native and fallback choices.
+
+Scope: resolve the contradictory historical choices, then add a shared source
+notice and bounded consumer admission if top choices are desired. Port size:
+small to medium. Fit: immutable source facts and shared notice composition;
+derive the displayed limit once, outside painting. Do not silently truncate.
+
+Done when: the user confirms overflow behavior; exact-limit versus overflow,
+duplicates, rank order and malformed trailing output are covered; any omission
+notice survives query/count updates; both widths show usable choices or the
+decided explicit error. Preserve the already-landed L5 prefix bound.
+
+** U9 Overlay capabilities
+:PROPERTIES:
+:ID: org:01a169a5-15e6-771a-8d3b-b651fc888227
+:ADDED: [2026-10-23 Fri 09:43]
+:END:
+
+Proposed card title: Share entry-host overlay dispatch and command availability.
+
+The architectural gap remains. Tui lines 4779, 5425, 6415 and 7261 separately
+take or match the zoxide variant for polling, holds, pointers and commands.
+Preview lines 427-432 separately collect only its entry state at the late
+boundary. Overlay has no optional work/input capability. Command context at
+tui lines 4056-4067 disables window input under the overlay; keymap lines
+2437-2446 then hide EntryParent despite the modal C-l binding at line 891.
+The branch's generic hosted-entry fact addresses this mismatch.
+
+Menu::applicable at zoxide line 243 also compares an owned nav.key on each
+poll; [[file-rev:e9ca4b78:src/tui/navigation.rs][navigation.rs]], lines
+1517-1523, clones the resource key. The branch uses borrowed nav.shows, avoiding
+that allocation. Treat this as a small independent fix if needed sooner.
+
+Scope: small separate work/input traits, typed completion and a generic hosted
+command context. Port size: medium, with sensitive run-loop integration. Fit:
+the final branch split fits AGENTS.md better than its earlier BackgroundWork
+trait swallowing input. Preserve current named-command admission, paste payload,
+ownership and presented-pointer guards; do not copy old dispatch wholesale.
+
+Done when: polling and completion use one owner at both boundaries; background
+work without input capability falls through normally; bound hosted commands
+agree in key dispatch/help/palette; origin checks allocate zero; all unrelated
+overlay behavior and timing remain intact.
+
+** U10 Retained-row input
+:PROPERTIES:
+:ID: org:01a169a5-15e6-771a-8d3b-b65050161038
+:ADDED: [2026-10-23 Fri 09:43]
+:END:
+
+Proposed card title: Decide pointer input while replacement entry queries run.
+
+The branch behavior is absent. Entry_view line 1565 advances pointer generation
+as soon as work is scheduled, and lines 2902-2903 reject clicks while jobs run.
+Entry_pointer lines 210-211 enforce that rejection even while prior rows remain
+visible. C737/C739 deliberately avoided accepting stale-query rows, so absence
+alone is not permission to port this change. Current wheel movement already
+uses allocation authority separately at entry_pointer lines 189-205.
+
+Scope: decide whether a click means the displayed candidate during replacement,
+then define a shared presentation witness and identity-based selection carry.
+Port size: medium to large. Fit: one shared pointer/publication boundary; an
+unqualified generation-removal change would weaken existing guards.
+
+Done when: accepted clicks identify the actual successfully displayed row;
+replacement invalidates old authority until flush; resize/source changes stay
+guarded; repeated wheel/click input does not restart query work or select a
+different candidate after installation. The branch does not satisfy the last
+condition: its third review still finds rescheduling in select_index.
+
+** U11 Typed match focus
+:PROPERTIES:
+:ID: org:01a169a5-15e5-7208-b18f-319e85d0eb6f
+:ADDED: [2026-10-23 Fri 09:43]
+:END:
+
+Proposed card title: Focus typed path matches and expose shared match
+navigation.
+
+The missing behavior remains. Path_tree lines 266-281 prefer the common
+ancestor even for a nonempty query. For ranked paths under separate rust
+subtrees, typing rust can select their nonmatching shared parent. Main's
+zoxide key table at keymap lines 887-897 has no C-s/C-r bindings. The branch
+selects the first matched logical row in display order and binds existing
+EntryNextMatch/EntryPreviousMatch, skipping connecting context rows.
+
+Scope: query-focus policy supplied as facts, shared selection behavior, modal
+bindings and hosted-command availability from U9. Port size: small to medium.
+Fit: shared match navigation and named keys; no mode test in generic movement.
+Reconcile RET documentation: it acts on the selected leaf/stem, rather than
+promising that a typed query initially selects a shared stem.
+
+Done when: empty-query common focus is preserved; typed queries select the first
+actual displayed match, including ranked ancestors and hidden full-path hits;
+C-s/C-r work from Org and directory callers and survive pending preparation;
+RET/docs/help agree. Queueing pending match steps is an additional fix: the
+branch itself still discards them.
+
+** U12 Real-CLI parity tooling
+:PROPERTIES:
+:ID: org:01a169a5-15e5-7208-b18f-319d104bb22a
+:ADDED: [2026-10-23 Fri 09:43]
+:END:
+
+Proposed card title: Restore explicit native-reader compatibility fixtures.
+
+The tooling gap remains. Main retains native_database_profile at database line
+1571 and its ordered-output hook at 1627-1642, but has no
+=scripts/zoxide_database_check.py=. The branch driver compares private binary
+and pinned text CLI fixtures, read-only native checksums, whitespace,
+exclusions, large ties and query/add-written states. Its N/2N attribution is
+distinct from the existing observer. No production defect follows merely from
+the absent driver.
+
+Scope: optionally recover the script against current main's compatibility
+contract; do not build another CLI or run measurements in this inventory.
+Port size: small, about one Python module plus documentation. Fit: uses the
+existing test hook, private fixtures and retained binaries; no new runtime
+implementation. Avoid promising universal equal-score CLI order, which main
+explicitly disclaims, or pinning unverified externally supplied CLI provenance.
+
+Done when: parser/membership parity, deterministic native ties and unchanged
+input bytes are checked; intentional CLI tie permutations are reported rather
+than rejected as bugs; commands and hooks match main; ordinary use performs no
+build/download and cannot write the user's database. File only when a reader
+compatibility change needs this gate.
+
+* Findings still relevant on main
+:PROPERTIES:
+:ID: org:01a169a5-15e5-7208-b18f-319ccb0aefc3
+:ADDED: [2026-10-23 Fri 09:43]
+:END:
+
+The three implementation reviews, design review, performance-discipline report
+and later card/report responses were compared with current code. These are
+code-inspection findings unless explicitly described as historical observations.
+Branch review headings being marked resolved do not establish main coverage.
+
+1. High: input-thread filesystem labels remain, as recorded in the original
+   performance review. Invoke M-z or select a path whose ancestor metadata is
+   slow: entry_view lines 1290 and 1748 enter paths lines 77-85 synchronously.
+   Recover a shared prepared-label contract (U1).
+2. High: expanded-tree allocation remains unbounded by its own node/depth/byte
+   budget. Feed long distinct admitted paths; path_tree lines 33-75 multiply
+   ancestor storage. Recover admission before cloning (U2).
+3. Medium: failed refresh loses usable rows, and source-error identity shares
+   editable notice storage. Trigger EntryRefresh against a failing source after
+   loading choices; entry_view lines 2144-2149 clear them. Retain opted-in facts
+   and distinct, recoverable error state (U6). The automatic close and sticky
+   separate-error variants from branch reviews do not exist on main.
+4. Medium: match navigation during pending work is still lost. Type a directory
+   query and immediately issue EntryNextMatch before its worker finishes:
+   entry_view lines 3042-3045 return None; SearchSelection::step_match at
+   [[file-rev:e9ca4b78:src/tui/search_ui.rs][search_ui.rs]], lines 1288-1292,
+   drops the step. Queue intent against the pending result. Main lacks the new
+   modal bindings, but the shared directory command already has this defect.
+5. Medium: wheel/movement can repeatedly supersede projection work. During a
+   pending query, wheel commands are admitted by allocation authority at
+   entry_pointer lines 189-205. Entry_view lines 3087-3090 call schedule again;
+   this advances generations and can discard/restart projections. A query with
+   the same key is not necessarily restarted end to end on main; its captured
+   projection can still be invalidated repeatedly. Carry selection by identity
+   and preserve pending query work. Do not port the branch's relaxed clicks
+   without this repair (U10).
+6. Medium: movement across a changed candidate domain has no deferred intent.
+   The options-readiness report records M-p, End, RET in one burst choosing the
+   first project. Main toggles and schedules at entry_view lines 2602-2605,
+   while SearchSelection::select_endpoint at search_ui lines 1299-1310 selects
+   from the old domain. Enter deferral does not replay End. Add a bounded shared
+   domain-generation intent contract; reproduce deterministically before
+   claiming the exact historical chosen path still occurs on current main.
+7. Medium: shared overlay dispatch and hosted command visibility remain split
+   by zoxide kind (U9). A modal C-l binding exists while its availability
+   requires window_input, which the overlay disables. Use a hosted-entry
+   capability instead of adding another zoxide clause.
+8. Low/performance: matcher, membership flags, connector chains and owned row
+   paths are still rebuilt. Path_tree lines 16-23, 102-113 and 254-263 retain
+   the original dense-layout/scratch findings. U3 covers immutable query and
+   visible text; C724/C725 already cover packed facts, scratch and shared rows.
+   The branch did not complete those broader rewrites either.
+
+The first review's overflow finding remains a policy question, not an unnoticed
+port omission (U8). Its cold metadata observations remain a measurement limit:
+main still probes eagerly, but neither branch nor C737 reproduced controlled
+cold-ZFS improvement. U4 requires a behavior decision, not more warm rounds.
+
+The initial-failure presentation differs deliberately (U5). Initial-seed hold,
+query-loading flash, synchronous placeholder and discovery-publication waiting
+from the later branch reviews are not open defects in the same form on main:
+the offending retained-frame/materialized-range gates were never installed.
+Main keeps the discovery follow-up exemption at entry_view lines 2908-2915.
+The branch's final two-second refresh limit does not prove its own first-query
+hold is bounded (U7).
+
+Design-review database findings are resolved or superseded: dual-file authority,
+single descriptor reads, exact symlink policy and exclusions are present.
+The earlier preview prediction recommendation was withdrawn; do not recover a
+rank-only predicted preview. Sample-owned phase retention is landed as L7;
+[[file:notes/C727/index.org][C727]] needs reconciliation with C754 before
+implementation based on the old report. No code evidence here attributes the
+original record 4829 to a specific loss mechanism.
+
+* Recommendation
+:PROPERTIES:
+:ID: org:01a169a5-15e5-7208-b18f-319bdc9c8c89
+:ADDED: [2026-10-23 Fri 09:43]
+:END:
+
+File bounded defect cards for U1, U2 and U9. File a shared input-ordering card
+for pending match steps, candidate-domain movement and projection rescheduling;
+prove the individual failures and keep fixes separate. U6 merits a bounded
+controller-retention card with an explicit policy for affected hosts.
+
+Use C724/C725 for U3 and their existing packing/scratch scope. Reconcile C726
+with C739-C744 and C727 with C754 before scheduling either. Avoid duplicate
+native-reader, async-preview, environment-capture or phase-retention cards.
+
+U5/U7, U8, U10 and U11 require policy reconciliation with C737/C739 and the
+branch's recorded user choices. Their sections provide proposed card boundaries;
+do not port them wholesale. U4 stays a deferred design question. U12 is useful
+optional tooling when reader compatibility next changes, not a production bug.
+
+The branch can be retired after the supervisor files the selected cards,
+records the deliberate non-ports, and preserves its branch-only evidence under
+a durable archive ref or imports the useful reports. This report cites branch
+commits for provenance, and existing C737/C739 notes also refer to them.
+Deleting the only ref could make those historical sources unavailable after
+Git pruning; the checked-out c723 worktree also needs separate supervisor
+handling. No full merge is warranted, and no deletion was performed here.

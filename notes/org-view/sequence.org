@@ -61,6 +61,8 @@ cards in flight. C778 comes first: every other member depends on it.
 - [[file:../C844/index.org][C844]] — Mark preview visibility restore.
 - [[file:../C845/index.org][C845]] — Passive pointer events cancel pending visits.
 - [[file:../C863/index.org][C863]] — Socket framing rescans an accumulating record.
+- [[file:../C888/index.org][C888]] — Entry labels without input-thread filesystem probes.
+- [[file:../C891/index.org][C891]] — Entry input intent survives pending query and domain changes.
 
 
 ** 2. Small fixes
@@ -156,6 +158,9 @@ One implementer for the group; each card is its own commit.
 - [[file:../C805/index.org][C805]] — frame_check capture adapter and remaining picker-wrapper waits on the settle helper.
 - [[file:../C719/index.org][C719]] — Horizontal end-of-line scroll misses in truncated source views.
 - [[file:../C720/index.org][C720]] — Fold marker hidden by truncation ellipsis.
+- [[file:../C890/index.org][C890]] — Shared entry-host overlay dispatch and hosted command availability.
+- [[file:../C892/index.org][C892]] — Failed entry refresh keeps installed choices.
+- [[file:../C889/index.org][C889]] — Bound generated path-tree expansion.
 
 ** 3. User requests and decided designs
 :PROPERTIES:

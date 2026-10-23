@@ -1,0 +1,54 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C888
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Discovered by the C723 branch inventory (codex-3, vetted by supervisor 2026-10-23)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: f6e0a83f-f5e6-409f-b018-084de4c1f053
+:ID: org:01a169a7-78ea-73bb-9f14-10f6430cc200
+:ADDED: [2026-10-23 Fri 09:45]
+:END:
+#+title: C888 — Entry labels without input-thread filesystem probes
+#+date: 2026-10-23
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a169a7-78ea-73bb-9f14-10f5cbf02ac2
+:ADDED: [2026-10-23 Fri 09:45]
+:END:
+
+Opening the zoxide menu and moving its selection compute entry labels on
+the input thread. =EntryWindow::from_snapshot= calls =paths::display_path=,
+which canonicalizes the path and probes each ancestor for =.git=, =notes= and
+=AGENTS.md=; selection repeats the call. Slow metadata stalls the key. The
+abandoned C723 branch prototyped a prepared =EntryChrome= with a lexical
+seed. Evidence and cited lines: [[id:org:01a169a5-15e6-771a-8d3b-b6593b18af90][prepared entry chrome]]
+in the C723 branch inventory.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a169a7-78ea-73bb-9f14-10f468e13e27
+:ADDED: [2026-10-23 Fri 09:45]
+:END:
+
+Allowed paths: =src/tui/entry_view.rs=, =src/tui/entry_view/=,
+=src/tui/zoxide.rs=, =src/paths.rs=, their tests,
+=docs/context/navigation-and-pickers.org=.
+
+Done when:
+- [ ] Menu construction and selection perform no filesystem calls on the
+  input thread (injected filesystem counter test).
+- [ ] Root, project and Unicode labels unchanged for every entry host.
+- [ ] Warm selection allocation bounded; quick gate passes.
+
+* TODO Entry labels without input-thread filesystem probes
+:PROPERTIES:
+:ID: org:01a169a7-78ea-73bb-9f14-10f3e6ab8451
+:ADDED: [2026-10-23 Fri 09:45]
+:END:
+
+Prepare root and selection labels with the snapshot, off the input
+thread, behind the shared entry chrome interface; no zoxide-only renderer.
