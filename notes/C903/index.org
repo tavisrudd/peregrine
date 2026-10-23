@@ -9,11 +9,25 @@
 :SESSION_ID: f6e0a83f-f5e6-409f-b018-084de4c1f053
 :ID: org:01a16ad5-a62f-7710-8323-152182b1ab22
 :ADDED: [2026-10-23 Fri 15:15]
+:CLOCK_SESSION_ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+:END:
+:CLOCK:
+CLOCK: [2026-10-23 Fri 15:30]--[2026-10-23 Fri 15:31] => 0:01
+CLOCK: [2026-10-23 Fri 15:32]
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-23 Fri 15:29]
   Agent: opus-5.5-medium
   Session-ID: f6e0a83f-f5e6-409f-b018-084de4c1f053
+- Clock-in [2026-10-23 Fri 15:30]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-out [2026-10-23 Fri 15:31]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-in [2026-10-23 Fri 15:32]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
 :END:
 #+title: C903 — Source demand and result collection armed by their triggers
 #+date: 2026-10-23
@@ -78,3 +92,79 @@ Done when:
 :END:
 
 Arm the work from its triggers per the scope above.
+
+The source-idle baseline on =f67389da= is captured before demand or result
+migration. At 170x48 on core 18, three 10k/20k batch differences give:
+
+| Settled policy | Instructions per pass | Warm allocations per pass |
+|----------------+-----------------------+---------------------------|
+| FullCache      |              4268.001 |                         0 |
+| Visible        |             17582.002 |                         0 |
+
+Every sample is within 0.002 instructions of its case median. The native
+release probe uses the approved two styling admissions plus one collection,
+with the existing per-thread sampler, address randomization disabled and
+worker instructions excluded. The fixture is committed =src/cli.rs= at this
+revision. A deferred outline is explicitly started and settled in test setup
+for the Visible case; no production source work has moved. The ignored test
+is retained with the first infrastructure commit so the final comparison
+can use exactly the same operations and fixture.
+
+** Question for supervisor: idle measurement
+:PROPERTIES:
+:ID: org:01a16ae4-4b0f-7567-aaff-51f311f5de8e
+:ADDED: [2026-10-23 Fri 15:31]
+:END:
+The quick gate counts completed motion interactions, not an idle loop pass.
+Proposed focused baseline: add an ignored test in the allowed frame-state
+or source-view tests that settles one source, then repeats the actual source
+work reached in a no-input pass: two styling-admission checks (before and
+after composition) and one ordinary source-result collection. No drawing,
+terminal waiting, input dispatch or other optional owner is counted. This
+is the source portion of an idle pass, not a whole-loop instruction claim.
+
+Use the existing test-only
+[[file-rev:8537adb4:src/directory/profile_harness.rs][per-thread counter sampler]];
+no new counter implementation or harness script. Warm outside the count.
+Count 10,000 and 20,000 passes, subtract batches and divide by 10,000 to
+remove fixed counter/loop setup. Keep results live with =black_box=. Cover
+one settled FullCache source and a settled Visible-demand source at 170x48,
+using the same committed Rust fixture. Use three repeated samples per case,
+pinned to core 18, with allocations counted alongside instructions. Retain
+main before any source edit; retain the test-only baseline revision before
+moving subsystems, then repeat the identical test after migration. The
+baseline-only test adds no production work. The prescribed quick gate and
+its A/A null remain the final motion regression check. No latency is needed.
+
+Fermi estimate: these source calls currently enter preparation three times
+per pass, each taking the source-service mutex and probing result channels.
+The two styling checks also reconstruct Visible demand across the viewport
+when the whole-file completion proof is absent. The target is one frame
+word check when settled, zero source-entry counts and zero warm allocations;
+measurement will establish the instruction saving rather than assume it.
+
+May this isolated source-pass method satisfy the before/after idle count?
+Counting the entire resident loop would require new loop-driver plumbing
+and would mix the other audit owners into this card's result.
+
+Two narrow path additions are also requested before code:
+- =src/tui/bootstrap.rs=: initialize the frame's dirty word and earliest
+  deadline fields only, matching its existing FrameRuntime construction.
+- =src/tui/source_view/service.rs=: source publication generation and
+  subscriber pending facts, including publication-before-wake and bounded
+  backlog/disconnect handling. The current SourceDemand::poll unconditionally
+  locks the shared service; the owner of that lock and subscriber fan-out
+  lives in this file. No storage, authority or worker scheduling redesign.
+
+The ordered update stays a straight-line function with named bits and an
+initial =dirty == 0= return. Trigger sites use plain =|==; there is no trait,
+registry, dispatch table or scheduler. Existing wakes carry worker admission
+until C894 supplies its doorbell word. C899's branch remains untouched.
+
+Supervisor approval: the isolated source-pass method above is accepted:
+the ignored test uses the existing per-thread sampler, 10k/20k differencing,
+FullCache and Visible-demand sources at 170x48, three samples on core 18,
+and allocation counts. The quick gate remains the final motion check.
+Scope adds bootstrap only for dirty-word/deadline initialization and
+source-view service only for publication generation and subscriber pending
+facts. Storage, authority and scheduling remain unchanged.

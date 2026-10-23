@@ -2,19 +2,19 @@
 :PROPERTIES:
 :CARD_ID:  C899
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-10-23: on link hover, the echo area shows the target and, for an Org file with a #+title, that title in a different foreground; no error when there is no title
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: f6e0a83f-f5e6-409f-b018-084de4c1f053
 :ID: org:01a16a3f-14fb-7072-b451-fd446ea687c7
 :ADDED: [2026-10-23 Fri 12:31]
-:CLOCK_SESSION_ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
 :END:
 :CLOCK:
 CLOCK: [2026-10-23 Fri 14:02]--[2026-10-23 Fri 14:05] => 0:03
 CLOCK: [2026-10-23 Fri 14:06]--[2026-10-23 Fri 14:07] => 0:01
-CLOCK: [2026-10-23 Fri 14:07]
+CLOCK: [2026-10-23 Fri 14:07]--[2026-10-23 Fri 14:55] => 0:48
+CLOCK: [2026-10-23 Fri 15:00]--[2026-10-23 Fri 15:29] => 0:29
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-23 Fri 14:01]
@@ -35,6 +35,19 @@ CLOCK: [2026-10-23 Fri 14:07]
 - Clock-in [2026-10-23 Fri 14:07]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-out [2026-10-23 Fri 14:55]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-in [2026-10-23 Fri 15:00]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-out [2026-10-23 Fri 15:29]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Card state STARTED → DONE [2026-10-23 Fri 15:46]
+  Note: 0a24ebd3 e39fca5a
+  Agent: opus-5.5-medium
+  Session-ID: f6e0a83f-f5e6-409f-b018-084de4c1f053
 :END:
 #+title: C899 — Link hover echo shows the target Org file's title
 #+date: 2026-10-23
@@ -67,28 +80,54 @@ implementation for every link hover, not one per view; a new face for the
 title.
 
 Done when:
-- [ ] Hovering a link to an Org file with a title shows target and title in
+- [X] Hovering a link to an Org file with a title shows target and title in
   two faces; without a title, the target alone; no error message ever.
-- [ ] No file read on the UI thread; the echo updates when the title
+- [X] No file read on the UI thread; the echo updates when the title
   arrives, without blanking.
-- [ ] Tests and a terminal check at 100 and 54 columns.
+- [X] Tests and a terminal check at 100 and 54 columns.
+- [X] With no hovered link or title job, idle turns skip the borrowed-target
+  probe and controller poll; no-hover quick-gate cases are equivalent.
 
-* TODO Link hover echo shows the target Org file's title
+* DONE Link hover echo shows the target Org file's title
 :PROPERTIES:
 :ID: org:01a16a3f-14fb-7072-b451-fd41fcef687f
 :ADDED: [2026-10-23 Fri 12:31]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-23 Fri 15:27] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+:END:
 
 Add the title to the hover echo through the shared hover path.
 
-The shared controller and adapters are implemented, pending final validation.
-The first focused suite passes: target-first publication, cancellation,
-silent fallback, re-entry refresh, narrow fitting, allocation-free warm
-polling and full-repaint equivalence. Title arrival writes only the echo
-row in one window and splits at both widths. The full suite now includes
-cache bounds, prefix/title limits, unreadable files and theme restyling.
+The shared controller and adapters are implemented. The idle admission
+revision is =651a9847= on =8537adb4=. Formatting, workspace tests and clippy
+pass; the notes-only rebase also passes the fresh renderer corpus check.
+Regression counters prove that no-hover motion and frame composition make
+zero borrowed-target probes and controller polls. Pointer input admits one
+reconciliation; a live hover or pending job keeps it active, and hover exit
+retires it. Prepared-link completion can request reconciliation on its cold
+completion path. No periodic idle revalidation or worker is introduced.
 
-Expected cost: one borrowed hover-fact check per turn, no filesystem work
+The functional suite covers target-first publication, cancellation, silent
+fallback, re-entry refresh, narrow fitting, cache and read bounds, unreadable
+files, theme restyling and allocation-free warm paths. Title arrival writes
+only the echo row in one window and splits. The first quick gate detected
+idle cost; its results remain below. The revised single gate passes all six no-hover cases by equivalence.
+
+Real-terminal checks at 100 and 54 columns show titles in the new distinct
+foreground from Org, Markdown and Rust links, including an unselected split.
+Untitled and missing files retain only the target. Embedded header and
+auxiliary-preview links share the same title result. Opened screenshots
+confirm both fragments fit, faces remain intact and no body text blanks.
+The private terminal is stopped. C897's generated Groups and Depends-on
+links were also checked after integration: switching between their owned
+targets shows the matching card title, including at phone width.
+
+Implementation: [[file-rev:e39fca5a:src/tui/hover_title.rs][shared hover-title controller]].
+
+Expected cost: one activity-field check per idle turn, no filesystem work
 on the UI, one bounded worker request per hover start and one echo-row
 update when a title arrives. The cache retains at most 32 titles of at
 most 2 KiB each, roughly 64 KiB of title text plus bounded keys and stamps.
@@ -126,8 +165,7 @@ load is unnecessary for a title and must not delay or enable a companion.
 - A cancellable =WorkerJob::spawn_waking_with_deadline= (two seconds) resolves
   the physical file and reads at most 64 KiB or 256 lines, whichever comes
   first. The helper opens only a nonblocking regular file, checks the permit
-  between bounded chunks and validates descriptor-before, descriptor-after
-  and pathname FileStamp identity. It returns a prefix, never a falsely
+  between bounded chunks and performs a single FileStamp check. It returns a prefix, never a falsely
   complete ResourceData snapshot. Existing mode-loader selection and
   =Document::title_with_line= extract the title; that capability currently
   supplies Org titles only. Sanitize controls and bound the retained title
@@ -136,8 +174,8 @@ load is unnecessary for a title and must not delay or enable a companion.
 - Cache at most 32 entries by normalized resolved path and FileStamp
   (device/inode/change time, modification time and length). File selectors
   share a file-title entry. Re-entry validates identity on the worker before
-  reuse. While a hover remains active, revalidate at most once per second,
-  including negative results; no filesystem metadata is read on the UI.
+  reuse. A held hover keeps its result, with no periodic revalidation;
+  no filesystem metadata is read on the UI.
   Owner/window, prepared revision, authored base and raw target identify the
   request. Leaving or changing it cancels work; old completions cannot
   decorate a newer target. Unchanged motion lends cached text without
@@ -216,3 +254,144 @@ then wire borrowed hover facts and echo publication. HOLD remains active.
 Supervisor approval: add =src/tui/bootstrap.rs= for the one default-field
 initializer in FrameRuntime only. Continue implementation; HOLD still
 forbids builds and tests.
+
+
+** Question for supervisor: gate cost
+:PROPERTIES:
+:ID: org:01a16ac2-367c-7094-9706-8b68ac4e00b9
+:ADDED: [2026-10-23 Fri 14:54]
+:END:
+The feature is implemented in =543f0568= on =e8618b61=. Formatting,
+workspace tests and clippy pass, including C897's owned-link coverage.
+The terminal checks and screenshots pass at 100 and 54 columns.
+
+The one quick instruction gate took 189 seconds on core 18, comparing
+matching Rust 1.99 native releases of =e8618b61= and =543f0568=. Its overall
+verdict is =regress=. The largest absolute A/A deviation is 0.220%, below
+the 0.5% refusal threshold. The corrected regression tests flag Org at both
+sizes and Stats at phone width. These are detected increases, despite
+being smaller than the 1% equivalence bound; regression takes precedence.
+
+| Surface | Size   | Motion     | Pairs | Paired change | MDE   | Verdict |
+|---------+--------+------------+-------+---------------+-------+---------|
+| Org     | 170x48 | Left/Right |     4 |       +0.113% | 0.50% | regress |
+| Rust    | 170x48 | Left/Right |     4 |       +0.046% | 0.79% | pass    |
+| Stats   | 170x48 | Left/Right |     3 |       +0.124% | 0.24% | pass    |
+| Org     | 54x30  | Up/Down    |     8 |       +0.101% | 0.90% | regress |
+| Rust    | 54x30  | Up/Down    |     6 |       +0.161% | 0.87% | pass    |
+| Stats   | 54x30  | Up/Down    |     6 |       +0.122% | 0.78% | regress |
+
+Holm-corrected regression p-values for the flagged cases are 0.0059,
+0.0359 and 0.0044, respectively. The unit is a paired run, not a key.
+Raw rows written per frame match control in every case. No latency run
+was performed. Reproduction uses the committed quick-gate recipe with
+these native revisions and =--cpu 18=.
+
+The cases contain no active link hover. The new per-turn borrowed-target
+probe and controller poll are the likely source of this constant overhead;
+that attribution is an inference, not a call-graph measurement. The
+functional worker/read/cache path remains cold until a hover starts.
+
+May this roughly 0.1% idle-motion cost be accepted for the feature, or
+should the controller's idle admission be reduced before landing? No
+additional measurement or optimization iteration has been started.
+
+
+Main advanced with C789 during handoff. The feature rebased cleanly onto
+=9401bcfc= as =b2bd1ff8= and formatting passes. The results above compare
+the matched pre-C789 arms; workspace tests and clippy on this newest base
+remain pending the performance-cost decision. No comparison was rerun.
+
+
+Supervisor decision: the roughly 0.1% cost is accepted for asynchronous
+hover work, but the measured plain-motion cases have no hover. Make one
+bounded attempt (about an hour) to skip the borrowed-target probe and
+controller poll when there is neither a hovered link nor a pending title
+job, ideally with a single field check per turn. Run full checks on the
+current base and one quick gate against current main. If idle cost remains,
+stop and report ready anyway; that residual cost is accepted. No second
+optimization or gate iteration is authorized by this answer.
+
+
+Tavis's updated gate supersedes accepting residual plain-motion overhead:
+the controller must be active only for a live hover or pending title job.
+Idle turns must perform no target probe or controller poll, and the
+no-hover quick cases must be equivalent. The authorized validation remains
+full checks and one quick gate against current main.
+The idle-admission revision =7cd75b50= passes the one revised quick gate
+against current main =2d87d7b9=, both Rust 1.99 native releases on core 18.
+It completed in 184.4 seconds with the built-in A/A null. All six cases
+pass Holm-corrected TOST within the 1% bound, with no corrected regression.
+The largest A/A deviation is 0.129%, below the 0.5% refusal threshold.
+
+| Surface | Size   | Motion     | Pairs | Paired change | MDE   | Verdict |
+|---------+--------+------------+-------+---------------+-------+---------|
+| Org     | 170x48 | Left/Right |     4 |       +0.003% | 0.50% | pass    |
+| Rust    | 170x48 | Left/Right |     4 |       +0.006% | 0.79% | pass    |
+| Stats   | 170x48 | Left/Right |     3 |       +0.012% | 0.28% | pass    |
+| Org     | 54x30  | Up/Down    |     8 |       -0.013% | 0.90% | pass    |
+| Rust    | 54x30  | Up/Down    |     6 |       +0.001% | 0.87% | pass    |
+| Stats   | 54x30  | Up/Down    |     6 |       +0.071% | 0.78% | pass    |
+
+The unit is a paired run, not an individual key. Corrected equivalence
+p-values are at most 0.00254. Rows written per frame match control in every
+case. No latency claim or wall-time run is included. Reproduce with the
+committed quick-gate recipe, these native revisions and =--cpu 18=.
+
+The idle regression counters establish zero target probes and controller
+polls across ordinary motion and composed frames, including both widths.
+A pointer miss reconciles once and returns to idle; a live hover activates
+title loading, and hover exit retires the controller. Prepared-link
+completion can admit a restored hover without adding work to motion.
+Opened terminal screenshots at 100 and 54 columns confirm C897 card titles
+still appear and clear after leaving and re-entering a link. Full workspace
+and clippy checks pass; the final notes-only rebase passes formatting and
+the refreshed renderer corpus checks. No source change remains pending.
+
+Final handoff rebases the same code onto notes-only main =8537adb4= as
+=651a9847= (feature parent =06ac458f=). The measured revisions above remain
+the matching native arms; the rebase changes no production source.
+
+
+** Review 2026-10-23
+:PROPERTIES:
+:ID: org:01a16aea-1a2f-7180-9f9b-a603c7df683d
+:ADDED: [2026-10-23 Fri 15:38]
+:END:
+=06ac458f=: land together with =651a9847=. =651a9847=: land.
+Defects: none. The earlier unconditional controller admission is corrected
+by the second commit; do not land the feature commit on its own.
+
+The shared [[file-rev:e39fca5a:src/tui/hover_title.rs][controller]] rejects
+changed window/resource/prepared revision/offset/target captures, cancels
+old jobs by dropping their receivers, and bounds its worker-owned cache to
+32 normalized path/FileStamp entries. Re-entry checks one stamp; a held
+hover does not revalidate. Reads and destination resolution stay on the
+worker. Failures silently retain the target, and publication invalidates
+only echo cells. Width/theme keys reuse composed text on warm frames.
+Generic hover adapters cover body, parked, header and accepted auxiliary
+provider links without a per-mode title reader.
+
+Rule 8 admission is a bounded latch check outside a hover; both loop polling
+and echo composition skip the borrowed-target probe. Pointer changes and
+prepared-link completion can request one reconciliation, and hover exit
+retires it. The no-hover regression checks counters through ordinary
+movement and composition, including allocation-free idle polling.
+Removing the loop's dormant guard makes that regression fail: 36 target
+probes instead of zero. The review probe was restored immediately afterward.
+The restored focused title suite passes, including idle counters, warm
+allocation, bounded cache/read/title storage, stale-result rejection and
+echo-only/full-repaint equivalence. The UI binary builds successfully.
+
+Private-terminal checks at 100 and 54 columns show the separate title face
+for Org, Markdown and Rust links, embedded sticky-header links, parked
+windows and an accepted auxiliary preview. Missing/untitled targets remain
+target-only. C776's generated Groups link shows C779's matching title; phone
+elision keeps target and title fragments. All opened screenshots preserve
+body cells, both split modelines and the Unicode title. The private server
+and viewers are stopped.
+
+The reported revised quick gate is coherent: six equivalent cases, bounded
+A/A null, paired-run inference and matching rows written. Its measured
+revision precedes the documented notes-only rebase; no production-source
+change invalidates that evidence. No gate or latency run was repeated.
