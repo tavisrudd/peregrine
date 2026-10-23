@@ -86,8 +86,10 @@ Done when:
   arming), tested.
 - [ ] The hint and off settings work and are documented; unsupported
   hardware falls back.
-- [ ] Motion p50 and p99 on the C873 workloads at 30 ms pacing compared with
-  main, quiet host, one run under ten minutes.
+- [ ] The standard regression timings against main: the quick gate and
+  motion p50 and p99 on the C873 workloads at 30 ms pacing, quiet host, one
+  run under ten minutes. They guard against added contention; the p99 gain
+  shows there. No wake-time microbenchmark (Tavis, 2026-10-23).
 
 Stop and record if: moving input to a listener breaks a terminal contract
 that cannot be kept without per-mode code, or the motion p99 does not
@@ -473,4 +475,5 @@ activity window and the fallback. Worker completions advance the epoch.
 :ADDED: [2026-10-23 Fri 11:30]
 :END:
 
-Run the C873 motion workloads against main and record p50, p99 and CPI.
+Run the standard regression timings against main and record p50, p99 and
+CPI; no separate wake-time benchmark.
