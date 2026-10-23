@@ -619,6 +619,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-23 Fri 10:06] [[file:../C723/index.org][C723]] — CANCELLED: Superseded by C737; unique work filed as C888-C892 (see report--branch-inventory.org); branch kept as archive/c723
 - [2026-10-23 Fri 10:27] [[file:../C883/index.org][C883]] — 687152d5
 - [2026-10-23 Fri 11:18] [[file:../C873/index.org][C873]] — C3 explains much of the motion tail; MWAITX follows on C894
+- [2026-10-23 Fri 11:55] [[file:../C872/index.org][C872]] — a1212a6b 7d670cc8; keep native
 * meta
 :PROPERTIES:
 :LANE:     org-view

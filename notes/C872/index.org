@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C872
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Tavis 2026-10-22: hardware optimizations; release builds target baseline x86-64 (SSE2)
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,77 @@
 :ID: org:01a16524-69ea-73cf-8eb6-2c29a5e577c5
 :ADDED: [2026-10-22 Thu 12:44]
 :END:
+:CLOCK:
+CLOCK: [2026-10-23 Fri 10:24]--[2026-10-23 Fri 10:25] => 0:01
+CLOCK: [2026-10-23 Fri 10:26]--[2026-10-23 Fri 10:51] => 0:25
+CLOCK: [2026-10-23 Fri 11:06]--[2026-10-23 Fri 11:09] => 0:03
+CLOCK: [2026-10-23 Fri 11:09]--[2026-10-23 Fri 11:16] => 0:07
+CLOCK: [2026-10-23 Fri 11:17]--[2026-10-23 Fri 11:19] => 0:02
+CLOCK: [2026-10-23 Fri 11:27]--[2026-10-23 Fri 11:33] => 0:06
+CLOCK: [2026-10-23 Fri 11:33]--[2026-10-23 Fri 11:40] => 0:07
+CLOCK: [2026-10-23 Fri 11:40]--[2026-10-23 Fri 11:42] => 0:02
+CLOCK: [2026-10-23 Fri 11:50]--[2026-10-23 Fri 11:55] => 0:05
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-23 Fri 10:24]
+  Agent: opus-5.5-medium
+  Session-ID: f6e0a83f-f5e6-409f-b018-084de4c1f053
+- Clock-in [2026-10-23 Fri 10:24]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-out [2026-10-23 Fri 10:25]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-in [2026-10-23 Fri 10:26]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-out [2026-10-23 Fri 10:51]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-in [2026-10-23 Fri 11:06]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-out [2026-10-23 Fri 11:09]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-in [2026-10-23 Fri 11:09]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-out [2026-10-23 Fri 11:16]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-in [2026-10-23 Fri 11:17]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-out [2026-10-23 Fri 11:19]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-in [2026-10-23 Fri 11:27]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-out [2026-10-23 Fri 11:33]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-in [2026-10-23 Fri 11:33]
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a16996-7f1e-7e73-a58b-22e707df2006
+- Clock-out [2026-10-23 Fri 11:40]
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a16996-7f1e-7e73-a58b-22e707df2006
+- Clock-in [2026-10-23 Fri 11:40]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-out [2026-10-23 Fri 11:42]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-in [2026-10-23 Fri 11:50]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-out [2026-10-23 Fri 11:55]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Card state STARTED → DONE [2026-10-23 Fri 11:55]
+  Note: a1212a6b 7d670cc8; keep native
   Agent: opus-5.5-medium
   Session-ID: f6e0a83f-f5e6-409f-b018-084de4c1f053
 :END:
@@ -46,7 +115,7 @@ supervisor set =RUSTFLAGS= to =-C target-cpu=native= in =flake.nix= and in
 
 Measure first: retain release builds of the same main revision at the
 baseline, =x86-64-v3= (AVX2, BMI, FMA) and =x86-64-v4= (AVX-512), and
-compare them with the quick gate (instructions) and one short busy-host
+compare them with the quick cases (user cycles) and one short busy-host
 latency comparison (p50 and p99, under ten minutes). If a level wins, set it
 for the deployed build in the Nix package and =scripts/retain-bin.sh= so
 controls and deploys match, document it, and keep a way to build the
@@ -54,23 +123,258 @@ baseline.
 
 Allowed paths: =flake.nix= (the package's Rust flags), =.cargo/config.toml=
 if needed, =scripts/retain-bin.sh=, =docs/context/measurement.org=,
-README.md (build requirements), this card.
+=scripts/bench_motion.py=, =scripts/bench_ab.py= and their tests
+(counter selection and cycle intervals only), README.md (build
+requirements), this card.
 
 Done when:
-- [ ] The three builds compared with numbers; instruction counts are not
+- [X] The three builds compared with numbers; instruction counts are not
   comparable across target levels, so the verdict rests on cycles or
   latency, stated with confidence intervals.
-- [ ] The chosen level set for deploys and retained controls, or a
-  recorded decision to stay on the baseline.
+- [X] The chosen level set for deploys and retained controls, or a
+  recorded decision to retain native or the baseline.
 
 Stop and record if: the Nix build cannot set the flags without breaking
 the browser or test builds.
 
-* TODO Compare target levels
+* DONE Compare target levels
 :PROPERTIES:
 :ID: org:01a16524-9048-73dc-b43d-837353da7ad6
 :ADDED: [2026-10-22 Thu 12:44]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-23 Fri 11:31] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+:END:
+
+Native remains the deployment and retained-control default. The bounded
+comparison does not establish a target-level winner beyond A/A noise;
+the supervisor closed measurement with that decision. No further run is
+planned, and neither flake.nix nor the README needs a flag change.
+
+Tooling =7d670cc8= adds explicit retention CPU levels with distinct names
+and recipes. The existing motion driver selects user cycles, preserves
+its UI-thread boundaries and A/A arm, and reports paired-run confidence
+intervals without instruction calibration or equivalence verdicts. The
+default instruction gate is preserved. Full workspace tests, clippy,
+formatting, Python tests and shell syntax pass after the final rebase
+onto main =ff83d9c2=. There are no viewer source or default CPU flag
+changes.
+
+All three clean release arms use main =249b355f98d9= and Rust 1.99.0:
+=--baseline=, =--target-cpu x86-64-v3= and =--target-cpu x86-64-v4=.
+Each quick comparison has six cases, three paired rounds and sixteen
+response-gated keys per run. The viewer is pinned to core 18 and the
+Python driver to core 19, as recorded in the receipts. Built-in faces and
+private state are fixed by the committed measurement recipe.
+
+The prior expectation was a small motion gain: target flags change code,
+not event counts, and retained bodies avoid most wide composition/diff
+loops. The measured uncertainty does not justify a level change.
+
+Corpus SHA256 values (Stats opens the Org fixture, then its frozen
+generated statistics snapshot):
+- [[file-rev:249b355f98d9:docs/context/render.org][Org fixture]], line 4:
+  =8c8f099b045dce99fcc919afebcb8452780ece104b4eb235fa3081167399139d=
+- [[file-rev:249b355f98d9:src/tui.rs][Rust fixture]], line 1:
+  =ca1bf20993eb0b1ea1155ee210b68af3372a99114f70f771cbd11ae662c96a2f=
+
+Both three-round quick cycle comparisons completed in 118.0 seconds
+each, with valid separate keys, no trace loss and no chart detail pane.
+The residual external load at launch was two Ergodis rustc processes
+(PIDs 1306382 and 1316618, release library and debug tests). No load
+generator was added. The candidate/control point-estimate geometric
+means across cases are 0.9853 for v3 and 1.0841 for v4; these descriptive
+means selected v3 for the single latency attempt, not a winner.
+
+The per-case intervals below are simultaneous 95% paired Student-t
+intervals on log ratios, Bonferroni-corrected for three contrasts across
+six cases within each target comparison. Three independent run pairs,
+not individual keys, supply the degrees of freedom. All candidate/control
+and candidate/A/A intervals include one; cycle evidence is inconclusive.
+No instruction-calibrated equivalence or power claim applies.
+
+C and N are median user cycles per key. Ratio and CI describe the paired
+geometric candidate/control ratio; Null is the paired A/A ratio and CI.
+
+| Level | Case        | C     | N      | Ratio (CI)            | Null (CI)             |
+|-------+-------------+-------+--------+-----------------------+-----------------------|
+| v3    | Org 170 LR  | 78689 | 77312  | 1.026 (0.636–1.654)   | 1.052 (0.624–1.774)   |
+| v3    | Rust 170 LR | 72666 | 70327  | 0.981 (0.566–1.701)   | 0.982 (0.628–1.537)   |
+| v3    | Stats170 LR | 77886 | 75689  | 0.931 (0.374–2.314)   | 0.962 (0.565–1.639)   |
+| v3    | Org 54 UD   | 87123 | 86155  | 0.963 (0.720–1.289)   | 1.359 (0.005–366.445) |
+| v3    | Rust 54 UD  | 91707 | 92310  | 1.027 (0.790–1.333)   | 0.992 (0.457–2.154)   |
+| v3    | Stats54 UD  | 93612 | 91058  | 0.988 (0.836–1.167)   | 1.034 (0.506–2.111)   |
+| v4    | Org 170 LR  | 78010 | 77658  | 0.966 (0.487–1.914)   | 1.016 (0.322–3.206)   |
+| v4    | Rust 170 LR | 73457 | 74006  | 1.002 (0.800–1.255)   | 1.014 (0.858–1.197)   |
+| v4    | Stats170 LR | 79298 | 140134 | 1.641 (0.006–446.048) | 1.182 (0.255–5.488)   |
+| v4    | Org 54 UD   | 84732 | 84269  | 0.979 (0.458–2.091)   | 0.943 (0.557–1.596)   |
+| v4    | Rust 54 UD  | 89279 | 92448  | 1.029 (0.473–2.239)   | 0.969 (0.674–1.393)   |
+| v4    | Stats54 UD  | 91643 | 89895  | 1.015 (0.442–2.329)   | 1.073 (0.618–1.862)   |
+
+The latency attempt aborted at 11:13:59 local time on a fixed 30 ms
+deadline, with worst send lateness 78.98 ms. Its elapsed run time was
+13.6 seconds; no retry has run. No latency estimate or interval from the
+contaminated partial cohort is used in the target decision.
+
+Supervisor load correction: a corpus-test build ran 11:13:49–11:14:31.
+Retained file timestamps place the v3 cycle run at 11:09:31–11:11:29 and
+v4 at 11:11:37–11:13:35, entirely before it. Their inconclusive cycle
+conclusion does not depend on that build. Latency started 11:13:45.8:
+its candidate warm-up ended 11:13:49.05, the null warm-up followed, and
+all measured samples overlap the build. Org 170 Left/Right round 1
+(control, candidate and null) and round 2's retained control are flagged
+contaminated; round 2's null aborted. Rounds here are one-based. No other
+latency case started. The elapsed interval from the first cycle launch to
+the abort was about 268 seconds, below ten minutes.
+
+The supervisor-approved narrow latency rerun completed 11:17:19–11:17:39,
+well after the build ended. It took 20.1 seconds, with worst send lateness
+0.997 ms and no abort, coalescing or trace loss. Only Org 170x48
+Left/Right ran: three paired rounds, eight keys, baseline versus v3. No
+cycle cohort or other latency case was repeated. Including the aborted
+attempt, active measurement took about 270 seconds; first launch through
+final completion, including the wait for rerun GO, was about 488 seconds.
+
+Pooled completed-interaction latencies are descriptive, in microseconds:
+
+| Arm      | p50 | p99 |
+|----------+-----+-----|
+| Baseline | 106 | 192 |
+| V3       | 136 | 223 |
+| A/A      | 189 | 223 |
+
+Run-level p50/p99 values retain the actual independent analysis unit:
+
+| Round | C p50 | V3 p50 | A/A p50 | C p99 | V3 p99 | A/A p99 |
+|-------+-------+--------+---------+-------+--------+---------|
+| 1     | 76    | 187    | 189     | 191   | 218    | 219     |
+| 2     | 133   | 72     | 125     | 192   | 223    | 195     |
+| 3     | 78    | 137    | 190     | 189   | 183    | 223     |
+
+Simultaneous 95% paired Student-t intervals on log ratios cover both
+quantiles and all three contrasts (six Bonferroni comparisons). With
+only three runs these normal-log model intervals are broad; eight keys
+per run give little tail resolution and cannot establish population p99.
+
+| Metric | V3/C ratio (CI)       | A/A/C ratio (CI)     | V3/A/A ratio (CI)   |
+|--------+-----------------------+----------------------+---------------------|
+| p50    | 1.328 (0.009–196.225) | 1.786 (0.054–58.771) | 0.743 (0.135–4.103) |
+| p99    | 1.087 (0.578–2.042)   | 1.112 (0.674–1.833)  | 0.978 (0.343–2.787) |
+
+Decision: retain the native default in deploys and retained controls.
+Neither explicit level establishes a cycle benefit beyond its A/A
+uncertainty, and the clean latency rerun does not distinguish v3 from
+baseline or the null. This does not prove native fastest: native was not
+a fourth measured arm. It preserves Tavis's existing policy because the
+bounded comparison gives no basis to change it. No flake or README flag
+change is needed; =--baseline= remains available. Final integration
+checks pass, and the measurement is closed.
+
+Fix round 1 is complete in =7d670cc8=, rebased onto main =ff83d9c2=.
+A nondefault counter without motion fails during parsing before workload
+setup. The default instruction-only and instruction-ratio summary strings
+are restored in stdout and the saved summary; mocked regressions cover
+both. Legacy/distinct-revision retention tests now expect native names.
+All 54 script tests, shell syntax, formatting, fresh-corpus workspace
+tests and clippy pass. The fix round is one commit. No measurement was
+run; the native decision and recorded comparison remain unchanged.
+
+** Latency rerun question
+:PROPERTIES:
+:ID: org:01a169fa-c8d8-712b-8b41-569e9a130df2
+:ADDED: [2026-10-23 Fri 11:16]
+:END:
+Supervisor approved the one affected-case rerun; its result is above.
+The original request was:
+
+May the affected Org 170x48 Left/Right latency case be rerun once, with
+three paired rounds, eight keys and its A/A null? This is the existing
+case in the same harness, restricted without source changes. No cycle
+comparison or other latency case would be repeated. The cycle conclusion
+is independent of the build, but a valid latency comparison currently
+depends on replacing this contaminated incomplete cohort. The deployment
+setting remains native pending this result; no level win is established.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a169cb-fe79-7791-a15e-35544618ac11
+:ADDED: [2026-10-23 Fri 10:25]
+:END:
+May the allowed paths include =scripts/bench_motion.py=, the necessary
+=scripts/bench_ab.py= plumbing and their tests for a cycles counter option?
+The proposal is to preserve the quick workload, response gating, paired
+rounds and A/A null, report paired cycle ratios with confidence intervals,
+and avoid applying the instruction-only power calibration or a purported
+1% cycle equivalence verdict. The two baseline-versus-level comparisons
+and the short latency comparison stay within the ten-minute measurement
+budget; wall-time work waits for state=measure and GO.
+
+Supervisor approval (2026-10-23): the benchmark paths and tests are allowed
+for the counter selection and paired cycle confidence intervals only. No
+instruction-calibrated cycle equivalence verdict, new harness or workload.
+Tooling has about one hour; wall-time work still needs state=measure and GO.
+
+The already allowed retention change would add an explicit target CPU
+option and distinct suffix/manifest recipes for v3 and v4, preserving
+native default and --baseline until the measured decision.
+
+
+
+** Review 2026-10-23
+:PROPERTIES:
+:ID: org:01a16a0f-966b-7148-93a8-40db5186c3b2
+:ADDED: [2026-10-23 Fri 11:39]
+:END:
+
+Verdict: fix first =6e06bdd6= against merge base =6979c000=. Two findings: one
+P2 and one P3. The recorded decision to keep native is supported as an unchanged
+policy; these measurements do not prove native fastest.
+
+1. P2: The new cycles selector is silently ignored without a motion mode.
+   Running =bench_ab.py CONTROL CANDIDATE --motion-counter cycles= passes the
+   existing motion-option guard and enters the ordinary print workload, rather
+   than rejecting the request. This can collect the wrong evidence for a
+   target-level comparison. Add the nondefault counter to the motion-only option
+   guard and a parser regression that fails before any workload starts.
+
+   [[file-rev:6e06bdd6:scripts/bench_ab.py][bench_ab.py:1223–1225]].
+
+2. P3: Default instruction summary output changed outside the granted cycle
+   mode. An ordinary =--motion-quick= now prints =Counter-only validation=
+   instead of =Instruction-only validation=, and =instructions ratio= instead
+   of =instruction ratio= in stdout and summary.txt. Synthetic
+   baseline/candidate runs reproduce both differences. Preserve the previous
+   strings when the selected counter is instructions; cover the default summary
+   in a mocked regression.
+
+   [[file-rev:6e06bdd6:scripts/bench_motion.py][bench_motion.py:1226–1229]].
+
+The cycle arithmetic is correct: each arm retains round order after discarding
+warm-up; all three contrasts use paired per-run logs, sample SD and Student t
+with n minus one degrees of freedom. The two-sided critical tail is
+0.05/(2*3*cases), covering the full contrast family. An independent closed-form
+calculation for two degrees of freedom matches all three intervals. Cycle mode
+bypasses instruction planning, power and equivalence verdicts. Synthetic
+instruction receipts preserve statistics, counter scope and verdicts after
+excluding timing and artifact paths.
+
+Retention preserves the release native suffix and unsuffixed baseline names,
+with separate x86-64-v3/v4 suffixes for executables and test binaries. Explicit
+x86-64 correctly aliases baseline; explicit native aliases the default. Recipes,
+flag selection and mutual exclusion are consistent. The changed files stay
+within the granted tooling scope. New cycle and target-retention checks pass. No
+real builds, measurements or UI checks were run.
+
+Pre-existing test failure: =python3 -m unittest scripts.test_retain_bin= has two
+errors in the legacy-revision and distinct-revision retention tests. Their
+shared assertion expects an unsuffixed filename although the existing default is
+native. Both errors reproduce with the exact pre-change retain script from
+=6979c000=. Update those expectations or explicitly select baseline according to
+the tests' intent; this is separate from the new findings.
+
+[[file-rev:6979c000:scripts/test_retain_bin.py][Pre-existing assertion, lines 224–235]].
 
 * DONE Set the deploy level
 :PROPERTIES:
