@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C886
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C885: the shared outline header rebuilds plain labels, so 'Record 1 · 8.30 ms' shows its unit in heading colour; Tavis wants µs/ms shaded everywhere in the statistics view
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
 :ID: org:01a166ad-8cfd-74b4-9256-5ef0bdc463a7
 :ADDED: [2026-10-22 Thu 19:53]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-22 Thu 21:05]
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
 :END:
 #+title: C886 — Outline header keeps the heading's own faces
 #+date: 2026-10-22

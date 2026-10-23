@@ -2,18 +2,20 @@
 :PROPERTIES:
 :CARD_ID:  C881
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C879: at fixed width 1 to 3 unchanged neighbours still add 36.7k (Org) and 40.9k (Rust) instructions per key after two approaches
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
 :ID: org:01a1661e-6f43-716a-a1d7-2c1b440c691c
 :ADDED: [2026-10-22 Thu 17:17]
-:CLOCK_SESSION_ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
 :END:
 :CLOCK:
 CLOCK: [2026-10-22 Thu 17:45]--[2026-10-22 Thu 18:13] => 0:28
-CLOCK: [2026-10-22 Thu 18:14]
+CLOCK: [2026-10-22 Thu 18:14]--[2026-10-22 Thu 19:37] => 1:23
+CLOCK: [2026-10-22 Thu 19:48]--[2026-10-22 Thu 20:22] => 0:34
+CLOCK: [2026-10-22 Thu 20:26]--[2026-10-22 Thu 20:53] => 0:27
+CLOCK: [2026-10-22 Thu 20:56]--[2026-10-22 Thu 20:56] => 0:00
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-22 Thu 17:42]
@@ -28,6 +30,31 @@ CLOCK: [2026-10-22 Thu 18:14]
 - Clock-in [2026-10-22 Thu 18:14]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-out [2026-10-22 Thu 19:37]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-in [2026-10-22 Thu 19:48]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-out [2026-10-22 Thu 20:22]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-in [2026-10-22 Thu 20:26]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-out [2026-10-22 Thu 20:53]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-in [2026-10-22 Thu 20:56]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-out [2026-10-22 Thu 20:56]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Card state STARTED → DONE [2026-10-22 Thu 21:05]
+  Note: Landed through cad9fc25; 4-window -16.1% Org / -17.2% Rust; tree toggle and echo no longer repaint other modelines
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
 :END:
 #+title: C881 — Per-neighbour planning and producer cost per key
 #+date: 2026-10-22
@@ -71,7 +98,7 @@ in the approved design.
 
 Done when:
 - [X] The per-neighbour instructions attributed to named code with numbers.
-- [ ] An approved removal design, implemented, with the fixed-width gate
+- [X] An approved removal design, implemented, with the fixed-width gate
   met or the remaining cost explained.
 
 * DONE Attribute per-neighbour work
@@ -117,22 +144,22 @@ divided by key count, rounded to 0.1k instructions per key. Small rows
 have sampling uncertainty; shared hashing and copying are not assigned to
 an unwound caller. Counts are diagnostic, not a powered regression verdict.
 
-| Named self work                    | Org delta k | Rust delta k |
-|------------------------------------+-------------+--------------|
-| SipHasher::write                   |        13.2 |         14.0 |
-| Navigation::attached_window_mut     |        10.3 |          8.7 |
-| WindowRef hash_one                 |         2.3 |          3.0 |
-| Navigation::parked_view            |         2.0 |          2.5 |
-| Navigation::parked_runtime         |         1.5 |          1.3 |
-| memmove                           |         5.8 |          5.5 |
-| Producer and placed layout         |         4.7 |          4.7 |
-| Styling and readiness              |         1.0 |          5.6 |
-| Paint-record planning              |         3.7 |          4.0 |
-| Witness and proof lookup           |         2.3 |          3.5 |
-| Frame compose/publish/loop         |         1.9 |          3.2 |
-| Other sampled locations, net       |         8.0 |          3.8 |
-| Unsampled counter remainder, net   |         0.3 |          3.1 |
-| Exact total                        |        56.9 |         63.0 |
+| Named self work                  | Org delta k | Rust delta k |
+|----------------------------------+-------------+--------------|
+| SipHasher::write                 |        13.2 |         14.0 |
+| Navigation::attached_window_mut  |        10.3 |          8.7 |
+| WindowRef hash_one               |         2.3 |          3.0 |
+| Navigation::parked_view          |         2.0 |          2.5 |
+| Navigation::parked_runtime       |         1.5 |          1.3 |
+| memmove                          |         5.8 |          5.5 |
+| Producer and placed layout       |         4.7 |          4.7 |
+| Styling and readiness            |         1.0 |          5.6 |
+| Paint-record planning            |         3.7 |          4.0 |
+| Witness and proof lookup         |         2.3 |          3.5 |
+| Frame compose/publish/loop       |         1.9 |          3.2 |
+| Other sampled locations, net     |         8.0 |          3.8 |
+| Unsampled counter remainder, net |         0.3 |          3.1 |
+| Exact total                      |        56.9 |         63.0 |
 
 Producer layout means =App::layout_with_tree= or
 =SourceView::layout_for_size=, =FrameLayout::placed_window= and
@@ -162,8 +189,8 @@ The profile attributes their cost; it does not establish that every shared
 SipHash or memmove sample belongs to one particular phase.
 
 Four lower-rate profiles take 92.6 seconds; the rejected faster captures
-take 16.2 seconds. Measurement remains below ten minutes. No source code
-has changed.
+take 16.2 seconds. Measurement remains below ten minutes. No source code changed during
+the diagnosis.
 :PROPERTIES:
 :ID: org:01a1661e-9037-752d-b467-4cf451061075
 :ADDED: [2026-10-22 Thu 17:17]
@@ -174,10 +201,15 @@ has changed.
   Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
 :END:
 
-* TODO Removal design
+* DONE Removal design
 :PROPERTIES:
 :ID: org:01a16650-fe28-7518-85d1-df99d9d40bbd
 :ADDED: [2026-10-22 Thu 18:12]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-22 Thu 19:27] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
 :END:
 
 Proposed bounded removal design:
@@ -251,10 +283,15 @@ SipHash for internal small-ID maps on this path with a fast hasher. A
 suitable dependency already locked is preferred. Both nits are included.
 The code-complete marker precedes quick/fixed-width measurement and ready.
 
-* TODO Per-window layout invalidation
+* DONE Per-window layout invalidation
 :PROPERTIES:
 :ID: org:01a16685-769b-7003-82bd-36d7d6cec24f
 :ADDED: [2026-10-22 Thu 19:09]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-22 Thu 20:22] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
 :END:
 
 Tavis (2026-10-22, with the damage overlay from
@@ -269,10 +306,72 @@ bodies and modelines. Test with the full-repaint equivalence oracle (tree
 toggle in one of two or three windows, C-x o focus change) and assert the
 untouched windows write zero rows.
 
-* TODO Implement and measure
+The per-window filter keeps accepted regions whose own allocation remains
+valid and clears abandoned rectangles as gaps. Tree toggles and focus
+changes pass the full-repaint oracle in two and three windows at desktop
+and phone widths, for Org and Rust; unchanged windows have no compose
+damage and zero terminal rows written. The changed regions still use the
+same accepted paint-record list. Frame divider identities track exact
+adjacent header patches, covering frame bands and hover state, with frame
+ownership independent of selected window focus. The picker-preview oracle caught stale border pixels after
+its covering prompt band moved; the coverage identity fixes that case.
+
+Echo investigation: ordinary message and position-fade frames already keep
+modelines in the focused regression. Minibuffer typing reproduces the leak:
+composition disables retention for a TextPrompt overlay, which damages
+both windows' unchanged modelines. The fix admits bounded minibuffer
+overlays to ordinary region planning. Modeline identity also
+ignores input ownership and tree ownership, neither of which paints that
+band; focus, producer revision, theme, geometry and divider highlight
+remain relevant. Confirmation and full-frame overlays keep their existing
+fallback. Message, fade, position and prompt checks pass, including zero compose
+damage and zero terminal writes in every modeline. Warm split motion
+remains allocation-free. Rebased workspace tests, fmt and clippy pass
+with C885 included.
+The preview marker names =749adfb9= (layout/echo) and =2456e87f=
+(peer admission, layout copies and hashing). Live terminal checks at 100
+and 54 columns pass for Org and Rust: tree display, focus, cursor movement
+and minibuffer editing. Opened screenshots show intact panes, both
+modelines and the edited command query with its completion. The private
+server is stopped.
+
+The zero-write checks count compositor damage and application output with
+the diagnostic overlay disabled. C875 separately tints the bottom modeline
+as its documented large-repaint indicator; that tint does not mean the
+modeline itself was recomposed.
+
+** DONE Question for supervisor
+:PROPERTIES:
+:ID: org:01a166a8-b0b0-71bd-bc08-3f42f5b36d64
+:ADDED: [2026-10-22 Thu 19:48]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-22 Thu 19:49] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+:END:
+Does C867's quiet capture overlap 19:24:48-19:25:16 PDT? I mistakenly
+started the echo regression compile after the hold arrived; it compiled
+for 27.88 seconds and reproduced the expected minibuffer/modeline failure.
+Please exclude that interval from any quiet-host claim. No build,
+measurement or terminal run has started since then. Clock is out during
+the hold. The current source draft includes the layout, border and echo
+fixes; next step after an explicit release is workspace tests, clippy and
+terminal checks, then the updated code-complete commit and bounded gates.
+
+Supervisor answer: there was no overlap. Codex-4's C884 retry ended and
+the hold was released at 19:24:37, before the compile began. Builds are
+allowed and C881 continues.
+
+* DONE Implement and measure
 :PROPERTIES:
 :ID: org:01a1661e-9037-752d-b467-4cf2b8fd5daa
 :ADDED: [2026-10-22 Thu 17:17]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-22 Thu 20:48] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
 :END:
 
 Implemented slice: each parked phase borrows one applicable attachment for
@@ -289,15 +388,155 @@ use the already locked rustc-hash implementation; only their hasher
 changes. String/resource maps retain their existing hashing. Both C879
 review nits are included.
 
-Existing frame equivalence, attachment and split tests pass; new coverage
-checks readiness after styling installs geometry, allocation-free cache
-hits and misses, and companion hit revocation. Split motion, hover leave
-and drag release pass in a private terminal at 100 and 54 columns for Org
-and Rust. Opened screenshots show ordinary split bodies and cleared
-divider highlights. The complete suite, clippy and formatting pass before the rebase.
-Implementation is [[file-rev:0f6f1c9b:src/tui/frame_state.rs][0f6f1c9b]], rebased on main =4b999b83= without conflicts.
-The added revocation assertion passes. Full rebased workspace tests, formatting and clippy pass. The
-code-complete marker names =0f6f1c9b=; quick/fixed-width instruction gates
-and the remaining SipHash attribution follow after the C867 hold. Both comparison arms use native release builds
-from that common base, including C866 and C875.
+Frame equivalence, attachment revocation, styling installation and warm
+allocation checks pass. The measured implementation is =2456e87f=,
+=749adfb9= and =5cd9eb99= on common main base =669bd5ec=. Formatting,
+workspace tests and clippy pass after the review fixes. Final terminal
+checks repeat tree/focus, motion and minibuffer editing in Org and Rust at
+100 and 54 columns. All screenshots were opened: split bodies, outline,
+modelines and the edited query remain intact. The private server is stopped.
 
+Review correction: visible readiness now reads the selected document's
+reflow state and each peer Buffer's staged geometry/preview state after
+polling its styling. A regression proves pending document geometry resets
+an expired styling hold, for both the selected owner and a parked peer.
+The obsolete competing geometry walk is removed.
+
+The frame-scoped facet is partial: each phase now admits an attachment
+once, but planning, readiness, geometry polling, staging, commit, drawing
+and accepted-proof publication still resolve peers separately. This keeps
+BufferStore authority and registry storage unchanged; references do not
+survive a phase or publication. Finishing a transaction-wide borrow split
+would expand this review round. The fixed-width results below retain this
+per-neighbour work as a named residual rather than claim constant cost.
+
+Divider planning and drawing share one adjacency helper. Chrome records
+also reject later panel, prefix, preview and echo coverage, just as body
+records do; a covered row cannot authorize reuse after its cover closes.
+
+Final native release comparison: control =669bd5ec8151= against candidate
+=5cd9eb99b103=, both retained with the default native target and Rust 1.99.0.
+The committed quick motion preset pins the entire viewer to CPU 18, the
+driver to another core, disables ASLR and gates each of 16 keys on its
+completed frame. Stats motion avoids charts. Each run is the statistical
+unit; rounds pair control, candidate and identical-control A/A arms with
+rotating order and a discarded warm-up.
+
+The quick verdict is =improved= in every case. These use the recipe's
+Holm-corrected regression/improvement/TOST family, 90% planning power and
+1% bound. MDE below is the current conservative minimum detectable
+instruction increase. The final gate takes 191.7 seconds, with load average
+7.1 to 16.0. No timeout, coalescing, trace loss or counter multiplexing is
+accepted. The earlier first-slice gate is superseded by this reviewed
+candidate; neither gate measures latency.
+
+| Surface | Size   | Keys       | Control/key | Candidate/key | Ratio  | Max A/A | MDE   | Pairs |
+|---------+--------+------------+-------------+---------------+--------+---------+-------+-------|
+| Org     | 170x48 | Left/Right |     107,283 |       105,819 | 0.9863 |  0.047% | 0.50% |     4 |
+| Rust    | 170x48 | Left/Right |      90,613 |        89,145 | 0.9837 |  0.060% | 0.79% |     4 |
+| Stats   | 170x48 | Left/Right |      98,762 |        97,537 | 0.9874 |  0.028% | 0.26% |     3 |
+| Org     | 54x30  | Up/Down    |     130,499 |       126,864 | 0.9724 |  0.081% | 0.90% |     8 |
+| Rust    | 54x30  | Up/Down    |     130,561 |       127,627 | 0.9775 |  0.125% | 0.87% |     6 |
+| Stats   | 54x30  | Up/Down    |     112,979 |       111,693 | 0.9886 |  0.193% | 0.78% |     6 |
+
+Reproduction uses the committed preset after retaining both revisions:
+
+#+begin_src sh
+scripts/retain-bin.sh 669bd5ec8151
+scripts/retain-bin.sh 5cd9eb99b103
+# Use the resulting native executables, with pyte available to Python.
+choom -n 1000 -- python3 scripts/bench_ab.py CONTROL CANDIDATE --motion-quick --cpu 18 --motion-socket ov-codex-2
+#+end_src
+
+Fixed-width comparison keeps the selected contents at 84 columns by 47
+allocated rows. One window uses an 84x48 terminal; two to four windows use
+169x48, with an unchanged right column split horizontally. The latter
+cases separate neighbour count from active width and physical frame width.
+They use Org and Rust from the committed motion corpus, 16 response-gated
+Left/Right keys, three paired rounds, rotating control/candidate/A/A order
+and one warm-up per arm. Per-run medians are descriptive; the powered
+regression verdict is the quick gate above.
+
+| Surface | Windows | Control/key | Candidate/key | Ratio  | Max A/A |
+|---------+---------+-------------+---------------+--------+---------|
+| Org     |       1 |     105,884 |       104,410 | 0.9861 |  0.016% |
+| Org     |       2 |     126,052 |       116,463 | 0.9238 |  0.066% |
+| Org     |       3 |     144,249 |       126,309 | 0.8756 |  0.002% |
+| Org     |       4 |     162,753 |       136,509 | 0.8387 |  0.020% |
+| Rust    |       1 |      89,206 |        87,779 | 0.9842 |  0.031% |
+| Rust    |       2 |     111,329 |       101,722 | 0.9139 |  0.025% |
+| Rust    |       3 |     131,599 |       113,654 | 0.8636 |  0.058% |
+| Rust    |       4 |     152,183 |       125,940 | 0.8276 |  0.057% |
+
+Four-window motion costs 16.1% less in Org and 17.2% less in Rust. The
+constant-frame-width one-to-three-neighbour increment falls from 36,701
+to 20,046 instructions/key in Org, and from 40,854 to 24,219 in Rust:
+45.4% and 40.7% of that residual is removed. Cost is still not flat. The
+remaining per-phase attachment resolution, producer readiness and paint
+planning walks are retained as explicit debt; the frame-wide facet is not
+finished. Authority semantics and registry storage are unchanged.
+
+Every fixed-width key completes separately and writes zero terminal rows.
+The comparison takes 152.3 seconds; load average starts at 3.9 and ends at
+12.0. No wall-time or latency conclusion is drawn from these runs.
+
+The reviewed candidate's zero/three-neighbour attribution uses the same
+4,096-key, period-50,000 instruction-IP method as the initial diagnosis,
+with a native profiling build retained at =5cd9eb99=. It takes 67.8 seconds.
+Sampled periods cover 99.96%, 99.34%, 99.94% and 99.46% of exact counts for
+Org zero/three and Rust zero/three. All four captures lose zero samples;
+throttle counts are 7, 133, 5 and 35. Incomplete Rust unwinds still prevent
+an inclusive caller claim. These are disjoint sampled self-work estimates,
+rounded to 0.1k instructions/key, with the uncovered difference explicit.
+
+| Residual self work               | Org delta k | Rust delta k |
+|----------------------------------+-------------+--------------|
+| SipHasher::write                 |        -0.5 |          0.2 |
+| Navigation::attached_window_mut  |         4.6 |          5.3 |
+| Navigation::parked_window        |         0.4 |          0.6 |
+| memmove                          |         5.6 |          3.6 |
+| Producer layout and placement    |         4.6 |          5.8 |
+| Styling and source readiness     |         0.5 |          4.6 |
+| Paint-record planning            |         5.4 |          4.3 |
+| Other sampled locations, net     |        10.8 |         13.0 |
+| Unsampled counter remainder, net |         0.9 |          0.6 |
+| Exact total                      |        32.1 |         38.2 |
+
+The earlier 13.2k/14.0k SipHash increment disappears: the candidate's sampled
+increment is -0.5k/+0.2k, consistent with a near-zero increment at this
+sampling resolution. Residual string/resource hashing is deliberately
+unchanged. The initial diagnosis and final attribution have different main
+bases; the paired final release comparison above shares one base and is
+the regression evidence. Sampling estimates do not isolate every compiler
+or intervening-main effect.
+
+Remaining cost is named rather than assigned to an unknown caller:
+=attached_window_mut= still validates/reconciles once in each phase;
+=parked_window= still admits read-only publication access. Layout inputs
+and placed layouts are still built/compared per peer. =plan_body=,
+=plan_chrome_identity=, =PaintRecord::same_cells= and =reusable= still walk
+producer records. Source readiness includes =poll_preparation=,
+=first_viewport_ready= and highlight-result =try_recv=. Shared =memmove=
+is not attributed to a caller without a sound unwind. Other sampled work
+includes publication, compose, header inputs, proof/cursor capture and
+ordinary polling. This delivers a bounded partial removal; the constant-cost design remains
+unfinished.
+
+The final quick, fixed-width and attribution runs total 411.8 seconds,
+under ten minutes. There are no latency claims or additional comparison
+rounds. The pre-rebase workspace suite, clippy and formatting pass. The final
+main integration checks follow this bounded comparison.
+
+Final rebase includes C884's deferred-disposal changes on main =37df3231=.
+Implementation commits become =18932e7e=, =8e8966aa= and =74e7d4c8=.
+The measured revisions above precede that rebase and are kept explicit;
+formatting, the full workspace suite and clippy pass on rebased head
+=74e7d4c8=. The bounded measurements are not repeated on a different main
+base.
+
+[[file-rev:74e7d4c8:src/tui/frame_state.rs][Visible readiness and per-phase peer admission]] preserve the owner geometry holds.
+[[file-rev:74e7d4c8:src/tui/canvas.rs][Region planning]] rejects covered chrome and shares divider patches with drawing.
+
+Final notes-only rebase onto =d89af13b= gives implementation commits
+=ccdd9eef=, =bc85f612= and =cad9fc25=. Formatting passes again; the prior
+workspace and clippy validation covers the unchanged source.

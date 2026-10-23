@@ -72,7 +72,6 @@ cards in flight. C778 comes first: every other member depends on it.
 
 One implementer for the group; each card is its own commit.
 
-- [[file:../C886/index.org][C886]] — Outline header keeps the heading's own faces.
 - [[file:../C626/index.org][C626]] — Mode update failures name the buffer, provider and operation.
 - [[file:../C627/index.org][C627]] — Interaction context attributes the log view to the stats mode.
 - [[file:../C629/index.org][C629]] — Link handoff and editor reap tests read the PID file before it is written.

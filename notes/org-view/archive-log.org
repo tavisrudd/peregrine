@@ -612,6 +612,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-22 Thu 19:05] [[file:../C870/index.org][C870]] — flush_to_ldisc on events_unbound, one work item per write; keep the writer, no change
 - [2026-10-22 Thu 20:11] [[file:../C885/index.org][C885]] — Landed d9d84527; 10 us floors, teal 60 fps marker, shaded units; header units on C886
 - [2026-10-22 Thu 20:50] [[file:../C884/index.org][C884]] — Landed ee61003b 37df3231; previous buffer shown first, drops off the UI thread; kills max 3.3 ms
+- [2026-10-22 Thu 21:05] [[file:../C881/index.org][C881]] — Landed through cad9fc25; 4-window -16.1% Org / -17.2% Rust; tree toggle and echo no longer repaint other modelines
 * meta
 :PROPERTIES:
 :LANE:     org-view
