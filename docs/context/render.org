@@ -391,7 +391,7 @@ inputs count toward the query byte budget.
 
 - =src/render.rs=: the Org/Markdown renderer; no terminal or input code. =Decorations=,
   in =ParagraphLayout=, is its one option for =--plain=: heading stars, unframed blocks,
-  ASCII tables and no =↳=; the fused pass and the reference both read it. Plain rows also
+  ASCII tables and no =↪=; the fused pass and the reference both read it. Plain rows also
   never wrap (=ParagraphLayout::width= and =columns= give =PLAIN_COLUMNS=, and a
   =Paragraph= with =per_line= keeps each source line its own row), have no depth indent
   (=body_indent=; a list keeps its source indent), keep tables whole and uncentred

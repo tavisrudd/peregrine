@@ -4,7 +4,7 @@
 
 use super::{
     glyph_len, org_link_close, visible_width, CodeBlockSpan, Drawn, FRAME_BG, FRAME_COLOR,
-    ORG_TARGET_COLOR, WRAP_SIGIL_COLOR,
+    ORG_TARGET_COLOR,
 };
 use crate::tui::faces::{self, SyntaxTheme};
 use std::borrow::Cow;
@@ -706,13 +706,13 @@ impl CodeBlock {
                             super::provenance::appearance_if::<MAPPED>(
                                 &mut content,
                                 &mut self.content_runs,
-                                WRAP_SIGIL_COLOR.ansi,
+                                faces::LINE_WRAP_CONTINUATION.ansi,
                             );
                         }
                         super::provenance::decoration_if::<MAPPED>(
                             &mut content,
                             &mut self.content_runs,
-                            "↳",
+                            "↪",
                         );
                         if color {
                             super::provenance::appearance_if::<MAPPED>(

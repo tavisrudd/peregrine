@@ -951,7 +951,8 @@ Zoom is per window, including when two windows display the same buffer.
 - <<decision-preamble-indent>> Text before the first heading of an Org file
   starts at column zero, as in Emacs's =org-indent-mode=; body text under a
   heading keeps its indent. Tables there keep their two-column gutter, where
-  wrapped rows draw their =↳= mark (user decision 2026-10-05, card C48).
+  wrapped rows draw their =↪= mark (user decision 2026-10-05, card C48; the glyph
+and colour follow the source-view wrap sigil under card C895).
 - <<decision-live-windows>> Live content windows start now, superseding the
   "not supported yet" part of [[decision-window-ops]]: true Emacs windows (not
   companion panes like the tree), first two side by side, each able to show a

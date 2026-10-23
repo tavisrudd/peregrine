@@ -1429,7 +1429,7 @@ mod tests {
                         .skip(hit.start)
                         .take(hit.end - hit.start)
                         .collect();
-                    let shown = shown.trim_start_matches('↳').trim();
+                    let shown = shown.trim_start_matches('↪').trim();
                     let target = hit.drawn.target_text(&section);
                     let label = match target.as_str() {
                         "https://example.invalid/first" => "alpha beta gamma delta epsilon",

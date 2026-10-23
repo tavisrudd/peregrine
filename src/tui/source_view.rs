@@ -16843,7 +16843,6 @@ mod tests {
 
     #[test]
     fn continuation_and_end_markers_have_independent_live_faces() {
-        assert_eq!(faces::LINE_WRAP_CONTINUATION.fg, faces::WRAP_SIGIL.fg);
         let source = "    call.with_a_long_name().and_another_call().and_more();\n";
         for width in [100, 54] {
             // Force continuations at either real terminal width.

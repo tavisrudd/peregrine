@@ -168,7 +168,7 @@ color the selected source section. Omit `--pretty` for interactive viewing.
 
 `--plain` is uncolored and also drops the terminal decorations, so the text
 costs fewer bytes to read: headings show Org stars (`*`, `**`, `***`), wrapped
-table rows carry no `↳` sigil, source, example, quote and other blocks keep their
+table rows carry no `↪` sigil, source, example, quote and other blocks keep their
 `#+begin_` and `#+end_` lines around their own unwrapped lines with no frame, and
 tables use `|`, `-` and `+` as Org does, with no box-drawing characters.
 
@@ -3214,8 +3214,7 @@ keeps its own colour and weight; the selected row's match stays `isearch`.
 | `org-table-border`              | #62686e                                  | Table borders and rules.                                               |
 | `org-block`                     | on #1a1d24                               | Source block backgrounds.                                              |
 | `org-block-border`              | #62686e                                  | Source block frames.                                                   |
-| `wrap-sigil`                    | #44484e                                  | The sigil that starts a wrapped continuation row.                      |
-| `line-wrap-continuation`        | #44484e                                  | The left marker on a source continuation row.                          |
+| `line-wrap-continuation`        | #44484e                                  | The continuation sigil on a wrapped source or table row.               |
 | `line-wrap-indicator`           | #5ca5ce                                  | The end marker on a wrapped source row.                                |
 | `line-truncation-gutter`        | on #274150                               | The left gutter when source text is hidden to the left.                |
 | `line-truncation-indicator`     | #5ca5ce                                  | The ellipsis when source text is hidden to the right.                  |

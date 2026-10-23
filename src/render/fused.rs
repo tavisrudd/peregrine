@@ -17,7 +17,7 @@ use super::{
     take_cell_drawn, visible_width, CodeBlockSpan, Drawn, HeadingRow, InlineSpan, ParagraphLayout,
     RenderInput, RenderOutput, TodoKeyword, BACKTICK_CODE, FRAME_BG, FRAME_COLOR, LITERAL_CODE,
     LITERAL_ESCAPED, LITERAL_TEXT, ORG_COMMENT_COLOR, ORG_MARKER_COLOR, ORG_PRIORITY_COLOR,
-    ORG_TAG_COLOR, WRAP_SIGIL_COLOR,
+    ORG_TAG_COLOR,
 };
 use crate::folds::{Fold, Folds};
 use crate::tui::faces;
@@ -3582,12 +3582,12 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
                     super::provenance::appearance_if::<MAPPED>(
                         &mut self.text,
                         &mut self.provenance,
-                        WRAP_SIGIL_COLOR.ansi,
+                        faces::LINE_WRAP_CONTINUATION.ansi,
                     );
                     super::provenance::decoration_if::<MAPPED>(
                         &mut self.text,
                         &mut self.provenance,
-                        "↳",
+                        "↪",
                     );
                     super::provenance::appearance_if::<MAPPED>(
                         &mut self.text,
@@ -3608,7 +3608,7 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
                     super::provenance::decoration_if::<MAPPED>(
                         &mut self.text,
                         &mut self.provenance,
-                        "↳ ",
+                        "↪ ",
                     );
                 }
                 self.push_table_border(color, plain);
@@ -4410,12 +4410,12 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
                             super::provenance::appearance_if::<MAPPED>(
                                 &mut self.text,
                                 &mut self.provenance,
-                                WRAP_SIGIL_COLOR.ansi,
+                                faces::LINE_WRAP_CONTINUATION.ansi,
                             );
                             super::provenance::decoration_if::<MAPPED>(
                                 &mut self.text,
                                 &mut self.provenance,
-                                "↳",
+                                "↪",
                             );
                             super::provenance::appearance_if::<MAPPED>(
                                 &mut self.text,
@@ -4431,7 +4431,7 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
                             super::provenance::decoration_if::<MAPPED>(
                                 &mut self.text,
                                 &mut self.provenance,
-                                "↳ ",
+                                "↪ ",
                             );
                         }
                         columns = 2;

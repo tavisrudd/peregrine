@@ -332,9 +332,7 @@ faces! {
     ORG_BLOCK "org-block" = bg(26, 29, 36);
     /// Source block frames.
     ORG_BLOCK_BORDER "org-block-border" = fg(98, 104, 110);
-    /// The sigil that starts a wrapped continuation row.
-    WRAP_SIGIL "wrap-sigil" = fg(68, 72, 78);
-    /// The left marker on a source continuation row.
+    /// The continuation sigil on a wrapped source or table row.
     LINE_WRAP_CONTINUATION "line-wrap-continuation" = fg(68, 72, 78);
     /// The end marker on a wrapped source row.
     LINE_WRAP_INDICATOR "line-wrap-indicator" = fg(92, 165, 206);

@@ -3134,7 +3134,7 @@ mod tests {
                 );
             }
             assert!(
-                !plain_rendered.contains('↳'),
+                !plain_rendered.contains('↪'),
                 "chart continuation at {width} columns: {plain_rendered}"
             );
             assert!(snapshot.projection.contains("Lifetime origins"));

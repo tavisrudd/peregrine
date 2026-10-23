@@ -6496,7 +6496,6 @@ impl<const MAPPED: bool> ParagraphArena<MAPPED> {
 }
 
 const FRAME_COLOR: FaceId = faces::ORG_BLOCK_BORDER;
-const WRAP_SIGIL_COLOR: FaceId = faces::WRAP_SIGIL;
 const FRAME_BG: FaceId = faces::ORG_BLOCK;
 
 /// Everything one render reads.
@@ -6997,10 +6996,10 @@ fn render_reference_with_policy<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
                             provenance::appearance_if::<MAPPED>(
                                 &mut out,
                                 &mut provenance,
-                                WRAP_SIGIL_COLOR.ansi,
+                                faces::LINE_WRAP_CONTINUATION.ansi,
                             );
                         }
-                        provenance::decoration_if::<MAPPED>(&mut out, &mut provenance, "↳");
+                        provenance::decoration_if::<MAPPED>(&mut out, &mut provenance, "↪");
                         if color {
                             provenance::appearance_if::<MAPPED>(
                                 &mut out,
@@ -8875,7 +8874,7 @@ mod tests {
                 let decoration = |ch: char| {
                     matches!(
                         ch,
-                        '\u{2500}'..='\u{257F}' | '↳' | '○' | '●' | '◉' | '◦' | '·'
+                        '\u{2500}'..='\u{257F}' | '↪' | '○' | '●' | '◉' | '◦' | '·'
                     ) && !source.contains(ch)
                 };
                 assert_eq!(
@@ -9792,7 +9791,7 @@ mod tests {
                 let plain = ov_text::strip_ansi(&view.text);
                 let words = plain
                     .split_whitespace()
-                    .filter(|word| *word != "↳")
+                    .filter(|word| *word != "↪")
                     .collect::<Vec<_>>();
                 assert_eq!(words.join(" "), "Before C1 report after second.");
                 assert_eq!(view.source_first_lines.first().copied().flatten(), Some(1));
@@ -10891,7 +10890,7 @@ mod tests {
                 .count(),
             1
         );
-        assert!(!wide.text.contains('↳'));
+        assert!(!wide.text.contains('↪'));
         assert!(wide.text.lines().all(|line| visible_width(line) <= 160));
 
         let narrow = render_view(&source, 50, false, &Folds::new(), false);
@@ -10903,8 +10902,14 @@ mod tests {
                 .count()
                 > 1
         );
-        assert!(narrow.text.contains("│ ↳ "));
+        assert!(narrow.text.contains("│ ↪ "));
         assert!(narrow.text.lines().all(|line| visible_width(line) <= 50));
+
+        // The sigil is drawn in the line-wrap-continuation face.
+        let colored = render_view(&source, 50, true, &Folds::new(), false);
+        assert!(colored
+            .text
+            .contains(&format!("{}↪", faces::LINE_WRAP_CONTINUATION.ansi)));
     }
 
     #[test]
@@ -11130,7 +11135,7 @@ mod tests {
             .filter(|line| line.contains('│'))
             .collect();
         assert!(table_rows.len() > 3);
-        assert!(table_rows.iter().any(|line| line.contains("↳ │")));
+        assert!(table_rows.iter().any(|line| line.contains("↪ │")));
         assert!(table_rows.iter().all(|line| visible_width(line) <= 60));
         assert!(
             view.source_lines
@@ -11197,7 +11202,10 @@ mod tests {
         let view = render_view(source, 42, true, &Folds::new(), false);
         assert!(view.text.contains("\x1b[1m"));
         assert!(view.text.contains("\x1b[38;2;123;194;117mcode"));
-        assert!(view.text.lines().any(|line| line.contains("↳")));
+        assert!(view.text.lines().any(|line| line.contains("↪")));
+        assert!(view
+            .text
+            .contains(&format!("{}↪", faces::LINE_WRAP_CONTINUATION.ansi)));
         assert!(view.text.lines().all(|line| visible_width(line) <= 42));
     }
 
