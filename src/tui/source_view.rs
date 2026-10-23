@@ -900,12 +900,20 @@ struct HighlightWork {
 
 /// Closing the worker's sender is also a readiness transition, including an
 /// unwind. The receiver must not wait forever for a final row after failure.
-struct SourcePublicationEnd(Option<Arc<AtomicU64>>);
+struct SourcePublicationEnd(
+    Option<Arc<AtomicU64>>,
+    Option<Arc<service::NotifyingProgress>>,
+);
 
 impl Drop for SourcePublicationEnd {
     fn drop(&mut self) {
         if let Some(publications) = &self.0 {
             publications.fetch_add(1, Ordering::Release);
+        }
+        if let Some(notifying) = &self.1 {
+            notifying.commit_terminal();
+        }
+        if self.0.is_some() || self.1.is_some() {
             crate::wake::result_ready();
         }
     }
@@ -919,30 +927,48 @@ fn spawn_highlight_worker(
     results: mpsc::Sender<HighlightResult>,
     token: Arc<()>,
 ) -> io::Result<()> {
-    spawn_highlight_worker_recording(setup, requests, results, token, None)
+    let context = crate::event_trace::current();
+    thread::Builder::new()
+        .name("ov-highlight-source".to_owned())
+        .spawn(move || {
+            let _token = token;
+            highlight_worker(setup, requests, results, context);
+        })
+        .map(drop)
 }
 
 fn spawn_highlight_worker_recording(
     setup: WorkerSetup,
     requests: mpsc::Receiver<WorkerInput>,
-    results: mpsc::Sender<HighlightResult>,
+    results: mpsc::Sender<service::SourcePublication>,
     token: Arc<()>,
     publications: Option<Arc<AtomicU64>>,
+    notifying: Arc<service::NotifyingProgress>,
 ) -> io::Result<()> {
     let context = crate::event_trace::current();
     thread::Builder::new()
         .name("ov-highlight-source".to_owned())
         .spawn(move || {
             let _token = token;
-            let _completion = SourcePublicationEnd(publications.clone());
-            highlight_worker_publishing(
-                setup,
-                requests,
-                results,
-                context,
-                crate::wake::result_ready,
-                publications.as_deref(),
-            );
+            let _completion = SourcePublicationEnd(publications.clone(), Some(notifying.clone()));
+            let mut wake = move || {
+                notifying.commit_syntax();
+                crate::wake::result_ready();
+            };
+            // The publisher owns the sender, so it closes before the outer
+            // terminal guard commits, on both normal return and unwind.
+            highlight_worker_publishing(setup, requests, context, move |result, requested| {
+                publish_highlight_result_recorded(
+                    &results,
+                    service::SourcePublication {
+                        result,
+                        notifying: requested,
+                    },
+                    requested,
+                    &mut wake,
+                    publications.as_deref(),
+                )
+            });
         })
         .map(drop)
 }
@@ -1319,18 +1345,18 @@ fn highlight_worker_notifying(
     requests: mpsc::Receiver<WorkerInput>,
     results: mpsc::Sender<HighlightResult>,
     context: Option<crate::event_trace::Context>,
-    notify: impl FnMut(),
+    mut notify: impl FnMut(),
 ) {
-    highlight_worker_publishing(setup, requests, results, context, notify, None);
+    highlight_worker_publishing(setup, requests, context, |result, requested| {
+        publish_highlight_result_recorded(&results, result, requested, &mut notify, None)
+    });
 }
 
 fn highlight_worker_publishing(
     setup: WorkerSetup,
     requests: mpsc::Receiver<WorkerInput>,
-    results: mpsc::Sender<HighlightResult>,
     context: Option<crate::event_trace::Context>,
-    mut notify: impl FnMut(),
-    publications: Option<&AtomicU64>,
+    mut publish: impl FnMut(HighlightResult, bool) -> bool,
 ) {
     let whole = whole_parse(&setup).is_some();
     let WorkerSetup {
@@ -1384,13 +1410,7 @@ fn highlight_worker_publishing(
                     syntax: request.syntax,
                     approximate: false,
                 };
-                if !publish_highlight_result_recorded(
-                    &results,
-                    message,
-                    true,
-                    &mut notify,
-                    publications,
-                ) {
+                if !publish(message, true) {
                     return;
                 }
             }
@@ -1523,24 +1543,15 @@ fn highlight_worker_publishing(
                     syntax,
                     approximate: false,
                 };
-                if !publish_highlight_result_recorded(
-                    &results,
-                    message,
-                    true,
-                    &mut notify,
-                    publications,
-                ) {
+                if !publish(message, true) {
                     return;
                 }
             }
             if !full_reported {
                 full_reported = true;
-                if !publish_highlight_result_recorded(
-                    &results,
+                if !publish(
                     HighlightResult::FullComplete(Err(error), syntax, epoch),
                     true,
-                    &mut notify,
-                    publications,
                 ) {
                     return;
                 }
@@ -1618,13 +1629,7 @@ fn highlight_worker_publishing(
                         Some(error) => Err(error.clone()),
                         None => Ok(()),
                     };
-                    if !publish_highlight_result_recorded(
-                        &results,
-                        HighlightResult::FullComplete(result, syntax, epoch),
-                        true,
-                        &mut notify,
-                        publications,
-                    ) {
+                    if !publish(HighlightResult::FullComplete(result, syntax, epoch), true) {
                         return;
                     }
                 }
@@ -1683,13 +1688,7 @@ fn highlight_worker_publishing(
                     syntax,
                     approximate: true,
                 };
-                if !publish_highlight_result_recorded(
-                    &results,
-                    message,
-                    true,
-                    &mut notify,
-                    publications,
-                ) {
+                if !publish(message, true) {
                     return;
                 }
             }
@@ -1726,13 +1725,7 @@ fn highlight_worker_publishing(
                             syntax,
                             approximate: false,
                         };
-                        if !publish_highlight_result_recorded(
-                            &results,
-                            message,
-                            true,
-                            &mut notify,
-                            publications,
-                        ) {
+                        if !publish(message, true) {
                             return;
                         }
                     }
@@ -1752,13 +1745,7 @@ fn highlight_worker_publishing(
                 }
             }
         };
-        if !publish_highlight_result_recorded(
-            &results,
-            message,
-            from_queue,
-            &mut notify,
-            publications,
-        ) {
+        if !publish(message, from_queue) {
             return;
         }
     }
@@ -6191,6 +6178,13 @@ impl SourceView {
     /// drained the shared service. This accessor is non-consuming and lock-free.
     pub(in crate::tui) fn source_result_readiness(&self) -> (u64, u64) {
         (self.request.publication_generation(), self.publication_seen)
+    }
+
+    // C894's post-arm waiter consumes this API from its separate branch. C903
+    // deliberately keeps total publication progress for its ordinary admission.
+    #[allow(dead_code)]
+    pub(in crate::tui) fn notifying_source_results_ready(&self) -> bool {
+        self.request.notifying_results_ready()
     }
 
     pub(super) fn waiting(&self) -> bool {
@@ -13972,7 +13966,7 @@ mod tests {
         let stopped = std::panic::catch_unwind({
             let publications = publications.clone();
             move || {
-                let _completion = SourcePublicationEnd(Some(publications));
+                let _completion = SourcePublicationEnd(Some(publications), None);
                 let _sender = send;
                 panic!("scripted source worker failure");
             }
@@ -13998,7 +13992,10 @@ mod tests {
         while worker.strong_count() > 1 {
             thread::yield_now();
         }
+        assert!(view.notifying_source_results_ready());
         view.poll();
+        assert!(view.request.disconnected());
+        assert!(!view.notifying_source_results_ready());
         view.suspend_highlighting();
         view.resume_highlighting();
         assert!(view.poll());

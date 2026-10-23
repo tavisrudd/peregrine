@@ -366,6 +366,19 @@ separate allocation cost. Source-worker lifecycle regressions live in
   probes, demand reconstruction or allocations. Projection, literal-style and
   search jobs keep their existing pending guards and bounded fallback; the
   frame's earliest optional deadline preserves progress without input.
+
+  The post-arm wait uses =SourceService::notifying_results_ready=, forwarded by
+  =SourceView::notifying_source_results_ready=, instead of total progress. Only
+  requested syntax results, waking outline publication and syntax-worker terminal
+  state participate. Quiet chunks and non-waking UI cache replay do not. Syntax
+  records carry their notification classification on the existing channel; actual
+  ingestion advances the receipt count, never an empty probe. The single syntax
+  publisher commits in order, so a receipt may safely precede its delayed commit.
+  Outline and terminal progress are separate one-shot streams, preventing such an
+  early receipt from masking another producer's unseen result. The predicate is
+  non-consuming, allocation-free and lock-free; C903 retains total progress for
+  ordinary collection admission. No channel, thread hop or scheduling path is
+  added by the receipt metadata.
 - Retained source windows reconcile the session theme during shared buffer
   geometry polling, even when their size is unchanged. Syntax changes reuse
   the existing highlight demand and readiness hold; face-only changes still

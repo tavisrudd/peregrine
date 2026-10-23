@@ -1,6 +1,60 @@
 //! One interpretation's syntax worker and readiness, with independent window demand.
 use super::*;
-use std::sync::Mutex;
+use std::sync::{atomic::AtomicBool, Mutex};
+
+/// Receipt metadata stays on the existing worker channel, with no extra hop.
+pub(super) struct SourcePublication {
+    pub result: HighlightResult,
+    pub notifying: bool,
+}
+
+/// Syntax has one publishing thread and one mutex-serialized consumer stream.
+/// Outline and terminal publication are separate one-shot streams. Keeping
+/// them independent prevents an early syntax receipt from hiding an unseen
+/// outline commit. Receipts may precede their delayed commit stores.
+#[derive(Default)]
+pub(super) struct NotifyingProgress {
+    syntax_committed: AtomicU64,
+    syntax_received: AtomicU64,
+    outline_committed: AtomicBool,
+    outline_received: AtomicBool,
+    terminal_committed: AtomicBool,
+    terminal_received: AtomicBool,
+}
+
+impl NotifyingProgress {
+    pub(super) fn commit_syntax(&self) {
+        // The syntax publisher is the sole writer; no RMW is needed.
+        let next = self
+            .syntax_committed
+            .load(Ordering::Relaxed)
+            .wrapping_add(1);
+        self.syntax_committed.store(next, Ordering::Release);
+    }
+
+    fn receive_syntax(&self) {
+        // All actual syntax receipts are serialized by SourceService::state.
+        let next = self.syntax_received.load(Ordering::Relaxed).wrapping_add(1);
+        self.syntax_received.store(next, Ordering::Release);
+    }
+
+    pub(super) fn commit_terminal(&self) {
+        self.terminal_committed.store(true, Ordering::Release);
+    }
+
+    fn ready(&self) -> bool {
+        let committed = self.syntax_committed.load(Ordering::Acquire);
+        let received = self.syntax_received.load(Ordering::Acquire);
+        // An early receipt is at most one ahead in this single-producer
+        // stream. Wrapping subtraction preserves that distinction at wrap.
+        let pending = committed.wrapping_sub(received);
+        (pending != 0 && pending < 1 << 63)
+            || (self.outline_committed.load(Ordering::Acquire)
+                && !self.outline_received.load(Ordering::Acquire))
+            || (self.terminal_committed.load(Ordering::Acquire)
+                && !self.terminal_received.load(Ordering::Acquire))
+    }
+}
 
 /// The source's outline job. For a source its view parses whole
 /// (`whole_parse`) the same job makes the colour runs from that parse and
@@ -53,7 +107,7 @@ struct ServiceState {
     provisional: HashMap<usize, HighlightResult>,
     complete: Option<HighlightResult>,
     theme: SyntaxColours,
-    results: mpsc::Receiver<HighlightResult>,
+    results: mpsc::Receiver<SourcePublication>,
     disconnected: bool,
     outline: OutlineWork,
 }
@@ -62,6 +116,7 @@ pub(super) struct SourceService {
     state: Mutex<ServiceState>,
     publications: Arc<AtomicU64>,
     collected: AtomicU64,
+    notifying: Arc<NotifyingProgress>,
 }
 /// A window's demand membership; dropping it cannot cancel another window.
 pub(super) struct SourceDemand {
@@ -80,6 +135,11 @@ impl Drop for FixturePublicationGate {
     }
 }
 impl SourceService {
+    /// Authoritative post-arm wait predicate: quiet chunks and UI cache replay
+    /// never enter these counters. Empty probes cannot acknowledge new data.
+    pub(in crate::tui) fn notifying_results_ready(&self) -> bool {
+        self.notifying.ready()
+    }
     /// Non-consuming doorbell/readiness facts. Reading a settled service never
     /// acquires its mutex. Subscriber consumption remains window-owned.
     pub(in crate::tui) fn readiness(&self) -> (u64, u64) {
@@ -103,17 +163,20 @@ impl SourceService {
             worker: requests.clone(),
         });
         let publications = Arc::new(AtomicU64::new(0));
+        let notifying = Arc::new(NotifyingProgress::default());
         spawn_highlight_worker_recording(
             setup,
             input,
             output,
             token.clone(),
             Some(publications.clone()),
+            notifying.clone(),
         )?;
         let service = Arc::new(Self {
             requests,
             publications,
             collected: AtomicU64::new(0),
+            notifying,
             state: Mutex::new(ServiceState {
                 chunks,
                 next_id: 0,
@@ -381,8 +444,38 @@ impl SourceService {
             }
         }
     }
+
+    /// Acknowledge only the record actually received, after its ingestion and
+    /// subscriber delivery. Never copy a newer committed count on an empty
+    /// observation: a producer can publish between that probe and this call.
+    fn consume(
+        &self,
+        state: &mut ServiceState,
+        receipt: Result<SourcePublication, mpsc::TryRecvError>,
+    ) -> Result<(), mpsc::TryRecvError> {
+        match receipt {
+            Ok(publication) => {
+                Self::ingest(state, publication.result);
+                if publication.notifying {
+                    self.notifying.receive_syntax();
+                }
+                Ok(())
+            }
+            Err(mpsc::TryRecvError::Disconnected) => {
+                state.disconnected = true;
+                self.notifying
+                    .terminal_received
+                    .store(true, Ordering::Release);
+                Err(mpsc::TryRecvError::Disconnected)
+            }
+            Err(error) => Err(error),
+        }
+    }
 }
 impl SourceDemand {
+    pub(super) fn notifying_results_ready(&self) -> bool {
+        self.service.notifying_results_ready()
+    }
     /// One acquire load admits publication work for each subscriber. A view
     /// retains its own observed value, so another view cannot consume its hint.
     pub(super) fn publication_generation(&self) -> u64 {
@@ -525,8 +618,9 @@ impl SourceDemand {
             .lock()
             .expect("source service is not poisoned");
         for _ in 0..MAX_RESULTS_PER_POLL {
-            match state.results.try_recv() {
-                Ok(result) => SourceService::ingest(&mut state, result),
+            let receipt = state.results.try_recv();
+            match self.service.consume(&mut state, receipt) {
+                Ok(()) => {}
                 Err(mpsc::TryRecvError::Empty) => {
                     self.service.collected.store(published, Ordering::Release);
                     return false;
@@ -557,6 +651,7 @@ impl SourceDemand {
             return;
         }
         let publications = self.service.publications.clone();
+        let notifying = self.service.notifying.clone();
         state.outline.job = Some(WorkerJob::spawn("Source outline", move |permit| {
             permit.check()?;
             let Some(whole) = whole else {
@@ -567,6 +662,7 @@ impl SourceDemand {
                 if let Some(send) = send {
                     if send.send(prepared).is_ok() {
                         publications.fetch_add(1, Ordering::Release);
+                        notifying.outline_committed.store(true, Ordering::Release);
                         crate::wake::result_ready();
                     }
                 }
@@ -580,6 +676,7 @@ impl SourceDemand {
                 if let Some(send) = &send {
                     if send.send(prepare_outline(symbols, total, mode)).is_ok() {
                         publications.fetch_add(1, Ordering::Release);
+                        notifying.outline_committed.store(true, Ordering::Release);
                         crate::wake::result_ready();
                     }
                 }
@@ -613,6 +710,10 @@ impl SourceDemand {
             .expect("source service is not poisoned");
         if let Ok(outline) = state.outline.results.try_recv() {
             state.outline.ready = Some(Arc::new(outline));
+            self.service
+                .notifying
+                .outline_received
+                .store(true, Ordering::Release);
         }
         state.outline.ready.clone()
     }
@@ -636,6 +737,10 @@ impl SourceDemand {
         if state.outline.ready.is_none() {
             if let Ok(outline) = state.outline.results.recv() {
                 state.outline.ready = Some(Arc::new(outline));
+                self.service
+                    .notifying
+                    .outline_received
+                    .store(true, Ordering::Release);
             }
         }
     }
@@ -662,8 +767,11 @@ impl SourceDemand {
             .state
             .lock()
             .expect("source service is not poisoned");
-        while let Ok(result) = state.results.try_recv() {
-            SourceService::ingest(&mut state, result);
+        loop {
+            let receipt = state.results.try_recv();
+            if self.service.consume(&mut state, receipt).is_err() {
+                break;
+            }
         }
     }
 
@@ -714,8 +822,14 @@ impl SourceDemand {
             .lock()
             .expect("source service is not poisoned");
         match state.results.recv() {
-            Ok(result) => SourceService::ingest(&mut state, result),
-            Err(_) => state.disconnected = true,
+            Ok(publication) => {
+                let _ = self.service.consume(&mut state, Ok(publication));
+            }
+            Err(_) => {
+                let _ = self
+                    .service
+                    .consume(&mut state, Err(mpsc::TryRecvError::Disconnected));
+            }
         }
     }
 }
@@ -747,5 +861,151 @@ impl HighlightResult {
             Self::Chunk { epoch: value, .. } | Self::FullComplete(_, _, value) => *value = epoch,
         }
         result
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn fixture() -> (
+        Arc<SourceService>,
+        mpsc::Sender<SourcePublication>,
+        mpsc::Sender<PreparedOutline>,
+    ) {
+        let (requests, _) = mpsc::channel();
+        let (output, results) = mpsc::channel();
+        let (outline, outline_results) = mpsc::channel();
+        let service = Arc::new(SourceService {
+            requests,
+            publications: Arc::new(AtomicU64::new(0)),
+            collected: AtomicU64::new(0),
+            notifying: Arc::new(NotifyingProgress::default()),
+            state: Mutex::new(ServiceState {
+                chunks: 1,
+                next_id: 0,
+                updates: 0,
+                epoch: 0,
+                subscribers: HashMap::new(),
+                ready: HashMap::new(),
+                provisional: HashMap::new(),
+                complete: None,
+                theme: faces::syntax_colours(),
+                results,
+                disconnected: false,
+                outline: OutlineWork::new(outline_results, None),
+            }),
+        });
+        (service, output, outline)
+    }
+
+    fn publication(notifying: bool) -> SourcePublication {
+        SourcePublication {
+            result: HighlightResult::Chunk {
+                epoch: 0,
+                chunk: 0,
+                visible: None,
+                rows: Ok(Arc::new(vec!["fn sample() {}".into()])),
+                typed: None,
+                syntax: faces::syntax_colours(),
+                approximate: false,
+            },
+            notifying,
+        }
+    }
+
+    #[test]
+    fn quiet_chunks_do_not_arm_the_notifying_wait_and_receipts_can_precede_commit() {
+        let (service, output, _) = fixture();
+        let (demand, _inbox) = service.attach();
+        output.send(publication(false)).unwrap();
+        service.publications.fetch_add(1, Ordering::Release);
+        assert!(!service.notifying_results_ready());
+        demand.poll();
+        assert!(!service.notifying_results_ready());
+
+        // The UI receives and ingests the notifying record before its sender
+        // resumes to commit. A later commit cannot manufacture another receipt.
+        output.send(publication(true)).unwrap();
+        service.publications.fetch_add(1, Ordering::Release);
+        demand.poll();
+        assert!(!service.notifying_results_ready());
+        service.notifying.commit_syntax();
+        assert!(!service.notifying_results_ready());
+
+        // Capture an empty probe, then publish before processing that receipt.
+        // Acknowledging the latest commit here would erase an unseen result.
+        {
+            let mut state = service.state.lock().unwrap();
+            let empty = state.results.try_recv();
+            assert!(matches!(empty, Err(mpsc::TryRecvError::Empty)));
+            output.send(publication(true)).unwrap();
+            service.publications.fetch_add(1, Ordering::Release);
+            service.notifying.commit_syntax();
+            assert!(service.notifying_results_ready());
+            assert_eq!(
+                service.consume(&mut state, empty),
+                Err(mpsc::TryRecvError::Empty)
+            );
+            assert!(service.notifying_results_ready());
+        }
+        demand.poll();
+        assert!(!service.notifying_results_ready());
+
+        // The public wait predicate neither consumes progress nor needs the
+        // service mutex, including when no result is pending.
+        let _locked = service.state.lock().unwrap();
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..100 {
+                assert!(!service.notifying_results_ready());
+            }
+        });
+        assert_eq!(allocations, 0);
+    }
+
+    #[test]
+    fn outline_and_terminal_progress_cannot_be_masked_by_an_early_syntax_receipt() {
+        let (service, output, outline) = fixture();
+        let (demand, _inbox) = service.attach();
+        output.send(publication(true)).unwrap();
+        service.publications.fetch_add(1, Ordering::Release);
+        demand.poll();
+        // Syntax has been received but its commit is still delayed.
+        assert!(!service.notifying_results_ready());
+        outline
+            .send(PreparedOutline {
+                symbols: Arc::new(Vec::new()),
+                parents: Arc::new(Vec::new()),
+                at_line: Arc::new(vec![usize::MAX; 2]),
+            })
+            .unwrap();
+        service.publications.fetch_add(1, Ordering::Release);
+        service
+            .notifying
+            .outline_committed
+            .store(true, Ordering::Release);
+        assert!(service.notifying_results_ready());
+        assert!(demand.outline().is_some());
+        assert!(!service.notifying_results_ready());
+        service.notifying.commit_syntax();
+        assert!(!service.notifying_results_ready());
+
+        drop(output);
+        service.publications.fetch_add(1, Ordering::Release);
+        service.notifying.commit_terminal();
+        assert!(service.notifying_results_ready());
+        demand.poll();
+        assert!(!service.notifying_results_ready());
+        assert!(demand.disconnected());
+
+        // A disconnect observed before its delayed terminal store is equally
+        // settled once that store arrives.
+        let (service, output, _) = fixture();
+        let (demand, _inbox) = service.attach();
+        drop(output);
+        service.publications.fetch_add(1, Ordering::Release);
+        demand.poll();
+        service.notifying.commit_terminal();
+        assert!(!service.notifying_results_ready());
     }
 }
