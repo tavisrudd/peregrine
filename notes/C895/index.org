@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C895
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-10-23: table continuation sigil should use the source-view wrap sigil and its colour (screenshot 2026-10-23-12-06-47)
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-23 Fri 12:08]
+  Agent: opus-5.5-medium
+  Session-ID: f6e0a83f-f5e6-409f-b018-084de4c1f053
+- Card state STARTED → DONE [2026-10-23 Fri 12:32]
+  Note: f14d8b85
   Agent: opus-5.5-medium
   Session-ID: f6e0a83f-f5e6-409f-b018-084de4c1f053
 :END:
@@ -50,16 +54,30 @@ including =src/render.rs=, =src/render/fused.rs=, =src/render/table.rs=,
 it names the glyph. No benchmark: a glyph and colour change.
 
 Done when:
-- [ ] Wrapped Org table cells and Babel source block lines show =↪= with
+- [X] Wrapped Org table cells and Babel source block lines show =↪= with
   the =line-wrap-continuation= foreground in both renderers; tests assert
   the glyph and its colour.
-- [ ] Table alignment, source-line mapping and copy text unchanged.
-- [ ] Terminal check at 100 and 54 columns, screenshots opened.
+- [X] Table alignment, source-line mapping and copy text unchanged.
+- [X] Terminal check at 100 and 54 columns, screenshots opened.
 
-* TODO Org table wrap sigil matches source line wrapping
+* DONE Org table wrap sigil matches source line wrapping
 :PROPERTIES:
 :ID: org:01a16a2a-28e6-7150-a230-14c4e3a7ae74
 :ADDED: [2026-10-23 Fri 12:08]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-23 Fri 12:32] \\
+  Agent: opus-5.5-medium
+  Session-ID: f6e0a83f-f5e6-409f-b018-084de4c1f053
+:END:
 
 Switch the table continuation glyph and face; update the tests.
+
+Commit 39d7e7b7 replaces the wrap sigil in Org table rows and Babel source
+and example blocks with =↪=, drawn in the =line-wrap-continuation= face. The
+=wrap-sigil= face and its colour constant are removed, and the README face
+table and the render docs are updated to match. The sigil is still one cell
+wide, so table and block widths are unchanged, and the source-line and
+wrap tests pass with new colour assertions. Screenshots at 100 and 54 columns
+show a grey =↪= at the start of each wrapped table row and each wrapped
+source-block row. The full workspace tests, fmt and clippy all pass.

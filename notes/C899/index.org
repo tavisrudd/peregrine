@@ -1,0 +1,56 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C899
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request 2026-10-23: on link hover, the echo area shows the target and, for an Org file with a #+title, that title in a different foreground; no error when there is no title
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: f6e0a83f-f5e6-409f-b018-084de4c1f053
+:ID: org:01a16a3f-14fb-7072-b451-fd446ea687c7
+:ADDED: [2026-10-23 Fri 12:31]
+:END:
+#+title: C899 — Link hover echo shows the target Org file's title
+#+date: 2026-10-23
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a16a3f-14fb-7072-b451-fd43fefa799f
+:ADDED: [2026-10-23 Fri 12:31]
+:END:
+
+Hovering a link shows its target in the echo area. The user wants the echo
+to also show the target file's =#+title= when the target is an Org file, in
+a different foreground from the target text. When the file has no title, is
+missing or cannot be read, the echo shows the target alone, with no error.
+This also gives card links (such as the =Groups:= and =Depends on:= rows
+from [[file:../C897/index.org][C897]]) their titles without changing the
+body, so nothing flickers.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a16a3f-14fb-7072-b451-fd420e9660ab
+:ADDED: [2026-10-23 Fri 12:31]
+:END:
+
+Refine before assigning: find the hover echo writer and the existing link
+preview loading, and keep the title read off the UI thread (bounded read of
+the file's first lines, cached by path and file identity). One shared
+implementation for every link hover, not one per view; a new face for the
+title.
+
+Done when:
+- [ ] Hovering a link to an Org file with a title shows target and title in
+  two faces; without a title, the target alone; no error message ever.
+- [ ] No file read on the UI thread; the echo updates when the title
+  arrives, without blanking.
+- [ ] Tests and a terminal check at 100 and 54 columns.
+
+* TODO Link hover echo shows the target Org file's title
+:PROPERTIES:
+:ID: org:01a16a3f-14fb-7072-b451-fd41fcef687f
+:ADDED: [2026-10-23 Fri 12:31]
+:END:
+
+Add the title to the hover echo through the shared hover path.
