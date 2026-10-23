@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C903
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Discovered by the C902 per-turn poll audit (codex-3, vetted by supervisor 2026-10-23)
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: f6e0a83f-f5e6-409f-b018-084de4c1f053
 :ID: org:01a16ad5-a62f-7710-8323-152182b1ab22
 :ADDED: [2026-10-23 Fri 15:15]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-23 Fri 15:29]
+  Agent: opus-5.5-medium
+  Session-ID: f6e0a83f-f5e6-409f-b018-084de4c1f053
 :END:
 #+title: C903 — Source demand and result collection armed by their triggers
 #+date: 2026-10-23
@@ -40,7 +45,8 @@ and cache unchanged readiness separately from whole-file completion. Collect
 results only when a result was published. One shared owner; no picker-only
 copy.
 
-Allowed paths: =src/tui/source_view.rs=, =src/tui/frame_state.rs=, their
+Allowed paths: =src/tui/source_view.rs=, =src/tui/frame_state.rs=, the loop's
+optional-work step in =src/tui.rs= (the dirty word and update function), their
 tests, =docs/context/source-view.org=.
 
 Approach (Tavis, 2026-10-23): one integer of dirty bits on the frame
