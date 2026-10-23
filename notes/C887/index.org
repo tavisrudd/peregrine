@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C887
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C787: damage_backpressure_defers_a_tick_without_writing (src/tui/presenter.rs) fails 22/50 on main, 26/50 on the C787 branch, same assertion, no added load
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,21 @@
 :ID: org:01a1670f-d8b3-75fa-9961-8831fed44cde
 :ADDED: [2026-10-22 Thu 21:40]
 :END:
+:CLOCK:
+CLOCK: [2026-10-22 Thu 21:42]--[2026-10-22 Thu 21:58] => 0:16
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-22 Thu 21:41]
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+- Clock-in [2026-10-22 Thu 21:42]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-out [2026-10-22 Thu 21:58]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Card state STARTED → DONE [2026-10-22 Thu 21:58]
+  Note: Landed 77194082; PTY readiness race, test-only injection; 200/200
   Agent: opus-5.5-medium
   Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
 :END:
@@ -49,10 +62,47 @@ Allowed paths: =src/tui/presenter.rs= (the overlay's backpressure path and
 its tests).
 
 Done when:
-- [ ] Cause stated; the test passes 200 of 200 runs on main.
+- [X] Cause stated; the test passes 200 of 200 runs on main.
 
-* TODO Deterministic backpressure test
+* DONE Deterministic backpressure test
 :PROPERTIES:
 :ID: org:01a16710-0830-70c0-87ff-22fd823675f0
 :ADDED: [2026-10-22 Thu 21:41]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-22 Thu 21:58] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+:END:
+
+The failure is a fixture race, not an overlay backpressure defect. A full
+nonblocking PTY is not a stable blocked-output state: kernel work can move
+bytes and make it writable before the later readiness observation. A
+temporary probe in the tick confirmed that the deadline failures take the
+ready path after the fixture's blocked assertion. Another run failed that
+initial assertion itself. When ready, restoring the expired tint and
+retiring its deadline is correct. The probe has been removed.
+
+The regression injects readiness on its own UiOutput under cfg(test). It
+keeps the original blocked-readiness, exact deferred-deadline and empty
+output-buffer assertions. It additionally checks that a blocked tick
+encodes no bytes and retains the visible tint. Switching the same output
+to ready, with an explicitly advanced supplied timestamp, must restore the
+image, clear the tint and retire the deadline. No sleeps or timeout
+changes are involved. The real PTY remains only for terminal geometry; it
+is no longer filled to simulate backpressure.
+
+Production layout and readiness probing are unchanged: the injected field,
+its initialization and its branch all compile only under cfg(test). No
+user-facing behavior or documentation contract changes.
+
+The revised exact test passes 200/200 fresh-process runs on the branch
+based on main 108566f1. The repeated run checks that exactly one test
+passes per invocation, so an unmatched test filter cannot count as a pass.
+Only the allowed presenter file changes.
+
+[[file-rev:77194082:src/tui/presenter.rs][The deterministic fixture]]
+passes the full workspace suite, formatting and all-target clippy with
+warnings denied. The branch is up to date with main
+108566f1; the rebase makes no changes. The production path is unchanged, so
+no UI or performance comparison is required for this test-only repair.

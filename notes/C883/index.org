@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C883
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Tavis 2026-10-22: accepted ~0.09% off cost for C875, asked whether we could easily monomorphize; try hoisting the overlay check out of the loop's call sites into one per-pass selection of monomorphized helpers, without duplicating run_core_loop
 :CREATED_BY: opus-5.5-medium
@@ -13,6 +13,9 @@
 :END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C875 [2026-10-22 Thu 18:30]
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+- Card state TODO → STARTED [2026-10-22 Thu 21:58]
   Agent: opus-5.5-medium
   Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
 :END:
