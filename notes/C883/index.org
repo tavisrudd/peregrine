@@ -1,0 +1,62 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C883
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Tavis 2026-10-22: accepted ~0.09% off cost for C875, asked whether we could easily monomorphize; try hoisting the overlay check out of the loop's call sites into one per-pass selection of monomorphized helpers, without duplicating run_core_loop
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+:ID: org:01a16661-31c8-718e-80b8-f4682c7f671a
+:ADDED: [2026-10-22 Thu 18:30]
+:DEPENDS_ON: C875
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C875 [2026-10-22 Thu 18:30]
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+:END:
+#+title: C883 — Damage overlay off path without per-pass checks
+#+date: 2026-10-22
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a16661-57bd-7206-a620-1028115039f2
+:ADDED: [2026-10-22 Thu 18:30]
+:END:
+
+[[file:../C875/index.org][C875]]'s damage overlay costs about 0.08-0.09% more
+instructions per key when off (three of six quick-gate cohorts), about 100
+instructions. Tavis accepted that and asked whether we could monomorphize.
+The presenter path is already generic over the decoration (=()= when off).
+The remainder is likely at the event loop's call sites (deadline query,
+damage tick) and in inlining changes. Duplicating =run_core_loop= per mode
+would double a large function and add instruction-cache pressure, which
+[[file:../C869/index.org][C869]] suggests matters more for the tail than a
+hundred instructions.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a16661-57bd-7206-a620-1027892fe26f
+:ADDED: [2026-10-22 Thu 18:30]
+:END:
+
+Find the remaining off-path instructions (instruction diff of the hot path
+against main), then hoist the overlay check so one predictable test per
+loop pass selects between small monomorphized helpers, without duplicating
+=run_core_loop=. Keep it only if the quick gate becomes equivalent with no
+regression flagged and code size of the hot loop does not grow noticeably.
+
+Allowed paths: =src/tui.rs= (the overlay call sites only),
+=src/tui/presenter.rs=, their tests.
+
+Done when:
+- [ ] The off-path cost located; either removed (quick gate equivalent) or
+  recorded as not worth the code size.
+
+* TODO Locate and hoist
+:PROPERTIES:
+:ID: org:01a16661-57bd-7206-a620-10262f1274f8
+:ADDED: [2026-10-22 Thu 18:30]
+:END:
