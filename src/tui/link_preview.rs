@@ -18,7 +18,7 @@ pub(super) struct Companion {
     preview: AuxiliaryPreview,
     explicit: bool,
     revision: Option<PreparedRevision>,
-    offset: Option<(usize, bool)>,
+    offset: Option<LinkKey>,
     selected: Option<Target>,
     generation: u64,
     visible: bool,
@@ -38,13 +38,41 @@ pub(super) struct Companion {
     /// coalesced moves; the latest owns it, as its frame does.
     owner: Option<crate::event_trace::DeferredOwner>,
 }
+/// What identifies the displayed link a selection came from: its prepared
+/// offset and kind, plus the target text when the link owns it (many owned
+/// links share one offset). Comparing a key with a fact allocates nothing.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct LinkKey {
+    offset: usize,
+    anchor: bool,
+    owned: Option<std::sync::Arc<str>>,
+}
+impl LinkKey {
+    fn of(fact: &PreviewLink<'_>) -> Self {
+        Self {
+            offset: fact.prepared_offset,
+            anchor: fact.anchor,
+            owned: fact.owned.then(|| fact.target.into()),
+        }
+    }
+    fn matches(&self, fact: &PreviewLink<'_>) -> bool {
+        self.offset == fact.prepared_offset
+            && self.anchor == fact.anchor
+            && match &self.owned {
+                Some(target) => fact.owned && **target == *fact.target,
+                None => !fact.owned,
+            }
+    }
+}
 /// A link fact backed by the companion's prepared revision. It carries no
 /// viewport coordinates, so rewrapping cannot turn it into another link.
-#[derive(Clone, Copy)]
+/// A source link is re-read from its range; an owned link keeps its text.
+#[derive(Clone)]
 struct RetainedLink {
     offset: usize,
     len: usize,
     anchor: bool,
+    owned: Option<std::sync::Arc<str>>,
     minimum_columns: usize,
 }
 impl RetainedLink {
@@ -53,14 +81,22 @@ impl RetainedLink {
             offset: fact.prepared_offset,
             len: fact.target.len(),
             anchor: fact.anchor,
+            owned: fact.owned.then(|| fact.target.into()),
             minimum_columns: fact.minimum_columns,
         }
     }
-    fn fact(self, app: &App) -> Option<PreviewLink<'_>> {
-        let start = self.offset.checked_sub(app.source_byte_base)?;
+    fn fact<'a>(&'a self, app: &'a App) -> Option<PreviewLink<'a>> {
+        let target = match &self.owned {
+            Some(target) => &**target,
+            None => {
+                let start = self.offset.checked_sub(app.source_byte_base)?;
+                app.source.get(start..start.checked_add(self.len)?)?
+            }
+        };
         Some(PreviewLink {
-            target: app.source.get(start..start.checked_add(self.len)?)?,
+            target,
             anchor: self.anchor,
+            owned: self.owned.is_some(),
             minimum_columns: self.minimum_columns,
             prepared_offset: self.offset,
         })
@@ -126,11 +162,15 @@ impl Companion {
         rect: Option<Rect>,
         interval: Duration,
     ) -> bool {
-        let offset = fact.map(|fact| (fact.prepared_offset, fact.anchor));
+        let same_link = match (&self.offset, &fact) {
+            (None, None) => true,
+            (Some(key), Some(fact)) => key.matches(fact),
+            _ => false,
+        };
         let revision = document.revision();
-        let changed = self.offset != offset || self.revision.as_ref() != Some(&revision);
+        let changed = !same_link || self.revision.as_ref() != Some(&revision);
         if changed {
-            self.offset = offset;
+            self.offset = fact.as_ref().map(LinkKey::of);
             if self.revision.as_ref() != Some(&revision) {
                 self.requests.clear();
             }
@@ -593,7 +633,8 @@ impl App {
         if let Some(fact) = hovered_fact.filter(|_| companion.hover_retention_armed) {
             companion.retained_hover = Some(RetainedLink::from_fact(fact));
         }
-        let retained_fact = companion.retained_hover.and_then(|link| link.fact(self));
+        let retained = companion.retained_hover.clone();
+        let retained_fact = retained.as_ref().and_then(|link| link.fact(self));
         let fact = hovered_fact.or(retained_fact).or(cursor_fact);
         if hovered_fact.is_some() || retained_fact.is_some() {
             companion.cursor_selected = false;
@@ -624,7 +665,7 @@ impl App {
         let fact = active_hover
             .then(|| self.hovered_preview_link())
             .flatten()
-            .or_else(|| companion.retained_hover.and_then(|link| link.fact(self)))
+            .or_else(|| retained.as_ref().and_then(|link| link.fact(self)))
             .or_else(|| self.preview_link(false));
         companion.above = layout
             .link_preview
@@ -653,8 +694,8 @@ impl App {
     pub(super) fn link_preview_selected_offset(&self) -> Option<usize> {
         self.link_preview
             .as_ref()
-            .and_then(|companion| companion.offset)
-            .map(|(offset, _)| offset)
+            .and_then(|companion| companion.offset.as_ref())
+            .map(|key| key.offset)
     }
     pub(super) fn suspend_link_preview(&mut self) {
         if let Some(companion) = self.link_preview.as_mut() {
@@ -798,6 +839,7 @@ mod tests {
                 Some(PreviewLink {
                     target: "file:item.org",
                     anchor: false,
+                    owned: false,
                     minimum_columns: 0,
                     prepared_offset: offset,
                 }),
@@ -1248,7 +1290,7 @@ mod tests {
         app.poll_link_preview(false, Duration::ZERO);
         app.reflow(100, 30);
         app.poll_link_preview(false, Duration::ZERO);
-        let offset = app.link_preview.as_ref().unwrap().offset;
+        let offset = app.link_preview.as_ref().unwrap().offset.clone();
         app.viewport_preview = Some(super::super::ViewportPreview {
             lines: Vec::new(),
             source_lines: Vec::new(),
@@ -1450,7 +1492,7 @@ mod tests {
         let preview = layout.link_preview.unwrap();
         assert!(preview.y + preview.height <= layout.rects.header.y);
         assert_eq!(app.source_point(), point.as_ref());
-        let target = app.link_preview.as_ref().unwrap().offset;
+        let target = app.link_preview.as_ref().unwrap().offset.clone();
         app.poll_link_preview(true, Duration::ZERO);
         assert!(app.frame_layout().link_preview.is_none());
         assert!(!app.link_preview.as_ref().unwrap().visible);
@@ -1505,13 +1547,13 @@ mod tests {
             .position(byte, crate::document::Affinity::Before);
         app.poll_link_preview(false, Duration::ZERO);
         let point = app.source_point().cloned();
-        let beta = app.link_preview.as_ref().unwrap().offset;
+        let beta = app.link_preview.as_ref().unwrap().offset.clone();
         let hit = app.view.links_on(row).first().unwrap();
         app.hovered_link = Some((row, hit.start, hit.end));
         app.poll_link_preview(false, Duration::ZERO);
         assert_ne!(app.link_preview.as_ref().unwrap().offset, beta);
         assert_eq!(app.source_point(), point.as_ref());
-        let alpha = app.link_preview.as_ref().unwrap().offset;
+        let alpha = app.link_preview.as_ref().unwrap().offset.clone();
         app.hovered_link = None;
         app.poll_link_preview(false, Duration::ZERO);
         assert_eq!(app.link_preview.as_ref().unwrap().offset, alpha);
@@ -1543,11 +1585,11 @@ mod tests {
         app.poll_link_preview(false, Duration::ZERO);
         app.reflow(100, 30);
         hover_first_link(&mut app);
-        let alpha = app.link_preview.as_ref().unwrap().offset;
+        let alpha = app.link_preview.as_ref().unwrap().offset.clone();
         let hit = app.view.links_on(app.link_hits()[0].row).get(1).unwrap();
         app.hovered_link = Some((hit.row, hit.start, hit.end));
         app.poll_link_preview(false, Duration::ZERO);
-        let beta = app.link_preview.as_ref().unwrap().offset;
+        let beta = app.link_preview.as_ref().unwrap().offset.clone();
         assert_ne!(alpha, beta);
         app.hovered_link = None;
         app.poll_link_preview(false, Duration::ZERO);
@@ -1582,7 +1624,7 @@ mod tests {
                 .position(beta, crate::document::Affinity::Before);
             app.poll_link_preview(false, Duration::ZERO);
             hover_first_link(&mut app);
-            let alpha = app.link_preview.as_ref().unwrap().offset;
+            let alpha = app.link_preview.as_ref().unwrap().offset.clone();
             let plain = app
                 .view
                 .plain_rows()
@@ -1620,7 +1662,7 @@ mod tests {
             app.poll_link_preview(false, Duration::ZERO);
             app.hovered_link = None;
             app.poll_link_preview(false, Duration::ZERO);
-            let selected = app.link_preview.as_ref().unwrap().offset;
+            let selected = app.link_preview.as_ref().unwrap().offset.clone();
             let continuation = app.link_hits()[0].row + 1;
             assert!(app.view.links_on(continuation).is_empty());
             app.jump_with_mark(|app| app.set_point_row(continuation));
@@ -1673,7 +1715,7 @@ mod tests {
             app.poll_link_preview(false, Duration::ZERO);
             app.hovered_link = None;
             app.poll_link_preview(false, Duration::ZERO);
-            let beta = app.link_preview.as_ref().unwrap().offset;
+            let beta = app.link_preview.as_ref().unwrap().offset.clone();
             app.apply_move(crate::tui::motion::Move::HalfPages(1));
             assert!(app.preview_link(false).is_none());
             app.poll_link_preview(false, Duration::ZERO);
@@ -1955,5 +1997,112 @@ mod tests {
         assert!(!companion.preview.waiting());
         app.toggle_link_preview();
         assert!(app.link_preview.is_none());
+    }
+
+    fn card_with_groups() -> App {
+        let source = "#+TITLE: Card\n* COMMENT meta\n:PROPERTIES:\n:CARD_ID: C1\n:GROUPS: C2, C3\n:END:\n* Body\nbody [[file:x.org][x]]\n";
+        let path = std::path::Path::new("notes/C1/index.org");
+        let resource =
+            crate::resource::ResourceData::from_file(source.as_bytes().to_vec(), None, path);
+        let document =
+            OutlineDocument::from_resource(crate::mode::mode_for(path), resource, path).unwrap();
+        App::from_document(&document, path, 100, 30)
+    }
+    fn owned_fact(target: &str) -> PreviewLink<'_> {
+        PreviewLink {
+            target,
+            anchor: false,
+            prepared_offset: 0,
+            owned: true,
+            minimum_columns: 0,
+        }
+    }
+    #[test]
+    fn owned_links_at_one_offset_select_separately() {
+        let path = std::path::Path::new("/notes/C1/index.org");
+        let document = OutlineDocument::from_source(crate::mode::mode_for(path), "* A\n", path);
+        let mut companion = Companion::new();
+        let update = |companion: &mut Companion, fact: PreviewLink<'_>| {
+            companion.update(&document, Some(fact), path, &None, None, Duration::ZERO);
+        };
+        update(&mut companion, owned_fact("file:../C2/index.org"));
+        let second = companion.generation;
+        update(&mut companion, owned_fact("file:../C3/index.org"));
+        assert_ne!(companion.generation, second, "C3 gets its own request");
+        assert!(companion
+            .offset
+            .as_ref()
+            .unwrap()
+            .matches(&owned_fact("file:../C3/index.org")));
+        assert!(!companion
+            .offset
+            .as_ref()
+            .unwrap()
+            .matches(&owned_fact("file:../C2/index.org")));
+        // The same link again keeps its selection and allocates nothing to say so.
+        let generation = companion.generation;
+        let same = owned_fact("file:../C3/index.org");
+        let key = companion.offset.clone().unwrap();
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..100 {
+                std::hint::black_box(key.matches(&same));
+            }
+        });
+        assert_eq!(allocations, 0);
+        update(&mut companion, same);
+        assert_eq!(companion.generation, generation);
+        // A source link at the same offset and with the same text differs
+        // from the owned link, in both directions.
+        let source_fact = PreviewLink {
+            owned: false,
+            ..owned_fact("file:../C3/index.org")
+        };
+        assert!(!key.matches(&source_fact));
+        update(&mut companion, source_fact);
+        assert!(companion.offset.as_ref().unwrap().owned.is_none());
+        assert!(!companion.offset.as_ref().unwrap().matches(&same));
+        update(&mut companion, same);
+        assert!(companion.offset.as_ref().unwrap().owned.is_some());
+    }
+    #[test]
+    fn hovered_owned_links_replace_each_other_and_survive_reflow() {
+        let mut app = card_with_groups();
+        let row = app
+            .view
+            .plain_rows()
+            .position(|row| row.starts_with("Groups:"))
+            .unwrap();
+        app.set_point_row(app.link_hits().last().unwrap().row);
+        app.toggle_link_preview();
+        app.poll_link_preview(false, Duration::ZERO);
+        app.reflow(100, 30);
+        let key = |app: &App| app.link_preview.as_ref().unwrap().offset.clone();
+        let hover = |app: &mut App, nth: usize| {
+            let hit = app.view.links_on(row)[nth];
+            app.hovered_link = Some((hit.row, hit.start, hit.end));
+            app.poll_link_preview(false, Duration::ZERO);
+        };
+        hover(&mut app, 0);
+        let second = key(&app);
+        assert_eq!(
+            app.preview_link(true).unwrap().target,
+            "file:../C2/index.org"
+        );
+        hover(&mut app, 1);
+        let third = key(&app);
+        assert_ne!(second, third);
+        assert_eq!(
+            app.preview_link(true).unwrap().target,
+            "file:../C3/index.org"
+        );
+        // Leaving the link keeps the retained owned target through a reflow.
+        app.hovered_link = None;
+        app.poll_link_preview(false, Duration::ZERO);
+        app.reflow(100, 30);
+        app.poll_link_preview(false, Duration::ZERO);
+        assert_eq!(key(&app), third);
+        let retained = RetainedLink::from_fact(owned_fact("file:../C3/index.org"));
+        assert_eq!(retained.fact(&app).unwrap().target, "file:../C3/index.org");
+        assert!(retained.fact(&app).unwrap().owned);
     }
 }

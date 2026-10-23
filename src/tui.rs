@@ -419,6 +419,7 @@ impl App {
         Some(buffer::PreviewLink {
             target: self.view.drawn_target_str(hit.drawn, &self.source)?,
             anchor: hit.drawn.anchor,
+            owned: hit.drawn.owned.is_some(),
             minimum_columns: hit.end.saturating_add(1),
             prepared_offset: self.source_byte_base.checked_add(hit.drawn.target.0)?,
         })

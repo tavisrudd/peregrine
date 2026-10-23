@@ -168,6 +168,9 @@ pub(super) struct PreviewLink<'a> {
     pub target: &'a str,
     pub anchor: bool,
     pub prepared_offset: usize,
+    /// The target text belongs to the rendered link, not to a source range
+    /// at `prepared_offset`, so that offset alone cannot identify the link.
+    pub owned: bool,
     /// Contents columns needed to retain this displayed link on its row.
     pub minimum_columns: usize,
 }
