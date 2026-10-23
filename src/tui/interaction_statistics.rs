@@ -693,7 +693,7 @@ impl Statistics {
         }
         let mut caveats = OrgNode::new(None, "Details");
         caveats.body.push(OrgBlock::Paragraph(vec![format!(
-            "Frozen snapshot; {} lifetime records. All interactions and rolling percentiles exclude startup; its grey timeline point and separate distributions retain it. Other summaries and distributions use the retained presented results. Coalesced, cancelled, unchanged and failed events remain separate. Command attribution requires retained metadata for that exact event. Unknown denotes unavailable interactive-input command metadata. Independent File, Timer, Focus and Resize events have no UI command; worker publications without a proven cause are Unattributed worker. All named groups appear in the summary. Charts show the twelve slowest named command groups by p99; Other commands retains the remainder. Unnamed categories always remain separate. Hardware keypress, display paint and SSH arrival are excluded. Timeline: x positions are presented events in record order; other outcomes take none; latency is log-scaled from 45 µs to 50 ms, with values outside that range clamped. A mixed-color cell contains tied event types.", self.version
+            "Frozen snapshot; {} lifetime records. All interactions and rolling percentiles exclude startup; its grey timeline point and separate distributions retain it. Other summaries and distributions use the retained presented results. Coalesced, cancelled, unchanged and failed events remain separate. Command attribution requires retained metadata for that exact event. Unknown denotes unavailable interactive-input command metadata. Independent File, Timer, Focus and Resize events have no UI command; worker publications without a proven cause are Unattributed worker. All named groups appear in the summary. Charts show the twelve slowest named command groups by p99; Other commands retains the remainder. Unnamed categories always remain separate. Hardware keypress, display paint and SSH arrival are excluded. Timeline: x positions are presented events in record order; other outcomes take none; latency is log-scaled from 10 µs to 50 ms, with values outside that range clamped. A mixed-color cell contains tied event types.", self.version
         ).into()]));
         let mut command_names = OrgNode::new(None, "Command names");
         for (index, group) in groups.iter().filter(|group| group.command).enumerate() {
@@ -709,12 +709,87 @@ impl Statistics {
         let mut nodes = vec![overview, distributions, caveats];
         nodes.extend(details);
         let mut projection = write_document("", nodes, 8192, Spacing::Blank);
+        shade_duration_units(&mut projection);
         projection.actions.provider = Some(actions.finish());
         Snapshot {
             version: self.version,
             projection,
         }
     }
+}
+
+/// Use the summary table's existing unit faces throughout the frozen view,
+/// including prose and detail tables supplied by the trace collector.
+fn duration_unit_face(unit: &str) -> FaceId {
+    if unit == "µs" {
+        faces::STATS_TABLE_MICROSECONDS
+    } else {
+        faces::STATS_SUMMARY
+    }
+}
+
+pub(super) fn shade_duration_units(projection: &mut Projection<'_>) {
+    let units: Vec<_> = projection
+        .char_indices()
+        .filter_map(|(start, _)| {
+            let tail = &projection[start..];
+            let unit = if tail.starts_with("µs") {
+                "µs"
+            } else if tail.starts_with("ms") {
+                "ms"
+            } else {
+                return None;
+            };
+            let end = start + unit.len();
+            let follows_number = projection[..start]
+                .trim_end_matches(' ')
+                .chars()
+                .next_back()
+                .is_some_and(|c| c.is_ascii_digit());
+            let ends_word = !projection[end..]
+                .chars()
+                .next()
+                .is_some_and(|c| c.is_alphanumeric() || matches!(c, '_' | '-' | '/'));
+            (follows_number && ends_word).then_some((start, end, duration_unit_face(unit)))
+        })
+        .collect();
+    let original = std::mem::take(&mut projection.appearance);
+    let mut spans: Vec<SourceFace> = Vec::new();
+    let (mut appearance, mut unit) = (0, 0);
+    // A cold snapshot pass merges disjoint UTF-8 spans while retaining every
+    // existing background, numeric face and prepared action coordinate.
+    for (offset, c) in projection.char_indices() {
+        while appearance < original.len() && original[appearance].end <= offset {
+            appearance += 1;
+        }
+        while unit < units.len() && units[unit].1 <= offset {
+            unit += 1;
+        }
+        let base = original.get(appearance).filter(|span| span.start <= offset);
+        let suffix = units.get(unit).filter(|span| span.0 <= offset);
+        let Some(face) = suffix
+            .map(|span| span.2)
+            .or_else(|| base.map(|span| span.face))
+        else {
+            continue;
+        };
+        let background = base.and_then(|span| span.background);
+        let end = offset + c.len_utf8();
+        if let Some(previous) = spans
+            .last_mut()
+            .filter(|span| span.end == offset && span.face == face && span.background == background)
+        {
+            previous.end = end;
+        } else {
+            spans.push(SourceFace {
+                start: offset,
+                end,
+                face,
+                background,
+            });
+        }
+    }
+    projection.appearance = spans;
 }
 
 fn quantile(sorted: &[u64], numerator: usize, denominator: usize) -> Option<u64> {
@@ -1085,11 +1160,7 @@ fn summary_rows(groups: &[Distribution], width: usize) -> Vec<StyledLine> {
                     text.len() - unit.len(),
                     text.len(),
                     number_face,
-                    if unit == "µs" {
-                        faces::STATS_TABLE_MICROSECONDS
-                    } else {
-                        faces::STATS_SUMMARY
-                    },
+                    duration_unit_face(unit),
                 ));
             }
         }
@@ -1463,10 +1534,10 @@ fn distribution_lines(
 }
 
 const TIMELINE_ROWS: usize = 16;
-const TIMELINE_FLOOR_US: u64 = 45;
-/// Where the latency distribution axes start. Faster results stay counted,
-/// in the first column; the fastest real interactions take about 45 µs.
-const DISTRIBUTION_FLOOR_US: u64 = 30;
+const TIMELINE_FLOOR_US: u64 = 10;
+/// Where the latency distribution axes start. Faster results stay counted
+/// in the first column.
+const DISTRIBUTION_FLOOR_US: u64 = 10;
 const TIMELINE_CEILING_US: u64 = 50_000;
 const TIMELINE_FRAME_US: u64 = 16_667;
 /// Columns right of the idle memory strip for its scale labels.
@@ -1685,7 +1756,7 @@ impl TimelinePlot {
     pub(super) fn lines(&self) -> Vec<String> {
         let mut labels = vec![String::new(); TIMELINE_ROWS];
         for (us, label) in [
-            (TIMELINE_FLOOR_US, "45 µs"),
+            (TIMELINE_FLOOR_US, "10 µs"),
             (100, "100 µs"),
             (1000, "1 ms"),
             (10_000, "10 ms"),
@@ -1813,6 +1884,14 @@ impl TimelinePlot {
                 }
                 if row < TIMELINE_ROWS {
                     let prefix = text.find('│').unwrap() + '│'.len_utf8();
+                    if row == timeline_row(TIMELINE_FRAME_US) / 4 {
+                        spans.push(SourceFace {
+                            start: 0,
+                            end: prefix,
+                            face: faces::STATS_GUIDE,
+                            background: None,
+                        });
+                    }
                     for (column, (offset, character)) in text[prefix..].char_indices().enumerate() {
                         let cell_index = row * self.columns + column;
                         let cell = &self.cells[cell_index];
@@ -2545,6 +2624,115 @@ mod tests {
     }
 
     #[test]
+    fn frozen_view_shades_duration_units_in_charts_prose_and_detail_tables() {
+        let mut stats = Statistics::default();
+        stats.record(Kind::Key, Outcome::Presented, Duration::from_micros(17));
+        stats.record(Kind::Key, Outcome::Presented, Duration::from_millis(5));
+        let mut details = OrgNode::new(None, "Phase details");
+        details.body.push(OrgBlock::Paragraph(vec![
+            "Percentiles: p95 2.50 ms; delay 20 µs. Names: forms and core/10ms-command.".into(),
+        ]));
+        details.body.push(OrgBlock::Table(vec![
+            vec!["Phase".into(), "Retained wall time".into()],
+            vec!["Dispatch".into(), "100 µs / 2.50 ms".into()],
+        ]));
+        for width in [54, 100] {
+            let frozen = stats
+                .snapshot_details(width, false, vec![details.clone()], &HashMap::new(), None)
+                .projection;
+            crate::document::validate_appearance(&frozen, &frozen.appearance).unwrap();
+            for (needle, unit) in [
+                ("17µs", "µs"),
+                ("5.0ms", "ms"),
+                ("10µs", "µs"),
+                ("10 µs", "µs"),
+                ("50 ms", "ms"),
+                ("p95 2.50 ms", "ms"),
+                ("20 µs", "µs"),
+                ("100 µs / 2.50 ms", "ms"),
+            ] {
+                let start = frozen
+                    .find(needle)
+                    .unwrap_or_else(|| panic!("missing {needle}"))
+                    + needle.len()
+                    - unit.len();
+                let end = start + unit.len();
+                assert!(
+                    frozen.appearance.iter().any(|span| span.start <= start
+                        && span.end >= end
+                        && span.face == duration_unit_face(unit)),
+                    "unshaded {needle}"
+                );
+            }
+            let name = frozen.find("core/10ms-command").unwrap() + "core/10".len();
+            assert!(!frozen.appearance.iter().any(|span| span.start <= name
+                && span.end > name
+                && span.face == faces::STATS_SUMMARY));
+            frozen.actions.validate(&frozen).unwrap();
+        }
+    }
+
+    #[test]
+    fn duration_unit_shading_preserves_numeric_faces_and_backgrounds() {
+        let mut projection = crate::org_node::write_blocks(
+            &[OrgBlock::StyledLiteral(vec![StyledLine {
+                text: "λ 17µs 2.50ms".into(),
+                faces: vec![SourceFace {
+                    start: 0,
+                    end: "λ 17µs 2.50ms".len(),
+                    face: faces::STATS_KEY,
+                    background: Some(faces::STATS_P95),
+                }],
+                actions: Vec::new(),
+            }])],
+            100,
+        );
+        shade_duration_units(&mut projection);
+        crate::document::validate_appearance(&projection, &projection.appearance).unwrap();
+        for (needle, face) in [
+            ("17", faces::STATS_KEY),
+            ("µs", faces::STATS_TABLE_MICROSECONDS),
+            ("2.50", faces::STATS_KEY),
+            ("ms", faces::STATS_SUMMARY),
+        ] {
+            let start = projection.find(needle).unwrap();
+            let span = projection
+                .appearance
+                .iter()
+                .find(|span| span.start <= start && span.end >= start + needle.len())
+                .unwrap();
+            assert_eq!(span.face, face);
+            assert_eq!(span.background, Some(faces::STATS_P95));
+        }
+    }
+
+    #[test]
+    fn timeline_reference_label_axis_and_dots_share_the_teal_face() {
+        let mut stats = Statistics::default();
+        stats.record(Kind::Key, Outcome::Presented, Duration::from_micros(100));
+        stats.record(Kind::Key, Outcome::Presented, Duration::from_millis(50));
+        let plot = TimelinePlot::new(&stats.recent, stats.version, 2);
+        let lines = plot.styled_lines();
+        let reference = &lines[timeline_row(TIMELINE_FRAME_US) / 4];
+        assert!(reference.text.contains("60fps │┄┄"));
+        for (start, character) in reference
+            .text
+            .char_indices()
+            .filter(|(_, c)| !c.is_whitespace())
+        {
+            assert!(reference.faces.iter().any(|span| span.start <= start
+                && span.end >= start + character.len_utf8()
+                && span.face == faces::STATS_GUIDE));
+        }
+        let ordinary = &lines[0];
+        assert!(ordinary.text.contains("50 ms │"));
+        assert!(!ordinary
+            .faces
+            .iter()
+            .any(|span| span.start < ordinary.text.find('│').unwrap() + '│'.len_utf8()));
+    }
+
+    #[test]
     fn summary_table_uses_compact_greyscale_values_and_separate_unicode_unit_faces() {
         let groups = [
             Distribution {
@@ -2745,29 +2933,28 @@ mod tests {
             kind: None,
             command: false,
             unnamed: false,
-            values: vec![12, 45, 804, 1_700, 13_000],
+            values: vec![5, 9, 45, 804, 1_700, 13_000],
         };
         let lines = distribution_lines(&group, 100, DISTRIBUTION_FLOOR_US, 17_500, None);
         let text: Vec<_> = lines.iter().map(|line| line.text.as_str()).collect();
-        assert!(text[0].contains("cnt:5 min:12µs"), "{text:?}");
+        assert!(text[0].contains("cnt:6 min:5µs"), "{text:?}");
         let ticks = text
             .iter()
             .find(|line| line.contains("µs") && !line.contains("cnt:"))
             .unwrap();
         let start = ticks
-            .find("30µs")
+            .find("10µs")
             .unwrap_or_else(|| panic!("floor tick: {text:#?}"));
         assert!(ticks[..start].trim().is_empty(), "{ticks}");
-        assert!(!ticks.contains("10µs"), "{ticks}");
-        // The 12 µs result is clamped into the first column, the 45 µs one
-        // takes its own bar a few columns in.
+        // Both sub-10 µs results stay in the first column; 45 µs gets
+        // its own bar a few columns in.
         let bars = text
             .iter()
             .find(|line| line.trim_start().starts_with("10 │"))
             .unwrap();
         let row: Vec<char> = bars.split('│').nth(1).unwrap().chars().collect();
-        assert_ne!(row[0], ' ', "{bars}");
-        assert!(row[1..20].iter().any(|c| *c != ' '), "{bars}");
+        assert_eq!(row[0], '▄', "two results in the first column: {bars}");
+        assert_eq!(row[20], '▂', "45 µs stays separate from the floor: {bars}");
     }
 
     #[test]
@@ -3009,7 +3196,8 @@ mod tests {
     fn ordinal_plot_clamps_outliers_and_gives_nonpresented_records_no_position() {
         assert_eq!(timeline_row(0), TIMELINE_ROWS * 4 - 1);
         assert_eq!(timeline_row(4), timeline_row(0));
-        assert_eq!(timeline_row(45), timeline_row(0));
+        assert_eq!(timeline_row(10), timeline_row(0));
+        assert!(timeline_row(45) < timeline_row(10));
         assert!(timeline_row(100) < timeline_row(45));
         assert_eq!(timeline_row(u64::MAX), 0);
         assert_eq!(timeline_row(50_000), 0);
@@ -3020,15 +3208,15 @@ mod tests {
         let plot = TimelinePlot::new(&stats.recent, stats.version, 5);
         assert_eq!(plot.columns, 2, "one column per drawn event");
         assert_eq!(plot.cells.iter().map(|cell| cell.count).sum::<u32>(), 2);
-        assert_eq!(plot.cells[(TIMELINE_ROWS - 1) * 2].count, 1);
+        assert_eq!(plot.cells[(timeline_row(17) / 4) * 2].count, 1);
         assert_eq!(plot.cells[1].count, 1);
         assert_eq!(plot.lines().last().unwrap(), "2 presented · #1 → #3");
         let reference = timeline_row(TIMELINE_FRAME_US) / 4;
         assert!(plot.lines()[reference].contains("60fps"));
         assert!(plot.lines()[reference].contains("┄┄"));
-        assert!(plot.lines()[TIMELINE_ROWS - 1].contains("45 µs"));
+        assert!(plot.lines()[TIMELINE_ROWS - 1].contains("10 µs"));
         let exported: serde_json::Value = serde_json::from_str(&stats.dump_json()).unwrap();
-        assert_eq!(exported["recent_plot"]["floor_us"], 45);
+        assert_eq!(exported["recent_plot"]["floor_us"], 10);
         assert_eq!(exported["recent_samples"][0]["completed_result_us"], 17);
         assert_eq!(
             exported["recent_samples"][2]["completed_result_us"],

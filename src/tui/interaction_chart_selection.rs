@@ -267,9 +267,11 @@ impl ActionProvider for Provider {
                 }
             }
             node.body.push(OrgBlock::StyledLiteral(lines));
+            let mut projection = write_document("", [node], 4096, Spacing::Blank);
+            super::interaction_statistics::shade_duration_units(&mut projection);
             return Ok(ActionDocument {
                 label: "*interaction-contributors*".into(),
-                projection: write_document("", [node], 4096, Spacing::Blank),
+                projection,
             });
         }
         let membership = index
@@ -303,9 +305,11 @@ impl ActionProvider for Provider {
             );
         }
         permit.check()?;
+        let mut projection = write_document("", [node], 4096, Spacing::Blank);
+        super::interaction_statistics::shade_duration_units(&mut projection);
         Ok(ActionDocument {
             label: format!("*interaction-E{}*", event.0),
-            projection: write_document("", [node], 4096, Spacing::Blank),
+            projection,
         })
     }
 }
@@ -414,6 +418,24 @@ mod tests {
             assert!(detail.projection.text.contains("← 2 contributors"));
             assert_eq!(detail.projection.actions.spans.len(), 1);
             assert_eq!(detail.projection.actions.spans[0].id, multiple);
+            for document in [&single, &list, &detail] {
+                let start = document.projection.find("µs").expect("duration unit");
+                assert!(
+                    document.projection.appearance.iter().any(|span| {
+                        span.start <= start
+                            && span.end >= start + "µs".len()
+                            && span.face == super::super::faces::STATS_TABLE_MICROSECONDS
+                    }),
+                    "unshaded duration in {}",
+                    document.label
+                );
+                crate::document::validate_appearance(
+                    &document.projection,
+                    &document.projection.appearance,
+                )
+                .unwrap();
+            }
+
             let back = provider.prepare(detail.projection.actions.spans[0].id, permit)?;
             assert_eq!(back.label, list.label);
             assert_eq!(back.projection.text, list.projection.text);

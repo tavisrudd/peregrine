@@ -227,7 +227,7 @@ The memory probe supplies the summary, legend, details and idle-strip label:
 native views use resident memory and the browser uses Wasm linear-memory
 capacity. Both metrics share the chart and selection implementation.
 
-The timeline uses a logarithmic 45 µs–50 ms viewport. Values outside that
+The timeline uses a logarithmic 10 µs–50 ms viewport. Values outside that
 range remain on its edge; retained samples, quantiles and exported timings keep
 their exact values. Distribution axes retain their independent lower bound.
 Event-type colors belong to the timeline; distribution bars share one grey.

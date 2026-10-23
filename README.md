@@ -1903,7 +1903,7 @@ width. The snapshot stays frozen while you inspect its compact summary, latency
 distributions and event-colored timeline.
 The aggregate table and distribution appear first, followed by the timeline.
 **Latency breakdowns** holds event-type and command distributions below them.
-Distribution axes are log-scaled from 30 µs; faster results are counted in the
+Distribution axes are log-scaled from 10 µs; faster results are counted in the
 first column.
 Use `g i` to capture again or rebuild the chart for a changed window width.
 `C-l` uses the global recenter command: center the current line, then place it
@@ -1918,14 +1918,15 @@ input.
 Timeline colors identify event types: startup, keys, mouse, wheel, resize,
 focus, paste, timers, file changes and socket activity. The legend shows
 observed types. A Braille cell uses its most frequent type; tied leaders use
-Mixed. Height indicates latency on a logarithmic scale from 45 µs to 50 ms;
+Mixed. Height indicates latency on a logarithmic scale from 10 µs to 50 ms;
 values outside that range stay on the nearest edge. Exact timings remain in
 the statistics and exports. The horizontal axis is the sequence of presented
 results, oldest first: coalesced, cancelled, unchanged and failed records take
 no position, so every column holds at least one plotted event. Fewer results
 than columns get one column each and a narrower plot. The label below the axis
 counts the plotted results and names the record ordinals of the first and last. Green background shades show rolling p50, p75
-and p95 bands; the dashed `60fps` line marks 16.67 ms. Distributions show
+and p95 bands; the teal `60fps` label, y-axis segment and dotted line mark
+16.67 ms. Distributions show
 aggregate, event-type and named-command results, with logarithmic latency and
 count axes, percentile markers and a `60fps` reference. A `30fps` guide appears
 when that interval falls within the plotted range. Summary rows and charts
@@ -1939,7 +1940,8 @@ All command groups appear in the summary;
 charts show the twelve slowest by p99, with remaining commands combined as Other.
 The compact table uses bright labels and counts, grey unit suffixes, and
 indentation with greyscale shades for aggregate, event-type and command rows.
-Microsecond units use a lighter grey than millisecond units. Duration numbers
+Microsecond units use a lighter grey than millisecond units throughout the
+charts, prose and detail tables. Duration numbers
 use a green gradient below 8 ms, bright for fast microsecond
 results and progressively darker toward 8 ms. From 8 to 33 ms, they shift from
 orange toward dark red; 33 ms and above stay dark red. The 32-step palette uses
