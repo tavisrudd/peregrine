@@ -275,6 +275,29 @@ impl HeaderOutline for App {
         let Some(tail) = document.get(start..) else {
             return;
         };
+        let headings = &document.structure().headings;
+        let Some(heading) = headings
+            .get(headings.partition_point(|heading| heading.offset < start))
+            .filter(|heading| heading.offset == start)
+        else {
+            return;
+        };
+        let appearance = document.appearance();
+        let first = appearance.partition_point(|face| face.end <= heading.title_range.start);
+        let annotated = appearance
+            .get(first)
+            .is_some_and(|face| face.start < heading.title_range.end);
+        if item.keyword.is_none()
+            && item.title() == &document[heading.title_range.clone()]
+            && !annotated
+            && !document
+                .literals()
+                .view(0..document.len())
+                .intersecting(heading.title_range.clone())
+                .any(|span| matches!(span.kind, crate::document::LiteralKind::Code { .. }))
+        {
+            return;
+        }
         let end = start + tail.find('\n').unwrap_or(tail.len());
         let source = &document[start..end];
         let width = source.len().saturating_add(80);
@@ -305,13 +328,6 @@ impl HeaderOutline for App {
             return;
         }
         let plain = rows.plain_row(0);
-        let headings = &document.structure().headings;
-        let Some(heading) = headings
-            .get(headings.partition_point(|heading| heading.offset < start))
-            .filter(|heading| heading.offset == start)
-        else {
-            return;
-        };
         let mut runs = Vec::new();
         rows.row_position_runs(&document, 0, start, &mut runs);
         let title_min = runs
@@ -576,6 +592,28 @@ mod tests {
             )
         });
         canvas
+    }
+
+    #[test]
+    fn plain_generated_headings_need_no_face_preparation_allocation() {
+        let node = crate::org_node::OrgNode::new(None, "Plain generated heading");
+        let projection =
+            crate::org_node::write_document("", [node], 128, crate::org_node::Spacing::Blank);
+        let document =
+            crate::document::OutlineDocument::from_projection(&crate::mode::ORG_MODE, projection)
+                .unwrap();
+        let app = App::from_document(&document, Path::new("*generated*"), 54, 30);
+        let mut label = String::new();
+        app.entry_segment(0, &mut label);
+        let mut faces = Vec::new();
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            app.entry_faces(0, &label, &mut faces);
+        });
+        assert!(faces.is_empty());
+        assert_eq!(
+            allocations, 0,
+            "plain text literals need no renderer or canvas"
+        );
     }
 
     #[test]

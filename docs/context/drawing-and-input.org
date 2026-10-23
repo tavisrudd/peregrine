@@ -2260,9 +2260,11 @@ viewport and point. A heading's first visit prepares its faces; later visits
 reuse them. A changed preparation or theme clears that cache. Ordinary
 range-cache hits do no face work. Even a viewport refresh or width change
 reuses the cached heading faces.
-The document adapter prepares one unwrapped heading through the ordinary
-renderer, including canonical literal and appearance spans. This serves Org,
-Markdown and generated documents without a buffer-kind branch; adapters without
+The document adapter proves plain unannotated titles need no inline faces
+from existing structural facts. Other headings are prepared once, unwrapped,
+through the ordinary renderer, including canonical literal and appearance
+spans. This serves Org, Markdown and generated documents without a buffer-kind
+branch; adapters without
 prepared faces keep plain labels. Fitting clips face spans before the ellipsis.
 Drawing layers them over the header's heading face, then applies the existing
 link and hover faces. Heading colour, header background and click targets retain

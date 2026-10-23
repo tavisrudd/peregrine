@@ -225,6 +225,73 @@ struct PreparedFaces {
     headings: rustc_hash::FxHashMap<usize, Vec<HeaderFace>>,
 }
 
+/// Cold fitting and appearance state stay behind one pointer: the generic header
+/// accessor moves HeaderLine on every query, including wholly retained frames.
+#[derive(Default)]
+struct HeaderCache {
+    next: Vec<HeadingFaces>,
+    shown: Vec<HeadingFaces>,
+    inline: Vec<HeaderFace>,
+    prepared: Option<PreparedFaces>,
+    fits: Vec<(usize, LabelFit)>,
+}
+
+impl HeaderCache {
+    fn prepare(
+        &mut self,
+        index: usize,
+        key: Option<(crate::document::PreparedRevision, usize, u64)>,
+        outline: &dyn HeaderOutline,
+        entry: usize,
+        label: &str,
+    ) {
+        self.next
+            .resize_with((index + 1).max(self.next.len()), Default::default);
+        let cached = &mut self.next[index];
+        if key == cached.key {
+            return;
+        }
+        cached.spans.clear();
+        if let Some((revision, heading, theme)) = &key {
+            let cache = self.prepared.get_or_insert_with(|| PreparedFaces {
+                revision: revision.clone(),
+                theme: *theme,
+                headings: rustc_hash::FxHashMap::default(),
+            });
+            if cache.revision != *revision || cache.theme != *theme {
+                cache.headings.clear();
+                cache.revision = revision.clone();
+                cache.theme = *theme;
+            }
+            let faces = cache.headings.entry(*heading).or_insert_with(|| {
+                let mut faces = Vec::new();
+                outline.entry_faces(entry, label, &mut faces);
+                faces
+            });
+            cached.spans.extend_from_slice(faces);
+        }
+        cached.key = key;
+    }
+
+    fn release_unused(slots: &mut [HeadingFaces]) {
+        for cached in slots {
+            cached.key = None;
+            cached.spans.clear();
+        }
+    }
+
+    fn show(&mut self, len: usize) {
+        self.shown
+            .resize_with(len.max(self.shown.len()), Default::default);
+        for (shown, next) in self.shown[..len].iter_mut().zip(&self.next[..len]) {
+            shown.key = next.key.clone();
+            shown.spans.clear();
+            shown.spans.extend_from_slice(&next.spans);
+        }
+        Self::release_unused(&mut self.shown[len..]);
+    }
+}
+
 /// A breadcrumb's segments, in storage kept between refreshes: clearing
 /// keeps every segment's label string, so a breadcrumb that shrinks and
 /// grows again, or changes its labels, reuses them.
@@ -232,7 +299,6 @@ struct PreparedFaces {
 struct Breadcrumb {
     slots: Vec<Segment>,
     links: Vec<Option<HeaderLinks>>,
-    faces: Vec<HeadingFaces>,
     len: usize,
 }
 
@@ -247,7 +313,6 @@ impl Breadcrumb {
         if self.len == self.slots.len() {
             self.slots.push((0, 0, String::new()));
             self.links.push(None);
-            self.faces.push(HeadingFaces::default());
         }
         let segment = &mut self.slots[self.len];
         self.len += 1;
@@ -264,15 +329,6 @@ impl Breadcrumb {
             (segment.0, segment.1) = (*target, *depth);
             segment.2.push_str(label);
             self.links[index] = other.links[index].clone();
-            self.faces[index].key = other.faces[index].key.clone();
-            self.faces[index].spans.clear();
-            self.faces[index]
-                .spans
-                .extend_from_slice(&other.faces[index].spans);
-        }
-        for cached in &mut self.faces[self.len..] {
-            cached.key = None;
-            cached.spans.clear();
         }
     }
 }
@@ -315,11 +371,8 @@ pub(super) struct HeaderLine {
     text: String,
     hits: Vec<HeaderHit>,
     embedded_hits: Vec<EmbeddedHit>,
-    inline_faces: Vec<HeaderFace>,
-    face_cache: Option<Box<PreparedFaces>>,
-    /// The shown segments and their fits while laying out; kept to reuse
-    /// its storage.
-    fits: Vec<(usize, LabelFit)>,
+    cache: Option<Box<HeaderCache>>,
+    /// Width, hover and theme of the cached layout.
     laid_out: Option<(usize, Option<usize>, u64)>,
 }
 
@@ -433,7 +486,10 @@ impl HeaderLine {
         if self.ready
             && *self.next == *self.shown
             && self.next.links[..self.next.len] == self.shown.links[..self.shown.len]
-            && self.next.faces[..self.next.len] == self.shown.faces[..self.shown.len]
+            && self
+                .cache
+                .as_ref()
+                .is_none_or(|faces| faces.next[..self.next.len] == faces.shown[..self.shown.len])
         {
             self.hold_until = None;
             self.hold_expired = false;
@@ -442,9 +498,25 @@ impl HeaderLine {
         let shrinking = self.next.len() < self.shown.len()
             && self.shown.starts_with(&self.next)
             && self.shown.links[..self.next.len] == self.next.links[..self.next.len]
-            && self.shown.faces[..self.next.len] == self.next.faces[..self.next.len];
+            && self
+                .cache
+                .as_ref()
+                .is_none_or(|faces| faces.shown[..self.next.len] == faces.next[..self.next.len]);
         let fast = self.fast_until.is_some_and(|until| now < until);
-        if self.ready && shrinking && fast && !self.hold_expired && outline.header_may_hold() {
+        if self.ready
+            && shrinking
+            && fast
+            && !self.hold_expired
+            && outline.header_may_hold()
+            && self.cache.as_ref().is_none_or(|faces| {
+                let theme = super::faces::generation();
+                faces.shown[..self.shown.len].iter().all(|face| {
+                    face.key
+                        .as_ref()
+                        .is_none_or(|(_, _, generation)| *generation == theme)
+                })
+            })
+        {
             let until = *self.hold_until.get_or_insert(now + HEADER_HOLD);
             if now < until {
                 return false;
@@ -452,6 +524,9 @@ impl HeaderLine {
         }
         self.revision = self.revision.wrapping_add(1);
         self.shown.copy_from(&self.next);
+        if let Some(faces) = self.cache.as_mut() {
+            faces.show(self.shown.len);
+        }
         self.ready = true;
         self.hold_until = None;
         self.hold_expired = false;
@@ -473,35 +548,16 @@ impl HeaderLine {
             let key = outline
                 .entry_face_key(entry)
                 .map(|(revision, heading)| (revision, heading, faces::generation()));
-            let cached = &mut self.next.faces[index];
-            if key != cached.key {
-                cached.spans.clear();
-                if let Some((revision, heading, theme)) = &key {
-                    let cache = self.face_cache.get_or_insert_with(|| {
-                        Box::new(PreparedFaces {
-                            revision: revision.clone(),
-                            theme: *theme,
-                            headings: rustc_hash::FxHashMap::default(),
-                        })
-                    });
-                    if cache.revision != *revision || cache.theme != *theme {
-                        cache.headings.clear();
-                        cache.revision = revision.clone();
-                        cache.theme = *theme;
-                    }
-                    let faces = cache.headings.entry(*heading).or_insert_with(|| {
-                        let mut faces = Vec::new();
-                        outline.entry_faces(entry, &self.next.slots[index].2, &mut faces);
-                        faces
-                    });
-                    cached.spans.extend_from_slice(faces);
-                }
-                cached.key = key;
+            if key.is_some() || self.cache.is_some() {
+                let faces = self.cache.get_or_insert_with(Default::default);
+                faces
+                    .shown
+                    .resize_with(self.shown.len.max(faces.shown.len()), Default::default);
+                faces.prepare(index, key, outline, entry, &self.next.slots[index].2);
             }
         }
-        for cached in &mut self.next.faces[self.next.len..] {
-            cached.key = None;
-            cached.spans.clear();
+        if let Some(faces) = self.cache.as_mut() {
+            HeaderCache::release_unused(&mut faces.next[self.next.len..]);
         }
     }
 
@@ -534,7 +590,7 @@ impl HeaderLine {
         }
         self.lay_out(width);
         canvas.text(0, 0, &self.text, width);
-        for face in &self.inline_faces {
+        for face in self.cache.iter().flat_map(|faces| &faces.inline) {
             canvas.patch(
                 0,
                 face.start,
@@ -567,17 +623,21 @@ impl HeaderLine {
     fn lay_out(&mut self, width: usize) {
         let key = Some((width, self.hover, faces::generation()));
         if self.laid_out != key {
+            let cache = self.cache.get_or_insert_with(Default::default);
+            cache
+                .shown
+                .resize_with(self.shown.len.max(cache.shown.len()), Default::default);
             layout(
                 &self.shown,
                 width,
                 self.hover,
-                &mut self.fits,
+                &mut cache.fits,
                 &mut self.text,
                 &mut self.hits,
             );
             self.embedded_hits.clear();
-            self.inline_faces.clear();
-            for (&(index, fit), hit) in self.fits.iter().zip(&self.hits) {
+            cache.inline.clear();
+            for (&(index, fit), hit) in cache.fits.iter().zip(&self.hits) {
                 let label = &self.shown[index].2;
                 let visible_end = match fit {
                     LabelFit::Whole { .. } => label.len(),
@@ -585,7 +645,7 @@ impl HeaderLine {
                 };
                 let mut scanned = 0;
                 let mut cells = hit.start;
-                for face in &self.shown.faces[index].spans {
+                for face in &cache.shown[index].spans {
                     let start = face.start.min(visible_end);
                     let end = face.end.min(visible_end);
                     if start >= end {
@@ -596,7 +656,7 @@ impl HeaderLine {
                     cells += label_width(&label[start..end]);
                     scanned = end;
                     if start_cell < cells {
-                        self.inline_faces.push(HeaderFace {
+                        cache.inline.push(HeaderFace {
                             start: start_cell,
                             end: cells,
                             ..*face
@@ -942,6 +1002,7 @@ mod tests {
             revision: crate::document::PreparedRevision,
             preparations: Cell<usize>,
             heading: usize,
+            visible: bool,
             colour: [u8; 3],
         }
         impl HeaderOutline for StyledOutline {
@@ -949,7 +1010,7 @@ mod tests {
                 HeaderVisibility::Always
             }
             fn header_entry(&self, _: HeaderAnchor) -> Option<usize> {
-                Some(0)
+                self.visible.then_some(0)
             }
             fn outline_parent(&self, _: usize) -> Option<usize> {
                 None
@@ -983,6 +1044,7 @@ mod tests {
             revision: crate::document::OutlineDocument::org("one").revision(),
             preparations: Cell::new(0),
             heading: 0,
+            visible: true,
             colour: [17, 37, 59],
         };
         let now = Instant::now();
@@ -1048,6 +1110,19 @@ mod tests {
             canvas.palette.rgb_of(canvas.row(0)[start].fg),
             Some(outline.colour)
         );
+        outline.visible = false;
+        header.note_pace(Some(now + FAST_SCROLL_GAP));
+        assert!(
+            !header.refresh(&outline, now),
+            "ordinary shrinking holds its snapshot"
+        );
+        faces::show_emphasis_markers();
+        assert!(
+            header.refresh(&outline, now),
+            "a new theme cannot hold old RGB faces"
+        );
+        assert!(header.segments().is_empty());
+        faces::activate(&[]);
     }
 
     #[test]
@@ -1166,7 +1241,9 @@ mod tests {
                 assert!(hit.start < hit.end);
             }
             // The fitted ellipsis is chrome, never part of an embedded target.
-            if let Some((_, LabelFit::Cut { width: fitted, .. })) = header.fits.first() {
+            if let Some((_, LabelFit::Cut { width: fitted, .. })) =
+                header.cache.as_deref().expect("laid out").fits.first()
+            {
                 if *fitted > 0 {
                     assert!(header.link_hit(fitted - 1, &revision).is_none());
                 }
