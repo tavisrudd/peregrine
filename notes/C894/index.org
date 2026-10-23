@@ -9,6 +9,7 @@
 :SESSION_ID: f6e0a83f-f5e6-409f-b018-084de4c1f053
 :ID: org:01a169f7-c083-7448-b5c0-2dd10b6d5559
 :ADDED: [2026-10-23 Fri 11:13]
+:CLOCK_SESSION_ID: 01a16a0b-c48f-7541-9874-b73706d4581a
 :END:
 :CLOCK:
 CLOCK: [2026-10-23 Fri 11:14]--[2026-10-23 Fri 11:30] => 0:16
@@ -20,6 +21,7 @@ CLOCK: [2026-10-23 Fri 13:27]--[2026-10-23 Fri 14:01] => 0:34
 CLOCK: [2026-10-23 Fri 14:08]--[2026-10-23 Fri 14:10] => 0:02
 CLOCK: [2026-10-23 Fri 14:26]--[2026-10-23 Fri 14:42] => 0:16
 CLOCK: [2026-10-23 Fri 14:43]--[2026-10-23 Fri 14:54] => 0:11
+CLOCK: [2026-10-23 Fri 15:10]
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-23 Fri 11:13]
@@ -77,6 +79,9 @@ CLOCK: [2026-10-23 Fri 14:43]--[2026-10-23 Fri 14:54] => 0:11
   Agent: gpt-6.1-sol-high
   Session-ID: 01a16a0b-c48f-7541-9874-b73706d4581a
 - Clock-out [2026-10-23 Fri 14:54]
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a16a0b-c48f-7541-9874-b73706d4581a
+- Clock-in [2026-10-23 Fri 15:10]
   Agent: gpt-6.1-sol-high
   Session-ID: 01a16a0b-c48f-7541-9874-b73706d4581a
 :END:
@@ -146,6 +151,22 @@ Listener redesign (Tavis, 2026-10-23): make the hop cheaper and simpler.
 - No allocations anywhere on the input path, listener or UI, after startup.
 - Layout asserted at compile time; a producer/consumer stress test for byte
   order and lost wakes; allocation tests for both sides.
+
+Design decisions (Tavis, 2026-10-23, after the design review):
+- Pastes may allocate their payload, as on main; keys, mouse, resize and
+  everything else on the input path stay allocation-free.
+- Lone Esc expiry runs on the raw read clock (the chunk's read time), an
+  intended change from main. Usually inside tmux, so lone Esc is rare; any
+  terminal detection happens once at startup, never per loop pass.
+- An interaction's origin is when the viewer first receives the event's
+  bytes from the terminal, in every mode: the listener's read time with the
+  wait on, and the direct read time with =OV_UI_ACTIVE_WAIT=off=. The
+  comparison is the off and on modes of the same build, both stamped this way.
+- Supervisor: the worker flag is a hint; recheck authoritative result
+  readiness after arming, with no clear in between; a consumed kernel
+  notification forces collection. A narrow change to the vendored crossterm
+  source, parser and cursor reader is in scope so the UI decodes ring bytes
+  with the one shared decoder.
 
 Active window (Tavis, 2026-10-23): MWAITX runs for 3 seconds after the last
 key, mouse or paste input, in slices of at most 250 µs; then the kernel wait.
@@ -833,6 +854,163 @@ items need explicit approval rather than an implementation assumption.
 The full-ring one-millisecond recovery and zero-byte terminal status records
 are also explicit parts of the proposed transport for review. No code,
 parser fork, build, timing run or branch rewrite has been made for this design.
+
+
+** Review 2026-10-23 design
+:PROPERTIES:
+:ID: org:01a16acd-ed7e-741f-84bc-d72ff56d3fc9
+:ADDED: [2026-10-23 Fri 15:07]
+:END:
+Verdict: fix first, four design defects below. The raw SPSC transport and
+SMT topology are suitable foundations. This is a document review only; no
+code, builds, tests or measurements. Tavis still owns approval to implement
+policy exceptions and to merge.
+
+*** Defects
+:PROPERTIES:
+:ID: org:01a16acd-ed7e-741f-84bc-d72ef3e2d44b
+:ADDED: [2026-10-23 Fri 15:07]
+:END:
+1. P2, [[id:org:01a16ac1-0129-760e-af0c-70f498da5725][Doorbell and waits]]:
+   clear-before-collection does not by itself prove worker readiness with
+   plain Release/Acquire. UI's false store can remain buffered while its
+   result scan observes empty. A producer then publishes a result and true;
+   UI's delayed false overwrites true. Draining the producer's kernel byte
+   as stale leaves false at both arm checks despite an uncollected result.
+   The payload channels remain safe; their unspecified empty-scan ordering
+   cannot supply this protocol's missing store-to-load guarantee.
+
+   Smallest design correction within the atomic restriction: treat the flag
+   as a hint and recheck authoritative result readiness after arming, with
+   no clear between that check and sleeping. A consumed kernel notification
+   must force result collection rather than be discarded without a scan.
+   Specify how every result owner participates without an unconditional
+   expensive collection pass. Otherwise seek Tavis's approval for a stronger
+   synchronization protocol; another Release store is insufficient.
+   [[https://doc.rust-lang.org/std/sync/atomic/][Rust atomic ordering rules]]
+   order accesses around a matching release/acquire, not unrelated queue
+   probes around a release store. Cover the delayed-clear schedule in the
+   proposed model/stress test, including transition to indefinite kernel
+   wait; a 250-microsecond slice alone does not prove readiness retention.
+
+2. P2, [[id:org:01a16ac1-0129-760e-af0c-70f3a0b29a8e][UI decoding]]:
+   arbitrary atomic paste, fixed storage and zero allocation cannot all hold.
+   Main's
+   [[file-rev:ca85729a:vendor/crossterm/src/event/sys/parse.rs][paste parser]]
+   constructs an owned String at line 839. Leasing the ring does not solve
+   this: a paste larger than the ring fills it before the closing delimiter
+   can be read. Parser sequences, decoded event bursts and cursor-query
+   retention also need explicit bounds, not only a byte-ring capacity.
+
+   Needs Tavis: preserve arbitrary atomic paste with an explicit allocation
+   exception, or approve a finite paste limit and overflow behavior, or
+   approve streamed paste semantics through shared consumers. Recommend the
+   exception if preserving today's atomic behavior takes priority. A limit
+   must reject/drain through the entire possibly split paste terminator;
+   rejected paste bytes must never become commands. Do not silently truncate.
+   Parse ordinary events lazily or reserve their worst-case expansion: one
+   1,024-byte read can produce 1,024 events. An allocation test must include
+   the parser and event delivery, not just transport.
+
+   Bound cursor-query retention separately. On exhaustion, abort the query
+   to its existing fallback and return retained input in order; simply
+   stopping consumption can strand the reply behind the full ring. Exact
+   limits and an allocation exception or overflow policy need Tavis.
+
+3. P2, the same timestamp section: earliest raw-read time is a different
+   interaction origin from main.
+   [[file-rev:ca85729a:src/tui/key_input.rs][ObservedRaw::read]]
+   lines 259-262 stamps after the decoded source read returns. Instrumenting
+   only the candidate's off path does not make a retained main control match.
+   Default correction: keep InputEvent.started at that existing boundary and
+   carry chunk times separately for decoding and queue provenance. If Tavis
+   chooses raw ingress as the primary origin, change the matched control,
+   off and on paths together with explicit approval and a newly retained
+   control. Do not compare the two meanings or end EscapeWait before its
+   interaction origin.
+
+4. P2, the same Esc policy: first-constituent provenance is insufficient to
+   decide whether a lookahead event arrived before the deadline. Example:
+   Esc at 0 ms, UTF-8 prefix at 5 ms, suffix at 15 ms, UI drains at 20 ms.
+   The completed character's earliest time is 5 ms, but it was unavailable
+   at the 10 ms deadline. Preserve both first-byte provenance and complete
+   event readiness time; use readiness for lookahead eligibility. Apply
+   repeated windows consistently to completed constituents. Bare Esc also
+   needs an explicit expiry/finalization operation when no next chunk comes.
+   Do not expire an already recognized partial CSI/UTF-8/paste as bare Esc.
+
+   Raw-clock expiry avoids restarting the window after UI delay, but main's
+   buffered lookahead currently has no timestamp cutoff. Record this intended
+   semantic change for Tavis rather than claim exact timing parity. A chunk
+   timestamp measures read completion, not physical byte arrival; it cannot
+   resolve gaps inside a single read.
+
+*** Transport and layout
+:PROPERTIES:
+:ID: org:01a16acd-ed7e-741f-84bc-d72dc1d4eada
+:ADDED: [2026-10-23 Fri 15:07]
+:END:
+The two cursor directions have the right Release/Acquire pairs. Initialize
+all records and padding before tail Release; fresh tail Acquire authorizes
+reads. End every borrow before head Release; head Acquire authorizes reuse.
+Cached cursors only underestimate work or free space. Count padding in
+occupancy, reserve padding plus the whole record, and exercise counter wrap.
+Publish any completed batch before WouldBlock, control acknowledgement or
+blocking again. The arm/recheck must load fresh tail, not only cached tail.
+
+Assert tail and worker_ready lie in the same actual MONITORX granule, not
+merely somewhere within an aligned 128-byte object. The doorbell intentionally
+has several writers; only tail itself is single-writer. Head has its own
+line. The cold command/ack line also has two writers and should be described
+as such, or split if the single-writer-line requirement is literal. Keep
+buffer, Arc counters and immutable handles outside the monitored granule.
+
+The full-only one-millisecond kernel timeout is a reasonable bounded recovery
+proposal, without a demonstrated performance claim. Excluding the tty fd
+entirely is necessary because HUP can fire despite an empty event mask.
+Control must remain immediate. Hold a bounded pending EOF/error or coalesced
+resize status locally if a full ring cannot accept its record; never require
+ring space to acknowledge stop. Exceptional cause publication must always
+notify the doorbell and kernel descriptor, rather than merely permitting it.
+
+*** Decoder and ownership answers
+:PROPERTIES:
+:ID: org:01a16acd-ed7e-741f-84bc-d72cab133330
+:ADDED: [2026-10-23 Fri 15:07]
+:END:
+Granting a narrow vendored streaming source/parser/filter and cursor-reader
+injection is the appropriate shared-interface approach; a second grammar or
+physical reader is not. That grant is outside the current allowed paths and
+needs the supervisor. Shared paste representation and generic consumers
+need a separate explicit scope grant if changed.
+
+Install the UI-owned source before the first inline cursor query. Keep the
+listener running for cursor queries and ordinary resize; query code writes
+the request and filters the same UI decoder. Retain unrelated events and
+timestamps. Deferred worker readiness must not make the cursor-query wait
+spin or recursively collect results while the decoder is borrowed. Its wait
+predicate needs bytes, terminal ending and the query deadline; outer-loop
+worker readiness remains preserved. Preserve existing handling of late CPR
+replies rather than inventing an identity the terminal protocol lacks.
+
+The generation-based pause acknowledgement and independent nonblocking,
+close-on-exec tty handle are sound. Acknowledge only after publishing the
+in-flight read and ceasing all tty access. Resume only after terminal modes
+and origins are restored. Keep accepted viewer bytes in viewer-owned state;
+never replay them into the editor. Stop and pause must work with a full ring
+and stale acknowledgements. No decoder mutex may span a blocking operation.
+
+SMT siblings are the binding placement now: verify distinct online logical
+CPUs with equal package/core identity, fast-core classification and inherited
+mask permission, then verify both applied affinities. No valid pair means
+kernel waiting; it must not expand the allowed mask or warm other cores.
+The raw listener can remain enabled with kernel fallback. Off must retain
+the existing physical reader and kernel wait with no listener/ring. Reuse
+the generic decoder behavior; no mode-specific paste or cursor-query paths.
+
+Before implementation, resolve the four defects and scope/policy approvals.
+The proposed byte-order, allocation, ownership and terminal checks are the
+right acceptance categories, with the concrete schedules above added.
 
 ** Question for supervisor
 :PROPERTIES:

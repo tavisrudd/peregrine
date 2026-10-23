@@ -1,0 +1,58 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C906
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Discovered by the C902 per-turn poll audit (codex-3, vetted by supervisor 2026-10-23)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: f6e0a83f-f5e6-409f-b018-084de4c1f053
+:ID: org:01a16ad5-a6e9-725d-b299-b5d815b9887e
+:ADDED: [2026-10-23 Fri 15:15]
+:END:
+#+title: C906 — Small per-turn polls armed by their triggers
+#+date: 2026-10-23
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a16ad5-a6e9-725d-b299-b5d700db58a7
+:ADDED: [2026-10-23 Fri 15:15]
+:END:
+
+Smaller inversions from the C902 audit: mode-provider update collection
+([[id:org:01a16ad4-962b-73f5-8515-9fde4e17a519][finding 8]]), visible-file
+subscription collection
+([[id:org:01a16ad4-962b-73f5-8515-9fdd3c7ced38][finding 9]]), disk-log
+maintenance ([[id:org:01a16ad4-962b-73f5-8515-9fd88b65515b][finding 14]]) and
+already-reported diagnostics
+([[id:org:01a16ad4-962b-73f5-8515-9fd759714f95][finding 15]]). Each takes a
+lock, compares paths or writes an atomic every pass.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a16ad5-a6e9-725d-b299-b5d63d588334
+:ADDED: [2026-10-23 Fri 15:15]
+:END:
+
+Arm each from its producer or deadline: a ready flag for provider updates and
+subscriptions, a due deadline for disk-log maintenance, and once-only
+diagnostics. One commit per site.
+
+Allowed paths: the files named in each finding and their tests, the routed
+context docs.
+
+Done when:
+- [ ] Unrelated input turns read at most one pending or generation field
+  for this owner; a regression proves they do not enter the work.
+- [ ] Zero warm allocations; unchanged full-repaint and input behaviour;
+  results arriving during pacing still adopt.
+- [ ] Quick gate equivalent or better.
+
+* TODO Small per-turn polls armed by their triggers
+:PROPERTIES:
+:ID: org:01a16ad5-a6e9-725d-b299-b5d54500634f
+:ADDED: [2026-10-23 Fri 15:15]
+:END:
+
+Arm the work from its triggers per the scope above.

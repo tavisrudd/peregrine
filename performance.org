@@ -85,6 +85,18 @@ Diagnostic capture must not perform filesystem I/O or publish a second frame.
    or syntax asset loading beyond what the first viewport needs. Evidence for a startup change counts
    system calls on that path as well as time. See the startup decision in
    [[file-rev:7602bc5:docs/window-and-position-plan-2026-09-28.org::decision-startup][the window plan]].
+8. Optional work is armed by its trigger, never polled. Arm it at the
+   mutation, publication or deadline that can make it due, and retire it when
+   settled. An unrelated input turn or redraw may read one bounded pending or
+   generation field; it must not rediscover readiness by scanning rows or
+   owners, acquiring a mutex, rebuilding an owned identity or probing every
+   channel. Keep pending work and its earliest deadline with its existing
+   shared owner, publish before waking, keep racing notifications, and check
+   generation and applicability when adopting. Producers that cannot notify
+   yet keep a bounded fallback. New warm-loop work ships an idle allocation
+   check and a regression proving unrelated input does not enter it; an
+   exception states its cost and reason. The audit in
+   [[file:notes/C902/index.org][C902]] lists the current inversions.
 
 * Data layout and cache ownership
 :PROPERTIES:

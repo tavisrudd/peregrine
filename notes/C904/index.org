@@ -1,0 +1,58 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C904
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Discovered by the C902 per-turn poll audit (codex-3, vetted by supervisor 2026-10-23)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: f6e0a83f-f5e6-409f-b018-084de4c1f053
+:ID: org:01a16ad5-a66e-70dc-930a-f8e697cbb64f
+:ADDED: [2026-10-23 Fri 15:15]
+:END:
+#+title: C904 — Entry window owner tracks dirty and delivered state
+#+date: 2026-10-23
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a16ad5-a66e-70dc-930a-f8e5f1783c7d
+:ADDED: [2026-10-23 Fri 15:15]
+:END:
+
+Settled entry windows recompute allocations and preview fit, =try_lock= shared
+state twice, compare theme and visit job and preview slots on every pass,
+sometimes several times per turn. Finding 3 of the C902 audit:
+[[id:org:01a16ad4-962c-7673-87c6-d46cde0f8b14][entry-window pipeline]].
+Finding 11, the zoxide applicability key cloned each poll, belongs here too:
+[[id:org:01a16ad4-962b-73f5-8515-9fdb11134b34][zoxide applicability]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a16ad5-a66e-70dc-930a-f8e4fe7ad9af
+:ADDED: [2026-10-23 Fri 15:15]
+:END:
+
+Track geometry dirty and ready result kinds in the shared =EntryWindow= owner,
+with a shared-buffer generation for attached windows, so an unchanged owner
+stops at one field read. Keep retry when a =try_lock= fails. Use a borrowed
+zoxide identity.
+
+Allowed paths: =src/tui/entry_view.rs=, =src/tui/entry_view/=,
+=src/tui/zoxide.rs=, the entry calls in =src/tui.rs=, their tests,
+=docs/context/navigation-and-pickers.org=.
+
+Done when:
+- [ ] Unrelated input turns read at most one pending or generation field
+  for this owner; a regression proves they do not enter the work.
+- [ ] Zero warm allocations; unchanged full-repaint and input behaviour;
+  results arriving during pacing still adopt.
+- [ ] Quick gate equivalent or better.
+
+* TODO Entry window owner tracks dirty and delivered state
+:PROPERTIES:
+:ID: org:01a16ad5-a66e-70dc-930a-f8e3f989ff9b
+:ADDED: [2026-10-23 Fri 15:15]
+:END:
+
+Arm the work from its triggers per the scope above.

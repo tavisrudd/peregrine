@@ -1,0 +1,598 @@
+#+title: Per-turn poll audit
+
+* Summary
+:PROPERTIES:
+:ID: org:01a16ad4-962c-7673-87c6-d4713b4a70ab
+:ADDED: [2026-10-23 Fri 15:14]
+:END:
+There are 19 real inversions, counted by independent owner or admission
+boundary rather than by every repeated call. The largest likely costs are
+source demand reconstruction, settled preview readiness, entry-window locks,
+and scans of document syntax caches. Several smaller sites perform an
+avoidable mutex acquisition or atomic write. Existing pending flags,
+generation comparisons and armed deadline reads are listed separately.
+
+This is a static audit of main =ca85729a=, not a measurement or a claim about
+instruction percentages. No source edits, builds, tests or timings were run.
+The inventory covers the resident loop, frame admission, private composition,
+publication and their shared view/preview readiness calls. Input handlers
+already reached through an admitted event are not global polls. C899's
+unmerged hover-title implementation is motivation, not another main finding.
+
+* Cost model
+:PROPERTIES:
+:ID: org:01a16ad4-962c-7673-87c6-d470200091a2
+:ADDED: [2026-10-23 Fri 15:14]
+:END:
+=Scan= means work proportional to rows, code blocks, windows or retained
+facts. =Lock= includes uncontended mutex/try_lock and channel probes; contention
+can increase it. =Owned= means owned identity construction or reference-count
+writes, potentially allocation. =Compare= means repeated string/path equality.
+=Atomic= means a read-modify-write, not an ordinary scalar load. These classes
+rank opportunities from code shape; workload and cache residency can reverse
+the ordering. None supplies a nanosecond estimate.
+
+The trigger proposals retain current adoption phases, input priority,
+generations, deadline recovery and bounded result draining. A wake is a
+hint, not permission to discard pending ownership. Producers must publish
+before notifying, and a clear/recheck protocol must retain racing delivery.
+Non-waking jobs need an armed fallback until converted deliberately.
+
+* Ranked inversions
+:PROPERTIES:
+:ID: org:01a16ad4-962c-7673-87c6-d46fee6388bc
+:ADDED: [2026-10-23 Fri 15:14]
+:END:
+| Rank | Class         | Boundary                             |
+|------+---------------+--------------------------------------|
+| 1    | Scan, Owned   | Source visible-demand reconstruction |
+| 2    | Scan, Lock    | Settled auxiliary preview readiness  |
+| 3    | Lock, Scan    | Entry fit, discovery and selection   |
+| 4    | Scan          | Document syntax collection           |
+| 5    | Lock          | Settled source result collection     |
+| 6    | Scan, Owned   | Link companion observation           |
+| 7    | Scan          | Frame geometry reconciliation        |
+| 8    | Lock          | Mode-provider update collection      |
+| 9    | Owned, Lock   | Visible-file subscription collection |
+| 10   | Owned         | Point-information observation        |
+| 11   | Owned         | Zoxide applicability identity        |
+| 12   | Owned, Scan   | Recent-file origin resolution        |
+| 13   | Compare       | Echo and path bookkeeping            |
+| 14   | Lock, Compare | Disk-log maintenance                 |
+| 15   | Atomic        | Already reported diagnostics         |
+| 16   | Lock          | Exhausted syntax-prefetch admission  |
+| 17   | Owned         | Absent survey reload                 |
+| 18   | Atomic        | Empty trace notification             |
+| 19   | Timed polling | Editor-owned terminal maintenance    |
+
+** Source visible demand
+:PROPERTIES:
+:ID: org:01a16ad4-962c-7673-87c6-d46e6f3b8a77
+:ADDED: [2026-10-23 Fri 15:14]
+:END:
+Sites: [[file-rev:ca85729a:src/tui/source_view.rs][source_view.rs]], lines
+5417-5521 and 7799-7809;
+[[file-rev:ca85729a:src/tui/frame_state.rs][frame_state.rs]],
+lines 683-714. Frame holds ask visible_rows_styled before and after private
+composition. Source readiness calls poll_preparation and request_visible.
+A fully cached whole source returns early, but a settled Visible-demand
+preview lacks that whole-file proof. It can scan its viewport repeatedly;
+missing rows build temporary Vec storage even when identical work is
+already pending. set_picker at line 7814 also reissues this demand path.
+
+Trigger: viewport/fold/projection, demand policy, theme or marks change;
+result adoption can expose missing demand. Arm a shared source demand-dirty
+state at those mutations and clear after submitting the exact demand.
+Cache unchanged demand/readiness separately from whole-file completion.
+Retain a result backlog bit and hold deadline. Do not add a picker-only copy.
+
+** Settled preview readiness
+:PROPERTIES:
+:ID: org:01a16ad4-962c-7673-87c6-d46de43c0d79
+:ADDED: [2026-10-23 Fri 15:14]
+:END:
+Sites: [[file-rev:ca85729a:src/tui/preview.rs][preview.rs]], ready_candidate at
+396-424, poll_frame_boundary at 431-468, and poll_inner at 1669-1757.
+Every existing auxiliary shown provider runs ready_candidate before checking
+whether a new pending candidate exists. It sets picker state, checks size,
+polls geometry/background and asks visible-row styling even when ready.
+The same entry/preview owners can run at loop top, after FPS waiting and
+late result collection. Nested source/entry work multiplies findings 1, 3-5.
+
+Trigger: candidate selection or load completion, provider revision, size,
+theme, search or visible styling change. Retain a ready proof keyed by those
+existing generations. Arm collection/refit only for changed owners and jobs;
+revalidate after pacing if a non-waking job could have completed. Do not
+remove that last admission check or freeze a stale readiness proof.
+
+** Entry-window pipeline
+:PROPERTIES:
+:ID: org:01a16ad4-962c-7673-87c6-d46cde0f8b14
+:ADDED: [2026-10-23 Fri 15:14]
+:END:
+Sites: [[file-rev:ca85729a:src/tui.rs][tui.rs]], lines 4774-4823;
+[[file-rev:ca85729a:src/tui/entry_view.rs][entry_view.rs]], fit at 1977-2010,
+land_discovery at 2053, adopt_buffer_revision at 2081, poll at 2113-2253;
+[[file-rev:ca85729a:src/tui/entry_view/selection.rs][selection.rs]], line 166.
+Settled entries recompute allocations and preview fit, try_lock shared state
+for discovery, try_lock it again for revision adoption, compare theme, then
+visit job/preview slots. A collection session adds another refresh-generation
+try_lock and session comparisons. waiting/discovery_pending at lines
+2744-2755 also takes that lock after other jobs settle. The owner can be
+visited again at the frame boundary and in parked-window collection.
+
+Trigger: discovery/refresh/query/projection/metadata delivery, collection
+mutation, accepted buffer revision, selection, geometry or theme change.
+Track these through the shared EntryWindow owner: dirty geometry separately
+from ready result kinds, plus shared-buffer generation notification for all
+attached windows. An unchanged entry owner should stop at one pending/dirty
+field. Preserve retry when try_lock fails; a missed lock is not adoption.
+
+** Document syntax collection
+:PROPERTIES:
+:ID: org:01a16ad4-962c-7673-87c6-d46b8fc14c23
+:ADDED: [2026-10-23 Fri 15:14]
+:END:
+Sites: [[file-rev:ca85729a:src/tui.rs][tui.rs]], lines 5954-5966;
+[[file-rev:ca85729a:src/tui/document_view/highlighting.rs][highlighting.rs]],
+lines 32-45, 69-79 and 82-109;
+[[file-rev:ca85729a:src/tui/document_view/viewport_preview.rs][preview]],
+lines 24-40. poll_code_highlighting walks the entire highlighted_code option
+array, including absent and completed caches. waiting_for_code_highlighting
+walks it again. A viewport stand-in repeats the walk. Visible demand during
+frame admission scans only intersecting blocks, which is better bounded but
+still repeats on unchanged readiness. Parked documents use the same path.
+
+Trigger: code cache demand, worker result, viewport or projection change.
+Maintain a compact pending-cache workset/count and visible-demand generation;
+retire completed caches from that workset. Keep search result collection
+armed independently; skipping code scans must not skip search adoption.
+Do not replace a whole-document scan with a new per-view cache implementation.
+
+** Settled source collection
+:PROPERTIES:
+:ID: org:01a16ad4-962c-7673-87c6-d46ab4721e77
+:ADDED: [2026-10-23 Fri 15:14]
+:END:
+Sites: [[file-rev:ca85729a:src/tui/source_view.rs][source_view.rs]], lines
+5704-5759 and next_result at 5638;
+[[file-rev:ca85729a:src/tui/source_view/service.rs][service.rs]], line 474.
+Source poll_preparation always calls request.poll, which locks the shared
+source service and probes its channel. It then probes the subscriber result
+channel even with no pending chunks. Style admission invokes this path too,
+so a settled frame can collect repeatedly. projection and literal-style
+job Option checks themselves are already cheap.
+
+Trigger: service/subscriber publication, outline completion, projection or
+search job completion, and an explicit backlog from bounded draining.
+Expose a shared service publication generation and subscriber pending state;
+only enter collection for changed generation, pending timed work or backlog.
+Keep independent subscribers notified, and keep disconnect/error detection
+armed while jobs exist. Finding 1 concerns demand; this concerns collection.
+
+** Link companion observation
+:PROPERTIES:
+:ID: org:01a16ad4-962c-7673-87c6-d469f62bece3
+:ADDED: [2026-10-23 Fri 15:14]
+:END:
+Sites: [[file-rev:ca85729a:src/tui.rs][tui.rs]], lines 4762-4768;
+[[file-rev:ca85729a:src/tui/link_preview.rs][link_preview.rs]], lines 598-754.
+An enabled companion remains allocated when no current link is selected.
+Each pass rebuilds layout-epoch facts, clones point/revision references,
+resolves cursor/hover/retained link facts and updates placement. Explicit
+inspection has a shorter branch but still updates layout and host selection.
+This is already feature-gated, but settled intent is not a collection trigger.
+
+Trigger: exact point, pointer hover, motion intent, host revision, folds,
+narrowing, cover, allocation, theme or companion result publication. Arm
+observation from those changes; retain the selected-target identity and
+separate pending result work. Include cursor replay inside private compose.
+The follow_action_point early producer/point guard at lines 542-559 is a
+useful existing pattern; it should not be replaced by another global scan.
+
+** Frame geometry reconciliation
+:PROPERTIES:
+:ID: org:01a16ad4-962c-7673-87c6-d468182e4fff
+:ADDED: [2026-10-23 Fri 15:14]
+:END:
+Sites: [[file-rev:ca85729a:src/tui.rs][tui.rs]], lines 4942-4954 and 4991-4999;
+[[file-rev:ca85729a:src/tui/frame_state.rs][frame_state.rs]], lines 1736-1800,
+1894-1924 and 2205-2255;
+[[file-rev:ca85729a:src/tui/preparation.rs][preparation.rs]], line 267;
+[[file-rev:ca85729a:src/tui/window.rs][window.rs]], line 2203.
+Every turn resolves selected layout/panel rows and scans leaves for bottom
+extent, reapplies tree share, synchronizes companion selection and checks
+fit. Other-window geometry/work readiness scans appear at several frame
+admission and sleep boundaries. Background collection traverses all visible
+peers, even when no peer has work; nested costs are findings 3-5.
+
+Trigger: split/focus/view replacement, panel/companion visibility or share,
+resize, divider drag, theme, shared folds and result adoption. Arm geometry
+reconciliation on those mutations; keep a frame-owned set of windows with
+pending geometry/styling. Derive the earliest deadline from those owners.
+Do not cache one boolean for the whole turn: composition or adoption can
+create new geometry work, and each current observation phase must see it.
+The one-window leaves test is small; the repeated attached-owner walks are
+the opportunity. Cheap fit/generation comparisons can remain as safeguards.
+
+** Mode-provider collection
+:PROPERTIES:
+:ID: org:01a16ad4-962b-73f5-8515-9fde4e17a519
+:ADDED: [2026-10-23 Fri 15:14]
+:END:
+Sites: [[file-rev:ca85729a:src/tui.rs][tui.rs]], line 5556;
+[[file-rev:ca85729a:src/tui/navigation/reload.rs][reload.rs]], line 154;
+[[file-rev:ca85729a:src/mode/runtime.rs][runtime.rs]], lines 362-486.
+Ordinary modes without provider/backend return cheaply. An active provider
+or resource backend takes the ready try_lock, may take backend.work, performs
+cancel_pending.swap(false), checks authority changes and invokes provider.poll
+on otherwise unrelated turns. This is larger than its cheap no-provider case.
+
+Trigger: explicit update request, authority revision publication, provider
+result, cancellation/activation or provider due deadline. Add an owner-level
+ready/due/generation contract and retain a pending update until acknowledged.
+Keep parked/active ticket checks and resource applicability at adoption;
+those correctness checks must not disappear behind a lost notification.
+
+** Visible-file monitoring
+:PROPERTIES:
+:ID: org:01a16ad4-962b-73f5-8515-9fdd3c7ced38
+:ADDED: [2026-10-23 Fri 15:14]
+:END:
+Sites: [[file-rev:ca85729a:src/tui.rs][tui.rs]], lines 4701-4703;
+[[file-rev:ca85729a:src/tui/navigation.rs][navigation.rs]], line 2090;
+[[file-rev:ca85729a:src/tui/file_monitor.rs][file_monitor.rs]],
+lines 41 and 129.
+visible_file_resource clones an Arc before eligibility checking. Reconcile
+compares subscriptions, then poll probes the observer channel and, when no
+finish record exists, the WorkerJob completion channel. This happens on
+plain input turns despite an unchanged subscription and empty observation.
+There is no UI filesystem poll here; disk observation is already on a worker.
+
+Trigger: displayed resource/eligibility change, observed disk change,
+observer finish/failure or renewal. Reconcile on selected-resource adoption;
+publish a monitor-ready flag/generation for observations and renewals. The
+existing monitor already wakes after enqueueing. Preserve the spawn-failure
+and disconnected paths as pending causes, and the survey-write suppression.
+
+** Point-information observation
+:PROPERTIES:
+:ID: org:01a16ad4-962b-73f5-8515-9fdcbcef1ee5
+:ADDED: [2026-10-23 Fri 15:14]
+:END:
+Sites: [[file-rev:ca85729a:src/tui.rs][tui.rs]], lines 5003-5008;
+[[file-rev:ca85729a:src/tui/point_information.rs][point_information.rs]],
+lines 31-39 and 77-148. Every pass resolves the capability, runtime/resource
+identity and position ownership, then compares captures, job and theme.
+resource_snapshot clones shared resource ownership. With no capability,
+target returns early; the cost is concentrated in supported source buffers.
+
+Trigger: accepted point/focus/runtime change, theme, the existing idle/retry
+deadline or its waking job. Observe point only when its generation changes;
+arm the controller's existing due/job state then. Echo-time validation can
+keep a cheap generation/owner guard against point changed after early poll.
+Do not put LSP work or mode-specific type logic into the frame loop.
+
+** Zoxide applicability
+:PROPERTIES:
+:ID: org:01a16ad4-962b-73f5-8515-9fdb11134b34
+:ADDED: [2026-10-23 Fri 15:14]
+:END:
+Sites: [[file-rev:ca85729a:src/tui.rs][tui.rs]], line 4777;
+[[file-rev:ca85729a:src/tui/zoxide.rs][zoxide.rs]], line 242;
+[[file-rev:ca85729a:src/tui/navigation.rs][navigation.rs]], line 1517.
+Each menu turn compares its captured origin with nav.key(), which constructs
+owned PathBuf and optional revision String copies. This is an allocation
+candidate on a settled overlay path, separate from entry polling costs.
+
+Trigger: selected-window or navigation-origin replacement. Compare retained
+runtime/resource identity or borrow the authoritative key, and invalidate
+on that transition. Keep the safety check at acceptance with borrowed facts;
+there is no need to reconstruct the same owned key each turn.
+
+** Recent-file observation
+:PROPERTIES:
+:ID: org:01a16ad4-962b-73f5-8515-9fdacd523dc4
+:ADDED: [2026-10-23 Fri 15:14]
+:END:
+Sites: [[file-rev:ca85729a:src/tui.rs][tui.rs]], lines 5313-5326;
+[[file-rev:ca85729a:src/tui/mark_ring.rs][mark_ring.rs]], line 204;
+[[file-rev:ca85729a:src/tui/document_view/position.rs][position.rs]], line 330.
+remember_file resolves App source_origin before its last-file equality
+return. That can resolve exact correspondence or fall back through mark/line
+mapping and shared resource ownership. Source buffers take a shorter path.
+No recent-file vector scan occurs on a repeated last path, but origin work
+already did. This also runs for plain document point motion.
+
+Trigger: selected resource or the point's mapped origin resource changes.
+Arm history observation from those transitions, cache origin identity across
+same-resource movement, and borrow its path. Generated multi-origin buffers
+must still update when point crosses an origin boundary; file-open alone is
+not a sufficient trigger.
+
+** Echo and path bookkeeping
+:PROPERTIES:
+:ID: org:01a16ad4-962b-73f5-8515-9fd9426bd80f
+:ADDED: [2026-10-23 Fri 15:14]
+:END:
+Sites: [[file-rev:ca85729a:src/tui.rs][tui.rs]], lines 5245-5297;
+[[file-rev:ca85729a:src/tui/message_log.rs][message_log.rs]], line 231;
+[[file-rev:ca85729a:src/tui/frame_echo.rs][frame_echo.rs]], line 76;
+[[file-rev:ca85729a:src/tui/frame_present.rs][frame_present.rs]], line 345.
+The loop compares last_path with current_path, reselects the current echo
+source and compares its text to last_notice every turn. Private compose
+refresh_position compares path/tree/line again for every attempt. Long
+unchanged paths/messages add byte comparisons, although allocation and
+formatting are already conditional on a changed value.
+
+Trigger: resource, echo-source/text/kind, menu/search, point line or pulse
+change. Use owner revisions/dirty intent and perform notice/log admission
+once per changed intent. Keep final echo composition tied to the composed
+point; cursor replay can change it within a pass. A repaired composition
+may legitimately refresh it again. Do not blindly suppress every second
+compose based on turn number.
+
+** Disk-log maintenance
+:PROPERTIES:
+:ID: org:01a16ad4-962b-73f5-8515-9fd88b65515b
+:ADDED: [2026-10-23 Fri 15:14]
+:END:
+Sites: [[file-rev:ca85729a:src/tui.rs][tui.rs]], lines 5217-5226;
+[[file-rev:ca85729a:src/tui/disk_log.rs][disk_log.rs]], lines 99-109, 132-137.
+An enabled disk log updates context and locks failure: Mutex<Option<String>>
+every turn even after an idle successful writer. Context path equality also
+repeats. The failure writer currently stores the error without a UI wake.
+
+Trigger: context file/mode/size mutation or writer failure. Update context
+on those mutations; publish a failure-pending flag and wake after storing
+the error, then take its mutex only while pending. Preserve once-only error
+logging and avoid recursively sending the failure back to the failed log.
+A flag without a wake would delay notification while the UI is idle.
+
+** Preparation diagnostics
+:PROPERTIES:
+:ID: org:01a16ad4-962b-73f5-8515-9fd759714f95
+:ADDED: [2026-10-23 Fri 15:14]
+:END:
+Sites: [[file-rev:ca85729a:src/tui.rs][tui.rs]], lines 5012-5027;
+[[file-rev:ca85729a:src/mode/runtime.rs][runtime.rs]], lines 45-48.
+No-diagnostic preparations return after an Option check. A preparation with
+any diagnostic executes reported.swap(true, AcqRel) on every subsequent
+turn, even after the warning has already been reported. Shared section
+clones can write the same reported line repeatedly.
+
+Trigger: adoption of a new canonical prepared revision. Claim at that
+boundary, or guard the claim with an already-reported load/local adoption
+identity. Keep one shared once-only authority across section and peer clones.
+This is a small direct candidate, not a reason for a global scheduler.
+
+** Exhausted syntax prefetch
+:PROPERTIES:
+:ID: org:01a16ad4-962b-73f5-8515-9fd6e52155f4
+:ADDED: [2026-10-23 Fri 15:14]
+:END:
+Sites: [[file-rev:ca85729a:src/tui.rs][tui.rs]], lines 5968-5975;
+[[file-rev:ca85729a:src/tui/document_view/highlighting.rs][highlighting.rs]],
+lines 115-143. The zero-duration terminal probe occurs before discovering
+that prefetch is exhausted, disabled by a preview/tree/picker, or has no code
+blocks. The helper then returns cheaply, but the decoder/poll path has
+already been entered. The preceding syntax-collection probe is separate.
+
+Trigger: changed viewport/direction/projection that creates a bounded
+prefetch range. Expose a cheap prefetch-armed field before polling terminal
+input, retire it at the range end, and rearm on invalidation. Preserve input
+priority for actual prefetch work. Do not eliminate the final terminal read
+or conflate distinct probes separated by result adoption or elapsed time.
+
+** Absent survey reload
+:PROPERTIES:
+:ID: org:01a16ad4-962b-73f5-8515-9fd549ece243
+:ADDED: [2026-10-23 Fri 15:14]
+:END:
+Sites: [[file-rev:ca85729a:src/tui.rs][tui.rs]], line 4738;
+[[file-rev:ca85729a:src/tui/survey.rs][survey.rs]], lines 604-613.
+reload_again clones the displayed resource Arc before checking whether
+survey.landing is None. Every document turn with no pending visit can pay
+that reference-count increment/decrement despite no pending survey reload.
+
+Trigger: a survey write with an unresolved landing, or cancellation of its
+reload. Check landing presence first, then run existing retry logic only
+while armed. Preserve its bounded retries and selected-buffer validation.
+The separate refresh_lighter cache at line 353 already uses scalar identity
+comparisons and does not need another mechanism.
+
+** Empty trace notification
+:PROPERTIES:
+:ID: org:01a16ad4-962b-73f5-8515-9fd4c0f3ef7a
+:ADDED: [2026-10-23 Fri 15:14]
+:END:
+Sites: [[file-rev:ca85729a:src/tui.rs][tui.rs]], line 5543;
+[[file-rev:ca85729a:src/event_trace.rs][event_trace.rs]], lines 506-509,
+916-924. An initialized recorder's flush_after_frame invokes
+notify_pending, whose data_pending.swap(false, AcqRel) writes atomically even
+when no trace batch was published. The TLS batch-length check in publish_to
+already skips empty copying; the notification boundary does not.
+
+Trigger: a newly published trace batch or previously deferred publication.
+A pending load before the swap can avoid the empty write, as the background
+notice queues already do. Retain the existing boundary and racing-producer
+wake proof; a local empty batch alone cannot exclude deferred worker data.
+This is a small bounded cost and lower priority than scans and locks.
+
+** Editor-owned terminal
+:PROPERTIES:
+:ID: org:01a16ad4-962b-73f5-8515-9fd30001fbcd
+:ADDED: [2026-10-23 Fri 15:14]
+:END:
+Sites: [[file-rev:ca85729a:src/tui.rs][tui.rs]], lines 4633-4668.
+While an editor owns the terminal the UI repeats editor/controller checks
+and park_timeout(2 ms), even without new requests. This path does not burden
+normal motion, but is a true timed global readiness loop. The current
+SIGWINCH wake route does not by itself unpark this sleeping UI thread.
+
+Trigger: editor completion/cancellation, controller request/disconnect,
+fatal signal or shutdown deadline. Use a nonterminal notification wait for
+those producers and retain the earliest deadline; never read the editor's
+tty. This needs its own wake contract and is lower priority for motion
+performance. Keep bounded fallback until every producer can notify it.
+
+* Already gated and necessary checks
+:PROPERTIES:
+:ID: org:01a16ad4-962b-73f5-8515-9fd2e3a08d6d
+:ADDED: [2026-10-23 Fri 15:14]
+:END:
+These are not additional inversions. Costs are bounded scalar/identity
+reads unless a stated pending owner or dirty frame already exists. The
+source links above provide the runner and common owner locations; line
+numbers below refer to the same pinned revision.
+
+| Runner lines | Site                             | Trigger or idle cost       |
+|--------------+----------------------------------+----------------------------|
+| 4567-4572    | Interaction settle               | current Option, then work  |
+| 4573         | Trace deferred flush             | TLS batch length           |
+| 4574-4581    | Wake origin drain                | fixed atomic loads         |
+| 4582-4613    | Collector reply                  | waiting bool before poll   |
+| 4615-4626    | Diagnostic dump                  | job Option before poll     |
+| 4627-4639    | Fatal/exit/editor                | atomic/Option, pending     |
+| 4674-4699    | Initial-resource deadline        | pending startup only       |
+| 4738-4744    | Survey retry                     | inversion 17, then active  |
+| 4745         | Survey lighter                   | cached mode/resource key   |
+| 4746-4753    | Entry opening                    | opening Option             |
+| 4754-4760    | Pick invocation configuration    | configured field           |
+| 4769-4771    | Preview interval setter          | overlay present, assign    |
+| 4824-4864    | Pending accept/search commands   | pending Options            |
+| 4865-4899    | Stage/window command replay      | pending Options            |
+| 4909-4934    | Typeahead and focused input map  | fixed fields/owner check   |
+| 4935-4941    | Frame timer/damage pass          | armed state, fixed check   |
+| 4955-4989    | Search stage and result adoption | stage Option before poll   |
+| 5038-5089    | Extra startup buffers            | startup Option before poll |
+| 5090-5104    | Which-key activation             | due Option and comparison  |
+| 5105-5127    | Link/header/echo expiry          | existing armed Options     |
+| 5128-5149    | Wheel ramp                       | ramp state and due         |
+| 5150-5170    | Confirmation countdown           | active overlay/deadline    |
+| 5171-5182    | File information                 | active overlay/job Option  |
+| 5183-5206    | Mtime/position fade phases       | existing notice only       |
+| 5207-5216    | Panic and external notices       | pending atomic loads       |
+| 5229-5241    | Render fallback                  | one unreported bool        |
+| 5242-5244    | Echo notice expiry               | notice Option/deadline     |
+| 5298-5311    | Generated buffer refresh         | scalar producer version    |
+| 5332-5341    | Diagnostic/startup draw barriers | pending fields             |
+| 5342-5541    | Frame admission/composition      | redraw already true        |
+| 5544-5553    | Controller dispatch              | waiting atomic before lock |
+| 5554-5568    | Mode update admission            | inversion 8 if capable     |
+| 5570-5602    | Deadline merge and damage        | armed optional deadlines   |
+| 5612-5809    | Initial/open/visit collection    | pending owner/job Option   |
+| 5814-5845    | File scan and mark labels        | overlay and job Option     |
+| 5846-5865    | Picker preview                   | 2 when settled; jobs gated |
+| 5866-5942    | Mark/open/xref/source waits      | actual owner pending       |
+| 5943-5953    | Stage/scroll-tail wait           | stage/ramp armed           |
+| 5977-5998    | Peer and file-picker waits       | peer walk: 7; job pending  |
+| 6001-6060    | Deadline/notice/input waits      | armed; entry waiting: 3    |
+| 6101-6134    | Final read deadline merge        | bounded optional minimum   |
+
+A pending job's empty try_recv is not a separate finding for every call.
+It is armed work with timeout/disconnect obligations. Findings 2-5 concern
+settled owners and repeated broad collection, not a ban on legitimate
+pending-job collection. Wake origin iteration in
+[[file-rev:ca85729a:src/wake.rs][wake.rs]], lines 102-120, uses loads before
+swapping nonempty slots; it does not unconditionally swap every origin.
+Panic/external notice queues likewise load a pending flag before locking.
+Controller Client::take in
+[[file-rev:ca85729a:src/frontend/transport.rs][transport.rs]], line 401,
+checks controls_waiting before its queue lock. These are useful models.
+
+** Frame preparation and publication
+:PROPERTIES:
+:ID: org:01a16ad4-962b-73f5-8515-9fd1740329e8
+:ADDED: [2026-10-23 Fri 15:14]
+:END:
+[[file-rev:ca85729a:src/tui/frame_present.rs][frame_present.rs]], lines
+148-240, 317-568 and 598-754, runs only for a dirty admitted frame.
+Cursor continuation uses a bounded private compose loop. Required cell/body
+planning, drawing and presenter diffing are output work, not global polls.
+The repair compose responds to rejected body retention; do not remove its
+state refresh or timing phases by assuming the first attempt settled point.
+
+[[file-rev:ca85729a:src/tui/header_line.rs][header_line.rs]], lines 438-459,
+returns on the cached anchor/range/layout key; lay_out at line 622 compares
+width/hover/theme before rebuilding. Header expiry at line 426 consults an
+armed due value. Inline faces, link hits and cell painting must still follow
+the accepted header. No new header polling card is justified by this audit.
+[[file-rev:ca85729a:src/tui/which_key.rs][which_key.rs]], line 40, rejects
+hidden help before generation/geometry work and caches visible choices.
+The shared modeline cache and App restyle/shared-fold generation checks
+likewise already invalidate from explicit keys. Painting visible rows or
+validating kept cells is necessary work; finding 7 targets broad admission
+walks outside those keyed caches.
+
+Publication checks region/pointer state, commits accepted geometry, link
+witnesses and preview paint, then clears redraw. Those effects belong to
+every successful presentation. Startup-buffer admission and tree-width
+preparation have pending/one-time state guards. They must not be moved before
+the flush merely to make a turn-local dirty flag simpler.
+
+** Deadlines and bounded waits
+:PROPERTIES:
+:ID: org:01a16ad4-962b-73f5-8515-9fd0916971d3
+:ADDED: [2026-10-23 Fri 15:14]
+:END:
+[[file-rev:ca85729a:src/tui/frame_state.rs][frame_state.rs]], line 2205,
+merges a fixed set of optional owner deadlines. The late terminal merge in
+[[file-rev:ca85729a:src/tui/input_orchestration.rs][input orchestration]],
+line 101, keeps its distinct phase. Damage helpers in
+[[file-rev:ca85729a:src/tui/presenter.rs][presenter.rs]], lines 1020-1036,
+read live restore deadlines: presenting can create one mid-pass. Caching the
+earlier minimum across publication would be incorrect. Existing owner due
+reads are not an expensive global timer search and do not need a heap.
+
+Confirmation, fades, which-key and wheel work is already armed by user intent.
+Their idle checks are bounded arithmetic or absent-Option returns. A future
+shared deadline dispatch could reduce repeated clock reads, but this audit
+supplies no measured reason to give each timer a separate fix card.
+Bounded 1/16/30/40 ms pending-work fallback waits must remain until all relevant
+workers guarantee notification, including failure and cancellation. Combining
+sequential waits is a separate latency question, not an established idle
+inversion here. Physical terminal polls separated by result collection,
+pacing or resize phases cannot be blindly deduplicated.
+
+* Recommendations
+:PROPERTIES:
+:ID: org:01a16ad4-962b-73f5-8515-9fcfb7ba9f89
+:ADDED: [2026-10-23 Fri 15:14]
+:END:
+File focused fix cards for findings 1-5 first, grouped into three shared
+interfaces: source demand/readiness invalidation (1 and 5), entry owner dirty
+and delivery state (3), and preview/pending syntax worksets (2 and 4).
+Require zero warm allocations and unchanged full-repaint/input behavior;
+exercise independent attached windows and results arriving during pacing.
+
+A second group deserves small cards: visible-file subscription/delivery (9),
+mode-provider ready/due admission (8), and once-only diagnostic/disk-log
+notification (14-15). Zoxide borrowed identity (11) is a small direct fix;
+include it with entry-owner work if the supervisor grants those paths.
+No card should duplicate a behavior per mode or add a general scheduler just
+to remove one Option read. Leave card filing to the supervisor.
+
+Findings 6-7 need careful owner invalidation across cursor replay, split
+adoption and shared folds; use the shared layout/preview interfaces rather
+than one flag per caller. Findings 10, 12-13, 16-18 are plausible small
+follow-ups but lower priority without a counted contribution. Editor-owned
+waiting (19) deserves its own correctness/wake review if pursued; it is not
+expected to improve normal motion. The audit estimates opportunities, not
+an instruction gain or a performance floor.
+
+** Proposed performance rule
+:PROPERTIES:
+:ID: org:01a16ad4-962b-73f5-8515-9fceb0318cbe
+:ADDED: [2026-10-23 Fri 15:14]
+:END:
+Arm optional work at the mutation, publication or deadline that can make it
+due, and retire it when settled. An unrelated input turn or redraw may read
+one bounded pending/generation field; it must not rediscover readiness by
+scanning rows or owners, acquiring a mutex, rebuilding an owned identity or
+probing every channel. Keep pending work and the earliest deadline with its
+existing shared owner, publish before waking, preserve racing notifications,
+and validate generation and applicability when adopting. Retain a bounded
+fallback for producers that cannot yet notify. New warm-loop work includes
+an idle allocation check and a regression proving that unrelated input does
+not enter the optional work; any exception needs a concrete cost and reason.

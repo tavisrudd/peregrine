@@ -69,6 +69,10 @@ cards in flight. C778 comes first: every other member depends on it.
 
 One implementer for the group; each card is its own commit.
 
+- [[file:../C903/index.org][C903]] — Source demand and result collection armed by their triggers.
+- [[file:../C904/index.org][C904]] — Entry window owner tracks dirty and delivered state.
+- [[file:../C905/index.org][C905]] — Preview readiness and code-highlight worksets armed by triggers.
+- [[file:../C906/index.org][C906]] — Small per-turn polls armed by their triggers.
 - [[file:../C900/index.org][C900]] — Body paint keeps rows unaffected by linked-highlight changes.
 - [[file:../C626/index.org][C626]] — Mode update failures name the buffer, provider and operation.
 - [[file:../C627/index.org][C627]] — Interaction context attributes the log view to the stats mode.

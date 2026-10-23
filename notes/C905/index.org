@@ -1,0 +1,59 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C905
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Discovered by the C902 per-turn poll audit (codex-3, vetted by supervisor 2026-10-23)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: f6e0a83f-f5e6-409f-b018-084de4c1f053
+:ID: org:01a16ad5-a6a9-754f-a597-1515c11e711a
+:ADDED: [2026-10-23 Fri 15:15]
+:END:
+#+title: C905 — Preview readiness and code-highlight worksets armed by triggers
+#+date: 2026-10-23
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a16ad5-a6a9-754f-a597-15144ce380bd
+:ADDED: [2026-10-23 Fri 15:15]
+:END:
+
+Every shown auxiliary preview reruns =ready_candidate= (picker state, size,
+geometry, background, visible styling) each pass before checking for a new
+candidate, and code highlighting walks the whole =highlighted_code= array,
+including absent and finished caches, several times per pass. Findings 2 and 4
+of the C902 audit: [[id:org:01a16ad4-962c-7673-87c6-d46de43c0d79][settled
+preview readiness]] and
+[[id:org:01a16ad4-962c-7673-87c6-d46b8fc14c23][document syntax collection]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a16ad5-a6a9-754f-a597-1513a655dd95
+:ADDED: [2026-10-23 Fri 15:15]
+:END:
+
+Keep a ready proof keyed by the existing generations and re-check only changed
+owners and jobs, keeping the last admission check after pacing. Keep a compact
+pending-cache workset and a visible-demand generation for code highlighting
+instead of scanning the array.
+
+Allowed paths: =src/tui/preview.rs=, =src/tui/document_view/highlighting.rs=,
+=src/tui/document_view/viewport_preview.rs=, the calls in =src/tui.rs=, their
+tests, =docs/context/navigation-and-pickers.org=, =docs/context/render.org=.
+
+Done when:
+- [ ] Unrelated input turns read at most one pending or generation field
+  for this owner; a regression proves they do not enter the work.
+- [ ] Zero warm allocations; unchanged full-repaint and input behaviour;
+  results arriving during pacing still adopt.
+- [ ] Quick gate equivalent or better.
+
+* TODO Preview readiness and code-highlight worksets armed by triggers
+:PROPERTIES:
+:ID: org:01a16ad5-a6a9-754f-a597-151279ab30e9
+:ADDED: [2026-10-23 Fri 15:15]
+:END:
+
+Arm the work from its triggers per the scope above.

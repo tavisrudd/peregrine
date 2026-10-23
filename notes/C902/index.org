@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C902
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-10-23 after C899's idle hover poll: find global should-I-do-something checks that run every loop pass instead of after the event that can make them true
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-23 Fri 15:01]
+  Agent: opus-5.5-medium
+  Session-ID: f6e0a83f-f5e6-409f-b018-084de4c1f053
+- Card state STARTED → DONE [2026-10-23 Fri 15:15]
+  Note: 19 inversions; fix cards C903-C906; rule 8 in performance.org
   Agent: opus-5.5-medium
   Session-ID: f6e0a83f-f5e6-409f-b018-084de4c1f053
 :END:
@@ -59,10 +63,31 @@ Done when:
 - [ ] A short recommendation of which sites deserve fix cards, and a
   proposed one-paragraph rule for =performance.org=.
 
-* TODO Audit per-turn polls that should run only after their triggers
+* DONE Audit per-turn polls that should run only after their triggers
 :PROPERTIES:
 :ID: org:01a16ac8-d0f0-74ee-a0dd-18b26199fae5
 :ADDED: [2026-10-23 Fri 15:01]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-23 Fri 15:15] \\
+  Agent: opus-5.5-medium
+  Session-ID: f6e0a83f-f5e6-409f-b018-084de4c1f053
+:END:
 
 Audit the loop and write the ranked report.
+
+** Audit 2026-10-23
+:PROPERTIES:
+:ID: org:01a16ad4-ed6b-77d0-8eb1-bed83757918d
+:ADDED: [2026-10-23 Fri 15:15]
+:END:
+The [[id:org:01a16ad4-962c-7673-87c6-d4713b4a70ab][ranked audit]] identifies 19
+real inversions on main =ca85729a=, grouped by independent owner/admission
+boundary. It separates existing cheap pending/generation checks, preserves
+phase-sensitive adoption and deadlines, and proposes a performance rule.
+Prioritize shared source demand/collection, settled preview readiness, entry
+owner invalidation and document syntax worksets. Smaller follow-ups cover
+mode/file-monitor delivery and once-only diagnostics/log failures.
+
+Research only: no source edits, builds, tests, measurements or commits.
+The supervisor owns card filing; no new cards or state changes were made.
