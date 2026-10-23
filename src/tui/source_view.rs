@@ -5705,7 +5705,9 @@ impl SourceView {
         let changed = self.poll_preparation();
         let changed = self.poll_search_work() || changed;
         if changed {
-            self.paint_changed();
+            // Adoption owns paint invalidation. Offscreen cache/search progress
+            // still updates readiness, but cannot revoke an unchanged body.
+            self.viewport_readiness.invalidate();
         }
         changed
     }
@@ -5754,6 +5756,13 @@ impl SourceView {
                 Err(mpsc::TryRecvError::Empty) => break,
                 Err(mpsc::TryRecvError::Disconnected) => {
                     if !self.pending.is_empty() {
+                        let first = self.frame_layout().content_top(self.top);
+                        let end = (first + self.viewport()).min(self.visible.len);
+                        let visible = (first..end).any(|row| {
+                            self.visible
+                                .line_at(row)
+                                .is_some_and(|line| self.pending.contains(&((line - 1) / CHUNK)))
+                        });
                         self.error =
                             Some("Syntax highlighting stopped; showing plain text".to_owned());
                         for chunk in self.pending.drain().collect::<Vec<_>>() {
@@ -5763,7 +5772,9 @@ impl SourceView {
                             self.cache.insert(chunk, Arc::new(rows));
                             self.partial.remove(&chunk);
                         }
-                        self.paint_changed();
+                        if visible {
+                            self.paint_changed();
+                        }
                         changed = true;
                     }
                     // No exact rows can follow; plain or approximate rows stay.
@@ -5918,7 +5929,9 @@ impl SourceView {
             self.prepare_visible_large_styles();
         }
         if changed {
-            self.paint_changed();
+            // Adoption owns paint invalidation. Offscreen cache/search progress
+            // still updates readiness, but cannot revoke an unchanged body.
+            self.viewport_readiness.invalidate();
         }
         changed
     }
@@ -10773,8 +10786,10 @@ mod tests {
             };
         let line = 2 * CHUNK + 1;
         view.pending.insert(2);
+        let paint = view.paint_revision;
         send.send(result(2, "approximate", None, true)).unwrap();
         view.poll();
+        assert_eq!(view.paint_revision, paint, "offscreen approximate rows");
         assert!(view.row_styled(line), "approximate rows are drawable");
         assert!(!view.row_exact(line));
         assert!(view.pending.contains(&2), "exact rows are still requested");
@@ -10782,6 +10797,7 @@ mod tests {
 
         send.send(result(2, "exact", Some(vec![0]), false)).unwrap();
         view.poll();
+        assert_eq!(view.paint_revision, paint, "offscreen exact replacement");
         assert!(view.approximate.is_empty());
         assert!(view.row_exact(line));
         assert!(

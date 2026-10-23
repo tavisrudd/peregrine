@@ -169,7 +169,13 @@ impl SourceView {
         {
             return false;
         }
-        self.paint_changed();
+        let first = self.frame_layout().content_top(self.top);
+        let end = (first + self.viewport()).min(self.visible.len);
+        if (first..end).any(|row| self.visible.line_at(row) == Some(result.line)) {
+            self.paint_changed();
+        } else {
+            self.viewport_readiness.invalidate();
+        }
         self.literal_lines.set(index, result.prepared);
         self.literal_styled[index] = true;
         self.literal_versions[index] = self.literal_versions[index].wrapping_add(1);
@@ -494,6 +500,39 @@ mod tests {
         }
         assert_eq!(view.top, top, "the steps return to their start");
         assert!(!view.projection_wrapped);
+    }
+
+    #[test]
+    fn prepared_line_publication_only_invalidates_visible_paint() {
+        for width in [100, 54] {
+            for moved in [false, true] {
+                let mut view = source_text(width, "// ordinary source row\n".repeat(400));
+                view.wait_for_frame_fixture();
+                view.literal_styled[0] = false;
+                let version = view.literal_versions[0];
+                view.prepare_large_literal_style(1);
+                // Publication is deterministic; the normal adoption consumes it.
+                view.literal_style_job.as_mut().unwrap().wait_ready();
+                if moved {
+                    view.top = 200;
+                }
+                let paint = view.paint_revision;
+                assert!(view.first_viewport_ready());
+                let computations = view.viewport_readiness.computations.get();
+                assert!(view.poll_literal_style());
+                assert_eq!(view.paint_revision, paint + u64::from(!moved));
+                assert!(view.literal_styled[0], "offscreen preparation is installed");
+                assert_eq!(view.literal_versions[0], version + 1);
+                assert!(view.literal_style_job.is_none());
+                assert!(view.literal_style_line.is_none());
+                assert!(view.first_viewport_ready());
+                assert_eq!(
+                    view.viewport_readiness.computations.get(),
+                    computations + 1,
+                    "adoption still invalidates cached readiness"
+                );
+            }
+        }
     }
 
     #[test]

@@ -11,9 +11,13 @@ mod tests {
     };
 
     fn fixture(width: usize) -> (SourceView, BufferId) {
+        fixture_lines(width, 50)
+    }
+
+    fn fixture_lines(width: usize, lines: usize) -> (SourceView, BufferId) {
         let path = Path::new("source-cache.rs");
         let text = "// cursor moves here\n".to_owned()
-            + &(1..50)
+            + &(1..lines)
                 .map(|line| format!("// [[https://example.test/{line}][label {line}]]\n"))
                 .collect::<String>();
         let resource = crate::resource::ResourceData::new(text.into_bytes(), None);
@@ -147,6 +151,98 @@ mod tests {
     }
 
     #[test]
+    fn search_publication_keeps_its_full_paint_policy_without_bumping_revision() {
+        use crate::tui::window::WindowPaint;
+        let (mut view, id) = fixture(100);
+        let mut canvas = Canvas::new(100, 30);
+        let mut presenter = ScreenPresenter::default();
+        // Keep the prompt allocation fixed while its results arrive.
+        view.start_search(false);
+        draw(&mut view, id, &mut canvas, false);
+        presenter.present(&mut io::sink(), &mut canvas).unwrap();
+        view.search_mut().unwrap().session.query.push_str("cursor");
+        view.refresh_search();
+        let before = view.paint_revision;
+        view.wait_for_search_work();
+        assert!(!view.search().unwrap().matches.is_empty());
+        assert_eq!(view.paint_revision, before);
+        let layout = view.frame_layout();
+        assert!(view.body_paint(&layout, Some(id), Instant::now()).is_none());
+        draw(&mut view, id, &mut canvas, true);
+        assert!(!canvas.keeps_body(), "search results are painted normally");
+        presenter.present(&mut io::sink(), &mut canvas).unwrap();
+        let image = presenter.presented_image(&canvas);
+        draw(&mut view, id, &mut canvas, false);
+        canvas.assert_image(&image, "search publication matches full repaint");
+    }
+
+    #[test]
+    fn offscreen_requested_publication_keeps_the_next_motion_frame() {
+        for width in [100, 54] {
+            let (mut view, id) = fixture_lines(width, 400);
+            let mut canvas = Canvas::new(width, 30);
+            let mut presenter = ScreenPresenter::default();
+            draw(&mut view, id, &mut canvas, false);
+            presenter.present(&mut io::sink(), &mut canvas).unwrap();
+            let before = view.paint_revision;
+            let chunk = 2;
+            let rows = (chunk * CHUNK + 1..=(chunk + 1) * CHUNK)
+                .map(|line| format!("\x1b[31m{}\x1b[0m", view.source_line(line)))
+                .collect();
+            view.pending.insert(chunk);
+            view.held_results.push_back(HighlightResult::Chunk {
+                epoch: view.highlight_epoch,
+                chunk,
+                visible: None,
+                rows: Ok(Arc::new(rows)),
+                typed: None,
+                syntax: view.worker_setup.syntax,
+                approximate: false,
+            });
+            assert!(view.poll(), "requested publication still reports progress");
+            assert_eq!(
+                view.paint_revision, before,
+                "offscreen publication at {width}"
+            );
+            assert!(!view.pending.contains(&chunk));
+            let layout = view.frame_layout();
+            let witness = view.position_witness(id, layout);
+            let state = CursorState {
+                target: canvas
+                    .positions
+                    .cell_at(&witness, layout.rects.body.y, layout.rects.body.x + 1)
+                    .unwrap(),
+                goal_column: None,
+            };
+            let Outcome::Moved { stop, goal } = cursor_motion::move_cursor(
+                &canvas.positions,
+                &witness,
+                &state,
+                CursorCommand::ForwardCell,
+                None,
+            ) else {
+                panic!("motion stays on the accepted first row")
+            };
+            crate::tui::cursor_dispatch::install_stop(
+                &mut view,
+                VisualPoint {
+                    witness: stop.witness,
+                    target: stop.target,
+                    goal_column: goal,
+                },
+                true,
+            );
+            draw(&mut view, id, &mut canvas, true);
+            assert!(canvas.keeps_body(), "motion after an offscreen publication");
+            presenter.keep_presented_body(&mut canvas);
+            presenter.present(&mut io::sink(), &mut canvas).unwrap();
+            let image = presenter.presented_image(&canvas);
+            draw(&mut view, id, &mut canvas, false);
+            canvas.assert_image(&image, "offscreen publication motion matches full repaint");
+        }
+    }
+
+    #[test]
     fn arriving_source_style_invalidates_retained_rows_before_the_early_skip() {
         let (mut view, id) = fixture(100);
         let mut canvas = Canvas::new(100, 30);
@@ -162,7 +258,17 @@ mod tests {
         let rows = (1..=view.buffer.total)
             .map(|line| format!("\x1b[31m{}\x1b[0m", view.source_line(line)))
             .collect();
-        view.store_chunk_rows(0, None, Arc::new(rows), None, false);
+        view.pending.insert(0);
+        view.held_results.push_back(HighlightResult::Chunk {
+            epoch: view.highlight_epoch,
+            chunk: 0,
+            visible: None,
+            rows: Ok(Arc::new(rows)),
+            typed: None,
+            syntax: view.worker_setup.syntax,
+            approximate: false,
+        });
+        assert!(view.poll());
         draw(&mut view, id, &mut canvas, true);
         assert!(
             !canvas.keeps_body(),
