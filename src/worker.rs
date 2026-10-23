@@ -1218,6 +1218,15 @@ impl<T> WorkerJob<T> {
     }
 
     pub(crate) fn poll(&self) -> Option<Result<T, String>> {
+        self.poll_clock(Instant::now)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn poll_at_for_test(&self, now: Instant) -> Option<Result<T, String>> {
+        self.poll_clock(|| now)
+    }
+
+    fn poll_clock(&self, now: impl FnOnce() -> Instant) -> Option<Result<T, String>> {
         match self.result.try_recv() {
             Ok(result) => Some(result),
             Err(TryRecvError::Disconnected) => Some(Err(format!("{} worker stopped", self.label))),
@@ -1225,7 +1234,7 @@ impl<T> WorkerJob<T> {
                 if self
                     .control
                     .deadline
-                    .is_some_and(|due| Instant::now() >= due + DEADLINE_GRACE) =>
+                    .is_some_and(|due| now() >= due + DEADLINE_GRACE) =>
             {
                 self.control.cancel();
                 Some(Err(format!("{} timed out", self.label)))

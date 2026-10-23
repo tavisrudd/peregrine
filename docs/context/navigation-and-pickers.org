@@ -430,10 +430,13 @@ window owners.
   Kill and previous-buffer share the selected window's buffer-order switch.
   Kill revokes the old identity and removes its navigation entries synchronously;
   its detached provider and orphaned split facades remain in Navigation's disposal
-  queue until the existing post-present callback. That callback starts finite
-  buffer-retire jobs; it never waits for destruction. Source retirement cancels
-  its demand without clearing shared ready caches on the UI thread. Cancelled
-  retirement skips remaining payload destruction, and the last-buffer exit
+  queue until the existing post-present callback. The shared entry retirement
+  helper provides this presentation fence and deadline-free, owner-held jobs;
+  polling never abandons a slow disposal. It never waits for destruction.
+  Document retirement cancels search and geometry work; runtime suspension
+  cancels reload updates. Source retirement cancels its demand without clearing
+  shared ready caches on the UI thread. Owner shutdown alone skips pending
+  destruction, and the last-buffer exit
   abandons unreachable payloads to process teardown rather than blocking exit.
   =navigation/windows.rs= owns real managed attachments and each window's selected
   runtime, local history/order and input pace. Mode admission rebinds every

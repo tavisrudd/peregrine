@@ -230,6 +230,14 @@ impl Buffer {
                 if let Some(stage) = &document.stage_rx {
                     stage.cancel();
                 }
+                if let Some(search) = &mut document.app.search_work {
+                    search.cancel();
+                }
+                if let super::document_view::TreeWidthRender::Settled { _job: Some(job) } =
+                    &document.app.tree_width
+                {
+                    job.cancel();
+                }
             }
             Self::Source(view) => view.cancel_for_retirement(),
         }
@@ -878,57 +886,11 @@ pub(super) struct DisplayedParts {
 
 /// Detached payloads stay alive until the replacement frame has flushed.
 #[derive(Default)]
-struct DeferredDisposal {
+struct DetachedBuffers {
     providers: Vec<OwnedBuffer>,
     views: Vec<Buffer>,
-    jobs: Vec<WorkerJob<()>>,
-    #[cfg(test)]
-    gate: Option<Box<dyn FnOnce() + Send>>,
 }
-impl DeferredDisposal {
-    fn after_present(&mut self) {
-        self.jobs.retain(|job| job.poll().is_none());
-        if self.providers.is_empty() && self.views.is_empty() {
-            return;
-        }
-        let providers = std::mem::take(&mut self.providers);
-        let views = std::mem::take(&mut self.views);
-        #[cfg(test)]
-        let gate = self.gate.take();
-        self.jobs
-            .push(WorkerJob::spawn("buffer-retire", move |permit| {
-                #[cfg(test)]
-                if let Some(gate) = gate {
-                    gate();
-                }
-                // Cancellation skips remaining destruction on exit. A destructor
-                // already running is ordinary Rust drop and is never joined by UI.
-                for provider in providers {
-                    if permit.cancelled() {
-                        std::mem::forget(provider);
-                    } else {
-                        drop(provider);
-                    }
-                }
-                for view in views {
-                    if permit.cancelled() {
-                        std::mem::forget(view);
-                    } else {
-                        drop(view);
-                    }
-                }
-                Ok(())
-            }));
-    }
-}
-impl Drop for DeferredDisposal {
-    fn drop(&mut self) {
-        // No frame may follow shutdown or an output error. Process teardown
-        // reclaims these unreachable payloads; never start a blocking UI drop.
-        std::mem::forget(std::mem::take(&mut self.providers));
-        std::mem::forget(std::mem::take(&mut self.views));
-    }
-}
+type DeferredDisposal = super::entry_view::Retirement<DetachedBuffers>;
 
 pub(super) struct Navigation {
     /// Startup pane identity, used only for explicit client refresh.
@@ -2378,7 +2340,7 @@ impl Navigation {
         if let Some((key, mut buffer)) = self.take_shown() {
             if leave.kill {
                 buffer.cancel_for_retirement();
-                self.disposal.providers.push(buffer);
+                self.disposal.pending().providers.push(buffer);
             } else {
                 if ephemeral {
                     self.close_departed(key, buffer);
@@ -2804,7 +2766,7 @@ impl Navigation {
             if let Some(index) = list.buried.iter().position(|entry| &entry.key == key) {
                 let mut buffer = list.buried.remove(index).buffer;
                 buffer.cancel_for_retirement();
-                self.disposal.providers.push(buffer);
+                self.disposal.pending().providers.push(buffer);
             }
         }
         self.file_history.retain(|entry| !marks_key(entry, key));
@@ -6350,6 +6312,60 @@ mod tests {
         finish_pending_visit(&mut killed, visit);
         assert_eq!(killed.current_path, previous.current_path);
         assert_eq!(killed.current_path, third);
+    }
+
+    #[test]
+    fn kill_cancels_document_jobs_before_the_replacement_frame() {
+        let files = Files::new("kill-cancel-document-jobs");
+        let mut nav = navigation_at(&files.a);
+        nav.follow_now(&files.link(&files.b, None)).unwrap();
+        nav.app.start_search(1);
+        nav.app.search_mut().unwrap().query = "body".to_owned();
+        nav.app.refresh_search();
+        assert!(nav.app.search_work_pending());
+        let runtime = nav.mode_runtime().clone();
+        let (entered, started) = mpsc::channel();
+        let (cancelled, stopped) = mpsc::channel();
+        let job = WorkerJob::spawn("Killed tree render", move |permit| {
+            entered.send(()).unwrap();
+            let deadline = Instant::now() + Duration::from_secs(3);
+            while !permit.cancelled() {
+                assert!(Instant::now() < deadline, "kill did not cancel tree work");
+                std::thread::yield_now();
+            }
+            cancelled.send(()).unwrap();
+            Ok(())
+        });
+        started.recv_timeout(Duration::from_secs(3)).unwrap();
+        nav.app.tree_width =
+            super::super::document_view::TreeWidthRender::Settled { _job: Some(job) };
+        assert!(matches!(
+            nav.kill_buffer(
+                &SessionData::with_log(&MessageLog::default()),
+                WIDTH,
+                HEIGHT
+            ),
+            Some(Visit::Shown)
+        ));
+        stopped.recv_timeout(Duration::from_secs(3)).unwrap();
+        assert!(matches!(
+            runtime.request_update(),
+            crate::mode::runtime::RequestUpdate::Inactive
+        ));
+        let provider = &nav.disposal.pending().providers[0];
+        let Buffer::Document(document) = &**provider else {
+            panic!("killed document")
+        };
+        assert!(!document.app.search_work_pending());
+        assert!(document.app.search_work.is_some(), "retain queued results");
+        assert!(matches!(
+            document.app.tree_width,
+            super::super::document_view::TreeWidthRender::Settled { _job: Some(_) }
+        ));
+        nav.after_entry_present(super::super::ScreenSize {
+            width: WIDTH,
+            height: HEIGHT,
+        });
     }
 
     #[test]

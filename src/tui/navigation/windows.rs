@@ -721,11 +721,11 @@ impl Navigation {
         if kill {
             let mut view = window.view;
             view.cancel_for_retirement();
-            self.disposal.views.push(view);
+            self.disposal.pending().views.push(view);
             if let Some(parked) = window.parked.take() {
                 let mut view = parked.view;
                 view.cancel_for_retirement();
-                self.disposal.views.push(view);
+                self.disposal.pending().views.push(view);
             }
         }
         self.release_unloaded_marks();
@@ -759,15 +759,14 @@ impl Navigation {
             let replacement = self.build_window_view(reference, width, height);
             let mut old = std::mem::replace(&mut window.view, replacement);
             old.cancel_for_retirement();
-            self.disposal.views.push(old);
+            self.disposal.pending().views.push(old);
             if let Some(parked) = window.parked.take() {
                 let mut view = parked.view;
                 view.cancel_for_retirement();
-                self.disposal.views.push(view);
+                self.disposal.pending().views.push(view);
             }
             window.attachment = attachment;
             window.owner = None;
-            window.parked = None;
             window.state.selected_id = Some(runtime.buffer);
             window.state.runtime = Some(runtime);
             let remembered = window

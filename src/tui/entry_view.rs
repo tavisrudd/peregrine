@@ -835,14 +835,80 @@ fn project_directory(
 // Retired projections and the final discovery owner release their bulk storage
 // on workers, including cancellation and stale-result paths.
 fn retire<T: Send + 'static>(value: T) {
-    if WorkerPermit::current().is_some() {
+    retire_with_options(value, RetirementOptions::default());
+}
+
+#[derive(Default)]
+struct RetirementOptions<'a> {
+    owner: Option<&'a mut Vec<WorkerJob<()>>>,
+    #[cfg(test)]
+    gate: Option<Box<dyn FnOnce() + Send>>,
+}
+
+fn retire_with_options<T: Send + 'static>(value: T, options: RetirementOptions<'_>) {
+    let owned = options.owner.is_some();
+    if !owned && WorkerPermit::current().is_some() {
         drop(value);
         return;
     }
-    drop(WorkerJob::spawn("entry-retire", move |_| {
-        drop(value);
+    let work = move |permit: &WorkerPermit| {
+        #[cfg(test)]
+        if let Some(gate) = options.gate {
+            gate();
+        }
+        if owned && permit.cancelled() {
+            // Only an owner's shutdown skips pending destruction. Once a Rust
+            // destructor starts it runs normally; the UI never joins it.
+            std::mem::forget(value);
+        } else {
+            drop(value);
+        }
         Ok(())
-    }));
+    };
+    if let Some(owner) = options.owner {
+        // Disposal must survive any finite open deadline, including time spent
+        // waiting to run. Its owner alone decides when shutdown cancels it.
+        owner.push(WorkerJob::spawn_service("entry-retire", work));
+    } else {
+        drop(WorkerJob::spawn("entry-retire", work));
+    }
+}
+
+/// The shared retirement path with an optional successful-presentation fence.
+/// Pending values are unreachable UI state; shutdown may abandon them rather
+/// than destroy them synchronously when no replacement frame can be presented.
+#[derive(Default)]
+pub(in crate::tui) struct Retirement<T: Default + Send + 'static> {
+    pending: Option<T>,
+    jobs: Vec<WorkerJob<()>>,
+    #[cfg(test)]
+    pub(in crate::tui) gate: Option<Box<dyn FnOnce() + Send>>,
+}
+impl<T: Default + Send + 'static> Retirement<T> {
+    pub(in crate::tui) fn pending(&mut self) -> &mut T {
+        self.pending.get_or_insert_with(T::default)
+    }
+
+    pub(in crate::tui) fn after_present(&mut self) {
+        self.jobs.retain(|job| job.poll().is_none());
+        if let Some(value) = self.pending.take() {
+            retire_with_options(
+                value,
+                RetirementOptions {
+                    owner: Some(&mut self.jobs),
+                    #[cfg(test)]
+                    gate: self.gate.take(),
+                },
+            );
+        }
+    }
+}
+impl<T: Default + Send + 'static> Drop for Retirement<T> {
+    fn drop(&mut self) {
+        std::mem::forget(self.pending.take());
+        // WorkerJob Drop cancels without joining. No finite deadline owns these
+        // jobs, so ordinary presentation polling cannot discard their payloads.
+    }
 }
 /// Bulk values keep worker retirement ownership even while a ready result is
 /// queued, cancelled or rejected. Taking a value is reserved for valid adoption.
@@ -5200,6 +5266,39 @@ mod tests {
         assert_eq!(target("broken-link"), None);
         assert_eq!(target("pipe"), None);
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn presented_retirement_outlives_the_open_deadline_and_frees_its_payload() {
+        struct Probe(std::sync::mpsc::Sender<std::thread::ThreadId>);
+        impl Drop for Probe {
+            fn drop(&mut self) {
+                let _ = self.0.send(std::thread::current().id());
+            }
+        }
+        let (dropped, freed) = std::sync::mpsc::channel();
+        let (entered, started) = std::sync::mpsc::channel();
+        let (release, held) = std::sync::mpsc::channel();
+        let mut retirement = Retirement::<Vec<Probe>>::default();
+        retirement.pending().push(Probe(dropped));
+        retirement.gate = Some(Box::new(move || {
+            assert_eq!(WorkerPermit::current().unwrap().deadline(), None);
+            entered.send(()).unwrap();
+            held.recv_timeout(Duration::from_secs(3)).unwrap();
+        }));
+        assert!(retirement.jobs.is_empty(), "the frame has not presented");
+        assert!(freed.try_recv().is_err());
+        retirement.after_present();
+        started.recv_timeout(Duration::from_secs(3)).unwrap();
+        // Exercise the UI timeout poll after the old 15 s deadline and grace,
+        // without making the suite spend real time waiting for a slow drop.
+        let later = Instant::now() + crate::worker::OPEN_DEADLINE + Duration::from_secs(60);
+        assert!(retirement.jobs[0].poll_at_for_test(later).is_none());
+        assert!(freed.try_recv().is_err());
+        release.send(()).unwrap();
+        let thread = freed.recv_timeout(Duration::from_secs(3)).unwrap();
+        assert_ne!(thread, std::thread::current().id());
+        retirement.jobs[0].wait_result().unwrap();
     }
 
     #[test]
