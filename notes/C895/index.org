@@ -1,0 +1,65 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C895
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User request 2026-10-23: table continuation sigil should use the source-view wrap sigil and its colour (screenshot 2026-10-23-12-06-47)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: f6e0a83f-f5e6-409f-b018-084de4c1f053
+:ID: org:01a16a2a-28e6-7150-a230-14c75392cd8a
+:ADDED: [2026-10-23 Fri 12:08]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-23 Fri 12:08]
+  Agent: opus-5.5-medium
+  Session-ID: f6e0a83f-f5e6-409f-b018-084de4c1f053
+:END:
+#+title: C895 — Org table wrap sigil matches source line wrapping
+#+date: 2026-10-23
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a16a2a-28e6-7150-a230-14c65e770fb8
+:ADDED: [2026-10-23 Fri 12:08]
+:END:
+
+Org tables mark a wrapped cell's continuation rows with =↳= in the
+=wrap-sigil= face. Source views mark continuation rows with =↪= in the
+=line-wrap-continuation= face (=src/tui/source_view.rs=, the =↪= draw). The
+user wants tables to use the source glyph and that face's foreground, so
+both wraps look the same. Table sites: =src/render.rs= (the table writer's
+=↳= decoration) and =src/render/fused.rs= (its table continuation), plus the
+renderer code that strips the sigil back out (=src/render/table.rs= and the
+box-drawing character class in =src/render.rs=). Code-block wrapping in
+=src/render/code.rs= and the fused renderer's code-block continuation are
+included too: the user asked for the same sigil in Org Babel source blocks,
+and anywhere else the =↳= wrap sigil appears.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a16a2a-28e6-7150-a230-14c5994a72c5
+:ADDED: [2026-10-23 Fri 12:08]
+:END:
+
+Allowed paths: every file that draws or strips the =↳= wrap sigil,
+including =src/render.rs=, =src/render/fused.rs=, =src/render/table.rs=,
+=src/render/code.rs=,
+=src/tui/faces.rs= (only if a face must be shared), their tests, README.md if
+it names the glyph. No benchmark: a glyph and colour change.
+
+Done when:
+- [ ] Wrapped Org table cells and Babel source block lines show =↪= with
+  the =line-wrap-continuation= foreground in both renderers; tests assert
+  the glyph and its colour.
+- [ ] Table alignment, source-line mapping and copy text unchanged.
+- [ ] Terminal check at 100 and 54 columns, screenshots opened.
+
+* TODO Org table wrap sigil matches source line wrapping
+:PROPERTIES:
+:ID: org:01a16a2a-28e6-7150-a230-14c4e3a7ae74
+:ADDED: [2026-10-23 Fri 12:08]
+:END:
+
+Switch the table continuation glyph and face; update the tests.
