@@ -1,0 +1,68 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C881
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C879: at fixed width 1 to 3 unchanged neighbours still add 36.7k (Org) and 40.9k (Rust) instructions per key after two approaches
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+:ID: org:01a1661e-6f43-716a-a1d7-2c1b440c691c
+:ADDED: [2026-10-22 Thu 17:17]
+:END:
+#+title: C881 — Per-neighbour planning and producer cost per key
+#+date: 2026-10-22
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1661e-9037-752d-b467-4cf64559a884
+:ADDED: [2026-10-22 Thu 17:17]
+:END:
+
+[[file:../C879/index.org][C879]] separated active width from window count and
+removed redundant request scans and record and row checks, but at a fixed
+84-column active pane, going from one to three unchanged neighbours still
+adds about 36,700 instructions per key in Org and 40,900 in Rust. Terminal
+output is unchanged (zero rows written), so the cost is retained-frame CPU
+work in shared planning and producer code that the short profile could not
+attribute. Tavis's gate: motion in one window costs the same however many
+unchanged windows are visible.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1661e-9037-752d-b467-4cf5d4ed9eaa
+:ADDED: [2026-10-22 Thu 17:17]
+:END:
+
+Diagnosis first: a call-graph profile (perf record with call graphs or an
+instruction-attributed diff between zero and three neighbours) on the C879
+fixed-width workload names the per-neighbour work per key, function by
+function, with counts. Then a design for removing it within C759's single
+mechanism, for supervisor approval before code.
+
+Allowed paths: this card and its notes for the diagnosis; code paths named
+in the approved design.
+
+Done when:
+- [ ] The per-neighbour instructions attributed to named code with numbers.
+- [ ] An approved removal design, implemented, with the fixed-width gate
+  met or the remaining cost explained.
+
+* TODO Attribute per-neighbour work
+:PROPERTIES:
+:ID: org:01a1661e-9037-752d-b467-4cf451061075
+:ADDED: [2026-10-22 Thu 17:17]
+:END:
+
+* TODO Removal design
+:PROPERTIES:
+:ID: org:01a1661e-9037-752d-b467-4cf3fef6f29c
+:ADDED: [2026-10-22 Thu 17:17]
+:END:
+
+* TODO Implement and measure
+:PROPERTIES:
+:ID: org:01a1661e-9037-752d-b467-4cf2b8fd5daa
+:ADDED: [2026-10-22 Thu 17:17]
+:END:

@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C879
 :LANE:     org-view
-:TODO_STATE: WAITING
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C759: 4-window cost cut ~73% but candidate still rises 110k->150k (Org) and 105k->200k (Rust) between 1 and 4 windows; Rust tree and scroll timing unmeasured
 :CREATED_BY: opus-5.5-medium
@@ -13,7 +13,9 @@
 :END:
 :CLOCK:
 CLOCK: [2026-10-22 Thu 16:00]--[2026-10-22 Thu 16:32] => 0:32
-CLOCK: [2026-10-22 Thu 16:33]
+CLOCK: [2026-10-22 Thu 16:33]--[2026-10-22 Thu 16:59] => 0:26
+CLOCK: [2026-10-22 Thu 17:25]--[2026-10-22 Thu 17:31] => 0:06
+CLOCK: [2026-10-22 Thu 17:31]
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-22 Thu 15:59]
@@ -32,6 +34,24 @@ CLOCK: [2026-10-22 Thu 16:33]
   Note: Paused for urgent C880; branch codex/codex-2/C879 keeps 7ee0e5f7 and work in progress
   Agent: opus-5.5-medium
   Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+- Clock-out [2026-10-22 Thu 16:59]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Card state WAITING → NEXT [2026-10-22 Thu 17:24]
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+- Card state NEXT → STARTED [2026-10-22 Thu 17:24]
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+- Clock-in [2026-10-22 Thu 17:25]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-out [2026-10-22 Thu 17:31]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-in [2026-10-22 Thu 17:31]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
 :END:
 #+title: C879 — Residual per-window motion cost in splits
 #+date: 2026-10-22
@@ -175,6 +195,65 @@ window and all exact cached peers, without changing scheduling or pixels.
 Focused tests cover the fulfilled path, changed demand, missing chunks,
 partial and approximate rows and suspend/resume, with an allocation check.
 
+
+The native quick instruction gate compares =fed08449= with =6eea098c= on
+CPU 18 (driver CPU 19), Rust 1.99.0. It completes in 191.1 seconds and
+reports =improved= for all six cases. Each value below is the median
+per-run instruction count per key; run pairs, rather than individual
+keys, are the statistical units. LR means Left/Right; UD means Up/Down.
+
+| Case             | Rounds | Control | Candidate | Ratio  | MDE    |
+|------------------+--------+---------+-----------+--------+--------|
+| Org 170x48 LR    |      4 | 110,072 |   107,594 | 0.9775 | 0.50%  |
+| Rust 170x48 LR   |      4 | 105,389 |    90,925 | 0.8628 | 0.79%  |
+| Stats 170x48 LR  |      3 | 102,426 |    99,084 | 0.9673 | 0.40%  |
+| Org 54x30 UD     |      8 | 132,290 |   130,721 | 0.9881 | 0.90%  |
+| Rust 54x30 UD    |      6 | 142,982 |   132,343 | 0.9255 | 0.87%  |
+| Stats 54x30 UD   |      6 | 116,335 |   114,432 | 0.9837 | 0.78%  |
+
+The committed gate applies Holm correction across its regression,
+improvement and equivalence claims together. Median A/A ratios range from
+0.99973 to 1.00006. All keys complete separately; Stats stays off charts
+with no detail pane. Raw presentation-row counts match between arms:
+Left/Right writes zero rows; Up/Down normally writes three rows, with the
+same occasional fourth Stats row. No latency claim is made.
+
+
+The fixed-width candidate comparison completes in 158.6 seconds, with
+three paired rounds and an A/A null after discarded warm-ups. It uses the
+same dimensions and setup as task 1. Counts are descriptive run medians:
+
+| Surface | Neighbours | Control/key | Candidate/key | A/A/key |
+|---------+------------+-------------+---------------+---------|
+| Org     |          0 |     108,302 |       105,949 | 108,302 |
+| Org     |          1 |     130,555 |       126,121 | 130,572 |
+| Org     |          2 |     149,714 |       144,313 | 149,687 |
+| Org     |          3 |     169,249 |       162,798 | 169,244 |
+| Rust    |          0 |     103,627 |        89,240 | 103,630 |
+| Rust    |          1 |     139,577 |       111,359 | 139,562 |
+| Rust    |          2 |     164,286 |       131,631 | 164,265 |
+| Rust    |          3 |     187,825 |       152,216 | 187,809 |
+
+Every measured key completes separately and writes zero terminal rows.
+The largest paired A/A deviation is 0.054%. The candidate saves 2.2-3.8%
+in Org and 13.9-20.2% in Rust, but fails the window-count gate: at unchanged
+frame width, moving from one to three neighbours still adds 36,677
+instructions per key in Org and 40,857 in Rust. The row output is unchanged,
+so this is retained-frame CPU work, not extra terminal painting.
+
+The Fermi estimate was too small to explain the measured slope: removing
+request scans and redundant record/row checks helps but does not eliminate
+the remaining shared planning and producer work. The profile does not
+isolate that residual sufficiently to name its cause. Both distinct
+approaches are implemented and verified; the protocol's two-approach
+budget is spent. Stop here with the central checkbox open. The code is
+available for review, but this is not a completed card. Next step requires
+a supervisor decision on further diagnosis or landing the partial gain.
+
+Measurement so far is 455.3 seconds plus the short diagnostic profile,
+within ten minutes. No extra rounds, tree comparison or scroll timing were
+started after the failed gate.
+
 ** Question for supervisor
 :PROPERTIES:
 :ID: org:01a165f5-bf2d-7775-8fed-aa6961d782b6
@@ -214,12 +293,41 @@ and clippy pass. Terminal checks at 100 and 54 columns cover Org and Rust
 splits, motion, divider hover leave and drag release. All four opened
 screenshots show both panes and cleared modeline highlights.
 
-Code is complete. Next: retain the native candidate and run the quick
-gate, fixed-width comparison, Rust tree and scroll gate. Pinned counts
-need no GO; scroll timing still needs one.
+Code is complete and the instruction comparisons above are finished.
+The central window-count gate remains open; work stops at the two-approach
+budget pending the supervisor's decision.
 
 * TODO Tree and scroll measurement
+The supervisor accepted the implemented changes as a partial gain and
+moved the residual slope to a follow-up starting with a deeper profile.
+The tree and scroll comparisons are authorized before landing.
+
+The Rust tree instruction comparison waits for the outline before opening
+it, then verifies the divider and keeps the cursor in contents. At 170 by
+48, three paired rounds after discarded warm-ups compare native
+=fed08449= against =6eea098c= with a same-control A/A null, 16 Left/Right
+keys and CPU 18. Median instructions per key are 98,338 control, 82,141
+candidate and 98,338 null: a 16.5% reduction. Paired candidate ratios range
+from 0.83521 to 0.83565; null ratios range from 0.99994 to 1.00006. All keys
+complete separately and write zero rows. The run takes 21.4 seconds.
+
+The branch rebases cleanly onto =ac540ef8= (C871). The implementation
+commits are now =06693275= and =5b6a7680=. The retained comparisons above
+isolate the original implementation against its original base; both arms
+are native Rust 1.99.0 release builds. Rebased full checks follow the
+remaining scroll comparison.
+
+Scroll timing is prepared using the existing =source_scroll_harness=,
+the committed pre-extraction Rust fixture at =c6416e1d:src/tui.rs=, desktop
+100 by 30 and phone 54 by 30, three interleaved rounds and an A/A null on
+CPU 18. It measures in-memory frame time, not SSH latency. Request GO for
+this bounded wall-time comparison; no scroll run has started.
 :PROPERTIES:
 :ID: org:01a165d6-e3b1-76b5-a4fe-d8c5cbd26d8f
 :ADDED: [2026-10-22 Thu 15:59]
 :END:
+
+The scroll GO is received. Timing has not started: external ergodis
+builds keep starting rustc and cargo-test processes after the org-view
+builds finish. Wait for the requested absence of rustc and workspace-test
+processes; no contaminated run exists and no rerun has been used.
