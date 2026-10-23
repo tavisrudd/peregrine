@@ -3426,6 +3426,11 @@ pub(crate) fn org_link_close(text: &str) -> Option<usize> {
 /// sentence punctuation, a closing `*/` and closing brackets without an
 /// opening one inside the URL are not part of it (`(see https://x.org/a).`).
 pub(crate) fn bare_url_len(text: &str) -> Option<usize> {
+    bare_url_len_with_work(text, |_| {})
+}
+
+// The observer measures scan work in regressions; normal rendering erases it.
+fn bare_url_len_with_work(text: &str, mut visited: impl FnMut(usize)) -> Option<usize> {
     let scheme = if text.starts_with("https://") {
         8
     } else if text.starts_with("http://") {
@@ -3434,30 +3439,57 @@ pub(crate) fn bare_url_len(text: &str) -> Option<usize> {
         return None;
     };
     let mut end = text[scheme..]
-        .find(|ch: char| ch.is_whitespace() || matches!(ch, '<' | '>' | '"' | '|' | '`'))
+        .find(|ch: char| {
+            visited(ch.len_utf8());
+            ch.is_whitespace() || matches!(ch, '<' | '>' | '"' | '|' | '`')
+        })
         .map_or(text.len(), |at| scheme + at);
+    let mut balances = None;
     loop {
-        let url = &text[..end];
-        let trimmed = if let Some(rest) = url.strip_suffix("*/") {
-            rest
-        } else if url.ends_with(['.', ',', ';', ':', '!', '?', '\'', '*']) {
-            &url[..url.len() - 1]
-        } else if let Some((close, open)) = [(')', '('), (']', '['), ('}', '{')]
-            .into_iter()
-            .find(|(close, _)| url.ends_with(*close))
-        {
-            if url.matches(close).count() > url.matches(open).count() {
-                &url[..url.len() - 1]
-            } else {
-                url
+        visited(1);
+        let last = text.as_bytes()[end - 1];
+        let trim = match last {
+            b'/' => {
+                visited(1);
+                if text.as_bytes().get(end - 2) != Some(&b'*') {
+                    break;
+                }
+                2
             }
-        } else {
-            url
+            b'.' | b',' | b';' | b':' | b'!' | b'?' | b'\'' | b'*' => 1,
+            b')' | b']' | b'}' => {
+                // Count once, only if trimming reaches a bracket. Punctuation
+                // and */ never change these totals; removed closers do.
+                let balance = balances.get_or_insert_with(|| {
+                    visited(end);
+                    let mut balance = [0isize; 3];
+                    for byte in text[..end].bytes() {
+                        match byte {
+                            b'(' => balance[0] -= 1,
+                            b')' => balance[0] += 1,
+                            b'[' => balance[1] -= 1,
+                            b']' => balance[1] += 1,
+                            b'{' => balance[2] -= 1,
+                            b'}' => balance[2] += 1,
+                            _ => {}
+                        }
+                    }
+                    balance
+                });
+                let kind = match last {
+                    b')' => 0,
+                    b']' => 1,
+                    _ => 2,
+                };
+                if balance[kind] <= 0 {
+                    break;
+                }
+                balance[kind] -= 1;
+                1
+            }
+            _ => break,
         };
-        if trimmed.len() == end {
-            break;
-        }
-        end = trimmed.len();
+        end -= trim;
     }
     (end > scheme).then_some(end)
 }
@@ -4812,28 +4844,54 @@ fn color_dates_into<const MAPPED: bool>(
     offset: usize,
     runs: &mut Vec<provenance::Run>,
 ) {
+    color_dates_with_work_into::<MAPPED>(text, base, result, offset, runs, |_| {});
+}
+
+// Keep the work observer on the same implementation as production coloring.
+fn color_dates_with_work_into<const MAPPED: bool>(
+    text: &str,
+    base: &str,
+    result: &mut String,
+    offset: usize,
+    runs: &mut Vec<provenance::Run>,
+    mut visited: impl FnMut(usize),
+) {
     let mut cursor = 0;
+    let mut missing_close = [false; 2];
     for (start, ch) in text.char_indices() {
-        let close = match ch {
-            '[' => ']',
-            '<' => '>',
+        visited(ch.len_utf8());
+        if start < cursor {
+            continue;
+        }
+        let (kind, close) = match ch {
+            '[' => (0, ']'),
+            '<' => (1, '>'),
             _ => continue,
         };
-        let Some(end) = text[start..].find(close).map(|end| start + end + 1) else {
+        if missing_close[kind] {
+            continue;
+        }
+        let Some(bytes) = text.as_bytes().get(start + 1..start + 11) else {
             continue;
         };
-        let candidate = &text[start + 1..end - 1];
-        let bytes = candidate.as_bytes();
-        if bytes.len() < 10
-            || !bytes[..4].iter().all(u8::is_ascii_digit)
+        visited(10);
+        if !bytes[..4].iter().all(u8::is_ascii_digit)
             || bytes[4] != b'-'
             || !bytes[5..7].iter().all(u8::is_ascii_digit)
             || bytes[7] != b'-'
             || !bytes[8..10].iter().all(u8::is_ascii_digit)
-            || start < cursor
         {
             continue;
         }
+        // Successful searches consume their range. A failed search rules out
+        // this closer for the whole remaining suffix, including valid prefixes.
+        let tail = &text[start + 1..];
+        let found = tail.find(close);
+        visited(found.map_or(tail.len(), |end| end + 1));
+        let Some(end) = found.map(|end| start + end + 2) else {
+            missing_close[kind] = true;
+            continue;
+        };
         provenance::appearance_if::<MAPPED>(result, runs, base);
         provenance::copy_if::<MAPPED>(result, runs, &text[cursor..start], offset + cursor);
         provenance::appearance_if::<MAPPED>(result, runs, ORG_DATE_COLOR.ansi);
@@ -8617,6 +8675,177 @@ mod tests {
 
     use super::bare_url_len;
     use super::{render_reference, Decorations, HeadingDisplay, RenderInput};
+
+    #[test]
+    fn inline_url_scan_work_is_linear() {
+        for n in [256, 4_096, 32_768] {
+            for suffix in [")".repeat(n), format!("{}{}", "(".repeat(n), ")".repeat(n))] {
+                let text = format!("https://x/{suffix}");
+                let mut visited = 0;
+                let end = super::bare_url_len_with_work(&text, |bytes| visited += bytes);
+                let expected = if suffix.starts_with('(') {
+                    text.len()
+                } else {
+                    10
+                };
+                assert_eq!(end, Some(expected));
+                assert!(
+                    visited <= 3 * text.len() + 2,
+                    "{n}: {visited} bytes visited"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn inline_drawer_date_scan_work_is_linear() {
+        for n in [256, 4_096, 32_768] {
+            for fragment in ["[", "[<", "[2026-10-23", "[2026-10-23<2026-10-24"] {
+                let text = fragment.repeat(n);
+                let mut visited = 0;
+                let mut out = String::new();
+                super::color_dates_with_work_into::<false>(
+                    &text,
+                    "",
+                    &mut out,
+                    0,
+                    &mut Vec::new(),
+                    |bytes| visited += bytes,
+                );
+                assert_eq!(out, text);
+                assert!(
+                    visited <= 14 * text.len(),
+                    "{fragment:?}, {n}: {visited} bytes visited"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn inline_url_trim_matches_original_for_mixed_delimiters() {
+        fn reference(text: &str) -> Option<usize> {
+            let scheme = if text.starts_with("https://") {
+                8
+            } else if text.starts_with("http://") {
+                7
+            } else {
+                return None;
+            };
+            let mut end = text[scheme..]
+                .find(|ch: char| ch.is_whitespace() || matches!(ch, '<' | '>' | '"' | '|' | '`'))
+                .map_or(text.len(), |at| scheme + at);
+            loop {
+                let url = &text[..end];
+                let trimmed = if let Some(rest) = url.strip_suffix("*/") {
+                    rest
+                } else if url.ends_with(['.', ',', ';', ':', '!', '?', '\'', '*']) {
+                    &url[..url.len() - 1]
+                } else if let Some((close, open)) = [(')', '('), (']', '['), ('}', '{')]
+                    .into_iter()
+                    .find(|(close, _)| url.ends_with(*close))
+                {
+                    if url.matches(close).count() > url.matches(open).count() {
+                        &url[..url.len() - 1]
+                    } else {
+                        url
+                    }
+                } else {
+                    url
+                };
+                if trimmed.len() == end {
+                    break;
+                }
+                end = trimmed.len();
+            }
+            (end > scheme).then_some(end)
+        }
+
+        let alphabet = b"()[]{}*/.,";
+        for length in 0..=5 {
+            for mut value in 0..alphabet.len().pow(length) {
+                let mut text = String::from("https://x/界");
+                for _ in 0..length {
+                    text.push(alphabet[value % alphabet.len()] as char);
+                    value /= alphabet.len();
+                }
+                assert_eq!(bare_url_len(&text), reference(&text), "{text:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn inline_drawer_dates_preserve_nested_styles_and_source_offsets() {
+        for (text, dates) in [
+            (
+                "é [2026-10-23 Fri] tail <2026-10-24 Sat>",
+                vec!["[2026-10-23 Fri]", "<2026-10-24 Sat>"],
+            ),
+            (
+                "[2026-10-23 [2026-10-24]]",
+                vec!["[2026-10-23 [2026-10-24]"],
+            ),
+            ("[2026-10-23 <2026-10-24>", vec!["<2026-10-24>"]),
+            ("<2026-10-23 [2026-10-24]", vec!["[2026-10-24]"]),
+            (
+                "[bad [2026-10-24]] <2026-10-25>",
+                vec!["[2026-10-24]", "<2026-10-25>"],
+            ),
+        ] {
+            let mut out = String::new();
+            let mut runs = Vec::new();
+            super::color_dates_into::<true>(
+                text,
+                faces::ORG_PROPERTY_VALUE.ansi,
+                &mut out,
+                17,
+                &mut runs,
+            );
+            let decoded = drawer_face_chars(&out);
+            assert_eq!(decoded.iter().map(|(ch, _)| ch).collect::<String>(), text);
+            let date_ranges: Vec<_> = dates
+                .iter()
+                .map(|date| {
+                    let start = text.find(date).unwrap();
+                    start..start + date.len()
+                })
+                .collect();
+            for ((at, _), (_, face)) in text.char_indices().zip(decoded) {
+                let expected = if date_ranges.iter().any(|range| range.contains(&at)) {
+                    faces::ORG_DATE
+                } else {
+                    faces::ORG_PROPERTY_VALUE
+                };
+                assert_eq!(face, Some(drawer_style(expected)), "{text:?} at {at}");
+            }
+            let source = format!("{}{text}", " ".repeat(17));
+            assert!(super::conversion::Conversion::validates(
+                &out, &runs, &source, 0
+            ));
+        }
+    }
+
+    #[test]
+    fn inline_scans_reuse_warm_output_without_allocating() {
+        let text = "[2026-10-23 Fri] <2026-10-24 Sat> tail [2026-10-25";
+        let url = "https://x/([{}])).,";
+        let mut out = String::new();
+        let mut runs = Vec::new();
+        super::color_dates_into::<true>(text, "", &mut out, 0, &mut runs);
+        let expected = out.clone();
+        let ((), allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..16 {
+                out.clear();
+                runs.clear();
+                super::color_dates_into::<true>(text, "", &mut out, 0, &mut runs);
+                std::hint::black_box(bare_url_len(url));
+            }
+        });
+        assert_eq!(out, expected);
+        assert!(super::conversion::Conversion::validates(
+            &out, &runs, text, 0
+        ));
+        assert_eq!(allocations, 0);
+    }
 
     #[test]
     fn bare_url_len_stops_before_trailing_punctuation() {

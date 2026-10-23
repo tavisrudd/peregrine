@@ -722,6 +722,13 @@ bases or absolute/home-relative links retain their existing target behavior.
   trailing whitespace makes orgize classify the drawer as generic. Neighboring
   links and dates retain their own faces and source/link offsets. Other named
   drawers retain generic rendering; parser metadata extraction is unchanged.
+- Bare URL suffix trimming counts delimiter balances once, only when a trailing
+  bracket needs them, and updates the balances as closers are removed. Punctuation
+  and closing =*/= retain their existing policy. Drawer date coloring validates
+  the fixed-width date prefix before searching for its closer, skips consumed
+  dates, and remembers missing closers separately for square and angle brackets.
+  Both scans have deterministic linear byte-work regressions; their warm scans
+  reuse output and provenance storage without allocating.
 - Paragraph and heading reflow reads each line once: one word scan
   (=Words= in =src/render.rs=) measures every word, notes its escapes and
   counts the line's columns, and =WrapRows= writes the rows straight into
