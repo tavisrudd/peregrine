@@ -2,20 +2,19 @@
 :PROPERTIES:
 :CARD_ID:  C879
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C759: 4-window cost cut ~73% but candidate still rises 110k->150k (Org) and 105k->200k (Rust) between 1 and 4 windows; Rust tree and scroll timing unmeasured
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
 :ID: org:01a165d6-b64b-709d-b861-4998be3f61b1
 :ADDED: [2026-10-22 Thu 15:58]
-:CLOCK_SESSION_ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
 :END:
 :CLOCK:
 CLOCK: [2026-10-22 Thu 16:00]--[2026-10-22 Thu 16:32] => 0:32
 CLOCK: [2026-10-22 Thu 16:33]--[2026-10-22 Thu 16:59] => 0:26
 CLOCK: [2026-10-22 Thu 17:25]--[2026-10-22 Thu 17:31] => 0:06
-CLOCK: [2026-10-22 Thu 17:31]
+CLOCK: [2026-10-22 Thu 17:31]--[2026-10-22 Thu 17:40] => 0:09
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-22 Thu 15:59]
@@ -52,6 +51,13 @@ CLOCK: [2026-10-22 Thu 17:31]
 - Clock-in [2026-10-22 Thu 17:31]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-out [2026-10-22 Thu 17:40]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Card state STARTED → DONE [2026-10-22 Thu 17:42]
+  Note: Landed 48b82cf8 15b58c21; partial gain, residual per-neighbour cost on C881
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
 :END:
 #+title: C879 — Residual per-window motion cost in splits
 #+date: 2026-10-22
@@ -97,7 +103,7 @@ Done when:
 - [X] Width and window count separated with numbers.
 - [ ] At fixed active width, per-key instructions with one to four
   windows differ by no more than the unchanged frame rows they add.
-- [ ] Rust tree and scroll timing measured, no regression.
+- [X] Rust tree and scroll timing measured, no regression.
 
 * DONE Separate width from window count
 :PROPERTIES:
@@ -143,10 +149,20 @@ The baseline took 105.6 seconds. All keys completed separately, with no
 trace loss or coalescing. These descriptive medians are not a powered
 window-count equivalence claim.
 
-* TODO Remove remaining per-window work
+* DONE Remove remaining per-window work
+Accepted partial gain: the quick gate improves, but fixed-width neighbour
+cost remains. The supervisor moves that residual to a deeper-profile
+follow-up and authorizes landing this implementation.
+
 :PROPERTIES:
 :ID: org:01a165d6-e3b1-76b5-a4fe-d8c646ea8412
 :ADDED: [2026-10-22 Thu 15:59]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-22 Thu 17:35] \\
+  Partial gain accepted; residual slope moves to follow-up
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
 :END:
 
 A 32-key instruction-sampled profile on the four-window Rust control
@@ -246,9 +262,9 @@ request scans and redundant record/row checks helps but does not eliminate
 the remaining shared planning and producer work. The profile does not
 isolate that residual sufficiently to name its cause. Both distinct
 approaches are implemented and verified; the protocol's two-approach
-budget is spent. Stop here with the central checkbox open. The code is
-available for review, but this is not a completed card. Next step requires
-a supervisor decision on further diagnosis or landing the partial gain.
+budget is spent. The central window-count checkbox remains open: it is not achieved.
+The supervisor waives that target for this partial landing. The supervisor subsequently accepts the partial gain for landing and
+moves the residual slope to a new card beginning with a deeper profile.
 
 Measurement so far is 455.3 seconds plus the short diagnostic profile,
 within ten minutes. No extra rounds, tree comparison or scroll timing were
@@ -297,7 +313,7 @@ Code is complete and the instruction comparisons above are finished.
 The central window-count gate remains open; work stops at the two-approach
 budget pending the supervisor's decision.
 
-* TODO Tree and scroll measurement
+* DONE Tree and scroll measurement
 The supervisor accepted the implemented changes as a partial gain and
 moved the residual slope to a follow-up starting with a deeper profile.
 The tree and scroll comparisons are authorized before landing.
@@ -312,22 +328,87 @@ from 0.83521 to 0.83565; null ratios range from 0.99994 to 1.00006. All keys
 complete separately and write zero rows. The run takes 21.4 seconds.
 
 The branch rebases cleanly onto =ac540ef8= (C871). The implementation
-commits are now =06693275= and =5b6a7680=. The retained comparisons above
+commits are now =48b82cf8= and =15b58c21= after the final rebase onto
+=8c0067c2=. The retained comparisons above
 isolate the original implementation against its original base; both arms
-are native Rust 1.99.0 release builds. Rebased full checks follow the
-remaining scroll comparison.
+are native Rust 1.99.0 release builds. Rebased formatting, workspace tests and clippy pass. The subsequent
+main changes touch only notes; the final rebase also passes formatting
+and the fresh-corpus =plain_keeps_= checks after touching =build.rs=.
 
-Scroll timing is prepared using the existing =source_scroll_harness=,
+The scroll comparison uses the existing =source_scroll_harness=,
 the committed pre-extraction Rust fixture at =c6416e1d:src/tui.rs=, desktop
 100 by 30 and phone 54 by 30, three interleaved rounds and an A/A null on
-CPU 18. It measures in-memory frame time, not SSH latency. Request GO for
-this bounded wall-time comparison; no scroll run has started.
+CPU 18. It measures in-memory frame time, not SSH latency. The supervisor authorizes running under the external build load, using
+pinned instructions as primary evidence and timing with its A/A spread.
 :PROPERTIES:
 :ID: org:01a165d6-e3b1-76b5-a4fe-d8c5cbd26d8f
 :ADDED: [2026-10-22 Thu 15:59]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-22 Thu 17:35] \\
+  Tree counts improve; loaded scroll has parity and no resolved regression beyond A/A
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+:END:
 
-The scroll GO is received. Timing has not started: external ergodis
-builds keep starting rustc and cargo-test processes after the org-view
-builds finish. Wait for the requested absence of rustc and workspace-test
-processes; no contaminated run exists and no rerun has been used.
+The comparison completes in 14.8 seconds. Every harness invocation passes,
+and line-visit parity matches for arrow, page and wheel sweeps at both
+sizes. The fixture exceeds whole-file cache eligibility, so these are cold
+cases; asynchronous syntax delivery changes how much work each run does.
+There is no warm-case byte-parity claim.
+
+The wrapper adds =perf stat -e instructions:u= around each retained test
+invocation, with =setarch -R= and =taskset -c 18=. Counter enabled time is
+100% for every run. This counts the entire harness process and inherited
+worker threads, including setup and background syntax, not only its UI
+thread or one scrolling primitive. The three paired measured rounds retain
+the existing harness order and same-binary A/A null after warm-ups.
+
+| Size   | Control M | Candidate M | Null M | C/control pairs     |
+|--------+-----------+-------------+--------+---------------------|
+| 100x30 |   5,089.6 |     5,059.7 | 5153.8 | 0.9574-1.0048       |
+| 54x30  |   3,995.8 |     4,028.1 | 4092.6 | 0.9787-1.0425       |
+
+M denotes millions of instructions per complete harness invocation,
+median across runs. Median paired candidate/control ratios are 0.9941 and
+0.9826. Null/control paired ranges are 0.9904-1.3574 and 1.0004-1.0443;
+their medians are 1.0152 and 1.0133. Candidate changes do not exceed those
+null bands. This cold-harness count comparison is inconclusive for a tight
+regression bound: the large null variation forbids treating the apparent
+reduction as an improvement. The accepted UI-thread quick gate above is
+=improved= in every case; no additional scroll instruction regression is
+resolved by this noisier check. No extra rounds or retries are added.
+
+Secondary in-memory frame times below are microseconds. Triples are
+control/candidate/null medians over the three runs. The final column is
+the null p95 range across runs, showing the load-sensitive spread.
+
+| Size   | Sweep | p50 C/K/N | p95 C/K/N       | Null p95 range |
+|--------+-------+-----------+-----------------+----------------|
+| 100x30 | Arrow |  69/58/76 | 145/129/123     |       74-2,897 |
+| 100x30 | Page  |  80/65/66 | 4645/4495/3226  |    2,264-6,586 |
+| 100x30 | Wheel |  54/54/58 | 75/81/94        |       92-2,386 |
+| 54x30  | Arrow |  42/49/42 | 54/75/48        |          48-91 |
+| 54x30  | Page  |  49/47/47 | 3656/3651/3371  |    1,944-3,521 |
+| 54x30  | Wheel |  46/42/42 | 72/51/48        |          48-56 |
+
+Candidate run maxima reach 17.4 ms; the null reaches 185.6 ms. These are
+not quiet-host latency results and establish no tail-latency verdict.
+The one-minute load average ranges from 6.81 to 8.69. Snapshots observe up
+to ten concurrent Rust build processes, including ergodis and org-view
+compiles after the supervisor releases the workers' hold. Background
+syntax installation adds workload variation to the scheduling noise.
+The requested =measurement-finished= mailbox marker is sent immediately
+after completion. The tree and scroll additions total 36.3 seconds,
+keeping all of this card's measured runs below ten minutes.
+
+The regression assessment is the improved pinned UI-thread quick gate
+plus the tree reduction and scroll parity, with no scroll count increase
+resolved outside its null band. The cold-scroll experiment does not prove
+a narrow equivalence bound. The remaining per-window slope is explicitly
+accepted as follow-up work by the supervisor; its checkbox stays open.
+
+Final verification passes with zero warnings; card validation passes.
+Disposable measurement data is removed after recording the results here.
+The native control and candidate binaries and test executables remain
+retained. No source changes are pending in the worktree.

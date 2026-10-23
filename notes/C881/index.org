@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C881
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C879: at fixed width 1 to 3 unchanged neighbours still add 36.7k (Org) and 40.9k (Rust) instructions per key after two approaches
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
 :ID: org:01a1661e-6f43-716a-a1d7-2c1b440c691c
 :ADDED: [2026-10-22 Thu 17:17]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-22 Thu 17:42]
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
 :END:
 #+title: C881 — Per-neighbour planning and producer cost per key
 #+date: 2026-10-22
@@ -28,6 +33,12 @@ output is unchanged (zero rows written), so the cost is retained-frame CPU
 work in shared planning and producer code that the short profile could not
 attribute. Tavis's gate: motion in one window costs the same however many
 unchanged windows are visible.
+
+C879 review nits to fold in: =paints_row= checks the painting body before
+kept-chrome rectangles, correct only because body and chrome never overlap;
+add a =debug_assert= (=src/tui/canvas.rs= near =paints_row=). The comment
+before the fulfilled-demand shortcut in =src/tui/source_view.rs= should say
+"syntax-colour change", not "theme change".
 
 * Scope and gate
 :PROPERTIES:
