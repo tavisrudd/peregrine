@@ -504,16 +504,10 @@ mod tests {
             .unwrap();
         let mut output = super::super::super::presenter::UiOutput::stdout();
         let deadline = std::time::Instant::now() + Duration::from_secs(5);
-        // The shell creates the file before it writes the PID.
-        let pid: i32 = loop {
-            let written = std::fs::read_to_string(&pid_file).unwrap_or_default();
-            if written.ends_with('\n') {
-                break written.trim().parse().unwrap();
-            }
-            assert!(std::time::Instant::now() < deadline);
+        let pid = super::super::tests::link_handoff::wait_for_pid(&pid_file, deadline, || {
             assert!(controller.poll(&mut output).unwrap().is_none());
-            std::thread::sleep(Duration::from_millis(2));
-        };
+        })
+        .unwrap();
         controller.cancel();
         assert!(!controller.pending());
         loop {

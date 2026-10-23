@@ -718,7 +718,7 @@ mod tests {
     }
 
     #[cfg(unix)]
-    mod link_handoff {
+    pub(super) mod link_handoff {
         use super::*;
         use crate::worker::{WorkerJob, WorkerPermit};
         use std::{
@@ -772,6 +772,134 @@ mod tests {
                 std::thread::sleep(Duration::from_millis(5));
             }
             assert!(path.exists(), "{} was not created", path.display());
+        }
+
+        /// A PID is published only when its terminating newline is visible.
+        pub(in crate::tui::external) fn wait_for_pid(
+            path: &Path,
+            deadline: Instant,
+            mut pending: impl FnMut(),
+        ) -> Result<libc::pid_t, String> {
+            loop {
+                let contents = match fs::read(path) {
+                    Ok(contents) => Some(contents),
+                    Err(error) if error.kind() == io::ErrorKind::NotFound => None,
+                    Err(error) => return Err(format!("reading {}: {error}", path.display())),
+                };
+                let diagnostic = |reason: &str| {
+                    format!(
+                        "{reason}: {} (last contents: {:?})",
+                        path.display(),
+                        contents.as_deref().map(String::from_utf8_lossy)
+                    )
+                };
+                if let Some(bytes) = contents.as_deref() {
+                    if bytes.contains(&b'\n') {
+                        let pid = bytes.strip_suffix(b"\n").and_then(|digits| {
+                            if digits.is_empty() || !digits.iter().all(u8::is_ascii_digit) {
+                                return None;
+                            }
+                            std::str::from_utf8(digits)
+                                .ok()?
+                                .parse::<libc::pid_t>()
+                                .ok()
+                                .filter(|pid| *pid > 0)
+                        });
+                        return pid.ok_or_else(|| diagnostic("invalid completed PID"));
+                    }
+                }
+                if Instant::now() >= deadline {
+                    return Err(diagnostic("timed out waiting for complete PID"));
+                }
+                pending();
+                std::thread::yield_now();
+            }
+        }
+
+        #[test]
+        fn complete_pid_wait_reports_missing_and_incomplete_publication() {
+            let fixture = Fixture::new("pid-timeout");
+            let path = fixture.path("pid");
+            for contents in [None, Some(""), Some("12"), Some("12345")] {
+                if let Some(contents) = contents {
+                    fs::write(&path, contents).unwrap();
+                }
+                let error = wait_for_pid(&path, Instant::now(), || {
+                    panic!("an expired wait must not remain pending")
+                })
+                .unwrap_err();
+                assert!(error.contains("timed out waiting for complete PID"));
+                assert!(error.contains(path.to_str().unwrap()));
+                let expected = format!("{:?}", contents);
+                assert!(error.contains(&format!("last contents: {expected}")));
+            }
+        }
+
+        #[test]
+        fn complete_pid_wait_rejects_malformed_completed_publication() {
+            let fixture = Fixture::new("pid-invalid");
+            let path = fixture.path("pid");
+            let overflow = format!("{}0\n", libc::pid_t::MAX);
+            for contents in [
+                b"\n".as_slice(),
+                b"0\n",
+                b"-1\n",
+                b"+1\n",
+                b"12x\n",
+                b"1\n2\n",
+                b"12\ntrailing",
+                b"\xff\n",
+                overflow.as_bytes(),
+            ] {
+                fs::write(&path, contents).unwrap();
+                let error = wait_for_pid(&path, Instant::now(), || {
+                    panic!("completed malformed data must fail immediately")
+                })
+                .unwrap_err();
+                assert!(error.contains("invalid completed PID"));
+                assert!(error.contains(path.to_str().unwrap()));
+                assert!(error.contains(&format!(
+                    "last contents: {:?}",
+                    Some(String::from_utf8_lossy(contents))
+                )));
+            }
+        }
+
+        #[test]
+        fn complete_pid_wait_holds_empty_and_partial_publications() {
+            use std::io::Write;
+            let fixture = Fixture::new("pid-publication");
+            let path = fixture.path("pid");
+            let mut writer = fs::File::create(&path).unwrap();
+            let deadline = Instant::now() + Duration::from_secs(5);
+            let remaining = || deadline.saturating_duration_since(Instant::now());
+            let (pending_tx, pending_rx) = mpsc::channel();
+            let (resume_tx, resume_rx) = mpsc::channel();
+            let (result_tx, result_rx) = mpsc::channel();
+            std::thread::scope(|scope| {
+                let reader_path = path.clone();
+                scope.spawn(move || {
+                    let result = wait_for_pid(&reader_path, deadline, || {
+                        pending_tx.send(()).unwrap();
+                        resume_rx
+                            .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+                            .expect("writer releases the next publication stage");
+                    });
+                    result_tx.send(result).unwrap();
+                });
+                // Each acknowledgement follows an actual incomplete read. The
+                // writer cannot advance until that read has remained pending.
+                for fragment in [b"12".as_slice(), b"345".as_slice(), b"\n".as_slice()] {
+                    pending_rx
+                        .recv_timeout(remaining())
+                        .expect("reader remains pending until the newline");
+                    assert_eq!(result_rx.try_recv(), Err(mpsc::TryRecvError::Empty));
+                    writer.write_all(fragment).unwrap();
+                    writer.flush().unwrap();
+                    resume_tx.send(()).unwrap();
+                }
+                assert_eq!(result_rx.recv_timeout(remaining()).unwrap(), Ok(12345));
+            });
         }
 
         #[test]
@@ -852,7 +980,7 @@ mod tests {
             let script = fixture.script(
                 "client",
                 &format!(
-                    ": > {}\nprintf '%s' \"$$\" > {}\nexec sleep 30",
+                    ": > {}\nprintf '%s\\n' \"$$\" > {}\nexec sleep 30",
                     started.display(),
                     pid_file.display()
                 ),
@@ -870,8 +998,8 @@ mod tests {
             });
 
             wait_for(&started);
-            wait_for(&pid_file);
-            let pid: libc::pid_t = fs::read_to_string(pid_file).unwrap().parse().unwrap();
+            let pid =
+                wait_for_pid(&pid_file, Instant::now() + Duration::from_secs(5), || {}).unwrap();
             drop(job);
             assert_eq!(
                 result_rx.recv_timeout(Duration::from_secs(5)).unwrap(),
