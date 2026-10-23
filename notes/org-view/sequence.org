@@ -50,7 +50,6 @@ cards in flight. C778 comes first: every other member depends on it.
 
 - [[file:../C823/index.org][C823]] — Bracketed paste is never enabled.
 - [[file:../C840/index.org][C840]] — Source reflow failure recovery.
-- [[file:../C833/index.org][C833]] — Linear URL and drawer date scans.
 - [[file:../C829/index.org][C829]] — External Markdown link fragments.
 - [[file:../C839/index.org][C839]] — Terminal outline job failures.
 - [[file:../C844/index.org][C844]] — Mark preview visibility restore.

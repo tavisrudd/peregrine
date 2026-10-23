@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C833
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C364 bug hunt finding (2026-10-21)
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc/agent:a4e0f7ef98fc36a50
 :ID: org:01a161ed-f586-72f1-a499-eb39b626d9b7
 :ADDED: [2026-10-21 Wed 21:45]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-23 Fri 16:32]
+  Agent: opus-5.5-medium
+  Session-ID: f6e0a83f-f5e6-409f-b018-084de4c1f053
 :END:
 #+title: C833 — Linear URL and drawer date scans
 #+date: 2026-10-21
