@@ -74,6 +74,12 @@ placement, worker result notification in =src/worker.rs=, their tests,
 =README.md=, =docs/context/drawing-and-input.org=,
 =docs/context/background-work.org=.
 
+Cross-thread hops (Tavis, 2026-10-23): be careful adding hops to handle an
+interaction. A key may cross exactly one thread boundary, listener to UI;
+the UI handles it from there with no further handoff, and worker results
+reach the UI directly through the epoch. Any extra hop on a key's path is a
+stop condition, not a design choice.
+
 Out of scope: asg's spin calibration, prefetch and unbounded queues; warming
 the whole fast mask; a helper thread that only holds the core.
 
@@ -91,7 +97,8 @@ Done when:
   run under ten minutes. They guard against added contention; the p99 gain
   shows there. No wake-time microbenchmark (Tavis, 2026-10-23).
 
-Stop and record if: moving input to a listener breaks a terminal contract
+Stop and record if: a key's path would need more than the one listener to
+UI hop; moving input to a listener breaks a terminal contract
 that cannot be kept without per-mode code, or the motion p99 does not
 improve.
 
