@@ -1,0 +1,50 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C882
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C866 review: external.rs dropping_link_worker_cancels_and_reaps_the_client waits only for the pid file to exist, so parse can see it empty under load
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+:ID: org:01a1665b-c33d-7270-85ce-b951ffa047e3
+:ADDED: [2026-10-22 Thu 18:24]
+:END:
+#+title: C882 — Link-worker test reads an empty pid file
+#+date: 2026-10-22
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1665b-e07b-71da-8d3f-136de07c53f1
+:ADDED: [2026-10-22 Thu 18:24]
+:END:
+
+Found reviewing [[file:../C866/index.org][C866]] (2026-10-22): the test
+=dropping_link_worker_cancels_and_reaps_the_client= in =src/tui/external.rs=
+runs a script that writes its PID with =printf '%s' "$$" > pid=. The shell
+creates the empty file before =printf= writes, and the test only waits for
+the file to exist, so under parallel load it can read an empty file and fail
+with =ParseIntError::Empty=.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1665b-e07b-71da-8d3f-136c9cdc8bab
+:ADDED: [2026-10-22 Thu 18:24]
+:END:
+
+Make the fixture write atomically (write a temporary file and rename it) or
+wait until the file is non-empty. Test-only change; no sleeps or timeout
+increases.
+
+Allowed paths: =src/tui/external.rs= (that test and its fixture only).
+
+Done when:
+- [ ] The race closed and the test passes repeatedly under the full
+  parallel suite.
+
+* TODO Atomic pid fixture
+:PROPERTIES:
+:ID: org:01a1665b-e07a-7773-ad47-e557af0f8e5c
+:ADDED: [2026-10-22 Thu 18:24]
+:END:

@@ -54,6 +54,7 @@ cards in flight. C778 comes first: every other member depends on it.
 :END:
 
 - [[file:../C878/index.org][C878]] — Loop allocation test flakes in the full workspace run.
+- [[file:../C882/index.org][C882]] — Link-worker test reads an empty pid file.
 - [[file:../C823/index.org][C823]] — Bracketed paste is never enabled.
 - [[file:../C840/index.org][C840]] — Source reflow failure recovery.
 - [[file:../C833/index.org][C833]] — Linear URL and drawer date scans.
