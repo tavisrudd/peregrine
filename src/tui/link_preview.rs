@@ -85,6 +85,19 @@ impl RetainedLink {
             minimum_columns: fact.minimum_columns,
         }
     }
+    /// Whether `fact` is the link this retains; allocates nothing.
+    fn is(&self, fact: &PreviewLink<'_>) -> bool {
+        self.offset == fact.prepared_offset
+            && self.anchor == fact.anchor
+            && match &self.owned {
+                Some(target) => fact.owned && **target == *fact.target,
+                None => !fact.owned && self.len == fact.target.len(),
+            }
+    }
+    /// Refreshes the placement facts of the same link, keeping its target.
+    fn refresh(&mut self, fact: &PreviewLink<'_>) {
+        self.minimum_columns = fact.minimum_columns;
+    }
     fn fact<'a>(&'a self, app: &'a App) -> Option<PreviewLink<'a>> {
         let target = match &self.owned {
             Some(target) => &**target,
@@ -631,7 +644,10 @@ impl App {
                 companion.cursor_selected || companion.retained_hover.is_some();
         }
         if let Some(fact) = hovered_fact.filter(|_| companion.hover_retention_armed) {
-            companion.retained_hover = Some(RetainedLink::from_fact(fact));
+            match companion.retained_hover.as_mut() {
+                Some(link) if link.is(&fact) => link.refresh(&fact),
+                _ => companion.retained_hover = Some(RetainedLink::from_fact(fact)),
+            }
         }
         let retained = companion.retained_hover.clone();
         let retained_fact = retained.as_ref().and_then(|link| link.fact(self));
@@ -2104,5 +2120,62 @@ mod tests {
         let retained = RetainedLink::from_fact(owned_fact("file:../C3/index.org"));
         assert_eq!(retained.fact(&app).unwrap().target, "file:../C3/index.org");
         assert!(retained.fact(&app).unwrap().owned);
+    }
+
+    #[test]
+    fn armed_owned_hover_retention_polls_without_allocating() {
+        let mut app = card_with_groups();
+        let row = app
+            .view
+            .plain_rows()
+            .position(|row| row.starts_with("Groups:"))
+            .unwrap();
+        app.set_point_row(app.link_hits().last().unwrap().row);
+        app.toggle_link_preview();
+        app.poll_link_preview(false, Duration::ZERO);
+        app.reflow(100, 30);
+        for nth in [0, 1] {
+            let hit = app.view.links_on(row)[nth];
+            app.hovered_link = Some((hit.row, hit.start, hit.end));
+            app.poll_link_preview(false, Duration::ZERO);
+        }
+        app.hovered_link = None;
+        app.poll_link_preview(false, Duration::ZERO);
+        let companion = app.link_preview.as_ref().unwrap();
+        assert!(companion.retained_hover.as_ref().unwrap().owned.is_some());
+        let before = companion
+            .retained_hover
+            .as_ref()
+            .unwrap()
+            .owned
+            .clone()
+            .unwrap();
+        // A hover that returns to the retained link reuses its allocation too.
+        let hit = app.view.links_on(row)[1];
+        app.hovered_link = Some((hit.row, hit.start, hit.end));
+        app.poll_link_preview(false, Duration::ZERO);
+        app.hovered_link = None;
+        app.poll_link_preview(false, Duration::ZERO);
+        for stationary_hover in [false, true] {
+            app.hovered_link = stationary_hover.then_some((hit.row, hit.start, hit.end));
+            app.poll_link_preview(false, Duration::ZERO);
+            let (_, allocations) = crate::alloc_count::count_allocations(|| {
+                for _ in 0..20 {
+                    app.poll_link_preview(false, Duration::ZERO);
+                }
+            });
+            assert_eq!(allocations, 0, "hover held: {stationary_hover}");
+        }
+        let after = app
+            .link_preview
+            .as_ref()
+            .unwrap()
+            .retained_hover
+            .as_ref()
+            .unwrap()
+            .owned
+            .clone()
+            .unwrap();
+        assert!(std::sync::Arc::ptr_eq(&before, &after));
     }
 }
