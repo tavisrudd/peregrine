@@ -606,6 +606,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-22 Thu 15:59] [[file:../C876/index.org][C876]] — Landed 42d6bafd 06bfbaec; motion fetch faults 1/1536, rare views 0
 - [2026-10-22 Thu 17:11] [[file:../C871/index.org][C871]] — Landed b14edb74 1a622838 (rebased); staged diff cycles -54-75%, quick gate improved 6/6
 - [2026-10-22 Thu 17:42] [[file:../C879/index.org][C879]] — Landed 48b82cf8 15b58c21; partial gain, residual per-neighbour cost on C881
+- [2026-10-22 Thu 18:32] [[file:../C866/index.org][C866]] — Landed 10803a29 (rebased); environment read only at startup, all-src guard
 * meta
 :PROPERTIES:
 :LANE:     org-view

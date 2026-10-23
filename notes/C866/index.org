@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C866
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Tavis 2026-10-22: no env var reads in handlers, only on startup
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,56 @@
 :ID: org:01a1644d-182d-718f-bfc8-e7e9dd30ae07
 :ADDED: [2026-10-22 Thu 08:48]
 :END:
+:CLOCK:
+CLOCK: [2026-10-22 Thu 17:13]--[2026-10-22 Thu 17:14] => 0:01
+CLOCK: [2026-10-22 Thu 17:17]--[2026-10-22 Thu 17:19] => 0:02
+CLOCK: [2026-10-22 Thu 17:25]--[2026-10-22 Thu 17:41] => 0:16
+CLOCK: [2026-10-22 Thu 17:41]--[2026-10-22 Thu 18:21] => 0:40
+CLOCK: [2026-10-22 Thu 18:24]--[2026-10-22 Thu 18:31] => 0:07
+CLOCK: [2026-10-22 Thu 18:32]--[2026-10-22 Thu 18:32] => 0:00
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-22 Thu 17:11]
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+- Clock-in [2026-10-22 Thu 17:13]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-out [2026-10-22 Thu 17:14]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-in [2026-10-22 Thu 17:17]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-out [2026-10-22 Thu 17:19]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-in [2026-10-22 Thu 17:25]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-out [2026-10-22 Thu 17:41]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-in [2026-10-22 Thu 17:41]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-out [2026-10-22 Thu 18:21]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-in [2026-10-22 Thu 18:24]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-out [2026-10-22 Thu 18:31]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-in [2026-10-22 Thu 18:32]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-out [2026-10-22 Thu 18:32]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Card state STARTED → DONE [2026-10-22 Thu 18:32]
+  Note: Landed 10803a29 (rebased); environment read only at startup, all-src guard
   Agent: opus-5.5-medium
   Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
 :END:
@@ -63,26 +111,225 @@ variables (theme picker, scroll, projection, zoxide profile and similar
 viewer starts.
 
 Done when:
-- [ ] No =env::var= or =env::var_os= call remains in viewer code outside
+- [X] No =env::var= or =env::var_os= call remains in viewer code outside
   startup, tests and harnesses; a test or a grep check in the test suite
   keeps it that way.
-- [ ] Behaviour is unchanged: tmux detection, editor launch, store links,
+- [X] Behaviour is unchanged: tmux detection, editor launch, store links,
   zoxide lookups, faces and state paths work as before (focused tests).
-- [ ] =performance.org= states the rule: the environment is read only at
+- [X] =performance.org= states the rule: the environment is read only at
   startup, never on the per-event path.
 
 Stop and record if: a variable must follow changes made after startup (a
 real runtime dependency), or a reader runs in a child process that cannot
 receive the snapshot.
 
-* TODO One startup environment snapshot
+* DONE One startup environment snapshot
 :PROPERTIES:
 :ID: org:01a1644d-475e-71d7-a1b1-b5d1add9131c
 :ADDED: [2026-10-22 Thu 08:49]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-22 Thu 18:11] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+:END:
 
-* TODO Rule and regression check
+The [[file-rev:10803a29:src/tui/bootstrap.rs][startup snapshot]] is implemented.
+The approved CLI call
+initializes it before subcommand dispatch; faces loading and ordinary
+bootstrap reuse it. Owners receive
+captured tmux transport/pane, directory-prefetch, editor, zoxide and path
+settings. Terminal cleanup gets the same transport policy before its guard
+is cloned. Shared HOME helpers cache presence or absence; an unset cache
+retains the approved pre-startup/test fallback. Pool placement resolves the
+existing opt-in mask at startup, with the mask policy unchanged. Child
+commands retain their original inheritance and explicit zoxide policy.
+
+Cost estimate: an explicit refresh removes two environment lookups;
+Navigation construction removes one; each affected home-relative label or
+expansion removes one. Warm cursor motion may already avoid these paths,
+so the quick gate tests regression/equivalence rather than assuming a
+per-key speedup. No wall-time run is planned.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1661c-2db6-76c8-839e-b83dc7c64c71
+:ADDED: [2026-10-22 Thu 17:14]
+:END:
+The listed HOME reads in store_link.rs and external/editor.rs are inside
+cfg(test) modules, so they are excluded fixtures rather than runtime reads.
+However, store-link calls
+[[file-rev:ac540ef8:src/paths.rs::home_relative_path][home_relative_path]],
+which reads HOME on each absolute path. DirectoryPathLabel::new also reads
+HOME. Runtime home expansion also reads it in
+[[file-rev:ac540ef8:src/file_link.rs::map_path][map_path]]
+and the document's
+[[file-rev:ac540ef8:src/document/structure.rs][link-directory preparation]].
+Those shared helpers are outside the allowed paths. A direct-call grep of
+src/tui would miss these transitive runtime reads.
+
+Explicit snapshot plumbing also needs two currently excluded call sites:
+[[file-rev:ac540ef8:src/tui.rs::refresh_tmux_clients][the refresh handler]]
+must pass its captured pane, and
+[[file-rev:ac540ef8:src/tui/zoxide.rs::capture_startup_settings][zoxide's source owner]]
+must accept captured settings instead of retaining a lazy env-reading
+fallback. Faces load before bootstrap through CLI startup calls; no runtime
+reload of its environment paths was found. Config loads only at startup.
+
+May I add src/tui.rs and src/tui/zoxide.rs for that minimal call/owner
+plumbing? Proposed implementation: one typed snapshot constructed in
+bootstrap and retained by Navigation, with TMUX/pane, directory-prefetch,
+home/config/state paths and zoxide/editor inputs passed to their owners.
+Keep child Command environments inherited as requested. For the shared HOME
+helpers, should this card gain their paths and necessary argument plumbing,
+or should I record them as a follow-up and bound the regression check to
+direct viewer environment reads? A complete transitive no-runtime-read claim
+requires resolving them. No source edits or builds have started.
+
+Approval (supervisor, 2026-10-22): allowed paths gain src/tui.rs for passing
+the captured pane to refresh_tmux_clients and src/tui/zoxide.rs for an owner
+that accepts captured settings with no lazy environment fallback. Allowed
+paths also gain src/paths.rs, src/file_link.rs and src/document/structure.rs.
+Their HOME readers use a process-wide value captured once before the viewer
+starts, held in OnceLock, with an environment fallback only when never set
+(as in tests). The suite check scans all of src for env::var/var_os outside
+startup modules, tests and harnesses, including transitive readers.
+
+The expanded all-src audit found one more shared runtime HOME reader:
+[[file-rev:ac540ef8:src/document.rs::markdown_code_file_target][Markdown code-file targets]]
+read HOME during document preparation. Please also approve src/document.rs
+for the same captured-HOME substitution.
+
+The pool's
+[[file-rev:ac540ef8:src/worker/affinity.rs::apply_to_pool_thread][affinity initializer]]
+reads OV_WORKER_AFFINITY lazily in the first pool thread, which can start
+after admission. Please approve src/worker/affinity.rs and src/worker.rs
+only to capture that switch before the viewer starts and remove the lazy
+environment fallback, without changing placement or scheduling policy.
+UiAffinity::capture and interaction_timing::Tracker::start also read their
+switches, but both are existing startup-only entry points. Standalone
+CLI/tmux-pick environment expansion occurs before the viewer and is outside
+this card's CLI scope. The check will name these startup boundaries rather
+than exempt a whole shared runtime file. Source remains unedited; control
+retention is running through the shared build lock.
+
+Approval (supervisor, 2026-10-22): src/document.rs gains the same captured
+HOME substitution. src/worker.rs and src/worker/affinity.rs gain startup
+capture plumbing for OV_WORKER_AFFINITY, with placement policy unchanged.
+A quiet-host build hold is in force; code and notes may proceed, while all
+build, test, retention, benchmark and terminal checks wait for builds resume.
+
+The draft passes focused bootstrap/HOME tests, the full workspace suite and
+all-target clippy. Before committing, a call-order check found that
+[[file-rev:ac540ef8:src/cli.rs::pub(crate) fn run][CLI dispatch]]
+starts fix-org-links workers before faces/viewer startup. Moving pool
+capture solely into viewer startup would leave those pre-viewer workers
+without the opt-in policy. Preserving the mask algorithm alone is not
+enough to preserve that CLI setting.
+
+Please allow one startup call in src/cli.rs before subcommand dispatch:
+=tui::capture_startup_environment();=. The corresponding bootstrap facade
+and tui.rs re-export are already in scope. This captures the same single
+snapshot before any command starts workers, preserves CLI pool placement,
+and avoids a lazy environment fallback. It does not change argument parsing
+or child-process inheritance. No CLI edit has been made; the green draft is
+uncommitted, and measurement has not started.
+
+Approval (supervisor, 2026-10-22): src/cli.rs gains exactly one startup
+capture call before dispatch, so fix-org-links and every other subcommand
+receive captured OV_WORKER_AFFINITY. No other CLI change is authorized.
+
+Implementation commit 7cd34ac4 passes formatting, focused bootstrap/HOME
+tests, the full workspace suite and all-target clippy. The code-complete
+mailbox line is sent; rebase, quick gate and terminal validation continue.
+
+Unrelated fixture finding after rebase: the existing
+[[file-rev:be44978e:src/tui/external.rs::dropping_link_worker_cancels_and_reaps_the_client][link cancellation test]]
+waits only for PID-file existence, then parses it. A parallel workspace run
+observed the newly created empty file before the shell's printf completed
+and failed with ParseIntError::Empty. This path is unchanged by C866.
+Record for follow-up; no fixture or production behavior is widened here.
+A focused rerun and the required workspace checks follow without edits.
+
+Private terminal validation at 100 and 54 columns passes: manual refresh,
+editor handoff, native zoxide choices and cancellation, resize, and the
+explicit diagnostic dump into the captured XDG state path. The editor stub
+confirms inherited HOME and XDG_STATE_HOME and the expected source location.
+Opened screenshots show clean wrapping, readable faces and no escape
+residue. The private tmux server and viewer are stopped. Post-rebase
+workspace tests, including the all-src guard, and all-target clippy pass;
+the unchanged cancellation fixture passes on focused and workspace retry.
+The native quick gate passes equivalence in every case, as recorded below.
+
+* DONE Rule and regression check
 :PROPERTIES:
 :ID: org:01a1644d-475e-71d7-a1b1-b5d0414b26d4
 :ADDED: [2026-10-22 Thu 08:49]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-22 Thu 18:17] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+:END:
+
+The [[file-rev:10803a29:src/tui/tests/bootstrap.rs][test-suite guard]] scans every source under src, including
+shared helpers reached from the viewer. It distinguishes test-only items
+from production with Rust syntax, catches indirect function references and
+code after a test module, and fails closed for unparsed environment reads.
+Named snapshot/CLI, Tracker/UiAffinity startup functions and the approved
+HOME fallback are narrow exceptions. Other functions in bootstrap.rs and
+cli.rs remain guarded. The standalone tmux picker and verified test
+harnesses retain their explicit exclusions. performance.org states
+the startup-only rule and preserves child-process environment inheritance.
+
+The native quick gate compares control be44978e and candidate efadefa6,
+both Rust 1.99.0 release with target-cpu=native, pinned to CPU 20. It
+completed in 192.0 seconds. One-minute host load ranged from
+3.1 to 10.5. All six cases pass corrected equivalence within
++/-1%; none shows a corrected regression or improvement. The largest A/A
+ratio deviation is 0.156%, below the 0.5% bound, and the largest current
+MDE is 0.905%, below 1%. Changes below are paired geometric means; the
+instruction columns are run medians per key.
+
+| Surface | Size   | Control/key | Candidate/key | Change  | Verdict |
+|---------+--------+-------------+---------------+---------+---------|
+| Org     | 170x48 |     107,222 |       107,203 | -0.018% | pass    |
+| Rust    | 170x48 |      90,549 |        90,513 | -0.021% | pass    |
+| Stats   | 170x48 |      98,666 |        98,701 | +0.021% | pass    |
+| Org     | 54x30  |     130,401 |       130,424 | +0.020% | pass    |
+| Rust    | 54x30  |     130,449 |       130,463 | +0.023% | pass    |
+| Stats   | 54x30  |     112,895 |       112,907 | -0.001% | pass    |
+
+Desktop uses Left/Right and phone uses Up/Down. Stats point stays off chart
+areas. The gate validates one interaction and presentation per key, without
+coalescing or trace loss. Desktop motion writes no cell rows; phone row
+counts match the control. These are UI-thread user instruction results,
+with paired run-level analysis, Holm correction and the documented power
+plan. No latency or p99 claim follows. Warm motion has no demonstrated
+speedup, consistent with the estimate that these paths can already be
+cached; the delivered result is startup-only environment ownership and
+its source-wide regression guard.
+
+Reproduce by retaining native release binaries for both revisions and
+running the committed quick gate, with Python plus pyte:
+
+#+begin_src sh
+# Pin the six response-gated cases to the worker's assigned CPU.
+choom -n 1000 -- python3 scripts/bench_ab.py CONTROL CANDIDATE --motion-quick --cpu 20
+#+end_src
+
+Review fixes in 10803a29 narrow the bootstrap and CLI exemptions to named
+startup functions. A regression confirms that other functions in those
+files remain guarded. StartupPaths documents capture before dispatch in
+cli::run. Missing zoxide settings propagate through the existing load or
+selection error path instead of panicking. The unrelated link-worker PID
+fixture remains unchanged; its follow-up is [[file:../C882/index.org][C882]].
+
+The branch is rebased onto main eb2ff542. Final formatting, focused bootstrap
+checks, refreshed full workspace tests and all-target clippy with warnings
+denied pass. The review changes preserve the measured normal path; the
+native quick-gate and terminal results above remain applicable. Temporary
+artifacts are removed; retained binaries remain available.
+
+Notes-only rebase onto eb2ff542 preserves the checked source. Formatting
+passes again; no rebuild was requested for this rebase.

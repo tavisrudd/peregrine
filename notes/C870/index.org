@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C870
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C867 ranked waste 6: kernel output worker preempts the UI during write
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
 :ID: org:01a16505-300c-715f-9e08-b6c49ea2d725
 :ADDED: [2026-10-22 Thu 12:10]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-22 Thu 18:32]
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
 :END:
 #+title: C870 — Terminal output kernel worker on the UI core
 #+date: 2026-10-22
