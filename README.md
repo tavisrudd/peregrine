@@ -960,6 +960,8 @@ Each ID is a link to the sibling card file `../C<ID>/index.org`, followed with
 Enter or a click like any other link, and shows no title. The rows have no
 source text, never appear in the window header, and drop trailing IDs that do
 not fit the width.
+Clicking an ID follows that ID. Enter on a row with several IDs always follows
+the first one, because the cursor cannot rest on an ID in these rows.
 
 ### Help
 
