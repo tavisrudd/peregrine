@@ -105,7 +105,14 @@ impl Iterator for OriginEvents<'_> {
         while self.index < ORIGINS.len() {
             let index = self.index;
             self.index += 1;
-            let id = self.pending.0[index].swap(0, Ordering::AcqRel);
+            let slot = &self.pending.0[index];
+            // Most passes have no independent cause. Avoid taking exclusive
+            // ownership of an empty slot. A publication racing this load stays
+            // queued for the next pass, just as one racing the old empty swap.
+            if slot.load(Ordering::Acquire) == 0 {
+                continue;
+            }
+            let id = slot.swap(0, Ordering::AcqRel);
             if id != 0 {
                 return Some((EventId(id), ORIGINS[index]));
             }
@@ -300,6 +307,55 @@ mod tests {
             assert_eq!(events.next(), Some((EventId(index as u64 + 1), origin)));
         }
         assert_eq!(events.next(), None);
+    }
+
+    #[test]
+    fn publication_after_an_empty_scan_remains_for_the_next_pass() {
+        let pending = PendingOrigins::new();
+        let mut empty = pending.take();
+        assert_eq!(empty.next(), None);
+        pending.replace(Origin::Worker, EventId(42));
+        assert_eq!(empty.next(), None, "the completed iterator stays fused");
+        assert_eq!(pending.take().next(), Some((EventId(42), Origin::Worker)));
+        assert_eq!(pending.take().next(), None);
+    }
+
+    #[test]
+    fn concurrent_scans_keep_each_producers_final_publication() {
+        const PUBLICATIONS: u64 = 256;
+        let pending = PendingOrigins::new();
+        let done = std::sync::atomic::AtomicUsize::new(0);
+        let mut seen = [0; ORIGINS.len()];
+        std::thread::scope(|scope| {
+            for (index, origin) in ORIGINS.into_iter().enumerate() {
+                let pending = &pending;
+                let done = &done;
+                scope.spawn(move || {
+                    for sequence in 1..=PUBLICATIONS {
+                        pending.replace(origin, EventId(index as u64 * PUBLICATIONS + sequence));
+                        std::thread::yield_now();
+                    }
+                    done.fetch_add(1, Ordering::AcqRel);
+                });
+            }
+            loop {
+                // Once every producer is done, this final fresh scan must find
+                // any last publication missed while an earlier scan passed it.
+                let finished = done.load(Ordering::Acquire) == ORIGINS.len();
+                for (id, origin) in pending.take() {
+                    let index = ORIGINS.iter().position(|value| *value == origin).unwrap();
+                    seen[index] = seen[index].max(id.0);
+                }
+                if finished {
+                    break;
+                }
+                std::thread::yield_now();
+            }
+        });
+        for (index, id) in seen.into_iter().enumerate() {
+            assert_eq!(id, (index as u64 + 1) * PUBLICATIONS);
+        }
+        assert_eq!(pending.take().next(), None);
     }
 
     #[test]
