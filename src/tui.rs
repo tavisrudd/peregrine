@@ -35,6 +35,7 @@ use unicode_width::UnicodeWidthChar;
 mod alloc_regression;
 mod async_open;
 mod bootstrap;
+pub(crate) use bootstrap::capture_startup_environment;
 mod startup_timing;
 use bootstrap::Startup;
 pub(crate) use bootstrap::{
@@ -6316,7 +6317,7 @@ fn run_core_loop(
                 if replay.is_some() {
                     runtime.frame.input.deferred_event = replay.map(InputEvent::synthetic);
                 } else if refreshes {
-                    refresh_tmux_clients();
+                    refresh_tmux_clients(runtime.navigation.tmux_pane.as_deref());
                 }
                 let focus_gained = matches!(input, Event::FocusGained);
                 let manual_refresh = refreshes_screen(&input, minibuffer_open);

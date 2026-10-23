@@ -659,6 +659,7 @@ fn read_stdin_buffer(options: &StdinOptions) -> Result<Resolved, String> {
 const DEFAULT_MIME: &str = "text/x-org";
 
 pub(crate) fn run() {
+    tui::capture_startup_environment();
     install_worker_panic_hook();
     let arguments: Vec<_> = env::args_os().collect();
     if arguments

@@ -12,6 +12,22 @@ use std::process::Command;
 use std::time::{Duration, Instant};
 use std::{env, fs};
 
+/// Includes captured absence; only pre-startup/isolated callers may consult HOME.
+static STARTUP_HOME: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
+
+pub(crate) fn capture_startup_home(home: Option<PathBuf>) {
+    let _ = STARTUP_HOME.set(home);
+}
+
+pub(crate) fn home_dir() -> Option<std::borrow::Cow<'static, Path>> {
+    match STARTUP_HOME.get() {
+        Some(home) => home.as_deref().map(std::borrow::Cow::Borrowed),
+        None => env::var_os("HOME")
+            .map(PathBuf::from)
+            .map(std::borrow::Cow::Owned),
+    }
+}
+
 pub(crate) const JUNK_DIRECTORIES: &[&str] = &[
     ".git",
     "__pycache__",
@@ -152,8 +168,8 @@ pub(crate) fn display_home_path(path: &Path) -> String {
 }
 
 pub(crate) fn home_relative_path(path: &Path) -> String {
-    let home = path.is_absolute().then(|| env::var_os("HOME")).flatten();
-    home_relative_path_in(path, home.as_deref().map(Path::new))
+    let home = path.is_absolute().then(home_dir).flatten();
+    home_relative_path_in(path, home.as_deref())
 }
 
 fn home_relative_path_in(path: &Path, home: Option<&Path>) -> String {
@@ -181,7 +197,7 @@ pub(crate) struct DirectoryPathLabel {
 
 impl DirectoryPathLabel {
     pub(crate) fn new(path: &Path, project: Option<&Path>) -> Self {
-        Self::with_home(path, project, env::var_os("HOME").as_deref().map(Path::new))
+        Self::with_home(path, project, home_dir().as_deref())
     }
 
     fn with_home(path: &Path, project: Option<&Path>, home: Option<&Path>) -> Self {
@@ -455,6 +471,50 @@ fn sort_preferred(root: &Path, files: &mut [PathBuf]) {
 
 #[cfg(test)]
 mod tests {
+    use super::{capture_startup_home, home_dir, home_relative_path, DirectoryPathLabel};
+    use std::{path::PathBuf, process::Command};
+
+    #[test]
+    fn shared_home_capture_includes_absence_and_leaves_the_child_environment_real() {
+        const MARKER: &str = "OV_STARTUP_HOME_TEST";
+        if let Ok(case) = std::env::var(MARKER) {
+            if case != "fallback" {
+                capture_startup_home((case == "captured").then(|| PathBuf::from("/captured-home")));
+            }
+            let expected = match case.as_str() {
+                "captured" => Some(Path::new("/captured-home")),
+                "absent" => None,
+                "fallback" => Some(Path::new("/real-environment")),
+                _ => unreachable!(),
+            };
+            assert_eq!(home_dir().as_deref(), expected);
+            assert_eq!(
+                crate::file_link::map_path(Path::new("/base"), "~/child"),
+                expected.map(|home| home.join("child"))
+            );
+            if let Some(home) = expected {
+                let path = home.join("child");
+                assert_eq!(home_relative_path(&path), "~/child");
+                assert_eq!(DirectoryPathLabel::new(&path, None).text, "~/child");
+            }
+            assert_eq!(
+                std::env::var_os("HOME").as_deref(),
+                Some(std::ffi::OsStr::new("/real-environment"))
+            );
+            return;
+        }
+        for case in ["captured", "absent", "fallback"] {
+            let result = Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "paths::tests::shared_home_capture_includes_absence_and_leaves_the_child_environment_real", "--nocapture"])
+                .env(MARKER, case).env("HOME", "/real-environment").output().unwrap();
+            assert!(
+                result.status.success(),
+                "{}",
+                String::from_utf8_lossy(&result.stdout)
+            );
+        }
+    }
+
     #[test]
     fn project_root_display_path_is_not_blank() {
         let root = std::env::temp_dir().join(format!("ov-root-label-{}", std::process::id()));

@@ -33,3 +33,197 @@ fn spent_admission_checks_allocate_nothing() {
     });
     assert_eq!(allocations, 0);
 }
+
+#[test]
+fn captured_settings_preserve_empty_absent_and_explicit_values() {
+    use super::{Environment, StartupPaths};
+    let paths = StartupPaths::capture(|name| match name {
+        "HOME" => Some("/captured".into()),
+        "XDG_CONFIG_HOME" => Some("".into()),
+        "XDG_STATE_HOME" => Some("/state".into()),
+        "OV_FACES" => Some("/faces/custom.toml".into()),
+        _ => None,
+    });
+    assert_eq!(
+        paths.config_dir.as_deref(),
+        Some(std::path::Path::new("/captured/.config/org-view"))
+    );
+    assert_eq!(
+        paths.state_dir.as_deref(),
+        Some(std::path::Path::new("/state/org-view"))
+    );
+    assert_eq!(paths.faces_file, Some(("/faces/custom.toml".into(), true)));
+    let settings = Environment::from_environment(paths, |name| match name {
+        "TMUX" => Some("".into()), // Presence, even empty, keeps tmux transport.
+        "TMUX_PANE" => Some("%7".into()),
+        "OV_DIRECTORY_PREFETCH" => Some("1".into()),
+        "OV_WORKER_AFFINITY" => Some("pool".into()),
+        "OV_EDITOR" => Some("my-editor --wait".into()),
+        _ => None,
+    });
+    assert!(settings.tmux && settings.directory_prefetch && settings.pool_affinity);
+    assert_eq!(
+        settings.tmux_pane.as_deref(),
+        Some(std::ffi::OsStr::new("%7"))
+    );
+    assert_eq!(settings.editor[0].as_deref(), Some("my-editor --wait"));
+    assert!(settings.editor_provider(Default::default()).is_ok());
+    let absent = StartupPaths::capture(|_| None);
+    assert!(
+        absent.config_dir.is_none() && absent.state_dir.is_none() && absent.faces_file.is_none()
+    );
+    let settings =
+        Environment::from_environment(absent, |name| (name == "TMUX_PANE").then(|| "%8".into()));
+    assert!(!settings.tmux && !settings.directory_prefetch && !settings.pool_affinity);
+    assert!(settings.tmux_pane.is_none());
+}
+
+/// Search syntax rather than strings: comments and fixture strings do not
+/// count, and cfg(test) items remain excluded even in mixed production files.
+fn runtime_environment_calls(path: &str, source: &str) -> Vec<String> {
+    fn visit(node: tree_sitter::Node<'_>, path: &str, source: &str, calls: &mut Vec<String>) {
+        // The grammar can reject newer Rust syntax. Unknown syntax containing
+        // an environment lookup fails closed rather than escaping the scan.
+        if node.is_error()
+            && node
+                .utf8_text(source.as_bytes())
+                .unwrap()
+                .contains("env::var")
+        {
+            calls.push(format!(
+                "{path}:{}: unparsed environment lookup",
+                node.start_position().row + 1
+            ));
+        }
+        if node.kind() == "function_item" {
+            let name = node
+                .child_by_field_name("name")
+                .unwrap()
+                .utf8_text(source.as_bytes())
+                .unwrap();
+            // Existing startup-only entry points, plus the explicitly approved
+            // HOME fallback for CLI startup and isolated test executables.
+            if matches!(
+                (path, name),
+                ("src/tui/interaction_timing.rs", "start")
+                    | ("src/worker/affinity.rs", "capture")
+                    | ("src/paths.rs", "home_dir")
+            ) {
+                return;
+            }
+        }
+        if node.kind() == "scoped_identifier" {
+            let text: String = node
+                .utf8_text(source.as_bytes())
+                .unwrap()
+                .chars()
+                .filter(|ch| !ch.is_whitespace())
+                .collect();
+            if ["env::var", "env::var_os", "env::vars", "env::vars_os"]
+                .iter()
+                .any(|suffix| text.ends_with(suffix))
+            {
+                calls.push(format!("{path}:{}: {text}", node.start_position().row + 1));
+            }
+        }
+        let mut attributes = String::new();
+        let mut cursor = node.walk();
+        for child in node.named_children(&mut cursor) {
+            if child.kind() == "attribute_item" {
+                attributes.extend(
+                    child
+                        .utf8_text(source.as_bytes())
+                        .unwrap()
+                        .chars()
+                        .filter(|ch| !ch.is_whitespace()),
+                );
+                continue;
+            }
+            if matches!(child.kind(), "line_comment" | "block_comment") {
+                continue;
+            }
+            let test_only = attributes.contains("#[test]")
+                || attributes.contains("#[cfg(test)]")
+                || (attributes.contains("#[cfg(all(")
+                    && attributes.contains("test")
+                    && !attributes.contains("any(")
+                    && !attributes.contains("not(test)"));
+            if !test_only {
+                visit(child, path, source, calls);
+            }
+            attributes.clear();
+        }
+    }
+    let mut parser = tree_sitter::Parser::new();
+    parser
+        .set_language(&tree_sitter_rust::LANGUAGE.into())
+        .unwrap();
+    let tree = parser.parse(source, None).unwrap();
+    let mut calls = Vec::new();
+    visit(tree.root_node(), path, source, &mut calls);
+    calls
+}
+
+#[test]
+fn environment_reads_stay_at_startup_across_all_sources() {
+    use crate::test_fixtures::{is_tui_test_suite, SOURCES, TEST_ONLY_SOURCES};
+    const HARNESSES: &[(&str, &str, &str)] = &[
+        (
+            "src/directory/profile_harness.rs",
+            "src/directory.rs",
+            "#[cfg(test)]pub(crate)modprofile_harness;",
+        ),
+        (
+            "src/tui/source_view/highlight/ts_colour_spike.rs",
+            "src/tui/source_view/highlight.rs",
+            "#[cfg(test)]modts_colour_spike;",
+        ),
+    ];
+    for &(file, parent, declaration) in HARNESSES {
+        let source = SOURCES.iter().find(|(path, _)| *path == parent).unwrap().1;
+        let code: String = source.chars().filter(|ch| !ch.is_whitespace()).collect();
+        assert!(
+            code.contains(declaration),
+            "{file} is no longer a test-only harness"
+        );
+    }
+    let mut violations = Vec::new();
+    for &(path, source) in SOURCES {
+        if !path.starts_with("src/")
+            || TEST_ONLY_SOURCES.contains(&path)
+            || HARNESSES.iter().any(|(file, _, _)| *file == path)
+            || is_tui_test_suite(path, SOURCES)
+        {
+            continue;
+        }
+        // Bootstrap owns the snapshot. The CLI and its standalone tmux picker
+        // finish environment expansion before any viewer starts.
+        if matches!(
+            path,
+            "src/tui/bootstrap.rs" | "src/cli.rs" | "src/tmux_pick.rs" | "src/tmux_pick/text.rs"
+        ) {
+            continue;
+        }
+        violations.extend(runtime_environment_calls(path, source));
+    }
+    assert!(
+        violations.is_empty(),
+        "runtime environment reads: {violations:#?}"
+    );
+}
+
+#[test]
+fn environment_guard_finds_transitive_and_post_test_module_reads() {
+    let code = r#"
+        fn handler() { std::env::var_os("HOME"); }
+        #[cfg(test)] mod tests { fn fixture() { std::env::var("FIXTURE"); } }
+        fn worker() { std::env::var("PATH"); }
+        fn text() { let _ = "std::env::var_os(ignored)"; }
+        fn indirect() { let read = std::env::var_os; read("HOME"); }
+        #[test] fn harness() { std::env::var_os("HARNESS"); }
+    "#;
+    let calls = runtime_environment_calls("src/shared.rs", code);
+    assert_eq!(calls.len(), 3);
+    assert!(calls[0].ends_with("std::env::var_os"));
+    assert!(calls[1].ends_with("std::env::var"));
+}

@@ -39,6 +39,9 @@ const LINK_HANDOFF_STDERR_LIMIT: usize = 16 * 1024;
 /// The terminal operations beyond escape sequences, separate so tests can
 /// count them without touching the real terminal.
 trait TerminalControl {
+    fn tmux(&self) -> bool {
+        false
+    }
     fn enable_raw(&mut self) -> io::Result<()>;
     fn disable_raw(&mut self) -> io::Result<()>;
     fn discard_input(&mut self);
@@ -58,9 +61,13 @@ trait TerminalControl {
 /// The controlling terminal.
 struct Tty<'a> {
     presentation: &'a mut super::terminal_region::Presentation,
+    tmux: bool,
 }
 
 impl TerminalControl for Tty<'_> {
+    fn tmux(&self) -> bool {
+        self.tmux
+    }
     fn enable_raw(&mut self) -> io::Result<()> {
         terminal::enable_raw_mode()
     }
@@ -149,14 +156,12 @@ impl TerminalModes {
     fn leave(&self, output: &mut impl Write, tty: &mut impl TerminalControl) -> io::Result<()> {
         let was_raw = self.raw.swap(false, Ordering::AcqRel);
         let raw = if was_raw { tty.disable_raw() } else { Ok(()) };
+        let tmux = tty.tmux();
         let features = if self.features.swap(false, Ordering::AcqRel) {
             let written = execute!(
                 output,
                 Print("\x1b[?1003l"),
-                Print(super::presenter::pointer_shape_sequence(
-                    false,
-                    std::env::var_os("TMUX").is_some()
-                )),
+                Print(super::presenter::pointer_shape_sequence(false, tmux)),
                 PopKeyboardEnhancementFlags,
                 DisableFocusChange,
                 DisableMouseCapture,
@@ -209,14 +214,20 @@ impl TerminalModes {
 /// kitty keyboard flags, mouse and focus reporting, and a hidden cursor.
 /// Modes already in force are left alone.
 pub(super) fn enter_terminal(output: &mut super::presenter::UiOutput) -> io::Result<()> {
-    output.with_presentation(|output, presentation| MODES.enter(output, &mut Tty { presentation }))
+    output.with_presentation(|output, presentation| {
+        let tmux = output.tmux;
+        MODES.enter(output, &mut Tty { presentation, tmux })
+    })
 }
 
 /// Undo what [`enter_terminal`] set up, and nothing else. Every step runs
 /// even when an earlier one fails.
 pub(super) fn leave_terminal(output: &mut super::presenter::UiOutput) -> io::Result<()> {
     super::key_input::invalidate_terminal_region();
-    output.with_presentation(|output, presentation| MODES.leave(output, &mut Tty { presentation }))
+    output.with_presentation(|output, presentation| {
+        let tmux = output.tmux;
+        MODES.leave(output, &mut Tty { presentation, tmux })
+    })
 }
 
 /// Run `body` with the terminal handed back to the shell, then take it again.
@@ -229,7 +240,8 @@ pub(super) fn with_terminal_released<T>(
 ) -> io::Result<T> {
     super::key_input::invalidate_terminal_region();
     output.with_presentation(|output, presentation| {
-        MODES.released(output, &mut Tty { presentation }, body)
+        let tmux = output.tmux;
+        MODES.released(output, &mut Tty { presentation, tmux }, body)
     })
 }
 

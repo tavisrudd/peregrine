@@ -47,7 +47,7 @@ pub(crate) fn map_path(base: &Path, value: &str) -> Option<PathBuf> {
         return None;
     }
     let path = if let Some(rest) = value.strip_prefix("~/") {
-        PathBuf::from(std::env::var_os("HOME")?).join(rest)
+        crate::paths::home_dir()?.join(rest)
     } else if Path::new(value).is_absolute() {
         PathBuf::from(value)
     } else {

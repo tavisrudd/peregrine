@@ -51,16 +51,20 @@ pub(super) fn pool_mask(cpus: &[Cpu]) -> Option<Vec<u32>> {
     (mask.len() >= MIN_POOL_CPUS).then_some(mask)
 }
 
-/// Confines the calling pool thread to the plan's mask when
-/// `OV_WORKER_AFFINITY=pool` and the host has a plan.
-pub(super) fn apply_to_pool_thread() {
-    static PLAN: OnceLock<Option<Vec<u32>>> = OnceLock::new();
-    let plan = PLAN.get_or_init(|| {
-        (std::env::var_os("OV_WORKER_AFFINITY").as_deref() == Some("pool".as_ref()))
+static POOL_PLAN: OnceLock<Option<Vec<u32>>> = OnceLock::new();
+
+/// Resolve the opt-in policy before the viewer starts; pool creation reads no env.
+pub(super) fn capture_pool(enabled: bool) {
+    POOL_PLAN.get_or_init(|| {
+        enabled
             .then(read_topology)
             .and_then(|cpus| pool_mask(&cpus))
     });
-    if let Some(mask) = plan {
+}
+
+/// Confines a pool thread to the already captured plan, if enabled.
+pub(super) fn apply_to_pool_thread() {
+    if let Some(Some(mask)) = POOL_PLAN.get() {
         let _ = pin(mask);
     }
 }

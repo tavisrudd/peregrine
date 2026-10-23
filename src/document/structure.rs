@@ -260,7 +260,7 @@ fn prepare_bases(
     if declarations.is_empty() {
         return Ok(Vec::new());
     }
-    let home = std::env::var_os("HOME");
+    let home = crate::paths::home_dir();
     // Each immutable source context contributes at most one captured fallback.
     let mut contexts = std::collections::HashMap::new();
     let mut recipes = DirectoryRecipes::new();
@@ -300,7 +300,11 @@ fn prepare_bases(
             emit(&mut output, cursor, start, base);
         }
         cursor = start;
-        let value = prepare_directory(&declaration.value, home.as_deref(), check)?;
+        let value = prepare_directory(
+            &declaration.value,
+            home.as_deref().map(Path::as_os_str),
+            check,
+        )?;
         let base = match value {
             Err(error) => Err(error),
             Ok(value) => {

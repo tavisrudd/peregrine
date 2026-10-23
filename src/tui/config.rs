@@ -70,8 +70,8 @@ impl Default for Config {
 }
 
 /// Reads `config.toml` beside the faces file.
-pub(super) fn load() -> Config {
-    let Some(path) = super::faces::config_dir().map(|dir| dir.join("config.toml")) else {
+pub(super) fn load(paths: &super::bootstrap::StartupPaths) -> Config {
+    let Some(path) = paths.config_dir.as_ref().map(|dir| dir.join("config.toml")) else {
         return Config::default();
     };
     let text = match std::fs::read_to_string(&path) {
@@ -87,23 +87,12 @@ pub(super) fn load() -> Config {
             }
         }
     };
-    let mut config = parse(&text, state_dir().as_deref());
+    let mut config = parse(&text, paths.state_dir.as_deref());
     let shown = crate::paths::display_home_path(&path);
     for problem in &mut config.problems {
         *problem = format!("{shown}: {problem}");
     }
     config
-}
-
-/// `$XDG_STATE_HOME/org-view` or `~/.local/state/org-view`.
-pub(super) fn state_dir() -> Option<PathBuf> {
-    let state = std::env::var_os("XDG_STATE_HOME")
-        .filter(|path| !path.is_empty())
-        .map(PathBuf::from)
-        .or_else(|| {
-            std::env::var_os("HOME").map(|home| Path::new(&home).join(".local").join("state"))
-        })?;
-    Some(state.join("org-view"))
 }
 
 /// The settings in the text of `config.toml`.

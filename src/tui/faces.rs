@@ -1900,20 +1900,7 @@ fn parse_colour(text: &str) -> Option<Option<[u8; 3]>> {
 /// Where the faces file is: `$OV_FACES`, else `faces.toml` in
 /// `$XDG_CONFIG_HOME/org-view` or `~/.config/org-view`.
 pub(crate) fn faces_file_path() -> Option<(PathBuf, bool)> {
-    if let Some(path) = std::env::var_os("OV_FACES").filter(|path| !path.is_empty()) {
-        return Some((PathBuf::from(path), true));
-    }
-    Some((config_dir()?.join("faces.toml"), false))
-}
-
-/// The configuration directory: `$XDG_CONFIG_HOME/org-view` or
-/// `~/.config/org-view`. `config.toml` is read from here too.
-pub(crate) fn config_dir() -> Option<PathBuf> {
-    let config = std::env::var_os("XDG_CONFIG_HOME")
-        .filter(|path| !path.is_empty())
-        .map(PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|home| Path::new(&home).join(".config")))?;
-    Some(config.join("org-view"))
+    super::bootstrap::startup_paths().faces_file.clone()
 }
 
 /// The faces file read at start-up, for choosing themes later.

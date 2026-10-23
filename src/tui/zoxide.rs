@@ -16,7 +16,8 @@ use super::window::{
 use super::ScreenSize;
 use crate::worker::{WorkerJob, WorkerPermit};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-use database::{Settings, CHOICE_LIMIT};
+pub(super) use database::Settings;
+use database::CHOICE_LIMIT;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
@@ -26,16 +27,20 @@ static SOURCE: ZoxideSource = ZoxideSource {
 
 /// Capture the zoxide source policy (environment and startup directory) once,
 /// when the session starts; later menus never observe a changed policy.
-pub(super) fn capture_startup_settings() {
-    SOURCE.settings();
+pub(super) fn capture_startup_settings(settings: Arc<Settings>) {
+    let _ = SOURCE.settings.set(settings);
 }
 
 struct ZoxideSource {
-    settings: OnceLock<Settings>,
+    settings: OnceLock<Arc<Settings>>,
 }
 impl ZoxideSource {
     fn settings(&self) -> &Settings {
-        self.settings.get_or_init(Settings::capture)
+        #[cfg(test)]
+        self.settings.get_or_init(|| Arc::new(Settings::empty()));
+        self.settings
+            .get()
+            .expect("zoxide settings captured at startup")
     }
 }
 impl EntrySource for ZoxideSource {

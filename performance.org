@@ -20,9 +20,10 @@ context docs routed at the end.
 
 * Frame and input invariants
 
-Settings, including environment-based diagnostic switches, are resolved once at
-startup and passed as explicit state. Input, polling, drawing and per-row paths
-never read environment variables to resolve a setting.
+The environment is read only at startup. Settings, including environment-based
+diagnostic switches, are captured once and passed as explicit state. Input
+handlers, polling, drawing, background admission and per-row paths never read
+environment variables. Child processes keep inheriting the real environment.
 
 Rejected interactions retain an explicit reason and bounded owning context:
 command, resource/mode, frame/window/buffer identity, point/viewport and relevant

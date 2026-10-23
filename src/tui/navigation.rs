@@ -866,6 +866,8 @@ pub(super) struct DisplayedParts {
 }
 
 pub(super) struct Navigation {
+    /// Startup pane identity, used only for explicit client refresh.
+    pub(super) tmux_pane: Option<std::ffi::OsString>,
     /// Explicit startup defaults for newly admitted source interpretations.
     pub(super) source_layout: super::line_wrap::Defaults,
     /// Launch-only source admission, before ordinary navigation is enabled.
@@ -1294,13 +1296,11 @@ impl Navigation {
             (Some(id), ProviderIdentity::Registered(initial.lease))
         };
         let mut nav = Self {
+            tmux_pane: None,
             source_layout: super::line_wrap::Defaults::default(),
             pending_initial_source: None,
             startup_buffers: None,
-            entry_prefetch: super::entry_view::speculative::SpeculativeOpen::new(
-                std::env::var_os("OV_DIRECTORY_PREFETCH").as_deref()
-                    == Some(std::ffi::OsStr::new("1")),
-            ),
+            entry_prefetch: super::entry_view::speculative::SpeculativeOpen::new(false),
             pending_source_open: None,
             store,
             primary: WindowState {

@@ -688,6 +688,7 @@ enum Transport {
 }
 
 pub(super) struct UiOutput {
+    pub(super) tmux: bool,
     transport: Transport,
     presentation: Rc<RefCell<super::terminal_region::Presentation>>,
 }
@@ -703,6 +704,7 @@ impl UiOutput {
     }
     pub(super) fn stdout() -> Self {
         Self {
+            tmux: false,
             transport: Transport::Stdout(io::stdout()),
             presentation: Rc::default(),
         }
@@ -726,6 +728,7 @@ impl UiOutput {
 
     fn from_tty(tty: File) -> Self {
         Self {
+            tmux: false,
             transport: Transport::Tty(Rc::new(RefCell::new(BufWriter::new(tty)))),
             presentation: Rc::default(),
         }
@@ -737,6 +740,7 @@ impl UiOutput {
             Transport::Tty(tty) => Transport::Tty(Rc::clone(tty)),
         };
         Self {
+            tmux: self.tmux,
             transport,
             presentation: Rc::clone(&self.presentation),
         }
@@ -947,10 +951,9 @@ pub(super) enum PresentationEvent {
 }
 
 impl ScreenPresenter {
-    /// A presenter for the running process: `TMUX` is read here, once, not
-    /// per frame.
-    pub(super) fn new() -> Self {
-        Self::with_tmux(std::env::var_os("TMUX").is_some())
+    /// A presenter with the startup-captured transport policy.
+    pub(super) fn new(tmux: bool) -> Self {
+        Self::with_tmux(tmux)
     }
 
     fn with_tmux(tmux: bool) -> Self {
@@ -1338,13 +1341,10 @@ pub(super) fn resume_screen(
     }
 }
 
-pub(super) fn refresh_tmux_clients() {
+pub(super) fn refresh_tmux_clients(pane: Option<&std::ffi::OsStr>) {
     // A resumed client may have lost its own display while tmux still holds
     // the complete pane. Repainting the pane alone may not refresh that client.
-    if std::env::var_os("TMUX").is_none() {
-        return;
-    }
-    let Some(pane) = std::env::var_os("TMUX_PANE") else {
+    let Some(pane) = pane.map(std::ffi::OsStr::to_owned) else {
         return;
     };
     spawn_named("ov-tmux-refresh", move || {

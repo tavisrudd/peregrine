@@ -27,6 +27,11 @@ use wasix_child::OwnedChild;
 
 mod affinity;
 pub(crate) use affinity::{CpuMask, UiAffinity};
+
+/// Startup-only capture of the independently opt-in pool placement policy.
+pub(crate) fn capture_pool_affinity(enabled: bool) {
+    affinity::capture_pool(enabled);
+}
 mod pool;
 mod terminal_session;
 use pool::Lane;

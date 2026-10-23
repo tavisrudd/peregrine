@@ -53,13 +53,21 @@ struct Policy {
 }
 
 impl Settings {
-    pub(in crate::tui) fn capture() -> Self {
+    pub(in crate::tui) fn from_environment(
+        mut var: impl FnMut(&str) -> Option<OsString>,
+        startup_root: Option<PathBuf>,
+    ) -> Self {
         Self {
-            environment: std::array::from_fn(|index| std::env::var_os(ENVIRONMENT[index])),
-            startup_root: std::env::current_dir().ok(),
+            environment: std::array::from_fn(|index| var(ENVIRONMENT[index])),
+            startup_root,
             executable: "zoxide".into(),
             policy: OnceLock::new(),
         }
+    }
+
+    #[cfg(test)]
+    pub(in crate::tui) fn capture() -> Self {
+        Self::from_environment(|name| std::env::var_os(name), std::env::current_dir().ok())
     }
 
     fn policy(&self) -> &Policy {
@@ -75,7 +83,7 @@ impl Settings {
     }
 
     #[cfg(test)]
-    fn empty() -> Self {
+    pub(in crate::tui) fn empty() -> Self {
         Self {
             environment: std::array::from_fn(|_| None),
             startup_root: None,

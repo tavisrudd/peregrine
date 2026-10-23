@@ -2036,9 +2036,7 @@ fn markdown_code_file_target(
         return None;
     }
     let candidate = if let Some(rest) = clean.strip_prefix("~/") {
-        std::env::var_os("HOME")
-            .map(std::path::PathBuf::from)?
-            .join(rest)
+        crate::paths::home_dir()?.join(rest)
     } else if Path::new(clean).is_absolute() {
         std::path::PathBuf::from(clean)
     } else {

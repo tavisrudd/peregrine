@@ -29,6 +29,133 @@ use std::{
 mod code_pages;
 // macOS and browser/WASI builds leave executable residency to their platform.
 
+/// Filesystem locations are resolved during CLI faces loading or viewer startup,
+/// whichever comes first. Runtime readers use these paths, never the environment.
+pub(super) struct StartupPaths {
+    home: Option<PathBuf>,
+    pub(super) config_dir: Option<PathBuf>,
+    pub(super) state_dir: Option<PathBuf>,
+    pub(super) faces_file: Option<(PathBuf, bool)>,
+}
+
+impl StartupPaths {
+    fn capture(mut var: impl FnMut(&str) -> Option<std::ffi::OsString>) -> Self {
+        let home = var("HOME").map(PathBuf::from);
+        let config_dir = var("XDG_CONFIG_HOME")
+            .filter(|value| !value.is_empty())
+            .map(PathBuf::from)
+            .or_else(|| home.as_ref().map(|home| home.join(".config")))
+            .map(|dir| dir.join("org-view"));
+        let state_dir = var("XDG_STATE_HOME")
+            .filter(|value| !value.is_empty())
+            .map(PathBuf::from)
+            .or_else(|| home.as_ref().map(|home| home.join(".local/state")))
+            .map(|dir| dir.join("org-view"));
+        let faces_file = var("OV_FACES")
+            .filter(|value| !value.is_empty())
+            .map(|value| (PathBuf::from(value), true))
+            .or_else(|| {
+                config_dir
+                    .as_ref()
+                    .map(|dir| (dir.join("faces.toml"), false))
+            });
+        Self {
+            home,
+            config_dir,
+            state_dir,
+            faces_file,
+        }
+    }
+}
+
+/// Capture before dispatch can start workers, including non-viewer commands.
+pub(crate) fn capture_startup_environment() {
+    Environment::capture();
+}
+
+pub(super) fn startup_paths() -> &'static StartupPaths {
+    &Environment::capture().paths
+}
+
+/// One viewer startup snapshot. Owners receive only the policy fields they need;
+/// this never replaces or filters the environment inherited by child commands.
+struct Environment {
+    paths: StartupPaths,
+    tmux: bool,
+    tmux_pane: Option<std::ffi::OsString>,
+    directory_prefetch: bool,
+    editor: [Option<String>; 4],
+    zoxide: std::sync::Arc<super::zoxide::Settings>,
+    pool_affinity: bool,
+}
+const EDITOR_ENVIRONMENT: [&str; 4] = [
+    "OV_EDITOR",
+    "FZFX_EDITOR",
+    "EDITOR",
+    "FZFX_EDITOR_HANDLE_POS_ARGS_LIKE",
+];
+impl Environment {
+    fn capture() -> &'static Self {
+        static ENVIRONMENT: std::sync::OnceLock<Environment> = std::sync::OnceLock::new();
+        ENVIRONMENT.get_or_init(|| {
+            let paths = StartupPaths::capture(|name| std::env::var_os(name));
+            let environment = Self::from_environment(paths, |name| std::env::var_os(name));
+            crate::paths::capture_startup_home(environment.paths.home.clone());
+            crate::worker::capture_pool_affinity(environment.pool_affinity);
+            environment
+        })
+    }
+
+    fn from_environment(
+        paths: StartupPaths,
+        mut var: impl FnMut(&str) -> Option<std::ffi::OsString>,
+    ) -> Self {
+        let tmux = var("TMUX").is_some();
+        let tmux_pane = var("TMUX_PANE").filter(|_| tmux);
+        let directory_prefetch =
+            var("OV_DIRECTORY_PREFETCH").as_deref() == Some(std::ffi::OsStr::new("1"));
+        let editor = std::array::from_fn(|index| {
+            var(EDITOR_ENVIRONMENT[index]).and_then(|value| value.into_string().ok())
+        });
+        let zoxide = std::sync::Arc::new(super::zoxide::Settings::from_environment(
+            |name| {
+                if name == "HOME" {
+                    paths.home.as_ref().map(|home| home.as_os_str().to_owned())
+                } else {
+                    var(name)
+                }
+            },
+            std::env::current_dir().ok(),
+        ));
+        let pool_affinity =
+            var("OV_WORKER_AFFINITY").as_deref() == Some(std::ffi::OsStr::new("pool"));
+        Self {
+            paths,
+            tmux,
+            tmux_pane,
+            directory_prefetch,
+            editor,
+            zoxide,
+            pool_affinity,
+        }
+    }
+
+    fn editor_provider(
+        &self,
+        settings: external::editor::Settings,
+    ) -> Result<std::sync::Arc<external::editor::Provider>, String> {
+        external::editor::Provider::capture(
+            |name| {
+                EDITOR_ENVIRONMENT
+                    .iter()
+                    .position(|key| *key == name)
+                    .and_then(|index| self.editor[index].clone())
+            },
+            settings,
+        )
+    }
+}
+
 pub(crate) struct DocumentStartup<'a> {
     pub duplicate: Option<&'a crate::paths::DuplicateId>,
     pub extra_files: &'a [PathBuf],
@@ -200,6 +327,8 @@ fn run_session(
         }
         UiOutput::stdout()
     };
+    // Cleanup guards clone the transport before initialize constructs the session.
+    output.tmux = Environment::capture().tmux;
     // Initialize the WASIX event descriptor before a fatal-signal callback
     // can publish a wake; initialization may allocate and acquire a lock.
     #[cfg(all(target_os = "wasi", target_vendor = "wasmer"))]
@@ -324,6 +453,7 @@ pub(crate) fn run_source(
 
 /// The configuration and the interaction trace recorder, started together.
 pub(super) struct Telemetry {
+    environment: &'static Environment,
     config: config::Config,
     startup_disk_log: Option<disk_log::DiskLog>,
     interaction_timing: super::interaction_timing::Tracker,
@@ -335,7 +465,8 @@ impl Telemetry {
     fn start() -> io::Result<Self> {
         // Start this dedicated writer before UI placement, so it inherits the
         // original mask without changing the writer's queue or lifecycle.
-        let mut config = config::load();
+        let environment = Environment::capture();
+        let mut config = config::load(&environment.paths);
         let startup_disk_log = config.log_dir.take().map(disk_log::DiskLog::start);
         let (mut affinity, mut affinity_warning) = match crate::worker::UiAffinity::capture() {
             Ok(plan) => (plan, None),
@@ -357,6 +488,7 @@ impl Telemetry {
             affinity.map(|plan| plan.applied_message(collector_warning.is_none()));
         affinity_warning = affinity_warning.or(collector_warning);
         Ok(Self {
+            environment,
             config,
             startup_disk_log,
             interaction_timing,
@@ -437,6 +569,7 @@ pub(super) fn initialize<'a>(
     output: &mut UiOutput,
 ) -> io::Result<Box<Initialized<'a>>> {
     let Telemetry {
+        environment,
         config,
         startup_disk_log,
         mut interaction_timing,
@@ -446,9 +579,13 @@ pub(super) fn initialize<'a>(
         Some(telemetry) => telemetry,
         None => Telemetry::start()?,
     };
-    super::zoxide::capture_startup_settings();
-    let editor_provider =
-        external::editor::Provider::capture(|name| std::env::var(name).ok(), config.editor);
+    let editor_provider = environment.editor_provider(config.editor);
+    let tmux = environment.tmux;
+    let tmux_pane = environment.tmux_pane.clone();
+    let directory_prefetch = environment.directory_prefetch;
+    let state_dir = environment.paths.state_dir.clone();
+    super::zoxide::capture_startup_settings(std::sync::Arc::clone(&environment.zoxide));
+    output.tmux = tmux;
     super::key_input::prepare();
     let Startup {
         telemetry: _,
@@ -591,7 +728,7 @@ pub(super) fn initialize<'a>(
     let redraw = true;
     let input_burst = 0;
     let frame = Canvas::default();
-    let presenter = ScreenPresenter::new();
+    let presenter = ScreenPresenter::new(tmux);
     // When the last successfully presented frame started; cadence includes its work.
     let last_frame: Option<Instant> = None;
     let wheel_ramp = WheelRamp::default();
@@ -613,6 +750,8 @@ pub(super) fn initialize<'a>(
         start_path.clone(),
         initial_source_job.is_some(),
     );
+    nav.tmux_pane = tmux_pane;
+    nav.entry_prefetch = super::entry_view::speculative::SpeculativeOpen::new(directory_prefetch);
     let file_monitor = file_monitor::FileMonitor::default();
     let mouse_layout = nav.app.frame_layout();
     nav.source_layout = super::line_wrap::Defaults {
@@ -707,7 +846,7 @@ pub(super) fn initialize<'a>(
         messages,
         file_monitor,
         frame: frame_state::FrameRuntime {
-            interaction_dump: super::interaction_dump::Controller::new(super::config::state_dir()),
+            interaction_dump: super::interaction_dump::Controller::new(state_dir),
             point_information: Default::default(),
             selection: input_frame,
             input: frame_state::FrameInput {
