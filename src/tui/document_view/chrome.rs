@@ -261,6 +261,147 @@ impl HeaderOutline for App {
         self.outline[entry].header_links.clone()
     }
 
+    fn entry_face_key(&self, entry: usize) -> Option<(crate::document::PreparedRevision, usize)> {
+        Some((
+            self.buffer.prepared_document().revision(),
+            self.source_byte_base + self.outline[entry].offset,
+        ))
+    }
+
+    fn entry_faces(&self, entry: usize, label: &str, faces: &mut Vec<header_line::HeaderFace>) {
+        let item = &self.outline[entry];
+        let document = self.buffer.prepared_document().whole();
+        let start = self.source_byte_base + item.offset;
+        let Some(tail) = document.get(start..) else {
+            return;
+        };
+        let end = start + tail.find('\n').unwrap_or(tail.len());
+        let source = &document[start..end];
+        let width = source.len().saturating_add(80);
+        // A cold, unwrapped heading uses the ordinary renderer and canonical
+        // annotations. Its cache key excludes point, viewport and geometry.
+        let mut renderer = crate::render::PositionRenderer::default();
+        renderer.set_conversion_facts(document.conversion_facts(), start);
+        let mut rows = RenderOutput::default();
+        let layout = self.paragraph_layout.with_fill_column(width);
+        renderer.render(
+            &crate::render::RenderInput {
+                source,
+                width,
+                color: true,
+                folded: &crate::folds::Folds::new(),
+                show_drawers: true,
+                highlight_source_blocks: false,
+                layout,
+                literals: document.literals().view(start..end),
+                todo: Some(document.todo_keywords()),
+            },
+            &mut rows,
+        );
+        rows.bind_positions(&document, start);
+        rows.index_rows();
+        rows.prepare_source_appearance(&document, start);
+        if rows.row_count() == 0 {
+            return;
+        }
+        let plain = rows.plain_row(0);
+        let headings = &document.structure().headings;
+        let Some(heading) = headings
+            .get(headings.partition_point(|heading| heading.offset < start))
+            .filter(|heading| heading.offset == start)
+        else {
+            return;
+        };
+        let mut runs = Vec::new();
+        rows.row_position_runs(&document, 0, start, &mut runs);
+        let title_min = runs
+            .iter()
+            .find(|run| {
+                run.kind == crate::render::provenance::Kind::Copied
+                    && run.source.end > heading.title_range.start
+                    && run.source.start < heading.title_range.end
+            })
+            .map_or(plain.len(), |run| {
+                run.rendered.start + heading.title_range.start.saturating_sub(run.source.start)
+            });
+        let Some(title_start) = plain[title_min..]
+            .find(item.title())
+            .map(|at| title_min + at)
+        else {
+            return;
+        };
+        let mut painted = crate::tui::canvas::Canvas::new(width, 1);
+        painted.text_mapped(0, 0, rows.row(0), width);
+        for face in rows.row_faces(0) {
+            painted.patch_chars(
+                0,
+                &[(face.start, face.end)],
+                crate::tui::canvas::Patch {
+                    fg: face.face.fg,
+                    bg: face.background.and_then(|background| background.bg),
+                    ..Default::default()
+                },
+            );
+        }
+        let done = item
+            .keyword
+            .as_deref()
+            .is_some_and(|keyword| matches!(keyword, "DONE" | "CANCELLED"));
+        let mut base = crate::tui::canvas::Canvas::new(1, 1);
+        // Write a glyph after the face so the baseline includes its channels.
+        base.text(
+            0,
+            0,
+            &format!("{}x", crate::render::heading_style(item.level, done)),
+            1,
+        );
+        let base_cell = base.row(0)[0];
+        let baseline = (
+            base.palette.rgb_of(base_cell.fg),
+            base.palette.rgb_of(base_cell.bg),
+            base_cell.attrs,
+        );
+        let prefix = item.keyword.as_ref().map_or(0, |keyword| keyword.len() + 1);
+        let mut append = |label_start: usize, text: &str, row_start: usize| {
+            for (byte, ch) in text.char_indices() {
+                let Some((column, _)) =
+                    painted.byte_columns(row_start + byte, row_start + byte + ch.len_utf8())
+                else {
+                    continue;
+                };
+                let cell = painted.row(0)[column];
+                let fg = painted.palette.rgb_of(cell.fg);
+                let bg = painted.palette.rgb_of(cell.bg);
+                let face = header_line::HeaderFace {
+                    start: label_start + byte,
+                    end: label_start + byte + ch.len_utf8(),
+                    fg: (fg != baseline.0).then_some(fg).flatten(),
+                    bg: (bg != baseline.1).then_some(bg).flatten(),
+                    attrs: cell.attrs & !baseline.2,
+                };
+                if face.fg.is_none() && face.bg.is_none() && face.attrs == 0 {
+                    continue;
+                }
+                if let Some(previous) = faces.last_mut().filter(|previous| {
+                    previous.end == face.start
+                        && previous.fg == face.fg
+                        && previous.bg == face.bg
+                        && previous.attrs == face.attrs
+                }) {
+                    previous.end = face.end;
+                } else {
+                    faces.push(face);
+                }
+            }
+        };
+        if let Some(keyword) = &item.keyword {
+            if let Some(start) = plain[..title_start].find(keyword) {
+                append(0, keyword, start);
+            }
+        }
+        append(prefix, &label[prefix..], title_start);
+    }
+
     fn entry_segment(&self, entry: usize, label: &mut String) -> (usize, usize) {
         let item = &self.outline[entry];
         // The outline's title is the display form, computed once per build.
@@ -404,5 +545,137 @@ pub(in crate::tui) fn prepend_org_title_row(rendered: &mut RenderOutput, row: &s
     for block in &mut rendered.code_blocks {
         block.start_row += 1;
         block.end_row += 1;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tui::canvas::{Canvas, Rect};
+
+    fn draw_header(app: &mut App, width: usize) -> Canvas {
+        let row = app
+            .view
+            .plain_rows()
+            .position(|row| row.contains("BODY"))
+            .unwrap();
+        app.set_point_row(row);
+        app.top = row;
+        let mut canvas = Canvas::new(width, 1);
+        app.with_header(|header, app| {
+            header.draw(
+                app,
+                &mut canvas,
+                Rect {
+                    x: 0,
+                    y: 0,
+                    width,
+                    height: 1,
+                },
+                Instant::now(),
+            )
+        });
+        canvas
+    }
+
+    #[test]
+    fn prepared_units_keep_their_face_in_a_section_header() {
+        use crate::document::{OutlineDocument, Projection};
+        use crate::mode::SourceFace;
+        let text = format!(
+            "* Before\nintro\n** Record 1 · 8.30 ms\n{}",
+            "BODY\n".repeat(40)
+        );
+        let start = text.find("ms").unwrap();
+        let mut projection = Projection::generated(text.clone(), Vec::new());
+        projection.appearance.push(SourceFace {
+            start,
+            end: start + 2,
+            face: faces::STATS_SUMMARY,
+            background: Some(faces::ORG_BLOCK),
+        });
+        let document =
+            OutlineDocument::from_projection(&crate::mode::ORG_MODE, projection).unwrap();
+        let base = text.find("**").unwrap();
+        for width in [100, 54] {
+            let mut app = App::from_document(
+                &document.section(base..text.len()),
+                Path::new("*stats*"),
+                width,
+                30,
+            );
+            app.source_byte_base = base;
+            app.reflow(width, 30);
+            let canvas = draw_header(&mut app, width);
+            let label = canvas.row_text(0);
+            assert!(label.contains("Record 1 · 8.30 ms"), "{label}");
+            let at = label_width(&label[..label.find("ms").unwrap()]);
+            assert_eq!(
+                canvas.palette.rgb_of(canvas.row(0)[at].fg),
+                faces::STATS_SUMMARY.fg
+            );
+            assert_eq!(
+                canvas.palette.rgb_of(canvas.row(0)[at].bg),
+                faces::ORG_BLOCK.bg
+            );
+            assert_ne!(canvas.row(0)[at].fg, canvas.row(0)[at - 2].fg);
+        }
+    }
+
+    #[test]
+    fn document_headers_keep_inline_code_emphasis_and_links() {
+        for (path, heading, emphasis, code_face) in [
+            (
+                "faces.org",
+                "* TODO =code= _emphasis_ [[file:a.org][linked]]",
+                ov_render::Face::UNDERLINE,
+                faces::ORG_VERBATIM,
+            ),
+            (
+                "faces.md",
+                "# `code` *emphasis* [linked](a.org)",
+                ov_render::Face::ITALIC,
+                faces::ORG_CODE,
+            ),
+        ] {
+            for width in [100, 54] {
+                let text = format!("{heading}\n{}", "BODY\n".repeat(40));
+                let mut app = App::new(&text, Path::new(path), width, 30);
+                let mut canvas = draw_header(&mut app, width);
+                let label = canvas.row_text(0);
+                for (needle, face) in [("code", code_face), ("linked", faces::LINK)] {
+                    let at = label_width(&label[..label.find(needle).unwrap()]);
+                    assert_eq!(
+                        canvas.palette.rgb_of(canvas.row(0)[at].fg),
+                        face.fg,
+                        "{path}: {needle}"
+                    );
+                }
+                let at = label_width(&label[..label.find("emphasis").unwrap()]);
+                let heading = app.view.headings[0].row;
+                let mut body = Canvas::new(width, 1);
+                body.text(0, 0, app.view.row(heading), width);
+                let plain = app.view.plain_row(heading);
+                let body_at = label_width(&plain[..plain.find("emphasis").unwrap()]);
+                assert_eq!(
+                    canvas.row(0)[at].attrs & emphasis,
+                    body.row(0)[body_at].attrs & emphasis,
+                    "{path}: header preserves the prepared heading's emphasis"
+                );
+                let now = Instant::now();
+                let rect = Rect {
+                    x: 0,
+                    y: 0,
+                    width,
+                    height: 1,
+                };
+                let (_, allocations) = crate::alloc_count::count_allocations(|| {
+                    for _ in 0..20 {
+                        app.with_header(|header, app| header.draw(app, &mut canvas, rect, now));
+                    }
+                });
+                assert_eq!(allocations, 0);
+            }
+        }
     }
 }

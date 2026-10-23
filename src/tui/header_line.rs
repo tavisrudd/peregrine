@@ -140,6 +140,17 @@ pub(super) trait HeaderOutline {
         None
     }
 
+    /// Immutable preparation and heading identity for cached inline faces.
+    /// None keeps the plain-label default; providers with faces supply a key.
+    fn entry_face_key(&self, _entry: usize) -> Option<(crate::document::PreparedRevision, usize)> {
+        None
+    }
+
+    /// Ordered disjoint faces in plain-label UTF-8 bytes, prepared only when
+    /// the key changes. Providers retain no borrowed or window-local cells.
+    /// This is appearance data, never source-hit authority.
+    fn entry_faces(&self, _entry: usize, _label: &str, _faces: &mut Vec<HeaderFace>) {}
+
     /// Whether a shrinking breadcrumb may be held now: not while the
     /// header follows a tree selection instead of a scrolled window.
     fn header_may_hold(&self) -> bool {
@@ -192,6 +203,28 @@ struct EmbeddedHit {
     link: usize,
 }
 
+/// An inline layer over the heading face, in plain-label byte coordinates.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct HeaderFace {
+    pub start: usize,
+    pub end: usize,
+    pub fg: Option<[u8; 3]>,
+    pub bg: Option<[u8; 3]>,
+    pub attrs: u16,
+}
+
+#[derive(Default, PartialEq)]
+struct HeadingFaces {
+    key: Option<(crate::document::PreparedRevision, usize, u64)>,
+    spans: Vec<HeaderFace>,
+}
+
+struct PreparedFaces {
+    revision: crate::document::PreparedRevision,
+    theme: u64,
+    headings: rustc_hash::FxHashMap<usize, Vec<HeaderFace>>,
+}
+
 /// A breadcrumb's segments, in storage kept between refreshes: clearing
 /// keeps every segment's label string, so a breadcrumb that shrinks and
 /// grows again, or changes its labels, reuses them.
@@ -199,6 +232,7 @@ struct EmbeddedHit {
 struct Breadcrumb {
     slots: Vec<Segment>,
     links: Vec<Option<HeaderLinks>>,
+    faces: Vec<HeadingFaces>,
     len: usize,
 }
 
@@ -213,6 +247,7 @@ impl Breadcrumb {
         if self.len == self.slots.len() {
             self.slots.push((0, 0, String::new()));
             self.links.push(None);
+            self.faces.push(HeadingFaces::default());
         }
         let segment = &mut self.slots[self.len];
         self.len += 1;
@@ -229,6 +264,15 @@ impl Breadcrumb {
             (segment.0, segment.1) = (*target, *depth);
             segment.2.push_str(label);
             self.links[index] = other.links[index].clone();
+            self.faces[index].key = other.faces[index].key.clone();
+            self.faces[index].spans.clear();
+            self.faces[index]
+                .spans
+                .extend_from_slice(&other.faces[index].spans);
+        }
+        for cached in &mut self.faces[self.len..] {
+            cached.key = None;
+            cached.spans.clear();
         }
     }
 }
@@ -271,6 +315,8 @@ pub(super) struct HeaderLine {
     text: String,
     hits: Vec<HeaderHit>,
     embedded_hits: Vec<EmbeddedHit>,
+    inline_faces: Vec<HeaderFace>,
+    face_cache: Option<Box<PreparedFaces>>,
     /// The shown segments and their fits while laying out; kept to reuse
     /// its storage.
     fits: Vec<(usize, LabelFit)>,
@@ -387,6 +433,7 @@ impl HeaderLine {
         if self.ready
             && *self.next == *self.shown
             && self.next.links[..self.next.len] == self.shown.links[..self.shown.len]
+            && self.next.faces[..self.next.len] == self.shown.faces[..self.shown.len]
         {
             self.hold_until = None;
             self.hold_expired = false;
@@ -394,7 +441,8 @@ impl HeaderLine {
         }
         let shrinking = self.next.len() < self.shown.len()
             && self.shown.starts_with(&self.next)
-            && self.shown.links[..self.next.len] == self.next.links[..self.next.len];
+            && self.shown.links[..self.next.len] == self.next.links[..self.next.len]
+            && self.shown.faces[..self.next.len] == self.next.faces[..self.next.len];
         let fast = self.fast_until.is_some_and(|until| now < until);
         if self.ready && shrinking && fast && !self.hold_expired && outline.header_may_hold() {
             let until = *self.hold_until.get_or_insert(now + HEADER_HOLD);
@@ -420,7 +468,40 @@ impl HeaderLine {
             }
             let segment = self.next.push();
             (segment.0, segment.1) = outline.entry_segment(entry, &mut segment.2);
-            self.next.links[self.next.len - 1] = outline.entry_links(entry);
+            let index = self.next.len - 1;
+            self.next.links[index] = outline.entry_links(entry);
+            let key = outline
+                .entry_face_key(entry)
+                .map(|(revision, heading)| (revision, heading, faces::generation()));
+            let cached = &mut self.next.faces[index];
+            if key != cached.key {
+                cached.spans.clear();
+                if let Some((revision, heading, theme)) = &key {
+                    let cache = self.face_cache.get_or_insert_with(|| {
+                        Box::new(PreparedFaces {
+                            revision: revision.clone(),
+                            theme: *theme,
+                            headings: rustc_hash::FxHashMap::default(),
+                        })
+                    });
+                    if cache.revision != *revision || cache.theme != *theme {
+                        cache.headings.clear();
+                        cache.revision = revision.clone();
+                        cache.theme = *theme;
+                    }
+                    let faces = cache.headings.entry(*heading).or_insert_with(|| {
+                        let mut faces = Vec::new();
+                        outline.entry_faces(entry, &self.next.slots[index].2, &mut faces);
+                        faces
+                    });
+                    cached.spans.extend_from_slice(faces);
+                }
+                cached.key = key;
+            }
+        }
+        for cached in &mut self.next.faces[self.next.len..] {
+            cached.key = None;
+            cached.spans.clear();
         }
     }
 
@@ -453,6 +534,18 @@ impl HeaderLine {
         }
         self.lay_out(width);
         canvas.text(0, 0, &self.text, width);
+        for face in &self.inline_faces {
+            canvas.patch(
+                0,
+                face.start,
+                face.end,
+                super::canvas::Patch {
+                    fg: face.fg,
+                    bg: face.bg,
+                    attrs: face.attrs,
+                },
+            );
+        }
         let link_style = super::canvas::Patch::face(&faces::LINK);
         for hit in &self.embedded_hits {
             canvas.patch(0, hit.start, hit.end, link_style);
@@ -483,14 +576,35 @@ impl HeaderLine {
                 &mut self.hits,
             );
             self.embedded_hits.clear();
+            self.inline_faces.clear();
             for (&(index, fit), hit) in self.fits.iter().zip(&self.hits) {
-                let Some(facts) = &self.shown.links[index] else {
-                    continue;
-                };
                 let label = &self.shown[index].2;
                 let visible_end = match fit {
                     LabelFit::Whole { .. } => label.len(),
                     LabelFit::Cut { end, .. } => end,
+                };
+                let mut scanned = 0;
+                let mut cells = hit.start;
+                for face in &self.shown.faces[index].spans {
+                    let start = face.start.min(visible_end);
+                    let end = face.end.min(visible_end);
+                    if start >= end {
+                        continue;
+                    }
+                    cells += label_width(&label[scanned..start]);
+                    let start_cell = cells;
+                    cells += label_width(&label[start..end]);
+                    scanned = end;
+                    if start_cell < cells {
+                        self.inline_faces.push(HeaderFace {
+                            start: start_cell,
+                            end: cells,
+                            ..*face
+                        });
+                    }
+                }
+                let Some(facts) = &self.shown.links[index] else {
+                    continue;
                 };
                 // Producer facts are ordered, disjoint display spans. Scan each
                 // surviving label byte once; hidden suffix facts cost nothing.
@@ -821,6 +935,121 @@ mod tests {
             facts: [make("file:a.org"), make("file:b.org")],
         }
     }
+    #[test]
+    fn inline_faces_are_cached_clipped_and_invalidated_independently_of_labels() {
+        use std::cell::Cell;
+        struct StyledOutline {
+            revision: crate::document::PreparedRevision,
+            preparations: Cell<usize>,
+            heading: usize,
+            colour: [u8; 3],
+        }
+        impl HeaderOutline for StyledOutline {
+            fn header_visibility(&self) -> HeaderVisibility {
+                HeaderVisibility::Always
+            }
+            fn header_entry(&self, _: HeaderAnchor) -> Option<usize> {
+                Some(0)
+            }
+            fn outline_parent(&self, _: usize) -> Option<usize> {
+                None
+            }
+            fn entry_on_screen(&self, _: usize) -> bool {
+                false
+            }
+            fn entry_segment(&self, _: usize, label: &mut String) -> (usize, usize) {
+                label.push_str("pré 界 ms tail");
+                (self.heading, 1)
+            }
+            fn entry_face_key(
+                &self,
+                _: usize,
+            ) -> Option<(crate::document::PreparedRevision, usize)> {
+                Some((self.revision.clone(), self.heading))
+            }
+            fn entry_faces(&self, _: usize, label: &str, faces: &mut Vec<HeaderFace>) {
+                self.preparations.set(self.preparations.get() + 1);
+                let start = label.find("ms").unwrap();
+                faces.push(HeaderFace {
+                    start,
+                    end: start + 2,
+                    fg: Some(self.colour),
+                    bg: None,
+                    attrs: ov_render::Face::ITALIC,
+                });
+            }
+        }
+        let mut outline = StyledOutline {
+            revision: crate::document::OutlineDocument::org("one").revision(),
+            preparations: Cell::new(0),
+            heading: 0,
+            colour: [17, 37, 59],
+        };
+        let now = Instant::now();
+        let mut header = HeaderLine::default();
+        let mut canvas = Canvas::new(100, 1);
+        let rect = Rect {
+            x: 0,
+            y: 0,
+            width: 100,
+            height: 1,
+        };
+        header.draw(&outline, &mut canvas, rect, now);
+        let start = label_width("pré 界 ");
+        assert_eq!(
+            canvas.palette.rgb_of(canvas.row(0)[start].fg),
+            Some(outline.colour)
+        );
+        assert_ne!(canvas.row(0)[start].attrs & ov_render::Face::ITALIC, 0);
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..20 {
+                header.draw(&outline, &mut canvas, rect, now);
+            }
+        });
+        assert_eq!(allocations, 0);
+        assert_eq!(
+            outline.preparations.get(),
+            1,
+            "refresh misses also reuse faces"
+        );
+        let narrow = Rect {
+            width: start + 2,
+            ..rect
+        };
+        header.draw(&outline, &mut canvas, narrow, now);
+        assert_eq!(
+            outline.preparations.get(),
+            1,
+            "fitting does not prepare faces"
+        );
+        assert_eq!(
+            canvas.row_text(0).chars().filter(|ch| *ch == '…').count(),
+            1
+        );
+        assert_ne!(
+            canvas.palette.rgb_of(canvas.row(0)[narrow.width - 1].fg),
+            Some(outline.colour)
+        );
+        outline.heading = 1;
+        header.draw(&outline, &mut canvas, rect, now);
+        assert_eq!(outline.preparations.get(), 2);
+        outline.heading = 0;
+        header.draw(&outline, &mut canvas, rect, now);
+        assert_eq!(
+            outline.preparations.get(),
+            2,
+            "revisited headings stay prepared"
+        );
+        outline.revision = crate::document::OutlineDocument::org("two").revision();
+        outline.colour = [71, 83, 97];
+        header.draw(&outline, &mut canvas, rect, now);
+        assert_eq!(outline.preparations.get(), 3);
+        assert_eq!(
+            canvas.palette.rgb_of(canvas.row(0)[start].fg),
+            Some(outline.colour)
+        );
+    }
+
     #[test]
     fn embedded_header_links_keep_individual_faces_and_hover_without_allocations() {
         let mut outline = linked_outline();

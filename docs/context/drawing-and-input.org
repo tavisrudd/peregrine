@@ -2252,6 +2252,22 @@ label work. A changed viewport, generation, anchor policy or due hold performs
 the ordinary computation. Window-start translation runs only after reuse fails;
 unchanged top anchoring does not search the source projection again.
 
+Plain breadcrumb labels remain the fitting and hit-test coordinates. The shared
+=HeaderOutline= capability also supplies ordered inline-face spans, keyed by
+immutable prepared revision and heading offset. =HeaderLine= retains them in
+its breadcrumb slots and a per-preparation heading cache, independently of
+viewport and point. A heading's first visit prepares its faces; later visits
+reuse them. A changed preparation or theme clears that cache. Ordinary
+range-cache hits do no face work. Even a viewport refresh or width change
+reuses the cached heading faces.
+The document adapter prepares one unwrapped heading through the ordinary
+renderer, including canonical literal and appearance spans. This serves Org,
+Markdown and generated documents without a buffer-kind branch; adapters without
+prepared faces keep plain labels. Fitting clips face spans before the ellipsis.
+Drawing layers them over the header's heading face, then applies the existing
+link and hover faces. Heading colour, header background and click targets retain
+their existing ownership; inline code, emphasis and shaded units keep theirs.
+
 Document and source windows retain the same generic =LayoutCache= from
 =window.rs=. It keys immutable geometry by the complete responsive request and
 header policy and viewport inputs, excluding point. Moving point inside the
