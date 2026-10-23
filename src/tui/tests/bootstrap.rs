@@ -105,7 +105,10 @@ fn runtime_environment_calls(path: &str, source: &str) -> Vec<String> {
             // HOME fallback for CLI startup and isolated test executables.
             if matches!(
                 (path, name),
-                ("src/tui/interaction_timing.rs", "start")
+                ("src/tui/bootstrap.rs", "capture")
+                    | ("src/cli.rs", "run")
+                    | ("src/cli.rs", "color_forced")
+                    | ("src/tui/interaction_timing.rs", "start")
                     | ("src/worker/affinity.rs", "capture")
                     | ("src/paths.rs", "home_dir")
             ) {
@@ -196,12 +199,8 @@ fn environment_reads_stay_at_startup_across_all_sources() {
         {
             continue;
         }
-        // Bootstrap owns the snapshot. The CLI and its standalone tmux picker
-        // finish environment expansion before any viewer starts.
-        if matches!(
-            path,
-            "src/tui/bootstrap.rs" | "src/cli.rs" | "src/tmux_pick.rs" | "src/tmux_pick/text.rs"
-        ) {
+        // The standalone tmux picker finishes expansion before any viewer starts.
+        if matches!(path, "src/tmux_pick.rs" | "src/tmux_pick/text.rs") {
             continue;
         }
         violations.extend(runtime_environment_calls(path, source));
@@ -226,4 +225,21 @@ fn environment_guard_finds_transitive_and_post_test_module_reads() {
     assert_eq!(calls.len(), 3);
     assert!(calls[0].ends_with("std::env::var_os"));
     assert!(calls[1].ends_with("std::env::var"));
+}
+
+#[test]
+fn startup_exemptions_leave_other_functions_guarded() {
+    for (path, startup) in [
+        ("src/tui/bootstrap.rs", "capture"),
+        ("src/cli.rs", "run"),
+        ("src/cli.rs", "color_forced"),
+    ] {
+        let code = format!(
+            r#"fn {startup}() {{ std::env::var_os("STARTUP"); }}
+                fn handler() {{ std::env::var_os("RUNTIME"); }}"#
+        );
+        let calls = runtime_environment_calls(path, &code);
+        assert_eq!(calls.len(), 1, "{path}: {calls:?}");
+        assert!(calls[0].contains(":2:"), "{path}: {calls:?}");
+    }
 }

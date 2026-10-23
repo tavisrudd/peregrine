@@ -35,12 +35,13 @@ struct ZoxideSource {
     settings: OnceLock<Arc<Settings>>,
 }
 impl ZoxideSource {
-    fn settings(&self) -> &Settings {
+    fn settings(&self) -> Result<&Settings, String> {
         #[cfg(test)]
         self.settings.get_or_init(|| Arc::new(Settings::empty()));
         self.settings
             .get()
-            .expect("zoxide settings captured at startup")
+            .map(Arc::as_ref)
+            .ok_or_else(|| "Zoxide settings were not captured at startup".to_owned())
     }
 }
 impl EntrySource for ZoxideSource {
@@ -50,7 +51,7 @@ impl EntrySource for ZoxideSource {
         _policy: EntryPolicy,
         permit: &WorkerPermit,
     ) -> Result<Arc<dyn EntrySnapshot>, String> {
-        let paths = self.settings().load(permit)?;
+        let paths = self.settings()?.load(permit)?;
         Ok(Arc::new(Snapshot::from_paths(root, paths, permit)?))
     }
     fn load_preview(
@@ -325,7 +326,14 @@ impl Menu {
             self.validation_error = Some("No zoxide directory selected".to_owned());
             return;
         };
-        let resolve_symlinks = SOURCE.settings().resolve_symlinks();
+        let settings = match SOURCE.settings() {
+            Ok(settings) => settings,
+            Err(error) => {
+                self.validation_error = Some(error);
+                return;
+            }
+        };
+        let resolve_symlinks = settings.resolve_symlinks();
         self.validation = Some(WorkerJob::spawn_waking(
             "zoxide-destination",
             move |permit| validate_destination(root, resolve_symlinks, permit),

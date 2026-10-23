@@ -29,8 +29,8 @@ use std::{
 mod code_pages;
 // macOS and browser/WASI builds leave executable residency to their platform.
 
-/// Filesystem locations are resolved during CLI faces loading or viewer startup,
-/// whichever comes first. Runtime readers use these paths, never the environment.
+/// Filesystem locations are captured in `cli::run` before dispatch.
+/// Runtime readers use these paths, never the environment.
 pub(super) struct StartupPaths {
     home: Option<PathBuf>,
     pub(super) config_dir: Option<PathBuf>,
