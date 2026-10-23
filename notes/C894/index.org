@@ -9,9 +9,12 @@
 :SESSION_ID: f6e0a83f-f5e6-409f-b018-084de4c1f053
 :ID: org:01a169f7-c083-7448-b5c0-2dd10b6d5559
 :ADDED: [2026-10-23 Fri 11:13]
+:CLOCK_SESSION_ID: 01a16a0b-c48f-7541-9874-b73706d4581a
 :END:
 :CLOCK:
 CLOCK: [2026-10-23 Fri 11:14]--[2026-10-23 Fri 11:30] => 0:16
+CLOCK: [2026-10-23 Fri 11:36]--[2026-10-23 Fri 11:38] => 0:02
+CLOCK: [2026-10-23 Fri 11:38]
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-23 Fri 11:13]
@@ -23,6 +26,15 @@ CLOCK: [2026-10-23 Fri 11:14]--[2026-10-23 Fri 11:30] => 0:16
 - Clock-out [2026-10-23 Fri 11:30]
   Agent: gpt-6.1-sol-high
   Session-ID: 01a16996-7f1e-7e73-a58b-22e707df2006
+- Clock-in [2026-10-23 Fri 11:36]
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a16a0b-c48f-7541-9874-b73706d4581a
+- Clock-out [2026-10-23 Fri 11:38]
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a16a0b-c48f-7541-9874-b73706d4581a
+- Clock-in [2026-10-23 Fri 11:38]
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a16a0b-c48f-7541-9874-b73706d4581a
 :END:
 #+title: C894 — Keep the UI core in shallow idle only while typing
 #+date: 2026-10-23
@@ -73,6 +85,15 @@ listener module beside them, =src/wake.rs=, the UI loop wait in =src/tui.rs=,
 placement, worker result notification in =src/worker.rs=, their tests,
 =README.md=, =docs/context/drawing-and-input.org=,
 =docs/context/background-work.org=.
+
+Toggle (Tavis, 2026-10-23): the same build has a launch-time on/off switch
+for the whole behaviour. Off is exactly today's path: the UI reads the
+terminal itself and waits in the kernel, with no listener thread. On adds
+the listener and the MWAITX wait. The hint setting is separate. Read once at
+startup; no switching while running.
+
+Landing (Tavis, 2026-10-23): nothing from this card merges into main until
+Tavis approves it, even after review; offer a preview build instead.
 
 Cross-thread hops (Tavis, 2026-10-23): be careful adding hops to handle an
 interaction. A key may cross exactly one thread boundary, listener to UI;
@@ -466,6 +487,59 @@ execution requires the supervisor's measurement hold and GO.
 
 Move terminal reading to a listener thread with a bounded queue and an epoch,
 keeping the UI's kernel wait. Behaviour-preserving; terminal contract tests.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a16a0e-4e36-768f-898c-bb547ceac80e
+:ADDED: [2026-10-23 Fri 11:38]
+:END:
+Input-listener implementation is paused before source changes. Preserving
+terminal ownership needs hooks outside the allowed paths, and an explicit
+interpretation of the one-boundary constraint for exceptional terminal work.
+
+- [[file-rev:50de9fec:src/tui/terminal_region.rs][Inline terminal allocation]] reads cursor-position replies on UI during
+  entry and physical resize. The vendored
+  [[file-rev:50de9fec:vendor/crossterm/src/cursor/sys/unix.rs][cursor query]] shares crossterm's reader with event polling and explicitly
+  warns that a concurrent poll can block or time out the query. An idle
+  listener cannot hold that reader while UI waits for its reply.
+- [[file-rev:50de9fec:src/tui/external.rs][Terminal release]] restores shell modes for suspend and editor handoff.
+  A concurrent listener must relinquish reading before that transfer;
+  otherwise it can consume the next owner's input. Invalidating mouse
+  geometry alone cannot acknowledge that the reader has stopped.
+
+Proposed narrow scope addition: terminal ownership hooks in
+=src/tui/external.rs= and =src/tui/terminal_region.rs=, plus their tests.
+Keep ordinary input as listener -> bounded queue -> UI, with no additional
+key-path handoff. For cursor queries and release only, pause and acknowledge
+the listener before the existing UI terminal operation, then resume it when
+UI owns input again. Alternatively, cursor replies could be consumed on the
+listener, but that adds a UI-to-listener query request and reply.
+
+Does the one-boundary rule permit the exceptional pause acknowledgement
+around terminal queries and release, and may these shared ownership hooks
+be added to scope? If all additional control handshakes triggered by resize,
+suspend or editor commands are forbidden, the proposed pause design does
+not satisfy that rule. No workaround or source change has been attempted.
+
+Supervisor answer, 2026-10-23: approved. The one-boundary rule applies to
+keys, mouse, paste and worker results. Rare terminal ownership transfers may
+pause and acknowledge the listener before existing UI operations, then resume
+it. Cursor-reply parsing remains on UI. Resize may pause only where inline
+mode actually queries the cursor; ordinary resize delivery has no handshake.
+Scope includes ownership hooks in =src/tui/external.rs= and
+=src/tui/terminal_region.rs=, plus their tests.
+
+Implementation estimate: one bounded enqueue and one direct notification per
+observed event replace UI terminal polling. UI dequeue adds a short queue lock;
+no further thread receives the event. No performance gain is claimed for this
+behaviour-preserving step. The standard gate guards the added handoff cost.
+
+Additional supervisor instruction, 2026-10-23: the launch-time switch covers
+the whole behaviour. Off retains the existing UI reader and kernel wait,
+without starting a listener. On selects the listener and, in the later task,
+MWAITX. Capture once, keep the hint separate, test both paths and document
+the proposed name in README. Nothing from this card merges without Tavis's
+approval; the supervisor will provide a preview build.
 
 * TODO MWAITX wait in the UI loop
 :PROPERTIES:
