@@ -97,15 +97,15 @@ metric in the version-2 diagnostic JSON. This is guest capacity, not physical
 residency or live allocation, and excludes the runtime, DOM and other guests.
 
 * Modules
-- [[file-rev:5af37125:browser-demo/clock.js][browser-demo/clock.js]] adapts monotonic guest timestamps at the pinned SDK boundary.
-- [[file-rev:5e245a4c:browser-demo/build.py][browser-demo/build.py]] owns pinned tools, isolated manifests and cross compilation.
-- [[file-rev:5e245a4c:browser-demo/dependencies.py][browser-demo/dependencies.py]] verifies crate archives and applies explicit patches.
-- [[file-rev:5e245a4c:browser-demo/prepare.py][browser-demo/prepare.py]] assembles pinned npm assets and the seeded filesystem.
-- [[file-rev:5e245a4c:browser-demo/serve.py][browser-demo/serve.py]] provides loopback hosting and shared-memory isolation headers.
-- [[file-rev:5e245a4c:browser-demo/main.js][browser-demo/main.js]] connects terminal transport and the page-owned sandbox lifetime.
-- [[file-rev:5e245a4c:browser-demo/check.cjs][browser-demo/check.cjs]] observes browser behavior at desktop and phone dimensions.
+- [[file-rev:5e9c8c31:browser-demo/clock.js][browser-demo/clock.js]] adapts monotonic guest timestamps at the pinned SDK boundary.
+- [[file-rev:1c1e1066:browser-demo/build.py][browser-demo/build.py]] owns pinned tools, isolated manifests and cross compilation.
+- [[file-rev:1c1e1066:browser-demo/dependencies.py][browser-demo/dependencies.py]] verifies crate archives and applies explicit patches.
+- [[file-rev:1c1e1066:browser-demo/prepare.py][browser-demo/prepare.py]] assembles pinned npm assets and the seeded filesystem.
+- [[file-rev:1c1e1066:browser-demo/serve.py][browser-demo/serve.py]] provides loopback hosting and shared-memory isolation headers.
+- [[file-rev:1c1e1066:browser-demo/main.js][browser-demo/main.js]] connects terminal transport and the page-owned sandbox lifetime.
+- [[file-rev:1c1e1066:browser-demo/check.cjs][browser-demo/check.cjs]] observes browser behavior at desktop and phone dimensions.
 - [[file-rev:cff9d6c9:browser-demo/memory-check.cjs][The preview memory observer]] checks repeated selections and within-preview wheel commands.
 - [[file-rev:cff9d6c9:browser-demo/memory-probe-check.cjs][The allocator observer]] gives each payload-allocation case a fresh browser guest.
 - [[file-rev:cff9d6c9:browser-demo/memory-probe/src/main.rs][The allocator probe]] compares known block lifetimes independently of viewer state.
-- [[file-rev:5e245a4c:browser-demo/probe/src/main.rs][the primitive probe]] exercises the platform independently of the viewer.
-- [[file-rev:5e245a4c:src/platform.rs][src/platform.rs]] selects byte-preserving filesystem and socket extension traits.
+- [[file-rev:1c1e1066:browser-demo/probe/src/main.rs][the primitive probe]] exercises the platform independently of the viewer.
+- [[file-rev:1c1e1066:src/platform.rs][src/platform.rs]] selects byte-preserving filesystem and socket extension traits.

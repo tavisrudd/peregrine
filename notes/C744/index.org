@@ -62,7 +62,7 @@ notes directory) at 100 and 54 columns, using interaction statistics, the
 disk log and the directory scan harness; attribute each phase; propose
 options for the tree side and the preview side.
 
-Result: [[file-rev:ba3cd1b4:notes/C744/report--x-d-latency.org][the x d latency report]]
+Result: [[file-rev:91753ee9:notes/C744/report--x-d-latency.org][the x d latency report]]
 (release =cb9365ce=, warm cache, 100x30 and 54x30, statistics dumps and trace
 spans, scan harness under =perf stat=).
 

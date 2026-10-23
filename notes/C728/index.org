@@ -22,7 +22,7 @@
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a15a81-85bf-7391-b608-845fbe4c6d53
 - Card state STARTED → DONE [2026-10-20 Tue 13:22]
-  Note: 5e245a4c: direct Wasm browser demo and native parity verified
+  Note: 1c1e1066: direct Wasm browser demo and native parity verified
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a15a81-85bf-7391-b608-845fbe4c6d53
 - Card state DONE → STARTED [2026-10-21 Wed 16:35]
@@ -203,8 +203,8 @@ or query previews. Observed navigation and query p95 arrivals remain around thre
 milliseconds; paired variation is comparable to the A/A null. The browser probe's
 warm event-descriptor round trip also retains its zero-allocation gate.
 
-Build and use the demo through [[file-rev:5e245a4c:browser-demo/README.md][the browser instructions]].
-The [[file-rev:5e245a4c:browser-demo/check.cjs][browser acceptance driver]] observes its
+Build and use the demo through [[file-rev:1c1e1066:browser-demo/README.md][the browser instructions]].
+The [[file-rev:1c1e1066:browser-demo/check.cjs][browser acceptance driver]] observes its
 live terminal and the document-owned teardown boundary. The native comparison
-uses the committed corpus and [[file-rev:5e245a4c:scripts/bench_ab.py][the interleaved harness]],
+uses the committed corpus and [[file-rev:1c1e1066:scripts/bench_ab.py][the interleaved harness]],
 with the source-scroll and picker options described in the measurement context.

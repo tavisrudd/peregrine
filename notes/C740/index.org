@@ -88,7 +88,7 @@ Options left out, because they change what is shown or when:
   opens nearly free but shows stale listings until a rescan; also a user
   decision.
 
-Measurement (control 9b81c149, before both changes; candidate both changes):
+Measurement (control f689fab6, before both changes; candidate both changes):
 retained release test executables, the ignored
 =directory::profile_harness::scan_from_environment= harness pinned to one core
 under =setarch -R=, per-scan figures from five and ten scans per process
