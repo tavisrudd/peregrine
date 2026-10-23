@@ -748,7 +748,7 @@ impl<'a> DiffRuns<'a> {
                 {
                     start -= 1;
                 }
-                if end < self.frame.width
+                if end < right
                     && (front[end].is_wide_continuation() || back[end].is_wide_continuation())
                 {
                     end += 1;
@@ -867,6 +867,30 @@ mod tests {
                 .collect::<Vec<_>>(),
             [62, 63, 64, 65, 66]
         );
+    }
+
+    #[test]
+    fn bulk_span_right_halo_does_not_read_kept_scratch() {
+        let mut window = WindowSurface::new(8, 1).unwrap();
+        window.cells_mut().fill(cell(1));
+        let mut frame = FrameComposer::new(8, 1, 2).unwrap();
+        frame.stage_rows(&window, &[true]).unwrap();
+        frame.commit();
+        window.cells_mut()[2..4].fill(cell(2));
+        frame
+            .stage_spans(&window, &[Rect::new(2, 0, 2, 1)])
+            .unwrap();
+        // Kept scratch is not part of the staged span, even if it resembles
+        // a continuation. Staging already supplied any required glyph halo.
+        frame.back[4] = StyledCell {
+            flags: StyledCell::WIDE_CONTINUATION,
+            ..cell(0)
+        };
+        let runs: Vec<_> = frame
+            .diff_with(&super::fuzz::reference_trim)
+            .map(|run| (run.x, run.y, run.cells.len()))
+            .collect();
+        assert_eq!(runs, [(2, 0, 2)]);
     }
 
     #[test]
