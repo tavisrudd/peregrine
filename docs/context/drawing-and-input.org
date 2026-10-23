@@ -1182,7 +1182,9 @@ wake. Tree-only views and viewport previews always answer with point.
   defers restoration when the controlling tty backs up; a slow previous flush
   (over 8 ms) suppresses new diagnostic writes on the next frame.
   Diagnostic setup is a cold call; ordinary cell/style encoding stays inline.
-  One enabled-state branch guards loop fade work. The loop includes the
+  One enabled-state branch guards loop fade work. The ordinary deadline scan
+  keeps its original inputs; only enabled state merges the diagnostic deadline.
+  The loop includes the
   presenter's optional deadline in its existing waits; disabled state has no
   deadline, and the last restoration retires the timer. A terminal-shift admission
   hook reserves green highlighting for scroll reuse; repainted gaps remain red.

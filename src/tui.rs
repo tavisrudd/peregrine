@@ -6130,14 +6130,21 @@ fn run_core_loop(
                         .as_ref()
                         .map(LinkPulse::next_deadline),
                     runtime.navigation.header().due(),
-                    damage_enabled
-                        .then(|| runtime.frame.display.presenter.damage_deadline())
-                        .flatten(),
                     runtime.frame.input.overlay.due(),
                 ]
                 .into_iter()
                 .flatten()
                 .min();
+                // Keep the ordinary deadline scan unchanged while disabled.
+                // An extra None in that array still costs work on every key.
+                let flash_due = if damage_enabled {
+                    match runtime.frame.display.presenter.damage_deadline() {
+                        Some(due) => Some(flash_due.map_or(due, |old| old.min(due))),
+                        None => flash_due,
+                    }
+                } else {
+                    flash_due
+                };
                 let wheel_due = runtime
                     .frame
                     .input
