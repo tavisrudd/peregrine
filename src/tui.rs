@@ -4541,6 +4541,18 @@ fn poll_frontend_requests(
     false
 }
 
+/// Optional work has one frame-owned word and one straight-line adoption
+/// boundary. Owners migrate here in demand-then-result order; no producer is
+/// enrolled by this scaffolding alone.
+fn update_optional_work(runtime: &mut frame_state::SessionRuntime) {
+    if runtime.frame.optional_dirty == 0 {
+        return;
+    }
+    // Reserved source phases are attached in the next migration step.
+    runtime.frame.optional_dirty &=
+        !(frame_state::SOURCE_DEMAND_DIRTY | frame_state::SOURCE_RESULTS_DIRTY);
+}
+
 fn run_core_loop(
     source: &OutlineDocument,
     target: Option<InitialTarget>,
@@ -4566,6 +4578,7 @@ fn run_core_loop(
         Internal,
     }
     loop {
+        update_optional_work(runtime);
         runtime
             .frame
             .input

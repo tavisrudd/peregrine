@@ -18,6 +18,10 @@ pub(super) struct SessionRuntime {
     pub frame: FrameRuntime,
 }
 pub(super) struct FrameRuntime {
+    /// Optional owners are admitted in one ordered update, never rediscovered
+    /// by a registry scan on an unrelated turn.
+    pub optional_dirty: u32,
+    pub optional_deadline: Option<Instant>,
     pub selection: window::Frame,
     pub input: FrameInput,
     pub display: FrameDisplay,
@@ -26,6 +30,9 @@ pub(super) struct FrameRuntime {
     pub hover_title: super::hover_title::Controller,
     pub interaction_dump: super::interaction_dump::Controller,
 }
+
+pub(super) const SOURCE_DEMAND_DIRTY: u32 = 1 << 0;
+pub(super) const SOURCE_RESULTS_DIRTY: u32 = 1 << 1;
 pub(super) struct FrameInput {
     pub overlay: Overlay,
     /// An `M-.` search still running before its picker shows; a unique
@@ -2234,6 +2241,7 @@ impl FrameRuntime {
     ) -> Option<(Instant, &'static str, crate::event_trace::EventClass)> {
         use crate::event_trace::EventClass::{Animation, Interaction};
         [
+            (self.optional_deadline, "optional-work", Interaction),
             (navigation.landing_deadline(), "landing-pulse", Animation),
             (
                 self.display.initial_resource.deadline(),
@@ -2974,6 +2982,8 @@ mod tests {
         let mut keymap = Keymap::document_defaults();
         keymap.set_modes(&crate::mode::ORG_MODE, &[], &[]);
         FrameRuntime {
+            optional_dirty: 0,
+            optional_deadline: None,
             point_information: Default::default(),
             hover_title: Default::default(),
             interaction_dump: Default::default(),
@@ -3206,6 +3216,26 @@ mod tests {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.root);
         }
+    }
+
+    #[test]
+    fn unrelated_key_leaves_optional_work_dormant() {
+        let fixture = Fixture::new("unrelated-optional-work");
+        let mut session = session(&fixture, 100);
+        dispatch_and_drain(
+            &mut session,
+            ViewCommand::ForwardChar,
+            KeyEvent::new(KeyCode::Right, KeyModifiers::NONE),
+        );
+        assert_eq!(session.frame.optional_dirty, 0);
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..100 {
+                super::super::update_optional_work(&mut session);
+            }
+        });
+        assert_eq!(session.frame.optional_dirty, 0);
+        assert_eq!(session.frame.optional_deadline, None);
+        assert_eq!(allocations, 0);
     }
 
     fn session(fixture: &Fixture, width: usize) -> SessionRuntime {

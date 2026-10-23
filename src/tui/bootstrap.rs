@@ -846,6 +846,8 @@ pub(super) fn initialize<'a>(
         messages,
         file_monitor,
         frame: frame_state::FrameRuntime {
+            optional_dirty: 0,
+            optional_deadline: None,
             interaction_dump: super::interaction_dump::Controller::new(state_dir),
             point_information: Default::default(),
             hover_title: Default::default(),

@@ -13531,6 +13531,73 @@ mod tests {
         assert!(error.contains("ambiguous"), "{error}");
     }
 
+    /// Source work admitted by an otherwise idle pass: styling before and
+    /// after composition, then ordinary result collection. Setup, rendering,
+    /// terminal waiting and unrelated optional owners are excluded.
+    #[test]
+    #[ignore = "manual pinned source idle-pass instruction measurement"]
+    fn source_idle_pass_profile() {
+        use std::hint::black_box;
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/cli.rs");
+        let link = FileLink {
+            path,
+            revision: None,
+            line: None,
+            search: None,
+            column: None,
+        };
+        for visible in [false, true] {
+            let picker = visible.then_some(buffer::PickerRows {
+                contents_only: true,
+                rows: 10,
+                current_line: false,
+            });
+            let mut view =
+                SourceView::open_in_window(&link, &crate::mode::RUST_MODE, 170, 48, picker)
+                    .unwrap();
+            // Preview construction deliberately defers outline work. This
+            // fixture settles it explicitly without changing Visible demand.
+            view.start_outline();
+            view.wait_for_frame_fixture();
+            let now = Instant::now();
+            let mut since = None;
+            let mut pass = || {
+                black_box(buffer::hold_for_styling(
+                    black_box(&mut view),
+                    &mut since,
+                    now,
+                ));
+                black_box(buffer::hold_for_styling(
+                    black_box(&mut view),
+                    &mut since,
+                    now,
+                ));
+                black_box(view.poll());
+            };
+            for _ in 0..100 {
+                pass();
+            }
+            for sample in 0..3 {
+                let (_, small) = crate::directory::profile_harness::sample(|| {
+                    for _ in 0..10_000 {
+                        pass();
+                    }
+                });
+                let (_, large) = crate::directory::profile_harness::sample(|| {
+                    for _ in 0..20_000 {
+                        pass();
+                    }
+                });
+                let instructions = large.instructions.unwrap() - small.instructions.unwrap();
+                println!(
+                    "source_idle_pass visible={visible} sample={sample} instructions_per_pass={} allocations_per_pass={}",
+                    instructions as f64 / 10_000.0,
+                    large.allocations.saturating_sub(small.allocations) as f64 / 10_000.0
+                );
+            }
+        }
+    }
+
     fn open_ready(
         name: &str,
         extension: &str,
