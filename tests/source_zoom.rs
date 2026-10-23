@@ -1,7 +1,11 @@
-use std::process::Command;
+mod common;
+
+use common::Sandbox;
 
 fn run_source_zoom(path: &std::path::Path, line: usize) -> std::process::Output {
-    Command::new(env!("CARGO_BIN_EXE_org-view"))
+    let sandbox = Sandbox::new();
+    sandbox
+        .viewer()
         .arg(path)
         .args(["--plain", "--jump", &format!("line:{line}"), "--zoom"])
         .env_remove("CLICOLOR_FORCE")
@@ -61,7 +65,9 @@ fn final_source_symbols_keep_their_last_physical_line() {
 
 /// Run `ov ARGS` and return its exit success, stdout and stderr.
 fn ov(args: &[&str]) -> (bool, String, String) {
-    let output = Command::new(env!("CARGO_BIN_EXE_org-view"))
+    let sandbox = Sandbox::new();
+    let output = sandbox
+        .viewer()
         .args(args)
         .env_remove("CLICOLOR_FORCE")
         .output()

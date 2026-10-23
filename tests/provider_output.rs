@@ -1,9 +1,12 @@
 //! Socket printing shares CLI rendering without creating a terminal registry.
+mod common;
+
+use common::Sandbox;
 use serde_json::{json, Value};
 use std::{
     io::{BufRead, BufReader, Write},
     os::{fd::AsRawFd, unix::net::UnixStream},
-    process::{Command, Output, Stdio},
+    process::{Output, Stdio},
     time::Duration,
 };
 
@@ -30,7 +33,9 @@ fn socket_output(resources: Value, uri: &str, style: &str) -> (Output, Vec<Value
         })
     )
     .unwrap();
-    let child = Command::new(env!("CARGO_BIN_EXE_org-view"))
+    let sandbox = Sandbox::new();
+    let child = sandbox
+        .viewer()
         .args(["--frontend-fd", &fd.to_string(), uri, style])
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -84,7 +89,9 @@ fn socket_pretty_matches_stdin_and_registration_has_no_fictional_windows() {
         "{}",
         String::from_utf8_lossy(&socket.stderr)
     );
-    let mut stdin = Command::new(env!("CARGO_BIN_EXE_org-view"))
+    let sandbox = Sandbox::new();
+    let mut stdin = sandbox
+        .viewer()
         .args(["-", "--pretty", "--name", ""])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())

@@ -1,5 +1,8 @@
 //! Native query print output uses the same mode preparation as file loading.
-use std::{path::PathBuf, process::Command};
+mod common;
+
+use common::Sandbox;
+use std::path::PathBuf;
 static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
 struct Fixture(PathBuf);
@@ -30,7 +33,9 @@ fn file_backed_query_print_replaces_stored_rows_without_mutating_inputs() {
     let member_path = fixture.0.join("member.org");
     std::fs::write(&host_path, host).unwrap();
     std::fs::write(&member_path, member).unwrap();
-    let output = Command::new(env!("CARGO_BIN_EXE_org-view"))
+    let sandbox = Sandbox::new();
+    let output = sandbox
+        .viewer()
         .args(["--print", "--plain"])
         .arg(&host_path)
         .output()
@@ -56,7 +61,9 @@ fn query_literal_stdin_examples_remain_ordinary_org_input() {
     use std::io::Write;
     use std::process::Stdio;
     let input = "#+begin_example\n#+BEGIN: ov-query :scope file :query \"(exists CARD_ID)\"\nexample rows\n#+END:\n#+end_example\n* Outside\n";
-    let mut child = Command::new(env!("CARGO_BIN_EXE_org-view"))
+    let sandbox = Sandbox::new();
+    let mut child = sandbox
+        .viewer()
         .args(["--print", "--plain", "--stdin", "--as", "example.org"])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -84,7 +91,8 @@ fn query_literal_stdin_examples_remain_ordinary_org_input() {
 
 fn stdin_output(input: &str, context: Option<&std::path::Path>) -> std::process::Output {
     use std::{io::Write, process::Stdio};
-    let mut command = Command::new(env!("CARGO_BIN_EXE_org-view"));
+    let sandbox = Sandbox::new();
+    let mut command = sandbox.viewer();
     command.args([
         "--print",
         "--plain",
@@ -165,7 +173,9 @@ fn initial_query_errors_have_nonzero_status_but_empty_results_succeed() {
         let input = format!("* Host\n#+BEGIN: ov-query :scope file :entries files :query \"{}\" :format table :columns \"@title\"\n#+END:\n", expression.replace('"', "\\\""));
         std::fs::write(&path, input).unwrap();
         for flag in ["--print", "--tree"] {
-            let output = Command::new(env!("CARGO_BIN_EXE_org-view"))
+            let sandbox = Sandbox::new();
+            let output = sandbox
+                .viewer()
                 .arg(flag)
                 .arg("--plain")
                 .arg(&path)

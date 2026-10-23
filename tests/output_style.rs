@@ -1,8 +1,11 @@
 //! Without a terminal on standard output `org-view` writes to it, plain
 //! unless `--pretty`; `--print`, `--plain` and `--pretty` are explicit.
 
+mod common;
+
+use common::Sandbox;
 use std::io::Write;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 const DOC: &str = "* Heading\n\n| a | b |\n|---+---|\n| 1 | 2 |\n";
 
@@ -13,7 +16,8 @@ struct Output {
 }
 
 fn run(input: Option<&str>, args: &[&str], envs: &[(&str, &str)]) -> Output {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_org-view"));
+    let sandbox = Sandbox::new();
+    let mut command = sandbox.viewer();
     command
         .args(args)
         .env_remove("CLICOLOR_FORCE")

@@ -1,7 +1,10 @@
 //! `org-view -` renders standard input as a buffer with no file.
 
+mod common;
+
+use common::Sandbox;
 use std::io::Write;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 struct Output {
     status: Option<i32>,
@@ -10,7 +13,9 @@ struct Output {
 }
 
 fn run(input: &str, args: &[&str]) -> Output {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_org-view"))
+    let sandbox = Sandbox::new();
+    let mut child = sandbox
+        .viewer()
         .args(args)
         .env_remove("CLICOLOR_FORCE")
         .stdin(Stdio::piped())

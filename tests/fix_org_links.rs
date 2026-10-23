@@ -1,3 +1,6 @@
+mod common;
+
+use common::Sandbox;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -52,7 +55,9 @@ impl Repo {
     }
 
     fn ov_at(&self, directory: &Path, args: &[&str]) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_org-view"))
+        let sandbox = Sandbox::new();
+        sandbox
+            .viewer()
             .current_dir(directory)
             .args(args)
             .env("GIT_CONFIG_NOSYSTEM", "1")
