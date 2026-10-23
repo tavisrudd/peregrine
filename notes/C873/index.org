@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C873
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C869 ranked handoff 2: same instructions at 1.5-3.9x CPI after idle gaps; host C3 exit latency 350 us
 :CREATED_BY: opus-5.5-medium
@@ -16,6 +16,10 @@ CLOCK: [2026-10-22 Thu 18:29]--[2026-10-22 Thu 18:30] => 0:01
 CLOCK: [2026-10-22 Thu 18:43]--[2026-10-22 Thu 18:47] => 0:04
 CLOCK: [2026-10-22 Thu 18:50]--[2026-10-22 Thu 18:53] => 0:03
 CLOCK: [2026-10-22 Thu 18:54]--[2026-10-22 Thu 18:56] => 0:02
+CLOCK: [2026-10-23 Fri 10:19]--[2026-10-23 Fri 10:19] => 0:00
+CLOCK: [2026-10-23 Fri 10:19]--[2026-10-23 Fri 10:20] => 0:01
+CLOCK: [2026-10-23 Fri 10:22]--[2026-10-23 Fri 10:22] => 0:00
+CLOCK: [2026-10-23 Fri 10:57]--[2026-10-23 Fri 11:07] => 0:10
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-22 Thu 18:21]
@@ -51,6 +55,34 @@ CLOCK: [2026-10-22 Thu 18:54]--[2026-10-22 Thu 18:56] => 0:02
 - Clock-out [2026-10-22 Thu 18:56]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Clock-in [2026-10-23 Fri 10:19]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Clock-out [2026-10-23 Fri 10:19]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Clock-in [2026-10-23 Fri 10:19]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Clock-out [2026-10-23 Fri 10:20]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Clock-in [2026-10-23 Fri 10:22]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Clock-out [2026-10-23 Fri 10:22]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Clock-in [2026-10-23 Fri 10:57]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Clock-out [2026-10-23 Fri 11:07]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Card state STARTED → DONE [2026-10-23 Fri 11:18]
+  Note: C3 explains much of the motion tail; MWAITX follows on C894
+  Agent: opus-5.5-medium
+  Session-ID: f6e0a83f-f5e6-409f-b018-084de4c1f053
 :END:
 #+title: C873 — Motion tail after idle: deep C-state exit and cold caches
 #+date: 2026-10-22
@@ -87,7 +119,8 @@ art to research first: =~/src/sessions= wakes cores this way; start at
 Research first: how =~/src/sessions= uses MWAITX (or related waits) to keep
 cores warm and wake them when needed, what it waits on, its timeouts, power
 cost and fallbacks, and how that maps onto org-view's UI thread (it blocks
-in the input poll between keys). Then the experiment and a recommendation. Tavis runs the root commands: disable
+in the input poll between keys). Then the experiment and a recommendation.
+Tavis runs the root commands: disable
 C3 on the UI's fast cores (0-3, 12-15) for the measurement and enable it
 again afterwards. Compare C3 enabled against disabled with the same binary
 and the C778 motion workload at fixed 30 ms pacing, quiet host, interleaved,
@@ -101,114 +134,108 @@ without Tavis.
 Allowed paths: this card and its notes.
 
 Done when:
-- [ ] The comparison with numbers, stating how much of the tail the deep
+- [X] The comparison with numbers, stating how much of the tail the deep
   state explains.
-- [ ] A recommendation for Tavis with its power trade-off.
+- [X] A recommendation for Tavis with its power trade-off.
 
-* TODO C3 comparison
+* DONE C3 comparison
 :PROPERTIES:
 :ID: org:01a16530-2761-73a3-b556-53a217f6cc7f
 :ADDED: [2026-10-22 Thu 12:56]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-23 Fri 11:05] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+:END:
 
-Research and eleven valid C3-enabled cohorts are complete. The retained
-data and matched disabled-arm plan are preserved; no disabled workload or
-companion implementation has started. The next step is the disabled arm,
-only after Tavis disables C3 on CPUs 3 and 15 and the supervisor sends GO.
+Both arms are complete: eleven matched cohorts and 2,750 valid keys per
+arm. With C3 disabled, p99 falls from 256 to 136 microseconds for Org,
+245 to 151 for Rust, and 216 to 164 for Stats. User CPI falls by 57, 26
+and 49 percent; mean instructions change by less than 0.03 percent.
+Every paired cohort has a lower p99. CPU 3 entered C3 in 2,740 enabled-arm
+key gaps and none in the disabled arm. The result supports deep idle as a
+substantial contributor, with a remaining tail after C3 avoidance.
 
-Night pause: the worktree is clean on =codex/codex-1/C873=. Resume from that
-pending toggle and GO; keep the same binary, fixtures and eleven-cohort
-order recorded below. No builds or measurements run during the pause.
-The [[id:org:01a1665e-ef37-702a-a168-79a673ea73a5][prior-art report and experiment proposal]]
-records the actual waits, current timeouts, fallbacks, power limits and
-org-view handoffs. The sessions source was inspected read-only at
-=cea97b315f2d59e072bcc6eec898e5d262364509=; inspected files have no local
-changes. This task remains open because it has no C3 comparison yet.
+[[id:org:01a169ef-d0bf-71af-b932-ec01435ee0ff][The control report]]
+records p50/p99 and CPI intervals, validation, power observations and limits.
+The non-interleaved arms ran on different days; the disabled arm had two
+approved residual ergodis compilers. Package energy cannot isolate the
+battery cost or an exact causal fraction of the latency reduction.
+
+Research is complete in the
+[[id:org:01a1665e-ef37-702a-a168-79a673ea73a5][sessions prior-art report]].
+No companion code, system-state write or extra capture was made.
 
 ** Question for supervisor
 :PROPERTIES:
 :ID: org:01a1665e-ef26-7750-b68f-3e5737bc4ca8
 :ADDED: [2026-10-22 Thu 18:27]
 :END:
-Approve the proposed order and experimental design before code:
+Supervisor approved the C3 control before companion code, with UI on fast
+CPU 3 and SMT sibling 15. Tavis changes C3 himself. The enabled arm came
+first; after its twelfth cohort missed a pacing deadline, the supervisor
+approved a disabled arm matching the eleven completed cohorts exactly.
+The disabled arm completed in 137.0 seconds, below its 270-second cap.
+Measurement-finished was mailed before analysis, and no new capture followed.
 
-- First run the same-native-binary, quiet-host C3 comparison with six
-  paired blocks over three representative C778 cases, fixed 30 ms pacing,
-  p50/p99 intervals, CPI and package energy, hard stop at 570 seconds.
-  Core 17 is dense, paired with CPU 5; disabling only the listed fast
-  cores would not affect it. Should Tavis target pair 5/17, or reassign
-  the measurement to a fast core? No system state has been changed.
-- If the comparison supports the mechanism, approve an opt-in Linux/AMD
-  MWAITX companion on the same fixed logical CPU as UI. UI keeps its
-  current terminal poll and input ownership. The companion holds shallow
-  idle for ten seconds after user activity, with 250 us wait slices,
-  then parks. Unsupported or disabled state keeps normal behavior.
-  Scheduler preemption, frequency effects and power remain measured risks.
-  Keep workers/collector unchanged until a critical handoff is evidenced.
+A positive control conditionally approves an opt-in, fixed-core Linux/AMD
+MWAITX companion: 250-microsecond slices during ten seconds after activity,
+then parking; UI retains the existing terminal poll. Its approved future
+implementation paths are =src/worker/idle_wait.rs=, =src/worker.rs=,
+=src/worker/affinity.rs=, =src/tui/bootstrap.rs=, =src/tui/frame_state.rs=,
+=src/tui.rs=, their tests, context documentation and README. Scheduler
+competition and power still require validation of that implementation.
+Latest instructions bound this turn to analysis and a recommendation.
 
-Current allowed paths permit notes only. The suggested implementation would
-need approval for =src/worker/idle_wait.rs= (new shared wait/service),
-=src/worker.rs=, =src/worker/affinity.rs=, =src/tui/bootstrap.rs=,
-=src/tui/frame_state.rs=, =src/tui.rs= and their tests, with the relevant
-context docs and README for an experimental startup setting. No source edit
-is proposed before that scope is granted. The larger alternative is
-sessions' exact input-listener and queue topology changes ingress
-ownership and adds a listener
-wake to the key path. The report explains why the companion is the smaller
-first mechanism test. A production multi-core affinity policy is deferred.
+** Fixture verification
+:PROPERTIES:
+:ID: org:01a169c6-8930-75b2-ac6e-e81938daeb55
+:ADDED: [2026-10-23 Fri 10:19]
+:END:
+The supervisor approved exporting fixtures from =6ba3fe17= while keeping
+the branch at =669bd5ec=. Both fixture hashes and every anchor line match
+the enabled receipt. The private export is inventoried in scratch notes.
 
-Supervisor approval: run the C3 control first. Only if it supports the
-mechanism is the companion implementation scope approved. Pin UI to fast
-CPU 3 for both arms; its SMT sibling is CPU 15. Tavis disables and restores
-C3 on CPUs 3 and 15 himself. Report =state=measure= for the C3-enabled arm
-alone and wait for the quiet-host GO before collecting it. The enabled arm
-comes first even if Tavis is away; do not wait for the disabled setting to
-prepare it. This supersedes the proposed core-17 placement and interleaving.
+- Org SHA-256:
+  =8c8f099b045dce99fcc919afebcb8452780ece104b4eb235fa3081167399139d=.
+- Rust SHA-256:
+  =4089b22797e248c74f14174912836582ce08787ecb3b29ba2d7550105ee90c28=.
+- Native =f582ca61= SHA-256:
+  =1398359b509e84847bf0e4d35eccac7bffd08de18acd1a512ba106b7bd2730c2=.
 
-The prepared comparison uses the same retained native release =f582ca61=
-in both arms. Its C866 implementation is the production base immediately
-before C875; no overlay runs in this binary. The driver is pinned to 17,
-UI to 3, and support threads exclude 3/15. Workload fixtures remain at
-=6ba3fe17= for both arms. Six rounds each cover wide Org Left/Right, phone
-Rust Up/Down and wide Stats Left/Right with 250 keys at 30 ms pacing.
-Each arm has a 270-second cap, including setup and idle-energy capture.
-The native binary and Python replay dependency are present; the required
-clock, idle and scheduler tracepoints and package-energy PMU are exposed.
-The capture has been syntax-checked without launching a terminal workload.
-C3 is currently enabled on both CPUs. Counter availability and no rustc
-are checked again at the approved run; a failure stops the capture.
-The sequential enabled-then-disabled order is an explicit limitation for
-wall-time drift; matching rounds do not remove that confound.
+The interpreter is =~/.cache/org-view/c873-python/bin/python3=,
+Python 3.13.15 with pyte 0.8.2. It is a shared, GC-rooted Nix environment;
+leave it intact. It passed preflight and ran the disabled arm.
+The capture refused new rustc processes but allowed only the two residual
+ergodis compilers explicitly approved by the supervisor. Both remained
+present at all cohort boundaries, a limitation recorded in the report.
+C3 remained disabled on CPUs 3 and 15 throughout capture. A read-only
+check after analysis finds it re-enabled on both CPUs. The worker changed
+neither setting. The branch remains unchanged, as explicitly instructed
+for fixture preparation; this card changed notes only.
 
-The C3-enabled capture stopped at 148.4 seconds after the driver missed a
-fixed 30 ms submission deadline in the twelfth cohort. Eleven cohorts
-completed with validated input/presentation evidence; the incomplete cohort
-is excluded. No slower retry or additional run was started. C3 remains
-enabled on CPUs 3 and 15. The partial data is retained. The supervisor approved matching the eleven
-completed cohorts, in their original cases and order, for the disabled arm. There is no enabled-versus-disabled result
-or companion implementation decision yet.
-
-The disabled plan is now derived directly from the successful enabled
-receipt, rather than the original eighteen-cohort schedule: four wide Org
-Left/Right, four phone Rust Up/Down and three wide Stats Left/Right runs,
-in the exact original order. Binary and fixture hashes must match before
-launch. It remains held until Tavis disables C3 on CPUs 3 and 15 and the
-supervisor sends GO; no disabled workload has started.
-
-Offline validation confirms the eleven enabled cohorts have 2,750 keys and
-exactly two CPU-clock snapshots per key. All grouped reads have equal
-running/enabled time, zero lost records, positive deltas and UI CPU 3.
-The remaining scheduler/idle and paired percentile analysis follows the
-second arm; no causal comparison is claimed from the enabled data alone.
-
-Supervisor fallback: if external load keeps defeating fixed 30 ms pacing,
-use response-gated input for CPI and retain fixed-deadline input only for
-latency. A response-gated CPI collection must retain a minimum 30 ms gap
-to exercise idle, and must be labeled separately; it cannot supply the
-fixed-deadline latency population. No fallback run has been invoked.
-
-* TODO Recommendation
+* DONE Recommendation
 :PROPERTIES:
 :ID: org:01a16530-2761-73a3-b556-53a11d8b7ae0
 :ADDED: [2026-10-22 Thu 12:56]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-23 Fri 11:05] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+:END:
+
+The control supports a bounded, opt-in MWAITX companion experiment, rather
+than permanent C3 disablement or default warming. Keep the existing UI poll,
+use the same fixed logical CPU for the companion, limit its active window,
+and park afterward. This is a recommendation for the next implementation,
+not evidence that its scheduler behavior or battery cost is acceptable.
+
+Preventing deep idle trades idle energy for warmer execution during that
+window. Incremental watts and battery impact are unknown: observed package
+power fell across the sequential arms, while host load and active frequency
+also changed. Do not call that an energy saving or assign a battery penalty
+from these data. Keep ordinary C3 outside an experiment; production affinity
+policy and power acceptance remain decisions for later work. C3 restoration
+was left to Tavis and is confirmed by a read-only check. No new capture or source implementation is proposed here.

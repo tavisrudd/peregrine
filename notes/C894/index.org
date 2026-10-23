@@ -9,11 +9,18 @@
 :SESSION_ID: f6e0a83f-f5e6-409f-b018-084de4c1f053
 :ID: org:01a169f7-c083-7448-b5c0-2dd10b6d5559
 :ADDED: [2026-10-23 Fri 11:13]
+:CLOCK_SESSION_ID: 01a16996-7f1e-7e73-a58b-22e707df2006
+:END:
+:CLOCK:
+CLOCK: [2026-10-23 Fri 11:14]
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-23 Fri 11:13]
   Agent: opus-5.5-medium
   Session-ID: f6e0a83f-f5e6-409f-b018-084de4c1f053
+- Clock-in [2026-10-23 Fri 11:14]
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a16996-7f1e-7e73-a58b-22e707df2006
 :END:
 #+title: C894 — Keep the UI core in shallow idle only while typing
 #+date: 2026-10-23
@@ -33,14 +40,22 @@ prefers keeping the core shallow only while typing, as asg does in
 =pm_qos_resume_latency_us= first. Prior art:
 [[id:org:01a1665e-ef37-702a-a168-79a673ea73a5][the MWAITX prior-art report]].
 
+Decision (Tavis, 2026-10-23): implement MWAITX rather than a pm_qos limit,
+because a monitored wait is faster to wake and wastes less than holding the
+fast cores in C2 at all times. Request C1 by default (=EAX= hint =0x00=), with
+a runtime setting that selects the hint level for experiments. Skip the
+pm_qos trial. The wait topology (the UI as the waiting consumer, as in asg,
+or a companion that holds the core while the UI keeps its kernel poll) is
+chosen after the wake-latency research below.
+
 * Scope and gate
 :PROPERTIES:
 :ID: org:01a169f7-c083-7448-b5c0-2dcf1cd892d7
 :ADDED: [2026-10-23 Fri 11:13]
 :END:
 
-Research first; implementation scope is set after the pm_qos trial and the
-wake-latency research.
+Research first; the implementation scope, allowed paths and gate are set from
+the wake-latency research and the decision above.
 
 * TODO MWAITX wake latency research
 :PROPERTIES:
