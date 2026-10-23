@@ -1,0 +1,224 @@
+#+title: Cache-line waits and the motion-idle experiment
+#+date: 2026-10-22
+
+* Outcome
+:PROPERTIES:
+:ID: org:01a1665e-ef37-702a-a168-79a673ea73a5
+:ADDED: [2026-10-22 Thu 18:27]
+:END:
+The sessions implementation keeps a waiting thread resident on its CPU by
+using a user-mode cache-line wait during a bounded activity window. It does
+not make an ordinary kernel input poll shallow. Org-view needs an explicit
+choice: move readiness delivery to another thread so UI can wait on a line,
+or keep the existing UI poll and hold its CPU shallow with a companion.
+
+Recommend the second as a bounded, opt-in, fixed-core experiment first.
+It preserves terminal decoding, input attribution and worker publication.
+It needs measurement: scheduler competition with the companion, frequency
+changes and battery cost could outweigh the cache benefit. No source,
+system setting, benchmark or sessions file was changed for this research.
+
+* Sessions evidence
+:PROPERTIES:
+:sessions-Commit: cea97b315f2d59e072bcc6eec898e5d262364509
+:ID: org:01a1665e-ef37-702a-a168-79a556c0eef8
+:ADDED: [2026-10-22 Thu 18:27]
+:END:
+The inspected files match committed sessions revision
+=cea97b315f2d59e072bcc6eec898e5d262364509=.
+
+- [[file-rev:cea97b31:~/src/sessions/src/daemon/cl_wait.rs][Hardware wait primitive]]
+- [[file-rev:cea97b31:~/src/sessions/src/daemon/fused/mod.rs][Worker and foreground handoffs]]
+- [[file-rev:cea97b31:~/src/sessions/src/tui_session/driver.rs][Session input listener and receive loop]]
+- [[file-rev:cea97b31:~/src/sessions/src/session_config.rs][Startup configuration]]
+
+The primitive monitors an AtomicUsize epoch, checks the epoch and optional
+ready flag after arming, then waits only if neither changed. The line is
+stable and isolated at 64-byte alignment on this host. Producers publish
+the payload before advancing its epoch with Release; waiters recheck with
+Acquire. Unrelated atomics are kept off the line. The search readiness
+flag and query hint intentionally share the search epoch line.
+
+AMD support is selected by CPUID extended leaf =0x80000001=, ECX bit 29.
+The assembly uses MONITORX with zero extensions and MWAITX with EAX zero,
+ECX two and a timeout in EBX. Counter ticks are calibrated with RDTSC over
+a 5 ms Instant window, once per relevant worker/session initialization.
+That calibration is not suitable for org-view's UI startup path.
+
+| Owner           | Watched publication              | Timer slice | Active bound |
+|-----------------+----------------------------------+-------------+--------------|
+| Session UI      | Listener's queued-event epoch    | 250 us      | 10 seconds   |
+| Search worker   | Job epoch, ready/query hints     | 50 us       | 10 seconds   |
+| Render worker   | Search-to-render job epoch       | 50 us       | 10 seconds   |
+| Foreground wait | Head/tail/result-ready epoch     | 350 us      | Predicate    |
+
+The session listener blocks on its socket, sends an event through mpsc,
+then increments EventWakeLine. During the active window the session loop
+observes the epoch before trying the channel, rechecks after MONITORX and
+uses MWAITX while empty. It prefetches a selected render-cache working set
+at most once per millisecond. After ten seconds without a session event it
+returns to blocking channel receive. Startup seeds activity to the present.
+The startup configuration enables this on supported hardware by default;
+=ASG_TUI_KEEP_WARM= disables it.
+
+The search worker also supports a 30 us busy-spin after a foreground ready
+hint, anticipating the job. Its optional speculative data prefetch is off
+by default. Legacy pure-spin, bounded-spin and park-timeout controls remain
+for experiments. Render/search dormancy returns to thread park; submitters
+retain unpark as well as the epoch update. warm_kick re-arms both workers
+at session start. The current constant is ten seconds, despite stale
+three-second wording elsewhere in these source comments.
+
+Foreground waits retain the mutex-protected result predicate. They sample
+the epoch while holding the lock, unlock, monitor/recheck/wait, then relock.
+Result producers unlock before incrementing the foreground epoch and also
+notify the existing condvar. Unsupported hosts use that condvar. The
+350 us slice is a recovery bound, not an intended batching delay.
+
+Only the AMD x86-64 backend is implemented. Intel UMONITOR/UMWAIT and ARM
+exclusive-monitor/event waits are planned, not portable implementations
+already available to copy. Unsupported hosts retain park, timed park,
+blocking receive or condvar according to the caller. Search/render clamp
+explicit hardware-wait overrides to zero when unsupported. A transplant
+must gate every entry on supported hardware, including explicit overrides.
+
+* Hardware and power limits
+:PROPERTIES:
+:ID: org:01a1665e-ef37-702a-a168-79a45c048cd9
+:ADDED: [2026-10-22 Thu 18:27]
+:END:
+The AMD manual defines EAX zero as a C1 request, not Intel's C0.1/C0.2.
+MWAITX is permitted at any privilege level; its power state is an
+implementation-dependent hint. Its timer uses the low 32 bits of EBX in
+TSC-equivalent clocks; zero removes the timer exit. Check CPUID once,
+clamp a nonzero bounded timeout, and recheck the predicate after arming.
+An interrupt or unrelated monitored-line store can end a wait. The
+instruction gives no exact exit reason or guaranteed nanosecond latency.
+[[https://device.report/m/b138b9b815a22d48c1822fe0f2ee0044cd6b7a40384b7f306d0d1052618f3098][AMD manual, Volume 3, pages 258--259 (mirror)]].
+[[https://kernel.googlesource.com/pub/scm/linux/kernel/git/torvalds/linux.git/+/7a9b8bdb6af3e19fb8e3dc7a3caf6a9ea1bed8cd/arch/x86/include/asm/mwait.h][Linux's instruction wrappers]] also document the timer units and width.
+
+The sessions telemetry's Cacheline/Timeout labels infer cause from the
+post-wait predicate. A Timeout label also covers interrupts and spurious
+returns without a changed predicate; it is not a hardware timer-reason bit.
+New telemetry should describe observed predicate changes and elapsed time.
+
+The code claims low hardware power while Linux may account the waiting
+thread as nearly 100% busy. It contains no measured wattage or battery
+result establishing that cost here. Timer-only operation nominally revisits
+the session loop about 4,000 times/second and each worker about 20,000;
+interrupts and stores can add returns. Prefetch and the optional busy-spin
+add work beyond the wait instruction. Three warm cores cost more than one;
+all bounded windows expire to true kernel blocking. Neither 100% top usage
+nor a low instruction count establishes battery cost. Package energy,
+frequency and scheduler interference need comparison under the quiet hold.
+
+* Org-view mapping
+:PROPERTIES:
+:ID: org:01a1665e-ef37-702a-a168-79a3b3bdbe8b
+:ADDED: [2026-10-22 Thu 18:27]
+:END:
+At org-view revision =6ba3fe17=,
+[[file-rev:6ba3fe17:src/tui/key_input.rs][one input decoder]] calls crossterm's poll/read.
+The native [[file-rev:6ba3fe17:vendor/crossterm/src/event/source/unix/tty.rs][terminal event source]]
+blocks in poll on tty and the SIGWINCH pipe. No other thread currently
+publishes each terminal key into a monitored application cache line.
+Watching an epoch while still doing that blocking poll cannot retain the
+UI core. Polling the tty every 250 us instead would add syscalls and up to
+a slice of detection delay; it would not reproduce the sessions protocol.
+
+[[file-rev:6ba3fe17:src/worker.rs][Workers]] publish before
+[[file-rev:6ba3fe17:src/wake.rs][result_ready]] signals the native poll via SIGWINCH.
+They should retain those channels, cancellation and publication ordering.
+They can later share a typed epoch-notifier abstraction when a measured
+critical handoff justifies it; notification must follow payload publication.
+Warming every general worker is not supported by this motion evidence.
+
+The [[file-rev:6ba3fe17:src/tui/interaction_collector.rs][collector]] drains bounded trace batches,
+parks for up to 100 ms and is unparked by
+[[file-rev:6ba3fe17:src/event_trace.rs][trace publication boundaries]].
+It is placed away from the UI on hybrid hosts. Ordinary motion does not
+await its aggregation; Stats reports are explicit asynchronous requests.
+Keeping that core shallow is not a first experiment for this UI CPI tail.
+The [[file:../C869/index.org][C869 investigation]] did not establish a blocking worker
+handoff or C3 causation: most median and tail keys both followed C3 exits.
+
+* Proposed experiment
+:PROPERTIES:
+:ID: org:01a1665e-ef37-702a-a168-79a26089590d
+:ADDED: [2026-10-22 Thu 18:27]
+:END:
+Use one opt-in Linux x86-64 MWAITX companion service on the same logical CPU
+as the UI, initially only in the fixed-core experiment. UI stays the sole
+terminal reader and blocks normally. When UI sleeps, the companion becomes
+runnable on that CPU and uses C1-hinted MWAITX; when UI wakes, normal
+scheduler preemption must let UI run. This tests cache/core warmth without
+adding an input-reader scheduling hop. It does not promise a cache-line
+wake directly into the UI: UI still wakes through its existing kernel poll.
+
+A session-owned Arc holds an isolated activity generation and shutdown
+state. Accepted user input extends a ten-second deadline and signals the
+companion by a Release epoch update plus unpark for dormant state. The
+companion monitors, rechecks activity/cancellation and waits for at most
+250 us per slice; it parks when the deadline expires. No self-produced
+animation or worker completion extends activity. There is no cache walk,
+prerender or periodic terminal output. Calibration runs away from UI;
+no per-event environment reads, allocation or formatting are introduced.
+A WorkerJob service owns cancellation and lifetime; unsupported hardware
+or affinity failure leaves the normal path intact. Test the monitor/recheck
+race, shutdown, activity expiry and disabled zero-allocation path.
+
+For this probe both UI and companion must stay on one logical CPU.
+Production UI normally has a multi-core fast affinity mask; do not silently
+warm the whole mask or claim this fixed-core probe represents migration.
+A deployable affinity policy requires a separate decision after evidence.
+Do not add real-time scheduling. An inability to preempt the companion
+promptly, excess power or worse p99 rejects this variant.
+
+The exact sessions topology is the alternative: a readiness/input service
+publishes a bounded queue and epoch while UI itself uses MWAITX. That moves
+input ownership and introduces a cold listener wake on every first key.
+It needs its own ingress, fragmented-Escape, resize, hangup, suspension and
+backpressure review. It is a larger initial change than the companion.
+Neither design is authorized by the current notes-only allowed paths.
+
+* Comparison proposal
+:PROPERTIES:
+:ID: org:01a1665e-ef37-702a-a168-79a1ee74dde7
+:ADDED: [2026-10-22 Thu 18:27]
+:END:
+First isolate deep idle with the card's same-binary C3-enabled/disabled
+comparison, before attributing a MWAITX result to cache retention. Keep the
+native binary, affinity, collector placement, governor and workloads fixed.
+CPU 17 is a dense core with SMT sibling 5; its configured exit latencies
+are POLL 0 us, C1 1 us, C2 18 us and C3 350 us, with all states enabled.
+Its governor is powersave and advertised maximum is 3,289,474 kHz.
+The card's listed fast cores are a different set. Tavis must approve whether
+to target the pinned pair 5/17 or use an approved fast-core placement.
+No state file or affinity was written during research.
+
+Proposed bounded sample: six paired blocks, each arm with 250 keys at
+30 ms pacing in wide Org Left/Right, phone Rust Up/Down and wide Stats
+Left/Right. Stats stays off charts. This is 270 seconds of paced input;
+allow setup, state transitions and paired idle-power windows within a
+510-second plan and hard stop at 570 seconds. Alternate arm order. Tavis
+changes and restores only the approved C3 controls, preserving their
+original values. Core 17 is the counter target unless explicitly reassigned.
+
+Collect p50/p99, per-key user instructions/cycles and active frequency;
+record idle-state transitions and scheduler activity on UI and its sibling.
+Use the existing event boundaries rather than new per-key diagnostic
+syscalls. These roots begin after application input observation; their
+latency and CPI test execution after idle, not the entire interrupt/poll
+wake delay before ingress. State that boundary in the result. Compare
+package energy during equal idle windows as well as the
+paced cohorts, with all other workers held. Energy interfaces exist here;
+readability and isolation must be checked for the approved run. Package
+energy is host-wide and is not a per-core battery estimate.
+
+Report paired-block confidence intervals for percentile differences and
+CPI, preserving within-run dependence. Six blocks offer limited tail power;
+wide intervals mean inconclusive, not permission for extra rounds. Confirm
+state changes took effect and were restored. The C3 effect is the observed
+tail reduction, not all residual p99. Only after approval and that result
+should the MWAITX companion be implemented and compared within a separately
+approved sub-ten-minute measurement. No system change without Tavis.

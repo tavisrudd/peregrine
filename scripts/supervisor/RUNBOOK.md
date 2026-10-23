@@ -196,6 +196,30 @@ commit card notes only when no worker's fast-forward is pending.
 - Tavis closed the idle research panes codex-3 and codex-5 (2026-10-22);
   three coding workers remain (codex-1, codex-2, codex-4). A research card
   needs a relaunched pane, which Tavis approves.
+- Previews (2026-10-22): Tavis tests combined previews before landing.
+  Workers send a `state=ready` line with msg starting `code-complete:` when
+  their code passes focused checks; build the preview from main plus those
+  branches (`~/.cache/org-view/worktrees/preview-c779`, branch
+  `preview/c779`), either as a retained binary or as the `org-view-1` profile
+  entry at priority 3 (see the memory note `preview-deploy`). Remove the
+  entry once the work lands; `c` launches whatever `ov` resolves to.
+- Builds target the host CPU (2026-10-22): `flake.nix` and
+  `scripts/retain-bin.sh` use `-C target-cpu=native`; native retained
+  binaries carry a `-native` suffix and plain names are baseline builds.
+  Never compare instruction counts across the two.
+- Quiet-host runs: hold the other workers' builds, wait until no `rustc`
+  and no org-view test binaries run, then GO; release the hold as soon as
+  the worker mails `measurement-finished`. Another project (ergodis) builds
+  on this host and cannot be held: use pinned instruction counts or
+  response-gated input when it is active. Swap is zram; judge quiet by
+  memory pressure and load, not the swap total.
+- Tracing permissions were opened for profiling on 2026-10-22
+  (`perf_event_paranoid=-1`, readable tracefs events and metadata,
+  `kptr_restrict=0`); they reset at reboot, and Tavis reapplies them.
+- Tavis's per-key rules: no system calls on fast events by default
+  (`OV_INTERACTION_USAGE=full` turns capture on); environment read only at
+  startup; diagnostics such as the damage overlay are a no-op when off;
+  watch p99 first.
 - Temporary bump (2026-10-21): a second research worker, codex-5 at high
   effort, ran the C849 performance sweep beside C364; it retired when C849
   closed.

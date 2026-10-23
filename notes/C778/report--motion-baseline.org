@@ -76,6 +76,13 @@ private server is ov-codex-2; scratch XDG configuration, state, data and cache
 isolate user files. Binaries are retained from the revisions named above;
 rebuilding is outside the measured window.
 
+The historical Stats setup searched the ordinary Frozen snapshot paragraph
+under Details and filtered chart glyphs on its chosen row. Left/Right was
+intended to stay on that text; Up/Down also visited the preceding row, which
+was not checked. Neither case asserted that no detail pane appeared. The raw
+screens were deleted, so Stats results cannot retrospectively exclude
+detail-pane work if setup or adjacent motion crossed chart cells.
+
 * Baseline on main
 :PROPERTIES:
 :ID: org:01a16421-924c-76d2-98c8-5664071d14f6
@@ -600,6 +607,10 @@ correlated shifts between directions and uses no extra runs.
 :ID: org:01a16421-924b-72fe-96e5-218b0cdb25ae
 :ADDED: [2026-10-22 Thu 08:01]
 :END:
+
+Directional flags are uncorrected across many comparisons; isolated flags
+are expected by chance.
+
 
 Only the rows below exceed their respective empirical floors. Each row names
 the direction, comparison and affected metric; delta and floor are

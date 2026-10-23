@@ -10,10 +10,19 @@
 :ID: org:01a166ad-8cfd-74b4-9256-5ef0bdc463a7
 :ADDED: [2026-10-22 Thu 19:53]
 :END:
+:CLOCK:
+CLOCK: [2026-10-22 Thu 21:06]--[2026-10-22 Thu 22:09] => 1:03
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-22 Thu 21:05]
   Agent: opus-5.5-medium
   Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+- Clock-in [2026-10-22 Thu 21:06]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-out [2026-10-22 Thu 22:09]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
 :END:
 #+title: C886 — Outline header keeps the heading's own faces
 #+date: 2026-10-22
@@ -51,7 +60,7 @@ the source header adapter if it needs the same, their tests,
 =docs/context/drawing-and-input.org=.
 
 Done when:
-- [ ] "Record 1 · 8.30 ms" shows its unit shaded in the header; other
+- [X] "Record 1 · 8.30 ms" shows its unit shaded in the header; other
   headings keep their inline faces; screenshots at both widths.
 - [ ] Quick gate passes (no per-key cost).
 
@@ -60,3 +69,69 @@ Done when:
 :ID: org:01a166ad-ae0a-76a1-a06f-3abecf04d9b3
 :ADDED: [2026-10-22 Thu 19:53]
 :END:
+
+The shared header keeps plain labels for fitting and source-hit coordinates,
+and caches disjoint inline-face spans separately. Preparation is keyed by
+immutable document revision, canonical heading offset and theme generation;
+point, scrolling and terminal width do not change that key. The adapter
+prepares one unwrapped heading through the ordinary renderer, using the
+canonical literals and appearance annotations, including generated units.
+No buffer-kind branch or alternate drawing path is introduced.
+
+The expected steady-motion cost is unchanged: the existing source-range
+cache returns before entry/style preparation, and a refresh that keeps the
+same heading reuses its face spans. Cache-call and allocation regressions
+cover this claim; the quick gate checks instructions. Width fitting clips
+faces before the ellipsis. Existing link and hover layers keep their order.
+
+Implementation =7195b6f7= preserves prepared inline channels over the header's
+heading face. Header unit/background, code/link faces, Unicode clipping,
+source-section offsets and immutable preparation changes pass regression
+checks. Revisiting headings uses the per-preparation cache; warm unchanged
+and paging redraws allocate zero. Formatting, workspace tests and clippy
+pass. The code-complete marker is sent; terminal and quick-gate checks follow.
+
+Live terminal checks at 100 and 54 columns show Record 1's header unit in
+=#808080=, with its numeric value still in heading =#c57bdb=. Org code,
+underlined emphasis and links retain their faces; Markdown code and link
+faces remain distinct. All six screenshots were opened and checked for
+colour, fitting and intact body/modeline text. The private server is stopped.
+
+The Org and Markdown scroll frame checker reports zero findings at both
+widths, including reference-row agreement and consistent headers. The
+initial allocation check exposed face preparation when revisiting a
+heading; retaining those prepared spans fixes that regression, without
+changing the existing zero-allocation ceiling.
+
+The first quick gate rejects candidate =7195b6f7=: Org/Rust/Stats desktop
+ratios are 1.0018/1.0014/1.0020; phone Org/Rust/Stats ratios are
+1.0017/1.0004/1.0659. Rust phone passes equivalence; the other cases reject
+regression. Maximum A/A deviations are below 0.20%, so the regression is
+real for this workload. The run takes 183.6 seconds, with no abort.
+
+The follow-up keeps added face state behind one pointer so moving
+HeaderLine through its existing generic access does not copy extra vectors.
+Plain headings can answer from their prepared facts without rendering:
+unchanged raw/display title, no keyword, styled code literal or
+appearance. Styled headings retain the same prepared cache and ordinary renderer fallback.
+The failed comparison remains evidence; the revised candidate gets one
+quick gate after checks, without adding cases or rounds.
+
+The fitting vector shares the boxed header cache: default/move operations
+on HeaderLine carry less inline state than before the feature. Generated
+plain-text literals are inert; their face query allocates zero and does not
+invoke the renderer. Code literals and appearance annotations still take
+the ordinary prepared path.
+
+Paused for the night with the revised cache draft uncommitted in the
+worktree. Its formatting and full workspace tests pass. Clippy was queued
+behind another worker's retained test build and cancelled before starting
+on the supervisor's pause instruction. No revised candidate or second
+quick gate has run. The first candidate's failed gate remains above.
+
+Next: run clippy, commit the cache revision, rebase onto current main,
+touch build.rs and rerun the full checks. Recheck terminal faces at both
+widths, retain a matching native candidate and run the revised quick gate
+once. The retained 108566f1 control includes C787; later main changes so
+far affect presenter tests only. Do not mark the task done until the
+performance gate passes.

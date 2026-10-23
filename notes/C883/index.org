@@ -11,6 +11,9 @@
 :ADDED: [2026-10-22 Thu 18:30]
 :DEPENDS_ON: C875
 :END:
+:CLOCK:
+CLOCK: [2026-10-22 Thu 22:00]--[2026-10-22 Thu 22:10] => 0:10
+:END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C875 [2026-10-22 Thu 18:30]
   Agent: opus-5.5-medium
@@ -18,6 +21,12 @@
 - Card state TODO → STARTED [2026-10-22 Thu 21:58]
   Agent: opus-5.5-medium
   Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+- Clock-in [2026-10-22 Thu 22:00]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-out [2026-10-22 Thu 22:10]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
 :END:
 #+title: C883 — Damage overlay off path without per-pass checks
 #+date: 2026-10-22
@@ -63,3 +72,23 @@ Done when:
 :ID: org:01a16661-57bd-7206-a620-10262f1274f8
 :ADDED: [2026-10-22 Thu 18:30]
 :END:
+
+Paused at the supervisor's overnight stop before source edits or
+measurement. The worktree remains clean at main 95918049. The control
+retain's release build completed, but its test build was still running;
+the owned retain process group was terminated for the pause, so this is
+not a completed retained control.
+
+Static inspection finds one enabled-state read per loop pass, reused by
+three call sites: prepare/tick before composition, the readiness-deadline
+merge, and the terminal-input-deadline merge. The frame encoder already
+uses the no-decoration instantiation. No instruction-cost attribution or
+performance conclusion has been established yet.
+
+Next: finish retaining the native main control and tests, then compare
+the loop's generated instructions with a diagnostic build whose overlay
+loop hooks are unreachable. Try selecting small monomorphized deadline
+helpers once per pass without duplicating run_core_loop. Keep deadline
+reads at their existing phases: a real presentation can create a new
+restore deadline after the initial mode selection. Check the instruction
+gate and hot-loop code size before deciding whether to keep the change.
