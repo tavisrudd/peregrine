@@ -241,17 +241,16 @@ fn warmed_left_right_event_loop_does_not_allocate() {
     ) {
         return;
     }
-    let path = Path::new("loop-allocation.org");
-    let source = crate::document::OutlineDocument::from_source(
-        &crate::mode::ORG_MODE,
-        "* Parent\nA short line for horizontal motion.\n",
-        path,
-    );
+    let text = "* Parent\nA short line for horizontal motion.\n";
+    let fixture =
+        crate::test_fixtures::FixtureDir::new(&[("loop-allocation.org", text.as_bytes())]);
+    let path = fixture.path().join("loop-allocation.org");
+    let source = crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, text, &path);
     let mut output = presenter::UiOutput::stdout();
     let guard = presenter::TerminalGuard::new(&output).unwrap();
     let mut initialized = bootstrap::initialize(
         &source,
-        path,
+        &path,
         None,
         false,
         bootstrap::Startup::default(),
@@ -262,7 +261,7 @@ fn warmed_left_right_event_loop_does_not_allocate() {
         &source,
         &mut output,
         &mut initialized,
-        path,
+        &path,
         &[KeyCode::Right, KeyCode::Left],
         |nav| {
             (
@@ -354,6 +353,17 @@ fn assert_loop_motion_allocations(
 ) {
     use crate::tui::{interaction_input::InputEvent, interaction_statistics::Kind, run_core_loop};
     use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
+    // Keep monitoring active and prove the loaded file stays unchanged through
+    // warm-up as well as counted passes.
+    let watched = initialized
+        .runtime
+        .navigation
+        .visible_file_resource()
+        .expect("the motion fixture exercises a watched file");
+    assert!(
+        watched.file_stamp.is_some(),
+        "motion fixture must have a loaded disk baseline: {path:?}",
+    );
     for pass in 0..keys.len() * 3 {
         let code = keys[pass % keys.len()];
         // Fixture storage and ingress observation are outside the loop counter.
@@ -388,5 +398,10 @@ fn assert_loop_motion_allocations(
                 "queued {code:?} must actually move point"
             );
         }
+        assert!(
+            !watched.stale(),
+            "unchanged motion fixture became stale on pass {pass} ({code:?}); path={path:?}; loaded stamp={:?}",
+            watched.file_stamp,
+        );
     }
 }
