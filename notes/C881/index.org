@@ -9,11 +9,25 @@
 :SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
 :ID: org:01a1661e-6f43-716a-a1d7-2c1b440c691c
 :ADDED: [2026-10-22 Thu 17:17]
+:CLOCK_SESSION_ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+:END:
+:CLOCK:
+CLOCK: [2026-10-22 Thu 17:45]--[2026-10-22 Thu 18:13] => 0:28
+CLOCK: [2026-10-22 Thu 18:14]
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-22 Thu 17:42]
   Agent: opus-5.5-medium
   Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+- Clock-in [2026-10-22 Thu 17:45]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-out [2026-10-22 Thu 18:13]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-in [2026-10-22 Thu 18:14]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
 :END:
 #+title: C881 — Per-neighbour planning and producer cost per key
 #+date: 2026-10-22
@@ -56,24 +70,234 @@ Allowed paths: this card and its notes for the diagnosis; code paths named
 in the approved design.
 
 Done when:
-- [ ] The per-neighbour instructions attributed to named code with numbers.
+- [X] The per-neighbour instructions attributed to named code with numbers.
 - [ ] An approved removal design, implemented, with the fixed-width gate
   met or the remaining cost explained.
 
-* TODO Attribute per-neighbour work
+* DONE Attribute per-neighbour work
+
+The dominant removable work is repeated parked-window resolution and
+validation, followed by rebuilding/copying layout inputs. The larger
+source-only remainder includes repeated preparation and readiness checks.
+This is CPU work in the existing retained-frame path: every measured key
+completes separately and writes zero terminal rows.
+
+The retained native profiling build is main =be44978e=, Rust 1.99.0,
+release optimization with line tables. The C879 setup keeps the active
+pane 84 columns by 47 allocated rows: zero neighbours uses 84 by 48;
+three neighbours uses 169 by 48, with an unchanged right column split
+horizontally. Both Org and Rust use 4,096 response-gated Left/Right keys,
+UI thread only on CPU 18, ASLR disabled. Diagnostic retention is raised to
+262,144 trace records and 8,192 samples to retain the complete sequence.
+
+Exact UI instruction counts per key are:
+
+| Surface | No neighbours | Three neighbours | Increment |
+|---------+---------------+------------------+-----------|
+| Org     |       105,774 |          162,686 |    56,912 |
+| Rust    |        88,911 |          151,890 |    62,979 |
+
+This is the authorized zero-to-three comparison. It includes adding the
+right column and widening the shared frame row, unlike C879's one-to-three
+comparison at constant frame width. It does not replace the 36.7k/40.9k
+one-to-three measurements or assert an equal cost for each neighbour.
+
+The simultaneous =instructions:u= profiler uses period 50,000,
+=--call-graph dwarf,65528= and compressed output. Faster period-5,000
+captures throttle and lose records; they are excluded from attribution.
+The retained captures have zero lost samples, but brief throttling remains.
+Summed sampled periods cover 99.99%, 99.83%, 99.91% and 97.88% of the
+independent exact counts for Org zero/three and Rust zero/three. The last
+row below keeps that uncovered increment explicit.
+
+Rust caller chains remain largely incomplete even with the maximum stack
+capture. These are attributed sampled instruction-pointer differences,
+not inferred inclusive caller costs. Each estimate is sampled periods
+divided by key count, rounded to 0.1k instructions per key. Small rows
+have sampling uncertainty; shared hashing and copying are not assigned to
+an unwound caller. Counts are diagnostic, not a powered regression verdict.
+
+| Named self work                    | Org delta k | Rust delta k |
+|------------------------------------+-------------+--------------|
+| SipHasher::write                   |        13.2 |         14.0 |
+| Navigation::attached_window_mut     |        10.3 |          8.7 |
+| WindowRef hash_one                 |         2.3 |          3.0 |
+| Navigation::parked_view            |         2.0 |          2.5 |
+| Navigation::parked_runtime         |         1.5 |          1.3 |
+| memmove                           |         5.8 |          5.5 |
+| Producer and placed layout         |         4.7 |          4.7 |
+| Styling and readiness              |         1.0 |          5.6 |
+| Paint-record planning              |         3.7 |          4.0 |
+| Witness and proof lookup           |         2.3 |          3.5 |
+| Frame compose/publish/loop         |         1.9 |          3.2 |
+| Other sampled locations, net       |         8.0 |          3.8 |
+| Unsampled counter remainder, net   |         0.3 |          3.1 |
+| Exact total                        |        56.9 |         63.0 |
+
+Producer layout means =App::layout_with_tree= or
+=SourceView::layout_for_size=, =FrameLayout::placed_window= and
+=LayoutInputs::eq=. Styling names =App::visible_rows_styled=,
+=SourceView::poll_preparation=, =SourceView::first_viewport_ready= and
+=Receiver<HighlightResult>::try_recv=. Paint planning names
+=Canvas::plan_body=, =Canvas::plan_chrome_identity=,
+=PresentedCells::reusable= and =PaintRecord::same_cells=. Witness/proof
+work includes =position_witness=, =Row::copy_owner= and the =ProofRegion=
+map/hash functions. All table buckets are disjoint self work.
+
+The source explains repeated access without relying on broken caller chains:
+[[file-rev:be44978e:src/tui/navigation/windows.rs][parked-window access]] resolves the WindowRef map and checks runtime applicability;
+mutable access also reconciles shared buffer state. Separate
+[[file-rev:be44978e:src/tui/frame_state.rs][frame phases]] repeat those operations for polling, readiness, planning,
+drawing, auxiliary staging and auxiliary commit. For each peer, staging
+alone asks for runtime, mutable view and entry view separately; commit
+asks for mutable view and entry view separately. Those paths run even for
+ordinary views without entries or a companion. Applicability itself is
+[[file-rev:be44978e:src/tui/buffer_store.rs][a generational buffer/runtime check]], which must be preserved.
+
+[[file-rev:be44978e:src/tui/document_view/projection.rs][Document layout]] and
+[[file-rev:be44978e:src/tui/source_view.rs][source layout]] both construct request/input values before consulting their cache.
+[[file-rev:be44978e:src/tui/window.rs][WindowPaint]] passes the large FrameLayout by value through repeated identity queries.
+[[file-rev:be44978e:src/tui/frame_present.rs][Frame composition and publication]] revisit each peer in the phases above.
+The profile attributes their cost; it does not establish that every shared
+SipHash or memmove sample belongs to one particular phase.
+
+Four lower-rate profiles take 92.6 seconds; the rejected faster captures
+take 16.2 seconds. Measurement remains below ten minutes. No source code
+has changed.
 :PROPERTIES:
 :ID: org:01a1661e-9037-752d-b467-4cf451061075
 :ADDED: [2026-10-22 Thu 17:17]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-22 Thu 18:12] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+:END:
 
 * TODO Removal design
+:PROPERTIES:
+:ID: org:01a16650-fe28-7518-85d1-df99d9d40bbd
+:ADDED: [2026-10-22 Thu 18:12]
+:END:
+
+Proposed bounded removal design:
+
+- Prepare visible peers through one generic frame-scoped access facet:
+  resolve and validate each attachment once for the preparation pass, then
+  use its runtime and buffer directly for geometry, styling and placement.
+  Compose/stage auxiliary work through the same resolved peer access;
+  commit uses one resolved access per peer after successful publication.
+  Split Navigation borrows into selected/peer/store facets as needed;
+  keep all references within the transaction and preserve generational,
+  nonce, resource-epoch and revocation checks. Fuse repeated helpers rather
+  than changing registry storage or installing a cross-frame authority cache.
+- Capture whether a peer owns entries or an auxiliary companion during that
+  pass, through the existing generic capabilities. Stable absence skips
+  empty stage/commit walks. A present-to-absent transition still revokes
+  the old auxiliary hit authority through the ordinary publication path.
+  Ready peers never prevent pending peers from being polled.
+- Prepare one placed layout per owner after polling. Pass that layout by
+  reference to identity/readiness helpers instead of reconstructing and
+  copying it repeatedly. Reuse the producers' current exact layout-cache
+  inputs, with no new cross-frame validity rule. A painter that changes its
+  identity still takes C759's existing revalidation/full-paint fallback.
+  Body/chrome records and retained cells stay in C759's single mechanism.
+
+Fermi estimate: parked access plus its distinct WindowRef hash is 16.1k
+Org/15.5k Rust of the zero-to-three increment. Repeated layout construction
+and shared copying add up to 10.5k/10.2k, although not every copy belongs to
+layout. Reduce the repeated access passes and layout copies first. Shared
+SipHash is another 13.2k/14.0k ceiling, not a promised saving, because its
+caller attribution is incomplete. Re-run the fixed-width gate after this
+slice; record the named residual if it remains rather than promise flat
+cost from these samples alone.
+
+Fold in both review nits in the same implementation: assert body/chrome
+rectangle disjointness before the active-body shortcut in =paints_row=;
+change the fulfilled-demand comment to say syntax-colour changes.
+
+Validation covers unchanged-frame equivalence and zero warm allocations,
+plus shared folds/marks, geometry/style installation, attachment revocation
+or replacement, split close/reopen, hover, and companion/entry disappearance
+with old hits revoked. The quick gate and the fixed-width one-to-four
+window counts decide the delivered gain. No latency run is proposed.
+
+** DONE Question for supervisor
+Approve this bounded access/layout design before implementation? Proposed
+paths are =src/tui/navigation.rs=, =src/tui/navigation/windows.rs=,
+=src/tui/frame_state.rs=, =src/tui/frame_present.rs=,
+=src/tui/window.rs=, =src/tui/buffer.rs= (generic capability signatures),
+=src/tui.rs=, =src/tui/document_view/projection.rs=,
+=src/tui/source_view.rs= and its readiness helpers, =src/tui/canvas.rs=
+(the assertion), their tests and the drawing/source/navigation context
+docs. Buffer-store authority semantics, scheduling and registry storage
+stay as they are. If safe borrow consolidation needs a storage change or
+an authority exception, stop and ask before it. No implementation is made.
 :PROPERTIES:
 :ID: org:01a1661e-9037-752d-b467-4cf3fef6f29c
 :ADDED: [2026-10-22 Thu 17:17]
 :END:
+:LOGBOOK:
+- State "DONE"       from "" [2026-10-22 Thu 18:33] \\
+  Supervisor approved access/layout slice and fast small-ID hashing
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+:END:
+
+Approval: the supervisor approves the proposed paths and bounded design.
+Keep buffer-store authority semantics and registry storage unchanged; stop
+and ask if borrow consolidation requires either to change. Also replace
+SipHash for internal small-ID maps on this path with a fast hasher. A
+suitable dependency already locked is preferred. Both nits are included.
+The code-complete marker precedes quick/fixed-width measurement and ready.
+
+* TODO Per-window layout invalidation
+:PROPERTIES:
+:ID: org:01a16685-769b-7003-82bd-36d7d6cec24f
+:ADDED: [2026-10-22 Thu 19:09]
+:END:
+
+Tavis (2026-10-22, with the damage overlay from
+[[file:../C875/index.org][C875]]): toggling the tree in any window makes every
+window's modeline flash, so all of them are repainted. C759's =plan_layout=
+treats any layout change (tree toggle, focus change, a neighbour's resize)
+as a reason to recompose every region in one full pass. Key retention on
+each window's own placed layout instead: a layout change in one window
+invalidates that window's regions and the dividers next to it, while other
+windows whose rectangles, focus and identities are unchanged keep their
+bodies and modelines. Test with the full-repaint equivalence oracle (tree
+toggle in one of two or three windows, C-x o focus change) and assert the
+untouched windows write zero rows.
 
 * TODO Implement and measure
 :PROPERTIES:
 :ID: org:01a1661e-9037-752d-b467-4cf2b8fd5daa
 :ADDED: [2026-10-22 Thu 17:17]
 :END:
+
+Implemented slice: each parked phase borrows one applicable attachment for
+its runtime, view and entry/companion capabilities. Styling and geometry
+facts share one generic readiness admission; every peer is still polled.
+The same applicability checks and shared-state reconciliation remain in
+place, with no reference or authority cached across phases. A covered
+companion still revokes its prior hit rights on an unstaged publication.
+
+Paint identity and read-only layout queries borrow the prepared layout.
+Layout-cache hits compare their key in place rather than copying the
+whole key/layout pair. The WindowRef attachment map and ProofRegion index
+use the already locked rustc-hash implementation; only their hasher
+changes. String/resource maps retain their existing hashing. Both C879
+review nits are included.
+
+Existing frame equivalence, attachment and split tests pass; new coverage
+checks readiness after styling installs geometry, allocation-free cache
+hits and misses, and companion hit revocation. Split motion, hover leave
+and drag release pass in a private terminal at 100 and 54 columns for Org
+and Rust. Opened screenshots show ordinary split bodies and cleared
+divider highlights. The complete suite, clippy and formatting pass before the rebase.
+Implementation is [[file-rev:0f6f1c9b:src/tui/frame_state.rs][0f6f1c9b]], rebased on main =4b999b83= without conflicts.
+The added revocation assertion passes. Full rebased workspace tests, formatting and clippy pass. The
+code-complete marker names =0f6f1c9b=; quick/fixed-width instruction gates
+and the remaining SipHash attribution follow after the C867 hold. Both comparison arms use native release builds
+from that common base, including C866 and C875.
+
