@@ -1570,8 +1570,11 @@ has no such keywords.
 | `M-RET`                                        | Open the current location in an editor                        |
 | `C-z`                                          | In the document and source views, suspend `ov` to the shell   |
 
-`q` (`M-x kill-buffer`) destroys the current buffer and releases its retained
-state, then shows a previous buffer. Killing the last buffer quits.
+`q` (`M-x kill-buffer`) switches to the same buffer as `previous-buffer`,
+then releases the killed buffer's retained state in the background after the
+replacement frame is presented. The killed buffer immediately leaves navigation
+and cannot be restored. Killing the last buffer quits without waiting for pending
+cleanup.
 Returning to a frozen inspection uses its retained buffer. If that snapshot was
 killed or evicted, navigation skips it instead of treating its display name as a
 filename.

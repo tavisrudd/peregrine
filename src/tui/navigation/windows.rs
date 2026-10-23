@@ -718,6 +718,16 @@ impl Navigation {
                 self.forget_killed_buffer(&key);
             }
         }
+        if kill {
+            let mut view = window.view;
+            view.cancel_for_retirement();
+            self.disposal.views.push(view);
+            if let Some(parked) = window.parked.take() {
+                let mut view = parked.view;
+                view.cancel_for_retirement();
+                self.disposal.views.push(view);
+            }
+        }
         self.release_unloaded_marks();
         true
     }
@@ -746,7 +756,15 @@ impl Navigation {
             };
             let mut window = self.attached_windows.remove(&reference).unwrap();
             let (width, height) = window.fitted();
-            window.view = self.build_window_view(reference, width, height);
+            let replacement = self.build_window_view(reference, width, height);
+            let mut old = std::mem::replace(&mut window.view, replacement);
+            old.cancel_for_retirement();
+            self.disposal.views.push(old);
+            if let Some(parked) = window.parked.take() {
+                let mut view = parked.view;
+                view.cancel_for_retirement();
+                self.disposal.views.push(view);
+            }
             window.attachment = attachment;
             window.owner = None;
             window.parked = None;
@@ -768,10 +786,9 @@ impl Navigation {
     /// Whether `q` has a buffer to show in place of the one it kills.
     pub(in crate::tui) fn has_kill_replacement(&self) -> bool {
         let here = self.key();
-        self.file_history
+        self.window_buffers
             .iter()
-            .chain(self.window_buffers.iter())
-            .any(|entry| !marks_key(entry, &here))
+            .any(|entry| !marks_key(entry, &here) && self.return_target_live(entry))
     }
 }
 

@@ -1196,6 +1196,12 @@ pub(crate) fn publish_result<T>(send: &mpsc::Sender<T>, result: T, notify: impl 
 }
 
 impl<T> WorkerJob<T> {
+    /// Cancel work while retaining its receiver and any queued result. Owners
+    /// can move the job to a worker before disposing potentially large payloads.
+    pub(crate) fn cancel(&self) {
+        self.control.cancel();
+    }
+
     /// Block on publication while leaving the result for the ordinary owner poll.
     #[cfg(test)]
     pub(crate) fn wait_ready(&mut self) {

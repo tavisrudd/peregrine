@@ -134,6 +134,13 @@ impl PreparedStage {
     }
 }
 impl StageSlot {
+    /// Keep queued Apps owned until the detached slot is dropped on a worker.
+    pub(in crate::tui) fn cancel(&self) {
+        if let Some(job) = &self.preparing {
+            job.cancel();
+        }
+    }
+
     fn start(&mut self, next: App, app: &mut App) {
         if !Arc::ptr_eq(next.buffer.resource(), app.buffer.resource())
             || !next.buffer.runtime().same(app.buffer.runtime())
@@ -502,6 +509,51 @@ mod tests {
         assert_eq!(app.source.len(), document.len());
         assert!(app.folded.contains(&alpha));
         assert!(app.folded.contains(&beta));
+    }
+
+    #[test]
+    fn geometry_cancellation_retains_queued_app_until_worker_disposal() {
+        let next = App::new("* Queued stage\nbody\n", Path::new("queued.org"), 80, 24);
+        let resource = Arc::downgrade(next.buffer.resource());
+        let (_send, mut slot) = queue(next);
+        let (entered, ready) = mpsc::channel();
+        let (cancelled, stopped) = mpsc::channel();
+        slot.preparing = Some(WorkerJob::spawn("cancel retained stage", move |permit| {
+            entered.send(()).unwrap();
+            while !permit.cancelled() {
+                std::thread::yield_now();
+            }
+            cancelled.send(()).unwrap();
+            Err("cancelled".into())
+        }));
+        ready
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .unwrap();
+        slot.cancel();
+        stopped
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .unwrap();
+        assert!(
+            resource.upgrade().is_some(),
+            "cancellation keeps the queued App alive"
+        );
+        let (disposed, receipt) = mpsc::channel();
+        let job = WorkerJob::spawn("dispose retained stage", move |_| {
+            drop(slot);
+            disposed.send(std::thread::current().id()).unwrap();
+            Ok(())
+        });
+        assert_ne!(
+            receipt
+                .recv_timeout(std::time::Duration::from_secs(5))
+                .unwrap(),
+            std::thread::current().id()
+        );
+        assert!(
+            resource.upgrade().is_none(),
+            "worker releases the actual queued App"
+        );
+        drop(job);
     }
 
     #[test]

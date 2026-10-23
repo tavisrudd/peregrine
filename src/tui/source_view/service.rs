@@ -430,6 +430,23 @@ impl SourceDemand {
             .send(WorkerInput::Demand(self.service.request(&state)))
             .map_err(|_| mpsc::SendError(()))
     }
+    /// Revoke demand immediately; the retirement worker releases ready caches.
+    pub(super) fn cancel_for_retirement(&self, epoch: usize) {
+        let mut state = self
+            .service
+            .state
+            .lock()
+            .expect("source service is not poisoned");
+        if let Some(subscriber) = state.subscribers.get_mut(&self.id) {
+            subscriber.epoch = epoch;
+            subscriber.demand = None;
+        }
+        let _ = self
+            .service
+            .requests
+            .send(WorkerInput::Demand(self.service.request(&state)));
+    }
+
     pub(super) fn suspend(&self, epoch: usize) {
         let mut state = self
             .service

@@ -427,6 +427,14 @@ window owners.
   windows. Burying and returning therefore retain the refreshed in-memory revision.
   DocumentInterpretation and SourceInterpretation group mode/facts/folds/marks;
   window point/search/zoom/projections remain in their view facades. Canonical document fold authority is shared through window-local projections.
+  Kill and previous-buffer share the selected window's buffer-order switch.
+  Kill revokes the old identity and removes its navigation entries synchronously;
+  its detached provider and orphaned split facades remain in Navigation's disposal
+  queue until the existing post-present callback. That callback starts finite
+  buffer-retire jobs; it never waits for destruction. Source retirement cancels
+  its demand without clearing shared ready caches on the UI thread. Cancelled
+  retirement skips remaining payload destruction, and the last-buffer exit
+  abandons unreachable payloads to process teardown rather than blocking exit.
   =navigation/windows.rs= owns real managed attachments and each window's selected
   runtime, local history/order and input pace. Mode admission rebinds every
   affected window before its next command; a parked inactive mode is ineligible.
@@ -905,9 +913,10 @@ window owners.
   are reused without disk metadata checks; evicted directory providers still
   need reconstruction through the production integration route. Configured stdin keeps its immutable in-memory
   authority; returning reuses its retained view without consulting disk metadata.
-  =q= and =M-x kill-buffer= release the current buffer when its replacement
-  is ready, removing it from return history and window switching. Killing
-  the last buffer exits. =M-x bury-buffer= returns along history or the window
+  =q= and =M-x kill-buffer= choose through the same window order as
+  previous-buffer. Revocation and navigation removal are immediate; bulk
+  destruction runs on a worker after the replacement frame is presented.
+  Killing the last buffer exits without waiting for destruction. =M-x bury-buffer= returns along history or the window
   order without destroying the buffer. =x b= lists open buffers independently
   of file marks retained after killing. A document background reflow with
   the same outline transfers the existing companion to the completed view.

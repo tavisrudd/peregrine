@@ -2113,6 +2113,18 @@ impl SourceView {
     /// thread-affine, so the worker retains it while waiting for requests.
     /// Drop highlighted rows; dropping the buffer closes the channel and
     /// releases both the parked worker and its bounded checkpoints.
+    /// Stop this window's demand without freeing its caches before a frame.
+    pub(super) fn cancel_for_retirement(&mut self) {
+        self.highlight_epoch = self.highlight_epoch.wrapping_add(1);
+        self.request.cancel_for_retirement(self.highlight_epoch);
+        if let Some(job) = &self.literal_style_job {
+            job.cancel();
+        }
+        if let Some(job) = &self.projection_job {
+            job.cancel();
+        }
+    }
+
     pub(super) fn suspend_highlighting(&mut self) {
         self.paint_changed();
         self.literal_style_job = None;

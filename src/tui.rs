@@ -8039,10 +8039,18 @@ fn run_core_loop(
                             }
                             continue;
                         }
+                        let session = session_data(
+                            &runtime.messages,
+                            &runtime.frame.input.keymap,
+                            runtime.navigation.major_mode(),
+                            &runtime.navigation_defaults,
+                            runtime.frame.input.interaction_timing.snapshot.as_ref(),
+                        );
                         let visit = if command == ViewCommand::KillBuffer {
                             runtime
                                 .navigation
                                 .kill_buffer(
+                                    &session,
                                     runtime.frame.display.requested.width,
                                     runtime.frame.display.requested.height,
                                 )
@@ -8500,7 +8508,15 @@ fn run_core_loop(
                 continue;
             } else if close && pending_visit.is_none() {
                 // The view's close key invokes the same kill operation as `q`.
+                let session = session_data(
+                    &runtime.messages,
+                    &runtime.frame.input.keymap,
+                    runtime.navigation.major_mode(),
+                    &runtime.navigation_defaults,
+                    runtime.frame.input.interaction_timing.snapshot.as_ref(),
+                );
                 let Some(visit) = runtime.navigation.kill_buffer(
+                    &session,
                     runtime.frame.display.requested.width,
                     runtime.frame.display.requested.height,
                 ) else {

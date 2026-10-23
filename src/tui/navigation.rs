@@ -3,7 +3,7 @@
 //!
 //! Every route that changes the file on screen goes through
 //! [`Navigation::switch_buffer`]: following a link or an xref result, `q`
-//! back through the history, `b` and the mark picker, and the file picker.
+//! through window buffer order, `b` and the mark picker, and the file picker.
 //! The buffer being left is buried whole, with its folds, point, scroll
 //! position, zoom, drawer visibility and search state, and
 //! [`Navigation::reuse`] hands it back exactly as it was left. Only a file
@@ -223,6 +223,17 @@ pub(super) fn modified_now(key: &BufferKey) -> io::Result<Option<SystemTime>> {
 }
 
 impl Buffer {
+    fn cancel_for_retirement(&mut self) {
+        self.mode_runtime_owner().retire_runtime();
+        match self {
+            Self::Document(document) => {
+                if let Some(stage) = &document.stage_rx {
+                    stage.cancel();
+                }
+            }
+            Self::Source(view) => view.cancel_for_retirement(),
+        }
+    }
     /// Identity of the resource actually loaded into this provider. A preview's
     /// provisional request/cache key cannot replace this physical identity.
     pub(super) fn resource_key(&self) -> BufferKey {
@@ -672,7 +683,7 @@ impl Return {
             Return::History => Leave::BACK,
             Return::Kill => Leave {
                 kill: true,
-                ..Leave::BACK
+                ..Leave::STEP
             },
             Return::MarkRing => Leave::TO_MARK,
             Return::Step | Return::ModeSwitch | Return::ModeToggle | Return::Reload => Leave::STEP,
@@ -865,6 +876,60 @@ pub(super) struct DisplayedParts {
     pub(super) stage_rx: Option<super::preparation::StageSlot>,
 }
 
+/// Detached payloads stay alive until the replacement frame has flushed.
+#[derive(Default)]
+struct DeferredDisposal {
+    providers: Vec<OwnedBuffer>,
+    views: Vec<Buffer>,
+    jobs: Vec<WorkerJob<()>>,
+    #[cfg(test)]
+    gate: Option<Box<dyn FnOnce() + Send>>,
+}
+impl DeferredDisposal {
+    fn after_present(&mut self) {
+        self.jobs.retain(|job| job.poll().is_none());
+        if self.providers.is_empty() && self.views.is_empty() {
+            return;
+        }
+        let providers = std::mem::take(&mut self.providers);
+        let views = std::mem::take(&mut self.views);
+        #[cfg(test)]
+        let gate = self.gate.take();
+        self.jobs
+            .push(WorkerJob::spawn("buffer-retire", move |permit| {
+                #[cfg(test)]
+                if let Some(gate) = gate {
+                    gate();
+                }
+                // Cancellation skips remaining destruction on exit. A destructor
+                // already running is ordinary Rust drop and is never joined by UI.
+                for provider in providers {
+                    if permit.cancelled() {
+                        std::mem::forget(provider);
+                    } else {
+                        drop(provider);
+                    }
+                }
+                for view in views {
+                    if permit.cancelled() {
+                        std::mem::forget(view);
+                    } else {
+                        drop(view);
+                    }
+                }
+                Ok(())
+            }));
+    }
+}
+impl Drop for DeferredDisposal {
+    fn drop(&mut self) {
+        // No frame may follow shutdown or an output error. Process teardown
+        // reclaims these unreachable payloads; never start a blocking UI drop.
+        std::mem::forget(std::mem::take(&mut self.providers));
+        std::mem::forget(std::mem::take(&mut self.views));
+    }
+}
+
 pub(super) struct Navigation {
     /// Startup pane identity, used only for explicit client refresh.
     pub(super) tmux_pane: Option<std::ffi::OsString>,
@@ -904,6 +969,7 @@ pub(super) struct Navigation {
     pub(super) fold_return: Option<FoldReturn>,
     pub(super) global_marks: GlobalMarkRing,
     pub(super) buffers: BufferList,
+    disposal: DeferredDisposal,
     /// Alternate major-mode providers, with the same bounded worker lifecycle.
     mode_views: BufferList,
     /// The data version each generated buffer (shown or buried) was last
@@ -1322,6 +1388,7 @@ impl Navigation {
             fold_return: None,
             global_marks: GlobalMarkRing::default(),
             buffers: BufferList::default(),
+            disposal: DeferredDisposal::default(),
             mode_views: BufferList::default(),
             generated_at: HashMap::new(),
             survey: Default::default(),
@@ -1643,6 +1710,7 @@ impl Navigation {
     /// Successful presentation is the only speculative startup admission point.
     /// Repeated frames compare copy-only owner keys before capturing inputs.
     pub(super) fn after_entry_present(&mut self, size: super::ScreenSize) {
+        self.disposal.after_present();
         if !self.entry_prefetch.enabled() {
             return;
         }
@@ -2307,8 +2375,11 @@ impl Navigation {
         }
         self.leave_marks(leave.point);
         let killed = leave.kill.then(|| self.key());
-        if let Some((key, buffer)) = self.take_shown() {
-            if !leave.kill {
+        if let Some((key, mut buffer)) = self.take_shown() {
+            if leave.kill {
+                buffer.cancel_for_retirement();
+                self.disposal.providers.push(buffer);
+            } else {
                 if ephemeral {
                     self.close_departed(key, buffer);
                 } else {
@@ -2353,6 +2424,18 @@ impl Navigation {
         width: usize,
         height: usize,
     ) -> Option<Visit> {
+        self.step_buffer_return(back, from, session, width, height, Return::Step)
+    }
+
+    fn step_buffer_return(
+        &mut self,
+        back: bool,
+        from: Option<&BufferKey>,
+        session: &SessionData,
+        width: usize,
+        height: usize,
+        route: Return,
+    ) -> Option<Visit> {
         let here = self.key();
         let saved = loop {
             let Some(index) = self.window_buffers.neighbour(back, from) else {
@@ -2376,14 +2459,14 @@ impl Navigation {
             self.show_generated(
                 &saved.path,
                 Some(saved.mark),
-                Leave::STEP,
+                route.leave(),
                 session,
                 width,
                 height,
             );
             return Some(Visit::Shown);
         }
-        Some(self.visit(saved, Return::Step, width, height))
+        Some(self.visit(saved, route, width, height))
     }
 
     /// Show the generated buffer at `path` (`*log*`, `*help*`), which its
@@ -2717,8 +2800,13 @@ impl Navigation {
             let _ = self.store.kill(id);
             self.survey.forget_buffer(id);
         }
-        self.buffers.buried.retain(|entry| &entry.key != key);
-        self.mode_views.buried.retain(|entry| &entry.key != key);
+        for list in [&mut self.buffers, &mut self.mode_views] {
+            if let Some(index) = list.buried.iter().position(|entry| &entry.key == key) {
+                let mut buffer = list.buried.remove(index).buffer;
+                buffer.cancel_for_retirement();
+                self.disposal.providers.push(buffer);
+            }
+        }
         self.file_history.retain(|entry| !marks_key(entry, key));
         self.forget_in_every_window(key);
         self.generated_at.remove(&key.0);
@@ -2777,26 +2865,23 @@ impl Navigation {
 
     /// Kill the current buffer after a previous buffer is ready to replace
     /// it. With no replacement, release it and let the viewer exit.
-    pub(super) fn kill_buffer(&mut self, width: usize, height: usize) -> Option<Visit> {
-        let here = self.key();
-        let saved = self
-            .file_history
-            .iter()
-            .rposition(|entry| !marks_key(entry, &here) && self.return_target_live(entry))
-            .map(|index| self.file_history.remove(index))
-            .or_else(|| {
-                self.window_buffers
-                    .iter()
-                    .find(|entry| !marks_key(entry, &here) && self.return_target_live(entry))
-                    .cloned()
-            });
-        if let Some(saved) = saved {
-            Some(self.visit(saved, Return::Kill, width, height))
-        } else {
-            self.take_shown();
-            self.forget_killed_buffer(&here);
-            None
+    pub(super) fn kill_buffer(
+        &mut self,
+        session: &SessionData,
+        width: usize,
+        height: usize,
+    ) -> Option<Visit> {
+        if !self.has_kill_replacement() {
+            // The caller restores the terminal and exits. Keep all payloads
+            // unreachable without running their destructors on the exit path.
+            let placeholder = App::placeholder(&self.current_path, width, height);
+            let mut empty =
+                Self::new_initial(placeholder, None, false, self.current_path.clone(), false);
+            empty.window_buffers = Default::default();
+            std::mem::forget(std::mem::replace(self, empty));
+            return None;
         }
+        self.step_buffer_return(true, None, session, width, height, Return::Kill)
     }
 
     /// Show the document a pending visit prepared.
@@ -5938,7 +6023,13 @@ mod tests {
         let view = nav.source_view.as_ref().unwrap();
         assert!(view.tree_focused() && view.companion().unwrap().shown);
         assert_eq!(nav.mode_views.buried.len(), 1);
-        let visit = nav.kill_buffer(WIDTH, HEIGHT).unwrap();
+        let visit = nav
+            .kill_buffer(
+                &SessionData::with_log(&MessageLog::default()),
+                WIDTH,
+                HEIGHT,
+            )
+            .unwrap();
         finish_pending_visit(&mut nav, visit);
         assert!(!nav.mode_views.contains(&(path.clone(), None)));
         assert!(!nav.buffers.contains(&(path, None)));
@@ -6192,7 +6283,14 @@ mod tests {
         let buffer = nav.reuse(&key).unwrap();
         nav.switch_buffer(key.clone(), buffer, Leave::FORWARD);
         nav.global_marks.push(nav.location());
-        assert!(matches!(nav.kill_buffer(WIDTH, HEIGHT), Some(Visit::Shown)));
+        assert!(matches!(
+            nav.kill_buffer(
+                &SessionData::with_log(&MessageLog::default()),
+                WIDTH,
+                HEIGHT
+            ),
+            Some(Visit::Shown)
+        ));
         assert_eq!(nav.current_path, files.a);
         assert!(!nav.buffers.contains(&key));
         assert!(!nav.buffer_paths().contains(&path));
@@ -6202,6 +6300,10 @@ mod tests {
             .earlier_files
             .iter()
             .any(|mark| marks_key(mark, &key)));
+        nav.after_entry_present(super::super::ScreenSize {
+            width: WIDTH,
+            height: HEIGHT,
+        });
         let deadline = Instant::now() + Duration::from_secs(10);
         while parked.strong_count() != 0 {
             assert!(
@@ -6213,15 +6315,137 @@ mod tests {
     }
 
     #[test]
+    fn kill_uses_previous_buffer_order_instead_of_file_history() {
+        let files = Files::new("kill-previous-order");
+        let third = files.root.join("third.org");
+        fs::write(&third, "* Third\nthird body\n").unwrap();
+        let messages = MessageLog::default();
+        let session = SessionData::with_log(&messages);
+        let setup = || {
+            let mut nav = navigation_at(&files.a);
+            nav.follow_now(&files.link(&files.b, None)).unwrap();
+            nav.follow_now(&FileLink {
+                path: third.clone(),
+                revision: None,
+                line: None,
+                search: None,
+                column: None,
+            })
+            .unwrap();
+            let visit = nav
+                .step_buffer(false, None, &session, WIDTH, HEIGHT)
+                .unwrap();
+            finish_pending_visit(&mut nav, visit);
+            assert_eq!(nav.current_path, files.a);
+            nav
+        };
+        let mut previous = setup();
+        let visit = previous
+            .step_buffer(true, None, &session, WIDTH, HEIGHT)
+            .unwrap();
+        finish_pending_visit(&mut previous, visit);
+        let mut killed = setup();
+        assert_eq!(killed.file_history.last().unwrap().path, files.b);
+        let visit = killed.kill_buffer(&session, WIDTH, HEIGHT).unwrap();
+        finish_pending_visit(&mut killed, visit);
+        assert_eq!(killed.current_path, previous.current_path);
+        assert_eq!(killed.current_path, third);
+    }
+
+    #[test]
+    fn kill_presents_previous_before_worker_disposal_finishes() {
+        let files = Files::new("kill-frame-before-drop");
+        let mut nav = navigation_at(&files.a);
+        nav.follow_now(&files.link(&files.b, None)).unwrap();
+        let killed = nav.selected_id.unwrap();
+        let resource = Arc::downgrade(nav.app.buffer.resource());
+        let (entered, entry) = mpsc::channel();
+        let (release, held) = mpsc::channel();
+        nav.disposal.gate = Some(Box::new(move || {
+            assert!(WorkerPermit::current().is_some());
+            entered.send(std::thread::current().id()).unwrap();
+            held.recv_timeout(Duration::from_secs(10)).unwrap();
+        }));
+        let messages = MessageLog::default();
+        let session = SessionData::with_log(&messages);
+        assert!(matches!(
+            nav.kill_buffer(&session, WIDTH, HEIGHT),
+            Some(Visit::Shown)
+        ));
+        assert_eq!(nav.current_path, files.a);
+        assert!(nav.store.resource_data(killed).is_none());
+        assert!(!nav.buffers.contains(&(files.b.clone(), None)));
+        assert!(
+            entry.try_recv().is_err(),
+            "disposal cannot start before presentation"
+        );
+        let mut canvas = crate::tui::canvas::Canvas::new(WIDTH, HEIGHT);
+        nav.app.draw(&mut canvas).unwrap();
+        let mut presenter = crate::tui::presenter::ScreenPresenter::new(false);
+        let mut output = Vec::new();
+        presenter.present(&mut output, &mut canvas).unwrap();
+        assert!(ov_text::strip_ansi(&canvas.ansi()).contains("Alpha"));
+        assert!(
+            !output.is_empty(),
+            "the replacement frame reached its writer"
+        );
+        nav.after_entry_present(super::super::ScreenSize {
+            width: WIDTH,
+            height: HEIGHT,
+        });
+        let drop_thread = entry.recv_timeout(Duration::from_secs(10)).unwrap();
+        assert_ne!(drop_thread, std::thread::current().id());
+        assert!(
+            resource.upgrade().is_some(),
+            "the worker is still holding killed state"
+        );
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..100 {
+                nav.disposal.after_present();
+            }
+        });
+        assert_eq!(
+            allocations, 0,
+            "polling pending retirement allocates nothing"
+        );
+        assert!(
+            nav.kill_buffer(&session, WIDTH, HEIGHT).is_none(),
+            "last-buffer exit cannot wait for the blocked retirement job"
+        );
+        release.send(()).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while resource.upgrade().is_some() {
+            assert!(
+                Instant::now() < deadline,
+                "disposal releases the actual killed resource"
+            );
+            std::thread::yield_now();
+        }
+    }
+
+    #[test]
     fn killing_does_not_reopen_a_killed_buffer_from_older_history() {
         let files = Files::new("kill-history");
         let mut nav = navigation_at(&files.a);
         nav.follow_now(&files.link(&files.b, None)).unwrap();
         nav.follow_now(&files.link(&files.a, None)).unwrap();
-        assert!(matches!(nav.kill_buffer(WIDTH, HEIGHT), Some(Visit::Shown)));
+        assert!(matches!(
+            nav.kill_buffer(
+                &SessionData::with_log(&MessageLog::default()),
+                WIDTH,
+                HEIGHT
+            ),
+            Some(Visit::Shown)
+        ));
         assert_eq!(nav.current_path, files.b);
         assert_eq!(nav.buffer_paths(), vec![files.b.clone()]);
-        assert!(nav.kill_buffer(WIDTH, HEIGHT).is_none());
+        assert!(nav
+            .kill_buffer(
+                &SessionData::with_log(&MessageLog::default()),
+                WIDTH,
+                HEIGHT
+            )
+            .is_none());
         assert!(nav.buffer_paths().is_empty());
         assert!(nav.buffers.buried.is_empty());
     }
@@ -6244,12 +6468,23 @@ mod tests {
                 .collect::<Vec<_>>()
         };
         assert!(on_a(&nav).iter().any(|saved| saved.mark.exact.is_some()));
-        assert!(matches!(nav.kill_buffer(WIDTH, HEIGHT), Some(Visit::Shown)));
+        assert!(matches!(
+            nav.kill_buffer(
+                &SessionData::with_log(&MessageLog::default()),
+                WIDTH,
+                HEIGHT
+            ),
+            Some(Visit::Shown)
+        ));
         assert_eq!(nav.current_path, files.b);
         // The ring still lists a's marks, as coordinates that hold no snapshot.
         let marks = on_a(&nav);
         assert!(marks.iter().any(|saved| saved.mark.source_line == 69));
         assert!(marks.iter().all(|saved| saved.mark.exact.is_none()));
+        nav.after_entry_present(super::super::ScreenSize {
+            width: WIDTH,
+            height: HEIGHT,
+        });
         // Background work started for the buffer may still be finishing.
         let deadline = Instant::now() + Duration::from_secs(10);
         while document.upgrade().is_some() {
