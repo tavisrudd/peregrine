@@ -2,18 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C885
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Tavis 2026-10-22: now that motion is much faster, drop the histogram latency floor back to 10 us as before
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
 :ID: org:01a1669a-471b-723a-9a80-73be51395591
 :ADDED: [2026-10-22 Thu 19:32]
-:CLOCK_SESSION_ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
 :END:
 :CLOCK:
 CLOCK: [2026-10-22 Thu 19:33]--[2026-10-22 Thu 19:45] => 0:12
-CLOCK: [2026-10-22 Thu 19:45]
+CLOCK: [2026-10-22 Thu 19:45]--[2026-10-22 Thu 19:53] => 0:08
+CLOCK: [2026-10-22 Thu 19:53]--[2026-10-22 Thu 20:03] => 0:10
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-22 Thu 19:32]
@@ -28,6 +28,19 @@ CLOCK: [2026-10-22 Thu 19:45]
 - Clock-in [2026-10-22 Thu 19:45]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Clock-out [2026-10-22 Thu 19:53]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Clock-in [2026-10-22 Thu 19:53]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Clock-out [2026-10-22 Thu 20:03]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Card state STARTED → DONE [2026-10-22 Thu 20:11]
+  Note: Landed d9d84527; 10 us floors, teal 60 fps marker, shaded units; header units on C886
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
 :END:
 #+title: C885 — Latency plots start at 10 µs again
 #+date: 2026-10-22
@@ -63,13 +76,18 @@ Allowed paths: =src/tui/interaction_statistics.rs=, its tests, README.md
 and =docs/context/navigation-and-pickers.org= where they mention the floors.
 
 Done when:
-- [ ] Both plots start at 10 µs, checked in a private terminal at both
+- [X] Both plots start at 10 µs, checked in a private terminal at both
   widths with opened screenshots; tests updated.
 
-* TODO Lower the latency floors
+* DONE Lower the latency floors
 :PROPERTIES:
 :ID: org:01a1669a-702b-70c3-8a57-16f626fd8d0d
 :ADDED: [2026-10-22 Thu 19:32]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-22 Thu 19:53] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
 :END:
 
 Both floors and the lowest timeline tick are now 10 microseconds. The
@@ -77,23 +95,28 @@ regressions keep two sub-floor results in the first histogram column,
 place a 17-microsecond result above the new timeline floor, and preserve
 exact exported timings, the ceiling and the 60 fps reference.
 
-Documentation scope note: the drawing context still states a 45-microsecond
-timeline viewport. It is outside this card's allowed paths; the supervisor
-should correct that one sentence when landing. README is updated; the
-allowed navigation context has no floor value to change.
+Both plots were checked at 100 and 54 columns, in dark and light palettes,
+with opened screenshots. A scrolled phone capture also shows the lowest
+timeline label. The 50-millisecond ceiling, logarithmic scale, first-bin
+counts and reference timing are unchanged. The stale drawing-context floor
+is corrected with the supervisor's approval.
 
-Validation note: the first workspace run failed only in the unrelated
-overlay test =damage_backpressure_defers_a_tick_without_writing=. It passed
-once when rerun alone. The complete checks are being rerun.
+Validation on the rebased implementation passed formatting, fresh-corpus
+workspace tests and clippy. Two unrelated tests failed transiently and
+passed alone, followed by a passing full workspace run: the allocation
+failure is tracked by [[file:../C816/index.org][the link-preview allocation test card]];
+=damage_backpressure_defers_a_tick_without_writing= has no existing card
+that was found. No changes were made to either test or its implementation.
 
-A second workspace attempt failed only in the unrelated link-preview test
-=unchanged_selection_and_companion_paint_allocate_nothing=. Its isolated
-rerun and the checks after rebasing are pending.
-
-* TODO 60 fps marker and unit shading
+* DONE 60 fps marker and unit shading
 :PROPERTIES:
 :ID: org:01a166a3-a4eb-7647-bc1e-e4e84f8a4837
 :ADDED: [2026-10-22 Thu 19:42]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-22 Thu 20:03] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
 :END:
 
 Tavis (2026-10-22), with a mock-up: in the timeline plot, draw the 60 fps
@@ -115,10 +138,24 @@ percentiles in text), shade the unit's foreground the way the table
 already does, through the same face, not a new one.
 
 
-The draft shades duration suffixes in the completed frozen snapshot using
-its existing table faces, preserving numeric faces, chart backgrounds and
-action coordinates. The timeline reference label and its y-axis segment
-now share the dotted line's teal face. Validation is pending.
+Duration suffixes in frozen statistics, contributor lists and prepared event
+details use the table's existing unit faces. Numeric faces, chart backgrounds
+and action coordinates are preserved. The 60fps label and its y-axis segment
+share the dotted line's teal face; other axis segments keep their appearance.
+The work runs when a frozen buffer is built, with no per-key shading pass.
+
+Private-terminal checks at 100 and 54 columns used both dark and light
+palettes. Opened screenshots covered timeline labels, histograms, summaries
+and retained phase tables. The teal axis segment matches Tavis's mock-up.
+Focused regressions cover both lazy detail paths and preserve their actions,
+UTF-8 annotation boundaries, numeric faces and existing backgrounds.
+
+Delivered in =d9d84527=. The
+[[file-rev:d9d84527:src/tui/interaction_statistics.rs][statistics formatter]]
+shares its unit-shading pass with
+[[file-rev:d9d84527:src/tui/interaction_chart_selection.rs][prepared chart details]].
+Focused interaction tests, fresh-corpus workspace tests, formatting and
+clippy pass on the branch rebased onto main.
 
 ** Question for supervisor
 :PROPERTIES:
@@ -139,3 +176,28 @@ build checks were queued and have been stopped pending the scope answer.
 Supervisor answer: approved both unit-shading hooks and their focused tests
 in =src/tui/interaction_chart_selection.rs=, and the stale floor correction
 in =docs/context/drawing-and-input.org=. Both use the shared snapshot helper.
+
+** Header unit scope
+:PROPERTIES:
+:ID: org:01a166ad-5423-705a-a6ec-005d08e07cbf
+:ADDED: [2026-10-22 Thu 19:53]
+:END:
+Opened phase-table screenshots at both widths and in both palettes show
+grey duration units in the table, prose and charts. The shared outline
+header above that table still shows the entire title, for example
+"Record 1 · 8.30 ms", in its heading colour, including the unit.
+
+The header rebuilds plain outline labels in
+=src/tui/document_view/chrome.rs= and applies heading styling in
+=src/tui/header_line.rs=; it does not consume the prepared projection faces.
+Those files remain outside this card's allowed paths. Should C885 cover the
+statistics buffer's body and prepared details, leaving shared header
+appearance for a follow-up, or should its scope extend to a shared header
+appearance hook? The implementation covers body content without per-key shading work;
+all screenshots have been opened.
+
+Supervisor decision: land body and prepared-detail shading; retain the shared
+outline header's current appearance. The generic follow-up is
+[[file:../C886/index.org][the heading-face preservation card]], covering every buffer without a
+statistics-specific header path. This remaining header difference is accepted
+for this card.
