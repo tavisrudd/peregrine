@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C873
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C869 ranked handoff 2: same instructions at 1.5-3.9x CPI after idle gaps; host C3 exit latency 350 us
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
 :ID: org:01a1652f-ba43-702f-9cbe-7427a50e7b7c
 :ADDED: [2026-10-22 Thu 12:56]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-22 Thu 18:21]
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
 :END:
 #+title: C873 — Motion tail after idle: deep C-state exit and cold caches
 #+date: 2026-10-22
