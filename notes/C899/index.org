@@ -2,13 +2,39 @@
 :PROPERTIES:
 :CARD_ID:  C899
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-10-23: on link hover, the echo area shows the target and, for an Org file with a #+title, that title in a different foreground; no error when there is no title
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: f6e0a83f-f5e6-409f-b018-084de4c1f053
 :ID: org:01a16a3f-14fb-7072-b451-fd446ea687c7
 :ADDED: [2026-10-23 Fri 12:31]
+:CLOCK_SESSION_ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+:END:
+:CLOCK:
+CLOCK: [2026-10-23 Fri 14:02]--[2026-10-23 Fri 14:05] => 0:03
+CLOCK: [2026-10-23 Fri 14:06]--[2026-10-23 Fri 14:07] => 0:01
+CLOCK: [2026-10-23 Fri 14:07]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-23 Fri 14:01]
+  Agent: opus-5.5-medium
+  Session-ID: f6e0a83f-f5e6-409f-b018-084de4c1f053
+- Clock-in [2026-10-23 Fri 14:02]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-out [2026-10-23 Fri 14:05]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-in [2026-10-23 Fri 14:06]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-out [2026-10-23 Fri 14:07]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-in [2026-10-23 Fri 14:07]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
 :END:
 #+title: C899 — Link hover echo shows the target Org file's title
 #+date: 2026-10-23
@@ -54,3 +80,139 @@ Done when:
 :END:
 
 Add the title to the hover echo through the shared hover path.
+
+The shared controller and adapters are implemented, pending final validation.
+The first focused suite passes: target-first publication, cancellation,
+silent fallback, re-entry refresh, narrow fitting, allocation-free warm
+polling and full-repaint equivalence. Title arrival writes only the echo
+row in one window and splits at both widths. The full suite now includes
+cache bounds, prefix/title limits, unreadable files and theme restyling.
+
+Expected cost: one borrowed hover-fact check per turn, no filesystem work
+on the UI, one bounded worker request per hover start and one echo-row
+update when a title arrives. The cache retains at most 32 titles of at
+most 2 KiB each, roughly 64 KiB of title text plus bounded keys and stamps.
+No full preview provider is loaded for this metadata.
+
+
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a16a95-24b8-774d-ae89-e27102df263f
+:ADDED: [2026-10-23 Fri 14:05]
+:END:
+Proposed implementation for approval; no source changes or builds yet.
+
+The shared body-hover writer is
+[[file-rev:89f6df5f:src/tui/buffer.rs][HoverState::update]].
+Header links currently write a transient target directly. The final writer
+is [[file-rev:89f6df5f:src/tui/frame_echo.rs][FrameEcho::paint]],
+which prioritizes frame notices, parked hover, selected source/document
+messages and position notices. The existing
+[[file-rev:89f6df5f:src/tui/preview.rs][preview_worker]]
+uses a cancellable LatestWorker to resolve and load complete providers;
+[[file-rev:89f6df5f:src/tui/link_preview/target.rs][LinkPreparation]]
+captures authored link bases and immutable source origins. A full provider
+load is unnecessary for a title and must not delay or enable a companion.
+
+- Add one frame-owned title controller, used by selected and parked body
+  links, embedded header links and displayed auxiliary-preview links.
+  Adapters lend the hovered target and its existing prepared origin facts;
+  they contain no title parsing or I/O. Reuse the preview's worker-side
+  destination resolution, extracting its destination-only step where needed,
+  rather than interpreting relative links or authored bases a second way.
+  Unresolvable, external and non-file destinations retain target-only echo.
+  This uses today's prepared link facts and does not depend on C897 landing.
+- A cancellable =WorkerJob::spawn_waking_with_deadline= (two seconds) resolves
+  the physical file and reads at most 64 KiB or 256 lines, whichever comes
+  first. The helper opens only a nonblocking regular file, checks the permit
+  between bounded chunks and validates descriptor-before, descriptor-after
+  and pathname FileStamp identity. It returns a prefix, never a falsely
+  complete ResourceData snapshot. Existing mode-loader selection and
+  =Document::title_with_line= extract the title; that capability currently
+  supplies Org titles only. Sanitize controls and bound the retained title
+  to 2 KiB. Missing, unreadable, untitled, changed or over-budget results
+  silently mean no title, with no echo error or log entry.
+- Cache at most 32 entries by normalized resolved path and FileStamp
+  (device/inode/change time, modification time and length). File selectors
+  share a file-title entry. Re-entry validates identity on the worker before
+  reuse. While a hover remains active, revalidate at most once per second,
+  including negative results; no filesystem metadata is read on the UI.
+  Owner/window, prepared revision, authored base and raw target identify the
+  request. Leaving or changing it cancels work; old completions cannot
+  decorate a newer target. Unchanged motion lends cached text without
+  allocation or a new job. Theme changes restyle cached title text only.
+- Show the ordinary target immediately. On completion append = — Title=
+  in a new =link-target-title= face (default foreground #898c91).
+  Preserve target text and current title during same-target revalidation;
+  replace them together only when the accepted result changes. Keep the
+  existing echo priority and notice lifetime. Use shared width-aware
+  elision to retain both fragments where space permits. The echo record
+  invalidates only its own row; body and modeline records remain untouched.
+
+Exact proposed source paths, limited to those responsibilities:
+- =src/tui/hover_title.rs= (new controller, worker, cache and unit tests).
+- =src/loading.rs= (bounded-prefix snapshot helper and regression tests).
+- =src/tui/link_resolution.rs= and =src/tui/link_preview/target.rs=
+  (shared destination-only resolution; existing preview semantics retained).
+- =src/tui/buffer.rs=, =src/tui/document_outline.rs= and
+  =src/tui/source_view.rs= (borrowed hover/origin facts only).
+- =src/tui/preview.rs= and =src/tui/link_preview.rs=
+  (forward facts from the accepted hovered auxiliary provider only).
+- =src/tui.rs= and =src/tui/frame_state.rs=
+  (module registration, frame ownership, polling/deadlines and hover routing).
+- =src/tui/frame_present.rs= (echo-source handoff only),
+  =src/tui/frame_echo.rs= (shared decorated echo) and =src/tui/faces.rs=.
+- =src/tui/tests/frame_present.rs= (echo-only/full-repaint equivalence).
+
+Documentation paths: =README.md= and
+=docs/context/drawing-and-input.org=,
+=docs/context/navigation-and-pickers.org=,
+=docs/context/background-work.org= and
+=docs/context/resource-providers.org=.
+
+Coverage: titles/no titles, unreadable/missing/nonregular/oversize-prefix
+files, file replacement, cancellation and stale completion; relative,
+revision-pinned and authored-base links; selected/parked/header/auxiliary
+hover; notice priority, face/theme changes and narrow elision. Assert that
+completion changes only echo cells, never blanks the target, and unchanged
+hover allocates nothing. After RELEASE, run full checks, the pinned quick
+gate and terminal checks with opened screenshots at 100 and 54 columns.
+
+Approve this scope, read/cache bounds and shared publication design before
+implementation?
+
+Supervisor approval: the proposed paths and shared controller are approved,
+with two trims. Validate the FileStamp on the worker when a hover starts;
+a held hover keeps its result, with no periodic revalidation. Read one
+bounded prefix (64 KiB / 256 lines), checking the permit between chunks,
+and use a single FileStamp check. Do not add descriptor-before/after/path
+triple validation unless a regression demonstrates a stale-title problem.
+The 32-entry cache, shared destination-only resolution, new face,
+echo-only publication and silent target-only fallback remain approved.
+HOLD still forbids builds and tests; code editing is permitted.
+
+
+** Question for supervisor: initialization
+:PROPERTIES:
+:ID: org:01a16a97-4ddc-75bc-929c-53ab8f081e41
+:ADDED: [2026-10-23 Fri 14:07]
+:END:
+The approved path list omits
+[[file-rev:89f6df5f:src/tui/bootstrap.rs][the FrameRuntime startup initializer]].
+The controller needs one default-field initializer there as well as in
+the already-approved frame-state test fixture. May the scope add
+=src/tui/bootstrap.rs= for that initializer only, without startup policy or
+scheduling changes? The protocol says "Change nothing outside the allowed
+paths", so this request precedes any edit to that file.
+
+The approved simple bounded-prefix helper and its regression are drafted
+in =src/loading.rs=. No source changes outside scope, build, test or
+measurement has run. Control revision captured before editing is
+=89f6df5f=; retaining that exact native control waits for RELEASE.
+Next: add the frame-owned controller and shared destination resolution,
+then wire borrowed hover facts and echo publication. HOLD remains active.
+
+Supervisor approval: add =src/tui/bootstrap.rs= for the one default-field
+initializer in FrameRuntime only. Continue implementation; HOLD still
+forbids builds and tests.

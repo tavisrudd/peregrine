@@ -1,0 +1,46 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C901
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Follow-up from the C897 review 2026-10-23; Tavis accepted first-link Enter for now
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: f6e0a83f-f5e6-409f-b018-084de4c1f053
+:ID: org:01a16a91-d991-71dd-aacd-05692a0907a5
+:ADDED: [2026-10-23 Fri 14:01]
+:END:
+#+title: C901 — Keyboard selection of each link on rows without source positions
+#+date: 2026-10-23
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a16a91-d991-71dd-aacd-056868e6a620
+:ADDED: [2026-10-23 Fri 14:01]
+:END:
+
+Rows that map to no source line, such as the =Groups:= and =Depends on:=
+rows from [[file:../C897/index.org][C897]], hold several owned links. Mouse
+selects each one, but Enter follows the first, because point lookup needs a
+source position: searching to =C3= in =Groups: C2, C3= and pressing Enter
+opens C2. Tavis accepted first-link Enter for now (2026-10-23). Evidence:
+[[id:org:01a16a86-a9d2-748c-b258-e7c32fea2dea][the C897 review]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a16a91-d991-71dd-aacd-05679980fbb8
+:ADDED: [2026-10-23 Fri 14:01]
+:END:
+
+Extend the shared rendered-link focus and selection so search and point can
+select any link on such a row without inventing source bytes. Refine before
+assigning.
+
+* TODO Keyboard selection of each link on rows without source positions
+:PROPERTIES:
+:ID: org:01a16a91-d990-75bb-9178-e7989f9dc62b
+:ADDED: [2026-10-23 Fri 14:01]
+:END:
+
+Per-link keyboard selection on rows without source positions.

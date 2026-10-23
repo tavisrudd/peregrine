@@ -167,7 +167,7 @@ One implementer for the group; each card is its own commit.
 :ADDED: [2026-10-05 Mon 19:36]
 :END:
 
-- [[file:../C899/index.org][C899]] — Link hover echo shows the target Org file's title.
+- [[file:../C901/index.org][C901]] — Keyboard selection of each link on rows without source positions.
 - [[file:../C656/index.org][C656]] — Peregrine loading screen for huge files.
 - [[file:../C637/index.org][C637]] — Tree-sitter colours for the remaining grammar languages.
 - [[file:../C806/index.org][C806]] — Tree-sitter colours for the remaining shipped-query grammars after Python.

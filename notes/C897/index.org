@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C897
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-10-23: extend the Org card minor mode title with Groups and Depends on lines from :GROUPS: and :DEPENDS_ON: in the meta drawer
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-23 Fri 12:17]
+  Agent: opus-5.5-medium
+  Session-ID: f6e0a83f-f5e6-409f-b018-084de4c1f053
+- Card state STARTED → DONE [2026-10-23 Fri 14:24]
+  Note: 81a8a1a0 5d5e5423 42cbce99 75d92cb9
   Agent: opus-5.5-medium
   Session-ID: f6e0a83f-f5e6-409f-b018-084de4c1f053
 :END:
@@ -64,18 +68,23 @@ Design notes:
   existing shortening helpers and =unicode-width=.
 
 Done when:
-- [ ] C776 shows =Groups: C779= and =Depends on: C778= rows
+- [X] C776 shows =Groups: C779= and =Depends on: C778= rows
   under its title, with working links, at 100 and 54 columns.
-- [ ] The rows appear only in the body under =Title:=, never in the
+- [X] The rows appear only in the body under =Title:=, never in the
   window header (Tavis, 2026-10-23); a test scrolls past them and checks
   the header.
-- [ ] Cards without the properties look unchanged.
-- [ ] Tests cover parsing, several IDs, a missing card and narrow widths.
+- [X] Cards without the properties look unchanged.
+- [X] Tests cover parsing, several IDs, a missing card and narrow widths.
 
-* TODO Card title shows Groups and Depends on lines
+* DONE Card title shows Groups and Depends on lines
 :PROPERTIES:
 :ID: org:01a16a32-a3e9-72f0-93af-5d35a326f743
 :ADDED: [2026-10-23 Fri 12:17]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-23 Fri 14:24] \\
+  Agent: opus-5.5-medium
+  Session-ID: f6e0a83f-f5e6-409f-b018-084de4c1f053
 :END:
 
 Parse the properties, add the rows with links that carry their own target.
@@ -92,3 +101,117 @@ text. =index_rows= no longer requires a mapped source line for an owned link.
 =TODO_STATE=, and =org_card_link_rows= in chrome.rs builds the rows, which
 =prepend_org_leading_rows= inserts with the title row. The header reads
 outline headings only, so it never sees them.
+
+Delivered on branch c897-card-links. Card links render as "Groups:" and
+"Depends on:" rows under the title, each ID a link that owns its target text.
+Mouse hover echoes the target and a click opens the sibling card, checked on
+C776 at 100 and 54 columns. Enter on such a row follows the first link on it,
+because rows with no source line have no point position to pick among several
+IDs; picking by cursor column is a possible follow-up. Titles are left to a
+later card.
+
+** Review 2026-10-23
+:PROPERTIES:
+:ID: org:01a16a86-a9d2-748c-b258-e7c32fea2dea
+:ADDED: [2026-10-23 Fri 13:49]
+:END:
+Verdict: =8e1664fe=, fix first. Reviewed against merge base =7bbbb915=.
+
+1. P2: Owned links alias in the passive preview selection cache.
+   [[file-rev:8e1664fe:src/tui.rs][preview_link_fact:418–424]]
+   gives every owned link the same prepared offset, zero. The shared
+   [[file-rev:8e1664fe:src/tui/link_preview.rs][companion:129–132]]
+   compares only offset, anchor kind and document revision. Reproduction:
+   a card has =Groups: C2, C3=, with distinct target bodies. Enable =x p=,
+   hover C2 until its preview appears, then hover C3. Echo changes to C3,
+   but the companion continues showing C2; clicking that preview can
+   accept the wrong card. Reproduced in the reviewer's private terminal.
+   Carry a typed source/owned link identity through the shared preview
+   interface and use it for selection invalidation. Its =RetainedLink=
+   also assumes target text is a source slice at =offset..offset+len=;
+   owned retention must borrow the actual owned target instead. Add
+   regressions for two owned targets, source/owned transitions, retained
+   hover and reflow, plus unchanged-selection allocation coverage.
+
+2. P2: Enter does not identify the selected ID on a multi-ID row.
+   [[file-rev:8e1664fe:src/tui/document_view/chrome.rs][leading rows:651–655]]
+   deliberately gives these rows no source correspondence. The existing
+   [[file-rev:8e1664fe:src/tui.rs][point lookup:2336–2353]]
+   requires a source position, so Enter falls back to the first link on
+   the row. Reproduction: search for C3 in =Groups: C2, C3=, accept the
+   isearch result, then press Enter. C2 opens, despite C3 being the chosen
+   match. Reproduced in the private terminal. The author disclosed this
+   limitation; it is not sufficient for the advertised per-ID Enter
+   support. Extend shared rendered-link focus/selection without inventing
+   source bytes, and test keyboard selection of the second ID. Narrowing
+   the contract to first-ID-only Enter instead needs Tavis's decision and
+   an explicit README description. No per-card input handler is needed.
+
+The owned-target table and common target accessors are the right shared
+boundary; no downstream title-view branch was added. Metadata comes from
+the same proven drawer as CARD_ID. Parsing rejects path-like IDs, handles
+comma/whitespace separators, and performs no sibling-card read. Leading
+rows shift provenance, recipes, headings and code spans together. Owned
+hits survive indexing without a source row, while ordinary links retain
+their existing mapping requirement. Prepared copies include the target
+table. Both renderer paths start with no owned targets, and a fresh render
+clears the previous table. Section views add rows only at the whole
+buffer's beginning. Hover revalidation compares owned target text as well
+as preparation identity; post-resize hover remained correct.
+
+Owned strings are constructed during projection preparation, and normal
+hover/preview facts borrow them. Revalidation clones occur on reflow or
+adoption, not on ordinary frames. The repair should preserve borrowed
+warm selection rather than cloning a target each frame. Current tests do
+not exercise the new owned kind through preview selection and retention.
+
+The reviewer ran =scripts/guarded-cargo test --workspace= on this commit
+with a refreshed corpus; it passed. Private terminal checks on
+[[file:../C776/index.org][the requested card]] at 100 and 54 columns showed
+correct ID-only rows, clipping, faces, mouse targets and navigation back.
+Scrolling past them left only outline headings in the sticky header.
+Disk and =cards:= clicks both reached the sibling card. Opened screenshots
+confirmed both layouts and the preview mismatch. Missing-card and narrow
+cases are covered by the passing suite. No additional pre-existing defect
+was identified, and no performance measurement was run.
+
+Decision (Tavis, 2026-10-23): Enter on a multi-ID row follows the first
+link; the mouse picks per link. Per-ID keyboard selection is a follow-up card.
+
+** Review 2026-10-23 follow-up
+:PROPERTIES:
+:ID: org:01a16a9e-d092-75c7-ad26-4a35ddb29424
+:ADDED: [2026-10-23 Fri 14:15]
+:END:
+Verdict: =1ff31023=, fix first; one P2. This re-review covers finding one
+only. The C2/C3 identity alias and incorrect source-slice retention are
+fixed, but unchanged owned-hover selection allocates on every poll.
+
+1. P2: Armed owned-hover retention reallocates its target on every poll.
+   [[file-rev:1ff31023:src/tui/link_preview.rs][poll:633–635]]
+   unconditionally constructs a new =RetainedLink= while hover retention
+   is armed; its
+   [[file-rev:1ff31023:src/tui/link_preview.rs][from_fact:78–86]]
+   converts the borrowed target to a fresh =Arc<str>= each time.
+   Reproduction: select an ordinary source link with the companion, hover
+   C2 then C3, and leave the pointer stationary. After settling projection
+   and preview preparation, a reviewer allocation regression around twenty
+   complete =poll_link_preview= calls records twenty allocations. The
+   committed allocation assertion counts only =LinkKey::matches= and
+   misses this path. Compare the retained identity before replacing it,
+   reuse its owned allocation on unchanged selection, and refresh scalar
+   placement facts without copying the target. Cover the complete warmed
+   poll with armed owned-hover retention in the allocation regression.
+
+The key includes source/owned kind, offset, anchor kind and owned target
+text; the existing document revision check invalidates it appropriately.
+C2 and C3 now select separate requests even though their source offsets
+match. The retained fact borrows its actual owned target, and local Arc
+cloning keeps that borrow valid through selection and reflow. No new
+per-mode dispatch was introduced.
+
+Private-terminal C2 -> C3 -> C2 hover checks passed at 100 and 54 columns.
+The companion switched to the correct body each time; opened screenshots
+showed intact wide and phone layouts. The reviewer-only allocation probe
+was removed after reproducing the defect. No timing comparison was run.
+Finding two was outside this re-review.
