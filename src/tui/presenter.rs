@@ -692,6 +692,9 @@ pub(super) struct UiOutput {
     pub(super) tmux: bool,
     transport: Transport,
     presentation: Rc<RefCell<super::terminal_region::Presentation>>,
+    // PTY writability can change asynchronously between test observations.
+    #[cfg(test)]
+    decoration_ready_override: Option<bool>,
 }
 
 impl UiOutput {
@@ -708,6 +711,8 @@ impl UiOutput {
             tmux: false,
             transport: Transport::Stdout(io::stdout()),
             presentation: Rc::default(),
+            #[cfg(test)]
+            decoration_ready_override: None,
         }
     }
 
@@ -732,6 +737,8 @@ impl UiOutput {
             tmux: false,
             transport: Transport::Tty(Rc::new(RefCell::new(BufWriter::new(tty)))),
             presentation: Rc::default(),
+            #[cfg(test)]
+            decoration_ready_override: None,
         }
     }
 
@@ -744,6 +751,8 @@ impl UiOutput {
             tmux: self.tmux,
             transport,
             presentation: Rc::clone(&self.presentation),
+            #[cfg(test)]
+            decoration_ready_override: self.decoration_ready_override,
         }
     }
 
@@ -777,6 +786,10 @@ impl UiOutput {
 
     /// Diagnostics may wait; ordinary frame publication keeps its I/O policy.
     fn decoration_ready(&self) -> bool {
+        #[cfg(test)]
+        if let Some(ready) = self.decoration_ready_override {
+            return ready;
+        }
         #[cfg(all(target_os = "wasi", target_vendor = "wasmer"))]
         {
             true
@@ -2578,30 +2591,16 @@ mod tests {
     #[test]
     fn damage_backpressure_defers_a_tick_without_writing() {
         let (_master, mut output) = terminal_pair(54, 1);
-        let Transport::Tty(tty) = &output.transport else {
-            unreachable!()
-        };
-        let fd = tty.borrow().get_ref().as_raw_fd();
-        // SAFETY: this test owns a fresh pty; only this descriptor becomes nonblocking.
-        let flags = unsafe { libc::fcntl(fd, libc::F_GETFL) };
-        assert!(flags >= 0);
-        assert_eq!(
-            unsafe { libc::fcntl(fd, libc::F_SETFL, flags | libc::O_NONBLOCK) },
-            0
-        );
-        let fill = [b'x'; 4096];
-        for _ in 0..256 {
-            // SAFETY: fill is readable for its entire length and fd stays open.
-            if unsafe { libc::write(fd, fill.as_ptr().cast(), fill.len()) } < 0 {
-                break;
-            }
-        }
+        // A full nonblocking PTY can become writable as its kernel worker
+        // moves queued bytes. Hold readiness fixed, rather than racing it.
+        output.decoration_ready_override = Some(false);
         assert!(!output.decoration_ready());
         let mut presenter = ScreenPresenter::default();
         let mut canvas = frame(&["backpressure"], 54, 1);
         presenter.cycle_damage();
         presenter.present(&mut io::sink(), &mut canvas).unwrap();
         let now = presenter.damage_deadline().unwrap();
+        presenter.bytes.clear();
         presenter
             .tick_damage_on_screen(
                 &mut output,
@@ -2613,10 +2612,41 @@ mod tests {
             )
             .unwrap();
         assert_eq!(presenter.damage_deadline(), Some(now + DAMAGE_STEP));
+        assert!(presenter.bytes.is_empty(), "blocked ticks encode no output");
         let Transport::Tty(tty) = &output.transport else {
             unreachable!()
         };
         assert!(tty.borrow().buffer().is_empty());
+        assert!(presenter
+            .damage
+            .as_ref()
+            .unwrap()
+            .cells
+            .iter()
+            .any(Option::is_some));
+
+        // With the same accepted image, becoming ready must restore the tint
+        // and retire the deadline. Advance the supplied clock, without sleeping.
+        output.decoration_ready_override = Some(true);
+        presenter
+            .tick_damage_on_screen(
+                &mut output,
+                now + DAMAGE_STEP,
+                ScreenSize {
+                    width: 54,
+                    height: 1,
+                },
+            )
+            .unwrap();
+        assert!(presenter.damage_deadline().is_none());
+        assert!(!presenter.bytes.is_empty(), "ready ticks restore the image");
+        assert!(presenter
+            .damage
+            .as_ref()
+            .unwrap()
+            .cells
+            .iter()
+            .all(Option::is_none));
     }
 
     #[test]
