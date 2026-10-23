@@ -1,0 +1,50 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C900
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Discovered on C789 2026-10-23 (codex-4): a changed linked highlight set invalidates every host row
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: f6e0a83f-f5e6-409f-b018-084de4c1f053
+:ID: org:01a16a5e-34a7-7272-93ac-3955b2f21f17
+:ADDED: [2026-10-23 Fri 13:05]
+:END:
+#+title: C900 — Body paint keeps rows unaffected by linked-highlight changes
+#+date: 2026-10-23
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a16a5e-34a7-7272-93ac-39549557a2cd
+:ADDED: [2026-10-23 Fri 13:05]
+:END:
+
+In =*interaction-stats*=, moving point between chart cells changes the set of
+linked highlighted actions (for example from actions 0 and 4 to 1 and 5).
+The host selection then advances the host paint revision, and because body
+paint compares one revision for the whole body, every host row repaints,
+including rows in neither set. [[file:../C789/index.org][C789]] accepted this
+conservative behaviour. Evidence:
+[[id:org:01a16a5d-eabb-740e-ae20-a84ecab32bc9][the C789 question]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a16a5e-34a7-7272-93ac-39533da06866
+:ADDED: [2026-10-23 Fri 13:05]
+:END:
+
+Proposed by codex-4: extend the generic body paint proof with row-specific
+styling generations compared against the accepted frame; selection
+transitions use cached row action facts; unproved geometry or content
+changes still repaint the whole body. Likely paths: =src/tui/cell_map.rs=,
+=src/tui/canvas.rs=, =src/tui/prepared_action.rs=, =src/tui.rs=. Refine
+before assigning; measure first whether the repaint matters at 170 by 48.
+
+* TODO Body paint keeps rows unaffected by linked-highlight changes
+:PROPERTIES:
+:ID: org:01a16a5e-34a7-7272-93ac-3952f0a09ef6
+:ADDED: [2026-10-23 Fri 13:05]
+:END:
+
+Measure the repaint cost, then retain unaffected rows across target changes.
