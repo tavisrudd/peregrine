@@ -239,3 +239,5 @@ also changed. Do not call that an energy saving or assign a battery penalty
 from these data. Keep ordinary C3 outside an experiment; production affinity
 policy and power acceptance remain decisions for later work. C3 restoration
 was left to Tavis and is confirmed by a read-only check. No new capture or source implementation is proposed here.
+
+The comparison, tables and limitations are in [[id:org:01a169ef-d0bf-71af-b932-ec01435ee0ff][the C3 control report]].

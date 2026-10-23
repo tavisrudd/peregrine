@@ -38,7 +38,7 @@ to 151 µs, Stats 216 to 164 µs) with unchanged instructions per key. The user
 prefers keeping the core shallow only while typing, as asg does in
 =~/src/sessions= with MWAITX, and asked to try the system setting
 =pm_qos_resume_latency_us= first. Prior art:
-[[id:org:01a1665e-ef37-702a-a168-79a673ea73a5][the MWAITX prior-art report]].
+[[id:org:01a1665e-ef37-702a-a168-79a673ea73a5][the MWAITX prior-art report]]; measurements: [[id:org:01a169ef-d0bf-71af-b932-ec01435ee0ff][the C3 control report]].
 
 Decision (Tavis, 2026-10-23): implement MWAITX rather than a pm_qos limit,
 because a monitored wait is faster to wake and wastes less than holding the
