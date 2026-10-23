@@ -1223,10 +1223,11 @@ def run_pinned_motion(args, common, driver_cpu):
         receipt["verdict"] = "descriptive; no instruction-calibrated equivalence verdict"
     (out / "receipt.json").write_text(json.dumps(receipt, indent=2) + "\n")
     lines = [f"Motion: UI-thread {args.motion_counter}/key; latency in microseconds; raw rows/frame.",
-             "Counter-only validation; no latency percentiles." if args.motion_instructions_only else
+             f"{'Counter' if cycles else 'Instruction'}-only validation; no latency percentiles." if args.motion_instructions_only else
              "Latency: p10/p50/p90/p99 from completed interaction samples."]
+    ratio_label = "cycles" if cycles else "instruction"
     for name, case in receipt["cases"].items():
-        lines.append(name + f" {args.motion_counter} ratio=" + str(case["cycle_ratio" if cycles else "instruction_ratio"]) + " null=" + str(case["null_ratio"]))
+        lines.append(name + f" {ratio_label} ratio=" + str(case["cycle_ratio" if cycles else "instruction_ratio"]) + " null=" + str(case["null_ratio"]))
         for arm, values in case["arms"].items():
             lines.append(arm + " " + json.dumps(values, sort_keys=True))
         if case["direction_comparisons"]:
@@ -1447,6 +1448,30 @@ class MotionTests(unittest.TestCase):
                 report["trace"]["records"].append({**report["trace"]["records"][1], "event_id": 2})
             with self.assertRaises(MotionStop):
                 evidence(report, 0, ["Left", "Right"], True)
+
+    def test_default_instruction_summary_keeps_its_stdout_and_file_strings(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        import tempfile
+        from scripts import bench_ab as common
+        with tempfile.TemporaryDirectory() as directory:
+            args = SimpleNamespace(motion_quick=True, motion_pilot=False, motion_counter="instructions",
+                motion_keys=16, motion_instructions_only=True, motion_unpinned=False,
+                cpu=18, rounds=8, out=Path(directory) / "report", label="instruction-test",
+                control=Path("/control"), candidate=Path("/candidate"))
+            row = {"instructions_per_key": 100, "worst_send_lateness_ms": None,
+                   "rows_written_per_frame": [0], "run_seconds": .01}
+            with patch(__name__ + ".run_case", return_value=row), \
+                    patch.object(common, "manifest_row", return_value={}), \
+                    patch("builtins.print") as output:
+                # Constant synthetic values have unknown variance: inconclusive.
+                self.assertEqual(run_pinned_motion(args, common, 19), 2)
+            summary = (args.out / "summary.txt").read_text()
+            output.assert_called_with(summary)
+            self.assertIn("Instruction-only validation; no latency percentiles.", summary)
+            self.assertIn(" instruction ratio=", summary)
+            self.assertNotIn("Counter-only validation", summary)
+            self.assertNotIn(" instructions ratio=", summary)
 
     def test_cycle_quick_report_never_uses_instruction_power_or_verdicts(self):
         from types import SimpleNamespace

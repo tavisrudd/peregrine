@@ -222,7 +222,7 @@ exec "{REAL_FLOCK}" "$@"
         self.fail(f"manifest lacks revision {revision[:12]}")
 
     def _assert_retained(self, revision: str) -> None:
-        name = f"org-view-{revision[:12]}"
+        name = f"org-view-{revision[:12]}-native"
         binary = self.cache / "bin" / name
         expected = f"{revision}\n".encode()
         self.assertEqual(binary.read_bytes(), expected)

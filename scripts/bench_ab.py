@@ -1125,6 +1125,26 @@ def fmt_ratio(stats: dict | None) -> str:
 
 
 
+class MotionOptionTests(unittest.TestCase):
+    def test_nondefault_counter_requires_motion_before_any_workload_setup(self):
+        from unittest.mock import patch
+        import io
+        for mode in ([], ["--picker-only"], ["--startup-only"]):
+            with self.subTest(mode=mode), \
+                    patch.object(sys, "argv", ["bench_ab.py", "CONTROL", "CANDIDATE",
+                                               "--motion-counter", "cycles", *mode]), \
+                    patch.object(sys, "stderr", new_callable=io.StringIO) as error, \
+                    patch.object(Path, "mkdir", side_effect=AssertionError("workload storage")), \
+                    patch(__name__ + ".benchmark_environment") as environment, \
+                    patch(__name__ + ".perf_run") as workload:
+                with self.assertRaises(SystemExit) as stopped:
+                    main()
+                self.assertEqual(stopped.exception.code, 2)
+                self.assertIn("motion options require --motion", error.getvalue())
+                environment.assert_not_called()
+                workload.assert_not_called()
+
+
 class RetainTargetTests(unittest.TestCase):
     def test_target_level_controls_flags_name_and_recipe(self):
         import shutil
@@ -1221,7 +1241,7 @@ def main() -> int:
     add_arguments(parser)
     args = parser.parse_args()
     if not args.motion and (args.motion_instructions_only or args.motion_socket or args.motion_keys != 32
-                            or args.motion_unpinned):
+                            or args.motion_unpinned or args.motion_counter != "instructions"):
         parser.error("motion options require --motion")
     if args.motion:
         from scripts.bench_motion import run_motion
