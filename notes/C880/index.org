@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C880
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Tavis 2026-10-22: ov showing the cards list (preview 1ea5281a) hung tmux over ssh on his phone; suspected runaway update or feedback
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,21 @@
 :ID: org:01a1660b-ec50-7221-83e9-70b3f1c57861
 :ADDED: [2026-10-22 Thu 16:56]
 :END:
+:CLOCK:
+CLOCK: [2026-10-22 Thu 16:59]--[2026-10-22 Thu 16:59] => 0:00
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-22 Thu 16:57]
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+- Clock-in [2026-10-22 Thu 16:59]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-out [2026-10-22 Thu 16:59]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Card state STARTED → DONE [2026-10-22 Thu 18:54]
+  Note: Cause: overlay fade amplified full repaints under alternating resize; fixed in C875
   Agent: opus-5.5-medium
   Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
 :END:
@@ -41,6 +54,14 @@ updates. A quick supervisor check with the same build on a private tmux
 server at 160 by 45 and 54 by 30, one client, no card changes, was idle:
 no CPU and no terminal output in five seconds.
 
+Tavis (later): the damage overlay ([[file:../C875/index.org][C875]]) was on
+when it hung. Leading hypothesis: fade traffic. Frequent card updates
+repaint and re-tint many cells, and every fade tick rewrites the tinted
+cells with colour escapes, so the viewer writes continuously over SSH.
+Tavis: it worked until he resized with several windows open. A review of
+C875 noted that the loop-top damage tick runs before a resize triggers
+invalidation, so it can paint the old image at old positions.
+
 * Scope and gate
 :PROPERTIES:
 :ID: org:01a1660c-1d56-726e-94f8-064409c3871d
@@ -61,23 +82,81 @@ it is outside the cards provider, the frame planning and presenter, or the
 resize path.
 
 Done when:
-- [ ] The trigger reproduced and the cause stated with evidence.
-- [ ] Fixed, with a regression test (a frame budget or idle-output check:
+- [X] The trigger reproduced and the cause stated with evidence.
+- [X] Fixed, with a regression test (a frame budget or idle-output check:
   an idle viewer writes nothing after it settles, also under provider
   updates and resize events).
-- [ ] Checked over a real two-client, phone-sized session.
+- [X] Checked over a real two-client, phone-sized session.
 
 Stop and record if: it does not reproduce within the budget (record every
 scenario tried).
 
-* TODO Reproduce and bisect
+* DONE Reproduce and bisect
 :PROPERTIES:
 :ID: org:01a1660c-1d56-726e-94f8-0643075dbcd7
 :ADDED: [2026-10-22 Thu 16:57]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-22 Thu 17:22] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+:END:
 
-* TODO Fix and regression
+The overlay-on capture on the C875 branch confirms traffic amplification:
+three split windows and alternating 148x88/54x29 resizes emit about
+3.57 MB/s wide and 506 KB/s at phone width in either damage mode. There
+are nine synchronized terminal writes per resize interval: real repaint
+plus per-cell fade replay. One resize then settles; final idle output is
+zero for five seconds. Card touches without content changes do not sustain
+output. This reproduces the traffic mechanism, not the exact SSH hang or
+a persistent feedback loop. The C875 fix replaces gradual fades with one tint
+and one restore.
+Changed provider content and two-client acceptance are recorded below.
+
+* DONE Fix and regression
 :PROPERTIES:
 :ID: org:01a1660c-1d55-7023-8884-7dec8e67f62f
 :ADDED: [2026-10-22 Thu 16:57]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-22 Thu 17:59] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+:END:
+Supervisor's replacement design: forced full output, resize, palette or
+theme reset and damage above a quarter-screen use only a brief modeline
+indicator. Smaller damage tints once and restores once after about 300 ms,
+with no intermediate ticks. Backpressure or a slow previous flush suppresses
+new diagnostic writes. This fix lands with C875. Idle-output and repeated-resize
+regressions
+cover both sources; the two-client repeat is recorded below.
+
+Two real attached clients now exercise =window-size latest= and
+=aggressive-resize on= with three split windows. Client sizes 148x88 and
+54x29 produce viewer sizes 148x87 and 54x28 after tmux's status line.
+Both overlay modes emit about 19.7 KB/s wide and 5.6 KB/s phone while
+alternating clients; the overlay-off control emits 18.7 KB/s and 4.8 KB/s.
+There are two synchronized writes per resize rather than nine: one real
+repaint and one modeline restoration. Changed rendered card content also
+settles, and final idle output is zero for two seconds in both modes.
+Opened phone screenshots show only the bottom modeline shaded and intact
+split contents. Private clients, provider and viewer are stopped.
+
+The observed cause is per-cell, repeated replay of full-screen damage,
+which can flood a slow transport while resize or provider updates continue.
+The exact original SSH hang was not reproduced; the traffic mechanism is
+reproduced and removed. The separate stale-image/deadline guard invalidates
+an obsolete restore deadline instead of allowing it to delay missed-resize
+recovery. Source and regressions are in C875 commit =4b999b83=. Fmt, the full
+workspace tests and Clippy pass after rebasing with C871 and C879
+and refreshing the corpus; there are zero warnings.
+
+The byte counts are viewer-to-tmux output from =pipe-pane=, not SSH-link
+throughput. They establish the repeated parser/output work removed by this
+fix; the exact original network hang remains outside the reproduced setup.
+
+
+Tavis accepts C875's residual off cost. C875 is rebased at =4b999b83=;
+fmt and focused overlay/encoding/staged-damage regressions pass. Both tasks
+and all acceptance items here are complete; the supervisor closes the card
+with C875.

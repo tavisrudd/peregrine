@@ -607,6 +607,8 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-22 Thu 17:11] [[file:../C871/index.org][C871]] — Landed b14edb74 1a622838 (rebased); staged diff cycles -54-75%, quick gate improved 6/6
 - [2026-10-22 Thu 17:42] [[file:../C879/index.org][C879]] — Landed 48b82cf8 15b58c21; partial gain, residual per-neighbour cost on C881
 - [2026-10-22 Thu 18:32] [[file:../C866/index.org][C866]] — Landed 10803a29 (rebased); environment read only at startup, all-src guard
+- [2026-10-22 Thu 18:54] [[file:../C875/index.org][C875]] — Landed 57c43ece..4b999b83; overlay bounded under resize; off cost ~0.09% accepted (C883 follow-up)
+- [2026-10-22 Thu 18:54] [[file:../C880/index.org][C880]] — Cause: overlay fade amplified full repaints under alternating resize; fixed in C875
 * meta
 :PROPERTIES:
 :LANE:     org-view

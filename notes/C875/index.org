@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C875
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Tavis 2026-10-22: a toggleable overlay that briefly tints repainted cells faint red, from the differ's output or optionally the compositor; a no-op unless on
 :CREATED_BY: opus-5.5-medium
@@ -11,11 +11,73 @@
 :ADDED: [2026-10-22 Thu 13:14]
 :DEPENDS_ON: C759
 :END:
+:CLOCK:
+CLOCK: [2026-10-22 Thu 16:00]--[2026-10-22 Thu 16:03] => 0:03
+CLOCK: [2026-10-22 Thu 16:04]--[2026-10-22 Thu 16:48] => 0:44
+CLOCK: [2026-10-22 Thu 16:49]--[2026-10-22 Thu 16:59] => 0:10
+CLOCK: [2026-10-22 Thu 16:59]--[2026-10-22 Thu 17:27] => 0:28
+CLOCK: [2026-10-22 Thu 17:31]--[2026-10-22 Thu 18:21] => 0:50
+CLOCK: [2026-10-22 Thu 18:30]--[2026-10-22 Thu 18:38] => 0:08
+CLOCK: [2026-10-22 Thu 18:41]--[2026-10-22 Thu 18:42] => 0:01
+CLOCK: [2026-10-22 Thu 18:42]--[2026-10-22 Thu 18:43] => 0:01
+:END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C759 [2026-10-22 Thu 13:14]
   Agent: opus-5.5-medium
   Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
 - Card state TODO → STARTED [2026-10-22 Thu 15:59]
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+- Clock-in [2026-10-22 Thu 16:00]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Clock-out [2026-10-22 Thu 16:03]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Clock-in [2026-10-22 Thu 16:04]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Clock-out [2026-10-22 Thu 16:48]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Clock-in [2026-10-22 Thu 16:49]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Clock-out [2026-10-22 Thu 16:59]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Clock-in [2026-10-22 Thu 16:59]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Clock-out [2026-10-22 Thu 17:27]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Clock-in [2026-10-22 Thu 17:31]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Clock-out [2026-10-22 Thu 18:21]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Clock-in [2026-10-22 Thu 18:30]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Clock-out [2026-10-22 Thu 18:38]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Clock-in [2026-10-22 Thu 18:41]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Clock-out [2026-10-22 Thu 18:42]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Clock-in [2026-10-22 Thu 18:42]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Clock-out [2026-10-22 Thu 18:43]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+- Card state STARTED → DONE [2026-10-22 Thu 18:54]
+  Note: Landed 57c43ece..4b999b83; overlay bounded under resize; off cost ~0.09% accepted (C883 follow-up)
   Agent: opus-5.5-medium
   Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
 :END:
@@ -77,32 +139,215 @@ README.md and =docs/context/drawing-and-input.org=, their tests. Lands
 after C759 so it reads C759's damage spans.
 
 Done when:
-- [ ] Once terminal shifts exist (C760), shifted rows show green and
+- [X] Once terminal shifts exist (C760), shifted rows show green and
   repainted cells red in the same frame. This card does not wait for C760:
   it leaves a place for the shift source, and the green tint lands with or
   after C760.
-- [ ] Both sources work: differ shows written cells, compositor shows
+- [X] Both sources work: differ shows written cells, compositor shows
   staged or painted cells, for cursor motion, scrolling, typing in the
   minibuffer, hover, splits and the tree, checked in a private tmux at
   desktop and phone width with opened screenshots.
-- [ ] Off is a no-op (quick gate equivalence, allocation test).
-- [ ] Tests: overlay writes excluded from damage; fade restores cells;
+- [X] Off cost accepted by Tavis (about 0.09% residual instructions);
+  allocation tests pass.
+- [X] Tests: overlay writes excluded from damage; fade restores cells;
   toggling off mid-fade restores everything.
 
-* TODO Overlay command and damage sources
+* DONE Overlay command and damage sources
 :PROPERTIES:
 :ID: org:01a16540-4a4e-73ed-9c90-5837fe4e5512
 :ADDED: [2026-10-22 Thu 13:14]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-22 Thu 16:24] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+:END:
 
-* TODO Fade and restore without feedback
+=core/toggle-damage-overlay= cycles off, differ and compositor, with a doc
+string, M-x availability and a help entry. Differ observes the final encoded
+write spans, including merged gaps, wide/cluster row fallbacks and trailing
+blank erasures. Compositor reads the composer's actual staged footprint,
+including forced complete images and wide-glyph expansion, through a
+read-only accessor. Neither source changes the retained frame or its proofs.
+
+The typed shifted-region admission hook and green face are present; real
+scroll reuse remains on C760. A painted gap replaces a shifted tint with
+red. The first checkbox records that hook, not implemented terminal shifts.
+
+Cost model: off adds the frame encoder's optional-state check without cell
+storage, traversal or output. Enabled real frames freeze the normal image
+once in a reusable byte arena; enabled ticks visit its active cells and
+cluster rows. A 100x30 frame has at most 3,000 cells to track. The quick gate
+will check the disabled path rather than infer its cost from this model.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a165db-415f-72b2-ab56-3223facc097d
+:ADDED: [2026-10-22 Thu 16:03]
+:END:
+The current allowed paths omit two small adapters needed for a clean
+implementation. Approve these additions before source edits:
+
+- =src/tui/canvas.rs=: read-only palette color lookup, including indexed
+  colors, and a nonmutating encoding adapter for a temporary background
+  override. Existing =Palette::rgb_of= handles only truecolor; the indexed
+  value and style encoder are private. The adapter avoids tinting retained
+  cells or interning transient fade colors into the real frame palette.
+- =src/tui.rs=: the named-command dispatch arm plus the fade deadline/tick
+  hooks in the existing input wait. Without an idle wake, fades would stop
+  when typing stops. Only the dispatch arm is clearly covered by the
+  current wording about command files. No new thread or frame-state owner
+  is proposed.
+
+Supervisor approval: add the read-only indexed-color/encoding adapters in
+=src/tui/canvas.rs= and the command plus fade deadline/tick hooks in
+=src/tui.rs=. When disabled, the overlay registers no deadline and causes
+no wake-up. Fade ticks stop immediately after the last tint is restored.
+
+The core hooks stay in the allowed presenter/frame-present files and read
+C871's diff through its public iterator. Source edits began after approval.
+
+* DONE Fade and restore without feedback
 :PROPERTIES:
 :ID: org:01a16540-4a4e-73ed-9c90-5836cc9d6056
 :ADDED: [2026-10-22 Thu 13:14]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-22 Thu 16:24] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+:END:
 
-* TODO Checks and measurement
+Tint state is separate from both real images. Enabled frames freeze normal
+glyph/style bytes while the real frame owns the canvas. Idle fades read
+that accepted copy, even if a private composition has replaced the live
+canvas or palette. Fades replay cluster rows with their untinted neighbours
+to preserve the real encoder's width fallback, without admitting those
+writes as damage. Named faces blend over explicit RGB/indexed backgrounds;
+the damage-rest face supplies an unknown terminal-default underlay.
+Reverse-video cells preserve their attributes and physical background.
+
+The approved replacement tints once and restores once after about 300 ms,
+without intermediate fade updates. A new real damage span restarts only
+its cells. Forced physical output or damage above a quarter of the screen
+admits only a bottom-modeline indicator. New diagnostic writes are skipped
+when the controlling terminal is not writable or its previous flush was
+slow. Visible pending restores keep one earliest deadline. Turning off restores
+all tints and releases the optional storage.
+Off registers no deadline; the last restoration retires the deadline even
+while visualization remains enabled. Terminal invalidation drops the old
+image's deadline. Idle ticks bypass composition, diff, commit and input
+attribution, and restore the accepted cursor.
+
+Focused tests pass for damage-source separation, real-image isolation,
+private composition, cluster neighbours, restoring/off/restart semantics,
+indexed/reversed encoding and the shift/paint hook. Warm disabled frames,
+enabled real-frame snapshots and enabled fade ticks allocate zero at both
+100 and 54 columns. The required test checkbox is satisfied; full checks
+and terminal acceptance remain under the final task.
+
+* DONE Checks and measurement
 :PROPERTIES:
 :ID: org:01a16540-4a4e-73ed-9c90-583588a8b415
 :ADDED: [2026-10-22 Thu 13:14]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-22 Thu 18:34] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8b-72b3-8b74-67b5c244ccc8
+:END:
+
+Tavis accepts the residual disabled-path cost of about 0.09%. The branch
+is rebased onto main =f582ca61= at =4b999b83=. No narrower
+monomorphization change is included; that belongs to a separate card.
+Pre-rebase fmt, the full workspace suite and Clippy pass with zero warnings.
+Post-rebase fmt and the focused damage, background-encoding and staged
+damage tests pass. C880's tasks are complete with cause, fix and two-client
+resize/idle evidence. The branch is ready for landing under that acceptance.
+
+Both sources were checked in private terminals at 100x30 and 54x30 for
+motion, scrolling, minibuffer typing, hover, splits and the outline tree.
+Opened screenshots show readable tint, intact wide/combining glyphs and
+untinted neighbouring windows. Same-line Right produces no differ tint;
+compositor shows a staged body row even when it compares equal. Pale-theme
+checks use a matching damage-rest face. Both modes were checked again after
+resizing from 100 to 54 columns and back; all four opened screenshots show
+correctly positioned text and restored backgrounds. Viewers and private
+tmux clients are stopped.
+
+The full suite covers isolated accepted images, both damage sources,
+restoration/off/restart semantics, forced-output indicators, quarter-screen
+admission, coalescing, byte budgets, backpressure and stale deadlines.
+Warm disabled frames, enabled snapshots and restore ticks allocate zero
+at 100 and 54 columns. The known C629 external-handoff race occurred in an
+earlier run, passed alone and passed in subsequent full suites; no handoff
+code changed.
+
+Implementation: [[file-rev:4b999b83:src/tui/presenter.rs][presenter-owned visualization]],
+[[file-rev:4b999b83:src/tui/canvas.rs][read-only encoding adapters]],
+[[file-rev:4b999b83:crates/ov-render/src/surface.rs][read-only damage access]],
+and [[file-rev:4b999b83:src/tui.rs][loop hooks]].
+
+The C880 capture confirms full-screen gradual replay amplified resize
+traffic, without reproducing the exact SSH hang. The approved replacement
+uses one tint and one restore after 300 ms; forced or large repaints use
+only a bottom-modeline indicator. With three split windows, two real tmux
+clients, =window-size latest= and =aggressive-resize on=, wide output drops
+from about 3.57 MB/s to 19.7 KB/s, and phone output from 506 KB/s to
+5.6 KB/s. Overlay-off output is 18.7 KB/s wide and 4.8 KB/s phone at the
+same final geometry. Each resize now emits one real write and one restore,
+rather than nine writes. Changed provider content settles; both modes write
+zero bytes during the final two idle seconds. These are viewer-to-tmux
+=pipe-pane= counts, not SSH-link throughput. C880 records the cause and
+fix in more detail.
+
+The first off-path reduction restored ordinary glyph/style inlining and
+moved diagnostic setup to a cold function. Native publication shrank from
+the control's =0x66b1= bytes to =0x6338=; its ordinary write closure shrank
+from =0xa22= to =0x9d3=. Normal encoding is inline again. That gate still
+reported +0.03--0.09% instructions and regression in five cohorts.
+The second approach restores the original four-input terminal deadline
+scan and merges the diagnostic deadline only when enabled. It does not
+remove the residual measured cost, whose remaining source is unclassified.
+
+The final core-17 quick gate compares native release control =be44978e=
+with native release candidate =4d47bac7=. Main's later =5345c075= changes
+only notes. The comparison takes 201.0 seconds, includes the A/A null,
+reports no latency and has the following paired geometric instruction
+changes per key. All six meet equivalence within one percent, but detected
+regression takes precedence.
+
+| Surface | Motion            | Change   | Verdict      |
+|---------+-------------------+----------+--------------|
+| Org     | 170x48 Left/Right | +0.0904% | regress      |
+| Rust    | 170x48 Left/Right | +0.2279% | pass         |
+| Stats   | 170x48 Left/Right | +0.0935% | regress      |
+| Org     | 54x30 Up/Down     | +0.0566% | inconclusive |
+| Rust    | 54x30 Up/Down     | +0.0864% | pass         |
+| Stats   | 54x30 Up/Down     | +0.0773% | regress      |
+
+Org Up/Down has a 2.255% A/A maximum deviation, above the 0.5% limit;
+other A/A maxima stay below 0.145%. This was the finite result handed back
+after the two-approach budget. No extra rounds or evidence captures were
+added. Tavis subsequently accepted the residual cost; the checkbox records
+that explicit acceptance, not a changed statistical verdict.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1660d-b995-733d-94fc-563312b4f408
+:ADDED: [2026-10-22 Thu 16:58]
+:END:
+The initial gate's +0.094--0.261% disabled-path increase was not accepted.
+Supervisor decision: reduce the cost with generated-code inspection and
+hoisted diagnostic work, then rerun the quick gate. The same round includes
+C880's approved two-step replacement design. The two reductions and their
+finite result are recorded above. Final decision relayed by the supervisor:
+Tavis accepts about 0.09% off cost. Keep this implementation; a narrower
+monomorphization attempt belongs to its own card. Rebase, run fmt and the
+focused overlay tests, and hand back for landing.
+
+The final rebase includes C866 at main =f582ca61= and preserves its
+startup-captured presenter transport policy. Fmt and the focused damage,
+background-encoding and staged-damage tests pass at =4b999b83=.
+C880's tasks and all checkboxes are complete. The branch is ready for
+landing under Tavis's explicit off-cost acceptance.
