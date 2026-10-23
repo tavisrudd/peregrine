@@ -9,16 +9,18 @@
 :SESSION_ID: f6e0a83f-f5e6-409f-b018-084de4c1f053
 :ID: org:01a169f7-c083-7448-b5c0-2dd10b6d5559
 :ADDED: [2026-10-23 Fri 11:13]
-:CLOCK_SESSION_ID: 01a16996-7f1e-7e73-a58b-22e707df2006
 :END:
 :CLOCK:
-CLOCK: [2026-10-23 Fri 11:14]
+CLOCK: [2026-10-23 Fri 11:14]--[2026-10-23 Fri 11:30] => 0:16
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-23 Fri 11:13]
   Agent: opus-5.5-medium
   Session-ID: f6e0a83f-f5e6-409f-b018-084de4c1f053
 - Clock-in [2026-10-23 Fri 11:14]
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a16996-7f1e-7e73-a58b-22e707df2006
+- Clock-out [2026-10-23 Fri 11:30]
   Agent: gpt-6.1-sol-high
   Session-ID: 01a16996-7f1e-7e73-a58b-22e707df2006
 :END:
@@ -46,7 +48,8 @@ fast cores in C2 at all times. Request C1 by default (=EAX= hint =0x00=), with
 a runtime setting that selects the hint level for experiments. Skip the
 pm_qos trial. The wait topology (the UI as the waiting consumer, as in asg,
 or a companion that holds the core while the UI keeps its kernel poll) is
-chosen after the wake-latency research below.
+chosen after the wake-latency research below. Tavis (2026-10-23): the asg
+approach and its notes in =~/src/sessions= are the model to follow.
 
 * Scope and gate
 :PROPERTIES:
@@ -54,15 +57,420 @@ chosen after the wake-latency research below.
 :ADDED: [2026-10-23 Fri 11:13]
 :END:
 
-Research first; the implementation scope, allowed paths and gate are set from
-the wake-latency research and the decision above.
+Follow asg's topology, mapped onto org-view as the research below describes:
+a terminal input listener thread owns the one terminal reader and publishes
+ordered events into a bounded queue, then advances a cache-line-isolated
+epoch; the UI thread waits on that epoch with MONITORX and MWAITX while input
+is expected, and blocks in the kernel otherwise. Worker results advance the
+same epoch. C1 hint =0x00= by default; a startup setting selects the requested
+=EAX= value for experiments (=0xf0= documented as C0; other values marked
+unverified) and turns the wait off. Unsupported hardware and other platforms
+keep the current kernel wait.
 
-* TODO MWAITX wake latency research
+Allowed paths: =src/tui/key_input.rs=, =src/tui/input_orchestration.rs=, a new
+listener module beside them, =src/wake.rs=, the UI loop wait in =src/tui.rs=,
+=src/tui/bootstrap.rs= and =src/worker/affinity.rs= for startup settings and
+placement, worker result notification in =src/worker.rs=, their tests,
+=README.md=, =docs/context/drawing-and-input.org=,
+=docs/context/background-work.org=.
+
+Out of scope: asg's spin calibration, prefetch and unbounded queues; warming
+the whole fast mask; a helper thread that only holds the core.
+
+Done when:
+- [ ] The listener owns terminal input with no behaviour change: escape and
+  UTF-8 fragments, lone Esc, paste and mouse order, SIGWINCH, EOF, suspend
+  and fatal signals pass their tests and a terminal check at 100 and 54.
+- [ ] The UI waits with MWAITX during a bounded window after activity and
+  in the kernel after it; no lost wake (publish before epoch, recheck after
+  arming), tested.
+- [ ] The hint and off settings work and are documented; unsupported
+  hardware falls back.
+- [ ] Motion p50 and p99 on the C873 workloads at 30 ms pacing compared with
+  main, quiet host, one run under ten minutes.
+
+Stop and record if: moving input to a listener breaks a terminal contract
+that cannot be kept without per-mode code, or the motion p99 does not
+improve.
+
+* DONE MWAITX wake latency research
 :PROPERTIES:
 :ID: org:01a169f7-c083-7448-b5c0-2dce2f893b84
 :ADDED: [2026-10-23 Fri 11:13]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-23 Fri 11:30] \\
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a16996-7f1e-7e73-a58b-22e707df2006
 :END:
 
 Find the wake latency of MWAITX on Zen 5 once armed: from the sessions notes
 and code, and from published measurements. Compare a monitored-line wake with
 the kernel's poll wake that the C873 companion design would still use.
+
+
+Research outcome, 2026-10-23: no trustworthy isolated Zen 5
+armed-store-to-resume measurement was found. The sessions comments assert
+nanosecond-scale wakes; their measurements establish useful microsecond-scale
+application handoffs, not an instruction latency. Use asg's listener plus
+waiting UI consumer as the default design. C1 hint 0x00 is appropriate; C0 is
+0xf0, not 0x0f. Neither a companion nor pm_qos makes the UI receive a direct
+monitored-line wake.
+
+This is research only. No build, benchmark, source edit or system-setting change
+was made. The pm_qos comparison below is explanatory; Tavis selected MWAITX and
+skipped that trial.
+
+** Local evidence
+:PROPERTIES:
+:ID: org:01a16a04-88c8-72b0-bbee-aba36eccd0a2
+:ADDED: [2026-10-23 Fri 11:27]
+:END:
+
+Inspected sessions revision cea97b31. The cited code and notes match that
+committed content; unrelated working-tree changes were left alone.
+
+- [[file-rev:cea97b31:~/src/sessions/src/daemon/cl_wait.rs][cl_wait_on and its AMD backend]]
+- [[file-rev:cea97b31:~/src/sessions/src/tui_session/driver.rs][Listener and receive loop]]
+- [[file-rev:cea97b31:~/src/sessions/notes/perf-war-stories.md][C3 and Condvar investigation]]
+- [[file-rev:cea97b31:~/src/sessions/notes/handoffs/2026-05-24-fused-render-worker.md][Wait-primitive sweep]]
+- [[file-rev:cea97b31:~/src/sessions/notes/handoffs/2026-05-27-query-latency-sub150.md][Foreground timer and handoff findings]]
+
+The primitive monitors an isolated epoch, rechecks with Acquire, then executes
+MWAITX with EAX zero and ECX two. Publication precedes a Release epoch update.
+Its post-return Cacheline/Timeout labels infer cause from the predicate; they
+are not hardware exit-reason bits. The ns-scale comments contain no isolated TSC
+store-to-resume result.
+
+| Sessions observation                   | Recorded result                     |
+|----------------------------------------+-------------------------------------|
+| Search handoff p95, park versus MWAITX | 513 to 2 µs                         |
+| Foreground Condvar versus MWAITX p95   | 568 to 21 µs                        |
+| Same-binary foreground Condvar p95     | 20 or 857 µs, depending on CPU load |
+| Disabling C3 in that investigation     | Foreground p95 returned to 29 µs    |
+| Foreground timer cap, 50 to 350 µs     | Handoff about 3 to 0–1 µs           |
+
+These spans include queueing, publication, locks, observation granularity and
+scheduling. They do not identify MWAITX exit latency. The 50-to-350 µs change
+increased observed cache-line wakes; it does not imply that every store waits
+for a slice boundary. Armed hardware can wake before its timeout.
+
+A later, stronger qualification appears in commit 9e44510b: removing the 30 µs
+search busy-spin increased median first-byte/search time by about 1 µs, with
+first-byte p99 about 8 µs worse, over 2,820 paired keystrokes. The spin was
+restored. This contradicts treating the earlier ns-scale comments as proof that
+C1 wait and an already running consumer are equivalent. It still measures the
+application path, not a bare instruction.
+
+[[file-rev:9e44510b:~/src/sessions/src/daemon/fused/mod.rs][Busy-spin restoration and commit rationale]].
+
+Current slices are 250 µs for the session UI, 50 µs for search/render, and 350
+µs for foreground result waits. The activity window is ten seconds. These are
+cancellation/recheck bounds, not store-wake latency. Timeout exits and
+interrupts can add rearming work. Sessions also prefetches a selected
+render-cache set at most once per millisecond; shallow idle alone does not
+perform that prefetch.
+
+** Published measurements
+:PROPERTIES:
+:ID: org:01a16a04-88c8-72b0-bbee-aba293e02126
+:ADDED: [2026-10-23 Fri 11:27]
+:END:
+
+The following quantities have different timing boundaries. None supplies a Zen 5
+monitored-store wake guarantee.
+
+| Mechanism and processor            | Published quantity              |
+|------------------------------------+---------------------------------|
+| MWAITX, Ryzen 5 2500U, Zen         | About 932 cycles past timeout   |
+| MWAITX, Ryzen 9 5900HX, Zen 3      | About 1,654 cycles past timeout |
+| UMWAIT, Jasper Lake, Tremont       | 6–32 cycles past TSC deadline   |
+| Kernel MWAIT C1, Zen 3             | IPI wake p50 1.5 µs, p99 2.3 µs |
+| Kernel HLT comparison, same Zen 3  | IPI wake p50 2.0 µs, p99 2.8 µs |
+| UMWAIT C0.2 versus C0.1, Intel SPR | C0.2 adds 0.4–0.6 µs in Highway |
+| Linux switching, i7-4771, Haswell  | 1.2–1.5 µs direct cost, pinned  |
+
+The first three rows are timer-expiry overshoot from Zhang et al., USENIX
+Security 2023, section 3.4 [fn:sec23]. They exclude an externally published
+store and must not be relabeled store-wake latency. Keep their reported cycle
+units; dividing by this host's boost clock would be invalid. AMD's timer is
+relative in TSC-equivalent ticks, whereas Intel UMWAIT uses an absolute TSC
+deadline.
+
+The Zen 3 figures are AMD's pinned IPI-to-wake experiment for replacing HLT with
+kernel MWAIT [fn:zen3]. They include interrupt delivery and are not MWAITX
+cache-line measurements. Highway's Sapphire Rapids comparison is an
+implementation comment, with no Zen 5 result [fn:highway]. No isolated Zen 4 C1
+number with a sufficiently clear method was found.
+
+Kuns et al., ICPE 2025, analyze UMWAIT, TPAUSE and MWAITX [fn:icpe]. Their
+abstract reports tens of nanoseconds for desktop user-idle wake and hundreds for
+server designs at nominal clocks; timeout behavior varies with frequency and
+requested state. Their artifact identifies Intel Alder Lake, Sapphire Rapids and
+AMD Rome, which is Zen 2 [fn:artifact]. TPAUSE is a timed wait, without a
+monitored-line notification. These results support the scale distinction, not a
+Zen 5 prediction.
+
+Bendersky's Haswell switching measurement uses pipe and Condvar ping-pong and
+excludes indirect cache-reload cost [fn:switch]. Linux futex and poll/epoll
+wakes still traverse kernel wait-queue wakeup, runnable-task placement and
+scheduling before userspace resumes. Interrupt delivery, reschedule IPIs, CPU
+contention and cold execution add latency. FUTEX_WAKE returning is not a receipt
+that its waiter has resumed; epoll promises readiness waiting, not a fixed
+wake-time bound [fn:futex] [fn:epoll]. Org-view currently uses poll, not epoll.
+
+** Zen 5 topology and hints
+:PROPERTIES:
+:ID: org:01a16a04-88c7-7559-9ef4-c793702846a5
+:ADDED: [2026-10-23 Fri 11:27]
+:END:
+
+The published HX 370 contested-lock heatmap gives approximately 19–24 ns between
+distinct Zen 5 cores in their CCX, 29–38 ns between distinct Zen 5c cores in
+their CCX, and 163–183 ns across the two CCXs [fn:cc]. SMT pairs are about 16–17
+ns on Zen 5 and 26 ns on Zen 5c. These are busy atomic handoff measurements from
+August 2024, not idle exits or pure one-way line transfers. Firmware, clocks and
+protocol matter; they are not measurements of this machine's June 2025 BIOS. Do
+not add them mechanically to timer-overshoot numbers.
+
+Read-only host inspection finds the fast L3 group at CPUs 0–3,12–15 and the
+dense group at 4–11,16–23. CPU 3 has SMT sibling 15. Both CPU 3 and CPU 17
+advertise POLL/C1/C2/C3 exit latencies of 0/1/18/350 µs. C1 is described as ACPI
+FFH MWAIT 0x0; C2 and C3 use ACPI I/O ports. These are firmware/kernel state
+descriptors, not measured MWAITX latency. An OS label C3 is not an EAX hint
+value.
+
+AMD's architectural manual defines the target in EAX bits 7:4, encoded as state
+minus one with F selecting C0. Its C1 request zeroes all other EAX bits;
+reserved EAX bits are ignored [fn:amd]. Linux corrected its old 0x0f mistake to
+0xf0 explicitly to request C0 [fn:hintfix].
+
+| EAX value | Documented request and experiment status                      |
+|-----------+---------------------------------------------------------------|
+| 0x00      | C1; selected default; used by the inspected asg backend       |
+| 0xf0      | C0; documented shallower comparison, not Intel C0.1           |
+| 0x01–0x0f | Still C1 in the high nibble; no confirmed Zen 5 substate map  |
+| 0x10–0xe0 | Formula names deeper states; no verified Zen 5 MWAITX mapping |
+
+A public HX 370 CPUID dump reports leaf 5 EDX=0x21 on both core types
+[fn:cpuid]: the usual field interpretation advertises one C0 and two C1
+substates, with no C2-or-deeper counts. This is a reason to investigate 0x01,
+not proof that MWAITX honors a separate C1.1 power state. The general AMD manual
+does not document a usable low-nibble substate selector. No Zen 5-specific
+mapping or power/latency result was found. An accepted instruction and an
+honored power hint are different claims.
+
+Keep the runtime setting as an explicit requested EAX encoding: default 0x00,
+documented comparison 0xf0. Treat other values as experimental and unverified,
+not advertised C2/C3 or Intel C0.1/C0.2 modes. Compare wake latency and energy
+before assigning them a power meaning. In particular, Highway's comment calls
+0x0f C0; that conflicts with the corrected encoding and cannot validate a
+C0-versus-C1 experiment. No HX 370 wattage or latency saving from a different
+hint is established.
+
+** Org-view mapping
+:PROPERTIES:
+:ID: org:01a16a04-88c7-7559-9ef4-c792a14ba152
+:ADDED: [2026-10-23 Fri 11:27]
+:END:
+
+Use asg's topology as requested. Its listener accepts framed Unix-socket
+requests; fzf/pump has already translated terminal activity. Org-view instead
+needs a cancellable terminal input listener: it owns the one crossterm terminal
+poll/read source and publishes ordered observed events into a bounded queue. UI
+remains the only owner of command dispatch, navigation and presentation. Extend
+the shared input interface for every mode; do not create mode-specific loops.
+
+#+begin_example
+TTY / SIGWINCH -> listener poll + decode -> bounded event queue
+                                            |
+                                      publish, then epoch++
+                                            |
+UI consumer: drain -> MONITORX(epoch) -> recheck -> MWAITX(C1)
+#+end_example
+
+Use a session-owned, stable, cache-line-isolated atomic epoch, separate from
+queue indices and unrelated churn. The listener publishes the complete event
+before its Release epoch update. UI samples the epoch before draining, arms
+MONITORX, then rechecks the epoch and all readiness predicates with Acquire
+before waiting. This closes lost-wake races, including publication between drain
+and arm. Retain the ordinary notification needed when UI has left its active
+window and is kernel-blocked.
+
+Existing worker-result channels keep their ownership and publication order;
+their completion notifier must also advance the same UI epoch after publishing,
+so a worker need not wait for the terminal listener. Fatal signal, hangup,
+cancellation and shutdown must wake either wait mode too. Bound each hardware
+wait by the earliest existing UI deadline, activity expiry and the recovery
+slice. Deadline expiry runs ordinary result collection; hardware returns without
+a changed predicate are not input events. Recheck the activity window after
+every return.
+
+The existing key_input module already centralizes input; preserve it as the
+shared facade [fn:input]. Native crossterm polls the tty plus SIGWINCH [fn:tty],
+and workers use SIGWINCH-backed synthetic resize wakes [fn:wake]. There must be
+exactly one reader. Preserve fragmented escape/UTF-8 handling, the
+ten-millisecond lone-Esc rule, paste/mouse ordering, fatal signals, EOF,
+suspension, inline terminal origins and terminal protocol replies. Apply
+mouse-coordinate translation using accepted presentation geometry on UI, rather
+than stale geometry captured by the listener. Preserve the original observation
+timestamp and move-only input identity through the queue; do not mint an event
+on every hardware return. Moving observation to the listener changes the
+latency root: comparisons must use matched ingress timestamps.
+
+Do not copy asg's unbounded mpsc allocation policy, five-millisecond spin
+calibration, render-cache prefetch or busy-spin tuning into the UI path. Use the
+project's cancellable worker ownership, explicit queue capacity/backpressure and
+unsupported-platform fallback. A full queue must not prevent shutdown or lose
+keys. The listener must never hold the decoder's shared mutex across a blocking
+operation that UI needs. This changes ingress ownership and requires its own
+terminal-contract checks before implementation is accepted.
+
+** Latency removed and retained
+:PROPERTIES:
+:ID: org:01a16a04-88c7-7559-9ef4-c791c6f72687
+:ADDED: [2026-10-23 Fri 11:27]
+:END:
+
+| Design              | UI wait and remaining wake path                   |
+|---------------------+---------------------------------------------------|
+| asg consumer        | Line store -> coherence -> MWAITX exit -> recheck |
+| C873 companion      | Kernel poll wake -> scheduler -> UI resumes       |
+| pm_qos limit of 100 | Kernel poll wake; C1 or C2 still eligible         |
+
+The asg consumer avoids the UI's deep-idle transition and its kernel
+blocking/reschedule handoff while actively waiting. C1 should retain the UI's
+resident private working set, but cannot prevent eviction, migration or another
+task preempting it. Store visibility, exit/recheck cost and payload cache misses
+remain. Terminal input still first wakes the listener through the kernel; that
+listener can be cold. Consequently this removes a consumer handoff, not the
+entire tty/SSH/interrupt wake path. Worker-to-UI publication can obtain the
+direct benefit without that listener hop.
+
+The companion only holds the core shallow while the UI is blocked. It may avoid
+deep-idle cache loss, but kernel wakeup, scheduling and a context switch from
+companion to UI remain; companion execution can evict UI data or delay dispatch.
+Its MWAITX slice is not the UI's wake latency. It does not deliver the direct
+store-to-consumer benefit.
+
+A per-CPU pm_qos_resume_latency_us=100 request excludes the advertised 350 µs
+state while allowing the 18 µs C2 state [fn:qos]. It neither forces C1 nor
+delays wake by 100 µs. It does not guarantee L1/L2 residency or bound
+scheduler/I/O latency, and persists outside typing unless explicitly removed. It
+is not the selected design.
+
+The C873 control found p99 improvements of 120/94/52 µs for Org/Rust/Stats, with
+substantial residual tails. Its disabled arm mostly used C2. Those event roots
+begin after application input observation: the results cannot directly measure
+or subtract a 350 µs hardware exit, and do not validate the new listener path.
+See the linked C3 control report in Context.
+
+Recommendation: implement the shared listener-to-UI consumer protocol, C1
+default and bounded active window, rather than the companion. Initially use
+stable fast-core placement, with listener and UI on different physical cores in
+the same CCX; CPUs 0 and 3 illustrate the local topology. Do not silently warm
+the whole fast mask. Migration, a cold listener and scheduler competition remain
+explicit measurement questions. Lower idle energy than a permanent QoS
+restriction is plausible, not established on this host.
+
+** Minimal measurement proposal
+:PROPERTIES:
+:ID: org:01a16a04-88c7-7559-9ef4-c790943b644c
+:ADDED: [2026-10-23 Fri 11:27]
+:END:
+
+Do not run this during research. The smallest useful native benchmark has two
+pinned threads, an aligned epoch line, separate handshake/result lines and
+preallocated sample storage. It measures producer store to the first timestamp
+after MWAITX returns, not an application render or timeout slice.
+
+1. Pin consumer/producer to two distinct fast cores, then repeat for two
+   dense cores and a fast/dense pair. Keep SMT-sibling placement separate.
+   Prefault storage; record CPU model, BIOS, kernel, affinity and hint.
+2. Consumer samples the epoch, executes MONITORX, rechecks, then publishes an
+   armed handshake on another line and enters MWAITX with a long backstop.
+   Producer waits for that handshake and a short guard interval, records an
+   ordered LFENCE/RDTSC/LFENCE timestamp, then Release-stores the epoch.
+3. Consumer timestamps immediately after return with RDTSCP/LFENCE, then
+   Acquire-checks the epoch. Record pre-wait skips, unchanged-predicate
+   returns separately; infer possible timeout from elapsed ticks, not a
+   hardware reason bit. Vary the guard to check a latency plateau: an armed
+   handshake alone cannot prove sleep was entered.
+4. Verify invariant TSC rate and cross-core synchronization; use TSC ticks,
+   not boost-frequency cycles. Quantify timestamp overhead and skew. Report
+   store-to-return distributions including p50/p95/p99 and interrupt tails.
+5. Compare 0x00 with 0xf0 and a same-line busy-spin control. Investigate 0x01
+   separately without labeling it a deeper state. A timed-wait-only arm
+   measures timer overshoot separately. A futex or eventfd/poll variant
+   measures the kernel handoff with the same timing boundaries.
+6. Keep protocol/coherence time in the result; subtracting the busy-spin
+   median does not isolate a pure instruction constant. No allocation,
+   formatting, trace export or scheduler query belongs inside the timed pair.
+
+Energy and end-to-end listener-versus-companion comparisons are subsequent
+questions, not outputs of this two-thread latency test. Actual wall-time
+execution requires the supervisor's measurement hold and GO.
+
+** Sources
+:PROPERTIES:
+:ID: org:01a16a04-88c7-7559-9ef4-c78f1a49c218
+:ADDED: [2026-10-23 Fri 11:27]
+:END:
+
+[fn:sec23] [[https://misc0110.net/files/mwait_sec23.pdf][Zhang et al., section 3.4, 2023]].
+
+[fn:zen3] [[https://patchew.org/linux/cover.fba143c82098dffab6bbf0a2f3c4be8bae07ccf1.1652176835.git-series.wyes.karny@amd.com/cb388b0f7893a10f3808b0d963fb209c9127a6f6.1652176835.git-series.wyes.karny@amd.com/][AMD MWAIT-versus-HLT patch discussion]].
+
+[fn:highway] [[https://raw.githubusercontent.com/google/highway/master/hwy/contrib/thread_pool/spin.h][Google Highway spin policies]].
+
+[fn:icpe] [[https://doi.org/10.1145/3676151.3719370][Kuns et al., ICPE 2025]].
+
+[fn:artifact] [[https://doi.org/10.5281/zenodo.14855168][Authors' reproducibility package]].
+
+[fn:switch] [[https://eli.thegreenplace.net/2018/measuring-context-switching-and-memory-overheads-for-linux-threads/][Haswell switching measurement]].
+
+[fn:futex] [[https://man7.org/linux/man-pages/man2/FUTEX_WAKE.2const.html][Linux FUTEX_WAKE contract]].
+
+[fn:epoll] [[https://man7.org/linux/man-pages/man2/epoll_wait.2.html][Linux epoll_wait contract]].
+
+[fn:cc] [[https://old.chipsandcheese.com/2024/08/10/amds-strix-point-zen-5-hits-mobile/][Chips and Cheese HX 370 measurements]].
+
+[fn:amd] [[https://device.report/m/b138b9b815a22d48c1822fe0f2ee0044cd6b7a40384b7f306d0d1052618f3098][AMD APM Volume 3, MWAITX, pages 258–259]].
+
+[fn:hintfix] [[https://git.zx2c4.com/linux-rng/commit/?id=454de1e7d970d6bc567686052329e4814842867c][AMD-authored Linux hint correction]].
+
+[fn:cpuid] [[https://raw.githubusercontent.com/InstLatx64/InstLatx64/master/AuthenticAMD/AuthenticAMD0B20F40_K20_StrixPoint_06_CPUID.txt][HX 370 CPUID dump]].
+
+[fn:qos] [[https://raw.githubusercontent.com/torvalds/linux/master/Documentation/admin-guide/pm/cpuidle.rst][Linux CPUIdle and PM QoS]].
+
+[fn:input] [[file-rev:6f40dbc9:src/tui/key_input.rs][Input decoder and ingress]].
+
+[fn:tty] [[file-rev:6f40dbc9:vendor/crossterm/src/event/source/unix/tty.rs][Native terminal event source]].
+
+[fn:wake] [[file-rev:6f40dbc9:src/wake.rs][Worker wake publication]].
+
+* TODO Input listener thread
+:PROPERTIES:
+:ID: org:01a16a07-a1ce-710a-aa7f-ec10f4965038
+:ADDED: [2026-10-23 Fri 11:30]
+:END:
+
+Move terminal reading to a listener thread with a bounded queue and an epoch,
+keeping the UI's kernel wait. Behaviour-preserving; terminal contract tests.
+
+* TODO MWAITX wait in the UI loop
+:PROPERTIES:
+:ID: org:01a16a07-a1ce-710a-aa7f-ec0faa1eec68
+:ADDED: [2026-10-23 Fri 11:30]
+:END:
+
+Add the CPUID check, the MONITORX and MWAITX wait with the hint setting, the
+activity window and the fallback. Worker completions advance the epoch.
+
+* TODO Motion comparison
+:PROPERTIES:
+:ID: org:01a16a07-a1cd-77d2-b616-a4ecc007360c
+:ADDED: [2026-10-23 Fri 11:30]
+:END:
+
+Run the C873 motion workloads against main and record p50, p99 and CPI.
