@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C787
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C779 motion cost profile and data review, 2026-10-21
 :CREATED_BY: opus-5.5-medium
@@ -11,6 +11,12 @@
 :ADDED: [2026-10-21 Wed 15:30]
 :GROUPS: C779
 :DEPENDS_ON: C778
+:END:
+:CLOCK:
+CLOCK: [2026-10-22 Thu 20:51]--[2026-10-22 Thu 20:56] => 0:05
+CLOCK: [2026-10-22 Thu 20:56]--[2026-10-22 Thu 21:07] => 0:11
+CLOCK: [2026-10-22 Thu 21:11]--[2026-10-22 Thu 21:35] => 0:24
+CLOCK: [2026-10-22 Thu 21:36]--[2026-10-22 Thu 21:40] => 0:04
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -24,6 +30,34 @@
   Agent: opus-5.5-medium
   Session-ID: 61bda19e-ad6d-4bd7-98ea-f71746036cb8
 - Card state TODO → STARTED [2026-10-22 Thu 20:50]
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+- Clock-in [2026-10-22 Thu 20:51]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-out [2026-10-22 Thu 20:56]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-in [2026-10-22 Thu 20:56]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-out [2026-10-22 Thu 21:07]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-in [2026-10-22 Thu 21:11]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-out [2026-10-22 Thu 21:35]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-in [2026-10-22 Thu 21:36]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-out [2026-10-22 Thu 21:40]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Card state STARTED → DONE [2026-10-22 Thu 21:41]
+  Note: Landed 5339a04d; 11 fewer locked operations per key, gate equivalent
   Agent: opus-5.5-medium
   Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
 :END:
@@ -47,7 +81,7 @@ padded to a cache line:
   recorder handle every thread reads.
 - Window position witnesses clone shared buffer handles (=Arc=) 50 to 75
   times per key; workers hold the same handles.
-This is unmeasured. Evidence: [[id:org:01a16096-d1d8-704e-9918-a4b9ba692572][the motion cost report]].
+The initial estimates below were unmeasured. Evidence: [[id:org:01a16096-d1d8-704e-9918-a4b9ba692572][the motion cost report]].
 
 * Scope and gate
 :PROPERTIES:
@@ -62,36 +96,260 @@ Out of scope: anything not shown by the measurement in the first task;
 replacing channels or locks; worker pool changes.
 
 Done when:
-- [ ] Measured first: L1 and LLC load misses per key on the C778 workload
+- [X] Measured first: L1 and LLC load misses per key on the C778 workload
   with workers settled and with highlighting workers active, and symbol
   placement (=nm -S -n= on the release binary) for the named statics.
   Recorded here.
-- [ ] Only items the measurement shows above noise are changed. Candidates:
+- [X] Only items the measurement shows above noise are changed. Candidates:
   load before swap or one summary mask for =PENDING_ORIGINS=; per-thread
   blocks of trace identifiers or a padded counter; witnesses compared by a
   generation or pointer identity instead of owned =Arc= clones.
-- [ ] Each change has a test that keeps its behaviour (no lost wake, unique
+- [X] Each change has a test that keeps its behaviour (no lost wake, unique
   identifiers, witness equality semantics unchanged).
-- [ ] Measured with the [[file:../C778/index.org][C778]] motion workload, control
+- [X] Measured with the [[file:../C778/index.org][C778]] motion workload, control
   (main) against candidate with an A/A null, and recorded under the last task.
 
 Stop and record if: the measurement shows nothing above noise. Close the
 card with the numbers; that is a valid outcome.
 
-* TODO Measure sharing and churn
+* DONE Measure sharing and churn
+:PROPERTIES:
+:ID: org:01a166e7-15f3-75f4-8e7e-5564d435668b
+:ADDED: [2026-10-22 Thu 20:56]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-22 Thu 21:17] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+:END:
+The native control at main d89af13b was retained before any edits.
+Hardware setup confirms that user instructions and L1 data-load misses can
+be counted per thread. The generic LLC-load-misses event reports not
+supported. Generic cache-misses is not an LLC substitute: the Linux AMD
+mapping selects 0x0964, an L2 request-miss event.
+
+The host is AMD Ryzen AI 9 HX 370. IBS/c2c advertises mem-ldst support, and
+the Zen 5 retired-lock event r1f25:u opens successfully. Its encoding is
+from the upstream Linux Zen 5 event table, rather than an Intel HITM event.
+Static inspection also shows NEXT_THREAD increments only on first use by a
+thread; the per-span counter is NEXT_ID. No sharing-cost conclusion is
+inferred from placement alone. The measured result below controls scope.
+
+** Question for supervisor
+May the LLC gate use IBS data-source samples, plus per-thread vendor demand
+fills from DRAM/MMIO (r4843:u) reported explicitly as a proxy, since the
+kernel rejects LLC-load-misses? L1 data misses and retired locks remain exact
+per-thread counter observations. Generic cache-misses would be labelled L2
+misses, not LLC misses. The planned bounded quiet cohort will pair settled
+C778 interior motion with actual syntax-worker overlap, verify that overlap
+through per-thread schedstat, and attribute shared lines through IBS/c2c.
+Supervisor approval: use IBS op data-source decoding for sharing and
+cross-core transfers, with r4843 as the explicitly labelled LLC-miss proxy.
+It counts demand fills from DRAM/MMIO, not every LLC lookup or every
+coherence transfer; cache-to-cache fills may miss the local LLC without
+incrementing it. Keep collection below ten minutes and request the quiet
+window before timed runs.
+
+[[https://github.com/torvalds/linux/blob/master/tools/perf/pmu-events/arch/x86/amdzen5/load-store.json][The Linux Zen 5 event table]]
+defines the lock and demand-fill events. The
+[[https://github.com/torvalds/linux/blob/master/tools/perf/Documentation/perf-amd-ibs.txt][IBS documentation]]
+describes precise memory-data-source sampling; it is sampling attribution,
+not an exact LLC miss count.
+
 :PROPERTIES:
 :ID: org:01a160ac-d742-7363-9d93-d2c5892401cc
 :ADDED: [2026-10-21 Wed 15:55]
 :END:
 
-* TODO Fix only what measured
+** Measured attribution
+:PROPERTIES:
+:ID: org:01a1670a-1b73-729a-81b7-37f5e524b301
+:ADDED: [2026-10-22 Thu 21:34]
+:END:
+The retained d89af13b native release places NEXT_ID at 0x25e0a10 and
+RECORDER at 0x25e0a18, sharing the 64-byte line beginning 0x25e0a00 with
+PROCESS_NONCE at 0x25e0a00. NEXT_THREAD is at 0x25e09f8 on the preceding
+line. PENDING_ORIGINS spans 0x25eb9a8 through 0x25eb9ff, two lines, and
+REQUESTED is at 0x25eba00 on the next line. These are ELF virtual addresses
+from nm -S -n, not evidence of measured transfer cost.
+
+The quiet baseline completes in 53.9 seconds: three identical-binary repeats
+of six C778 motion cases, plus source recolouring at both widths. Each cohort
+has 128 individually presented keys. UI is pinned to 20; existing related
+threads are pinned to 2. All counted UI events report 100% enabled. Every
+active-source cohort has syntax-thread CPU during counting (5.9-8.5 ms),
+though not every individual key is necessarily concurrent with syntax work.
+
+UI figures below are medians per key across the three same-binary runs.
+DRAM fills are the approved LLC proxy, not an LLC lookup/miss total.
+
+| Surface | Size   | State   | L1 misses | DRAM fills | Retired locks |
+|---------+--------+---------+-----------+------------+---------------|
+| Org     | 170x48 | Settled |    1829.7 |       69.9 |         151.0 |
+| Rust    | 170x48 | Settled |    1826.7 |       65.9 |         201.0 |
+| Stats   | 170x48 | Settled |    1888.6 |      248.0 |         151.0 |
+| Org     | 54x30  | Settled |    1670.3 |       76.3 |         158.8 |
+| Rust    | 54x30  | Settled |    1927.4 |       70.8 |         203.0 |
+| Stats   | 54x30  | Settled |    1893.1 |      185.3 |         156.8 |
+| Rust    | 170x48 | Active  |    1863.7 |       66.3 |         208.2 |
+| Rust    | 54x30  | Active  |    2022.9 |       90.9 |         210.2 |
+
+Horizontal settled lock counts agree to within 0.008/key across repeats;
+source active counts rise by about 7/key. L1 misses and DRAM fills vary more,
+so they do not isolate a targeted cache-line problem. Filtered IBS records
+contain 53,563 UI samples and 157 UI locked-operation samples. Twelve land
+on wake origin slots and nine on NEXT_ID; source/document position-witness
+methods also contain sampled Arc refcount operations. This independently
+confirms churn at the suspected sites. It is not an exact per-site operation
+count; r1f25 counts all retired locked instructions, including other owners.
+
+Across the counted intervals, none of the named wake slots, wake-request
+line or ID/recorder line has a sampled HITM. The trace contains 120 other UI
+HITM samples. IBS is sampled attribution and absence does not prove zero
+transfers. CPU IDs are absent from the raw IBS records; attribution uses TID
+and the single-CPU affinity snapshots. The counter and IBS windows exclude
+the theme command, initial setup and statistics export. This evidence does
+not justify padding or identifier allocation changes.
+
+* DONE Fix only what measured
+Only the wake-slot empty scan changes: load the slot before swapping,
+retaining the existing swap for a nonzero value. This removes useless RMWs
+without introducing another shared counter, mask or ownership protocol.
+The measured justification is stable retired-lock churn plus IBS-confirmed
+locked accesses to empty wake slots, rather than a claim of false sharing.
+Witnesses and trace IDs remain unchanged; their transfer cost is not isolated.
+
+C881 landed during analysis. The fix is based on its current main 2a766931,
+using its already-retained matching native control for the final gate. Its
+witness and frame-planning changes are untouched. The baseline above names d89af13b and
+therefore describes pre-C881 code; it is attribution, not the final A/B gate.
 :PROPERTIES:
 :ID: org:01a160ac-d742-7363-9d93-d2c4b4931ead
 :ADDED: [2026-10-21 Wed 15:55]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-22 Thu 21:22] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+:END:
 
-* TODO Tests and measurement
+* DONE Tests and measurement
+Before the source commit, formatting, the full workspace suite and
+all-target clippy passed. The new
+concurrent regression drains while eleven independent producers publish
+coalescing causes and verifies that every final publication survives. A
+publication after an empty fused scan remains queued for a fresh pass. The
+existing allocation and independent-origin tests also pass.
+
+Native candidate 5339a04ddb39 is compared with C881 main 2a766931ca64. Four per-thread counters use the same acknowledged gate window:
+instructions, L1 load misses, the approved DRAM proxy and retired locks.
+The motion workload, A/A null, pairing and acceptance analysis are unchanged.
+No cycle or latency verdict will be derived from this instruction gate.
 :PROPERTIES:
 :ID: org:01a160ac-d742-7363-9d93-d2c38ba9f707
 :ADDED: [2026-10-21 Wed 15:55]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-22 Thu 21:40] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+:END:
+
+The quick gate passes equivalence in every case in 190.3 seconds. All four
+counters report 100% enabled. Each measured paired round removes exactly
+11 retired locked instructions per key; the identical-control A/A lock
+counts are equal in every round. This is the delivered reduction. The
+initial static estimate of 22-33 empty swaps per key is not the measured
+count for this response-gated population.
+
+| Surface | Size   | Control locks/key | Candidate locks/key | Instruction change |
+|---------+--------+-------------------+---------------------+--------------------|
+| Org     | 170x48 |            151.00 |              140.00 |            -0.036% |
+| Rust    | 170x48 |            201.38 |              190.38 |            -0.030% |
+| Stats   | 170x48 |            151.00 |              140.00 |            -0.051% |
+| Org     | 54x30  |            157.50 |              146.50 |            -0.047% |
+| Rust    | 54x30  |            202.63 |              191.63 |            -0.033% |
+| Stats   | 54x30  |            155.31 |              144.31 |            +0.021% |
+
+Lock figures are per-arm medians; instruction changes are the gate's paired
+geometric changes. All instruction verdicts are equivalence, not a proven
+speedup. Output/presentation checks pass, including the Stats chart guard.
+The standard gate pins the whole viewer to core 20; the earlier attribution
+put related workers on core 2 to expose inter-core sharing. These are distinct
+placements and their absolute cache counts are not pooled.
+
+The paired L1-miss changes stay inside the largest same-case A/A differences.
+DRAM-proxy changes also stay inside those differences except wide Org:
+its median paired increase is 101 fills/key versus an 87-fill largest A/A
+difference. This is one uncorrected diagnostic comparison from four pairs,
+not an established cache regression or improvement. No general cache-miss or
+wall-time benefit is claimed. Trace counters and witnesses remain unchanged
+because no targeted coherence cost above sampling noise was established.
+
+The fix is in
+[[file-rev:5339a04d:src/wake.rs][the bounded origin iterator and concurrency regressions]].
+To reproduce the instruction gate, retain native binaries at those revisions
+and use the committed motion gate:
+
+#+begin_src sh
+# Same target level in both arms; the standard gate includes its A/A null.
+scripts/bench_ab.py CONTROL CANDIDATE --motion-quick --cpu 20
+#+end_src
+
+Auxiliary counting uses the same
+[[file-rev:5339a04d:scripts/bench_motion.py][Counter enable/disable boundaries]],
+adding L1-dcache-load-misses:u, r4843:u and r1f25:u to instructions:u.
+The sharing profile uses ibs_op/cnt_ctl=1,swfilt=1/u at period 4096 with
+address, physical address, weight and monotonic timestamp capture. IBS
+samples are filtered to the counter interval, then mapped to release symbols
+and the recorded process map. The quiet baseline and quick gate use about
+244 seconds in total; short functional setup checks add about five seconds.
+The final workspace rerun failed in
+=damage_backpressure_defers_a_tick_without_writing=: its deadline is None
+instead of the expected deferred tick. One isolated run also failed.
+Comparison on current main and the candidate, recorded below, establishes
+that this failure also occurs without C787's change.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1670a-ecbd-7588-9566-5e40802b894d
+:ADDED: [2026-10-22 Thu 21:35]
+:END:
+The final workspace rerun has 3358 passing tests and only
+=damage_backpressure_defers_a_tick_without_writing= failing. One isolated
+run fails identically at presenter.rs line 2615, with None instead of
+Some(now + DAMAGE_STEP). The same symptom was recorded on C885, but that
+alone did not establish that C787 was uninvolved.
+
+Supervisor answer: compare repeated runs on main and C787 before attributing
+this to an existing failure. If only the branch fails, investigate the
+changed wake or atomic inputs and fix it. If main also fails, report the
+evidence for a C875 follow-up and hand back ready.
+
+Fifty interleaved isolated runs per arm reproduce the same assertion on
+both main 2a766931 and C787 5339a04d:
+
+| Source | Passing | Failing |
+|--------+---------+---------|
+| Main   |      28 |      22 |
+| C787   |      24 |      26 |
+
+These use the existing debug test executables from their respective
+checkouts, from the same working directory and environment. Main's build
+identity is 2a766931ca64. No synthetic load was started; the failure occurs
+without a loaded-test variant. Each invocation selects the exact test name,
+so no other tests in that process can interfere. Every captured failure has
+the same None-versus-deferred-deadline assertion. This is a direct main
+counterexample, rather than attribution based on an unrelated card.
+
+The test fills its owned nonblocking pty, checks backpressure, presents to a
+sink, then checks readiness again inside the damage tick. These are separate
+readiness observations; this comparison does not determine which intervening
+pty or overlay state changes on the failing tick. No presenter fixture or
+production code has been changed. C787 changes only the origin iterator;
+the test does not call that iterator. The supervisor owns the C875 follow-up.
+
+The final handoff rerun passes formatting, the full workspace suite and
+all-target clippy with warnings denied. The branch remains based on current
+main 2a766931; no source changes were needed for the comparison. The
+intermittent presenter failure above is retained as follow-up evidence.

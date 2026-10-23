@@ -1,0 +1,58 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C887
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   C787: damage_backpressure_defers_a_tick_without_writing (src/tui/presenter.rs) fails 22/50 on main, 26/50 on the C787 branch, same assertion, no added load
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+:ID: org:01a1670f-d8b3-75fa-9961-8831fed44cde
+:ADDED: [2026-10-22 Thu 21:40]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-22 Thu 21:41]
+  Agent: opus-5.5-medium
+  Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
+:END:
+#+title: C887 — Damage overlay backpressure test fails about half the time
+#+date: 2026-10-22
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a16710-0830-70c0-87ff-22ffac70ae33
+:ADDED: [2026-10-22 Thu 21:41]
+:END:
+
+Found on [[file:../C787/index.org][C787]] (2026-10-22): the damage overlay
+test =damage_backpressure_defers_a_tick_without_writing= in
+=src/tui/presenter.rs= (from [[file:../C875/index.org][C875]]) fails about
+half the time on main (22 of 50 runs) and on the C787 branch (26 of 50),
+with the same assertion and no added load. Evidence is under C787's
+measurement task.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a16710-0830-70c0-87ff-22fe8976733f
+:ADDED: [2026-10-22 Thu 21:41]
+:END:
+
+Find what the test depends on that is not deterministic (wall-clock
+deadlines, the backpressure threshold read from timing, thread scheduling)
+and make the test deterministic: inject the clock or the drained state
+instead of relying on real time. Do not weaken what it checks. Test-only
+unless the cause is a real bug in the overlay's backpressure path; then fix
+that and say so.
+
+Allowed paths: =src/tui/presenter.rs= (the overlay's backpressure path and
+its tests).
+
+Done when:
+- [ ] Cause stated; the test passes 200 of 200 runs on main.
+
+* TODO Deterministic backpressure test
+:PROPERTIES:
+:ID: org:01a16710-0830-70c0-87ff-22fd823675f0
+:ADDED: [2026-10-22 Thu 21:41]
+:END:
