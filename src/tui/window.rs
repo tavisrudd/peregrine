@@ -1735,6 +1735,23 @@ pub(super) fn draw_box_border(canvas: &mut Canvas, rect: Rect, face: &faces::Fac
     }
 }
 
+/// Header background contributed by a window adjacent to a frame divider.
+/// Planning and drawing must agree on the exact patch covered by this owner.
+pub(super) fn divider_header_patch(layout: &FrameLayout, divider: Rect) -> Option<Rect> {
+    let header = layout.rects.header;
+    (header.width != 0
+        && header.height != 0
+        && header.x + header.width == divider.x
+        && header.y >= divider.y
+        && header.y < divider.y + divider.height)
+        .then_some(Rect {
+            x: divider.x,
+            y: header.y,
+            width: divider.width,
+            height: header.height,
+        })
+}
+
 /// Draw a divider through every row of `rect` in `face`. Frame separators
 /// include modeline junctions; companion separators use their shared body band.
 /// On the header row it lies on the header band, which

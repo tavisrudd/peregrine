@@ -684,7 +684,10 @@ impl buffer::StyledRows for VisibleStyledRows<'_> {
     fn row_readiness(&mut self) -> buffer::RowReadiness {
         let mut readiness = match self.navigation.source_view.as_mut() {
             Some(view) => buffer::StyledRows::row_readiness(view),
-            None => buffer::StyledRows::row_readiness(&mut self.navigation.app),
+            None => buffer::RowReadiness {
+                styled: buffer::StyledRows::visible_rows_styled(&mut self.navigation.app),
+                geometry_pending: self.navigation.app.reflow_pending(),
+            },
         };
         for (id, _) in self.leaves {
             if *id == self.selected {
@@ -695,30 +698,16 @@ impl buffer::StyledRows for VisibleStyledRows<'_> {
                 window: *id,
             };
             if let Ok(peer) = self.navigation.attached_window_mut(reference) {
-                readiness.combine(buffer::StyledRows::row_readiness(peer.view.view_mut()));
+                let styled = buffer::StyledRows::visible_rows_styled(peer.view.view_mut());
+                readiness.combine(buffer::RowReadiness {
+                    styled,
+                    // Buffer owns staged geometry and preview holds that its
+                    // inner document's StyledRows capability cannot observe.
+                    geometry_pending: peer.view.geometry_pending(),
+                });
             }
         }
         readiness
-    }
-    fn geometry_pending(&self) -> bool {
-        let selected_pending = self.navigation.source_view.as_ref().map_or_else(
-            || self.navigation.app.reflow_pending(),
-            buffer::StyledRows::geometry_pending,
-        );
-        let mut pending = selected_pending;
-        for (id, _) in self.leaves {
-            if *id == self.selected {
-                continue;
-            }
-            let reference = window::WindowRef {
-                frame: self.frame,
-                window: *id,
-            };
-            if let Some(view) = self.navigation.parked_view(reference) {
-                pending |= view.geometry_pending();
-            }
-        }
-        pending
     }
 
     fn visible_rows_styled(&mut self) -> bool {
@@ -2412,33 +2401,14 @@ impl FrameRuntime {
             );
             // Each adjacent leaf supplies its header background. Modelines
             // stay inside their leaf and never cover the divider column.
-            for (id, rect) in &self.display.leaves {
-                if rect.x + rect.width != divider.x
-                    || rect.y >= divider.y + divider.height
-                    || rect.y + rect.height <= divider.y
-                {
-                    continue;
-                }
-                let Some(placed) = std::iter::once(&layout)
-                    .chain(self.display.others.iter())
-                    .find(|placed| placed.window == *id)
-                else {
-                    continue;
-                };
-                let header = placed.rects.header;
-                if header.height > 0
-                    && header.y >= divider.y
-                    && header.y < divider.y + divider.height
-                {
-                    self.display
-                        .canvas
-                        .region(canvas::Rect {
-                            x: divider.x,
-                            y: header.y,
-                            width: divider.width,
-                            height: header.height,
-                        })
-                        .patch(0, 0, divider.width, canvas::Patch::face(&faces::HEADER));
+            for placed in std::iter::once(&layout).chain(self.display.others.iter()) {
+                if let Some(patch) = window::divider_header_patch(placed, divider) {
+                    self.display.canvas.region(patch).patch(
+                        0,
+                        0,
+                        patch.width,
+                        canvas::Patch::face(&faces::HEADER),
+                    );
                 }
             }
         }
@@ -3112,6 +3082,39 @@ mod tests {
         });
         assert_eq!(allocations, 0, "alternating modes");
         assert_eq!(keymap.innermost_mode(), Some(crate::mode::ORG_MODE.name));
+    }
+
+    #[test]
+    fn document_reflow_resets_the_visible_styling_hold() {
+        let fixture = Fixture::new("reflow-resets-style-hold");
+        let mut session = session(&fixture, 100);
+        let now = Instant::now();
+        session.navigation.app.record_resize(54, 10);
+        assert!(session.navigation.app.reflow_pending());
+        session.frame.display.styling_hold_since = Some(now - buffer::STYLE_HOLD_LIMIT);
+        assert!(session.hold_visible_window_frame(now));
+        assert_eq!(session.frame.display.styling_hold_since, None);
+
+        // A peer's Buffer owns staged reflow/preview holds; its inner App
+        // reports no StyledRows geometry even while the buffer must wait.
+        let (mut session, peer) = wrapping_split(&fixture, 100);
+        land_other_window(&mut session);
+        let reference = window::WindowRef {
+            frame: session.frame.selection.id(),
+            window: peer,
+        };
+        let buffer = session.navigation.parked_view_mut(reference).unwrap();
+        let navigation::Buffer::Document(document) = buffer else {
+            panic!("document fixture")
+        };
+        document.app.record_resize(32, 10);
+        let (_sender, receiver) = std::sync::mpsc::channel();
+        document.stage_rx = Some(receiver.into());
+        assert!(!buffer::StyledRows::geometry_pending(&document.app));
+        assert!(buffer.geometry_pending());
+        session.frame.display.styling_hold_since = Some(now - buffer::STYLE_HOLD_LIMIT);
+        assert!(session.hold_visible_window_frame(now));
+        assert_eq!(session.frame.display.styling_hold_since, None);
     }
 
     #[test]

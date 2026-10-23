@@ -1034,20 +1034,24 @@ impl Canvas {
         peers: &'a [super::window::FrameLayout],
         divider: Rect,
     ) -> impl Iterator<Item = Rect> + 'a {
-        layout.into_iter().chain(peers).filter_map(move |layout| {
-            let header = layout.rects.header;
-            (header.width != 0
-                && header.height != 0
-                && header.x + header.width == divider.x
-                && header.y >= divider.y
-                && header.y < divider.y + divider.height)
-                .then_some(Rect {
-                    x: divider.x,
-                    y: header.y,
-                    width: divider.width,
-                    height: header.height,
-                })
-        })
+        layout
+            .into_iter()
+            .chain(peers)
+            .filter_map(move |layout| super::window::divider_header_patch(layout, divider))
+    }
+
+    /// Later frame layers cannot lend their overpainted pixels to a window.
+    fn frame_covers(layout: &super::window::FrameLayout, rect: Rect, echo: bool) -> bool {
+        [
+            echo.then_some(layout.echo),
+            Some(layout.panel.prompt),
+            Some(layout.panel.candidates),
+            layout.prefix_menu,
+            layout.link_preview,
+        ]
+        .into_iter()
+        .flatten()
+        .any(|cover| cover.intersects(rect))
     }
 
     fn region_still_allocated(
@@ -1329,33 +1333,33 @@ impl Canvas {
             }
             (_, identity) => identity,
         };
-        let record =
-            identity
-                .filter(|_| self.body.permitted)
-                .map(|identity| super::cell_map::PaintRecord {
-                    paint: super::cell_map::Paint::Chrome {
-                        owner: if role == super::cell_map::PaintRole::Echo
-                            || frame_divider.is_some()
-                        {
-                            super::cell_map::PaintScope::Frame(layout.frame)
-                        } else {
-                            super::cell_map::PaintScope::Window(super::window::WindowRef {
-                                frame: layout.frame,
-                                window: layout.window,
-                            })
-                        },
-                        role,
-                        rect,
-                        identity,
+        let record = identity
+            .filter(|_| {
+                self.body.permitted
+                    && !Self::frame_covers(&layout, rect, role != super::cell_map::PaintRole::Echo)
+            })
+            .map(|identity| super::cell_map::PaintRecord {
+                paint: super::cell_map::Paint::Chrome {
+                    owner: if role == super::cell_map::PaintRole::Echo || frame_divider.is_some() {
+                        super::cell_map::PaintScope::Frame(layout.frame)
+                    } else {
+                        super::cell_map::PaintScope::Window(super::window::WindowRef {
+                            frame: layout.frame,
+                            window: layout.window,
+                        })
                     },
-                    layout,
-                    theme: super::faces::generation(),
-                    generation: self.generation(),
-                    point_row: None,
-                    chrome_hot: role == super::cell_map::PaintRole::Modeline
-                        && self.hot_line
-                            == Some(super::window::MouseTarget::HorizontalLine(layout.window)),
-                });
+                    role,
+                    rect,
+                    identity,
+                },
+                layout,
+                theme: super::faces::generation(),
+                generation: self.generation(),
+                point_row: None,
+                chrome_hot: role == super::cell_map::PaintRole::Modeline
+                    && self.hot_line
+                        == Some(super::window::MouseTarget::HorizontalLine(layout.window)),
+            });
         let keep = self.body.presented
             && !self
                 .revoked_regions
@@ -1450,17 +1454,7 @@ impl Canvas {
         };
         // Frame rows drawn after the window (echo, prompt, candidates,
         // prefix menu, link preview) must not cover the kept body.
-        let covered = [
-            Some(layout.echo),
-            Some(layout.panel.prompt),
-            Some(layout.panel.candidates),
-            layout.prefix_menu,
-            layout.link_preview,
-        ]
-        .into_iter()
-        .flatten()
-        .any(|rect| rect.intersects(body));
-        if covered || body.width == 0 {
+        if Self::frame_covers(&layout, body, true) || body.width == 0 {
             return;
         }
         if let Some(accepted) = self.positions.reusable(&record).filter(|_| {
@@ -3260,6 +3254,50 @@ mod tests {
             y,
             width,
             height,
+        }
+    }
+
+    #[test]
+    fn covered_chrome_never_records_overpainted_pixels() {
+        use super::super::{cell_map::PaintRole, window};
+        let mut canvas = Canvas::new(20, 3);
+        let layout = window::FrameLayout::in_rect(
+            window::FrameId(0),
+            window::WindowId::FIRST,
+            rect(0, 0, 20, 3),
+            window::PanelRequest::default(),
+            0,
+        );
+        for role in [
+            PaintRole::Header,
+            PaintRole::Modeline,
+            PaintRole::Tree,
+            PaintRole::Divider,
+        ] {
+            for layer in 0..5 {
+                let mut covered = layout;
+                let chrome = rect(0, 1, 20, 1);
+                match layer {
+                    0 => covered.panel.prompt = chrome,
+                    1 => covered.panel.candidates = chrome,
+                    2 => covered.prefix_menu = Some(chrome),
+                    3 => covered.link_preview = Some(chrome),
+                    _ => covered.echo = chrome,
+                }
+                canvas.begin_frame(20, 3);
+                canvas.permit_kept_body(false);
+                assert!(canvas.plan_chrome(covered, role, chrome, Some(1)));
+                assert!(
+                    canvas.positions.pending_paint_at(0).is_none(),
+                    "covered chrome must leave no reusable record"
+                );
+                // Removing the cover must compose, even with identical chrome
+                // identity: the previous frame's cells belonged to the panel.
+                canvas.begin_frame(20, 3);
+                canvas.permit_kept_body(true);
+                assert!(canvas.plan_chrome(layout, role, chrome, Some(1)));
+                assert!(canvas.positions.pending_paint_at(0).is_some());
+            }
         }
     }
 

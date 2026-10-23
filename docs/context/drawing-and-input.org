@@ -1600,9 +1600,12 @@ signal retain collection on every pass, as does generic visible-style
 admission. These guards do not infer readiness from the absence of a wake.
 
 The shared styling admission returns the owner's styled/geometry facts in
-one readiness answer, polling styling before checking geometry. The visible
-peer adapter combines every answer without repeated owner resolution or
-short-circuiting pending peers. Parked drawing, auxiliary staging and commit
+one readiness answer, polling styling before checking geometry. Document
+geometry comes from selected reflow or the parked Buffer's staged/theme/preview
+hold, rather than the inner App's default styling capability. The visible
+peer adapter combines every answer with one owner resolution per phase and
+without short-circuiting pending peers. Separate frame phases still resolve
+each peer independently; no frame-wide attachment facet is retained. Parked drawing, auxiliary staging and commit
 reuse a single validated attachment within each pass. Stable absence of an
 auxiliary owner avoids its callbacks; a covered companion still commits
 without staging to revoke its prior hits. Polling entry selection shares
@@ -1800,7 +1803,9 @@ the background pass's attachment. No authority is cached across passes.
   when the protected producer geometry changes. Frame dividers use their
   own frame-scoped records, keyed by hover state and exact adjacent header
   patches and covering frame bands; focus changes do not change an unrelated
-  border's identity. A changed prompt or candidate band revokes border pixels
+  border's identity. Planning and drawing share the exact divider-header
+  adjacency helper. Chrome and bodies reject records covered by later frame
+  layers, including panels overlapping windows on tiny terminals. A changed prompt or candidate band revokes border pixels
   that the previous overlay could have covered.
   Inactive kept regions skip dimming;
   newly composed regions receive it through the ordinary painter.
