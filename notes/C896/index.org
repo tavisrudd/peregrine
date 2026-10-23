@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C896
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Discovered by codex-1 on C894 2026-10-23: split resize 100/54 panics in Canvas::begin_retained_frame
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,21 @@
 :ID: org:01a16a2e-5216-76fd-a3ad-279032350ca2
 :ADDED: [2026-10-23 Fri 12:13]
 :END:
+:CLOCK:
+CLOCK: [2026-10-23 Fri 12:14]--[2026-10-23 Fri 12:36] => 0:22
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-23 Fri 12:13]
+  Agent: opus-5.5-medium
+  Session-ID: f6e0a83f-f5e6-409f-b018-084de4c1f053
+- Clock-in [2026-10-23 Fri 12:14]
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a16a0b-c48f-7541-9874-b73706d4581a
+- Clock-out [2026-10-23 Fri 12:36]
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a16a0b-c48f-7541-9874-b73706d4581a
+- Card state STARTED → DONE [2026-10-23 Fri 12:36]
+  Note: e98b0818
   Agent: opus-5.5-medium
   Session-ID: f6e0a83f-f5e6-409f-b018-084de4c1f053
 :END:
@@ -43,15 +56,38 @@ C894 input listener's timing; latent on main. Details:
 Allowed paths: =src/tui/canvas.rs= and its tests.
 
 Done when:
-- [ ] The gap-cache key includes the canvas dimensions; a change rebuilds
+- [X] The gap-cache key includes the canvas dimensions; a change rebuilds
   with the retained vectors.
-- [ ] A canvas regression with unchanged protected rectangles (including
+- [X] A canvas regression with unchanged protected rectangles (including
   none) across shrink and growth fails before the fix.
 
-* TODO Retained canvas gap cache keyed by surface dimensions
+* DONE Retained canvas gap cache keyed by surface dimensions
 :PROPERTIES:
 :ID: org:01a16a2e-5215-75df-a282-60cebd74647f
 :ADDED: [2026-10-23 Fri 12:13]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-23 Fri 12:33] \\
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a16a0b-c48f-7541-9874-b73706d4581a
+:END:
 
 Key the gap cache by dimensions and add the regression.
+
+The gap-cache key includes the surface dimensions. Dimension changes rebuild
+the gaps using the retained vectors; cache hits add one dimension comparison
+and no per-row work.
+
+The regression fails on the previous code with a gap ending at column 100
+applied to a 54-column row. It covers unchanged protected rectangles and an
+empty protected shape across width and height shrink and growth, checks the
+resulting plain rows, and verifies retained vector capacity and allocation-free
+warm cache hits. Repeated split resizing passes in a real terminal at 100 and
+54 columns. Opened screenshots show intact modelines, wrapping, Unicode and
+table alignment.
+
+Commit =768653b1= contains the fix and regression. Formatting and workspace
+tests and warning-free Clippy pass after rebasing onto main. The first post-rebase suite encountered
+a transient horizontal-motion allocation failure with an unexpected stale-file
+message from its synthetic fixture; the isolated test and full retry pass.
+No unrelated test code changed.
