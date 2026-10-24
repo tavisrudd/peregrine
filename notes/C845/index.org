@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C845
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C364 bug hunt finding (2026-10-21)
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,21 @@
 :ID: org:01a161fd-5c1f-7165-b914-f16d3a950b13
 :ADDED: [2026-10-21 Wed 22:02]
 :END:
+:CLOCK:
+CLOCK: [2026-10-24 Sat 14:53]--[2026-10-24 Sat 15:39] => 0:46
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-24 Sat 14:53]
+  Agent: opus-5.5-medium
+  Session-ID: dab8287b-f537-4b44-920f-33d75f4e1b80
+- Clock-in [2026-10-24 Sat 14:53]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f07-f3d9-70a0-9c91-e929acfd4622
+- Clock-out [2026-10-24 Sat 15:39]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f07-f3d9-70a0-9c91-e929acfd4622
+- Card state STARTED → DONE [2026-10-24 Sat 15:39]
+  Note: landed f5ca1055; supervisor diff check
   Agent: opus-5.5-medium
   Session-ID: dab8287b-f537-4b44-920f-33d75f4e1b80
 :END:
@@ -56,25 +69,63 @@ Out of scope: mouse input as named commands (C365), retaining a cancelled
 revisit's state (C63), the pending source-open cancellation rule.
 
 Done when:
-- [ ] A runner regression that fails on main holds a reload worker, sends
+- [X] A runner regression that fails on main holds a reload worker, sends
   =Moved= and a button =Up= over the body, releases the worker and requires
   the new snapshot to install.
-- [ ] A key press, click and wheel event still cancel as now, leaving the
+- [X] A key press, click and wheel event still cancel as now, leaving the
   original snapshot usable.
-- [ ] One predicate decides which inputs cancel a pending visit, shared
+- [X] One predicate decides which inputs cancel a pending visit, shared
   with the typeahead classification rather than a second list.
-- [ ] UI check at 100 and 54 columns: reload a large file with a gated or
+- [X] UI check at 100 and 54 columns: reload a large file with a gated or
   slow provider and move the mouse while it loads.
 
 Stop and record if: hover over a link during a pending visit needs to start
 a preview that conflicts with the pending job; record the interaction here.
 
-* TODO Intentional input cancels
+* DONE Intentional input cancels
 :PROPERTIES:
 :ID: org:01a161fe-8ea9-703f-96a5-973a5e4c3ead
 :ADDED: [2026-10-21 Wed 22:03]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-24 Sat 15:39] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f07-f3d9-70a0-9c91-e929acfd4622
 :END:
 
 Classify passive pointer events (motion, release, drag without a press
 target) as non-cancelling, reusing the classification =typeahead_input=
 already makes.
+
+Pending visits and startup typeahead now share one command-input predicate.
+Motion, releases and unowned drags leave the visit loading; key presses,
+button presses and wheel events cancel it. Paste keeps its existing policy.
+
+The runner regression holds a typed resource authority on the real event
+loop, delivers body motion, release and drag, and releases the worker only
+after terminal input is consumed. It requires the replacement snapshot.
+Separate key, click and wheel cases require cancellation and preservation of
+the original resource. Restoring the original cancellation condition makes
+the passive case fail with a cancelled held reload. Surrounding runner and
+allocation checks pass.
+
+Private-terminal checks at 100 and 54 columns used a controller provider
+holding a fresh read of a 3000-line Org resource. Body motion, button
+release and unowned drag left the visit busy and the original contents
+visible. Releasing the read installed the replacement and showed “File
+reloaded”. Screen text and opened screenshots agreed at both widths.
+The private server and viewers were stopped. Hover title and companion
+preview jobs have separate owners from the pending visit; no conflicting
+job ownership was found.
+
+Implemented in
+[[file-rev:f5ca1055:src/tui/input_orchestration.rs][the shared input policy]]
+and
+[[file-rev:f5ca1055:src/tui/tests/navigation_fit.rs][the gated runner regression]].
+Formatting, workspace clippy with warnings denied, and the full workspace
+tests pass on the rebased tip =f5ca1055=. The private-terminal checks also
+pass with the current reload implementation from C626.
+
+The ordinary path still short-circuits when no visit is pending. The new
+classification is bounded and allocation-free; it adds no loop or wait.
+No wall-time measurement was needed for this card's acceptance gate.
