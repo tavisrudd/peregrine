@@ -377,7 +377,9 @@ color generation schedules restyling before colored publication.
   request bypasses the unchanged-dependency check. Neither path rereads the host.
   Suspend cancels work and preserves usable accepted state; resume schedules a
   fresh check. Independent-buffer initialization retains input cheaply and
-  evaluates on a worker before enabling dependency checks.
+  evaluates on a worker before enabling dependency checks. Canonicalization
+  failures in initial adoption and ordinary preparation name the operation and
+  attempted source path.
 - [[file-rev:78f05652:src/query/provider/tests.rs][src/query/provider/tests.rs]]: provider lifecycle and dependency-state
   regressions, including durable acknowledgement, stale preparation, parking,
   independent initialization and allocation-free steady polling.
@@ -598,7 +600,10 @@ The worker rereads file-backed content in its current mode and restores usable
 state while the old provider remains displayed. Completion validates the
 initiating identity and resource snapshot; cancellation and read failures leave
 that provider intact. A resize during loading must pass the normal preparation
-and readiness checks before publication.
+and readiness checks before publication. Reload completion notices use retained
+buffer name, qualified mode, path and operation facts; background mode updates
+and explicit reloads are distinguished, and failures include their cause. The
+existing echo route also forwards these notices into =*log*=.
 
 * Current implementation and debt
 The native process allocator is mimalloc (=Allocator= and the global allocator in

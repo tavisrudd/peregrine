@@ -880,6 +880,10 @@ retain kernel waiting; this fact does not change polling or adoption.
   Dependency effects instead reuse the installed runtime and immutable host.
   Controller host updates share this transaction, supplying immutable fetched
   contents and fresh candidate mode authority from the runtime's retained effect.
+  Success and failure notices use the guard's retained buffer name, qualified
+  mode, operation and path. They distinguish background mode updates from
+  explicit reloads; failures retain their cause. Echo notices continue through
+  the existing =MessageLog= route into =*log*=.
   Explicit reload bypasses the provider cache. C-l (=recenter-or-reload=) reloads only
   when the selected buffer's resource is stale, else recenters. Backend failures keep accepted
   contents and the installed mode provider usable.

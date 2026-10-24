@@ -7,6 +7,15 @@ use std::sync::Mutex;
 
 const INTERVAL: Duration = Duration::from_secs(2);
 
+fn canonicalize_source(path: &Path) -> Result<PathBuf, String> {
+    path.canonicalize().map_err(|error| {
+        format!(
+            "Could not canonicalize query source {}: {error}",
+            crate::paths::display_home_path(path)
+        )
+    })
+}
+
 fn notify_mode_result() {
     crate::wake::result_ready_for(crate::wake::MODE_RESULTS);
 }
@@ -258,7 +267,7 @@ impl Queries {
                     let path = if resource.producer.is_some() {
                         path
                     } else {
-                        path.canonicalize().map_err(|error| error.to_string())?
+                        canonicalize_source(&path)?
                     };
                     let host = Arc::new(Source { path, resource });
                     let projection =
@@ -425,8 +434,7 @@ impl Provider for Queries {
         {
             path.to_owned()
         } else {
-            path.canonicalize()
-                .map_err(|error| format!("{}: {error}", path.display()))?
+            canonicalize_source(path)?
         };
         let host = Arc::new(Source {
             path: path.clone(),

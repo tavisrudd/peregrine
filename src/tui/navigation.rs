@@ -721,7 +721,10 @@ impl PendingVisit {
         match self.route {
             Return::MarkRing if error == MARK_LOST => error.to_owned(),
             Return::MarkRing => format!("Could not reopen mark: {error}"),
-            Return::Reload => format!("Could not reload file: {error}"),
+            Return::Reload => self.reload.as_deref().map_or_else(
+                || format!("Could not reload file: {error}"),
+                |guard| guard.failure_message(error),
+            ),
             _ => format!("Could not reopen file: {error}"),
         }
     }

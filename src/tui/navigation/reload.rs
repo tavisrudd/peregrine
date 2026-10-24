@@ -7,9 +7,59 @@ pub(in crate::tui) struct ReloadGuard {
     runtime: RuntimeId,
     resource: Arc<crate::resource::ResourceData>,
     mode: &'static MajorMode,
+    path: PathBuf,
     state: WindowReloadState,
     peers: Vec<CapturedWindow>,
     update: Option<crate::mode::runtime::Update>,
+}
+
+impl ReloadGuard {
+    fn buffer_name(&self) -> String {
+        self.mode.buffer_name(&self.path).unwrap_or_else(|| {
+            self.path.file_name().map_or_else(
+                || crate::paths::display_home_path(&self.path),
+                |name| ov_text::sanitize_label_owned(name.to_string_lossy().into_owned()),
+            )
+        })
+    }
+
+    fn qualified_mode(&self) -> String {
+        self.mode
+            .name
+            .render(crate::command_name::NameDisplay::Qualified)
+    }
+
+    fn display_path(&self) -> String {
+        crate::paths::display_home_path(&self.path)
+    }
+
+    pub(super) fn success_message(&self) -> String {
+        let buffer = self.buffer_name();
+        let mode = self.qualified_mode();
+        let path = self.display_path();
+        if self.update.is_some() {
+            format!(
+                "Background mode update succeeded for buffer {buffer} ({mode}); updated path {path}"
+            )
+        } else {
+            format!("File reloaded for buffer {buffer} ({mode}); reloaded path {path}")
+        }
+    }
+
+    pub(super) fn failure_message(&self, error: &str) -> String {
+        let buffer = self.buffer_name();
+        let mode = self.qualified_mode();
+        let path = self.display_path();
+        if self.update.is_some() {
+            format!(
+                "Background mode update failed for buffer {buffer} ({mode}); updating path {path}: {error}"
+            )
+        } else {
+            format!(
+                "Explicit reload failed for buffer {buffer} ({mode}); reloading path {path}: {error}"
+            )
+        }
+    }
 }
 
 pub(in crate::tui) struct Reloaded {
@@ -232,6 +282,7 @@ impl Navigation {
             runtime,
             resource,
             mode,
+            path: path.clone(),
             state: document_state.as_ref().map_or_else(
                 || {
                     WindowReloadState::Source(Box::new(
@@ -431,7 +482,11 @@ impl Navigation {
             });
         if !primary_current || !peers_current {
             if guard.update.is_none() {
-                self.echo("Buffer or window state changed; press C-l again to reload".to_owned());
+                self.echo(
+                    guard.failure_message(
+                        "Buffer or window state changed; press C-l again to reload",
+                    ),
+                );
             } else {
                 crate::wake::result_ready();
             }
@@ -466,14 +521,7 @@ impl Navigation {
         if let Some(update) = &guard.update {
             update.acknowledge();
         }
-        self.echo(
-            if guard.update.is_some() {
-                "Buffer updated"
-            } else {
-                "File reloaded"
-            }
-            .to_owned(),
-        );
+        self.echo(guard.success_message());
         true
     }
 
@@ -982,6 +1030,7 @@ mod tests {
         fs::write(&file.path, "* First\nfirst body\n").unwrap();
         let cancelled = pending(&mut nav);
         drop(cancelled);
+        assert!(nav.app.echo_message.is_none());
         assert!(Arc::ptr_eq(&old, &nav.store.resource_data(id).unwrap()));
         assert!(nav.app.source.contains("old body"));
         let first = pending(&mut nav);
@@ -1385,6 +1434,141 @@ mod tests {
         };
         pending
     }
+
+    fn success_message(name: &str, mode: &str, path: &Path, operation: &str) -> String {
+        format!(
+            "{operation} for buffer {name} ({mode}); {} path {}",
+            if operation == "Background mode update succeeded" {
+                "updated"
+            } else {
+                "reloaded"
+            },
+            crate::paths::display_home_path(path)
+        )
+    }
+
+    fn failure_message(
+        name: &str,
+        mode: &str,
+        path: &Path,
+        operation: &str,
+        error: &str,
+    ) -> String {
+        format!(
+            "{operation} for buffer {name} ({mode}); {} path {}: {error}",
+            if operation == "Background mode update failed" {
+                "updating"
+            } else {
+                "reloading"
+            },
+            crate::paths::display_home_path(path)
+        )
+    }
+
+    fn assert_echo_and_log(nav: &Navigation, expected: &str) {
+        let echo = nav
+            .app
+            .echo_message
+            .as_ref()
+            .expect("reload completion should leave an echo message");
+        let text = echo.to_string();
+        assert_eq!(text, expected);
+
+        let mut log = crate::tui::message_log::MessageLog::default();
+        log.note_echo(&text, echo.kind());
+        assert!(log.org_source().text.contains(expected));
+    }
+
+    fn fail_pending(nav: &mut Navigation, pending: PendingVisit) {
+        let error = match result(&pending) {
+            Err(error) => error,
+            Ok(_) => panic!("pending visit unexpectedly succeeded"),
+        };
+        let message = pending.failure_message(&error);
+        nav.fail_reload(*pending.reload.unwrap(), message);
+    }
+
+    #[test]
+    fn reload_message_matrix_background_update_success() {
+        let file = File::new("mode-update-success.org", "* Original\noriginal body\n");
+        let (mut nav, fixture) = provider_nav(&file);
+        let ticket = fixture.generation();
+        fixture.send(ticket, Ok(effect(&nav, "* Updated\nupdated body\n")));
+
+        let pending = provider_pending(&mut nav);
+        assert!(finish(&mut nav, pending));
+
+        let expected = success_message(
+            "mode-update-success.org",
+            "core/test-derived-mode",
+            &file.path,
+            "Background mode update succeeded",
+        );
+        assert_echo_and_log(&nav, &expected);
+    }
+
+    #[test]
+    fn reload_message_matrix_background_update_failure() {
+        let file = File::new("mode-update-failure.org", "* Original\nbody\n");
+        let (mut nav, fixture) = provider_nav(&file);
+        let ticket = fixture.generation();
+        fixture.send(ticket, Err("provider fixture failure".to_owned()));
+
+        let pending = provider_pending(&mut nav);
+        fail_pending(&mut nav, pending);
+
+        let expected = failure_message(
+            "mode-update-failure.org",
+            "core/test-derived-mode",
+            &file.path,
+            "Background mode update failed",
+            "provider fixture failure",
+        );
+        assert_echo_and_log(&nav, &expected);
+    }
+
+    #[test]
+    fn reload_message_matrix_explicit_reload_success() {
+        let file = File::new("explicit-reload-success.org", "* Original\nbody\n");
+        let mut nav = file.nav();
+        fs::write(&file.path, "* Reloaded\nnew body\n").unwrap();
+
+        let pending = pending(&mut nav);
+        assert!(finish(&mut nav, pending));
+
+        let expected = success_message(
+            "explicit-reload-success.org",
+            "core/org-mode",
+            &file.path,
+            "File reloaded",
+        );
+        assert_echo_and_log(&nav, &expected);
+    }
+
+    #[test]
+    fn reload_message_matrix_explicit_reload_failure() {
+        let file = File::new("explicit-reload-failure.org", "* Original\nbody\n");
+        let mut nav = file.nav();
+        fs::remove_file(&file.path).unwrap();
+
+        let pending = pending(&mut nav);
+        let error = match result(&pending) {
+            Err(error) => error,
+            Ok(_) => panic!("reload unexpectedly succeeded"),
+        };
+        let message = pending.failure_message(&error);
+        nav.fail_reload(*pending.reload.unwrap(), message);
+
+        let expected = failure_message(
+            "explicit-reload-failure.org",
+            "core/org-mode",
+            &file.path,
+            "Explicit reload failed",
+            &error,
+        );
+        assert_echo_and_log(&nav, &expected);
+    }
+
     #[test]
     fn provider_search_transfer_cancel_preserves_return_and_peer_fold_edits() {
         use crate::tui::window::{FrameId, WindowId, WindowRef};
@@ -1941,6 +2125,13 @@ mod tests {
         fixture.send(older, Ok(effect(&nav, "* Obsolete\nold body\n")));
         assert!(nav.poll_mode_update(100, 30).is_none());
         assert!(nav.app.source.starts_with("* Latest"));
+        assert!(nav
+            .app
+            .echo_message
+            .as_ref()
+            .unwrap()
+            .to_string()
+            .starts_with("Background mode update succeeded for buffer provider-stale.org"));
         let ticket = fixture.generation();
         fixture.send(ticket, Ok(effect(&nav, "* Next\nnext body\n")));
         let pending = provider_pending(&mut nav);

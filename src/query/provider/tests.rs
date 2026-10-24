@@ -195,6 +195,41 @@ fn query_provider_uses_active_org_mode_for_an_extensionless_host() {
 }
 
 #[test]
+fn query_canonicalization_errors_name_the_operation_and_attempted_path() {
+    let fixture = Fixture::new();
+    let source = host("table");
+    let resource = ResourceData::new(source.as_bytes().to_vec(), None);
+    let attempted = fixture.0.join("missing-host.org");
+
+    let mut initial = Queries::new(&crate::mode::ORG_MODE, runtime::Context::for_test());
+    initial.path = attempted.clone();
+    initial.initialize(resource.clone());
+    let effect = wait_effect(&initial);
+    let initial_error = match effect.result {
+        Err(error) => error.to_string(),
+        Ok(_) => panic!("initial adoption unexpectedly canonicalized a missing path"),
+    };
+
+    let ordinary = Queries::new(&crate::mode::ORG_MODE, runtime::Context::for_test());
+    let ticket = ordinary.context.request();
+    let ordinary_error = match ordinary.prepare(
+        &source,
+        &resource,
+        &attempted,
+        Escapes::Dropped,
+        ticket,
+        &WorkerPermit::for_test(),
+    ) {
+        Err(error) => error,
+        Ok(_) => panic!("ordinary preparation unexpectedly canonicalized a missing path"),
+    };
+
+    assert_eq!(initial_error, ordinary_error);
+    assert!(initial_error.contains("Could not canonicalize query source"));
+    assert!(initial_error.contains(&crate::paths::display_home_path(&attempted)));
+}
+
+#[test]
 fn query_provider_rejects_late_cache_admission_and_invalidates_removed_queries() {
     use crate::worker::WorkerJob;
     let fixture = Fixture::new();
