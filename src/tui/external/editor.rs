@@ -401,7 +401,7 @@ mod tests {
 
     #[test]
     fn waiting_provider_preserves_exact_location_without_blocking_owner_poll() {
-        use std::os::unix::ffi::OsStrExt;
+        use std::{fs::OpenOptions, io::Write, os::unix::fs::OpenOptionsExt, time::Instant};
 
         let fixture = Fixture::new();
         let script = fixture.0.join("editor.sh");
@@ -410,8 +410,14 @@ mod tests {
         let release = fixture.0.join("release");
         let ready = fixture.0.join("ready");
         std::fs::write(&path, "* Source\n").unwrap();
-        let release_c = std::ffi::CString::new(release.as_os_str().as_bytes()).unwrap();
-        assert_eq!(unsafe { libc::mkfifo(release_c.as_ptr(), 0o600) }, 0);
+        assert!(
+            std::process::Command::new("mkfifo")
+                .arg(&release)
+                .status()
+                .unwrap()
+                .success(),
+            "could not create editor release FIFO"
+        );
         std::fs::write(
             &script,
             format!(
@@ -450,14 +456,30 @@ mod tests {
         // child startup, the held-child interval and result collection. These
         // gates make that ordering explicit; acknowledgement, not elapsed time,
         // establishes each phase.
-        controller.preparing.as_mut().unwrap().wait_ready();
-        assert!(controller.poll(&mut output).unwrap().is_none());
+        let preparation_watchdog = Instant::now() + Duration::from_secs(5);
+        loop {
+            if let Some(update) = controller.poll(&mut output).unwrap() {
+                panic!(
+                    "editor preparation failed before launch: {:?}",
+                    update.result
+                );
+            }
+            if controller.preparing.is_none() {
+                break;
+            }
+            assert!(
+                Instant::now() < preparation_watchdog,
+                "editor preparation publication stalled"
+            );
+            std::thread::yield_now();
+        }
+        assert!(controller.running.is_some(), "editor child was not started");
         assert!(!controller.terminal_owned());
         let expected = format!("+9:4\n{}\n", path.display());
-        let watchdog = std::time::Instant::now() + Duration::from_secs(5);
+        let child_watchdog = Instant::now() + Duration::from_secs(5);
         while !ready.is_file() {
             assert!(
-                std::time::Instant::now() < watchdog,
+                Instant::now() < child_watchdog,
                 "editor child did not acknowledge complete arguments"
             );
             std::thread::yield_now();
@@ -472,8 +494,37 @@ mod tests {
             }
         });
         assert_eq!(allocations, 0);
-        std::fs::write(&release, "release\n").unwrap();
-        controller.running.as_mut().unwrap().wait_ready();
+        let release_watchdog = Instant::now() + Duration::from_secs(5);
+        let mut release_writer = loop {
+            match OpenOptions::new()
+                .write(true)
+                .custom_flags(libc::O_NONBLOCK)
+                .open(&release)
+            {
+                Ok(writer) => break writer,
+                Err(error) if error.raw_os_error() == Some(libc::ENXIO) => {
+                    assert!(
+                        Instant::now() < release_watchdog,
+                        "editor child did not open the release FIFO"
+                    );
+                    std::thread::yield_now();
+                }
+                Err(error) => panic!("could not open editor release FIFO: {error}"),
+            }
+        };
+        release_writer.write_all(b"release\n").unwrap();
+        let result_watchdog = Instant::now() + Duration::from_secs(5);
+        loop {
+            if let Some(result) = controller.running.as_ref().unwrap().poll() {
+                controller.result = Some(result);
+                break;
+            }
+            assert!(
+                Instant::now() < result_watchdog,
+                "editor result publication stalled"
+            );
+            std::thread::yield_now();
+        }
         let result = controller.poll(&mut output).unwrap().unwrap();
         assert!(!result.resumed);
         assert!(result.result.unwrap_err().contains("status 4"));
