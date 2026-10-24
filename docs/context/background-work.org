@@ -69,14 +69,22 @@ a terminal event descriptor because signals do not interrupt WASIX poll.
 
 * Modules
 =src/worker/pool.rs= runs finite =WorkerJob= work (every spawn variant but the
-service ones) on reused threads. A job takes a parked thread or, when none is
-parked, a new one at once, so a job blocked on a child process never delays
+service ones) on reused threads. A job takes an available thread or, when none
+is available, a new one at once, so a job blocked on a child process never delays
 another; up to four threads of the normal lane (fewer on small hosts), one
 of the low-priority lane and three of the I/O lane park between jobs, and a
-thread started beyond them exits after its job. A native parked thread first
-returns its allocator heap's free pages (=mi_collect=), since mimalloc purges
-only while a thread allocates. WASIX uses its runtime allocator and skips this
-mimalloc-specific collection.
+thread started beyond them exits after its job. A finished resident publishes
+its idle slot before collecting its allocator heap's free pages. A submitter
+can claim that slot and fill its mailbox while collection runs, without waiting
+on either pool or mailbox mutex. Only that resident takes and runs the task,
+after its own collection returns; the new job cannot execute on a heap during
+collection. Native threads force =mi_collect(true)= because a parked thread may
+not allocate again to drive deferred purges. WASIX uses its runtime allocator
+and skips this mimalloc-specific collection. The collection choice is covered
+by the isolated parse-burst =collection_profile= in =src/worker/pool.rs=; it
+compares forced and non-forced collection CPU/wall time and resident memory
+on identical parse jobs, with a forced A/A null. It is ignored by normal tests
+and needs quiet-host approval before execution.
 While a job runs, =prctl= (=pthread_setname_np= on macOS) gives the thread the
 job's =ov-…= name, and =current_thread_name= gives panic reports the same name.
 A job's panic is caught and published as today; the thread stays in the pool.
@@ -88,9 +96,9 @@ in =src/tui/bootstrap.rs=): the UI thread submits one job, which takes a parked
 thread when one exists, and that job starts the missing resident threads of
 every lane, so the UI thread starts at most one thread and no interaction waits
 for it. Threads running jobs count toward the resident cap, so a repeat starts
-nothing. Natively a thread start is cheap; in the browser build every thread
-is a Web Worker whose start costs tens of milliseconds, and a parked thread is
-a warm worker.
+nothing. Native reuse avoids the measured thread startup cost; in the browser
+build every thread is a Web Worker whose start costs tens of milliseconds,
+and a parked thread is a warm worker.
 On Linux, bootstrap also starts one session-owned =WorkerJob= after the first
 successful frame to populate the main executable's readable text pages.
 Its private =src/tui/bootstrap/code_pages.rs= module copies relocated ELF ranges from

@@ -1,8 +1,11 @@
 //! Reused threads for finite worker jobs.
 //!
-//! A job goes to an idle pool thread when one is parked, and otherwise to a
-//! new thread at once, so submission never queues: a job blocked on a child
-//! process or a long parse cannot delay another. The first [`resident`]
+//! A job goes to an available pool thread, or to a new thread at once:
+//! a job blocked on a child process or a long parse cannot delay another.
+//! After a job, a resident advertises its slot before collecting its heap.
+//! Submission can fill that slot without waiting for collection; the same
+//! resident starts the next task only after its collection returns.
+//! The first [`resident`]
 //! threads of a lane park for good between jobs; a thread started beyond
 //! them runs its one job and exits, as every job did before the pool. A
 //! parked thread holds the pages its allocator heap keeps, so parking a
@@ -24,8 +27,8 @@
 //!
 //! [`prewarm`] starts each lane's resident threads parked once the first
 //! frame is out, so later jobs find a warm thread instead of starting one.
-//! Natively a thread start is cheap; in a browser host each thread is a
-//! Web Worker whose start costs tens of milliseconds.
+//! In a browser host each thread is a Web Worker whose start costs tens
+//! of milliseconds; native reuse also avoids starting another OS thread.
 
 use std::{
     cell::Cell,
@@ -80,6 +83,9 @@ struct LanePool {
     startup_affinity: OnceLock<Arc<super::affinity::StartupAffinity>>,
     /// Threads this lane has started, for tests that check reuse.
     started: AtomicUsize,
+    /// Pool-owned collection control for isolated ordering and memory tests.
+    #[cfg(test)]
+    collect: Option<Arc<dyn Fn() + Send + Sync>>,
 }
 
 impl LanePool {
@@ -93,6 +99,8 @@ impl LanePool {
             resident_cap,
             startup_affinity: OnceLock::new(),
             started: AtomicUsize::new(0),
+            #[cfg(test)]
+            collect: None,
         }
     }
 }
@@ -294,12 +302,19 @@ fn run_thread(pool: &'static LanePool, resident: bool, first: Option<Task>) {
 
 /// Parks the thread on the idle list until a task arrives.
 fn next_task(pool: &LanePool, slot: &Arc<Slot>) -> Task {
-    return_free_pages();
     pool.state
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .idle
         .push(Arc::clone(slot));
+    // A submitter can claim this slot while collection runs. Only this
+    // thread takes its task, below, after its own heap collection returns.
+    // Do not hold either mutex across collection: admission must not wait.
+    #[cfg(test)]
+    let collect = pool.collect.as_deref().unwrap_or(&return_free_pages);
+    #[cfg(not(test))]
+    let collect = return_free_pages;
+    collect();
     let mut task = slot.task.lock().unwrap_or_else(PoisonError::into_inner);
     loop {
         if let Some(next) = task.take() {
@@ -339,14 +354,21 @@ fn return_free_pages() {}
 
 #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
 fn return_free_pages() {
+    // Force release rather than leave purges pending on a thread that may
+    // stay parked without allocating again. Collection runs after admission
+    // becomes available, but still before this thread starts another task.
+    collect_free_pages(true);
+}
+
+#[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
+fn collect_free_pages(force: bool) {
     extern "C" {
         // mimalloc's own entry point, linked through the `mimalloc` crate;
-        // `false` frees what is cheap to free.
         fn mi_collect(force: bool);
     }
-    // SAFETY: mi_collect takes a scalar and only reorganizes the calling
-    // thread's heap, which `Allocator` owns.
-    unsafe { mi_collect(true) };
+    // SAFETY: mi_collect takes a scalar and collects the current thread's
+    // heap through mimalloc's synchronized allocator internals.
+    unsafe { mi_collect(force) };
 }
 
 /// Clears what a finished job may leave in the thread's locals.
@@ -606,6 +628,59 @@ mod tests {
     }
 
     #[test]
+    fn collection_admits_reuse_without_starting_a_job_on_the_collecting_heap() {
+        for kind in [Lane::Normal, Lane::Low, Lane::Io] {
+            let (entered, collecting) = mpsc::channel();
+            let (release, resume) = mpsc::channel::<()>();
+            let resume = Mutex::new(resume);
+            let calls = AtomicUsize::new(0);
+            let active = Arc::new(AtomicBool::new(false));
+            let worker_active = Arc::clone(&active);
+            let mut pool = LanePool::new(kind, 1);
+            pool.collect = Some(Arc::new(move || {
+                if calls.fetch_add(1, Ordering::Relaxed) == 0 {
+                    worker_active.store(true, Ordering::Release);
+                    entered.send(()).unwrap();
+                    // Dropping the test's sender also releases this thread
+                    // if submission or a test assertion unwinds.
+                    let _ = resume.lock().unwrap().recv();
+                    return_free_pages();
+                    worker_active.store(false, Ordering::Release);
+                } else {
+                    return_free_pages();
+                }
+            }));
+            let pool = Box::leak(Box::new(pool));
+            let first = run_on(pool, || {});
+            collecting.recv().unwrap();
+            let (send, receive) = mpsc::channel();
+            submit_to(
+                pool,
+                Box::new(move || {
+                    send.send((thread::current().id(), active.load(Ordering::Acquire)))
+                        .unwrap();
+                }),
+            )
+            .unwrap();
+            let started = pool.started.load(Ordering::Relaxed);
+            let early = receive.try_recv().ok();
+            drop(release);
+            let second = early.unwrap_or_else(|| receive.recv().unwrap());
+            assert_eq!(started, 1, "{kind:?}: collection caused an overflow start");
+            assert!(
+                early.is_none(),
+                "{kind:?}: a job ran before collection returned"
+            );
+            assert_eq!(
+                second,
+                (first, false),
+                "{kind:?}: heap collection overlapped a job"
+            );
+            wait_parked(pool);
+        }
+    }
+
+    #[test]
     fn a_resident_thread_runs_later_jobs() {
         let pool = private_pool();
         let first = run_on(pool, || {});
@@ -706,5 +781,163 @@ mod tests {
         if cfg!(target_os = "linux") {
             assert_eq!(comm.trim_end(), "ov-pool-name-te");
         }
+    }
+
+    /// Run only after quiet-host GO: both collection choices on identical
+    /// parse jobs, isolated processes and an independent forced A/A null.
+    #[cfg(target_os = "linux")]
+    #[test]
+    #[ignore = "resident memory and collection timing require quiet-host approval"]
+    fn collection_profile() {
+        const CHILD: &str = "OV_POOL_COLLECTION_PROFILE_CHILD";
+        if let Some(force) = std::env::var_os(CHILD) {
+            let force = match force.to_str() {
+                Some("true") => true,
+                Some("false") => false,
+                _ => panic!("collection profile expects true or false"),
+            };
+            collection_profile_child(force);
+            return;
+        }
+        let orders = [
+            ["true", "false", "null"],
+            ["true", "null", "false"],
+            ["false", "true", "null"],
+            ["false", "null", "true"],
+            ["null", "true", "false"],
+            ["null", "false", "true"],
+        ];
+        let deadline = Instant::now() + Duration::from_secs(240);
+        for round in -1_i32..6 {
+            let order = orders[round.max(0) as usize];
+            for arm in order {
+                let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+                    .args([
+                        "--exact",
+                        "worker::pool::tests::collection_profile",
+                        "--ignored",
+                        "--nocapture",
+                        "--test-threads=1",
+                    ])
+                    .env(CHILD, if arm == "false" { "false" } else { "true" })
+                    .stdout(std::process::Stdio::piped())
+                    .stderr(std::process::Stdio::piped())
+                    .spawn()
+                    .unwrap();
+                let child_deadline = deadline.min(Instant::now() + Duration::from_secs(30));
+                loop {
+                    if child.try_wait().unwrap().is_some() {
+                        break;
+                    }
+                    if Instant::now() >= child_deadline {
+                        let _ = child.kill();
+                        let output = child.wait_with_output().unwrap();
+                        panic!(
+                            "collection profile budget exhausted: {}",
+                            String::from_utf8_lossy(&output.stderr)
+                        );
+                    }
+                    thread::sleep(Duration::from_millis(10));
+                }
+                let output = child.wait_with_output().unwrap();
+                assert!(
+                    output.status.success(),
+                    "collection child failed: {}{}",
+                    String::from_utf8_lossy(&output.stdout),
+                    String::from_utf8_lossy(&output.stderr)
+                );
+                let stdout = String::from_utf8(output.stdout).unwrap();
+                let packet = stdout
+                    .lines()
+                    .find_map(|line| line.split_once("COLLECTION_CHILD=").map(|(_, value)| value))
+                    .expect("collection child did not publish its evidence");
+                let evidence: serde_json::Value = serde_json::from_str(packet).unwrap();
+                println!(
+                    "COLLECTION_RESULT={}",
+                    serde_json::json!({
+                        "round": round, "arm": arm, "evidence": evidence,
+                    })
+                );
+            }
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    fn resident_kib() -> (usize, usize) {
+        let text = std::fs::read_to_string("/proc/self/smaps_rollup").unwrap();
+        let value = |key| {
+            text.lines()
+                .find_map(|line| line.strip_prefix(key))
+                .and_then(|rest| rest.split_whitespace().next())
+                .and_then(|value| value.parse::<usize>().ok())
+                .unwrap()
+        };
+        (value("Rss:"), value("Anonymous:"))
+    }
+
+    #[cfg(target_os = "linux")]
+    fn collection_profile_child(force: bool) {
+        const JOBS: usize = 8;
+        const SOURCE_BYTES: usize = 2 << 20;
+        const ITEM: &str = "pub struct S<T> { pub v: T }\nimpl<T> S<T> {\n    pub fn get(&self) -> &T { &self.v }\n}\npub fn run(x: usize) -> usize { let y = x * 2; y + 1 }\n";
+        let (send, receive) = mpsc::channel();
+        let calls = AtomicUsize::new(0);
+        let mut pool = LanePool::new(Lane::Normal, 1);
+        pool.collect = Some(Arc::new(move || {
+            // Warm both arms with a forced collection, then use the selected
+            // choice after every parse. The worker remains alive and parked
+            // while the controller samples process RSS, including C heaps.
+            let index = calls.fetch_add(1, Ordering::Relaxed);
+            let cpu = crate::alloc_count::thread_cpu_time();
+            let wall = Instant::now();
+            collect_free_pages(index == 0 || force);
+            let wall_ns = wall.elapsed().as_nanos() as u64;
+            let cpu_ns = (crate::alloc_count::thread_cpu_time() - cpu).as_nanos() as u64;
+            send.send((wall_ns, cpu_ns, thread::current().id()))
+                .unwrap();
+        }));
+        let pool = Box::leak(Box::new(pool));
+        let parse_job = || -> Task {
+            Box::new(|| {
+                // Install the same worker capability that ordinary WorkerJob
+                // parsing owns, without routing into the process-global pool.
+                let permit = crate::worker::WorkerPermit::for_test();
+                crate::worker::with_job(&permit.control, || {
+                    let source = ITEM.repeat(SOURCE_BYTES / ITEM.len() + 1);
+                    let symbols =
+                        crate::source_outline::parse(&crate::mode::RUST_MODE, source.as_bytes());
+                    assert!(symbols.len() > 1000);
+                    std::hint::black_box(symbols.len());
+                });
+            })
+        };
+        submit_to(pool, parse_job()).unwrap();
+        let (_, _, resident) = receive.recv().unwrap();
+        let baseline = resident_kib();
+        let mut wall_ns = Vec::with_capacity(JOBS);
+        let mut cpu_ns = Vec::with_capacity(JOBS);
+        let mut rss_kib = Vec::with_capacity(JOBS);
+        let mut anonymous_kib = Vec::with_capacity(JOBS);
+        for _ in 0..JOBS {
+            submit_to(pool, parse_job()).unwrap();
+            let (wall, cpu, thread) = receive.recv().unwrap();
+            assert_eq!(thread, resident, "parse moved to another heap");
+            let (rss, anonymous) = resident_kib();
+            wall_ns.push(wall);
+            cpu_ns.push(cpu);
+            rss_kib.push(rss);
+            anonymous_kib.push(anonymous);
+        }
+        assert_eq!(pool.started.load(Ordering::Relaxed), 1);
+        println!(
+            "COLLECTION_CHILD={}",
+            serde_json::json!({
+                "force": force, "jobs": JOBS, "source_bytes": ITEM.len() * (SOURCE_BYTES / ITEM.len() + 1),
+                "fixture": "source-outline large Rust item; repeated to at least 2 MiB",
+                "baseline_rss_kib": baseline.0, "baseline_anonymous_kib": baseline.1,
+                "rss_kib": rss_kib, "anonymous_kib": anonymous_kib,
+                "collection_wall_ns": wall_ns, "collection_cpu_ns": cpu_ns,
+            })
+        );
     }
 }
