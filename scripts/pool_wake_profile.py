@@ -196,7 +196,9 @@ def main():
         command = [str(args.binary.resolve()), "--exact", TEST, "--ignored", "--nocapture"]
         data = args.output / f"{arm}.perf"
         if trace:
-            command = ["perf", "record", "--clockid", "mono", "-a", "-m", "256",
+            # 64 pages per CPU stays below this host's 516 KiB/CPU perf
+            # allowance, without requiring an increased locked-memory limit.
+            command = ["perf", "record", "--clockid", "mono", "-a", "-m", "64",
                        "-o", str(data), *[arg for event in EVENTS for arg in ("-e", event)],
                        "--", *command]
         output = bounded_run(["choom", "-n", "1000", "--", *command], deadline, env=env)
