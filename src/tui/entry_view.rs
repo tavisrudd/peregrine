@@ -30,6 +30,7 @@ use crate::{
 use crossterm::event::KeyEvent;
 use std::{
     borrow::Cow,
+    collections::VecDeque,
     io,
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
@@ -1269,7 +1270,7 @@ pub(super) struct EntryWindow {
     show_root_preview: bool,
     presentation: EntryPresentation,
     modeline: super::modeline::ModelineCache,
-    chrome: Arc<Retired<EntryChrome>>,
+    selection_work: Box<EntrySelection>,
     root_path: crate::paths::DirectoryPathLabel,
     selection_label: String,
     metadata_path: Option<PathBuf>,
@@ -1291,6 +1292,29 @@ pub(super) struct EntryWindow {
     scope_history: Vec<EntryScope>,
     direct_accept: Option<PathBuf>,
     reset_tree_focus: bool,
+}
+
+const MAX_PENDING_SELECTION: usize = 256;
+
+struct DeferredSelection {
+    intent: super::search_ui::SelectionIntent,
+    epoch: u64,
+    context: Option<crate::event_trace::Context>,
+}
+/// Cold window-local input state; the window still carries one pointer.
+struct EntrySelection {
+    chrome: Arc<Retired<EntryChrome>>,
+    pending: VecDeque<DeferredSelection>,
+    epoch: u64,
+}
+impl EntrySelection {
+    fn new(chrome: Arc<Retired<EntryChrome>>) -> Self {
+        Self {
+            chrome,
+            pending: VecDeque::new(),
+            epoch: 0,
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -1331,7 +1355,7 @@ impl EntryWindow {
             collection_status: String::new(),
             collection_error: None,
             validation_revision: 0,
-            chrome,
+            selection_work: Box::new(EntrySelection::new(chrome)),
             root_path,
             selection_label: String::new(),
             modeline: Default::default(),
@@ -1552,6 +1576,33 @@ impl EntryWindow {
             matched: row.matched,
         })
     }
+    fn pending_rows(&self) -> bool {
+        self.job.is_some() || self.query_job.is_some() || self.refresh.is_some()
+    }
+    fn clear_selection_intents(&mut self) {
+        self.selection_work.epoch = self.selection_work.epoch.wrapping_add(1);
+        self.selection_work.pending.clear();
+    }
+    fn replay_selection_intents(&mut self) {
+        while !self.pending_rows() {
+            let Some(held) = self.selection_work.pending.pop_front() else {
+                break;
+            };
+            if held.epoch != self.selection_work.epoch {
+                continue;
+            }
+            let pending_accept = self.pending_accept;
+            let _cause = self.publication.enter_for(held.context);
+            match held.intent {
+                super::search_ui::SelectionIntent::Match(forward) => {
+                    self.step_match(forward);
+                }
+            }
+            // Selection issued before RET must not cancel that later RET.
+            self.pending_accept |= pending_accept;
+        }
+    }
+
     fn projection_request(&self) -> ProjectionRequest {
         ProjectionRequest {
             snapshot: self.snapshot.clone(),
@@ -1592,6 +1643,15 @@ impl EntryWindow {
     ) {
         if self.opening_pending || self.unprepared {
             return;
+        }
+        let definition_changed = self.query_key.as_ref().is_some_and(|key| {
+            key.query != self.query
+                || key.options != self.search_options
+                || key.directory_scope.as_deref()
+                    != self.directory_scope.as_ref().map(|path| path.as_os_str())
+        });
+        if definition_changed {
+            self.clear_selection_intents();
         }
         self.pointer_generation = self.pointer_generation.wrapping_add(1);
         self.projection_generation = self.projection_generation.wrapping_add(1);
@@ -1779,7 +1839,7 @@ impl EntryWindow {
             if let Some(label) = self
                 .selectable
                 .get(self.selected)
-                .and_then(|row| self.chrome.selection.get(*row))
+                .and_then(|row| self.selection_work.chrome.selection.get(*row))
             {
                 self.selection_label.push_str(label);
             } else {
@@ -1804,7 +1864,7 @@ impl EntryWindow {
     /// entry view's own status line and an attached document's chrome both
     /// read it.
     pub(super) fn modeline_path(&self) -> &str {
-        Self::label(&self.selection_label, &self.chrome.root)
+        Self::label(&self.selection_label, &self.selection_work.chrome.root)
     }
     /// The status-line details: collection progress while it runs, else the
     /// selection's metadata.
@@ -1940,7 +2000,7 @@ impl EntryWindow {
         self.reset_tree_focus = false;
         self.collection_status = prepared.collection_status;
         if let Some(chrome) = prepared.chrome.take() {
-            self.chrome = chrome;
+            self.selection_work.chrome = chrome;
         }
         retire((
             std::mem::replace(&mut self.projection, prepared.projection),
@@ -2016,6 +2076,7 @@ impl EntryWindow {
             self.notice =
                 "Resumed location is outside the picker listing; edit query to continue".to_owned();
         }
+        self.replay_selection_intents();
     }
     /// Resolve this entry window's complete allocation without scheduling work.
     /// Provider assembly uses it before its first projection; live fit owns
@@ -2390,6 +2451,7 @@ impl EntryWindow {
         view.set_window_rows(current, super::motion::Moved::Wheel);
     }
     fn clear_query_results(&mut self) {
+        self.clear_selection_intents();
         let old = std::mem::replace(
             &mut self.projection,
             EntryProjection {
@@ -2466,6 +2528,7 @@ impl EntryWindow {
             self.notice = "Refresh busy; try again".to_owned();
             return;
         };
+        self.clear_selection_intents();
         self.pointer_generation = self.pointer_generation.wrapping_add(1);
         self.unprepared = false;
         self.job = None;
@@ -2639,6 +2702,7 @@ impl EntryWindow {
                 self.page(-1, self.size.1);
             }
             Command::BuryBuffer | Command::KillBuffer => {
+                self.clear_selection_intents();
                 self.cancel_accept();
                 return Action::Pass;
             }
@@ -3053,7 +3117,7 @@ impl EntryWindow {
         }
         let rect = layout.rects.modeline;
         let status = self.modeline.text_with_options(
-            Self::label(&self.selection_label, &self.chrome.root),
+            Self::label(&self.selection_label, &self.selection_work.chrome.root),
             self.buffer.mode,
             rect.width,
             super::modeline::ModelineOptions {
@@ -3082,6 +3146,37 @@ impl EntryWindow {
     }
 }
 impl SearchSelection for EntryWindow {
+    fn defer_selection(&mut self, intent: super::search_ui::SelectionIntent) -> bool {
+        if !self.pending_rows() {
+            return false;
+        }
+        self.cancel_accept();
+        if self.selection_work.pending.len() == MAX_PENDING_SELECTION {
+            self.notice_is_error = true;
+            self.notice_is_match_count = false;
+            self.notice = "Pending selection input is full; wait for the query".to_owned();
+            super::interaction_context::disposition(
+                crate::event_trace::InputDispositionKind::Ignored,
+                Some("entry-selection"),
+            );
+            return true;
+        }
+        if self.selection_work.pending.capacity() == 0 {
+            self.selection_work
+                .pending
+                .reserve_exact(MAX_PENDING_SELECTION);
+        }
+        self.selection_work.pending.push_back(DeferredSelection {
+            intent,
+            epoch: self.selection_work.epoch,
+            context: crate::event_trace::current(),
+        });
+        super::interaction_context::disposition(
+            crate::event_trace::InputDispositionKind::Deferred,
+            Some("entry-selection"),
+        );
+        true
+    }
     fn keyboard_selection_start(&self) -> usize {
         self.keyboard_start
     }
@@ -4197,7 +4292,7 @@ mod tests {
             let mut entries = EntryWindow::new(&SOURCE, snapshot, EntryPolicy::default());
             entries.previewing = false;
             entries.install_projection(prepared);
-            assert_eq!(entries.chrome.root, expected_root);
+            assert_eq!(entries.selection_work.chrome.root, expected_root);
             for _ in 0..3 {
                 for (index, label) in expected.iter().enumerate() {
                     entries.selected = index;
@@ -4645,8 +4740,8 @@ mod tests {
         entries.query = "no-such-match".to_owned();
         entries.schedule();
         assert!(
-            !entries.step_match(true),
-            "old-query matches cannot move selection"
+            entries.step_match(true),
+            "pending match intent is retained without moving old-query rows"
         );
         assert_eq!(entries.selected, first);
         settle(&mut entries);
@@ -8198,6 +8293,90 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn pending_match_step_applies_to_the_completed_query() {
+        use std::sync::atomic::Ordering;
+        let (mut window, snapshot) = counting_window();
+        window.previewing = false;
+        window.query = "a".to_owned();
+        window.schedule();
+        assert!(window.query_job.is_some());
+        window.named_command(Command::EntryNextMatch);
+        snapshot.release.store(true, Ordering::Relaxed);
+        settle(&mut window);
+        assert_eq!(
+            window.selected_target().unwrap().0,
+            snapshot.root.join("beta")
+        );
+    }
+
+    #[test]
+    fn pending_match_order_and_later_accept_survive_publication() {
+        use std::sync::atomic::Ordering;
+        let (mut window, snapshot) = counting_window();
+        window.previewing = false;
+        window.query = "a".to_owned();
+        window.schedule();
+        window.named_command(Command::EntryPreviousMatch);
+        window.named_command(Command::EntryNextMatch);
+        window.named_command(Command::MenuAccept);
+        snapshot.release.store(true, Ordering::Relaxed);
+        settle(&mut window);
+        assert_eq!(
+            window.selected_target().unwrap().0,
+            snapshot.root.join("beta")
+        );
+        assert!(window.take_pending_accept(), "RET follows queued movement");
+        assert!(!window.take_pending_accept());
+    }
+
+    #[test]
+    fn pending_match_intents_are_cancelled_by_new_query_and_bury() {
+        use std::sync::atomic::Ordering;
+        for bury in [false, true] {
+            let (mut window, snapshot) = counting_window();
+            window.previewing = false;
+            window.query = "a".to_owned();
+            window.schedule();
+            window.named_command(Command::EntryNextMatch);
+            if bury {
+                window.named_command(Command::BuryBuffer);
+            } else {
+                window.query.clear();
+                window.schedule();
+            }
+            assert!(window.selection_work.pending.is_empty());
+            snapshot.release.store(true, Ordering::Relaxed);
+            settle(&mut window);
+            assert_eq!(
+                window.selected_target().unwrap().0,
+                snapshot.root.join("alpha")
+            );
+        }
+    }
+
+    #[test]
+    fn pending_match_backlog_is_bounded_and_warm_enqueue_does_not_allocate() {
+        use std::sync::atomic::Ordering;
+        let (mut window, snapshot) = counting_window();
+        window.previewing = false;
+        window.named_command(Command::EntryNextMatch);
+        window.clear_selection_intents();
+        let (_, allocations) = count_allocations(|| {
+            for _ in 0..MAX_PENDING_SELECTION {
+                window.named_command(Command::EntryNextMatch);
+            }
+        });
+        assert_eq!(allocations, 0);
+        let capacity = window.selection_work.pending.capacity();
+        window.named_command(Command::EntryNextMatch);
+        assert_eq!(window.selection_work.pending.len(), MAX_PENDING_SELECTION);
+        assert_eq!(window.selection_work.pending.capacity(), capacity);
+        assert!(window.notice_is_error);
+        snapshot.release.store(true, Ordering::Relaxed);
+        settle(&mut window);
     }
 
     #[test]

@@ -1994,6 +1994,15 @@ query and selection retain their admitted context. Opening feedback without
 accepted rows is not a listing paint. A new entry window resets initial state.
 Publication tracking does not change readiness, selection or physical redraws.
 
+Entry match navigation uses the shared =SearchSelection= intent hook. While
+query, geometry or refresh rows are pending, the window retains semantic
+match-step intents in order, with their original causes and a query-definition
+epoch. Accepted current rows replay them; later Enter stays after earlier
+movement. Query, option or scope replacement cancels older intents, while
+geometry-only work and continuing discovery preserve them. The bounded queue
+ignores excess selection input with a busy notice.
+Other search lists keep the default immediate selection behavior.
+
 * Directory window chrome
 All entry hosts share
 [[file-rev:77a6782e:src/tui/entry_view/chrome.rs][EntryChrome]] facts. The first

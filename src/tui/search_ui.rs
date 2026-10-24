@@ -1262,9 +1262,19 @@ pub(super) fn page_key_direction(key: KeyEvent) -> Option<isize> {
 /// whose display keeps the selection centred (`first_visible_match`). A
 /// picker answers its match count and selection; stepping, wrapping,
 /// paging and the wheel and click are written here once.
+/// Semantic selection input, independent of raw keys or a provider's rows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum SelectionIntent {
+    Match(bool),
+}
+
 pub(super) trait SearchSelection {
     fn match_count(&self) -> usize;
     fn selected_index(&self) -> usize;
+    /// Providers may retain an intent until its candidate rows are current.
+    fn defer_selection(&mut self, _intent: SelectionIntent) -> bool {
+        false
+    }
     /// A context prefix remains pointer-selectable but is skipped by keyboard movement.
     fn keyboard_selection_start(&self) -> usize {
         0
@@ -1286,6 +1296,9 @@ pub(super) trait SearchSelection {
 
     /// Move through query matches using the ordinary selection effects.
     fn step_match(&mut self, forward: bool) -> bool {
+        if self.defer_selection(SelectionIntent::Match(forward)) {
+            return true;
+        }
         self.selection_key();
         let Some(next) = self.next_matching_index(forward) else {
             return false;
