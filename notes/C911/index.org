@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C911
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C891 worker observation, confirmed pre-existing by codex-3 review 2026-10-23
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,21 @@
 :ID: org:01a16c40-6a99-701f-8059-c464b68f6419
 :ADDED: [2026-10-23 Fri 21:52]
 :END:
+:CLOCK:
+CLOCK: [2026-10-23 Fri 23:03]--[2026-10-23 Fri 23:17] => 0:14
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-23 Fri 23:02]
+  Agent: opus-5.5-medium
+  Session-ID: 92f61b98-7247-4357-9532-c0560bb3dcb2
+- Clock-in [2026-10-23 Fri 23:03]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a16b33-f8ca-7311-acac-751260b737f7
+- Clock-out [2026-10-23 Fri 23:17]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a16b33-f8ca-7311-acac-751260b737f7
+- Card state STARTED → DONE [2026-10-23 Fri 23:17]
+  Note: Landed b699df89; README row aligned on main
   Agent: opus-5.5-medium
   Session-ID: 92f61b98-7247-4357-9532-c0560bb3dcb2
 :END:
@@ -46,16 +59,29 @@ Allowed paths: =src/tui/keymap.rs= (the zoxide minor map), its tests,
 area needs it.
 
 Done when:
-- [ ] =C-s= (and =C-r= if entry search binds it) in the zoxide menu step
+- [X] =C-s= (and =C-r= if entry search binds it) in the zoxide menu step
   matches like entry search, through the same named commands; no new
   per-menu handling.
-- [ ] A keymap regression fails on main.
-- [ ] UI check at 100 and 54 columns.
+- [X] A keymap regression fails on main.
+- [X] UI check at 100 and 54 columns.
 
-* TODO Match-step keys in the zoxide map
+* DONE Match-step keys in the zoxide map
 :PROPERTIES:
 :ID: org:01a16c40-6a99-701f-8059-c4619ec26acd
 :ADDED: [2026-10-23 Fri 21:52]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-23 Fri 23:11] \\
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a16b33-f8ca-7311-acac-751260b737f7
+:END:
 
 Bind the match-step commands in the zoxide map.
+
+The regression resolves =C-s= and =C-r= to the shared entry match commands.
+With the new bindings removed, it failed on =C-s= as =Unbound= instead of
+=EntryNextMatch=; it passes with the bindings restored. The private terminal
+fixture used isolated XDG directories and two sibling project roots from its
+own zoxide history. With query =project-=, =C-s= moved selection from
+=project-alpha= to =project-beta= at 100 and 54 columns. Both screenshots were
+opened and inspected.

@@ -2261,7 +2261,7 @@ previous preview until the next one is ready.
 | `RET`                    | Choose a leaf immediately; narrow a shared stem and clear the query |
 | Second consecutive `RET` | Choose the narrowed stem itself                                     |
 | `C-l`                    | Leave one narrowed scope; restore its query and focus               |
-| `C-s`, `C-r`             | Next/previous match, skipping connecting directory rows              |
+| `C-s`, `C-r`             | Next/previous match, skipping connecting directory rows             |
 | `M-p`                    | Toggle Git project roots only (`zoxide-toggle-projects`)            |
 | `ESC`, `C-g`             | Cancel                                                              |
 
