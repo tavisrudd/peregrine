@@ -10,6 +10,12 @@
 :ID: org:01a16bfc-bef9-7570-ba78-d3c7d7c215b4
 :ADDED: [2026-10-23 Fri 20:38]
 :DEPENDS_ON: C894
+:CLOCK_SESSION_ID: 01a16ec3-9f82-7db2-b34c-dd548624b3a5
+:END:
+:CLOCK:
+CLOCK: [2026-10-24 Sat 09:34]--[2026-10-24 Sat 09:35] => 0:01
+CLOCK: [2026-10-24 Sat 09:35]--[2026-10-24 Sat 09:46] => 0:11
+CLOCK: [2026-10-24 Sat 09:46]
 :END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C894 [2026-10-23 Fri 20:38]
@@ -18,6 +24,21 @@
 - Card state TODO → STARTED [2026-10-24 Sat 09:33]
   Agent: opus-5.5-medium
   Session-ID: dab8287b-f537-4b44-920f-33d75f4e1b80
+- Clock-in [2026-10-24 Sat 09:34]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16ec3-9f82-7db2-b34c-dd548624b3a5
+- Clock-out [2026-10-24 Sat 09:35]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16ec3-9f82-7db2-b34c-dd548624b3a5
+- Clock-in [2026-10-24 Sat 09:35]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16ec3-9f82-7db2-b34c-dd548624b3a5
+- Clock-out [2026-10-24 Sat 09:46]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16ec3-9f82-7db2-b34c-dd548624b3a5
+- Clock-in [2026-10-24 Sat 09:46]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16ec3-9f82-7db2-b34c-dd548624b3a5
 :END:
 #+title: C910 — Simplify today's landed work and move the terminal decoder out of vendored crossterm
 #+date: 2026-10-23
@@ -88,6 +109,12 @@ Done when:
   (=cargo fmt --check=, workspace tests, clippy) takes at most half its
   baseline wall time on a quiet host, or the report shows why that cannot be
   reached inside this card's scope and what would reach it.
+- [ ] A fast-build benchmark tier exists beside the full retained-binary
+  tier (Tavis, 2026-10-24): an incremental, no-clean comparison with
+  reused per-arm build trees that gives a stable pinned instruction-count
+  comparison, documented in =docs/context/measurement.org= as the default
+  per-card regression guard; full retained binaries stay for performance
+  cards and checkpoints.
 - [ ] The crossterm patch shrinks to the exposure the decoder needs; the
   decoder lives outside =vendor/=, with its tests.
 - [ ] C891's per-site intent clearing is replaced by one query-definition
@@ -135,6 +162,19 @@ focused-test command for iteration with the full run kept at =ready=).
 Remeasure the same one-file cycle after them. Record proposals outside the
 scope (crate split, linker, nextest, procedure changes) with their expected
 saving for the supervisor to bring to Tavis.
+
+** Baseline result
+:PROPERTIES:
+:ID: org:01a16ece-628a-76aa-b97c-524b87eddcf0
+:ADDED: [2026-10-24 Sat 09:46]
+:END:
+The [[id:org:01a16eca-fa2f-723b-889c-c77de9d0b9b7][dev-loop report]] records the quiet-host baseline and ranked options.
+The exact one-file commit-check cycle passes in 84.89 seconds; its
+half-time target is 42.44 seconds. Test execution dominates. The math-link
+scaling regression takes 50.84 seconds inside the 62.43-second unit suite.
+Mold is already enabled; linking takes about one second per executable.
+Implementation and candidate measurement remain pending. Source files are
+restored, and the other tasks have not started.
 
 * TODO Decoder move
 :PROPERTIES:
