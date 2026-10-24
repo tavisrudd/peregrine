@@ -2001,7 +2001,11 @@ epoch. Accepted current rows replay them; later Enter stays after earlier
 movement. Query, option or scope replacement cancels older intents, while
 geometry-only work and continuing discovery preserve them. The bounded queue
 ignores excess selection input with a busy notice.
-Other search lists keep the default immediate selection behavior.
+Relative movement over retained rows carries raw path/location/match identity
+into the pending result when that identity remains eligible. It does not restart
+query or projection work, nor adapt the retained allocation to an obsolete
+selection. Current publication resolves the selected preview geometry. Presented
+click authority remains unchanged. Other search lists keep immediate selection.
 
 * Directory window chrome
 All entry hosts share

@@ -1305,6 +1305,7 @@ struct DeferredSelection {
 struct EntrySelection {
     chrome: Arc<Retired<EntryChrome>>,
     pending: VecDeque<DeferredSelection>,
+    carried: Option<EntryIdentity>,
     epoch: u64,
 }
 impl EntrySelection {
@@ -1312,6 +1313,7 @@ impl EntrySelection {
         Self {
             chrome,
             pending: VecDeque::new(),
+            carried: None,
             epoch: 0,
         }
     }
@@ -1582,6 +1584,7 @@ impl EntryWindow {
     fn clear_selection_intents(&mut self) {
         self.selection_work.epoch = self.selection_work.epoch.wrapping_add(1);
         self.selection_work.pending.clear();
+        self.selection_work.carried = None;
     }
     fn replay_selection_intents(&mut self) {
         while !self.pending_rows() {
@@ -1949,6 +1952,9 @@ impl EntryWindow {
         }
     }
     fn install_projection(&mut self, mut prepared: Prepared) {
+        if let Some(carried) = self.selection_work.carried.take() {
+            prepared.prefer_identity(Some(&carried));
+        }
         let accepted_generation = prepared.generation;
         let context = self.publication.context();
         let reason = self.publication.reason();
@@ -3205,10 +3211,15 @@ impl SearchSelection for EntryWindow {
     fn selection_key(&mut self) {
         self.cancel_accept();
         if self.preferred_target.take().is_some() {
-            self.schedule();
+            if self.pending_rows() {
+                self.selection_work.carried = self.selected_identity();
+            } else {
+                self.schedule();
+            }
         }
     }
     fn select_index(&mut self, index: usize) {
+        let pending = self.pending_rows();
         self.direct_accept = None;
         self.startup_location = None;
         self.keep_initial_focus = false;
@@ -3217,17 +3228,21 @@ impl SearchSelection for EntryWindow {
         self.tree.cursor = self.selectable.get(index).copied().unwrap_or(0);
         self.cancel_accept();
         self.previewing = true;
+        if pending {
+            // Keep the painted allocation and pending worker. The publication
+            // carries this raw candidate identity into its own current rows.
+            self.selection_work.carried = self.selected_identity();
+            self.keep_visible();
+            self.select_metadata();
+            return;
+        }
         let generation = self.projection_generation;
         if let Some(layout) = self.fitted_layout {
             self.fit(layout);
         }
         self.keep_visible();
         self.select_preview();
-        // A pending projection must retain this newer selection rather than
-        // the identity captured before the user's movement or click.
-        if self.projection_generation == generation
-            && (had_preference || self.job.is_some() || self.query_job.is_some())
-        {
+        if self.projection_generation == generation && had_preference {
             self.schedule();
         }
     }
@@ -8437,7 +8452,7 @@ mod tests {
         );
     }
     #[test]
-    fn selection_on_retained_rows_invalidates_only_fused_geometry() {
+    fn pending_relative_movement_carries_identity_without_restarting_query() {
         use std::sync::atomic::Ordering;
         let (mut window, snapshot) = counting_window();
         window.presentation = EntryPresentation::Preview;
@@ -8475,8 +8490,14 @@ mod tests {
         window.query = "a".to_owned();
         window.schedule();
         let captured_generation = window.projection_generation;
-        window.select_index(beta_index);
-        assert!(window.projection_generation != captured_generation);
+        // MenuNext is shared by keyboard movement and the entry wheel route.
+        window.named_command(Command::MenuNext);
+        window.named_command(Command::MenuNext);
+        assert_eq!(window.selected, beta_index);
+        assert_eq!(
+            window.projection_generation, captured_generation,
+            "movement must not supersede the pending query projection"
+        );
         assert!(window.query_job.is_some());
         snapshot.release.store(true, Ordering::Relaxed);
         settle(&mut window);
@@ -8488,8 +8509,8 @@ mod tests {
         );
         assert_eq!(
             snapshot.projections.load(Ordering::Relaxed),
-            projections + 2,
-            "the obsolete first projection is replaced with current selection"
+            projections + 1,
+            "the original projection installs with the carried selection identity"
         );
     }
 
