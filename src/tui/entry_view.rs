@@ -353,8 +353,9 @@ impl EntryLaunch {
         source: &dyn EntrySource,
         permit: &WorkerPermit,
     ) -> Result<(Option<super::root_policy::RootPolicy>, PathBuf), String> {
-        let root_policy =
-            source.navigation_roots(&self.invocation_directory.join("*launcher*"), None, permit)?;
+        let root_policy = permit.trace_task("entry-roots", || {
+            source.navigation_roots(&self.invocation_directory.join("*launcher*"), None, permit)
+        })?;
         let root = match &self.root {
             EntryRootStart::Project => root_policy.as_ref().map_or_else(
                 || self.invocation_directory.clone(),
@@ -6601,6 +6602,167 @@ mod tests {
         peer.schedule();
         settle(&mut peer);
         assert!(peer.notice.contains("refresh to retry"));
+    }
+
+    #[test]
+    fn entry_root_tasks_cover_prefetch_fallback_and_project_opening() {
+        use crate::event_trace::{self as trace, AttributeValue, Context, Phase, Record, Status};
+
+        // The recorder installs once per process. Isolate this real capture from
+        // parallel tests and leave their tracing policy unchanged.
+        const CASE: &str = "OV_TEST_ENTRY_ROOT_TASKS";
+        if std::env::var_os(CASE).is_none() {
+            let output = std::process::Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "tui::entry_view::tests::entry_root_tasks_cover_prefetch_fallback_and_project_opening",
+                    "--nocapture",
+                ])
+                .env(CASE, "1")
+                .output()
+                .unwrap();
+            assert!(
+                output.status.success(),
+                "{}{}",
+                String::from_utf8_lossy(&output.stdout),
+                String::from_utf8_lossy(&output.stderr)
+            );
+            return;
+        }
+        let mut reader = trace::start_session(
+            trace::DEFAULT_CAPTURE_CAPACITY,
+            trace::DEFAULT_QUEUED_BATCHES,
+            Instant::now(),
+        )
+        .unwrap();
+        let fixture = FileFixture::new("root-task-trace");
+        let origin = fixture.0.join("chosen.org");
+        let size = ScreenSize {
+            width: 54,
+            height: 30,
+        };
+        let launch = EntryLaunch {
+            mode: &crate::mode::DIRECTORY_MODE,
+            invocation_directory: fixture.0.clone(),
+            root: EntryRootStart::Explicit(fixture.0.clone()),
+            pick_startup: None,
+        };
+        let contexts = std::array::from_fn::<_, 3, _>(|_| Context::root(trace::new_event_id()));
+        for (path, context) in contexts.into_iter().enumerate() {
+            let _context = trace::context_guard(context);
+            match path {
+                0 | 1 => {
+                    let prefetch = (path == 0).then(|| launch.prefetch().unwrap());
+                    let mut nav = Navigation::new(
+                        App::new("* Origin\n", &origin, size.width, size.height),
+                        None,
+                        false,
+                        origin.clone(),
+                    );
+                    launch.admit_seed(&mut nav, size).unwrap();
+                    Opening::start_launcher(
+                        &nav,
+                        launch.clone(),
+                        EntryPolicy::default(),
+                        size,
+                        prefetch,
+                    )
+                    .unwrap()
+                    .job
+                    .wait_result()
+                    .unwrap();
+                }
+                _ => {
+                    load_project_entries(
+                        &crate::directory::DirectorySource,
+                        &origin,
+                        None,
+                        size,
+                        &WorkerPermit::for_test(),
+                    )
+                    .unwrap();
+                }
+            }
+            trace::flush();
+        }
+        let mut records = Vec::new();
+        // Worker result publication precedes its final trace flush. Wait for
+        // actual lower-stage records rather than racing that flush or sleeping
+        // for an assumed startup duration.
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            while let Ok(batch) = reader.try_recv() {
+                records.extend(batch.records[..batch.len].iter().flatten().copied());
+            }
+            let resolutions = records
+                .iter()
+                .filter(|record| {
+                    matches!(
+                        record,
+                        Record::Span { id, phase: Phase::Stage, .. }
+                            if contexts.iter().any(|owner| owner.event_id == *id)
+                    ) && records.iter().any(|attribute| {
+                        matches!(
+                            (record, attribute),
+                            (Record::Span { span, .. }, Record::Attribute {
+                                context, key: "ov.stage.name",
+                                value: AttributeValue::Text("directory root resolution"),
+                            }) if *span == context.span_id
+                        )
+                    })
+                })
+                .count();
+            if resolutions == contexts.len() {
+                break;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "root-stage trace was not published"
+            );
+            std::thread::yield_now();
+        }
+        assert_eq!(reader.counter_handle().dropped_count(), 0);
+        for context in contexts {
+            let named = |key, name| {
+                records
+                    .iter()
+                    .filter_map(|record| match record {
+                        Record::Attribute {
+                            context: owner,
+                            key: actual_key,
+                            value: AttributeValue::Text(actual_name),
+                        } if owner.event_id == context.event_id
+                            && *actual_key == key
+                            && *actual_name == name =>
+                        {
+                            Some(*owner)
+                        }
+                        _ => None,
+                    })
+                    .collect::<Vec<_>>()
+            };
+            let roots = named("ov.task.name", "entry-roots");
+            let resolution = named("ov.stage.name", "directory root resolution");
+            assert_eq!(roots.len(), 1, "one root task per actual root call");
+            assert_eq!(resolution.len(), 1, "one lower-level root stage");
+            assert!(
+                records.iter().any(|record| matches!(
+                    record,
+                    Record::Span { id, span, parent, phase: Phase::Stage, .. }
+                        if *id == context.event_id && *parent == Some(roots[0].span_id)
+                            && *span == resolution[0].span_id
+                )),
+                "root resolution must be nested inside its task"
+            );
+            assert!(
+                records.iter().any(|record| matches!(
+                    record,
+                    Record::Span { id, span, phase: Phase::WorkerTask, status: Status::Ok, .. }
+                        if *id == context.event_id && *span == roots[0].span_id
+                )),
+                "the root task must close successfully for its initiating event"
+            );
+        }
     }
 
     #[test]

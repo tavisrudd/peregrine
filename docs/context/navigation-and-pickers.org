@@ -1972,6 +1972,12 @@ directory-search map's named bury command to exit. A successful file accept clos
 the launcher and makes that file the session root. Directory argument output flags
 and a missing terminal remain CLI errors.
 
+Launcher prefetch and fallback opening resolve roots under one =entry-roots=
+worker task per capability call, retaining the initiating startup or command
+context. Project opening uses the same task label. The directory source's
+=directory root resolution= stage stays nested within that task; prefetch
+consumption does not resolve roots a second time.
+
 Standalone =ov pick --query= transfers its startup query and collection policy into both
 the root seed and the prepared launcher provider. The prompt and preview geometry are
 therefore fitted from that query before the first frame, and the worker installs its
