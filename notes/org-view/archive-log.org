@@ -654,6 +654,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-24 Sat 13:53] [[file:../C917/index.org][C917]] — landed 3d1d6b9d..84fc87dd; supervisor diff check and screenshot
 - [2026-10-24 Sat 14:02] [[file:../C915/index.org][C915]] — landed aebe19e4; supervisor diff check
 - [2026-10-24 Sat 14:14] [[file:../C916/index.org][C916]] — landed a993f5ca..a74cd341; supervisor diff check
+- [2026-10-24 Sat 14:24] [[file:../C912/index.org][C912]] — landed dc7d4df5..d7c3e19a; supervisor diff check and renamed-binary screenshot
 * meta
 :PROPERTIES:
 :LANE:     org-view

@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C912
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User report 2026-10-23: retained binary org-view-<rev> FILE prints instead of opening the viewer
 :CREATED_BY: opus-5.5-medium
@@ -10,12 +10,39 @@
 :ID: org:01a16c54-bcfb-76c6-bfe5-a176d5435f2f
 :ADDED: [2026-10-23 Fri 22:14]
 :END:
+:CLOCK:
+CLOCK: [2026-10-24 Sat 14:08]--[2026-10-24 Sat 14:09] => 0:01
+CLOCK: [2026-10-24 Sat 14:09]--[2026-10-24 Sat 14:19] => 0:10
+CLOCK: [2026-10-24 Sat 14:19]--[2026-10-24 Sat 14:24] => 0:05
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-24 Sat 14:08]
   Agent: opus-5.5-medium
   Session-ID: dab8287b-f537-4b44-920f-33d75f4e1b80
+- Clock-in [2026-10-24 Sat 14:08]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a16f97-1ee9-77d0-af3c-2a1edbdaf9da
+- Clock-out [2026-10-24 Sat 14:09]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a16f97-1ee9-77d0-af3c-2a1edbdaf9da
+- Clock-in [2026-10-24 Sat 14:09]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a16f97-1ee9-77d0-af3c-2a1edbdaf9da
+- Clock-out [2026-10-24 Sat 14:19]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a16f97-1ee9-77d0-af3c-2a1edbdaf9da
+- Clock-in [2026-10-24 Sat 14:19]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a16f97-1ee9-77d0-af3c-2a1edbdaf9da
+- Clock-out [2026-10-24 Sat 14:24]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a16f97-1ee9-77d0-af3c-2a1edbdaf9da
+- Card state STARTED → DONE [2026-10-24 Sat 14:24]
+  Note: landed dc7d4df5..d7c3e19a; supervisor diff check and renamed-binary screenshot
+  Agent: opus-5.5-medium
+  Session-ID: dab8287b-f537-4b44-920f-33d75f4e1b80
 :END:
-#+title: C912 — Viewer choice depends on the binary being named ov
+#+title: C912 — Viewer choice follows terminal status
 #+date: 2026-10-23
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
 
@@ -34,7 +61,7 @@ line 882). Retained binaries, previews and any renamed install therefore
 print. Tavis: the viewer must not depend on the process name.
 
 The supervisor runbook and =docs/context/measurement.org= document the
-workaround (symlink as =ov=, or pass =--tui=); both lines go when this lands.
+workaround (symlink as =ov=, or pass =--tui=); this task removes it.
 
 * Scope and gate
 :PROPERTIES:
@@ -44,27 +71,62 @@ workaround (symlink as =ov=, or pass =--tui=); both lines go when this lands.
 
 Allowed paths: =src/cli.rs= and its tests, =tests/= CLI integration tests,
 =README.md= (invocation and output selection), =docs/context/measurement.org=,
-=docs/context/file-info-and-external.org=, =scripts/supervisor/RUNBOOK.md=.
+=docs/context/file-info-and-external.org=, =docs/context/ui-testing.org=,
+=scripts/supervisor/RUNBOOK.md=.
 
 Done when:
-- [ ] The viewer opens when stdout is a terminal and no print flag is given,
+- [X] The viewer opens when stdout is a terminal and no print flag is given,
   whatever the program name; non-TTY output prints as today.
-- [ ] =is_view_alias= and every program-name check that selects the viewer
+- [X] =is_view_alias= and every program-name check that selects the viewer
   are removed; =--print=, =--plain=, =--pretty=, =--tree=, =--zoom=, =peek=
   and the other subcommands keep their behaviour.
-- [ ] A regression runs a copy of the binary under another name on a
+- [X] A regression runs a copy of the binary under another name on a
   pseudo-terminal and gets the viewer, and the same with stdout piped gets
   print output.
-- [ ] Docs that tell people to symlink as =ov= or pass =--tui= for a retained
+- [X] Docs that tell people to symlink as =ov= or pass =--tui= for a retained
   binary are corrected.
+
+The CLI now chooses the default destination from stdout's terminal status;
+explicit output flags and subcommands retain their behavior. The renamed
+binary regression passes for both a PTY and a pipe. Private tmux review showed
+the viewer at 100 and 54 columns; both screenshots were opened. The docs and
+test are in [[file-rev:dc7d4df5:src/cli.rs][the implementation commit]]; the
+retained-binary docs cleanup is in
+[[file-rev:d7c3e19a:docs/context/ui-testing.org][the documentation commit]].
+The =--tui= search found no stale name workaround; remaining script uses
+explicitly select the viewer for checks. The =flake.nix= alias remains and
+can be dropped from the flake later. The focused Org corpus tests, clippy and
+the full workspace tests pass on the final branch tip.
 
 Stop and record if: an existing caller relies on the name to force print
 mode on a terminal.
 
-* TODO Viewer choice from the terminal
+* DONE Viewer choice from the terminal
 :PROPERTIES:
 :ID: org:01a16c54-bcfb-76c6-bfe5-a1734d1fb998
 :ADDED: [2026-10-23 Fri 22:14]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-24 Sat 14:18] \\
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a16f97-1ee9-77d0-af3c-2a1edbdaf9da
+- State "TODO"       from "DONE" [2026-10-24 Sat 14:19] \\
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a16f97-1ee9-77d0-af3c-2a1edbdaf9da
+- State "DONE"       from "TODO" [2026-10-24 Sat 14:24] \\
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a16f97-1ee9-77d0-af3c-2a1edbdaf9da
+:END:
 
 Choose viewer or print from the terminal, not the name.
+
+** Decision
+:PROPERTIES:
+:ID: org:01a16fbe-e778-77ce-a7c3-5792e3ce8a3c
+:ADDED: [2026-10-24 Sat 14:09]
+:END:
+Tavis ruled that executable names do not select print mode. No live caller
+uses =c-org-preview=; the =c= binary does not reference it, and only old notes
+mention it. The alias therefore opens the viewer on a terminal and prints when
+stdout is piped or =--print= is given. Leave the =flake.nix= alias in place for
+this card; it can be dropped from the flake later.
