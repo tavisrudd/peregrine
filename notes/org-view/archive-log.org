@@ -645,6 +645,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-23 Fri 23:17] [[file:../C911/index.org][C911]] — Landed b699df89; README row aligned on main
 - [2026-10-23 Fri 23:30] [[file:../C673/index.org][C673]] — Landed c5641361; script-only, supervisor diff check
 - [2026-10-23 Fri 23:40] [[file:../C651/index.org][C651]] — Landed dfe06ca3; script-only, supervisor diff check
+- [2026-10-23 Fri 23:49] [[file:../C852/index.org][C852]] — Landed 4293967d; test-only, supervisor diff check
 * meta
 :PROPERTIES:
 :LANE:     org-view

@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C852
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C364 bug hunt finding (2026-10-21)
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,21 @@
 :ID: org:01a16200-ecd4-728e-8222-d75b460a1764
 :ADDED: [2026-10-21 Wed 22:06]
 :END:
+:CLOCK:
+CLOCK: [2026-10-23 Fri 23:41]--[2026-10-23 Fri 23:49] => 0:08
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-23 Fri 23:41]
+  Agent: opus-5.5-medium
+  Session-ID: 92f61b98-7247-4357-9532-c0560bb3dcb2
+- Clock-in [2026-10-23 Fri 23:41]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a16b33-f8ca-7311-acac-751260b737f7
+- Clock-out [2026-10-23 Fri 23:49]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a16b33-f8ca-7311-acac-751260b737f7
+- Card state STARTED → DONE [2026-10-23 Fri 23:49]
+  Note: Landed 4293967d; test-only, supervisor diff check
   Agent: opus-5.5-medium
   Session-ID: 92f61b98-7247-4357-9532-c0560bb3dcb2
 :END:
@@ -52,17 +65,32 @@ Out of scope: whether the harness waits for asynchronous search, other
 harnesses, isearch itself.
 
 Done when:
-- [ ] The typed-prefix computation is a small function with a test that
+- [X] The typed-prefix computation is a small function with tests that
   fails on main for an accented, a CJK and a combining-mark query.
-- [ ] The harness runs with =OV_ISEARCH_QUERY=é= on a small fixture.
+- [X] The harness runs with =OV_ISEARCH_QUERY=é= on a small fixture.
 
 Stop and record if: another bench harness slices by character index; list
 it here rather than widening the fix.
 
-* TODO Prefix by character boundary
+* DONE Prefix by character boundary
 :PROPERTIES:
 :ID: org:01a16201-51c0-771e-aade-4244733184c6
 :ADDED: [2026-10-21 Wed 22:06]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-23 Fri 23:47] \\
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a16b33-f8ca-7311-acac-751260b737f7
+:END:
 
 Take each prefix end from =char_indices= plus the character's UTF-8 length.
+
+The harness now derives each prefix end from the UTF-8 byte offset and the
+current character's encoded length. Separate accented, CJK and combining-mark
+tests each fail with the former character-index slice, at its invalid byte
+boundary, and pass with the new helper. The stop-rule search found no other
+benchmark harness using a character index as a byte offset.
+
+The ignored harness completed on a small Org fixture with
+=OV_ISEARCH_QUERY=é=; it emitted the single expected character row and exited
+successfully.
