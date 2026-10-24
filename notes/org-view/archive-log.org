@@ -661,6 +661,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-24 Sat 16:24] [[file:../C627/index.org][C627]] — landed 9c441745; supervisor diff check
 - [2026-10-24 Sat 16:27] [[file:../C850/index.org][C850]] — fixed by C910 141ae600 (growth check in an isolated child process)
 - [2026-10-24 Sat 16:38] [[file:../C644/index.org][C644]] — landed cd7deaba..3da4cee1; supervisor diff check
+- [2026-10-24 Sat 16:42] [[file:../C838/index.org][C838]] — landed dd5d8893; supervisor diff check
 * meta
 :PROPERTIES:
 :LANE:     org-view

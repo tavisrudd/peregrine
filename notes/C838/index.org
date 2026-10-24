@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C838
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C364 bug hunt finding (2026-10-21)
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,28 @@
 :ID: org:01a161ed-f6ad-76ba-96da-fbff9561fd70
 :ADDED: [2026-10-21 Wed 21:45]
 :END:
+:CLOCK:
+CLOCK: [2026-10-24 Sat 16:27]--[2026-10-24 Sat 16:34] => 0:07
+CLOCK: [2026-10-24 Sat 16:35]--[2026-10-24 Sat 16:42] => 0:07
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-24 Sat 16:27]
+  Agent: opus-5.5-medium
+  Session-ID: dab8287b-f537-4b44-920f-33d75f4e1b80
+- Clock-in [2026-10-24 Sat 16:27]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a1700c-2fb0-7012-8981-7dc0e6175089
+- Clock-out [2026-10-24 Sat 16:34]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a1700c-2fb0-7012-8981-7dc0e6175089
+- Clock-in [2026-10-24 Sat 16:35]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a1700c-2fb0-7012-8981-7dc0e6175089
+- Clock-out [2026-10-24 Sat 16:42]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a1700c-2fb0-7012-8981-7dc0e6175089
+- Card state STARTED → DONE [2026-10-24 Sat 16:42]
+  Note: landed dd5d8893; supervisor diff check
   Agent: opus-5.5-medium
   Session-ID: dab8287b-f537-4b44-920f-33d75f4e1b80
 :END:
@@ -25,15 +45,15 @@
 :ADDED: [2026-10-21 Wed 21:45]
 :END:
 
-A drawer value longer than the fill column wraps at different places
-depending on which renderer draws the document. The fused
-[[file-rev:0a332020:src/render/fused.rs][render_drawer]] passes
-=ctx.fill_width= to =push_formatted=; the
-[[file-rev:0a332020:src/render.rs][reference renderer]] gives drawer rows the
-full allocated width (=line_width= is =width= for drawers). At 100 columns
-with the default 80-column fill the rows differ, and adding an unrelated
-construct that forces the reference fallback rewraps an unchanged drawer.
-The parity fixtures use short drawer values, so they miss it. See
+A drawer value longer than the prose fill column now wraps at the same
+allocated row width in both renderers. The original mismatch came from the
+fused [[file-rev:0a332020:src/render/fused.rs][render_drawer]] passing
+=ctx.fill_width= to =push_formatted= while the
+[[file-rev:0a332020:src/render.rs][reference renderer]] gave drawer rows the
+full allocated width. At 100 columns with the default 80-column fill, the old
+rows differed, and adding an unrelated construct that forced reference fallback
+rewrapped an unchanged drawer. Existing parity fixtures used short drawer
+values and missed it. See
 [[id:org:01a161e2-d7d1-7764-8eb1-380c700448ad][the bug-hunt finding]].
 
 * Scope and gate
@@ -49,21 +69,43 @@ and this card.
 Out of scope: prose fill policy, heading and literal row widths.
 
 Done when:
-- [ ] Both renderers use one drawer width policy; the reference choice of
+- [X] Both renderers use one drawer width policy; the reference choice of
   allocated width is kept unless the user picks the fill column.
-- [ ] A parity regression with a drawer value wider than the fill column, at
+- [X] A parity regression with a drawer value wider than the fill column, at
   100 columns and with a small custom fill column, asserts the row breaks
   directly and matches across renderers; it fails on main.
-- [ ] Checked in a real terminal with drawers shown at 100 and 54 columns.
+- [X] Checked in a real terminal with drawers shown at 100 and 54 columns.
 
 Stop and record if: the two widths were chosen on purpose for different
 cases and the right policy needs a user decision.
 
-* TODO One drawer width policy
+* DONE One drawer width policy
 :PROPERTIES:
 :ID: org:01a161ed-f6ad-76ba-96da-fbfc0926c325
 :ADDED: [2026-10-21 Wed 21:45]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-24 Sat 16:38] \\
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a1700c-2fb0-7012-8981-7dc0e6175089
+:END:
 
 Pass the allocated row width to the fused drawer formatter, matching the
 reference renderer, and add the wide-drawer parity regression.
+
+The fused drawer formatter now uses the allocated terminal row width, matching
+the reference renderer and leaving paragraph fill unchanged. The regression
+compares both renderers at 100 columns with the default 80-column fill and a
+custom 32-column fill, and asserts that the first value row contains 18 words
+in both cases. It failed before the fix: fused output wrapped after 14 words
+while reference output kept 18.
+
+At 100 and 54 columns, the private terminal showed property and generic drawer
+values wrapping to the available row width. I opened both screenshots; the
+following ordinary paragraph retained its separate prose wrapping.
+
+On rebased commit =dd5d8893=, =cargo fmt --check=, clippy with workspace
+all-target warnings denied, and =scripts/guarded-cargo test --workspace= pass.
+The workspace suite reported 3,501 passed and 49 ignored; integration and
+leaf-crate tests also passed. The focused drawer regression passes, as does
+=c check=.
