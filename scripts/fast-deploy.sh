@@ -20,6 +20,7 @@ REPO = Path(sys.argv[1]).resolve().parent.parent
 CACHE = Path(os.environ.get("OV_PERF_CACHE", Path.home() / ".cache/org-view"))
 LOCK = Path(os.environ.get("BUILD_LOCK") or os.environ.get("OV_BUILD_LOCK")
             or Path.home() / ".cache/org-view/build.lock")
+PREVIEW_LOCK = Path.home() / ".cache/org-view/fast-deploy.lock"
 STORE = re.compile(r"/nix/store/[0-9a-z]{32}-[A-Za-z0-9+._?=-]+")
 
 
@@ -137,7 +138,7 @@ def deploy(revision):
                       " inherit runtime; preferLocalBuild = true; allowSubstitutes = false;\n}\n")
         source = temp / "preview.nix"
         source.write_text(expression)
-        store = run("flock", "-w", "3600", str(LOCK), "choom", "-n", "1000", "--",
+        store = run("choom", "-n", "1000", "--",
                     "nix", "build", "--offline", "--out-link", str(temp / "result"),
                     "--print-out-paths", "--file", str(source)).strip()
         references = set(run("nix-store", "-q", "--references", store).splitlines())
@@ -168,8 +169,8 @@ def main():
     if len(args) > 1:
         raise ValueError("expected one revision or --remove")
     CACHE.mkdir(parents=True, exist_ok=True)
-    LOCK.parent.mkdir(parents=True, exist_ok=True)
-    with (CACHE / "preview-deploy.lock").open("a") as lock:
+    PREVIEW_LOCK.parent.mkdir(parents=True, exist_ok=True)
+    with PREVIEW_LOCK.open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         if args == ["--remove"]:
             remove_preview()

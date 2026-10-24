@@ -505,8 +505,11 @@ runtime cause or a stage-completion barrier.
 =make fast-deploy REV=<revision>= defaults to committed main. It rejects a
 dirty checkout and unknown revisions, reuses a clean native release from
 the retention manifest, or calls =scripts/retain-bin.sh= with the resolved
-commit. Retention holds the existing host build lock; packaging takes that
-same lock. The script verifies the copied payload against the manifest
+commit. Only retention takes the existing host build lock for Cargo work.
+Copying, store addition and profile replacement run outside that lock.
+Both preview targets hold =~/.cache/org-view/fast-deploy.lock=, independent
+of any retention cache override, so concurrent runs cannot race on the entry.
+The script verifies the copied payload against the manifest
 digest before executing it or modifying the profile.
 
 Only the named =org-view-preview= profile entry is replaced, at priority 3.
