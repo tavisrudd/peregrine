@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C863
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C849 perf sweep finding (2026-10-21)
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,21 @@
 :ID: org:01a16222-f134-7005-9d17-34ab4e1d1727
 :ADDED: [2026-10-21 Wed 22:43]
 :END:
+:CLOCK:
+CLOCK: [2026-10-23 Fri 17:29]--[2026-10-23 Fri 17:51] => 0:22
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-23 Fri 17:26]
+  Agent: opus-5.5-medium
+  Session-ID: f6e0a83f-f5e6-409f-b018-084de4c1f053
+- Clock-in [2026-10-23 Fri 17:29]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a16b33-f8ca-7311-acac-751260b737f7
+- Clock-out [2026-10-23 Fri 17:51]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a16b33-f8ca-7311-acac-751260b737f7
+- Card state STARTED → DONE [2026-10-23 Fri 17:51]
+  Note: ebe61bef
   Agent: opus-5.5-medium
   Session-ID: f6e0a83f-f5e6-409f-b018-084de4c1f053
 :END:
@@ -55,22 +68,29 @@ Out of scope: record limits and the protocol, controller cache admission
 (C827), JSON parsing cost.
 
 Done when:
-- [ ] A scaling test that fails on main feeds one valid record of L and 2L
+- [X] A scaling test that fails on main feeds one valid record of L and 2L
   bytes in 8 KiB fragments and counts bytes searched for newlines,
   requiring linear growth.
-- [ ] Several records in one read and an oversized record still behave as
+- [X] Several records in one read and an oversized record still behave as
   now; consumed bytes are compacted once per read, not per record.
-- [ ] Opening a multi-megabyte file through a socket provider shows no
+- [X] Opening a multi-megabyte file through a socket provider shows no
   framing stall (UI check at 100 and 54 columns with a test provider).
 
 Stop and record if: the provider client depends on =input= being
 compacted after every record; record the dependency.
 
-* TODO Newline search from the last unsearched byte
+* DONE Newline search from the last unsearched byte
 :PROPERTIES:
 :ID: org:01a16223-8905-74f2-9fb7-743790f6cf7e
 :ADDED: [2026-10-21 Wed 22:44]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-23 Fri 17:49] \\
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a16b33-f8ca-7311-acac-751260b737f7
+:END:
 
 Keep the offset already searched and the start of the current record,
 search only new bytes, and compact consumed records once per read.
+
+Newline search resumes at the first unsearched byte. Complete records from one socket read are dispatched before one consumed-prefix compaction. Scaling tests count linear search work for valid 512 KiB and 1 MiB records in 8 KiB fragments; same-read records and oversized-record errors retain their behavior. A 3 MiB Markdown resource opened through a test socket provider and rendered at 100 and 54 columns.
