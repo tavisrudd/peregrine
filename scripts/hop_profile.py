@@ -61,22 +61,53 @@ def parse_records(output):
     return records
 
 
+def run_plan(unpinned_only, rounds):
+    if unpinned_only:
+        orders = [("unpinned", "null"), ("null", "unpinned")]
+        comparisons = ("unpinned",)
+    else:
+        orders = list(itertools.permutations(("unpinned", "candidate", "null")))
+        comparisons = ("smt", "same_ccx", "cross_ccx")
+    plan = []
+    for comparison in comparisons:
+        warm = ("unpinned", "null") if unpinned_only else ("unpinned", comparison, "null")
+        plan.extend((arm, True, -1, comparison) for arm in warm)
+        for round_id in range(rounds):
+            plan.extend((comparison if arm == "candidate" else arm, False, round_id, comparison)
+                        for arm in orders[round_id % len(orders)])
+    return plan
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path, help="retained release test executable")
-    parser.add_argument("--cpus", type=int, nargs=4, required=True,
+    parser.add_argument("--cpus", type=int, nargs=4,
                         metavar=("UI", "SMT", "SAME_CCX", "CROSS_CCX"))
     parser.add_argument("--samples", type=int, default=2000)
+    parser.add_argument("--gap-us", type=int, default=50)
+    parser.add_argument("--rounds", type=int, default=6)
+    parser.add_argument("--unpinned-only", action="store_true")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
-    if not 1000 <= args.samples <= 100_000:
-        parser.error("samples must be between 1000 and 100000")
-    arms = placements(args.cpus)
+    if not 500 <= args.samples <= 100_000:
+        parser.error("samples must be between 500 and 100000")
+    if not 0 <= args.gap_us <= 1_000_000 or not 1 <= args.rounds <= 6:
+        parser.error("gap must be 0-1000000 us and rounds must be 1-6")
+    if args.unpinned_only:
+        if args.cpus:
+            parser.error("unpinned-only does not accept CPU placements")
+        arms = {"unpinned": None, "null": None}
+    else:
+        if not args.cpus:
+            parser.error("placement matrix requires --cpus")
+        arms = placements(args.cpus)
+    plan = run_plan(args.unpinned_only, args.rounds)
+    if len(plan) * args.samples * 4 * args.gap_us / 1_000_000 > 480:
+        parser.error("requested gaps leave insufficient room under the nine-minute cap")
     if not args.binary.is_file() or not os.access(args.binary, os.X_OK):
         parser.error("binary must be an executable retained test file")
     if not args.output.parent.is_dir() or args.output.exists():
         parser.error("output must be a new file in an existing directory")
-    orders = list(itertools.permutations(("unpinned", "candidate", "null")))
     records = []
     started = time.monotonic()
 
@@ -85,6 +116,7 @@ def main():
         for key in ("OV_HOP_CALLER_CPU", "OV_HOP_DEST_CPU"):
             env.pop(key, None)
         env["OV_HOP_SAMPLES"] = str(args.samples)
+        env["OV_HOP_GAP_US"] = str(args.gap_us)
         if arms[arm] is not None:
             env["OV_HOP_CALLER_CPU"], env["OV_HOP_DEST_CPU"] = map(str, arms[arm])
         remaining = 540 - (time.monotonic() - started)
@@ -99,18 +131,17 @@ def main():
         if output.returncode:
             raise RuntimeError(output.stdout + output.stderr)
         values = parse_records(output.stdout)
+        if any(row.get("gap_us") != args.gap_us or row["samples"] != args.samples
+               for row in values):
+            raise ValueError("harness did not apply the requested sample count/gap")
         if not warmup:
             records.append(dict(arm=arm, round=round_id, comparison=comparison,
                                 load=os.getloadavg(), paths=values))
 
-    # Each placement has a rotating six-order control/candidate/A-A triplet.
-    # The control/null are independent unpinned invocations of this same code.
-    for candidate in ("smt", "same_ccx", "cross_ccx"):
-        for arm in ("unpinned", candidate, "null"):
-            run(arm, True, -1, candidate)
-        for round_id, order in enumerate(orders):
-            for arm in order:
-                run(candidate if arm == "candidate" else arm, False, round_id, candidate)
+    # The unpinned-only pair alternates order; the full placement matrix keeps
+    # its six rotating control/candidate/null orders and discarded warm-ups.
+    for invocation in plan:
+        run(*invocation)
 
     # These are medians of round quantiles, not pooled percentiles. Each
     # process calibrates its TSC independently; retain per-round values for A/A.
@@ -124,13 +155,15 @@ def main():
             for path in ("monitored", "kernel", "resident", "thread_start")
         }
     receipt = dict(binary=str(args.binary.resolve()), cpus=args.cpus,
-                   topology={cpu: topology(cpu) for cpu in args.cpus},
+                   gap_us=args.gap_us, rounds=args.rounds,
+                   topology={cpu: topology(cpu) for cpu in args.cpus or []},
                    inherited_mask=sorted(os.sched_getaffinity(0)),
                    elapsed_s=time.monotonic() - started, records=records,
                    median_round_quantiles_ns=summary)
     receipt["paired_ratios"] = []
-    for comparison in ("smt", "same_ccx", "cross_ccx"):
-        for round_id in range(6):
+    comparisons = ("unpinned",) if args.unpinned_only else ("smt", "same_ccx", "cross_ccx")
+    for comparison in comparisons:
+        for round_id in range(args.rounds):
             group = {run["arm"]: {row["path"]: row for row in run["paths"]}
                      for run in records
                      if run["comparison"] == comparison and run["round"] == round_id}
@@ -138,7 +171,7 @@ def main():
                 comparison=comparison, round=round_id,
                 paths={path: {arm: {q: group[arm][path][q] / max(1, group["unpinned"][path][q])
                                    for q in ("p50_ns", "p99_ns", "p999_ns")}
-                              for arm in (comparison, "null")}
+                              for arm in (("null",) if args.unpinned_only else (comparison, "null"))}
                        for path in group["unpinned"]}))
     args.output.write_text(json.dumps(receipt, indent=2) + "\n")
     print(json.dumps(summary, indent=2))

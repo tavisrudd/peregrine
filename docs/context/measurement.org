@@ -1555,8 +1555,27 @@ not pooled percentiles. Each process checks invariant/nonstop TSC flags and
 the kernel's selected TSC clocksource, calibrates against a sleeping monotonic
 interval and rejects backwards cross-thread deltas. Those checks rely on the
 kernel's TSC synchronisation judgment; they cannot bound sub-round-trip skew.
-The matrix has a nine-minute timeout. Its actual duration and quiet-host
-results remain unverified until the separate authorised timing task.
+The matrix has a nine-minute timeout. The 50-microsecond-gap matrix
+completed within that cap; its warm wake results are recorded on
+[[file:../../notes/C914/index.org][C914]].
+
+=--gap-us= sets the inter-sample gap (default 50 microseconds), passed as
+=OV_HOP_GAP_US= and captured once before the test's loops. It delays the
+publisher before ring publication and the caller before pool submission,
+outside the measured intervals; parked-state and quiescence polling retain
+their original cadence. Each path echoes the selected gap, which the driver
+verifies before accepting its records. A longer gap permits deeper idle
+states in the kernel and resident paths; this harness does not observe
+actual hardware idle-state residency.
+
+=--unpinned-only= omits all pinned placements and alternates unpinned/control
+and independent A/A-null order. With =--samples 500 --rounds 2 --gap-us 30000=,
+one discarded warm-up per arm plus two measured rounds requires six
+invocations: six minutes of requested gaps across the four paths, within
+the nine-minute cap. This spacing matches the motion gate. Five hundred
+samples support a nearest-rank p99; the p99.9 output field is the maximum
+at that sample count and is not a supported tail-percentile estimate.
+Default placement runs retain their original sample count and six orders.
 
 Do not pin the driver to one CPU: the unpinned arms inherit its full allowed
 mask. Request quiet-host approval with every proposed CPU before invocation.
@@ -1565,6 +1584,10 @@ mask. Request quiet-host approval with every proposed CPU before invocation.
 # After review and quiet-host GO, use the approved placement CPUs.
 choom -n 1000 -- python3 scripts/hop_profile.py RETAINED_TESTS \
   --cpus UI SMT SAME_CCX CROSS_CCX --output ~/.cache/org-view/hop-profile.json
+# After a separate GO, compare only unpinned/control and A/A at 30 ms spacing.
+choom -n 1000 -- python3 scripts/hop_profile.py RETAINED_TESTS \
+  --unpinned-only --gap-us 30000 --samples 500 --rounds 2 \
+  --output ~/.cache/org-view/hop-profile-30ms.json
 # Functional parser and placement checks launch no timing workload.
 python3 -m unittest scripts.test_hop_profile
 #+end_src

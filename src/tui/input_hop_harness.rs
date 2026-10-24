@@ -93,6 +93,7 @@ mod tests {
         samples: usize,
         hardware: Option<MonitoredWait>,
         publisher: CpuMask,
+        gap: Duration,
     ) -> io::Result<Vec<Sample>> {
         let wake = UiWake::new()?;
         let (mut producer, mut consumer) = ring::split(Arc::clone(&wake.notifier.lines));
@@ -107,7 +108,7 @@ mod tests {
                     requests.recv_timeout(LIMIT).map_err(io::Error::other)?;
                     // Give the receiver time to enter its production wait, without
                     // keeping a busy publisher on an SMT sibling during the idle gap.
-                    thread::sleep(REST);
+                    thread::sleep(gap);
                     assert_eq!(
                         producer.read(
                             |bytes| {
@@ -274,7 +275,7 @@ mod tests {
         Ok(blockers)
     }
 
-    fn pool_hop(samples: usize, fresh: bool) -> io::Result<Vec<Sample>> {
+    fn pool_hop(samples: usize, fresh: bool, gap: Duration) -> io::Result<Vec<Sample>> {
         let blockers = if fresh {
             install_blockers(|| {})?
         } else {
@@ -291,7 +292,7 @@ mod tests {
             if !fresh {
                 parked(resident)?;
             }
-            thread::sleep(REST);
+            thread::sleep(gap);
             let (idle, started, _) = pool::snapshot();
             assert_eq!(idle, usize::from(!fresh), "wrong pool submission path");
             let (start, end, id) = submit_stamp()?;
@@ -393,25 +394,51 @@ mod tests {
             return;
         }
         let mask = pool::current_mask().unwrap();
-        let values = input_hop(8, None, mask.clone()).unwrap();
+        let values = input_hop(8, None, mask.clone(), REST).unwrap();
         assert_eq!(values.len(), 8);
         assert!(values
             .iter()
             .all(|sample| sample.slices == 0 && sample.kernel_calls > 0));
         if let Some(hardware) = MonitoredWait::detect(Some(0)) {
-            let values = input_hop(8, Some(hardware), mask).unwrap();
+            let values = input_hop(8, Some(hardware), mask, REST).unwrap();
             assert_eq!(values.len(), 8);
             assert!(values
                 .iter()
                 .all(|sample| sample.slices + sample.rechecks > 0 && sample.kernel_calls == 0));
         }
-        assert_eq!(pool_hop(8, false).unwrap().len(), 8);
-        assert_eq!(pool_hop(8, true).unwrap().len(), 8);
+        assert_eq!(pool_hop(8, false, REST).unwrap().len(), 8);
+        assert_eq!(pool_hop(8, true, REST).unwrap().len(), 8);
         assert_eq!(
             quantiles((1..=1000).collect(), 1_000_000_000),
             [500, 990, 999]
         );
         assert!(stamp_delta(2, 1).is_err());
+    }
+
+    fn sample_gap(value: Option<&str>) -> io::Result<Duration> {
+        match value {
+            None => Ok(REST),
+            Some(value) => {
+                let micros = value.parse::<u64>().map_err(io::Error::other)?;
+                if micros > 1_000_000 {
+                    return Err(io::Error::other("sample gap exceeds one second"));
+                }
+                Ok(Duration::from_micros(micros))
+            }
+        }
+    }
+
+    #[test]
+    fn sample_gap_defaults_and_idle_spacing() {
+        assert_eq!(sample_gap(None).unwrap(), REST);
+        assert_eq!(
+            sample_gap(Some("30000")).unwrap(),
+            Duration::from_millis(30)
+        );
+        assert_eq!(sample_gap(Some("0")).unwrap(), Duration::ZERO);
+        assert!(sample_gap(Some("-1")).is_err());
+        assert!(sample_gap(Some("1000001")).is_err());
+        assert!(sample_gap(Some("invalid")).is_err());
     }
 
     #[test]
@@ -422,7 +449,8 @@ mod tests {
             .unwrap_or_else(|_| "2000".into())
             .parse()
             .unwrap();
-        assert!((1000..=100_000).contains(&samples));
+        assert!((500..=100_000).contains(&samples));
+        let gap = sample_gap(std::env::var("OV_HOP_GAP_US").ok().as_deref()).unwrap();
         let original = pool::current_mask().unwrap();
         let mask = |key| {
             std::env::var(key).ok().map_or_else(
@@ -439,16 +467,19 @@ mod tests {
         for (name, values) in [
             (
                 "monitored",
-                input_hop(samples, Some(hardware), destination.clone()).unwrap(),
+                input_hop(samples, Some(hardware), destination.clone(), gap).unwrap(),
             ),
-            ("kernel", input_hop(samples, None, destination).unwrap()),
-            ("resident", pool_hop(samples, false).unwrap()),
-            ("thread_start", pool_hop(samples, true).unwrap()),
+            (
+                "kernel",
+                input_hop(samples, None, destination, gap).unwrap(),
+            ),
+            ("resident", pool_hop(samples, false, gap).unwrap()),
+            ("thread_start", pool_hop(samples, true, gap).unwrap()),
         ] {
             let q = quantiles(values.iter().map(|sample| sample.ticks).collect(), hz);
             println!(
                 "OV_HOP {}",
-                serde_json::json!({"path": name, "samples": samples, "tsc_hz": hz,
+                serde_json::json!({"path": name, "samples": samples, "gap_us": gap.as_micros(), "tsc_hz": hz,
                 "p50_ns": q[0], "p99_ns": q[1], "p999_ns": q[2], "observations": values})
             );
         }
