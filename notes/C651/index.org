@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C651
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C646 discovery: scripts/directory_mode_check.py initial root focus check fails on main at 54 columns
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,7 @@
 :END:
 :CLOCK:
 CLOCK: [2026-10-21 Wed 18:02]--[2026-10-21 Wed 18:03] => 0:01
+CLOCK: [2026-10-23 Fri 23:31]--[2026-10-23 Fri 23:40] => 0:09
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -25,6 +26,16 @@ CLOCK: [2026-10-21 Wed 18:02]--[2026-10-21 Wed 18:03] => 0:01
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
 - Card state TODO → STARTED [2026-10-23 Fri 23:31]
+  Agent: opus-5.5-medium
+  Session-ID: 92f61b98-7247-4357-9532-c0560bb3dcb2
+- Clock-in [2026-10-23 Fri 23:31]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a16b33-f8ca-7311-acac-751260b737f7
+- Clock-out [2026-10-23 Fri 23:40]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a16b33-f8ca-7311-acac-751260b737f7
+- Card state STARTED → DONE [2026-10-23 Fri 23:40]
+  Note: Landed dfe06ca3; script-only, supervisor diff check
   Agent: opus-5.5-medium
   Session-ID: 92f61b98-7247-4357-9532-c0560bb3dcb2
 :END:
@@ -80,22 +91,22 @@ revising the checker's latency/RSS reporting; longer sleeps/timeouts; and
 accepting any row with a selection marker as the root.
 
 Done when:
-- [ ] A deterministic regression fails on main: captured-style 54-column rows
+- [X] A deterministic regression fails on main: captured-style 54-column rows
   whose root path is clipped before its slash still identify the root and its
   selection correctly. Cover clipping before the basename too, not only deleting
   the final slash.
-- [ ] Identify the root inside the directory listing using its known displayed
+- [X] Identify the root inside the directory listing using its known displayed
   path prefix and row/gutter structure, then inspect that row's first-cell
   selection marker. The root-visible check reuses the same identity predicate
   without requiring focus.
-- [ ] Negative cases reject a selected child, missing root, a root-looking
+- [X] Negative cases reject a selected child, missing root, a root-looking
   string in preview/modeline text and a marker on another row. Test the same
   predicates used by the live checker; do not duplicate their expressions only
   in tests.
-- [ ] The complete checker passes at 100 and 54 columns on the same binary,
+- [X] The complete checker passes at 100 and 54 columns on the same binary,
   retaining initial root focus, root visibility after arrow/wheel traversal and
   all clear-to-root checks. A deliberate loss of root focus still fails.
-- [ ] Private-terminal review with opened screenshots at both widths confirms
+- [X] Private-terminal review with opened screenshots at both widths confirms
   the clipped root remains selected, then child selection and root restoration
   work. No performance measurement or added settling sleep is required.
 
@@ -104,29 +115,67 @@ actual frame lacks the root or selects the wrong row; or fixing the predicate
 exposes a separate query/preview failure. Record that frame instead of weakening
 the marker or visibility assertions.
 
-* TODO Root-row predicate
+* DONE Root-row predicate
 :PROPERTIES:
 :ID: org:01a152fb-8c57-7250-a1d2-c1903554a77b
 :ADDED: [2026-10-19 Mon 00:06]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-23 Fri 23:33] \\
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a16b33-f8ca-7311-acac-751260b737f7
+:END:
 
 Extract one pure visible-root identity check with a separate first-gutter-cell focus check.
 
-* TODO Clipped and misleading rows
+The installed main frame at 54 columns clipped the root label after the unique
+fixture-parent path and before =wide/=; the old basename-plus-slash wait timed
+out. The checker now identifies the root from that displayed path prefix and
+its tree gutter/child-row structure. Focus reads the marker in that identified
+row's first cell; visibility reuses the identity check without requiring focus.
+
+* DONE Clipped and misleading rows
 :PROPERTIES:
 :ID: org:01a16127-07a3-7271-8612-d1c75d1009db
 :ADDED: [2026-10-21 Wed 18:08]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-23 Fri 23:33] \\
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a16b33-f8ca-7311-acac-751260b737f7
+:END:
 
 add failing phone-width cases and negative preview/child-marker counterexamples.
 
-* TODO Checker acceptance
+Six regressions call the same root identity and focus predicates as the live
+checker. They cover a clipped slash and clipped basename, a selected child,
+a missing root, root-looking preview/modeline text, and a selection marker on
+another row. The original installed-main checker failure at 54 columns is
+reproduced; the predicate regressions pass with the repair.
+
+* DONE Checker acceptance
 :PROPERTIES:
 :ID: org:01a16127-07a3-7271-8612-d1c60076ce75
 :ADDED: [2026-10-21 Wed 18:08]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-23 Fri 23:36] \\
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a16b33-f8ca-7311-acac-751260b737f7
+:END:
 
 run the existing wide/deep scenarios at both widths and inspect the root/child transitions.
+
+The complete checker passed its wide and deep scenarios at 100 and 54 columns
+against the installed main binary. It retained root focus, root visibility after
+arrow and wheel traversal, and each clear-to-root check. The negative predicate
+case confirms a selected child does not count as root focus.
+
+The private terminal showed the root selected at both widths, child selection at
+both widths, and restoration to the root with C-u at both widths. The root label
+is visibly clipped at 54 columns while the fixture's directory children remain
+visible. Logging opener stubs were first on PATH. No viewer defect or performance
+measurement was involved.
 
 * COMMENT grooming
 :PROPERTIES:
