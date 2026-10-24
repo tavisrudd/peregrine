@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C911
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C891 worker observation, confirmed pre-existing by codex-3 review 2026-10-23
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 92f61b98-7247-4357-9532-c0560bb3dcb2
 :ID: org:01a16c40-6a99-701f-8059-c464b68f6419
 :ADDED: [2026-10-23 Fri 21:52]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-23 Fri 23:02]
+  Agent: opus-5.5-medium
+  Session-ID: 92f61b98-7247-4357-9532-c0560bb3dcb2
 :END:
 #+title: C911 — Zoxide menu C-s does not step to the next match
 #+date: 2026-10-23
