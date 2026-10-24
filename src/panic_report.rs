@@ -57,7 +57,8 @@ struct Inbox {
     owner: ThreadId,
     owner_report: Option<PanicReport>,
     background: Vec<PanicReport>,
-    unread: Vec<PanicReport>,
+    unread: crate::worker::UiReceiver<PanicReport>,
+    notices: crate::worker::UiSender<PanicReport>,
 }
 
 static INBOX: Mutex<Option<Inbox>> = Mutex::new(None);
@@ -112,11 +113,14 @@ pub(crate) fn run_capturing<T>(body: impl FnOnce() -> io::Result<T>) -> io::Resu
 /// Runs `body` with a recording panic hook and restores the previous hook
 /// afterwards, whether or not `body` panicked.
 pub(crate) fn capture_panics<T>(body: impl FnOnce() -> T) -> Captured<T> {
+    let (notices, unread) =
+        crate::worker::ui_sync_channel(MAX_BACKGROUND_REPORTS, crate::wake::PANIC_NOTICES);
     *lock_inbox() = Some(Inbox {
         owner: thread::current().id(),
         owner_report: None,
         background: Vec::new(),
-        unread: Vec::new(),
+        unread,
+        notices,
     });
     BACKGROUND_PENDING.store(false, Ordering::Release);
     let previous = panic::take_hook();
@@ -154,7 +158,7 @@ pub(crate) fn take_background_notices() -> Vec<String> {
     }
     let unread = lock_inbox()
         .as_mut()
-        .map(|inbox| std::mem::take(&mut inbox.unread))
+        .map(|inbox| inbox.unread.try_iter().collect::<Vec<_>>())
         .unwrap_or_default();
     unread.iter().map(background_notice).collect()
 }
@@ -264,10 +268,14 @@ fn record_panic(info: &PanicHookInfo<'_>) {
         let notice = background_notice(&report);
         THREAD_NOTICE.with(|slot| *slot.borrow_mut() = Some(notice));
         push_bounded(&mut inbox.background, report.clone());
-        push_bounded(&mut inbox.unread, report);
-        BACKGROUND_PENDING.store(true, Ordering::Release);
-        // Show the notice now, not when the next key arrives.
-        crate::wake::signal_only();
+        let commit = || BACKGROUND_PENDING.store(true, Ordering::Release);
+        if let Err(std::sync::mpsc::TrySendError::Full(report)) =
+            inbox.notices.try_publish_with(report, commit)
+        {
+            // Preserve the existing bounded inbox's newest-report policy.
+            let _ = inbox.unread.try_recv();
+            let _ = inbox.notices.try_publish_with(report, commit);
+        }
     }
 }
 
@@ -418,6 +426,27 @@ mod tests {
             .collect();
         assert_eq!(background.len(), 1);
         assert_eq!(background[0].message, "stage failed");
+    }
+
+    #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
+    #[test]
+    fn panic_notice_created_before_input_rings_the_session_directly() {
+        let _guard = hook_guard();
+        let captured = capture_panics(|| {
+            // The inbox channel exists before the terminal session binds it.
+            let wake = crate::wake::UiWake::new().unwrap();
+            let worker = thread::Builder::new()
+                .name("ov-panic-doorbell".to_owned())
+                .spawn(|| panic!("direct panic notice"))
+                .unwrap();
+            assert!(worker.join().is_err());
+            // A fallback SIGWINCH can only set TERMINAL_CAUSE, never this bit.
+            assert_ne!(wake.notifier.worker_bits() & crate::wake::PANIC_NOTICES, 0);
+            assert!(take_background_notices()
+                .iter()
+                .any(|notice| notice.contains("direct panic notice")));
+        });
+        assert!(captured.outcome.is_ok());
     }
 
     #[test]

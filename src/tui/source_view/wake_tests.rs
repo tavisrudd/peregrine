@@ -1,4 +1,4 @@
-//! Source publication notification follows demand, not background parse progress.
+//! Shared publication and owner completion hooks for syntax results.
 use super::*;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -21,9 +21,9 @@ fn setup(total: usize) -> WorkerSetup {
 }
 
 #[test]
-fn requested_rows_and_completion_wake_but_background_chunks_stay_quiet() {
+fn requested_rows_and_completion_retain_the_owner_completion_hook() {
     let (requests, input) = mpsc::channel();
-    let (output, results) = mpsc::channel();
+    let (output, results) = crate::worker::ui_channel(crate::wake::SOURCE_RESULTS);
     let notifications = Arc::new(AtomicUsize::new(0));
     let notified = notifications.clone();
     requests
@@ -64,7 +64,7 @@ fn requested_rows_and_completion_wake_but_background_chunks_stay_quiet() {
 
 #[test]
 fn successful_publication_precedes_notification_and_disconnect_never_notifies() {
-    let (output, results) = mpsc::channel();
+    let (output, results) = crate::worker::ui_channel(crate::wake::SOURCE_RESULTS);
     let mut notifications = 0;
     assert!(publish_highlight_result(&output, 1, true, &mut || {
         assert_eq!(results.try_recv().unwrap(), 1);
@@ -92,7 +92,7 @@ fn successful_publication_precedes_notification_and_disconnect_never_notifies() 
 
 #[test]
 fn an_idle_source_service_poll_does_not_allocate() {
-    let (_outline_output, outline_results) = mpsc::channel();
+    let (_outline_output, outline_results) = crate::worker::ui_channel(crate::wake::SOURCE_RESULTS);
     let (demand, _results) = service::SourceService::start(
         setup(0),
         Arc::new(()),
@@ -147,7 +147,7 @@ fn source_service_and_opener_publish_directly_without_sigwinch() {
     let before_input = std::env::var(CASE).unwrap() == "before";
     let wake = (!before_input).then(|| crate::wake::UiWake::new().unwrap());
     let token = Arc::new(());
-    let (_outline_output, outline_results) = mpsc::channel();
+    let (_outline_output, outline_results) = crate::worker::ui_channel(crate::wake::SOURCE_RESULTS);
     let (demand, results) = service::SourceService::start(
         setup(CHUNK),
         token.clone(),
@@ -175,23 +175,18 @@ fn source_service_and_opener_publish_directly_without_sigwinch() {
     let mask = wake.notifier.take_worker_bits();
     let unrelated = crate::wake::WORKER_RESULTS | crate::wake::EXTERNAL_NOTICES;
     let dirty = super::super::frame_state::SOURCE_DEMAND_DIRTY
-        | super::super::input_orchestration::source_results_dirty(mask | unrelated);
+        | super::super::input_orchestration::source_results_dirty(mask | unrelated, true);
     assert_eq!(
         dirty,
         super::super::frame_state::SOURCE_DEMAND_DIRTY
             | super::super::frame_state::SOURCE_RESULTS_DIRTY
     );
     assert_eq!(
-        super::super::input_orchestration::source_results_dirty(unrelated),
+        super::super::input_orchestration::source_results_dirty(unrelated, false),
         0
     );
     assert_eq!(wake.notifier.take_worker_bits(), 0);
-    assert!(
-        demand.notifying_results_ready(),
-        "taking the hint cannot consume the result"
-    );
     demand.poll();
-    assert!(!demand.notifying_results_ready());
     assert!(results
         .try_iter()
         .any(|result| matches!(result, HighlightResult::Chunk { rows: Ok(_), .. })));
@@ -213,17 +208,16 @@ fn source_service_and_opener_publish_directly_without_sigwinch() {
     );
     let mut command = std::process::Command::new("sh");
     command.args(["-c", "exit 3"]);
-    assert!(!crate::tui::external::notices_ready());
+    assert!(crate::tui::external::take_notices().is_empty());
     let opener = crate::tui::external::spawn_reaped(command, "Epoch opener").unwrap();
     assert_eq!(opener.join().unwrap().unwrap().code(), Some(3));
     assert_ne!(
         wake.notifier.worker_bits() & crate::wake::EXTERNAL_NOTICES,
         0
     );
-    assert!(crate::tui::external::notices_ready());
     assert!(crate::tui::external::take_notices()
         .contains(&"Epoch opener exited with status 3".to_owned()));
-    assert!(!crate::tui::external::notices_ready());
+    assert!(crate::tui::external::take_notices().is_empty());
 
     // SAFETY: sigpending initializes the valid, writable set on success.
     let pending = unsafe {

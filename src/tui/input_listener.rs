@@ -6,7 +6,7 @@ use crate::{
     wake::{MonitoredWait, UiNotifier, UiWake},
     worker::{WorkerJob, WorkerPermit},
 };
-use crossterm::event::ingress::{Chunk, RawSource, ResultReadiness};
+use crossterm::event::ingress::{Chunk, RawSource};
 use std::{
     cell::{Cell, RefCell},
     fs::File,
@@ -128,7 +128,9 @@ pub(super) struct Listener {
     notification_generation: Cell<u64>,
     collecting_generation: Cell<u64>,
     collection_mask: Cell<u64>,
+    collection_pending: Cell<bool>,
     collected_generation: Cell<u64>,
+    publication_generation: Cell<u64>,
     failure: RefCell<Option<io::Error>>,
 }
 impl Listener {
@@ -215,7 +217,9 @@ impl Listener {
             notification_generation: Cell::new(0),
             collecting_generation: Cell::new(0),
             collection_mask: Cell::new(0),
+            collection_pending: Cell::new(false),
             collected_generation: Cell::new(0),
+            publication_generation: Cell::new(0),
             failure: RefCell::new(None),
         };
         listener.wait_ack(RUN);
@@ -306,7 +310,10 @@ impl Listener {
             }
         }
         wait.worker_bits = self.collection_mask.get();
-        wait.notification_generation = self.notification_generation.get();
+        wait.notification_generation = self
+            .publication_generation
+            .get()
+            .wrapping_add(self.wake.notifier.publications());
         wait
     }
     pub(super) fn pending_bits(&self) -> u64 {
@@ -322,12 +329,22 @@ impl Listener {
         if let Err(error) = self.consume() {
             *self.failure.borrow_mut() = Some(error);
         }
+        self.collection_pending.set(self.worker_ready());
         crate::wake::begin_collection();
+        crate::wake::begin_drain();
         self.collecting_generation
             .set(self.notification_generation.get());
-        let mask = self.wake.notifier.take_worker_bits();
+        let word = self.wake.notifier.take_worker_word();
+        self.collection_pending
+            .set(self.collection_pending.get() || word != 0);
+        self.publication_generation
+            .set(self.publication_generation.get().wrapping_add(word >> 32));
+        let mask = word & u64::from(u32::MAX);
         self.collection_mask.set(mask);
         mask
+    }
+    pub(super) fn collection_pending(&self) -> bool {
+        self.collection_pending.get()
     }
     pub(super) fn collection_complete(&self) {
         // A notification drained in a nested query after the pass started
@@ -336,7 +353,8 @@ impl Listener {
             .set(self.collecting_generation.get());
     }
     pub(super) fn worker_ready(&self) -> bool {
-        self.wake.notifier.worker_bits() != 0
+        self.wake.notifier.worker_word() != 0
+            || crate::wake::drain_requested()
             || self.notification_generation.get() != self.collected_generation.get()
     }
     fn active_slice(now: Instant, until: Option<Instant>, left: Duration) -> Option<Duration> {
@@ -351,15 +369,6 @@ impl Listener {
         bytes: &mut [u8; 1024],
         timeout: Option<Duration>,
         query: bool,
-    ) -> io::Result<Option<Chunk>> {
-        self.chunk_checked(bytes, timeout, query, &mut || ResultReadiness::Uncovered)
-    }
-    fn chunk_checked(
-        &self,
-        bytes: &mut [u8; 1024],
-        timeout: Option<Duration>,
-        query: bool,
-        ready: &mut dyn FnMut() -> ResultReadiness,
     ) -> io::Result<Option<Chunk>> {
         let started = Instant::now();
         loop {
@@ -399,29 +408,21 @@ impl Listener {
             if self.control.stopped.load(Ordering::Acquire) {
                 return Err(InputEnded::TerminalLost.into());
             }
-            if !query && (self.worker_ready() || ready() == ResultReadiness::Ready) {
+            if !query && self.worker_ready() {
                 return Ok(None);
             }
             self.consume()?;
             if self.consumer.borrow_mut().ready() {
                 continue;
             }
-            if !query && (self.worker_ready() || ready() == ResultReadiness::Ready) {
+            if !query && self.worker_ready() {
                 return Ok(None);
             }
             let left = timeout.map(|timeout| timeout.saturating_sub(started.elapsed()));
             if left.is_some_and(|left| left.is_zero()) {
                 return Ok(None);
             }
-            let readiness = if query {
-                ResultReadiness::Uncovered
-            } else {
-                ready()
-            };
-            if readiness == ResultReadiness::Ready {
-                return Ok(None);
-            }
-            if readiness == ResultReadiness::Empty {
+            if !query {
                 if let Some((hardware, slice)) = self.hardware.and_then(|hardware| {
                     Self::active_slice(
                         Instant::now(),
@@ -436,7 +437,6 @@ impl Listener {
                         self.wake.monitored_wait(observed, slice, hardware, || {
                             Ok(self.consumer.borrow_mut().ready()
                                 || self.worker_ready()
-                                || ready() != ResultReadiness::Empty
                                 || Terminal.ended().is_some()
                                 || Instant::now() >= until)
                         })?;
@@ -476,20 +476,12 @@ impl Listener {
                 }
             }
             let mut waits = self.waits.get();
-            let (path, count) = match readiness {
-                ResultReadiness::UncoveredOwner(owner) => (
-                    crate::event_trace::InputWaitPath::Uncovered(owner),
-                    &mut waits.kernel_uncovered,
+            let (path, count) = match query {
+                true => (
+                    crate::event_trace::InputWaitPath::Query,
+                    &mut waits.kernel_query,
                 ),
-                ResultReadiness::Uncovered => (
-                    crate::event_trace::InputWaitPath::Uncovered(if query {
-                        "cursor query"
-                    } else {
-                        "unchecked input wait"
-                    }),
-                    &mut waits.kernel_uncovered,
-                ),
-                _ if self.hardware.is_none() => (
+                false if self.hardware.is_none() => (
                     crate::event_trace::InputWaitPath::Unavailable,
                     &mut waits.kernel_unavailable,
                 ),
@@ -540,15 +532,6 @@ impl RawSource for Input {
         query: bool,
     ) -> io::Result<Option<Chunk>> {
         self.0.chunk(bytes, timeout, query)
-    }
-    fn read_checked(
-        &mut self,
-        bytes: &mut [u8; 1024],
-        timeout: Option<Duration>,
-        query: bool,
-        ready: &mut dyn FnMut() -> ResultReadiness,
-    ) -> io::Result<Option<Chunk>> {
-        self.0.chunk_checked(bytes, timeout, query, ready)
     }
 }
 fn flush(producer: &mut ring::Producer, notifier: &UiNotifier, clock: Instant) {
@@ -682,17 +665,19 @@ fn run(
     }
 }
 
-/// Exercise the real transport, including an expired kernel wait and a later
-/// producer publication, without sleeping for the activity window in a test.
+/// The lifecycle regressions invoke the actual idle implementation after
+/// opening, burying and splitting buffers. No owner predicate is involved.
 #[cfg(test)]
-pub(super) fn assert_rearmed_wait_for_test(ready: &mut dyn FnMut() -> ResultReadiness) {
+pub(super) fn assert_rearmed_wait_for_test() {
     let (reader, _writer) = socket_pair().unwrap();
-    let file = File::from(std::os::fd::OwnedFd::from(reader));
-    let listener = Listener::start_file(file, Some(0), || Ok((100, 30))).unwrap();
+    let listener = Listener::start_file(
+        File::from(std::os::fd::OwnedFd::from(reader)),
+        Some(0),
+        || Ok((100, 30)),
+    )
+    .unwrap();
     let mut bytes = [0; 1024];
-    // Other workspace tests may deliver a process-wide transport signal.
-    // Drain its collection obligation rather than mistaking it for an idle.
-    let mut idle = |expired: bool| {
+    for expired in [true, false, true, false] {
         let deadline = Instant::now() + Duration::from_secs(1);
         loop {
             listener.begin_collection();
@@ -705,10 +690,10 @@ pub(super) fn assert_rearmed_wait_for_test(ready: &mut dyn FnMut() -> ResultRead
                 listener.activity(Instant::now());
             }
             listener
-                .chunk_checked(&mut bytes, Some(Duration::from_millis(1)), false, ready)
+                .chunk(&mut bytes, Some(Duration::from_millis(1)), false)
                 .unwrap();
             let wait = listener.take_waits(None);
-            assert_eq!(wait.kernel_uncovered, 0, "{wait:?}");
+            assert_eq!(wait.kernel_query, 0, "{wait:?}");
             let observed = if listener.hardware.is_none() {
                 wait.kernel_unavailable > 0
             } else if expired {
@@ -719,55 +704,12 @@ pub(super) fn assert_rearmed_wait_for_test(ready: &mut dyn FnMut() -> ResultRead
             if observed {
                 break;
             }
-            assert!(Instant::now() < deadline, "no idle observed: {wait:?}");
+            assert!(
+                Instant::now() < deadline,
+                "idle never entered its expected path: {wait:?}"
+            );
         }
-    };
-    idle(true);
-    idle(false);
-    listener.begin_collection();
-    listener.collection_complete();
-    let (release, held) = std::sync::mpsc::channel();
-    let job = WorkerJob::spawn_waking("Buried owner late result", move |_| {
-        held.recv().map_err(|error| error.to_string())?;
-        Ok(42)
-    });
-    let mut release = Some(release);
-    let mut checks = 0;
-    let release_check = if listener.hardware.is_some() { 4 } else { 3 };
-    let mut with_publication = || {
-        checks += 1;
-        if checks == release_check {
-            release.take().unwrap().send(()).unwrap();
-        }
-        ready()
-    };
-    let deadline = Instant::now() + Duration::from_secs(1);
-    // SAFETY: the navigation regression runs in an isolated child; no deadline
-    // or unrelated terminal event can rescue the indefinite collection wait.
-    unsafe { libc::alarm(5) };
-    loop {
-        listener
-            .chunk_checked(&mut bytes, None, false, &mut with_publication)
-            .unwrap();
-        if job.result_ready() {
-            break;
-        }
-        listener.begin_collection();
-        listener.collection_complete();
-        assert!(
-            Instant::now() < deadline,
-            "late publication did not wake UI"
-        );
     }
-    // SAFETY: cancel the same isolated child's watchdog after publication.
-    unsafe { libc::alarm(0) };
-    // No terminal event, resize, deadline or unrelated producer is released.
-    // Publication must return the wait to the ordinary collection boundary.
-    assert!(listener.worker_ready());
-    assert!(job.result_ready());
-    assert_eq!(job.wait_result().unwrap(), 42);
-    assert_ne!(listener.begin_collection() & crate::wake::WORKER_RESULTS, 0);
-    drop(listener);
 }
 
 #[cfg(test)]
@@ -776,6 +718,171 @@ mod tests {
     use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers, MouseEvent};
     fn key(code: KeyCode) -> Event {
         Event::Key(KeyEvent::new(code, KeyModifiers::NONE))
+    }
+    fn isolated(name: &str) -> bool {
+        const CASE: &str = "OV_TEST_DOORBELL_UNIT";
+        if std::env::var(CASE).ok().as_deref() == Some(name) {
+            return true;
+        }
+        let test = format!("tui::key_input::listener::tests::{name}");
+        let output = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", &test, "--nocapture"])
+            .env(CASE, name)
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{test}: {}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        false
+    }
+    #[test]
+    fn publication_generation_survives_hint_clears_and_bounded_drains() {
+        if !isolated("publication_generation_survives_hint_clears_and_bounded_drains") {
+            return;
+        }
+        let (listener, _writer) = socket_listener();
+        listener.active(false);
+        let (send, receive) = crate::worker::ui_channel(0);
+        listener.begin_collection();
+        listener.collection_complete();
+        send.publish(1).unwrap();
+        send.publish(2).unwrap();
+        listener
+            .wake
+            .notifier
+            .lines
+            .doorbell
+            .worker_bits
+            .fetch_and(!u64::from(u32::MAX), Ordering::AcqRel);
+        let mut bytes = [0; 1024];
+        assert!(listener
+            .chunk(&mut bytes, Some(Duration::ZERO), false)
+            .unwrap()
+            .is_none());
+        // The zero-time probe and clearing the optional hint cannot acknowledge
+        // either publication before its collection boundary, even indefinitely.
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            assert!(listener.chunk(&mut bytes, None, false).unwrap().is_none());
+        });
+        assert_eq!(allocations, 0);
+        assert_eq!(listener.begin_collection(), 0);
+        assert_eq!(receive.try_recv(), Ok(1));
+        listener.collection_complete();
+        assert!(
+            listener.worker_ready(),
+            "bounded drain left a queued result"
+        );
+        listener.begin_collection();
+        assert_eq!(receive.try_recv(), Ok(2));
+        // A publication after the captured collection generation also survives.
+        send.publish(3).unwrap();
+        listener.collection_complete();
+        assert!(listener.worker_ready());
+        listener.begin_collection();
+        assert_eq!(receive.try_recv(), Ok(3));
+        listener.collection_complete();
+        listener.begin_collection();
+        assert_eq!(
+            receive.try_recv(),
+            Err(std::sync::mpsc::TryRecvError::Empty)
+        );
+        listener.collection_complete();
+        assert!(!listener.worker_ready());
+    }
+
+    #[test]
+    fn counter_wrap_retains_the_consumed_kernel_collection_obligation() {
+        if !isolated("counter_wrap_retains_the_consumed_kernel_collection_obligation") {
+            return;
+        }
+        let (listener, _writer) = socket_listener();
+        listener.begin_collection();
+        listener.collection_complete();
+        let (send, receive) = crate::worker::ui_channel(0);
+        listener
+            .wake
+            .notifier
+            .lines
+            .doorbell
+            .worker_bits
+            .store(u64::from(u32::MAX) << 32, Ordering::Release);
+        send.publish(42).unwrap();
+        assert_eq!(listener.wake.notifier.worker_word(), 0);
+        // The socket is still readable. Consuming it must force collection
+        // despite an exactly wrapped, unnamed notification count.
+        listener.consume().unwrap();
+        assert!(listener.worker_ready());
+        listener.begin_collection();
+        assert!(listener.collection_pending());
+        assert_eq!(receive.try_recv(), Ok(42));
+        listener.collection_complete();
+    }
+
+    #[test]
+    fn every_owner_publication_wakes_both_idle_paths_without_a_bit_gate() {
+        const CASE: &str = "OV_TEST_DOORBELL_OWNERS";
+        if std::env::var_os(CASE).is_none() {
+            let output = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "tui::key_input::listener::tests::every_owner_publication_wakes_both_idle_paths_without_a_bit_gate", "--nocapture"])
+                .env(CASE, "1").output().unwrap();
+            assert!(
+                output.status.success(),
+                "{}{}",
+                String::from_utf8_lossy(&output.stdout),
+                String::from_utf8_lossy(&output.stderr)
+            );
+            return;
+        }
+        for active in [false, true] {
+            for bit in
+                std::iter::once(0).chain(crate::wake::WORKER_BIT_NAMES.iter().map(|&(bit, _)| bit))
+            {
+                let (listener, _writer) = socket_listener();
+                let (send, receive) = crate::worker::ui_channel(bit);
+                listener.begin_collection();
+                listener.collection_complete();
+                if active {
+                    listener.activity(Instant::now());
+                }
+                let sender = std::thread::spawn(move || {
+                    std::thread::sleep(Duration::from_millis(5));
+                    send.publish(42).unwrap();
+                });
+                let mut bytes = [0; 1024];
+                // SAFETY: only this isolated child owns this test's watchdog.
+                unsafe { libc::alarm(5) };
+                let start = Instant::now();
+                loop {
+                    listener.chunk(&mut bytes, None, false).unwrap();
+                    if let Ok(value) = receive.try_recv() {
+                        assert_eq!(value, 42);
+                        break;
+                    }
+                    listener.begin_collection();
+                    listener.collection_complete();
+                    assert!(start.elapsed() < Duration::from_secs(1));
+                }
+                // SAFETY: cancel the same isolated child's watchdog.
+                unsafe { libc::alarm(0) };
+                assert!(
+                    start.elapsed() < Duration::from_millis(250),
+                    "owner bit {bit:#x} stalled"
+                );
+                let wait = listener.take_waits(None);
+                if active && listener.hardware.is_some() {
+                    assert!(wait.monitored > 0, "{wait:?}");
+                } else {
+                    assert!(
+                        wait.kernel_expired + wait.kernel_unavailable > 0,
+                        "{wait:?}"
+                    );
+                }
+                sender.join().unwrap();
+            }
+        }
     }
     #[cfg(target_os = "linux")]
     #[test]
@@ -1072,75 +1179,6 @@ mod tests {
     }
 
     #[test]
-    fn authoritative_owner_ready_survives_cleared_hints_before_kernel_wait() {
-        const CASE: &str = "OV_TEST_AUTHORITATIVE_RAW_OWNER";
-        if std::env::var_os(CASE).is_none() {
-            let output = std::process::Command::new(std::env::current_exe().unwrap())
-                .args(["--exact", "tui::key_input::listener::tests::authoritative_owner_ready_survives_cleared_hints_before_kernel_wait", "--nocapture"])
-                .env(CASE, "1").output().unwrap();
-            assert!(
-                output.status.success(),
-                "{}{}",
-                String::from_utf8_lossy(&output.stdout),
-                String::from_utf8_lossy(&output.stderr)
-            );
-            return;
-        }
-        let (listener, _writer) = socket_listener();
-        listener.active(false);
-        let job = WorkerJob::spawn_waking("Delayed-clear owner", |_| Ok(42));
-        let until = Instant::now() + Duration::from_secs(5);
-        // The publication marker precedes the notification. Finish both
-        // before simulating the UI's delayed hint clear.
-        while !job.finished() {
-            assert!(Instant::now() < until);
-            std::thread::yield_now();
-        }
-        listener.begin_collection();
-        listener.collection_complete();
-        assert!(!listener.worker_ready());
-        let mut checks = 0;
-        let mut bytes = [0; 1024];
-        assert!(listener
-            .chunk_checked(&mut bytes, Some(Duration::ZERO), false, &mut || {
-                checks += 1;
-                if job.result_ready() {
-                    ResultReadiness::Ready
-                } else {
-                    ResultReadiness::Empty
-                }
-            })
-            .unwrap()
-            .is_none());
-        assert!(
-            checks > 0,
-            "authoritative owner must precede the kernel transition"
-        );
-        // No remaining kernel notification or terminal event can rescue an
-        // indefinite wait here. A watchdog kills only this isolated test child
-        // if the authoritative recheck is removed.
-        // SAFETY: alarm changes only this isolated child's timer, with no
-        // borrowed memory or concurrent test in the process.
-        unsafe { libc::alarm(5) };
-        let (_, allocations) = crate::alloc_count::count_allocations(|| {
-            assert!(listener
-                .chunk_checked(&mut bytes, None, false, &mut || {
-                    if job.result_ready() {
-                        ResultReadiness::Ready
-                    } else {
-                        ResultReadiness::Empty
-                    }
-                })
-                .unwrap()
-                .is_none());
-        });
-        // SAFETY: cancel the same child-local watchdog after the wait returns.
-        unsafe { libc::alarm(0) };
-        assert_eq!(allocations, 0);
-        assert_eq!(job.poll().unwrap().unwrap(), 42);
-    }
-
-    #[test]
     fn raw_bytes_resume_monitored_and_kernel_waits_without_a_timer() {
         const CASE: &str = "OV_TEST_RAW_WAIT_ADMISSION";
         if std::env::var_os(CASE).is_none() {
@@ -1166,26 +1204,23 @@ mod tests {
                 listener.activity(Instant::now());
             }
             let (release, held) = std::sync::mpsc::channel();
-            let writer = WorkerJob::spawn("Raw byte admission test", move |_| {
-                held.recv().map_err(|error| error.to_string())?;
-                // Let the UI enter the actual wait. The byte and listener
-                // socket publication are the only wake sources after this.
-                std::thread::sleep(Duration::from_millis(5));
-                writer.write_all(b"x").map_err(|error| error.to_string())
-            });
+            let writer = std::thread::Builder::new()
+                .name("ov-test-raw-byte-writer".to_owned())
+                .spawn(move || {
+                    held.recv().map_err(|error| error.to_string())?;
+                    // Let the UI enter the actual wait. The byte and listener
+                    // socket publication are the only wake sources after this.
+                    std::thread::sleep(Duration::from_millis(5));
+                    writer.write_all(b"x").map_err(|error| error.to_string())
+                })
+                .unwrap();
             let mut release = Some(release);
             let mut bytes = [0; 1024];
             // SAFETY: this watchdog belongs only to the isolated child.
             unsafe { libc::alarm(5) };
             let started = Instant::now();
-            let chunk = listener
-                .chunk_checked(&mut bytes, None, false, &mut || {
-                    if let Some(release) = release.take() {
-                        release.send(()).unwrap();
-                    }
-                    ResultReadiness::Empty
-                })
-                .unwrap();
+            release.take().unwrap().send(()).unwrap();
+            let chunk = listener.chunk(&mut bytes, None, false).unwrap();
             // SAFETY: cancel the same child-local watchdog after admission.
             unsafe { libc::alarm(0) };
             assert!(
@@ -1207,7 +1242,7 @@ mod tests {
                 );
                 assert_eq!(wait.ended, crate::event_trace::WaitEnd::KernelWake);
             }
-            writer.wait_result().unwrap();
+            writer.join().unwrap().unwrap();
         }
     }
 
@@ -1462,8 +1497,11 @@ mod tests {
             master.write_all(b"x\x1b[7;12R").unwrap();
             expect(&mut master, &mut received, b"RETENTION_SEND");
             expect(&mut master, &mut received, b"\x1b[6n");
-            master.write_all(&[b'v'; 129]).unwrap();
-            master.write_all(b"\x1b[7;12R").unwrap();
+            // One physical read tests decoder retention. A second write could
+            // arrive after handoff and belong to the external stdin reader.
+            let mut retained_input = vec![b'v'; 129];
+            retained_input.extend_from_slice(b"\x1b[7;12R");
+            master.write_all(&retained_input).unwrap();
             expect(&mut master, &mut received, b"HANDOFF_SEND");
             master.write_all(b"z").unwrap();
             expect(&mut master, &mut received, b"RESUMED_SEND");

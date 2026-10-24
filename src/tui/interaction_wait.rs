@@ -35,7 +35,7 @@ pub(super) fn rows(wait: &InputWait, work: Option<ProcessingBits>) -> Vec<Vec<Or
         InputWaitPath::Monitored => "monitored MWAITX slice".to_owned(),
         InputWaitPath::Recheck => "post-arm recheck; MWAITX skipped".to_owned(),
         InputWaitPath::Expired => "kernel: activity window expired".to_owned(),
-        InputWaitPath::Uncovered(owner) => format!("kernel: uncovered {owner}"),
+        InputWaitPath::Query => "kernel: cursor query".to_owned(),
         InputWaitPath::Unavailable => "kernel: hardware unavailable or hint disabled".to_owned(),
     };
     let ended = match wait.ended {
@@ -70,8 +70,8 @@ pub(super) fn rows(wait: &InputWait, work: Option<ProcessingBits>) -> Vec<Vec<Or
         row(
             "Kernel waits",
             format!(
-                "expired {}, uncovered {}, unavailable {}",
-                wait.kernel_expired, wait.kernel_uncovered, wait.kernel_unavailable
+                "expired {}, cursor query {}, unavailable {}",
+                wait.kernel_expired, wait.kernel_query, wait.kernel_unavailable
             ),
         ),
         row(
@@ -137,7 +137,7 @@ mod tests {
     #[test]
     fn shared_rows_name_masks_and_keep_missing_boundaries_unknown() {
         let wait = InputWait {
-            path: InputWaitPath::Uncovered("attached windows"),
+            path: InputWaitPath::Query,
             read_ns: Some(10),
             publish_ns: Some(20),
             admission_ns: Some(40),
@@ -160,7 +160,7 @@ mod tests {
             .collect::<Vec<_>>()
             .join("\n");
         for expected in [
-            "uncovered attached windows",
+            "kernel: cursor query",
             "mode results",
             "source demand",
             "source results, collector results",

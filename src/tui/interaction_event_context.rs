@@ -915,8 +915,8 @@ mod tests {
         let id = EventId(27);
         let wait = crate::event_trace::InputWait {
             event: id.0,
-            path: crate::event_trace::InputWaitPath::Uncovered("attached windows"),
-            kernel_uncovered: 1,
+            path: crate::event_trace::InputWaitPath::Query,
+            kernel_query: 1,
             worker_bits: crate::wake::MODE_RESULTS,
             notification_generation: 7,
             ..Default::default()

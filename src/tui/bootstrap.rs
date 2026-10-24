@@ -20,7 +20,6 @@ use std::{
     collections::VecDeque,
     io::{self, IsTerminal},
     path::{Path, PathBuf},
-    sync::mpsc,
     time::Instant,
 };
 
@@ -71,6 +70,9 @@ impl StartupPaths {
 /// Capture before dispatch can start workers, including non-viewer commands.
 pub(crate) fn capture_startup_environment() {
     Environment::capture();
+    // A transport token, with no listener, hardware detection or placement.
+    // Startup workers retain it until terminal ownership binds the doorbell.
+    crate::wake::NotificationContext::capture();
 }
 
 pub(super) fn startup_paths() -> &'static StartupPaths {
@@ -715,7 +717,7 @@ pub(super) fn initialize<'a>(
     };
     let stage_rx = if !background_ends.is_empty() {
         app.loading = Some((if fast_section.is_some() { 0 } else { first }, source.len()));
-        let (tx, rx) = mpsc::channel();
+        let (tx, rx) = crate::worker::ui_channel(crate::wake::WORKER_RESULTS);
         let owned_source = source.clone();
         let owned_path = path.to_owned();
         spawn_named("ov-stage-render", move || {
@@ -728,7 +730,7 @@ pub(super) fn initialize<'a>(
                     mode_runtime.clone(),
                 );
                 prepared.loading = (end < owned_source.len()).then_some((end, owned_source.len()));
-                if tx.send(prepared).is_err() {
+                if tx.publish(prepared).is_err() {
                     break;
                 }
             }

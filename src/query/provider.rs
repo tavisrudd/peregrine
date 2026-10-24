@@ -65,9 +65,6 @@ struct Queries {
     initial_pending: std::sync::atomic::AtomicBool,
     #[cfg(test)]
     completion_gates: Mutex<std::collections::VecDeque<CompletionGate>>,
-    // Latest request proved to have no query work, plus one; zero is unknown.
-    // Changing the request invalidates this fact without touching Refresh.
-    empty_sequence: std::sync::atomic::AtomicU64,
 }
 
 #[cfg(test)]
@@ -96,7 +93,6 @@ impl Queries {
             initial_pending: std::sync::atomic::AtomicBool::new(false),
             #[cfg(test)]
             completion_gates: Mutex::new(std::collections::VecDeque::new()),
-            empty_sequence: std::sync::atomic::AtomicU64::new(1),
         }
     }
 
@@ -153,8 +149,6 @@ impl Queries {
             state.waiting = None;
             state.parked = None;
             state.due = None;
-            self.empty_sequence
-                .store(sequence.wrapping_add(1), Ordering::Release);
         }
         drop(cache);
         let _ =
@@ -384,10 +378,6 @@ impl Provider for Queries {
             .text()
             .is_ok_and(|text| text.len() > 65536 || has_queries(text));
         if let Ok(mut input) = self.input.try_lock() {
-            if needs_worker {
-                self.empty_sequence
-                    .store(0, std::sync::atomic::Ordering::Release);
-            }
             *input = needs_worker.then_some(resource);
             self.initial_pending
                 .store(needs_worker, std::sync::atomic::Ordering::Release);
@@ -485,10 +475,6 @@ impl Provider for Queries {
                         if next.active { ticket.sequence() } else { 0 },
                         Ordering::Release,
                     );
-                    if !next.active {
-                        self.empty_sequence
-                            .store(ticket.sequence().wrapping_add(1), Ordering::Release);
-                    }
                     *cached = Some(next);
                 } else if let Some(cache) = &cache {
                     *cached = Some(Arc::new(Cache {
@@ -570,17 +556,6 @@ impl Provider for Queries {
             self.start(cache.clone(), &mut state, false);
         }
         None
-    }
-    fn result_readiness(&self) -> Option<bool> {
-        use std::sync::atomic::Ordering;
-        let empty = self.empty_sequence.load(Ordering::Acquire);
-        // C907 owns publish-before-wake for active query jobs. Until that
-        // contract lands, expose only a proved no-query generation here.
-        (empty != 0
-            && empty == self.context.latest_sequence().wrapping_add(1)
-            && !self.initial_pending.load(Ordering::Acquire)
-            && self.retire_pending.load(Ordering::Acquire) == 0)
-            .then_some(false)
     }
     fn due(&self) -> Option<std::time::Instant> {
         use std::sync::atomic::Ordering;

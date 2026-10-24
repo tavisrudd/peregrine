@@ -3,7 +3,7 @@ use super::*;
 use crate::worker::{WorkerJob, WorkerPermit};
 
 pub(in crate::tui) struct StageSlot {
-    receiver: mpsc::Receiver<App>,
+    receiver: crate::worker::UiReceiver<App>,
     preparing: Option<WorkerJob<PreparedStage>>,
     disconnected: bool,
     invalidated: bool,
@@ -14,8 +14,8 @@ pub(in crate::tui) enum StagePoll {
     Failed,
     Superseded,
 }
-impl From<mpsc::Receiver<App>> for StageSlot {
-    fn from(receiver: mpsc::Receiver<App>) -> Self {
+impl From<crate::worker::UiReceiver<App>> for StageSlot {
+    fn from(receiver: crate::worker::UiReceiver<App>) -> Self {
         Self {
             receiver,
             preparing: None,
@@ -224,7 +224,7 @@ impl StageSlot {
         } else if let Ok(next) = self.receiver.recv() {
             // Resize producers publish one App and disconnect. Preserve that
             // result for poll, just as WorkerJob::wait_ready does for its owner.
-            let (send, receive) = mpsc::channel();
+            let (send, receive) = crate::worker::ui_channel(crate::wake::WORKER_RESULTS);
             send.send(next).unwrap();
             self.receiver = receive;
         }
@@ -294,8 +294,8 @@ mod tests {
             std::thread::yield_now();
         }
     }
-    fn queue(next: App) -> (mpsc::Sender<App>, StageSlot) {
-        let (send, receive) = mpsc::channel();
+    fn queue(next: App) -> (crate::worker::UiSender<App>, StageSlot) {
+        let (send, receive) = crate::worker::ui_channel(crate::wake::WORKER_RESULTS);
         send.send(next).unwrap();
         (send, StageSlot::from(receive))
     }
@@ -558,7 +558,7 @@ mod tests {
 
     #[test]
     fn geometry_slot_disposal_cancels_its_only_transfer_job() {
-        let (_send, receive) = mpsc::channel();
+        let (_send, receive) = crate::worker::ui_channel(crate::wake::WORKER_RESULTS);
         let mut slot = StageSlot::from(receive);
         let (entered, ready) = mpsc::channel();
         let (cancelled, stopped) = mpsc::channel();
@@ -735,7 +735,7 @@ mod tests {
 
     #[test]
     fn warm_geometry_idle_poll_and_applicability_allocate_nothing() {
-        let (_send, receive) = mpsc::channel();
+        let (_send, receive) = crate::worker::ui_channel(crate::wake::WORKER_RESULTS);
         let mut slot = StageSlot::from(receive);
         let mut app = App::new(
             "* Heading\nbody\n",

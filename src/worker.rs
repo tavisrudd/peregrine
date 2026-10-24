@@ -32,6 +32,9 @@ pub(crate) use affinity::{CpuMask, UiAffinity};
 pub(crate) fn capture_pool_affinity(enabled: bool) {
     affinity::capture_pool(enabled);
 }
+mod ui_channel;
+pub(crate) use ui_channel::{ui_channel, ui_sync_channel, UiReceiver, UiSender};
+
 mod pool;
 mod terminal_session;
 use pool::Lane;
@@ -1008,7 +1011,7 @@ fn run_guarded<T>(label: &str, work: impl FnOnce() -> Result<T, String>) -> Resu
 /// the worker runs through its [`WorkerPermit`] and lets long workers return
 /// early. The UI stops waiting shortly after the job's deadline.
 pub(crate) struct WorkerJob<T> {
-    result: Receiver<Result<T, String>>,
+    result: UiReceiver<Result<T, String>>,
     control: Arc<JobControl>,
     label: &'static str,
 }
@@ -1019,8 +1022,8 @@ impl<T: Send + 'static> WorkerJob<T> {
     }
 
     #[cfg(test)]
-    pub(crate) fn expired_for_test() -> (Self, Sender<Result<T, String>>) {
-        let (send, result) = mpsc::channel();
+    pub(crate) fn expired_for_test() -> (Self, UiSender<Result<T, String>>) {
+        let (send, result) = ui_channel(crate::wake::WORKER_RESULTS);
         (
             Self {
                 result,
@@ -1049,8 +1052,8 @@ impl<T: Send + 'static> WorkerJob<T> {
         Self::spawn_with_deadline(label, OPEN_DEADLINE, work)
     }
 
-    /// Publish completion before waking an idle consumer. Ordinary workers
-    /// keep their existing non-waking policy unless their owner opts in.
+    /// Retain the owner's completion hook in addition to the mandatory
+    /// result-channel notification shared by all workers.
     pub(crate) fn spawn_waking(
         label: &'static str,
         work: impl FnOnce(&WorkerPermit) -> Result<T, String> + Send + 'static,
@@ -1189,7 +1192,7 @@ impl<T: Send + 'static> WorkerJob<T> {
         work: impl FnOnce(&WorkerPermit) -> Result<T, String> + Send + 'static,
     ) -> Self {
         let worker_control = Arc::clone(&control);
-        let (send, mut result) = mpsc::channel();
+        let (send, mut result) = ui_channel(crate::wake::WORKER_RESULTS);
         let trace = TraceCapture::capture();
         let job = move || {
             let _ending = ResultEnd {
@@ -1221,7 +1224,7 @@ impl<T: Send + 'static> WorkerJob<T> {
                 .map(drop),
         };
         if let Err(error) = spawned {
-            let (send, failed) = mpsc::channel();
+            let (send, failed) = ui_channel(crate::wake::WORKER_RESULTS);
             publish_result(
                 &send,
                 Err(format!("Could not start {label} worker: {error}")),
@@ -1244,15 +1247,10 @@ impl<T: Send + 'static> WorkerJob<T> {
     }
 }
 
-/// Publish before notifying, including legacy producers with a plain channel.
+/// Commit owner metadata between enqueue and the shared channel notification.
 /// False means the receiver was dropped; the producer may stop immediately.
-pub(crate) fn publish_result<T>(send: &mpsc::Sender<T>, result: T, notify: impl FnOnce()) -> bool {
-    if send.send(result).is_ok() {
-        notify();
-        true
-    } else {
-        false
-    }
+pub(crate) fn publish_result<T>(send: &UiSender<T>, result: T, notify: impl FnOnce()) -> bool {
+    send.publish_with(result, notify).is_ok()
 }
 
 impl<T> WorkerJob<T> {
@@ -1277,7 +1275,7 @@ impl<T> WorkerJob<T> {
     #[cfg(test)]
     pub(crate) fn wait_ready(&mut self) {
         let result = self.wait_result();
-        let (send, receive) = mpsc::channel();
+        let (send, receive) = ui_channel(crate::wake::WORKER_RESULTS);
         assert!(send.send(result).is_ok());
         self.result = receive;
     }
@@ -1363,7 +1361,7 @@ type Request<R> = (Arc<JobControl>, R, TraceCapture);
 pub(crate) struct LatestWorker<R, T> {
     requests: Sender<Request<R>>,
     serial: Arc<Serial>,
-    results: Receiver<Published<(u64, Result<T, String>)>>,
+    results: UiReceiver<Published<(u64, Result<T, String>)>>,
     progress: Arc<ResultProgress>,
     consumed: u64,
     /// The generation the worker last started, which tests wait on.
@@ -1456,8 +1454,8 @@ impl<R: Send + 'static, T: Send + 'static> LatestWorker<R, T> {
         Self::spawn_notifying(label, None, work)
     }
 
-    /// Notify an idle owner only after its result is available. Owners doing
-    /// speculative background work retain the quiet `spawn` policy.
+    /// Retain the foreground owner's completion hook. Both factories publish
+    /// their result through the shared notifying channel.
     pub(crate) fn spawn_waking(
         label: &'static str,
         work: impl Fn(&WorkerPermit, R) -> Result<T, String> + Send + 'static,
@@ -1471,7 +1469,7 @@ impl<R: Send + 'static, T: Send + 'static> LatestWorker<R, T> {
         work: impl Fn(&WorkerPermit, R) -> Result<T, String> + Send + 'static,
     ) -> Self {
         let (requests, receive_requests) = mpsc::channel::<Request<R>>();
-        let (send_results, results) = mpsc::channel();
+        let (send_results, results) = ui_channel(crate::wake::WORKER_RESULTS);
         let started = Arc::new(AtomicU64::new(0));
         let worker_started = Arc::clone(&started);
         let finished = Arc::new(AtomicU64::new(0));
@@ -1514,7 +1512,7 @@ impl<R: Send + 'static, T: Send + 'static> LatestWorker<R, T> {
             scope.result(&result);
             sequence = sequence.wrapping_add(1);
             let published = send_results
-                .send(Published {
+                .publish(Published {
                     sequence,
                     value: (control.generation, result),
                 })
@@ -2027,7 +2025,7 @@ mod tests {
 
     #[test]
     fn stuck_open_has_a_ui_visible_deadline() {
-        let (_send, result) = mpsc::channel();
+        let (_send, result) = ui_channel(crate::wake::WORKER_RESULTS);
         let job: WorkerJob<()> = WorkerJob {
             result,
             control: expired_control(),
@@ -2885,7 +2883,7 @@ mod tests {
             }),
             Err("Could not start worker".to_owned()),
         ] {
-            let (send, receive) = mpsc::channel();
+            let (send, receive) = ui_channel(crate::wake::WORKER_RESULTS);
             let expected = result.clone();
             let notifications = std::cell::Cell::new(0);
             assert!(publish_result(&send, result, || {
@@ -2894,7 +2892,7 @@ mod tests {
             }));
             assert_eq!(notifications.get(), 1);
         }
-        let (send, receive) = mpsc::channel::<Result<i32, String>>();
+        let (send, receive) = ui_channel::<Result<i32, String>>(crate::wake::WORKER_RESULTS);
         drop(receive);
         let notified = std::cell::Cell::new(false);
         assert!(!publish_result(&send, Ok(1), || notified.set(true)));
@@ -2982,7 +2980,7 @@ mod tests {
 
     #[test]
     fn plain_stage_publication_notifies_only_a_live_receiver_after_sending() {
-        let (send, receive) = mpsc::channel();
+        let (send, receive) = ui_channel(crate::wake::WORKER_RESULTS);
         let notifications = std::cell::Cell::new(0);
         // Reserve the channel's first block before measuring notification.
         send.send(0).unwrap();

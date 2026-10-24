@@ -69,11 +69,6 @@ struct Value {
 }
 
 impl Controller {
-    /// A wait predicate borrows publication readiness without adopting it.
-    pub(super) fn result_ready(&self) -> bool {
-        self.job.as_ref().is_some_and(WorkerJob::result_ready)
-    }
-
     pub(super) fn due(&self) -> Option<Instant> {
         self.due
     }
@@ -217,38 +212,6 @@ mod tests {
         job.wait_ready();
         controller.job = Some(job);
         controller.due = None;
-    }
-
-    #[test]
-    fn readiness_does_not_schedule_or_consume_a_hover_result() {
-        let (release, waiting) = std::sync::mpsc::channel();
-        let mut controller = Controller::default();
-        assert!(!controller.result_ready());
-        controller.job = Some(WorkerJob::spawn_waking("Hover readiness", move |_| {
-            waiting.recv().unwrap();
-            Ok(None)
-        }));
-        assert!(!controller.result_ready());
-        assert_eq!(controller.due(), None);
-        release.send(()).unwrap();
-        let until = Instant::now() + Duration::from_secs(5);
-        while !controller.result_ready() {
-            assert!(Instant::now() < until);
-            std::thread::yield_now();
-        }
-        let (_, allocations) = crate::alloc_count::count_allocations(|| {
-            for _ in 0..32 {
-                assert!(controller.result_ready());
-            }
-        });
-        assert_eq!(allocations, 0);
-        assert!(matches!(
-            controller.job.as_ref().unwrap().poll(),
-            Some(Ok(None))
-        ));
-        controller.job = None;
-        assert!(!controller.result_ready());
-        assert_eq!(controller.due(), None);
     }
 
     #[test]

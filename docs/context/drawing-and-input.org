@@ -1262,27 +1262,22 @@ wake. Tree-only views and viewport previews always answer with point.
   The shared bounded crossterm decoder runs only on UI, including cursor
   replies. Mouse translation uses the accepted presented terminal region.
   Paste payloads may allocate; ordinary records and decoding do not.
-  The monitored doorbell holds only listener tail and named worker bits.
-  Workers fetch_or after publication and always write the kernel socket;
-  ordinary input uses plain stores and one listener-to-UI boundary. UI
-  swaps worker bits once at collection entry, never in readiness probes,
-  hardware slices or cursor queries. A consumed notification retains a
-  collection obligation; nested-query consumption cannot clear it early.
-  The runner lends its result-owner predicate through the decoder to the raw
-  source for one wait call, without global callback state. Point-information,
-  notices, file observations and collector replies expose non-consuming
-  publication facts; typed stream receipts acknowledge only removed records.
-  Hardware waiting requires complete authoritative readiness coverage and
-  a post-arm recheck with no intervening clear. The same borrowed predicate
-  reaches notice/deadline waits. Buried documents and mode views remain
-  covered by publication-before-notification, without scanning them. Attached
-  windows and unsupported selected or pending owners keep named kernel
-  fallbacks. Source readiness borrows notifying service and
-  window-job facts; source search and active hover-title work keep kernel
-  waits. The once-per-wake word maps only the source hint into C903's named
-  source-result bit, without changing its ordered update. Covered waits use
-  at most 250-microsecond slices within
-  the three-second activity window; all other waits use the kernel socket.
+  The monitored doorbell holds only listener tail and the worker word. Its low
+  32 bits name owners and high 32 bits count notifications until collection;
+  a zero naming mask still leaves readiness. Workers publish through
+  =worker::ui_channel= before ringing the word and kernel socket. Ordinary
+  input uses plain stores and one listener-to-UI boundary. UI swaps the worker
+  word once at collection entry, never in probes, hardware slices or cursor
+  queries. A consumed notification retains a collection obligation, including
+  nested-query consumption. Successful dequeues request another pass, preserving
+  bounded-drain backlogs. Owner bits never gate a wake or result collection.
+  Any result wake can arm source-result collection; UI source demand remains
+  separate. No owner predicate, coverage scan or Uncovered state remains.
+  Buried documents, mode views, statistics buffers and attached/split windows
+  do not alter wait eligibility. Monitored waits use at most 250-microsecond
+  slices within the three-second activity window. Expiry and unavailable
+  hardware use the kernel socket; cursor queries retain their bounded kernel
+  wait and preserve outer collection readiness.
   Hardware waiting is unpinned and adds no affinity operation, core lease or
   placement acknowledgement. Migration cannot lose publication: the post-arm
   predicate reads fresh readiness, the ring retains its bytes, the socket stays
@@ -1299,7 +1294,7 @@ wake. Tree-only views and viewport previews always answer with point.
 - =src/tui/interaction_wait.rs=: the one cold formatter for admission evidence,
   shared by interaction details and existing slow-frame records in =*log*=
   and its disk log. Beside Queue it names the last wait path, observed exit,
-  per-idle counts, uncovered owner, UI core and placement, worker word taken
+  per-idle counts, UI core and placement, worker mask taken
   at collection, and notification generation. A scoped trace capture retains
   actual drains across the existing collection pass even without an ambient
   event; admission copies that word to its record. It cannot affect readiness

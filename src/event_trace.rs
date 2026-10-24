@@ -324,7 +324,7 @@ pub(crate) struct InputWait {
     pub spurious: u32,
     pub recheck: u32,
     pub kernel_expired: u32,
-    pub kernel_uncovered: u32,
+    pub kernel_query: u32,
     pub kernel_unavailable: u32,
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
@@ -337,7 +337,7 @@ pub(crate) struct WaitCounts {
     pub spurious: u32,
     pub recheck: u32,
     pub kernel_expired: u32,
-    pub kernel_uncovered: u32,
+    pub kernel_query: u32,
     pub kernel_unavailable: u32,
 }
 impl InputWait {
@@ -354,7 +354,7 @@ impl InputWait {
                     spurious: self.spurious,
                     recheck: self.recheck,
                     kernel_expired: self.kernel_expired,
-                    kernel_uncovered: self.kernel_uncovered,
+                    kernel_query: self.kernel_query,
                     kernel_unavailable: self.kernel_unavailable,
                 },
             },
@@ -386,7 +386,7 @@ impl InputWait {
                 self.spurious = wait.spurious;
                 self.recheck = wait.recheck;
                 self.kernel_expired = wait.kernel_expired;
-                self.kernel_uncovered = wait.kernel_uncovered;
+                self.kernel_query = wait.kernel_query;
                 self.kernel_unavailable = wait.kernel_unavailable;
             }
             Record::InputDelivery {
@@ -439,7 +439,7 @@ pub(crate) enum InputWaitPath {
     Monitored,
     Recheck,
     Expired,
-    Uncovered(&'static str),
+    Query,
     Unavailable,
 }
 

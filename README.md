@@ -1906,12 +1906,15 @@ the event's bytes. An event split across reads keeps its first read time; Alt
 lookahead uses the completing read time and the ten-millisecond raw-clock window.
 Paste payloads may allocate; ordinary decoding uses fixed workspace.
 
-The default is `on`. On supported AMD x86-64 hardware with covered result
-notifications, the UI uses unpinned MONITORX and MWAITX for three seconds after
+The default is `on`. On supported AMD x86-64 hardware, the UI uses unpinned
+MONITORX and MWAITX for three seconds after
 keyboard, mouse or paste activity, then blocks in the kernel. Each hardware
 slice is at most 250 microseconds. The listener adds no CPU placement or core
 reservation. Unsupported hardware uses the kernel wait. Startup records the
 selected input wait in `*log*`; each interaction records the actual wait path.
+Opening more buffers, statistics or split windows preserves hardware waiting.
+Every UI result publication notifies the same doorbell; idle waits do not scan
+buffer owners.
 Browser sessions keep their direct terminal reader. Non-interactive print, peek
 and query output start no listener, detect no hardware wait and apply no UI
 placement.

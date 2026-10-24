@@ -369,28 +369,20 @@ separate allocation cost. Source-worker lifecycle regressions live in
   search jobs keep their existing pending guards and bounded fallback; the
   frame's earliest optional deadline preserves progress without input.
 
-  The post-arm wait uses =SourceService::notifying_results_ready=, forwarded by
-  =SourceView::notifying_source_results_ready=, instead of total progress. Only
-  requested syntax results, waking outline publication and syntax-worker terminal
-  state participate. Quiet chunks and non-waking UI cache replay do not. Syntax
-  records carry their notification classification on the existing channel; actual
-  ingestion advances the receipt count, never an empty probe. The single syntax
-  publisher commits in order, so a receipt may safely precede its delayed commit.
-  Outline and terminal progress are separate one-shot streams, preventing such an
-  early receipt from masking another producer's unseen result. The predicate is
-  non-consuming, allocation-free and lock-free; C903 retains total progress for
-  ordinary collection admission. No channel, thread hop or scheduling path is
-  added by the receipt metadata.
-  Aggregate syntax requests carry the requesting session's notification context.
-  The persistent producer rebinds its existing notification scope when it takes
-  the newest request. That scope outlives sender closure and terminal publication,
-  so a source opened before terminal startup uses the live session doorbell for
-  both chunks and termination once UI demand arrives. Quiet-publication policy
-  and demand/adoption order remain unchanged.
-  The wait also borrows optional projection and literal-style job readiness
-  without polling or adopting rows. Active source search retains kernel waiting.
-  The runner maps the once-per-wake source hint into the existing source-result
-  dirty bit; demand, bounded collection, rearming and adoption order stay intact.
+  Syntax, outline and subscriber result channels use =worker::ui_channel=.
+  Every publication rings the session doorbell after its payload and owner
+  generation are visible, including speculative cache results and disconnects.
+  Wait eligibility never reads source owners, window jobs or search state.
+  The once-per-wake owner mask names ordinary result collection. Missing names
+  still permit collection; notifications do not create UI source demand or
+  change adoption order. Subscriber applicability and bounded drains retain
+  their existing generation checks. Successful drains retain another pass
+  when a bounded queue may still contain work.
+
+  Aggregate syntax requests retain their session notification context through
+  sender closure and terminal publication. The channel's startup-captured
+  transport token also binds to the live input session, so a source service
+  started before terminal ownership publishes directly once that session exists.
 - Retained source windows reconcile the session theme during shared buffer
   geometry polling, even when their size is unchanged. Syntax changes reuse
   the existing highlight demand and readiness hold; face-only changes still
@@ -627,11 +619,10 @@ separate allocation cost. Source-worker lifecycle regressions live in
   number of results per poll, retains immutable Arc-backed readiness, and
   delivers relevant results with each window's own epoch. A later demand can
   replay readiness already ingested by another window.
-  Requested chunk results and full-pass completion notify the event loop only
-  after successful channel publication. Unrequested background parse progress
-  stays quiet; a pending owner's bounded deadline remains a fallback, with
-  collection still gated by publication generation. Outline publication and
-  worker disconnect also advance readiness before waking. Notification
+  Chunk results and full-pass completion notify the event loop only after
+  successful channel publication. Speculative cache results share that boundary;
+  ordinary adoption remains gated by publication generation and demand.
+  Outline publication and worker disconnect also wake the result collector. Notification
   does not inherit the file-opening input's context across the persistent
   syntax thread's lifetime. The interpretation-owned raw thread remains existing
   lifecycle debt; this notification path adds no worker or scheduler.

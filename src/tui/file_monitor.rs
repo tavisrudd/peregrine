@@ -14,7 +14,6 @@ const INTERVAL: Duration = Duration::from_millis(500);
 const LIFETIME: Duration = Duration::from_secs(15);
 
 struct Observation {
-    publication: Option<u64>,
     subscription: u64,
     kind: ObservationKind,
 }
@@ -28,11 +27,8 @@ pub(super) struct FileMonitor {
     subscription: u64,
     observed: HashMap<PathBuf, DiskState>,
     job: Option<WorkerJob<()>>,
-    receive: Option<mpsc::Receiver<Observation>>,
+    receive: Option<crate::worker::UiReceiver<Observation>>,
     failures: u8,
-    progress: Arc<crate::worker::ResultProgress>,
-    consumed: u64,
-    fallback_ready: bool,
 }
 #[derive(Default)]
 pub(super) struct Update {
@@ -71,33 +67,25 @@ impl FileMonitor {
         }
         let subscription = self.subscription;
         let mut observed = self.observed.clone();
-        let (send, receive) = mpsc::channel();
+        let (send, receive) = crate::worker::ui_channel(crate::wake::FILE_RESULTS);
         self.receive = Some(receive);
-        self.progress = Arc::new(crate::worker::ResultProgress::new());
-        self.consumed = 0;
-        self.fallback_ready = false;
-        let progress = Arc::clone(&self.progress);
         let failed_send = send.clone();
         self.job = Some(WorkerJob::spawn_observer(
             "Visible file monitor",
             LIFETIME + Duration::from_secs(5),
             move |permit| {
-                let mut sequence = 0u64;
                 // Disk observations are new causes, not descendants of opening
                 // the subscription; suppression still belongs to its owner.
                 let _independent = crate::event_trace::without_context();
                 let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                     watch(&paths, &mut observed, permit, |path, state| {
-                        sequence = sequence.wrapping_add(1);
                         let delivered = send
-                            .send(Observation {
-                                publication: Some(sequence),
+                            .publish(Observation {
                                 subscription,
                                 kind: ObservationKind::Changed(path.clone(), state.clone()),
                             })
                             .is_ok();
                         if delivered {
-                            progress.commit(sequence);
                             file_changed(path);
                         }
                         delivered
@@ -106,16 +94,13 @@ impl FileMonitor {
                 .unwrap_or_else(|_| Err("Visible file monitor panicked".to_owned()));
                 // The explicit channel message precedes the wake. WorkerJob sends
                 // its own completion only after this closure returns.
-                sequence = sequence.wrapping_add(1);
                 if send
-                    .send(Observation {
-                        publication: Some(sequence),
+                    .publish(Observation {
                         subscription,
                         kind: ObservationKind::Finished(result.is_ok()),
                     })
                     .is_ok()
                 {
-                    progress.commit(sequence);
                     if result.is_ok() {
                         // Renewing an unchanged subscription is maintenance,
                         // not another file interaction. The UI still polls it.
@@ -134,20 +119,12 @@ impl FileMonitor {
             .is_some_and(|result| result.is_err())
         {
             // A failed thread spawn has no worker to publish completion.
-            self.fallback_ready = true;
-            let _ = failed_send.send(Observation {
-                publication: None,
+            let _ = failed_send.publish(Observation {
                 subscription,
                 kind: ObservationKind::Finished(false),
             });
             super::wake::request_origin(crate::event_trace::Origin::File);
         }
-    }
-    pub(super) fn result_ready(&self) -> bool {
-        self.receive.is_some()
-            && (self.fallback_ready
-                || self.progress.ready_after(self.consumed)
-                || self.job.as_ref().is_some_and(WorkerJob::result_ready))
     }
     pub(super) fn poll(&mut self) -> Update {
         let mut update = Update::default();
@@ -169,11 +146,6 @@ impl FileMonitor {
                         break;
                     }
                 };
-                if let Some(sequence) = event.publication {
-                    self.consumed = sequence;
-                } else {
-                    self.fallback_ready = false;
-                }
                 if event.subscription != self.subscription {
                     continue;
                 }
@@ -339,8 +311,8 @@ mod tests {
             let _ = std::fs::remove_dir_all(&self.root);
         }
     }
-    fn quiet(resource: Arc<ResourceData>) -> (FileMonitor, mpsc::Sender<Observation>) {
-        let (send, receive) = mpsc::channel();
+    fn quiet(resource: Arc<ResourceData>) -> (FileMonitor, crate::worker::UiSender<Observation>) {
+        let (send, receive) = crate::worker::ui_channel(crate::wake::FILE_RESULTS);
         (
             FileMonitor {
                 resources: vec![resource],
@@ -353,7 +325,7 @@ mod tests {
     }
     fn sample(
         monitor: &mut FileMonitor,
-        send: &mpsc::Sender<Observation>,
+        send: &crate::worker::UiSender<Observation>,
         paths: &[PathBuf],
     ) -> Update {
         // Exercise the same sampling loop as the worker without timer sleeps.
@@ -364,7 +336,6 @@ mod tests {
             &WorkerPermit::for_test(),
             |path, state| {
                 send.send(Observation {
-                    publication: None,
                     subscription: monitor.subscription,
                     kind: ObservationKind::Changed(path.clone(), state.clone()),
                 })
@@ -375,42 +346,6 @@ mod tests {
         .unwrap();
         monitor.poll()
     }
-    #[test]
-    fn readiness_tracks_only_actual_receipts_even_before_commit() {
-        let mut monitor = FileMonitor::default();
-        let (send, receive) = mpsc::channel();
-        monitor.receive = Some(receive);
-        send.send(Observation {
-            publication: Some(1),
-            subscription: 0,
-            kind: ObservationKind::Changed(PathBuf::from("first"), DiskState::Missing),
-        })
-        .unwrap();
-        monitor.poll();
-        monitor.progress.commit(1);
-        assert!(!monitor.result_ready(), "late commit cannot invent backlog");
-        send.send(Observation {
-            publication: Some(2),
-            subscription: 0,
-            kind: ObservationKind::Changed(PathBuf::from("second"), DiskState::Missing),
-        })
-        .unwrap();
-        monitor.progress.commit(2);
-        let (_, allocations) = crate::alloc_count::count_allocations(|| {
-            for _ in 0..32 {
-                assert!(monitor.result_ready());
-            }
-        });
-        assert_eq!(allocations, 0);
-        monitor.poll();
-        assert!(!monitor.result_ready());
-        monitor.poll();
-        assert!(
-            !monitor.result_ready(),
-            "empty probe cannot change progress"
-        );
-    }
-
     #[test]
     fn unchanged_loaded_snapshots_need_no_initial_file_publication() {
         let file = File::new("loaded-baseline");
@@ -534,7 +469,6 @@ mod tests {
         let resource = file.resource();
         let (mut monitor, send) = quiet(resource.clone());
         send.send(Observation {
-            publication: None,
             subscription: 6,
             kind: ObservationKind::Changed(file.path.clone(), DiskState::Missing),
         })
@@ -547,7 +481,6 @@ mod tests {
         assert!(monitor.job.is_none());
         assert!(send
             .send(Observation {
-                publication: None,
                 subscription: 7,
                 kind: ObservationKind::Changed(file.path.clone(), DiskState::Missing)
             })
@@ -571,7 +504,6 @@ mod tests {
         assert_eq!(allocations, 0);
         // Inject completion directly: no wall-clock wait for the job lifetime.
         send.send(Observation {
-            publication: None,
             subscription: 7,
             kind: ObservationKind::Finished(true),
         })

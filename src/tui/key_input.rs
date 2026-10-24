@@ -170,22 +170,6 @@ pub(super) trait Source {
 
 struct Terminal;
 
-struct CheckedTerminal<'a>(&'a mut dyn FnMut() -> event::ingress::ResultReadiness);
-impl Source for CheckedTerminal<'_> {
-    fn poll(&mut self, timeout: Duration) -> io::Result<bool> {
-        event::poll_checked(timeout, self.0).map_err(lost_or)
-    }
-    fn read(&mut self) -> io::Result<Event> {
-        Terminal.read()
-    }
-    fn read_stamped(&mut self) -> io::Result<(Event, Instant, Instant)> {
-        Terminal.read_stamped()
-    }
-    fn ended(&mut self) -> Option<InputEnded> {
-        Terminal.ended()
-    }
-}
-
 /// Set by the watcher thread when the terminal on standard input hung up.
 static HUNG_UP: AtomicBool = AtomicBool::new(false);
 
@@ -526,6 +510,21 @@ pub(super) fn begin_collection() -> u64 {
     }
 }
 
+pub(super) fn collection_pending() -> bool {
+    #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
+    {
+        LISTENER.with(|slot| {
+            slot.borrow()
+                .as_ref()
+                .is_some_and(|listener| listener.collection_pending())
+        })
+    }
+    #[cfg(all(target_os = "wasi", target_vendor = "wasmer"))]
+    {
+        false
+    }
+}
+
 pub(super) fn collection_complete() {
     #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
     LISTENER.with(|slot| {
@@ -567,32 +566,14 @@ pub(super) fn poll(timeout: Duration) -> io::Result<bool> {
 }
 
 pub(super) fn readiness(timeout: Duration) -> io::Result<Readiness> {
-    readiness_checked(timeout, &mut || event::ingress::ResultReadiness::Uncovered)
-}
-pub(super) fn readiness_checked(
-    timeout: Duration,
-    ready: &mut dyn FnMut() -> event::ingress::ResultReadiness,
-) -> io::Result<Readiness> {
-    let terminal_ready = if listener_enabled() {
-        with_decoder(|decoder| decoder.poll(&mut CheckedTerminal(ready), timeout))?
-    } else {
-        with_decoder(|decoder| decoder.poll(&mut Terminal, timeout))?
-    };
+    let terminal_ready = with_decoder(|decoder| decoder.poll(&mut Terminal, timeout))?;
     if terminal_ready {
         Ok(Readiness::Terminal)
-    } else if worker_ready()
-        || (listener_enabled() && ready() == event::ingress::ResultReadiness::Ready)
-    {
+    } else if worker_ready() {
         Ok(Readiness::Worker)
     } else {
         Ok(Readiness::Timeout)
     }
-}
-pub(super) fn poll_checked(
-    timeout: Duration,
-    ready: &mut dyn FnMut() -> event::ingress::ResultReadiness,
-) -> io::Result<bool> {
-    readiness_checked(timeout, ready).map(|ready| ready == Readiness::Terminal)
 }
 
 /// The UI owns this decoder in both modes, including cursor query retention.
@@ -603,16 +584,8 @@ pub(super) fn read_observed() -> io::Result<InputEvent> {
     })
 }
 
-#[cfg(test)]
 pub(super) fn read_interruptible() -> io::Result<Option<InputEvent>> {
-    read_interruptible_checked(&mut || event::ingress::ResultReadiness::Uncovered)
-}
-pub(super) fn read_interruptible_checked(
-    ready: &mut dyn FnMut() -> event::ingress::ResultReadiness,
-) -> io::Result<Option<InputEvent>> {
-    if listener_enabled()
-        && readiness_checked(Duration::from_secs(86_400), ready)? != Readiness::Terminal
-    {
+    if listener_enabled() && readiness(Duration::from_secs(86_400))? != Readiness::Terminal {
         return Ok(None);
     }
     read_observed().map(Some)
@@ -862,10 +835,8 @@ impl Decoder {
 }
 
 #[cfg(all(test, not(all(target_os = "wasi", target_vendor = "wasmer"))))]
-pub(super) fn assert_rearmed_wait_for_test(
-    ready: &mut dyn FnMut() -> event::ingress::ResultReadiness,
-) {
-    listener::assert_rearmed_wait_for_test(ready);
+pub(super) fn assert_rearmed_wait_for_test() {
+    listener::assert_rearmed_wait_for_test();
 }
 
 #[cfg(test)]

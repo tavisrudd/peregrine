@@ -136,13 +136,6 @@ impl crate::resource::SnapshotAuthority for Authority {
 }
 /// Record controller ingress that is not a reply to one of our requests as a
 /// Socket event, naming its method and, when it has one, its resource.
-fn socket_event(method: &'static str, uri: Option<&str>) {
-    if let Some(id) = crate::wake::record_origin(crate::event_trace::Origin::Socket) {
-        cause(id, method, uri);
-        crate::event_trace::flush();
-    }
-    crate::wake::signal_only();
-}
 fn cause(id: crate::event_trace::EventId, method: &'static str, uri: Option<&str>) {
     for record in cause_records(id, method, uri).into_iter().flatten() {
         crate::event_trace::emit(record);
@@ -230,9 +223,11 @@ pub(crate) struct Client {
     outgoing: mpsc::SyncSender<Vec<u8>>,
     outgoing_wake: UnixStream,
     queued: AtomicUsize,
-    controls: mpsc::SyncSender<QueuedControl>,
-    ready: Mutex<mpsc::Receiver<QueuedControl>>,
+    controls: crate::worker::UiSender<QueuedControl>,
+    ready: Mutex<crate::worker::UiReceiver<QueuedControl>>,
     controls_waiting: AtomicUsize,
+    changes: crate::worker::UiSender<()>,
+    changed: Mutex<crate::worker::UiReceiver<()>>,
     configuration: Mutex<Option<Configuration>>,
     registration: std::sync::OnceLock<Configuration>,
     admitted: Mutex<HashSet<String>>,
@@ -284,7 +279,9 @@ impl Connection {
         let (outgoing_wake, wake_reader) = UnixStream::pair()?;
         outgoing_wake.set_nonblocking(true)?;
         wake_reader.set_nonblocking(true)?;
-        let (controls, ready) = mpsc::sync_channel(MAX_CONTROL);
+        let (controls, ready) =
+            crate::worker::ui_sync_channel(MAX_CONTROL, crate::wake::CONTROLLER_RESULTS);
+        let (changes, changed) = crate::worker::ui_sync_channel(1, crate::wake::CONTROLLER_RESULTS);
         let client = Arc::new(Client {
             epoch: super::discriminator("e"),
             outgoing: send,
@@ -293,6 +290,8 @@ impl Connection {
             controls,
             ready: Mutex::new(ready),
             controls_waiting: AtomicUsize::new(0),
+            changes,
+            changed: Mutex::new(changed),
             configuration: Mutex::new(None),
             registration: std::sync::OnceLock::new(),
             admitted: Mutex::new(HashSet::new()),
@@ -321,6 +320,14 @@ impl Connection {
 }
 
 impl Client {
+    fn socket_event(&self, method: &'static str, uri: Option<&str>) {
+        if let Some(id) = crate::wake::record_origin(crate::event_trace::Origin::Socket) {
+            cause(id, method, uri);
+            crate::event_trace::flush();
+        }
+        let _ = self.changes.try_publish(());
+    }
+
     fn limit(&self) -> usize {
         self.configuration
             .lock()
@@ -370,7 +377,7 @@ impl Client {
         for (_, pending) in self.pending.lock().unwrap().drain() {
             let _ = pending.try_send(Err(reason.to_owned()));
         }
-        socket_event("controller disconnected", None);
+        self.socket_event("controller disconnected", None);
     }
     pub(crate) fn accepts(&self, uri: &str) -> bool {
         let Some((scheme, _)) = uri.split_once(':') else {
@@ -396,9 +403,14 @@ impl Client {
         self.connected.load(Ordering::Acquire)
     }
     pub(crate) fn needs_poll(&self) -> bool {
-        self.controls_waiting.load(Ordering::Acquire) != 0
+        self.controls_waiting.load(Ordering::Acquire) != 0 || self.changes.has_pending()
     }
     pub(crate) fn take(&self) -> Option<QueuedControl> {
+        if self.changes.has_pending() {
+            if let Ok(changed) = self.changed.try_lock() {
+                let _ = changed.try_recv();
+            }
+        }
         if !self.needs_poll() {
             return None;
         }
@@ -526,7 +538,7 @@ impl Client {
                     slot.observed.fetch_add(1, Ordering::Release);
                     slot.snapshot = None;
                 }
-                socket_event("fs.changed", Some(uri.as_str()));
+                self.socket_event("fs.changed", Some(uri.as_str()));
                 return Ok(());
             }
             if message.get("id").is_none() && method != "request.cancel" {
@@ -585,7 +597,7 @@ impl Client {
                 admitted.insert(id.clone());
             }
             self.controls_waiting.fetch_add(1, Ordering::Release);
-            if let Err(error) = self.controls.try_send(QueuedControl::new(Request {
+            if let Err(error) = self.controls.try_publish(QueuedControl::new(Request {
                 id: id.clone(),
                 control,
             })) {
@@ -601,7 +613,6 @@ impl Client {
                 };
             }
             crate::event_trace::flush();
-            crate::wake::signal_only();
             return Ok(());
         }
         let id = message["id"].as_str().ok_or("missing response ID")?;

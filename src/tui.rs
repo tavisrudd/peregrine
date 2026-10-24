@@ -4605,8 +4605,10 @@ fn run_core_loop(
     }
     loop {
         let work_pass = crate::event_trace::WorkPass::begin();
-        runtime.frame.optional_dirty |=
-            input_orchestration::source_results_dirty(key_input::begin_collection());
+        runtime.frame.optional_dirty |= input_orchestration::source_results_dirty(
+            key_input::begin_collection(),
+            key_input::collection_pending(),
+        );
         if runtime
             .frame
             .optional_deadline
@@ -5648,15 +5650,7 @@ fn run_core_loop(
             let companion_waiting = runtime.navigation.source_view.is_none()
                 && runtime.navigation.app.link_preview_waiting();
             if let Some((due, reason, class)) = pulse_due.filter(|_| !companion_waiting) {
-                if !key_input::poll_checked(
-                    due.saturating_duration_since(Instant::now()),
-                    &mut || {
-                        input_orchestration::result_readiness(
-                            runtime,
-                            pending_visit.is_some() || pending_entries.is_some(),
-                        )
-                    },
-                )? {
+                if !key_input::poll(due.saturating_duration_since(Instant::now()))? {
                     if reason == "damage-overlay" {
                         runtime.frame.display.presenter.tick_damage_on_screen(
                             output,
@@ -6097,14 +6091,7 @@ fn run_core_loop(
                 &runtime.frame.echo,
                 &runtime.navigation.pace,
                 owners,
-                |timeout| {
-                    key_input::poll_checked(timeout, &mut || {
-                        input_orchestration::result_readiness(
-                            runtime,
-                            pending_visit.is_some() || pending_entries.is_some(),
-                        )
-                    })
-                },
+                key_input::poll,
                 || {
                     let entries = runtime.navigation.app.entries.as_ref();
                     (pending_entries.is_some()
@@ -6219,12 +6206,6 @@ fn run_core_loop(
                     output,
                     flash_due,
                     wheel_due,
-                    || {
-                        input_orchestration::result_readiness(
-                            runtime,
-                            pending_visit.is_some() || pending_entries.is_some(),
-                        )
-                    },
                 )?
                 else {
                     continue;

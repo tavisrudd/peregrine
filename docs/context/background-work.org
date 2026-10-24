@@ -134,74 +134,57 @@ publication always precedes pause acknowledgement. Cursor queries use the
 UI decoder without pausing. Off starts no listener or ring and retains the
 existing UI reader and kernel wait; browser sessions also read directly.
 
-=src/wake.rs= owns three separate 128-byte-aligned lines: the monitored
-doorbell holds only the listener tail and named worker bits, the UI writes
-head, and cold control has separate command and acknowledgement writers.
-Input publishes batched tail Release stores; UI acquires and copies records
-before releasing head. Neither input endpoint uses read-modify-write or
-locks. Workers publish results before fetch_or of their named bit and the
-unconditional nonblocking kernel notification. The runner swaps the bits
-once per collection boundary; probes and cursor queries never clear them.
-Consumed notifications retain a collection generation until that pass ends;
-a notification consumed by a nested query forces another pass.
+=src/wake.rs= owns three separate 128-byte-aligned lines. The monitored
+doorbell contains only the listener tail and the worker word; UI writes head,
+and cold control has separate command and acknowledgement writers. Input
+publishes batched tail Release stores; UI acquires and copies records before
+releasing head. Neither input endpoint uses read-modify-write or locks.
 
-WorkerJob exposes a producer-owned one-shot result marker, a producer-end
-marker and its existing deadline. Publication sets readiness before its
-normal notification; probes never clear it. The handle's owner retires the
-fact after actual collection or cancellation. The point-information owner
-lends this fact without scheduling, consuming or changing hover state.
-LatestWorker results and collector replies carry serialized publication
-sequences. File observations carry the same progress, with receiver-local
-failure envelopes explicitly distinguished. ResultProgress compares
-committed and actually consumed sequences using bounded wrap arithmetic;
-an early receipt followed by a delayed commit does not create backlog,
-and empty probes cannot acknowledge unseen work. The notice queue commits
-and records removal under its existing lock, while its wait predicate
-loads progress without locking.
+=src/worker/ui_channel.rs= is the result publication boundary. Its private
+receiver is constructed only together with a sender and the session transport.
+Publication enqueues the payload, commits any owner metadata, then rings the
+doorbell and its nonblocking kernel socket. WorkerJob and LatestWorker results,
+source syntax and outlines, document stages, file observations, collector
+replies, controller controls/change notices, detached-program notices and disk
+writer failures and background-panic notices use this primitive. Worker requests and disk output are not UI
+results; a production-source guard permits their explicit non-UI channels and
+rejects other bare channels and sends under =src/tui=.
 
-The runner lends its wait predicate through key_input and the injected
-crossterm source for that call only. ResultReadiness distinguishes ready,
-empty with complete coverage, and uncovered. There is no callback registry
-or process-global pointer. Probes retain the worker word and collection
-latch; the post-arm callback only reads authoritative owner facts. The
-existing mode Provider interface lends an optional readiness fact. Org's
-query provider records the request generation proved to have no query
-work; the wait predicate reads that stamp without locking Refresh or
-examining the document. A new request invalidates the stamp. Active query
-work and backend streams remain uncovered. Existing adoption and
-notification policy remains with each owner.
+The session transport token is captured before startup jobs, without creating a
+listener or detecting hardware. Starting input binds that token to the session
+notifier. Early channels and persistent producers can therefore publish to the
+live doorbell without a signal or a hop through the listener. Scoped contexts
+also follow jobs, latest requests and raw highlight/opener threads. Exceptional
+signal-safe callbacks retain SIGWINCH; identified unchanged-size transport
+resizes are discarded even after their collection has completed.
 
-Navigation delegates to the selected interpretation's mode runtime. Buried
-buffers and mode views do not require scanning or suppress monitored waits:
-results eligible for adoption publish before notifying the session doorbell.
-Burial cancels window-local highlighting and previews; quiet cache work keeps
-its existing policy and cannot independently request adoption. Attached
-windows still lack complete coverage and use a named kernel fallback.
-The runner lends its predicate to notice, pulse and terminal waits, including
-its local visit/entry-slot presence. Overlays, editor work and unsupported
-selected or pending owners retain named, bounded kernel polling. Readiness
-and notification do not change scheduling, demand or adoption policies.
+The worker word's low 32 bits name owners, while its high 32 bits count rings
+until collection. The count makes a publication with no naming bit observable.
+Workers OR names and increment the count after publishing; UI swaps the word
+once at collection entry, never in probes, hardware slices or cursor queries.
+The retained diagnostic generation accumulates those counts. Consumed kernel
+notifications retain a collection obligation until the captured pass ends;
+a notification consumed by a nested query forces another pass. That socket
+latch also protects the bounded counter's wrap.
 
-The worker bits are hints. Hardware waits require authoritative owner
-readiness after arming, without an intervening clear; incomplete coverage
-keeps the kernel wait. Source views borrow the shared service's
-notifying-only readiness and their existing projection/style job facts;
-quiet cache publications do not become notifying results. Active source
-search remains uncovered. The runner maps the once-per-wake SOURCE_RESULTS
-hint to C903's named source-result dirty bit with a plain UI-thread OR;
-unrelated worker bits cannot request source demand or optional source work.
-The three-second activity window and 250-microsecond slice remain bounded
-by UI deadlines. Unsupported processors, unknown monitor granules and
-invalid =OV_UI_WAIT_HINT= values keep kernel waiting. Signal-safe and
-pre-session callbacks retain SIGWINCH; a separate transport marker lets UI
-discard identified unchanged-size resize envelopes after collection too.
-Persistent source producers update their enclosing notification scope from the
-newest request's session context. The scope remains installed through terminal
-publication, including when the producer started before the input session.
+Readiness is the doorbell, without an owner scan, coverage enum or retained-owner
+registry. A successful UI dequeue requests another collection pass, so a bounded
+drain cannot strand a remaining queue behind an acknowledged notification.
+The next pass clears that retry before collecting, and any publication during
+the pass remains pending. Worker bits name work and records; they cannot gate a
+wake or source collection. Any result wake or drain retry can arm source-result
+collection without creating UI source demand. Existing applicability, demand,
+adoption and cancellation remain with their owners. Buried buffers, mode views,
+attached windows and split count do not participate in the wait predicate.
 
-Scoped notification contexts travel through jobs and latest requests,
-including raw source-highlight and opener launch sites, so ordinary worker
-results notify UI directly without depending on listener progress.
+After MONITORX, the UI rechecks raw-ring and doorbell readiness without clearing
+either, then executes at most a 250-microsecond slice within the three-second
+activity window. Cursor queries use their bounded kernel wait while retaining
+worker notifications for ordinary collection. Expired activity, unsupported
+processors, unknown monitor granules and invalid =OV_UI_WAIT_HINT= values use
+the kernel socket. New input re-arms the window independently of buffer state.
+Persistent source producers retain their requesting session scope through
+terminal publication, including when started before terminal ownership.
 
 =src/worker/affinity.rs= reads the online sysfs topology. On Linux hosts
 with at least four physical cores and known, differing maximum frequencies,
@@ -467,7 +450,7 @@ projection receiver -> provenance check -> compact window capture
   shared by document resize events, =fit_shown_document= and the document branch
   of =fit_active_view=, keeps a projection that fits exactly. Changed geometry
   first tries =adopt_retained_render= on the UI thread and starts no stage when
-  it hits. =spawn_tree_width_render= is one quiet
+  it hits. =spawn_tree_width_render= is one background
   =WorkerJob= that renders a settled window's rows at its tree-shown body width
   into the same retained renders; it runs on the pool's low-priority lane
   (=WorkerJob::spawn_low_priority=, nice 10), starts only after a frame of the loaded window
@@ -527,10 +510,9 @@ projection receiver -> provenance check -> compact window capture
   errors. =spawn_waking_with_deadline= shares that publication policy while
   preserving the caller's deadline; project-file scans use it so a completed
   listing does not wait for the input loop's polling timeout.
-  =LatestWorker::spawn_waking= gives foreground query owners the same
-  publish-before-wake ordering, including errors. Speculative workers retain
-  their ordinary notification policy. Ordinary jobs keep
-  their existing completion policy. =run_command= runs child
+  =LatestWorker::spawn_waking= retains foreground owners' completion hook.
+  All result channels publish before notifying, including ordinary and
+  speculative jobs; hooks may additionally name their existing owner bit. =run_command= runs child
   processes under the same deadline
   and cancellation token. The primitives do not depend on App or Navigation.
   Tests can block on =WorkerJob::wait_ready= without consuming the owner's

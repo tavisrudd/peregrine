@@ -388,42 +388,35 @@ pub(super) fn elisp_string(text: &str) -> String {
 
 /// Failures of detached programs and advisory CPU-restoration notices,
 /// delivered to the echo area and `*log*` through the existing notice queue.
-static NOTICES: Mutex<Vec<String>> = Mutex::new(Vec::new());
-static NOTICES_PENDING: AtomicBool = AtomicBool::new(false);
-static NOTICE_PROGRESS: crate::worker::ResultProgress = crate::worker::ResultProgress::new();
-static NOTICES_CONSUMED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-
-pub(super) fn notices_ready() -> bool {
-    NOTICE_PROGRESS.ready_after(NOTICES_CONSUMED.load(Ordering::Relaxed))
+fn notices() -> &'static (
+    crate::worker::UiSender<String>,
+    Mutex<crate::worker::UiReceiver<String>>,
+) {
+    static NOTICES: std::sync::OnceLock<(
+        crate::worker::UiSender<String>,
+        Mutex<crate::worker::UiReceiver<String>>,
+    )> = std::sync::OnceLock::new();
+    NOTICES.get_or_init(|| {
+        let (send, receive) = crate::worker::ui_channel(crate::wake::EXTERNAL_NOTICES);
+        (send, Mutex::new(receive))
+    })
 }
 
 /// Take the queued failure notices of detached programs.
 pub(super) fn take_notices() -> Vec<String> {
-    // The relaxed load keeps the common case to a plain read of the flag.
-    if !NOTICES_PENDING.load(Ordering::Relaxed) || !NOTICES_PENDING.swap(false, Ordering::AcqRel) {
+    if !notices().0.has_pending() {
         return Vec::new();
     }
-    let mut notices = NOTICES.lock().unwrap_or_else(PoisonError::into_inner);
-    let taken = std::mem::take(&mut *notices);
-    if !taken.is_empty() {
-        crate::event_trace::record_work(
-            crate::event_trace::WorkKind::Collected,
-            crate::wake::EXTERNAL_NOTICES,
-        );
-        NOTICES_CONSUMED.store(NOTICE_PROGRESS.committed(), Ordering::Relaxed);
-    }
-    taken
+    notices()
+        .1
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .try_iter()
+        .collect()
 }
 
 pub(super) fn push_notice(notice: String) {
-    {
-        let mut notices = NOTICES.lock().unwrap_or_else(PoisonError::into_inner);
-        notices.push(notice);
-        NOTICE_PROGRESS.commit(NOTICE_PROGRESS.committed().wrapping_add(1));
-        NOTICES_PENDING.store(true, Ordering::Release);
-    }
-    // Show the notice now, not when the next key arrives.
-    super::wake::result_ready_for(crate::wake::EXTERNAL_NOTICES);
+    let _ = notices().0.publish(notice);
 }
 
 /// Spawn `command` with null stdio and wait for it on an `ov-opener` thread,

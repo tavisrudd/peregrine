@@ -90,7 +90,7 @@ impl ControlledHighlight {
 
 struct Worker {
     requests: Option<mpsc::Sender<WorkerInput>>,
-    results: mpsc::Receiver<HighlightResult>,
+    results: crate::worker::UiReceiver<HighlightResult>,
     token: Weak<()>,
 }
 
@@ -111,7 +111,7 @@ impl Worker {
             syntax: SyntaxColours::default(),
         };
         let (requests, input) = mpsc::channel();
-        let (output, results) = mpsc::channel();
+        let (output, results) = crate::worker::ui_channel(crate::wake::SOURCE_RESULTS);
         let token = Arc::new(());
         let weak = Arc::downgrade(&token);
         spawn_highlight_worker(setup, input, output, token).unwrap();

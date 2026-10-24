@@ -3,6 +3,190 @@
 use super::DeferredExtras;
 use std::path::PathBuf;
 
+/// No result receiver can be made from a bare channel. Publication methods
+/// belong to UiSender; remaining send/try_send calls are worker requests only.
+fn ui_channel_violations(path: &str, source: &str) -> Vec<String> {
+    fn visit(
+        node: tree_sitter::Node<'_>,
+        source: &str,
+        function: &str,
+        calls: &mut Vec<(String, String)>,
+    ) {
+        let text = |node: tree_sitter::Node<'_>| -> String {
+            node.utf8_text(source.as_bytes())
+                .unwrap()
+                .chars()
+                .filter(|c| !c.is_whitespace())
+                .collect()
+        };
+        let function = if node.kind() == "function_item" {
+            text(node.child_by_field_name("name").unwrap())
+        } else {
+            function.to_owned()
+        };
+        if node.kind() == "use_declaration" {
+            let imported = text(node);
+            if imported.contains("mpsc")
+                && (imported.contains("channel") || imported.contains("mpscas"))
+            {
+                calls.push((function.clone(), format!("import:{imported}")));
+            }
+        }
+        if node.kind() == "call_expression" {
+            let callee = node.child_by_field_name("function").unwrap();
+            let name = text(callee);
+            let constructor = name.split("::<").next().unwrap();
+            if constructor.ends_with("::channel")
+                || constructor.ends_with("::sync_channel")
+                || name == "sync_channel"
+                || (name == "channel"
+                    && source.lines().any(|line| {
+                        line.contains("use ") && line.contains("mpsc") && line.contains("channel")
+                    }))
+            {
+                calls.push((function.clone(), "channel".into()));
+            }
+            if name.ends_with("::send") || name.ends_with("::try_send") {
+                calls.push((function.clone(), "qualified raw send".into()));
+            }
+            if callee.kind() == "field_expression" {
+                let method = text(callee.child_by_field_name("field").unwrap());
+                if matches!(method.as_str(), "send" | "try_send") {
+                    calls.push((
+                        function.clone(),
+                        format!(
+                            "send:{}",
+                            text(callee.child_by_field_name("value").unwrap())
+                        ),
+                    ));
+                }
+            }
+        }
+        let mut attributes = String::new();
+        let mut cursor = node.walk();
+        for child in node.named_children(&mut cursor) {
+            if child.kind() == "attribute_item" {
+                attributes.push_str(&text(child));
+                continue;
+            }
+            if matches!(child.kind(), "line_comment" | "block_comment") {
+                continue;
+            }
+            let test = attributes.contains("#[test]")
+                || attributes.contains("#[cfg(test)]")
+                || (attributes.contains("#[cfg(all(")
+                    && attributes.contains("test")
+                    && !attributes.contains("any(")
+                    && !attributes.contains("not(test)"));
+            if !test {
+                visit(child, source, &function, calls);
+            }
+            attributes.clear();
+        }
+    }
+    let mut parser = tree_sitter::Parser::new();
+    parser
+        .set_language(&tree_sitter_rust::LANGUAGE.into())
+        .unwrap();
+    let tree = parser.parse(source, None).unwrap();
+    let mut calls = Vec::new();
+    visit(tree.root_node(), source, "", &mut calls);
+    let mut constructors = 0;
+    calls
+        .into_iter()
+        .filter_map(|(function, call)| {
+            // These three channels carry requests away from UI, never results:
+            // syntax WorkerInput, collector Request, and disk-log output strings.
+            let allowed = match (path, function.as_str(), call.as_str()) {
+                ("src/tui/source_view/service.rs", "start", "channel")
+                | ("src/tui/interaction_collector.rs", "start", "channel")
+                | ("src/tui/disk_log.rs", "start_with", "channel") => {
+                    constructors += 1;
+                    constructors == 1
+                }
+                (
+                    "src/tui/source_view/service.rs",
+                    _,
+                    "send:self.service.requests" | "send:whole.worker",
+                ) => true,
+                ("src/tui/source_view.rs", _, "send:self.request") => true, // SourceDemand sends WorkerInput.
+                ("src/tui/interaction_collector.rs", "request", "send:service.request") => true,
+                ("src/tui/disk_log.rs", "log", "send:sender") => true,
+                // The disk writer's explicit request-only constructor import.
+                (
+                    "src/tui/disk_log.rs",
+                    _,
+                    "import:usestd::sync::mpsc::{sync_channel,Receiver,SyncSender,TrySendError};",
+                ) => true,
+                _ => false,
+            };
+            (!allowed).then(|| format!("{path}: {function}: {call}"))
+        })
+        .collect()
+}
+
+#[test]
+fn ui_results_cannot_bypass_publication_channels() {
+    use crate::test_fixtures::{is_tui_test_suite, SOURCES, TEST_ONLY_SOURCES};
+    let mut violations = Vec::new();
+    for &(path, source) in SOURCES {
+        if path == "src/tui/source_view/embedded_tests.rs" {
+            let parent = SOURCES
+                .iter()
+                .find(|(path, _)| *path == "src/tui/source_view.rs")
+                .unwrap()
+                .1;
+            assert!(parent.contains("#[cfg(test)]\nmod embedded_tests;"));
+            continue;
+        }
+        if path.starts_with("src/tui/")
+            && !TEST_ONLY_SOURCES.contains(&path)
+            && !is_tui_test_suite(path, SOURCES)
+        {
+            violations.extend(ui_channel_violations(path, source));
+        }
+    }
+    assert!(
+        violations.is_empty(),
+        "unnotified UI channels: {violations:#?}"
+    );
+}
+
+#[test]
+fn publication_guard_rejects_constructors_and_raw_sends_but_ignores_fixtures() {
+    assert_eq!(
+        ui_channel_violations(
+            "src/tui/new.rs",
+            r#"
+        fn start() { let (tx, rx) = std::sync::mpsc::channel::<u8>(); tx.send(1); }
+        #[cfg(test)] mod tests { fn fixture() { mpsc::channel(); tx.send(1); } }
+        fn later() { tx.try_send(2); }
+    "#
+        )
+        .len(),
+        3
+    );
+    assert!(!ui_channel_violations(
+        "src/tui/new.rs",
+        "use std::sync::mpsc::{channel as make}; fn start() { make(); }"
+    )
+    .is_empty());
+    assert!(!ui_channel_violations(
+        "src/tui/new.rs",
+        "fn start() { std::sync::mpsc::Sender::send(&tx, 1); }"
+    )
+    .is_empty());
+    // Adding a second channel to an allowed request constructor is forbidden.
+    assert_eq!(
+        ui_channel_violations(
+            "src/tui/source_view/service.rs",
+            "fn start() { mpsc::channel(); mpsc::channel(); }"
+        )
+        .len(),
+        1
+    );
+}
+
 #[test]
 fn successful_admission_returns_extra_files_once() {
     let files = [PathBuf::from("one.org"), PathBuf::from("two.rs")];

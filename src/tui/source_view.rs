@@ -902,20 +902,14 @@ struct HighlightWork {
 
 /// Closing the worker's sender is also a readiness transition, including an
 /// unwind. The receiver must not wait forever for a final row after failure.
-struct SourcePublicationEnd(
-    Option<Arc<AtomicU64>>,
-    Option<Arc<service::NotifyingProgress>>,
-);
+struct SourcePublicationEnd(Option<Arc<AtomicU64>>);
 
 impl Drop for SourcePublicationEnd {
     fn drop(&mut self) {
         if let Some(publications) = &self.0 {
             publications.fetch_add(1, Ordering::Release);
         }
-        if let Some(notifying) = &self.1 {
-            notifying.commit_terminal();
-        }
-        if self.0.is_some() || self.1.is_some() {
+        if self.0.is_some() {
             crate::wake::result_ready();
         }
     }
@@ -926,7 +920,7 @@ impl Drop for SourcePublicationEnd {
 fn spawn_highlight_worker(
     setup: WorkerSetup,
     requests: mpsc::Receiver<WorkerInput>,
-    results: mpsc::Sender<HighlightResult>,
+    results: crate::worker::UiSender<HighlightResult>,
     token: Arc<()>,
 ) -> io::Result<()> {
     let context = crate::event_trace::current();
@@ -945,10 +939,9 @@ fn spawn_highlight_worker(
 fn spawn_highlight_worker_recording(
     setup: WorkerSetup,
     requests: mpsc::Receiver<WorkerInput>,
-    results: mpsc::Sender<service::SourcePublication>,
+    results: crate::worker::UiSender<service::SourcePublication>,
     token: Arc<()>,
     publications: Option<Arc<AtomicU64>>,
-    notifying: Arc<service::NotifyingProgress>,
 ) -> io::Result<()> {
     let context = crate::event_trace::current();
     let notification =
@@ -958,11 +951,8 @@ fn spawn_highlight_worker_recording(
         .spawn(move || {
             let mut notification = notification.install();
             let _token = token;
-            let _completion = SourcePublicationEnd(publications.clone(), Some(notifying.clone()));
-            let mut wake = move || {
-                notifying.commit_syntax();
-                crate::wake::result_ready();
-            };
+            let _completion = SourcePublicationEnd(publications.clone());
+            let mut wake = crate::wake::result_ready;
             // The publisher owns the sender, so it closes before the outer
             // terminal guard commits, on both normal return and unwind.
             highlight_worker_publishing(
@@ -973,10 +963,7 @@ fn spawn_highlight_worker_recording(
                 move |result, requested| {
                     publish_highlight_result_recorded(
                         &results,
-                        service::SourcePublication {
-                            result,
-                            notifying: requested,
-                        },
+                        result,
                         requested,
                         &mut wake,
                         publications.as_deref(),
@@ -993,7 +980,7 @@ fn spawn_highlight_worker_recording(
 fn highlight_worker(
     setup: WorkerSetup,
     requests: mpsc::Receiver<WorkerInput>,
-    results: mpsc::Sender<HighlightResult>,
+    results: crate::worker::UiSender<HighlightResult>,
     context: Option<crate::event_trace::Context>,
 ) {
     highlight_worker_notifying(setup, requests, results, context, crate::wake::result_ready);
@@ -1003,7 +990,7 @@ fn highlight_worker(
 /// after publication. Background parsing keeps the existing quiet policy.
 #[cfg(test)]
 fn publish_highlight_result<T>(
-    results: &mpsc::Sender<T>,
+    results: &crate::worker::UiSender<T>,
     result: T,
     requested: bool,
     notify: &mut impl FnMut(),
@@ -1012,7 +999,7 @@ fn publish_highlight_result<T>(
 }
 
 fn publish_highlight_result_recorded<T>(
-    results: &mpsc::Sender<T>,
+    results: &crate::worker::UiSender<T>,
     result: T,
     requested: bool,
     notify: &mut impl FnMut(),
@@ -1361,7 +1348,7 @@ fn syntax_colours(highlight: &dyn crate::mode::Highlight) -> SyntaxColours {
 fn highlight_worker_notifying(
     setup: WorkerSetup,
     requests: mpsc::Receiver<WorkerInput>,
-    results: mpsc::Sender<HighlightResult>,
+    results: crate::worker::UiSender<HighlightResult>,
     context: Option<crate::event_trace::Context>,
     mut notify: impl FnMut(),
 ) {
@@ -1876,7 +1863,7 @@ struct SourceWindowStart {
     point: usize,
     worker_setup: Box<WorkerSetup>,
     request_tx: SourceDemand,
-    result_rx: mpsc::Receiver<HighlightResult>,
+    result_rx: crate::worker::UiReceiver<HighlightResult>,
     notice: Option<String>,
     #[cfg(test)]
     worker_token: Arc<()>,
@@ -1944,7 +1931,7 @@ pub(super) struct SourceView {
     /// Exact row coverage of outstanding viewport-only syntax requests.
     pending_visible: IndexMap<Vec<usize>>,
     request: SourceDemand,
-    result: mpsc::Receiver<HighlightResult>,
+    result: crate::worker::UiReceiver<HighlightResult>,
     /// Results a test's blocking wait took off the channel before `poll`
     /// handles them.
     #[cfg(test)]
@@ -2675,9 +2662,9 @@ impl SourceView {
         let modified = resource.modified;
         let modified_label = modified
             .map(|modified| super::format_modified_label(modified.into(), chrono::Local::now()));
-        let (outline_tx, outline_rx) = mpsc::channel();
+        let (outline_tx, outline_rx) = crate::worker::ui_channel(crate::wake::SOURCE_RESULTS);
         let outline_start = if let Some(symbols) = initial_outline {
-            let _ = outline_tx.send(prepare_outline(symbols, total, major_mode));
+            let _ = outline_tx.publish(prepare_outline(symbols, total, major_mode));
             None
         } else {
             Some(outline_tx)
@@ -6213,9 +6200,8 @@ impl SourceView {
         );
     }
 
-    /// Local producer bits plus a single shared publication-generation load.
-    /// Pending jobs retain the existing bounded fallback until every producer
-    /// can carry its cause through the doorbell.
+    /// Local optional work plus a shared publication-generation load.
+    /// Pending jobs retain their existing bounded adoption deadlines.
     fn preparation_work(&self) -> u32 {
         let mut dirty = self.source_dirty;
         let (committed, consumed) = self.source_result_readiness();
@@ -6246,31 +6232,6 @@ impl SourceView {
     /// drained the shared service. This accessor is non-consuming and lock-free.
     pub(in crate::tui) fn source_result_readiness(&self) -> (u64, u64) {
         (self.request.publication_generation(), self.publication_seen)
-    }
-
-    /// Quiet shared-cache progress remains outside the wait predicate.
-    pub(in crate::tui) fn notifying_source_results_ready(&self) -> bool {
-        self.request.notifying_results_ready()
-    }
-
-    /// Borrow only publication facts; collection and adoption stay in poll.
-    pub(in crate::tui) fn result_readiness(&self) -> Option<bool> {
-        if self.notifying_source_results_ready()
-            || self
-                .projection_job
-                .as_ref()
-                .is_some_and(WorkerJob::result_ready)
-            || self
-                .literal_style_job
-                .as_ref()
-                .is_some_and(WorkerJob::result_ready)
-        {
-            Some(true)
-        } else {
-            // Search keeps its existing bounded kernel polling until its
-            // owner exposes the same non-consuming readiness contract.
-            (!self.search_work_pending()).then_some(false)
-        }
     }
 
     pub(super) fn waiting(&self) -> bool {
@@ -10881,7 +10842,7 @@ mod tests {
     fn preview_worker_emits_only_requested_rows_and_no_idle_full_pass() {
         let source: String = (0..1000).map(|i| format!("fn f{i}() {{}}\n")).collect();
         let (request_tx, request_rx) = mpsc::channel();
-        let (result_tx, result_rx) = mpsc::channel();
+        let (result_tx, result_rx) = crate::worker::ui_channel(crate::wake::SOURCE_RESULTS);
         let setup = WorkerSetup {
             #[cfg(test)]
             parsed_lines: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
@@ -10930,7 +10891,7 @@ mod tests {
         drop(request_tx);
         worker.join().unwrap();
         assert_eq!(
-            result_rx.into_iter().count(),
+            std::iter::from_fn(|| result_rx.recv().ok()).count(),
             0,
             "unexpected offscreen work"
         );
@@ -10970,7 +10931,7 @@ mod tests {
 
     fn far_rows(name: &str, source: &str, line: usize) -> Vec<(bool, String)> {
         let (request_tx, request_rx) = mpsc::channel();
-        let (result_tx, result_rx) = mpsc::channel();
+        let (result_tx, result_rx) = crate::worker::ui_channel(crate::wake::SOURCE_RESULTS);
         let setup = worker_setup(source, name);
         let chunk = (line - 1) / CHUNK;
         let offset = (line - 1) % CHUNK;
@@ -11080,7 +11041,7 @@ mod tests {
         // rest of the chunk, and a scrolled viewport's new rows later.
         let source: String = (0..600).map(|i| format!("fn item{i}() {{}}\n")).collect();
         let (request_tx, request_rx) = mpsc::channel();
-        let (result_tx, result_rx) = mpsc::channel();
+        let (result_tx, result_rx) = crate::worker::ui_channel(crate::wake::SOURCE_RESULTS);
         let setup = worker_setup(&source, "viewport.rs");
         let demand = |rows: std::ops::Range<usize>| {
             WorkerInput::Demand(Request {
@@ -11135,7 +11096,7 @@ mod tests {
         view.wait_until("exact rows", |view| view.row_exact(1));
         view.cache.remove(&2);
         view.partial.remove(&2);
-        let (send, receive) = mpsc::channel();
+        let (send, receive) = crate::worker::ui_channel(crate::wake::SOURCE_RESULTS);
         view.result = receive;
         let epoch = view.highlight_epoch;
         let theme = view.worker_setup.syntax;
@@ -11616,7 +11577,7 @@ mod tests {
     #[test]
     fn burial_discards_queued_rows_and_full_pass_completion() {
         let (mut view, path) = open_ready("burial-results", "rs", "fn first() {}\n", None);
-        let (send, receive) = mpsc::channel();
+        let (send, receive) = crate::worker::ui_channel(crate::wake::SOURCE_RESULTS);
         view.result = receive;
         send.send(HighlightResult::Chunk {
             epoch: view.highlight_epoch,
@@ -11650,7 +11611,7 @@ mod tests {
     fn a_failed_full_pass_reports_once_and_goes_quiet() {
         let source: String = (0..1000).map(|i| format!("fn f{i}() {{}}\n")).collect();
         let (request_tx, request_rx) = mpsc::channel();
-        let (result_tx, result_rx) = mpsc::channel();
+        let (result_tx, result_rx) = crate::worker::ui_channel(crate::wake::SOURCE_RESULTS);
         let setup = WorkerSetup {
             #[cfg(test)]
             parsed_lines: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
@@ -12192,7 +12153,7 @@ mod tests {
             column: None,
         };
         let mut view = SourceView::open(&link, 80, 12).unwrap();
-        let (tx, rx) = mpsc::channel();
+        let (tx, rx) = crate::worker::ui_channel(crate::wake::SOURCE_RESULTS);
         view.result = rx;
         for chunk in 0..MAX_RESULTS_PER_POLL * 2 + 1 {
             tx.send(HighlightResult::Chunk {
@@ -12222,7 +12183,7 @@ mod tests {
     fn worker_serves_requests_then_completes_the_full_pass() {
         let source: String = (0..1000).map(|i| format!("fn f{i}() {{}}\n")).collect();
         let (request_tx, request_rx) = mpsc::channel();
-        let (result_tx, result_rx) = mpsc::channel();
+        let (result_tx, result_rx) = crate::worker::ui_channel(crate::wake::SOURCE_RESULTS);
         let setup = WorkerSetup {
             #[cfg(test)]
             parsed_lines: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
@@ -12416,7 +12377,7 @@ mod tests {
         let themes = syntax_themes();
         faces::activate(&[]);
         let mut view = SourceView::open(&link, 80, 12).unwrap();
-        let (tx, rx) = mpsc::channel();
+        let (tx, rx) = crate::worker::ui_channel(crate::wake::SOURCE_RESULTS);
         view.result = rx;
         faces::activate(&[&themes.themes["nord"]]);
         assert!(view.restyle());
@@ -12465,7 +12426,7 @@ mod tests {
             column: None,
         };
         let mut view = SourceView::open(&link, 80, 12).unwrap();
-        let (tx, rx) = mpsc::channel();
+        let (tx, rx) = crate::worker::ui_channel(crate::wake::SOURCE_RESULTS);
         view.result = rx;
         view.pending.clear();
         tx.send(HighlightResult::Chunk {
@@ -12499,7 +12460,7 @@ mod tests {
             column: None,
         };
         let mut view = SourceView::open(&link, 80, 12).unwrap();
-        let (tx, rx) = mpsc::channel();
+        let (tx, rx) = crate::worker::ui_channel(crate::wake::SOURCE_RESULTS);
         view.result = rx;
         view.pending.insert(0);
         tx.send(HighlightResult::Chunk {
@@ -14027,9 +13988,9 @@ mod tests {
     }
 
     #[test]
-    fn source_generation_is_published_before_waking_and_includes_quiet_results() {
+    fn source_generation_is_published_before_waking_and_includes_cache_results() {
         let publications = AtomicU64::new(0);
-        let (send, receive) = mpsc::channel();
+        let (send, receive) = crate::worker::ui_channel(crate::wake::SOURCE_RESULTS);
         assert!(publish_highlight_result_recorded(
             &send,
             1,
@@ -14068,7 +14029,7 @@ mod tests {
         let stopped = std::panic::catch_unwind({
             let publications = publications.clone();
             move || {
-                let _completion = SourcePublicationEnd(Some(publications), None);
+                let _completion = SourcePublicationEnd(Some(publications));
                 let _sender = send;
                 panic!("scripted source worker failure");
             }
@@ -14076,53 +14037,6 @@ mod tests {
         assert!(stopped.is_err());
         assert_eq!(publications.load(Ordering::Acquire), 1);
         assert_eq!(receive.try_recv(), Err(mpsc::TryRecvError::Disconnected));
-    }
-
-    #[test]
-    fn wait_readiness_borrows_window_job_results_without_adopting() {
-        let (mut view, path) = open_ready("wait-window-jobs", "rs", "fn first() {}\n", None);
-        view.wait_for_frame_fixture();
-        assert_eq!(view.result_readiness(), Some(false));
-        for projection in [true, false] {
-            let (release, held) = mpsc::channel();
-            if projection {
-                view.projection_job = Some(WorkerJob::spawn("Readiness reflow", move |_| {
-                    held.recv().unwrap();
-                    Err("retained projection result".to_owned())
-                }));
-            } else {
-                view.literal_style_job = Some(WorkerJob::spawn("Readiness style", move |_| {
-                    held.recv().unwrap();
-                    Err("retained styling result".to_owned())
-                }));
-            }
-            assert_eq!(view.result_readiness(), Some(false));
-            release.send(()).unwrap();
-            let until = Instant::now() + Duration::from_secs(5);
-            while view.result_readiness() != Some(true) {
-                assert!(Instant::now() < until);
-                thread::yield_now();
-            }
-            let (_, allocations) = crate::alloc_count::count_allocations(|| {
-                for _ in 0..128 {
-                    assert_eq!(view.result_readiness(), Some(true));
-                }
-            });
-            assert_eq!(allocations, 0);
-            if projection {
-                assert!(
-                    matches!(view.projection_job.as_ref().unwrap().poll(), Some(Err(error)) if error == "retained projection result")
-                );
-                view.projection_job = None;
-            } else {
-                assert!(
-                    matches!(view.literal_style_job.as_ref().unwrap().poll(), Some(Err(error)) if error == "retained styling result")
-                );
-                view.literal_style_job = None;
-            }
-            assert_eq!(view.result_readiness(), Some(false));
-        }
-        fs::remove_file(path).unwrap();
     }
 
     #[test]
@@ -14141,10 +14055,8 @@ mod tests {
         while worker.strong_count() > 1 {
             thread::yield_now();
         }
-        assert!(view.notifying_source_results_ready());
         view.poll();
         assert!(view.request.disconnected());
-        assert!(!view.notifying_source_results_ready());
         view.suspend_highlighting();
         view.resume_highlighting();
         assert!(view.poll());

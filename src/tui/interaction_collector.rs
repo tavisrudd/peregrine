@@ -2,7 +2,7 @@
 //! The UI only publishes bounded trace batches and requests; it never formats charts.
 use super::interaction_statistics::{Kind, Outcome, Snapshot, Statistics};
 use crate::event_trace::{self, Context, Origin, Reader, Record};
-use crate::worker::{Published, ResultProgress, WorkerJob, WorkerPermit};
+use crate::worker::{WorkerJob, WorkerPermit};
 use serde::ser::{SerializeMap, SerializeSeq};
 use serde::{Serialize, Serializer};
 use serde_json::{json, Value};
@@ -39,9 +39,7 @@ struct Request {
 
 struct Service {
     request: SyncSender<Request>,
-    reply: Receiver<Published<Reply>>,
-    progress: Arc<ResultProgress>,
-    consumed: u64,
+    reply: crate::worker::UiReceiver<Reply>,
     job: WorkerJob<()>,
     /// Idle resident-memory sampling, switched by the UI's named commands
     /// and read by the collector only while it is parked.
@@ -49,32 +47,14 @@ struct Service {
 }
 
 struct Replies {
-    send: SyncSender<Published<Reply>>,
-    progress: Arc<ResultProgress>,
-    sequence: u64,
+    send: crate::worker::UiSender<Reply>,
 }
 impl Replies {
-    fn new(send: SyncSender<Published<Reply>>, progress: Arc<ResultProgress>) -> Self {
-        Self {
-            send,
-            progress,
-            sequence: 0,
-        }
+    fn new(send: crate::worker::UiSender<Reply>) -> Self {
+        Self { send }
     }
     fn publish(&mut self, value: Reply) -> bool {
-        self.sequence = self.sequence.wrapping_add(1);
-        if self
-            .send
-            .try_send(Published {
-                sequence: self.sequence,
-                value,
-            })
-            .is_err()
-        {
-            return false;
-        }
-        self.progress.commit(self.sequence);
-        true
+        self.send.try_publish(value).is_ok()
     }
 }
 
@@ -93,9 +73,8 @@ impl Collector {
         full_usage: bool,
     ) -> (Self, Option<String>) {
         let (request, receive_request) = mpsc::sync_channel(1);
-        let (send_reply, reply) = mpsc::sync_channel(1);
-        let progress = Arc::new(ResultProgress::new());
-        let replies = Replies::new(send_reply, Arc::clone(&progress));
+        let (send_reply, reply) = crate::worker::ui_sync_channel(1, crate::wake::COLLECTOR_RESULTS);
+        let replies = Replies::new(send_reply);
         // The collector must neither create its own worker event nor trace its
         // aggregation, which would recursively generate more collector work.
         let _suppressed = event_trace::suppress();
@@ -104,7 +83,7 @@ impl Collector {
         // A startup-only acknowledgement reports placement failures before the
         // first frame. The collector acknowledges before any aggregation work.
         let (started, startup) = if affinity.is_some() {
-            let (send, receive) = mpsc::sync_channel(1);
+            let (send, receive) = crate::worker::ui_sync_channel(1, crate::wake::COLLECTOR_RESULTS);
             (Some(send), Some(receive))
         } else {
             (None, None)
@@ -117,7 +96,7 @@ impl Collector {
                 })
                 .map_err(|error| format!("Collector CPU affinity: {error}"));
             if let Some(started) = started {
-                let _ = started.send(placement.clone());
+                let _ = started.publish(placement.clone());
             }
 
             let _suppressed = event_trace::suppress();
@@ -144,8 +123,6 @@ impl Collector {
                 service: Some(Service {
                     request,
                     reply,
-                    progress,
-                    consumed: 0,
                     job,
                     memory_sampling,
                 }),
@@ -193,13 +170,6 @@ impl Collector {
         self.pending
     }
 
-    pub(super) fn result_ready(&self) -> bool {
-        self.pending
-            && self.service.as_ref().is_some_and(|service| {
-                service.progress.ready_after(service.consumed) || service.job.result_ready()
-            })
-    }
-
     pub(super) fn poll(&mut self) -> Option<Reply> {
         let service = self.service.as_mut()?;
         match service.reply.try_recv() {
@@ -208,9 +178,8 @@ impl Collector {
                     crate::event_trace::WorkKind::Collected,
                     crate::wake::COLLECTOR_RESULTS,
                 );
-                service.consumed = reply.sequence;
                 self.pending = false;
-                Some(reply.value)
+                Some(reply)
             }
             Err(TryRecvError::Empty) => {
                 if let Some(result) = service.job.poll() {
@@ -1638,39 +1607,11 @@ mod tests {
                 0,
                 "collector reply used no direct session notification"
             );
-            assert!(collector.result_ready());
             assert!(matches!(collector.poll(), Some(Reply::Snapshot(_))));
-            assert!(!collector.result_ready());
         }
         let service = collector.service.take().unwrap();
         drop(service.request);
         service.job.wait_result().unwrap();
-    }
-
-    #[test]
-    fn reply_progress_is_nonconsuming_and_late_commit_stays_consumed() {
-        let progress = Arc::new(ResultProgress::new());
-        let (send, receive) = mpsc::sync_channel(1);
-        let mut replies = Replies::new(send.clone(), Arc::clone(&progress));
-        assert!(replies.publish(Reply::Error("first".into())));
-        assert!(progress.ready_after(0));
-        let first = receive.try_recv().unwrap();
-        assert!(!progress.ready_after(first.sequence));
-        send.send(Published {
-            sequence: 2,
-            value: Reply::Error("early".into()),
-        })
-        .unwrap();
-        let early = receive.try_recv().unwrap();
-        assert!(!progress.ready_after(early.sequence));
-        progress.commit(early.sequence);
-        assert!(!progress.ready_after(early.sequence));
-        assert!(matches!(receive.try_recv(), Err(TryRecvError::Empty)));
-        progress.commit(3);
-        assert!(
-            progress.ready_after(early.sequence),
-            "an empty probe cannot acknowledge a later publication"
-        );
     }
 
     #[test]
@@ -1716,7 +1657,8 @@ mod tests {
         for kind in [RequestKind::Snapshot(100), RequestKind::Dump] {
             let reader = event_trace::reader_with_deferred_batches(&[&before_frame, &after_frame]);
             let (request, requests) = mpsc::channel();
-            let (replies, reply) = mpsc::sync_channel(1);
+            let (replies, reply) =
+                crate::worker::ui_sync_channel(1, crate::wake::COLLECTOR_RESULTS);
             request
                 .send(Request {
                     kind,
@@ -1729,14 +1671,14 @@ mod tests {
             collect(
                 reader,
                 requests,
-                Replies::new(replies, Arc::new(ResultProgress::new())),
+                Replies::new(replies),
                 Default::default(),
                 &AtomicBool::new(false),
                 false,
                 &WorkerPermit::for_test(),
             )
             .unwrap();
-            match reply.try_recv().unwrap().value {
+            match reply.try_recv().unwrap() {
                 Reply::Snapshot(snapshot) => assert!(snapshot.projection.contains("backward-char")),
                 Reply::Dump(text) => {
                     let dump: Value = serde_json::from_str(&text).unwrap();

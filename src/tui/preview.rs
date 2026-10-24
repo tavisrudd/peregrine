@@ -3193,7 +3193,7 @@ mod auxiliary_tests {
             panic!("document fixture");
         };
         document.app.record_resize(32, 10);
-        let (_sender, receiver) = std::sync::mpsc::channel();
+        let (_sender, receiver) = crate::worker::ui_channel(crate::wake::WORKER_RESULTS);
         document.stage_rx = Some(receiver.into());
         pending.since = Instant::now() - STYLE_HOLD_LIMIT - Duration::from_secs(1);
         assert!(pending.buffer.geometry_pending());

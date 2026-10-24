@@ -18,6 +18,8 @@ pub(crate) const FILE_RESULTS: u64 = 1 << 4;
 pub(crate) const MODE_RESULTS: u64 = 1 << 5;
 pub(crate) const COLLECTOR_RESULTS: u64 = 1 << 6;
 pub(crate) const CONTROLLER_RESULTS: u64 = 1 << 7;
+pub(crate) const PANIC_NOTICES: u64 = 1 << 8;
+pub(crate) const LOG_RESULTS: u64 = 1 << 9;
 pub(crate) const TERMINAL_CAUSE: u64 = 1 << 31;
 
 /// Names are data shared by cold interaction and slow-frame reports.
@@ -29,6 +31,8 @@ pub(crate) const WORKER_BIT_NAMES: &[(u64, &str)] = &[
     (MODE_RESULTS, "mode results"),
     (COLLECTOR_RESULTS, "collector results"),
     (CONTROLLER_RESULTS, "controller results"),
+    (PANIC_NOTICES, "panic notices"),
+    (LOG_RESULTS, "log results"),
     (TERMINAL_CAUSE, "terminal wake"),
 ];
 
@@ -78,6 +82,11 @@ impl UiLines {
     }
 }
 const _: () = {
+    let mut index = 0;
+    while index < WORKER_BIT_NAMES.len() {
+        assert!(WORKER_BIT_NAMES[index].0 <= u32::MAX as u64);
+        index += 1;
+    }
     assert!(std::mem::size_of::<Doorbell>() == 128);
     assert!(std::mem::align_of::<Doorbell>() == 128);
     assert!(std::mem::offset_of!(Doorbell, tail) == 0);
@@ -283,21 +292,7 @@ pub(crate) fn result_ready_for(bit: u64) {
 }
 
 fn published_for(bit: u64) {
-    REQUESTED.store(true, Ordering::Release);
-    #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
-    if NOTIFICATION.with(|slot| {
-        if let Some(notifier) = &slot.borrow().notifier {
-            notifier.notify_for(bit);
-            true
-        } else {
-            false
-        }
-    }) {
-        return;
-    }
-    #[cfg(all(target_os = "wasi", target_vendor = "wasmer"))]
-    let _ = bit;
-    signal_transport();
+    NotificationContext::capture().publish(bit);
 }
 
 /// Notify an owner whose bounded queue carries its own causal envelope.
@@ -324,24 +319,8 @@ fn signal_transport() {
 /// Ordinary producer publication can wake the monitored UI directly. Keep
 /// signal_only separate: fatal and hangup callbacks must not access Rust TLS.
 fn published() {
-    REQUESTED.store(true, Ordering::Release);
-    #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
-    if notify_current() {
-        return;
-    }
-    signal_transport();
-}
-
-#[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
-fn notify_current() -> bool {
-    NOTIFICATION.with(|slot| {
-        if let Some(notifier) = &slot.borrow().notifier {
-            notifier.notify_for(slot.borrow().worker_bit);
-            true
-        } else {
-            false
-        }
-    })
+    let context = NotificationContext::capture();
+    context.publish(context.worker_bit);
 }
 
 /// Readiness for the listener-backed UI kernel wait. Taking the synthetic
@@ -591,13 +570,39 @@ impl WaitBackend for MonitoredWait {
 pub(crate) struct NotificationContext {
     #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
     notifier: Option<std::sync::Arc<UiNotifier>>,
+    session: Option<std::sync::Arc<NotificationSession>>,
+    #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
+    generation: u64,
     worker_bit: u64,
+}
+struct NotificationSession {
+    ui: std::thread::ThreadId,
+    retry: AtomicBool,
+    #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
+    generation: AtomicU64,
+    #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
+    active: std::sync::Mutex<std::sync::Weak<UiNotifier>>,
+}
+impl NotificationSession {
+    fn new() -> Self {
+        Self {
+            ui: std::thread::current().id(),
+            retry: AtomicBool::new(false),
+            #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
+            generation: AtomicU64::new(0),
+            #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
+            active: std::sync::Mutex::new(std::sync::Weak::new()),
+        }
+    }
 }
 thread_local! {
     static NOTIFICATION: std::cell::RefCell<NotificationContext> =
         const { std::cell::RefCell::new(NotificationContext {
             #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
             notifier: None,
+            session: None,
+            #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
+            generation: 0,
             worker_bit: WORKER_RESULTS,
         }) };
 }
@@ -607,11 +612,66 @@ impl NotificationContext {
         self
     }
     pub(crate) fn capture() -> Self {
-        NOTIFICATION.with(|slot| slot.borrow().clone())
+        NOTIFICATION.with(|slot| {
+            let mut context = slot.borrow_mut();
+            context
+                .session
+                .get_or_insert_with(|| std::sync::Arc::new(NotificationSession::new()));
+            context.clone()
+        })
+    }
+    pub(crate) fn publish(&self, bit: u64) {
+        REQUESTED.store(true, Ordering::Release);
+        #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
+        {
+            let resolved = self.session.as_ref().and_then(|session| {
+                if session.generation.load(Ordering::Acquire) == self.generation {
+                    if let Some(notifier) = &self.notifier {
+                        return Some(std::sync::Arc::clone(notifier));
+                    }
+                }
+                session
+                    .active
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .upgrade()
+            });
+            if let Some(notifier) = resolved {
+                notifier.notify_for(bit);
+                return;
+            }
+        }
+        let _ = bit;
+        signal_transport();
+    }
+    pub(crate) fn drained(&self) -> bool {
+        if let Some(session) = &self.session {
+            if session.ui == std::thread::current().id() {
+                session.retry.store(true, Ordering::Release);
+                return true;
+            }
+        }
+        false
     }
     pub(crate) fn install(self) -> NotificationScope {
         NotificationScope(NOTIFICATION.with(|slot| slot.replace(self)))
     }
+}
+pub(crate) fn drain_requested() -> bool {
+    NOTIFICATION.with(|slot| {
+        slot.borrow()
+            .session
+            .as_ref()
+            .is_some_and(|s| s.retry.load(Ordering::Acquire))
+    })
+}
+pub(crate) fn begin_drain() -> bool {
+    NOTIFICATION.with(|slot| {
+        slot.borrow()
+            .session
+            .as_ref()
+            .is_some_and(|s| s.retry.swap(false, Ordering::AcqRel))
+    })
 }
 pub(crate) struct NotificationScope(NotificationContext);
 impl NotificationScope {
@@ -650,13 +710,21 @@ pub(crate) struct UiNotifier {
 
 #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
 impl UiNotifier {
+    /// Low 32 bits name owners, high 32 bits count publications until the
+    /// single per-wake swap. A zero owner bit still leaves the word ready.
+    /// The socket latch also preserves readiness across count wrap and queries.
     /// Called after publication. Only atomics and a nonblocking write, including
     /// when invoked by the registered signal handler. No terminal decoder lock.
     pub(crate) fn notify_for(&self, bit: u64) {
+        debug_assert_eq!(bit >> 32, 0, "owner names occupy the low worker word");
         self.lines
             .doorbell
             .worker_bits
             .fetch_or(bit, Ordering::Release);
+        self.lines
+            .doorbell
+            .worker_bits
+            .fetch_add(1 << 32, Ordering::Release);
         self.notify_input();
     }
     /// Listener publication already stored tail. No input-side RMW.
@@ -680,17 +748,28 @@ impl UiNotifier {
     pub(crate) fn tail(&self) -> u64 {
         self.lines.doorbell.tail.load(Ordering::Acquire)
     }
-    pub(crate) fn worker_bits(&self) -> u64 {
+    pub(crate) fn worker_word(&self) -> u64 {
         self.lines.doorbell.worker_bits.load(Ordering::Acquire)
     }
-    pub(crate) fn take_worker_bits(&self) -> u64 {
+    pub(crate) fn worker_bits(&self) -> u64 {
+        self.worker_word() & u64::from(u32::MAX)
+    }
+    pub(crate) fn publications(&self) -> u64 {
+        self.worker_word() >> 32
+    }
+    pub(crate) fn take_worker_word(&self) -> u64 {
         self.lines.doorbell.worker_bits.swap(0, Ordering::AcqRel)
+    }
+    #[cfg(test)]
+    pub(crate) fn take_worker_bits(&self) -> u64 {
+        self.take_worker_word() & u64::from(u32::MAX)
     }
 }
 
 #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
 impl UiWake {
     pub(crate) fn new() -> std::io::Result<Self> {
+        let context = NotificationContext::capture();
         let (reader, writer) = std::os::unix::net::UnixStream::pair()?;
         reader.set_nonblocking(true)?;
         writer.set_nonblocking(true)?;
@@ -699,6 +778,20 @@ impl UiWake {
             writer,
             reader,
         });
+        let session = context
+            .session
+            .expect("capture establishes a session token");
+        let generation = {
+            let mut active = session
+                .active
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            *active = std::sync::Arc::downgrade(&notifier);
+            session
+                .generation
+                .fetch_add(1, Ordering::Release)
+                .wrapping_add(1)
+        };
         let callback = std::sync::Arc::clone(&notifier);
         // SAFETY: callback only publishes atomic worker bits and writes to an
         // already-open nonblocking socket. Its Arc retains the descriptor.
@@ -711,6 +804,8 @@ impl UiWake {
         };
         let scope = NotificationContext {
             notifier: Some(std::sync::Arc::clone(&notifier)),
+            session: Some(session),
+            generation,
             worker_bit: WORKER_RESULTS,
         }
         .install();
@@ -731,7 +826,7 @@ impl UiWake {
         let ticks = hardware.ticks(timeout);
         let hint = hardware.hint;
         let deadline = Instant::now() + timeout;
-        let bits = self.notifier.worker_bits();
+        let publications = self.notifier.publications();
         let slept = monitored_step(
             &self.notifier.lines.doorbell.tail,
             observed,
@@ -743,7 +838,7 @@ impl UiWake {
         let woke = Instant::now();
         let end = if !slept {
             MonitoredEnd::Recheck
-        } else if self.notifier.tail() != observed || self.notifier.worker_bits() != bits {
+        } else if self.notifier.tail() != observed || self.notifier.publications() != publications {
             MonitoredEnd::Store
         } else if woke >= deadline {
             MonitoredEnd::Timeout
@@ -1054,7 +1149,7 @@ mod tests {
                     &expected
                 ));
                 // No SIGWINCH or listener is involved in this publication.
-                notify_current();
+                published();
                 Ok(())
             });
             child.wait_result()

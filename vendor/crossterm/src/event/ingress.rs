@@ -154,16 +154,6 @@ pub enum Chunk {
     },
 }
 
-/// Authoritative result-owner coverage, borrowed only for this wait call.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum ResultReadiness {
-    Ready,
-    Empty,
-    Uncovered,
-    /// The caller can identify its opaque owner without allocating a label.
-    UncoveredOwner(&'static str),
-}
-
 /// Installed only on the UI thread. Cursor waits may ignore worker readiness,
 /// but must preserve the outer collection latch in their transport owner.
 pub trait RawSource {
@@ -173,15 +163,7 @@ pub trait RawSource {
         timeout: Option<Duration>,
         query: bool,
     ) -> io::Result<Option<Chunk>>;
-    fn read_checked(
-        &mut self,
-        bytes: &mut [u8; 1024],
-        timeout: Option<Duration>,
-        query: bool,
-        _ready: &mut dyn FnMut() -> ResultReadiness,
-    ) -> io::Result<Option<Chunk>> {
-        self.read(bytes, timeout, query)
-    }
+
 }
 
 struct Reader {
@@ -215,14 +197,7 @@ impl Reader {
             .position(|event| filter.eval(&event.as_ref().unwrap().event))
     }
     fn poll(&mut self, timeout: Option<Duration>, filter: &impl Filter) -> io::Result<bool> {
-        self.poll_checked(timeout, filter, &mut || ResultReadiness::Uncovered)
-    }
-    fn poll_checked(
-        &mut self,
-        timeout: Option<Duration>,
-        filter: &impl Filter,
-        ready: &mut dyn FnMut() -> ResultReadiness,
-    ) -> io::Result<bool> {
+
         if self.find(filter).is_some() {
             return Ok(true);
         }
@@ -267,7 +242,7 @@ impl Reader {
             };
             match self
                 .source
-                .read_checked(&mut self.bytes, remaining, query, ready)?
+                .read(&mut self.bytes, remaining, query)?
             {
                 Some(Chunk::Data { len, at, more }) => {
                     self.len = len;
@@ -344,18 +319,6 @@ pub(crate) fn poll(timeout: Option<Duration>, filter: &impl Filter) -> Option<io
             .borrow_mut()
             .as_mut()
             .map(|reader| reader.poll(timeout, filter))
-    })
-}
-pub(crate) fn poll_checked(
-    timeout: Option<Duration>,
-    filter: &impl Filter,
-    ready: &mut dyn FnMut() -> ResultReadiness,
-) -> Option<io::Result<bool>> {
-    READER.with(|reader| {
-        reader
-            .borrow_mut()
-            .as_mut()
-            .map(|reader| reader.poll_checked(timeout, filter, ready))
     })
 }
 pub(crate) fn read(filter: &impl Filter) -> Option<io::Result<Stamped>> {

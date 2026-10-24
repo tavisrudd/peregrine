@@ -207,17 +207,6 @@ fn try_lock_internal_event_reader_for(
 pub fn poll(timeout: Duration) -> std::io::Result<bool> {
     poll_internal(Some(timeout), &EventFilter)
 }
-/// Borrow result-owner readiness for a UI-owned raw source wait.
-#[doc(hidden)]
-pub fn poll_checked(
-    timeout: Duration,
-    ready: &mut dyn FnMut() -> ingress::ResultReadiness,
-) -> std::io::Result<bool> {
-    if let Some(result) = ingress::poll_checked(Some(timeout), &EventFilter, ready) {
-        return result;
-    }
-    poll(timeout)
-}
 /// Wake a synchronous WASIX input poll from another worker thread.
 ///
 /// This publishes a coalescible resize event with the current terminal size.

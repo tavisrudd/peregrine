@@ -46,7 +46,7 @@ use std::{
     collections::HashMap,
     io,
     path::{Path, PathBuf},
-    sync::{mpsc, Arc},
+    sync::Arc,
 };
 
 /// Which mark ring a mark picker lists.
@@ -773,10 +773,10 @@ pub(super) fn spawn_full_mark_view_with_runtime(
     height: usize,
     runtime: crate::mode::runtime::Runtime,
 ) -> super::preparation::StageSlot {
-    let (tx, rx) = mpsc::channel();
+    let (tx, rx) = crate::worker::ui_channel(crate::wake::WORKER_RESULTS);
     spawn_named("ov-mark-view", move || {
         let prepared = App::from_document_with_runtime(&source, &path, width, height, runtime);
-        let _ = tx.send(prepared);
+        let _ = tx.publish(prepared);
     });
     rx.into()
 }

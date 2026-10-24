@@ -23,7 +23,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{sync_channel, Receiver, SyncSender, TrySendError};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::Arc;
 use std::thread::JoinHandle;
 
 /// The file grows to about this size before it is rotated.
@@ -56,7 +56,7 @@ struct Context {
 pub(super) struct DiskLog {
     sender: Option<SyncSender<String>>,
     dropped: Arc<AtomicU64>,
-    failure: Arc<Mutex<Option<String>>>,
+    failure: crate::worker::UiReceiver<String>,
     writer: Option<JoinHandle<()>>,
     context: Context,
 }
@@ -71,14 +71,14 @@ impl DiskLog {
     fn start_with(dir: PathBuf, cap: u64, queue: usize) -> Self {
         let (sender, receiver) = sync_channel(queue);
         let dropped = Arc::new(AtomicU64::new(0));
-        let failure = Arc::new(Mutex::new(None));
+        let (failed, failure) = crate::worker::ui_channel(crate::wake::LOG_RESULTS);
         let writer = {
-            let (dropped, failure) = (dropped.clone(), failure.clone());
+            let dropped = dropped.clone();
             std::thread::Builder::new()
                 .name("ov-disk-log".to_owned())
                 .spawn(move || {
                     if let Err(error) = write_all(&dir, cap, &receiver, &dropped) {
-                        *failure.lock().unwrap_or_else(PoisonError::into_inner) = Some(format!(
+                        let _ = failed.publish(format!(
                             "{}: {error}",
                             crate::paths::display_home_path(&dir)
                         ));
@@ -130,10 +130,7 @@ impl DiskLog {
 
     /// The write failure, once, for `*log*`.
     pub(super) fn take_failure(&self) -> Option<String> {
-        self.failure
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .take()
+        self.failure.try_recv().ok()
     }
 }
 
@@ -447,7 +444,7 @@ mod tests {
         let dir = FixtureDir::new(&[]);
         let mut log = logging(dir.path());
         let wait = crate::event_trace::InputWait {
-            path: crate::event_trace::InputWaitPath::Uncovered("attached windows"),
+            path: crate::event_trace::InputWaitPath::Query,
             ended: crate::event_trace::WaitEnd::KernelWake,
             placement: "unpinned",
             cpu: Some(3),
@@ -476,7 +473,7 @@ mod tests {
         let text = records[0]["figures"]["input_details"].to_string();
         for expected in [
             "kernel wake",
-            "attached windows",
+            "cursor query",
             "mode results",
             "source demand",
             "source results",

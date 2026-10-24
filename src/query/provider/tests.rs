@@ -47,60 +47,6 @@ fn host(format: &str) -> String {
     format!("* COMMENT meta\n:PROPERTIES:\n:CARD_ID: C14\n:END:\n* Members\nBefore\n#+BEGIN: ov-query :scope \".\" :entries files :query \"(contains GROUPS $CARD_ID)\" :format {format} :columns \"@title,CARD_ID\" :sort \"@title\"\nold rows\n#+END:\n* After\nTail\n")
 }
 #[test]
-fn wait_coverage_is_lock_free_and_only_certifies_no_query_generations() {
-    let context = runtime::Context::for_test();
-    let queries = Queries::new(&crate::mode::ORG_MODE, context.clone());
-    assert_eq!(queries.result_readiness(), Some(false));
-    let ticket = context.request();
-    assert_eq!(queries.result_readiness(), None);
-    queries.retire(ticket);
-    assert_eq!(queries.result_readiness(), Some(false));
-    // The hot fact never touches these owner locks or acknowledges a result.
-    let _cache = queries.cache.lock().unwrap();
-    let _refresh = queries.refresh.lock().unwrap();
-    let _input = queries.input.lock().unwrap();
-    let (_, allocations) = crate::alloc_count::count_allocations(|| {
-        for _ in 0..128 {
-            assert_eq!(queries.result_readiness(), Some(false));
-        }
-    });
-    assert_eq!(allocations, 0);
-    let _new_request = context.request();
-    assert_eq!(queries.result_readiness(), None);
-    assert!(!queries.initial_pending.load(Ordering::Acquire));
-}
-
-#[test]
-fn plain_org_wait_coverage_does_not_adopt_or_schedule_queries() {
-    let fixture = Fixture::new();
-    let path = fixture.write("plain.org", "* Plain document\nBody\n");
-    let resource = ResourceData::from_file(b"* Plain document\nBody\n".to_vec(), None, &path);
-    let plain = OutlineDocument::prepare_resource(
-        &crate::mode::ORG_MODE,
-        resource,
-        &path,
-        Escapes::Dropped,
-    )
-    .unwrap();
-    assert_eq!(plain.runtime.result_readiness(), Some(false));
-    let context = runtime::Context::for_test();
-    let queries = Queries::new(&crate::mode::ORG_MODE, context);
-    let resource = ResourceData::from_file(
-        host("table").into_bytes(),
-        None,
-        &fixture.0.join("query.org"),
-    );
-    queries.initialize(resource);
-    assert_eq!(
-        queries.result_readiness(),
-        None,
-        "C907 query owner stays uncovered"
-    );
-    assert!(queries.refresh.lock().unwrap().job.is_none());
-    assert!(queries.initial_pending.load(Ordering::Acquire));
-}
-
-#[test]
 fn query_provider_prepares_tables_lists_empty_results_and_errors() {
     let fixture = Fixture::new();
     fixture.write("member.org", &member("C22", "C14 C99", "Selected"));
@@ -665,7 +611,6 @@ fn query_refresh_independent_runtime_adopts_host_and_disables_literal_only_input
     update.acknowledge();
     literal_runtime.poll();
     assert!(literal_runtime.due().is_none());
-    assert_eq!(literal_runtime.result_readiness(), Some(false));
     assert_eq!(
         literal_runtime.request_update(),
         runtime::RequestUpdate::Inactive

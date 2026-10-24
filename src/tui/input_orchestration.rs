@@ -81,90 +81,15 @@ pub(super) fn wait_for_input(
     Ok(true)
 }
 
-/// Only the source hint belongs to C903's optional-work word. Other worker
-/// causes retain their existing collection owners and never imply UI demand.
+/// Owner bits name results but cannot gate collection. A publication with a
+/// missing bit still drains source results; it never implies UI demand.
 #[inline]
-pub(super) fn source_results_dirty(mask: u64) -> u32 {
-    if mask & crate::wake::SOURCE_RESULTS != 0 {
+pub(super) fn source_results_dirty(mask: u64, publication: bool) -> u32 {
+    if publication || mask & crate::wake::SOURCE_RESULTS != 0 {
         frame_state::SOURCE_RESULTS_DIRTY
     } else {
         0
     }
-}
-
-/// Borrow notifying owners only. Unsupported owners keep their existing
-/// kernel wait; quiet speculative/highlight workers retain their no-wake policy.
-/// The runner supplies its local visit/entry slots without transferring them.
-pub(super) fn result_readiness(
-    runtime: &frame_state::SessionRuntime,
-    local_owners_pending: bool,
-) -> crossterm::event::ingress::ResultReadiness {
-    use crossterm::event::ingress::ResultReadiness;
-    let navigation = &runtime.navigation;
-    let mode = navigation.result_readiness();
-    let source = navigation
-        .source_view
-        .as_ref()
-        .map_or(Some(false), SourceView::result_readiness);
-    if runtime.frame.point_information.result_ready()
-        || external::notices_ready()
-        || runtime.file_monitor.result_ready()
-        || runtime
-            .frame
-            .input
-            .interaction_timing
-            .collector
-            .result_ready()
-        || mode == Some(true)
-        || source == Some(true)
-        || runtime
-            .frontend
-            .as_ref()
-            .is_some_and(frontend::Service::needs_poll)
-    {
-        return ResultReadiness::Ready;
-    }
-    let app = &navigation.app;
-    let owner = if source.is_none() {
-        Some("source search")
-    } else if mode.is_none() {
-        Some(navigation.uncovered_result_owner())
-    } else if local_owners_pending {
-        Some("local visit/entry")
-    } else if navigation.pending_initial_source.is_some() {
-        Some("initial source")
-    } else if navigation.pending_source_open.is_some() {
-        Some("source open")
-    } else if navigation.startup_buffers.is_some() {
-        Some("startup buffers")
-    } else if navigation.stage_rx.is_some() {
-        Some("document stage")
-    } else if runtime.frame.display.initial_resource.pending() {
-        Some("initial resource")
-    } else if runtime.editor.pending() {
-        Some("editor")
-    } else if runtime.frame.interaction_dump.pending() {
-        Some("statistics dump")
-    } else if runtime.frame.hover_title.needs_poll() {
-        Some("hover title")
-    } else if runtime.frontend.is_some() {
-        Some("frontend")
-    } else if !runtime.frame.input.overlay.is_none() {
-        Some("overlay")
-    } else if runtime.frame.input.xref_pending.is_some() {
-        Some("xref")
-    } else if app.entries.is_some() {
-        Some("entry controller")
-    } else if app.link_preview.is_some() {
-        Some("link preview")
-    } else if app.viewport_preview.is_some() {
-        Some("viewport preview")
-    } else if app.search_work_pending() {
-        Some("document search")
-    } else {
-        None
-    };
-    owner.map_or(ResultReadiness::Empty, ResultReadiness::UncoveredOwner)
 }
 
 /// Physical or inline-region resize precedes an eventless continuation. The
@@ -193,15 +118,14 @@ pub(super) fn read_terminal(
     output: &mut UiOutput,
     flash_due: Option<Instant>,
     wheel_due: Option<Instant>,
-    mut ready: impl FnMut() -> crossterm::event::ingress::ResultReadiness,
 ) -> io::Result<Option<InputEvent>> {
     if let Some(due) = flash_due {
-        if !key_input::poll_checked(due.saturating_duration_since(Instant::now()), &mut ready)? {
+        if !key_input::poll(due.saturating_duration_since(Instant::now()))? {
             return Ok(None);
         }
     }
     if let Some(due) = wheel_due {
-        if !key_input::poll_checked(due.saturating_duration_since(Instant::now()), &mut ready)? {
+        if !key_input::poll(due.saturating_duration_since(Instant::now()))? {
             return Ok(None);
         }
     }
@@ -210,7 +134,7 @@ pub(super) fn read_terminal(
         winch,
         surface,
         || {
-            let ready = key_input::readiness_checked(Duration::ZERO, &mut ready)?;
+            let ready = key_input::readiness(Duration::ZERO)?;
             worker_ready = ready == key_input::Readiness::Worker;
             // Either source of readiness prevents missed-resize synthesis.
             Ok(ready != key_input::Readiness::Timeout)
@@ -234,7 +158,7 @@ pub(super) fn read_terminal(
             Instant::now(),
         )))
     } else {
-        key_input::read_interruptible_checked(&mut ready)
+        key_input::read_interruptible()
     }
 }
 

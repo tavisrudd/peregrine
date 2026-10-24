@@ -52,7 +52,7 @@ pub(super) fn spawn_view_update(app: &App) -> StageSlot {
     let source_line_base = app.source_line_base;
     let total_source_lines = app.total_source_lines;
     let path_label = app.buffer.path_label().to_owned();
-    let (tx, rx) = mpsc::channel();
+    let (tx, rx) = crate::worker::ui_channel(crate::wake::WORKER_RESULTS);
     spawn_named("ov-view-update", move || {
         let mut prepared = App::with_retained_literals(
             inputs.document,
@@ -69,7 +69,7 @@ pub(super) fn spawn_view_update(app: &App) -> StageSlot {
         prepared.source_line_base = source_line_base;
         prepared.total_source_lines = total_source_lines;
         prepared.buffer.set_path_label(path_label);
-        crate::worker::publish_result(&tx, prepared, crate::wake::result_ready);
+        let _ = tx.publish(prepared);
     });
     rx.into()
 }

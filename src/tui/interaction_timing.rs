@@ -432,6 +432,7 @@ impl Tracker {
                             trace::WorkKind::Armed,
                             u64::from(super::input_orchestration::source_results_dirty(
                                 wait.worker_bits,
+                                false,
                             )),
                         );
                     }

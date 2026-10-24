@@ -3147,7 +3147,7 @@ mod tests {
             panic!("document fixture")
         };
         document.app.record_resize(32, 10);
-        let (_sender, receiver) = std::sync::mpsc::channel();
+        let (_sender, receiver) = crate::worker::ui_channel(crate::wake::WORKER_RESULTS);
         document.stage_rx = Some(receiver.into());
         assert!(!buffer::StyledRows::geometry_pending(&document.app));
         assert!(buffer.geometry_pending());
@@ -4521,7 +4521,8 @@ mod tests {
                     let mut waited = session(&fixture, width);
                     set_cursor_to_edge(&mut waited, forward);
                     present_cursor_frame(&mut waited, width);
-                    let (_sender, receiver) = std::sync::mpsc::channel();
+                    let (_sender, receiver) =
+                        crate::worker::ui_channel(crate::wake::WORKER_RESULTS);
                     waited.navigation.stage_rx = Some(receiver.into());
                     let mut original = arrow_key(forward, kind);
                     original.state = crossterm::event::KeyEventState::CAPS_LOCK;
@@ -5626,6 +5627,53 @@ mod tests {
         let first = session.frame.selection.selected();
         let second = session.frame.selection.windows().next(first).unwrap();
         (session, second)
+    }
+
+    #[cfg(not(target_os = "wasi"))]
+    #[test]
+    fn row_and_column_splits_keep_monitored_idle_with_same_and_different_buffers() {
+        const CASE: &str = "OV_TEST_SPLIT_DOORBELL";
+        if std::env::var_os(CASE).is_none() {
+            let output = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "tui::frame_state::tests::row_and_column_splits_keep_monitored_idle_with_same_and_different_buffers", "--nocapture"])
+                .env(CASE, "1").output().unwrap();
+            assert!(
+                output.status.success(),
+                "{}{}",
+                String::from_utf8_lossy(&output.stdout),
+                String::from_utf8_lossy(&output.stderr)
+            );
+            return;
+        }
+        for width in [100, 54] {
+            for axis in [window::Axis::Rows, window::Axis::Columns] {
+                let fixture = Fixture::new("split-doorbell");
+                let mut runtime = session_with_minimum(&fixture, width, 10);
+                assert!(runtime.split_window(axis));
+                refit(&mut runtime);
+                if runtime.navigation.staging() {
+                    land_stage(&mut runtime);
+                }
+                land_other_window(&mut runtime);
+                crate::tui::key_input::assert_rearmed_wait_for_test();
+                let first = runtime.frame.selection.selected();
+                let second = runtime.frame.selection.windows().next(first).unwrap();
+                assert!(runtime.select_window(second));
+                show(&mut runtime, &fixture, "b.org");
+                if runtime.navigation.staging() {
+                    land_stage(&mut runtime);
+                }
+                crate::tui::key_input::assert_rearmed_wait_for_test();
+                // Three windows must remain equally independent of readiness.
+                assert!(runtime.split_window(window::Axis::Rows));
+                refit(&mut runtime);
+                if runtime.navigation.staging() {
+                    land_stage(&mut runtime);
+                }
+                land_other_window(&mut runtime);
+                crate::tui::key_input::assert_rearmed_wait_for_test();
+            }
+        }
     }
 
     fn parked_app(session: &mut SessionRuntime, window: WindowId) -> &mut App {
