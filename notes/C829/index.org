@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C829
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C364 bug hunt finding (2026-10-21)
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,28 @@
 :ID: org:01a161ed-d35e-74f7-9679-2db20a3d9924
 :ADDED: [2026-10-21 Wed 21:45]
 :END:
+:CLOCK:
+CLOCK: [2026-10-23 Fri 17:06]--[2026-10-23 Fri 17:06] => 0:00
+CLOCK: [2026-10-23 Fri 17:19]--[2026-10-23 Fri 17:25] => 0:06
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-23 Fri 16:58]
+  Agent: opus-5.5-medium
+  Session-ID: f6e0a83f-f5e6-409f-b018-084de4c1f053
+- Clock-in [2026-10-23 Fri 17:06]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a16b33-f8ca-7311-acac-751260b737f7
+- Clock-out [2026-10-23 Fri 17:06]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a16b33-f8ca-7311-acac-751260b737f7
+- Clock-in [2026-10-23 Fri 17:19]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a16b33-f8ca-7311-acac-751260b737f7
+- Clock-out [2026-10-23 Fri 17:25]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a16b33-f8ca-7311-acac-751260b737f7
+- Card state STARTED → DONE [2026-10-23 Fri 17:25]
+  Note: ee643bcd
   Agent: opus-5.5-medium
   Session-ID: f6e0a83f-f5e6-409f-b018-084de4c1f053
 :END:
@@ -47,22 +67,38 @@ Out of scope: same-document heading anchors and relative-file fragments,
 which already work; the external opener itself.
 
 Done when:
-- [ ] A projection regression with =https://…#frag= and another explicit
+- [X] A projection regression with =https://…#frag= and another explicit
   scheme with a fragment keeps the destination as the authored URL; it fails
   on main.
-- [ ] Same-document =#anchor= and relative =other.md#anchor= links still
+- [X] Same-document =#anchor= and relative =other.md#anchor= links still
   project as before.
-- [ ] Following the link in a real terminal reaches a logging =xdg-open=
+- [X] Following the link in a real terminal reaches a logging =xdg-open=
   stub with the full URL, at 100 and 54 columns.
 
 Stop and record if: a scheme-looking relative path (such as =a:b.md#x=) needs
 a policy decision about whether it is a file or a URI.
 
-* TODO URI schemes before fragment splitting
+* DONE URI schemes before fragment splitting
 :PROPERTIES:
 :ID: org:01a161ed-d35e-74f7-9679-2daf856ebf95
 :ADDED: [2026-10-21 Wed 21:45]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-23 Fri 17:15] \\
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a16b33-f8ca-7311-acac-751260b737f7
+:END:
 
 Recognize an explicit URI scheme before treating =path#anchor= as a file
 search, then add the projection and opener-stub regressions.
+
+Projection preserves URL destinations with CommonMark schemes before splitting fragments; one-letter colon paths remain file links. Projection tests cover HTTP, a two-letter scheme, a one-letter path, same-document anchors and relative-file fragments. Workspace tests and clippy pass. The terminal check at 100 and 54 columns showed the full URL and logged it through the opener stub.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a16b3b-0b28-7623-b5ff-28f1a31d13a4
+:ADDED: [2026-10-23 Fri 17:06]
+:END:
+Should =a:b.md#x= be treated as an explicit URI scheme or as a relative file path? Recognizing schemes before fragment splitting preserves it as authored text, while current code treats its colon as a URI only after splitting fails. This policy determines whether the fix keeps scheme-looking relative paths as URLs.
+
+Supervisor answer: Follow CommonMark's absolute-URI rule. A scheme has 2 to 32 ASCII characters, starts with a letter, continues with letters, digits, =+=, =.= or =-=, and ends at =:=. Thus =a:b.md#x= is a relative file path with a fragment, while =ab:c.md#x= is a URI.
