@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C917
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-10-24: tick marks like asg's latency chart (screenshots 2026-10-24-13-23-18 asg, 13-23-54 ov)
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,21 @@
 :ID: org:01a16f96-21a9-773e-ab65-92dfda8d58a8
 :ADDED: [2026-10-24 Sat 13:24]
 :END:
+:CLOCK:
+CLOCK: [2026-10-24 Sat 13:25]--[2026-10-24 Sat 13:51] => 0:26
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-24 Sat 13:24]
+  Agent: opus-5.5-medium
+  Session-ID: dab8287b-f537-4b44-920f-33d75f4e1b80
+- Clock-in [2026-10-24 Sat 13:25]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a16f97-1ee9-77d0-af3c-2a1edbdaf9da
+- Clock-out [2026-10-24 Sat 13:51]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a16f97-1ee9-77d0-af3c-2a1edbdaf9da
+- Card state STARTED → DONE [2026-10-24 Sat 13:53]
+  Note: landed 3d1d6b9d..84fc87dd; supervisor diff check and screenshot
   Agent: opus-5.5-medium
   Session-ID: dab8287b-f537-4b44-920f-33d75f4e1b80
 :END:
@@ -55,22 +68,35 @@ Out of scope: label text or spacing, scale choice, the memory chart's axis
 unless it shares the same code path, colours.
 
 Done when:
-- [ ] Every scale-label row draws =┤= on the axis; reference and
+- [X] Every scale-label row draws =┤= on the axis; reference and
   unlabelled rows are unchanged.
-- [ ] Code that locates the axis column in a line works with both glyphs,
+- [X] Code that locates the axis column in a line works with both glyphs,
   and the existing chart tests pass; a new test asserts the tick on
   labelled rows and its absence on reference and unlabelled rows
   (ANSI-stripped text).
-- [ ] Checked in a real terminal at 100 and 54 columns, with screenshots
+- [X] Checked in a real terminal at 100 and 54 columns, with screenshots
   opened.
 
 Stop and record if: the axis column is located in more places than this
 file, or the tick changes the plotted x origin.
 
-* TODO Axis ticks
+* DONE Axis ticks
 :PROPERTIES:
 :ID: org:01a16f96-5016-71a8-bb94-235358ca8c38
 :ADDED: [2026-10-24 Sat 13:24]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-24 Sat 13:50] \\
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a16f97-1ee9-77d0-af3c-2a1edbdaf9da
+:END:
 
 Implement, test, check in the terminal, report =ready=.
+
+The latency chart now marks numeric scale labels with =┤= in the existing
+axis cell. Frame-reference and unlabelled rows keep =│=, and the plot and
+memory chart retain their prior displayed x origin. Focused timeline tests,
+workspace clippy, formatting and the full workspace tests pass on the rebased
+branch tip. The 100- and 54-column screenshots show each numeric tick aligned
+with its label and the dotted reference rows unchanged. The code is in commits
+=3d1d6b9d= and =84fc87dd=.
