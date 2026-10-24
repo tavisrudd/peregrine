@@ -1535,8 +1535,13 @@ terminal read, command handling, rendering, physical display and SSH latency.
 
 Pool timing brackets submission and the first operation of a no-op task.
 The resident arm checks the same thread's kernel futex wait before every
-submission. The thread-start arm holds every resident busy, checks that no
-thread is idle and verifies that each submission starts a thread. Setup,
+submission. Before installing blockers, the thread-start arm waits until all
+existing residents have rejoined the idle pool. It then holds every resident
+busy and verifies that blocker installation started only the missing residents,
+with no overflow thread. It checks that no thread is idle and verifies that
+each measured submission starts a thread. A deterministic regression holds the
+preceding resident after its result send, proves blocker setup is still waiting
+for quiescence, then releases it and checks resident occupancy. Setup,
 channel allocation, parked-state probes and result collection are outside
 these intervals. Placement uses verified masks and the existing startup-mask
 restoration path, including its cost in new-thread timing.

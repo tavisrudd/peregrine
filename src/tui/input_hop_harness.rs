@@ -231,21 +231,55 @@ mod tests {
         Ok((start, end, id))
     }
 
-    fn pool_hop(samples: usize, fresh: bool) -> io::Result<Vec<Sample>> {
-        let mut blockers = Vec::new();
-        if fresh {
-            let cap = pool::capacity();
-            for _ in 0..cap {
-                let (release, held) = mpsc::sync_channel::<()>(0);
-                let (entered, ready) = mpsc::sync_channel(0);
-                pool::submit(Box::new(move || {
-                    let _ = entered.send(());
-                    let _ = held.recv();
-                }))?;
-                ready.recv_timeout(LIMIT).map_err(io::Error::other)?;
-                blockers.push(release);
+    fn wait_quiescent(mut pending: impl FnMut()) -> io::Result<()> {
+        let deadline = Instant::now() + LIMIT;
+        loop {
+            let (idle, _, residents) = pool::snapshot();
+            if idle == residents {
+                return Ok(());
             }
+            pending();
+            if Instant::now() >= deadline {
+                return Err(io::Error::other("pool did not become quiescent"));
+            }
+            thread::sleep(REST);
         }
+    }
+
+    fn install_blockers(pending: impl FnMut()) -> io::Result<Vec<mpsc::SyncSender<()>>> {
+        // A task's result send precedes its return to the pool. Settle every
+        // preceding resident before counting the threads available to block.
+        wait_quiescent(pending)?;
+        let (initial_idle, initial_started, initial_residents) = pool::snapshot();
+        assert_eq!(initial_idle, initial_residents);
+        let mut blockers = Vec::new();
+        let cap = pool::capacity();
+        for _ in 0..cap {
+            let (release, held) = mpsc::sync_channel::<()>(0);
+            let (entered, ready) = mpsc::sync_channel(0);
+            pool::submit(Box::new(move || {
+                let _ = entered.send(());
+                let _ = held.recv();
+            }))?;
+            ready.recv_timeout(LIMIT).map_err(io::Error::other)?;
+            blockers.push(release);
+        }
+        // All jobs acknowledged entry and remain held. Exactly the missing
+        // residents may have started: an overflow blocker would add a start
+        // without increasing the resident count, and fail this assertion.
+        assert_eq!(
+            pool::snapshot(),
+            (0, initial_started + cap - initial_residents, cap)
+        );
+        Ok(blockers)
+    }
+
+    fn pool_hop(samples: usize, fresh: bool) -> io::Result<Vec<Sample>> {
+        let blockers = if fresh {
+            install_blockers(|| {})?
+        } else {
+            Vec::new()
+        };
         let (_, _, resident) = submit_stamp()?;
         if !fresh {
             parked(resident)?;
@@ -258,7 +292,7 @@ mod tests {
                 parked(resident)?;
             }
             thread::sleep(REST);
-            let (idle, started) = pool::snapshot();
+            let (idle, started, _) = pool::snapshot();
             assert_eq!(idle, usize::from(!fresh), "wrong pool submission path");
             let (start, end, id) = submit_stamp()?;
             assert_eq!(pool::snapshot().1, started + usize::from(fresh));
@@ -284,16 +318,12 @@ mod tests {
         })
     }
 
-    #[test]
-    fn hop_harness_contract() {
-        if std::env::var_os("OV_HOP_CONTRACT_CHILD").is_none() {
+    fn isolated(name: &str) -> bool {
+        if std::env::var("OV_HOP_CONTRACT_CHILD").ok().as_deref() != Some(name) {
+            let test = format!("tui::key_input::listener::hop_harness::tests::{name}");
             let output = std::process::Command::new(std::env::current_exe().unwrap())
-                .args([
-                    "--exact",
-                    "tui::key_input::listener::hop_harness::tests::hop_harness_contract",
-                    "--nocapture",
-                ])
-                .env("OV_HOP_CONTRACT_CHILD", "1")
+                .args(["--exact", &test, "--nocapture"])
+                .env("OV_HOP_CONTRACT_CHILD", name)
                 .output()
                 .unwrap();
             assert!(
@@ -302,6 +332,64 @@ mod tests {
                 String::from_utf8_lossy(&output.stdout),
                 String::from_utf8_lossy(&output.stderr)
             );
+            return false;
+        }
+        true
+    }
+
+    #[test]
+    fn blockers_wait_for_the_preceding_resident_to_park() {
+        if !isolated("blockers_wait_for_the_preceding_resident_to_park") {
+            return;
+        }
+        let (result, received) = mpsc::sync_channel(1);
+        let (release_resident, hold_resident) = mpsc::sync_channel::<()>(0);
+        pool::submit(Box::new(move || {
+            let end = ticks();
+            result.send(end).unwrap();
+            // Deterministically stop at the preceding timestamp task's race:
+            // its caller has the result, but the resident cannot park yet.
+            hold_resident.recv_timeout(LIMIT).unwrap();
+        }))
+        .unwrap();
+        received.recv_timeout(LIMIT).unwrap();
+        assert_eq!(pool::snapshot(), (0, 1, 1));
+
+        let (pending, observed) = mpsc::sync_channel(0);
+        let (resume_setup, held_setup) = mpsc::sync_channel::<()>(0);
+        let setup = thread::Builder::new()
+            .name("ov-hop-blocker-test".into())
+            .spawn(move || {
+                let mut first = Some(pending);
+                install_blockers(|| {
+                    if let Some(pending) = first.take() {
+                        pending.send(()).unwrap();
+                        held_setup.recv_timeout(LIMIT).unwrap();
+                    }
+                })
+            })
+            .unwrap();
+        // This acknowledgement comes from inside the failed quiescence check,
+        // not a scheduler delay. No blocker may have been submitted yet.
+        observed.recv_timeout(LIMIT).unwrap();
+        assert_eq!(pool::snapshot(), (0, 1, 1));
+        release_resident.send(()).unwrap();
+        resume_setup.send(()).unwrap();
+        let blockers = setup.join().unwrap().unwrap();
+        let cap = pool::capacity();
+        assert_eq!(blockers.len(), cap);
+        assert_eq!(pool::snapshot(), (0, cap, cap));
+        // The blocked jobs occupy residents, leaving the real submit path to
+        // start an overflow thread for the next no-op timestamp task.
+        submit_stamp().unwrap();
+        assert_eq!(pool::snapshot(), (0, cap + 1, cap));
+        drop(blockers);
+        wait_quiescent(|| {}).unwrap();
+    }
+
+    #[test]
+    fn hop_harness_contract() {
+        if !isolated("hop_harness_contract") {
             return;
         }
         let mask = pool::current_mask().unwrap();

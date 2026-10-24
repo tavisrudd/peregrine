@@ -413,7 +413,7 @@ pub(crate) mod hop_access {
         super::lane(super::Lane::Normal).resident_cap
     }
 
-    pub(crate) fn snapshot() -> (usize, usize) {
+    pub(crate) fn snapshot() -> (usize, usize, usize) {
         let pool = super::lane(super::Lane::Normal);
         let state = pool
             .state
@@ -422,6 +422,7 @@ pub(crate) mod hop_access {
         (
             state.idle.len(),
             pool.started.load(std::sync::atomic::Ordering::Relaxed),
+            state.resident,
         )
     }
 
