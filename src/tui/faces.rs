@@ -362,8 +362,12 @@ faces! {
     STATS_WORKER "stats-worker" = fg(225, 117, 124);
     /// Equal dominant event types in one aggregated chart cell.
     STATS_MIXED "stats-mixed" = fg(220, 220, 220);
-    /// Statistics labels and frame reference guides.
+    /// Statistics labels and the 60fps frame reference.
     STATS_GUIDE "stats-guide" = fg(105, 145, 155);
+    /// The 120fps frame reference.
+    STATS_120FPS "stats-120fps" = fg(80, 230, 240);
+    /// The 30fps distribution reference.
+    STATS_30FPS "stats-30fps" = fg(215, 135, 175);
     /// The platform memory plot under the statistics timeline.
     STATS_MEMORY "stats-memory" = fg(232, 72, 152);
     /// The compact statistics table header.
@@ -436,8 +440,6 @@ faces! {
     STATS_P75_MARKER "stats-p75-marker" = fg(135, 175, 95);
     /// The p95 distribution marker and label.
     STATS_P95_MARKER "stats-p95-marker" = fg(215, 175, 135);
-    /// The 30fps distribution reference.
-    STATS_30FPS "stats-30fps" = fg(215, 135, 175);
     /// The rolling p50 latency band background.
     STATS_P50 "stats-p50" = bg(0, 24, 0);
     /// The rolling p75 latency band background.

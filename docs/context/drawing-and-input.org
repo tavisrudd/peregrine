@@ -233,6 +233,12 @@ their exact values. Distribution axes retain their independent lower bound.
 Event-type colors belong to the timeline; distribution bars share one grey.
 The rolling percentile backgrounds use distinct dark green shades, exposed
 through the existing =stats-p50=, =stats-p75= and =stats-p95= faces.
+Both chart builders use one frame-reference list: cyan =stats-120fps= at
+8,333 µs and teal =stats-guide= at 16,667 µs appear in both; pink
+=stats-30fps= at 33,333 µs remains histogram-only. Timeline guide labels,
+axis segments, dotted rows and legend entries retain each reference's face;
+event dots keep their own foreground. Frame labels replace colliding timeline
+axis ticks, and histogram labels use the existing separate-row packing.
 
 Shared command handlers report their implementation owner through
 =interaction_context::implementation=. Reports split generic menu operations by

@@ -652,7 +652,7 @@ impl Statistics {
 
         let mut recent = OrgNode::new(None, "Recent events");
         recent.body.push(OrgBlock::Paragraph(vec![format!(
-            "Event color · rolling percentile bands · ┄ 60 FPS · Above 50 ms: {} (clamped).",
+            "Event color · rolling percentile bands · Above 50 ms: {} (clamped).",
             self.plot_overflow()
         )
         .into()]));
@@ -1289,14 +1289,11 @@ fn distribution_lines(
             grid[decades - 1 - full][x] = blocks[((height.fract() * 8.0).round() as usize).min(8)];
         }
     }
-    let frames: Vec<_> = [
-        (TIMELINE_FRAME_US, "60fps", faces::STATS_GUIDE),
-        (33_333, "30fps", faces::STATS_30FPS),
-    ]
-    .into_iter()
-    .filter(|(value, _, _)| *value <= maximum)
-    .map(|(value, label, face)| (column(value), label, face))
-    .collect();
+    let frames: Vec<_> = FRAME_REFERENCES
+        .iter()
+        .filter(|reference| reference.us <= maximum)
+        .map(|reference| (column(reference.us), reference.label, reference.face))
+        .collect();
     for (x, _, _) in &frames {
         for row in &mut grid {
             if row[*x] == ' ' {
@@ -1540,6 +1537,35 @@ const TIMELINE_FLOOR_US: u64 = 10;
 const DISTRIBUTION_FLOOR_US: u64 = 10;
 const TIMELINE_CEILING_US: u64 = 50_000;
 const TIMELINE_FRAME_US: u64 = 16_667;
+
+/// One source for frame durations, labels and faces in both chart builders.
+/// The 30fps guide remains histogram-only; timeline guides also enter its legend.
+struct FrameReference {
+    us: u64,
+    label: &'static str,
+    face: FaceId,
+    timeline: bool,
+}
+const FRAME_REFERENCES: &[FrameReference] = &[
+    FrameReference {
+        us: 8_333,
+        label: "120fps",
+        face: faces::STATS_120FPS,
+        timeline: true,
+    },
+    FrameReference {
+        us: TIMELINE_FRAME_US,
+        label: "60fps",
+        face: faces::STATS_GUIDE,
+        timeline: true,
+    },
+    FrameReference {
+        us: 33_333,
+        label: "30fps",
+        face: faces::STATS_30FPS,
+        timeline: false,
+    },
+];
 /// Columns right of the idle memory strip for its scale labels.
 const IDLE_SCALE_WIDTH: usize = 6;
 /// Scan-line glyphs from the bottom to the top quarter of a cell, so the
@@ -1624,7 +1650,6 @@ impl TimelinePlot {
                 rank * 2
             }
         };
-        let reference_row = timeline_row(TIMELINE_FRAME_US) / 4;
         let mut cells = vec![
             TimelineCell {
                 dots: 0,
@@ -1635,8 +1660,14 @@ impl TimelinePlot {
             };
             TIMELINE_ROWS * columns
         ];
-        for cell in &mut cells[reference_row * columns..(reference_row + 1) * columns] {
-            cell.reference = true;
+        for reference in FRAME_REFERENCES
+            .iter()
+            .filter(|reference| reference.timeline)
+        {
+            let row = timeline_row(reference.us) / 4;
+            for cell in &mut cells[row * columns..(row + 1) * columns] {
+                cell.reference = true;
+            }
         }
         let mut column_samples = vec![Vec::new(); columns];
         let mut column_starts = vec![0; columns + 1];
@@ -1765,7 +1796,13 @@ impl TimelinePlot {
             labels[timeline_row(us) / 4] = label.into();
         }
 
-        labels[timeline_row(TIMELINE_FRAME_US) / 4] = "60fps".into();
+        // Frame labels take precedence when a logarithmic axis tick shares a row.
+        for reference in FRAME_REFERENCES
+            .iter()
+            .filter(|reference| reference.timeline)
+        {
+            labels[timeline_row(reference.us) / 4] = reference.label.into();
+        }
         let mut lines = Vec::with_capacity(TIMELINE_ROWS + MEMORY_ROWS + 3);
         for (row, cells) in self.cells.chunks(self.columns).enumerate() {
             let glyphs: String = cells
@@ -1884,11 +1921,14 @@ impl TimelinePlot {
                 }
                 if row < TIMELINE_ROWS {
                     let prefix = text.find('│').unwrap() + '│'.len_utf8();
-                    if row == timeline_row(TIMELINE_FRAME_US) / 4 {
+                    let reference = FRAME_REFERENCES.iter().find(|reference| {
+                        reference.timeline && timeline_row(reference.us) / 4 == row
+                    });
+                    if let Some(reference) = reference {
                         spans.push(SourceFace {
                             start: 0,
                             end: prefix,
-                            face: faces::STATS_GUIDE,
+                            face: reference.face,
                             background: None,
                         });
                     }
@@ -1914,7 +1954,9 @@ impl TimelinePlot {
                         }
                         let face = if cell.count != 0 {
                             Some(cell.face())
-                        } else if character == '┄' || cell.band != TimelineBand::None {
+                        } else if character == '┄' {
+                            reference.map(|reference| reference.face)
+                        } else if cell.band != TimelineBand::None {
                             Some(faces::STATS_GUIDE)
                         } else {
                             None
@@ -2151,6 +2193,30 @@ fn origin_legend(samples: &VecDeque<Sample>, plot: &TimelinePlot) -> Vec<StyledL
             end: text.len(),
             face: faces::STATS_GUIDE,
             background: band_face(band),
+        });
+    }
+    lines.push(StyledLine {
+        actions: Vec::new(),
+        text,
+        faces: spans,
+    });
+    let mut text = String::new();
+    let mut spans = Vec::new();
+    for reference in FRAME_REFERENCES
+        .iter()
+        .filter(|reference| reference.timeline)
+    {
+        if !text.is_empty() {
+            text.push_str("  ");
+        }
+        let start = text.len();
+        text.push_str("┄ ");
+        text.push_str(reference.label);
+        spans.push(SourceFace {
+            start,
+            end: text.len(),
+            face: reference.face,
+            background: None,
         });
     }
     lines.push(StyledLine {
@@ -2707,29 +2773,74 @@ mod tests {
     }
 
     #[test]
-    fn timeline_reference_label_axis_and_dots_share_the_teal_face() {
+    fn timeline_reference_labels_axes_and_dots_use_their_own_faces() {
         let mut stats = Statistics::default();
         stats.record(Kind::Key, Outcome::Presented, Duration::from_micros(100));
         stats.record(Kind::Key, Outcome::Presented, Duration::from_millis(50));
         let plot = TimelinePlot::new(&stats.recent, stats.version, 2);
         let lines = plot.styled_lines();
-        let reference = &lines[timeline_row(TIMELINE_FRAME_US) / 4];
-        assert!(reference.text.contains("60fps │┄┄"));
-        for (start, character) in reference
-            .text
-            .char_indices()
-            .filter(|(_, c)| !c.is_whitespace())
-        {
-            assert!(reference.faces.iter().any(|span| span.start <= start
-                && span.end >= start + character.len_utf8()
-                && span.face == faces::STATS_GUIDE));
+        for (us, label, face) in [
+            (8_333, "120fps", faces::STATS_120FPS),
+            (16_667, "60fps", faces::STATS_GUIDE),
+        ] {
+            let reference = &lines[timeline_row(us) / 4];
+            assert!(reference.text.contains(&format!("{label} │┄┄")));
+            assert!(!reference.text.contains('\x1b'));
+            for (start, character) in reference
+                .text
+                .char_indices()
+                .filter(|(_, c)| !c.is_whitespace())
+            {
+                assert!(reference.faces.iter().any(|span| span.start <= start
+                    && span.end >= start + character.len_utf8()
+                    && span.face == face));
+            }
         }
+        let fast_row = timeline_row(8_333) / 4;
+        assert_eq!(fast_row, timeline_row(10_000) / 4);
+        assert!(!lines[fast_row].text.contains("10 ms"));
         let ordinary = &lines[0];
         assert!(ordinary.text.contains("50 ms │"));
         assert!(!ordinary
             .faces
             .iter()
             .any(|span| span.start < ordinary.text.find('│').unwrap() + '│'.len_utf8()));
+    }
+
+    #[test]
+    fn frame_reference_legend_is_colored_and_does_not_replace_event_faces() {
+        let mut stats = Statistics::default();
+        for us in [100, 8_333, 50_000] {
+            stats.record(Kind::Key, Outcome::Presented, Duration::from_micros(us));
+        }
+        let plot = TimelinePlot::new(&stats.recent, stats.version, 3);
+        let legend = origin_legend(&stats.recent, &plot);
+        for (label, face) in [
+            ("120fps", faces::STATS_120FPS),
+            ("60fps", faces::STATS_GUIDE),
+        ] {
+            let line = legend
+                .iter()
+                .find(|line| line.text.contains(label))
+                .unwrap();
+            let start = line.text.find(label).unwrap();
+            assert!(line.faces.iter().any(|span| span.start <= start
+                && span.end >= start + label.len()
+                && span.face == face));
+        }
+        assert!(legend.iter().all(|line| !line.text.contains('\x1b')
+            && unicode_width::UnicodeWidthStr::width(line.text.as_str()) <= 42));
+        assert!(!legend.iter().any(|line| line.text.contains("30fps")));
+        let lines = plot.styled_lines();
+        let reference = &lines[timeline_row(8_333) / 4];
+        let start = reference.text.find('│').unwrap() + '│'.len_utf8();
+        let (offset, character) = reference.text[start..].char_indices().nth(1).unwrap();
+        assert!(reference
+            .faces
+            .iter()
+            .any(|span| span.start == start + offset
+                && span.end == start + offset + character.len_utf8()
+                && span.face == faces::STATS_KEY));
     }
 
     #[test]
@@ -2976,6 +3087,7 @@ mod tests {
                 .collect::<Vec<_>>()
                 .join("\n");
             for marker in [
+                "120fps",
                 "60fps",
                 "┊",
                 "└",
@@ -3003,7 +3115,9 @@ mod tests {
                 .flat_map(|line| &line.faces)
                 .any(|span| span.face == faces::STATS_KEY));
             for (label, face) in [
+                ("120fps", faces::STATS_120FPS),
                 ("60fps", faces::STATS_GUIDE),
+                ("30fps", faces::STATS_30FPS),
                 ("p50", faces::STATS_P50_MARKER),
                 ("p75", faces::STATS_P75_MARKER),
                 ("p95", faces::STATS_P95_MARKER),
@@ -3020,6 +3134,37 @@ mod tests {
                     "uncolored {label}"
                 );
             }
+            assert_eq!(joined.matches("120fps").count(), 1);
+            if width == 54 {
+                let fast = lines
+                    .iter()
+                    .position(|line| line.text.contains("120fps"))
+                    .unwrap();
+                let standard = lines
+                    .iter()
+                    .position(|line| line.text.contains("60fps"))
+                    .unwrap();
+                assert_ne!(fast, standard, "colliding labels need separate rows");
+            }
+            let column =
+                ((8_333_f64.log10() / 100_000_f64.log10()) * (width - 13) as f64).round() as usize;
+            assert!(
+                lines.iter().any(|line| {
+                    let Some((_, grid)) = line.text.split_once('│') else {
+                        return false;
+                    };
+                    let Some((offset, '┊')) = grid.char_indices().nth(column) else {
+                        return false;
+                    };
+                    let start = line.text.find('│').unwrap() + '│'.len_utf8() + offset;
+                    line.faces.iter().any(|span| {
+                        span.start <= start
+                            && span.end >= start + '┊'.len_utf8()
+                            && span.face == faces::STATS_120FPS
+                    })
+                }),
+                "8,333 us guide missing or uncolored"
+            );
             assert!(lines
                 .iter()
                 .any(
@@ -3830,7 +3975,11 @@ mod tests {
         for (row, line) in styled.iter().take(TIMELINE_ROWS).enumerate() {
             assert!(!line.text.chars().any(|ch| matches!(ch, '─' | '┈' | '╌')));
             if plot.cells[row].count != 0 {
-                assert_eq!(line.faces[0].face, Kind::Key.face());
+                let start = line.text.find('│').unwrap() + '│'.len_utf8();
+                let end = start + line.text[start..].chars().next().unwrap().len_utf8();
+                assert!(line.faces.iter().any(|span| span.start <= start
+                    && span.end >= end
+                    && span.face == Kind::Key.face()));
             }
         }
     }

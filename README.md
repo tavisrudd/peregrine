@@ -1945,12 +1945,16 @@ results, oldest first: coalesced, cancelled, unchanged and failed records take
 no position, so every column holds at least one plotted event. Fewer results
 than columns get one column each and a narrower plot. The label below the axis
 counts the plotted results and names the record ordinals of the first and last. Green background shades show rolling p50, p75
-and p95 bands; the teal `60fps` label, y-axis segment and dotted line mark
-16.67 ms. Distributions show
-aggregate, event-type and named-command results, with logarithmic latency and
-count axes, percentile markers and a `60fps` reference. A `30fps` guide appears
-when that interval falls within the plotted range. Summary rows and charts
-use the same retained presented results. The table separates event origins from
+and p95 bands. The cyan `120fps` reference marks 8.333 ms; the teal `60fps`
+reference marks 16.67 ms. Each colors its label, y-axis segment and dotted
+line, with matching entries in the legend.
+
+Distributions show aggregate, event-type and named-command results, with
+logarithmic latency and count axes, percentile markers, and the same `120fps`
+and `60fps` references. A pink `30fps` guide appears when that interval falls
+within the plotted range.
+
+Summary rows and charts use the same retained presented results. The table separates event origins from
 UI commands; both are partitions of the same event records. Worker publications
 use their proven initiating UI command when available, while retaining Worker as
 the technical origin. Counts are event records, including associated asynchronous
@@ -3246,7 +3250,9 @@ keeps its own colour and weight; the selected row's match stays `isearch`.
 | `stats-socket`                  | #649fe2                                  | Socket and controller events.                                          |
 | `stats-worker`                  | #e1757c                                  | Worker completion events.                                              |
 | `stats-mixed`                   | #dcdcdc                                  | Equal dominant event types in one aggregated chart cell.               |
-| `stats-guide`                   | #69919b                                  | Statistics labels and frame reference guides.                          |
+| `stats-guide`                   | #69919b                                  | Statistics labels and the 60fps frame reference.                       |
+| `stats-120fps`                  | #50e6f0                                  | The 120fps frame reference.                                            |
+| `stats-30fps`                   | #d787af                                  | The 30fps distribution reference.                                      |
 | `stats-memory`                  | #e84898                                  | The platform memory plot under the statistics timeline.                |
 | `stats-table-header`            | #f5f5f5                                  | The compact statistics table header.                                   |
 | `stats-table-aggregate`         | #eeeeee                                  | Aggregate labels and counts in the statistics table.                   |
@@ -3283,7 +3289,6 @@ keeps its own colour and weight; the selected row's match stays `isearch`.
 | `stats-p50-marker`              | #87af87                                  | The p50 distribution marker and label.                                 |
 | `stats-p75-marker`              | #87af5f                                  | The p75 distribution marker and label.                                 |
 | `stats-p95-marker`              | #d7af87                                  | The p95 distribution marker and label.                                 |
-| `stats-30fps`                   | #d787af                                  | The 30fps distribution reference.                                      |
 | `stats-p50`                     | on #001800                               | The rolling p50 latency band background.                               |
 | `stats-p75`                     | on #000e00                               | The rolling p75 latency band background.                               |
 | `stats-p95`                     | on #000600                               | The rolling p95 latency band background.                               |
