@@ -525,8 +525,11 @@ A plain =nix store add= records no embedded runtime references, even when
 the content names glibc. Garbage collection could therefore remove the
 interpreter beneath a copied ELF. The preview stages the retained binary
 with =nix store add=, then runs a small offline Nix copy derivation with
-its actual =ldd= libraries and interpreter as explicit inputs. Nix scans
-the output and registers those references; the script checks them with
+its actual =ldd= libraries and interpreter as explicit inputs. The wrapper
+prefixes =LD_LIBRARY_PATH= with their library directories, preserving the
+inherited value after them. This also places each runtime root in the output
+when the ELF names a library without its store path. Nix scans the output
+and registers those references; the script checks them with
 =nix-store -q --references= before replacing the preview. This packages
 the existing executable without rebuilding Rust or evaluating nixpkgs.
 Temporary roots bridge staging to the profile's garbage-collection root.
