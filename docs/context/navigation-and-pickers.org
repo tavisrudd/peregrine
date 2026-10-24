@@ -1591,9 +1591,19 @@ A joined row's identity, kind, icon and omission rows are its deepest entry's;
 the row writer walks from the head of the row (the first directory of the
 chain, carried on the row stack for a spread directory's entries) to that entry,
 writing the leading names in the directory listing face and the last in its own
-listing face, with each segment's highlight offsets shifted. Tree connectors
-skip compacted entries and give a spread directory's entries the replaced row's
-column; the last of them continues as that row would have. Matching directories
+listing face, with each segment's highlight offsets shifted. At narrow widths
+it budgets terminal cells after the tree prefix and icon, retaining the deepest
+name and fitting leading names around an unhighlighted ellipsis when the
+complete joined path would overflow. It uses a byte upper bound to reject
+fitting rows, then derives exact connector cells only for joined rows that may
+need elision; unjoined rows skip elision measurement.
+If the complete deepest name fits but leaves no cell for the ellipsis, the row
+shows that name alone. A deepest name wider than the available cells keeps the
+existing clipping behavior. Highlight offsets remain character based and only
+retained source segments contribute spans. Path and content queries use this
+same row formatter. Tree connectors skip compacted entries and give a
+spread directory's entries the replaced row's column; the last of them
+continues as that row would have. Matching directories
 keep their own rows so they stay selectable, which also leaves the empty-query
 overview, where every entry matches, unjoined: joining it would need each listed
 directory read before the first frame, which =FirstFramePlan= avoids, or would

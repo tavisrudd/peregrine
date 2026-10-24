@@ -707,6 +707,242 @@ fn joined_rows_draw_leading_directories_in_the_directory_face() {
 }
 
 #[test]
+fn compacted_chain_elision_keeps_the_tail_and_remaps_surviving_matches() {
+    use crate::search_pattern::syntax::DirectoryQuery;
+
+    let tree = Tree::new();
+    let path = "a-anchor/removed-anchor-very-long/界-e\u{301}-segment/needle-result.org";
+    tree.file(path);
+    let facts = tree.facts();
+    let permit = WorkerPermit::for_test();
+    let query = facts
+        .prepare_query(
+            &DirectoryQuery::parse("anchor needle"),
+            ContentScope::Line,
+            &permit,
+        )
+        .unwrap();
+    let project = |columns| facts.project(&query, 1, columns, None, &permit).unwrap();
+    let wide = project(100);
+    let target = tree.0.join(path);
+    fn find_target<'a>(
+        summary: &'a Summary,
+        facts: &Facts,
+        target: &Path,
+    ) -> &'a super::summary::Row {
+        summary
+            .rows
+            .iter()
+            .find(|row| row.entry.map(|entry| facts.path(entry)) == Some(target.to_path_buf()))
+            .unwrap()
+    }
+    let wide_row = find_target(&wide, &facts, &target);
+    let wide_text = ov_text::strip_ansi(&wide_row.text);
+    assert!(wide_text.ends_with(path), "{wide_text:?}");
+    let icon = crate::mode::listing_icon(Path::new("needle-result.org"), false);
+    assert_eq!(wide_text, format!(" └─ {} {path}", icon.glyph));
+    assert_eq!(highlighted(wide_row), ["anchor", "anchor", "needle"]);
+    let narrow = project(54);
+    let row = find_target(&narrow, &facts, &target);
+    let plain = ov_text::strip_ansi(&row.text);
+    assert!(plain.ends_with("needle-result.org"), "{plain:?}");
+    assert!(plain.contains('…'), "{plain:?}");
+    assert!(plain.contains("a-anchor"), "{plain:?}");
+    assert!(!plain.contains("removed-anchor"), "{plain:?}");
+    assert_eq!(
+        row.entry.map(|entry| facts.path(entry)),
+        Some(target.clone())
+    );
+    assert_eq!(row.depth, wide_row.depth);
+    assert_eq!(row.kind, wide_row.kind);
+    assert_eq!(highlighted(row), ["anchor", "needle"]);
+    assert!(crate::render::visible_width(&plain) <= 54, "{plain:?}");
+
+    // The complete row is unchanged at its exact cell width; one fewer cell
+    // triggers elision while preserving the entry identity and tail match.
+    let exact = crate::render::visible_width(&wide_text);
+    let exact_fit = project(exact);
+    assert_eq!(
+        ov_text::strip_ansi(&find_target(&exact_fit, &facts, &target).text),
+        wide_text
+    );
+    let one_short = project(exact - 1);
+    let short_row = find_target(&one_short, &facts, &target);
+    assert!(ov_text::strip_ansi(&short_row.text).contains('…'));
+    assert_eq!(short_row.entry, row.entry);
+
+    project(54);
+    let (_, allocations) = crate::alloc_count::count_allocations(|| project(54));
+    assert!(
+        allocations <= 150,
+        "narrow joined projection worker allocations {allocations}"
+    );
+
+    let content_query = facts
+        .prepare_query(
+            &DirectoryQuery::parse("anchor needle # text"),
+            ContentScope::Line,
+            &permit,
+        )
+        .unwrap();
+    let content = facts.project(&content_query, 1, 54, None, &permit).unwrap();
+    let content_row = find_target(&content, &facts, &target);
+    let content_plain = ov_text::strip_ansi(&content_row.text);
+    assert!(content_plain.contains("…"), "{content_plain:?}");
+    assert!(
+        content_plain.contains("needle-result.org"),
+        "{content_plain:?}"
+    );
+    assert_eq!(content_row.entry, row.entry);
+    assert_eq!(&highlighted(content_row)[..2], ["anchor", "needle"]);
+
+    let spread_tree = Tree::new();
+    for relative in [
+        "spread/first-ancestor-is-very-long/needle-first.org",
+        "spread/second-ancestor-is-very-long/needle-second.org",
+    ] {
+        spread_tree.file(relative);
+    }
+    let spread_facts = spread_tree.facts();
+    let spread_query = spread_facts
+        .prepare_query(
+            &DirectoryQuery::parse("needle"),
+            ContentScope::Line,
+            &permit,
+        )
+        .unwrap();
+    let spread = spread_facts
+        .project(&spread_query, 2, 54, None, &permit)
+        .unwrap();
+    let spread_rows: Vec<_> = spread
+        .rows
+        .iter()
+        .filter(|row| {
+            row.entry
+                .map(|entry| spread_facts.path(entry).ends_with("needle-first.org"))
+                == Some(true)
+        })
+        .collect();
+    assert_eq!(spread_rows.len(), 1, "{:?}", plain_rows(&spread));
+    let spread_row = spread_rows[0];
+    let spread_plain = ov_text::strip_ansi(&spread_row.text);
+    assert!(
+        spread_plain.contains("├─") || spread_plain.contains("└─"),
+        "{spread_plain:?}"
+    );
+    assert!(spread_plain.contains('…'), "{spread_plain:?}");
+    assert!(
+        spread_plain.ends_with("needle-first.org"),
+        "{spread_plain:?}"
+    );
+    assert_eq!(highlighted(spread_row), ["needle"]);
+
+    // When the basename alone exceeds the available row, keep the established
+    // clipping behavior instead of eliding ancestors into a misleading row.
+    let long_tree = Tree::new();
+    long_tree.file("ancestor/this-basename-is-far-too-wide-for-the-row.org");
+    let long_facts = long_tree.facts();
+    let long_query = long_facts
+        .prepare_query(&DirectoryQuery::parse("row"), ContentScope::Line, &permit)
+        .unwrap();
+    let long = long_facts
+        .project(&long_query, 1, 30, None, &permit)
+        .unwrap();
+    let long_plain = plain_rows(&long)[1].clone();
+    assert!(!long_plain.contains('…'), "{long_plain:?}");
+    assert!(long_plain.ends_with("this-basename-is-far-too-wide-for-the-row.org"));
+}
+
+#[test]
+fn joined_row_widths_are_not_measured_for_fitting_or_unjoined_rows() {
+    use std::cell::Cell;
+
+    let width_calls = Cell::new(0);
+    let measure_width = |text: &str| {
+        width_calls.set(width_calls.get() + 1);
+        text.chars().count()
+    };
+
+    assert_eq!(
+        super::summary::elision_label_budget(true, 12, " └─ ", (0, true), "📄", 100, measure_width,),
+        None
+    );
+    assert_eq!(width_calls.get(), 0);
+
+    assert_eq!(
+        super::summary::elision_label_budget(
+            false,
+            500,
+            " └─ ",
+            (0, true),
+            "📄",
+            10,
+            measure_width,
+        ),
+        None
+    );
+    assert_eq!(width_calls.get(), 0);
+}
+
+#[test]
+fn compacted_directory_tail_has_one_shared_trailing_slash() {
+    use crate::search_pattern::syntax::DirectoryQuery;
+
+    let tree = Tree::new();
+    tree.file("very-long-ancestor-directory/needle-dir/child.txt");
+    let facts = tree.facts();
+    let permit = WorkerPermit::for_test();
+    let query = facts
+        .prepare_query(
+            &DirectoryQuery::parse("needle-dir"),
+            ContentScope::Line,
+            &permit,
+        )
+        .unwrap();
+    let summary = facts.project(&query, 1, 30, None, &permit).unwrap();
+    let directory = tree.0.join("very-long-ancestor-directory/needle-dir");
+    let row = summary
+        .rows
+        .iter()
+        .find(|row| row.entry.map(|entry| facts.path(entry)) == Some(directory.clone()))
+        .unwrap();
+    let plain = ov_text::strip_ansi(&row.text);
+    assert!(plain.contains('…'), "{plain:?}");
+    assert!(plain.contains("needle-dir/ …"), "{plain:?}");
+    assert!(!plain.contains("needle-dir//"), "{plain:?}");
+}
+
+#[test]
+fn compacted_tail_fits_without_an_elision_marker_when_it_fills_the_row() {
+    use crate::search_pattern::syntax::DirectoryQuery;
+
+    let tree = Tree::new();
+    let basename = format!("needle-{}.org", "x".repeat(37));
+    tree.file(&format!("long-ancestor-name/{basename}"));
+    let facts = tree.facts();
+    let permit = WorkerPermit::for_test();
+    let query = facts
+        .prepare_query(
+            &DirectoryQuery::parse("needle"),
+            ContentScope::Line,
+            &permit,
+        )
+        .unwrap();
+    let summary = facts.project(&query, 1, 54, None, &permit).unwrap();
+    let target = tree.0.join(format!("long-ancestor-name/{basename}"));
+    let row = summary
+        .rows
+        .iter()
+        .find(|row| row.entry.map(|entry| facts.path(entry)) == Some(target.clone()))
+        .unwrap();
+    let plain = ov_text::strip_ansi(&row.text);
+    assert!(plain.ends_with(&basename), "{plain:?}");
+    assert!(!plain.contains("long-ancestor-name"), "{plain:?}");
+    assert!(!plain.contains('…'), "{plain:?}");
+    assert_eq!(crate::render::visible_width(&plain), 54, "{plain:?}");
+}
+
+#[test]
 fn small_directories_spread_on_overflow_while_the_budget_allows() {
     // Card directories one level below the root, as notes/C*/ from a
     // project root: one, two, three and four matching files.

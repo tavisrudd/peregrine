@@ -144,7 +144,7 @@ pub(super) fn project(
             }
             let unexplored = facts.is_dir(entry) && node.state != Children::Complete;
             if omitted[entry] != 0 {
-                let prefix = tree_prefix(
+                let (prefix, _, _) = tree_prefix(
                     facts,
                     entry,
                     &sibling_after,
@@ -167,7 +167,7 @@ pub(super) fn project(
                 });
             }
             if unexplored {
-                let prefix = tree_prefix(
+                let (prefix, _, _) = tree_prefix(
                     facts,
                     entry,
                     &sibling_after,
@@ -192,7 +192,7 @@ pub(super) fn project(
             }
             continue;
         }
-        let prefix = tree_prefix(
+        let (prefix, prefix_ancestors, prefix_has_branch) = tree_prefix(
             facts,
             entry,
             &sibling_after,
@@ -217,18 +217,97 @@ pub(super) fn project(
             }
             continue;
         }
-        let mut label_bytes = 0;
-        let mut segment = head;
-        loop {
-            label_bytes += 1 + facts.label(segment).len();
-            if segment == tail {
-                break;
+        let joined_row = head != tail;
+        let mut label_bytes = facts.label(tail).len();
+        if joined_row {
+            label_bytes = 0;
+            let mut segment = head;
+            loop {
+                label_bytes = label_bytes.saturating_add(1 + facts.label(segment).len());
+                if segment == tail {
+                    break;
+                }
+                segment = next_segment(facts, &visible, &joined, segment, entry);
             }
-            segment = next_segment(facts, &visible, &joined, segment, entry);
         }
         use std::os::unix::ffi::OsStrExt;
         let basename = std::ffi::OsStr::from_bytes(&facts.names[facts.nodes[tail].name()]);
         let icon = crate::mode::listing_icon(Path::new(basename), facts.is_dir(tail));
+        // UTF-8 byte lengths bound the prefix, labels and icon. Connector
+        // cells are derived only when a joined row fails this quick fit check.
+        let label_budget = elision_label_budget(
+            joined_row,
+            label_bytes,
+            prefix,
+            (prefix_ancestors, prefix_has_branch),
+            icon.glyph,
+            columns,
+            crate::render::visible_width,
+        );
+        let elision = if let Some(label_budget) = label_budget {
+            prefix_chain.clear();
+            let mut segment = head;
+            loop {
+                prefix_chain.push(segment);
+                if segment == tail {
+                    break;
+                }
+                segment = next_segment(facts, &visible, &joined, segment, entry);
+            }
+            let ascii_labels = prefix_chain
+                .iter()
+                .all(|&segment| facts.label(segment).is_ascii());
+            let (full_label_cells, basename_cells) = if ascii_labels {
+                (
+                    label_bytes.saturating_sub(usize::from(!facts.is_dir(tail))),
+                    facts.label(tail).len() + usize::from(facts.is_dir(tail)),
+                )
+            } else {
+                let mut full_label_cells = usize::from(facts.is_dir(tail));
+                let mut basename_cells = 0;
+                for (index, &segment) in prefix_chain.iter().enumerate() {
+                    let cells = crate::render::visible_width(facts.label(segment));
+                    full_label_cells = full_label_cells
+                        .saturating_add(cells)
+                        .saturating_add(usize::from(index > 0));
+                    if segment == tail {
+                        basename_cells = cells.saturating_add(usize::from(facts.is_dir(tail)));
+                    }
+                }
+                (full_label_cells, basename_cells)
+            };
+            if full_label_cells <= label_budget || basename_cells > label_budget {
+                None
+            } else {
+                let marker_room = label_budget.saturating_sub(basename_cells);
+                if marker_room == 0 {
+                    Some((0, false, false))
+                } else {
+                    let marker_slash = marker_room >= 2;
+                    let mut retained = 0;
+                    let mut used = 0usize;
+                    for &ancestor in prefix_chain.iter().take(prefix_chain.len() - 1) {
+                        let label = facts.label(ancestor);
+                        let cells = if ascii_labels {
+                            label.len()
+                        } else {
+                            crate::render::visible_width(label)
+                        };
+                        let cost = cells.saturating_add(1);
+                        if used.saturating_add(cost)
+                            > marker_room.saturating_sub(1 + usize::from(marker_slash))
+                        {
+                            break;
+                        }
+                        used += cost;
+                        retained += 1;
+                    }
+                    Some((retained, marker_slash, true))
+                }
+            }
+        } else {
+            None
+        };
         // Faces, the icon, separators and the folded marker fit the slack.
         let mut text = String::with_capacity(prefix.len() + label_bytes + 128);
         use std::fmt::Write;
@@ -241,30 +320,72 @@ pub(super) fn project(
         );
         let mut offset = prefix.chars().count() + icon.glyph.chars().count() + 1;
         let mut spans = Vec::new();
-        let mut segment = head;
-        if head != tail {
+        if let Some((retained, marker_slash, include_marker)) = elision {
             // The leading directories keep the directory face; only the
-            // entry the row stands for takes its own.
+            // entry the row stands for takes its own. Omitted names have no
+            // match spans; the marker is presentation, not source text.
             let _ = write!(text, "\x1b[0m{}", directory_face);
-        }
-        loop {
-            if segment == tail && head != tail {
-                let _ = write!(text, "\x1b[0m{}", icon.face);
+            for (index, &segment) in prefix_chain.iter().take(retained).enumerate() {
+                if index > 0 {
+                    text.push('/');
+                    offset += 1;
+                }
+                let label = facts.label(segment);
+                text.push_str(label);
+                spans.extend(
+                    query
+                        .highlights(segment)
+                        .iter()
+                        .map(|&(start, end)| (start as usize + offset, end as usize + offset)),
+                );
+                offset += label.chars().count();
             }
-            let label = facts.label(segment);
-            text.push_str(label);
+            if include_marker {
+                if retained > 0 {
+                    text.push('/');
+                    offset += 1;
+                }
+                let _ = write!(text, "\x1b[0m{}…", crate::tui::faces::OUTLINE_FRONT_MATTER);
+                offset += 1;
+            }
+            if include_marker && marker_slash {
+                text.push('/');
+                offset += 1;
+            }
+            let _ = write!(text, "\x1b[0m{}", icon.face);
+            text.push_str(facts.label(tail));
             spans.extend(
                 query
-                    .highlights(segment)
+                    .highlights(tail)
                     .iter()
                     .map(|&(start, end)| (start as usize + offset, end as usize + offset)),
             );
-            if segment == tail {
-                break;
+        } else {
+            let mut segment = head;
+            if head != tail {
+                // The leading directories keep the directory face; only the
+                // entry the row stands for takes its own.
+                let _ = write!(text, "\x1b[0m{}", directory_face);
             }
-            text.push('/');
-            offset += label.chars().count() + 1;
-            segment = next_segment(facts, &visible, &joined, segment, entry);
+            loop {
+                if segment == tail && head != tail {
+                    let _ = write!(text, "\x1b[0m{}", icon.face);
+                }
+                let label = facts.label(segment);
+                text.push_str(label);
+                spans.extend(
+                    query
+                        .highlights(segment)
+                        .iter()
+                        .map(|&(start, end)| (start as usize + offset, end as usize + offset)),
+                );
+                if segment == tail {
+                    break;
+                }
+                text.push('/');
+                offset += label.chars().count() + 1;
+                segment = next_segment(facts, &visible, &joined, segment, entry);
+            }
         }
         if facts.is_dir(tail) {
             text.push('/');
@@ -863,6 +984,31 @@ pub(crate) fn directory_prefix(
     }
 }
 
+pub(super) fn elision_label_budget(
+    joined_row: bool,
+    label_bytes: usize,
+    prefix: &str,
+    prefix_shape: (usize, bool),
+    icon: &str,
+    columns: usize,
+    width: impl Fn(&str) -> usize,
+) -> Option<usize> {
+    if !joined_row
+        || prefix
+            .len()
+            .saturating_add(icon.len())
+            .saturating_add(1)
+            .saturating_add(label_bytes)
+            <= columns
+    {
+        return None;
+    }
+    let prefix_cells = 1usize
+        .saturating_add(prefix_shape.0.saturating_mul(3))
+        .saturating_add(usize::from(prefix_shape.1).saturating_mul(3));
+    Some(columns.saturating_sub(prefix_cells.saturating_add(width(icon)).saturating_add(1)))
+}
+
 /// Connectors are prepared with the visible sibling and omission rows, so a
 /// summarized branch remains continuous without walking facts while drawing.
 /// An entry compacted onto its parent's row takes no column of its own; an
@@ -875,7 +1021,7 @@ fn tree_prefix<'a>(
     child: Option<bool>,
     chain: &mut Vec<usize>,
     prefix: &'a mut String,
-) -> &'a str {
+) -> (&'a str, usize, bool) {
     chain.clear();
     let mut current = entry;
     // Set below a spread directory until the head of its row is passed.
@@ -898,15 +1044,16 @@ fn tree_prefix<'a>(
     } else {
         chain.len().saturating_sub(1)
     };
+    let branch = child.or_else(|| chain.last().map(|entry| sibling_after[*entry]));
     directory_prefix(
         prefix,
         chain
             .iter()
             .take(ancestors)
             .map(|&ancestor| sibling_after[ancestor]),
-        child.or_else(|| chain.last().map(|entry| sibling_after[*entry])),
+        branch,
     );
-    prefix.as_str()
+    (prefix.as_str(), ancestors, branch.is_some())
 }
 
 /// Selection lookup compares packed names without allocating every full path.
