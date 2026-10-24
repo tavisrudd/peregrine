@@ -1786,6 +1786,7 @@ impl TimelinePlot {
 
     pub(super) fn lines(&self) -> Vec<String> {
         let mut labels = vec![String::new(); TIMELINE_ROWS];
+        let mut scale_ticks = [false; TIMELINE_ROWS];
         for (us, label) in [
             (TIMELINE_FLOOR_US, "10 µs"),
             (100, "100 µs"),
@@ -1793,7 +1794,9 @@ impl TimelinePlot {
             (10_000, "10 ms"),
             (50_000, "50 ms"),
         ] {
-            labels[timeline_row(us) / 4] = label.into();
+            let row = timeline_row(us) / 4;
+            labels[row] = label.into();
+            scale_ticks[row] = true;
         }
 
         // Frame labels take precedence when a logarithmic axis tick shares a row.
@@ -1801,7 +1804,9 @@ impl TimelinePlot {
             .iter()
             .filter(|reference| reference.timeline)
         {
-            labels[timeline_row(reference.us) / 4] = reference.label.into();
+            let row = timeline_row(reference.us) / 4;
+            labels[row] = reference.label.into();
+            scale_ticks[row] = false;
         }
         let mut lines = Vec::with_capacity(TIMELINE_ROWS + MEMORY_ROWS + 3);
         for (row, cells) in self.cells.chunks(self.columns).enumerate() {
@@ -1817,7 +1822,8 @@ impl TimelinePlot {
                     }
                 })
                 .collect();
-            lines.push(format!("{:>6} │{glyphs}", labels[row]));
+            let axis = if scale_ticks[row] { '┤' } else { '│' };
+            lines.push(format!("{:>6} {axis}{glyphs}", labels[row]));
         }
         // The memory plot shares the timeline's gutter and columns, so its
         // scale labels sit left of the axis and never shift the x origin.
@@ -1920,7 +1926,8 @@ impl TimelinePlot {
                     }
                 }
                 if row < TIMELINE_ROWS {
-                    let prefix = text.find('│').unwrap() + '│'.len_utf8();
+                    let (axis, glyph) = timeline_axis(&text);
+                    let prefix = axis + glyph.len_utf8();
                     let reference = FRAME_REFERENCES.iter().find(|reference| {
                         reference.timeline && timeline_row(reference.us) / 4 == row
                     });
@@ -1979,6 +1986,12 @@ impl TimelinePlot {
             })
             .collect()
     }
+}
+
+fn timeline_axis(text: &str) -> (usize, char) {
+    text.char_indices()
+        .find(|(_, character)| matches!(*character, '│' | '┤'))
+        .expect("timeline row has an axis")
 }
 
 /// The one applicable idle-sampling button, as a prepared action that runs
@@ -2241,6 +2254,14 @@ fn timeline(samples: &VecDeque<Sample>, version: u64, columns: usize) -> Vec<Str
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn axis_column(text: &str) -> usize {
+        timeline_axis(text).0
+    }
+
+    fn axis_display_column(text: &str) -> usize {
+        unicode_width::UnicodeWidthStr::width(&text[..axis_column(text)])
+    }
 
     #[test]
     fn configured_recent_rings_wrap_without_allocations_and_keep_lifetime_buckets() {
@@ -2800,11 +2821,35 @@ mod tests {
         assert_eq!(fast_row, timeline_row(10_000) / 4);
         assert!(!lines[fast_row].text.contains("10 ms"));
         let ordinary = &lines[0];
-        assert!(ordinary.text.contains("50 ms │"));
+        assert!(ov_text::strip_ansi(&ordinary.text).contains("50 ms ┤"));
+        let axis = axis_display_column(&ordinary.text);
+        for label in ["50 ms", "1 ms", "100 µs", "10 µs"] {
+            let line = lines.iter().find(|line| line.text.contains(label)).unwrap();
+            let plain = ov_text::strip_ansi(&line.text);
+            let (column, glyph) = timeline_axis(&plain);
+            assert_eq!(glyph, '┤', "missing tick for {label}");
+            assert_eq!(
+                unicode_width::UnicodeWidthStr::width(&plain[..column]),
+                axis,
+                "scale tick shifted the plot for {label}"
+            );
+        }
+        for line in &lines[..TIMELINE_ROWS] {
+            let plain = ov_text::strip_ansi(&line.text);
+            if plain.contains("60fps") || plain.contains("120fps") || plain.starts_with("       ") {
+                let (column, glyph) = timeline_axis(&plain);
+                assert_eq!(glyph, '│', "reference or unlabelled row changed: {plain}");
+                assert_eq!(
+                    unicode_width::UnicodeWidthStr::width(&plain[..column]),
+                    axis,
+                    "reference or unlabelled row shifted"
+                );
+            }
+        }
         assert!(!ordinary
             .faces
             .iter()
-            .any(|span| span.start < ordinary.text.find('│').unwrap() + '│'.len_utf8()));
+            .any(|span| span.start < axis_column(&ordinary.text) + '┤'.len_utf8()));
     }
 
     #[test]
@@ -2833,7 +2878,7 @@ mod tests {
         assert!(!legend.iter().any(|line| line.text.contains("30fps")));
         let lines = plot.styled_lines();
         let reference = &lines[timeline_row(8_333) / 4];
-        let start = reference.text.find('│').unwrap() + '│'.len_utf8();
+        let start = axis_column(&reference.text) + timeline_axis(&reference.text).1.len_utf8();
         let (offset, character) = reference.text[start..].char_indices().nth(1).unwrap();
         assert!(reference
             .faces
@@ -3150,13 +3195,12 @@ mod tests {
                 ((8_333_f64.log10() / 100_000_f64.log10()) * (width - 13) as f64).round() as usize;
             assert!(
                 lines.iter().any(|line| {
-                    let Some((_, grid)) = line.text.split_once('│') else {
-                        return false;
-                    };
+                    let (axis, glyph) = timeline_axis(&line.text);
+                    let grid = &line.text[axis + glyph.len_utf8()..];
                     let Some((offset, '┊')) = grid.char_indices().nth(column) else {
                         return false;
                     };
-                    let start = line.text.find('│').unwrap() + '│'.len_utf8() + offset;
+                    let start = axis + glyph.len_utf8() + offset;
                     line.faces.iter().any(|span| {
                         span.start <= start
                             && span.end >= start + '┊'.len_utf8()
@@ -3477,7 +3521,7 @@ mod tests {
 
     /// The column of a styled plot row's character at a byte offset.
     fn plot_column(text: &str, start: usize) -> usize {
-        let prefix = text.find('│').unwrap() + '│'.len_utf8();
+        let prefix = axis_column(text) + timeline_axis(text).1.len_utf8();
         text[prefix..start].chars().count()
     }
 
@@ -3502,9 +3546,9 @@ mod tests {
             assert_eq!(high, 40_000 + 399 * 50);
             let styled = plot.styled_lines();
             assert_eq!(styled.len(), TIMELINE_ROWS + MEMORY_ROWS + 3);
-            let gutter = styled[0].text.find('│').unwrap();
+            let gutter = axis_display_column(&styled[0].text);
             for line in &styled[..TIMELINE_ROWS] {
-                let prefix = line.text.find('│').unwrap() + '│'.len_utf8();
+                let prefix = axis_column(&line.text) + timeline_axis(&line.text).1.len_utf8();
                 assert!(line.text[prefix..]
                     .chars()
                     .all(|c| c == ' ' || c == '┄' || ('⠁'..='⣿').contains(&c)));
@@ -3527,7 +3571,7 @@ mod tests {
                 .starts_with(&format!("{:>6} │", compact_kib(low))));
             for line in memory {
                 // Same x origin: the gutter is the timeline's.
-                assert_eq!(line.text.find('│').unwrap(), gutter);
+                assert_eq!(axis_display_column(&line.text), gutter);
                 let prefix = gutter + '│'.len_utf8();
                 assert_eq!(line.text[prefix..].chars().count(), plot.columns);
                 for span in line.faces.iter().filter(|span| span.start >= prefix) {
@@ -3581,7 +3625,7 @@ mod tests {
                     .lines()
                     .find(|line| line.trim_start().starts_with(prefix))
                     .unwrap();
-                unicode_width::UnicodeWidthStr::width(&line[..line.find('│').unwrap()])
+                unicode_width::UnicodeWidthStr::width(&line[..axis_column(line)])
             };
             assert_eq!(axis("50 ms"), axis(&compact_kib(high)));
             assert!(snapshot.projection.contains("latest 29.3 MiB · sample age"));
@@ -3975,7 +4019,7 @@ mod tests {
         for (row, line) in styled.iter().take(TIMELINE_ROWS).enumerate() {
             assert!(!line.text.chars().any(|ch| matches!(ch, '─' | '┈' | '╌')));
             if plot.cells[row].count != 0 {
-                let start = line.text.find('│').unwrap() + '│'.len_utf8();
+                let start = axis_column(&line.text) + timeline_axis(&line.text).1.len_utf8();
                 let end = start + line.text[start..].chars().next().unwrap().len_utf8();
                 assert!(line.faces.iter().any(|span| span.start <= start
                     && span.end >= end

@@ -250,6 +250,9 @@ Both chart builders use one frame-reference list: cyan =stats-120fps= at
 axis segments, dotted rows and legend entries retain each reference's face;
 event dots keep their own foreground. Frame labels replace colliding timeline
 axis ticks, and histogram labels use the existing separate-row packing.
+Numeric timeline scale-label rows use a =┤= cell on the shared axis; reference
+rows and unlabelled rows retain =│=. The glyph occupies the existing axis cell,
+so the sample plot and memory plot keep the same x origin.
 
 Shared command handlers report their implementation owner through
 =interaction_context::implementation=. Reports split generic menu operations by
