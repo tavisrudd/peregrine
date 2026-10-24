@@ -321,7 +321,6 @@ commit card notes only when no worker's fast-forward is pending.
 - Supervisor diff check (2026-10-23): script-only, test-only, keymap-only
   and narrow finding fixes land on the supervisor's own diff check (open a
   screenshot yourself for UI changes); everything else goes to the review
-  worker. Retained binaries need `--tui` until C912 lands.
 - Session hours (2026-10-23): when Tavis names a stop time, stop assigning
   15 minutes before, have every worker commit WIP and clock out, commit
   card notes, then write the handoff.
