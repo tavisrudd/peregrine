@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C816
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: WAITING
 :MODE:     CONTRACT
 :ORIGIN:   Observed on C484, C769 and C800 workspace runs (2026-10-21)
 :CREATED_BY: opus-5.5-medium
@@ -20,9 +20,27 @@
 - Card state TODO → STARTED [2026-10-23 Fri 18:44]
   Agent: opus-5.5-medium
   Session-ID: 92f61b98-7247-4357-9532-c0560bb3dcb2
+- Clock-in [2026-10-23 Fri 18:44]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a16b33-f8ca-7311-acac-751260b737f7
+- Clock-out [2026-10-23 Fri 18:49]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a16b33-f8ca-7311-acac-751260b737f7
+- Clock-in [2026-10-23 Fri 19:07]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a16b33-f8ca-7311-acac-751260b737f7
+- Clock-out [2026-10-23 Fri 19:17]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a16b33-f8ca-7311-acac-751260b737f7
+- Card state STARTED → WAITING [2026-10-23 Fri 19:20]
+  Note: Phase-attributed test landed 157a9253; cause unproven, waits for the next full-run failure to name the phase
+  Agent: opus-5.5-medium
+  Session-ID: 92f61b98-7247-4357-9532-c0560bb3dcb2
 :END:
 :CLOCK:
 CLOCK: [2026-10-21 Wed 20:03]--[2026-10-21 Wed 20:05] => 0:02
+CLOCK: [2026-10-23 Fri 18:44]--[2026-10-23 Fri 18:49] => 0:05
+CLOCK: [2026-10-23 Fri 19:07]--[2026-10-23 Fri 19:17] => 0:10
 :END:
 #+title: C816 — Link preview zero-allocation test flakes in full workspace runs
 #+date: 2026-10-21
@@ -117,6 +135,15 @@ Supervisor decision (2026-10-21): test-only unless a repeatable production alloc
 :END:
 
 Separate measured phases and capture readiness transitions without allocating in diagnostics.
+
+The focused regression and two full workspace runs attributed zero allocations
+to poll, draw, stage or commit. The test now asserts explicit preview readiness
+and warms the complete transaction before measuring 20 stable frames. A second
+20-frame retained-hover loop measures the same four phases; it also reported
+zero allocations in all three runs. This does not identify the reported
+intermittent allocation: no responsible transition was forced, and the
+producer acknowledgement gate remains undone. The cause is uncertain; this is
+a budget-spent result, not a claim that the flake is fixed.
 
 * TODO Controlled fixture
 :PROPERTIES:

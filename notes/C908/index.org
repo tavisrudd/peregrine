@@ -53,6 +53,12 @@ time:
   then waits behind and the record reports as Queue. This would also occur
   with =OV_UI_ACTIVE_WAIT=off= and on main.
 
+A fresh process of the same build, moved through the same styled spans and
+links, showed no millisecond bursts (a tight band near 10 us with a small
+cluster at 50 to 200 us). The bursts therefore depend on process state that
+develops over a session, matching the permanent wait-path change in Tavis's
+first C894 chart, rather than on the text under point.
+
 Earlier hypotheses: motion inside wide wrapped tables or link-dense rows
 recomputes a per-row effect (current-line highlight, link hover or pulse,
 display-cell correspondence) on every step; or each scroll prepares rows on
