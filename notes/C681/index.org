@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C681
 :LANE:     org-view
-:TODO_STATE: WAITING
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C677/C675 discovery 2026-10-19: tui::external::editor::tests::waiting_provider_preserves_exact_location_without_blocking_owner_poll fails in full runs under host load (5 s child wait), passes alone
 :CREATED_BY: opus-5.5-medium
@@ -36,6 +36,13 @@ CLOCK: [2026-10-23 Fri 19:40]--[2026-10-23 Fri 19:46] => 0:06
   Session-ID: 01a16b33-f8ca-7311-acac-751260b737f7
 - Card state STARTED → WAITING [2026-10-23 Fri 19:55]
   Note: Bounded synchronized fixture landed efc3649d..eb0bee8b; original flake cause unproven
+  Agent: opus-5.5-medium
+  Session-ID: 92f61b98-7247-4357-9532-c0560bb3dcb2
+- Card state WAITING → NEXT [2026-10-23 Fri 22:13]
+  Note: Landed fixture races on the ready file (C894 review)
+  Agent: opus-5.5-medium
+  Session-ID: 92f61b98-7247-4357-9532-c0560bb3dcb2
+- Card state NEXT → STARTED [2026-10-23 Fri 22:13]
   Agent: opus-5.5-medium
   Session-ID: 92f61b98-7247-4357-9532-c0560bb3dcb2
 :END:
