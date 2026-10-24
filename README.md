@@ -879,6 +879,9 @@ Markdown headings and fenced blocks retain their raw source line numbers;
 Markdown links to local headings, other files, and source files use the same
 in-app navigation. A Markdown link or backticked path made only of dots (`.`,
 `..`, `...`, with or without a trailing `/`) is plain text, not a link.
+Destinations with a CommonMark absolute URI scheme keep their URL and fragment:
+2–32 ASCII characters before `:`, starting with a letter and then using letters,
+digits, `+`, `.` or `-`. Other colon paths are relative files.
 Paths link through explicit Markdown links or backticks around existing files;
 bare relative paths in prose, such as ./x.md, stay plain text.
 

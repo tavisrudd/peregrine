@@ -2091,16 +2091,28 @@ fn markdown_link_target(destination: &str, headings: &StableHashMap<String, Stri
             .cloned()
             .unwrap_or_else(|| format!("#{anchor}"));
     }
+    if markdown_has_absolute_uri_scheme(destination) {
+        return destination.to_owned();
+    }
     if let Some((path, anchor)) = destination.split_once('#') {
         if !path.is_empty() && !anchor.is_empty() {
             return format!("file:{path}::#{anchor}");
         }
     }
-    if destination.contains(':') {
-        destination.to_owned()
-    } else {
-        format!("file:{destination}")
-    }
+    format!("file:{destination}")
+}
+
+/// CommonMark absolute URIs have a 2–32 byte ASCII scheme before the colon.
+fn markdown_has_absolute_uri_scheme(destination: &str) -> bool {
+    let Some(colon) = destination.find(':') else {
+        return false;
+    };
+    let scheme = &destination.as_bytes()[..colon];
+    (2..=32).contains(&scheme.len())
+        && scheme[0].is_ascii_alphabetic()
+        && scheme[1..]
+            .iter()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'+' | b'.' | b'-'))
 }
 
 fn markdown_anchor_line(source: &str, anchor: &str) -> Option<usize> {
@@ -3211,11 +3223,17 @@ mod tests {
 
     #[test]
     fn markdown_links_become_shared_navigation_targets() {
-        let source = "# Local Target\n[jump](#local-target) [other](other.md#remote-heading) [code](main.rs)\n";
+        let source = "# Local Target\n[jump](#local-target) [other](other.md#remote-heading) [code](main.rs) [web](https://example.org/guide#install) [uri](ab:c.md#x) [colon-file](a:b.md#x)\n";
         let view = markdown_outline_source(source);
         assert!(view.contains("[[*Local Target][jump]]"));
         assert!(view.contains("[[file:other.md::#remote-heading][other]]"));
         assert!(view.contains("[[file:main.rs][code]]"));
+        assert!(
+            view.contains("[[https://example.org/guide#install][web]]"),
+            "{view}"
+        );
+        assert!(view.contains("[[ab:c.md#x][uri]]"), "{view}");
+        assert!(view.contains("[[file:a:b.md::#x][colon-file]]"), "{view}");
         assert_eq!(
             super::markdown_anchor_line("# Remote Heading\n", "#remote-heading"),
             Some(1)
