@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C673
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C670 discovery 2026-10-19: scripts/directory_content_check.py passes at 100 cols but times out at 54 waiting for line results and matching preview; same on deployed main
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,7 @@
 :END:
 :CLOCK:
 CLOCK: [2026-10-21 Wed 17:34]--[2026-10-21 Wed 17:36] => 0:02
+CLOCK: [2026-10-23 Fri 23:18]--[2026-10-23 Fri 23:29] => 0:11
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -25,6 +26,16 @@ CLOCK: [2026-10-21 Wed 17:34]--[2026-10-21 Wed 17:36] => 0:02
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
 - Card state TODO → STARTED [2026-10-23 Fri 23:18]
+  Agent: opus-5.5-medium
+  Session-ID: 92f61b98-7247-4357-9532-c0560bb3dcb2
+- Clock-in [2026-10-23 Fri 23:18]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a16b33-f8ca-7311-acac-751260b737f7
+- Clock-out [2026-10-23 Fri 23:29]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a16b33-f8ca-7311-acac-751260b737f7
+- Card state STARTED → DONE [2026-10-23 Fri 23:30]
+  Note: Landed c5641361; script-only, supervisor diff check
   Agent: opus-5.5-medium
   Session-ID: 92f61b98-7247-4357-9532-c0560bb3dcb2
 :END:
@@ -92,23 +103,23 @@ fixing [[file:../C651/index.org][C651]], shared PTY harness refactoring, and
 latency measurement.
 
 Done when:
-- [ ] A checker regression fails on main: a valid completed 54-column frame for
+- [X] A checker regression fails on main: a valid completed 54-column frame for
   the long query is accepted despite its clipped scope suffix; wrong count,
   wrong query, missing expected result or wrong selected preview is
   rejected. The regression must invoke the actual readiness predicate, not a
   duplicate expression.
-- [ ] Long-query waits bind the full visible query to expected result
+- [X] Long-query waits bind the full visible query to expected result
   identities/count and the matching preview in completed frames. Inspect the
   status tail rather than accepting count strings from arbitrary document
   text. Preserve line-vs-whole-file coverage through the different result
   sets, and separately check full scope labels using a deliberately short
   query that leaves enough space at both widths.
-- [ ] The entire content checker passes with the installed main binary at 100
+- [X] The entire content checker passes with the installed main binary at 100
   and 54 columns, including all later scope toggles, query edits, resize,
   selection, opening/return and preview match-face checks. Keep wrong-result
   negative cases; do not replace the timeout with a delay or drop the scope
   assertion entirely.
-- [ ] Real private-terminal checks at both widths show the same long-query
+- [X] Real private-terminal checks at both widths show the same long-query
   result set and selected preview, with opened screenshots confirming the
   clipped status at phone width. No performance measurement is needed for
   this checker repair.
@@ -119,29 +130,69 @@ later failures reveal a separate input/layout defect; or the script cannot
 distinguish correct output without changing viewer behavior. Record the frame
 and exact failing predicate before requesting a separate viewer scope.
 
-* TODO Phone frame and readiness predicate
+* DONE Phone frame and readiness predicate
 :PROPERTIES:
 :ID: org:01a15626-6cc7-778f-bd6c-e116ee3b3234
 :ADDED: [2026-10-19 Mon 14:52]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-23 Fri 23:20] \\
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a16b33-f8ca-7311-acac-751260b737f7
+:END:
 
 Capture the long-query completed frame and extract a narrow predicate that verifies query, status count, result identities and selected preview independently of clipped scope text.
 
-* TODO Scope coverage and negative cases
+The installed main binary produced a completed 54-column frame with both
+expected file rows and the =alpha.rs= preview selected. Its status tail showed
+=2 matches · li=, clipping the rest of the scope label. The new predicate
+checks the bottom status row for the complete query and count, then checks the
+result row identities, selected row and preview marker independently. The
+initial line-content wait now advances at both widths; the next whole-file
+wait still assumes its full scope label is visible and belongs to the next
+task.
+
+* DONE Scope coverage and negative cases
 :PROPERTIES:
 :ID: org:01a1610c-9133-7458-a770-9e74408dab73
 :ADDED: [2026-10-21 Wed 17:39]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-23 Fri 23:24] \\
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a16b33-f8ca-7311-acac-751260b737f7
+:END:
 
 Keep scope semantics observable through result-set changes, add a short-query scope-label check, and add the failing predicate regression with wrong-result counterexamples.
 
-* TODO Full checker and terminal review
+The readiness predicate reads the final visible status row after matching the
+full query, then checks its count, exact result-row names, selected row and
+preview marker. Six tests call that predicate directly: the clipped 54-column
+frame succeeds; wrong query/count, missing result, mismatched preview and a
+count found only in document text fail. The short =# al b= query shows the
+complete scope labels at both widths; line mode returns three files and
+whole-file mode adds =split.rs=, then the line-mode result set returns.
+
+* DONE Full checker and terminal review
 :PROPERTIES:
 :ID: org:01a1610c-9133-7458-a770-9e73af1700d4
 :ADDED: [2026-10-21 Wed 17:39]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-23 Fri 23:24] \\
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a16b33-f8ca-7311-acac-751260b737f7
+:END:
 
 Run every existing scenario at both widths, inspect screenshots and update the testing context only where its description changes.
+
+The original checker against installed =main= passed at 100 columns and timed
+out at 54 on the impossible full-scope suffix. With the new predicate, all
+scenarios pass at both widths, including query edits, scope toggles, resize,
+selection, opening/return, wheel/click and preview match faces. The private
+terminal run showed the same =alpha.rs= and =bravo.rs= rows with the =alpha.rs=
+preview selected. At 100 columns the status shows =line content=; at 54 it
+clips after =li=. Both screenshots were opened and inspected.
 
 * COMMENT grooming
 :PROPERTIES:
