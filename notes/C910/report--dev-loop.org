@@ -1,0 +1,593 @@
+#+title: Development loop analysis
+
+* Current result
+:PROPERTIES:
+:ID: org:01a16eca-fa2f-723b-889c-c77de9d0b9b7
+:ADDED: [2026-10-24 Sat 09:42]
+:END:
+The corrected quiet-host cycle on =22df3f54= passes in 45.20 seconds:
+fmt 1.94, full workspace tests including compilation 35.30, clippy 7.96.
+This misses the 42.44-second half-time target by 2.76 seconds; it saves
+39.69 seconds (46.8%) against the unchanged 84.89-second baseline.
+
+The prewarmed second arm changes only =profile.test.opt-level=1= through
+a temporary Cargo configuration override in a separate private target.
+Its compilation takes 38.31 seconds and the unit suite takes 9.71 seconds,
+already exceeding the full-cycle target before clippy. The suite fails
+=raw_read_through_ui_decoding_and_observation_allocates_nothing= at the
+read's =unwrap()= with =ErrorKind::Interrupted=. Its cause is not yet
+investigated; no production-race conclusion or fixture correction is
+claimed. Clippy is not run after that failure, so this arm supplies no
+successful full-cycle result. No optimized profile change is committed.
+Both arms restore the one-line TUI edit. The quiet window is finished.
+
+The review corrections and parallel-suite reliability fixes are ready at
+=22df3f54d0d977b1da7d1e1b419dfec1e15f9cd9=. Five consecutive
+unfiltered, default-parallel workspace suites pass on that exact tip;
+another five passed on the preceding rebased candidate =981ec3fa=.
+Fmt and workspace/all-target clippy pass with zero warnings. The supervisor
+accepts those ten passes and requested no further rebase chasing main;
+landing and re-review belong to the supervisor and review worker.
+
+The three flakes have deterministic failing regressions and test-fixture
+fixes: isolate process RSS from neighboring unmapping, isolate raw input
+from peer SIGWINCH handlers, and observe actual client startup before
+checking cancellation. Removing each correction reproduces its original
+failure. Thresholds and cancellation deadlines remain unchanged. The raw
+listener delivers a legitimate resize from a peer test's process-wide
+signal; no production listener race was found. See the card's
+[[id:org:01a16f77-59dd-729a-8c15-fe0ef78e6a23][parallel-suite reliability task]] for causes and per-run results.
+
+The math test now exercises rendered-link discovery at 4,000/8,000 lines.
+Restoring the historical quadratic scan in RendererImpl::render makes it
+fail at a median ratio of 3.40. The frozen fast cache key includes the
+checkout root before lookup; removing it fails the two-checkout
+shared-cache regression. The fixes are =7c33f600= and =907f7250=.
+The RSS, signal and client-start fixes are =141ae600=, =7b167710= and
+=22df3f54= respectively. All deliberate mutations were removed.
+
+The earlier 42.31-second quiet-host cycle used the insufficient
+classifier-only test and is historical, not final half-time acceptance.
+The 84.89-second baseline and 42.44-second target remain unchanged.
+The corrected comparison above misses the target. The application test
+profile remains unoptimized; the optimized experiment failed and also
+spent more than the full target on compilation plus unit execution.
+The half-time checkbox stays open.
+This handoff covers the requested review fixes and reliability work.
+
+The delivered dev loop uses line-table debug information, optimized
+external dependencies, aligned normal/test features and live ordinary
+Org corpora. Full corpus and reference inputs remain. The fast benchmark
+tier passed its independent A/A and base/candidate quick comparisons.
+Full retention measured 121 seconds without tests and 421 with tests;
+a warm fast-arm advance measured 7.78 seconds. Cold build plus tests
+measured 128 seconds. Build-only Nix measured 327 seconds, with at most
+about 55 seconds available to dependency caching. Proposals below record
+savings and limits; no deployment ran. Decoder, entry-intent and duplicate
+work remain untouched.
+
+* Baseline conditions
+:PROPERTIES:
+:ID: org:01a16eca-fa2f-723b-889c-c77ccb1eaec6
+:ADDED: [2026-10-24 Sat 09:42]
+:END:
+Measurements use commit =7fa67750= and Rust 1.99.0 on the supervisor's
+quiet host, with other workers idle and ergodis builds paused. All Cargo
+builds use the worktree target directory and the host-wide guarded build
+lock, with eight Cargo jobs. These are parallel build wall times, not
+single-core counter runs. The assigned counter core is 17.
+
+The edit probe appends one comment line, builds, builds tests, runs the
+workspace tests, then runs clippy. The comment is restored after each
+probe. This measures source invalidation with minimal changed machine
+code; a feature that invalidates more code generation may cost more.
+Initial warming is excluded from incremental results. A separate exact
+commit-check cycle omits the preceding standalone debug build.
+
+Compiler phase attribution uses =-Ztime-passes= through a temporary
+rustc wrapper and =RUSTC_BOOTSTRAP=1= with the pinned compiler. Cargo's
+=--timings= reports build-unit scheduling. Diagnostic flags are not
+proposed as development defaults. The initial warm-up wrapper closed
+jobserver descriptors; this was corrected before incremental probes.
+Warm-up figures are not used for the improvement claim.
+
+** Location probes
+:PROPERTIES:
+:ID: org:01a16ecd-06df-7456-a2d9-3c8f8a0f822c
+:ADDED: [2026-10-24 Sat 09:44]
+:END:
+All values below are seconds. Each location has one measured probe after
+warming, not an estimate of a timing distribution.
+
+| Edit     | Build | Test build | Test run | Clippy |  Fmt |
+|----------+-------+------------+----------+--------+------|
+| TUI      |  4.83 |      11.08 |    64.62 |   7.00 | 2.01 |
+| Renderer |  4.22 |      11.08 |    63.69 |   9.36 | 1.95 |
+| Text     |  4.49 |      11.25 |    64.78 |   8.25 | 2.45 |
+
+The edited files are [[file-rev:7fa67750:src/tui.rs][the TUI root]],
+[[file-rev:7fa67750:src/render.rs][the renderer root]] and
+[[file-rev:7fa67750:crates/ov-text/src/lib.rs][the text crate root]].
+The test-build column follows the standalone build, so it must not be
+added to a separate cold-build estimate. The exact commit cycle below
+measures fmt, tests and clippy directly.
+
+For TUI, rustc spends 4.41 seconds on the standalone binary, including
+0.71 seconds in code generation and 1.02 seconds linking. The test build
+compiles its feature-unified non-test binary in 5.00 seconds and its
+unit-test binary in 10.36 seconds; they overlap. Their linker phases are
+0.83 and 0.97 seconds. Code-generation phases are 0.82 and 2.21 seconds.
+The LLVM phase overlaps code generation and is not an additive total.
+
+Renderer binary linking takes 0.79 seconds of 3.87 seconds in rustc.
+Its test build links the binary and unit tests in 0.81 and 1.09 seconds.
+Text's own library compilation takes 0.14 seconds, followed by the
+application rebuild. Application linking takes 1.00 seconds of 4.08
+seconds. The text unit-test linker takes 0.26 seconds; application and
+application-unit-test linkers take 1.05 and 0.92 seconds.
+
+The integration suites together take less than one second per run. The
+application unit suite takes about 63 seconds; the renderer/text leaf
+suites take about 0.05 seconds combined. Doc tests have no test bodies.
+
+** Exact commit cycle
+:PROPERTIES:
+:ID: org:01a16ece-0849-777e-be83-551d0fcfe219
+:ADDED: [2026-10-24 Sat 09:45]
+:END:
+The one-file TUI edit followed by the commit checks takes 84.89 seconds:
+2.01 seconds fmt, 75.34 seconds workspace tests including compilation,
+and 7.54 seconds clippy. Cargo reports 11.73 seconds of test compilation;
+the application unit suite takes 62.43 seconds. The acceptance target is
+42.44 seconds. Every check exits successfully.
+
+On measured candidate =8c8d6436=, the identical comment-edit cycle takes 42.31
+seconds: fmt 1.95, full workspace tests including compilation 33.16,
+and clippy 7.20. This historical sample precedes the rendered-link
+correction: its insufficient classifier-only test cannot establish final
+half-time acceptance. No corrected quiet-host cycle is claimed.
+
+That historical test build takes 9.81 seconds; application and unit-test rustc
+processes overlap. Their total compiler times are 4.70 and 9.56 seconds,
+with external linker phases of 0.49 and 0.83 seconds (about 10% and 9%
+of their respective compiler times). The application
+unit suite takes 22.63 seconds. After touching build.rs, the corresponding
+compiler totals are 4.47 and 9.57 seconds, with link phases of 0.69 and
+0.61 seconds. These measurements do not imply a full cold recompile.
+
+The historical approved focused cycle uses the same edit, fmt, clippy and the
+link_hits filter. It takes 19.52 seconds: fmt 2.02, clippy 7.75 and
+focused tests including compilation 9.75. Its coverage differs from the
+full cycle; the full workspace gate remains required once before ready.
+
+** Slow tests
+:PROPERTIES:
+:ID: org:01a16ece-0849-777e-be83-551c6a33109f
+:ADDED: [2026-10-24 Sat 09:45]
+:END:
+These are per-test wall times from the exact cycle's parallel unit-test
+run. They overlap and must not be summed. In particular, a test's queued
+start differs from suite start.
+
+| Test family                              | Seconds |
+|------------------------------------------+---------|
+| Math-link linear scaling                 |   50.84 |
+| Corpus parity with markers, three widths |   38.56 |
+| Piecewise versus whole source outline    |   35.42 |
+| Row comparator masks and alignments      |   21.71 |
+| Corpus parity at 30 columns              |   19.49 |
+| Generated help link navigation           |   19.01 |
+| Corpus parity at 54 columns              |   18.20 |
+| Corpus parity at 100 columns             |   17.04 |
+| Chunked syntax versus bat               |   15.86 |
+| Bounded versus whole source outline      |   14.70 |
+
+The critical tail is [[file-rev:7fa67750:src/tui/tests/link_hits.rs][links_skip_math_in_linear_time]].
+Its seven size-doubling pairs repeatedly construct and render complete
+20,000/40,000-line math documents. The actual test takes 50.84 seconds;
+the suite takes 62.43 seconds. It guards a previously quadratic scan.
+Workload reductions require a deliberate quadratic-regression proof. The
+corpus inputs and reference comparisons remain complete; tests are not
+skipped.
+
+The slowest measured tests do CPU work rather than intentional sleeps.
+Sleep/poll sites include worker cancellation and deadline tests, pipe
+cleanup, delayed backends and source readiness. Long-lived child sleeps
+are killed by the tested cancellation path; they do not normally wait
+for their nominal duration. There is no measured sleep-based critical
+path to shorten before addressing test execution speed.
+
+** Math regression proof
+:PROPERTIES:
+:ID: org:01a16eda-6b84-7566-b4fd-c23edfa2d205
+:ADDED: [2026-10-24 Sat 09:59]
+:END:
+The corrected scaling case exercises actual rendered-link discovery
+through =drawn_link_targets= at 4,000/8,000 lines. It keeps all seven
+CPU-time doubling pairs, the limit of 3.0, the small multiline-math link
+visibility case, and the final outside link assertion. Full corpus and
+reference-comparison inputs remain unchanged.
+
+For the corrected failure proof, the exact =math_ranges= implementation
+from =c82e34ff^:src/main.rs= was restored under a temporary name and called
+inside =RendererImpl::render=. Its result was passed to =black_box=.
+The fixture has no blocked ranges, so both historical delimiter searches
+run exactly as before. Pinned to core 17, the regression fails with a
+median ratio of 3.40; the seven ratios range from 3.35 to 3.44. The
+renderer source was restored byte-for-byte. The focused link-hit suite
+then passed on the corrected source.
+
+The earlier classifier-only proof (median 3.95) was insufficient because
+it did not guard a scan reintroduced in the renderer. Its approximately
+0.12-second execution and the 42.31-second full-cycle result do not
+establish acceptance for the corrected rendered-link workload. Final
+half-time acceptance remains pending the necessary corrected comparison.
+
+* Incremental cache boundaries
+:PROPERTIES:
+:ID: org:01a16f10-765c-749a-b505-f3d3e4c43f1c
+:ADDED: [2026-10-24 Sat 10:58]
+:END:
+The ordinary dev/test profiles use incremental compilation in a warm
+private target. Reused Rust queries and codegen units survive a source
+edit. A compiler/profile/feature/flag change selects other artifacts or
+invalidates those queries. A fresh target has no compiled artifact cache,
+even though the registry's downloaded crate sources remain available.
+
+** Feature alignment
+:PROPERTIES:
+:ID: org:01a16f10-765c-749a-b505-f3d284e9ed76
+:ADDED: [2026-10-24 Sat 10:58]
+:END:
+The existing locked num-traits package now explicitly enables std in the
+normal graph, matching proptest's test graph through chrono. There are no
+new registry packages or versions. A normal build followed by workspace
+test compilation reports the non-test application artifact fresh; the
+test step compiles only its separate unit-test target. Before alignment,
+the non-test application compiled again against the std-enabled chrono.
+This change is included in =03a537a8=.
+
+** Live and frozen corpora
+:PROPERTIES:
+:ID: org:01a16f10-765c-749a-b505-f3d1516b5232
+:ADDED: [2026-10-24 Sat 10:58]
+:END:
+Ordinary corpus tests load current Org files once per test process.
+Retained tests explicitly request an embedded snapshot; the selection is
+typed as an optional snapshot and never falls back to live files when a
+snapshot was selected. Both modes use one inventory policy, including
+untracked Org notes and the existing hidden/target exclusions. Corpus
+parity and reference comparisons retain all their inputs.
+
+Regression coverage checks new, edited and deleted files, exclusions and
+snapshot loading with a nonexistent checkout. The retention test proves
+that --tests requests a snapshot even when the caller disables it.
+Individual fixture macros and embedded Rust source guards remain
+portable; explicitly embedded context documents still trigger builds
+when changed. This change is included in =03a537a8=.
+
+The supervisor protocol still requires touching build.rs after rebases.
+That procedural requirement remains in force. It is no longer necessary
+to refresh the ordinary Org corpus; its removal is a supervisor proposal.
+Touching build.rs followed by workspace test compilation takes 10.16
+seconds. Both application targets are invoked and relinked, while Rust
+incremental queries and codegen work remain reusable; this is not a cold
+application compilation. An ordinary Org-only comment edit followed by
+workspace test compilation takes 0.235 seconds with fresh artifacts.
+Notes changes therefore no longer require recompiling the application.
+
+** Retention and target isolation
+:PROPERTIES:
+:ID: org:01a16f10-765c-749a-b505-f3d0cb35973d
+:ADDED: [2026-10-24 Sat 10:58]
+:END:
+The full retained tier uses release compilation with incremental off,
+one codegen unit and thin LTO. Its common target keeps dependency
+artifacts, but each retention cleans the application and renderer crates
+and creates an immutable source checkout. The clean prevents the known
+cross-root fixture-provenance failure recorded on
+[[file:../C323/index.org][the fixture isolation card]]. A host-wide lock alone does not prevent it.
+
+Adding missing retained tests now reuses an already frozen application
+instead of rebuilding it. Freshly built artifacts still use the clean
+transaction and snapshot corpus. Regression coverage verifies the
+application hash and manifest row remain unchanged. This is committed as
+=dd320250=.
+
+A fresh full retain on measured candidate =8c8d6436= takes 121.26
+seconds without tests and
+420.86 seconds with tests, including small linker instrumentation costs.
+The application compiler takes 116.82 seconds; in the separate --tests
+run it takes 116.16 seconds, then the unit-test compiler takes 300.52
+seconds. The --tests measurement uses --force so both outputs are really
+built, rather than benefiting from the new missing-tests reuse path.
+Advancing a previously populated fast control arm takes 7.78 seconds,
+including 6.86 seconds in application rustc. Relative to a fresh full
+application retain, that observed warm case saves about 113 seconds.
+Cold initialization and larger edits need not have this cost.
+
+The retain script replaces host rustflags with target-cpu=native, so
+retained builds lose the host's explicit mold choice. The compiler uses
+its default LLD instead. Actual final links take 0.087 seconds for the
+application and 0.180 seconds for the unit-test executable. Replaying
+the same inputs through installed mold takes 0.227 and 0.303 seconds,
+respectively. Each replay uses a separate temporary output; it does not
+alter the retained binary. These are final native-link shares, excluding
+LLVM/thin-LTO work inside rustc; each is below 0.1% of its compiler
+time. The long retain cost is optimized code
+generation and LTO, rather than the external linker. Recorded total
+retain times include the additional mold replay (0.23 and 0.52 seconds).
+
+** Nix and cold targets
+:PROPERTIES:
+:ID: org:01a16f10-765c-749a-b505-f3cffc9e5fba
+:ADDED: [2026-10-24 Sat 10:58]
+:END:
+A fresh private target builds the development binary in 64.99 seconds.
+The application compiler starts about 50 seconds after the first compiler
+and takes 14.93 seconds. This bounds the dependency-prefix opportunity
+at about 50 seconds for that cold build; a safe cache would save less if
+local build scripts or workspace crates must still run. The following
+workspace test command takes 63.22 seconds, including
+40.13 seconds of test compilation and 35.51 seconds in the application
+unit-test compiler. The normal application stays fresh in that step.
+Together build plus tests cost 128.21 seconds. The installed profile
+was not changed. The Nix derivation uses Rust/Cargo 1.98.1,
+target-cpu=native and doCheck=false;
+these build costs are separate from the Rust 1.99.0 comparison arms.
+
+The build-only Nix probe passes in 327.26 seconds. Process observation
+places the application compiler interval at 271.51 seconds, preceded by
+54.72 seconds of dependency/build setup and followed by about one second
+of installation and fixup. Wrapper and compiler intervals overlap and
+are counted once. Cargo dependencies compile again in the Nix sandbox;
+the ordinary target and registry artifact caches do not supply them.
+
+The dependency-cache proposals and saving bounds are recorded under
+[[id:org:01a16ece-0849-777e-be83-551b3056c2b1][proposals outside scope]]. Neither flake changes nor shared workspace targets
+are implemented.
+
+* Fast benchmark tier
+:PROPERTIES:
+:ID: org:01a16f10-765c-749a-b505-f3ce7d6cbb7d
+:ADDED: [2026-10-24 Sat 10:58]
+:END:
+The default per-card guard uses persistent private worktrees and targets
+for the two arms, incremental opt-level-2 workspace code, no LTO and 256
+codegen units. Dependencies use opt-level 3 and 16 units. The same
+explicit profile config applies to historical controls. Immutable copied
+executables carry profile/compiler/target keys and ordinary manifest
+hashes. Profile changes cannot reuse an older snapshot silently.
+
+The original inherited-wait A/A validation was inconclusive: its largest
+null deviation reached 4.31%, and a source cohort had an isolated 10.37%
+paired excursion. Every cohort still proved sixteen separately completed
+key presentations. Directed source diagnostics observed variable
+monitored idle slices in the wait records. Monitored mode measured about
+166,000 instructions/key, versus about 139,000 in the existing
+listener-plus-kernel fallback; these are distinct workloads, not an
+application optimization claim.
+
+The fast guard explicitly selects the kernel fallback while keeping the
+listener and decoder. The full driver still inherits the production wait
+policy. Receipt metadata records the selected wait mode. No statistical
+thresholds, rounds, completion checks or corpus inputs were weakened.
+Hardware-wait performance belongs to full performance comparisons.
+
+Two independent builds of =3ab97ebe9eb4= with profile key =019fe1422eb8=,
+Rust 1.99.0, native target code and core 17 pass all six existing quick
+cases. The largest null deviation is 0.177%; largest current MDE 0.905%.
+Cross-build geometric ratios range from 0.99965 to 1.00051. Every case
+passes corrected equivalence within one percent. The original failed
+cohort remains part of this result; the kernel cohort supplies the
+validated fast-tier contract.
+
+To repeat the quick comparison with the delivered implementation:
+
+#+begin_src sh
+# Build independent private arms and compare pinned instruction counts.
+choom -n 1000 -- python3 scripts/bench_fast.py 2b9e8fe5 6ac5db85 --cpu 17 --label C910
+# Repeat the null using independent control and candidate build trees.
+choom -n 1000 -- python3 scripts/bench_fast.py 6ac5db85 6ac5db85 --cpu 17 --label C910-aa
+#+end_src
+
+* Rebuild causes
+:PROPERTIES:
+:ID: org:01a16eca-fa2f-723b-889c-c77b9b5a9810
+:ADDED: [2026-10-24 Sat 09:42]
+:END:
+The binary target owns the application. There is no main library target.
+Integration tests execute the viewer; they do not each link a copy of the
+main application. Unchanged integration executables remain fresh after
+the TUI and renderer edit probes.
+
+At baseline, the dev and test profiles use unoptimized code, full
+debug information, incremental compilation and default codegen units.
+The delivered profiles use line tables and optimized non-workspace
+dependencies; workspace application code remains unoptimized. Clippy
+checks both the production binary and unit-test target.
+
+At baseline, normal and test builds have different dependency graphs:
+proptest enables the std feature of num-traits, changing chrono's
+artifact and therefore the application's non-test binary. This is a
+feature-unification effect even though chrono's own feature list is
+unchanged. Clippy uses metadata compilation rather than linked code.
+
+The build script watches src, crates, its own file, Git HEAD/logs and
+build-identity environment variables. It regenerates embedded source
+lists and snapshots all repository Org files for retained tests. Source
+guards need the complete source inventory; corpus tests need the whole
+Org corpus. Narrowing those inputs would need equivalent coverage.
+
+* Intermediate profile results
+:PROPERTIES:
+:ID: org:01a16ed4-5cc7-7378-9123-de1545fb3c95
+:ADDED: [2026-10-24 Sat 09:52]
+:END:
+These implementation measurements have no quiet-host reservation. They
+are useful for choosing the next change; final acceptance uses a reserved
+window. Profile warm-up uses the same diagnostic wrapper as measurement,
+since changing compiler flags invalidates incremental state.
+
+Line tables alone pass the warmed exact cycle in 76.25 seconds: fmt
+1.89, workspace tests including compilation 65.94, clippy 8.42. The
+initial rebuild after the profile change is excluded. The executable
+shrinks from about 275 to 127 MiB; unit tests from 591 to 348 MiB.
+
+With line tables and opt-level 2 for non-workspace dependencies, the
+warmed exact cycle passes in 66.17 seconds: fmt 1.97, workspace tests
+54.67, clippy 9.52. The unit suite takes 41.99 seconds. The unchanged
+math-link test still takes 35.19 seconds, while marker-visible corpus
+parity takes 20.74 seconds. These are overlapping test intervals.
+
+The math rewrite plus both profile changes passes the warmed exact
+cycle in 43.06 seconds: fmt 1.91, workspace tests 33.56, clippy 7.60.
+The standard unfiltered workspace tests, clippy and fmt also pass.
+These changes are committed as =f6d6333b=. These historical timings
+precede the rendered-link correction and cannot establish final acceptance.
+
+* Ranked options
+:PROPERTIES:
+:ID: org:01a16eca-fa2f-723b-889c-c77a15cafe0a
+:ADDED: [2026-10-24 Sat 09:42]
+:END:
+The measured implementation order starts with profile changes, then
+removes avoidable math-test rendering while preserving its guarded
+property. Full corpus and reference-comparison inputs remain unchanged.
+
+1. Line tables: delivered. The intermediate warmed cycle falls from
+   84.89 to 76.25 seconds, with smaller binaries and source backtraces.
+2. Optimized non-workspace dependencies: delivered. The intermediate
+   warmed cycle falls to 66.17 seconds. First-time dependency compilation
+   costs more, and the warm test loop benefits thereafter.
+3. Rendered-link math scaling: delivered with a quadratic-scan failure
+   proof through the production renderer. The historical classifier-only
+   0.12-second test and 42.31-second cycle do not validate this correction;
+   its quiet-host saving remains unmeasured. Full inputs remain for corpus
+   and reference comparisons.
+4. Focused iteration: delivered as make focused TEST=FILTER. Tavis's
+   approved tiered policy keeps focused coverage at each commit and the
+   full workspace suite once on the final rebased tip. The measured
+   pre-review focused example takes 19.52 seconds, versus 42.31 seconds
+   full; these timings precede the corrected rendered-link workload.
+5. Fast benchmark retention: delivered. A warm arm advance takes 7.78
+   seconds versus 121.26 seconds for the measured full application retain.
+   The six-case pinned quick comparison takes about three minutes and
+   proves a stable null. Full performance comparisons remain available.
+6. Optimized application tests: measured after the corrected current
+   profile missed the target. The opt-level-1 arm spends 38.31 seconds
+   compiling and 9.71 seconds executing its unit suite, which fails with
+   an Interrupted read. It is not adopted: compilation plus execution
+   already exceeds 42.44 seconds without fmt or clippy.
+
+Other in-scope options are deferred for measured reasons. Consolidating
+integration executables saves less than a second of execution and does
+not remove repeated application linking on source edits: those test
+artifacts are already fresh. Narrowing build-script triggers cannot avoid
+application compilation after a source edit, and its current complete
+source/corpus inventory catches real bugs. There is no useful reason to
+change those coverage boundaries. Replacing sleep/poll fixtures is not
+on the measured critical tail.
+
+** Proposals outside scope
+:PROPERTIES:
+:ID: org:01a16ece-0849-777e-be83-551b3056c2b1
+:ADDED: [2026-10-24 Sat 09:45]
+:END:
+Nix dependency caching: propose a dependency-only derivation feeding
+compiled artifacts into the application derivation. One candidate is
+[[https://crane.dev/API.html#cranelibbuilddepsonly][crane buildDepsOnly]], with its result supplied through =cargoArtifacts=;
+a custom dependency derivation is another option. This needs a separate
+flake change and, for crane, a new flake input. Key both stages by the
+same compiler, lockfile, package/features, flags, CPU, native inputs and
+real local dependency sources. Workspace outputs remain private.
+The [[https://crane.dev/faq/constant-rebuilds.html][crane rebuild guidance]] explains flag and feature mismatches that can
+invalidate reused artifacts. This is a design proposal, not a measured
+crane implementation.
+
+The Nix probe bounds saving at about 55 seconds per changed-source build
+(17%), leaving about 273 seconds of application compilation and fixup.
+Actual savings can be lower if local build scripts or workspace crates
+must rerun. Source filtering alone cannot remove application compilation
+while its embedded revision changes. Keep the existing release settings
+and compare output provenance before adopting any dependency cache.
+
+Fresh worktrees: propose a compiled dependency cache with the same keys
+and private workspace outputs. The cold development prefix bounds its
+saving at about 50 seconds; the measured combined build/test cost is
+128 seconds. Importing or copying artifacts needs validation of Cargo
+path/fingerprint behavior. A shared workspace target is unsafe because
+of the recorded cross-root fixture failure, even under the one-build
+lock. The implemented fast tier uses persistent private targets instead.
+
+The supervisor's build.rs-touch rule can now be removed for ordinary
+Org-corpus freshness. Avoiding a touch saves the measured 10.16-second
+test-compilation pass when nothing else invalidates the application.
+A source-changing rebase will still need compilation. The standing
+protocol remains unchanged until the supervisor adopts this proposal.
+
+A crate split could reduce application/test recompilation and clippy.
+Even eliminating all 11.73 seconds of test compilation and 7.54 seconds
+of clippy would leave about 65.6 seconds in this baseline; a split alone
+cannot halve this full-check cycle. A realistic saving needs an explicit
+module/dependency design and is smaller than that optimistic 19.3-second
+bound. It may still help compile-heavy feature iterations substantially.
+
+Mold is installed and already selected for ordinary development by the
+host Cargo configuration. Retention replaces that flag and uses LLD; the
+measured replay above establishes no saving from restoring mold there.
+Baseline development linking costs about one second per application
+executable. A different linker cannot approach the 42.4-second target.
+
+A new test runner can improve test-level scheduling and diagnostics,
+but libtest already runs this large unit suite in parallel. The separate
+integration suites account for less than one second. A runner alone
+cannot remove the math test's approximately 51-second execution cost.
+No positive saving is established for nextest; adding it is deferred.
+
+Procedure changes belong to the supervisor. Reusing successful checks
+for an unchanged source revision and unchanged corpus could avoid a
+repeat approximately 64-second no-edit test run at rebase/review/land.
+For a one-fix card this could remove one full duplicate worker pass;
+for larger cards, each avoidable repeat has the same execution cost.
+With the delivered speedups, the measured unit execution cost is about
+23 seconds, so future reuse savings are smaller than the old baseline.
+Any reuse must key the full source, dependency/toolchain, configuration
+and corpus inputs and retain the existing failure-detection coverage.
+This is a proposal, not a change to required checks.
+
+* Process cost
+The baseline protocol required full checks before every worker commit
+and after rebasing for ready. A one-fix card had at least two full worker
+passes; a four-fix card at least five. Main checks and review fixes could
+add passes. These are workflow counts, not timed end-to-end cards.
+
+Tavis approved tiered checks in =7a399995=. Each commit now uses fmt,
+clippy and focused coverage. Full workspace tests run once on the final
+rebased exact tip before ready, with no repeat on an unchanged revision.
+The measured candidate =8c8d6436= passed that full gate. The reviewed predecessor was =6ac5db85=; the current handoff tip and
+its successful default-parallel validation are recorded above.
+The fast base-to-candidate
+comparison also passes, with a maximum null deviation of 0.160% and
+geometric ratios from 0.99986 to 1.00022.
+
+Further check reuse across review and landing remains a supervisor
+proposal. A reusable receipt needs source, toolchain/configuration and
+corpus identity, including live notes. Reusing a no-edit full suite could
+avoid approximately 64 baseline seconds or about 23 seconds of final
+candidate test execution, plus any redundant compilation and checks.
+
+Earlier validation exposed process-RSS growth and client-startup marker
+failures, followed by the separate three-main/three-candidate experiment's
+raw-listener failure. Serial success did not establish parallel
+reliability. The subsequent reliability task replaces the fixtures'
+broken concurrency assumptions, with regressions that fail when each fix
+is removed. Ten post-fix default-parallel workspace runs pass across two
+rebased candidates, including five on the handoff tip. No failure rate or
+per-card time saving is inferred from that sample.
+
+No external build-lock contention occurred in the quiet-host baseline.
+Later implementation checks did wait on the host-wide build lock. The
+lock serializes worker builds and retained-build transactions; increasing
+parallel builds would violate the memory rule. The quiet window isolates
+wall-time comparisons from that queue.

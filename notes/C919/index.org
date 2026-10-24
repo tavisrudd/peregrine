@@ -1,0 +1,63 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C919
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C910 opt-level-1 test arm 2026-10-24: raw_read_through_ui_decoding_and_observation_allocates_nothing unwraps an EINTR read
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: dab8287b-f537-4b44-920f-33d75f4e1b80
+:ID: org:01a17029-aa3d-73e1-a637-363c385b6299
+:ADDED: [2026-10-24 Sat 16:05]
+:END:
+#+title: C919 — Raw-read allocation test fails with Interrupted under an optimized test build
+#+date: 2026-10-24
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a17029-c775-74fe-8bb1-de3a9c87659f
+:ADDED: [2026-10-24 Sat 16:05]
+:END:
+
+In C910's optimized-test arm (=opt-level= 1 for the application's tests),
+the unit suite failed in
+=raw_read_through_ui_decoding_and_observation_allocates_nothing=: the test
+unwraps a terminal read that returned =ErrorKind::Interrupted= (EINTR). The
+default debug profile passes. Faster code changes timing, so a signal (for
+example SIGWINCH from a peer test, or the process's own handlers) can land
+during the read. Two questions: does the test fixture need to retry or
+isolate signals, and does the production raw read path (the listener and the
+direct reader, see
+[[file-rev:22df3f54:docs/adr-0002-input-listener-and-monitored-wait.org][ADR 0002]])
+retry EINTR everywhere it reads? A production read that surfaces EINTR as an
+error would be a real input bug.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a17029-c775-74fe-8bb1-de39861ccba7
+:ADDED: [2026-10-24 Sat 16:05]
+:END:
+
+Allowed paths: =src/tui/input_listener.rs=, =src/tui/key_input.rs=,
+=vendor/crossterm/src/event/= only if the read retry lives there, their
+tests, =docs/context/drawing-and-input.org= and this card.
+
+Done when:
+- [ ] The failure reproduces deterministically (inject EINTR into the read,
+  for example with a signal delivered during a blocked read).
+- [ ] Every production terminal read retries EINTR, with a regression per
+  read site; or the card records why a site cannot see EINTR.
+- [ ] The test passes under both the default and an =opt-level= 1 test
+  build.
+
+Stop and record if: the fix needs a change to the listener's ring or
+doorbell protocol.
+
+* TODO EINTR in terminal reads
+:PROPERTIES:
+:ID: org:01a17029-c775-74fe-8bb1-de383c4d3643
+:ADDED: [2026-10-24 Sat 16:05]
+:END:
+
+Reproduce, fix, regress.

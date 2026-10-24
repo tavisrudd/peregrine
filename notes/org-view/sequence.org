@@ -48,6 +48,7 @@ every other member depends on it.
 :ADDED: [2026-10-05 Mon 19:36]
 :END:
 
+- [[file:../C919/index.org][C919]] — Raw-read test fails with Interrupted under an optimized test build.
 - [[file:../C823/index.org][C823]] — Bracketed paste is never enabled.
 - [[file:../C839/index.org][C839]] — Terminal outline job failures.
 

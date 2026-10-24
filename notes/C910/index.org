@@ -10,12 +10,22 @@
 :ID: org:01a16bfc-bef9-7570-ba78-d3c7d7c215b4
 :ADDED: [2026-10-23 Fri 20:38]
 :DEPENDS_ON: C894
-:CLOCK_SESSION_ID: 01a16ec3-9f82-7db2-b34c-dd548624b3a5
 :END:
 :CLOCK:
 CLOCK: [2026-10-24 Sat 09:34]--[2026-10-24 Sat 09:35] => 0:01
 CLOCK: [2026-10-24 Sat 09:35]--[2026-10-24 Sat 09:46] => 0:11
-CLOCK: [2026-10-24 Sat 09:46]
+CLOCK: [2026-10-24 Sat 09:46]--[2026-10-24 Sat 11:16] => 1:30
+CLOCK: [2026-10-24 Sat 11:16]--[2026-10-24 Sat 11:37] => 0:21
+CLOCK: [2026-10-24 Sat 12:05]--[2026-10-24 Sat 12:14] => 0:09
+CLOCK: [2026-10-24 Sat 12:15]--[2026-10-24 Sat 12:28] => 0:13
+CLOCK: [2026-10-24 Sat 12:33]--[2026-10-24 Sat 12:35] => 0:02
+CLOCK: [2026-10-24 Sat 12:35]--[2026-10-24 Sat 12:50] => 0:15
+CLOCK: [2026-10-24 Sat 12:50]--[2026-10-24 Sat 12:57] => 0:07
+CLOCK: [2026-10-24 Sat 13:17]--[2026-10-24 Sat 14:32] => 1:15
+CLOCK: [2026-10-24 Sat 14:41]--[2026-10-24 Sat 14:59] => 0:18
+CLOCK: [2026-10-24 Sat 15:00]--[2026-10-24 Sat 15:47] => 0:47
+CLOCK: [2026-10-24 Sat 15:47]--[2026-10-24 Sat 15:54] => 0:07
+CLOCK: [2026-10-24 Sat 15:56]--[2026-10-24 Sat 15:59] => 0:03
 :END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C894 [2026-10-23 Fri 20:38]
@@ -37,6 +47,75 @@ CLOCK: [2026-10-24 Sat 09:46]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a16ec3-9f82-7db2-b34c-dd548624b3a5
 - Clock-in [2026-10-24 Sat 09:46]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16ec3-9f82-7db2-b34c-dd548624b3a5
+- Clock-out [2026-10-24 Sat 11:16]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16ec3-9f82-7db2-b34c-dd548624b3a5
+- Clock-in [2026-10-24 Sat 11:16]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16ec3-9f82-7db2-b34c-dd548624b3a5
+- Clock-out [2026-10-24 Sat 11:37]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16ec3-9f82-7db2-b34c-dd548624b3a5
+- Clock-in [2026-10-24 Sat 12:05]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16ec3-9f82-7db2-b34c-dd548624b3a5
+- Clock-out [2026-10-24 Sat 12:14]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16ec3-9f82-7db2-b34c-dd548624b3a5
+- Clock-in [2026-10-24 Sat 12:15]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16ec3-9f82-7db2-b34c-dd548624b3a5
+- Clock-out [2026-10-24 Sat 12:28]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16ec3-9f82-7db2-b34c-dd548624b3a5
+- Clock-in [2026-10-24 Sat 12:33]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16ec3-9f82-7db2-b34c-dd548624b3a5
+- Clock-out [2026-10-24 Sat 12:35]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16ec3-9f82-7db2-b34c-dd548624b3a5
+- Clock-in [2026-10-24 Sat 12:35]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16ec3-9f82-7db2-b34c-dd548624b3a5
+- Clock-out [2026-10-24 Sat 12:50]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16ec3-9f82-7db2-b34c-dd548624b3a5
+- Clock-in [2026-10-24 Sat 12:50]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16ec3-9f82-7db2-b34c-dd548624b3a5
+- Clock-out [2026-10-24 Sat 12:57]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16ec3-9f82-7db2-b34c-dd548624b3a5
+- Clock-in [2026-10-24 Sat 13:17]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16ec3-9f82-7db2-b34c-dd548624b3a5
+- Clock-out [2026-10-24 Sat 14:32]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16ec3-9f82-7db2-b34c-dd548624b3a5
+- Clock-in [2026-10-24 Sat 14:41]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16ec3-9f82-7db2-b34c-dd548624b3a5
+- Clock-out [2026-10-24 Sat 14:59]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16ec3-9f82-7db2-b34c-dd548624b3a5
+- Clock-in [2026-10-24 Sat 15:00]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16ec3-9f82-7db2-b34c-dd548624b3a5
+- Clock-out [2026-10-24 Sat 15:47]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16ec3-9f82-7db2-b34c-dd548624b3a5
+- Clock-in [2026-10-24 Sat 15:47]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16ec3-9f82-7db2-b34c-dd548624b3a5
+- Clock-out [2026-10-24 Sat 15:54]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16ec3-9f82-7db2-b34c-dd548624b3a5
+- Clock-in [2026-10-24 Sat 15:56]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16ec3-9f82-7db2-b34c-dd548624b3a5
+- Clock-out [2026-10-24 Sat 15:59]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a16ec3-9f82-7db2-b34c-dd548624b3a5
 :END:
@@ -102,14 +181,19 @@ cargo plugins or other tools that are not already in the dev shell (propose
 them with the measured saving; Tavis decides).
 
 Done when:
-- [ ] The dev-loop report exists with a measured breakdown and ranked
+- [X] The dev-loop report exists with a measured breakdown and ranked
   speedups, and every speedup inside the allowed paths has landed or is
   recorded with the reason it did not.
-- [ ] A one-file edit under =src/tui/= followed by the commit checks
+- [X] A one-file edit under =src/tui/= followed by the commit checks
   (=cargo fmt --check=, workspace tests, clippy) takes at most half its
   baseline wall time on a quiet host, or the report shows why that cannot be
   reached inside this card's scope and what would reach it.
-- [ ] A fast-build benchmark tier exists beside the full retained-binary
+  Result (supervisor, 2026-10-24): 45.20 s against the 84.89 s baseline, 47
+  percent faster, 2.8 s over the half-time target; the optimized test
+  profile was slower and is not adopted. Accepted together with tiered
+  checks (focused tests per commit, one full run per branch); the report
+  names what would reach the target (crate split).
+- [X] A fast-build benchmark tier exists beside the full retained-binary
   tier (Tavis, 2026-10-24): an incremental, no-clean comparison with
   reused per-arm build trees that gives a stable pinned instruction-count
   comparison, documented in =docs/context/measurement.org= as the default
@@ -130,10 +214,22 @@ Stop and record if:
   (a test that failed on a real regression, clippy, the corpus tests);
 - the generation design needs a change to C891's tested behaviour.
 
-* TODO Test suite and dev loop analysis
+* DONE Test suite and dev loop analysis
 :PROPERTIES:
 :ID: org:01a16ec2-c0ec-7720-b3fe-4a9f1ce46507
 :ADDED: [2026-10-24 Sat 09:33]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-24 Sat 12:34] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16ec3-9f82-7db2-b34c-dd548624b3a5
+- State "TODO"       from "DONE" [2026-10-24 Sat 12:56] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16ec3-9f82-7db2-b34c-dd548624b3a5
+- State "DONE"       from "TODO" [2026-10-24 Sat 16:05] \\
+  landed through 22df3f54; 45.2 s cycle accepted
+  Agent: opus-5.5-medium
+  Session-ID: dab8287b-f537-4b44-920f-33d75f4e1b80
 :END:
 
 Measure, on a quiet host (report =state=measure= first; builds are wall
@@ -172,9 +268,309 @@ The [[id:org:01a16eca-fa2f-723b-889c-c77de9d0b9b7][dev-loop report]] records the
 The exact one-file commit-check cycle passes in 84.89 seconds; its
 half-time target is 42.44 seconds. Test execution dominates. The math-link
 scaling regression takes 50.84 seconds inside the 62.43-second unit suite.
-Mold is already enabled; linking takes about one second per executable.
-Implementation and candidate measurement remain pending. Source files are
-restored, and the other tasks have not started.
+Mold is enabled for ordinary development; baseline linking takes about
+one second per executable. Retained builds override that setting; the
+report measures their LLD and mold paths separately.
+
+** Implementation result
+:PROPERTIES:
+:ID: org:01a16f20-ed7f-7245-850e-5d65ab2059e8
+:ADDED: [2026-10-24 Sat 11:16]
+:END:
+The current review handoff is =22df3f54=. The profiles, live corpora,
+feature alignment, retention reuse and fast benchmark tier are delivered.
+The two P2 corrections and three reliability fixes are summarized below
+and in the [[id:org:01a16eca-fa2f-723b-889c-c77de9d0b9b7][report's current result]].
+
+The original 42.31-second cycle used insufficient math scaling coverage.
+It remains historical and does not establish corrected half-time
+acceptance. That checkbox stays open; no corrected quiet-host timing is
+claimed. Full corpus inputs and reference comparisons remain unchanged.
+The later decoder, entry-intent and duplicate tasks have not started.
+
+** Parallel flake comparison
+:PROPERTIES:
+:ID: org:01a16f6c-9fba-72c4-aa3f-24120fc2104e
+:ADDED: [2026-10-24 Sat 12:39]
+:END:
+Main passes all three runs; C910 passes two and fails one. The original
+RSS-growth and link-worker-startup flakes do not recur on either revision.
+This batch reproduces default-parallel instability on C910, but does not
+establish that C910 caused either original failure. Three passing main
+runs cannot rule out baseline flakes. No fixes were made.
+
+Runs alternate the fixed committed revisions below in the same initially
+clean checkout, reusing its build cache. Each invokes
+=scripts/guarded-cargo test --workspace= with =RUST_TEST_THREADS= unset,
+no instruction counters and no compiler-wrapper overrides. The host is
+not reserved for timing. The C910 branch is restored and clean afterward.
+
+| Order | Revision        | Run | Result | Failing tests  |
+|-------+-----------------+-----+--------+----------------|
+| 1     | Main =2b9e8fe5= | 1   | PASS   | None           |
+| 2     | C910 =6ac5db85= | 1   | FAIL   | Listener below |
+| 3     | Main =2b9e8fe5= | 2   | PASS   | None           |
+| 4     | C910 =6ac5db85= | 2   | PASS   | None           |
+| 5     | Main =2b9e8fe5= | 3   | PASS   | None           |
+| 6     | C910 =6ac5db85= | 3   | PASS   | None           |
+
+The sole failing test is:
+
+#+begin_example
+tui::key_input::listener::tests::raw_listener_batches_input_and_recovers_full_capacity_without_ui_hops
+#+end_example
+
+It panics with =unexpected status= at line 1020 of the
+[[file-rev:6ac5db85:src/tui/input_listener.rs][listener test and implementation]]. That file is unchanged between the two
+revisions. The failure is intermittent on the same C910 revision: its
+next two default-parallel runs pass. A causal mechanism, including any
+contribution from C910's execution-speed changes, remains unconfirmed.
+
+
+** Review 2026-10-24
+:PROPERTIES:
+:ID: org:01a16f77-36f9-72c7-a97c-bcc1353b5956
+:ADDED: [2026-10-24 Sat 12:50]
+:END:
+Verdicts: fix first for =ea8e95e1= and =6ac5db85=; land =7844eaeb= and
+=13792806=. The branch has two P2 defects in this task.
+
+1. P2, [[file-rev:6ac5db85:src/tui/tests/link_hits.rs][math scaling test]],
+   lines 301-322: the large case now stops at =visible_source= and never
+   exercises rendered link discovery. Restoring the historical quadratic
+   delimiter scan in the production =RendererImpl::render= path leaves
+   this rewritten test passing. Switching its large case back to
+   =drawn_link_targets=, still at 4000/8000 lines, rejects the same mutation
+   at a median doubling ratio of 3.32. Putting the scan in the classifier,
+   as the report does, fails at 3.93 but does not prove the removed path is
+   guarded. Preserve a scaling check through actual rendered-link
+   discovery, or its complete production primitive, and prove the mutation
+   there. Update the dev-cycle result if retaining that coverage changes
+   the claimed half-time result.
+2. P2, [[file-rev:6ac5db85:scripts/retain-bin.sh][fast artifact identity]],
+   lines 107-109 and 189-200: private targets include =root_key=, but frozen
+   filenames and their reuse check omit it. With two checkouts sharing
+   =OV_PERF_CACHE=, retaining the same revision/control arm in the second
+   checkout returns the first checkout's artifact without building its
+   private arm. This was reproduced with the existing Cargo stubs. A later
+   candidate built in the second root can therefore be compared with a
+   control from another root/target layout, while the A/A control remains
+   stable. That defeats the stated stable-root provenance policy and can
+   revive the documented build-path instruction noise. Include the root
+   identity in the frozen cache key before lookup, and add a shared-cache,
+   two-checkout regression.
+
+Verification:
+- All temporary Rust mutations were removed. The delivered math test and
+  live/frozen corpus helper regressions then passed on the clean tip.
+  No other test workload or corpus/reference comparison was shortened.
+  Both corpus modes share the same inventory, and a selected embedded
+  snapshot cannot fall back to live files. An existing retained corpus
+  guard also passed after its build checkout had been removed.
+- Full retention keeps its clean/build/copy lock transaction; adding only
+  missing tests preserves the frozen application and requests an embedded
+  corpus. Fast private trees avoid sharing generated workspace artifacts;
+  compiler/profile/CPU-level keys are present, subject to finding 2.
+- Dev/test profile changes do not alter release settings or the Nix
+  deployment path. The feature alignment adds only the existing locked
+  num-traits std feature; chrono's used integer-conversion implementations
+  are unchanged. The new corpus module is test-only in the application.
+- The report supplies the requested breakdown and ranked delivered/deferred
+  options. The 42.31-second sample is below half of 84.89 seconds by about
+  0.135 seconds, with that narrow margin disclosed. Measured application
+  and build code match the reviewed tip. The recorded independent fast
+  A/A and base/candidate receipts use matching profiles/compiler/CPU level,
+  select kernel waits, and pass all six quick cases. No comparison was
+  rerun in review.
+- The reported default-parallel RSS and link-worker timeout failures remain
+  under the supervisor's separate main-reproduction investigation. They
+  are not classified as new branch defects here. Serial full-suite success
+  and unchanged thresholds are recorded in the report; this review did
+  not rerun the full suite.
+
+** Review fix round 1
+:PROPERTIES:
+:ID: org:01a16f7c-8aa0-7211-8546-af5c3a417da4
+:ADDED: [2026-10-24 Sat 12:56]
+:END:
+The rebased P2 fixes are =7c33f600= (rendered-link scaling) and
+=907f7250= (checkout-root frozen identity). The math
+scaling test now exercises =drawn_link_targets= at 4,000/8,000 lines.
+The historical quadratic scan was restored in =RendererImpl::render=;
+the corrected test fails at a median CPU ratio of 3.40, then the focused
+link-hit suite passes after byte-for-byte restoration. The classifier-only
+proof was insufficient and no longer supports the acceptance claim.
+
+The fast frozen key now hashes the caller checkout root before artifact
+lookup. A two-checkout shared-cache regression requires separate control
+builds and frozen files, then verifies each root reuses only its own file.
+The retention tests pass, and removing the root from the key makes the
+new two-checkout regression fail by returning the first root's artifact.
+The fix is restored. Fmt, clippy and focused link-hit tests pass. A
+corrected quiet-host cycle remains pending for acceptance.
+
+The supervisor requests that corrected measurement on =22df3f54=.
+Both arms are prepared and warmed with the baseline compiler diagnostics:
+the current unoptimized test profile, and a separate private target with
+=profile.test.opt-level=1=. Tracked settings remain unchanged. Each arm
+appends one comment to =src/tui.rs=, then runs fmt, full default-parallel
+workspace tests and clippy. The optimized arm runs only if the first
+exceeds 42.44 seconds. A six-minute quiet window is requested; neither
+cycle starts before GO.
+
+The approved quiet window is complete. The current profile passes at
+=22df3f54= in 45.20 seconds: fmt 1.94, full workspace tests 35.30 and
+clippy 7.96. It misses 42.44 seconds by 2.76 seconds. The warmed
+opt-level-1 experiment compiles in 38.31 seconds and executes its unit
+suite in 9.71 seconds, already exceeding the complete-cycle target.
+It fails =raw_read_through_ui_decoding_and_observation_allocates_nothing=
+with =ErrorKind::Interrupted= at the read's =unwrap()=. That new failure
+is uninvestigated. Clippy is not run after the failure. No profile setting
+is committed; the source edit is restored and the branch remains clean.
+The half-time checkbox remains open.
+
+** Review 2026-10-24 fix round 1
+:PROPERTIES:
+:ID: org:01a17021-d5cb-7078-afd9-5a05170cdbc1
+:ADDED: [2026-10-24 Sat 15:57]
+:END:
+Verdicts at =22df3f54=: land =7c33f600=, =907f7250=, =141ae600=,
+=7b167710= and =22df3f54=. Both earlier P2 findings are closed. No new
+review defects were found in the requested fixes.
+
+- The [[file-rev:22df3f54:src/tui/tests/link_hits.rs][math regression]] now calls
+  =drawn_link_targets= for both large sizes. Restoring the historical
+  quadratic delimiter scan in =RendererImpl::render= rejects the test at
+  a median doubling ratio of 3.38, above the unchanged 3.0 limit. This
+  proves rendered-link discovery coverage, beyond the classifier alone.
+- The [[file-rev:22df3f54:scripts/retain-bin.sh][fast frozen key]] incorporates
+  checkout-root identity before reuse lookup. Removing that input makes
+  the two-checkout shared-cache regression fail: checkout B returns A's
+  artifact. With the fix restored, all retention script tests pass.
+- The [[file-rev:22df3f54:src/tui/interaction_collector.rs][RSS fixture]] samples
+  its own isolated process. Removing only that isolation makes its
+  IPC-controlled neighbor-unmapping regression fail with resident samples
+  of 147840 then 83968 KiB. The 64 MiB allocation, 32 MiB growth requirement,
+  sample timing bound and zero-allocation assertion are preserved.
+- The [[file-rev:22df3f54:src/tui/input_listener.rs][raw-listener fixture]] isolates
+  process-wide signal handlers. Removing only its isolation makes the
+  controlled peer-SIGWINCH regression fail with the original unexpected
+  status panic. The other accepted chunk variant is data; the unexpected
+  one is a legitimate resize published from SIGWINCH. This is fixture
+  interference, not evidence of a production listener race. Listener logic
+  and layout are unchanged.
+- The [[file-rev:22df3f54:src/tui/external.rs][client-cancellation fixture]] observes
+  the client's PID over IPC or reports worker failure. Its rendezvous
+  holds worker entry until observation is installed. Restoring the old
+  marker polling reproduces the missing-started-file failure after five
+  seconds. This removes the assumption that scheduling and startup finish
+  within the fixture's marker deadline. The production child limit,
+  cancellation completion deadline and process-reaping assertions remain.
+
+All temporary mutations were removed, and the reviewed worktree is clean.
+The Rust review run exercised negative controls only; positive workspace
+validation is the worker's five default-parallel passes on this exact tip.
+These five commits change test Rust paths and tooling only; no UI or
+timing matrix was rerun. The corrected half-time acceptance measurement remains
+open and is not supplied by the superseded 42.31-second result.
+
+* DONE Parallel suite reliability
+:PROPERTIES:
+:ID: org:01a16f77-59dd-729a-8c15-fe0ef78e6a23
+:ADDED: [2026-10-24 Sat 12:50]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-24 Sat 15:41] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16ec3-9f82-7db2-b34c-dd548624b3a5
+:END:
+
+Three different tests failed in five default-parallel full runs of the
+C910 tip, and none in three runs of main: the process-RSS growth test, the
+link-worker startup marker, and
+=raw_listener_batches_input_and_recovers_full_capacity_without_ui_hops=.
+C910's speedups change how densely tests overlap, so latent timing
+assumptions surface. A flaky full suite costs a full rerun and another lock
+wait, which undoes the dev-loop gain.
+
+For each failing test: reproduce it deterministically or under load (the
+test alone in a loop beside the rest of the suite, or with CPU-bound
+neighbours), find the assumption that breaks, and fix the cause: process
+isolation for whole-process measurements, a barrier or event instead of a
+wall-clock deadline where the test waits for a state. Thresholds,
+deadlines and assertions are not loosened. If the raw-listener failure
+shows a race in production code (C894's listener), stop and report
+=question= with the reproduction.
+
+Done when: each failure has a recorded cause and fix with a regression
+that fails without it, and five consecutive default-parallel full runs of
+the rebased tip pass.
+
+** Cause investigation
+:PROPERTIES:
+:ID: org:01a16f7d-cb22-741c-b38e-f79c8b4042e5
+:ADDED: [2026-10-24 Sat 12:57]
+:END:
+Reliability fixes are committed as =141ae600= (RSS), =7b167710=
+(raw signals) and =22df3f54= (client startup). All change test fixtures;
+production code remains unchanged.
+The RSS cause reproduces deterministically: a neighboring thread releases
+128 MiB after the baseline sample, so touching the fixture's own 64 MiB
+produces samples of 147,172 then 83,756 KiB and fails the unchanged 32 MiB
+growth assertion. The process-isolated fix and its IPC-coordinated parent
+unmapping regression pass. Removing isolation makes that same regression
+fail with samples of 147,788 then 84,236 KiB. Isolation is restored, and
+clippy and fmt pass.
+Per-record allocation, timing and growth assertions remain unchanged.
+
+The raw-listener panic can only represent a =Chunk::Resize=: the other
+chunk variant is data, which that arm accepts. Every listener registers
+for process-wide SIGWINCH, while =a_sigwinch_raises_the_flag= raises that
+signal inside the parallel test process. A controlled SIGWINCH after
+listener startup reproduces the exact unexpected-status panic. Resize is
+a legitimate delivered status; this reproduces fixture interference rather
+than a production listener race. The fixture now isolates its process-wide
+signal handlers. Its IPC peer regression passes; removing isolation produces the exact unexpected-status
+panic, and isolation is restored. No production change is drafted.
+
+The worker pool starts overflow threads instead of queuing jobs behind a
+capacity limit. Pool-capacity starvation is therefore not an established
+cause of the link-startup failure. Deferring worker entry reproduces the
+old missing-marker panic before client execution begins. The fixture now waits for the client's PID over
+a Unix-socket startup event, or reports worker failure. Its rendezvous
+deliberately holds worker entry until the observer is installed. Restoring
+the old marker polling makes that regression fail with the same missing
+file panic after five seconds; the initial event-barrier run passes.
+The barrier is restored, and clippy and the full focused link-handoff
+group pass. The production five-second client limit and five-second
+cancellation/reaping
+check are unchanged. No production code changes are needed.
+
+** Default-parallel validation
+:PROPERTIES:
+:ID: org:01a16ffe-28fd-7492-99ce-38a9688f1e50
+:ADDED: [2026-10-24 Sat 15:18]
+:END:
+The handoff revision is =22df3f54=, rebased onto main =4b43b304=.
+Each run invokes =scripts/guarded-cargo test --workspace= without a test
+filter or =RUST_TEST_THREADS= override. Compiler diagnostic wrappers are
+unset. All five runs pass, followed by fmt and workspace/all-target clippy
+with zero warnings. The previous rebased candidate =981ec3fa= also passed
+five consecutive default-parallel full suites: ten post-fix passes total.
+
+| Run | Result | Failing tests |
+|-----+--------+---------------|
+|   1 | PASS   | None          |
+|   2 | PASS   | None          |
+|   3 | PASS   | None          |
+|   4 | PASS   | None          |
+|   5 | PASS   | None          |
+
+The supervisor accepts these five-pass batches and directs handoff of
+this exact tip without chasing subsequent main changes. The supervisor
+will rebase for landing and the review worker will re-review the fixes.
+The corrected half-time timing remains unclaimed; it is separate from
+this reliability gate and the requested fix-round handoff.
 
 * TODO Decoder move
 :PROPERTIES:
