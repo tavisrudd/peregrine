@@ -4,6 +4,36 @@ use crate::tui::{App, Canvas, FoldLanding};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use std::path::Path;
 
+fn typed_query_prefixes(query: &str) -> impl Iterator<Item = (char, &str)> + '_ {
+    query
+        .char_indices()
+        .map(move |(start, character)| (character, &query[..start + character.len_utf8()]))
+}
+
+#[test]
+fn typed_query_prefixes_handle_accented_characters() {
+    assert_eq!(
+        typed_query_prefixes("é").collect::<Vec<_>>(),
+        vec![('é', "é")]
+    );
+}
+
+#[test]
+fn typed_query_prefixes_handle_cjk_characters() {
+    assert_eq!(
+        typed_query_prefixes("日本").collect::<Vec<_>>(),
+        vec![('日', "日"), ('本', "日本")]
+    );
+}
+
+#[test]
+fn typed_query_prefixes_handle_combining_marks() {
+    assert_eq!(
+        typed_query_prefixes("e\u{301}").collect::<Vec<_>>(),
+        vec![('e', "e"), ('\u{301}', "e\u{301}")]
+    );
+}
+
 /// What typing an isearch query costs per key on a large document: each
 /// key's `edit_search` and the frame after it, and the pieces of a key.
 /// `OV_ISEARCH_FILE=FILE [OV_ISEARCH_QUERY=heading] [OV_ISEARCH_OVERVIEW=1] cargo test --release
@@ -25,7 +55,7 @@ fn isearch_keystroke_harness() {
     }
     app.start_search(1);
     let typed = std::time::Instant::now();
-    for (index, character) in query.chars().enumerate() {
+    for (index, (character, prefix)) in typed_query_prefixes(&query).enumerate() {
         let typed_at = std::time::Instant::now();
         app.edit_search(KeyEvent::new(KeyCode::Char(character), KeyModifiers::NONE));
         let edit = typed_at.elapsed();
@@ -33,16 +63,15 @@ fn isearch_keystroke_harness() {
         canvas.begin_frame(100, 30);
         app.draw(&mut canvas).unwrap();
         let draw = drawn_at.elapsed();
-        let text = &query[..index + 1];
         let (matches, scan) = {
             let started = std::time::Instant::now();
-            let matches = app.matches(text);
+            let matches = app.matches(prefix);
             (matches.len(), started.elapsed())
         };
         let reveal = {
             let started = std::time::Instant::now();
             let folds = app.folded.clone();
-            app.reveal_line_matches(text, &crate::worker::WorkerPermit::for_test());
+            app.reveal_line_matches(prefix, &crate::worker::WorkerPermit::for_test());
             app.folded = folds;
             started.elapsed()
         };
