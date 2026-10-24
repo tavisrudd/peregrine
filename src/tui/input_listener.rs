@@ -971,8 +971,30 @@ mod tests {
 
     #[test]
     fn raw_listener_batches_input_and_recovers_full_capacity_without_ui_hops() {
-        use std::io::Write;
+        use std::io::{Read, Write};
+        if !crate::test_fixtures::run_isolated(
+            "tui::key_input::listener::tests::raw_listener_batches_input_and_recovers_full_capacity_without_ui_hops",
+            |_| {},
+        ) {
+            return;
+        }
         let (listener, mut writer) = socket_listener();
+        if let Some(path) = std::env::var_os("OV_TEST_RAW_SIGNAL_PEER") {
+            let mut peer = UnixStream::connect(path).unwrap();
+            let _ = crate::wake::take_terminal_transport();
+            peer.write_all(&[1]).unwrap();
+            let mut owner = [0; 4];
+            peer.read_exact(&mut owner).unwrap();
+            if u32::from_ne_bytes(owner) == std::process::id() {
+                // Without isolation the peer signal belongs to this listener.
+                // Wait for its publication before beginning the data-only check.
+                let due = Instant::now() + Duration::from_secs(5);
+                while listener.wake.notifier.tail() == 0 {
+                    assert!(Instant::now() < due);
+                    std::thread::yield_now();
+                }
+            }
+        }
         let control = Arc::clone(&listener.control);
         let input = [b'x'; 1024];
         let mut sent = 0;
@@ -1046,6 +1068,36 @@ mod tests {
         }
         drop(listener);
         assert_eq!(control.allocations.load(Ordering::Acquire), 0);
+    }
+
+    #[test]
+    fn raw_listener_fixture_ignores_peer_sigwinch() {
+        use std::io::{Read, Write};
+        let directory = tempfile::tempdir().unwrap();
+        if !crate::test_fixtures::run_isolated(
+            "tui::key_input::listener::tests::raw_listener_fixture_ignores_peer_sigwinch",
+            |command| {
+                command.env("OV_TEST_RAW_SIGNAL_PEER", directory.path().join("peer"));
+            },
+        ) {
+            return;
+        }
+        let path = std::env::var_os("OV_TEST_RAW_SIGNAL_PEER").unwrap();
+        let socket = std::os::unix::net::UnixListener::bind(path).unwrap();
+        let neighbor = std::thread::spawn(move || {
+            let (mut peer, _) = socket.accept().unwrap();
+            peer.read_exact(&mut [0]).unwrap();
+            let owner = std::process::id();
+            // SAFETY: this isolated controller sends a standard signal only
+            // to its own process, just as the parallel WinchFlag test does.
+            assert_eq!(
+                unsafe { libc::kill(owner as libc::pid_t, libc::SIGWINCH) },
+                0
+            );
+            peer.write_all(&owner.to_ne_bytes()).unwrap();
+        });
+        raw_listener_batches_input_and_recovers_full_capacity_without_ui_hops();
+        neighbor.join().unwrap();
     }
 
     #[test]
