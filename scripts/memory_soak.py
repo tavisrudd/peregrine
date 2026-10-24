@@ -33,25 +33,31 @@ Rust file) are opt-in. Valgrind slows the viewer many times over, so pass
 --timeout-scale with it. heaptrack is not suitable: its interpreter stalls the
 viewer for minutes per command.
 
-Fixtures are copied from this checkout into ~/.cache/org-view/memory-soak (or
---fixture). Configuration and state use private directories, and logging
-opener stubs come first on PATH, so the user's files and applications are not
-touched. RSS is an allocator observation, not proof of live ownership; settle
-waits poll and never use fixed sleeps.
+Each run owns one temporary directory under ~/.cache/org-view/tmp; fixtures,
+configuration, state and opener stubs all live there. --fixture selects an
+explicit run directory that must not already exist; the script removes only
+that directory, never an existing caller-owned root. Keep --out and
+--massif-snapshots outside the disposable run directory. Logging opener stubs
+come first on PATH, so the user's applications are not touched. RSS is an
+allocator observation, not proof of live ownership; settle waits poll and
+never use fixed sleeps.
 """
 from __future__ import annotations
 
 import argparse
+from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
 import re
 import shlex
+import shutil
 import statistics
 import subprocess
 import sys
 import tempfile
 import time
+from collections.abc import Iterator
 
 REPO = Path(__file__).resolve().parent.parent
 CACHE = Path.home() / ".cache/org-view"
@@ -83,8 +89,7 @@ fn main() { println!("hi"); }
 
 
 def put(path: Path, text: str) -> None:
-    """Write only on change: concurrent soaks share the fixture, and a rewrite
-    would make their viewers reread files mid-run."""
+    """Write generated fixture content into the current run's private root."""
     if not path.exists() or path.read_text() != text:
         path.write_text(text)
 
@@ -107,6 +112,39 @@ def prepare_fixture(root: Path) -> None:
                 "md": f"# Many {i}\n\nSOAKMANY{i:02} body\n\n## Child\n\ntext\n",
                 "rs": f"// SOAKMANY{i:02}\nfn many_{i}() -> u32 {{ {i} }}\n"}[ext]
         put(many / f"m{i:02}.{ext}", body * 20)
+
+
+@contextmanager
+def run_context(fixture: Path | None, cache_tmp: Path | None = None) -> Iterator[Path]:
+    """Yield one run-owned root and remove it after every exit path.
+
+    An explicit fixture path is claimed only by a successful mkdir, so an
+    existing caller-owned directory is never adopted or recursively removed.
+    """
+    if fixture is None:
+        base = cache_tmp or CACHE / "tmp"
+        base.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix="memory-soak-", dir=base) as name:
+            yield Path(name)
+        return
+
+    root = fixture.expanduser().absolute()
+    if not root.parent.is_dir():
+        raise FileNotFoundError(f"fixture parent does not exist: {root.parent}")
+    root.mkdir()
+    try:
+        yield root
+    finally:
+        shutil.rmtree(root)
+
+
+def output_is_inside(path: Path, root: Path) -> bool:
+    """Whether a preserved output path would be removed with this run."""
+    try:
+        path.expanduser().resolve().relative_to(root.resolve())
+        return True
+    except ValueError:
+        return False
 
 
 class Pane:
@@ -146,7 +184,9 @@ class Pane:
             time.sleep(POLL)
 
 
-MODELINE = re.compile(r"(?:^|│) ?\S* ?[~/*][^│]*\s\([A-Z][^()│]*\)\s*(?=│|$)")
+MODELINE = re.compile(
+    r"(?:^|│) ?(?:\S* ?[~/*][^│]*|(?:\S+ )?[\w.-]+)\s+\([A-Z][^()│]*\)\s*(?=│|$)"
+)
 
 
 def windows(rows: list[str]) -> int:
@@ -444,56 +484,46 @@ def viewer_pid(pane_pid: int, binary: Path) -> int:
     raise RuntimeError("viewer process not found under the tmux pane")
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--binary", type=Path, required=True)
-    parser.add_argument("--cycles", type=int, default=20)
-    parser.add_argument("--phases", default=",".join(PHASES))
-    parser.add_argument("--width", type=int, default=100)
-    parser.add_argument("--height", type=int, default=30)
-    parser.add_argument("--fixture", type=Path, default=CACHE / "memory-soak")
-    parser.add_argument("--wrap", default="", help="command prefix, such as valgrind")
-    parser.add_argument("--env", action="append", default=[], metavar="NAME=VALUE",
-                        help="extra viewer environment, such as MALLOC_ARENA_MAX=1")
-    parser.add_argument("--settle", type=float, default=5.0)
-    parser.add_argument("--timeout-scale", type=float, default=1.0)
-    parser.add_argument("--massif-snapshots", type=Path, metavar="DIR",
-                        help="with a massif --wrap, write a detailed snapshot per cycle via vgdb")
-    parser.add_argument("--out", type=Path)
-    args = parser.parse_args()
-    SCALE[0] = args.timeout_scale
-    phases = [p for p in args.phases.split(",") if p]
-    unknown = set(phases) - set(PHASES) - set(EXTRA_PHASES)
-    if unknown:
-        parser.error(f"unknown phases: {', '.join(sorted(unknown))}")
-    prepare_fixture(args.fixture)
+def run_soak(args: argparse.Namespace, phases: list[str]) -> dict:
     binary = args.binary.resolve()
     socket = f"ov-soak-{os.getpid()}"
-    with tempfile.TemporaryDirectory(prefix="ov-soak-") as scratch_name:
-        scratch = Path(scratch_name)
+    with run_context(args.fixture) as run_root:
+        for label, output in (("--out", args.out), ("--massif-snapshots", args.massif_snapshots)):
+            if output is not None and output_is_inside(output, run_root):
+                raise ValueError(f"{label} must be outside the disposable run directory")
+        prepare_fixture(run_root)
+        session = run_root / "session"
         for sub in ("config", "state", "stubs"):
-            (scratch / sub).mkdir()
+            (session / sub).mkdir(parents=True)
         for stub in ("xdg-open", "emacsclient", "open"):
-            path = scratch / "stubs" / stub
-            path.write_text(f"#!/bin/sh\necho \"$0 $@\" >> {scratch}/opener.log\n")
+            path = session / "stubs" / stub
+            path.write_text(f"#!/bin/sh\necho \"$0 $@\" >> {session}/opener.log\n")
             path.chmod(0o755)
-        env = (f"env -u DISPLAY -u WAYLAND_DISPLAY PATH={scratch}/stubs:{os.environ['PATH']} "
-               f"XDG_CONFIG_HOME={scratch}/config XDG_STATE_HOME={scratch}/state "
+        env = (f"env -u DISPLAY -u WAYLAND_DISPLAY PATH={session}/stubs:{os.environ['PATH']} "
+               f"XDG_CONFIG_HOME={session}/config XDG_STATE_HOME={session}/state "
                + " ".join(shlex.quote(e) for e in args.env))
-        command = f"cd {shlex.quote(str(args.fixture))} && exec {env} {args.wrap} " \
+        command = f"cd {shlex.quote(str(run_root))} && exec {env} {args.wrap} " \
                   f"{shlex.quote(str(binary))} --tui hub.org"
         tmux = ["tmux", "-L", socket, "-f", "/dev/null"]
-        pane_id = subprocess.run(tmux + ["new-session", "-d", "-s", "soak", "-x", str(args.width),
-                                         "-y", str(args.height), "-P", "-F",
-                                         "#{pane_id} #{pane_pid}", command],
-                                 check=True, capture_output=True, text=True).stdout.split()
-        pane = Pane(socket, pane_id[0])
-        socket_path = Path(subprocess.run(tmux + ["display-message", "-p", "#{socket_path}"],
-                                          check=True, capture_output=True, text=True).stdout.strip())
         samples = []
+        pane_pid = None
+        pid = None
+        socket_path = None
         try:
-            pid = viewer_pid(int(pane_id[1]), binary)
-            soak = Soak(pane, args.width, args.height, scratch / "state")
+            pane_info = subprocess.run(
+                tmux + ["new-session", "-d", "-s", "soak", "-x", str(args.width),
+                        "-y", str(args.height), "-P", "-F", "#{pane_id} #{pane_pid}", command],
+                check=True, capture_output=True, text=True,
+            ).stdout.split()
+            pane_id, pane_pid_text = pane_info
+            pane_pid = int(pane_pid_text)
+            socket_path = Path(subprocess.run(
+                tmux + ["display-message", "-p", "#{socket_path}"],
+                check=True, capture_output=True, text=True,
+            ).stdout.strip())
+            pane = Pane(socket, pane_id)
+            pid = viewer_pid(pane_pid, binary)
+            soak = Soak(pane, args.width, args.height, session / "state")
             soak.on("hub.org", timeout=120)
             samples.append({"cycle": 0, **settle(pid, args.settle)})
             print(f"cycle 0: rss {samples[0]['VmRSS']} kB", flush=True)
@@ -509,22 +539,33 @@ def main() -> int:
                 print(f"cycle {cycle}: rss {sample['VmRSS']} kB anon {sample.get('RssAnon')} kB "
                       f"threads {sample.get('Threads')} fds {sample['fds']} ({elapsed:.1f}s)",
                       flush=True)
-            state_files = {str(p.relative_to(scratch / "state")): p.stat().st_size
-                           for p in (scratch / "state").rglob("*") if p.is_file()}
+            state_files = {str(p.relative_to(session / "state")): p.stat().st_size
+                           for p in (session / "state").rglob("*") if p.is_file()}
             # Quit through the viewer so a wrapper (heaptrack, valgrind) writes its report.
             pane.keys("x", "q")
             deadline = time.monotonic() + 300 * args.timeout_scale
-            while Path(f"/proc/{pid}").exists() and time.monotonic() < deadline:
-                time.sleep(0.2)
-            wrapper = int(pane_id[1])
-            while Path(f"/proc/{wrapper}").exists() and time.monotonic() < deadline:
-                time.sleep(0.2)
+            for process in (pid, pane_pid):
+                while process is not None and Path(f"/proc/{process}").exists() \
+                        and time.monotonic() < deadline:
+                    time.sleep(0.2)
+                if process is not None and Path(f"/proc/{process}").exists():
+                    raise TimeoutError(f"process {process} did not exit after viewer quit")
         finally:
-            subprocess.run(tmux + ["kill-server"], check=False)
-            if "socket_path" in locals():
+            subprocess.run(tmux + ["kill-server"], check=False,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            if socket_path is not None:
                 socket_path.unlink(missing_ok=True)  # kill-server can leave it behind
+            deadline = time.monotonic() + 5.0
+            for process in (pid, pane_pid):
+                while process is not None and Path(f"/proc/{process}").exists() \
+                        and time.monotonic() < deadline:
+                    time.sleep(0.02)
+                if process is not None and Path(f"/proc/{process}").exists():
+                    raise RuntimeError(
+                        f"viewer or wrapper process {process} survived private server shutdown"
+                    )
         half = samples[len(samples) // 2:]
-        summary = {
+        return {
             "binary": str(binary), "phases": phases, "cycles": args.cycles,
             "width": args.width, "height": args.height, "wrap": args.wrap, "env": args.env,
             "first_rss_kb": samples[0]["VmRSS"], "last_rss_kb": samples[-1]["VmRSS"],
@@ -532,10 +573,39 @@ def main() -> int:
             "late_slope_rss_kb_per_cycle": round(slope([s["VmRSS"] for s in half]), 1),
             "late_slope_anon_kb_per_cycle": round(slope([s.get("RssAnon", 0) for s in half]), 1),
             "state_files": state_files,
-            "opener_calls": (scratch / "opener.log").read_text().splitlines()
-            if (scratch / "opener.log").exists() else [],
+            "opener_calls": (session / "opener.log").read_text().splitlines()
+            if (session / "opener.log").exists() else [],
             "samples": samples,
         }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("--binary", type=Path, required=True)
+    parser.add_argument("--cycles", type=int, default=20)
+    parser.add_argument("--phases", default=",".join(PHASES))
+    parser.add_argument("--width", type=int, default=100)
+    parser.add_argument("--height", type=int, default=30)
+    parser.add_argument("--fixture", type=Path,
+                        help="disposable run directory to create; it must not already exist")
+    parser.add_argument("--wrap", default="", help="command prefix, such as valgrind")
+    parser.add_argument("--env", action="append", default=[], metavar="NAME=VALUE",
+                        help="extra viewer environment, such as MALLOC_ARENA_MAX=1")
+    parser.add_argument("--settle", type=float, default=5.0)
+    parser.add_argument("--timeout-scale", type=float, default=1.0)
+    parser.add_argument("--massif-snapshots", type=Path, metavar="DIR",
+                        help="with a massif --wrap, write a detailed snapshot per cycle via vgdb")
+    parser.add_argument("--out", type=Path)
+    args = parser.parse_args()
+    SCALE[0] = args.timeout_scale
+    phases = [p for p in args.phases.split(",") if p]
+    unknown = set(phases) - set(PHASES) - set(EXTRA_PHASES)
+    if unknown:
+        parser.error(f"unknown phases: {', '.join(sorted(unknown))}")
+    try:
+        summary = run_soak(args, phases)
+    except (FileExistsError, FileNotFoundError, ValueError) as error:
+        parser.error(str(error))
     print(json.dumps({k: v for k, v in summary.items() if k != "samples"}, indent=2))
     if args.out:
         args.out.write_text(json.dumps(summary, indent=2) + "\n")

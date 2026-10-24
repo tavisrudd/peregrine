@@ -16,6 +16,15 @@ from repeated same-snapshot refresh. The linked-heading tree corpus isolates
 canonical title preparation through the usual output-parity comparison.
 
 * Scripts and test support
+=scripts/memory_soak.py= places fixtures, configuration, state and opener stubs
+in one unique run directory under =~/.cache/org-view/tmp/=. The directory is
+removed after the private viewer and tmux server stop, including setup or phase
+failures. An explicit =--fixture= path must not exist; only the directory the
+run creates is disposable. Existing caller directories are refused, and
+=--out= and =--massif-snapshots= must remain outside the disposable root.
+Barrier-controlled ownership and cleanup regressions live in
+=scripts/test_memory_soak.py=.
+
 - =scripts/editor_handoff_check.py=: actual-PTY editor providers at desktop and
   phone widths. A barrier keeps nonterminal detached/awaited providers running
   while source point still moves. It verifies exact source arguments, reported
