@@ -743,7 +743,6 @@ pub(super) fn publish<Storage: AsRef<FrameScratch>>(
         messages.push_frame(frame_report(
             outlier,
             navigation,
-            &frame.input.keymap,
             frame.display.surface,
             frame.display.presenter.last_written(),
             wait,

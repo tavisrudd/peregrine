@@ -78,6 +78,95 @@ fn present(
     )
 }
 
+fn report_for(session: &SessionRuntime) -> super::super::frame_timing::FrameReport {
+    super::super::frame_report(
+        (
+            super::super::frame_timing::Trigger::Startup,
+            std::time::Duration::from_millis(8),
+            std::time::Duration::from_millis(9),
+            super::super::frame_timing::Phases::default(),
+        ),
+        &session.navigation,
+        session.frame.display.surface,
+        Default::default(),
+        None,
+    )
+}
+
+#[test]
+fn frame_report_uses_the_displayed_buffer_mode_and_matching_location() {
+    let fixture = Fixture::new("frame-report-owner");
+    let mut session = session(&fixture, 100);
+    let log_path = std::path::Path::new(crate::mode::LOG_PATH);
+    session.messages.push("log entry".to_owned());
+    let (width, height) = (
+        session.frame.display.requested.width,
+        session.frame.display.requested.height,
+    );
+    session.navigation.open_generated(
+        log_path,
+        &crate::mode::SessionData::with_log(&session.messages),
+        width,
+        height,
+    );
+
+    // A dispatch map can outlive the displayed buffer's major mode.
+    session.frame.input.keymap.set_modes(
+        &crate::mode::INTERACTION_STATS_MODE,
+        &[],
+        &[],
+    );
+    let report = report_for(&session);
+    assert_eq!(report.context.view, "core/log-mode");
+    assert_eq!(report.context.file.path, log_path);
+
+    let stats_path = std::path::Path::new(crate::mode::INTERACTION_STATS_PATH);
+    let snapshot = super::super::interaction_statistics::Snapshot {
+        version: 1,
+        projection: crate::document::Projection::plain(
+            "* Interaction latency\nOne retained report sample.\n".into(),
+        ),
+    };
+    let mut data = crate::mode::SessionData::with_log(&session.messages);
+    data.interaction_statistics = Some((snapshot.version, &snapshot.projection));
+    session
+        .navigation
+        .open_generated(stats_path, &data, width, height);
+    session
+        .frame
+        .input
+        .keymap
+        .set_modes(&crate::mode::LOG_MODE, &[], &[]);
+    let report = report_for(&session);
+    assert_eq!(report.context.view, "core/interaction-stats-mode");
+    assert_eq!(report.context.file.path, stats_path);
+}
+
+#[test]
+fn frame_report_keeps_major_mode_through_overlays_and_on_the_first_frame() {
+    let fixture = Fixture::new("frame-report-overlays");
+    let session = session(&fixture, 100);
+    let org_path = session.navigation.current_path.clone();
+    // No dispatch mode has been activated for the first frame.
+    let report = report_for(&session);
+    assert_eq!(report.context.view, "core/org-mode");
+    assert_eq!(report.context.file.path, org_path);
+
+    let mut session = session;
+    session.frame.input.keymap.set_modes(
+        &crate::mode::ORG_MODE,
+        &[super::super::keymap::Mode::Minibuffer, super::super::keymap::Mode::Isearch],
+        &[],
+    );
+    assert_eq!(report_for(&session).context.view, "core/org-mode");
+
+    let source = rust_session(&fixture, 100);
+    let source_path = source.navigation.current_path.clone();
+    let report = report_for(&source);
+    assert_eq!(report.context.view, "core/rust-mode");
+    assert_eq!(report.context.file.path, source_path);
+}
+
 #[test]
 fn failed_complete_present_keeps_layout_and_press_replay_uncommitted() {
     let fixture = Fixture::new("frame-present-failure");

@@ -2987,7 +2987,6 @@ fn set_echo(app: &mut App, source_view: Option<&mut SourceView>, message: Option
 fn frame_report(
     (trigger, budget, total, phases): (Trigger, Duration, Duration, frame_timing::Phases),
     nav: &Navigation,
-    keymap: &Keymap,
     screen: ScreenSize,
     written: presenter::Written,
     wait: Option<crate::event_trace::InputWait>,
@@ -3003,11 +3002,7 @@ fn frame_report(
             crate::event_trace::work_bits(crate::event_trace::EventId(wait.event))
         }),
         context: frame_timing::FrameContext {
-            // Before the first input no mode is set yet.
-            view: keymap.innermost_mode().map_or_else(
-                || "first frame".to_owned(),
-                |name| name.render(NameDisplay::Qualified),
-            ),
+            view: nav.major_mode().name.render(NameDisplay::Qualified),
             file: frame_timing::report_path(location.path, Some(location.mark.source_line)),
             window: format!("{}x{}", screen.width, screen.height),
             rows_written: written.rows,

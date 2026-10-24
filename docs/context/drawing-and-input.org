@@ -1496,6 +1496,9 @@ wake. Tree-only views and viewport previews always answer with point.
   document window (with its =--zoom= section) and source views implement it.
 - =src/tui/frame_timing.rs=: =FRAME_BUDGET=, =STARTUP_BUDGET= and =FrameTimer=, the
   per-frame phase marks; a frame over budget becomes a =PERF= entry in =*log*=.
+  Its displayed view and file come from the same =Navigation= owner: the buffer's
+  major mode and resource location, including on the first frame. Dispatch maps
+  can contain minor or overlay modes and do not identify the displayed buffer.
 - =crates/ov-render=: cell types, =WindowSurface= and =FrameComposer=, which the
   canvas and presenter use for every row. Its Rust sources have this context
   route and participate in the shared source guards.

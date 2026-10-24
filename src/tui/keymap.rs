@@ -1154,16 +1154,6 @@ impl Keymap {
         }
     }
 
-    /// The name of the innermost active mode: the most specific minor
-    /// mode, else the major mode.
-    pub(super) fn innermost_mode(&self) -> Option<Name> {
-        self.state.active.iter().find_map(|scope| match scope {
-            Scope::Minor(mode) => Some(mode.name()),
-            Scope::Major(name) => Some(*name),
-            _ => None,
-        })
-    }
-
     pub(super) fn last_resolution(&self) -> Option<ResolutionEvidence> {
         self.last_resolution
     }

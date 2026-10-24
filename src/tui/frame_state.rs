@@ -3120,7 +3120,6 @@ mod tests {
             }
         });
         assert_eq!(allocations, 0, "alternating modes");
-        assert_eq!(keymap.innermost_mode(), Some(crate::mode::ORG_MODE.name));
     }
 
     #[test]
