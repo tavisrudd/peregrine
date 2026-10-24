@@ -110,11 +110,10 @@ lands. The supervisor assigns, reviews, lands, deploys and cleans up.
 - `measure`: run `status.sh`, check `ps` for outside load and that no other
   wall-time run or heavy build is active, then give the go-ahead for exactly
   the run the card names. One wall-time run on the host at a time. The
-  sequence: ask Tavis to pause ergodis; send `msg-hold.txt` to every other
+  sequence: check ergodis is paused (its processes in state `T`); send `msg-hold.txt` to every other
   worker; wait until no org-view `rustc` or `guarded-cargo` runs (paused
   ergodis processes show state `T` and may stay); GO; on
-  `measurement-finished` send `msg-release.txt` and tell Tavis ergodis may
-  resume. Your own corpus checks and deploys are builds too: run none
+  `measurement-finished` send `msg-release.txt`. Your own corpus checks and deploys are builds too: run none
   during a window.
 - `ready`: review, then land or send one numbered fix round.
 
@@ -293,8 +292,9 @@ commit card notes only when no worker's fast-forward is pending.
 - Reasoning effort (2026-10-23): never xhigh. Medium for implementation and
   most reviews; high only for extra-tricky work such as lock-free or
   concurrency design (C894). The review worker runs at medium by default.
-- Tavis pauses ergodis on request when an org-view measurement is ready to
-  run (2026-10-23): ask him, then GO once the host is quiet.
+- Ergodis (2026-10-23): Tavis manages its pauses himself; do not ask him
+  to pause or resume it. Before GO, check its processes are stopped (state
+  `T`) or idle; if ergodis is building, use pinned instruction counts or wait.
 - Luna for simple work (2026-10-23): a well-specified, simpler implementation
   card (a test flake, a bounded fix with clear Done-when items) can run on
   Luna (`codex --yolo -m gpt-6-luna`); Sol at medium for the rest.

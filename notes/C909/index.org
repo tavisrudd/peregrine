@@ -47,6 +47,13 @@ Not defaults: =SCHED_FIFO= (can starve a core) and holding
 
 Depends on C894: reuse its contention harness and launch-setting pattern.
 
+Moved here from C894 by Tavis's decision (2026-10-23): C894 lands with
+unpinned MWAITX only. Pinned UI and listener placement, the cross-process
+core-pair lease (WIP commit =ea906a5a=, kept as branch =archive/C909-pinning-lease=) and the pinned
+timing arm are tested here, as another candidate alongside the scheduler
+settings. Pinning stays opt-in at most, and only if it does not lose under
+contention.
+
 * Scope and gate
 :PROPERTIES:
 :ID: org:01a16bb5-d037-7734-ba49-462bc1a2979c
