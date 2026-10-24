@@ -90,7 +90,6 @@ One implementer for the group; each card is its own commit.
 - [[file:../C832/index.org][C832]] — Prepared EOF editor coordinates.
 - [[file:../C834/index.org][C834]] — Lossless generated example rows and file links.
 - [[file:../C835/index.org][C835]] — Query sources through the snapshot loader.
-- [[file:../C836/index.org][C836]] — Custom ID labels from canonical properties.
 - [[file:../C841/index.org][C841]] — Linear comment link scan.
 - [[file:../C843/index.org][C843]] — Text presentation selector cell width.
 - [[file:../C846/index.org][C846]] — Startup buffer reservations and the window buffer bound.
