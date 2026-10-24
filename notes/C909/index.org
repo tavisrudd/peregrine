@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C909
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-10-23: test nice and kernel low-latency settings after busy-host C894 runs
 :CREATED_BY: opus-5.5-medium
@@ -10,13 +10,16 @@
 :ID: org:01a16bb5-d037-7734-ba49-462ddf155d88
 :ADDED: [2026-10-23 Fri 19:20]
 :DEPENDS_ON: C894
-:CLOCK_SESSION_ID: 01a16f07-f3d9-70a0-9c91-e929acfd4622
 :END:
 :CLOCK:
 CLOCK: [2026-10-24 Sat 10:56]--[2026-10-24 Sat 11:09] => 0:13
 CLOCK: [2026-10-24 Sat 11:10]--[2026-10-24 Sat 11:17] => 0:07
 CLOCK: [2026-10-24 Sat 11:18]--[2026-10-24 Sat 11:35] => 0:17
-CLOCK: [2026-10-24 Sat 11:37]
+CLOCK: [2026-10-24 Sat 11:37]--[2026-10-24 Sat 11:55] => 0:18
+CLOCK: [2026-10-24 Sat 11:58]--[2026-10-24 Sat 12:05] => 0:07
+CLOCK: [2026-10-24 Sat 12:05]--[2026-10-24 Sat 12:26] => 0:21
+CLOCK: [2026-10-24 Sat 12:33]--[2026-10-24 Sat 12:36] => 0:03
+CLOCK: [2026-10-24 Sat 12:51]--[2026-10-24 Sat 13:17] => 0:26
 :END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C894 [2026-10-23 Fri 19:21]
@@ -46,6 +49,37 @@ CLOCK: [2026-10-24 Sat 11:37]
 - Clock-in [2026-10-24 Sat 11:37]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a16f07-f3d9-70a0-9c91-e929acfd4622
+- Clock-out [2026-10-24 Sat 11:55]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f07-f3d9-70a0-9c91-e929acfd4622
+- Clock-in [2026-10-24 Sat 11:58]
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a16f1a-a7ee-7532-b6a2-8fd14868ac8d
+- Clock-out [2026-10-24 Sat 12:05]
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a16f1a-a7ee-7532-b6a2-8fd14868ac8d
+- Clock-in [2026-10-24 Sat 12:05]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f07-f3d9-70a0-9c91-e929acfd4622
+- Clock-out [2026-10-24 Sat 12:26]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f07-f3d9-70a0-9c91-e929acfd4622
+- Clock-in [2026-10-24 Sat 12:33]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f07-f3d9-70a0-9c91-e929acfd4622
+- Clock-out [2026-10-24 Sat 12:36]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f07-f3d9-70a0-9c91-e929acfd4622
+- Clock-in [2026-10-24 Sat 12:51]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f07-f3d9-70a0-9c91-e929acfd4622
+- Clock-out [2026-10-24 Sat 13:17]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f07-f3d9-70a0-9c91-e929acfd4622
+- Card state STARTED → DONE [2026-10-24 Sat 13:22]
+  Note: no candidate won; notes only, code on archive/C909-scheduling
+  Agent: opus-5.5-medium
+  Session-ID: dab8287b-f537-4b44-920f-33d75f4e1b80
 :END:
 #+title: C909 — Low-latency scheduling for the UI and listener threads
 #+date: 2026-10-23
@@ -56,6 +90,13 @@ CLOCK: [2026-10-24 Sat 11:37]
 :ID: org:01a16bb5-d037-7734-ba49-462cb685d1cc
 :ADDED: [2026-10-23 Fri 19:20]
 :END:
+
+Outcome (2026-10-24): no candidate beat the unpinned default under
+contention, and pinning lost badly (about 2.7 ms queue p99 against 7 to
+14 us). Tavis chose to land the notes only; the reviewed code stays on the
+branch =archive/C909-scheduling= (the earlier lease work on
+=archive/C909-pinning-lease=). Results:
+[[id:org:01a16f8f-a5d5-7369-b2d1-6f478a70446e][comparison report]].
 
 On a busy host, Tavis's C894 runs showed input waiting in Queue for
 milliseconds while the UI thread was not scheduled. Pinning the UI to one
@@ -121,7 +162,7 @@ Stop and record if:
   than the opt-in arm (it was written before C894's final design; if it
   conflicts with doorbell readiness, record it and drop the arm).
 
-* TODO Launch settings
+* DONE Launch settings
 :PROPERTIES:
 :ID: org:01a16f07-13e2-7021-bf99-58a6dc392470
 :ADDED: [2026-10-24 Sat 10:48]
@@ -131,6 +172,9 @@ Stop and record if:
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a16f07-f3d9-70a0-9c91-e929acfd4622
 - State "TODO"       from "DONE" [2026-10-24 Sat 11:31] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f07-f3d9-70a0-9c91-e929acfd4622
+- State "DONE"       from "TODO" [2026-10-24 Sat 11:52] \\
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a16f07-f3d9-70a0-9c91-e929acfd4622
 :END:
@@ -146,6 +190,8 @@ regression. Commit; report =ready= for review before any timing run.
 :ID: org:01a16f17-0032-77dc-8e3b-73d6547ba7ab
 :ADDED: [2026-10-24 Sat 11:05]
 :END:
+
+The fix-round result below supersedes this reviewed launch result.
 
 Delivered in =d29b6662=:
 - [[file-rev:d29b6662:src/worker/scheduling.rs][Launch policy]]
@@ -288,16 +334,90 @@ only UI and listener; background priority is checked with low workers both
 on and off. A barrier controls a late refused operation after startup drain.
 A pre-policy resident checks priority-query admission for off and pinning.
 
-Validation and commits are pending RELEASE under the supervisor's C894
-measurement HOLD. No build, test, terminal run or measurement has started
-in this fix round. The Comparison task remains unstarted; its existing
-records will supply read-to-admission hop p50/p99 per arm without an extra
-run, as requested.
+The fixes are separate commits, rebased onto main:
+- =75ae7af5=: priority-query admission for off and pinning-only policies.
+- =da787fa8=: shared background setup at the raw watcher entry.
+- =ebd79954=: notified log-only delivery for late scheduling outcomes.
+- =16ff83e0=: one-microsecond UI timer slack.
+- =0a1d2679=: effective slack/nice assertions on inherited thread startup.
 
-* TODO Comparison
+Formatting, warning-free workspace Clippy and the full workspace tests pass
+on final rebased tip =0a1d2679=. The corpus snapshot was refreshed after
+the final rebase onto main =2b9e8fe5=.
+
+Private-terminal checks at 100 and 54 columns exercised source and Org
+startup, movement, split/close, log opening, return and resize. Injected
+late =EPERM= with UI affinity and active waiting disabled reaches =*log*=
+after the startup request summary. It does not replace the echo message.
+Opened screenshots show readable wrapped records, intact modelines, UI
+timer slack of 1000 ns and the listener's original 50000 ns slack. Fault
+injection is functional refusal coverage, not latency evidence. Private
+viewers and their server are stopped; task cache artifacts are removed.
+
+Implementation and regression entry points:
+- [[file-rev:0a1d2679:src/worker/scheduling.rs][Policy]]
+- [[file-rev:0a1d2679:src/tui/external.rs][Late log delivery]]
+- [[file-rev:0a1d2679:src/worker/pool.rs][Admission regression]]
+
+The Comparison task remains unstarted; its existing records will supply
+read-to-admission hop p50/p99 per arm without an extra run, as requested.
+No timing comparison, contention load or default selection ran.
+
+** Review 2026-10-24 fix round 1
+:PROPERTIES:
+:ID: org:01a16f4d-63e5-754e-aa13-928fbbdd7a2f
+:ADDED: [2026-10-24 Sat 12:05]
+:END:
+Verdict: land =75ae7af5=, =da787fa8=, =ebd79954=, =16ff83e0= and
+=0a1d2679=. No new defects. All three earlier P2 findings are closed.
+
+Regression verification on the reviewed tip:
+- Removing the priority-adoption fix makes the pre-policy resident
+  regression observe two priority queries instead of the original one.
+  Off and pinning-only adoption now leave that baseline untouched.
+- Removing the watcher's shared entry setup makes its regression observe
+  inherited UI slack and nice 0 instead of original slack and nice 10.
+  The actual raw watcher now adopts background policy at thread entry.
+- Removing late delivery makes the barrier-controlled refusal regression
+  miss its EXTERNAL_NOTICES notification. Startup drain now atomically
+  closes buffering, and later results use the existing notified log-only
+  queue without changing the echo.
+
+Each old-behaviour mutation failed its corresponding regression. All
+mutations were removed; those regressions and the effective per-thread
+scheduling regression then passed together on the clean tip. The worker's
+full workspace run on that tip was not repeated.
+
+Supervisor items:
+- [[file-rev:0a1d2679:src/worker/scheduling.rs][Policy]], the README and
+  background-work context consistently request 1000 ns, one microsecond,
+  for UI timer slack. The effective-state assertions check that value.
+- Effective slack and nice are asserted inside Normal, Low and IO lanes,
+  dedicated and service workers, and the actual watcher, collector, disk
+  writer and listener entries started after UI policy. Low workers run
+  both enabled and disabled. Background threads restore baseline values;
+  the listener restores slack while intentionally sharing UI nice.
+  This host has =RLIMIT_NICE=0=, so negative-nice requests are refused;
+  successful priority elevation is covered by code inspection, not a
+  privileged execution in this review.
+
+Private-terminal checks covered Org/source startup, movement, splits,
+closing, log opening and resize. Injecting a delayed refused worker
+operation with UI affinity and active waiting disabled now produces its
+late INFO record after the startup summary. Opened screenshots at 100 and
+54 columns showed readable wrapped records and intact modelines. Startup
+also reported UI slack 1000 ns and listener/background slack 50000 ns.
+No latency comparison, contention load or default selection ran.
+
+* DONE Comparison
 :PROPERTIES:
 :ID: org:01a16f07-13e2-7021-bf99-58a526d61816
 :ADDED: [2026-10-24 Sat 10:48]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-24 Sat 13:21] \\
+  Agent: opus-5.5-medium
+  Session-ID: dab8287b-f537-4b44-920f-33d75f4e1b80
 :END:
 
 After review, report =state=measure= and wait for GO. Arms on one build:
@@ -310,10 +430,93 @@ thirty-minute cap. Record Queue and motion p50/p99 per arm under this task,
 and the listener-to-UI hop per arm (read timestamp to UI admission, p50/p99)
 from the records the runs already collect (Tavis, 2026-10-24).
 
-* TODO Defaults
+** Comparison preparation
+:PROPERTIES:
+:ID: org:01a16f61-4036-77c4-b833-c70afc4212c3
+:ADDED: [2026-10-24 Sat 12:26]
+:END:
+Preparation is committed in =606abf8f=. The clean native release at
+=0a1d2679= is retained; every arm will use those identical bytes. The
+comparison reuses the existing motion workload and extracts Queue and
+read-to-admission evidence from the records already collected. No timing
+run or load has started.
+
+Formatting, warning-free workspace Clippy, the Python harness regressions
+and refreshed repository Org parity tests pass. The default plan invocation
+passes without starting a viewer, counter or load. Full workspace testing
+on the final rebased tip remains the ready gate after comparison.
+
+Implementation and reproduction:
+- [[file-rev:606abf8f:scripts/bench_scheduling.py][Scheduling driver]]
+- [[file-rev:606abf8f:scripts/bench_motion.py][Shared motion evidence]]
+- [[file-rev:606abf8f:docs/context/measurement.org][Comparison recipe]]
+
+Retain native release revision =0a1d2679=, then use the driver at
+=606abf8f= with Python containing pyte. Its positional argument is that
+retained binary. The default command prints the plan; adding
+=--run --out DIRECTORY= executes it only after GO. All CPU options are
+explicit in the plan below. No application or build-profile change is
+included in this preparation.
+
+Proposed arms on that one build are off, off-null, the permission-free
+combination and pinned. Negative nice is unavailable under this user's
+=RLIMIT_NICE=0= and capabilities, as already recorded in launch review; no
+privilege escalation or refused arm relabelled as off is planned.
+
+The approval request after preparation will name three conditions:
+- Quiet host.
+- Two CPU-bound Python loops, pinned to CPU 3 and SMT sibling 15.
+- A second Org viewer of the same arm and binary, with alternating arrows
+  every 30 ms from a pacer on CPU 19.
+
+The primary driver uses CPU 18. Viewers inherit CPUs 0 through 23; normal
+hybrid UI placement uses the existing fast group. The pinned primary must
+claim UI 3 and listener 15 before the second viewer starts. Another lease
+changing that pair stops the run. Six fixed Org/source/Stats motion cases,
+one warm-up and six measured rounds give 504 runs for the available arms.
+The estimate is 28 minutes with a hard 29-minute cutoff. Each candidate
+projects onto all six off/candidate/off-null orders. Queue, motion and hop
+p50/p99 use the same existing per-event records; absent records stop the
+comparison rather than becoming zero latency. Results are descriptive,
+with paired-round A/A floors and no equivalence claim.
+
+The driver defaults to plan-only. Both load types and all wall-time work
+remain gated on the supervisor's GO after C914. Defaults remain untouched.
+
+** Comparison result
+:PROPERTIES:
+:ID: org:01a16f8f-a5bd-756f-b6ac-d8e7e9e4bbb1
+:ADDED: [2026-10-24 Sat 13:17]
+:END:
+The approved matrix completed in 24 minutes 3 seconds, within the hard
+29-minute cap: 504 runs including warm-ups, all 18 case/condition groups,
+and complete Queue, motion and listener-to-UI hop p50/p99 for every arm.
+All owned viewers and spin loops have stopped and been reaped.
+
+Pinning fails busy sibling contention: Queue/hop p99 is approximately
+2.6 to 2.8 ms across all six cases, versus 7 to 14 us for off. The combined
+permission-free arm establishes no contention p99 win beyond the A/A
+floor and raises quiet desktop Org and Stats motion p99 beyond that floor.
+Neither candidate qualifies for promotion. Negative nice was skipped as
+approved. The no-winning-candidate stop condition is recorded; no singles,
+extra runs or Defaults work followed.
+
+[[file:report--comparison-2026-10-24.org][The comparison report]]
+contains every arm's Queue, motion and hop p50/p99, the reproduction recipe
+and the limits of the descriptive A/A comparison. Final rebase and full
+workspace checks remain before a ready report; no build has run in the
+quiet measurement window.
+
+* CANCELLED Defaults
 :PROPERTIES:
 :ID: org:01a16f07-13e2-7021-bf99-58a4d53deccb
 :ADDED: [2026-10-24 Sat 10:48]
+:END:
+:LOGBOOK:
+- State "CANCELLED"       from "TODO" [2026-10-24 Sat 13:21] \\
+  no candidate won; Tavis: notes only, code kept on archive/C909-scheduling
+  Agent: opus-5.5-medium
+  Session-ID: dab8287b-f537-4b44-920f-33d75f4e1b80
 :END:
 
 Make the settings that won under contention without losing on the quiet

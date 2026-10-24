@@ -7,8 +7,9 @@ Accepted by Tavis on 2026-10-24. Implemented by C894 (unpinned MWAITX with
 doorbell-only readiness). [[file:../notes/C914/index.org][C914]] measured the production input and pool hops
 with warm and 30 ms spacing on a quiet host. The unpinned monitored hop
 does not trigger the hop's revisit criterion; the decision remains accepted.
-Scheduling settings for both threads are compared by
-[[file:../notes/C909/index.org][C909]].
+[[file:../notes/C909/index.org][C909]] compared scheduling settings for both
+threads on a quiet host and under busy-core contention; none beat the
+unpinned default, so none were merged (Tavis, 2026-10-24).
 
 * Decision
 
@@ -118,8 +119,13 @@ Costs:
 - One cache-line transfer between cores per published batch, plus up to four
   terminal reads batched by the listener. The isolated hop costs above do
   not include the listener's terminal-read wake.
-- A second thread that can be starved under CPU contention. C909 tests
-  negative nice and pinning for it.
+- A second thread that can be starved under CPU contention. In C909's
+  busy-core runs, unpinned queue and hop p99 stayed at 7 to 14 us. Pinning
+  the UI and listener to one core pair raised it to about 2.7 ms, and
+  saved under a microsecond of median hop on a quiet host. A short slice,
+  1 us timer slack and low-priority workers together gave no contention
+  gain beyond the A/A floor. Negative nice needs privileges the user
+  lacks. The unmerged code is kept on the branch =archive/C909-scheduling=.
 - Machinery the direct reader does not need: the ring, pause and
   acknowledgement for suspend, editor handoff and shutdown, shutdown
   ordering, and cursor-query handling. C910 moves the decoder out of the
@@ -130,8 +136,8 @@ Costs:
 * Revisit if
 
 - C914 shows the idle hop above a few microseconds at p99 on unpinned
-  placement, or C909 shows listener starvation under contention that neither
-  nice nor pinning fixes.
+  placement, or contention starves the listener on other hardware (C909 saw
+  no starvation on this host, unpinned).
 - The kernel gains an unprivileged way to wake a user-mode monitored wait
   from a file descriptor, or to keep one thread's core shallow.
 - The viewer runs on hardware without =MWAITX= (Intel hosts would need

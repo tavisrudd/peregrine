@@ -1,0 +1,174 @@
+#+title: Scheduling comparison — 2026-10-24
+
+* Result
+:PROPERTIES:
+:ID: org:01a16f8f-a5d5-7369-b2d1-6f478a70446e
+:ADDED: [2026-10-24 Sat 13:17]
+:END:
+Neither measured candidate qualifies as a default from this comparison.
+Pinning loses under busy sibling contention. Its Queue and hop p99 are
+2.59 to 2.81 ms, versus approximately 7 to 14 us for off, across all six
+cases. Its motion p99 is 2.60 to 2.82 ms, versus 98 to 157 us for off.
+Every pinned busy-pair tail increase exceeds the observed paired A/A floor.
+
+The permission-free combination establishes no contention p99 improvement
+beyond the paired A/A floor in either load condition. Quiet desktop Org
+and Stats motion p99 increase from 100 to 149 us and 104 to 133 us,
+respectively; those increases also exceed the observed null floor.
+The combination therefore does not earn a split into single settings.
+No extra runs or default changes were made. Negative nice was unavailable
+under the recorded user limits and capabilities and was skipped.
+
+* Method
+:PROPERTIES:
+:ID: org:01a16f8f-a5d5-7369-b2d1-6f468fb48f91
+:ADDED: [2026-10-24 Sat 13:17]
+:END:
+All arms used the identical clean native release at =0a1d2679=, built with
+Rust 1.99.0. The comparison driver and shared motion evidence are at
+=606abf8f=. The approved matrix completed in 1442.5 seconds, within its
+1740-second hard cap. It comprises 504 runs, including warm-ups, with six
+measured rounds of 32 keys per arm and case. Each table row pools 192
+events; the off-null arm uses identical settings and binary bytes to off.
+
+The six existing motion cases cover Org, source and interaction statistics
+at 170 by 48 with Left/Right, and 54 by 30 with Up/Down. Each candidate
+projects onto all six off/candidate/off-null orders. Inputs are paced at
+30 ms. Queue is the union of Queue spans. Hop is admission minus read time
+from the same collected per-event records; no additional hop run was used.
+
+The driver uses CPU 18. The busy condition uses two Python spin loops on
+CPUs 3 and 15. The second-viewer condition uses the same arm and binary,
+with alternating Org motion paced on CPU 19. Those loads are separate
+conditions. The pinned primary uses UI 3 and listener 15; a second pinned
+viewer leases another pair. Normal UI placement retains the fast CPU group.
+
+Every run passed event count/order, changed presentation, viewport and
+complete Queue/hop evidence checks. All owned viewer and spin-loop PIDs
+were gone after completion. UI timer slack cannot be read externally on
+this host without CAP_SYS_NICE; the reviewed in-thread regression verifies
+the requested 1000 ns. The driver records this external metadata as absent.
+
+These are descriptive percentiles, with nearest-rank p50 and p99. Flags
+use the largest absolute paired-round off-null delta. They are not
+significance tests, and results within the floor do not prove equivalence.
+Pooled p99 is supported by 192 events per arm and case; tail estimates
+remain limited. The comparison provides no basis to promote a default.
+
+Implementation and reproduction:
+- [[file-rev:606abf8f:scripts/bench_scheduling.py][Scheduling driver]]
+- [[file-rev:606abf8f:scripts/bench_motion.py][Motion workload and evidence]]
+- [[file-rev:606abf8f:docs/context/measurement.org][Recipe and stop rules]]
+
+Retain clean native release =0a1d2679= and run the driver at =606abf8f=
+with Python containing pyte. Pass the retained binary as its positional
+argument and an unused cache output directory with =--run --out=, after
+approval of the wall-time window and both load types. Core options default
+already to those above. The default invocation prints a process-free plan.
+
+* Measurements
+:PROPERTIES:
+:ID: org:01a16f8f-a5d5-7369-b2d1-6f45c2c1f3e0
+:ADDED: [2026-10-24 Sat 13:17]
+:END:
+All values are microseconds. Each metric cell is p50 / p99. Desktop rows
+use Left/Right; phone rows use Up/Down. Combined enables short slice,
+1000 ns UI timer slack and low-priority background workers. The other
+scheduling switches are off in that arm.
+
+** Quiet host
+:PROPERTIES:
+:ID: org:01a16f8f-a5d5-7369-b2d1-6f449230d33c
+:ADDED: [2026-10-24 Sat 13:17]
+:END:
+| Case | Arm | Queue | Motion | Hop |
+|------+-----+-------+--------+-----|
+| Org desktop | off | 1.73 / 7.14 | 16 / 100 | 1.73 / 7.14 |
+| Org desktop | off-null | 0.872 / 6.78 | 12 / 105 | 0.872 / 6.78 |
+| Org desktop | combined | 1.41 / 10.5 | 14 / 149 | 1.41 / 10.5 |
+| Org desktop | pinned | 0.701 / 6.24 | 15 / 98 | 0.701 / 6.24 |
+| Source desktop | off | 1.97 / 10.4 | 15 / 87 | 1.97 / 10.4 |
+| Source desktop | off-null | 2.15 / 13.5 | 14 / 105 | 2.15 / 13.5 |
+| Source desktop | combined | 2.37 / 12.9 | 14 / 98 | 2.37 / 12.9 |
+| Source desktop | pinned | 1.42 / 11.8 | 17 / 92 | 1.42 / 11.8 |
+| Stats desktop | off | 1.78 / 7.04 | 12 / 105 | 1.78 / 7.04 |
+| Stats desktop | off-null | 1.95 / 6.84 | 12 / 99 | 1.95 / 6.84 |
+| Stats desktop | combined | 1.22 / 10 | 12 / 134 | 1.22 / 10 |
+| Stats desktop | pinned | 0.701 / 7.47 | 14 / 122 | 0.701 / 7.47 |
+| Org phone | off | 1.09 / 10.4 | 14 / 104 | 1.09 / 10.4 |
+| Org phone | off-null | 1.28 / 10 | 14 / 95 | 1.28 / 10 |
+| Org phone | combined | 2.21 / 7.92 | 16 / 105 | 2.21 / 7.92 |
+| Org phone | pinned | 0.982 / 11.8 | 15 / 101 | 0.982 / 11.8 |
+| Source phone | off | 2.41 / 12.6 | 15 / 118 | 2.41 / 12.6 |
+| Source phone | off-null | 2.22 / 10.4 | 13 / 81 | 2.22 / 10.4 |
+| Source phone | combined | 2.42 / 13.3 | 15 / 106 | 2.42 / 13.3 |
+| Source phone | pinned | 1.21 / 10.7 | 17 / 98 | 1.21 / 10.7 |
+| Stats phone | off | 1.17 / 9.38 | 13 / 148 | 1.17 / 9.38 |
+| Stats phone | off-null | 1.21 / 12.7 | 12 / 181 | 1.21 / 12.7 |
+| Stats phone | combined | 2.16 / 8.29 | 13 / 112 | 2.16 / 8.29 |
+| Stats phone | pinned | 1.02 / 11 | 14 / 164 | 1.02 / 11 |
+
+** Busy sibling pair
+:PROPERTIES:
+:ID: org:01a16f8f-a5d5-7369-b2d1-6f438a28d1cd
+:ADDED: [2026-10-24 Sat 13:17]
+:END:
+| Case | Arm | Queue | Motion | Hop |
+|------+-----+-------+--------+-----|
+| Org desktop | off | 1.42 / 7.03 | 14 / 99 | 1.42 / 7.03 |
+| Org desktop | off-null | 0.962 / 7.92 | 14 / 120 | 0.962 / 7.92 |
+| Org desktop | combined | 2.14 / 6.72 | 15 / 95 | 2.14 / 6.72 |
+| Org desktop | pinned | 0.721 / 2.8e+03 | 14 / 2.82e+03 | 0.721 / 2.8e+03 |
+| Source desktop | off | 2.07 / 13.8 | 13 / 100 | 2.07 / 13.8 |
+| Source desktop | off-null | 2.37 / 10.4 | 12 / 66 | 2.37 / 10.4 |
+| Source desktop | combined | 2.4 / 11.4 | 14 / 94 | 2.4 / 11.4 |
+| Source desktop | pinned | 1.06 / 2.81e+03 | 14 / 2.82e+03 | 1.06 / 2.81e+03 |
+| Stats desktop | off | 2.08 / 6.69 | 13 / 98 | 2.08 / 6.69 |
+| Stats desktop | off-null | 2.01 / 9.86 | 13 / 144 | 2.01 / 9.86 |
+| Stats desktop | combined | 1.54 / 6.38 | 12 / 94 | 1.54 / 6.38 |
+| Stats desktop | pinned | 0.651 / 2.59e+03 | 14 / 2.6e+03 | 0.651 / 2.59e+03 |
+| Org phone | off | 1.15 / 9.27 | 14 / 157 | 1.15 / 9.27 |
+| Org phone | off-null | 2.21 / 12.4 | 15 / 171 | 2.21 / 12.4 |
+| Org phone | combined | 2.03 / 11 | 14 / 105 | 2.03 / 11 |
+| Org phone | pinned | 0.942 / 2.78e+03 | 16 / 2.79e+03 | 0.942 / 2.78e+03 |
+| Source phone | off | 2.35 / 11.8 | 14 / 105 | 2.35 / 11.8 |
+| Source phone | off-null | 2.42 / 11.4 | 15 / 101 | 2.42 / 11.4 |
+| Source phone | combined | 2.22 / 9.79 | 15 / 95 | 2.22 / 9.79 |
+| Source phone | pinned | 1.29 / 2.75e+03 | 17 / 2.83e+03 | 1.29 / 2.75e+03 |
+| Stats phone | off | 2.01 / 10.7 | 14 / 115 | 2.01 / 10.7 |
+| Stats phone | off-null | 2.29 / 9.13 | 14 / 116 | 2.29 / 9.13 |
+| Stats phone | combined | 2.2 / 9.85 | 15 / 129 | 2.2 / 9.85 |
+| Stats phone | pinned | 1 / 2.74e+03 | 16 / 2.83e+03 | 1 / 2.74e+03 |
+
+** Second viewer
+:PROPERTIES:
+:ID: org:01a16f8f-a5d5-7369-b2d1-6f42a2ee852b
+:ADDED: [2026-10-24 Sat 13:17]
+:END:
+| Case | Arm | Queue | Motion | Hop |
+|------+-----+-------+--------+-----|
+| Org desktop | off | 2.01 / 6.18 | 13 / 71 | 2.01 / 6.18 |
+| Org desktop | off-null | 1.7 / 4.24 | 12 / 67 | 1.7 / 4.24 |
+| Org desktop | combined | 0.761 / 4.51 | 12 / 56 | 0.761 / 4.51 |
+| Org desktop | pinned | 0.571 / 3.66 | 13 / 47 | 0.571 / 3.66 |
+| Source desktop | off | 2.2 / 5.16 | 12 / 41 | 2.2 / 5.16 |
+| Source desktop | off-null | 1.69 / 8.97 | 12 / 45 | 1.69 / 8.97 |
+| Source desktop | combined | 2.31 / 7.29 | 12 / 76 | 2.31 / 7.29 |
+| Source desktop | pinned | 0.882 / 8.32 | 12 / 63 | 0.882 / 8.32 |
+| Stats desktop | off | 0.822 / 3.39 | 11 / 47 | 0.822 / 3.39 |
+| Stats desktop | off-null | 1.96 / 3.96 | 12 / 56 | 1.96 / 3.96 |
+| Stats desktop | combined | 0.792 / 6.22 | 12 / 64 | 0.792 / 6.22 |
+| Stats desktop | pinned | 0.561 / 4.45 | 12 / 69 | 0.561 / 4.45 |
+| Org phone | off | 0.992 / 5.65 | 13 / 67 | 0.992 / 5.65 |
+| Org phone | off-null | 2.12 / 6.1 | 14 / 68 | 2.12 / 6.1 |
+| Org phone | combined | 2.05 / 4.42 | 14 / 76 | 2.05 / 4.42 |
+| Org phone | pinned | 0.822 / 7.47 | 14 / 66 | 0.822 / 7.47 |
+| Source phone | off | 1.45 / 9.41 | 14 / 81 | 1.45 / 9.41 |
+| Source phone | off-null | 1.41 / 8.88 | 13 / 71 | 1.41 / 8.88 |
+| Source phone | combined | 2.05 / 6.06 | 13 / 55 | 2.05 / 6.06 |
+| Source phone | pinned | 0.992 / 13.3 | 14 / 107 | 0.992 / 13.3 |
+| Stats phone | off | 2.15 / 5.36 | 13 / 93 | 2.15 / 5.36 |
+| Stats phone | off-null | 2 / 7.68 | 14 / 81 | 2 / 7.68 |
+| Stats phone | combined | 1.28 / 7.87 | 13 / 82 | 1.28 / 7.87 |
+| Stats phone | pinned | 0.942 / 7.36 | 14 / 90 | 0.942 / 7.36 |
+
