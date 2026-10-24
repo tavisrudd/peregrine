@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C644
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C642 open item: bootstrap.rs/entry_view.rs setup (~1.4 ms) unspanned; opening path root resolution lacks the entry-roots task
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :CLOCK:
 CLOCK: [2026-10-21 Wed 17:09]--[2026-10-21 Wed 17:10] => 0:01
+CLOCK: [2026-10-24 Sat 15:55]--[2026-10-24 Sat 16:03] => 0:08
+CLOCK: [2026-10-24 Sat 16:08]--[2026-10-24 Sat 16:12] => 0:04
+CLOCK: [2026-10-24 Sat 16:18]--[2026-10-24 Sat 16:33] => 0:15
+CLOCK: [2026-10-24 Sat 16:35]--[2026-10-24 Sat 16:38] => 0:03
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -25,6 +29,34 @@ CLOCK: [2026-10-21 Wed 17:09]--[2026-10-21 Wed 17:10] => 0:01
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
 - Card state TODO → STARTED [2026-10-24 Sat 15:48]
+  Agent: opus-5.5-medium
+  Session-ID: dab8287b-f537-4b44-920f-33d75f4e1b80
+- Clock-in [2026-10-24 Sat 15:55]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17018-b325-7182-ac9b-e9f19fa22c3f
+- Clock-out [2026-10-24 Sat 16:03]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17018-b325-7182-ac9b-e9f19fa22c3f
+- Clock-in [2026-10-24 Sat 16:08]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17018-b325-7182-ac9b-e9f19fa22c3f
+- Clock-out [2026-10-24 Sat 16:12]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17018-b325-7182-ac9b-e9f19fa22c3f
+- Clock-in [2026-10-24 Sat 16:18]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17018-b325-7182-ac9b-e9f19fa22c3f
+- Clock-out [2026-10-24 Sat 16:33]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17018-b325-7182-ac9b-e9f19fa22c3f
+- Clock-in [2026-10-24 Sat 16:35]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17018-b325-7182-ac9b-e9f19fa22c3f
+- Clock-out [2026-10-24 Sat 16:38]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17018-b325-7182-ac9b-e9f19fa22c3f
+- Card state STARTED → DONE [2026-10-24 Sat 16:38]
+  Note: landed cd7deaba..3da4cee1; supervisor diff check
   Agent: opus-5.5-medium
   Session-ID: dab8287b-f537-4b44-920f-33d75f4e1b80
 :END:
@@ -97,23 +129,23 @@ C642's discovery/readiness race, early-record buffering, broad trace schema
 changes, argv parsing and timing before recorder installation.
 
 Done when:
-- [ ] A failing-on-main trace regression verifies entry-roots is present for
+- [X] A failing-on-main trace regression verifies entry-roots is present for
   launch prefetch and fallback opening as well as project opening, once per
   actual navigation_roots call, under the initiating startup/command context.
-- [ ] Named static stages bound the supported main-thread setup groups:
+- [X] Named static stages bound the supported main-thread setup groups:
   startup provider/input setup, terminal geometry, session construction and
   launcher admission. Each stays under the original startup EventId, closes
   on errors and has actual operation boundaries rather than estimated times.
-- [ ] Existing worker tasks and first-listing completion retain their semantics;
+- [X] Existing worker tasks and first-listing completion retain their semantics;
   progressive discovery remains follow-up, never counted twice as startup.
-- [ ] One named measurement, "directory-startup trace breakdown", records one
+- [X] One named measurement, "directory-startup trace breakdown", records one
   real launch through the first partial listing flush and reports supported
   stages, overlap, follow-up work and any uninstrumented interval explicitly.
   Obtain supervisor quiet-host approval before that wall-time run. Do not
   add a latency distribution or benchmark suite to this card.
-- [ ] At 100 and 54 columns, private-terminal startup checks and opened
+- [X] At 100 and 54 columns, private-terminal startup checks and opened
   screenshots verify the first listing/prompt and usable input are unchanged.
-- [ ] Standard code/docs checks pass; the implementation records any mandatory
+- [X] Standard code/docs checks pass; the implementation records any mandatory
   performance-policy validation conflict for the supervisor before extra runs.
 
 Stop and record if: Complete coverage requires changing CLI, recorder startup or any unapproved
@@ -124,29 +156,162 @@ branches to the generic setup. Do not infer missing spans from the old timings.
 
 Decisions (supervisor, 2026-10-21): work before the recorder starts (argv, configuration) stays out of scope and is reported as explicit residual coverage. The listed context-doc paths are approved. No control/candidate comparison: the change adds startup-only stage spans, nothing per key or per frame; the one named trace breakdown is the card's only measurement, after supervisor quiet-host approval.
 
-* TODO Root-task parity
+* DONE Root-task parity
 :PROPERTIES:
 :ID: org:01a1523b-e6ca-7766-b92a-004aa36e6a2e
 :ADDED: [2026-10-21 Wed 17:13]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-24 Sat 16:03] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17018-b325-7182-ac9b-e9f19fa22c3f
+:END:
 
 Add a trace regression and wrap the shared EntryLaunch::resolve_root operation once, covering prefetch and fallback.
 
-* TODO Bootstrap stage bounds
+
+Root-task parity now uses the shared launcher resolver, with one
+=entry-roots= task around each actual capability call. Prefetch consumption
+reuses the resolved roots; fallback opening and project opening retain the
+same task/stage hierarchy. Scheduling and provider completion are unchanged.
+
+The isolated trace regression failed against =933472de= because the launcher
+had no root task. It passes with the fix and checks prefetch consumption,
+fallback opening and project opening under distinct initiating event roots,
+with one successful task and one nested resolution stage per call. Targeted
+tests, formatting and warning-free clippy passed. The root fix is committed
+as =6c1528a3= at the root-only checkpoint, which passed formatting, clippy
+and full workspace tests. The final rebased root commit is =cd7deaba=;
+bootstrap stages are in =3da4cee1=. Their results follow below.
+
+* DONE Bootstrap stage bounds
 :PROPERTIES:
 :ID: org:01a160f4-458a-74cf-9eb4-27808b9fa1d2
 :ADDED: [2026-10-21 Wed 17:13]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-24 Sat 16:22] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17018-b325-7182-ac9b-e9f19fa22c3f
+:END:
 
 Place a small set of existing static stage guards around coherent setup operations, extending the same startup context where the recorder already exists; do not instrument each allocation or row.
 
-* TODO Startup evidence
+Initialization now enters the original startup context before editor/provider
+and input preparation. Four static stage guards cover provider/input setup,
+terminal geometry, session construction and launcher admission. Their
+lifetimes follow the actual operations and unwind on early returns. Recorder
+installation and earlier configuration/CLI work remain outside these spans.
+
+Final entry installation uses the existing opening job's initiating context
+for =entry opening admission=. It starts only after a ready result passes
+window/buffer applicability, so idle polls add no spans. The trace regression
+checks this owner while an unrelated context is current, then checks that
+the caller's context is restored. Bootstrap tests, the root/admission trace
+regression, formatting and clippy pass. No scheduler, readiness or completion
+condition changed.
+
+
+* DONE Startup evidence
 :PROPERTIES:
 :ID: org:01a160f4-458a-74cf-9eb4-277f9341ce5b
 :ADDED: [2026-10-21 Wed 17:13]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-24 Sat 16:36] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17018-b325-7182-ac9b-e9f19fa22c3f
+:END:
 
 Verify the first partial-frame boundary and capture the single approved breakdown, then document residual coverage and UI checks.
+
+Private-terminal startup checks pass at 100 and 54 columns, including the
+first Search frame, project/invocation roots, explicit/empty roots, early
+query and paste input, acceptance, cancellation and preview clicks. Opened
+screenshots show the initial listing and Search cursor, a selected query
+match and its preview, the desktop side pane and phone top pane. Clearing
+the query restores the listing at both widths. The private server and its
+viewers have been stopped.
+
+Post-rebase clippy passes. The first full-workspace run hit an Interrupted
+read in the listener allocation regression, outside this card's paths;
+main already records the listener EINTR issue on C919. No listener code or
+test policy was changed. The full retry passed on the same tip, =3da4cee1=.
+Formatting, warning-free clippy, the adjacent entry-view tests and the full
+workspace checks pass. Existing readiness regressions retain first-listing
+completion and exclude progressive discovery, including a discovery rerun
+that lands before the first flush. Final rebase was a no-op at =3da4cee1=;
+the exact tip's successful full-suite result was reused. The worktree is
+clean. Temporary fixtures, screenshots and diagnostic output were removed
+after recording the results; no private server or viewer remains.
+
+The approved =directory-startup trace breakdown= completed on 2026-10-24:
+one release launch at =3da4cee1=, Rust 1.99.0, at 100 by 30 columns, with
+other workers held. The corpus was the committed notes directory, tree
+=506069e61adaaae4816df3a7ebc6019f5d264a93=. Configuration/state were private;
+frame pacing and thread affinity used the native defaults. This is one
+observation with uncontrolled filesystem cache state, not a distribution or
+a startup-budget claim. No further timing run was made. The explicit
+comparison waiver resolves the standing performance-policy requirement.
+
+All offsets below start at main entry. The new stages ran on UI thread 2;
+the existing worker tasks remain a separate, nested breakdown.
+
+| Stage/task                   | Thread | Start ms | End ms | Span ms |
+|------------------------------+--------+----------+--------+---------|
+| entry-launch-read            |      1 |   21.531 | 28.674 |   7.143 |
+| entry-roots                  |      1 |   22.031 | 22.093 |   0.063 |
+| directory root read          |      1 |   22.099 | 28.673 |   6.574 |
+| startup provider/input setup |      2 |   24.407 | 24.446 |   0.039 |
+| startup terminal geometry    |      2 |   24.446 | 24.457 |   0.011 |
+| startup session construction |      2 |   24.457 | 29.778 |   5.321 |
+| startup launcher admission   |      2 |   29.779 | 30.812 |   1.033 |
+| entry-load                   |      7 |   31.214 | 31.294 |   0.080 |
+| entry-assemble               |      7 |   31.298 | 31.373 |   0.075 |
+| entry-query-facts            |      7 |   31.373 | 31.421 |   0.048 |
+| entry-project                |      7 |   31.425 | 31.987 |   0.562 |
+| entry-install                |      7 |   32.017 | 37.839 |   5.822 |
+| entry opening admission      |      2 |   37.854 | 37.955 |   0.101 |
+| entry-discovery              |      5 |   31.305 | 37.939 |   6.634 |
+| entry-query, discovery rerun |      4 |   37.991 | 42.010 |   4.019 |
+
+The root read overlapped session construction for 4.216 ms. Worker and
+nested-stage spans are inclusive, so their durations must not be summed
+into an additive startup total. The separate =directory root resolution=
+stage remained inside =entry-roots=, at 22.057--22.093 ms. All required setup
+stages and root/provider tasks were present under the original startup
+EventId, with no trace transport loss or retention eviction.
+
+Seed feedback flushed at 31.607 ms, serial 1. The first partial listing
+showed unexpanded card directories and ellipses; its =initial_content=
+publication, serial 2, and the sole startup completion shared the exact
+38,065,417 ns flush timestamp. Discovery's later =updated_content=
+publication used serial 3 at 42.056 ms. Discovery itself finished before the
+first listing flush; its rerun continued afterward without extending or
+duplicating startup. The dump retained one startup sample and no worker
+interaction samples. First response stayed separate at 31,606 us, with
+completion at 38,065 us.
+
+Residual coverage is explicit: 21.531 ms precedes the first named worker
+span, and it is not decomposed by these changes. CLI/configuration and
+recorder installation precede supported capture; launch-adapter terminal
+and input setup also lies outside the four initialization stages. After
+launcher setup, event-loop collection/composition/output are outside these
+setup labels, while their existing phase and successful-flush records remain
+available. These gaps do not establish the historical 1.4 ms estimate.
+
+To reproduce the observation from this revision, build the release viewer,
+launch the notes directory on a private 100 by 30 terminal, then invoke
+=M-x interaction-stats-dump= after the first listing. Join the startup
+sample to its named spans and the initial-content publication's successful
+frame serial; inspect follow-up spans separately.
+
+#+begin_src sh
+# Build the measured profile through the host-wide guard.
+scripts/guarded-cargo build --release
+# Run on the private terminal with private configuration and state.
+target/release/org-view --tui notes
+#+end_src
 
 * COMMENT grooming
 :PROPERTIES:
