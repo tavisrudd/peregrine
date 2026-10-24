@@ -1008,7 +1008,7 @@ def source_target(repo, surface):
     raise MotionStop("no long ordinary row in " + str(path))
 
 
-def run_case(args, binary, surface, direction, size, root, env, repo):
+def run_case(args, binary, surface, direction, size, root, env, repo, *, capture_report=False):
     started = time.monotonic()
     target, source = source_target(repo, surface)
     view = Viewer.__new__(Viewer)
@@ -1042,7 +1042,7 @@ def run_case(args, binary, surface, direction, size, root, env, repo):
         result = evidence(report, marker, keys, not args.motion_instructions_only)
         if view.frames < len(result["presentations"]):
             raise MotionStop("terminal stream missed motion frames; viewport proof is incomplete")
-        return {**result, metric + "_per_key": count / len(keys),
+        result = {**result, metric + "_per_key": count / len(keys),
                 metric: count, "ui_tid": view.process_pid,
                 "counter_command": counter.command, "ui_affinity": counter.ui_affinity,
                 "frames_observed": view.frames,
@@ -1053,6 +1053,9 @@ def run_case(args, binary, surface, direction, size, root, env, repo):
                 "run_seconds": time.monotonic() - started,
                 "stats_no_detail_pane": True if surface == "*interaction-stats*" else None,
                 "top_row_unchanged": True}
+        if capture_report:
+            result["reports"] = [report]
+        return result
     finally:
         if completion:
             completion.close()

@@ -243,7 +243,8 @@ def analyze(reports: list[dict], watermark: int, accepted: set[str]) -> dict:
             "retained_records_evicted_max": max(report["trace"]["old_records_evicted"] for report in reports)}
 
 
-def run(args, group: str, width: int, source: Path, corpus: Path, owned_fixture: bool) -> dict:
+def run(args, group: str, width: int, source: Path, corpus: Path, owned_fixture: bool,
+        *, capture_report=False) -> dict:
     source_hash = hashlib.sha256(source.read_bytes()).hexdigest()
     root = args.outputdir / f"{group}-{width}"
     root.mkdir(parents=True, exist_ok=True)
@@ -426,6 +427,9 @@ def run(args, group: str, width: int, source: Path, corpus: Path, owned_fixture:
     print(json.dumps({key: result[key] for key in ("group", "width", "commands", "external_observer_ms")}), flush=True)
     if not result["validity"]["valid"]:
         raise AssertionError(f"Incomplete measurement evidence: {root / 'summary.json'}: {result['validity']}")
+    if capture_report:
+        result["reports"] = reports
+        result["ui_tid"] = view.process.pid
     return result
 
 

@@ -89,7 +89,7 @@ def summarize(operations: list[dict]) -> dict:
     return summary
 
 
-def run(args, group: str, suffix: str, width: int, path: Path) -> dict:
+def run(args, group: str, suffix: str, width: int, path: Path, *, capture_report=False) -> dict:
     root = args.outputdir / f"{group}-{suffix}-{width}"
     root.mkdir(parents=True, exist_ok=False)
     state = root / "state"
@@ -188,6 +188,9 @@ def run(args, group: str, suffix: str, width: int, path: Path) -> dict:
     assert result["harness_sha256"] == result["harness_sha256_after"]
     (root / "summary.json").write_text(json.dumps(result, indent=2))
     print(json.dumps({"group": group, "suffix": suffix, "width": width, "summary": result["summary"]}), flush=True)
+    if capture_report:
+        result["reports"] = reports
+        result["ui_tid"] = view.process.pid
     return result
 
 
