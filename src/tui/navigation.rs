@@ -943,6 +943,26 @@ pub(super) struct Navigation {
     launcher_accepted_root: Option<PathBuf>,
 }
 
+impl Navigation {
+    /// Attached windows still need their own readiness contract. Retained
+    /// owners publish through the session doorbell; collection/adoption stays
+    /// with its existing owner and is never rediscovered by scanning here.
+    pub(super) fn uncovered_result_owner(&self) -> &'static str {
+        if !self.attached_windows.is_empty() {
+            "attached windows"
+        } else {
+            "mode backend/provider"
+        }
+    }
+    pub(super) fn result_readiness(&self) -> Option<bool> {
+        if !self.attached_windows.is_empty() {
+            None
+        } else {
+            self.mode_runtime().result_readiness()
+        }
+    }
+}
+
 impl std::ops::Deref for Navigation {
     type Target = WindowState;
     fn deref(&self) -> &WindowState {
@@ -4254,6 +4274,89 @@ mod tests {
         let mut nav = Navigation::new(document.app, None, false, path.to_owned());
         nav.switched_source = document.source;
         nav
+    }
+
+    #[cfg(not(target_os = "wasi"))]
+    #[test]
+    fn retained_buffers_keep_notifying_wait_coverage_without_scanning() {
+        const CASE: &str = "OV_TEST_RETAINED_WAIT_COVERAGE";
+        if std::env::var_os(CASE).is_none() {
+            let output = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "tui::navigation::tests::retained_buffers_keep_notifying_wait_coverage_without_scanning", "--nocapture"])
+                .env(CASE, "1").output().unwrap();
+            assert!(
+                output.status.success(),
+                "{}{}",
+                String::from_utf8_lossy(&output.stdout),
+                String::from_utf8_lossy(&output.stderr)
+            );
+            return;
+        }
+        let files = Files::new("wait-coverage");
+        let mut nav = navigation_at(&files.a);
+        assert_eq!(nav.result_readiness(), Some(false));
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..128 {
+                assert_eq!(nav.result_readiness(), Some(false));
+            }
+        });
+        assert_eq!(allocations, 0);
+        let document = open_document(&files.b);
+        nav.buffers.bury(
+            (files.b.clone(), None),
+            Buffer::Document(Box::new(document)),
+        );
+        assert_eq!(nav.result_readiness(), Some(false));
+        crate::tui::key_input::assert_rearmed_wait_for_test(&mut || {
+            crossterm::event::ingress::ResultReadiness::Empty
+        });
+        nav.mode_views = std::mem::take(&mut nav.buffers);
+        assert_eq!(nav.result_readiness(), Some(false));
+        nav.mode_views = BufferList::default();
+        let log = message_log::MessageLog::default();
+        let snapshot = crate::document::Projection::plain("* Statistics\nFrozen result\n".into());
+        let mut session = SessionData::with_log(&log);
+        session.interaction_statistics = Some((1, &snapshot));
+        nav.open_generated(
+            Path::new(crate::mode::INTERACTION_STATS_PATH),
+            &session,
+            WIDTH,
+            HEIGHT,
+        );
+        assert_eq!(nav.result_readiness(), Some(false), "visible statistics");
+        crate::tui::key_input::assert_rearmed_wait_for_test(&mut || {
+            assert_eq!(nav.result_readiness(), Some(false));
+            crossterm::event::ingress::ResultReadiness::Empty
+        });
+        let visit = nav.bury_buffer(WIDTH, HEIGHT).expect("return to document");
+        finish_pending_visit(&mut nav, visit);
+        assert_eq!(nav.result_readiness(), Some(false), "buried statistics");
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..128 {
+                assert_eq!(nav.result_readiness(), Some(false));
+            }
+        });
+        assert_eq!(allocations, 0);
+        crate::tui::key_input::assert_rearmed_wait_for_test(&mut || {
+            if nav.result_readiness() == Some(false) {
+                crossterm::event::ingress::ResultReadiness::Empty
+            } else {
+                crossterm::event::ingress::ResultReadiness::UncoveredOwner("retained buffers")
+            }
+        });
+        let visit = nav
+            .step_buffer(true, None, &session, WIDTH, HEIGHT)
+            .expect("retained statistics");
+        finish_pending_visit(&mut nav, visit);
+        assert_eq!(
+            nav.current_path,
+            Path::new(crate::mode::INTERACTION_STATS_PATH)
+        );
+        let visit = nav
+            .kill_buffer(&session, WIDTH, HEIGHT)
+            .expect("return after closing statistics");
+        finish_pending_visit(&mut nav, visit);
+        assert_eq!(nav.result_readiness(), Some(false), "closed statistics");
     }
 
     #[test]

@@ -56,6 +56,8 @@ static NEXT_GENERATION: AtomicU64 = AtomicU64::new(1);
 /// job's generation and its deadline.
 struct JobControl {
     cancelled: AtomicBool,
+    result_ready: AtomicBool,
+    producer_ended: AtomicBool,
     generation: u64,
     deadline: Option<Instant>,
     initiating_context: Option<crate::event_trace::Context>,
@@ -65,6 +67,8 @@ impl JobControl {
     fn new(limit: Duration) -> Arc<Self> {
         Arc::new(Self {
             cancelled: AtomicBool::new(false),
+            result_ready: AtomicBool::new(false),
+            producer_ended: AtomicBool::new(false),
             generation: NEXT_GENERATION.fetch_add(1, Ordering::Relaxed),
             deadline: Some(Instant::now() + limit),
             initiating_context: crate::event_trace::current(),
@@ -73,6 +77,25 @@ impl JobControl {
 
     fn cancel(&self) {
         self.cancelled.store(true, Ordering::Relaxed);
+    }
+}
+
+/// A disconnected producer must remain observable even if setup or tracing
+/// unwinds before ordinary publication. Successful results already notify.
+struct ResultEnd {
+    control: Arc<JobControl>,
+    notify: Option<fn()>,
+}
+impl Drop for ResultEnd {
+    fn drop(&mut self) {
+        self.control.producer_ended.store(true, Ordering::Release);
+        if !self.control.result_ready.load(Ordering::Acquire)
+            && !self.control.cancelled.load(Ordering::Relaxed)
+        {
+            if let Some(notify) = self.notify {
+                notify();
+            }
+        }
     }
 }
 
@@ -93,9 +116,10 @@ fn with_job<T>(control: &Arc<JobControl>, work: impl FnOnce() -> T) -> T {
     result
 }
 
-/// Copy-only causal handoff. Suppression is separate from an absent context.
-#[derive(Clone, Copy)]
+/// Causal handoff and session notification transport. Suppression is explicit.
+#[derive(Clone)]
 struct TraceCapture {
+    notification: crate::wake::NotificationContext,
     context: Option<crate::event_trace::Context>,
     command: Option<crate::event_trace::CommandIdentity>,
     suppressed: bool,
@@ -103,6 +127,7 @@ struct TraceCapture {
 impl TraceCapture {
     fn capture() -> Self {
         Self {
+            notification: crate::wake::NotificationContext::capture(),
             context: crate::event_trace::current(),
             command: crate::event_trace::current_command(),
             suppressed: crate::event_trace::is_suppressed(),
@@ -128,6 +153,7 @@ impl TraceCapture {
             None
         };
         WorkerTrace {
+            _notification: self.notification.install(),
             span,
             _task_context: task.then(|| crate::wake::task_context(label)),
             _command: command,
@@ -138,6 +164,7 @@ impl TraceCapture {
 }
 /// Drop the task span before restoring its context and suppression state.
 struct WorkerTrace {
+    _notification: crate::wake::NotificationScope,
     span: Option<crate::event_trace::SpanGuard>,
     _task_context: Option<crate::wake::TaskContext>,
     _command: crate::event_trace::CommandGuard,
@@ -665,9 +692,11 @@ fn submit_named(
     name: &'static str,
     work: impl FnOnce() + Send + 'static,
 ) -> io::Result<()> {
+    let notification = crate::wake::NotificationContext::capture();
     pool::submit(
         lane,
         Box::new(move || {
+            let _notification = notification.install();
             let _name = pool::job_name(pool::JobTag::Thread(name));
             work();
         }),
@@ -705,10 +734,12 @@ pub(crate) fn restore_child_affinity(command: &mut Command) {
 /// long as something the session keeps, such as the reader of a language
 /// server connection. A pool thread would stay taken for that whole time.
 pub(crate) fn spawn_dedicated(name: &str, work: impl FnOnce() + Send + 'static) {
+    let notification = crate::wake::NotificationContext::capture();
     thread::Builder::new()
         .name(name.to_owned())
         .spawn(move || {
             restore_startup_affinity();
+            let _notification = notification.install();
             work();
         })
         .unwrap_or_else(|error| panic!("could not start thread {name}: {error}"));
@@ -995,6 +1026,8 @@ impl<T: Send + 'static> WorkerJob<T> {
                 result,
                 control: Arc::new(JobControl {
                     cancelled: AtomicBool::new(false),
+                    result_ready: AtomicBool::new(false),
+                    producer_ended: AtomicBool::new(false),
                     generation: 0,
                     deadline: Some(Instant::now() - DEADLINE_GRACE),
                     initiating_context: None,
@@ -1084,6 +1117,8 @@ impl<T: Send + 'static> WorkerJob<T> {
     ) -> Self {
         let control = Arc::new(JobControl {
             cancelled: AtomicBool::new(false),
+            result_ready: AtomicBool::new(false),
+            producer_ended: AtomicBool::new(false),
             generation: NEXT_GENERATION.fetch_add(1, Ordering::Relaxed),
             deadline: None,
             initiating_context: crate::event_trace::current(),
@@ -1099,6 +1134,8 @@ impl<T: Send + 'static> WorkerJob<T> {
     ) -> Self {
         let control = Arc::new(JobControl {
             cancelled: AtomicBool::new(false),
+            result_ready: AtomicBool::new(false),
+            producer_ended: AtomicBool::new(false),
             generation: NEXT_GENERATION.fetch_add(1, Ordering::Relaxed),
             deadline: None,
             initiating_context: crate::event_trace::current(),
@@ -1155,12 +1192,17 @@ impl<T: Send + 'static> WorkerJob<T> {
         let (send, mut result) = mpsc::channel();
         let trace = TraceCapture::capture();
         let job = move || {
+            let _ending = ResultEnd {
+                control: Arc::clone(&worker_control),
+                notify,
+            };
             let _name = lane.map(|_| pool::job_name(pool::JobTag::Label(label)));
             let permit = WorkerPermit::from_control(worker_control);
             let mut scope = trace.install(trace_task, label);
             let result = with_job(&permit.control, || run_guarded(label, || work(&permit)));
             scope.result(&result);
             publish_result(&send, result, || {
+                permit.control.result_ready.store(true, Ordering::Release);
                 if let Some(notify) = notify {
                     notify();
                 }
@@ -1184,11 +1226,13 @@ impl<T: Send + 'static> WorkerJob<T> {
                 &send,
                 Err(format!("Could not start {label} worker: {error}")),
                 || {
+                    control.result_ready.store(true, Ordering::Release);
                     if let Some(notify) = notify {
                         notify();
                     }
                 },
             );
+            control.producer_ended.store(true, Ordering::Release);
             crate::event_trace::flush();
             result = failed;
         }
@@ -1212,6 +1256,17 @@ pub(crate) fn publish_result<T>(send: &mpsc::Sender<T>, result: T, notify: impl 
 }
 
 impl<T> WorkerJob<T> {
+    /// Publication/producer-end facts are never cleared by probes. An owner
+    /// retires its handle only after actually taking or retiring the result.
+    pub(crate) fn result_ready(&self) -> bool {
+        self.control.result_ready.load(Ordering::Acquire)
+            || self.control.producer_ended.load(Ordering::Acquire)
+            || self
+                .control
+                .deadline
+                .is_some_and(|due| Instant::now() >= due + DEADLINE_GRACE)
+    }
+
     /// Cancel work while retaining its receiver and any queued result. Owners
     /// can move the job to a worker before disposing potentially large payloads.
     pub(crate) fn cancel(&self) {
@@ -1266,6 +1321,31 @@ impl<T> Drop for WorkerJob<T> {
     }
 }
 
+/// One serialized publisher tags envelopes before send, then commits their
+/// sequence. Receivers advance only for envelopes actually removed. The
+/// wrap-aware comparison also handles receipt before a delayed commit store.
+#[derive(Default)]
+pub(crate) struct ResultProgress(AtomicU64);
+impl ResultProgress {
+    pub(crate) const fn new() -> Self {
+        Self(AtomicU64::new(0))
+    }
+    pub(crate) fn commit(&self, sequence: u64) {
+        self.0.store(sequence, Ordering::Release);
+    }
+    pub(crate) fn committed(&self) -> u64 {
+        self.0.load(Ordering::Acquire)
+    }
+    pub(crate) fn ready_after(&self, consumed: u64) -> bool {
+        let distance = self.committed().wrapping_sub(consumed);
+        distance != 0 && distance < (1 << 63)
+    }
+}
+pub(crate) struct Published<T> {
+    pub(crate) sequence: u64,
+    pub(crate) value: T,
+}
+
 /// A request and the job control that cancels it.
 type Request<R> = (Arc<JobControl>, R, TraceCapture);
 
@@ -1283,7 +1363,9 @@ type Request<R> = (Arc<JobControl>, R, TraceCapture);
 pub(crate) struct LatestWorker<R, T> {
     requests: Sender<Request<R>>,
     serial: Arc<Serial>,
-    results: Receiver<(u64, Result<T, String>)>,
+    results: Receiver<Published<(u64, Result<T, String>)>>,
+    progress: Arc<ResultProgress>,
+    consumed: u64,
     /// The generation the worker last started, which tests wait on.
     #[cfg(test)]
     started: Arc<AtomicU64>,
@@ -1394,6 +1476,9 @@ impl<R: Send + 'static, T: Send + 'static> LatestWorker<R, T> {
         let worker_started = Arc::clone(&started);
         let finished = Arc::new(AtomicU64::new(0));
         let worker_finished = Arc::clone(&finished);
+        let progress = Arc::new(ResultProgress::new());
+        let publication = Arc::clone(&progress);
+        let mut sequence = 0u64;
         let drain = move |running: &AtomicBool| loop {
             let mut next = match receive_requests.try_recv() {
                 Ok(next) => next,
@@ -1427,7 +1512,16 @@ impl<R: Send + 'static, T: Send + 'static> LatestWorker<R, T> {
             let mut scope = trace.install(true, label);
             let result = with_job(&control, || run_guarded(label, || work(&permit, request)));
             scope.result(&result);
-            let published = send_results.send((control.generation, result)).is_ok();
+            sequence = sequence.wrapping_add(1);
+            let published = send_results
+                .send(Published {
+                    sequence,
+                    value: (control.generation, result),
+                })
+                .is_ok();
+            if published {
+                publication.commit(sequence);
+            }
             if let (true, Some(notify)) = (published, notify) {
                 notify();
             }
@@ -1447,6 +1541,8 @@ impl<R: Send + 'static, T: Send + 'static> LatestWorker<R, T> {
                 drain: Mutex::new(Box::new(drain)),
             }),
             results,
+            progress,
+            consumed: 0,
             #[cfg(test)]
             started,
             #[cfg(test)]
@@ -1498,12 +1594,20 @@ impl<R: Send + 'static, T: Send + 'static> LatestWorker<R, T> {
         let mut newest_stale = None;
         loop {
             match self.results.try_recv() {
-                Ok((generation, result)) if generation == current.generation => {
+                Ok(Published {
+                    sequence,
+                    value: (generation, result),
+                }) if generation == current.generation => {
+                    self.consumed = sequence;
                     self.current = None;
                     self.delivered = generation;
                     return Some(Latest::Current(result));
                 }
-                Ok((generation, result)) => {
+                Ok(Published {
+                    sequence,
+                    value: (generation, result),
+                }) => {
+                    self.consumed = sequence;
                     if generation <= self.delivered {
                         continue;
                     }
@@ -1513,6 +1617,11 @@ impl<R: Send + 'static, T: Send + 'static> LatestWorker<R, T> {
                     }
                 }
                 Err(TryRecvError::Empty) => {
+                    // Publication may race the empty channel probe. Recheck
+                    // the committed fact before leaving this collection call.
+                    if self.result_ready() {
+                        continue;
+                    }
                     if let Some(value) = newest_stale {
                         return Some(Latest::Stale(value));
                     }
@@ -1538,6 +1647,10 @@ impl<R: Send + 'static, T: Send + 'static> LatestWorker<R, T> {
 }
 
 impl<R, T> LatestWorker<R, T> {
+    pub(crate) fn result_ready(&self) -> bool {
+        self.current.is_some() && self.progress.ready_after(self.consumed)
+    }
+
     pub(crate) fn pending(&self) -> bool {
         self.current.is_some()
     }
@@ -1578,6 +1691,61 @@ impl<R, T> Drop for LatestWorker<R, T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn result_progress_handles_early_receipt_empty_probes_and_wrap() {
+        let progress = ResultProgress::new();
+        let mut consumed = 0;
+        assert!(!progress.ready_after(consumed));
+        // Receiver already removed envelope 1, before its delayed commit.
+        consumed = 1;
+        assert!(!progress.ready_after(consumed));
+        progress.commit(1);
+        assert!(!progress.ready_after(consumed));
+        progress.commit(2);
+        // Probing cannot acknowledge envelope 2; only its removal can.
+        for _ in 0..32 {
+            assert!(progress.ready_after(consumed));
+        }
+        consumed = 2;
+        assert!(!progress.ready_after(consumed));
+        progress.commit(u64::MAX);
+        assert!(progress.ready_after(u64::MAX - 1));
+        progress.commit(0);
+        assert!(progress.ready_after(u64::MAX));
+        assert!(!progress.ready_after(0));
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..32 {
+                assert!(!progress.ready_after(0));
+            }
+        });
+        assert_eq!(allocations, 0);
+    }
+
+    #[test]
+    fn job_readiness_is_nonconsuming_and_deadlines_are_authoritative() {
+        let (release, receive) = mpsc::channel();
+        let job = WorkerJob::spawn("One-shot readiness", move |_| {
+            receive.recv().unwrap();
+            Ok(42)
+        });
+        assert!(!job.result_ready());
+        release.send(()).unwrap();
+        let until = Instant::now() + Duration::from_secs(5);
+        while !job.result_ready() {
+            assert!(Instant::now() < until);
+            thread::yield_now();
+        }
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..32 {
+                assert!(job.result_ready());
+            }
+        });
+        assert_eq!(allocations, 0);
+        assert_eq!(job.poll().unwrap().unwrap(), 42);
+        let (expired, _sender) = WorkerJob::<()>::expired_for_test();
+        assert!(expired.result_ready());
+    }
 
     #[test]
     fn successful_detached_launcher_preserves_its_background_child() {
@@ -1679,6 +1847,8 @@ mod tests {
     fn expired_control() -> Arc<JobControl> {
         Arc::new(JobControl {
             cancelled: AtomicBool::new(false),
+            result_ready: AtomicBool::new(false),
+            producer_ended: AtomicBool::new(false),
             generation: 0,
             deadline: Some(Instant::now() - DEADLINE_GRACE),
             initiating_context: None,

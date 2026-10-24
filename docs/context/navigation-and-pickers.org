@@ -568,6 +568,11 @@ window owners.
   Qualified name values also have a neutral owner; mode and xref name allowances
   are removed. Directory and standalone picker selection-record allowances are
   removed after their callers adopt the neutral contracts.
+Navigation's input-wait coverage checks whether retained and attached view
+collections are empty, then borrows the selected mode runtime's readiness
+fact. It does not scan cached buffers or schedule work. Unknown owners
+retain kernel waiting; this fact does not change polling or adoption.
+
 - =src/mode/runtime.rs=: the inherited =Preparation= capability creates a
   buffer-local =Runtime=. Ordinary modes keep their existing pure document
   projection. Providers return prepared data and diagnostics, with immutable

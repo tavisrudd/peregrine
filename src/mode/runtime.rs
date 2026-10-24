@@ -115,6 +115,11 @@ pub(crate) trait Provider: Send + Sync {
     fn suspend(&self) {}
     /// Resume retained feature state with a fresh activation generation.
     fn resume(&self) {}
+    /// Non-consuming wait fact. None leaves unsupported owners on the kernel
+    /// path; Some(false) certifies no result can be awaiting collection.
+    fn result_readiness(&self) -> Option<bool> {
+        None
+    }
     /// A provider schedules its next nonblocking delivery check, or has no work.
     fn due(&self) -> Option<std::time::Instant> {
         None
@@ -183,7 +188,7 @@ impl Context {
             && self.0.latest.load(Ordering::Acquire) == ticket.request
     }
     pub(crate) fn wake(&self) {
-        crate::wake::result_ready();
+        crate::wake::result_ready_for(crate::wake::MODE_RESULTS);
     }
 }
 pub(crate) struct Effect {
@@ -399,6 +404,10 @@ impl Runtime {
                 {
                     backend.job = None;
                 } else if let Some(result) = job.poll() {
+                    crate::event_trace::record_work(
+                        crate::event_trace::WorkKind::Collected,
+                        crate::wake::MODE_RESULTS,
+                    );
                     let ticket = *ticket;
                     backend.job = None;
                     let (result, replacement) = match result {
@@ -474,6 +483,10 @@ impl Runtime {
         let provider = self.0.provider.as_ref()?;
         for _ in 0..8 {
             let effect = provider.poll()?;
+            crate::event_trace::record_work(
+                crate::event_trace::WorkKind::Collected,
+                crate::wake::MODE_RESULTS,
+            );
             if !self.0.context.current(effect.generation)
                 || self.0.context.0.acknowledged.load(Ordering::Acquire)
                     == effect.generation.request
@@ -535,6 +548,19 @@ impl Runtime {
             }
         }
     }
+    /// Backend-owned streams remain uncovered. Optional mode providers lend
+    /// their own fact without polling, scheduling or acknowledging delivery.
+    pub(crate) fn result_readiness(&self) -> Option<bool> {
+        if self.0.backend.get().is_some() {
+            None
+        } else {
+            self.0
+                .provider
+                .as_ref()
+                .map_or(Some(false), |provider| provider.result_readiness())
+        }
+    }
+
     pub(crate) fn due(&self) -> Option<std::time::Instant> {
         self.0
             .active
@@ -758,6 +784,19 @@ pub(crate) mod test_provider {
         parent: Some(&MODE),
         ..MajorMode::BASE
     };
+    #[test]
+    fn opaque_provider_readiness_keeps_kernel_wait_without_polling() {
+        let provider = DERIVED.create_runtime(Path::new("readiness-provider.org"));
+        let ordinary = crate::mode::TEXT_MODE.create_runtime(Path::new("readiness-plain.org"));
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..32 {
+                assert_eq!(provider.result_readiness(), None);
+                assert_eq!(ordinary.result_readiness(), Some(false));
+            }
+        });
+        assert_eq!(allocations, 0);
+    }
+
     #[test]
     fn runtime_scheduler_hot_paths_do_not_allocate() {
         use std::{borrow::Cow, time::Duration};

@@ -106,7 +106,7 @@ fn runtime_environment_calls(path: &str, source: &str) -> Vec<String> {
             if matches!(
                 (path, name),
                 ("src/tui/bootstrap.rs", "capture")
-                    | ("src/cli.rs", "run")
+                    | ("src/cli.rs", "run_arguments")
                     | ("src/cli.rs", "color_forced")
                     | ("src/tui/interaction_timing.rs", "start")
                     | ("src/worker/affinity.rs", "capture")
@@ -231,7 +231,7 @@ fn environment_guard_finds_transitive_and_post_test_module_reads() {
 fn startup_exemptions_leave_other_functions_guarded() {
     for (path, startup) in [
         ("src/tui/bootstrap.rs", "capture"),
-        ("src/cli.rs", "run"),
+        ("src/cli.rs", "run_arguments"),
         ("src/cli.rs", "color_forced"),
     ] {
         let code = format!(
@@ -241,5 +241,39 @@ fn startup_exemptions_leave_other_functions_guarded() {
         let calls = runtime_environment_calls(path, &code);
         assert_eq!(calls.len(), 1, "{path}: {calls:?}");
         assert!(calls[0].contains(":2:"), "{path}: {calls:?}");
+    }
+}
+
+#[test]
+fn active_wait_switch_is_captured_once_and_off_disables_the_whole_path() {
+    use super::{Environment, StartupPaths};
+    for (value, enabled) in [(None, true), (Some("on"), true), (Some("off"), false)] {
+        let environment = Environment::from_environment(StartupPaths::capture(|_| None), |name| {
+            if name == "OV_UI_ACTIVE_WAIT" {
+                value.map(Into::into)
+            } else {
+                None
+            }
+        });
+        assert_eq!(environment.ui_active_wait, enabled);
+    }
+}
+
+#[test]
+fn wait_hint_is_captured_separately_from_the_whole_feature_switch() {
+    use super::{Environment, StartupPaths};
+    for (value, expected) in [
+        (None, Some(0)),
+        (Some("0xf0"), Some(240)),
+        (Some("bad"), None),
+    ] {
+        let environment =
+            Environment::from_environment(StartupPaths::capture(|_| None), |name| match name {
+                "OV_UI_ACTIVE_WAIT" => Some("off".into()),
+                "OV_UI_WAIT_HINT" => value.map(Into::into),
+                _ => None,
+            });
+        assert!(!environment.ui_active_wait);
+        assert_eq!(environment.ui_wait_hint, expected);
     }
 }

@@ -1,5 +1,5 @@
 #+title: Background work
-#+routes: src/tui/hover_title.rs src/tui/navigation/readiness.rs src/tui/bootstrap.rs src/tui/bootstrap/* src/fix_org_links.rs src/tui/file_monitor.rs src/tui/async_open.rs src/tui/disk_log.rs src/tui/config.rs src/tui/preparation.rs src/tui/preparation/* src/tui/visibility_dispatch.rs src/tui/source_view/service.rs src/worker.rs src/worker/* src/mode/runtime.rs src/panic_report.rs src/wake.rs src/position.rs src/query/provider.rs src/query/provider/* src/query/dependencies.rs src/producer.rs src/tui/file_picker/release.rs src/tui/point_information.rs src/event_trace.rs src/tui/interaction_collector.rs src/tui/interaction_statistics.rs src/tui/interaction_dump.rs src/tui/search_worker.rs
+#+routes: src/tui/hover_title.rs src/tui/navigation/readiness.rs src/tui/bootstrap.rs src/tui/bootstrap/* src/fix_org_links.rs src/tui/file_monitor.rs src/tui/async_open.rs src/tui/disk_log.rs src/tui/config.rs src/tui/preparation.rs src/tui/preparation/* src/tui/visibility_dispatch.rs src/tui/source_view/service.rs src/worker.rs src/worker/* src/mode/runtime.rs src/panic_report.rs src/wake.rs src/position.rs src/query/provider.rs src/query/provider/* src/query/dependencies.rs src/producer.rs src/tui/file_picker/release.rs src/tui/point_information.rs src/event_trace.rs src/tui/interaction_collector.rs src/tui/interaction_statistics.rs src/tui/interaction_dump.rs src/tui/search_worker.rs src/tui/input_listener.rs
 
 This document covers background jobs, the threads and child processes they run, and the
 places where a frame waits for a result (document stages and code highlighting holds).
@@ -123,19 +123,104 @@ every fifteen seconds and otherwise sleeps between checks). It parks its own
 threads, so these waits never take a thread a job could reuse: a definition
 lookup's search job, its three backend jobs and the ripgrep readers fit the
 parked threads at once.
+The native input listener is a session-owned =WorkerJob::spawn_service=,
+started only when =OV_UI_ACTIVE_WAIT= is enabled at startup. It opens an
+independent nonblocking tty description without changing stdin flags and
+copies timestamped physical reads into a fixed byte ring. UI alone decodes
+input and cursor replies. Full capacity excludes the tty descriptor from
+polling, including HUP, until a bounded capacity-recovery poll sees room.
+Only suspend, editor handoff and shutdown use the separate control line;
+publication always precedes pause acknowledgement. Cursor queries use the
+UI decoder without pausing. Off starts no listener or ring and retains the
+existing UI reader and kernel wait; browser sessions also read directly.
+
+=src/wake.rs= owns three separate 128-byte-aligned lines: the monitored
+doorbell holds only the listener tail and named worker bits, the UI writes
+head, and cold control has separate command and acknowledgement writers.
+Input publishes batched tail Release stores; UI acquires and copies records
+before releasing head. Neither input endpoint uses read-modify-write or
+locks. Workers publish results before fetch_or of their named bit and the
+unconditional nonblocking kernel notification. The runner swaps the bits
+once per collection boundary; probes and cursor queries never clear them.
+Consumed notifications retain a collection generation until that pass ends;
+a notification consumed by a nested query forces another pass.
+
+WorkerJob exposes a producer-owned one-shot result marker, a producer-end
+marker and its existing deadline. Publication sets readiness before its
+normal notification; probes never clear it. The handle's owner retires the
+fact after actual collection or cancellation. The point-information owner
+lends this fact without scheduling, consuming or changing hover state.
+LatestWorker results and collector replies carry serialized publication
+sequences. File observations carry the same progress, with receiver-local
+failure envelopes explicitly distinguished. ResultProgress compares
+committed and actually consumed sequences using bounded wrap arithmetic;
+an early receipt followed by a delayed commit does not create backlog,
+and empty probes cannot acknowledge unseen work. The notice queue commits
+and records removal under its existing lock, while its wait predicate
+loads progress without locking.
+
+The runner lends its wait predicate through key_input and the injected
+crossterm source for that call only. ResultReadiness distinguishes ready,
+empty with complete coverage, and uncovered. There is no callback registry
+or process-global pointer. Probes retain the worker word and collection
+latch; the post-arm callback only reads authoritative owner facts. The
+existing mode Provider interface lends an optional readiness fact. Org's
+query provider records the request generation proved to have no query
+work; the wait predicate reads that stamp without locking Refresh or
+examining the document. A new request invalidates the stamp. Active query
+work and backend streams remain uncovered. Existing adoption and
+notification policy remains with each owner.
+
+Navigation delegates to the selected interpretation's mode runtime. Buried
+buffers and mode views do not require scanning or suppress monitored waits:
+results eligible for adoption publish before notifying the session doorbell.
+Burial cancels window-local highlighting and previews; quiet cache work keeps
+its existing policy and cannot independently request adoption. Attached
+windows still lack complete coverage and use a named kernel fallback.
+The runner lends its predicate to notice, pulse and terminal waits, including
+its local visit/entry-slot presence. Overlays, editor work and unsupported
+selected or pending owners retain named, bounded kernel polling. Readiness
+and notification do not change scheduling, demand or adoption policies.
+
+The worker bits are hints. Hardware waits require authoritative owner
+readiness after arming, without an intervening clear; incomplete coverage
+keeps the kernel wait. Source views borrow the shared service's
+notifying-only readiness and their existing projection/style job facts;
+quiet cache publications do not become notifying results. Active source
+search remains uncovered. The runner maps the once-per-wake SOURCE_RESULTS
+hint to C903's named source-result dirty bit with a plain UI-thread OR;
+unrelated worker bits cannot request source demand or optional source work.
+The three-second activity window and 250-microsecond slice remain bounded
+by UI deadlines. Unsupported processors, unknown monitor granules and
+invalid =OV_UI_WAIT_HINT= values keep kernel waiting. Signal-safe and
+pre-session callbacks retain SIGWINCH; a separate transport marker lets UI
+discard identified unchanged-size resize envelopes after collection too.
+Scoped notification contexts travel through jobs and latest requests,
+including raw source-highlight and opener launch sites, so ordinary worker
+results notify UI directly without depending on listener progress.
+
 =src/worker/affinity.rs= reads the online sysfs topology. On Linux hosts
 with at least four physical cores and known, differing maximum frequencies,
 its pure =UiAffinity= plan intersects the inherited CPU mask with the fastest
 set for UI and the slower set for the interaction collector. Empty intersections
 or an unchanged UI mask produce no plan. =OV_UI_AFFINITY=off=
 disables both masks; uniform, small and unknown topologies get no UI plan.
-Bootstrap captures the plan once and applies the UI mask before the first
-frame. The collector receives its typed mask through its existing tracker
-owner, applies it before aggregation, and acknowledges startup. Both effective
-masks are checked against the requested masks; a failure restores inherited
-placement and logs one warning without ending startup. The startup log
-records both applied masks once in compact CPU-range form. The acknowledgement waits at most one second
-and carries no aggregation or report work.
+The input listener adds no placement, affinity change, lease or topology
+requirement. MWAITX eligibility depends on hardware and the startup hint;
+migration is bounded by the recovery slice and post-arm readiness recheck.
+The normal UI/collector mask policy is the same with active waiting on or off.
+Collector report requests carry the requesting session notifier, so a collector
+started before terminal ownership still publishes its replies directly through
+COLLECTOR_RESULTS. Sampling and report adoption policy remain unchanged.
+
+Bootstrap applies the UI plan before the first frame. The collector receives
+its typed mask through its existing tracker owner, applies it before
+aggregation, and acknowledges startup. Both effective masks are checked against
+the requested masks; a failure restores inherited placement and logs a warning
+without ending startup. The startup log records the applied masks in compact
+CPU-range form. The collector acknowledgement waits at most one second and
+carries no aggregation or report work. No listener placement acknowledgement
+or per-interaction placement handshake exists.
 
 The pool owners retain the UI thread's original startup mask before it narrows
 placement. New pool threads restore it before applying the independent optional

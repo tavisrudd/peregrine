@@ -1,73 +1,71 @@
-use crate::event::{sys::parse::parse_event, InternalEvent};
-use std::collections::VecDeque;
+use crate::event::{
+    ingress::{Parser as StreamingParser, Stamped},
+    InternalEvent,
+};
+use std::{collections::VecDeque, time::Instant};
 
-//
-// Following `Parser` structure exists for two reasons:
-//
-//  * mimic anes Parser interface
-//  * move the advancing, parsing, ... stuff out of the `try_read` method
-//
-#[derive(Debug)]
+/// Legacy batch adapter over the one streaming grammar. Native UI injection
+/// drains lazily; legacy sources reserve the full physical-read burst once.
 pub(crate) struct Parser {
-    buffer: Vec<u8>,
-    internal_events: VecDeque<InternalEvent>,
+    parser: StreamingParser,
+    events: VecDeque<Stamped>,
+    times: Option<(Instant, Instant)>,
 }
-
 impl Default for Parser {
     fn default() -> Self {
-        Parser {
-            // This buffer is used for -> 1 <- ANSI escape sequence. Are we
-            // aware of any ANSI escape sequence that is bigger? Can we make
-            // it smaller?
-            //
-            // Probably not worth spending more time on this as "there's a plan"
-            // to use the anes crate parser.
-            buffer: Vec::with_capacity(256),
-            // TTY_BUFFER_SIZE is 1_024 bytes. How many ANSI escape sequences can
-            // fit? What is an average sequence length? Let's guess here
-            // and say that the average ANSI escape sequence length is 8 bytes. Thus
-            // the buffer size should be 1024/8=128 to avoid additional allocations
-            // when processing large amounts of data.
-            //
-            // There's no need to make it bigger, because when you look at the `try_read`
-            // method implementation, all events are consumed before the next TTY_BUFFER
-            // is processed -> events pushed.
-            internal_events: VecDeque::with_capacity(128),
+        Self {
+            parser: StreamingParser::default(),
+            events: VecDeque::with_capacity(1025),
+            times: None,
         }
     }
 }
-
 impl Parser {
-    pub(crate) fn advance(&mut self, buffer: &[u8], more: bool) {
-        for (idx, byte) in buffer.iter().enumerate() {
-            let more = idx + 1 < buffer.len() || more;
-
-            self.buffer.push(*byte);
-
-            match parse_event(&self.buffer, more) {
-                Ok(Some(ie)) => {
-                    self.internal_events.push_back(ie);
-                    self.buffer.clear();
-                }
-                Ok(None) => {
-                    // Event can't be parsed, because we don't have enough bytes for
-                    // the current sequence. Keep the buffer and process next bytes.
-                }
-                Err(_) => {
-                    // Event can't be parsed (not enough parameters, parameter is not a number, ...).
-                    // Clear the buffer and continue with another sequence.
-                    self.buffer.clear();
-                }
+    #[cfg(any(
+        test,
+        not(feature = "use-dev-tty"),
+        all(target_os = "wasi", target_vendor = "wasmer")
+    ))]
+    pub(crate) fn advance(&mut self, bytes: &[u8], more: bool) {
+        self.advance_at(bytes, more, Instant::now());
+    }
+    pub(crate) fn advance_at(&mut self, mut bytes: &[u8], more: bool, at: Instant) {
+        while !bytes.is_empty() {
+            let (used, event) = self.parser.advance(bytes, at, more);
+            bytes = &bytes[used..];
+            if let Some(event) = event {
+                assert!(
+                    self.events.len() < 1025,
+                    "drain events before another physical read"
+                );
+                self.events.push_back(event);
             }
         }
     }
+    pub(crate) fn deadline(&self) -> Option<Instant> {
+        self.parser.bare_esc_deadline()
+    }
+    pub(crate) fn finalize(&mut self, now: Instant) {
+        if let Some(event) = self.parser.finalize_bare_esc(now) {
+            self.events.push_back(event);
+        }
+    }
+    pub(crate) fn status_time(&mut self, at: Instant) {
+        self.times = Some((at, at));
+    }
+    pub(crate) fn times(&self) -> (Instant, Instant) {
+        self.times.unwrap_or_else(|| {
+            let now = Instant::now();
+            (now, now)
+        })
+    }
 }
-
 impl Iterator for Parser {
     type Item = InternalEvent;
-
     fn next(&mut self) -> Option<Self::Item> {
-        self.internal_events.pop_front()
+        let event = self.events.pop_front()?;
+        self.times = Some((event.first_byte_at, event.ready_at));
+        Some(event.event)
     }
 }
 
@@ -143,14 +141,11 @@ mod tests {
     #[test]
     fn warm_key_batches_retain_their_storage() {
         let mut parser = Parser::default();
-        let capacities = (parser.buffer.capacity(), parser.internal_events.capacity());
+        let capacity = parser.events.capacity();
         for _ in 0..100 {
             parser.advance(b"\x1b[A\x1b[B\x1b[C\x1b[D", false);
             assert_eq!(parser.by_ref().count(), 4);
         }
-        assert_eq!(
-            capacities,
-            (parser.buffer.capacity(), parser.internal_events.capacity())
-        );
+        assert_eq!(capacity, parser.events.capacity());
     }
 }

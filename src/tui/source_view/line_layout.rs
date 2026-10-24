@@ -149,6 +149,10 @@ impl SourceView {
         let Some(result) = self.literal_style_job.as_ref().and_then(WorkerJob::poll) else {
             return false;
         };
+        crate::event_trace::record_work(
+            crate::event_trace::WorkKind::Collected,
+            crate::wake::SOURCE_RESULTS,
+        );
         self.literal_style_job = None;
         self.literal_style_line = None;
         let Ok(result) = result else {

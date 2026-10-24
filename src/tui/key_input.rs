@@ -16,8 +16,9 @@
 
 use super::{interaction_input::InputEvent, interaction_statistics::Kind};
 use crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
+#[cfg(test)]
+use std::collections::VecDeque;
 use std::{
-    collections::VecDeque,
     fmt, io,
     sync::{
         atomic::{AtomicBool, Ordering},
@@ -25,6 +26,75 @@ use std::{
     },
     time::{Duration, Instant},
 };
+
+#[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
+#[path = "input_listener.rs"]
+mod listener;
+
+// The shared facade is UI-thread-local. The session guard owns the
+// service; no process-global interaction state is sent through a side channel.
+#[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
+thread_local! {
+    static LISTENER: std::cell::RefCell<Option<std::rc::Rc<listener::Listener>>> = const { std::cell::RefCell::new(None) };
+}
+
+pub(super) struct Session {
+    #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
+    listener: Option<std::rc::Rc<listener::Listener>>,
+    #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
+    source: Option<crossterm::event::ingress::SourceGuard>,
+}
+
+impl Session {
+    pub(super) fn start(enabled: bool, hint: Option<u32>) -> io::Result<Self> {
+        #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
+        {
+            let listener = enabled
+                .then(|| listener::Listener::start(hint))
+                .transpose()?
+                .map(std::rc::Rc::new);
+            LISTENER.with(|slot| {
+                assert!(slot.borrow().is_none(), "one input owner per UI thread");
+                *slot.borrow_mut() = listener.clone();
+            });
+            let source = listener.as_ref().map(|listener| {
+                crossterm::event::ingress::install(Box::new(listener::Input(std::rc::Rc::clone(
+                    listener,
+                ))))
+            });
+            Ok(Self { listener, source })
+        }
+        #[cfg(all(target_os = "wasi", target_vendor = "wasmer"))]
+        {
+            let _ = (enabled, hint);
+            Ok(Self {})
+        }
+    }
+}
+
+impl Drop for Session {
+    fn drop(&mut self) {
+        #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
+        if self.listener.is_some() {
+            self.source.take();
+            LISTENER.with(|slot| {
+                slot.borrow_mut().take();
+            });
+        }
+    }
+}
+
+/// Persistent shell/editor ownership is independent of accepted mouse geometry.
+pub(super) fn terminal_active(active: bool) {
+    #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
+    LISTENER.with(|slot| {
+        if let Some(listener) = slot.borrow().as_ref() {
+            listener.active(active);
+        }
+    });
+    #[cfg(all(target_os = "wasi", target_vendor = "wasmer"))]
+    let _ = active;
+}
 
 /// How long a lone Esc waits for the rest of an Alt key. Shorter than a
 /// frame, so Esc still feels instant, and longer than the gap between the
@@ -87,6 +157,11 @@ fn lost_or(error: io::Error) -> io::Error {
 pub(super) trait Source {
     fn poll(&mut self, timeout: Duration) -> io::Result<bool>;
     fn read(&mut self) -> io::Result<Event>;
+    fn read_stamped(&mut self) -> io::Result<(Event, Instant, Instant)> {
+        let event = self.read()?;
+        let now = Instant::now();
+        Ok((event, now, now))
+    }
     /// Whether input can no longer arrive: checked before every wait.
     fn ended(&mut self) -> Option<InputEnded> {
         None
@@ -94,6 +169,22 @@ pub(super) trait Source {
 }
 
 struct Terminal;
+
+struct CheckedTerminal<'a>(&'a mut dyn FnMut() -> event::ingress::ResultReadiness);
+impl Source for CheckedTerminal<'_> {
+    fn poll(&mut self, timeout: Duration) -> io::Result<bool> {
+        event::poll_checked(timeout, self.0).map_err(lost_or)
+    }
+    fn read(&mut self) -> io::Result<Event> {
+        Terminal.read()
+    }
+    fn read_stamped(&mut self) -> io::Result<(Event, Instant, Instant)> {
+        Terminal.read_stamped()
+    }
+    fn ended(&mut self) -> Option<InputEnded> {
+        Terminal.ended()
+    }
+}
 
 /// Set by the watcher thread when the terminal on standard input hung up.
 static HUNG_UP: AtomicBool = AtomicBool::new(false);
@@ -240,6 +331,14 @@ impl Source for Terminal {
         event::read().map_err(lost_or)
     }
 
+    fn read_stamped(&mut self) -> io::Result<(Event, Instant, Instant)> {
+        let stamped = event::read_timed().map_err(lost_or)?;
+        let event::InternalEvent::Event(event) = stamped.event else {
+            unreachable!("public event filter")
+        };
+        Ok((event, stamped.first_byte_at, stamped.ready_at))
+    }
+
     fn ended(&mut self) -> Option<InputEnded> {
         if super::fatal_signal::received().is_some() {
             Some(InputEnded::FatalSignal)
@@ -254,49 +353,269 @@ impl Source for Terminal {
 struct ObservedRaw {
     event: Event,
     started: Instant,
+    ready_at: Instant,
 }
 impl ObservedRaw {
     fn read(source: &mut impl Source) -> io::Result<Self> {
-        let event = source.read()?;
-        let started = Instant::now();
-        Ok(Self { event, started })
+        let (event, started, ready_at) = source.read_stamped()?;
+        Ok(Self {
+            event,
+            started,
+            ready_at,
+        })
+    }
+}
+
+/// Alt folding retains at most two unrelated events; capacity is explicit.
+struct Pending {
+    events: [Option<ObservedRaw>; 4],
+    len: usize,
+}
+impl Pending {
+    const fn new() -> Self {
+        Self {
+            events: [const { None }; 4],
+            len: 0,
+        }
+    }
+    fn reserve(&mut self, capacity: usize) {
+        assert!(capacity <= 4);
+    }
+    fn is_empty(&self) -> bool {
+        self.len == 0
+    }
+    fn pop_front(&mut self) -> Option<ObservedRaw> {
+        if self.len == 0 {
+            return None;
+        }
+        let first = self.events[0].take();
+        for index in 1..self.len {
+            self.events[index - 1] = self.events[index].take();
+        }
+        self.len -= 1;
+        first
+    }
+    fn push_front(&mut self, event: ObservedRaw) {
+        assert!(self.len < 4);
+        for index in (0..self.len).rev() {
+            self.events[index + 1] = self.events[index].take();
+        }
+        self.events[0] = Some(event);
+        self.len += 1;
+    }
+    #[cfg(test)]
+    fn push_back(&mut self, event: ObservedRaw) {
+        assert!(self.len < 4);
+        self.events[self.len] = Some(event);
+        self.len += 1;
+    }
+    #[cfg(test)]
+    fn front(&self) -> Option<&ObservedRaw> {
+        self.events[0].as_ref()
+    }
+}
+impl Default for Pending {
+    fn default() -> Self {
+        Self::new()
     }
 }
 
 /// Events read ahead of the caller and not part of an Alt key, in order.
 #[derive(Default)]
 pub(super) struct Decoder {
-    pending: VecDeque<ObservedRaw>,
+    pending: Pending,
     terminal_region: Option<(usize, usize)>,
 }
 
-static DECODER: Mutex<Decoder> = Mutex::new(Decoder {
-    pending: VecDeque::new(),
+// Off retains the existing direct reader's lock and kernel wait. The raw
+// listener decoder is UI-only and never acquires that lock on its input path.
+static DIRECT_DECODER: Mutex<Decoder> = Mutex::new(Decoder {
+    pending: Pending::new(),
     terminal_region: None,
 });
+thread_local! {
+    static STREAM_DECODER: std::cell::RefCell<Decoder> = const { std::cell::RefCell::new(Decoder { pending: Pending::new(), terminal_region: None }) };
+}
+fn with_decoder<T>(work: impl FnOnce(&mut Decoder) -> T) -> T {
+    if listener_enabled() {
+        STREAM_DECODER.with(|decoder| work(&mut decoder.borrow_mut()))
+    } else {
+        work(
+            &mut DIRECT_DECODER
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner),
+        )
+    }
+}
 
 /// Reserve bounded Alt-sequence lookahead before input handling starts.
 pub(super) fn prepare() {
-    DECODER
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .pending
-        .reserve(4);
+    if !listener_enabled() {
+        event::prepare_reader();
+    }
+    with_decoder(|decoder| decoder.pending.reserve(4));
+}
+
+/// Probes distinguish worker readiness from terminal events and timeouts.
+/// Worker readiness is sticky until the UI begins collecting results.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum Readiness {
+    Terminal,
+    Worker,
+    Timeout,
+}
+
+fn listener_enabled() -> bool {
+    #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
+    {
+        LISTENER.with(|slot| slot.borrow().is_some())
+    }
+    #[cfg(all(target_os = "wasi", target_vendor = "wasmer"))]
+    {
+        false
+    }
+}
+
+/// Startup-only description of the actual input wait capability.
+pub(super) fn startup_wait_message() -> &'static str {
+    #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
+    {
+        LISTENER.with(|slot| match slot.borrow().as_ref() {
+            Some(listener) if listener.hardware_wait_available() => {
+                "Input wait: unpinned MWAITX; 3 s active window, 250 us maximum slices"
+            }
+            Some(_) => {
+                "Input wait: listener with kernel fallback; hardware unavailable or hint disabled"
+            }
+            None => "Input wait: direct terminal/kernel; active wait off",
+        })
+    }
+    #[cfg(all(target_os = "wasi", target_vendor = "wasmer"))]
+    {
+        "Input wait: direct terminal/kernel"
+    }
+}
+
+pub(super) fn pending_worker_bits() -> u64 {
+    #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
+    {
+        LISTENER.with(|slot| {
+            slot.borrow()
+                .as_ref()
+                .map_or(0, |listener| listener.pending_bits())
+        })
+    }
+    #[cfg(all(target_os = "wasi", target_vendor = "wasmer"))]
+    {
+        0
+    }
+}
+
+pub(super) fn begin_collection() -> u64 {
+    #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
+    {
+        LISTENER.with(|slot| {
+            slot.borrow()
+                .as_ref()
+                .map_or(0, |listener| listener.begin_collection())
+        })
+    }
+    #[cfg(all(target_os = "wasi", target_vendor = "wasmer"))]
+    {
+        0
+    }
+}
+
+pub(super) fn collection_complete() {
+    #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
+    LISTENER.with(|slot| {
+        if let Some(listener) = slot.borrow().as_ref() {
+            listener.collection_complete();
+        }
+    });
+}
+
+fn worker_ready() -> bool {
+    #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
+    {
+        LISTENER.with(|slot| {
+            slot.borrow()
+                .as_ref()
+                .is_some_and(|listener| listener.worker_ready())
+        })
+    }
+    #[cfg(all(target_os = "wasi", target_vendor = "wasmer"))]
+    {
+        false
+    }
+}
+
+/// Identified listener transport never reaches UI. The direct reader retains
+/// its original SIGWINCH envelope admission and resize-burst acknowledgement.
+pub(super) fn is_wake(input: &Event, width: usize, height: usize) -> bool {
+    !listener_enabled() && crate::wake::is_wake(input, width, height)
+}
+pub(super) fn finish_resize_burst() {
+    if !listener_enabled() {
+        crate::wake::clear();
+    }
 }
 
 /// Whether an event is ready within `timeout`, like `crossterm::event::poll`.
 pub(super) fn poll(timeout: Duration) -> io::Result<bool> {
-    DECODER
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .poll(&mut Terminal, timeout)
+    readiness(timeout).map(|ready| ready == Readiness::Terminal)
 }
 
-/// The next decoded event with its original application-observed ingress.
+pub(super) fn readiness(timeout: Duration) -> io::Result<Readiness> {
+    readiness_checked(timeout, &mut || event::ingress::ResultReadiness::Uncovered)
+}
+pub(super) fn readiness_checked(
+    timeout: Duration,
+    ready: &mut dyn FnMut() -> event::ingress::ResultReadiness,
+) -> io::Result<Readiness> {
+    let terminal_ready = if listener_enabled() {
+        with_decoder(|decoder| decoder.poll(&mut CheckedTerminal(ready), timeout))?
+    } else {
+        with_decoder(|decoder| decoder.poll(&mut Terminal, timeout))?
+    };
+    if terminal_ready {
+        Ok(Readiness::Terminal)
+    } else if worker_ready()
+        || (listener_enabled() && ready() == event::ingress::ResultReadiness::Ready)
+    {
+        Ok(Readiness::Worker)
+    } else {
+        Ok(Readiness::Timeout)
+    }
+}
+pub(super) fn poll_checked(
+    timeout: Duration,
+    ready: &mut dyn FnMut() -> event::ingress::ResultReadiness,
+) -> io::Result<bool> {
+    readiness_checked(timeout, ready).map(|ready| ready == Readiness::Terminal)
+}
+
+/// The UI owns this decoder in both modes, including cursor query retention.
 pub(super) fn read_observed() -> io::Result<InputEvent> {
-    let mut decoder = DECODER.lock().unwrap_or_else(PoisonError::into_inner);
-    let observed = decoder.read_observed(&mut Terminal)?;
-    Ok(local_observed(observed, decoder.terminal_region))
+    with_decoder(|decoder| {
+        let observed = decoder.read_observed(&mut Terminal)?;
+        Ok(local_observed(observed, decoder.terminal_region))
+    })
+}
+
+#[cfg(test)]
+pub(super) fn read_interruptible() -> io::Result<Option<InputEvent>> {
+    read_interruptible_checked(&mut || event::ingress::ResultReadiness::Uncovered)
+}
+pub(super) fn read_interruptible_checked(
+    ready: &mut dyn FnMut() -> event::ingress::ResultReadiness,
+) -> io::Result<Option<InputEvent>> {
+    if listener_enabled()
+        && readiness_checked(Duration::from_secs(86_400), ready)? != Readiness::Terminal
+    {
+        return Ok(None);
+    }
+    read_observed().map(Some)
 }
 
 fn local_observed(mut observed: InputEvent, region: Option<(usize, usize)>) -> InputEvent {
@@ -307,17 +626,11 @@ fn local_observed(mut observed: InputEvent, region: Option<(usize, usize)>) -> I
 /// Publish only the region of a successfully presented terminal image. Pending
 /// events stay in terminal coordinates until they leave the one input decoder.
 pub(super) fn accept_terminal_region(origin: usize, height: usize) {
-    DECODER
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .terminal_region = Some((origin, height));
+    with_decoder(|decoder| decoder.terminal_region = Some((origin, height)));
 }
 
 pub(super) fn invalidate_terminal_region() {
-    DECODER
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .terminal_region = None;
+    with_decoder(|decoder| decoder.terminal_region = None);
 }
 
 fn local_event(event: Event, region: Option<(usize, usize)>) -> Event {
@@ -407,7 +720,7 @@ impl Decoder {
                 // Still a lone Esc: the window, or the next unrelated event,
                 // decided it, and the time until now is the decoder's wait.
                 if press(&decoded.event).is_some_and(|key| key.code == KeyCode::Esc) {
-                    escape_wait = Some(Instant::now());
+                    escape_wait = Some(decoded.ready_at);
                 }
                 decoded
             }
@@ -429,31 +742,72 @@ impl Decoder {
             Event::Resize(..) => Some(Kind::Resize),
             Event::Paste(_) => Some(Kind::Paste),
         };
-        Ok(match (kind, escape_wait) {
+        #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
+        if matches!(
+            kind,
+            Some(Kind::Key | Kind::Mouse | Kind::Wheel | Kind::Paste)
+        ) {
+            LISTENER.with(|slot| {
+                if let Some(listener) = slot.borrow().as_ref() {
+                    listener.activity(decoded.ready_at);
+                }
+            });
+        }
+        let mut input = match (kind, escape_wait) {
             (Some(kind), Some(until)) => {
                 InputEvent::observed(decoded.event, kind, decoded.started).after_escape_wait(until)
             }
             (Some(kind), None) => InputEvent::observed(decoded.event, kind, decoded.started),
             (None, _) => InputEvent::synthetic(decoded.event),
-        })
+        };
+        if let Some(stamp) = input.stamp.as_ref() {
+            #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
+            let wait = LISTENER.with(|slot| {
+                slot.borrow().as_ref().map_or_else(
+                    || crate::event_trace::InputWait {
+                        path: crate::event_trace::InputWaitPath::Direct,
+                        placement: "kernel fallback/direct",
+                        ..Default::default()
+                    },
+                    |listener| listener.take_waits(Some(stamp.started)),
+                )
+            });
+            #[cfg(all(target_os = "wasi", target_vendor = "wasmer"))]
+            let wait = crate::event_trace::InputWait {
+                path: crate::event_trace::InputWaitPath::Direct,
+                ..Default::default()
+            };
+            let mut wait = wait;
+            wait.event = stamp.id;
+            input.wait = Some(wait);
+        }
+        Ok(input)
     }
 
     /// Alt folding yields one logical interaction, retaining its earliest
     /// observed constituent; unread lookahead retains its own ingress time.
-    fn fold_alt(&mut self, esc: ObservedRaw, source: &mut impl Source) -> io::Result<ObservedRaw> {
-        let Some(second) = self.next_within_window(source)? else {
+    fn fold_alt(
+        &mut self,
+        mut esc: ObservedRaw,
+        source: &mut impl Source,
+    ) -> io::Result<ObservedRaw> {
+        let Some(second) = self.next_within_window(source, esc.started + ESC_WINDOW)? else {
+            esc.ready_at = esc.started + ESC_WINDOW;
             return Ok(esc);
         };
         let Some(key) = press(&second.event) else {
+            esc.ready_at = second.ready_at;
             self.pending.push_front(second);
             return Ok(esc);
         };
         if key.code == KeyCode::Esc || key.modifiers.contains(KeyModifiers::ALT) {
+            esc.ready_at = second.ready_at;
             self.pending.push_front(second);
             return Ok(esc);
         }
         if matches!(key.code, KeyCode::Char('[' | 'O')) && key.modifiers.is_empty() {
-            let Some(third) = self.next_within_window(source)? else {
+            let Some(third) = self.next_within_window(source, second.ready_at + ESC_WINDOW)? else {
+                esc.ready_at = second.ready_at + ESC_WINDOW;
                 self.pending.push_front(second);
                 return Ok(esc);
             };
@@ -465,8 +819,10 @@ impl Decoder {
                         KeyEventKind::Press,
                     )),
                     started: esc.started.min(second.started).min(third.started),
+                    ready_at: third.ready_at,
                 });
             }
+            esc.ready_at = third.ready_at;
             self.pending.push_front(third);
             self.pending.push_front(second);
             return Ok(esc);
@@ -478,23 +834,254 @@ impl Decoder {
                 key.kind,
             )),
             started: esc.started.min(second.started),
+            ready_at: second.ready_at,
         })
     }
 
-    fn next_within_window(&mut self, source: &mut impl Source) -> io::Result<Option<ObservedRaw>> {
-        if let Some(event) = self.pending.pop_front() {
-            return Ok(Some(event));
+    fn next_within_window(
+        &mut self,
+        source: &mut impl Source,
+        deadline: Instant,
+    ) -> io::Result<Option<ObservedRaw>> {
+        let event = if let Some(event) = self.pending.pop_front() {
+            Some(event)
+        } else if source.poll(deadline.saturating_duration_since(Instant::now()))? {
+            Some(ObservedRaw::read(source)?)
+        } else {
+            None
+        };
+        if event
+            .as_ref()
+            .is_some_and(|event| event.ready_at > deadline)
+        {
+            self.pending.push_front(event.unwrap());
+            return Ok(None);
         }
-        if source.poll(ESC_WINDOW)? {
-            return ObservedRaw::read(source).map(Some);
-        }
-        Ok(None)
+        Ok(event)
     }
+}
+
+#[cfg(all(test, not(all(target_os = "wasi", target_vendor = "wasmer"))))]
+pub(super) fn assert_rearmed_wait_for_test(
+    ready: &mut dyn FnMut() -> event::ingress::ResultReadiness,
+) {
+    listener::assert_rearmed_wait_for_test(ready);
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
+    #[test]
+    fn disabled_session_retains_the_original_reader_without_a_listener() {
+        let session = Session::start(false, Some(0)).unwrap();
+        assert!(session.listener.is_none());
+        LISTENER.with(|slot| assert!(slot.borrow().is_none()));
+        terminal_active(false);
+        terminal_active(true);
+        LISTENER.with(|slot| assert!(slot.borrow().is_none()));
+    }
+
+    #[test]
+    fn streaming_input_is_lazy_and_allocation_free_for_a_full_read() {
+        use crossterm::event::ingress::{self, Chunk, RawSource};
+        struct Bytes {
+            at: Instant,
+            sent: bool,
+        }
+        impl RawSource for Bytes {
+            fn read(
+                &mut self,
+                bytes: &mut [u8; 1024],
+                _: Option<Duration>,
+                _: bool,
+            ) -> io::Result<Option<Chunk>> {
+                if self.sent {
+                    return Ok(None);
+                }
+                self.sent = true;
+                bytes.fill(b'x');
+                Ok(Some(Chunk::Data {
+                    len: bytes.len(),
+                    at: self.at,
+                    more: true,
+                }))
+            }
+        }
+        let at = Instant::now() - Duration::from_millis(20);
+        let _reader = ingress::install(Box::new(Bytes { at, sent: false }));
+        let mut decoder = Decoder::default();
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..1024 {
+                assert!(decoder.poll(&mut Terminal, Duration::ZERO).unwrap());
+                let input = decoder.read_observed(&mut Terminal).unwrap();
+                assert_eq!(input.event, ch('x'));
+                assert_eq!(input.stamp.unwrap().started, at);
+            }
+            assert!(!decoder.poll(&mut Terminal, Duration::ZERO).unwrap());
+        });
+        assert_eq!(allocations, 0);
+    }
+
+    #[test]
+    fn delayed_ui_drain_reads_queued_chunks_before_expiring_escape() {
+        use crossterm::event::ingress::{self, Chunk, RawSource};
+        struct Chunks(VecDeque<(&'static [u8], Instant, bool)>);
+        impl RawSource for Chunks {
+            fn read(
+                &mut self,
+                out: &mut [u8; 1024],
+                _: Option<Duration>,
+                _: bool,
+            ) -> io::Result<Option<Chunk>> {
+                Ok(self.0.pop_front().map(|(bytes, at, more)| {
+                    out[..bytes.len()].copy_from_slice(bytes);
+                    Chunk::Data {
+                        len: bytes.len(),
+                        at,
+                        more,
+                    }
+                }))
+            }
+        }
+        let at = Instant::now() - Duration::from_secs(1);
+        for (chunks, key, ready_at) in [
+            (
+                vec![
+                    (b"\x1b".as_slice(), at, true),
+                    (b"[A", at + Duration::from_millis(5), false),
+                ],
+                KeyCode::Up,
+                at + Duration::from_millis(5),
+            ),
+            (
+                vec![
+                    (b"\x1b[".as_slice(), at, true),
+                    (b"A", at + Duration::from_millis(15), false),
+                ],
+                KeyCode::Up,
+                at + Duration::from_millis(15),
+            ),
+            (
+                vec![(b"\x1b".as_slice(), at, true)],
+                KeyCode::Esc,
+                at + ESC_WINDOW,
+            ),
+        ] {
+            let _reader = ingress::install(Box::new(Chunks(chunks.into())));
+            assert!(event::poll(Duration::ZERO).unwrap());
+            let stamped = event::read_timed().unwrap();
+            assert_eq!(
+                stamped.event,
+                event::InternalEvent::Event(Event::Key(key.into()))
+            );
+            assert_eq!((stamped.first_byte_at, stamped.ready_at), (at, ready_at));
+        }
+    }
+
+    #[test]
+    fn bounded_sequence_discard_and_mouse_decoding_do_not_allocate() {
+        use crossterm::event::{ingress::Parser, InternalEvent};
+        let at = Instant::now();
+        let mut oversized = [b'1'; 600];
+        oversized[..2].copy_from_slice(b"\x1b[");
+        oversized[598..].copy_from_slice(b"mx");
+        let mut parser = Parser::default();
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            let (used, event) = parser.advance(&oversized, at, false);
+            assert_eq!(used, oversized.len());
+            assert_eq!(event.unwrap().event, InternalEvent::Event(ch('x')));
+            let (_, mouse) = parser.advance(b"\x1b[<0;3;5M", at, false);
+            assert!(matches!(
+                mouse.unwrap().event,
+                InternalEvent::Event(Event::Mouse(_))
+            ));
+        });
+        assert_eq!(allocations, 0);
+    }
+
+    #[test]
+    fn raw_escape_window_uses_complete_readiness_and_keeps_partial_unicode() {
+        use crossterm::event::{ingress::Parser, InternalEvent};
+        let at = Instant::now() - Duration::from_secs(1);
+        let mut parser = Parser::default();
+        // A full physical read leaves a bare Esc pending, then UTF-8 starts
+        // before its deadline but finishes after it. No UI drain restamps it.
+        assert!(parser.advance(b"\x1b", at, true).1.is_none());
+        let (used, esc) = parser.advance(&[0xc3], at + Duration::from_millis(5), false);
+        assert_eq!(used, 0);
+        let esc = esc.unwrap();
+        assert!(parser
+            .advance(&[0xc3], at + Duration::from_millis(5), false)
+            .1
+            .is_none());
+        let (_, character) = parser.advance(&[0xa9], at + Duration::from_millis(15), false);
+        let character = character.unwrap();
+        assert_eq!(character.first_byte_at, at + Duration::from_millis(5));
+        assert_eq!(character.ready_at, at + Duration::from_millis(15));
+        let mut decoder = Decoder::default();
+        for event in [esc, character] {
+            let InternalEvent::Event(raw) = event.event else {
+                panic!("expected key");
+            };
+            decoder.pending.push_back(ObservedRaw {
+                event: raw,
+                started: event.first_byte_at,
+                ready_at: event.ready_at,
+            });
+        }
+        let mut empty = Script(VecDeque::new());
+        assert_eq!(
+            decoder.read(&mut empty).unwrap(),
+            key(KeyCode::Esc, KeyModifiers::NONE)
+        );
+        assert_eq!(decoder.read(&mut empty).unwrap(), ch('é'));
+    }
+
+    #[test]
+    fn unrelated_ready_lookahead_ends_escape_wait_at_its_read_time() {
+        let at = Instant::now() - Duration::from_secs(1);
+        let ready = at + Duration::from_millis(5);
+        let mut decoder = Decoder::default();
+        decoder.pending.push_back(ObservedRaw {
+            event: esc(),
+            started: at,
+            ready_at: at,
+        });
+        decoder.pending.push_back(ObservedRaw {
+            event: Event::Resize(100, 30),
+            started: ready,
+            ready_at: ready,
+        });
+        let mut empty = Script(VecDeque::new());
+        assert_eq!(
+            decoder.read_observed(&mut empty).unwrap().escape_wait,
+            Some(ready)
+        );
+        let resize = decoder.read_observed(&mut empty).unwrap();
+        assert_eq!(resize.stamp.unwrap().started, ready);
+    }
+
+    #[test]
+    fn bare_escape_finalizes_but_recognized_partial_sequences_do_not() {
+        use crossterm::event::ingress::Parser;
+        let at = Instant::now();
+        let mut parser = Parser::default();
+        assert!(parser.advance(b"\x1b", at, true).1.is_none());
+        assert!(parser
+            .finalize_bare_esc(at + ESC_WINDOW - Duration::from_nanos(1))
+            .is_none());
+        let event = parser.finalize_bare_esc(at + ESC_WINDOW).unwrap();
+        assert_eq!((event.first_byte_at, event.ready_at), (at, at + ESC_WINDOW));
+        for bytes in [b"\x1b[".as_slice(), b"\x1bO", &[0xc3], b"\x1b[200~paste"] {
+            let mut parser = Parser::default();
+            assert!(parser.advance(bytes, at, true).1.is_none());
+            assert!(parser
+                .finalize_bare_esc(at + Duration::from_secs(60))
+                .is_none());
+        }
+    }
 
     #[test]
     fn darwin_pipe_flags_and_empty_read() {
@@ -675,14 +1262,17 @@ mod tests {
         decoder.pending.push_back(ObservedRaw {
             event: esc(),
             started: first,
+            ready_at: first,
         });
         decoder.pending.push_back(ObservedRaw {
             event: ch('['),
             started: second,
+            ready_at: second,
         });
         decoder.pending.push_back(ObservedRaw {
             event: ch('C'),
             started: third,
+            ready_at: third,
         });
         let alt = decoder.read_observed(&mut Script(VecDeque::new())).unwrap();
         assert_eq!(alt.event, key(KeyCode::Right, KeyModifiers::ALT));
@@ -691,14 +1281,17 @@ mod tests {
         decoder.pending.push_back(ObservedRaw {
             event: esc(),
             started: first,
+            ready_at: first,
         });
         decoder.pending.push_back(ObservedRaw {
             event: ch('['),
             started: second,
+            ready_at: second,
         });
         decoder.pending.push_back(ObservedRaw {
             event: ch('z'),
             started: third,
+            ready_at: third,
         });
         let mut empty = Script(VecDeque::new());
         assert_eq!(

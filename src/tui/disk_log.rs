@@ -190,6 +190,15 @@ fn record(entry: &LogEntry, context: &Context) -> Option<Value> {
                 ),
                 ("held".to_owned(), json!(report.context.held)),
             ]);
+            if let Some(wait) = &report.wait {
+                let details: Vec<Vec<String>> = super::interaction_wait::rows(wait, report.work)
+                    .iter()
+                    .map(|row| row.iter().map(crate::org_node::OrgText::plain).collect())
+                    .collect();
+                figures.insert("input_wait".to_owned(), json!(wait));
+                figures.insert("processing_bits".to_owned(), json!(report.work));
+                figures.insert("input_details".to_owned(), json!(details));
+            }
             file = Some(report.context.file.path.clone());
             let kind = if report.trigger == super::frame_timing::Trigger::Startup {
                 "startup_over_budget"
@@ -335,6 +344,8 @@ mod tests {
 
     fn report(trigger: Trigger) -> FrameReport {
         FrameReport {
+            wait: None,
+            work: None,
             trigger,
             budget: Duration::from_millis(8),
             total: Duration::from_millis(21),
@@ -429,6 +440,51 @@ mod tests {
         assert_eq!(records[4]["figures"]["construct"], "timestamp");
         assert_eq!(records[4]["figures"]["line"], 7);
         assert_eq!(records[4]["file"], "/n/b.org");
+    }
+
+    #[test]
+    fn slow_log_uses_the_same_named_admission_rows_as_details() {
+        let dir = FixtureDir::new(&[]);
+        let mut log = logging(dir.path());
+        let wait = crate::event_trace::InputWait {
+            path: crate::event_trace::InputWaitPath::Uncovered("attached windows"),
+            ended: crate::event_trace::WaitEnd::KernelWake,
+            placement: "unpinned",
+            cpu: Some(3),
+            read_ns: Some(10),
+            publish_ns: Some(20),
+            wake_ns: Some(30),
+            admission_ns: Some(40),
+            ..Default::default()
+        };
+        let work = crate::event_trace::ProcessingBits {
+            pending: crate::wake::MODE_RESULTS,
+            armed: u64::from(crate::tui::frame_state::SOURCE_DEMAND_DIRTY),
+            collected: crate::wake::SOURCE_RESULTS,
+        };
+        let mut frame = report(Trigger::Wake);
+        frame.wait = Some(wait);
+        frame.work = Some(work);
+        log.push_frame(frame);
+        drop(log);
+        let records = records(dir.path());
+        let rows: Vec<Vec<String>> = crate::tui::interaction_wait::rows(&wait, Some(work))
+            .iter()
+            .map(|row| row.iter().map(crate::org_node::OrgText::plain).collect())
+            .collect();
+        assert_eq!(records[0]["figures"]["input_details"], json!(rows));
+        let text = records[0]["figures"]["input_details"].to_string();
+        for expected in [
+            "kernel wake",
+            "attached windows",
+            "mode results",
+            "source demand",
+            "source results",
+            "Queue:",
+            "3 / unpinned",
+        ] {
+            assert!(text.contains(expected), "missing {expected}: {text}");
+        }
     }
 
     #[test]

@@ -117,6 +117,7 @@ mod interaction_input;
 mod interaction_readiness;
 pub(crate) mod interaction_statistics;
 mod interaction_timing;
+mod interaction_wait;
 mod mark_picker;
 pub(crate) mod message_log;
 mod modeline;
@@ -2989,6 +2990,7 @@ fn frame_report(
     keymap: &Keymap,
     screen: ScreenSize,
     written: presenter::Written,
+    wait: Option<crate::event_trace::InputWait>,
 ) -> frame_timing::FrameReport {
     let location = nav.location();
     frame_timing::FrameReport {
@@ -2996,6 +2998,10 @@ fn frame_report(
         budget,
         total,
         phases,
+        wait,
+        work: wait.and_then(|wait| {
+            crate::event_trace::work_bits(crate::event_trace::EventId(wait.event))
+        }),
         context: frame_timing::FrameContext {
             // Before the first input no mode is set yet.
             view: keymap.innermost_mode().map_or_else(
@@ -4356,6 +4362,10 @@ fn poll_frontend_requests(
             service.finish(&runtime.navigation, &runtime.frame.selection);
         }
         if let Some(queued) = service.client.take() {
+            crate::event_trace::record_work(
+                crate::event_trace::WorkKind::Collected,
+                crate::wake::CONTROLLER_RESULTS,
+            );
             runtime.frame.input.admit_controller();
             if let Some(context) = queued.context {
                 runtime
@@ -4594,6 +4604,9 @@ fn run_core_loop(
         Internal,
     }
     loop {
+        let work_pass = crate::event_trace::WorkPass::begin();
+        runtime.frame.optional_dirty |=
+            input_orchestration::source_results_dirty(key_input::begin_collection());
         if runtime
             .frame
             .optional_deadline
@@ -4650,6 +4663,10 @@ fn run_core_loop(
             runtime.frame.display.redraw = true;
         }
         if let Some(result) = runtime.frame.interaction_dump.poll() {
+            crate::event_trace::record_work(
+                crate::event_trace::WorkKind::Collected,
+                crate::wake::WORKER_RESULTS,
+            );
             match result {
                 Ok(path) => runtime.navigation.echo(format!(
                     "Saved interaction statistics to {}",
@@ -4673,6 +4690,10 @@ fn run_core_loop(
             None
         };
         if let Some(update) = editor_update {
+            crate::event_trace::record_work(
+                crate::event_trace::WorkKind::Collected,
+                crate::wake::WORKER_RESULTS,
+            );
             if update.resumed {
                 resume_screen(
                     &mut runtime.frame.display.presenter,
@@ -5365,6 +5386,8 @@ fn run_core_loop(
                 &runtime.navigation.current_path,
             );
         }
+        key_input::collection_complete();
+        let collected_this_pass = work_pass.finish();
         // Pacing may admit input; successful presentation alone commits replay.
         let mut early_event = None;
         // Diagnostic producers hold only their own event, never directory or input results.
@@ -5625,7 +5648,15 @@ fn run_core_loop(
             let companion_waiting = runtime.navigation.source_view.is_none()
                 && runtime.navigation.app.link_preview_waiting();
             if let Some((due, reason, class)) = pulse_due.filter(|_| !companion_waiting) {
-                if !key_input::poll(due.saturating_duration_since(Instant::now()))? {
+                if !key_input::poll_checked(
+                    due.saturating_duration_since(Instant::now()),
+                    &mut || {
+                        input_orchestration::result_readiness(
+                            runtime,
+                            pending_visit.is_some() || pending_entries.is_some(),
+                        )
+                    },
+                )? {
                     if reason == "damage-overlay" {
                         runtime.frame.display.presenter.tick_damage_on_screen(
                             output,
@@ -6066,7 +6097,14 @@ fn run_core_loop(
                 &runtime.frame.echo,
                 &runtime.navigation.pace,
                 owners,
-                key_input::poll,
+                |timeout| {
+                    key_input::poll_checked(timeout, &mut || {
+                        input_orchestration::result_readiness(
+                            runtime,
+                            pending_visit.is_some() || pending_entries.is_some(),
+                        )
+                    })
+                },
                 || {
                     let entries = runtime.navigation.app.entries.as_ref();
                     (pending_entries.is_some()
@@ -6106,7 +6144,7 @@ fn run_core_loop(
                 from_deferred,
             } => {
                 if !output.inline()
-                    && wake::is_wake(
+                    && key_input::is_wake(
                         &event.event,
                         runtime.frame.display.surface.width,
                         runtime.frame.display.surface.height,
@@ -6181,12 +6219,18 @@ fn run_core_loop(
                     output,
                     flash_due,
                     wheel_due,
+                    || {
+                        input_orchestration::result_readiness(
+                            runtime,
+                            pending_visit.is_some() || pending_entries.is_some(),
+                        )
+                    },
                 )?
                 else {
                     continue;
                 };
                 if !output.inline()
-                    && wake::is_wake(
+                    && key_input::is_wake(
                         &event.event,
                         runtime.frame.display.surface.width,
                         runtime.frame.display.surface.height,
@@ -6235,6 +6279,10 @@ fn run_core_loop(
             .interaction_timing
             .current_context()
             .map(crate::event_trace::context_guard);
+        crate::event_trace::record_work(
+            crate::event_trace::WorkKind::Collected,
+            collected_this_pass,
+        );
         if matches!(event_input.as_ref(), Some(Event::Key(_))) {
             if let Some(context) = crate::event_trace::current() {
                 crate::event_trace::emit(crate::event_trace::Record::OwnerMode {
@@ -6252,7 +6300,7 @@ fn run_core_loop(
                 } else {
                     false
                 };
-                if wake::is_wake(
+                if key_input::is_wake(
                     &input,
                     runtime.frame.display.surface.width,
                     runtime.frame.display.surface.height,
@@ -6268,11 +6316,11 @@ fn run_core_loop(
                         .input(Instant::now(), Trigger::Wake);
                     continue;
                 }
-                runtime
-                    .frame
-                    .display
-                    .timer
-                    .input(Instant::now(), Trigger::of(&input));
+                runtime.frame.display.timer.input_with_wait(
+                    Instant::now(),
+                    Trigger::of(&input),
+                    runtime.frame.input.interaction_timing.current_wait(),
+                );
                 if runtime.frame.input.xref_pending.is_some() && cancels_pending_search(&input) {
                     // The user moved on: drop the search (cancelling its jobs) and
                     // handle the input as usual.
@@ -9029,7 +9077,7 @@ fn run_core_loop(
                         &mut runtime.frame.input.interaction_timing,
                     )?;
                     // The burst may have absorbed a wake's resize.
-                    wake::clear();
+                    key_input::finish_resize_burst();
                     if output.inline() {
                         let (width, height) = output.size()?;
                         runtime.lay_out_windows(ScreenSize {

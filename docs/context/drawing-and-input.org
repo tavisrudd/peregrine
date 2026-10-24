@@ -1,5 +1,5 @@
 #+title: Drawing and input
-#+routes: src/tui/hover_title.rs src/tui/startup_timing.rs src/tui/interaction_event_context.rs src/tui/pointer_context.rs src/tui/interaction_chart_selection.rs src/tui/interaction_context.rs src/tui/interaction_diagnostics.rs src/tui/frame_rate.rs src/tui/line_layout.rs src/tui/line_wrap.rs src/tui/frame_present.rs src/tui/bootstrap.rs src/tui/frame_echo.rs src/tui/pulse.rs src/tui/terminal_region.rs vendor/crossterm/src/cursor.rs vendor/crossterm/src/cursor/sys/unix.rs src/tui/entry_pointer.rs src/tui.rs src/tui/tests.rs src/tui/tests/* src/tui/entry_pointer.rs src/tui/fill_column.rs src/tui/frame_state.rs src/tui/which_key.rs src/tui/config.rs src/tui/document_view.rs src/tui/fold_state.rs src/tui/mark_ring.rs src/tui/document_view/* src/tui/document_outline.rs src/tui/canvas.rs src/tui/cell_map.rs src/tui/preview_point.rs src/tui/cursor_motion.rs src/tui/cursor_dispatch.rs src/tui/cursor_visibility.rs src/tui/cursor_tests.rs src/tui/presenter.rs src/tui/input_pace.rs src/tui/input_orchestration.rs src/tui/preparation.rs src/tui/preparation/* src/tui/visibility_dispatch.rs src/tui/header_line.rs src/tui/label.rs src/tui/modeline.rs src/tui/position_notice.rs src/tui/current_line.rs src/tui/motion.rs src/tui/outline_tree.rs src/tui/narrowing.rs src/tui/frame_timing.rs src/tui/faces.rs src/tui/theme_picker.rs src/tui/choice_list.rs src/tui/keymap.rs src/tui/help.rs src/tui/key_input.rs src/tui/fatal_signal.rs src/tui/resize_events.rs src/tui/window.rs src/tui/window/* src/tui/window_model_spike.rs crates/ov-render/* src/panic_report.rs src/wake.rs src/tui/state_transfer.rs src/tui/search_ui.rs src/tui/search_ui/* src/tui/point_information.rs src/event_trace.rs src/tui/interaction_input.rs src/tui/interaction_timing.rs src/tui/interaction_readiness.rs
+#+routes: src/tui/hover_title.rs src/tui/startup_timing.rs src/tui/interaction_event_context.rs src/tui/pointer_context.rs src/tui/interaction_chart_selection.rs src/tui/interaction_context.rs src/tui/interaction_diagnostics.rs src/tui/frame_rate.rs src/tui/line_layout.rs src/tui/line_wrap.rs src/tui/frame_present.rs src/tui/bootstrap.rs src/tui/frame_echo.rs src/tui/pulse.rs src/tui/terminal_region.rs vendor/crossterm/src/cursor.rs vendor/crossterm/src/cursor/sys/unix.rs src/tui/entry_pointer.rs src/tui.rs src/tui/tests.rs src/tui/tests/* src/tui/fill_column.rs src/tui/frame_state.rs src/tui/which_key.rs src/tui/config.rs src/tui/document_view.rs src/tui/fold_state.rs src/tui/mark_ring.rs src/tui/document_view/* src/tui/document_outline.rs src/tui/canvas.rs src/tui/cell_map.rs src/tui/preview_point.rs src/tui/cursor_motion.rs src/tui/cursor_dispatch.rs src/tui/cursor_visibility.rs src/tui/cursor_tests.rs src/tui/presenter.rs src/tui/input_pace.rs src/tui/input_orchestration.rs src/tui/preparation.rs src/tui/preparation/* src/tui/visibility_dispatch.rs src/tui/header_line.rs src/tui/label.rs src/tui/modeline.rs src/tui/position_notice.rs src/tui/current_line.rs src/tui/motion.rs src/tui/outline_tree.rs src/tui/narrowing.rs src/tui/frame_timing.rs src/tui/faces.rs src/tui/theme_picker.rs src/tui/choice_list.rs src/tui/keymap.rs src/tui/help.rs src/tui/key_input.rs src/tui/fatal_signal.rs src/tui/resize_events.rs src/tui/window.rs src/tui/window/* src/tui/window_model_spike.rs crates/ov-render/* src/panic_report.rs src/wake.rs src/tui/state_transfer.rs src/tui/search_ui.rs src/tui/search_ui/* src/tui/point_information.rs src/event_trace.rs src/tui/interaction_input.rs src/tui/interaction_timing.rs src/tui/interaction_readiness.rs src/tui/input_listener.rs src/tui/input_* src/tui/interaction_wait.rs
 
 This document covers the canvas, the presenter, the event loop and its frame pacing,
 faces and themes, the header and modeline, movement, narrowing and the keymap, with the
@@ -63,6 +63,17 @@ The backend reports stdin EOF directly, so the browser skips the native terminal
 hangup watcher. The event descriptor initializes before fatal handlers are installed.
 The browser encodes Enter and Alt-Enter as CSI u reports to preserve their identity
 when the pinned runtime normalizes raw carriage returns. Ctrl-J remains distinct.
+
+The vendored terminal grammar has a bounded streaming ingress decoder. It
+retains first-byte and completing-read times, uses fixed non-paste sequence
+storage and lazy event delivery, and permits allocation only for paste
+payloads. Legacy terminal sources adapt that same parser with startup-reserved
+physical-read burst storage. Filtered cursor reads retain at most 128 events;
+exhaustion returns the existing timeout fallback before consuming excess
+input. Unrelated retained input remains ordered ahead of unread bytes.
+The UI Alt decoder has a four-entry fixed lookahead container and accepts a
+lookahead only when its completing read fits the raw-clock window. Explicit
+bare-Esc finalization never expires a recognized partial sequence.
 
 * Modules
 Interaction capture is separate from frame-budget reports. =src/tui/interaction_input.rs=
@@ -1212,8 +1223,11 @@ wake. Tree-only views and viewport previews always answer with point.
   The named damage faces supply the tint and unknown-default underlay. Indexed
   backgrounds use the conventional xterm palette; reverse-video cells override
   the physical background channel while retaining their attributes.
-- =src/tui/key_input.rs=: the one =poll= and =read= of terminal input, which fold an
-  ESC before a key (or =ESC ESC [ C=) into the key with Alt; a lone Esc carries
+- =src/tui/key_input.rs=: the shared =poll= and =read= facade. Startup captures
+  =OV_UI_ACTIVE_WAIT= and =OV_UI_WAIT_HINT= once; native sessions default to
+  =on= and C1 hint =0x00=. Off starts no
+  listener and retains the original UI decoder and kernel wait. Browser
+  sessions retain that direct path. The same decoder folds an ESC before a key (or =ESC ESC [ C=) into the key with Alt; a lone Esc carries
   the end of its =ESC_WINDOW= wait, which the interaction timer records as an
   =EscapeWait= phase ahead of Queue; every wait in the
   event loop goes through it, never =crossterm::event= directly. It also ends the
@@ -1237,6 +1251,75 @@ wake. Tree-only views and viewport previews always answer with point.
   application workspace tests. Positive fractional-millisecond waits round up
   to the polling interface's milliseconds, matching the previous Mio source;
   flooring them would repeatedly issue zero-timeout polls before the deadline.
+- =src/tui/input_listener.rs=: the session-owned raw tty service and UI
+  source injection. The listener batches up to four physical reads into
+  =src/tui/input_ring.rs=, a fixed 64 KiB SPSC byte ring. Each aligned record
+  retains its read and batched-publication clocks. Header-sized record
+  alignment guarantees space for the initialized wrap header, published before
+  tail Release. UI copies before head Release, using cached opposite
+  cursors on separate 128-byte-aligned lines. A full ring stops tty reads
+  and excludes its descriptor from poll; capacity recovery needs no UI wake.
+  The shared bounded crossterm decoder runs only on UI, including cursor
+  replies. Mouse translation uses the accepted presented terminal region.
+  Paste payloads may allocate; ordinary records and decoding do not.
+  The monitored doorbell holds only listener tail and named worker bits.
+  Workers fetch_or after publication and always write the kernel socket;
+  ordinary input uses plain stores and one listener-to-UI boundary. UI
+  swaps worker bits once at collection entry, never in readiness probes,
+  hardware slices or cursor queries. A consumed notification retains a
+  collection obligation; nested-query consumption cannot clear it early.
+  The runner lends its result-owner predicate through the decoder to the raw
+  source for one wait call, without global callback state. Point-information,
+  notices, file observations and collector replies expose non-consuming
+  publication facts; typed stream receipts acknowledge only removed records.
+  Hardware waiting requires complete authoritative readiness coverage and
+  a post-arm recheck with no intervening clear. The same borrowed predicate
+  reaches notice/deadline waits. Buried documents and mode views remain
+  covered by publication-before-notification, without scanning them. Attached
+  windows and unsupported selected or pending owners keep named kernel
+  fallbacks. Source readiness borrows notifying service and
+  window-job facts; source search and active hover-title work keep kernel
+  waits. The once-per-wake word maps only the source hint into C903's named
+  source-result bit, without changing its ordered update. Covered waits use
+  at most 250-microsecond slices within
+  the three-second activity window; all other waits use the kernel socket.
+  Hardware waiting is unpinned and adds no affinity operation, core lease or
+  placement acknowledgement. Migration cannot lose publication: the post-arm
+  predicate reads fresh readiness, the ring retains its bytes, the socket stays
+  readable, and an invalidated monitor returns within the bounded slice.
+  Startup logs direct, monitored-capable or kernel-fallback input selection.
+  Compile-time assertions isolate head, tail and cold control.
+  Pause/ack is only for suspend, editor handoff and shutdown, on its own
+  control line; cursor queries and ordinary resize need none. Acknowledgement
+  follows batched publication, even when the ring is full. Shutdown cancels
+  and waits before terminal cleanup. Identified unchanged-size SIGWINCH
+  transport envelopes are discarded by UI, while physical changes retain
+  their normal observed resize path. Off retains the direct UI reader and
+  starts no listener or ring.
+- =src/tui/interaction_wait.rs=: the one cold formatter for admission evidence,
+  shared by interaction details and existing slow-frame records in =*log*=
+  and its disk log. Beside Queue it names the last wait path, observed exit,
+  per-idle counts, uncovered owner, UI core and placement, worker word taken
+  at collection, and notification generation. A scoped trace capture retains
+  actual drains across the existing collection pass even without an ambient
+  event; admission copies that word to its record. It cannot affect readiness
+  or the optional-work loop. The pending-at-admission,
+  armed-by-event and actually-collected masks use the name tables beside
+  worker and optional-work constants; recording copies integers only.
+  Monitored counts include only executed MWAITX instructions. Store, timeout
+  and spurious labels describe observed predicates and elapsed time, not
+  architectural exit-status bits. Post-arm readiness returns are separate.
+  Queue delivery records retain read, batch-publication, UI-return and
+  admission clocks. Publication and the monitored doorbell are the same
+  Release store; one read immediately before publishing the batch marks
+  that boundary. Kernel returns take one monotonic read; admission reuses
+  its existing clock and CPU sample. Unmatched fragmented or retained input
+  boundaries stay explicitly unavailable. Capture and retained sample updates
+  allocate nothing. Three fixed fragments preserve the 96-byte trace stride;
+  retained semantic context has a fixed 1792-byte ceiling including these
+  facts. The dump distinguishes per-thread capture storage, including its
+  bounded integer summaries, from batches queued to the collector. Formatting
+  runs only when details or a slow report are requested.
 - =src/tui/fatal_signal.rs=: =SIGHUP= and =SIGTERM= handlers that record the
   signal and wake the loop, which returns like a quit (terminal restored, child
   groups killed) before the process exits by the signal.
@@ -1821,13 +1904,14 @@ the background pass's attachment. No authority is cached across passes.
   chrome records across a peer's tree toggle, resize or focus change; old
   allocations that disappeared become gaps to clear. Whole-layout equality
   only accelerates the unchanged case. Uncovered row spans are indexed only
-  when the protected producer geometry changes. Frame dividers use their
-  own frame-scoped records, keyed by hover state and exact adjacent header
-  patches and covering frame bands; focus changes do not change an unrelated
-  border's identity. Planning and drawing share the exact divider-header
-  adjacency helper. Chrome and bodies reject records covered by later frame
-  layers, including panels overlapping windows on tiny terminals. A changed prompt or candidate band revokes border pixels
-  that the previous overlay could have covered.
+  when protected producer geometry or surface dimensions change. Frame
+  dividers use their own frame-scoped records, keyed by hover state and exact
+  adjacent header patches and covering frame bands; focus changes do not change
+  an unrelated border's identity. Planning and drawing share the exact
+  divider-header adjacency helper. Chrome and bodies reject records covered by
+  later frame layers, including panels overlapping windows on tiny terminals.
+  A changed prompt or candidate band revokes border pixels that the previous
+  overlay could have covered.
   Inactive kept regions skip dimming;
   newly composed regions receive it through the ordinary painter.
   Header identities belong to =HeaderLine= and modeline identities to

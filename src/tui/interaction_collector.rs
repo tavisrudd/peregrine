@@ -2,7 +2,7 @@
 //! The UI only publishes bounded trace batches and requests; it never formats charts.
 use super::interaction_statistics::{Kind, Outcome, Snapshot, Statistics};
 use crate::event_trace::{self, Context, Origin, Reader, Record};
-use crate::worker::{WorkerJob, WorkerPermit};
+use crate::worker::{Published, ResultProgress, WorkerJob, WorkerPermit};
 use serde::ser::{SerializeMap, SerializeSeq};
 use serde::{Serialize, Serializer};
 use serde_json::{json, Value};
@@ -34,15 +34,48 @@ enum RequestKind {
 struct Request {
     kind: RequestKind,
     context: Option<Context>,
+    notification: crate::wake::NotificationContext,
 }
 
 struct Service {
     request: SyncSender<Request>,
-    reply: Receiver<Reply>,
+    reply: Receiver<Published<Reply>>,
+    progress: Arc<ResultProgress>,
+    consumed: u64,
     job: WorkerJob<()>,
     /// Idle resident-memory sampling, switched by the UI's named commands
     /// and read by the collector only while it is parked.
     memory_sampling: Arc<AtomicBool>,
+}
+
+struct Replies {
+    send: SyncSender<Published<Reply>>,
+    progress: Arc<ResultProgress>,
+    sequence: u64,
+}
+impl Replies {
+    fn new(send: SyncSender<Published<Reply>>, progress: Arc<ResultProgress>) -> Self {
+        Self {
+            send,
+            progress,
+            sequence: 0,
+        }
+    }
+    fn publish(&mut self, value: Reply) -> bool {
+        self.sequence = self.sequence.wrapping_add(1);
+        if self
+            .send
+            .try_send(Published {
+                sequence: self.sequence,
+                value,
+            })
+            .is_err()
+        {
+            return false;
+        }
+        self.progress.commit(self.sequence);
+        true
+    }
 }
 
 /// Disabled fixtures own no worker. Production installs exactly one trace reader.
@@ -61,6 +94,8 @@ impl Collector {
     ) -> (Self, Option<String>) {
         let (request, receive_request) = mpsc::sync_channel(1);
         let (send_reply, reply) = mpsc::sync_channel(1);
+        let progress = Arc::new(ResultProgress::new());
+        let replies = Replies::new(send_reply, Arc::clone(&progress));
         // The collector must neither create its own worker event nor trace its
         // aggregation, which would recursively generate more collector work.
         let _suppressed = event_trace::suppress();
@@ -89,7 +124,7 @@ impl Collector {
             collect(
                 reader,
                 receive_request,
-                send_reply,
+                replies,
                 settings,
                 &sampling,
                 full_usage,
@@ -109,6 +144,8 @@ impl Collector {
                 service: Some(Service {
                     request,
                     reply,
+                    progress,
+                    consumed: 0,
                     job,
                     memory_sampling,
                 }),
@@ -136,6 +173,7 @@ impl Collector {
         let request = Request {
             kind,
             context: event_trace::current(),
+            notification: crate::wake::NotificationContext::capture(),
         };
         self.pending = service.request.try_send(request).is_ok();
         if self.pending {
@@ -155,12 +193,24 @@ impl Collector {
         self.pending
     }
 
+    pub(super) fn result_ready(&self) -> bool {
+        self.pending
+            && self.service.as_ref().is_some_and(|service| {
+                service.progress.ready_after(service.consumed) || service.job.result_ready()
+            })
+    }
+
     pub(super) fn poll(&mut self) -> Option<Reply> {
-        let service = self.service.as_ref()?;
+        let service = self.service.as_mut()?;
         match service.reply.try_recv() {
             Ok(reply) => {
+                crate::event_trace::record_work(
+                    crate::event_trace::WorkKind::Collected,
+                    crate::wake::COLLECTOR_RESULTS,
+                );
+                service.consumed = reply.sequence;
                 self.pending = false;
-                Some(reply)
+                Some(reply.value)
             }
             Err(TryRecvError::Empty) => {
                 if let Some(result) = service.job.poll() {
@@ -706,6 +756,7 @@ impl Aggregate {
                 "effective_record_capacity": self.settings.capture_capacity,
                 "fixed_record_capacity": event_trace::RECORDS_PER_BATCH,
                 "fixed_batch_bytes": event_trace::BATCH_BYTES,
+                "fixed_capture_bytes": event_trace::CAPTURE_BYTES,
             },
             "queued_batches": {
                 "configured_capacity": self.settings.queued_batches,
@@ -1125,7 +1176,7 @@ fn apply_patch(span: &mut Value, record: Record, epoch: Instant, unix_epoch: Sys
 fn collect(
     mut reader: Reader,
     requests: Receiver<Request>,
-    replies: SyncSender<Reply>,
+    mut replies: Replies,
     settings: super::config::Telemetry,
     memory_sampling: &AtomicBool,
     full_usage: bool,
@@ -1157,6 +1208,9 @@ fn collect(
                     }
                 }
                 let _context = request.context.map(event_trace::context_guard);
+                // Source and directory startup can create the collector before
+                // terminal ownership. Each request supplies its live session.
+                let _notification = request.notification.install();
                 let reply = match request.kind {
                     RequestKind::Snapshot(width) => {
                         let report_trace = aggregate
@@ -1206,10 +1260,10 @@ fn collect(
                         }
                     }
                 };
-                if replies.try_send(reply).is_err() {
+                if !replies.publish(reply) {
                     return Ok(());
                 }
-                crate::wake::result_ready();
+                crate::wake::result_ready_for(crate::wake::COLLECTOR_RESULTS);
             }
             Err(TryRecvError::Disconnected) => return Ok(()),
             Err(TryRecvError::Empty) => match reader.try_recv() {
@@ -1267,6 +1321,32 @@ fn record_json(record: Record, epoch: Instant) -> Value {
             .min(u64::MAX as u128) as u64
     };
     match record {
+        Record::WorkBits { id, kind, mask } => json!({
+            "type": "work_bits", "event_id": id.0, "kind": kind, "mask": mask,
+        }),
+        Record::InputDelivery {
+            id,
+            read_ns,
+            publish_ns,
+            wake_ns,
+            admission_ns,
+        } => json!({
+            "type": "input_delivery", "event_id": id.0, "read_ns": read_ns, "publish_ns": publish_ns,
+            "wake_ns": wake_ns, "admission_ns": admission_ns,
+        }),
+        Record::InputWaitState {
+            id,
+            cpu,
+            placement,
+            worker_bits,
+            notification_generation,
+        } => json!({
+            "type": "input_wait_state", "event_id": id.0, "cpu": cpu, "placement": placement,
+            "worker_bits": worker_bits, "notification_generation": notification_generation,
+        }),
+        Record::InputWait { id, wait } => json!({
+            "type": "input_wait", "event_id": id.0, "wait": wait,
+        }),
         Record::EventStarted { id, origin, at } => json!({
             "type": "event_started", "event_id": id.0, "origin": kind(origin), "at_ns": ns(at),
         }),
@@ -1505,6 +1585,94 @@ mod tests {
     use super::*;
     use crate::event_trace::{AttributeValue, EventId, Milestone, Phase, SpanId, SpanKind, Status};
 
+    #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
+    #[test]
+    fn a_collector_started_before_input_publishes_to_the_requesting_session() {
+        const CASE: &str = "OV_TEST_COLLECTOR_REQUEST_NOTIFIER";
+        if std::env::var_os(CASE).is_none() {
+            use std::os::unix::process::CommandExt;
+            let mut child = std::process::Command::new(std::env::current_exe().unwrap());
+            child.args(["--exact", "tui::interaction_collector::tests::a_collector_started_before_input_publishes_to_the_requesting_session", "--nocapture"])
+                .env(CASE, "1");
+            // SAFETY: the isolated process and all its threads inherit blocked
+            // SIGWINCH. Only async-signal-safe operations run before exec.
+            unsafe {
+                child.pre_exec(|| {
+                    let mut blocked = std::mem::zeroed();
+                    libc::sigemptyset(&mut blocked);
+                    libc::sigaddset(&mut blocked, libc::SIGWINCH);
+                    if libc::sigprocmask(libc::SIG_BLOCK, &blocked, std::ptr::null_mut()) != 0 {
+                        return Err(std::io::Error::last_os_error());
+                    }
+                    Ok(())
+                });
+            }
+            let output = child.output().unwrap();
+            assert!(
+                output.status.success(),
+                "{}{}",
+                String::from_utf8_lossy(&output.stdout),
+                String::from_utf8_lossy(&output.stderr)
+            );
+            return;
+        }
+        let reader = event_trace::start_session(
+            event_trace::DEFAULT_CAPTURE_CAPACITY,
+            event_trace::DEFAULT_QUEUED_BATCHES,
+            Instant::now(),
+        )
+        .unwrap();
+        let (mut collector, warning) = Collector::start(reader, Default::default(), None, false);
+        assert!(warning.is_none());
+        let wake = crate::wake::UiWake::new().unwrap();
+        for width in [100, 54] {
+            assert!(collector.capture(width));
+            let deadline = Instant::now() + Duration::from_secs(5);
+            while wake.notifier.worker_bits() & crate::wake::COLLECTOR_RESULTS == 0
+                && Instant::now() < deadline
+            {
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            assert_ne!(
+                wake.notifier.take_worker_bits() & crate::wake::COLLECTOR_RESULTS,
+                0,
+                "collector reply used no direct session notification"
+            );
+            assert!(collector.result_ready());
+            assert!(matches!(collector.poll(), Some(Reply::Snapshot(_))));
+            assert!(!collector.result_ready());
+        }
+        let service = collector.service.take().unwrap();
+        drop(service.request);
+        service.job.wait_result().unwrap();
+    }
+
+    #[test]
+    fn reply_progress_is_nonconsuming_and_late_commit_stays_consumed() {
+        let progress = Arc::new(ResultProgress::new());
+        let (send, receive) = mpsc::sync_channel(1);
+        let mut replies = Replies::new(send.clone(), Arc::clone(&progress));
+        assert!(replies.publish(Reply::Error("first".into())));
+        assert!(progress.ready_after(0));
+        let first = receive.try_recv().unwrap();
+        assert!(!progress.ready_after(first.sequence));
+        send.send(Published {
+            sequence: 2,
+            value: Reply::Error("early".into()),
+        })
+        .unwrap();
+        let early = receive.try_recv().unwrap();
+        assert!(!progress.ready_after(early.sequence));
+        progress.commit(early.sequence);
+        assert!(!progress.ready_after(early.sequence));
+        assert!(matches!(receive.try_recv(), Err(TryRecvError::Empty)));
+        progress.commit(3);
+        assert!(
+            progress.ready_after(early.sequence),
+            "an empty probe cannot acknowledge a later publication"
+        );
+    }
+
     #[test]
     fn first_explicit_report_includes_deferred_batches_without_another_frame() {
         let at = Instant::now();
@@ -1553,6 +1721,7 @@ mod tests {
                 .send(Request {
                     kind,
                     context: None,
+                    notification: crate::wake::NotificationContext::capture(),
                 })
                 .unwrap();
             drop(request);
@@ -1560,14 +1729,14 @@ mod tests {
             collect(
                 reader,
                 requests,
-                replies,
+                Replies::new(replies, Arc::new(ResultProgress::new())),
                 Default::default(),
                 &AtomicBool::new(false),
                 false,
                 &WorkerPermit::for_test(),
             )
             .unwrap();
-            match reply.try_recv().unwrap() {
+            match reply.try_recv().unwrap().value {
                 Reply::Snapshot(snapshot) => assert!(snapshot.projection.contains("backward-char")),
                 Reply::Dump(text) => {
                     let dump: Value = serde_json::from_str(&text).unwrap();
@@ -2867,6 +3036,7 @@ mod tests {
                     "effective_record_capacity": self.settings.capture_capacity,
                     "fixed_record_capacity": event_trace::RECORDS_PER_BATCH,
                     "fixed_batch_bytes": event_trace::BATCH_BYTES,
+                "fixed_capture_bytes": event_trace::CAPTURE_BYTES,
                 },
                 "queued_batches": {
                     "configured_capacity": self.settings.queued_batches,

@@ -659,9 +659,12 @@ fn read_stdin_buffer(options: &StdinOptions) -> Result<Resolved, String> {
 const DEFAULT_MIME: &str = "text/x-org";
 
 pub(crate) fn run() {
+    run_arguments(env::args_os().collect());
+}
+
+fn run_arguments(arguments: Vec<std::ffi::OsString>) {
     tui::capture_startup_environment();
     install_worker_panic_hook();
-    let arguments: Vec<_> = env::args_os().collect();
     if arguments
         .get(1)
         .is_some_and(|argument| argument == "tmux-pick")
@@ -708,7 +711,10 @@ pub(crate) fn run() {
         });
         process::exit(status);
     }
-    let program = env::args().next().unwrap_or_default();
+    let program = arguments
+        .first()
+        .map(|value| value.to_string_lossy().into_owned())
+        .unwrap_or_default();
     let (mut args, peek) =
         parse_invocation(arguments).unwrap_or_else(|error| exit_parse_error(error));
     if let Err(error) = args.normalize_stdin() {
@@ -1199,6 +1205,25 @@ pub(crate) fn run() {
     }
 }
 
+/// Isolated CLI regressions fail before any forbidden startup side effect.
+#[cfg(all(test, target_os = "linux"))]
+pub(crate) mod startup_audit {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    static FORBID: AtomicBool = AtomicBool::new(false);
+    pub(crate) fn forbid() {
+        FORBID.store(true, Ordering::Relaxed);
+    }
+    pub(crate) fn check(action: &str) {
+        if FORBID.load(Ordering::Relaxed) {
+            use std::io::Write;
+            let _ = writeln!(std::io::stderr(), "non-TUI startup attempted {action}");
+            // SAFETY: only the isolated CLI test child arms this guard. Exit
+            // cannot be swallowed by a background job's panic containment.
+            unsafe { libc::_exit(125) };
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{
@@ -1207,6 +1232,99 @@ mod tests {
     };
     use crate::render::Decorations;
     use clap::{Command, CommandFactory, Parser};
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn non_tui_commands_never_start_listener_detect_wait_or_change_affinity() {
+        const CASE: &str = "OV_TEST_NON_TUI_ARGUMENTS";
+        if let Ok(arguments) = std::env::var(CASE) {
+            super::startup_audit::forbid();
+            let arguments: Vec<String> = serde_json::from_str(&arguments).unwrap();
+            super::run_arguments(arguments.into_iter().map(Into::into).collect());
+            return;
+        }
+        use std::{
+            io::Write,
+            process::{Command, Stdio},
+        };
+        let fixture = crate::test_fixtures::FixtureDir::new(&[
+            ("host.org", br#"* Members
+#+BEGIN: ov-query :scope "." :entries files :query "(contains GROUPS \"C14\")" :format table :columns "@title,CARD_ID"
+stale stored row
+#+END:
+"#),
+            ("member.org", b"#+title: Current member\n* COMMENT meta\n:PROPERTIES:\n:CARD_ID: C22\n:GROUPS: C14\n:END:\n* Content\n"),
+            ("plain.org", b"* Alpha\nPlain body\n"),
+        ]);
+        let repository = fixture.path().to_owned();
+        crate::worker::WorkerJob::spawn("Non-TUI CLI fixture", move |permit| {
+            for arguments in [&["init", "--quiet"][..], &["add", "--", "plain.org"][..]] {
+                let output = permit
+                    .run(
+                        Command::new("git").current_dir(&repository).args(arguments),
+                        std::time::Duration::from_secs(5),
+                    )
+                    .map_err(|error| error.to_string())?;
+                if !output.success() {
+                    return Err("could not prepare isolated Git fixture".into());
+                }
+            }
+            Ok(())
+        })
+        .wait_result()
+        .unwrap();
+        let plain = fixture
+            .path()
+            .join("plain.org")
+            .to_string_lossy()
+            .into_owned();
+        let host = fixture
+            .path()
+            .join("host.org")
+            .to_string_lossy()
+            .into_owned();
+        let cases = [
+            vec!["ov", &plain],
+            vec!["ov", &plain, "--print"],
+            vec!["ov", &plain, "--plain"],
+            vec!["ov", &plain, "--pretty"],
+            vec!["ov", "peek", "Alpha", &plain],
+            vec!["ov", &host, "--print", "--plain"],
+            vec!["ov", "fix-org-links", "--dry-run", &plain],
+            vec!["ov", "--stdin", "--plain"],
+        ];
+        for mode in ["off", "on"] {
+            for arguments in &cases {
+                let mut child = Command::new(std::env::current_exe().unwrap())
+                    .args(["--exact", "cli::tests::non_tui_commands_never_start_listener_detect_wait_or_change_affinity", "--nocapture"])
+                    .env(CASE, serde_json::to_string(arguments).unwrap())
+                    .current_dir(fixture.path())
+                    .env("OV_UI_ACTIVE_WAIT", mode)
+                    .env("OV_UI_WAIT_HINT", "0x00")
+                    .env_remove("OV_WORKER_AFFINITY")
+                    .env("XDG_CONFIG_HOME", fixture.path().join("config"))
+                    .env("XDG_STATE_HOME", fixture.path().join("state"))
+                    .env("XDG_DATA_HOME", fixture.path().join("data"))
+                    .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped())
+                    .spawn().unwrap();
+                let mut input = child.stdin.take().unwrap();
+                if arguments.contains(&"--stdin") {
+                    input.write_all(b"* Piped\nPipe body\n").unwrap();
+                }
+                drop(input);
+                let output = child.wait_with_output().unwrap();
+                assert!(
+                    output.status.success(),
+                    "{mode} {arguments:?}: {:?} {}",
+                    output.status,
+                    String::from_utf8_lossy(&output.stderr)
+                );
+                if arguments.contains(&host.as_str()) {
+                    assert!(String::from_utf8_lossy(&output.stdout).contains("Current member"));
+                }
+            }
+        }
+    }
 
     #[test]
     fn diagnostic_writer_preserves_multiline_layout_and_neutralizes_controls() {

@@ -89,6 +89,14 @@ argument definitions and enables zoom after successful typed conversion.
   metadata, but must preserve the loaded source text byte for byte. Terminal
   sanitization remains a separate display step.
 
+=cli::run= passes the process argument vector to the one =run_arguments=
+implementation. Isolated CLI regressions exercise that same path with redirected
+output, explicit print styles, noninteractive peek, query output, dry-run link
+repair and piped stdin, with active waiting on and off. Test-only guards fail
+before listener startup, MWAITX detection or affinity application; non-TUI output
+cannot acquire those UI startup side effects. Explicit interactive viewing keeps
+its existing terminal admission rules.
+
 CLI stderr diagnostics use one writer that sanitizes the complete formatted
 message, including nested loading errors, maintenance errors and Clap argument
 errors. Shared text sanitation neutralizes terminal and bidi controls while

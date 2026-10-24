@@ -5,7 +5,7 @@ use serde::Serialize;
 use std::{
     cell::{Cell, RefCell},
     marker::PhantomData,
-    ops::Deref,
+    ops::{Deref, DerefMut},
     rc::Rc,
     sync::{
         atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering},
@@ -26,6 +26,7 @@ pub(crate) const RECORD_BYTES: usize = std::mem::size_of::<Record>();
 // New metadata must fit the existing fixed capture and retained-ring stride.
 const _: () = assert!(RECORD_BYTES == 96);
 pub(crate) const BATCH_BYTES: usize = std::mem::size_of::<Batch>();
+pub(crate) const CAPTURE_BYTES: usize = std::mem::size_of::<Capture>();
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]
 pub(crate) struct TraceId(pub u128);
@@ -278,6 +279,170 @@ pub(crate) enum PointerRegion {
     Popup,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+pub(crate) struct ProcessingBits {
+    pub pending: u64,
+    pub armed: u64,
+    pub collected: u64,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum WorkKind {
+    Pending,
+    Armed,
+    Collected,
+}
+impl ProcessingBits {
+    pub(crate) fn observe(&mut self, kind: WorkKind, mask: u64) {
+        let target = match kind {
+            WorkKind::Pending => &mut self.pending,
+            WorkKind::Armed => &mut self.armed,
+            WorkKind::Collected => &mut self.collected,
+        };
+        *target |= mask;
+    }
+}
+
+/// UI-owned idle accounting, copied once at admission into the existing trace.
+/// Counts are observed exits, not an architectural MWAITX exit-status register.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+pub(crate) struct InputWait {
+    pub path: InputWaitPath,
+    pub ended: WaitEnd,
+    pub cpu: Option<u32>,
+    pub placement: &'static str,
+    pub event: u64,
+    pub worker_bits: u64,
+    pub notification_generation: u64,
+    pub read_ns: Option<u64>,
+    pub publish_ns: Option<u64>,
+    pub wake_ns: Option<u64>,
+    pub admission_ns: Option<u64>,
+    pub monitored: u32,
+    pub store: u32,
+    pub timeout: u32,
+    pub spurious: u32,
+    pub recheck: u32,
+    pub kernel_expired: u32,
+    pub kernel_uncovered: u32,
+    pub kernel_unavailable: u32,
+}
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+pub(crate) struct WaitCounts {
+    pub path: InputWaitPath,
+    pub ended: WaitEnd,
+    pub monitored: u32,
+    pub store: u32,
+    pub timeout: u32,
+    pub spurious: u32,
+    pub recheck: u32,
+    pub kernel_expired: u32,
+    pub kernel_uncovered: u32,
+    pub kernel_unavailable: u32,
+}
+impl InputWait {
+    pub(crate) fn records(self, id: EventId) -> [Record; 3] {
+        [
+            Record::InputWait {
+                id,
+                wait: WaitCounts {
+                    path: self.path,
+                    ended: self.ended,
+                    monitored: self.monitored,
+                    store: self.store,
+                    timeout: self.timeout,
+                    spurious: self.spurious,
+                    recheck: self.recheck,
+                    kernel_expired: self.kernel_expired,
+                    kernel_uncovered: self.kernel_uncovered,
+                    kernel_unavailable: self.kernel_unavailable,
+                },
+            },
+            Record::InputDelivery {
+                id,
+                read_ns: self.read_ns,
+                publish_ns: self.publish_ns,
+                wake_ns: self.wake_ns,
+                admission_ns: self.admission_ns,
+            },
+            Record::InputWaitState {
+                id,
+                cpu: self.cpu,
+                placement: self.placement,
+                worker_bits: self.worker_bits,
+                notification_generation: self.notification_generation,
+            },
+        ]
+    }
+    pub(crate) fn observe(&mut self, record: Record) {
+        match record {
+            Record::InputWait { id, wait } => {
+                self.event = id.0;
+                self.path = wait.path;
+                self.ended = wait.ended;
+                self.monitored = wait.monitored;
+                self.store = wait.store;
+                self.timeout = wait.timeout;
+                self.spurious = wait.spurious;
+                self.recheck = wait.recheck;
+                self.kernel_expired = wait.kernel_expired;
+                self.kernel_uncovered = wait.kernel_uncovered;
+                self.kernel_unavailable = wait.kernel_unavailable;
+            }
+            Record::InputDelivery {
+                read_ns,
+                publish_ns,
+                wake_ns,
+                admission_ns,
+                ..
+            } => {
+                self.read_ns = read_ns;
+                self.publish_ns = publish_ns;
+                self.wake_ns = wake_ns;
+                self.admission_ns = admission_ns;
+            }
+            Record::InputWaitState {
+                cpu,
+                placement,
+                worker_bits,
+                notification_generation,
+                ..
+            } => {
+                self.cpu = cpu;
+                self.placement = placement;
+                self.worker_bits = worker_bits;
+                self.notification_generation = notification_generation;
+            }
+            _ => (),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum WaitEnd {
+    #[default]
+    None,
+    Store,
+    SliceTimeout,
+    Spurious,
+    Recheck,
+    KernelWake,
+    KernelTimeout,
+}
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum InputWaitPath {
+    #[default]
+    Queued,
+    Direct,
+    Monitored,
+    Recheck,
+    Expired,
+    Uncovered(&'static str),
+    Unavailable,
+}
+
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Record {
     EventStarted {
@@ -362,6 +527,29 @@ pub(crate) enum Record {
         action: Option<u32>,
     },
     /// Decoded terminal input before dispatch rewrites or deferred replay.
+    WorkBits {
+        id: EventId,
+        kind: WorkKind,
+        mask: u64,
+    },
+    InputWait {
+        id: EventId,
+        wait: WaitCounts,
+    },
+    InputDelivery {
+        id: EventId,
+        read_ns: Option<u64>,
+        publish_ns: Option<u64>,
+        wake_ns: Option<u64>,
+        admission_ns: Option<u64>,
+    },
+    InputWaitState {
+        id: EventId,
+        cpu: Option<u32>,
+        placement: &'static str,
+        worker_bits: u64,
+        notification_generation: u64,
+    },
     InputKey {
         id: EventId,
         key: crossterm::event::KeyEvent,
@@ -574,12 +762,46 @@ impl Drop for Reader {
     }
 }
 
+/// The producer's trace storage also retains bounded integer summaries for a
+/// slow report before its batches reach the collector. These facts travel as
+/// WorkBits records; they are never a scheduler or readiness side channel.
+struct Capture {
+    batch: Batch,
+    processing: [(u64, ProcessingBits); 128],
+    collected_in_pass: Option<u64>,
+}
+impl Capture {
+    const EMPTY: Self = Self {
+        batch: Batch::EMPTY,
+        collected_in_pass: None,
+        processing: [(
+            0,
+            ProcessingBits {
+                pending: 0,
+                armed: 0,
+                collected: 0,
+            },
+        ); 128],
+    };
+}
+impl Deref for Capture {
+    type Target = Batch;
+    fn deref(&self) -> &Batch {
+        &self.batch
+    }
+}
+impl DerefMut for Capture {
+    fn deref_mut(&mut self) -> &mut Batch {
+        &mut self.batch
+    }
+}
+
 static RECORDER: OnceLock<Recorder> = OnceLock::new();
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 static PROCESS_NONCE: OnceLock<u64> = OnceLock::new();
 static NEXT_THREAD: AtomicU32 = AtomicU32::new(1);
 thread_local! {
-    static BUFFER: RefCell<Batch> = const { RefCell::new(Batch::EMPTY) };
+    static BUFFER: RefCell<Capture> = const { RefCell::new(Capture::EMPTY) };
     static CONTEXT: Cell<Option<Context>> = const { Cell::new(None) };
     static COMMAND: Cell<Option<(EventId, CommandIdentity)>> = const { Cell::new(None) };
     static SUPPRESSED: Cell<bool> = const { Cell::new(false) };
@@ -721,6 +943,70 @@ pub(crate) fn current_command() -> Option<CommandIdentity> {
     COMMAND
         .get()
         .and_then(|(id, command)| (id == context.event_id).then_some(command))
+}
+
+pub(crate) fn work_bits(id: EventId) -> Option<ProcessingBits> {
+    BUFFER.with_borrow(|capture| {
+        let (owner, bits) = capture.processing[id.0 as usize % 128];
+        (owner == id.0).then_some(bits)
+    })
+}
+pub(crate) fn record_work_for(id: EventId, kind: WorkKind, mask: u64) {
+    if mask == 0 && kind != WorkKind::Pending {
+        return;
+    }
+    BUFFER.with_borrow_mut(|capture| {
+        let (owner, bits) = &mut capture.processing[id.0 as usize % 128];
+        if *owner != id.0 {
+            *owner = id.0;
+            *bits = ProcessingBits::default();
+        }
+        bits.observe(kind, mask);
+    });
+    emit(Record::WorkBits { id, kind, mask });
+}
+pub(crate) fn record_work(kind: WorkKind, mask: u64) {
+    if kind == WorkKind::Collected {
+        BUFFER.with_borrow_mut(|capture| {
+            if let Some(collected) = capture.collected_in_pass.as_mut() {
+                *collected |= mask;
+            }
+        });
+    }
+    if let Some(context) = current() {
+        record_work_for(context.event_id, kind, mask);
+    }
+}
+
+/// Diagnostic capture for one existing UI collection pass. It carries only
+/// drained-result facts to the subsequent admission, never readiness or policy.
+/// Drop also closes passes that return before admitting an input.
+pub(crate) struct WorkPass {
+    previous: Option<u64>,
+    active: bool,
+    _thread_bound: PhantomData<Rc<()>>,
+}
+impl WorkPass {
+    pub(crate) fn begin() -> Self {
+        Self {
+            previous: BUFFER.with_borrow_mut(|capture| capture.collected_in_pass.replace(0)),
+            active: true,
+            _thread_bound: PhantomData,
+        }
+    }
+    pub(crate) fn finish(mut self) -> u64 {
+        self.active = false;
+        BUFFER.with_borrow_mut(|capture| {
+            std::mem::replace(&mut capture.collected_in_pass, self.previous).unwrap_or(0)
+        })
+    }
+}
+impl Drop for WorkPass {
+    fn drop(&mut self) {
+        if self.active {
+            BUFFER.with_borrow_mut(|capture| capture.collected_in_pass = self.previous);
+        }
+    }
 }
 
 pub(crate) fn set_command(command: CommandIdentity) {
@@ -869,7 +1155,8 @@ fn emit_to(recorder: &Recorder, record: Record) {
         if batch.len >= recorder.capture_capacity {
             recorder.shared.dropped.fetch_add(1, Ordering::Relaxed);
         } else {
-            batch.records[batch.len] = Some(record);
+            let index = batch.len;
+            batch.records[index] = Some(record);
             batch.len += 1;
         }
     });
@@ -1162,7 +1449,7 @@ mod tests {
     #[test]
     fn an_empty_flush_sends_nothing_and_leaves_the_tls_array_in_place() {
         let (recorder, mut reader) = transport(DEFAULT_CAPTURE_CAPACITY, 1);
-        BUFFER.with_borrow_mut(|buffer| *buffer = Batch::EMPTY);
+        BUFFER.with_borrow_mut(|buffer| buffer.batch = Batch::EMPTY);
         emit_to(&recorder, record());
         flush_to(&recorder);
         drop(reader.try_recv().unwrap());
@@ -1189,7 +1476,7 @@ mod tests {
     #[test]
     fn many_live_prefix_publications_recycle_without_loss_or_allocation() {
         let (recorder, mut reader) = transport(DEFAULT_CAPTURE_CAPACITY, 2);
-        BUFFER.with_borrow_mut(|buffer| *buffer = Batch::EMPTY);
+        BUFFER.with_borrow_mut(|buffer| buffer.batch = Batch::EMPTY);
         let ((), allocations) = crate::alloc_count::count_allocations(|| {
             for id in 0..4096 {
                 for offset in 0..3 {
@@ -1222,7 +1509,7 @@ mod tests {
     #[test]
     fn rejected_publications_return_their_boxes_for_later_frames() {
         let (recorder, mut reader) = transport(DEFAULT_CAPTURE_CAPACITY, 1);
-        BUFFER.with_borrow_mut(|buffer| *buffer = Batch::EMPTY);
+        BUFFER.with_borrow_mut(|buffer| buffer.batch = Batch::EMPTY);
         emit_to(&recorder, record());
         flush_to(&recorder);
         for _ in 0..128 {
@@ -1403,7 +1690,7 @@ mod tests {
     #[test]
     fn coalesced_event_boundaries_publish_before_capture_overflows_without_allocating() {
         let (recorder, mut reader) = transport(DEFAULT_CAPTURE_CAPACITY, DEFAULT_QUEUED_BATCHES);
-        BUFFER.with_borrow_mut(|buffer| *buffer = Batch::EMPTY);
+        BUFFER.with_borrow_mut(|buffer| buffer.batch = Batch::EMPTY);
         let ((), allocations) = crate::alloc_count::count_allocations(|| {
             for _ in 0..256 {
                 for _ in 0..9 {
@@ -1466,6 +1753,77 @@ mod tests {
         assert_eq!(current(), previous);
     }
     #[test]
+    fn wait_and_processing_evidence_capture_allocates_nothing() {
+        let (recorder, mut reader) = transport(DEFAULT_CAPTURE_CAPACITY, 1);
+        reader.set_current_thread_waker();
+        BUFFER.with_borrow_mut(|buffer| buffer.len = 0);
+        let id = EventId(95);
+        let wait = InputWait {
+            event: id.0,
+            path: InputWaitPath::Monitored,
+            ended: WaitEnd::Store,
+            monitored: 1,
+            store: 1,
+            cpu: Some(3),
+            placement: "unpinned",
+            read_ns: Some(10),
+            publish_ns: Some(20),
+            wake_ns: Some(30),
+            admission_ns: Some(40),
+            ..Default::default()
+        };
+        let ((), allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..4 {
+                for record in wait.records(id) {
+                    emit_to(&recorder, record);
+                }
+                record_work_for(id, WorkKind::Pending, crate::wake::MODE_RESULTS);
+                record_work_for(id, WorkKind::Armed, 1);
+                record_work_for(id, WorkKind::Collected, crate::wake::SOURCE_RESULTS);
+            }
+            flush_to(&recorder);
+            assert!(reader.try_recv().is_ok());
+            assert_eq!(
+                work_bits(id).unwrap(),
+                ProcessingBits {
+                    pending: crate::wake::MODE_RESULTS,
+                    armed: 1,
+                    collected: crate::wake::SOURCE_RESULTS,
+                }
+            );
+        });
+        assert_eq!(allocations, 0);
+        assert_eq!(RECORD_BYTES, 96);
+        record_work_for(EventId(id.0 + 128), WorkKind::Pending, 0);
+        assert!(
+            work_bits(id).is_none(),
+            "evicted integer facts must be unknown"
+        );
+    }
+
+    #[test]
+    fn collection_pass_keeps_actual_drains_without_an_ambient_event() {
+        let _context = without_context();
+        let ((), allocations) = crate::alloc_count::count_allocations(|| {
+            let pass = WorkPass::begin();
+            record_work(WorkKind::Collected, crate::wake::MODE_RESULTS);
+            record_work(WorkKind::Collected, crate::wake::SOURCE_RESULTS);
+            record_work(WorkKind::Armed, 1);
+            assert_eq!(
+                pass.finish(),
+                crate::wake::MODE_RESULTS | crate::wake::SOURCE_RESULTS
+            );
+            assert_eq!(WorkPass::begin().finish(), 0);
+            {
+                let _abandoned = WorkPass::begin();
+                record_work(WorkKind::Collected, crate::wake::FILE_RESULTS);
+            }
+            assert_eq!(WorkPass::begin().finish(), 0);
+        });
+        assert_eq!(allocations, 0);
+    }
+
+    #[test]
     fn first_and_warm_capture_and_flush_allocate_nothing() {
         let (recorder, mut reader) = transport(DEFAULT_CAPTURE_CAPACITY, 1);
         reader.set_current_thread_waker();
@@ -1491,7 +1849,7 @@ mod tests {
     #[test]
     fn atomic_command_identity_keeps_record_size_and_capture_allocation_free() {
         let (recorder, mut reader) = transport(DEFAULT_CAPTURE_CAPACITY, 1);
-        BUFFER.with_borrow_mut(|buffer| *buffer = Batch::EMPTY);
+        BUFFER.with_borrow_mut(|buffer| buffer.batch = Batch::EMPTY);
         let context = Context::root(new_event_id());
         let ((), allocations) = crate::alloc_count::count_allocations(|| {
             emit_to(
@@ -1520,7 +1878,7 @@ mod tests {
     #[test]
     fn capture_overflow_drops_a_whole_command_and_next_global_has_no_stale_mode() {
         let (recorder, mut reader) = transport(MIN_CAPTURE_CAPACITY, 1);
-        BUFFER.with_borrow_mut(|buffer| *buffer = Batch::EMPTY);
+        BUFFER.with_borrow_mut(|buffer| buffer.batch = Batch::EMPTY);
         let context = Context::root(new_event_id());
         for _ in 0..MIN_CAPTURE_CAPACITY - 1 {
             emit_to(&recorder, record());

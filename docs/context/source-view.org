@@ -381,6 +381,10 @@ separate allocation cost. Source-worker lifecycle regressions live in
   non-consuming, allocation-free and lock-free; C903 retains total progress for
   ordinary collection admission. No channel, thread hop or scheduling path is
   added by the receipt metadata.
+  The wait also borrows optional projection and literal-style job readiness
+  without polling or adopting rows. Active source search retains kernel waiting.
+  The runner maps the once-per-wake source hint into the existing source-result
+  dirty bit; demand, bounded collection, rearming and adoption order stay intact.
 - Retained source windows reconcile the session theme during shared buffer
   geometry polling, even when their size is unchanged. Syntax changes reuse
   the existing highlight demand and readiness hold; face-only changes still

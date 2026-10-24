@@ -889,6 +889,10 @@ impl<'a> TraceIndex<'a> {
                 | Record::Milestone { id, .. }
                 | Record::Presentation { id, .. }
                 | Record::Resource { id, .. }
+                | Record::WorkBits { id, .. }
+                | Record::InputDelivery { id, .. }
+                | Record::InputWaitState { id, .. }
+                | Record::InputWait { id, .. }
                 | Record::InputKey { id, .. }
                 | Record::StartupRequest { id, .. }
                 | Record::OwnerMode { id, .. }
@@ -1294,6 +1298,23 @@ fn event_details(
         dispatch.summary(sample, command_name.as_deref()),
     ));
     node.body.extend(memory);
+    let mut wait = None;
+    let mut work = None;
+    for record in records {
+        match **record {
+            record @ (Record::InputWait { .. }
+            | Record::InputDelivery { .. }
+            | Record::InputWaitState { .. }) => {
+                wait.get_or_insert_with(crate::event_trace::InputWait::default)
+                    .observe(record);
+            }
+            Record::WorkBits { kind, mask, .. } => work
+                .get_or_insert_with(crate::event_trace::ProcessingBits::default)
+                .observe(kind, mask),
+            _ => (),
+        }
+    }
+    let wait_before_admission = wait;
     if let Some(target) = records.iter().find_map(|record| match record {
         Record::StartupRequest { target, .. } => Some(*target),
         _ => None,
@@ -1456,6 +1477,9 @@ fn event_details(
     });
     if let Some(wait) = admission {
         table.push(table_row("Before UI admission", elapsed(wait)));
+    }
+    if let Some(wait) = wait_before_admission {
+        table.extend(super::interaction_wait::rows(&wait, work));
     }
     let mut omitted = (0u64, 0u64);
     let mut raw_retained = false;

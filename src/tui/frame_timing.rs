@@ -68,6 +68,7 @@ pub(super) struct FrameTimer {
     canvas_started: Option<Instant>,
     /// The frame refreshed a shown `*log*`.
     log_refresh: bool,
+    pub(super) wait: Option<crate::event_trace::InputWait>,
 }
 
 /// How long each phase of a presented frame took.
@@ -104,6 +105,18 @@ impl FrameTimer {
         if self.started.is_none() {
             self.started = Some((now, trigger));
         }
+    }
+
+    pub(super) fn input_with_wait(
+        &mut self,
+        now: Instant,
+        trigger: Trigger,
+        wait: Option<crate::event_trace::InputWait>,
+    ) {
+        if self.started.is_none() {
+            self.wait = wait;
+        }
+        self.input(now, trigger);
     }
 
     /// A loop pass begins; the first after the frame started ends its
@@ -204,6 +217,8 @@ pub(super) struct FrameReport {
     pub(super) total: Duration,
     pub(super) phases: Phases,
     pub(super) context: FrameContext,
+    pub(super) wait: Option<crate::event_trace::InputWait>,
+    pub(super) work: Option<crate::event_trace::ProcessingBits>,
 }
 
 impl FrameReport {
@@ -256,6 +271,9 @@ impl FrameReport {
                 .filter(|(_, time)| !time.is_zero())
                 .map(|(name, time)| vec![(*name).into(), duration_label(*time).into()]),
         );
+        if let Some(wait) = &self.wait {
+            rows.extend(super::interaction_wait::rows(wait, self.work));
+        }
         node.body.push(OrgBlock::Table(rows));
         let mut context = self.context.to_org_node();
         context.title = "Context".into();

@@ -737,6 +737,7 @@ pub(super) fn publish<Storage: AsRef<FrameScratch>>(
                 Some(super::interaction_input::InputEvent::synthetic(event));
         }
     }
+    let wait = frame.display.timer.wait;
     if let Some(outlier) = frame.display.timer.presented(writing, Instant::now()) {
         // Over budget: to `*log*` only, never the echo area.
         messages.push_frame(frame_report(
@@ -745,6 +746,7 @@ pub(super) fn publish<Storage: AsRef<FrameScratch>>(
             &frame.input.keymap,
             frame.display.surface,
             frame.display.presenter.last_written(),
+            wait,
         ));
     }
     // Pacing bounds terminal output. A flush that changed nothing on the

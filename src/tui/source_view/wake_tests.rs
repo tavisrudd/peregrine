@@ -105,3 +105,118 @@ fn an_idle_source_service_poll_does_not_allocate() {
     });
     assert_eq!(allocations, 0);
 }
+
+#[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
+#[test]
+fn source_service_and_opener_publish_directly_without_sigwinch() {
+    const CASE: &str = "OV_TEST_SOURCE_DIRECT_EPOCH";
+    if std::env::var_os(CASE).is_none() {
+        use std::os::unix::process::CommandExt;
+        let mut child = std::process::Command::new(std::env::current_exe().unwrap());
+        child
+            .args(["--exact", "tui::source_view::wake_tests::source_service_and_opener_publish_directly_without_sigwinch", "--nocapture"])
+            .env(CASE, "1");
+        // SAFETY: only async-signal-safe mask operations run between fork and
+        // exec. All threads of the isolated test inherit blocked SIGWINCH, so
+        // a kernel signal cannot masquerade as direct doorbell publication.
+        unsafe {
+            child.pre_exec(|| {
+                let mut blocked = std::mem::zeroed();
+                libc::sigemptyset(&mut blocked);
+                libc::sigaddset(&mut blocked, libc::SIGWINCH);
+                if libc::sigprocmask(libc::SIG_BLOCK, &blocked, std::ptr::null_mut()) != 0 {
+                    return Err(io::Error::last_os_error());
+                }
+                Ok(())
+            });
+        }
+        let output = child.output().unwrap();
+        assert!(
+            output.status.success(),
+            "{}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        return;
+    }
+
+    let wake = crate::wake::UiWake::new().unwrap();
+    wake.notifier.take_worker_bits();
+    let token = Arc::new(());
+    let (_outline_output, outline_results) = mpsc::channel();
+    let (demand, results) = service::SourceService::start(
+        setup(CHUNK),
+        token.clone(),
+        service::OutlineWork::new(outline_results, None),
+    )
+    .unwrap();
+    demand
+        .send(Request {
+            epoch: 0,
+            chunks: vec![0],
+            visible: None,
+            full_pass: false,
+            syntax: SyntaxColours::default(),
+            context: None,
+        })
+        .unwrap();
+    assert!(wake.poll(Duration::from_secs(5)).unwrap());
+    assert_ne!(wake.notifier.worker_bits() & crate::wake::SOURCE_RESULTS, 0);
+    // The runner takes one word per wake. Only its source bit enters C903's
+    // optional-work word; neither generic results nor notices request demand.
+    let mask = wake.notifier.take_worker_bits();
+    let unrelated = crate::wake::WORKER_RESULTS | crate::wake::EXTERNAL_NOTICES;
+    let dirty = super::super::frame_state::SOURCE_DEMAND_DIRTY
+        | super::super::input_orchestration::source_results_dirty(mask | unrelated);
+    assert_eq!(
+        dirty,
+        super::super::frame_state::SOURCE_DEMAND_DIRTY
+            | super::super::frame_state::SOURCE_RESULTS_DIRTY
+    );
+    assert_eq!(
+        super::super::input_orchestration::source_results_dirty(unrelated),
+        0
+    );
+    assert_eq!(wake.notifier.take_worker_bits(), 0);
+    assert!(
+        demand.notifying_results_ready(),
+        "taking the hint cannot consume the result"
+    );
+    demand.poll();
+    assert!(!demand.notifying_results_ready());
+    assert!(results
+        .try_iter()
+        .any(|result| matches!(result, HighlightResult::Chunk { rows: Ok(_), .. })));
+    drop(demand);
+    let until = std::time::Instant::now() + Duration::from_secs(5);
+    while Arc::strong_count(&token) != 1 {
+        assert!(
+            std::time::Instant::now() < until,
+            "source worker did not stop"
+        );
+        thread::yield_now();
+    }
+
+    wake.notifier.take_worker_bits();
+    let mut command = std::process::Command::new("sh");
+    command.args(["-c", "exit 3"]);
+    assert!(!crate::tui::external::notices_ready());
+    let opener = crate::tui::external::spawn_reaped(command, "Epoch opener").unwrap();
+    assert_eq!(opener.join().unwrap().unwrap().code(), Some(3));
+    assert_ne!(
+        wake.notifier.worker_bits() & crate::wake::EXTERNAL_NOTICES,
+        0
+    );
+    assert!(crate::tui::external::notices_ready());
+    assert!(crate::tui::external::take_notices()
+        .contains(&"Epoch opener exited with status 3".to_owned()));
+    assert!(!crate::tui::external::notices_ready());
+
+    // SAFETY: sigpending initializes the valid, writable set on success.
+    let pending = unsafe {
+        let mut pending = std::mem::zeroed();
+        assert_eq!(libc::sigpending(&mut pending), 0);
+        libc::sigismember(&pending, libc::SIGWINCH)
+    };
+    assert_eq!(pending, 0, "ordinary producers sent SIGWINCH");
+}

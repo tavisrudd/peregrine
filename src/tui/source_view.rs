@@ -928,10 +928,13 @@ fn spawn_highlight_worker(
     token: Arc<()>,
 ) -> io::Result<()> {
     let context = crate::event_trace::current();
+    let notification =
+        crate::wake::NotificationContext::capture().for_worker(crate::wake::SOURCE_RESULTS);
     thread::Builder::new()
         .name("ov-highlight-source".to_owned())
         .spawn(move || {
             let _token = token;
+            let _notification = notification.install();
             highlight_worker(setup, requests, results, context);
         })
         .map(drop)
@@ -946,9 +949,12 @@ fn spawn_highlight_worker_recording(
     notifying: Arc<service::NotifyingProgress>,
 ) -> io::Result<()> {
     let context = crate::event_trace::current();
+    let notification =
+        crate::wake::NotificationContext::capture().for_worker(crate::wake::SOURCE_RESULTS);
     thread::Builder::new()
         .name("ov-highlight-source".to_owned())
         .spawn(move || {
+            let _notification = notification.install();
             let _token = token;
             let _completion = SourcePublicationEnd(publications.clone(), Some(notifying.clone()));
             let mut wake = move || {
@@ -3003,6 +3009,10 @@ impl SourceView {
         }
         self.outline_started = true;
         self.source_dirty |= SOURCE_RESULTS_DIRTY;
+        crate::event_trace::record_work(
+            crate::event_trace::WorkKind::Armed,
+            u64::from(SOURCE_RESULTS_DIRTY),
+        );
         self.request.start_outline(
             self.buffer.source.clone(),
             self.buffer.major_mode,
@@ -4725,6 +4735,10 @@ impl SourceView {
         }
         let mut changed = false;
         while let Some(result) = self.search_work.as_mut().and_then(|work| work.poll()) {
+            crate::event_trace::record_work(
+                crate::event_trace::WorkKind::Collected,
+                crate::wake::SOURCE_RESULTS,
+            );
             match result {
                 crate::worker::Latest::Stale(_) => continue,
                 crate::worker::Latest::Current(Err(error)) => {
@@ -5549,6 +5563,10 @@ impl SourceView {
             // A cache retirement invalidates the old complete-cache proof even
             // when the placed viewport itself has not changed.
             self.source_dirty |= SOURCE_DEMAND_DIRTY;
+            crate::event_trace::record_work(
+                crate::event_trace::WorkKind::Armed,
+                u64::from(SOURCE_DEMAND_DIRTY),
+            );
         }
         let layout = self.frame_layout();
         let key = DemandKey {
@@ -5571,6 +5589,10 @@ impl SourceView {
         if self.demand_key != Some(key) || scope_changed {
             self.demand_key = Some(key);
             self.source_dirty |= SOURCE_DEMAND_DIRTY;
+            crate::event_trace::record_work(
+                crate::event_trace::WorkKind::Armed,
+                u64::from(SOURCE_DEMAND_DIRTY),
+            );
         }
     }
 
@@ -5688,6 +5710,10 @@ impl SourceView {
             .is_err()
         {
             self.source_dirty |= SOURCE_RESULTS_DIRTY;
+            crate::event_trace::record_work(
+                crate::event_trace::WorkKind::Armed,
+                u64::from(SOURCE_RESULTS_DIRTY),
+            );
         }
     }
 
@@ -5917,6 +5943,10 @@ impl SourceView {
         let mut changed = old_projection != self.projection_generation;
         changed |= self.poll_literal_style();
         if let Some(result) = self.projection_job.as_ref().and_then(WorkerJob::poll) {
+            crate::event_trace::record_work(
+                crate::event_trace::WorkKind::Collected,
+                crate::wake::SOURCE_RESULTS,
+            );
             self.projection_job = None;
             match result {
                 Ok(prepared) => self.adopt_projection(prepared),
@@ -5947,7 +5977,13 @@ impl SourceView {
                 break;
             }
             let result = match self.next_result() {
-                Ok(result) => result,
+                Ok(result) => {
+                    crate::event_trace::record_work(
+                        crate::event_trace::WorkKind::Collected,
+                        crate::wake::SOURCE_RESULTS,
+                    );
+                    result
+                }
                 Err(mpsc::TryRecvError::Empty) => break,
                 Err(mpsc::TryRecvError::Disconnected) => {
                     changed |= std::mem::replace(&mut self.full_pending, false);
@@ -6116,6 +6152,10 @@ impl SourceView {
             if self.cache.len() != cached_chunks {
                 self.viewport_readiness.invalidate();
                 self.source_dirty |= SOURCE_DEMAND_DIRTY;
+                crate::event_trace::record_work(
+                    crate::event_trace::WorkKind::Armed,
+                    u64::from(SOURCE_DEMAND_DIRTY),
+                );
             }
         }
         // Cached readiness proves an idle large-line scan has no work. A live
@@ -6142,6 +6182,10 @@ impl SourceView {
         self.paint_revision = self.paint_revision.wrapping_add(1);
         self.viewport_readiness.invalidate();
         self.source_dirty |= SOURCE_DEMAND_DIRTY;
+        crate::event_trace::record_work(
+            crate::event_trace::WorkKind::Armed,
+            u64::from(SOURCE_DEMAND_DIRTY),
+        );
     }
 
     /// Local producer bits plus a single shared publication-generation load.
@@ -6179,11 +6223,29 @@ impl SourceView {
         (self.request.publication_generation(), self.publication_seen)
     }
 
-    // C894's post-arm waiter consumes this API from its separate branch. C903
-    // deliberately keeps total publication progress for its ordinary admission.
-    #[allow(dead_code)]
+    /// Quiet shared-cache progress remains outside the wait predicate.
     pub(in crate::tui) fn notifying_source_results_ready(&self) -> bool {
         self.request.notifying_results_ready()
+    }
+
+    /// Borrow only publication facts; collection and adoption stay in poll.
+    pub(in crate::tui) fn result_readiness(&self) -> Option<bool> {
+        if self.notifying_source_results_ready()
+            || self
+                .projection_job
+                .as_ref()
+                .is_some_and(WorkerJob::result_ready)
+            || self
+                .literal_style_job
+                .as_ref()
+                .is_some_and(WorkerJob::result_ready)
+        {
+            Some(true)
+        } else {
+            // Search keeps its existing bounded kernel polling until its
+            // owner exposes the same non-consuming readiness contract.
+            (!self.search_work_pending()).then_some(false)
+        }
     }
 
     pub(super) fn waiting(&self) -> bool {
@@ -6272,6 +6334,10 @@ impl SourceView {
         // chunks (after a resize or a jump) while it was open.
         if was_tree && !self.tree_only() {
             self.source_dirty |= SOURCE_DEMAND_DIRTY;
+            crate::event_trace::record_work(
+                crate::event_trace::WorkKind::Armed,
+                u64::from(SOURCE_DEMAND_DIRTY),
+            );
             self.request_visible();
         }
         close
@@ -13973,6 +14039,53 @@ mod tests {
         assert!(stopped.is_err());
         assert_eq!(publications.load(Ordering::Acquire), 1);
         assert_eq!(receive.try_recv(), Err(mpsc::TryRecvError::Disconnected));
+    }
+
+    #[test]
+    fn wait_readiness_borrows_window_job_results_without_adopting() {
+        let (mut view, path) = open_ready("wait-window-jobs", "rs", "fn first() {}\n", None);
+        view.wait_for_frame_fixture();
+        assert_eq!(view.result_readiness(), Some(false));
+        for projection in [true, false] {
+            let (release, held) = mpsc::channel();
+            if projection {
+                view.projection_job = Some(WorkerJob::spawn("Readiness reflow", move |_| {
+                    held.recv().unwrap();
+                    Err("retained projection result".to_owned())
+                }));
+            } else {
+                view.literal_style_job = Some(WorkerJob::spawn("Readiness style", move |_| {
+                    held.recv().unwrap();
+                    Err("retained styling result".to_owned())
+                }));
+            }
+            assert_eq!(view.result_readiness(), Some(false));
+            release.send(()).unwrap();
+            let until = Instant::now() + Duration::from_secs(5);
+            while view.result_readiness() != Some(true) {
+                assert!(Instant::now() < until);
+                thread::yield_now();
+            }
+            let (_, allocations) = crate::alloc_count::count_allocations(|| {
+                for _ in 0..128 {
+                    assert_eq!(view.result_readiness(), Some(true));
+                }
+            });
+            assert_eq!(allocations, 0);
+            if projection {
+                assert!(
+                    matches!(view.projection_job.as_ref().unwrap().poll(), Some(Err(error)) if error == "retained projection result")
+                );
+                view.projection_job = None;
+            } else {
+                assert!(
+                    matches!(view.literal_style_job.as_ref().unwrap().poll(), Some(Err(error)) if error == "retained styling result")
+                );
+                view.literal_style_job = None;
+            }
+            assert_eq!(view.result_readiness(), Some(false));
+        }
+        fs::remove_file(path).unwrap();
     }
 
     #[test]

@@ -33,6 +33,10 @@ pub(super) struct FrameRuntime {
 
 pub(super) const SOURCE_DEMAND_DIRTY: u32 = 1 << 0;
 pub(super) const SOURCE_RESULTS_DIRTY: u32 = 1 << 1;
+pub(super) const OPTIONAL_WORK_NAMES: &[(u32, &str)] = &[
+    (SOURCE_DEMAND_DIRTY, "source demand"),
+    (SOURCE_RESULTS_DIRTY, "source results"),
+];
 pub(super) struct FrameInput {
     pub overlay: Overlay,
     /// An `M-.` search still running before its picker shows; a unique

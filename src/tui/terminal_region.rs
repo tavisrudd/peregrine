@@ -99,10 +99,10 @@ impl Presentation {
         };
         let (width, rows) = crossterm::terminal::size()?;
         self.physical = Some((width, rows));
-        let cursor = match crossterm::cursor::position_with_timeout(
-            output,
-            std::time::Duration::from_millis(100),
-        ) {
+        let cursor_result = {
+            crossterm::cursor::position_with_timeout(output, std::time::Duration::from_millis(100))
+        };
+        let cursor = match cursor_result {
             Ok(cursor) => cursor,
             Err(error) if error.kind() == std::io::ErrorKind::TimedOut => return Ok(true),
             Err(error) => return Err(error),

@@ -119,6 +119,9 @@
 //! them (`event-*`).
 
 pub(crate) mod filter;
+#[cfg(any(unix, all(target_os = "wasi", target_vendor = "wasmer")))]
+#[doc(hidden)]
+pub mod ingress;
 pub(crate) mod read;
 pub(crate) mod source;
 #[cfg(feature = "event-stream")]
@@ -204,6 +207,17 @@ fn try_lock_internal_event_reader_for(
 pub fn poll(timeout: Duration) -> std::io::Result<bool> {
     poll_internal(Some(timeout), &EventFilter)
 }
+/// Borrow result-owner readiness for a UI-owned raw source wait.
+#[doc(hidden)]
+pub fn poll_checked(
+    timeout: Duration,
+    ready: &mut dyn FnMut() -> ingress::ResultReadiness,
+) -> std::io::Result<bool> {
+    if let Some(result) = ingress::poll_checked(Some(timeout), &EventFilter, ready) {
+        return result;
+    }
+    poll(timeout)
+}
 /// Wake a synchronous WASIX input poll from another worker thread.
 ///
 /// This publishes a coalescible resize event with the current terminal size.
@@ -262,11 +276,31 @@ pub fn read() -> std::io::Result<Event> {
     }
 }
 
+/// Reserve the legacy reader at session startup without reading terminal bytes.
+#[doc(hidden)]
+pub fn prepare_reader() {
+    drop(lock_internal_event_reader());
+}
+
+/// Read one event without replacing its physical read timestamps.
+#[cfg(any(unix, all(target_os = "wasi", target_vendor = "wasmer")))]
+#[doc(hidden)]
+pub fn read_timed() -> std::io::Result<ingress::Stamped> {
+    if let Some(result) = ingress::read(&EventFilter) {
+        return result;
+    }
+    lock_internal_event_reader().read_timed(&EventFilter)
+}
+
 /// Polls to check if there are any `InternalEvent`s that can be read within the given duration.
 pub(crate) fn poll_internal<F>(timeout: Option<Duration>, filter: &F) -> std::io::Result<bool>
 where
     F: Filter,
 {
+    #[cfg(any(unix, all(target_os = "wasi", target_vendor = "wasmer")))]
+    if let Some(result) = ingress::poll(timeout, filter) {
+        return result;
+    }
     let (mut reader, timeout) = if let Some(timeout) = timeout {
         let poll_timeout = PollTimeout::new(Some(timeout));
         if let Some(reader) = try_lock_internal_event_reader_for(timeout) {
@@ -285,6 +319,10 @@ pub(crate) fn read_internal<F>(filter: &F) -> std::io::Result<InternalEvent>
 where
     F: Filter,
 {
+    #[cfg(any(unix, all(target_os = "wasi", target_vendor = "wasmer")))]
+    if let Some(result) = ingress::read(filter) {
+        return result.map(|event| event.event);
+    }
     let mut reader = lock_internal_event_reader();
     reader.read(filter)
 }
@@ -1477,10 +1515,28 @@ impl Display for KeyCode {
 
 /// An internal event.
 ///
+/// A decoded event and its raw-read provenance.
+#[derive(Debug)]
+pub struct StampedInternalEvent {
+    pub event: InternalEvent,
+    pub first_byte_at: std::time::Instant,
+    pub ready_at: std::time::Instant,
+}
+impl StampedInternalEvent {
+    pub fn new(event: InternalEvent, at: std::time::Instant) -> Self {
+        Self {
+            event,
+            first_byte_at: at,
+            ready_at: at,
+        }
+    }
+}
+
 /// Encapsulates publicly available `Event` with additional internal
 /// events that shouldn't be publicly available to the crate users.
 #[derive(Debug, PartialOrd, PartialEq, Hash, Clone, Eq)]
-pub(crate) enum InternalEvent {
+#[doc(hidden)]
+pub enum InternalEvent {
     /// An event.
     Event(Event),
     /// A cursor position (`col`, `row`).

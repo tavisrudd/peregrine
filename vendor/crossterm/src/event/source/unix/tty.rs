@@ -126,6 +126,9 @@ fn read_complete(fd: &FileDesc, buf: &mut [u8]) -> io::Result<usize> {
 }
 
 impl EventSource for UnixInternalEventSource {
+    fn event_times(&self) -> (std::time::Instant, std::time::Instant) {
+        self.parser.times()
+    }
     fn try_read(&mut self, timeout: Option<Duration>) -> io::Result<Option<InternalEvent>> {
         let timeout = PollTimeout::new(timeout);
         let mut first_poll = true;
@@ -152,6 +155,7 @@ impl EventSource for UnixInternalEventSource {
         ];
 
         loop {
+            self.parser.finalize(std::time::Instant::now());
             // check if there are buffered events from the last read
             if let Some(event) = self.parser.next() {
                 return Ok(Some(event));
@@ -160,7 +164,18 @@ impl EventSource for UnixInternalEventSource {
                 return Ok(None);
             }
             first_poll = false;
-            match poll(&mut fds, round_poll_timeout(timeout.leftover())) {
+            match poll(
+                &mut fds,
+                round_poll_timeout(match self.parser.deadline() {
+                    Some(deadline) => Some(
+                        timeout
+                            .leftover()
+                            .unwrap_or(Duration::MAX)
+                            .min(deadline.saturating_duration_since(std::time::Instant::now())),
+                    ),
+                    None => timeout.leftover(),
+                }),
+            ) {
                 Err(filedescriptor::Error::Poll(e)) | Err(filedescriptor::Error::Io(e)) => {
                     match e.kind() {
                         // retry on EINTR
@@ -197,9 +212,11 @@ impl EventSource for UnixInternalEventSource {
                     Err(error) => return Err(error),
                 };
                 if read_count > 0 {
-                    self.parser.advance(
+                    let at = std::time::Instant::now();
+                    self.parser.advance_at(
                         &self.tty_buffer[..read_count],
                         read_count == TTY_BUFFER_SIZE,
+                        at,
                     );
                 }
 
@@ -222,6 +239,7 @@ impl EventSource for UnixInternalEventSource {
                 // it's a really long time from the mio, async-std/tokio executor, ...
                 // point of view.
                 let new_size = crate::terminal::size()?;
+                self.parser.status_time(std::time::Instant::now());
                 return Ok(Some(InternalEvent::Event(Event::Resize(
                     new_size.0, new_size.1,
                 ))));

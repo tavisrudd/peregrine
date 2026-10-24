@@ -196,6 +196,8 @@ pub(super) struct EventContext {
     root_task: Option<(crate::event_trace::TraceId, &'static str)>,
     phases: PhaseSpans,
     usage: Option<Usage>,
+    wait: Option<crate::event_trace::InputWait>,
+    work: Option<crate::event_trace::ProcessingBits>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -224,6 +226,10 @@ pub(super) fn record_event_id(record: Record) -> Option<EventId> {
     match record {
         Record::EventStarted { id, .. }
         | Record::EventEnded { id, .. }
+        | Record::WorkBits { id, .. }
+        | Record::InputDelivery { id, .. }
+        | Record::InputWaitState { id, .. }
+        | Record::InputWait { id, .. }
         | Record::InputKey { id, .. }
         | Record::InputMouse { id, .. }
         | Record::InputDisposition { id, .. }
@@ -267,6 +273,16 @@ impl EventContext {
             self.event_id = Some(id);
         }
         match record {
+            Record::WorkBits { kind, mask, .. } => self
+                .work
+                .get_or_insert_with(crate::event_trace::ProcessingBits::default)
+                .observe(kind, mask),
+            record @ (Record::InputWait { .. }
+            | Record::InputDelivery { .. }
+            | Record::InputWaitState { .. }) => self
+                .wait
+                .get_or_insert_with(crate::event_trace::InputWait::default)
+                .observe(record),
             Record::Attribute {
                 context,
                 key: "ov.task.name",
@@ -438,6 +454,20 @@ impl EventContext {
         }
         if let Some((origin, at)) = self.start {
             out.push_back(Record::EventStarted { id, origin, at });
+        }
+        if let Some(work) = self.work {
+            for (kind, mask) in [
+                (crate::event_trace::WorkKind::Pending, work.pending),
+                (crate::event_trace::WorkKind::Armed, work.armed),
+                (crate::event_trace::WorkKind::Collected, work.collected),
+            ] {
+                if mask != 0 || kind == crate::event_trace::WorkKind::Pending {
+                    out.push_back(Record::WorkBits { id, kind, mask });
+                }
+            }
+        }
+        if let Some(wait) = self.wait {
+            out.extend(wait.records(id));
         }
         if let Some(key) = self.key {
             out.push_back(Record::InputKey { id, key });
@@ -881,6 +911,47 @@ mod tests {
     }
 
     #[test]
+    fn wait_and_three_masks_survive_raw_trace_eviction_without_allocating() {
+        let id = EventId(27);
+        let wait = crate::event_trace::InputWait {
+            event: id.0,
+            path: crate::event_trace::InputWaitPath::Uncovered("attached windows"),
+            kernel_uncovered: 1,
+            worker_bits: crate::wake::MODE_RESULTS,
+            notification_generation: 7,
+            ..Default::default()
+        };
+        let mut evidence = EventContext::default();
+        let ((), allocations) = crate::alloc_count::count_allocations(|| {
+            for record in wait.records(id) {
+                evidence.observe(record);
+            }
+            for (kind, mask) in [
+                (
+                    crate::event_trace::WorkKind::Pending,
+                    crate::wake::MODE_RESULTS,
+                ),
+                (crate::event_trace::WorkKind::Armed, 1),
+                (
+                    crate::event_trace::WorkKind::Collected,
+                    crate::wake::COLLECTOR_RESULTS,
+                ),
+            ] {
+                evidence.observe(Record::WorkBits { id, kind, mask });
+            }
+        });
+        assert_eq!(allocations, 0);
+        let mut records = VecDeque::new();
+        evidence.append_records(id, &mut records);
+        let mut retained = crate::event_trace::InputWait::default();
+        for record in &records {
+            retained.observe(*record);
+        }
+        assert_eq!(retained, wait);
+        assert!(records.iter().any(|record| matches!(record, Record::WorkBits { kind: crate::event_trace::WorkKind::Collected, mask, .. } if *mask == crate::wake::COLLECTOR_RESULTS)));
+    }
+
+    #[test]
     fn semantic_context_is_fixed_and_observation_allocates_nothing() {
         let id = EventId(9);
         let key = KeyEvent::new(KeyCode::Right, KeyModifiers::NONE);
@@ -906,8 +977,9 @@ mod tests {
             // Fixed trigger and owner snapshots preserve exact span context.
             // Slots remain preallocated and reused; no variable routing stack.
             // The UI phase spans add about 350 bytes per retained sample and
-            // the UI thread usage about 50.
-            std::mem::size_of::<EventContext>() <= 1600,
+            // the UI thread usage about 50. Wait delivery and processing facts
+            // add 200 bounded bytes; they survive raw trace eviction.
+            std::mem::size_of::<EventContext>() <= 1792,
             "context stride: {}",
             std::mem::size_of::<EventContext>()
         );

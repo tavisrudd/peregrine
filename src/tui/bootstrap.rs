@@ -87,6 +87,8 @@ struct Environment {
     editor: [Option<String>; 4],
     zoxide: std::sync::Arc<super::zoxide::Settings>,
     pool_affinity: bool,
+    ui_active_wait: bool,
+    ui_wait_hint: Option<u32>,
 }
 const EDITOR_ENVIRONMENT: [&str; 4] = [
     "OV_EDITOR",
@@ -127,6 +129,9 @@ impl Environment {
             },
             std::env::current_dir().ok(),
         ));
+        let ui_active_wait =
+            var("OV_UI_ACTIVE_WAIT").as_deref() != Some(std::ffi::OsStr::new("off"));
+        let ui_wait_hint = crate::wake::wait_hint(var("OV_UI_WAIT_HINT").as_deref());
         let pool_affinity =
             var("OV_WORKER_AFFINITY").as_deref() == Some(std::ffi::OsStr::new("pool"));
         Self {
@@ -137,6 +142,8 @@ impl Environment {
             editor,
             zoxide,
             pool_affinity,
+            ui_active_wait,
+            ui_wait_hint,
         }
     }
 
@@ -337,7 +344,12 @@ fn run_session(
     key_input::watch_for_hangup();
     let result = panic_report::run_capturing(|| {
         let guard = TerminalGuard::new(&output)?;
+        let input = key_input::Session::start(
+            Environment::capture().ui_active_wait,
+            Environment::capture().ui_wait_hint,
+        )?;
         let result = run_core(source, path, target, zoom, startup, &mut output);
+        drop(input);
         let cleanup = guard.finish();
         match result {
             Ok(outcome) => cleanup.map(|_| outcome),
@@ -782,6 +794,7 @@ pub(super) fn initialize<'a>(
     if let Some(disk_log) = startup_disk_log {
         messages.enable_disk_log(disk_log);
     }
+    messages.push(key_input::startup_wait_message().to_owned());
     if let Some(message) = affinity_message {
         messages.push(message);
     }

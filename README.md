@@ -1897,14 +1897,40 @@ terminal scroll reuse; shifted-region reporting will arrive with that feature.
 
 ### Background threads
 
+Native sessions use a dedicated terminal input listener with a fixed byte ring.
+Raw reads pass once from that listener to the UI, which decodes keys, mouse, paste
+and cursor replies and runs commands and presentation. `OV_UI_ACTIVE_WAIT=off` disables the whole
+path at launch: no input listener starts, and the UI reads the terminal directly.
+Interaction timing in both modes starts at the physical read that first receives
+the event's bytes. An event split across reads keeps its first read time; Alt
+lookahead uses the completing read time and the ten-millisecond raw-clock window.
+Paste payloads may allocate; ordinary decoding uses fixed workspace.
+
+The default is `on`. On supported AMD x86-64 hardware with covered result
+notifications, the UI uses unpinned MONITORX and MWAITX for three seconds after
+keyboard, mouse or paste activity, then blocks in the kernel. Each hardware
+slice is at most 250 microseconds. The listener adds no CPU placement or core
+reservation. Unsupported hardware uses the kernel wait. Startup records the
+selected input wait in `*log*`; each interaction records the actual wait path.
+Browser sessions keep their direct terminal reader. Non-interactive print, peek
+and query output start no listener, detect no hardware wait and apply no UI
+placement.
+
+`OV_UI_WAIT_HINT` selects the requested MWAITX EAX encoding separately from
+the whole-feature switch: `0x00` (default) requests C1, and `0xf0` requests C0.
+Other unsigned 32-bit values are experimental and have no verified power-state
+mapping here. Hexadecimal values use the `0x` prefix; decimal values also work.
+An invalid value disables hardware waiting while retaining the listener and
+kernel wait. Both settings are captured once at startup and cannot change
+during a session.
+
 On Linux hosts with at least four physical cores and known, differing maximum
-CPU frequencies, the UI thread runs on all fastest cores, including SMT
-siblings. The interaction collector runs on the slower cores. Both masks stay
-within the inherited CPU mask. They are applied and checked once at startup,
-then recorded in `*log*` as CPU ranges such as `0-3,12-15`. Set
-`OV_UI_AFFINITY=off` to disable both placements. Uniform, small and unknown
-CPU topologies keep their existing placement. If either set is empty, placement
-is unchanged. A placement failure logs one warning and keeps inherited placement.
+CPU frequencies, the UI normally runs on all fastest cores, including SMT
+siblings, and the interaction collector runs on the slower cores. The listener inherits its allowed mask; hardware waiting
+adds no affinity change. `OV_UI_AFFINITY=off` disables the existing automatic UI
+and collector masks independently of active waiting. Unknown or uniform
+topologies leave those masks unchanged and can still use supported MWAITX.
+Applied UI and collector masks appear in `*log*`; placement failures log a warning.
 
 Background work runs on a few reused threads, which take the name of the job
 they run (`ov-…`) in `top -H` and in panic reports. These pool threads retain
@@ -2130,8 +2156,9 @@ the table and timeline. It has its own timing distribution and is excluded from
 All interactions percentiles, the aggregate histogram and rolling timeline
 percentile bands.
 
-Timing for later events begins when the application observes them, at decoder
-ingress for terminal input. Completed-result latency ends at the successful frame flush
+Terminal-event timing starts at the physical read that first receives the event's
+bytes in both launch modes. Other events start when the application observes them.
+Completed-result latency ends at the successful frame flush
 after foreground task and render preparation are ready. It does not measure a
 hardware keypress, physical screen paint or when an SSH client displays the
 bytes. First visible response is also captured, including provisional feedback,
@@ -2139,6 +2166,13 @@ but its latency series is not displayed by default. Capture covers terminal
 input, focus, timers, file changes and socket activity, with correlated worker
 phase spans and milestones. Worker result delivery is a notification for its
 initiating event, rather than a new interaction.
+
+Event details and slow-performance records in `*log*` show the wait before
+admission, its observed end, UI core and placement, and named work masks:
+pending at admission, armed by the event, and collected in its pass. Listener
+mode also splits Queue across terminal read, ring publication, the shared
+doorbell, UI wake and admission. Missing or unmatched boundaries are marked
+unavailable. These diagnostics do not claim a hardware MWAITX exit reason.
 
 Statistics stay in memory until you explicitly run `M-x interaction-stats-dump`;
 the statistics buffer binds no key to it (`d` there toggles drawers, as in Org mode). The dump contains current process data,

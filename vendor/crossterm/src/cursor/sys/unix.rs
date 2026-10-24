@@ -72,8 +72,5 @@ fn read_position_raw(
 }
 
 fn cursor_position_timeout() -> Error {
-    Error::new(
-        ErrorKind::TimedOut,
-        "The cursor position could not be read before the deadline",
-    )
+    ErrorKind::TimedOut.into()
 }

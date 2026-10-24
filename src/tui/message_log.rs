@@ -1048,6 +1048,8 @@ mod tests {
         let mut log = MessageLog::default();
         log.push("Opened a.org".to_owned());
         log.push_frame(FrameReport {
+            wait: None,
+            work: None,
             trigger: Trigger::Key(KeyEvent::new(KeyCode::Char('j'), KeyModifiers::NONE)),
             budget: Duration::from_millis(8),
             total: Duration::from_micros(12_340),

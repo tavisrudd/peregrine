@@ -127,6 +127,9 @@ impl TerminalModes {
             tty.enable_raw()?;
             self.raw.store(true, Ordering::Release);
         }
+        // The UI decoder reads cursor replies through the ring. Resume after
+        // raw mode is restored, before inline allocation can issue its query.
+        super::key_input::terminal_active(true);
         if !self.features.load(Ordering::Acquire) {
             let alternate = tty.prepare(output)?;
             if alternate {
@@ -217,12 +220,14 @@ pub(super) fn enter_terminal(output: &mut super::presenter::UiOutput) -> io::Res
     output.with_presentation(|output, presentation| {
         let tmux = output.tmux;
         MODES.enter(output, &mut Tty { presentation, tmux })
-    })
+    })?;
+    Ok(())
 }
 
 /// Undo what [`enter_terminal`] set up, and nothing else. Every step runs
 /// even when an earlier one fails.
 pub(super) fn leave_terminal(output: &mut super::presenter::UiOutput) -> io::Result<()> {
+    super::key_input::terminal_active(false);
     super::key_input::invalidate_terminal_region();
     output.with_presentation(|output, presentation| {
         let tmux = output.tmux;
@@ -238,6 +243,7 @@ pub(super) fn with_terminal_released<T>(
     output: &mut super::presenter::UiOutput,
     body: impl FnOnce() -> T,
 ) -> io::Result<T> {
+    super::key_input::terminal_active(false);
     super::key_input::invalidate_terminal_region();
     output.with_presentation(|output, presentation| {
         let tmux = output.tmux;
@@ -384,6 +390,12 @@ pub(super) fn elisp_string(text: &str) -> String {
 /// delivered to the echo area and `*log*` through the existing notice queue.
 static NOTICES: Mutex<Vec<String>> = Mutex::new(Vec::new());
 static NOTICES_PENDING: AtomicBool = AtomicBool::new(false);
+static NOTICE_PROGRESS: crate::worker::ResultProgress = crate::worker::ResultProgress::new();
+static NOTICES_CONSUMED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+pub(super) fn notices_ready() -> bool {
+    NOTICE_PROGRESS.ready_after(NOTICES_CONSUMED.load(Ordering::Relaxed))
+}
 
 /// Take the queued failure notices of detached programs.
 pub(super) fn take_notices() -> Vec<String> {
@@ -391,17 +403,27 @@ pub(super) fn take_notices() -> Vec<String> {
     if !NOTICES_PENDING.load(Ordering::Relaxed) || !NOTICES_PENDING.swap(false, Ordering::AcqRel) {
         return Vec::new();
     }
-    std::mem::take(&mut *NOTICES.lock().unwrap_or_else(PoisonError::into_inner))
+    let mut notices = NOTICES.lock().unwrap_or_else(PoisonError::into_inner);
+    let taken = std::mem::take(&mut *notices);
+    if !taken.is_empty() {
+        crate::event_trace::record_work(
+            crate::event_trace::WorkKind::Collected,
+            crate::wake::EXTERNAL_NOTICES,
+        );
+        NOTICES_CONSUMED.store(NOTICE_PROGRESS.committed(), Ordering::Relaxed);
+    }
+    taken
 }
 
 pub(super) fn push_notice(notice: String) {
-    NOTICES
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .push(notice);
-    NOTICES_PENDING.store(true, Ordering::Release);
+    {
+        let mut notices = NOTICES.lock().unwrap_or_else(PoisonError::into_inner);
+        notices.push(notice);
+        NOTICE_PROGRESS.commit(NOTICE_PROGRESS.committed().wrapping_add(1));
+        NOTICES_PENDING.store(true, Ordering::Release);
+    }
     // Show the notice now, not when the next key arrives.
-    super::wake::result_ready();
+    super::wake::result_ready_for(crate::wake::EXTERNAL_NOTICES);
 }
 
 /// Spawn `command` with null stdio and wait for it on an `ov-opener` thread,
@@ -420,10 +442,13 @@ pub(super) fn spawn_reaped(
         .spawn()?;
     let slot = Arc::new(Mutex::new(Some(child)));
     let waiter_slot = Arc::clone(&slot);
+    let notification =
+        crate::wake::NotificationContext::capture().for_worker(crate::wake::EXTERNAL_NOTICES);
     thread::Builder::new()
         .name("ov-opener".to_owned())
         .spawn(move || {
             crate::worker::restore_startup_affinity();
+            let _notification = notification.install();
             let child = waiter_slot
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)

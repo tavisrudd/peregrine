@@ -32,6 +32,8 @@ struct Observation {
     /// The UI thread's usage when the event was admitted.
     usage: Option<ThreadUsage>,
     usage_enabled_at_admission: bool,
+    pending_recorded: bool,
+    wait: Option<trace::InputWait>,
 }
 
 /// One wall/core observation; CPU time and switches are populated only in full mode.
@@ -215,6 +217,8 @@ fn resident_observations() -> HashMap<u64, Observation> {
         class: trace::EventClass::Interaction,
         usage: None,
         usage_enabled_at_admission: false,
+        pending_recorded: false,
+        wait: None,
     };
     // Use the allocation's actual capacity, including its hash-table slack.
     for id in 0..observed.capacity() as u64 {
@@ -316,6 +320,14 @@ impl Tracker {
             });
         }
         let inserted = self.insert(stamp, event_group(&input.event, stamp.kind), false);
+        if let Some(mut wait) = input.wait {
+            if let Some(observed) = self.observed.get_mut(&stamp.id) {
+                wait.cpu = observed
+                    .usage
+                    .and_then(|usage| (usage.cpu != u32::MAX).then_some(usage.cpu));
+                observed.wait = Some(wait);
+            }
+        }
         if let Some(until) = input.escape_wait.filter(|until| *until >= stamp.started) {
             if let Some(value) = self.observed.get_mut(&stamp.id) {
                 value.phase = Phase::EscapeWait;
@@ -360,7 +372,9 @@ impl Tracker {
                 started_recorded: prestarted,
                 class,
                 usage: ThreadUsage::now(self.full_usage),
+                wait: None,
                 usage_enabled_at_admission: trace::enabled(),
+                pending_recorded: false,
             },
         );
         true
@@ -404,9 +418,53 @@ impl Tracker {
         let (event, stamp) = input.into_parts();
         self.current = stamp.filter(|_| registered).map(|stamp| stamp.id);
         if let Some(id) = self.current {
+            if let Some(observation) = self.observed.get_mut(&id) {
+                if !observation.pending_recorded {
+                    observation.pending_recorded = true;
+                    trace::record_work_for(
+                        EventId(id),
+                        trace::WorkKind::Pending,
+                        super::key_input::pending_worker_bits(),
+                    );
+                    if let Some(wait) = observation.wait {
+                        trace::record_work_for(
+                            EventId(id),
+                            trace::WorkKind::Armed,
+                            u64::from(super::input_orchestration::source_results_dirty(
+                                wait.worker_bits,
+                            )),
+                        );
+                    }
+                }
+
+                if let Some(wait) = observation.wait.as_mut() {
+                    if let Some(epoch) = crate::tui::LAUNCHED.get() {
+                        wait.read_ns = Some(
+                            observation
+                                .started
+                                .saturating_duration_since(*epoch)
+                                .as_nanos()
+                                .min(u128::from(u64::MAX)) as u64,
+                        );
+                        wait.admission_ns = Some(
+                            now.saturating_duration_since(*epoch)
+                                .as_nanos()
+                                .min(u128::from(u64::MAX)) as u64,
+                        );
+                    }
+                    for record in wait.records(EventId(id)) {
+                        trace::emit(record);
+                    }
+                }
+            }
             self.transition(id, Phase::Dispatch, now);
         }
         event
+    }
+
+    pub(super) fn current_wait(&self) -> Option<trace::InputWait> {
+        let id = self.current_context()?.event_id;
+        self.observed.get(&id.0)?.wait
     }
 
     pub(super) fn current_context(&self) -> Option<Context> {

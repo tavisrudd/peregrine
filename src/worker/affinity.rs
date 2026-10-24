@@ -242,6 +242,8 @@ impl UiAffinity {
 
 #[cfg(target_os = "linux")]
 fn pin(mask: &[u32]) -> io::Result<()> {
+    #[cfg(test)]
+    crate::cli::startup_audit::check("CPU affinity change");
     if mask.iter().any(|cpu| *cpu >= libc::CPU_SETSIZE as u32) {
         return Err(io::Error::from_raw_os_error(libc::EINVAL));
     }
