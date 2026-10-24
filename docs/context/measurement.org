@@ -477,9 +477,9 @@ another guarded build or retain from changing the shared target before the
 executable copy completes. The deterministic stub tests run with
 =python3 -m unittest scripts.test_retain_bin=.
 
-A retained executable is not named =ov=, so drive it in tmux with =--tui=
-(=org-view-<rev> --tui FILE=); without it the CLI prints instead of opening
-the viewer.
+A retained executable opens the viewer on a terminal like any other name.
+Piped output prints; use =--print= to print on a terminal, or =--tui= to
+explicitly select the viewer.
 
 #+begin_src sh
 scripts/retain-bin.sh --tests          # control at HEAD, before editing

@@ -67,6 +67,9 @@ argument definitions and enables zoom after successful typed conversion.
 - =src/cli.rs=: reads document bytes into an owned ResourceData snapshot and
   prepares a shared OutlineDocument; it does not keep a redundant raw String
   through the viewer session. Arguments, =--print=/=--plain=/=--pretty=/=--tree=/=--jump=/=--zoom= output; =output_style= is the one decision of destination (stdout or viewer), decorations and colour.
+  The default destination follows stdout's terminal status, independently of
+  the executable name; output flags select stdout explicitly and =--tui=
+  explicitly selects the viewer.
   File arguments normalize =file:line[:column]= through the shared picker-resume
   parser before directory and mode routing. Existing literal filenames win;
   only the first argument supplies an implicit interactive startup location.

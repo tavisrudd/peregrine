@@ -1,11 +1,12 @@
-//! Without a terminal on standard output `org-view` writes to it, plain
-//! unless `--pretty`; `--print`, `--plain` and `--pretty` are explicit.
+//! Without a terminal on standard output the viewer prints, plain unless
+//! `--pretty`; `--print`, `--plain` and `--pretty` are explicit.
 
 mod common;
 
 use common::Sandbox;
-use std::io::Write;
-use std::process::Stdio;
+use std::io::{Read, Write};
+use std::process::{Child, Command, Stdio};
+use std::time::{Duration, Instant};
 
 const DOC: &str = "* Heading\n\n| a | b |\n|---+---|\n| 1 | 2 |\n";
 
@@ -89,6 +90,106 @@ fn is_decorated(text: &str) -> bool {
     text.contains("Heading") && !text.contains("|---+---|") && !text.contains("* Heading")
 }
 
+#[cfg(target_os = "linux")]
+struct KillOnDrop(Child);
+
+#[cfg(target_os = "linux")]
+impl Drop for KillOnDrop {
+    fn drop(&mut self) {
+        if self.0.try_wait().ok().flatten().is_none() {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn read_until(master: &mut std::fs::File, needle: &[u8]) -> Vec<u8> {
+    use std::os::fd::AsRawFd;
+
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let mut output = Vec::new();
+    while !output.windows(needle.len()).any(|window| window == needle) {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        assert!(
+            !remaining.is_zero(),
+            "timed out waiting for terminal output"
+        );
+        let mut descriptor = libc::pollfd {
+            fd: master.as_raw_fd(),
+            events: libc::POLLIN,
+            revents: 0,
+        };
+        let timeout = remaining.as_millis().min(i32::MAX as u128) as i32;
+        let ready = unsafe { libc::poll(&mut descriptor, 1, timeout) };
+        if ready < 0 {
+            let error = std::io::Error::last_os_error();
+            if error.kind() == std::io::ErrorKind::Interrupted {
+                continue;
+            }
+            panic!("polling the terminal failed: {error}");
+        }
+        assert_ne!(
+            ready,
+            0,
+            "timed out waiting for terminal output: {:?}",
+            String::from_utf8_lossy(&output)
+        );
+        let mut bytes = [0; 4096];
+        match master.read(&mut bytes) {
+            Ok(0) => break,
+            Ok(count) => output.extend_from_slice(&bytes[..count]),
+            Err(error) if error.raw_os_error() == Some(libc::EIO) => break,
+            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(error) => panic!("reading the terminal failed: {error}"),
+        }
+    }
+    output
+}
+
+#[cfg(target_os = "linux")]
+fn open_terminal_pair() -> (std::fs::File, std::fs::File) {
+    use std::os::fd::FromRawFd;
+
+    let mut master = -1;
+    let mut slave = -1;
+    let size = libc::winsize {
+        ws_row: 30,
+        ws_col: 100,
+        ws_xpixel: 0,
+        ws_ypixel: 0,
+    };
+    let result = unsafe {
+        libc::openpty(
+            &mut master,
+            &mut slave,
+            std::ptr::null_mut(),
+            std::ptr::null(),
+            &size,
+        )
+    };
+    assert_eq!(result, 0, "opening a pseudo-terminal failed");
+    unsafe {
+        (
+            std::fs::File::from_raw_fd(master),
+            std::fs::File::from_raw_fd(slave),
+        )
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn renamed_executable() -> (tempfile::TempDir, std::path::PathBuf) {
+    use std::os::unix::fs::PermissionsExt;
+
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("renamed-preview");
+    std::fs::copy(env!("CARGO_BIN_EXE_org-view"), &path).unwrap();
+    let mut permissions = std::fs::metadata(&path).unwrap().permissions();
+    permissions.set_mode(0o755);
+    std::fs::set_permissions(&path, permissions).unwrap();
+    (directory, path)
+}
+
 #[test]
 fn a_pipe_gets_the_plain_render_without_flags() {
     let doc = file();
@@ -96,6 +197,68 @@ fn a_pipe_gets_the_plain_render_without_flags() {
     assert_eq!(out.status, Some(0), "{}", out.stderr);
     assert!(is_plain(&out.stdout), "{}", out.stdout);
     assert!(!out.stdout.contains('\x1b'));
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn renamed_binary_uses_a_terminal_for_the_viewer_and_a_pipe_for_printing() {
+    let (_binary_directory, renamed) = renamed_executable();
+    let doc = file();
+    let sandbox = Sandbox::new();
+    let piped = sandbox
+        .isolate(&mut Command::new(&renamed))
+        .arg(doc.path())
+        .env_remove("CLICOLOR_FORCE")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .output()
+        .unwrap();
+    assert_eq!(
+        piped.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&piped.stderr)
+    );
+    let piped_stdout = String::from_utf8(piped.stdout).unwrap();
+    assert!(is_plain(&piped_stdout), "{piped_stdout}");
+    assert!(!piped_stdout.contains('\x1b'));
+
+    let (mut master, slave) = open_terminal_pair();
+    let mut command = Command::new(&renamed);
+    sandbox
+        .isolate(&mut command)
+        .arg(doc.path())
+        .env("TERM", "xterm-256color")
+        .env_remove("CLICOLOR_FORCE")
+        .stdin(Stdio::from(slave.try_clone().unwrap()))
+        .stdout(Stdio::from(slave.try_clone().unwrap()))
+        .stderr(Stdio::from(slave.try_clone().unwrap()));
+    use std::os::unix::process::CommandExt;
+    unsafe {
+        command.pre_exec(|| {
+            if libc::setsid() == -1 {
+                return Err(std::io::Error::last_os_error());
+            }
+            if libc::ioctl(libc::STDIN_FILENO, libc::TIOCSCTTY, 0) == -1 {
+                return Err(std::io::Error::last_os_error());
+            }
+            Ok(())
+        });
+    }
+    let mut child = KillOnDrop(command.spawn().unwrap());
+    drop(slave);
+    let screen = read_until(&mut master, b"Heading");
+    assert!(
+        String::from_utf8_lossy(&screen).contains("Heading"),
+        "renamed binary did not present the document"
+    );
+    assert!(
+        child.0.try_wait().unwrap().is_none(),
+        "renamed binary printed and exited instead of opening the viewer"
+    );
+    child.0.kill().unwrap();
+    let _ = child.0.wait().unwrap();
 }
 
 #[test]

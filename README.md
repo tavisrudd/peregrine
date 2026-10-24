@@ -33,8 +33,8 @@ the main entry's commands. The preview uses runtime tools from your `PATH`.
 The preview helper targets Nix/Linux and requires Python 3.11+, `readelf`, and `ldd`.
 
 The Nix package installs `org-view`, `ov`, and a `c-org-preview` compatibility
-alias that prints a preview by default, including on a terminal. Pass `--tui`
-to open the viewer through that alias.
+alias. All executable names follow the same rule: a terminal opens the viewer
+by default, while piped output prints. Use `--print` to print on a terminal.
 
 ### Browser demo
 
@@ -136,7 +136,7 @@ An Org file opens interactively. These flags change what `ov` does:
 | `--tree --pretty`                                   | Prints the decorated outline (bullets, colored like `--pretty`) |
 | `--jump`                                            | Opens at a target (see Jump targets)                            |
 | `--search QUERY`                                    | Opens the viewer with incremental search active                 |
-| `--tui`                                             | Opens the viewer; also works through `c-org-preview`            |
+| `--tui`                                             | Explicitly selects the viewer, regardless of executable name   |
 | `--width N`                                         | Sets the static preview width in terminal columns               |
 | `--bench [N]`                                       | Times N plain renders (default: 1000); prints timing to stderr  |
 | `--zoom --print`                                    | Renders only the matching subtree                               |
@@ -170,10 +170,11 @@ chooses the style; they are independent, and `--plain` and `--pretty` conflict.
 | A terminal, no flag               | the viewer  | pretty   |
 
 So `ov FILE | cat` prints the plain render, `ov --pretty FILE | cat` the
-decorated one, and `ov FILE` in a terminal opens the viewer. `ov -` (standard
-input) follows the same rules. Explicit `--pretty` forces color, including
-through pipes, as if `CLICOLOR_FORCE=1` were set. Source `peek` and `--zoom`
-color the selected source section. Omit `--pretty` for interactive viewing.
+decorated one, and any executable name with `FILE` in a terminal opens the
+viewer by default. `ov -` (standard input) follows the same rules. Explicit
+`--pretty` forces color, including through pipes, as if `CLICOLOR_FORCE=1`
+were set. Source `peek` and `--zoom` color the selected source section. Omit
+`--pretty` for interactive viewing.
 
 `--plain` is uncolored and also drops the terminal decorations, so the text
 costs fewer bytes to read: headings show Org stars (`*`, `**`, `***`), wrapped

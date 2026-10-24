@@ -44,15 +44,6 @@ fn exit_parse_error(error: clap::Error) -> ! {
     process::exit(error.exit_code());
 }
 
-fn is_view_alias(program: &str) -> bool {
-    matches!(
-        Path::new(program)
-            .file_name()
-            .and_then(|name| name.to_str()),
-        Some("org-view" | "ov")
-    )
-}
-
 fn normalize_file_locations(
     files: &mut [PathBuf],
 ) -> Option<crate::navigation_target::PathLocation> {
@@ -711,10 +702,6 @@ fn run_arguments(arguments: Vec<std::ffi::OsString>) {
         });
         process::exit(status);
     }
-    let program = arguments
-        .first()
-        .map(|value| value.to_string_lossy().into_owned())
-        .unwrap_or_default();
     let (mut args, peek) =
         parse_invocation(arguments).unwrap_or_else(|error| exit_parse_error(error));
     if let Err(error) = args.normalize_stdin() {
@@ -887,9 +874,7 @@ fn run_arguments(arguments: Vec<std::ffi::OsString>) {
     }
     let print_view = args.tree || args.zoom && style.to_stdout;
     let interactive = !print_view
-        && (args.tui
-            || initial_target.is_some()
-            || (is_view_alias(&program) && !style.to_stdout && args.bench.is_none()));
+        && (args.tui || initial_target.is_some() || (!style.to_stdout && args.bench.is_none()));
     if args.files.len() > 1 && !interactive {
         diagnostic!("org-view: multiple FILE arguments need the interactive viewer");
         process::exit(2);
@@ -1227,8 +1212,7 @@ pub(crate) mod startup_audit {
 #[cfg(test)]
 mod tests {
     use super::{
-        initial_target, is_view_alias, normalize_file_locations, output_style, Cli, OutputChoice,
-        OutputStyle,
+        initial_target, normalize_file_locations, output_style, Cli, OutputChoice, OutputStyle,
     };
     use crate::render::Decorations;
     use clap::{Command, CommandFactory, Parser};
@@ -2063,10 +2047,7 @@ stale stored row
     }
 
     #[test]
-    fn standalone_aliases_default_to_the_interactive_viewer() {
-        assert!(is_view_alias("/nix/profile/bin/org-view"));
-        assert!(is_view_alias("ov"));
-        assert!(!is_view_alias("c-org-preview"));
+    fn standalone_invocation_and_interactive_flags_remain_available() {
         assert!(Cli::try_parse_from(["ov"]).unwrap().files.is_empty());
         let args = Cli::try_parse_from(["ov", "example.org", "--bench"]).unwrap();
         assert_eq!(args.bench, Some(1000));
