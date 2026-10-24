@@ -21,6 +21,16 @@ resolver = "2"
 # deprecated `fetch_update`. Locked dependencies need 1.90 (tree-sitter-language).
 rust-version = "1.95"
 
+# Tests inherit this profile. Keep file/line backtraces without emitting full
+# variable/type debug information for every edit; release/profiling are separate.
+[profile.dev]
+debug = "line-tables-only"
+
+# Dependencies change rarely and their parsers dominate the corpus tests.
+# Workspace crates stay unoptimized for quick edits; test inherits both settings.
+[profile.dev.package."*"]
+opt-level = 2
+
 [profile.release]
 codegen-units = 1
 lto = "thin"

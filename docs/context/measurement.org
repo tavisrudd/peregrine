@@ -233,6 +233,10 @@ outside the warm compositing claim.
   built by different compilers (the Nix package's rustc included) as evidence for a
   change; records made before the pin name rustc 1.93.1 and stay valid only against
   their own controls.
+- =Cargo.toml=: dev and test builds keep line-table debug information for
+  source backtraces. Non-workspace dependencies use optimization level 2;
+  workspace code remains unoptimized and incremental. Release and profiling
+  settings are independent. Changing profiles pays a one-time cache warm-up.
 - =scripts/supervisor/=: the contract for supervised Codex workers (=PROTOCOL.md=),
   the supervisor's runbook (=RUNBOOK.md=), and =send.sh= and =status.sh= for
   messaging worker panes and checking them; runtime files live in
@@ -1025,6 +1029,12 @@ ratio near 2 is linear, near 4 quadratic). A test that waits for a background
 result blocks on the worker's channel through =SourceView::wait_until= (and
 =wait_for_outline=), which ends when the worker sends or exits and has no
 deadline.
+
+The math-link scaling regression measures the shared source classifier without
+repeated window layout and painting; its small case still checks rendered link
+visibility. It retains the CPU-time doubling test and rejects the historical
+quadratic delimiter scan. Corpus parity and reference comparisons keep their
+complete inputs.
 
 ** Xref cost harnesses
 :PROPERTIES:
