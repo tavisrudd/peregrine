@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C888
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Discovered by the C723 branch inventory (codex-3, vetted by supervisor 2026-10-23)
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,21 @@
 :ID: org:01a169a7-78ea-73bb-9f14-10f6430cc200
 :ADDED: [2026-10-23 Fri 09:45]
 :END:
+:CLOCK:
+CLOCK: [2026-10-23 Fri 19:25]--[2026-10-23 Fri 20:17] => 0:52
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-23 Fri 19:25]
+  Agent: opus-5.5-medium
+  Session-ID: 92f61b98-7247-4357-9532-c0560bb3dcb2
+- Clock-in [2026-10-23 Fri 19:25]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-out [2026-10-23 Fri 20:17]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Card state STARTED → DONE [2026-10-23 Fri 20:32]
+  Note: Landed 23fd1813..31936de4
   Agent: opus-5.5-medium
   Session-ID: 92f61b98-7247-4357-9532-c0560bb3dcb2
 :END:
@@ -44,16 +57,135 @@ Allowed paths: =src/tui/entry_view.rs=, =src/tui/entry_view/=,
 =docs/context/navigation-and-pickers.org=.
 
 Done when:
-- [ ] Menu construction and selection perform no filesystem calls on the
+- [X] Menu construction and selection perform no filesystem calls on the
   input thread (injected filesystem counter test).
-- [ ] Root, project and Unicode labels unchanged for every entry host.
-- [ ] Warm selection allocation bounded; quick gate passes.
+- [X] Root, project and Unicode labels unchanged for every entry host.
+- [X] Warm selection allocation bounded; quick gate passes.
 
-* TODO Entry labels without input-thread filesystem probes
+* DONE Entry labels without input-thread filesystem probes
 :PROPERTIES:
 :ID: org:01a169a7-78ea-73bb-9f14-10f3e6ab8451
 :ADDED: [2026-10-23 Fri 09:45]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-23 Fri 20:17] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+:END:
 
 Prepare root and selection labels with the snapshot, off the input
 thread, behind the shared entry chrome interface; no zoxide-only renderer.
+
+Entry chrome now publishes final root and row labels with the existing
+worker-prepared projection. A lexical seed avoids canonicalization before
+those facts arrive. The snapshot owns memoized formatter results and retires
+them on its existing worker path; query and resize projections reuse them.
+Selection copies its row's prepared label without filesystem access or a
+cache lock. No input orchestration, key collection or collector file changed.
+
+The injected calling-thread filesystem counter catches the original root
+formatter: restoring that call makes menu construction perform six probes
+and fails the regression. The fixed construction and repeated selection
+perform zero probes. Worker preparation has positive probe counts; repeating
+it against the same snapshot adds none. Labels match the existing formatter
+for the project root, descendants and Unicode names. Warm selection stays
+within two allocations per change, including the existing selected-path copy.
+
+Formatting, workspace tests and clippy pass. Real-terminal directory and
+zoxide checks at 100 and 54 columns retain full home-relative roots and
+project-relative selection labels, including =notes/Unicode-é.org= and
+=sub-é=. All four screenshots were opened. Preview placement and cancellation
+remain intact; the private terminal is stopped. The prescribed quick gate
+is next, using matched native release arms on the same base revision.
+
+The first quick gate compares native =f29aa81d= and =77a6782e= on core 18.
+Its 185.8-second verdict is regress: Org 170x48 Left/Right rises 0.024%; the
+other five cases pass. Largest A/A deviation is 0.134%; rows written per
+frame match in every case. This is a detected small increase, not a pass.
+
+| Case         | Pairs | Paired change | MDE   | Verdict |
+|--------------+-------+---------------+-------+---------|
+| Org 170 LR   |     4 |       +0.024% | 0.50% | regress |
+| Rust 170 LR  |     4 |       -0.008% | 0.79% | pass    |
+| Stats 170 LR |     3 |       +0.037% | 0.43% | pass    |
+| Org 54 UD    |     8 |       +0.047% | 0.90% | pass    |
+| Rust 54 UD   |     6 |       +0.004% | 0.87% | pass    |
+| Stats 54 UD  |     6 |       +0.036% | 0.78% | pass    |
+
+One bounded refinement moves cold immutable chrome behind one shared retired
+handle. The first implementation added an inline label vector to EntryWindow;
+the refinement replaces the old root string and that vector with one handle,
+keeping cold text off the window's hot layout and preserving worker retirement.
+The formatter, snapshot cache, guards and selection behavior are unchanged.
+Full checks and one final quick gate will validate it; no further gate or
+optimization iteration is planned if it misses acceptance.
+
+The final quick gate compares native =f29aa81d= and =2c74569c= on core 18.
+It passes every case in 186.1 seconds with the prescribed per-run pairing,
+A/A null and Holm correction. Largest A/A deviation is 0.089%; all
+rows-written distributions match between arms. No latency was measured.
+
+| Case         | Pairs | Paired change | MDE   | Verdict |
+|--------------+-------+---------------+-------+---------|
+| Org 170 LR   |     4 |       +0.027% | 0.50% | pass    |
+| Rust 170 LR  |     4 |       +0.007% | 0.79% | pass    |
+| Stats 170 LR |     3 |       -0.014% | 0.81% | pass    |
+| Org 54 UD    |     8 |       +0.041% | 0.90% | pass    |
+| Rust 54 UD   |     6 |       +0.009% | 0.87% | pass    |
+| Stats 54 UD  |     6 |       +0.042% | 0.78% | pass    |
+
+This supports equivalence within the gate's 1% bound, not zero added
+instructions. The Org desktop estimate remains similar to the first gate;
+the final run does not establish that the compact handle removed that tiny
+cost. The first adverse observation remains recorded above. No further run
+or tuning followed. Both comparisons together took 6.2 minutes.
+
+The compact implementation also preserves raw path spellings in cache keys
+and the original caller's sanitization wrapper, including provider labels.
+Parity coverage includes missing-path aliases and control-character names.
+Full checks pass before rebase. The rebuilt compact debug binary was checked
+again at 100 and 54 columns with both screenshots opened; the modeline
+retains =notes/Unicode-é.org= and preview placement is unchanged. The private
+terminal is stopped. Final branch =31936de4= is rebased onto =9f205d1a=. After refreshing the
+corpus snapshot, formatting, workspace tests and clippy all pass with zero
+warnings; the worktree is clean.
+
+** Review 2026-10-23
+:PROPERTIES:
+:ID: org:01a16bf7-483f-7672-9e3f-96bd4b077582
+:ADDED: [2026-10-23 Fri 20:32]
+:END:
+- =23fd1813=: land together with the following refinement. Its standalone
+  gate had the small recorded regression.
+- =31936de4=: land. The final two-commit series has no actionable defects.
+
+No pre-existing defect was reproduced during these checks.
+
+The [[file-rev:31936de4:src/tui/entry_view/chrome.rs][shared chrome preparation]]
+keeps formatter probes and the cache lock in existing preparation workers.
+Construction has a lexical seed without selectable rows; retained rows keep
+consistent labels while a replacement is pending. Selection copies the
+prepared row label. Fresh snapshots replace the cache. Revision and generation
+checks adopt rows and chrome together, including query supersession, resize
+and project filtering. Per-row cancellation checks and retired ownership cover
+cancelled, rejected and replaced products without bulk destruction on input.
+Preparation is armed by existing load/query/projection triggers; it adds no
+idle polling or filesystem fallback on selection.
+
+Restoring the original root formatter made the injected regression fail with
+two input-thread probes. Restoring the reviewed code passed the same test,
+including formatter parity, snapshot reuse and the warm selection allocation
+bound. The worker's full workspace checks are recorded above. Private-terminal
+checks at 100 and 54 columns covered directory and zoxide Unicode labels,
+project filtering, acceptance into a new root, root toggling, resize and
+cancellation while work was pending. All four screenshots were opened; labels,
+preview placement and restored queries were correct. The private server and
+viewers were stopped.
+
+The final measured patches are identical to the rebased reviewed patches.
+The recorded final gate has six passes, MDEs below 1%, maximum A/A deviation
+0.089% and matching output distributions. This supports the stated bounded
+equivalence conclusion. The earlier adverse gate remains recorded: the final
+Org estimate of +0.027% does not establish removal of the earlier +0.024%
+cost. Raw receipts were cleaned up, so the exact Holm-adjusted verdict cannot
+be independently recomputed from the retained table. No measurement was rerun.
