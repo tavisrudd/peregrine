@@ -123,6 +123,7 @@ case "$command_name" in
     printf '%s\\tbuild\\t%s\\n' "$TEST_ID" "$(git rev-parse HEAD)" >> "$TEST_CARGO_LOG"
     ;;
   test)
+    mkdir -p "$CARGO_TARGET_DIR/release"
     test_binary="$CARGO_TARGET_DIR/release/org-view-tests"
     git rev-parse HEAD > "$test_binary"
     chmod +x "$test_binary"
@@ -266,6 +267,30 @@ exec "{REAL_FLOCK}" "$@"
         self.assertIn("embedded\ttest-corpus\t1", self.log.read_text().splitlines())
         retained = self.cache / "bin" / f"org-view-tests-{self.current[:12]}-native"
         self.assertEqual(retained.read_text(), f"{self.current}\n")
+
+    def test_adding_missing_tests_reuses_the_frozen_application(self) -> None:
+        first = self._retain(self.current, "first")
+        stdout, stderr = first.communicate(timeout=30)
+        self.assertEqual(first.returncode, 0, stdout + stderr)
+        binary = self.cache / "bin" / f"org-view-{self.current[:12]}-native"
+        digest = hashlib.sha256(binary.read_bytes()).hexdigest()
+        result = subprocess.run(
+            [str(self.repo / "scripts/retain-bin.sh"), self.current, "--tests"],
+            cwd=self.repo,
+            env=self._environment("upgrade"),
+            text=True,
+            capture_output=True,
+            timeout=30,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        calls = self.log.read_text().splitlines()
+        self.assertFalse(any(line.startswith("upgrade\tbuild\t") for line in calls))
+        self.assertIn("upgrade\ttest-corpus\t1", calls)
+        self.assertIn(
+            "upgrade\tclean\t--profile release -p org-view -p ov-render", calls
+        )
+        self.assertEqual(hashlib.sha256(binary.read_bytes()).hexdigest(), digest)
+        self.assertEqual(len((self.cache / "bin/MANIFEST.tsv").read_text().splitlines()), 3)
 
     def test_distinct_revision_retains_hold_target_transaction_through_copy(self) -> None:
         first = self._retain(self.legacy, "A", hold_copy=True)

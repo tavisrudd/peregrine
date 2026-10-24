@@ -162,7 +162,11 @@ export OV_BUILD_LOCK_FD=7
 [[ "$target_cpu" == x86-64 ]] || suffix="$suffix-$target_cpu"
 name="org-view-$suffix"
 tests_name="org-view-tests-$suffix"
-if [[ -e "$bin_dir/$name" && $force == 0 ]] && { ((tests == 0)) || [[ -e "$bin_dir/$tests_name" ]]; }; then
+need_binary=1
+need_tests="$tests"
+[[ -e "$bin_dir/$name" && $force == 0 ]] && need_binary=0
+[[ -e "$bin_dir/$tests_name" && $force == 0 ]] && need_tests=0
+if ((need_binary == 0 && need_tests == 0)); then
   echo "already retained: $bin_dir/$name"
   ((tests)) && echo "already retained: $bin_dir/$tests_name"
   exit 0
@@ -211,13 +215,15 @@ for package in org-view ov-render; do
   fi
 done
 "${nice_cmd[@]}" "${clean_args[@]}"
-"${nice_cmd[@]}" build --locked --profile "$profile" --bin org-view
+if ((need_binary)); then
+  "${nice_cmd[@]}" build --locked --profile "$profile" --bin org-view
+fi
 profile_dir="$profile"
 [[ "$profile" == dev ]] && profile_dir=debug
 built="$CARGO_TARGET_DIR/$profile_dir/org-view"
 
 tests_built=""
-if ((tests)); then
+if ((need_tests)); then
   tests_built="$("${nice_cmd[@]}" test --locked --profile "$profile" --bin org-view \
     --no-run --message-format=json |
     python3 -c 'import json, sys
@@ -247,6 +253,10 @@ retain() {
   echo "  $rustc_version"
 }
 
-retain "$built" "$name"
+if ((need_binary)); then
+  retain "$built" "$name"
+else
+  echo "already retained: $bin_dir/$name"
+fi
 [[ -n "$tests_built" ]] && retain "$tests_built" "$tests_name"
 exit 0

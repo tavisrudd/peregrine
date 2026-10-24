@@ -477,7 +477,10 @@ Instruction counts are not comparable across target levels: compare a
 native control with a native candidate.
 =--tests= also retains the test executable, so the ignored
 =source_scroll_harness= can run from the control. A name already retained is
-not rebuilt.
+not rebuilt. Adding =--tests= to an existing application retains only the
+missing test executable; the frozen application and its manifest row are reused.
+=--force= replaces the requested artifacts. Any artifact actually built still
+uses the clean and locked build transaction below.
 
 Before cleaning, the script reads the detached tree's workspace package list
 and cleans only =org-view= and =ov-render= when each package is present. This
