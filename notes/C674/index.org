@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C674
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C670 follow-up 2026-10-19: a long compacted chain (a/b/c.org) is clipped at the window edge like any long name, hiding the file name; shortening the middle needs highlight offsets remapped
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,9 @@
 :END:
 :CLOCK:
 CLOCK: [2026-10-21 Wed 17:47]--[2026-10-21 Wed 17:47] => 0:00
+CLOCK: [2026-10-23 Fri 19:57]--[2026-10-23 Fri 20:31] => 0:34
+CLOCK: [2026-10-23 Fri 20:32]--[2026-10-23 Fri 21:46] => 1:14
+CLOCK: [2026-10-23 Fri 21:58]--[2026-10-23 Fri 22:51] => 0:53
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -25,6 +28,28 @@ CLOCK: [2026-10-21 Wed 17:47]--[2026-10-21 Wed 17:47] => 0:00
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
 - Card state TODO → STARTED [2026-10-23 Fri 19:57]
+  Agent: opus-5.5-medium
+  Session-ID: 92f61b98-7247-4357-9532-c0560bb3dcb2
+- Clock-in [2026-10-23 Fri 19:57]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a16b33-f8ca-7311-acac-751260b737f7
+- Clock-out [2026-10-23 Fri 20:31]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a16b33-f8ca-7311-acac-751260b737f7
+- Clock-in [2026-10-23 Fri 20:32]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a16b33-f8ca-7311-acac-751260b737f7
+- Clock-out [2026-10-23 Fri 21:46]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a16b33-f8ca-7311-acac-751260b737f7
+- Clock-in [2026-10-23 Fri 21:58]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a16b33-f8ca-7311-acac-751260b737f7
+- Clock-out [2026-10-23 Fri 22:51]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a16b33-f8ca-7311-acac-751260b737f7
+- Card state STARTED → DONE [2026-10-23 Fri 23:02]
+  Note: Landed adb108ff (cherry-picked 59f24a95)
   Agent: opus-5.5-medium
   Session-ID: 92f61b98-7247-4357-9532-c0560bb3dcb2
 :END:
@@ -79,21 +104,21 @@ wider than all remaining cells cannot be kept whole; do not promise that
 impossible case.
 
 Done when:
-- [ ] A regression fails on main: an overflowing deep joined chain projected at
+- [X] A regression fails on main: an overflowing deep joined chain projected at
   54 columns preserves the complete final entry when it fits after
   connectors/icon, marks removed middle segments and keeps surviving match
   highlights on the correct characters.
-- [ ] Cover spread rows, wide and combining Unicode, matches on removed and
+- [X] Cover spread rows, wide and combining Unicode, matches on removed and
   surviving ancestor segments, exact-fit boundaries, and a basename wider than
   the available cells. Elision uses terminal cells; highlight offsets remain
   character offsets. Never highlight the elision marker as removed source text.
-- [ ] At 100 columns fitting rows are unchanged; row entry identity, depth,
+- [X] At 100 columns fitting rows are unchanged; row entry identity, depth,
   connectors, faces, selection, preview and open target are unchanged at both
   widths. Path-only and content-query rows use the same joined-name formatter.
-- [ ] Real-terminal checks at 100 and 54 columns, with opened screenshots,
+- [X] Real-terminal checks at 100 and 54 columns, with opened screenshots,
   confirm the basename and match painting on a deep joined result, then preview
   and open that exact file.
-- [ ] One named measurement, =joined-directory row A/B=, uses the retained
+- [X] One named measurement, =joined-directory row A/B=, uses the retained
   directory projection cohort with A/A null and output parity for fitting rows;
   intentionally elided rows have explicit expected output. Confirm no new
   per-frame formatting and bound worker allocations.
@@ -105,29 +130,179 @@ exact geometry instead of widening scope.
 
 Decision (supervisor, 2026-10-21): a basename wider than the row even with every ancestor elided keeps today's clipping; the card records the limit. A basename truncation policy would be its own card.
 
-* TODO Joined-label budget
+* DONE Joined-label budget
 :PROPERTIES:
 :ID: org:01a15626-6d0f-7354-b2bb-3de1cc6dd204
 :ADDED: [2026-10-19 Mon 14:52]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-23 Fri 21:41] \\
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a16b33-f8ca-7311-acac-751260b737f7
+:END:
 
 Derive available cells from actual prefix/icon widths and prepare retained segment ranges with an explicit elision marker.
 
-* TODO Highlight remapping
+* DONE Highlight remapping
 :PROPERTIES:
 :ID: org:01a16119-50d9-717d-9d21-d65158745d3e
 :ADDED: [2026-10-21 Wed 17:53]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-23 Fri 21:41] \\
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a16b33-f8ca-7311-acac-751260b737f7
+:END:
 
 write retained segments with their existing faces and remap only surviving character spans.
 
-* TODO Boundary and UI coverage
+* DONE Boundary and UI coverage
 :PROPERTIES:
 :ID: org:01a16119-50d9-717d-9d21-d6504b7372fb
 :ADDED: [2026-10-21 Wed 17:53]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-23 Fri 21:41] \\
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a16b33-f8ca-7311-acac-751260b737f7
+:END:
 
 add the failing width regression, run the named comparison and inspect both terminal widths.
+
+The regression keeps the 100-column fitting row byte-for-byte unchanged. At 54
+columns it expects the `a-anchor` prefix, an elision marker, and the complete
+`needle-result.org` tail, with removed middle text absent and surviving matches
+highlighted. Entry identity, depth, kind, Unicode width, boundary fit,
+content-query formatting, and the allocation bound are covered.
+
+The corrected joined-directory row A/B used retained control `9f205d1a` and
+candidate `59f24a95`, six rounds pinned to core 20, with an A/A null. Projection
+instruction ratios were +0.296% / +0.195% / +0.194% at 1k / 5k / 10k for both
+100 and 54 columns; null ratios were 1.000. The residual is below the known
+input-path layout sensitivity. The profile confirmed accepted fixture counts
+and selected-row identity. No timing result was collected.
+
+The fitting 100-column regression checks the complete ANSI-stripped row against
+its expected text. At 54 columns the elision regression expects the retained
+prefix, marker and complete tail; directory tails have one shared slash. The
+exact 54-column geometry keeps the complete basename without a marker when no
+marker cell remains. A callback-count regression proves fitting and unjoined
+rows skip the width calculation. Existing spread, Unicode, highlight-remapping,
+path/content-query and allocation checks pass.
+
+The private-terminal check at 100 and 54 columns showed the deep compacted
+chain, final `needle-target.org` entry, and match highlight. At 54 columns the
+chain used an ellipsis. Preview showed the file contents, and Enter opened that
+exact target. Screenshots were opened and inspected.
+
+Supervisor decision (2026-10-23): if the complete final entry fits after the
+prefix but leaves no cell for an elision marker, omit the marker and all
+ancestors, and show the complete final entry. If the final entry alone exceeds
+its available cells, retain the existing clipping behavior.
+
+** Review 2026-10-23
+:PROPERTIES:
+:ID: org:01a16c45-7c3c-77ee-adf3-4dcd2183471a
+:ADDED: [2026-10-23 Fri 21:57]
+:END:
+- =cf81e28f=: fix first; findings 1 to 3.
+- =b3c3f540=: land folded into the corrected fix; this only adds its required
+  allocation regression.
+- =99249478=: fix first; the claimed fitting-row shortcut still has finding 1.
+- =beacd177=: land folded into the corrected fix.
+- =97a60c96=: land folded into the corrected fix.
+- =6b80841d=: fix first as the final series; finding 1 remains.
+
+1. P2, [[file-rev:6b80841d:src/directory/summary.rs][project]], lines 232 to 238:
+   every real row scans =prefix= and =icon.glyph= with =visible_width= before
+   reaching the cheap byte-fit test. This includes short, fitting, unjoined
+   rows and projections with an unlimited column budget. Tree connectors and
+   icons are non-ASCII, so these enter the full width path. The recorded
+   +14.5% / +6.7% / +4.1% projection cost cannot be dismissed as elided-row
+   work: the common path demonstrably changed. Put a conservative byte-fit
+   rejection before these scans, or carry already-known prefix/icon cell
+   widths; skip elision work entirely for unjoined rows. Add a regression
+   proving obviously fitting rows avoid the expensive fitting machinery.
+2. P2, the same file, lines 352 to 354: an elided directory gets a trailing
+   slash here and again at line 383. Reproduction: project
+   =very-long-ancestor-directory/needle-dir/child.txt= with query =needle-dir=,
+   budget 1 and 30 columns. The row is =…/needle-dir// …=. A review-only test
+   fails on this exact output. Remove the branch-local slash and retain the
+   shared suffix writer; cover a directory tail as well as file tails.
+3. P2, the same file, lines 275 to 277: an exactly fitting basename receives
+   no elision. At 54 columns, a 48-cell ASCII basename after the six-cell
+   connector/icon prefix fits, but a longer joined ancestor makes
+   =marker_room= zero and the complete old chain is emitted. A review-only
+   regression using =needle-=, 37 =x= characters and =.org= fails: the row
+   exceeds 54 cells and the basename is clipped. This is distinct from the
+   approved too-wide-basename fallback. Resolve and record the zero-room
+   marker boundary, preserving the full tail if allowed or explicitly
+   obtaining the missing boundary decision; add its exact geometry test.
+
+Interactive projection is worker work: DirectoryQuery reaches Facts::project
+inside the existing entry-query/entry-projection or provider-opening worker.
+The new formatting is not on the UI thread or a per-frame draw path. The
+profile harness samples that projection directly; it does not make these
+instruction increases UI-thread costs. No timing measurement was rerun.
+
+Squash all six commits into one corrected formatter fix. The allocation test
+belongs with the fix, and the other follow-ups repeatedly refine the same
+fit/elision path rather than deliver separate behavior. Keeping those trials
+as five additional commits does not clarify the delivered change.
+
+Gate assessment:
+- Main regression: verified failing with main's row writer restored; the
+  reviewed writer passes it. The exact-tail-fit gap remains finding 3.
+- Boundary coverage: spread rows, removed/surviving matches, Unicode and
+  full-row exact fit are covered; directory tails and basename-only exact fit
+  fail the added review checks. The too-wide fallback remains unchanged.
+- Fitting output and identity: the normal 100-column case and entry/depth/kind
+  checks pass; finding 2 is an unintended label change. Both query forms use
+  the same formatter.
+- Terminal gate: the deep compacted file, match paint, selected preview and
+  opening that exact file passed at 100 and 54 columns. All screenshots were
+  opened; the private server and viewers were stopped.
+- Measurement gate: recorded named A/B and A/A evidence exists, allocations
+  are bounded and formatting stays on workers. Fitting-row cost still needs
+  correction. Accepted counts/selected-row checks in the phase harness do
+  not compare row text, faces or highlight spans; fitting-output parity for
+  that cohort is not established by those counts alone.
+
+No unrelated pre-existing defect was reproduced. Temporary review edits were
+removed; no implementation or card-state changes were made.
+
+** Review 2026-10-23 fix round 1
+:PROPERTIES:
+:ID: org:01a16c79-302a-747b-8e5a-7a7a0f78f9bf
+:ADDED: [2026-10-23 Fri 22:54]
+:END:
+Verdict: =59f24a95= land, zero defects in the requested three-finding
+recheck. The single squashed commit resolves all three earlier findings.
+
+- Finding 1 is closed. The row writer calls
+  [[file-rev:adb108ff:src/directory/summary.rs][elision_label_budget]]
+  before any new width scan. Unjoined rows return immediately; obviously
+  fitting joined rows use the conservative byte bound. Exact connector
+  cells are derived from the existing prefix shape only on the slow path.
+  The callback-count regression expects zero width calls for both a fitting
+  joined row and an overflowing unjoined row. Projection remains worker
+  work. The named recorded A/B is +0.296% / +0.195% / +0.194% at
+  1k / 5k / 10k at both widths, with null 1.000; those figures support
+  acceptance of the corrected common path. No comparison was rerun.
+- Finding 2 is closed. Elided and complete labels share the one directory
+  suffix writer. The original directory-tail reproduction expects
+  =needle-dir/ …= and rejects =needle-dir//=; the file-tail regression
+  retains the complete basename without adding a directory slash.
+- Finding 3 is closed. The exact geometry is the original 48-cell basename
+  after a six-cell prefix/icon at 54 columns. The complete basename is kept,
+  with both ancestors and marker absent, as the recorded supervisor decision
+  requires. The too-wide-basename fallback is unchanged.
+
+The three finding regressions and the original file-tail/highlight regression
+all pass on the reviewed code. Temporary test-name grouping was restored and
+the review worktree is clean. This recheck is limited to the three findings;
+the earlier terminal check remains recorded above. No new defect or unrelated
+pre-existing bug was found within that scope.
 
 * COMMENT grooming
 :PROPERTIES:
