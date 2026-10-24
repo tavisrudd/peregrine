@@ -236,6 +236,53 @@ mod interaction_tests {
     use std::path::Path;
 
     #[test]
+    #[ignore = "pinned per-thread instruction comparison; run retained native tests"]
+    fn c905_document_idle_pass_profile() {
+        use std::hint::black_box;
+        let source = "#+begin_src rust\nfn example() {}\n#+end_src\n\n".repeat(512);
+        let mut app = App::new(&source, Path::new("idle.org"), 170, 48);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+        while app.visible_code_waiting() || app.waiting_for_code_highlighting() {
+            app.poll_code_highlighting();
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::yield_now();
+        }
+        crate::tui::preview::profile_idle_pass("document", || {
+            black_box(app.visible_code_waiting());
+            black_box(app.visible_code_waiting());
+            black_box(app.poll_code_highlighting());
+            black_box(app.waiting_for_code_highlighting());
+        });
+        let mut preview = ViewportPreview {
+            lines: app.view.text.lines().map(str::to_owned).collect(),
+            source_lines: app.view.source_lines.clone(),
+            code_blocks: app.view.code_blocks.clone(),
+            highlighted_code: std::iter::repeat_with(|| None)
+                .take(app.view.code_blocks.len())
+                .collect(),
+            source_start: 0,
+            source_end: source.len(),
+            render_width: 170,
+            cursor: 0,
+            top: 0,
+            wheel_scrolled: false,
+        };
+        while preview.visible_code_waiting(&source, 0, 48)
+            || preview.waiting_for_code_highlighting()
+        {
+            preview.poll_code_highlighting();
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::yield_now();
+        }
+        crate::tui::preview::profile_idle_pass("viewport", || {
+            black_box(preview.visible_code_waiting(&source, 0, 48));
+            black_box(preview.visible_code_waiting(&source, 0, 48));
+            black_box(preview.poll_code_highlighting());
+            black_box(preview.waiting_for_code_highlighting());
+        });
+    }
+
+    #[test]
     fn document_interaction_waits_for_layout_without_allocating() {
         let mut app = App::new("* Heading\nbody\n", Path::new("readiness.org"), 100, 30);
         assert!(!app.interaction_pending());

@@ -2095,6 +2095,28 @@ fn is_mark(target: &Target) -> bool {
 }
 
 #[cfg(test)]
+pub(in crate::tui) fn profile_idle_pass(label: &str, mut pass: impl FnMut()) {
+    for _ in 0..100 {
+        pass();
+    }
+    for sample in 0..3 {
+        let (_, small) = crate::directory::profile_harness::sample(|| {
+            for _ in 0..10_000 {
+                pass();
+            }
+        });
+        let (_, large) = crate::directory::profile_harness::sample(|| {
+            for _ in 0..20_000 {
+                pass();
+            }
+        });
+        println!("c905_idle_pass owner={label} sample={sample} instructions_per_pass={} allocations_per_pass={}",
+            (large.instructions.unwrap() - small.instructions.unwrap()) as f64 / 10_000.0,
+            large.allocations.saturating_sub(small.allocations) as f64 / 10_000.0);
+    }
+}
+
+#[cfg(test)]
 mod auxiliary_tests {
     use super::*;
     use std::borrow::Cow;
@@ -3161,6 +3183,19 @@ mod auxiliary_tests {
         // A frame owner can draw this loaded candidate immediately after its
         // own wait, even though the lent interval has not elapsed since first.
         assert!(preview.ready_for(&second));
+    }
+
+    #[test]
+    #[ignore = "pinned per-thread instruction comparison; run retained native tests"]
+    fn c905_preview_idle_pass_profile() {
+        let mut preview = AuxiliaryPreview::new(PreviewOptions::FIND_FILE);
+        preview.select(target("idle-preview"), 170, 48);
+        settle(&mut preview);
+        profile_idle_pass("auxiliary", || {
+            for _ in 0..3 {
+                std::hint::black_box(preview.poll());
+            }
+        });
     }
 
     #[test]
