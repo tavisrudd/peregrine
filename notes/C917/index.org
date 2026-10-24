@@ -1,0 +1,76 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C917
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User request 2026-10-24: tick marks like asg's latency chart (screenshots 2026-10-24-13-23-18 asg, 13-23-54 ov)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: dab8287b-f537-4b44-920f-33d75f4e1b80
+:ID: org:01a16f96-21a9-773e-ab65-92dfda8d58a8
+:ADDED: [2026-10-24 Sat 13:24]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-24 Sat 13:24]
+  Agent: opus-5.5-medium
+  Session-ID: dab8287b-f537-4b44-920f-33d75f4e1b80
+:END:
+#+title: C917 — Tick marks on the latency timeline axis
+#+date: 2026-10-24
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a16f96-5016-71a8-bb94-235531b3bf50
+:ADDED: [2026-10-24 Sat 13:24]
+:END:
+
+The interaction statistics latency timeline (the =*stats*= chart in
+[[file-rev:f4024db3:src/tui/interaction_statistics.rs][interaction_statistics]])
+draws its value axis as a plain =│= column with labels such as =50 ms=,
+=1 ms=, =100 µs= to its left. asg's latency chart marks each labelled value
+with a tick on the axis line, so the eye can carry a label across to the
+plotted points. Tavis wants the same here (screenshots
+=~/screenshots/2026-10-24-13-23-18.grover.reg.png= for asg and
+=2026-10-24-13-23-54.grover.reg.png= for ov today).
+
+Design: on every row that carries a scale label (=50 ms=, =10 ms=, =1 ms=,
+=100 µs=, =50 µs=, =10 µs= and the like), draw the axis cell as =┤= instead
+of =│=, in the same axis face. Frame-reference rows (=60fps=, =120fps=) keep
+their current look, since their dotted guide already crosses the plot.
+Unlabelled rows keep =│=. Wherever the chart reads the axis position back
+(by finding =│= in the line), it must accept the tick too.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a16f96-5016-71a8-bb94-2354f3dba985
+:ADDED: [2026-10-24 Sat 13:24]
+:END:
+
+Allowed paths: =src/tui/interaction_statistics.rs=, its tests,
+=docs/context/drawing-and-input.org= if it describes the axis, and this
+card.
+
+Out of scope: label text or spacing, scale choice, the memory chart's axis
+unless it shares the same code path, colours.
+
+Done when:
+- [ ] Every scale-label row draws =┤= on the axis; reference and
+  unlabelled rows are unchanged.
+- [ ] Code that locates the axis column in a line works with both glyphs,
+  and the existing chart tests pass; a new test asserts the tick on
+  labelled rows and its absence on reference and unlabelled rows
+  (ANSI-stripped text).
+- [ ] Checked in a real terminal at 100 and 54 columns, with screenshots
+  opened.
+
+Stop and record if: the axis column is located in more places than this
+file, or the tick changes the plotted x origin.
+
+* TODO Axis ticks
+:PROPERTIES:
+:ID: org:01a16f96-5016-71a8-bb94-235358ca8c38
+:ADDED: [2026-10-24 Sat 13:24]
+:END:
+
+Implement, test, check in the terminal, report =ready=.
