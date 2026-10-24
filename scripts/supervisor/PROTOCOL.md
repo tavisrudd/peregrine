@@ -59,14 +59,18 @@ to the supervisor, not to you.
      supervisor's word.
 4. Commit small, green, reviewable commits: one fix per commit, a plain
    message naming the card (`C<ID> <summary>`), no co-author or attribution
-   lines, always `--no-gpg-sign`, explicit paths only. Before every commit
-   run, from your worktree:
+   lines, always `--no-gpg-sign`, explicit paths only. Checks are tiered
+   (`AGENTS.md`, "Commits and code checks"). Before every commit run, from
+   your worktree:
 
        cargo fmt --check
-       scripts/guarded-cargo test --workspace
        scripts/guarded-cargo clippy --workspace --all-targets -- -D warnings
+       scripts/guarded-cargo test --workspace -- <filters for what you changed>
 
-   and the docs check in `AGENTS.md` (search the docs for every name you add,
+   Before reporting `ready`, after the final rebase, run the full
+   `scripts/guarded-cargo test --workspace` once on the branch tip; do not
+   rerun it on a revision that already passed. Never report `ready` without
+   that full run on the exact tip you report. Run the docs check in `AGENTS.md` (search the docs for every name you add,
    rename or remove). Never commit after a failing run. The renderer's
    corpus tests read a copy of every `.org` file that `build.rs` takes only
    when it reruns (on a change under `src/` or `crates/`), so after a rebase

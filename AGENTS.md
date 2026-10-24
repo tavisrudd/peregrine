@@ -328,8 +328,12 @@ checkout and worktree:
 - Stop a debugger, tmux session or background build you started once it has
   served its purpose.
 
-- Every commit passes all three with zero warnings. Fix clippy findings; do
-  not add `#[allow(...)]` without a comment saying why.
+- Checks are tiered (Tavis, 2026-10-24). Each commit passes `cargo fmt
+  --check`, clippy and the tests that cover what it changes. The full
+  workspace tests run once on the finished branch tip, after the final
+  rebase, before it is reported ready or landed; a revision that already
+  passed them is not rerun. Zero warnings throughout. Fix clippy findings;
+  do not add `#[allow(...)]` without a comment saying why.
 - One fix per commit. The message is plain, names the C ID, and has no
   co-author or attribution lines. Stage explicit paths only.
 - The fix, its regression test, its doc updates, and its card and finding
