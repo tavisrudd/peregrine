@@ -2280,32 +2280,80 @@ mod tests {
         }
     }
 
+    /// Queue a request without cancelling older queued controls so the drain's
+    /// newest-request preference is observable independently of cancellation.
+    fn queue_uncancelled<R: Send + 'static, T>(worker: &mut LatestWorker<R, T>, request: R) -> u64 {
+        let control = JobControl::new(OPEN_DEADLINE);
+        let generation = control.generation;
+        assert!(worker
+            .requests
+            .send((Arc::clone(&control), request, TraceCapture::capture()))
+            .is_ok());
+        worker.current = Some(control);
+        worker.serial.schedule();
+        generation
+    }
+
     #[test]
     fn latest_worker_takes_the_newest_waiting_request() {
-        let runs = Arc::new(AtomicU64::new(0));
-        let counted = Arc::clone(&runs);
-        let mut worker = LatestWorker::spawn("Latest test", move |permit, value: u32| {
-            counted.fetch_add(1, Ordering::Relaxed);
+        let (callbacks, callback_ids) = mpsc::channel();
+        let (first_started, first_started_rx) = mpsc::channel();
+        let (last_started, last_started_rx) = mpsc::channel();
+        let (release_first, release_first_rx) = mpsc::channel();
+        let (release_last, release_last_rx) = mpsc::channel();
+        let mut worker = LatestWorker::spawn("Latest test", move |_, value: u32| {
             assert_eq!(current_thread_name().as_deref(), Some("ov-latest-test"));
-            permit.check()?;
-            thread::sleep(Duration::from_millis(5));
+            let _ = callbacks.send(value);
+            if value == 0 {
+                let _ = first_started.send(());
+                release_first_rx
+                    .recv()
+                    .map_err(|_| "first callback gate disconnected".to_owned())?;
+            } else if value == 49 {
+                let _ = last_started.send(());
+                release_last_rx
+                    .recv()
+                    .map_err(|_| "last callback gate disconnected".to_owned())?;
+            }
             Ok(value * 2)
         });
-        for value in 0..50 {
-            worker.request(value);
+        let first = worker.request(0);
+        first_started_rx
+            .recv_timeout(Duration::from_secs(5))
+            .expect("first callback did not enter");
+        let mut latest = first;
+        for value in 1..50 {
+            latest = queue_uncancelled(&mut worker, value);
         }
         assert!(worker.pending());
-        let result = loop {
-            match next_latest(&mut worker) {
-                Latest::Current(result) => break result,
-                Latest::Stale(value) => assert!(value < 98, "stale {value}"),
-            }
-        };
-        assert_eq!(result, Ok(98));
+        release_first.send(()).expect("first callback gate closed");
+        last_started_rx
+            .recv_timeout(Duration::from_secs(5))
+            .expect("latest callback did not enter");
+        wait_started(&worker, latest);
+        assert_eq!(next_latest(&mut worker), Latest::Stale(0));
+
+        release_last.send(()).expect("latest callback gate closed");
+        worker.wait_finished();
+        assert_eq!(next_latest(&mut worker), Latest::Current(Ok(98)));
         assert!(!worker.pending());
-        // The first request may start before the others arrive; every one
-        // after it but the newest is skipped.
-        assert!(runs.load(Ordering::Relaxed) <= 2);
+        assert_eq!(callback_ids.try_iter().collect::<Vec<_>>(), [0, 49]);
+    }
+
+    #[test]
+    fn latest_worker_runs_requests_separated_by_completion_acknowledgements() {
+        let (callbacks, callback_ids) = mpsc::channel();
+        let mut worker = LatestWorker::spawn("Latest interleaved test", move |_, value: u32| {
+            let _ = callbacks.send(value);
+            Ok(value * 2)
+        });
+        for value in 0..3 {
+            worker.request(value);
+            worker.wait_finished();
+            assert_eq!(next_latest(&mut worker), Latest::Current(Ok(value * 2)));
+        }
+        assert_eq!(callback_ids.try_iter().collect::<Vec<_>>(), [0, 1, 2]);
+        assert!(!worker.pending());
     }
 
     #[test]
