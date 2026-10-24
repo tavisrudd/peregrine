@@ -5570,6 +5570,15 @@ impl SourceView {
     }
 
     fn request_visible_with_demand(&mut self, demand: HighlightDemand) {
+        // Geometry remains independent of the exact whole-file syntax proof.
+        // Arm its ordinary admission before that proof can skip syntax demand.
+        if self.projection_failed && !self.projection_covers_viewport() {
+            self.source_dirty |= SOURCE_RESULTS_DIRTY;
+            crate::event_trace::record_work(
+                crate::event_trace::WorkKind::Armed,
+                u64::from(SOURCE_RESULTS_DIRTY),
+            );
+        }
         let scope_changed = self.worker_setup.demand != demand;
         self.worker_setup.demand = demand;
         self.demand_scope_changed |= scope_changed;
@@ -17771,6 +17780,67 @@ mod tests {
             "the complete projection moved point off screen"
         );
         std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn failed_reflow_arms_recovery_with_a_complete_syntax_cache() {
+        use super::buffer::{InteractionReadiness, StyledRows};
+        let source = (0..4000)
+            .map(|index| format!("// row_{index:04} {}\n", "word ".repeat(12)))
+            .collect::<String>();
+        assert!(source.len() < 512 * 1024);
+        for wrapped in [true, false] {
+            for width in [100, 54] {
+                let (mut view, path) = open_ready(
+                    &format!("failed-cached-{wrapped}-{width}"),
+                    "rs",
+                    &source,
+                    None,
+                );
+                view.wait_until("complete syntax and geometry", |view| {
+                    view.fully_cached && view.projection_job.is_none()
+                });
+                if !wrapped {
+                    view.buffer.line_wrap.toggle();
+                }
+                view.resize(width, 30);
+                assert!(view.projection_window.is_some());
+                view.projection_job = Some(WorkerJob::spawn_waking("failed reflow", |_| {
+                    Err("forced reflow failure".to_owned())
+                }));
+                view.wait_until("failed projection", |view| view.projection_job.is_none());
+                view.wait_until("settled cached viewport", |view| view.optional_work() == 0);
+                assert!(
+                    view.fully_cached && view.partial.is_empty() && view.approximate.is_empty()
+                );
+                view.go_to(3500);
+                let mark = view.current_mark();
+                assert!(view.geometry_pending());
+                assert_ne!(
+                    view.optional_work(),
+                    0,
+                    "geometry recovery must arm independently of syntax demand"
+                );
+                let deadline = Instant::now() + Duration::from_secs(30);
+                // Exercise the ordinary poll and pre-composition readiness gate;
+                // no direct call to projection recovery can rescue this fixture.
+                while !view.visible_rows_styled() || view.geometry_pending() {
+                    view.poll();
+                    assert!(
+                        Instant::now() < deadline,
+                        "cached viewport recovery stalled"
+                    );
+                    thread::yield_now();
+                }
+                assert_eq!(view.current_mark(), mark);
+                assert!(!view.interaction_pending());
+                assert!(view.fully_cached);
+                assert!(view.projection_job.is_none());
+                assert!(view.projection_covers_viewport());
+                view.draw(&mut Canvas::new(width, 30)).unwrap();
+                std::fs::remove_file(path).unwrap();
+            }
+        }
     }
 
     #[test]

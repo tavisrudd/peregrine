@@ -248,6 +248,8 @@ document facade. Resize continues to retain source caches and native owners.
   full reflow retains truthful partial coverage and re-windows through the
   existing projector as motion leaves it. That layout request does not retry
   the full file; a changed width or wrapping policy permits a new full request.
+  Viewport mutations arm geometry admission independently of syntax demand,
+  including when an exact whole-file syntax cache skips all new demand.
   Coverage also requires the adopted width and wrapping policy to match the
   request, so an older partial window cannot cover a new layout. Horizontal
   slicing discards a cached slice if its physical line is absent.
