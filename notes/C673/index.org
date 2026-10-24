@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C673
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C670 discovery 2026-10-19: scripts/directory_content_check.py passes at 100 cols but times out at 54 waiting for line results and matching preview; same on deployed main
 :CREATED_BY: opus-5.5-medium
@@ -24,6 +24,9 @@ CLOCK: [2026-10-21 Wed 17:34]--[2026-10-21 Wed 17:36] => 0:02
 - Clock-out [2026-10-21 Wed 17:36]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Card state TODO → STARTED [2026-10-23 Fri 23:18]
+  Agent: opus-5.5-medium
+  Session-ID: 92f61b98-7247-4357-9532-c0560bb3dcb2
 :END:
 #+title: C673 — Directory content check times out at 54 columns
 #+date: 2026-10-19

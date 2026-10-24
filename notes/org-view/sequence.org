@@ -94,7 +94,6 @@ One implementer for the group; each card is its own commit.
 - [[file:../C748/index.org][C748]] — Document previews render only the rows the pane shows.
 - [[file:../C667/index.org][C667]] — Share retained document rows with search, highlights and resize.
 - [[file:../C672/index.org][C672]] — Share the syntax capture colour table across source views.
-- [[file:../C673/index.org][C673]] — Directory content check times out at 54 columns.
 - [[file:../C678/index.org][C678]] — Window restore unfolds a folded heading in shared folds.
 - [[file:../C850/index.org][C850]] — Resident memory sampling test flakes.
 - [[file:../C827/index.org][C827]] — Controller snapshot cache byte budget.
