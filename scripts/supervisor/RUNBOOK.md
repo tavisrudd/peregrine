@@ -15,7 +15,10 @@ lands. The supervisor assigns, reviews, lands, deploys and cleans up.
 - Runtime, untracked, in `~/.cache/org-view/supervisor/`:
   - `mailbox.log`: one line per worker report (format in `PROTOCOL.md`).
   - `panes.txt`: `codex-1=%ID codex-2=%ID ...` on one line.
-  - `msg-*.txt`, `assign-*.txt`: messages written before sending.
+  - `msg-*.txt`, `assign-*.txt`: messages written before sending;
+    `msg-hold.txt` and `msg-release.txt` are reused for measurement windows.
+  - `handoff.md`: the in-flight picture for the next supervisor session
+    (workers, cards, open decisions); rewrite it before a session ends.
 - Worker worktrees: `~/.cache/org-view/worktrees/codex-<n>`, one per worker,
   each with its own `target/`.
 
@@ -31,6 +34,14 @@ lands. The supervisor assigns, reviews, lands, deploys and cleans up.
    the pane IDs in `panes.txt`.
 4. Give each worker its own measurement core for counter runs (slow cores
    17 to 20 for workers 1 to 4; the UI-facing fast cores stay free).
+5. Model and effort per pane (see the decisions below): `codex --yolo` is Sol
+   at medium; `-c model_reasoning_effort=high` for extra-tricky work;
+   `codex --yolo -m gpt-6-luna` for simple, well-specified cards. The review
+   worker (codex-3) runs in a detached worktree `worktrees/codex-3`.
+6. To restart a pane, send `C-c` twice (`/quit` alone is unreliable), check
+   with `pstree -p $(tmux display -p -t PANE '#{pane_pid}')` that codex is
+   gone, launch the new command, then send a short brief that names
+   `PROTOCOL.md` (or `REVIEW.md`) to read first.
 
 ## Choosing and preparing cards
 
@@ -60,6 +71,12 @@ lands. The supervisor assigns, reviews, lands, deploys and cleans up.
    tasks to work (and the ones not to start), and a reminder that the card's
    stop rules are binding and reports go through the mailbox.
 
+- A worker whose branch is in review may start its next card: its branch is
+  committed and clean, so it switches to a new branch from main, and switches
+  back (after a WIP commit) if a fix round arrives. `c worktree assign` for
+  the new card fails until the old record is completed and integrated; assign
+  it right after landing the old one.
+
 ## Monitoring
 
 - Watch the mailbox with the Monitor tool:
@@ -75,6 +92,9 @@ lands. The supervisor assigns, reviews, lands, deploys and cleans up.
   urgent stop send `tmux send-keys -t PANE Escape` first.
 - Builds queue on the host-wide lock in `scripts/guarded-cargo`; several
   workers building at once is slow, not dangerous.
+- `IDLE` in `status.sh` can mean a worker waits on its own background test
+  run; capture the pane before nudging. After `measurement-finished` or
+  `ready` a worker stops by protocol; tell it explicitly to continue.
 
 ## Handling reports
 
@@ -86,7 +106,13 @@ lands. The supervisor assigns, reviews, lands, deploys and cleans up.
   goes WAITING with a note, or gets a new, narrower card.
 - `measure`: run `status.sh`, check `ps` for outside load and that no other
   wall-time run or heavy build is active, then give the go-ahead for exactly
-  the run the card names. One wall-time run on the host at a time.
+  the run the card names. One wall-time run on the host at a time. The
+  sequence: ask Tavis to pause ergodis; send `msg-hold.txt` to every other
+  worker; wait until no org-view `rustc` or `guarded-cargo` runs (paused
+  ergodis processes show state `T` and may stay); GO; on
+  `measurement-finished` send `msg-release.txt` and tell Tavis ergodis may
+  resume. Your own corpus checks and deploys are builds too: run none
+  during a window.
 - `ready`: review, then land or send one numbered fix round.
 
 ## Reviewing
@@ -106,20 +132,31 @@ Before landing, and before any wall-time run that depends on new code:
   worker's summary.
 - Send defects back as one numbered fix round in the pane or as a
   `** Review feedback <date>` heading under the task.
+- Reviewers and research workers never clock in to a card; the card's
+  worker owns its clock.
+- A small test-only or single-function fix may land on the supervisor's own
+  diff check without the review worker; say so in the close note.
 
 ## Landing
 
 1. On `main` in `~/src/org-view`: `git merge --ff-only codex/codex-<n>/C<ID>`
    (workers rebase before reporting `ready`). If main moved, ask the worker
    to rebase and rerun checks rather than merging.
-2. If commits were cherry-picked instead, run `ov fix-org-links notes/C<ID>`
-   so revision links point at the landed commits.
+2. If the worker has already moved its worktree to the next card, or main
+   moved only by notes commits, cherry-pick the branch commits onto main
+   (`git cherry-pick SHA...`) or rebase the branch in the worker's idle
+   worktree yourself. After a cherry-pick, repoint the card's revision links
+   to the landed commits (`ov fix-org-links notes/C<ID>`; if it times out,
+   `sed -i 's/file-rev:OLD:/file-rev:NEW:/g'` on the card). When source changed
+   on main since the branch base, run the full workspace tests before landing.
 3. Run `make test` on main when several branches landed since the last run.
 4. Commit the card's notes on main: run `c check`, then `c todo` for
    finished tasks the worker did not mark, then `c set <ID> done --note
    <commits>` at a verified gate, and commit the card and lane files.
 5. `make deploy` (standing authorization in `AGENTS.md`).
-6. Release the worktree in `c`: `git branch -f codex/codex-<n>/C<ID> main`
+6. Release the worktree in `c`: if the worker's worktree still has the
+   branch checked out, `git -C WT switch --detach main` first; then
+   `git branch -f codex/codex-<n>/C<ID> main`
    (so the branch holds the committed DONE card), `c worktree complete <ID>
    --commit <landed sha>`, then `c worktree integrate <ID> --commit <main sha
    holding the DONE card>`, then delete the branch. Skipping the integrate
@@ -133,6 +170,23 @@ Before landing, and before any wall-time run that depends on new code:
 8. Before committing card text on main, `touch build.rs` and run
    `scripts/guarded-cargo test --workspace -- repository plain_keeps_`: the
    renderer corpus tests read every Org file, and card text has broken them.
+
+## Claude sub-agents for direct requests
+
+When Tavis asks for a small change with "c new/go in a haiku (or sonnet)
+sub": file and start the card on main, create
+`~/.cache/org-view/worktrees/c<ID>` on a new branch from main, `c worktree
+assign` it, and brief the sub with the card path, the worktree, the
+guarded-cargo, private-tmux, screenshot and commit rules, and a stop rule
+for design questions. Keep at most two subs. Review its diff, then land,
+close and integrate like a worker branch and remove the worktree.
+
+## Previews
+
+To let Tavis try an unmerged branch: `scripts/retain-bin.sh <sha>` (native
+by default), then symlink the binary as `ov` in
+`~/.cache/org-view/preview-<card>/` (a binary not named `ov` or `org-view`
+runs in print mode). Give him the path and any launch settings to try.
 
 ## Cleanup
 
@@ -196,9 +250,14 @@ commit card notes only when no worker's fast-forward is pending.
 - "Focus on 779's group only" (2026-10-22): coding workers take only C779
   group cards (C784, C785, C786, C782, ...), avoiding file overlap with
   cards in flight; no other card starts until Tavis says otherwise.
+  Superseded 2026-10-23: the group's cards are done or in flight; workers
+  take the general queue in `c next` order, real bugs first, skipping cards
+  whose files overlap a card in flight.
 - Tavis closed the idle research panes codex-3 and codex-5 (2026-10-22);
   three coding workers remain (codex-1, codex-2, codex-4). A research card
   needs a relaunched pane, which Tavis approves.
+  Since 2026-10-23 codex-3 is relaunched as the review worker (`REVIEW.md`),
+  which also takes research cards (for example C902), so four panes run.
 - Previews (2026-10-22): Tavis tests combined previews before landing.
   Workers send a `state=ready` line with msg starting `code-complete:` when
   their code passes focused checks; build the preview from main plus those

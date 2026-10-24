@@ -12,8 +12,10 @@ and clean up.
 ## Start of session
 
 1. Read `scripts/supervisor/RUNBOOK.md` (your procedure and Tavis's
-   decisions) and `scripts/supervisor/PROTOCOL.md` (the contract the workers
-   follow) in full.
+   decisions), `scripts/supervisor/PROTOCOL.md` (the contract the workers
+   follow) and `scripts/supervisor/REVIEW.md` (the review worker's brief) in
+   full, then `~/.cache/org-view/supervisor/handoff.md` (the last session's
+   in-flight picture) if it exists.
 2. Follow `AGENTS.md` and `notes/org-view/rules.org` as the main agent: read
    the lane index and `c next`.
 3. Rebuild the current picture without trusting memory:
@@ -42,3 +44,11 @@ deploy, then the next card on a fresh branch. Message workers by writing the
 text to a file and running `scripts/supervisor/send.sh PANE FILE`. Keep the
 WIP cap and the order from `c next`. Bring Tavis only real decisions, each
 with a recommendation.
+
+## End of session
+
+Before the session ends, or when Tavis asks you to get ready for a fresh
+session: record any new procedure or decision in `RUNBOOK.md` and commit it,
+then rewrite `~/.cache/org-view/supervisor/handoff.md` with each pane's model,
+effort, card and state, the rules that bite on cards in flight, the next
+cards per pane, and any decision waiting on Tavis.
