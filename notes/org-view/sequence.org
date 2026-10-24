@@ -133,7 +133,6 @@ One implementer for the group; each card is its own commit.
 - [[file:../C798/index.org][C798]] — Source-facts allocation test fails in release test builds.
 - [[file:../C799/index.org][C799]] — Frozen viewport-corpus parser test for release test builds.
 - [[file:../C697/index.org][C697]] — Picker release trims only glibc's heap under mimalloc.
-- [[file:../C696/index.org][C696]] — Memory soak runs collide on a shared fixture directory.
 - [[file:../C717/index.org][C717]] — Directory projection walks: stop at marked ancestors, descend for the selected path.
 - [[file:../C714/index.org][C714]] — Directory query path rebuilding per keystroke.
 - [[file:../C718/index.org][C718]] — Small per-frame lookup costs in the matcher, palette and source rows.
