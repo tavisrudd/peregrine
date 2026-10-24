@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C844
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C364 bug hunt finding (2026-10-21)
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,35 @@
 :ID: org:01a161fd-5bcf-7176-bf7b-9e7b5546f7f1
 :ADDED: [2026-10-21 Wed 22:02]
 :END:
+:CLOCK:
+CLOCK: [2026-10-23 Fri 18:26]--[2026-10-23 Fri 18:28] => 0:02
+CLOCK: [2026-10-23 Fri 18:29]--[2026-10-23 Fri 18:41] => 0:12
+CLOCK: [2026-10-23 Fri 19:15]--[2026-10-23 Fri 19:19] => 0:04
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-23 Fri 18:26]
+  Agent: opus-5.5-medium
+  Session-ID: 92f61b98-7247-4357-9532-c0560bb3dcb2
+- Clock-in [2026-10-23 Fri 18:26]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-out [2026-10-23 Fri 18:28]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-in [2026-10-23 Fri 18:29]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-out [2026-10-23 Fri 18:41]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-in [2026-10-23 Fri 19:15]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-out [2026-10-23 Fri 19:19]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Card state STARTED → DONE [2026-10-23 Fri 19:22]
+  Note: Landed 126c2238 (cherry-picked 9f80ff5d)
   Agent: opus-5.5-medium
   Session-ID: 92f61b98-7247-4357-9532-c0560bb3dcb2
 :END:
@@ -50,7 +77,8 @@ state. Source: [[id:org:01a161fa-f1ee-701a-b31f-443b1d858e4c][the bug-hunt findi
 :ADDED: [2026-10-21 Wed 22:03]
 :END:
 
-Allowed paths: =src/tui/preview.rs=, the =LandOnMark= implementation in
+Allowed paths: =src/tui/preview.rs=, =src/tui/buffer.rs= (LandOnMark
+visibility-transaction extension only), the =LandOnMark= implementation in
 =src/tui/document_view/position.rs=, =App::pop_mark= in =src/tui.rs= only to
 split landing from its visibility side effects, their tests,
 =docs/context/navigation-and-pickers.org= and this card.
@@ -59,26 +87,138 @@ Out of scope: window restore on split or switch (C678), cross-buffer
 previews, source-view mark landing, fold persistence.
 
 Done when:
-- [ ] A regression that fails on main previews a mark inside a folded
+- [X] A regression that fails on main previews a mark inside a folded
   subtree, cancels, and requires the buffer's folds, drawer setting and
   window narrowing to equal their state before the picker opened.
-- [ ] Moving the selection from that mark to another and then cancelling
+- [X] Moving the selection from that mark to another and then cancelling
   gives the same result; accepting still lands on the mark, revealed.
-- [ ] A fold change made in a peer window while the picker is open survives
+- [X] A fold change made in a peer window while the picker is open survives
   the cancel.
-- [ ] UI check at 100 and 54 columns with =g m= on a hidden mark, then
+- [X] UI check at 100 and 54 columns with =g m= on a hidden mark, then
   =C-g=.
 
 Stop and record if: the preview needs a fold state separate from the
 buffer's (an indirect buffer or provisional fold overlay); that is a design
 choice to record here before building it.
 
-* TODO Unaccepted preview leaves visibility alone
+* DONE Unaccepted preview leaves visibility alone
 :PROPERTIES:
 :ID: org:01a161fe-8e9b-76bb-bdee-52a7c5c27c1a
 :ADDED: [2026-10-21 Wed 22:03]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-23 Fri 18:41] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
 :END:
 
 Either preview through a provisional visibility the window owns, or record
 the reveals, drawer switch and widening the preview made and undo exactly
 those on cancel, keeping peer edits.
+
+The live mark shortcut captures only a FileMark, while document landing
+mutates shared folds, drawer visibility and window narrowing. The existing
+FoldUndo records canonical before/produced values and undoes only matching
+produced values; it can preserve unrelated or conflicting peer fold edits.
+No separate fold state appears necessary.
+
+The preview now carries an opaque boxed transaction through LandOnMark.
+Only the document mode captures and interprets it; source and other views
+keep no-op hooks. Each local landing records only the fold, drawer and
+narrowing changes it made. Cancel and departure undo matching produced
+values through the existing canonical fold log, retaining peer changes.
+Accepting discards the transaction and keeps the reveal. Resize landings
+participate in the same record.
+
+The restoration regression fails with the original location-only path
+(the transaction capture disabled), then passes with the transaction enabled
+at both 100 and 54 columns. It checks canonical folds, drawer visibility,
+narrowing, point and viewport after one preview and after moving to a second
+mark. Other regressions cover acceptance and departure before publication,
+an unrelated peer fold, a conflicting fold on the previewed heading, and a
+peer-created drawer fold. Formatting, the full workspace suite and clippy pass with zero warnings.
+Real-terminal g m / C-g checks at 100 and 54 columns show the drawer mark
+during preview, then restore the Home-only narrowing on cancel. Widening
+after cancel confirms Hidden is folded again with drawers hidden. Every
+screenshot was opened; the private terminal and viewer are stopped. No
+measurement is named or run.
+
+Commit =051c5c39= contains the fix, regressions and context update. Main stayed
+at =026f12c5= throughout validation; the final rebase reports up to date and
+the worktree is clean. No separate fold state or source-view change is used.
+
+** Question for supervisor: visibility transaction capability
+:PROPERTIES:
+:ID: org:01a16b85-9dd7-7093-adeb-091dc493d66d
+:ADDED: [2026-10-23 Fri 18:28]
+:END:
+The allowed LandOnMark implementation cannot return a visibility undo record
+through the current trait: preview_mark returns only bool, and restore_on_mark
+accepts only a location. The shared Preview controller reaches the view through
+that trait. Keeping a document-only branch in Preview would violate the shared
+capability rule; storing a transaction in App would instead require a new App
+field and initialization outside the allowed pop_mark hunk.
+
+May scope add =src/tui/buffer.rs= only for a narrow LandOnMark visibility
+transaction extension? Proposed implementation:
+- Preview owns an optional visibility undo record beside local_origin.
+- The document implementation records the folds its landing changes with the
+  existing FoldUndo, plus the drawer switch and narrowing it changes. Its
+  producer supplies and consumes that record through LandOnMark; default
+  methods leave source and other views unchanged.
+- Local cancellation restores point, then undoes only the recorded visibility
+  changes and restores the saved viewport against the restored layout. Moving
+  among local marks accumulates attributable changes; leaving the local preview
+  undoes them. Acceptance commits the selected reveal, rather than undoing it.
+- Regressions cover folded drawer marks outside narrowing, multiple selections,
+  acceptance, and peer fold edits. Real-terminal checks use g m and C-g at
+  100 and 54 columns, with opened screenshots. No measurement is needed.
+
+No source changes, builds or tests have started pending this path approval.
+
+Supervisor approval: the LandOnMark visibility-transaction extension in
+buffer.rs is allowed. New hooks default to no work, leaving SourceView and
+other implementors unchanged. Preview stores and returns an opaque mode-owned
+boxed record without inspecting its fields. Undo preserves peer fold edits;
+acceptance keeps the reveal, while leaving the local preview undoes it.
+
+** Review 2026-10-23
+:PROPERTIES:
+:ID: org:01a16bb0-a9d7-742a-a376-e25ee39ccd7b
+:ADDED: [2026-10-23 Fri 19:15]
+:END:
+Verdict: =051c5c39=, land. Reviewed against =026f12c5=.
+Defects: none. No additional pre-existing bug was established.
+
+The approved LandOnMark extension keeps the record opaque to Preview and
+leaves other implementations idle. Document undo reconciles canonical folds
+with matching produced values, retains peer drawer folds through the drawer
+switch, and restores narrowing only when its produced value still matches.
+Selection changes, failed local landings, departure, resize and acceptance
+use the same transaction. Accepting discards the undo and retains the reveal.
+
+The close and reload paths expose no reachable stale-record application in
+this runner. Escape and C-g restore; pointer acceptance passes through accept;
+process exit drops the session. The minibuffer shadows global picker/mode
+commands, and controller opens/commands reject the busy menu. Mode updates
+wait for the menu to close, while new terminal input cancels pending visits.
+The mode-owned record also checks PreparedRevision before recording or undoing
+visibility; an old preparation's fold offsets cannot be applied to a new one.
+That revision guard was inspected, not exercised by forcing a live reload
+through the menu's existing guards.
+
+Review restored the main version of document_view/position.rs temporarily:
+the cancellation regression failed at the fold-restoration assertion. After
+restoring the reviewed commit, the targeted preview regressions pass,
+including selection changes, acceptance/departure, narrowing, viewport and
+unrelated/conflicting peer folds. The worktree is clean. The worker's full
+workspace and clippy evidence was inspected; review did not repeat it or run
+measurements.
+
+The rebuilt debug viewer passed private-terminal checks at 100 and 54 columns.
+A drawer mark outside a Home-only narrowing became visible under g m; C-g
+restored the narrowing, hidden drawers and folded subtree. Changing selection
+then cancelling also restored the origin; Enter kept the drawer mark revealed.
+Every screenshot was opened: preview and restored layouts retained their
+modelines and had no escape residue. The private server and viewer are stopped;
+reviewer scratch was removed.

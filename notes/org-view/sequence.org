@@ -37,9 +37,11 @@ Live status is in =c=. Remove a card's line when it starts or closes.
 :ADDED: [2026-10-21 Wed 19:30]
 :END:
 
-The user selected the cursor-motion pilot group (2026-10-21) to follow the
-cards in flight. C778 comes first: every other member depends on it.
+The user selected C909 (2026-10-23) to follow C894, and the cursor-motion
+pilot group (2026-10-21) to follow the cards in flight. C778 comes first:
+every other member depends on it.
 
+- [[file:../C909/index.org][C909]] — Low-latency scheduling for the UI and listener threads (after C894).
 - [[file:../C779/index.org][C779]] — Cursor motion at first-principles cost (optimization pilot; design card).
 
 ** 1. Real bugs

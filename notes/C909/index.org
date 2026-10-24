@@ -1,0 +1,78 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C909
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request 2026-10-23: test nice and kernel low-latency settings after busy-host C894 runs
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 92f61b98-7247-4357-9532-c0560bb3dcb2
+:ID: org:01a16bb5-d037-7734-ba49-462ddf155d88
+:ADDED: [2026-10-23 Fri 19:20]
+:DEPENDS_ON: C894
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C894 [2026-10-23 Fri 19:21]
+  Agent: opus-5.5-medium
+  Session-ID: 92f61b98-7247-4357-9532-c0560bb3dcb2
+:END:
+#+title: C909 — Low-latency scheduling for the UI and listener threads
+#+date: 2026-10-23
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a16bb5-d037-7734-ba49-462cb685d1cc
+:ADDED: [2026-10-23 Fri 19:20]
+:END:
+
+On a busy host, Tavis's C894 runs showed input waiting in Queue for
+milliseconds while the UI thread was not scheduled. Pinning the UI to one
+core makes this worse (it cannot escape a busy core), so C894 defaults to
+unpinned MWAITX. This card tests kernel scheduling settings that let the UI
+and terminal listener threads preempt CPU-bound neighbours without
+privileges or system-wide side effects.
+
+Candidates, safest first:
+
+| Setting                                | Privilege     | Expected effect                    |
+|----------------------------------------+---------------+------------------------------------|
+| Short EEVDF slice (=sched_runtime=)    | none          | a woken thread preempts sooner     |
+| =PR_SET_TIMERSLACK= of 1 ns, UI thread | none          | timed waits not up to 50 us late   |
+| Negative nice, UI and listener         | =RLIMIT_NICE= | more CPU share; skipped if refused |
+| Background workers at low priority     | none          | every worker lane yields to the UI |
+
+Not defaults: =SCHED_FIFO= (can starve a core) and holding
+=/dev/cpu_dma_latency= (system-wide power cost).
+
+Depends on C894: reuse its contention harness and launch-setting pattern.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a16bb5-d037-7734-ba49-462bc1a2979c
+:ADDED: [2026-10-23 Fri 19:20]
+:END:
+
+Applies only to TUI sessions; print, peek and other non-TUI uses change no
+scheduling. Each setting is applied once at launch, is skipped silently
+when not permitted, and is reported in =*log*=.
+
+Done when:
+- [ ] Each candidate is a launch setting, off by default until measured.
+- [ ] One build compared on a quiet host and under the C894 contention load
+  (busy UI core and sibling, second viewer): Queue and motion p50/p99 per
+  arm, with the off arm and an A/A null.
+- [ ] Settings that help under contention without hurting the quiet host
+  become the default; the rest are removed or left documented as opt-in.
+- [ ] Non-TUI paths are covered by a regression showing no scheduling change.
+
+Stop and record if: a setting needs privileges the default user lacks to
+help at all, or no candidate beats off under contention.
+
+* TODO Scheduling settings compared
+:PROPERTIES:
+:ID: org:01a16bb5-d037-7734-ba49-462a5dbc7a9b
+:ADDED: [2026-10-23 Fri 19:20]
+:END:
+
+Add the candidate settings and compare them.
