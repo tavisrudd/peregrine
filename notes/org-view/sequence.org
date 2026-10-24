@@ -50,7 +50,6 @@ every other member depends on it.
 
 - [[file:../C823/index.org][C823]] — Bracketed paste is never enabled.
 - [[file:../C839/index.org][C839]] — Terminal outline job failures.
-- [[file:../C845/index.org][C845]] — Passive pointer events cancel pending visits.
 
 
 ** 2. Small fixes
@@ -65,7 +64,6 @@ One implementer for the group; each card is its own commit.
 - [[file:../C905/index.org][C905]] — Preview readiness and code-highlight worksets armed by triggers.
 - [[file:../C906/index.org][C906]] — Small per-turn polls armed by their triggers.
 - [[file:../C900/index.org][C900]] — Body paint keeps rows unaffected by linked-highlight changes.
-- [[file:../C626/index.org][C626]] — Mode update failures name the buffer, provider and operation.
 - [[file:../C627/index.org][C627]] — Interaction context attributes the log view to the stats mode.
 - [[file:../C644/index.org][C644]] — Break down pre-first-frame and main-thread directory setup.
 - [[file:../C751/index.org][C751]] — Asynchronous preview readiness for x d and other pickers.
