@@ -333,6 +333,56 @@ exec "{REAL_FLOCK}" "$@"
         self.assertEqual(len(list((self.cache / "fast-target").glob("*/*"))), 2)
         self.assertFalse(any("\tclean\t" in line for line in self.log.read_text().splitlines()))
 
+    def test_fast_frozen_artifacts_keep_checkout_roots_separate(self) -> None:
+        other = self.root / "other-repo"
+        subprocess.run(
+            ["git", "clone", "--quiet", str(self.repo), str(other)],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        artifacts = {}
+        for repository, test_id in [(self.repo, "root-A"), (other, "root-B")]:
+            result = subprocess.run(
+                [str(repository / "scripts/retain-bin.sh"), self.current,
+                 "--fast-arm", "control"],
+                cwd=repository,
+                env=self._environment(test_id),
+                text=True,
+                capture_output=True,
+                timeout=30,
+            )
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertNotIn("already retained:", result.stdout)
+            artifacts[repository] = next(
+                Path(line.removeprefix("retained: "))
+                for line in result.stdout.splitlines() if line.startswith("retained: ")
+            )
+            root_key = hashlib.sha256(str(repository).encode()).hexdigest()[:12]
+            private = self.cache / "worktrees" / f"fast-{root_key}-control"
+            self.assertTrue(private.is_dir())
+            self.assertTrue((self.cache / "fast-target" / root_key / "control").is_dir())
+        self.assertNotEqual(artifacts[self.repo], artifacts[other])
+        self.assertEqual(
+            sum("\tbuild\t" in line for line in self.log.read_text().splitlines()), 2
+        )
+        # Each checkout may reuse its own frozen arm after both have built.
+        for repository, test_id in [(self.repo, "reuse-A"), (other, "reuse-B")]:
+            result = subprocess.run(
+                [str(repository / "scripts/retain-bin.sh"), self.current,
+                 "--fast-arm", "control"],
+                cwd=repository,
+                env=self._environment(test_id),
+                text=True,
+                capture_output=True,
+                timeout=30,
+            )
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn(f"already retained: {artifacts[repository]}", result.stdout)
+        self.assertEqual(
+            sum("\tbuild\t" in line for line in self.log.read_text().splitlines()), 2
+        )
+
     def test_fast_profile_change_does_not_reuse_an_old_snapshot(self) -> None:
         for change in [False, True]:
             if change:

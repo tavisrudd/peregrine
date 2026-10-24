@@ -103,9 +103,10 @@ sha="$(git -C "$repo" rev-parse --short=12 "$rev^{commit}")"
 fast_config="$(dirname "$guarded_cargo")/../.cargo/bench-fast.toml"
 if [[ -n "$fast_arm" ]]; then
   caller_rustc="$(rustc -V)"
-  # Artifacts cannot silently reuse another compiler or a changed fast profile.
-  fast_key="$( { rustc -Vv; cat "$fast_config"; printf '%s\n' "$target_cpu"; } | sha256sum | cut -c1-12)"
   root_key="$(printf '%s' "$repo" | sha256sum | cut -c1-12)"
+  # Frozen artifacts retain the same compiler/profile/CPU and checkout-root
+  # provenance as their private targets, even when roots share OV_PERF_CACHE.
+  fast_key="$( { rustc -Vv; cat "$fast_config"; printf '%s\n' "$target_cpu" "$root_key"; } | sha256sum | cut -c1-12)"
   export CARGO_TARGET_DIR="$cache/fast-target/$root_key/$fast_arm"
 fi
 recipe="scripts/retain-bin.sh"

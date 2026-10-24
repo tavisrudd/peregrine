@@ -498,8 +498,9 @@ frame evidence, A/A limits, equivalence bounds and power checks are unchanged.
 
 Each completed build is copied to an immutable, hashed executable under the
 usual retained bin directory, with the ordinary manifest row. Its name includes
-the fast profile/compiler/target key and the arm, so independent same-source
-arms remain distinct and a profile change cannot silently reuse an older arm.
+the fast profile/compiler/target/checkout-root key and the arm. Independent
+same-source arms remain distinct. A profile change or another caller checkout
+cannot silently reuse an older arm, even when the checkouts share a cache.
 The comparison checks that both keys agree. Benchmarks read these frozen copies;
 they never execute a build output that another build can replace. Small deltas
 are investigated by rerunning the same copies.
