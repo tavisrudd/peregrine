@@ -10,10 +10,61 @@
 :ID: org:01a16fc9-0467-7238-9b6d-477879a6455e
 :ADDED: [2026-10-24 Sat 14:20]
 :END:
+:CLOCK:
+CLOCK: [2026-10-24 Sat 14:21]--[2026-10-24 Sat 14:32] => 0:11
+CLOCK: [2026-10-24 Sat 14:42]--[2026-10-24 Sat 14:57] => 0:15
+CLOCK: [2026-10-24 Sat 14:59]--[2026-10-24 Sat 15:02] => 0:03
+CLOCK: [2026-10-24 Sat 15:32]--[2026-10-24 Sat 15:49] => 0:17
+CLOCK: [2026-10-24 Sat 16:00]--[2026-10-24 Sat 16:00] => 0:00
+CLOCK: [2026-10-24 Sat 16:05]--[2026-10-24 Sat 16:23] => 0:18
+CLOCK: [2026-10-24 Sat 16:23]--[2026-10-24 Sat 16:39] => 0:16
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-24 Sat 14:20]
   Agent: opus-5.5-medium
   Session-ID: dab8287b-f537-4b44-920f-33d75f4e1b80
+- Clock-in [2026-10-24 Sat 14:21]
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a16f1a-a7ee-7532-b6a2-8fd14868ac8d
+- Clock-out [2026-10-24 Sat 14:32]
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a16f1a-a7ee-7532-b6a2-8fd14868ac8d
+- Clock-in [2026-10-24 Sat 14:42]
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a16f1a-a7ee-7532-b6a2-8fd14868ac8d
+- Clock-out [2026-10-24 Sat 14:57]
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a16f1a-a7ee-7532-b6a2-8fd14868ac8d
+- Clock-in [2026-10-24 Sat 14:59]
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a16f1a-a7ee-7532-b6a2-8fd14868ac8d
+- Clock-out [2026-10-24 Sat 15:02]
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a16f1a-a7ee-7532-b6a2-8fd14868ac8d
+- Clock-in [2026-10-24 Sat 15:32]
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a16f1a-a7ee-7532-b6a2-8fd14868ac8d
+- Clock-out [2026-10-24 Sat 15:49]
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a16f1a-a7ee-7532-b6a2-8fd14868ac8d
+- Clock-in [2026-10-24 Sat 16:00]
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a16f1a-a7ee-7532-b6a2-8fd14868ac8d
+- Clock-out [2026-10-24 Sat 16:00]
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a16f1a-a7ee-7532-b6a2-8fd14868ac8d
+- Clock-in [2026-10-24 Sat 16:05]
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a16f1a-a7ee-7532-b6a2-8fd14868ac8d
+- Clock-out [2026-10-24 Sat 16:23]
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a16f1a-a7ee-7532-b6a2-8fd14868ac8d
+- Clock-in [2026-10-24 Sat 16:23]
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a16f1a-a7ee-7532-b6a2-8fd14868ac8d
+- Clock-out [2026-10-24 Sat 16:39]
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a16f1a-a7ee-7532-b6a2-8fd14868ac8d
 :END:
 #+title: C918 — Pool wake tail and key-path worker cost
 #+date: 2026-10-24
@@ -55,7 +106,7 @@ scripts under =scripts/=. Allowed paths: those, this card and a report
 =notes/C918/report--pool-wake.org= if the results need one.
 
 Done when:
-- [ ] The resident p99 tail is attributed with evidence (placement and core
+- [X] The resident p99 tail is attributed with evidence (placement and core
   class of the woken thread per sample, idle state or frequency where
   observable, time split between submit, kernel wake and job entry), with
   the same 30 ms spacing as C914.
@@ -65,19 +116,224 @@ Done when:
 - [ ] A ranked list of fixes with expected savings, each mapped to an
   existing card or proposed as a new one (the supervisor files cards),
   with changing how workers wait last unless the evidence puts it first.
-- [ ] Every wall-time run reported =state=measure= first and stayed under
+- [X] Every wall-time run reported =state=measure= first and stayed under
   fifteen minutes.
 
 Stop and record if: attributing the tail needs privileges this host does
 not grant, or kernel tracing perturbs the timing beyond the A/A floor.
 
-* TODO Tail attribution
+* DONE Tail attribution
 :PROPERTIES:
 :ID: org:01a16fc9-39e4-7334-a80f-0c24e6a29332
 :ADDED: [2026-10-24 Sat 14:20]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-24 Sat 16:22] \\
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a16f1a-a7ee-7532-b6a2-8fd14868ac8d
+:END:
 
 Attribute the resident wake tail.
+
+** Attribution plan
+:PROPERTIES:
+:ID: org:01a16fce-710d-7065-8b40-dd6a5216d44d
+:ADDED: [2026-10-24 Sat 14:26]
+:END:
+The bare pool harness excludes task/channel allocation from its stamps and
+never enters =WorkerJob='s naming wrapper. Neither =prctl= naming nor
+allocation can explain its existing resident tail. Its parked-state probe
+also places allocator collection before the idle gap. These costs still
+need separate attention in the key-path task.
+
+The test-only extension retains C914's resident selection, parked-state
+probe, 30 ms gap and production submission. It records caller and worker
+CPU identity through =RDTSCP=, plus submit return and job-entry stamps.
+Clock anchors outside the interval join those stamps to monotonic kernel
+events. Submit return can follow job entry; it is an overlapping caller
+cost, rather than an additive phase.
+
+Read-only preflight found scheduler, futex, idle and frequency tracepoint
+IDs readable. Opening disabled system-wide events succeeds without root;
+no timing or trace collection has run. This host currently has
+=perf_event_paranoid=-1=, unlike the standing context's historical value.
+Actual frequency is reported only when the kernel emits frequency events;
+CPU-idle indices describe kernel states, not hardware residency proof.
+Static sysfs descriptors advertise C3 exit latency of 350 us on both core
+classes, versus 18 us for C2 and 1 us for C1. Maximum advertised frequency
+is about 5.16 GHz on CPU 3 and 3.29 GHz on CPU 4; both use the performance
+governor. These describe possible costs, without proving which state any
+C914 sample used. The first model to test is one idle exit dominating two
+uncontended mutexes and a no-op dispatch; the stamped span has zero naming
+calls and no task/channel construction.
+
+Proposed quiet-host run: two reversed-order rounds of unpinned control,
+independent unpinned null, traced unpinned, untraced/traced fast placement
+(caller 2, worker 3), and untraced/traced dense placement (caller 2, worker
+4). Each invocation has 500 samples at 30 ms spacing. An initial short
+warm-up and untimed resident startup precede sampling. Requested gaps total
+about 211 seconds; expected completion is under six minutes, with a hard
+fourteen-minute cap including decoding. The inherited unpinned mask is
+0-23. CPUs 0-3/12-15 are fast; 4-11/16-23 are dense.
+
+Tracepoints are =sched_waking=, =sched_switch=, =cpu_idle=,
+=cpu_frequency= and futex entry/exit. They distinguish submit-to-wake
+attempt, wake-attempt-to-dispatch and dispatch-to-job entry, including the
+idle-exit subinterval where visible. A/A variation and matched
+traced/untraced arms determine whether this attribution is usable. Stop
+and record if tracing changes the distribution beyond that variation or
+if trace access fails. No production source or pool layout is changed.
+
+** Harness validation
+:PROPERTIES:
+:ID: org:01a16fdd-a8e7-77cf-ab93-60dac2c3f0af
+:ADDED: [2026-10-24 Sat 14:42]
+:END:
+Commit =62d89182= adds only the test-only pool diagnostic and scripts.
+[[file-rev:62d89182:scripts/pool_wake_profile.py][The driver]]
+collects raw stamps and trace data, retains missing or ambiguous joins,
+and reports caller submission time separately from the worker timeline.
+[[file-rev:62d89182:scripts/test_pool_wake_profile.py][Parser regressions]]
+cover idle-exit joins, NUMA bits in CPU identity, missing events and a
+caller that returns from submit after its worker has already entered.
+
+Formatting, workspace clippy with warnings denied, the focused Rust
+contract and Python checks pass. The full workspace suite passed on
+=b0f22fad=, including integration and corpus checks. The run had started before the supervisor's HOLD and was allowed
+to finish; no subsequent check started during that HOLD. No wall-time
+measurement has run.
+
+** Release preflight
+:PROPERTIES:
+:ID: org:01a16fe8-d34e-706d-b5ef-70e0f0c7d45b
+:ADDED: [2026-10-24 Sat 14:54]
+:END:
+The clean native release test executable is retained from =b0f22fad= with
+Rust 1.99.0, the unchanged release profile and native CPU targeting. Its
+SHA-256 is
+=3118356b3eefc7b62828d1b26bfcbd2afbf17dd832b932ac7c56ccd9899cfd92=.
+All focused release functional checks pass; timing tests remain ignored.
+The inherited mask is confirmed as CPUs 0-23.
+
+Perf buffers use 64 pages per CPU. Disabled rings of that size opened and
+mapped concurrently on all allowed CPUs, then closed, with no events
+enabled or collected. This fits the host's 516 KiB-per-CPU perf allowance
+without increasing the 8 MiB locked-memory limit. The original 256-page
+setting was corrected before any timing attempt in =6568d4fc=.
+
+The final rebased tip =6568d4fc= passes formatting, workspace clippy with
+warnings denied and the full workspace suite. Python checks pass. Its Rust
+harness and production code are identical to the retained revision; the
+rebase adds card bookkeeping and the script's buffer setting. The source
+links above name the rebased implementation.
+
+** Interrupted run
+:PROPERTIES:
+:ID: org:01a16ff0-13cd-71bf-80b8-7ba1c7bc5f97
+:ADDED: [2026-10-24 Sat 15:02]
+:END:
+The approved run completed unpinned control, independent null and traced
+unpinned arms, each with 500 samples at 30 ms, before the driver rejected
+perf's compact scheduler text. The timing process stopped, and
+=measurement-finished= was mailed immediately. Raw trace and samples are
+saved; no timing arm was repeated.
+
+The parser fix accepts signed perf thread IDs, compact scheduler switches
+and symbolic futex operations. Offline decoding recovers all 500 traced
+samples and 499 unambiguous wake/dispatch joins; pure parser checks pass.
+The parser fix is WIP-committed before the priority C840 review.
+
+Resume work must add cached-arm recovery to the driver and request a new
+GO for the eleven unfinished invocations only: round-zero fast and dense
+pairs, then the reversed second round. Requested gaps total 165 seconds.
+No resume request has been mailed. A/A p99 differs widely in the first
+pair, so the recovered trace does not establish a precise speed ratio.
+
+** Recovered cohort
+:PROPERTIES:
+:ID: org:01a17013-8761-7184-956e-f8340c33d262
+:ADDED: [2026-10-24 Sat 15:41]
+:END:
+Offline recovery accepts the saved perf scheduler and futex formats and
+recovers 499 unambiguous wake/dispatch joins from 500 traced samples.
+Recovery was also run with every subprocess call prohibited. No timing
+arm was repeated. The resume path verifies the retained binary digest,
+inherited CPU mask, sample count, gap and pinned sample CPUs before reuse.
+Missing measurement-time load metadata is retained as unknown.
+
+The first unpinned control placed 139 of 500 samples on dense cores; its
+null placed only two there. Their p99 values, 546 and 46 us, therefore mix
+different placement populations. The traced arm placed 147 samples on
+dense cores. All six slowest traced observations used dense cores recorded
+in kernel C3. Its slowest 779 us observation splits into about 3 us before
+the wake attempt, 761 us until dispatch and 15 us to job entry. About
+726 us preceded the CPU's idle-exit event. Caller submit returned in
+5 us, overlapping the target's wait. These observations locate the tail
+before job execution; they do not isolate hardware exit from interrupt
+and scheduling delay, or support a precise placement speed ratio.
+
+The script's =--resume --recover-only= mode decodes saved observations
+without running the harness. =--resume= skips all completed invocations. Parser and
+resume regressions cover both behaviors and reject a different executable.
+The unfinished plan has eleven invocations: four placement arms from round
+zero, then the seven reversed-order arms in round one. At 500 samples and
+30 ms spacing, requested gaps total 165 seconds. Expected remaining wall
+time is three to four minutes, with a fourteen-minute hard cap. Caller 2,
+worker 3 (fast) and worker 4 (dense) remain the approved pinned placements;
+unpinned arms retain CPUs 0-23. A new GO is required before resuming.
+
+** Resume plan
+:PROPERTIES:
+:ID: org:01a17024-ed15-76cd-8653-4516fbadf125
+:ADDED: [2026-10-24 Sat 16:00]
+:END:
+The parser and completed-arm recovery are committed at =c8f59ffc=.
+Formatting, workspace clippy with warnings denied, focused Python and Rust
+checks, and the full workspace suite pass on this tip. The retained native
+test executable still has its recorded digest; its harness, listener,
+ring, pool and wake sources are identical to this tip. No rebuild or
+repeat of a completed timing arm is needed.
+
+The new quiet-host request is only the eleven unfinished invocations:
+- Round zero: fast, fast traced, dense and dense traced.
+- Round one: dense traced, dense, fast traced, fast, unpinned traced,
+  unpinned null and unpinned control.
+
+Each has 500 samples at 30 ms spacing. Caller CPU 2 and worker CPU 3
+(fast) or 4 (dense) retain the original placements; unpinned arms retain
+CPUs 0-23. The completed warm-up and first unpinned control, null and trace
+are reused. Requested gaps total 165 seconds; expected remaining wall time
+is three to four minutes, with a fourteen-minute hard cap including
+trace decoding. The tracing-perturbation stop rule remains binding.
+No timing runs until a new GO, and measurement-finished is mailed as soon
+as the command ends.
+
+** Tail result
+:PROPERTIES:
+:ID: org:01a17031-47e2-7170-8811-a570b336166e
+:ADDED: [2026-10-24 Sat 16:14]
+:END:
+The [[id:org:01a17030-1326-708b-b16f-62b6534d2343][pool-wake report]] attributes the tail to delay before worker execution.
+In both unpinned traced rounds, the slowest samples run on dense cores
+whose kernel idle episode is C3; about 96-98% of those samples precedes
+dispatch, and about 87-93% precedes the idle-exit event. Pinned fast-core
+outliers instead wait behind runnable background processes. Naming,
+task/channel allocation and allocator collection are outside the measured
+no-op span, so none explains this harness tail.
+
+All eleven resumed arms complete in 182.35 seconds, with the saved warm-up
+and first three arms reused. The full cohort retains every sample, 2998
+unambiguous scheduler joins out of 3000 traced observations, and no event
+loss. Actual CPUs confirm every pinned placement. No frequency events are
+emitted. The report retains A/A population differences and tracing costs;
+it accepts qualitative attribution rather than precise placement ratios.
+The completed command mails measurement-finished immediately. Both
+approved windows stay inside their fourteen-minute caps.
+
+The final rebased implementation is =c1edd53c=. Formatting, workspace
+clippy with warnings denied, the full workspace suite and the Python
+parser/resume checks pass. The worktree is clean, and production behavior
+and layouts are unchanged.
 
 * TODO Key-path pool use
 :PROPERTIES:
@@ -86,6 +342,19 @@ Attribute the resident wake tail.
 :END:
 
 Count and time pool jobs that keys wait on.
+
+** Census draft
+:PROPERTIES:
+:ID: org:01a17048-c966-7441-9f0a-e7afc6929cca
+:ADDED: [2026-10-24 Sat 16:39]
+:END:
+The collector and opt-in report capture in the existing observers are
+WIP-committed at =66388dd8= before the priority C840 re-review. Formatting,
+Python syntax checks and the existing motion/surface observer unit checks
+pass. The new kernel-name census and cleanup guards still need their own
+offline regressions and a review before any timing request. No key-path
+collection has run. Use the existing Python environment containing pyte;
+the default Python does not include that terminal decoder dependency.
 
 * TODO Ranked fixes
 :PROPERTIES:

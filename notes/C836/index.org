@@ -10,10 +10,26 @@
 :ID: org:01a161ed-f63b-72bd-b18e-2869aa828776
 :ADDED: [2026-10-21 Wed 21:45]
 :END:
+:CLOCK:
+CLOCK: [2026-10-24 Sat 16:43]--[2026-10-24 Sat 16:45] => 0:02
+CLOCK: [2026-10-24 Sat 16:45]--[2026-10-24 Sat 16:46] => 0:01
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-24 Sat 16:43]
   Agent: opus-5.5-medium
   Session-ID: dab8287b-f537-4b44-920f-33d75f4e1b80
+- Clock-in [2026-10-24 Sat 16:43]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a1700c-2fb0-7012-8981-7dc0e6175089
+- Clock-out [2026-10-24 Sat 16:45]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a1700c-2fb0-7012-8981-7dc0e6175089
+- Clock-in [2026-10-24 Sat 16:45]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a1700c-2fb0-7012-8981-7dc0e6175089
+- Clock-out [2026-10-24 Sat 16:46]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a1700c-2fb0-7012-8981-7dc0e6175089
 :END:
 #+title: C836 — Custom ID labels from canonical properties
 #+date: 2026-10-21
@@ -71,3 +87,29 @@ that builds labels without a second structural pass.
 
 Build the label map from the structure's property facts instead of a raw line
 scan, then add the fake-ID regression.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1704d-c15c-7053-be37-382efe8f5daf
+:ADDED: [2026-10-24 Sat 16:45]
+:END:
+
+=RenderInput= carries source bytes, literals and TODO grammar, but no
+=SourceFacts=. =render_reference_with_policy= builds =OrgStructure= in the
+render call, then constructs =custom_id_labels=. The canonical
+=SourceFacts::Heading::custom_id= values are retained by =Document::structure=
+but are not passed to that call. Building them in the renderer would add a
+second structural pass; threading them through requires changing render-input
+call sites outside C836's allowed paths.
+
+Should C836 expand its allowed paths to carry existing canonical facts into
+the label builder, or should labels use validated drawer records from the
+already-built =OrgStructure=? The latter avoids a second structural pass but
+does not read =SourceFacts= directly.
+
+Ruling (2026-10-24): use the validated property-drawer records from the
+=OrgStructure= already built by the render call. Do not add a second pass or
+widen the allowed paths. The regression must verify that inferred labels and
+followed targets agree for both the Real/Fake source-block case and duplicate
+=CUSTOM_ID= values, following the resolver's duplicate rule. Stop if they
+disagree.

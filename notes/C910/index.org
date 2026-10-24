@@ -26,6 +26,9 @@ CLOCK: [2026-10-24 Sat 14:41]--[2026-10-24 Sat 14:59] => 0:18
 CLOCK: [2026-10-24 Sat 15:00]--[2026-10-24 Sat 15:47] => 0:47
 CLOCK: [2026-10-24 Sat 15:47]--[2026-10-24 Sat 15:54] => 0:07
 CLOCK: [2026-10-24 Sat 15:56]--[2026-10-24 Sat 15:59] => 0:03
+CLOCK: [2026-10-24 Sat 16:18]--[2026-10-24 Sat 16:19] => 0:01
+CLOCK: [2026-10-24 Sat 16:20]--[2026-10-24 Sat 16:34] => 0:14
+CLOCK: [2026-10-24 Sat 16:35]--[2026-10-24 Sat 16:46] => 0:11
 :END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C894 [2026-10-23 Fri 20:38]
@@ -118,6 +121,24 @@ CLOCK: [2026-10-24 Sat 15:56]--[2026-10-24 Sat 15:59] => 0:03
 - Clock-out [2026-10-24 Sat 15:59]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a16ec3-9f82-7db2-b34c-dd548624b3a5
+- Clock-in [2026-10-24 Sat 16:18]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17035-2849-7072-84c1-332d9f099c18
+- Clock-out [2026-10-24 Sat 16:19]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17035-2849-7072-84c1-332d9f099c18
+- Clock-in [2026-10-24 Sat 16:20]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17035-2849-7072-84c1-332d9f099c18
+- Clock-out [2026-10-24 Sat 16:34]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17035-2849-7072-84c1-332d9f099c18
+- Clock-in [2026-10-24 Sat 16:35]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17035-2849-7072-84c1-332d9f099c18
+- Clock-out [2026-10-24 Sat 16:46]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17035-2849-7072-84c1-332d9f099c18
 :END:
 #+title: C910 — Simplify today's landed work and move the terminal decoder out of vendored crossterm
 #+date: 2026-10-23
@@ -579,6 +600,113 @@ this reliability gate and the requested fix-round handoff.
 :END:
 
 Move the decoder out of =vendor/crossterm= as described in the context.
+
+Implementation is committed as =c060dd74=, rebased onto =8c270c8b=.
+The full default-parallel workspace suite, fmt and post-rebase clippy pass
+on that exact tip. The first fast instruction guard rejects a small
+instruction increase; boundary-dispatch remediation is in progress.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a17036-9a48-72da-ab0e-265ac08a6525
+:ADDED: [2026-10-24 Sat 16:19]
+:END:
+The decoder move reaches the stated stop rule before source changes.
+The bounded parser is also instantiated by crossterm's private direct
+reader adapter, and the injected reader participates in crossterm's
+private filtered cursor-query path. Exposing =parse_event= and read
+timestamps alone does not connect those readers to an external decoder.
+
+The dependencies are visible in the
+[[file-rev:22df3f54:vendor/crossterm/src/event/source/parser.rs][direct parser adapter]],
+which owns the streaming parser, and the
+[[file-rev:22df3f54:vendor/crossterm/src/event/ingress.rs][injected reader]],
+which accepts the private =Filter= trait through =poll_internal= and
+=read_internal=. The
+[[file-rev:22df3f54:src/tui/terminal_region.rs][terminal region queries]]
+use crossterm's cursor API, so removing that connection would bypass the
+listener's retained input and query handling.
+
+May the vendor patch retain a narrow injectable decoder/reader bridge
+for the direct source and filtered cursor queries, beyond the two named
+exposures? Alternatively, should the direct raw transport and cursor
+query ownership move into our crate too? That is a larger ownership
+change than relocating the bounded decoder. No implementation or checks
+have run; the worktree remains clean and the task remains open.
+
+Ruling (Tavis, 2026-10-24): take the narrow bridge. The vendor patch may
+keep one small injectable decoder/reader interface used by the direct
+source and filtered cursor-query path, plus =parse_event= and the read
+timestamp hook. Move the bounded decoder and its tests into our crate.
+Report vendor patch sizes before and after. Moving raw transport and
+cursor-query ownership out of crossterm is out of scope; record that
+possibility and what it would remove as a follow-up.
+
+** Decoder ownership
+:PROPERTIES:
+:ID: org:01a1703d-eaaa-730b-9413-457476d1bb66
+:ADDED: [2026-10-24 Sat 16:27]
+:END:
+The dependency-free =ov-input= leaf crate owns bounded streaming decoding,
+timestamped events and the direct-source batch adapter. Both input paths
+instantiate that implementation. Crossterm supplies recognition and event
+constructors through a small grammar trait. The independent core avoids
+a dependency cycle between crossterm's recognizer and our decoder.
+The UI-owned lazy reader and bounded query retention live in
+=src/tui/input_ingress.rs=. The vendor
+bridge retains only its thread-local reader guard, borrowed filter
+predicates and two reader methods. No raw transport or cursor-query
+policy moves.
+
+Vendor size comparison, relative to the unchanged pre-C894 vendor tree at
+=3df297ea^=, using =git diff --numstat= on =vendor/crossterm/=:
+
+| Revision          | Added | Removed | Net lines |
+|-------------------+-------+---------+-----------|
+| Before =22df3f54= |   525 |     174 |       351 |
+| Decoder move      |   211 |     274 |       -63 |
+
+The move removes 414 net vendor lines. The negative final net includes
+moving the direct adapter and its pre-existing tests out of the vendor
+tree too. The remaining ingress bridge has 76 lines; the direct adapter
+is a two-line alias. Earlier transport and platform patches are retained.
+
+For the complete source/config patch against the upstream crossterm
+0.29.0 registry archive (=src/= and =Cargo.toml=, including deleted
+upstream paths), the corresponding figures are +3214/-2106 before and
++2802/-2108 after: net +1108 to +694. Relocated upstream grammar files
+contribute to both sides of those totals.
+
+Fermi estimate: the move removes no byte-processing or event-processing
+work, so instructions should be a wash. Grammar calls are statically
+dispatched. Injected reads gain bounded reader/predicate indirection;
+the fast instruction guard will check its effect on complete commands.
+
+Possible follow-up, outside this task: own raw terminal transport and
+cursor queries in our crate. That would remove the vendor's reader
+injection, private-filter forwarding and query integration hooks. It
+would also transfer responsibility for signal/readiness handling, raw
+mode restoration and preserving unrelated input during cursor waits.
+
+The focused input suite passes, including the actual PTY contract with
+listener on and off. The adapter regressions now run with our tests;
+the warm direct-adapter assertion checks zero allocations rather than
+only unchanged vector capacity. Private-terminal checks at 100 and 54
+columns, in both input modes, exercise Alt-x, cancellation, search,
+arrows and resizing. Opened screenshots show correct Unicode content,
+search landing and responsive chrome, without escape residue.
+
+The first fast comparison, =8c270c8b= against =c060dd74= on CPU 17,
+uses Rust 1.99.0 and the standard kernel-wait quick guard. All six cases
+complete with matching frame output and adequate power. The corrected
+regression tests reject wide Org, narrow Org and narrow statistics:
+geometric instruction ratios are 1.001171, 1.001118 and 1.001491.
+The largest absolute A/A deviation is 0.148 percent. This is a rejected
+candidate, despite every equivalence test passing inside one percent.
+The added reader boundary loses static public-event filter dispatch;
+assembly also retains out-of-line calls to the tiny grammar adapters.
+The next bounded correction preserves that specialization across the
+bridge and exposes those adapter bodies for cross-crate inlining.
 
 * TODO Entry intent generation
 :PROPERTIES:

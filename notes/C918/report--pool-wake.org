@@ -1,0 +1,171 @@
+#+title: Pool wake and key-path worker cost
+
+* Tail attribution
+:PROPERTIES:
+:ID: org:01a17030-1326-708b-b16f-62b6534d2343
+:ADDED: [2026-10-24 Sat 16:12]
+:END:
+The resident tail is primarily time before the worker runs. In both
+unpinned traced rounds, the six slowest samples ran on dense cores whose
+kernel idle episode was C3. Wake attempt to dispatch accounts for about
+96-98% of those samples; about 87-93% of the total elapsed interval precedes
+the CPU's idle-exit trace event. This includes interrupt and scheduling
+delay; the trace does not isolate hardware exit latency.
+
+Pinned fast cores have a different tail: the slowest observations find
+CPU 3 already running another task. Scheduler switches show background
+runtime threads, allocator scavenging, Chromium or htop ahead of the pool
+worker. Their 0.5-2.8 ms delays are almost entirely wake-attempt-to-dispatch.
+Pinning alone therefore does not remove scheduler contention.
+
+The measured task is a no-op. Task/channel construction, result collection
+and allocator collection are outside the measured span; the bare pool
+submission does not enter
+[[file-rev:c1edd53c:src/worker.rs][WorkerJob naming]]. Neither per-job naming
+nor task allocation explains this harness tail. Those costs still belong
+in the separate key-path investigation.
+
+* Conditions
+:PROPERTIES:
+:ID: org:01a17030-1326-708b-b16f-62b559ad851e
+:ADDED: [2026-10-24 Sat 16:12]
+:END:
+The native release test executable was retained from =b0f22fad= with
+Rust 1.99.0, native CPU targeting and the unchanged release profile. The
+diagnostic harness and production ring, listener, pool and wake logic are
+unchanged at =c1edd53c=. Rebased test-fixture changes do not enter this
+ignored pool diagnostic. The retained test SHA-256 is
+=3118356b3eefc7b62828d1b26bfcbd2afbf17dd832b932ac7c56ccd9899cfd92=.
+
+Each measured invocation has 500 samples with 30 ms gaps. Round zero
+orders unpinned control, independent null, unpinned trace, fast, fast
+with trace, dense and dense with trace. Round one reverses that order.
+Pinned placement uses caller CPU 2 and worker CPU 3 or 4. All 500 samples
+in each pinned arm confirm those actual CPUs. Unpinned arms inherit CPUs
+0-23; CPUs 0-3/12-15 are fast, and 4-11/16-23 are dense.
+
+Two separately approved windows supplied the cohort. The first completed
+a short warm-up and the first three measured arms before a parser refusal.
+Their harness execution totals about 46 seconds. Offline parser recovery
+reuses them, and the second window runs only the eleven unfinished arms
+in 182.35 seconds. Both windows stay within fourteen minutes. No builds
+run during either window; measurement-finished is mailed when each stops.
+
+The driver at =c1edd53c= uses 64-page perf buffers and monotonic scheduler,
+CPU-idle, frequency and futex tracepoints. It does not change tracefs or
+kernel configuration. All six traced invocations report no lost events.
+Of 3000 traced samples, 2998 have one unambiguous wake and dispatch join;
+the other two remain unjoined rather than being discarded from totals.
+No joined sample migrates between dispatch and the entry stamp.
+
+Anchor uncertainty at per-arm p99 is at most 1.54 us. One much wider
+11.09 us anchor bracket leaves a signed -3.52 us submit-to-wake component;
+it is retained explicitly. No negative kernel wake-to-dispatch component
+is observed. No CPU-frequency events are emitted, so actual frequency is
+unknown. Kernel idle index 3 is named C3 on both tested CPUs; its advertised
+350 us exit latency is descriptive, not a measured hardware component.
+
+* Observed distributions
+:PROPERTIES:
+:ID: org:01a17030-1326-708b-b16f-62b4ef6f765f
+:ADDED: [2026-10-24 Sat 16:12]
+:END:
+Values are microseconds. These are each invocation's nearest-rank
+quantiles, with all 500 samples retained; round results are not pooled.
+
+| Round | Arm          | Total p50 | Total p99 | Submit p50 | Submit p99 |
+|-------+--------------+-----------+-----------+------------+------------|
+|     0 | control      |     17.79 |    545.75 |       2.85 |      13.63 |
+|     0 | null         |     21.10 |     45.87 |       1.99 |      10.77 |
+|     0 | traced       |     29.39 |    644.30 |       4.98 |      20.95 |
+|     0 | fast         |     23.48 |    873.85 |       2.94 |      14.65 |
+|     0 | fast_traced  |     34.91 |   1842.85 |       6.31 |      21.99 |
+|     0 | dense        |    238.84 |    975.55 |       4.62 |      17.63 |
+|     0 | dense_traced |    330.70 |   1010.31 |       9.17 |      21.15 |
+|     1 | dense_traced |    379.21 |   1039.06 |       8.20 |      25.75 |
+|     1 | dense        |    350.94 |   1013.61 |       4.75 |      12.94 |
+|     1 | fast_traced  |     33.44 |    534.68 |       7.86 |      22.13 |
+|     1 | fast         |     29.82 |    822.95 |       5.32 |      16.58 |
+|     1 | traced       |     38.65 |    645.68 |       9.35 |      29.61 |
+|     1 | null         |     53.87 |    547.17 |       9.84 |      34.97 |
+|     1 | control      |     32.72 |     71.78 |       6.21 |      13.63 |
+
+* Kernel and entry phases
+:PROPERTIES:
+:ID: org:01a17030-1326-708b-b16f-62b3cf9b6458
+:ADDED: [2026-10-24 Sat 16:12]
+:END:
+Values are microseconds at p99 of each component. Components can come from
+different samples and must not be added. Submit-return time overlaps the
+worker timeline; it is not another sequential phase.
+
+| Round | Placement | Start to wake | Wake to dispatch | Wake to idle exit | Dispatch to entry |
+|-------+-----------+---------------+------------------+-------------------+-------------------|
+|     0 | unpinned  |         13.95 |           616.73 |            564.79 |             24.27 |
+|     0 | fast      |         13.93 |          1834.30 |             21.73 |             23.09 |
+|     0 | dense     |         14.36 |           978.58 |            936.92 |             57.84 |
+|     1 | dense     |         13.90 |          1005.86 |            962.63 |             57.60 |
+|     1 | fast      |         14.43 |           527.29 |             21.42 |             24.01 |
+|     1 | unpinned  |         22.58 |           677.72 |            620.58 |             37.76 |
+
+The slowest first-round unpinned sample takes 779 us: about 3 us before
+wake attempt, 761 us until dispatch, and 15 us to the entry stamp. Of the
+total, 726 us precedes the idle-exit event. Caller submission returns in
+5 us while the target is still waiting. The second unpinned round repeats
+the placement/idle pattern, with a 1093 us maximum and 1061 us between
+wake attempt and dispatch.
+
+On pinned CPU 4, 971 of 1000 traced observations join a C3 episode.
+The six slowest samples in each round spend about 92% of their total
+interval before its idle-exit event. On CPU 3 the largest delays instead
+occur while another task is running: the trace records, for example, a
+2.83 ms sample switching from a background runtime thread to the pool
+worker, and a 2.46 ms sample switching from htop. These are runnable
+scheduling delays, not long pool code or measured idle exits.
+
+* Interpretation limits
+:PROPERTIES:
+:ID: org:01a17030-1326-708b-b16f-62b21a7d29b5
+:ADDED: [2026-10-24 Sat 16:12]
+:END:
+The unpinned control/null p99 comparison changes from 546/46 us in round
+zero to 72/547 us in round one. Their dense-core sample counts change
+from 139/2 to 44/402 respectively. A/A therefore mixes placement and idle
+populations; it cannot calibrate a precise pooled speed ratio.
+
+Tracing adds observable submit-path work. Fast-core median differences
+are 11.43 and 3.62 us, and dense-core differences are 91.86 and 28.27 us.
+Those sit inside the observed class/repeated-arm median variation: the
+first fast-class A/A medians differ by 12.92 us, and untraced dense-arm
+medians differ by 112.10 us between rounds. The first fast traced p99 is
+969 us above its untraced match; the reverse-round contrast is 288 us
+below it. The slow samples show competing tasks, so that nonrepeating
+difference does not establish a trace-induced tail shift. No reproducible
+change beyond the observed variation is established, and no precision
+latency or placement speedup is accepted from this cohort.
+
+The usable conclusion is the location of delay in actual samples, backed
+by both stamps and scheduler/idle events. It does not assume the trace is
+cost-free, infer hardware residency or claim that fast placement fixes
+p99. Different target-core and run-queue populations can explain the
+C914 kernel/pool gap; the wake primitive itself is not identified as its
+cause. No additional trace experiment is needed for this task.
+
+* Reproduction
+:PROPERTIES:
+:ID: org:01a17030-1326-708b-b16f-62b15615008a
+:ADDED: [2026-10-24 Sat 16:12]
+:END:
+The reachable current driver and equivalent test harness are linked here:
+[[file-rev:c1edd53c:scripts/pool_wake_profile.py][resident attribution driver]] and
+[[file-rev:c1edd53c:src/tui/input_hop_harness.rs][pool observation harness]].
+After retaining that committed revision with tests through the ordinary
+retention script, request a separate quiet-host GO before the full plan.
+
+#+begin_src sh
+# Build the equivalent native release application and test executable.
+scripts/retain-bin.sh c1edd53c --tests
+# After GO, use the newly retained tests and a new output directory.
+choom -n 1000 -- python3 scripts/pool_wake_profile.py RETAINED_TESTS \
+  --output NEW_OUTPUT --samples 500 --rounds 2
+#+end_src

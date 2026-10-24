@@ -11,6 +11,12 @@
 :ADDED: [2026-10-23 Fri 15:15]
 :DEPENDS_ON: C903
 :END:
+:CLOCK:
+CLOCK: [2026-10-24 Sat 15:02]--[2026-10-24 Sat 15:04] => 0:02
+CLOCK: [2026-10-24 Sat 15:04]--[2026-10-24 Sat 15:33] => 0:29
+CLOCK: [2026-10-24 Sat 16:38]--[2026-10-24 Sat 16:42] => 0:04
+CLOCK: [2026-10-24 Sat 16:42]--[2026-10-24 Sat 16:46] => 0:04
+:END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C903 [2026-10-23 Fri 15:24]
   Agent: opus-5.5-medium
@@ -18,6 +24,30 @@
 - Card state TODO → STARTED [2026-10-24 Sat 15:02]
   Agent: opus-5.5-medium
   Session-ID: dab8287b-f537-4b44-920f-33d75f4e1b80
+- Clock-in [2026-10-24 Sat 15:02]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f34-e8bd-7be3-b4b1-0b1437b430f6
+- Clock-out [2026-10-24 Sat 15:04]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f34-e8bd-7be3-b4b1-0b1437b430f6
+- Clock-in [2026-10-24 Sat 15:04]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f34-e8bd-7be3-b4b1-0b1437b430f6
+- Clock-out [2026-10-24 Sat 15:33]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f34-e8bd-7be3-b4b1-0b1437b430f6
+- Clock-in [2026-10-24 Sat 16:38]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f34-e8bd-7be3-b4b1-0b1437b430f6
+- Clock-out [2026-10-24 Sat 16:42]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f34-e8bd-7be3-b4b1-0b1437b430f6
+- Clock-in [2026-10-24 Sat 16:42]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f34-e8bd-7be3-b4b1-0b1437b430f6
+- Clock-out [2026-10-24 Sat 16:46]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f34-e8bd-7be3-b4b1-0b1437b430f6
 :END:
 #+title: C905 — Preview readiness and code-highlight worksets armed by triggers
 #+date: 2026-10-23
@@ -80,3 +110,139 @@ Done when:
 :END:
 
 Arm the work from its triggers per the scope above.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a16ff1-7e8f-7791-92eb-368e1a4dca22
+:ADDED: [2026-10-24 Sat 15:04]
+:END:
+The binding allowed-path list omits the document cache owner and its
+projection installation sites. A compact pending-cache workset and retained
+visible-demand proof need per-owner state; placing them in a global side
+channel or borrowing unrelated state would violate the architecture rules.
+The required narrow additions are:
+
+- =src/tui/document_view.rs=: the App-owned highlight workset/proof fields
+  and their initialization only.
+- =src/tui/document_view/projection.rs=: reset or transfer those facts when
+  code caches/projections are installed, and initialize viewport stand-ins.
+- =src/tui/link_preview.rs=: initialize the same shared workset/proof on
+  its existing viewport-stand-in construction only.
+- =src/tui/frame_state.rs=: named preview/code dirty-bit constants in the
+  existing frame word only, preserving the C903 updater and deadline owner.
+
+The existing layout and outline-motion tests also construct viewport
+stand-ins; their field initialization changes fit the card's existing
+permission for tests. No worker, code-cache storage or provider redesign
+is requested. May these four production paths be added for those purposes?
+
+No source edits or builds have started. After scope approval, retain main
+before production changes. The proposed idle comparison uses the existing
+per-thread instruction sampler in ignored tests within the already allowed
+modules: settled preview readiness and document/stand-in syntax admissions,
+three 10k/20k batch differences on core 20, with warm allocation counts.
+This measures the affected optional-work portion of a pass, not terminal
+latency or the whole loop. The prescribed quick instruction gate remains
+the final regression check; it needs no quiet-host reservation.
+
+Approval: The supervisor approved these four production paths for exactly the
+purposes listed above. The existing C903 updater and deadline owner stay
+unchanged. The isolated idle instruction comparison and quick gate are
+approved as proposed.
+
+*** Updater integration
+:PROPERTIES:
+:ID: org:01a17049-d8d2-716d-997c-58209d8031d2
+:ADDED: [2026-10-24 Sat 16:40]
+:END:
+The approval preserves the C903 updater body and deadline owner, while the
+card's approach requires the new owners in the single ordered update
+function. The current WIP uses owner-local work facts and guards existing
+admissions; it has not extended that function or changed adoption order.
+Named frame-bit constants exist, but the new owners are not integrated
+into the frame word yet.
+
+Which constraint should govern the remaining integration: extend the
+existing straight-line updater for these owners while preserving source
+behaviour and deadline ownership, or retain its body and existing call
+order with owner-local guards? The former needs an explicit exception to
+the recorded approval; the latter needs an exception to the card's single
+updater approach. No root updater edit will proceed before the ruling.
+
+Ruling (supervisor): Tavis's approach dated 2026-10-23 governs. Extend the
+existing straight-line updater with preview and code-highlight bits in
+today's adoption order; each owner re-arms its bit while work remains.
+Keep the single deadline field and its ownership. "Unchanged" forbids a
+redesign, not adding bits. Remove owner-local guards replaced by frame
+bits. The four-path scope approval came from the supervisor, not Tavis.
+
+** Cost model
+:PROPERTIES:
+:ID: org:01a16ff8-1709-758f-ad16-1b2748c873fa
+:ADDED: [2026-10-24 Sat 15:11]
+:END:
+The isolated document and viewport stand-in pass performs two visible
+styling admissions, one syntax collection and one waiting query. On the
+fixed fixture with 512 code blocks, collection and waiting each inspect
+all cache slots even when none has pending work. The expected saving is
+about 1,024 absent/finished-slot checks per pass, plus the repeated visible
+block demands; the per-thread counter will establish instruction cost.
+The auxiliary pass repeats its actual poll three times. Once settled,
+its proof should remove three picker/refit/readiness bundles while keeping
+candidate/job collection and the post-pacing admission intact.
+
+These probes exclude terminal transport, painting, input dispatch and
+other optional owners. They are not whole-loop or latency measurements.
+Both arms use the same generated fixtures and native retained tests,
+10k/20k batch differences, three samples and core 20. The normal quick
+instruction gate with its A/A null remains the acceptance comparison.
+
+** Idle baseline
+:PROPERTIES:
+:ID: org:01a17007-a334-70a1-9653-9e80f1ec7cb4
+:ADDED: [2026-10-24 Sat 15:28]
+:END:
+The native test-only probe revision is =59056b95=, built with Rust 1.99.0
+(b940084d7), release profile and =target-cpu=native= through the retention
+script. Its production code is unchanged from main =4b0534e5=. Three
+10k/20k batch differences on core 20 with address randomization disabled
+give the following medians; every sample is within 0.002 instructions.
+All three cases allocate zero on the warm path.
+
+| Owner             | Instructions per pass |
+|-------------------+-----------------------|
+| Document syntax   |             13210.001 |
+| Viewport stand-in |             11151.001 |
+| Auxiliary preview |              4469.001 |
+
+The document and stand-in fixture contains 512 small Rust blocks; the
+auxiliary fixture is one generated Org preview. The committed ignored
+=c905_= tests use the existing per-thread sampler. Counts exclude worker
+instructions and make no wall-time claim. The before binary was retained
+before production changes; the normal quick gate control is =4b0534e5=.
+
+** Review interruption
+:PROPERTIES:
+:ID: org:01a1704a-d1a3-7230-8f30-8fdf968624fa
+:ADDED: [2026-10-24 Sat 16:41]
+:END:
+C840 review remediation is reported ready at =04a20ddc=. C905's owner work
+remains preserved in WIP commit =e34e5c20= after probe commit =59056b95=.
+The displayed search-error regression is fixed at =e3aef75c=: a live query job or
+unreported error prevents the cached preview-ready shortcut. The preview
+and highlighting suites, formatting and workspace clippy pass. No C905
+candidate comparison or quick gate has run yet.
+
+The updater ruling above resolves the integration question. Work resumes
+with the existing updater and deadline ownership retained.
+
+Session pause: =d0ce5086= preserves the updater integration as WIP.
+One straight-line function admits preview, source and code bits at their
+existing boundaries through an explicit mask, retaining post-pacing
+preview admission and source deadline ownership. Preview and workset
+local dirty words are removed; per-preview ready proofs remain for the
+multiple auxiliary owners. The admission-order/deadline regression is
+written but not run. PAUSE cancelled the queued checks before they began;
+no task-owned build, test, timing run or viewer remains running. Area docs,
+candidate instruction counts, quick gate, UI checks and final full checks
+remain pending. The source worktree is clean and the card clock is out.

@@ -10,10 +10,19 @@
 :ID: org:01a161d3-4ec3-77d5-a2e9-436faba259a5
 :ADDED: [2026-10-21 Wed 21:16]
 :END:
+:CLOCK:
+CLOCK: [2026-10-24 Sat 16:39]--[2026-10-24 Sat 16:46] => 0:07
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-24 Sat 16:39]
   Agent: opus-5.5-medium
   Session-ID: dab8287b-f537-4b44-920f-33d75f4e1b80
+- Clock-in [2026-10-24 Sat 16:39]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17018-b325-7182-ac9b-e9f19fa22c3f
+- Clock-out [2026-10-24 Sat 16:46]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17018-b325-7182-ac9b-e9f19fa22c3f
 :END:
 #+title: C827 — Controller snapshot cache byte budget
 #+date: 2026-10-21
@@ -71,3 +80,21 @@ contract or test fixture.
 
 Share the launch-envelope text ceiling with =fs.read=, skip caching a
 snapshot that does not fit, and count shared snapshots once.
+
+WIP is committed on the assigned branch; work is paused at Tavis's request.
+The shared 16 MiB text ceiling rejects oversized ordinary replies before
+copying text. Cache accounting deduplicates aliases and producer originals,
+releases replacement references before sizing, and admits an over-budget
+packet/original pair without caching the packet. Live uncached authorities
+retain their change-tracking slots until released.
+
+The oversized-reply and alias-accounting regressions both failed on the
+baseline. The frontend tests, including exact UTF-8 byte ceilings, cache
+replacement, uncached producer-context admission and zero-allocation
+accounting, pass with the WIP. Formatting and clippy passed before pause.
+No existing provider contract or fixture rejected the policy. All running
+commands have finished; no timing run was started.
+
+Remaining closeout: review the diff, complete any required terminal
+validation, rebase onto current main, run full workspace checks on the final
+tip, record the final commit and gates, then report ready through the mailbox.

@@ -9,11 +9,74 @@
 :SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc/agent:a31058d7d3078a5b6
 :ID: org:01a161f2-4b14-74bf-a7e4-3e1bd7a1260a
 :ADDED: [2026-10-21 Wed 21:50]
+:CLOCK_SESSION_ID: 01a16f1a-a7ee-7532-b6a2-8fd14868ac8d
+:END:
+:CLOCK:
+CLOCK: [2026-10-24 Sat 14:15]--[2026-10-24 Sat 14:32] => 0:17
+CLOCK: [2026-10-24 Sat 14:42]--[2026-10-24 Sat 14:59] => 0:17
+CLOCK: [2026-10-24 Sat 15:00]--[2026-10-24 Sat 15:02] => 0:02
+CLOCK: [2026-10-24 Sat 15:02]--[2026-10-24 Sat 15:32] => 0:30
+CLOCK: [2026-10-24 Sat 15:33]--[2026-10-24 Sat 15:58] => 0:25
+CLOCK: [2026-10-24 Sat 16:00]--[2026-10-24 Sat 16:03] => 0:03
+CLOCK: [2026-10-24 Sat 16:08]--[2026-10-24 Sat 16:35] => 0:27
+CLOCK: [2026-10-24 Sat 16:35]--[2026-10-24 Sat 16:38] => 0:03
+CLOCK: [2026-10-24 Sat 16:39]
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-24 Sat 14:15]
   Agent: opus-5.5-medium
   Session-ID: dab8287b-f537-4b44-920f-33d75f4e1b80
+- Clock-in [2026-10-24 Sat 14:15]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f34-e8bd-7be3-b4b1-0b1437b430f6
+- Clock-out [2026-10-24 Sat 14:32]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f34-e8bd-7be3-b4b1-0b1437b430f6
+- Clock-in [2026-10-24 Sat 14:42]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f34-e8bd-7be3-b4b1-0b1437b430f6
+- Clock-out [2026-10-24 Sat 14:59]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f34-e8bd-7be3-b4b1-0b1437b430f6
+- Clock-in [2026-10-24 Sat 15:00]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f34-e8bd-7be3-b4b1-0b1437b430f6
+- Clock-out [2026-10-24 Sat 15:02]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f34-e8bd-7be3-b4b1-0b1437b430f6
+- Clock-in [2026-10-24 Sat 15:02]
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a16f1a-a7ee-7532-b6a2-8fd14868ac8d
+- Clock-out [2026-10-24 Sat 15:32]
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a16f1a-a7ee-7532-b6a2-8fd14868ac8d
+- Clock-in [2026-10-24 Sat 15:33]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f34-e8bd-7be3-b4b1-0b1437b430f6
+- Clock-out [2026-10-24 Sat 15:58]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f34-e8bd-7be3-b4b1-0b1437b430f6
+- Clock-in [2026-10-24 Sat 16:00]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f34-e8bd-7be3-b4b1-0b1437b430f6
+- Clock-out [2026-10-24 Sat 16:03]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f34-e8bd-7be3-b4b1-0b1437b430f6
+- Clock-in [2026-10-24 Sat 16:08]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f34-e8bd-7be3-b4b1-0b1437b430f6
+- Clock-out [2026-10-24 Sat 16:35]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f34-e8bd-7be3-b4b1-0b1437b430f6
+- Clock-in [2026-10-24 Sat 16:35]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f34-e8bd-7be3-b4b1-0b1437b430f6
+- Clock-out [2026-10-24 Sat 16:38]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f34-e8bd-7be3-b4b1-0b1437b430f6
+- Clock-in [2026-10-24 Sat 16:39]
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a16f1a-a7ee-7532-b6a2-8fd14868ac8d
 :END:
 #+title: C840 — Source reflow failure recovery
 #+date: 2026-10-21
@@ -61,28 +124,191 @@ Out of scope: projection grammar and wrapping rules, the partial-window byte
 budget, comment-link parsing, and new worker kinds.
 
 Done when:
-- [ ] A regression test that fails on main injects an =Err= reflow result
+- [X] A regression test that fails on main injects an =Err= reflow result
   after a partial adoption, scrolls outside the original window, and
   requires complete wrapped rows, valid readiness and unchanged point and
   viewport.
-- [ ] The same test with wrapping off draws the lines outside the window
+- [X] The same test with wrapping off draws the lines outside the window
   without a panic.
-- [ ] A failed reflow does not retry the full file in a loop; the chosen
+- [X] A failed reflow does not retry the full file in a loop; the chosen
   recovery (windowed projection through the existing projector, with or
   without a later full retry) is stated in the area doc.
-- [ ] UI check at 100 and 54 columns on a large wrapped source, wrapping on
+- [X] UI check at 100 and 54 columns on a large wrapped source, wrapping on
   and off, with a forced reflow failure.
 
 Stop and record if: a missing row can be reached through another path (search
 captures, hover, motion) that also indexes unconditionally; list it here
 rather than widening the fix.
 
-* TODO Truthful coverage after failed reflow
+* DONE Truthful coverage after failed reflow
 :PROPERTIES:
 :ID: org:01a161f2-4b14-74bf-a7e4-3e184553a32c
 :ADDED: [2026-10-21 Wed 21:50]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-24 Sat 14:55] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f34-e8bd-7be3-b4b1-0b1437b430f6
+- State "TODO"       from "DONE" [2026-10-24 Sat 15:41] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f34-e8bd-7be3-b4b1-0b1437b430f6
+- State "DONE"       from "TODO" [2026-10-24 Sat 16:38] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f34-e8bd-7be3-b4b1-0b1437b430f6
 :END:
 
 Keep the partial window recorded after an error and let ordinary
 re-windowing prepare rows through the existing projector; make the
 horizontal row path tolerate an unprojected line.
+
+** Recovery
+:PROPERTIES:
+:ID: org:01a16fcd-7667-76d7-b7ca-c4fb9d0e63de
+:ADDED: [2026-10-24 Sat 14:24]
+:END:
+Failed full-file reflows preserve the partial-window marker and retain the
+error on the view. Scrolling prepares another bounded window through the
+existing literal projector. The failed width and wrapping-policy request
+does not start another full worker; a different layout can request one.
+Coverage requires matching requested width and wrapping policy, so an older
+partial window cannot cover a changed layout. Horizontal slices tolerate an
+absent projected line and discard the old slice in its ring slot.
+
+If the viewport exceeds the existing byte budget and its worker fails,
+geometry remains unready until another layout can cover it. Recovery does
+not relax the byte budget. Failure collection preserves point and viewport;
+subsequent window swaps keep the existing point-at-screen-row anchoring
+while offscreen counts remain estimates.
+
+The regression loses its partial coverage on the original code. A separate
+missing-horizontal-row regression panics there. No additional unguarded
+missing-row path was found in search, hover or motion: the other direct
+literal-row indexes are protected by row-presence checks.
+
+** Verification
+:PROPERTIES:
+:ID: org:01a16fd4-5129-7156-a0d3-06352381726d
+:ADDED: [2026-10-24 Sat 14:32]
+:END:
+Controlled worker errors after partial adoption now recover at widths 100
+and 54 with wrapping on and off. The checks cover complete wrapped text,
+point and viewport authority, truthful readiness, repeated polling without
+full retries, policy changes after failure and returning to a complete
+layout after an over-budget failure. The horizontal missing-row regression
+also passes. Existing warm layout allocation checks still require zero.
+
+The private-terminal check used a large Python source with long lines.
+A temporary build made the existing reflow worker return an error directly;
+no fault-injection hook is included in the change. At widths 100 and 54,
+jumps outside the original window retained complete wrapped text and syntax
+colors. Toggling wrapping off, jumping back and forth, and revealing the
+physical line end remained usable without a panic. All four screenshots
+were opened: continuation markers and clipped-row ellipses were aligned,
+and the selected line, modeline and explicit reflow error remained visible.
+The temporary injection is restored out of source, and the private server
+and its viewers are stopped.
+
+The normal viewer's source frame observer found no inconsistent frames in
+scrolling and jump cases at widths 100 and 54. Its truncating reference
+cannot validate wrapped source-row offsets, headers and colors, so those
+checks are skipped for wrapped phone-width frames; the forced-failure
+screenshots and producer-row regressions cover that limitation.
+
+The implementation is [[file-rev:968c94a2:src/tui/source_view.rs][committed here]].
+The branch is rebased onto main =335e78ee=. Formatting, workspace clippy with warnings denied and the full workspace
+test suite pass on that exact tip. The worktree is clean, all acceptance
+items are checked, and no temporary injection or viewer remains.
+
+The full suite passed with its standard temporary-directory environment.
+Redirecting its fixtures into a long hidden cache path exposed unrelated
+path-display and relative-search assumptions; the same tests pass with the
+standard fixture root. No changes outside this card's scope were made.
+
+** Review 2026-10-24
+:PROPERTIES:
+:ID: org:01a1700b-52f4-7696-9e1c-cf72ef792c17
+:ADDED: [2026-10-24 Sat 15:32]
+:END:
+Verdict for =968c94a2=: fix first; two P2 defects.
+
+1. P2, [[file-rev:968c94a2:src/tui/source_view.rs][project_rows]],
+   line 3471: failed-reflow recovery is not armed when a fully cached
+   source moves beyond its partial window. =request_visible= returns
+   early for that cache, =preparation_work= stays zero and the readiness
+   gate holds the old frame before drawing can call recovery. A 4,000-line
+   Rust fixture below 512 KiB reproduces this after an injected failure:
+   jumping to line 3500 leaves geometry pending with no optional work,
+   including after repeated ordinary polls and styling-admission checks.
+   Arm geometry recovery on the viewport mutation independently of syntax
+   demand. Add a regression through normal polling/readiness with a full
+   syntax cache; the delivered test calls recovery directly and misses it.
+
+2. P2, [[file-rev:968c94a2:src/tui/source_view.rs][cover_viewport_projection]],
+   line 3575: the permanent error fallback does whole-file bookkeeping on
+   UI whenever it replaces a window. The source-byte guard bounds text
+   projection, but the existing
+   [[file-rev:968c94a2:src/tui/source_view/projection.rs][projector]]
+   allocates a count for every line; adoption resets whole-file vectors
+   and rebuilds every projected row. A fixed window below 1,000 lines at
+   line 3500 visits 4,000 and 40,000 rows for files of those sizes. The
+   helper work predates this change, but the new recovery depends on it
+   indefinitely. Reuse/update bounded window metadata or keep the full
+   bookkeeping off UI, and add a fixed-window regression with increasing
+   offscreen content. The 256 KiB source limit does not bound this work.
+
+Verification:
+- Reverting the production recovery and horizontal-row branches makes
+  both failed-reflow tests fail and the missing-horizontal-row test panic.
+  On the clean candidate, those regressions and the existing warm wrapped
+  and truncated allocation guard pass.
+- Temporary review probes reproduce both findings on the candidate.
+  The normal path adds scalar policy/failure checks and a checked row
+  lookup; no new ordinary-path I/O or syscall was found. Other direct
+  literal-row indexes have row-presence guards.
+- Private terminal checks at 100 and 54 columns on a 412 KiB Rust file
+  reproduce the readiness freeze with wrapping on and off. A resize
+  reveals the retained new point. After recovery, wrapped continuations
+  and syntax colors remain complete; horizontal line-end reveal does not
+  panic. All six screenshots were opened.
+- The worker records a full-suite pass on this tip; it was not rerun.
+  Temporary probes and forced-error source are removed, the ordinary
+  debug executable is restored, and the private server/viewer are stopped.
+
+** Fix round 1
+:PROPERTIES:
+:ID: org:01a17037-37df-75ee-929a-5ee11685cfe6
+:ADDED: [2026-10-24 Sat 16:20]
+:END:
+The complete-syntax-cache regression reproduces the first review defect:
+after an injected failed reflow, a distant jump reports geometry pending
+but zero optional work. Viewport demand now arms geometry admission before
+the whole-file syntax fast path. The regression uses ordinary polling and
+styling admission with an exact whole-file Rust syntax cache, at widths
+100 and 54 with wrapping on and off; it never calls recovery directly.
+The fix is committed at =0bac36cc=.
+
+The second regression reproduces 12,000 versus 120,000 UI-thread metadata
+visits for identical windows in 4,000- and 40,000-line sources. Recovery now
+uses the existing source reflow worker for bounded text projection and all
+dense adoption metadata. UI installs the prepared arrays by ownership swap
+and retires replaced metadata off-thread. Fold, outline, theme and zoom
+identity checks reject stale results. The same regression now records zero
+UI metadata visits for both sizes, with wrapping on and off. Dense worker
+metadata still scales with total lines; this fix bounds UI work rather
+than changing the existing dense representation. No new worker kind or
+larger byte budget is introduced.
+
+Both regressions, the broader source suite and workspace clippy pass. The
+private-terminal check injects failure only when syntax is fully cached.
+At widths 100 and 54, distant jumps recover with wrapping on and off;
+horizontal line-end reveal also works. All four screenshots were opened:
+complete continuations, syntax colors, truncated ellipses, point and
+modeline remain visible. The temporary hook is removed from source and
+the private server is stopped. The metadata fix is =04a20ddc=, rebased
+onto main =8c270c8b=. Formatting and workspace clippy pass on that tip.
+The full workspace suite passes on that exact tip. The unrelated
+link-worker fixture's transient executable-busy startup failure passed on
+retry, followed by the complete green suite without code changes.
+The ordinary debug binary is restored, the worktree is clean, and no
+temporary hook, private server or viewer remains. Review fixes supersede
+the earlier verification at =968c94a2=.
