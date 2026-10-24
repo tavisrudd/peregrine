@@ -4060,6 +4060,14 @@ impl Opening {
         if !self.applicable(nav) {
             return Some(());
         }
+        // Installation belongs to the opening's cause, not the input or worker
+        // wake whose collection turn found its result. Idle polls emit nothing.
+        let _owner = self
+            .job
+            .initiating_context()
+            .map(crate::event_trace::context_guard)
+            .unwrap_or_else(crate::event_trace::without_context);
+        let _admission = crate::event_trace::stage("entry opening admission");
         match result {
             Ok((key, mut buffer)) => {
                 // Capture the live window at guarded installation, so edits
@@ -6660,17 +6668,18 @@ mod tests {
                         origin.clone(),
                     );
                     launch.admit_seed(&mut nav, size).unwrap();
-                    Opening::start_launcher(
+                    let opening = Opening::start_launcher(
                         &nav,
                         launch.clone(),
                         EntryPolicy::default(),
                         size,
                         prefetch,
                     )
-                    .unwrap()
-                    .job
-                    .wait_result()
                     .unwrap();
+                    let unrelated = Context::root(trace::new_event_id());
+                    let _ambient = trace::context_guard(unrelated);
+                    poll_opening(&mut nav, opening);
+                    assert_eq!(trace::current(), Some(unrelated));
                 }
                 _ => {
                     load_project_entries(
@@ -6743,6 +6752,21 @@ mod tests {
             };
             let roots = named("ov.task.name", "entry-roots");
             let resolution = named("ov.stage.name", "directory root resolution");
+            let admission = named("ov.stage.name", "entry opening admission");
+            if context == contexts[2] {
+                assert!(admission.is_empty(), "loading alone does not admit a view");
+            } else {
+                assert_eq!(admission.len(), 1, "admission retains the opening's cause");
+                assert!(
+                    records.iter().any(|record| matches!(
+                        record,
+                        Record::Span { id, span, phase: Phase::Stage, parent, .. }
+                            if *id == context.event_id && *span == admission[0].span_id
+                                && *parent == Some(context.span_id)
+                    )),
+                    "admission closes under the initiating event root"
+                );
+            }
             assert_eq!(roots.len(), 1, "one root task per actual root call");
             assert_eq!(resolution.len(), 1, "one lower-level root stage");
             assert!(

@@ -1977,6 +1977,10 @@ worker task per capability call, retaining the initiating startup or command
 context. Project opening uses the same task label. The directory source's
 =directory root resolution= stage stays nested within that task; prefetch
 consumption does not resolve roots a second time.
+The =entry opening admission= main-thread stage starts only after a result
+is ready and its window/buffer applicability checks pass. It uses the existing
+opening job's initiating context, including on installation failure; an
+unrelated polling event cannot claim that work. Idle polls emit no stage.
 
 Standalone =ov pick --query= transfers its startup query and collection policy into both
 the root seed and the prepared launcher provider. The prompt and preview geometry are

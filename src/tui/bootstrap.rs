@@ -593,14 +593,6 @@ pub(super) fn initialize<'a>(
         Some(telemetry) => telemetry,
         None => Telemetry::start()?,
     };
-    let editor_provider = environment.editor_provider(config.editor);
-    let tmux = environment.tmux;
-    let tmux_pane = environment.tmux_pane.clone();
-    let directory_prefetch = environment.directory_prefetch;
-    let state_dir = environment.paths.state_dir.clone();
-    super::zoxide::capture_startup_settings(std::sync::Arc::clone(&environment.zoxide));
-    output.tmux = tmux;
-    super::key_input::prepare();
     let Startup {
         telemetry: _,
         initial_mode_runtime,
@@ -625,6 +617,17 @@ pub(super) fn initialize<'a>(
     );
     startup_request.record(path);
     let _startup_context = crate::event_trace::context_guard(startup_request.context);
+    let provider_setup = crate::event_trace::stage("startup provider/input setup");
+    let editor_provider = environment.editor_provider(config.editor);
+    let tmux = environment.tmux;
+    let tmux_pane = environment.tmux_pane.clone();
+    let directory_prefetch = environment.directory_prefetch;
+    let state_dir = environment.paths.state_dir.clone();
+    super::zoxide::capture_startup_settings(std::sync::Arc::clone(&environment.zoxide));
+    output.tmux = tmux;
+    super::key_input::prepare();
+    drop(provider_setup);
+    let terminal_geometry = crate::event_trace::stage("startup terminal geometry");
     // Before the first size query, so a resize from here on is never lost.
     let winch = WinchFlag::register();
     output.request_height(terminal_height);
@@ -638,6 +641,8 @@ pub(super) fn initialize<'a>(
         width: width as usize,
         height: height as usize,
     };
+    drop(terminal_geometry);
+    let session_construction = crate::event_trace::stage("startup session construction");
     let fast_section = large_file_section(source, target, zoom)?;
     let stages = if target.is_some() {
         vec![source.len()]
@@ -937,6 +942,8 @@ pub(super) fn initialize<'a>(
             },
         },
     };
+    drop(session_construction);
+    let _launcher_admission = crate::event_trace::stage("startup launcher admission");
     let pending_entries = if let Some(launch) = entry_launch.take() {
         let admission = if initial_zoxide_query.is_some() {
             launch

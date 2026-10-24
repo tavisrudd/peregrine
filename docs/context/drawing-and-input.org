@@ -409,6 +409,16 @@ the gap.
   fullscreen entry follows initial target validation. The terminal guard finishes
   before an outcome returns to CLI output. Core errors retain precedence over
   cleanup failures; unwinding retains the guard's retry cleanup.
+  After telemetry installation, initialization registers the startup event and
+  enters its original context before provider/input setup. Static stage spans
+  cover =startup provider/input setup=, =startup terminal geometry=,
+  =startup session construction= and =startup launcher admission=. Their guards
+  close on early returns as well as success. Geometry covers resize registration,
+  inline terminal entry and size capture; construction includes the initial view,
+  fullscreen terminal entry and session/frame owners. Admission covers the seed,
+  opening continuation, picker configuration and construction result. The stages
+  add no readiness gates or scheduling changes. Recorder installation, earlier
+  configuration/CLI work and launch-adapter gaps remain outside these spans.
   Direct zoxide picking installs the ordinary launcher seed and opens the shared
   menu during cold construction, before the first frame. It defers directory
   discovery until a destination is chosen and uses explicit initial-menu
