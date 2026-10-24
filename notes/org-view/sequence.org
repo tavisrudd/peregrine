@@ -67,7 +67,6 @@ One implementer for the group; each card is its own commit.
 - [[file:../C751/index.org][C751]] — Asynchronous preview readiness for x d and other pickers.
 - [[file:../C745/index.org][C745]] — Asynchronous previews as their own interaction category.
 - [[file:../C764/index.org][C764]] — Configurable Esc window, matching tmux.
-- [[file:../C768/index.org][C768]] — Interaction readiness waits only on work the event caused.
 - [[file:../C775/index.org][C775]] — Remaining per-use threads in opener, source highlighting and directory search.
 - [[file:../C793/index.org][C793]] — Shared syntax-session owner for source highlighting threads.
 - [[file:../C760/index.org][C760]] — Scrolls reuse retained rows.
