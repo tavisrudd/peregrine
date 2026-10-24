@@ -1,0 +1,87 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C908
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request 2026-10-23: interaction stats screenshot on docs/adr-0001-render-system.org with the C894 release build
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 92f61b98-7247-4357-9532-c0560bb3dcb2
+:ID: org:01a16ba7-8363-77ae-afc0-ad4f92ba6bb9
+:ADDED: [2026-10-23 Fri 19:05]
+:END:
+#+title: C908 — Slow forward-char bursts in long motion runs
+#+date: 2026-10-23
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a16ba7-8363-77ae-afc0-ad4e07d70254
+:ADDED: [2026-10-23 Fri 19:05]
+:END:
+
+Tavis held forward-char through
+[[file-rev:026f12c5:docs/adr-0001-render-system.org][the render ADR]] with the
+C894 release build (9593e2cb, MWAITX on). The interaction statistics showed:
+
+| Command       | Count | p50   | p75   | p95    | p99    | max    |
+|---------------+-------+-------+-------+--------+--------+--------|
+| forward-char  |  3428 | 11 us | 17 us | 1.8 ms | 2.6 ms | 3.7 ms |
+| backward-char |   393 | 12 us | 27 us | 2.1 ms | 2.7 ms | 2.9 ms |
+
+The latency chart is bimodal: a steady band near 10 us, and dense clusters of
+consecutive events at 0.3 to 3 ms that come in bursts, as if every motion in
+some region of the file is slow rather than an occasional scroll. Resident
+memory grew from 19.7 to 35.5 MiB during the run with no file opened.
+
+Tavis's interaction details narrow it: a slow record (2.09 ms) spent 2.08 ms
+in Queue, between first receipt and UI admission, with dispatch, composite
+and write at a few microseconds each; a fast record of the same command had
+Queue 0. The bursts are input-delivery latency, most likely in C894's
+listener-to-UI handoff, which codex-1 is investigating on that card. Close
+this card as a duplicate if the C894 fix removes the Queue bursts.
+
+Tavis recalls the slow bursts while moving through =verbatim=-styled spans
+in the Status, Decision and Context sections (such as =App=, =SourceView=
+and =ScreenPresenter=), not through links. Two explanations fit the Queue
+time:
+
+- a missed or late wake in C894's listener-to-UI handoff, which would not
+  depend on the text under point;
+- UI-thread work outside any interaction's phases, started when point enters
+  a styled span (styled-run or display-cell preparation), that the next key
+  then waits behind and the record reports as Queue. This would also occur
+  with =OV_UI_ACTIVE_WAIT=off= and on main.
+
+Earlier hypotheses: motion inside wide wrapped tables or link-dense rows
+recomputes a per-row effect (current-line highlight, link hover or pulse,
+display-cell correspondence) on every step; or each scroll prepares rows on
+the UI thread. The same run with =OV_UI_ACTIVE_WAIT=off= and on main tells
+whether C894 is involved.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a16ba7-8363-77ae-afc0-ad4d5f8dd0c6
+:ADDED: [2026-10-23 Fri 19:05]
+:END:
+
+Investigation first; no source changes until the slow region and phase are
+named.
+
+Done when:
+- [ ] A scripted forward-char run over the ADR reproduces the bursts and
+  names the file regions and UI phases (interaction details) of the slow
+  events.
+- [ ] The same run on main and with =OV_UI_ACTIVE_WAIT=off= shows whether
+  C894 is involved.
+- [ ] The memory growth is attributed (expected retained rows or a leak).
+- [ ] A follow-up fix card exists with allowed paths, or this card gains a
+  fix task.
+
+* TODO Attribute the slow motion bursts
+:PROPERTIES:
+:ID: org:01a16ba7-8363-77ae-afc0-ad4cc60cb250
+:ADDED: [2026-10-23 Fri 19:05]
+:END:
+
+Attribute the slow motion events to regions and phases.

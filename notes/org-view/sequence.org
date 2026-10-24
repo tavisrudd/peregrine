@@ -48,6 +48,7 @@ cards in flight. C778 comes first: every other member depends on it.
 :ADDED: [2026-10-05 Mon 19:36]
 :END:
 
+- [[file:../C908/index.org][C908]] — Slow forward-char bursts in long motion runs.
 - [[file:../C823/index.org][C823]] — Bracketed paste is never enabled.
 - [[file:../C840/index.org][C840]] — Source reflow failure recovery.
 - [[file:../C839/index.org][C839]] — Terminal outline job failures.
