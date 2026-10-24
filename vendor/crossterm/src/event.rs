@@ -127,6 +127,9 @@ pub(crate) mod source;
 #[cfg(feature = "event-stream")]
 pub(crate) mod stream;
 pub(crate) mod sys;
+#[cfg(any(unix, all(target_os = "wasi", target_vendor = "wasmer")))]
+#[doc(hidden)]
+pub use sys::parse::parse_event;
 pub(crate) mod timeout;
 
 #[cfg(feature = "derive-more")]
@@ -1502,24 +1505,8 @@ impl Display for KeyCode {
     }
 }
 
-/// An internal event.
-///
-/// A decoded event and its raw-read provenance.
-#[derive(Debug)]
-pub struct StampedInternalEvent {
-    pub event: InternalEvent,
-    pub first_byte_at: std::time::Instant,
-    pub ready_at: std::time::Instant,
-}
-impl StampedInternalEvent {
-    pub fn new(event: InternalEvent, at: std::time::Instant) -> Self {
-        Self {
-            event,
-            first_byte_at: at,
-            ready_at: at,
-        }
-    }
-}
+/// A decoded event and its physical-read provenance.
+pub type StampedInternalEvent = ov_input::Stamped<InternalEvent>;
 
 /// Encapsulates publicly available `Event` with additional internal
 /// events that shouldn't be publicly available to the crate users.

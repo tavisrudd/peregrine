@@ -1,12 +1,12 @@
 //! The listener copies physical terminal reads into the raw SPSC ring.
 //! UI alone decodes them. Only terminal ownership release uses cold control;
 //! neither input publication nor capacity recovery needs a UI acknowledgement.
+use super::ingress::{Chunk, RawSource};
 use super::{InputEnded, Source, Terminal};
 use crate::{
     wake::{MonitoredWait, UiNotifier, UiWake},
     worker::{WorkerJob, WorkerPermit},
 };
-use crossterm::event::ingress::{Chunk, RawSource};
 use std::{
     cell::{Cell, RefCell},
     fs::File,
@@ -1110,7 +1110,7 @@ mod tests {
             assert!(slot.borrow().is_none());
             *slot.borrow_mut() = Some(Rc::clone(&listener));
         });
-        let input = crossterm::event::ingress::install(Box::new(Input(Rc::clone(&listener))));
+        let input = super::super::ingress::install(Box::new(Input(Rc::clone(&listener))));
         writer.write_all(&[b'x'; 1024]).unwrap();
         let until = Instant::now() + Duration::from_secs(5);
         while !listener.consumer.borrow_mut().ready() {

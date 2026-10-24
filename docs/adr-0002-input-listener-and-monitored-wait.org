@@ -128,8 +128,11 @@ Costs:
   lacks. The unmerged code is kept on the branch =archive/C909-scheduling=.
 - Machinery the direct reader does not need: the ring, pause and
   acknowledgement for suspend, editor handoff and shutdown, shutdown
-  ordering, and cursor-query handling. C910 moves the decoder out of the
-  vendored crossterm patch.
+  ordering, and cursor-query handling. The shared bounded decoder and batch
+  adapter live in =ov-input=; UI-owned lazy delivery and query retention live
+  in =src/tui/input_ingress.rs=. Crossterm keeps sequence recognition, read
+  timestamps and a narrow injected-reader bridge. Its raw transport and
+  cursor-query ownership remain unchanged.
 - The UI core is held in a shallow state during the activity window, which
   costs some power while the user is typing.
 

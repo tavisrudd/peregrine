@@ -31,6 +31,10 @@ use std::{
 #[path = "input_listener.rs"]
 mod listener;
 
+#[cfg(any(test, not(all(target_os = "wasi", target_vendor = "wasmer"))))]
+#[path = "input_ingress.rs"]
+mod ingress;
+
 // The shared facade is UI-thread-local. The session guard owns the
 // service; no process-global interaction state is sent through a side channel.
 #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
@@ -42,7 +46,7 @@ pub(super) struct Session {
     #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
     listener: Option<std::rc::Rc<listener::Listener>>,
     #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
-    source: Option<crossterm::event::ingress::SourceGuard>,
+    source: Option<ingress::SourceGuard>,
 }
 
 impl Session {
@@ -58,9 +62,7 @@ impl Session {
                 *slot.borrow_mut() = listener.clone();
             });
             let source = listener.as_ref().map(|listener| {
-                crossterm::event::ingress::install(Box::new(listener::Input(std::rc::Rc::clone(
-                    listener,
-                ))))
+                ingress::install(Box::new(listener::Input(std::rc::Rc::clone(listener))))
             });
             Ok(Self { listener, source })
         }
@@ -856,7 +858,7 @@ mod tests {
 
     #[test]
     fn streaming_input_is_lazy_and_allocation_free_for_a_full_read() {
-        use crossterm::event::ingress::{self, Chunk, RawSource};
+        use ingress::{self, Chunk, RawSource};
         struct Bytes {
             at: Instant,
             sent: bool,
@@ -897,7 +899,7 @@ mod tests {
 
     #[test]
     fn delayed_ui_drain_reads_queued_chunks_before_expiring_escape() {
-        use crossterm::event::ingress::{self, Chunk, RawSource};
+        use ingress::{self, Chunk, RawSource};
         struct Chunks(VecDeque<(&'static [u8], Instant, bool)>);
         impl RawSource for Chunks {
             fn read(
@@ -953,7 +955,8 @@ mod tests {
 
     #[test]
     fn bounded_sequence_discard_and_mouse_decoding_do_not_allocate() {
-        use crossterm::event::{ingress::Parser, InternalEvent};
+        use crossterm::event::InternalEvent;
+        use ingress::Parser;
         let at = Instant::now();
         let mut oversized = [b'1'; 600];
         oversized[..2].copy_from_slice(b"\x1b[");
@@ -974,7 +977,8 @@ mod tests {
 
     #[test]
     fn raw_escape_window_uses_complete_readiness_and_keeps_partial_unicode() {
-        use crossterm::event::{ingress::Parser, InternalEvent};
+        use crossterm::event::InternalEvent;
+        use ingress::Parser;
         let at = Instant::now() - Duration::from_secs(1);
         let mut parser = Parser::default();
         // A full physical read leaves a bare Esc pending, then UTF-8 starts
@@ -1036,7 +1040,7 @@ mod tests {
 
     #[test]
     fn bare_escape_finalizes_but_recognized_partial_sequences_do_not() {
-        use crossterm::event::ingress::Parser;
+        use ingress::Parser;
         let at = Instant::now();
         let mut parser = Parser::default();
         assert!(parser.advance(b"\x1b", at, true).1.is_none());

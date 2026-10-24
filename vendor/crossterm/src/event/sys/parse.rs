@@ -23,7 +23,7 @@ fn could_not_parse_event_error() -> io::Error {
     io::ErrorKind::InvalidData.into()
 }
 
-pub(crate) fn parse_event(
+pub fn parse_event(
     buffer: &[u8],
     input_available: bool,
 ) -> io::Result<Option<InternalEvent>> {

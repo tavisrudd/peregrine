@@ -1,5 +1,5 @@
 #+title: Drawing and input
-#+routes: src/tui/hover_title.rs src/tui/startup_timing.rs src/tui/interaction_event_context.rs src/tui/pointer_context.rs src/tui/interaction_chart_selection.rs src/tui/interaction_context.rs src/tui/interaction_diagnostics.rs src/tui/frame_rate.rs src/tui/line_layout.rs src/tui/line_wrap.rs src/tui/frame_present.rs src/tui/bootstrap.rs src/tui/frame_echo.rs src/tui/pulse.rs src/tui/terminal_region.rs vendor/crossterm/src/cursor.rs vendor/crossterm/src/cursor/sys/unix.rs src/tui/entry_pointer.rs src/tui.rs src/tui/tests.rs src/tui/tests/* src/tui/fill_column.rs src/tui/frame_state.rs src/tui/which_key.rs src/tui/config.rs src/tui/document_view.rs src/tui/fold_state.rs src/tui/mark_ring.rs src/tui/document_view/* src/tui/document_outline.rs src/tui/canvas.rs src/tui/cell_map.rs src/tui/preview_point.rs src/tui/cursor_motion.rs src/tui/cursor_dispatch.rs src/tui/cursor_visibility.rs src/tui/cursor_tests.rs src/tui/presenter.rs src/tui/input_pace.rs src/tui/input_orchestration.rs src/tui/preparation.rs src/tui/preparation/* src/tui/visibility_dispatch.rs src/tui/header_line.rs src/tui/label.rs src/tui/modeline.rs src/tui/position_notice.rs src/tui/current_line.rs src/tui/motion.rs src/tui/outline_tree.rs src/tui/narrowing.rs src/tui/frame_timing.rs src/tui/faces.rs src/tui/theme_picker.rs src/tui/choice_list.rs src/tui/keymap.rs src/tui/help.rs src/tui/key_input.rs src/tui/fatal_signal.rs src/tui/resize_events.rs src/tui/window.rs src/tui/window/* src/tui/window_model_spike.rs crates/ov-render/* src/panic_report.rs src/wake.rs src/tui/state_transfer.rs src/tui/search_ui.rs src/tui/search_ui/* src/tui/point_information.rs src/event_trace.rs src/tui/interaction_input.rs src/tui/interaction_timing.rs src/tui/interaction_readiness.rs src/tui/input_listener.rs src/tui/input_* src/tui/interaction_wait.rs
+#+routes: crates/ov-input/* src/tui/hover_title.rs src/tui/startup_timing.rs src/tui/interaction_event_context.rs src/tui/pointer_context.rs src/tui/interaction_chart_selection.rs src/tui/interaction_context.rs src/tui/interaction_diagnostics.rs src/tui/frame_rate.rs src/tui/line_layout.rs src/tui/line_wrap.rs src/tui/frame_present.rs src/tui/bootstrap.rs src/tui/frame_echo.rs src/tui/pulse.rs src/tui/terminal_region.rs vendor/crossterm/src/cursor.rs vendor/crossterm/src/cursor/sys/unix.rs src/tui/entry_pointer.rs src/tui.rs src/tui/tests.rs src/tui/tests/* src/tui/fill_column.rs src/tui/frame_state.rs src/tui/which_key.rs src/tui/config.rs src/tui/document_view.rs src/tui/fold_state.rs src/tui/mark_ring.rs src/tui/document_view/* src/tui/document_outline.rs src/tui/canvas.rs src/tui/cell_map.rs src/tui/preview_point.rs src/tui/cursor_motion.rs src/tui/cursor_dispatch.rs src/tui/cursor_visibility.rs src/tui/cursor_tests.rs src/tui/presenter.rs src/tui/input_pace.rs src/tui/input_orchestration.rs src/tui/preparation.rs src/tui/preparation/* src/tui/visibility_dispatch.rs src/tui/header_line.rs src/tui/label.rs src/tui/modeline.rs src/tui/position_notice.rs src/tui/current_line.rs src/tui/motion.rs src/tui/outline_tree.rs src/tui/narrowing.rs src/tui/frame_timing.rs src/tui/faces.rs src/tui/theme_picker.rs src/tui/choice_list.rs src/tui/keymap.rs src/tui/help.rs src/tui/key_input.rs src/tui/fatal_signal.rs src/tui/resize_events.rs src/tui/window.rs src/tui/window/* src/tui/window_model_spike.rs crates/ov-render/* src/panic_report.rs src/wake.rs src/tui/state_transfer.rs src/tui/search_ui.rs src/tui/search_ui/* src/tui/point_information.rs src/event_trace.rs src/tui/interaction_input.rs src/tui/interaction_timing.rs src/tui/interaction_readiness.rs src/tui/input_listener.rs src/tui/input_* src/tui/interaction_wait.rs
 
 This document covers the canvas, the presenter, the event loop and its frame pacing,
 faces and themes, the header and modeline, movement, narrowing and the keymap, with the
@@ -64,13 +64,17 @@ hangup watcher. The event descriptor initializes before fatal handlers are insta
 The browser encodes Enter and Alt-Enter as CSI u reports to preserve their identity
 when the pinned runtime normalizes raw carriage returns. Ctrl-J remains distinct.
 
-The vendored terminal grammar has a bounded streaming ingress decoder. It
-retains first-byte and completing-read times, uses fixed non-paste sequence
-storage and lazy event delivery, and permits allocation only for paste
-payloads. Legacy terminal sources adapt that same parser with startup-reserved
-physical-read burst storage. Filtered cursor reads retain at most 128 events;
-exhaustion returns the existing timeout fallback before consuming excess
-input. Unrelated retained input remains ordered ahead of unread bytes.
+The dependency-free =ov-input= crate owns the bounded streaming terminal
+decoder, timestamped events and direct-source batch adapter. Crossterm
+supplies sequence recognition and event construction through its small
+=Grammar= implementation. Both the direct terminal sources and UI-owned
+listener reader use that one decoder. It retains first-byte and
+completing-read times, uses fixed non-paste sequence storage and lazy event
+delivery, and permits allocation only for paste payloads. Direct terminal
+sources reserve physical-read burst storage at startup. Filtered cursor reads
+retain at most 128 events; exhaustion returns the existing timeout fallback
+before consuming excess input. Unrelated retained input remains ordered ahead
+of unread bytes.
 The UI Alt decoder has a four-entry fixed lookahead container and accepts a
 lookahead only when its completing read fits the raw-clock window. Explicit
 bare-Esc finalization never expires a recognized partial sequence.
@@ -1272,8 +1276,12 @@ wake. Tree-only views and viewport previews always answer with point.
   tail Release. UI copies before head Release, using cached opposite
   cursors on separate 128-byte-aligned lines. A full ring stops tty reads
   and excludes its descriptor from poll; capacity recovery needs no UI wake.
-  The shared bounded crossterm decoder runs only on UI, including cursor
-  replies. Mouse translation uses the accepted presented terminal region.
+  The shared bounded =ov-input= decoder runs only on UI, including cursor
+  replies. =src/tui/input_ingress.rs= owns lazy delivery and bounded query
+  retention. Crossterm keeps the thread-local reader guard and a two-method
+  injected-reader interface; its private filters become borrowed predicates
+  at that boundary. Raw terminal transport and cursor-query policy remain
+  in crossterm. Mouse translation uses the accepted presented terminal region.
   Paste payloads may allocate; ordinary records and decoding do not.
   The monitored doorbell holds only listener tail and the worker word. Its low
   32 bits name owners and high 32 bits count notifications until collection;

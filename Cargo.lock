@@ -394,6 +394,7 @@ dependencies = [
  "filedescriptor",
  "libc",
  "mio",
+ "ov-input",
  "parking_lot",
  "rustix",
  "signal-hook",
@@ -1059,6 +1060,7 @@ dependencies = [
  "mimalloc",
  "num-traits",
  "orgize",
+ "ov-input",
  "ov-render",
  "ov-text",
  "proptest",
@@ -1105,6 +1107,10 @@ dependencies = [
  "nom",
  "rowan",
 ]
+
+[[package]]
+name = "ov-input"
+version = "0.1.0"
 
 [[package]]
 name = "ov-render"
