@@ -1,0 +1,96 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C918
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User request 2026-10-24: explain the UI-to-worker wake tail first; look for lower-hanging fruit than the wake
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: dab8287b-f537-4b44-920f-33d75f4e1b80
+:ID: org:01a16fc9-0467-7238-9b6d-477879a6455e
+:ADDED: [2026-10-24 Sat 14:20]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-24 Sat 14:20]
+  Agent: opus-5.5-medium
+  Session-ID: dab8287b-f537-4b44-920f-33d75f4e1b80
+:END:
+#+title: C918 — Pool wake tail and key-path worker cost
+#+date: 2026-10-24
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a16fc9-39e4-7334-a80f-0c26fdc8e488
+:ADDED: [2026-10-24 Sat 14:20]
+:END:
+
+[[file:../C914/index.org][C914]] timed the UI-to-worker handoff through the
+production pool: with keys 30 ms apart, a parked resident Normal thread
+starts a no-op job at p50 about 49 to 58 µs but p99 about 0.5 to 0.75 ms,
+while a kernel wake of the UI under the same conditions has p99 about
+110 µs. Both are futex wakes, so the pool tail is not explained by the wake
+mechanism alone. Results:
+[[file-rev:712487fe:docs/adr-0002-input-listener-and-monitored-wait.org][ADR 0002, Consequences]].
+C915 has since removed the thread-start case.
+
+Tavis (2026-10-24): explain the tail before changing how workers wait;
+there is probably much lower-hanging fruit than the wake. Candidates to
+check, none proven: which cores resident pool threads land on (dense
+cores, deeper idle states, lower clocks); the submit path itself (two
+mutexes, a Condvar, the job's =prctl= name changes); the per-job thread
+naming and allocation; and, beyond the harness, how many keys actually
+wait on a pool job and how long those jobs take compared with their wake.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a16fc9-39e4-7334-a80f-0c25f4ea151d
+:ADDED: [2026-10-24 Sat 14:20]
+:END:
+
+Investigation and measurement only: no source changes beyond test-only
+harness options in
+[[file-rev:712487fe:src/tui/input_hop_harness.rs][the hop harness]] and
+scripts under =scripts/=. Allowed paths: those, this card and a report
+=notes/C918/report--pool-wake.org= if the results need one.
+
+Done when:
+- [ ] The resident p99 tail is attributed with evidence (placement and core
+  class of the woken thread per sample, idle state or frequency where
+  observable, time split between submit, kernel wake and job entry), with
+  the same 30 ms spacing as C914.
+- [ ] Key-path pool use is counted on the committed motion workload and on
+  preview, search and source highlighting interactions: which keys submit
+  a job and wait for its result, and job wake versus job run time.
+- [ ] A ranked list of fixes with expected savings, each mapped to an
+  existing card or proposed as a new one (the supervisor files cards),
+  with changing how workers wait last unless the evidence puts it first.
+- [ ] Every wall-time run reported =state=measure= first and stayed under
+  fifteen minutes.
+
+Stop and record if: attributing the tail needs privileges this host does
+not grant, or kernel tracing perturbs the timing beyond the A/A floor.
+
+* TODO Tail attribution
+:PROPERTIES:
+:ID: org:01a16fc9-39e4-7334-a80f-0c24e6a29332
+:ADDED: [2026-10-24 Sat 14:20]
+:END:
+
+Attribute the resident wake tail.
+
+* TODO Key-path pool use
+:PROPERTIES:
+:ID: org:01a16fc9-39e4-7334-a80f-0c231c287ee3
+:ADDED: [2026-10-24 Sat 14:20]
+:END:
+
+Count and time pool jobs that keys wait on.
+
+* TODO Ranked fixes
+:PROPERTIES:
+:ID: org:01a16fc9-39e4-7334-a80f-0c22b8959f4a
+:ADDED: [2026-10-24 Sat 14:20]
+:END:
+
+Rank the fixes from the two tasks above.
