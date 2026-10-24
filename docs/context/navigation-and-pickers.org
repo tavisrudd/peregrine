@@ -1096,8 +1096,14 @@ to [[file:../../notes/C365/index.org][the mouse-command migration]].
   preview follows a held key; once input stops, only the landed selection
   is published. The event loop polls the pipeline every millisecond while
   a load or a candidate is pending. Point moved in place (the next mark in the file =r= or
-  =g m= previews) holds the frame the same way until its rows are coloured. Both
-  holds give up after one second. The document render of a load (the
+  =g m= previews) holds the frame the same way until its rows are coloured.
+  Same-buffer mark landing carries an opaque mode-owned visibility transaction
+  through =LandOnMark=. The document mode records only its own fold reveals,
+  drawer switch and widening, using the existing canonical fold undo log.
+  Cancel or departure to another buffer undoes those changes without replacing
+  peer fold edits; accepting keeps the reveal. Selection changes and resize
+  landings accumulate in the same record. Other modes retain no-op hooks.
+  Both holds give up after one second. The document render of a load (the
   first 64 KiB, or a mark's section) is one batch between cancellation
   checks. Source highlighting uses the interpretation's shared worker and each
   window's independent demand; document block workers stop at their next block

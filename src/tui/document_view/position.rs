@@ -601,7 +601,102 @@ impl motion::CursorWindow for App {
     }
 }
 
+/// Only the document mode interprets these opaque preview tokens.
+struct MarkVisibilityBefore {
+    revision: crate::document::PreparedRevision,
+    folded: crate::folds::Folds,
+    drawers: bool,
+    narrowing: Option<usize>,
+}
+struct MarkVisibilityUndo {
+    revision: crate::document::PreparedRevision,
+    folds: crate::tui::fold_state::FoldUndo<crate::folds::Fold>,
+    drawers: Option<(bool, bool)>,
+    narrowing: Option<(Option<usize>, Option<usize>)>,
+}
+
+fn record_visibility_value<T: Copy + Eq>(record: &mut Option<(T, T)>, old: T, new: T) {
+    if old != new {
+        let change = record.get_or_insert((old, new));
+        if change.1 != old {
+            change.0 = old;
+        }
+        change.1 = new;
+    }
+}
+
 impl buffer::LandOnMark for App {
+    fn capture_mark_visibility(&mut self) -> Option<buffer::MarkVisibility> {
+        self.refresh_buffer_state();
+        Some(Box::new(MarkVisibilityBefore {
+            revision: self.buffer.prepared_document().revision(),
+            folded: self.folded.clone(),
+            drawers: self.show_drawers,
+            narrowing: self.narrowed_to,
+        }))
+    }
+    fn record_mark_visibility(
+        &mut self,
+        before: buffer::MarkVisibility,
+        record: &mut Option<buffer::MarkVisibility>,
+    ) {
+        let Ok(before) = before.downcast::<MarkVisibilityBefore>() else {
+            return;
+        };
+        if before.revision != self.buffer.prepared_document().revision() {
+            return;
+        }
+        self.synchronize_buffer_state();
+        let undo = record.get_or_insert_with(|| {
+            Box::new(MarkVisibilityUndo {
+                revision: before.revision.clone(),
+                folds: Default::default(),
+                drawers: None,
+                narrowing: None,
+            })
+        });
+        let Some(undo) = undo.downcast_mut::<MarkVisibilityUndo>() else {
+            return;
+        };
+        if undo.revision != before.revision {
+            return;
+        }
+        undo.folds
+            .record(&before.folded, &self.folded, self.source_byte_base);
+        record_visibility_value(&mut undo.drawers, before.drawers, self.show_drawers);
+        record_visibility_value(&mut undo.narrowing, before.narrowing, self.narrowed_to);
+    }
+    fn undo_mark_visibility(&mut self, undo: buffer::MarkVisibility) {
+        let Ok(mut undo) = undo.downcast::<MarkVisibilityUndo>() else {
+            return;
+        };
+        if undo.revision != self.buffer.prepared_document().revision() {
+            return;
+        }
+        self.refresh_buffer_state();
+        let before = self.folded.clone();
+        undo.folds.undo(&mut self.folded, self.source_byte_base);
+        let folded = self.folded.clone();
+        let drawers = undo
+            .drawers
+            .filter(|(_, produced)| self.show_drawers == *produced);
+        if let Some((old, _)) = drawers {
+            // The ordinary drawer switch opens drawer folds. Put back the
+            // reconciled folds afterwards, including edits from peer windows.
+            self.set_show_drawers(old);
+            self.folded = folded;
+        }
+        let narrowing = undo
+            .narrowing
+            .filter(|(_, produced)| self.narrowed_to == *produced);
+        if let Some((old, _)) = narrowing {
+            self.narrowed_to = old;
+            self.update_narrow_range();
+        }
+        if self.folded != before || drawers.is_some() || narrowing.is_some() {
+            self.reflow(self.width, self.height);
+        }
+    }
     fn land_on_mark(&mut self, mark: &FileMark) -> bool {
         if self.restore_on_mark(mark) {
             self.place_jump();

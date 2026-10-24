@@ -1105,6 +1105,7 @@ pub(super) struct Preview {
     origin: Option<PickerOrigin>,
     /// Same-buffer mark previews move its existing view, retaining companion state.
     local_origin: Option<super::FileMark>,
+    local_visibility: Option<super::buffer::MarkVisibility>,
     local_target: Option<Target>,
     /// Rows the picker takes below the window.
     rows: usize,
@@ -1145,6 +1146,7 @@ impl Preview {
             origin_key,
             origin: None,
             local_origin: None,
+            local_visibility: None,
             local_target: None,
             rows: 0,
             shown: None,
@@ -1498,7 +1500,13 @@ impl Preview {
                         contents_only: false,
                         ..self.picker()
                     }));
-                    if nav.window_mut().preview_mark(mark) {
+                    let before = nav.window_mut().capture_mark_visibility();
+                    let landed = nav.window_mut().preview_mark(mark);
+                    if let Some(before) = before {
+                        nav.window_mut()
+                            .record_mark_visibility(before, &mut self.local_visibility);
+                    }
+                    if landed {
                         self.search_window(&target, nav);
                         self.local_target = Some(target);
                         return;
@@ -1903,8 +1911,19 @@ impl Preview {
     /// Restore the same-buffer preview's origin without changing its focus.
     fn restore_local(&mut self, nav: &mut Navigation) {
         if self.shown.is_none() {
-            if let Some(origin) = &self.local_origin {
-                nav.window_mut().restore_on_mark(origin);
+            if let Some(origin) = self.local_origin.take() {
+                let before = self
+                    .local_visibility
+                    .as_ref()
+                    .and_then(|_| nav.window_mut().capture_mark_visibility());
+                nav.window_mut().restore_on_mark(&origin);
+                if let Some(before) = before {
+                    nav.window_mut()
+                        .record_mark_visibility(before, &mut self.local_visibility);
+                }
+                if let Some(undo) = self.local_visibility.take() {
+                    nav.window_mut().undo_mark_visibility(undo);
+                }
             }
         }
         if self.local_target.take().is_some() {
@@ -1983,6 +2002,9 @@ impl Preview {
         self.reset_interaction(Some(nav));
         self.painted = None;
         self.stop_loading(Some(nav));
+        if self.local_target.is_some() {
+            self.local_visibility = None;
+        }
         let shown = self.shown.take();
         let origin = self.origin.take();
         self.kept.clear();
@@ -2054,7 +2076,15 @@ impl Preview {
                 ..
             }) = visible_target
             {
+                let before = self
+                    .local_target
+                    .as_ref()
+                    .and_then(|_| nav.window_mut().capture_mark_visibility());
                 nav.window_mut().land_on_mark(mark);
+                if let Some(before) = before {
+                    nav.window_mut()
+                        .record_mark_visibility(before, &mut self.local_visibility);
+                }
             }
         }
     }
@@ -2085,6 +2115,149 @@ mod auxiliary_tests {
             )),
             preparation: None,
             search: None,
+        }
+    }
+
+    fn local_mark_fixture(width: usize) -> (Navigation, Target, Target, usize, usize) {
+        let source = "* Home\nhome body\n* Hidden\n:PROPERTIES:\n:NOTE: hidden drawer\n:END:\n** Child\nsecret body\n* Other\nother body\n* Peer\npeer body\n";
+        let path = std::path::Path::new("local-mark-visibility.org");
+        let mut app = super::super::App::new(source, path, width, 30);
+        let hidden = app
+            .outline
+            .iter()
+            .find(|h| h.path == "Hidden")
+            .unwrap()
+            .offset;
+        let peer = app
+            .outline
+            .iter()
+            .find(|h| h.path == "Peer")
+            .unwrap()
+            .offset;
+        let make_target = |line| Target {
+            key: (path.to_owned(), None),
+            landing: Landing::Mark(FileMark {
+                target: super::super::mark_ring::ReturnTarget::Resource,
+                path: path.to_owned(),
+                revision: None,
+                mark: app.mark_for_line(line, 0, 0).unwrap(),
+            }),
+            text: None,
+            preparation: None,
+            search: None,
+        };
+        let drawer = make_target(5);
+        let other = make_target(10);
+        app.folded.insert(hidden);
+        app.reflow(width, 30);
+        app.zoom_content().unwrap();
+        (
+            Navigation::new(app, None, false, path.to_owned()),
+            drawer,
+            other,
+            hidden,
+            peer,
+        )
+    }
+
+    #[test]
+    fn local_mark_preview_cancel_restores_folds_drawers_narrowing_and_viewport() {
+        for width in [100, 54] {
+            for switch in [false, true] {
+                let (mut nav, drawer, other, _, _) = local_mark_fixture(width);
+                let folded = nav.app.folded.clone();
+                let narrowing = nav.app.narrowed_to;
+                let origin = nav.app.current_mark().unwrap();
+                let mut preview = Preview::new(PreviewOptions::FILE_MARKS, nav.key());
+                preview.select(drawer, &mut nav);
+                assert!(nav.app.show_drawers);
+                assert!(nav.app.narrowed_to.is_none());
+                assert_eq!(nav.app.current_mark().unwrap().source_line, 5);
+                if switch {
+                    preview.select(other, &mut nav);
+                    assert_eq!(nav.app.current_mark().unwrap().source_line, 10);
+                }
+                preview.restore(&mut nav);
+                assert!(
+                    nav.app.folded == folded,
+                    "cancel restores only preview folds"
+                );
+                assert!(!nav.app.show_drawers);
+                assert_eq!(nav.app.narrowed_to, narrowing);
+                assert_eq!(
+                    nav.app.current_mark().unwrap().source_line,
+                    origin.source_line
+                );
+                assert_eq!(
+                    nav.app.current_mark().unwrap().screen_offset,
+                    origin.screen_offset
+                );
+                let (_, canonical, drawers, _) = nav.app.buffer.shared_state().search_snapshot();
+                assert!(canonical == folded);
+                assert!(!drawers);
+            }
+        }
+    }
+
+    #[test]
+    fn local_mark_preview_cancel_preserves_peer_edits_including_conflicting_folds() {
+        let (mut nav, drawer, _, hidden, peer_heading) = local_mark_fixture(100);
+        let mut peer = nav.app.attached_view(100, 30, None);
+        let mut preview = Preview::new(PreviewOptions::FILE_MARKS, nav.key());
+        preview.select(drawer, &mut nav);
+        peer.refresh_buffer_state();
+        peer.folded.insert(peer_heading);
+        let drawer_offset = peer.source.find(":PROPERTIES:").unwrap();
+        peer.folded
+            .set(drawer_offset, Some(crate::folds::Fold::Drawer));
+        peer.folded.set(hidden, Some(crate::folds::Fold::Body));
+        peer.reflow(100, 30);
+        preview.restore(&mut nav);
+        peer.refresh_buffer_state();
+        assert_eq!(
+            peer.folded.get(peer_heading),
+            Some(crate::folds::Fold::Subtree)
+        );
+        assert_eq!(peer.folded.get(hidden), Some(crate::folds::Fold::Body));
+        assert_eq!(
+            peer.folded.get(drawer_offset),
+            Some(crate::folds::Fold::Drawer)
+        );
+        assert!(!peer.show_drawers);
+        assert!(nav.app.folded == peer.folded);
+    }
+
+    #[test]
+    fn local_mark_preview_accept_keeps_reveal_and_departure_undoes_it() {
+        use super::super::buffer::LandOnMark;
+        for accept in [true, false] {
+            let (mut nav, drawer, _, hidden, _) = local_mark_fixture(54);
+            let mut preview = Preview::new(PreviewOptions::FILE_MARKS, nav.key());
+            preview.select(drawer.clone(), &mut nav);
+            if accept {
+                assert!(preview.accept(&mut nav).is_none());
+                assert!(
+                    !nav.app.folded.contains(&hidden),
+                    "acceptance keeps the reveal"
+                );
+                assert!(nav.app.show_drawers);
+                assert!(nav.app.narrowed_to.is_none());
+                let Landing::Mark(mark) = drawer.landing else {
+                    unreachable!()
+                };
+                assert!(nav.app.land_on_mark(&mark));
+                assert!(!nav.app.folded.contains(&hidden));
+                assert!(nav.app.show_drawers);
+                assert!(nav.app.narrowed_to.is_none());
+                assert_eq!(nav.app.current_mark().unwrap().source_line, 5);
+            } else {
+                preview.select(target("different-buffer"), &mut nav);
+                // Undo happens at departure, before the other buffer publishes.
+                assert!(nav.app.folded.contains(&hidden));
+                assert!(!nav.app.show_drawers);
+                assert!(nav.app.narrowed_to.is_some());
+                preview.restore(&mut nav);
+            }
         }
     }
 

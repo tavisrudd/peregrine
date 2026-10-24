@@ -341,6 +341,9 @@ pub(super) trait Fit {
     fn fit(&mut self, width: usize, height: usize);
 }
 
+/// A mode-owned visibility transaction. The preview controller only carries it.
+pub(super) type MarkVisibility = Box<dyn std::any::Any + Send>;
+
 /// Putting point on a saved mark.
 pub(super) trait LandOnMark {
     /// Puts point on `mark` and shows it; `false` when this view does not
@@ -352,6 +355,19 @@ pub(super) trait LandOnMark {
     fn preview_mark(&mut self, mark: &FileMark) -> bool {
         self.land_on_mark(mark)
     }
+    /// Capture visibility before a local preview landing, if this mode needs it.
+    fn capture_mark_visibility(&mut self) -> Option<MarkVisibility> {
+        None
+    }
+    /// Accumulate only changes made since the captured landing began.
+    fn record_mark_visibility(
+        &mut self,
+        _before: MarkVisibility,
+        _undo: &mut Option<MarkVisibility>,
+    ) {
+    }
+    /// Undo attributable visibility changes; dropping the token accepts them.
+    fn undo_mark_visibility(&mut self, _undo: MarkVisibility) {}
     /// Restore a saved viewport rather than placing a fresh jump.
     fn restore_on_mark(&mut self, mark: &FileMark) -> bool {
         self.land_on_mark(mark)
