@@ -614,6 +614,14 @@ impl NotificationContext {
     }
 }
 pub(crate) struct NotificationScope(NotificationContext);
+impl NotificationScope {
+    /// Rebind this producer's transport while retaining the scope's original
+    /// restoration point. A request can arrive after terminal startup even
+    /// when the persistent producer started before a session existed.
+    pub(crate) fn update(&mut self, context: NotificationContext) {
+        NOTIFICATION.with(|slot| *slot.borrow_mut() = context);
+    }
+}
 impl Drop for NotificationScope {
     fn drop(&mut self) {
         NOTIFICATION.with(|slot| {

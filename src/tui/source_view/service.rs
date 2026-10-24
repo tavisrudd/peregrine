@@ -268,6 +268,8 @@ impl SourceService {
             full_pass,
             syntax: state.theme,
             context: crate::event_trace::current(),
+            notification: crate::wake::NotificationContext::capture()
+                .for_worker(crate::wake::SOURCE_RESULTS),
         }
     }
     fn full_ready(state: &ServiceState) -> bool {

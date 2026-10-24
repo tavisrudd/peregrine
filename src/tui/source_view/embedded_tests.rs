@@ -136,6 +136,8 @@ impl Worker {
                     ..SyntaxColours::default()
                 },
                 context: None,
+                notification: crate::wake::NotificationContext::capture()
+                    .for_worker(crate::wake::SOURCE_RESULTS),
             }))
             .unwrap();
     }

@@ -381,6 +381,12 @@ separate allocation cost. Source-worker lifecycle regressions live in
   non-consuming, allocation-free and lock-free; C903 retains total progress for
   ordinary collection admission. No channel, thread hop or scheduling path is
   added by the receipt metadata.
+  Aggregate syntax requests carry the requesting session's notification context.
+  The persistent producer rebinds its existing notification scope when it takes
+  the newest request. That scope outlives sender closure and terminal publication,
+  so a source opened before terminal startup uses the live session doorbell for
+  both chunks and termination once UI demand arrives. Quiet-publication policy
+  and demand/adoption order remain unchanged.
   The wait also borrows optional projection and literal-style job readiness
   without polling or adopting rows. Active source search retains kernel waiting.
   The runner maps the once-per-wake source hint into the existing source-result

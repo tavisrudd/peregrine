@@ -800,6 +800,8 @@ struct Request {
     /// The interaction that asked, so requested chunks are traced as its
     /// stages; background pass chunks are not.
     context: Option<crate::event_trace::Context>,
+    /// The requesting UI's transport, which may start after this producer.
+    notification: crate::wake::NotificationContext,
 }
 
 /// A worker's answer, with the syntax colours it was highlighted in.
@@ -954,7 +956,7 @@ fn spawn_highlight_worker_recording(
     thread::Builder::new()
         .name("ov-highlight-source".to_owned())
         .spawn(move || {
-            let _notification = notification.install();
+            let mut notification = notification.install();
             let _token = token;
             let _completion = SourcePublicationEnd(publications.clone(), Some(notifying.clone()));
             let mut wake = move || {
@@ -963,18 +965,24 @@ fn spawn_highlight_worker_recording(
             };
             // The publisher owns the sender, so it closes before the outer
             // terminal guard commits, on both normal return and unwind.
-            highlight_worker_publishing(setup, requests, context, move |result, requested| {
-                publish_highlight_result_recorded(
-                    &results,
-                    service::SourcePublication {
-                        result,
-                        notifying: requested,
-                    },
-                    requested,
-                    &mut wake,
-                    publications.as_deref(),
-                )
-            });
+            highlight_worker_publishing(
+                setup,
+                requests,
+                context,
+                &mut notification,
+                move |result, requested| {
+                    publish_highlight_result_recorded(
+                        &results,
+                        service::SourcePublication {
+                            result,
+                            notifying: requested,
+                        },
+                        requested,
+                        &mut wake,
+                        publications.as_deref(),
+                    )
+                },
+            );
         })
         .map(drop)
 }
@@ -1035,14 +1043,15 @@ enum WorkerInput {
 
 /// The worker's input: the newest demand, and whole-source colours kept
 /// for the worker to install when they arrive between demands.
-struct Inbox {
+struct Inbox<'a> {
     input: mpsc::Receiver<WorkerInput>,
+    notification: &'a mut crate::wake::NotificationScope,
     colours: Option<Option<Arc<highlight::ColourRuns>>>,
     #[cfg(test)]
     fixture_fences: Vec<mpsc::Sender<()>>,
 }
 
-impl Inbox {
+impl Inbox<'_> {
     /// The newest demand waiting, after waiting for any input when `block`;
     /// Err once the service has gone.
     fn next(&mut self, block: bool) -> Result<Option<Request>, ()> {
@@ -1066,6 +1075,9 @@ impl Inbox {
                 WorkerInput::FixturePublication(publish) => publish(),
             }
             message = self.input.try_recv().ok();
+        }
+        if let Some(request) = &demand {
+            self.notification.update(request.notification.clone());
         }
         Ok(demand)
     }
@@ -1353,15 +1365,25 @@ fn highlight_worker_notifying(
     context: Option<crate::event_trace::Context>,
     mut notify: impl FnMut(),
 ) {
-    highlight_worker_publishing(setup, requests, context, |result, requested| {
-        publish_highlight_result_recorded(&results, result, requested, &mut notify, None)
-    });
+    let mut notification = crate::wake::NotificationContext::capture()
+        .for_worker(crate::wake::SOURCE_RESULTS)
+        .install();
+    highlight_worker_publishing(
+        setup,
+        requests,
+        context,
+        &mut notification,
+        |result, requested| {
+            publish_highlight_result_recorded(&results, result, requested, &mut notify, None)
+        },
+    );
 }
 
 fn highlight_worker_publishing(
     setup: WorkerSetup,
     requests: mpsc::Receiver<WorkerInput>,
     context: Option<crate::event_trace::Context>,
+    notification: &mut crate::wake::NotificationScope,
     mut publish: impl FnMut(HighlightResult, bool) -> bool,
 ) {
     let whole = whole_parse(&setup).is_some();
@@ -1381,6 +1403,7 @@ fn highlight_worker_publishing(
     } = setup;
     let mut inbox = Inbox {
         input: requests,
+        notification,
         colours: None,
         #[cfg(test)]
         fixture_fences: Vec::new(),
@@ -5706,6 +5729,8 @@ impl SourceView {
                 full_pass: self.full_pending,
                 syntax: self.worker_setup.syntax,
                 context: crate::event_trace::current(),
+                notification: crate::wake::NotificationContext::capture()
+                    .for_worker(crate::wake::SOURCE_RESULTS),
             })
             .is_err()
         {
@@ -10880,6 +10905,8 @@ mod tests {
                 full_pass: false,
                 syntax: SyntaxColours::default(),
                 context: None,
+                notification: crate::wake::NotificationContext::capture()
+                    .for_worker(crate::wake::SOURCE_RESULTS),
             }))
             .unwrap();
         let worker = thread::spawn(move || highlight_worker(setup, request_rx, result_tx, None));
@@ -10972,6 +10999,8 @@ mod tests {
                 full_pass: false,
                 syntax: SyntaxColours::default(),
                 context: None,
+                notification: crate::wake::NotificationContext::capture()
+                    .for_worker(crate::wake::SOURCE_RESULTS),
             }))
             .unwrap();
         let worker = thread::spawn(move || highlight_worker(setup, request_rx, result_tx, None));
@@ -11061,6 +11090,8 @@ mod tests {
                 full_pass: false,
                 syntax: SyntaxColours::default(),
                 context: None,
+                notification: crate::wake::NotificationContext::capture()
+                    .for_worker(crate::wake::SOURCE_RESULTS),
             })
         };
         request_tx.send(demand(0..20)).unwrap();
@@ -11642,6 +11673,8 @@ mod tests {
                 full_pass: true,
                 syntax: SyntaxColours::default(),
                 context: None,
+                notification: crate::wake::NotificationContext::capture()
+                    .for_worker(crate::wake::SOURCE_RESULTS),
             }))
             .unwrap();
         let worker = thread::spawn(move || {
@@ -11668,6 +11701,8 @@ mod tests {
                 full_pass: true,
                 syntax: SyntaxColours::default(),
                 context: None,
+                notification: crate::wake::NotificationContext::capture()
+                    .for_worker(crate::wake::SOURCE_RESULTS),
             }))
             .unwrap();
         let mut answered = Vec::new();
@@ -12212,6 +12247,8 @@ mod tests {
                 full_pass: true,
                 syntax: SyntaxColours::default(),
                 context: None,
+                notification: crate::wake::NotificationContext::capture()
+                    .for_worker(crate::wake::SOURCE_RESULTS),
             }))
             .unwrap();
         let worker = thread::spawn(move || highlight_worker(setup, request_rx, result_tx, None));

@@ -34,6 +34,8 @@ fn requested_rows_and_completion_wake_but_background_chunks_stay_quiet() {
             full_pass: true,
             syntax: SyntaxColours::default(),
             context: None,
+            notification: crate::wake::NotificationContext::capture()
+                .for_worker(crate::wake::SOURCE_RESULTS),
         }))
         .unwrap();
     let worker = thread::spawn(move || {
@@ -112,36 +114,38 @@ fn source_service_and_opener_publish_directly_without_sigwinch() {
     const CASE: &str = "OV_TEST_SOURCE_DIRECT_EPOCH";
     if std::env::var_os(CASE).is_none() {
         use std::os::unix::process::CommandExt;
-        let mut child = std::process::Command::new(std::env::current_exe().unwrap());
-        child
+        for startup in ["before", "after"] {
+            let mut child = std::process::Command::new(std::env::current_exe().unwrap());
+            child
             .args(["--exact", "tui::source_view::wake_tests::source_service_and_opener_publish_directly_without_sigwinch", "--nocapture"])
-            .env(CASE, "1");
-        // SAFETY: only async-signal-safe mask operations run between fork and
-        // exec. All threads of the isolated test inherit blocked SIGWINCH, so
-        // a kernel signal cannot masquerade as direct doorbell publication.
-        unsafe {
-            child.pre_exec(|| {
-                let mut blocked = std::mem::zeroed();
-                libc::sigemptyset(&mut blocked);
-                libc::sigaddset(&mut blocked, libc::SIGWINCH);
-                if libc::sigprocmask(libc::SIG_BLOCK, &blocked, std::ptr::null_mut()) != 0 {
-                    return Err(io::Error::last_os_error());
-                }
-                Ok(())
-            });
+            .env(CASE, startup);
+            // SAFETY: only async-signal-safe mask operations run between fork and
+            // exec. All threads of the isolated test inherit blocked SIGWINCH, so
+            // a kernel signal cannot masquerade as direct doorbell publication.
+            unsafe {
+                child.pre_exec(|| {
+                    let mut blocked = std::mem::zeroed();
+                    libc::sigemptyset(&mut blocked);
+                    libc::sigaddset(&mut blocked, libc::SIGWINCH);
+                    if libc::sigprocmask(libc::SIG_BLOCK, &blocked, std::ptr::null_mut()) != 0 {
+                        return Err(io::Error::last_os_error());
+                    }
+                    Ok(())
+                });
+            }
+            let output = child.output().unwrap();
+            assert!(
+                output.status.success(),
+                "{}{}",
+                String::from_utf8_lossy(&output.stdout),
+                String::from_utf8_lossy(&output.stderr)
+            );
         }
-        let output = child.output().unwrap();
-        assert!(
-            output.status.success(),
-            "{}{}",
-            String::from_utf8_lossy(&output.stdout),
-            String::from_utf8_lossy(&output.stderr)
-        );
         return;
     }
 
-    let wake = crate::wake::UiWake::new().unwrap();
-    wake.notifier.take_worker_bits();
+    let before_input = std::env::var(CASE).unwrap() == "before";
+    let wake = (!before_input).then(|| crate::wake::UiWake::new().unwrap());
     let token = Arc::new(());
     let (_outline_output, outline_results) = mpsc::channel();
     let (demand, results) = service::SourceService::start(
@@ -150,6 +154,8 @@ fn source_service_and_opener_publish_directly_without_sigwinch() {
         service::OutlineWork::new(outline_results, None),
     )
     .unwrap();
+    let wake = wake.unwrap_or_else(|| crate::wake::UiWake::new().unwrap());
+    wake.notifier.take_worker_bits();
     demand
         .send(Request {
             epoch: 0,
@@ -158,6 +164,8 @@ fn source_service_and_opener_publish_directly_without_sigwinch() {
             full_pass: false,
             syntax: SyntaxColours::default(),
             context: None,
+            notification: crate::wake::NotificationContext::capture()
+                .for_worker(crate::wake::SOURCE_RESULTS),
         })
         .unwrap();
     assert!(wake.poll(Duration::from_secs(5)).unwrap());
@@ -187,6 +195,7 @@ fn source_service_and_opener_publish_directly_without_sigwinch() {
     assert!(results
         .try_iter()
         .any(|result| matches!(result, HighlightResult::Chunk { rows: Ok(_), .. })));
+    wake.notifier.take_worker_bits();
     drop(demand);
     let until = std::time::Instant::now() + Duration::from_secs(5);
     while Arc::strong_count(&token) != 1 {
@@ -197,7 +206,11 @@ fn source_service_and_opener_publish_directly_without_sigwinch() {
         thread::yield_now();
     }
 
-    wake.notifier.take_worker_bits();
+    assert_ne!(
+        wake.notifier.take_worker_bits() & crate::wake::SOURCE_RESULTS,
+        0,
+        "terminal publication lost the requesting session notifier"
+    );
     let mut command = std::process::Command::new("sh");
     command.args(["-c", "exit 3"]);
     assert!(!crate::tui::external::notices_ready());

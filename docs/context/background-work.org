@@ -195,6 +195,10 @@ by UI deadlines. Unsupported processors, unknown monitor granules and
 invalid =OV_UI_WAIT_HINT= values keep kernel waiting. Signal-safe and
 pre-session callbacks retain SIGWINCH; a separate transport marker lets UI
 discard identified unchanged-size resize envelopes after collection too.
+Persistent source producers update their enclosing notification scope from the
+newest request's session context. The scope remains installed through terminal
+publication, including when the producer started before the input session.
+
 Scoped notification contexts travel through jobs and latest requests,
 including raw source-highlight and opener launch sites, so ordinary worker
 results notify UI directly without depending on listener progress.
