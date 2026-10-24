@@ -100,8 +100,8 @@ modes and the mode loader; `src/tui.rs` and `src/tui/` are the viewer, with
 Design documents are in `docs/` and cards and reports in `notes/`. Each area's module map,
 implementation notes and recorded debt are in its context doc, routed below.
 
-- Design: `docs/adr-0001-render-system.org`, `docs/window-and-position-plan-2026-09-28.org`,
-  `docs/architecture-review-2026-09-26.org`. All planned work belongs in cards.
+- Design: `docs/adr-0001-render-system.org`, `docs/adr-0002-input-listener-and-monitored-wait.org`,
+  `docs/window-and-position-plan-2026-09-28.org`, `docs/architecture-review-2026-09-26.org`. All planned work belongs in cards.
 
 ## Context docs
 
@@ -133,6 +133,7 @@ a line in it untrue.
 | Writing or editing Org in notes/ or docs/              | docs/context/org-links.org                                                                       |
 | Design intent and user decisions                       | docs/window-and-position-plan-2026-09-28.org,                                                    |
 |                                                        | docs/adr-0001-render-system.org,                                                                 |
+|                                                        | docs/adr-0002-input-listener-and-monitored-wait.org,                                             |
 |                                                        | docs/architecture-review-2026-09-26.org                                                          |
 
 To find the doc for a file you will change: `rg -n '^#\+routes:' docs/context` — a route

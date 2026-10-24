@@ -1,0 +1,64 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C915
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request 2026-10-24: pool wake review; mi_collect(true) contradicts its comment
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: dab8287b-f537-4b44-920f-33d75f4e1b80
+:ID: org:01a16f31-4e5a-77e3-8334-0a0038ec455c
+:ADDED: [2026-10-24 Sat 11:34]
+:END:
+#+title: C915 — Pool threads rejoin the idle list before collecting their heap
+#+date: 2026-10-24
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a16f31-8155-7415-a03a-b7b66aeb898b
+:ADDED: [2026-10-24 Sat 11:34]
+:END:
+
+A resident pool thread calls =return_free_pages= (=mi_collect(true)=, a
+forced collection) after each job and only then pushes itself onto its
+lane's idle list, in =next_task= in
+[[file-rev:a5e87bf4:src/worker/pool.rs][pool]]. The comment above the call
+says =false= "frees what is cheap to free", which contradicts the =true=
+argument. While a thread collects, it is off the idle list, so a burst of
+submissions in that window finds no parked thread and =submit= starts
+overflow threads, each a =clone= on the submitting (often UI) thread.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a16f31-8155-7415-a03a-b7b57bf858a4
+:ADDED: [2026-10-24 Sat 11:34]
+:END:
+
+Allowed paths: =src/worker/pool.rs=, =docs/context/background-work.org=,
+and this card.
+
+Out of scope: the wake mechanism (futex today; C914 times it), lane sizes,
+scheduling settings (C909).
+
+Done when:
+- [ ] The collection argument is chosen on evidence (resident memory after
+  a burst of parse jobs with =true= and =false=, and the collection time
+  per job), and the comment states the reason.
+- [ ] A finished thread is on the idle list before or without waiting for
+  its collection, so a submission right after a job ends reuses it; a
+  regression with a barrier-held collection proves no overflow thread
+  starts.
+- [ ] The pool's existing memory and reuse tests pass.
+
+Stop and record if: making the thread visible as idle before collecting
+lets a new job start on a heap mid-collection (mimalloc's collection is
+per-thread, so the job would run after it on the same thread; check this).
+
+* TODO Idle before collection
+:PROPERTIES:
+:ID: org:01a16f31-8155-7415-a03a-b7b4abffaccf
+:ADDED: [2026-10-24 Sat 11:34]
+:END:
+
+Reorder and fix the argument with the regression above.

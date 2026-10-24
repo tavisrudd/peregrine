@@ -1,0 +1,93 @@
+#+TITLE: ADR 0002: A terminal listener thread feeding a monitored UI wait
+#+DATE: 2026-10-24
+
+* Status
+
+Accepted by Tavis on 2026-10-24. Implemented by C894 (unpinned MWAITX with
+doorbell-only readiness). The cost of the listener-to-UI hop is measured by
+[[file:../notes/C914/index.org][C914]]; scheduling settings for both threads are compared by
+[[file:../notes/C909/index.org][C909]].
+
+* Decision
+
+On native TUI sessions, terminal input reaches the UI thread through a
+dedicated listener thread, and the UI thread waits for all work on one
+memory word, the doorbell, with the AMD =MONITORX=/=MWAITX= instructions:
+
+1. The listener blocks in =read= on the terminal. When bytes arrive it copies
+   them, with their read timestamp, into a fixed single-producer,
+   single-consumer byte ring
+   ([[file-rev:a5e87bf4:src/tui/input_ring.rs][input_ring]]) and stores the
+   ring tail to the doorbell.
+2. Workers publish UI results through one notifying channel
+   ([[file-rev:a5e87bf4:src/worker/ui_channel.rs][ui_channel]]) that rings
+   the same doorbell and the kernel socket.
+3. The UI thread waits on the doorbell in user mode, in bounded slices of at
+   most 250 microseconds within a three-second activity window; after that,
+   or without the instructions, it waits in the kernel on the socket
+   ([[file-rev:a5e87bf4:src/wake.rs][wake]]).
+4. All decoding, including cursor replies, and every command run on the UI
+   thread. The listener only moves bytes; it never interprets them.
+
+=OV_UI_ACTIVE_WAIT=off= keeps the earlier design: no listener, and the UI
+thread reads the terminal directly after a kernel =poll=.
+
+* Context
+
+A key's latency is dominated by how fast a sleeping UI thread wakes, not by
+the command it runs. When the UI thread waits in the kernel, its core drops
+into a deep idle state, and the wake costs an inter-processor interrupt and
+an idle exit of tens to hundreds of microseconds. An unprivileged program has
+one way to keep a waiting core in a shallow state: keep a thread on it
+executing =MWAITX=, which sleeps until a monitored cache line is written.
+
+=MWAITX= can watch memory, not a file descriptor. Terminal readiness is a
+kernel event, so some thread has to turn it into a memory write. That is the
+listener's whole job.
+
+* Alternatives considered
+
+| Alternative                                  | Why not                                                        |
+|----------------------------------------------+----------------------------------------------------------------|
+| UI thread waits in =poll= and reads directly | Pays the deep idle exit on every key; kept as the =off= mode   |
+| UI thread busy-polls the terminal            | A system call per check on the fast path, and a burned core    |
+| io_uring completions watched by =MWAITX=     | A terminal read completes only when the UI enters the kernel;  |
+|                                              | avoiding that needs the kernel polling thread, a listener too  |
+| Per-core wake latency limit in =/sys=        | Needs root                                                     |
+| Holding =/dev/cpu_dma_latency=               | System-wide power cost for one program                         |
+| Real-time scheduling for the UI thread       | Can starve a core; excluded from C909                          |
+
+* Consequences
+
+Gains:
+- On a quiet host, C894's runs before its final doorbell fix measured
+  median key latency of about 13 to 23 microseconds with the listener against
+  about 50 to 240 without. Those runs also include worker results arriving
+  without a system call, so they do not isolate the hop.
+- The kernel wake lands on the listener, often on the core the terminal
+  interrupt already woke; the UI core stays shallow and keeps its caches.
+- Input and worker results share one wait, so neither needs a system call to
+  reach the UI.
+
+Costs:
+- One cache-line transfer between cores per published batch, plus up to four
+  terminal reads batched by the listener. C914 measures this hop.
+- A second thread that can be starved under CPU contention. C909 tests
+  negative nice and pinning for it.
+- Machinery the direct reader does not need: the ring, pause and
+  acknowledgement for suspend, editor handoff and shutdown, shutdown
+  ordering, and cursor-query handling. C910 moves the decoder out of the
+  vendored crossterm patch.
+- The UI core is held in a shallow state during the activity window, which
+  costs some power while the user is typing.
+
+* Revisit if
+
+- C914 shows the idle hop above a few microseconds at p99 on unpinned
+  placement, or C909 shows listener starvation under contention that neither
+  nice nor pinning fixes.
+- The kernel gains an unprivileged way to wake a user-mode monitored wait
+  from a file descriptor, or to keep one thread's core shallow.
+- The viewer runs on hardware without =MWAITX= (Intel hosts would need
+  =UMWAIT=, which the viewer does not use) often enough that the kernel
+  fallback becomes the common path.

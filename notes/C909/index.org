@@ -10,6 +10,13 @@
 :ID: org:01a16bb5-d037-7734-ba49-462ddf155d88
 :ADDED: [2026-10-23 Fri 19:20]
 :DEPENDS_ON: C894
+:CLOCK_SESSION_ID: 01a16f07-f3d9-70a0-9c91-e929acfd4622
+:END:
+:CLOCK:
+CLOCK: [2026-10-24 Sat 10:56]--[2026-10-24 Sat 11:09] => 0:13
+CLOCK: [2026-10-24 Sat 11:10]--[2026-10-24 Sat 11:17] => 0:07
+CLOCK: [2026-10-24 Sat 11:18]--[2026-10-24 Sat 11:35] => 0:17
+CLOCK: [2026-10-24 Sat 11:37]
 :END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C894 [2026-10-23 Fri 19:21]
@@ -18,6 +25,27 @@
 - Card state TODO → STARTED [2026-10-24 Sat 10:48]
   Agent: opus-5.5-medium
   Session-ID: dab8287b-f537-4b44-920f-33d75f4e1b80
+- Clock-in [2026-10-24 Sat 10:56]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f07-f3d9-70a0-9c91-e929acfd4622
+- Clock-out [2026-10-24 Sat 11:09]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f07-f3d9-70a0-9c91-e929acfd4622
+- Clock-in [2026-10-24 Sat 11:10]
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a16f1a-a7ee-7532-b6a2-8fd14868ac8d
+- Clock-out [2026-10-24 Sat 11:17]
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a16f1a-a7ee-7532-b6a2-8fd14868ac8d
+- Clock-in [2026-10-24 Sat 11:18]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f07-f3d9-70a0-9c91-e929acfd4622
+- Clock-out [2026-10-24 Sat 11:35]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f07-f3d9-70a0-9c91-e929acfd4622
+- Clock-in [2026-10-24 Sat 11:37]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f07-f3d9-70a0-9c91-e929acfd4622
 :END:
 #+title: C909 — Low-latency scheduling for the UI and listener threads
 #+date: 2026-10-23
@@ -41,7 +69,7 @@ Candidates, safest first:
 | Setting                                | Privilege     | Expected effect                    |
 |----------------------------------------+---------------+------------------------------------|
 | Short EEVDF slice (=sched_runtime=)    | none          | a woken thread preempts sooner     |
-| =PR_SET_TIMERSLACK= of 1 ns, UI thread | none          | timed waits not up to 50 us late   |
+| =PR_SET_TIMERSLACK= of 1 us, UI thread | none          | timed waits not up to 50 us late   |
 | Negative nice, UI and listener         | =RLIMIT_NICE= | more CPU share; skipped if refused |
 | Background workers at low priority     | none          | every worker lane yields to the UI |
 
@@ -77,8 +105,8 @@ any change to C894's MWAITX wait or doorbell readiness, and the
 cross-process core-pair lease beyond porting it as one opt-in arm.
 
 Done when:
-- [ ] Each candidate is a launch setting, off by default until measured.
-- [ ] Non-TUI paths are covered by a regression showing no scheduling change.
+- [X] Each candidate is a launch setting, off by default until measured.
+- [X] Non-TUI paths are covered by a regression showing no scheduling change.
 - [ ] One build compared on a quiet host and under the C894 contention load
   (busy UI core and sibling, second viewer): Queue and motion p50/p99 per
   arm, with the off arm and an A/A null. Each wall-time run stays under
@@ -98,12 +126,173 @@ Stop and record if:
 :ID: org:01a16f07-13e2-7021-bf99-58a6dc392470
 :ADDED: [2026-10-24 Sat 10:48]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-24 Sat 11:09] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f07-f3d9-70a0-9c91-e929acfd4622
+- State "TODO"       from "DONE" [2026-10-24 Sat 11:31] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f07-f3d9-70a0-9c91-e929acfd4622
+:END:
 
 Add the four candidates from the context table, each its own launch
 setting, off by default, applied once per TUI launch, skipped silently when
 refused, and reported in =*log*=. Port pinned UI and listener placement
 from =archive/C909-pinning-lease= as a fifth opt-in arm. Add the non-TUI
 regression. Commit; report =ready= for review before any timing run.
+
+** Launch-setting result
+:PROPERTIES:
+:ID: org:01a16f17-0032-77dc-8e3b-73d6547ba7ab
+:ADDED: [2026-10-24 Sat 11:05]
+:END:
+
+Delivered in =d29b6662=:
+- [[file-rev:d29b6662:src/worker/scheduling.rs][Launch policy]]
+- [[file-rev:d29b6662:src/tui/input_listener.rs][Listener setup]]
+
+After rebasing onto current main, formatting, warning-free workspace
+Clippy and the full workspace tests pass on that exact tip. The Org corpus
+was refreshed after the rebase. Source, scripts and build-profile files
+owned by the other worker are unchanged.
+
+
+The five independent switches are implemented and remain off by default:
+=OV_UI_SHORT_SLICE=, =OV_UI_TIMER_SLACK=, =OV_UI_NEGATIVE_NICE=,
+=OV_LOW_PRIORITY_WORKERS= and =OV_UI_PINNED=. Only =on= enables a setting.
+The launch log records the request and UI/listener kernel outcomes; the
+first background startup records its applied or skipped operations.
+Refusal does not interrupt startup or display a warning prompt.
+
+The pool owner captures the baseline before UI scheduling changes. Pool,
+dedicated and service workers adopt it once; the input listener declares
+its interactive role before any worker nice lowering. Existing pool
+residents also adopt the policy. Ordinary hybrid placement finishes before
+an optional pinned pair, and the pair restores the preceding UI mask on
+failure or session exit. Its archived abstract-socket lease excludes other
+viewer processes without changing doorbell readiness or MWAITX eligibility.
+
+Focused checks cover independent defaults, continued setup after refusal,
+all worker lanes and services, interactive listener exemption, warm
+allocation-free worker admission, verified sibling selection, process
+lease exclusion and release, and unchanged inherited masks when unpinned.
+The non-TUI CLI regression enables all five switches and rejects scheduling,
+affinity, listener and hardware-detection side effects across print styles,
+noninteractive peek, query output, link maintenance and piped input.
+
+Private-terminal checks at 100 and 54 columns passed for Org, source
+startup, direct input, the off arm, the permission-free combination and
+pinning. Movement, split/close, log opening, return and resize worked.
+Opened screenshots showed readable wrapped log entries and intact
+modelines. The pinned session used UI CPU 3 and listener CPU 15; its log
+identified pinned MWAITX. The combined session reported the requested
+UI/listener slice, UI slack and background nice as applied.
+
+This is launch infrastructure only. No contention load, latency comparison,
+retained performance comparison or default selection ran. No per-key wait
+or publication operation changed. Pool task admission adds one bounded
+policy/thread-local check and remains allocation-free when warm. The
+comparison and defaults tasks remain gated on review and the supervisor's
+GO.
+
+** Review 2026-10-24
+:PROPERTIES:
+:ID: org:01a16f21-dc3e-7360-9fdf-5eded0640cda
+:ADDED: [2026-10-24 Sat 11:17]
+:END:
+Verdict for =d29b6662=: fix first; three P2 defects. Scope is Launch
+settings only. No pre-existing defect is raised separately.
+
+1. P2, [[file-rev:d29b6662:src/worker/pool.rs][pool::apply_scheduling]],
+   lines 197-198 and 307-308: adopting an all-off policy returns true even
+   though =Policy::apply= does nothing. A resident created before TUI
+   admission consequently calls =getpriority= again before its first
+   post-admission task. If that resident first becomes reusable for a
+   key-triggered task, the default path gains a scheduling syscall on that
+   interaction. The syscall trace confirms the extra baseline reads on
+   initial residents. Return whether worker niceness actually needs a new
+   baseline; all-off and pinning-only adoption must not trigger this read.
+   Add a regression with a pre-policy resident and all switches off that
+   checks syscall admission, beyond the existing allocation-only check.
+2. P2, [[file-rev:d29b6662:src/tui/key_input.rs][watch_for_hangup]],
+   lines 297-300, and
+   [[file-rev:d29b6662:src/tui/bootstrap.rs][run_session]], lines 348-351:
+   preparing the policy before the raw terminal-watcher spawn does not
+   apply it in that thread. With =OV_LOW_PRIORITY_WORKERS=on=, the live
+   watcher remains nice 0 while the collector and pool are nice 10. This
+   contradicts the promised background-service coverage. Apply the shared
+   background setup once at watcher entry, and cover this raw thread in
+   the scheduling regression. Its input-listener exemption is unrelated.
+3. P2, [[file-rev:d29b6662:src/tui/bootstrap.rs][initialize]], line 820,
+   and [[file-rev:d29b6662:src/worker/scheduling.rs][Policy::take_reports]],
+   lines 157-166: reports are drained once, but background setup can finish
+   later. The collector only acknowledges startup when an affinity plan
+   exists. Reproduction: enable low-priority workers, disable UI affinity
+   and active waiting, and inject a delayed =EPERM= for =setpriority=.
+   Startup succeeds; the eventual worker refusal never appears in =*log*=,
+   only the request summary. This was reproduced in the debug TUI with
+   =strace -f -e trace=setpriority= and
+   =-e inject=setpriority:error=EPERM:delay_enter=2s=. Deliver late outcomes
+   through the existing notified log path, or establish bounded startup
+   completion for the enabled policy independently of hybrid affinity.
+   Add a barrier-controlled late/refused-background regression.
+
+Supervisor addendum:
+- The four preparation sites use the same immutable =Environment= snapshot.
+  First-caller settings cannot differ on current launch routes. Keeping the
+  typed policy with the process-lived pool owner is consistent with its
+  baseline ownership; no separate global identity channel was introduced.
+- Telemetry moves before listener startup on routes without a supplied
+  telemetry owner, including pickers. Those routes already started it in
+  initialization. Print and noninteractive peek never enter this path.
+- Repeated =Environment::capture= calls read the startup OnceLock. The new
+  environment reads are outside key handling and worker admission.
+- =OV_TEST_TUI_SCHEDULING= is inside the scheduling module's =#[cfg(test)]=
+  test module and is absent from production code.
+
+Lease and verification:
+- The archived abstract socket remains independent of doorbell readiness.
+  Placement result publication precedes the existing Run acknowledgement;
+  wait predicates and hardware eligibility retain the final C894 design.
+  A second process restricted to the same eligible pair skipped pinning.
+  SIGKILL of its owner released the reservation, and a subsequent process
+  immediately reclaimed it. No persistent lease file needs stale recovery.
+- Debug terminal checks covered Org and source startup, movement, split and
+  close, log opening, direct input, refusal and resize. Opened 100- and
+  54-column screenshots showed intact modelines and readable wrapped logs.
+  All-on print and noninteractive peek syscall traces contained no affinity,
+  slice, timer-slack or priority changes. The existing non-TUI regression
+  arms its scheduling guards while enabling all five switches.
+- The worker records formatting, Clippy and full workspace tests on the
+  exact reviewed tip. These were not rerun. No timing comparison or load
+  generator ran; syscall fault injection checked refusal/report ordering.
+
+** Fix round 1
+:PROPERTIES:
+:ID: org:01a16f2f-f05a-70dd-bbd5-81abffa606fd
+:ADDED: [2026-10-24 Sat 11:32]
+:END:
+
+Edits address the three review findings. All-off and pinning-only pool
+adoption preserve the saved priority baseline without a new priority query.
+The raw watcher uses the shared background entry policy. Startup report
+drain closes its buffer atomically; later outcomes publish through the
+existing notified notice queue with a log-only disposition. Background
+reporting retains applied and refused outcomes independently.
+
+The UI timer-slack request is one microsecond (1000 ns). Regression edits
+inspect effective slack and nice on UI, each worker lane, dedicated and
+service workers, and the actual watcher, listener, telemetry collector and
+disk writer started after UI policy. The negative-nice setting includes
+only UI and listener; background priority is checked with low workers both
+on and off. A barrier controls a late refused operation after startup drain.
+A pre-policy resident checks priority-query admission for off and pinning.
+
+Validation and commits are pending RELEASE under the supervisor's C894
+measurement HOLD. No build, test, terminal run or measurement has started
+in this fix round. The Comparison task remains unstarted; its existing
+records will supply read-to-admission hop p50/p99 per arm without an extra
+run, as requested.
 
 * TODO Comparison
 :PROPERTIES:
@@ -117,7 +306,9 @@ slice, timer slack, low-priority workers), negative nice, and pinned.
 Run them on a quiet host and under the C894 contention load (the load
 generators need the supervisor's OK, given with the GO). Break the
 combined arm into single settings only if it wins, and only within the
-thirty-minute cap. Record Queue and motion p50/p99 per arm under this task.
+thirty-minute cap. Record Queue and motion p50/p99 per arm under this task,
+and the listener-to-UI hop per arm (read timestamp to UI admission, p50/p99)
+from the records the runs already collect (Tavis, 2026-10-24).
 
 * TODO Defaults
 :PROPERTIES:

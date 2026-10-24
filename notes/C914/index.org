@@ -1,0 +1,86 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C914
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request 2026-10-24: time the no-op hop cost behind ADR 0002
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: dab8287b-f537-4b44-920f-33d75f4e1b80
+:ID: org:01a16f27-75a1-7708-8bc2-7868279e649b
+:ADDED: [2026-10-24 Sat 11:23]
+:END:
+#+title: C914 — Time the idle listener-to-UI hop
+#+date: 2026-10-24
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a16f27-ecc8-7706-8c31-03bf70bbb394
+:ADDED: [2026-10-24 Sat 11:24]
+:END:
+
+[[file-rev:a5e87bf4:docs/adr-0002-input-listener-and-monitored-wait.org][ADR 0002]]
+keeps a terminal listener thread that publishes input into a byte ring and
+rings a doorbell, which the UI thread watches with =MWAITX=. Tavis accepted
+it on 2026-10-24 and asked for the cost of the hop itself: the time from the
+listener's publication to the UI thread running, with no command work, on an
+otherwise idle host. The reverse direction, a UI submission waking a parked
+pool thread through a Condvar (a futex), is timed here too. C894's motion
+runs measure whole keys and include worker results, so they do not isolate
+the hop.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a16f27-ecc8-7706-8c31-03beefbfed9f
+:ADDED: [2026-10-24 Sat 11:24]
+:END:
+
+Allowed paths: a test or benchmark target under =src/= or =tests/= that
+drives the production [[file-rev:a5e87bf4:src/tui/input_ring.rs][input_ring]]
+publication and the production monitored wait in
+[[file-rev:a5e87bf4:src/wake.rs][wake]] and the production
+[[file-rev:a5e87bf4:src/worker/pool.rs][pool]] submission, a script under =scripts/= (not
+=scripts/supervisor/=), =docs/context/measurement.org=, the ADR's Status and
+Consequences, and this card.
+
+Out of scope: any change to the listener, ring, doorbell or wait code; a
+copied or simplified wait loop; scheduling settings (C909).
+
+Done when:
+- [ ] One harness drives the production publication and wait code; the
+  publisher stamps the cycle counter just before publication and the UI side
+  just after the wait returns, with a no-op handler.
+- [ ] Hop p50, p99 and p99.9 in nanoseconds for: unpinned; the two threads
+  on SMT siblings; on two cores of one CCX; across CCXs. Each beside the
+  same harness's kernel-wait path (the socket wake the fallback uses), and an
+  A/A null of the unpinned arm.
+- [ ] The same harness times the UI-to-worker hop (Tavis, 2026-10-24):
+  from =pool::submit= on the caller to the first instruction of a no-op
+  job on a parked resident Normal thread (futex wake today), with the same
+  placements, p50/p99/p99.9, and the thread-start path when no thread is
+  parked.
+- [ ] Results recorded under the task and summarised in the ADR's
+  Consequences; the ADR's "Revisit if" verdict for the hop stated.
+- [ ] The run takes under ten minutes and needs a quiet host only for its
+  one wall-time run.
+
+Stop and record if: the production wait cannot be driven without changing
+its code; or the cycle counter is not invariant and synchronised across
+cores on this host.
+
+* TODO Hop harness
+:PROPERTIES:
+:ID: org:01a16f27-ecc8-7706-8c31-03bd5b4ff1f6
+:ADDED: [2026-10-24 Sat 11:24]
+:END:
+
+Build the harness and its focused test; report =ready= for review.
+
+* TODO Hop timing
+:PROPERTIES:
+:ID: org:01a16f27-ecc8-7706-8c31-03bcb58af319
+:ADDED: [2026-10-24 Sat 11:24]
+:END:
+
+After review, report =state=measure=, wait for GO, run once, record.
