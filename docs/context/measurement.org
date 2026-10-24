@@ -1,5 +1,5 @@
 #+title: Measurement
-#+routes: src/tui/input_hop_harness.rs src/tui/interaction_details.rs src/alloc_count.rs src/test_fixtures.rs src/tui/alloc_regression.rs src/tui/source_view/scroll_harness.rs src/context_routes.rs scripts/* bench*.py tests/* src/event_trace.rs src/tui/interaction_collector.rs src/tui/interaction_statistics.rs
+#+routes: src/tui/input_hop_harness.rs src/tui/interaction_details.rs src/alloc_count.rs src/test_fixtures.rs src/org_corpus.rs src/tui/alloc_regression.rs src/tui/source_view/scroll_harness.rs src/context_routes.rs scripts/* bench*.py tests/* src/event_trace.rs src/tui/interaction_collector.rs src/tui/interaction_statistics.rs
 
 This document covers the tools that compare a change against a retained control and the
 figures they have recorded: retained executables, the comparison harness, allocation
@@ -219,14 +219,19 @@ outside the warm compositing claim.
   =assert_linear_time=, which checks that work takes linear CPU time.
 - =src/test_fixtures.rs= (test only): =fixture!= embeds repository files in the test
   executable and =FixtureDir= writes them to a temporary directory, so tests pass from
-  a retained test executable run away from its checkout. Ordinary regressions read
-  no file through =CARGO_MANIFEST_DIR= or the working directory. =SOURCES= holds
+  a retained test executable run away from its checkout. Individual regression
+  fixtures remain embedded. =SOURCES= holds
   every =src/**/*.rs= and =crates/*/src/**/*.rs=
   file, embedded by =build.rs=, for tests that scan the production source (such as
   the mode loader's guard), and =is_tui_test_suite= tells those scans which files
-  are the TUI root's test suites; =ORG_FILES= holds a copy of every Org file of the
-  repository, taken when =build.rs= runs (a change under =src/= or =crates/=), for the render
-  parity test.
+  are the TUI root's test suites. =org_files()= reads the full live Org corpus
+  once per ordinary test process, including notes edited since compilation.
+  Notes edits need no build-script refresh. Explicit =fixture!= inputs, such as
+  the context docs, still trigger compilation when they change.
+  =src/org_corpus.rs= supplies one inventory policy to runtime tests and
+  =build.rs=, with the same hidden-directory and target exclusions.
+  Retention sets =OV_EMBED_TEST_CORPUS=1= and =build.rs= embeds that snapshot;
+  those tests need no checkout and never switch to live files.
   =src/tui/alloc_regression.rs=: warm redraw allocation regressions.
 - =rust-toolchain.toml= pins the compiler (1.99.0) for every build, test and retained
   binary, so both arms of a comparison use one rustc by default. Never compare arms
@@ -237,6 +242,10 @@ outside the warm compositing claim.
   source backtraces. Non-workspace dependencies use optimization level 2;
   workspace code remains unoptimized and incremental. Release and profiling
   settings are independent. Changing profiles pays a one-time cache warm-up.
+  The already locked =num-traits= dependency enables =std= in the normal
+  graph, matching proptest's feature unification through chrono. Workspace
+  tests reuse the normal application binary instead of compiling a second
+  chrono-dependent variant.
 - =scripts/supervisor/=: the contract for supervised Codex workers (=PROTOCOL.md=),
   the supervisor's runbook (=RUNBOOK.md=), and =send.sh= and =status.sh= for
   messaging worker panes and checking them; runtime files live in

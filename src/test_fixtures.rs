@@ -4,10 +4,12 @@
 //! directory failed when the executable ran away from the checkout it was
 //! built in, as a retained control test executable does. `fixture!` embeds a
 //! repository file at compile time, and `FixtureDir` writes embedded files to
-//! a fresh temporary directory that is removed when it is dropped.
+//! a fresh temporary directory that is removed when it is dropped. The ordinary
+//! Org corpus is deliberately live; retention explicitly embeds its snapshot.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::OnceLock;
 
 /// `fixture!("tests/fixtures/x.org")` is `(path, contents)` for that
 /// repository-relative path, with the contents embedded at compile time.
@@ -31,6 +33,7 @@ pub(crate) const SOURCES: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/
 pub(crate) const TEST_ONLY_SOURCES: &[&str] = &[
     "src/alloc_count.rs",
     "src/import_guard.rs",
+    "src/org_corpus.rs",
     "src/test_fixtures.rs",
     "src/query/provider/tests.rs",
     "src/directory/tests.rs",
@@ -65,10 +68,42 @@ pub(crate) fn is_tui_test_suite(path: &str, sources: &[(&str, &str)]) -> bool {
     test_only && (path == "src/tui/tests.rs" || path.starts_with("src/tui/tests/"))
 }
 
-/// Every Org file of the repository, as `(repository-relative path,
-/// contents)`, copied by `build.rs` when it last ran (a change under
-/// `src/` or `crates/`), for the render parity test.
-pub(crate) const ORG_FILES: &[(&str, &[u8])] = include!(concat!(env!("OUT_DIR"), "/org_corpus.rs"));
+const EMBEDDED_ORG_FILES: Option<&[(&str, &[u8])]> =
+    include!(concat!(env!("OUT_DIR"), "/org_corpus.rs"));
+
+fn load_org_files(root: &Path, embedded: Option<&[(&str, &[u8])]>) -> Vec<(String, Vec<u8>)> {
+    if let Some(embedded) = embedded {
+        return embedded
+            .iter()
+            .map(|(path, bytes)| ((*path).to_owned(), bytes.to_vec()))
+            .collect();
+    }
+    assert!(
+        root.is_dir(),
+        "live Org corpus checkout is missing: {root:?}"
+    );
+    crate::org_corpus::files(root)
+        .into_iter()
+        .map(|path| {
+            let bytes = std::fs::read(&path).expect("read live Org corpus file");
+            let relative = path.strip_prefix(root).expect("Org corpus path under root");
+            (
+                relative.to_str().expect("UTF-8 Org corpus path").to_owned(),
+                bytes,
+            )
+        })
+        .collect()
+}
+
+/// The complete corpus, read once per test process. Ordinary tests load the
+/// current checkout; retained tests use the snapshot requested by retain-bin.sh.
+pub(crate) fn org_files() -> impl Iterator<Item = (&'static str, &'static [u8])> {
+    static FILES: OnceLock<Vec<(String, Vec<u8>)>> = OnceLock::new();
+    FILES
+        .get_or_init(|| load_org_files(Path::new(env!("CARGO_MANIFEST_DIR")), EMBEDDED_ORG_FILES))
+        .iter()
+        .map(|(path, bytes)| (path.as_str(), bytes.as_slice()))
+}
 
 /// A temporary directory holding fixture files at their repository-relative
 /// paths.
@@ -101,5 +136,54 @@ impl FixtureDir {
 impl Drop for FixtureDir {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.root);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::load_org_files;
+
+    #[test]
+    fn live_corpus_observes_additions_edits_and_removals() {
+        let root = tempfile::tempdir().unwrap();
+        let note = root.path().join("notes/nested/first.org");
+        std::fs::create_dir_all(note.parent().unwrap()).unwrap();
+        std::fs::write(&note, "before").unwrap();
+        for excluded in [".hidden/hidden.org", "target/bulk.org"] {
+            let path = root.path().join(excluded);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, "excluded").unwrap();
+        }
+        assert_eq!(
+            load_org_files(root.path(), None),
+            [("notes/nested/first.org".to_owned(), b"before".to_vec())]
+        );
+        std::fs::write(&note, "after").unwrap();
+        let second = root.path().join("second.org");
+        std::fs::write(&second, "new").unwrap();
+        assert_eq!(
+            load_org_files(root.path(), None),
+            [
+                ("notes/nested/first.org".to_owned(), b"after".to_vec()),
+                ("second.org".to_owned(), b"new".to_vec())
+            ]
+        );
+        std::fs::remove_file(note).unwrap();
+        assert_eq!(
+            load_org_files(root.path(), None),
+            [("second.org".to_owned(), b"new".to_vec())]
+        );
+    }
+
+    #[test]
+    fn embedded_corpus_needs_no_checkout() {
+        let root = tempfile::tempdir().unwrap();
+        let absent = root.path().join("absent");
+        let embedded = [("notes/frozen.org", b"frozen".as_slice())];
+        assert_eq!(
+            load_org_files(&absent, Some(&embedded)),
+            [("notes/frozen.org".to_owned(), b"frozen".to_vec())]
+        );
+        assert!(load_org_files(&absent, Some(&[])).is_empty());
     }
 }

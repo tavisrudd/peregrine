@@ -7285,9 +7285,8 @@ mod tests {
     }
 
     fn repository_org_files() -> Vec<(String, Vec<u8>)> {
-        crate::test_fixtures::ORG_FILES
-            .iter()
-            .map(|(path, bytes)| ((*path).to_owned(), bytes.to_vec()))
+        crate::test_fixtures::org_files()
+            .map(|(path, bytes)| (path.to_owned(), bytes.to_vec()))
             .collect()
     }
 
@@ -7295,7 +7294,7 @@ mod tests {
     /// the pass, or is refused and drawn by the reference.
     fn assert_repository_parity(width: usize) {
         let files = repository_org_files();
-        assert!(files.len() > 100, "{} Org files embedded", files.len());
+        assert!(files.len() > 100, "{} Org corpus files", files.len());
         let (differences, refusals) = corpus_parity(&files, width);
         assert!(differences.is_empty(), "{differences:#?}");
         // Most of the corpus goes through the pass, so the comparison is

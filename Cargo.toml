@@ -63,6 +63,9 @@ memchr = "2"
 # mimalloc otherwise madvises its arenas for transparent huge pages, and the
 # kernel zeroing or compacting 2 MiB pages made startup slow and erratic.
 mimalloc = { version = "0.1.52", features = ["no_thp"] }
+# Proptest enables this existing chrono dependency's std feature. Align the
+# normal graph so workspace tests can reuse the application's debug binary.
+num-traits = { version = "0.2", default-features = false, features = ["std"] }
 signal-hook = "0.3"
 orgize = { version = "=0.10.0-alpha.10", default-features = false }
 ov-render = { path = "crates/ov-render" }

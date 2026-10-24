@@ -73,6 +73,12 @@ while (($#)); do
   shift
 done
 
+# A retained test executable must work after its build checkout is removed.
+# Ordinary test builds use their live checkout instead of a stale Org snapshot.
+if ((tests)); then
+  export OV_EMBED_TEST_CORPUS=1
+fi
+
 repo="$(git rev-parse --show-toplevel)"
 sha="$(git -C "$repo" rev-parse --short=12 "$rev^{commit}")"
 recipe="scripts/retain-bin.sh"

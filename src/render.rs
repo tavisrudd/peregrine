@@ -9105,7 +9105,9 @@ mod tests {
     fn corpus_project(markdown: &[(&str, &[u8])]) -> crate::test_fixtures::FixtureDir {
         let mut files = vec![(".git/HEAD", b"".as_slice())];
         files.extend_from_slice(markdown);
-        files.extend_from_slice(crate::test_fixtures::ORG_FILES);
+        for file in crate::test_fixtures::org_files() {
+            files.push(file);
+        }
         crate::test_fixtures::FixtureDir::new(&files)
     }
 
@@ -9130,7 +9132,7 @@ mod tests {
             crate::test_fixtures::fixture!("notes/file-picker-regression-2026-09-28.md"),
         ];
         let project = corpus_project(&markdown);
-        let org = crate::test_fixtures::ORG_FILES.iter().copied();
+        let org = crate::test_fixtures::org_files();
         let mut checked = 0;
         for (path, bytes) in markdown.into_iter().chain(org) {
             let Ok(source) = std::str::from_utf8(bytes) else {
@@ -9215,7 +9217,7 @@ mod tests {
             crate::test_fixtures::fixture!("docs/performance-review-2026-09-26.md"),
         ];
         let project = corpus_project(&markdown);
-        let org = crate::test_fixtures::ORG_FILES.iter().copied();
+        let org = crate::test_fixtures::org_files();
         for (path, bytes) in markdown.into_iter().chain(org) {
             let Ok(source) = std::str::from_utf8(bytes) else {
                 continue;
@@ -9329,7 +9331,7 @@ mod tests {
     #[test]
     fn plain_rows_are_single_source_lines_without_depth_indent() {
         let mut tables = 0;
-        for (path, bytes) in crate::test_fixtures::ORG_FILES {
+        for (path, bytes) in crate::test_fixtures::org_files() {
             let Ok(source) = std::str::from_utf8(bytes) else {
                 continue;
             };
@@ -9504,7 +9506,7 @@ mod tests {
     #[test]
     fn plain_keeps_every_link_target_and_anchor_of_the_repository_files() {
         let mut links = 0;
-        for (path, bytes) in crate::test_fixtures::ORG_FILES {
+        for (path, bytes) in crate::test_fixtures::org_files() {
             let Ok(source) = std::str::from_utf8(bytes) else {
                 continue;
             };
@@ -9586,7 +9588,7 @@ mod tests {
     #[test]
     fn plain_keeps_the_markers_of_every_span_in_the_repository_files() {
         let mut checked = 0;
-        for (path, bytes) in crate::test_fixtures::ORG_FILES {
+        for (path, bytes) in crate::test_fixtures::org_files() {
             let Ok(source) = std::str::from_utf8(bytes) else {
                 continue;
             };

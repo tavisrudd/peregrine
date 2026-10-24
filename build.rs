@@ -1,7 +1,7 @@
 //! Embeds every Rust source file under `src/` and `crates/*/src/` for tests that scan the
 //! production source (such as the mode loader's guard), and a copy of every
-//! Org file of the repository for the render parity test, so they pass from
-//! a test executable run away from its checkout, as a retained control is.
+//! Org file of the repository when retention requests a frozen corpus. Ordinary
+//! corpus tests read their checkout at runtime; retained tests remain portable.
 //! Only `test_fixtures` includes the generated lists, so release and debug
 //! executables carry none of it.
 
@@ -10,6 +10,9 @@ use std::{
     path::{Path, PathBuf},
     process::Command,
 };
+
+#[path = "src/org_corpus.rs"]
+mod org_corpus;
 
 /// Runs git in `root`; `None` when git is absent, this is no checkout or
 /// the command fails (the Nix build has no `.git`).
@@ -66,37 +69,20 @@ fn sources(directory: &Path, found: &mut Vec<String>) {
     }
 }
 
-/// Every `.org` file below `directory`, skipping hidden directories (the
-/// agents' worktrees among them) and build output.
-fn org_files(directory: &Path, found: &mut Vec<PathBuf>) {
-    let Ok(entries) = fs::read_dir(directory) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        let name = entry.file_name();
-        let name = name.to_string_lossy();
-        if path.is_dir() {
-            if !name.starts_with('.') && name != "target" {
-                org_files(&path, found);
-            }
-        } else if path.extension().is_some_and(|extension| extension == "org") {
-            found.push(path);
-        }
-    }
-}
-
 /// Copies the repository's Org files into `OUT_DIR` and lists them. The
-/// copies are taken whenever this script runs (a change under `src/` or
-/// `crates/`), not on every edit of a note, which would rebuild the crate each time.
+/// retainer opts into a frozen snapshot; ordinary test binaries read live files
+/// so a notes edit does not need a build-script refresh or recompilation.
 fn org_corpus(root: &Path, out_dir: &Path) {
-    let mut found = Vec::new();
-    org_files(root, &mut found);
-    found.sort();
+    println!("cargo:rerun-if-env-changed=OV_EMBED_TEST_CORPUS");
+    if !env::var("OV_EMBED_TEST_CORPUS").is_ok_and(|value| value == "1") {
+        fs::write(out_dir.join("org_corpus.rs"), "None").expect("write live corpus selection");
+        return;
+    }
+    let found = org_corpus::files(root);
     let copies = out_dir.join("org-corpus");
     let _ = fs::remove_dir_all(&copies);
     fs::create_dir_all(&copies).expect("create org-corpus");
-    let mut list = String::from("&[\n");
+    let mut list = String::from("Some(&[\n");
     for (index, path) in found.iter().enumerate() {
         let copy = copies.join(format!("{index}.org"));
         fs::copy(path, &copy).expect("copy an Org file");
@@ -107,7 +93,7 @@ fn org_corpus(root: &Path, out_dir: &Path) {
             copy.to_str().expect("UTF-8 OUT_DIR")
         ));
     }
-    list.push(']');
+    list.push_str("])");
     fs::write(out_dir.join("org_corpus.rs"), list).expect("write org_corpus.rs");
 }
 

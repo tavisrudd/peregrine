@@ -122,6 +122,13 @@ case "$command_name" in
     git rev-parse HEAD > "$CARGO_TARGET_DIR/release/org-view"
     printf '%s\\tbuild\\t%s\\n' "$TEST_ID" "$(git rev-parse HEAD)" >> "$TEST_CARGO_LOG"
     ;;
+  test)
+    test_binary="$CARGO_TARGET_DIR/release/org-view-tests"
+    git rev-parse HEAD > "$test_binary"
+    chmod +x "$test_binary"
+    printf '%s\\ttest-corpus\\t%s\\n' "$TEST_ID" "${OV_EMBED_TEST_CORPUS:-unset}" >> "$TEST_CARGO_LOG"
+    printf '{"reason":"compiler-artifact","executable":"%s","target":{"name":"org-view"},"profile":{"test":true}}\\n' "$test_binary"
+    ;;
   *) echo "unexpected Cargo command: $command_name" >&2; exit 2 ;;
 esac
 """,
@@ -243,6 +250,22 @@ exec "{REAL_FLOCK}" "$@"
         self.assertIn("legacy\tclean\t--profile release -p org-view", calls)
         self.assertFalse(any("ov-render" in line and "clean" in line for line in calls))
         self._assert_retained(self.legacy)
+
+    def test_retained_tests_request_frozen_corpus_even_if_caller_disables_it(self) -> None:
+        env = self._environment("embedded")
+        env["OV_EMBED_TEST_CORPUS"] = "0"
+        result = subprocess.run(
+            [str(self.repo / "scripts/retain-bin.sh"), self.current, "--tests"],
+            cwd=self.repo,
+            env=env,
+            text=True,
+            capture_output=True,
+            timeout=30,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("embedded\ttest-corpus\t1", self.log.read_text().splitlines())
+        retained = self.cache / "bin" / f"org-view-tests-{self.current[:12]}-native"
+        self.assertEqual(retained.read_text(), f"{self.current}\n")
 
     def test_distinct_revision_retains_hold_target_transaction_through_copy(self) -> None:
         first = self._retain(self.legacy, "A", hold_copy=True)

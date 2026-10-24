@@ -6,7 +6,7 @@
 //! `performance.org` route an agent to the doc of the area it changes, so a
 //! source file that no doc claims is a file whose area has no doc to read.
 
-use crate::test_fixtures::{fixture, ORG_FILES, SOURCES};
+use crate::test_fixtures::{fixture, org_files, SOURCES};
 
 /// The live `AGENTS.md`, whose routing table must name every context doc.
 const AGENTS_GUIDE: &[u8] = fixture!("AGENTS.md").1;
@@ -80,9 +80,9 @@ fn every_source_route_matches_a_source_file() {
 #[test]
 fn every_context_doc_is_checked() {
     let embedded: Vec<&str> = CONTEXT_DOCS.iter().map(|(path, _)| *path).collect();
-    for (path, _) in ORG_FILES {
+    for (path, _) in org_files() {
         if path.starts_with("docs/context/") {
-            assert!(embedded.contains(path), "add {path} to CONTEXT_DOCS");
+            assert!(embedded.contains(&path), "add {path} to CONTEXT_DOCS");
         }
     }
     assert!(!embedded.is_empty());

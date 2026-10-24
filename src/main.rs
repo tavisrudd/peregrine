@@ -23,6 +23,8 @@ mod latex;
 mod loading;
 mod mode;
 mod navigation_target;
+#[cfg(test)]
+mod org_corpus;
 mod org_node;
 mod org_scan;
 mod panic_report;
