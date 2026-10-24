@@ -21,7 +21,7 @@ import time
 TEST = "tui::key_input::listener::hop_harness::tests::pool_wake_profile"
 EVENTS = ("sched:sched_waking", "sched:sched_switch", "power:cpu_idle",
           "power:cpu_frequency", "syscalls:sys_enter_futex", "syscalls:sys_exit_futex")
-LINE = re.compile(r"\s*(\d+)\s+\[(\d+)\]\s+(\d+)\.(\d+):\s+(\S+):\s*(.*)")
+LINE = re.compile(r"\s*(-?\d+)\s+\[(\d+)\]\s+(\d+)\.(\d+):\s+(\S+):\s*(.*)")
 FAST = {0, 1, 2, 3, 12, 13, 14, 15}
 
 
@@ -49,9 +49,26 @@ def parse_perf(text):
 
 def field(event, key):
     match = re.search(rf"\b{key}[=:]\s*(0x[0-9a-fA-F]+|-?\d+)", event["detail"])
-    if not match:
-        raise ValueError(f"missing {key}: {event}")
-    return int(match[1], 16 if match[1].startswith("0x") else 10)
+    if match:
+        return int(match[1], 16 if match[1].startswith("0x") else 10)
+    # perf script beautifies sched_switch and futex arguments even when
+    # selecting the raw trace field. Accept both its text and kernel formats.
+    if key == "next_pid" and event["name"] == "sched:sched_switch":
+        match = re.search(r"==>\s+.*:(-?\d+)\s+\[\d+\]\s*$", event["detail"])
+        if match:
+            return int(match[1])
+    if key == "op":
+        match = re.search(r"\bop=(\S+)", event["detail"])
+        operations = {"FUTEX_WAIT": 0, "FUTEX_WAKE": 1, "FUTEX_REQUEUE": 3,
+                      "FUTEX_CMP_REQUEUE": 4, "FUTEX_WAKE_OP": 5,
+                      "FUTEX_LOCK_PI": 6, "FUTEX_UNLOCK_PI": 7,
+                      "FUTEX_TRYLOCK_PI": 8, "FUTEX_WAIT_BITSET": 9,
+                      "FUTEX_WAKE_BITSET": 10, "FUTEX_WAIT_REQUEUE_PI": 11,
+                      "FUTEX_CMP_REQUEUE_PI": 12, "FUTEX_LOCK_PI2": 13,
+                      "FUTEX_PRIVATE_FLAG": 128, "FUTEX_CLOCK_REALTIME": 256}
+        if match and all(part in operations for part in match[1].split("|")):
+            return sum(operations[part] for part in match[1].split("|"))
+    raise ValueError(f"missing or unsupported {key}: {event}")
 
 
 def clock_map(sample):

@@ -36,6 +36,26 @@ class PoolWakeTests(unittest.TestCase):
         self.assertEqual(row["core_class"], "fast")
         self.assertEqual(row["cpu"], row["run_cpu"])
 
+    def test_saved_perf_compact_scheduler_and_symbolic_futex(self):
+        text = """-1 [003] 0.000000900: power:cpu_idle: state=2 cpu_id=3
+20 [002] 0.000001120: syscalls:sys_enter_futex: op=FUTEX_WAKE|FUTEX_PRIVATE_FLAG uaddr=0x1234
+20 [002] 0.000001150: sched:sched_waking: comm=ov-pool pid=21 prio=120 target_cpu=003
+0 [003] 0.000001300: power:cpu_idle: state=4294967295 cpu_id=3
+0 [003] 0.000001350: sched:sched_switch: swapper/3:0 [120] R ==> ov-pool:21 [120]
+"""
+        events = wake.parse_perf(text)
+        self.assertEqual(events[0]["tid"], -1)
+        row, = wake.attribute(record(), events)
+        self.assertEqual(row["waking_to_run_ns"], 200)
+        self.assertEqual(row["futex_enter_to_waking_ns"], 30)
+        self.assertEqual(row["idle_state"], 2)
+        event = dict(name="syscalls:sys_enter_futex",
+                     detail="op=FUTEX_WAIT_BITSET|FUTEX_PRIVATE_FLAG")
+        self.assertEqual(wake.field(event, "op"), 137)
+        event["detail"] = "op=UNKNOWN_FUTEX"
+        with self.assertRaises(ValueError):
+            wake.field(event, "op")
+
     def test_missing_events_remain_missing_and_bad_rows_fail(self):
         row, = wake.attribute(record(), [])
         self.assertEqual((row["wake_matches"], row["run_matches"]), (0, 0))
