@@ -650,6 +650,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-24 Sat 09:27] [[file:../C894/index.org][C894]] — landed 3df297ea..067df1e0; timing skipped by Tavis
 - [2026-10-24 Sat 12:43] [[file:../C914/index.org][C914]] — landed a340ad3d..97127cfd; ADR 0002 verdict: hop revisit not triggered
 - [2026-10-24 Sat 13:22] [[file:../C909/index.org][C909]] — no candidate won; notes only, code on archive/C909-scheduling
+- [2026-10-24 Sat 13:51] [[file:../C779/index.org][C779]] — all members done; motion p50 ~120 -> 12-16 us; remaining gap accepted by Tavis
 * meta
 :PROPERTIES:
 :LANE:     org-view

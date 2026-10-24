@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C779
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-10-21: optimize cursor movement as the test case for future optimization and waste removal; first-principles design of the data involved and the optimal cost
 :CREATED_BY: opus-5.5-medium
@@ -15,6 +15,10 @@
   User: tavis
 - Card state NEXT → TODO [2026-10-21 Wed 15:39]
   User: tavis
+- Card state TODO → DONE [2026-10-24 Sat 13:51]
+  Note: all members done; motion p50 ~120 -> 12-16 us; remaining gap accepted by Tavis
+  Agent: opus-5.5-medium
+  Session-ID: dab8287b-f537-4b44-920f-33d75f4e1b80
 :END:
 #+title: C779 — Cursor motion at first-principles cost
 #+date: 2026-10-21
@@ -25,6 +29,14 @@
 :ID: org:01a1607f-4cf6-77de-9d7a-a615e246ca14
 :ADDED: [2026-10-21 Wed 15:05]
 :END:
+
+Outcome (closed 2026-10-24, Tavis): every member card is done. Measured
+on the committed motion workload (C909's off arm, unpinned, quiet host,
+which is main with C894), one-cell motion runs at p50 12 to 16 µs and p99
+87 to 181 µs across Org, Rust and Stats at desktop and phone width, against
+p50 121 to 135 µs and p99 443 to 459 µs at the start of the pilot. The
+in-app target band (2 to 5 µs for Left/Right) is not reached; the remaining
+gap is accepted as named costs, recorded under the last task.
 
 Cursor motion is the pilot for optimization and waste removal in org-view: the
 method, workloads and detection techniques used here become the template for
@@ -198,21 +210,71 @@ spikes, and less CPU per key on a phone over SSH. Wake-up from a deep idle
 state (5 to 50 µs) happens before UI admission and is outside the measured
 interval.
 
-* TODO Baseline on the committed workloads
+* DONE Baseline on the committed workloads
 :PROPERTIES:
 :ID: org:01a1607f-4cf6-77de-9d7a-a60cbba4514e
 :ADDED: [2026-10-21 Wed 15:05]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-24 Sat 13:51] \\
+  Agent: opus-5.5-medium
+  Session-ID: dab8287b-f537-4b44-920f-33d75f4e1b80
 :END:
 
 Record the baseline distribution and instructions per key for both cases on
 each workload once [[file:../C778/index.org][C778]] lands, and link the
 measurement from here.
 
-* TODO Close the gap through the member cards
+The baseline is [[file:report--motion-cost-2026-10-21.org][the motion cost report]]
+(about 366,000 UI instructions per Left/Right key at 100 by 30), and the
+mid-pilot profile on the C778 workload is
+[[id:org:01a164d9-4c50-7659-8e17-14100a85f7db][C867's motion profile]].
+
+* DONE Close the gap through the member cards
 :PROPERTIES:
 :ID: org:01a1607f-4cf6-77de-9d7a-a60ba18485f7
 :ADDED: [2026-10-21 Wed 15:05]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-24 Sat 13:51] \\
+  Agent: opus-5.5-medium
+  Session-ID: dab8287b-f537-4b44-920f-33d75f4e1b80
+:END:
 
 Track each member card's measured gap against the target band; record what
 remains and why.
+
+What closed the gap, by card:
+
+| Waste class                                   | Cards              |
+|-----------------------------------------------+--------------------|
+| Whole-canvas clear, copy and diff             | C781, C759, C776   |
+| Cell proofs rebuilt for every row             | C782               |
+| Event trace batch copies and per-key wakes    | C783               |
+| System calls in interaction timing            | C784               |
+| Idle checks and allocation per loop pass      | C785               |
+| Source-view hashing and row scans per key     | C786               |
+| Atomic churn and false sharing                | C787               |
+| Event loop stack frame and moves              | C788               |
+| Statistics chart cells stalling motion        | C789               |
+| Thread placement and collector interference   | C780, C765         |
+| Deep idle wake before the UI runs             | C894 (MWAITX)      |
+
+C781 and C782 each removed about 100,000 instructions per wide Left/Right
+key. C894 moved the median from about 100 µs to the low teens by keeping
+the UI core in shallow idle while typing; C914 measured its listener hop at
+0.26 µs median and 0.81 µs p99 with keys 30 ms apart
+([[file-rev:a348a1c6:docs/adr-0002-input-listener-and-monitored-wait.org][ADR 0002]]).
+
+Remaining gap, accepted (Tavis, 2026-10-24):
+- Instructions per key were not remeasured after C781 and C782 landed;
+  the next optimization pass starts with a pinned count on the fast
+  benchmark tier from C910, not a new pilot.
+- The p99 tail (about 100 to 180 µs) lies after the UI admits the key
+  (queue p99 stays at 7 to 14 µs), in command, frame and write work;
+  C909 found no scheduling setting that improves it,
+  and pinning made contention far worse
+  ([[id:org:01a16f8f-a5d5-7369-b2d1-6f45c2c1f3e0][C909 quiet-host table]]).
+- The first-principles design's retained per-row screen model was only
+  partly reached (kept rows, compact proofs); its full form stays a design
+  in this card rather than a queued change.
