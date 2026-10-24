@@ -4543,6 +4543,9 @@ fn poll_frontend_requests(
 
 /// Optional work has one frame-owned word and one straight-line adoption
 /// boundary, in the existing source demand-then-result adoption order.
+// Keep the zero-word return in the caller: an out-of-line call saved/restored
+// three registers even when no optional owner had work (C903 quick gate).
+#[inline(always)]
 fn update_optional_work(runtime: &mut frame_state::SessionRuntime) -> bool {
     if runtime.frame.optional_dirty == 0 {
         return false;
