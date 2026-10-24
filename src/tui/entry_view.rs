@@ -1306,6 +1306,7 @@ struct EntrySelection {
     chrome: Arc<Retired<EntryChrome>>,
     pending: VecDeque<DeferredSelection>,
     carried: Option<EntryIdentity>,
+    domain: Option<SelectionDomain>,
     epoch: u64,
 }
 impl EntrySelection {
@@ -1314,9 +1315,18 @@ impl EntrySelection {
             chrome,
             pending: VecDeque::new(),
             carried: None,
+            domain: None,
             epoch: 0,
         }
     }
+}
+
+/// The domain of accepted rows, distinct from the pending request's key.
+/// Text-query movement may carry identity; option/scope movement must wait.
+struct SelectionDomain {
+    options: EntrySearchOptions,
+    policy: EntryPolicy,
+    scope: Option<std::ffi::OsString>,
 }
 
 #[derive(Clone)]
@@ -1599,6 +1609,12 @@ impl EntryWindow {
             match held.intent {
                 super::search_ui::SelectionIntent::Match(forward) => {
                     self.step_match(forward);
+                }
+                super::search_ui::SelectionIntent::Endpoint(last) => {
+                    self.select_endpoint(last);
+                }
+                super::search_ui::SelectionIntent::Step { amount, wrap } => {
+                    self.step(amount, wrap);
                 }
             }
             // Selection issued before RET must not cancel that later RET.
@@ -1952,6 +1968,14 @@ impl EntryWindow {
         }
     }
     fn install_projection(&mut self, mut prepared: Prepared) {
+        self.selection_work.domain = Some(SelectionDomain {
+            options: self.search_options,
+            policy: self.refresh_policy,
+            scope: self
+                .directory_scope
+                .as_ref()
+                .map(|path| path.as_os_str().to_owned()),
+        });
         if let Some(carried) = self.selection_work.carried.take() {
             prepared.prefer_identity(Some(&carried));
         }
@@ -3154,6 +3178,20 @@ impl EntryWindow {
 impl SearchSelection for EntryWindow {
     fn defer_selection(&mut self, intent: super::search_ui::SelectionIntent) -> bool {
         if !self.pending_rows() {
+            return false;
+        }
+        if matches!(intent, super::search_ui::SelectionIntent::Step { .. })
+            && !self.selectable.is_empty()
+            && self.selection_work.pending.is_empty()
+            && self.selection_work.domain.as_ref().is_some_and(|domain| {
+                domain.options == self.search_options
+                    && domain.policy == self.refresh_policy
+                    && domain.scope.as_deref()
+                        == self.directory_scope.as_ref().map(|path| path.as_os_str())
+            })
+        {
+            // Relative input can use retained rows only in the same domain,
+            // and cannot overtake an earlier semantic intent.
             return false;
         }
         self.cancel_accept();
@@ -8348,6 +8386,32 @@ mod tests {
     }
 
     #[test]
+    fn relative_movement_does_not_overtake_a_pending_match_intent() {
+        use std::sync::atomic::Ordering;
+        let (mut window, snapshot) = counting_window();
+        window.previewing = false;
+        window.presentation = EntryPresentation::Preview;
+        snapshot.release.store(true, Ordering::Relaxed);
+        settle(&mut window);
+        window.query.clear();
+        window.schedule();
+        settle(&mut window);
+        snapshot.release.store(false, Ordering::Relaxed);
+        window.query = "a".to_owned();
+        window.schedule();
+        window.named_command(Command::EntryNextMatch);
+        window.named_command(Command::MenuPrevious);
+        window.named_command(Command::MenuAccept);
+        snapshot.release.store(true, Ordering::Relaxed);
+        settle(&mut window);
+        assert_eq!(
+            window.selected_target().unwrap().0,
+            snapshot.root.join("alpha")
+        );
+        assert!(window.take_pending_accept());
+    }
+
+    #[test]
     fn pending_match_intents_are_cancelled_by_new_query_and_bury() {
         use std::sync::atomic::Ordering;
         for bury in [false, true] {
@@ -8512,6 +8576,134 @@ mod tests {
             projections + 1,
             "the original projection installs with the carried selection identity"
         );
+    }
+
+    #[test]
+    fn changed_domain_movement_precedes_deferred_acceptance() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        struct DomainSnapshot {
+            root: PathBuf,
+            release: Arc<AtomicBool>,
+        }
+        impl EntrySnapshot for DomainSnapshot {
+            fn root(&self) -> &Path {
+                &self.root
+            }
+            fn narrows_directories(&self) -> bool {
+                true
+            }
+            fn prepare(
+                &self,
+                _: &str,
+                _: usize,
+                _: Option<&Path>,
+                _: &WorkerPermit,
+            ) -> Result<EntryProjection, String> {
+                unreachable!("query capability owns preparation")
+            }
+            fn prepare_query(
+                self: Arc<Self>,
+                _: &str,
+                options: EntrySearchOptions,
+                permit: &WorkerPermit,
+            ) -> Result<Option<Arc<dyn EntryQuery>>, String> {
+                while options.projects_only && !self.release.load(Ordering::Relaxed) {
+                    permit.check()?;
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+                Ok(Some(Arc::new(DomainQuery {
+                    root: self.root.clone(),
+                    projects_only: options.projects_only,
+                })))
+            }
+        }
+        struct DomainQuery {
+            root: PathBuf,
+            projects_only: bool,
+        }
+        impl EntryQuery for DomainQuery {
+            fn project(
+                &self,
+                _: usize,
+                _: usize,
+                selected: Option<&Path>,
+                permit: &WorkerPermit,
+            ) -> Result<EntryProjection, String> {
+                permit.check()?;
+                let names: &[&str] = if self.projects_only {
+                    &["first-project", "last-project"]
+                } else {
+                    &[
+                        "nonproject-a",
+                        "first-project",
+                        "nonproject-b",
+                        "last-project",
+                        "nonproject-z",
+                    ]
+                };
+                let rows: Vec<_> = names
+                    .iter()
+                    .map(|name| EntryRow {
+                        candidate: None,
+                        text: (*name).to_owned(),
+                        highlights: Vec::new(),
+                        level: 0,
+                        matched: true,
+                        target: Some((self.root.join(name), true)),
+                        location: None,
+                        gutter: TreeGutter::default(),
+                    })
+                    .collect();
+                let selected = selected
+                    .filter(|path| {
+                        rows.iter()
+                            .any(|row| row.target.as_ref().is_some_and(|target| target.0 == *path))
+                    })
+                    .map(Path::to_owned);
+                Ok(EntryProjection {
+                    keyboard_start_row: 0,
+                    match_face: crate::tui::faces::SEARCH_MATCH,
+                    matched: rows.len(),
+                    rows,
+                    partial: false,
+                    overflow: false,
+                    selected,
+                })
+            }
+        }
+        for movement in [Command::SelectionEnd, Command::MenuNext] {
+            let release = Arc::new(AtomicBool::new(false));
+            let root = PathBuf::from("/domain-intent");
+            let mut window = EntryWindow::new(
+                &SOURCE,
+                Arc::new(DomainSnapshot {
+                    root: root.clone(),
+                    release: release.clone(),
+                }),
+                EntryPolicy::default(),
+            );
+            window.presentation = EntryPresentation::Preview;
+            window.size = (100, 20);
+            window.schedule();
+            settle(&mut window);
+            window.named_command(Command::ZoxideProjects);
+            assert!(window.query_job.is_some());
+            window.named_command(movement);
+            assert!(matches!(
+                window.named_command(Command::MenuAccept),
+                Action::Handled
+            ));
+            assert!(window.pending_accept);
+            release.store(true, Ordering::Relaxed);
+            settle(&mut window);
+            assert!(window.take_pending_accept());
+            assert!(!window.take_pending_accept());
+            let Action::EnterDirectory(destination) = window.named_command(Command::MenuAccept)
+            else {
+                panic!("deferred acceptance did not choose a directory");
+            };
+            assert_eq!(destination, root.join("last-project"), "{movement:?}");
+        }
     }
 
     #[test]

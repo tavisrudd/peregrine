@@ -1258,16 +1258,18 @@ pub(super) fn page_key_direction(key: KeyEvent) -> Option<isize> {
     }
 }
 
-/// Picker selection: the movement primitive of every list of matches,
-/// whose display keeps the selection centred (`first_visible_match`). A
-/// picker answers its match count and selection; stepping, wrapping,
-/// paging and the wheel and click are written here once.
 /// Semantic selection input, independent of raw keys or a provider's rows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum SelectionIntent {
     Match(bool),
+    Endpoint(bool),
+    Step { amount: isize, wrap: bool },
 }
 
+/// Picker selection: the movement primitive of every list of matches,
+/// whose display keeps the selection centred (`first_visible_match`). A
+/// picker answers its match count and selection; stepping, wrapping,
+/// paging and the wheel and click are written here once.
 pub(super) trait SearchSelection {
     fn match_count(&self) -> usize;
     fn selected_index(&self) -> usize;
@@ -1310,6 +1312,9 @@ pub(super) trait SearchSelection {
     /// Select the first or last result. A no-op leaves picker state alone;
     /// in particular, it does not call `selection_key` and restart preview work.
     fn select_endpoint(&mut self, last: bool) -> bool {
+        if self.defer_selection(SelectionIntent::Endpoint(last)) {
+            return true;
+        }
         let count = self.match_count();
         let start = self.keyboard_selection_start();
         if count <= start {
@@ -1327,6 +1332,9 @@ pub(super) trait SearchSelection {
     /// Moves the selection `amount` matches, wrapping at the ends when
     /// `wrap`; returns whether it moved.
     fn step(&mut self, amount: isize, wrap: bool) -> bool {
+        if self.defer_selection(SelectionIntent::Step { amount, wrap }) {
+            return true;
+        }
         self.selection_key();
         let start = self.keyboard_selection_start();
         let count = self.match_count();
