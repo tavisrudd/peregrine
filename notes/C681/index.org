@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C681
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: WAITING
 :MODE:     CONTRACT
 :ORIGIN:   C677/C675 discovery 2026-10-19: tui::external::editor::tests::waiting_provider_preserves_exact_location_without_blocking_owner_poll fails in full runs under host load (5 s child wait), passes alone
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,7 @@
 :END:
 :CLOCK:
 CLOCK: [2026-10-21 Wed 17:48]--[2026-10-21 Wed 17:50] => 0:02
+CLOCK: [2026-10-23 Fri 19:40]--[2026-10-23 Fri 19:46] => 0:06
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -25,6 +26,16 @@ CLOCK: [2026-10-21 Wed 17:48]--[2026-10-21 Wed 17:50] => 0:02
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
 - Card state TODO → STARTED [2026-10-23 Fri 19:25]
+  Agent: opus-5.5-medium
+  Session-ID: 92f61b98-7247-4357-9532-c0560bb3dcb2
+- Clock-in [2026-10-23 Fri 19:40]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a16b33-f8ca-7311-acac-751260b737f7
+- Clock-out [2026-10-23 Fri 19:46]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a16b33-f8ca-7311-acac-751260b737f7
+- Card state STARTED → WAITING [2026-10-23 Fri 19:55]
+  Note: Bounded synchronized fixture landed efc3649d..eb0bee8b; original flake cause unproven
   Agent: opus-5.5-medium
   Session-ID: 92f61b98-7247-4357-9532-c0560bb3dcb2
 :END:
@@ -120,6 +131,18 @@ green runs as a causal explanation.
 :END:
 
 Identify the failed assertion and express the competing phase orderings with explicit test gates.
+
+The recorded failures do not identify a failed assertion. The old fixture's
+single five-second deadline spans provider preparation, child startup, the
+argument check and post-release result collection; its failure under two
+concurrent builds cannot distinguish fixture timing from infrastructure
+starvation. The test now gates preparation publication, atomically publishes
+complete arguments before the child's ready acknowledgement, holds the child
+on a release FIFO, and waits for result publication before ordinary polling.
+The focused test and a full workspace run pass with the existing location and
+allocation assertions. This did not force a deterministic failure of the old
+elapsed-time assumption, so the cause remains uncertain and the card is
+budget-spent rather than fixed.
 
 * TODO Handshake fixture
 :PROPERTIES:
