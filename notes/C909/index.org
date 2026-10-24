@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C909
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-10-23: test nice and kernel low-latency settings after busy-host C894 runs
 :CREATED_BY: opus-5.5-medium
@@ -15,6 +15,9 @@
 - DEPENDS_ON (none) → C894 [2026-10-23 Fri 19:21]
   Agent: opus-5.5-medium
   Session-ID: 92f61b98-7247-4357-9532-c0560bb3dcb2
+- Card state TODO → STARTED [2026-10-24 Sat 10:48]
+  Agent: opus-5.5-medium
+  Session-ID: dab8287b-f537-4b44-920f-33d75f4e1b80
 :END:
 #+title: C909 — Low-latency scheduling for the UI and listener threads
 #+date: 2026-10-23
@@ -56,30 +59,71 @@ contention.
 
 * Scope and gate
 :PROPERTIES:
-:ID: org:01a16bb5-d037-7734-ba49-462bc1a2979c
-:ADDED: [2026-10-23 Fri 19:20]
+:ID: org:01a16f07-13e2-7021-bf99-58a70cff9a37
+:ADDED: [2026-10-24 Sat 10:48]
 :END:
 
 Applies only to TUI sessions; print, peek and other non-TUI uses change no
 scheduling. Each setting is applied once at launch, is skipped silently
 when not permitted, and is reported in =*log*=.
 
+Allowed paths: =src/= (launch, UI loop, listener and worker thread setup),
+=tests/=, =scripts/= (not =scripts/supervisor/=) for the comparison harness,
+=README.md= (each launch setting), =docs/context/=, and this card.
+
+Out of scope: =SCHED_FIFO= or other real-time classes, holding
+=/dev/cpu_dma_latency=, system-wide or root-only changes, new dependencies,
+any change to C894's MWAITX wait or doorbell readiness, and the
+cross-process core-pair lease beyond porting it as one opt-in arm.
+
 Done when:
 - [ ] Each candidate is a launch setting, off by default until measured.
+- [ ] Non-TUI paths are covered by a regression showing no scheduling change.
 - [ ] One build compared on a quiet host and under the C894 contention load
   (busy UI core and sibling, second viewer): Queue and motion p50/p99 per
-  arm, with the off arm and an A/A null.
+  arm, with the off arm and an A/A null. Each wall-time run stays under
+  thirty minutes.
 - [ ] Settings that help under contention without hurting the quiet host
   become the default; the rest are removed or left documented as opt-in.
-- [ ] Non-TUI paths are covered by a regression showing no scheduling change.
 
-Stop and record if: a setting needs privileges the default user lacks to
-help at all, or no candidate beats off under contention.
+Stop and record if:
+- a setting needs privileges the default user lacks to help at all;
+- no candidate beats off under contention;
+- porting the pinning lease from =archive/C909-pinning-lease= needs more
+  than the opt-in arm (it was written before C894's final design; if it
+  conflicts with doorbell readiness, record it and drop the arm).
 
-* TODO Scheduling settings compared
+* TODO Launch settings
 :PROPERTIES:
-:ID: org:01a16bb5-d037-7734-ba49-462a5dbc7a9b
-:ADDED: [2026-10-23 Fri 19:20]
+:ID: org:01a16f07-13e2-7021-bf99-58a6dc392470
+:ADDED: [2026-10-24 Sat 10:48]
 :END:
 
-Add the candidate settings and compare them.
+Add the four candidates from the context table, each its own launch
+setting, off by default, applied once per TUI launch, skipped silently when
+refused, and reported in =*log*=. Port pinned UI and listener placement
+from =archive/C909-pinning-lease= as a fifth opt-in arm. Add the non-TUI
+regression. Commit; report =ready= for review before any timing run.
+
+* TODO Comparison
+:PROPERTIES:
+:ID: org:01a16f07-13e2-7021-bf99-58a526d61816
+:ADDED: [2026-10-24 Sat 10:48]
+:END:
+
+After review, report =state=measure= and wait for GO. Arms on one build:
+off, an A/A null of off, all permission-free candidates combined (short
+slice, timer slack, low-priority workers), negative nice, and pinned.
+Run them on a quiet host and under the C894 contention load (the load
+generators need the supervisor's OK, given with the GO). Break the
+combined arm into single settings only if it wins, and only within the
+thirty-minute cap. Record Queue and motion p50/p99 per arm under this task.
+
+* TODO Defaults
+:PROPERTIES:
+:ID: org:01a16f07-13e2-7021-bf99-58a4d53deccb
+:ADDED: [2026-10-24 Sat 10:48]
+:END:
+
+Make the settings that won under contention without losing on the quiet
+host the default; remove or document the rest as opt-in in =README.md=.
