@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C907
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Found by codex-1 on C894 2026-10-23: two query completion closures call Context::wake before returning the result to WorkerJob
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: f6e0a83f-f5e6-409f-b018-084de4c1f053
 :ID: org:01a16b67-e3b6-70c8-b0ff-6849e00d7be7
 :ADDED: [2026-10-23 Fri 17:55]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-23 Fri 18:16]
+  Agent: opus-5.5-medium
+  Session-ID: f6e0a83f-f5e6-409f-b018-084de4c1f053
 :END:
 #+title: C907 — Query completion wakes before its result is published
 #+date: 2026-10-23

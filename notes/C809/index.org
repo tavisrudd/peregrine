@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C809
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Seen by codex-1 on C621 (2026-10-21): fails in the full suite, passes alone
 :CREATED_BY: opus-5.5-medium
@@ -20,9 +20,20 @@
 - Card state TODO → STARTED [2026-10-23 Fri 17:52]
   Agent: opus-5.5-medium
   Session-ID: f6e0a83f-f5e6-409f-b018-084de4c1f053
+- Clock-in [2026-10-23 Fri 17:53]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a16b33-f8ca-7311-acac-751260b737f7
+- Clock-out [2026-10-23 Fri 18:16]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a16b33-f8ca-7311-acac-751260b737f7
+- Card state STARTED → DONE [2026-10-23 Fri 18:16]
+  Note: 3c99465f
+  Agent: opus-5.5-medium
+  Session-ID: f6e0a83f-f5e6-409f-b018-084de4c1f053
 :END:
 :CLOCK:
 CLOCK: [2026-10-21 Wed 19:10]--[2026-10-21 Wed 19:11] => 0:01
+CLOCK: [2026-10-23 Fri 17:53]--[2026-10-23 Fri 18:16] => 0:23
 :END:
 #+title: C809 — Worker test latest_worker_takes_the_newest_waiting_request flakes in full runs
 #+date: 2026-10-21
@@ -102,41 +113,81 @@ production cancellation/delivery; result publication cannot be awaited within
 the permitted test helpers; or the fix needs pool/worker production changes.
 Record a separate defect rather than weakening the callback/result oracle.
 
-* TODO Ordering diagnosis
+* DONE Ordering diagnosis
 :PROPERTIES:
 :ID: org:01a16152-5dc2-7470-9a35-47de134dc030
 :ADDED: [2026-10-21 Wed 18:55]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-23 Fri 18:05] \\
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a16b33-f8ca-7311-acac-751260b737f7
 :END:
 
 Confirm the observed assertion and distinguish legal interleaved submissions
 from the intended fully queued burst.
 
-* TODO Held burst
+The historical full-run failure was the callback-count assertion =runs <= 2=,
+confirmed in C878. Requests acknowledged one at a time may each run, so that
+count was not a valid coalescing oracle.
+
+* DONE Held burst
 :PROPERTIES:
 :ID: org:01a16167-828e-7425-ab7e-685335f70035
 :ADDED: [2026-10-21 Wed 19:18]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-23 Fri 18:05] \\
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a16b33-f8ca-7311-acac-751260b737f7
 :END:
 
 Acknowledge first callback entry, enqueue the remaining requests, release the
 gate and await ordinary publication.
 
-* TODO Semantic oracle
+The first callback is held on a channel gate while requests 1 through 49 are
+queued directly with uncancelled controls. Releasing the gate lets the drain
+select from a known waiting burst. The final callback has its own entry gate.
+
+* DONE Semantic oracle
 :PROPERTIES:
 :ID: org:01a16167-828e-7425-ab7e-68522a53524c
 :ADDED: [2026-10-21 Wed 19:18]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-23 Fri 18:05] \\
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a16b33-f8ca-7311-acac-751260b737f7
 :END:
 
 Assert callback identities, current result, stale handling and cleared pending
 state; verify the test detects lost/coalescing defects.
 
-* TODO Acceptance
+The test observes stale result 0 and current result =Ok(98)= through ordinary
+polling, then verifies callback identities =[0, 49]= and cleared pending state.
+A temporary local mutation removing the drain's newest-item loop failed at the
+stale identity assertion (=Stale(96)= instead of =Stale(0)=); the production
+loop was restored before validation. A separate acknowledged-request test
+shows that three sequentially completed callbacks are legal.
+
+* DONE Acceptance
 :PROPERTIES:
 :ID: org:01a16167-828e-7425-ab7e-685150d27a6b
 :ADDED: [2026-10-21 Wed 19:18]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-23 Fri 18:05] \\
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a16b33-f8ca-7311-acac-751260b737f7
+:END:
 
 Run focused and repeated parallel checks, recording deterministic ordering and
 cleanup rather than elapsed sleeps.
+
+The focused test and three full workspace runs passed. =cargo fmt --check= and
+=scripts/guarded-cargo clippy --workspace --all-targets -- -D warnings= passed.
+All callback gates release on channel disconnect during unwind; no worker is
+left waiting on a test gate.
 
 * COMMENT grooming
 :PROPERTIES:
