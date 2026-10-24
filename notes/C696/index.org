@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C696
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C687 discovery
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,7 @@
 :END:
 :CLOCK:
 CLOCK: [2026-10-21 Wed 18:02]--[2026-10-21 Wed 18:02] => 0:00
+CLOCK: [2026-10-23 Fri 23:51]--[2026-10-24 Sat 00:03] => 0:12
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -25,6 +26,16 @@ CLOCK: [2026-10-21 Wed 18:02]--[2026-10-21 Wed 18:02] => 0:00
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
 - Card state TODO → STARTED [2026-10-23 Fri 23:51]
+  Agent: opus-5.5-medium
+  Session-ID: 92f61b98-7247-4357-9532-c0560bb3dcb2
+- Clock-in [2026-10-23 Fri 23:51]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a16b33-f8ca-7311-acac-751260b737f7
+- Clock-out [2026-10-24 Sat 00:03]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a16b33-f8ca-7311-acac-751260b737f7
+- Card state STARTED → DONE [2026-10-24 Sat 00:03]
+  Note: Landed df8a2656; script-only, supervisor diff check
   Agent: opus-5.5-medium
   Session-ID: 92f61b98-7247-4357-9532-c0560bb3dcb2
 :END:
@@ -78,21 +89,21 @@ sleeps/timeouts, permitting two heavy builds, and deleting user-provided fixture
 parents or retained reports.
 
 Done when:
-- [ ] A deterministic regression fails on main: two independently owned run
+- [X] A deterministic regression fails on main: two independently owned run
   contexts are created and held behind a barrier, use different source contents,
   and cannot change or remove each other's fixture files. Assert distinct roots
   and unchanged contents before either context exits.
-- [ ] Default fixtures, configuration, state and opener stubs live in the run's
+- [X] Default fixtures, configuration, state and opener stubs live in the run's
   unique cache directory. Setup, child launch, phase failure and normal exit
   clean up only that owned directory after stopping the private viewer/server.
-- [ ] Define explicit =--fixture= ownership as below; never recursively remove
+- [X] Define explicit =--fixture= ownership as below; never recursively remove
   an existing caller directory. Output reports and requested massif snapshots
   remain outside disposable fixture cleanup.
-- [ ] A coordinated two-run functional smoke completes at desktop and phone
+- [X] A coordinated two-run functional smoke completes at desktop and phone
   width using separate roots and sockets. Completion, isolation and cleanup are
   the verdicts; memory numbers are not compared and no generated host load or
   longer waits are introduced.
-- [ ] Document the unique-root behavior and failure cleanup. Python tests cover
+- [X] Document the unique-root behavior and failure cleanup. Python tests cover
   setup failure and cleanup while the second run remains live.
 
 Stop and record if: A phase depends on a fixed absolute fixture path; safe cleanup requires deleting
@@ -100,29 +111,65 @@ a caller-owned root; wrapper children survive server shutdown; or another shared
 output path causes the failure. Record that specific owner instead of widening
 the fixture repair.
 
-* TODO Run-owned directory
+* DONE Run-owned directory
 :PROPERTIES:
 :ID: org:01a157a4-cf9b-7038-b780-8fc3e0d383e8
 :ADDED: [2026-10-19 Mon 21:49]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-24 Sat 00:01] \\
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a16b33-f8ca-7311-acac-751260b737f7
+:END:
 
 Create one unique cache context before preparing any generated fixture or session state.
 
-* TODO Lifetime cleanup
+The default run context is created under =~/.cache/org-view/tmp/= before fixture
+preparation. Generated fixtures and the private config, state and opener stubs
+share that root. An explicit =--fixture= path must be absent before the run;
+the script claims it only after =mkdir= succeeds, so an existing caller root is
+never adopted or removed.
+
+* DONE Lifetime cleanup
 :PROPERTIES:
 :ID: org:01a16127-078d-71c4-ae5a-130001956fba
 :ADDED: [2026-10-21 Wed 18:08]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-24 Sat 00:01] \\
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a16b33-f8ca-7311-acac-751260b737f7
+:END:
 
 enclose setup and launch in the same cleanup boundary and preserve caller-owned outputs.
 
-* TODO Isolation regression
+The cleanup boundary now includes fixture setup, private tmux launch, every
+phase and normal viewer shutdown. Setup and phase errors still stop the private
+server before removing the owned root. =--out= and =--massif-snapshots= paths
+inside that disposable root are rejected so preserved reports cannot be
+deleted with it. The modeline observer also recognizes a relative filename
+when a phone-width row clips its directory prefix.
+
+* DONE Isolation regression
 :PROPERTIES:
 :ID: org:01a16127-078d-71c4-ae5a-12ff4a743283
 :ADDED: [2026-10-21 Wed 18:08]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-24 Sat 00:01] \\
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a16b33-f8ca-7311-acac-751260b737f7
+:END:
 
 use barrier-controlled run contexts, then perform the coordinated two-run smoke and update the measurement context.
+
+Barrier-controlled tests hold two runs with distinct =hub.org= contents at the
+same time. They verify distinct roots and unchanged contents, then release one
+run and confirm the other remains live. A setup exception removes only its run
+root, and an existing explicit fixture directory is refused without changing
+its marker file. A short concurrent smoke completed one =far= cycle at 100 and
+one at 54 columns on separate roots and PID-qualified sockets; both roots were
+removed. The smoke checked completion and cleanup only, not memory values.
 
 * COMMENT grooming
 :PROPERTIES:
