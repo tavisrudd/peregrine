@@ -1998,8 +1998,9 @@ Entry match navigation uses the shared =SearchSelection= intent hook. While
 query, geometry or refresh rows are pending, the window retains semantic
 match-step intents in order, with their original causes and a query-definition
 epoch. Accepted current rows replay them; later Enter stays after earlier
-movement. Query, option or scope replacement cancels older intents, while
-geometry-only work and continuing discovery preserve them. The bounded queue
+movement. Actual query, option and scope edits cancel older intents even
+when refresh has cleared the query job key; cursor-only edits preserve them.
+Geometry-only work and continuing discovery also preserve them. The bounded queue
 ignores excess selection input with a busy notice.
 Endpoints wait for current rows. Relative movement also waits when options or
 scope change the candidate domain, or when earlier semantic input is queued;

@@ -1591,6 +1591,8 @@ impl EntryWindow {
     fn pending_rows(&self) -> bool {
         self.job.is_some() || self.query_job.is_some() || self.refresh.is_some()
     }
+    // Actual definition edits invalidate here even when refresh has cleared
+    // the query job key. Cursor-only edits leave semantic selection intact.
     fn clear_selection_intents(&mut self) {
         self.selection_work.epoch = self.selection_work.epoch.wrapping_add(1);
         self.selection_work.pending.clear();
@@ -1663,6 +1665,8 @@ impl EntryWindow {
         if self.opening_pending || self.unprepared {
             return;
         }
+        // Also guard programmatic replacements; command/scope edits already
+        // invalidate at the mutation, independently of this nullable job key.
         let definition_changed = self.query_key.as_ref().is_some_and(|key| {
             key.query != self.query
                 || key.options != self.search_options
@@ -2429,6 +2433,7 @@ impl EntryWindow {
         {
             return Action::Handled;
         }
+        self.clear_selection_intents();
         self.direct_accept = None;
         if self.snapshot.narrows_directories() {
             self.preferred_target = None;
@@ -2601,6 +2606,7 @@ impl EntryWindow {
             self.direct_accept = None;
             return Action::EnterDirectory(path);
         }
+        self.clear_selection_intents();
         self.scope_history.push(EntryScope {
             directory: self.directory_scope.clone(),
             query: self.query.clone(),
@@ -2624,6 +2630,7 @@ impl EntryWindow {
         let Some(previous) = self.scope_history.pop() else {
             return;
         };
+        self.clear_selection_intents();
         self.directory_scope = previous.directory;
         self.query = previous.query;
         self.input_cursor = previous.cursor;
@@ -2689,6 +2696,7 @@ impl EntryWindow {
                 let edit =
                     edit_search_query(&mut self.query, &mut self.input_cursor, Some(command), key);
                 if edit == QueryEdit::Changed {
+                    self.clear_selection_intents();
                     if self.snapshot.narrows_directories() {
                         self.preferred_target = None;
                     }
@@ -2740,6 +2748,7 @@ impl EntryWindow {
                 self.restore_directory_scope();
             }
             Command::ZoxideProjects if self.snapshot.narrows_directories() => {
+                self.clear_selection_intents();
                 self.search_options.projects_only = !self.search_options.projects_only;
                 self.cancel_accept();
                 self.schedule();
@@ -2799,6 +2808,7 @@ impl EntryWindow {
                 self.refresh(policy);
             }
             Command::EntryContentScope => {
+                self.clear_selection_intents();
                 self.search_options.scope = match self.search_options.scope {
                     crate::search_pattern::syntax::MatchScope::Line => {
                         crate::search_pattern::syntax::MatchScope::File
@@ -2811,6 +2821,7 @@ impl EntryWindow {
                 self.schedule();
             }
             Command::EntryContentView => {
+                self.clear_selection_intents();
                 self.search_options.occurrences = !self.search_options.occurrences;
                 self.cancel_accept();
                 self.schedule();
@@ -8346,6 +8357,122 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn refresh_query_edit_cancels_superseded_match_intent() {
+        let mut entries = window();
+        entries.query = "al".to_owned();
+        entries.input_cursor = 2;
+        entries.schedule();
+        settle(&mut entries);
+        entries.named_command(Command::EntryRefresh);
+        assert!(entries.query_key.is_none());
+        assert!(entries.refresh.is_some());
+        entries.named_command(Command::EntryNextMatch);
+        entries.named_command(Command::InputDeleteBackward);
+        assert_eq!(entries.query, "a");
+        settle(&mut entries);
+        assert_eq!(
+            entries.selected_target().unwrap().0,
+            entries.root().join("alpha")
+        );
+    }
+
+    #[test]
+    fn refresh_definition_changes_cancel_intent_without_a_query_key() {
+        struct NarrowingSnapshot(Snapshot);
+        impl EntrySnapshot for NarrowingSnapshot {
+            fn root(&self) -> &Path {
+                self.0.root()
+            }
+            fn narrows_directories(&self) -> bool {
+                true
+            }
+            fn prepare(
+                &self,
+                query: &str,
+                budget: usize,
+                selected: Option<&Path>,
+                permit: &WorkerPermit,
+            ) -> Result<EntryProjection, String> {
+                self.0.prepare(query, budget, selected, permit)
+            }
+        }
+        for change in [
+            "projects",
+            "scope",
+            "occurrences",
+            "narrow",
+            "parent",
+            "paste",
+        ] {
+            let mut entries = EntryWindow::new(
+                &SOURCE,
+                Arc::new(NarrowingSnapshot(Snapshot {
+                    root: PathBuf::from("/refresh-definition"),
+                    hidden: false,
+                })),
+                EntryPolicy::default(),
+            );
+            entries.size = (100, 20);
+            entries.schedule();
+            settle(&mut entries);
+            if change == "parent" {
+                assert!(matches!(entries.narrow_or_accept(), Action::Handled));
+                settle(&mut entries);
+                assert!(entries.directory_scope.is_some());
+            }
+            entries.named_command(Command::EntryRefresh);
+            assert!(entries.query_key.is_none());
+            assert!(entries.refresh.is_some());
+            entries.named_command(Command::EntryNextMatch);
+            assert_eq!(entries.selection_work.pending.len(), 1);
+            match change {
+                "projects" => {
+                    entries.named_command(Command::ZoxideProjects);
+                }
+                "scope" => {
+                    entries.named_command(Command::EntryContentScope);
+                }
+                "occurrences" => {
+                    entries.named_command(Command::EntryContentView);
+                }
+                "narrow" => {
+                    assert!(matches!(entries.narrow_or_accept(), Action::Handled));
+                    assert!(entries.directory_scope.is_some());
+                }
+                "parent" => {
+                    entries.named_command(Command::EntryParent);
+                    assert!(entries.directory_scope.is_none());
+                }
+                "paste" => {
+                    entries.command_text(Command::InputSelfInsert, "a");
+                }
+                _ => unreachable!(),
+            }
+            assert!(entries.selection_work.pending.is_empty(), "{change}");
+            settle(&mut entries);
+        }
+    }
+
+    #[test]
+    fn refresh_cursor_only_edit_preserves_current_match_intent() {
+        let mut entries = window();
+        entries.query = "a".to_owned();
+        entries.input_cursor = 1;
+        entries.schedule();
+        settle(&mut entries);
+        entries.named_command(Command::EntryRefresh);
+        entries.named_command(Command::EntryNextMatch);
+        entries.named_command(Command::InputBackwardChar);
+        assert_eq!(entries.input_cursor, 0);
+        assert_eq!(entries.selection_work.pending.len(), 1);
+        settle(&mut entries);
+        assert_eq!(
+            entries.selected_target().unwrap().0,
+            entries.root().join("beta")
+        );
     }
 
     #[test]
