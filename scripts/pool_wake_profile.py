@@ -181,30 +181,60 @@ def bounded_run(command, deadline, **kwargs):
         return subprocess.CompletedProcess(command, process.returncode, stdout, stderr)
 
 
+def binary_digest(path):
+    with path.open("rb") as binary:
+        return hashlib.file_digest(binary, "sha256").hexdigest()
+
+
+def run_plan(samples, rounds):
+    arms = [("control", False, None), ("null", False, None),
+            ("traced", True, None), ("fast", False, (2, 3)),
+            ("fast_traced", True, (2, 3)), ("dense", False, (2, 4)),
+            ("dense_traced", True, (2, 4))]
+    plan = [("warmup", False, None, 16)]
+    for round_id in range(rounds):
+        order = arms if round_id % 2 == 0 else list(reversed(arms))
+        plan.extend((f"{round_id}-{arm}", trace, cpus, samples)
+                    for arm, trace, cpus in order)
+    return plan
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--samples", type=int, default=500)
     parser.add_argument("--rounds", type=int, default=2)
+    parser.add_argument("--resume", action="store_true",
+                        help="reuse completed arms from the existing output directory")
+    parser.add_argument("--recover-only", action="store_true",
+                        help="with --resume, decode saved arms without collecting timing")
     args = parser.parse_args()
     if not 100 <= args.samples <= 1000 or not 1 <= args.rounds <= 2:
         parser.error("samples must be 100-1000 and rounds 1-2")
-    args.output.mkdir(exist_ok=False)
+    if args.recover_only and not args.resume:
+        parser.error("recover-only requires resume")
+    digest = binary_digest(args.binary)
+    inherited = sorted(os.sched_getaffinity(0))
+    previous_runs = {}
+    if args.resume:
+        previous = json.loads((args.output / "receipt.json").read_text())
+        if previous["sha256"] != digest or previous["inherited_mask"] != inherited:
+            raise ValueError("resume binary or inherited CPU mask differs from saved arms")
+        previous_runs = {run["arm"]: run for run in previous.get("runs", [])}
+    else:
+        args.output.mkdir(exist_ok=False)
     deadline = time.monotonic() + 840
     runs = []
     # Each traced arm has its own untraced match; the independent unpinned
     # null estimates variation before attributing any trace-induced difference.
-    arms = [("control", False, None), ("null", False, None),
-            ("traced", True, None), ("fast", False, (2, 3)),
-            ("fast_traced", True, (2, 3)), ("dense", False, (2, 4)),
-            ("dense_traced", True, (2, 4))]
-    plan = [("warmup", False, None, 16)]
-    for round_id in range(args.rounds):
-        order = arms if round_id % 2 == 0 else list(reversed(arms))
-        plan.extend((f"{round_id}-{arm}", trace, cpus, args.samples)
-                    for arm, trace, cpus in order)
+    plan = run_plan(args.samples, args.rounds)
+    pending = [arm for arm, _, _, _ in plan
+               if not (args.output / f"{arm}.stdout").is_file()]
     for arm, trace, cpus, samples in plan:
+        reused = (args.output / f"{arm}.stdout").is_file()
+        if args.recover_only and not reused:
+            continue
         env = dict(os.environ, OV_HOP_SAMPLES=str(samples), OV_HOP_GAP_US="30000")
         for key in ("OV_HOP_CALLER_CPU", "OV_HOP_DEST_CPU"):
             env.pop(key, None)
@@ -218,34 +248,60 @@ def main():
             command = ["perf", "record", "--clockid", "mono", "-a", "-m", "64",
                        "-o", str(data), *[arg for event in EVENTS for arg in ("-e", event)],
                        "--", *command]
-        output = bounded_run(["choom", "-n", "1000", "--", *command], deadline, env=env)
-        (args.output / f"{arm}.stdout").write_text(output.stdout)
-        (args.output / f"{arm}.stderr").write_text(output.stderr)
+        if reused:
+            output = subprocess.CompletedProcess([], 0,
+                (args.output / f"{arm}.stdout").read_text(),
+                (args.output / f"{arm}.stderr").read_text())
+        else:
+            output = bounded_run(["choom", "-n", "1000", "--", *command], deadline, env=env)
+            (args.output / f"{arm}.stdout").write_text(output.stdout)
+            (args.output / f"{arm}.stderr").write_text(output.stderr)
         if "lost" in output.stderr.lower():
             raise RuntimeError("perf reported event loss; stop attribution")
         record = read_record(output.stdout, samples)
+        if cpus and any((sample["start"]["aux"] & 0xfff,
+                         sample["entry"]["aux"] & 0xfff) != cpus
+                        for sample in record["observations"]):
+            raise ValueError("sample CPUs differ from the requested placement")
         events = []
         if trace:
-            decoded = bounded_run(["perf", "script", "--ns", "-i", str(data),
-                                   "-F", "tid,cpu,time,event,trace"], deadline)
-            if "lost" in decoded.stderr.lower():
-                raise RuntimeError("perf script reported event loss")
-            (args.output / f"{arm}.events").write_text(decoded.stdout)
-            events = parse_perf(decoded.stdout)
+            decoded_path = args.output / f"{arm}.events"
+            if reused and decoded_path.is_file():
+                decoded_text = decoded_path.read_text()
+            else:
+                decoded = bounded_run(["perf", "script", "--ns", "-i", str(data),
+                                       "-F", "tid,cpu,time,event,trace"], deadline)
+                if "lost" in decoded.stderr.lower():
+                    raise RuntimeError("perf script reported event loss")
+                decoded_path.write_text(decoded.stdout)
+                decoded_text = decoded.stdout
+            events = parse_perf(decoded_text)
         rows = attribute(record, events)
         if trace and not any(row["wake_matches"] == row["run_matches"] == 1 for row in rows):
             raise RuntimeError("trace yielded no complete scheduler joins")
-        run = dict(arm=arm, traced=trace, placement=cpus, raw=record,
-                   observations=rows, summary=summary(rows), load=os.getloadavg(),
+        prior = previous_runs.get(arm, {})
+        trusted_load = prior.get("load_is_measurement", False) or (
+            "reused" not in prior and "load" in prior)
+        # Offline recovery must never label its current load as the load of
+        # an earlier timing arm. Preserve a trustworthy saved load or leave it absent.
+        load = (prior["load"] if trusted_load else None) if reused else os.getloadavg()
+        run = dict(arm=arm, traced=trace, placement=cpus, reused=reused, raw=record,
+                   observations=rows, summary=summary(rows), load=load,
+                   load_is_measurement=trusted_load if reused else True,
                    by_core_class={kind: dict(count=sum(row["core_class"] == kind for row in rows),
                        summary=summary([row for row in rows if row["core_class"] == kind]))
                        for kind in ("fast", "dense")})
         runs.append(run)
+        if arm in pending:
+            pending.remove(arm)
         (args.output / "receipt.json").write_text(json.dumps(dict(
-            binary=str(args.binary.resolve()), sha256=hashlib.sha256(args.binary.read_bytes()).hexdigest(),
+            binary=str(args.binary.resolve()), sha256=digest,
             elapsed_s=840 - (deadline - time.monotonic()),
-            inherited_mask=sorted(os.sched_getaffinity(0)), runs=runs), indent=2) + "\n")
-        print(arm, json.dumps(run["summary"]), flush=True)
+            recover_only=args.recover_only, inherited_mask=inherited,
+            pending_arms=pending, runs=runs), indent=2) + "\n")
+        print("reused" if reused else "measured", arm, json.dumps(run["summary"]), flush=True)
+    if args.recover_only:
+        print("pending arms:", ", ".join(pending), flush=True)
 
 
 if __name__ == "__main__":

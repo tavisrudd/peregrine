@@ -1,6 +1,7 @@
 """Pure parser/join checks; these never start a process or timing workload."""
 import json
 import unittest
+from unittest.mock import patch
 from scripts import pool_wake_profile as wake
 
 
@@ -65,6 +66,77 @@ class PoolWakeTests(unittest.TestCase):
             wake.parse_perf("unrecognised data")
         with self.assertRaises(ValueError):
             wake.read_record("OV_POOL " + json.dumps(record()), 2)
+
+    def test_offline_resume_never_restarts_completed_arms(self):
+        saved = {"warmup", "0-control", "0-null", "0-traced"}
+        metadata = dict(sha256="digest", inherited_mask=list(range(24)))
+        writes = {}
+        events = """20 [002] 0.000001150: sched:sched_waking: pid=21 target_cpu=003
+0 [003] 0.000001350: sched:sched_switch: swapper/3:0 [120] S ==> ov-pool:21 [120]
+"""
+
+        def exists(path):
+            return path.stem in saved or path.name == "receipt.json"
+
+        def read(path, *args, **kwargs):
+            if path.name == "receipt.json":
+                return json.dumps(metadata)
+            self.assertIn(path.stem, saved)
+            if path.suffix == ".stderr":
+                return ""
+            if path.suffix == ".events":
+                return events
+            self.assertEqual(path.suffix, ".stdout")
+            raw = record()
+            count = 16 if path.stem == "warmup" else 500
+            raw.update(samples=count, observations=raw["observations"] * count)
+            return "OV_POOL " + json.dumps(raw)
+
+        def write(path, text):
+            writes[path.name] = text
+
+        args = ["pool_wake_profile", "/retained-tests", "--output", "/saved",
+                "--resume", "--recover-only"]
+        with patch("sys.argv", args), patch.object(wake, "binary_digest", return_value="digest"), \
+                patch.object(wake.os, "sched_getaffinity", return_value=set(range(24))), \
+                patch.object(wake.Path, "is_file", exists), \
+                patch.object(wake.Path, "read_text", read), \
+                patch.object(wake.Path, "write_text", write), \
+                patch.object(wake.Path, "mkdir") as mkdir, \
+                patch.object(wake, "bounded_run") as run, patch("builtins.print"):
+            wake.main()
+            mkdir.assert_not_called()
+            run.assert_not_called()
+            result = json.loads(writes["receipt.json"])
+            self.assertEqual({row["arm"] for row in result["runs"]}, saved)
+            self.assertTrue(all(row["reused"] for row in result["runs"]))
+            self.assertEqual(result["pending_arms"], [
+                "0-fast", "0-fast_traced", "0-dense", "0-dense_traced",
+                "1-dense_traced", "1-dense", "1-fast_traced", "1-fast",
+                "1-traced", "1-null", "1-control"])
+            self.assertEqual(len(result["pending_arms"]) * 500 * .03, 165)
+            self.assertTrue(all(row["load"] is None for row in result["runs"]))
+            # In normal resume mode, only the missing arm can launch a process.
+            args.remove("--recover-only")
+            raw = record()
+            raw.update(samples=500, observations=raw["observations"] * 500)
+            run.return_value = wake.subprocess.CompletedProcess([], 0,
+                "OV_POOL " + json.dumps(raw), "")
+            with patch.object(wake, "run_plan", return_value=[
+                    ("0-control", False, None, 500), ("1-control", False, None, 500)]):
+                wake.main()
+            run.assert_called_once()
+            self.assertIn("/retained-tests", run.call_args.args[0])
+            result = json.loads(writes["receipt.json"])
+            self.assertEqual([row["reused"] for row in result["runs"]], [True, False])
+            self.assertEqual(result["pending_arms"], [])
+            self.assertIsNone(result["runs"][0]["load"])
+            self.assertTrue(result["runs"][1]["load_is_measurement"])
+            run.reset_mock()
+            metadata["sha256"] = "another-binary"
+            with self.assertRaisesRegex(ValueError, "resume binary"):
+                wake.main()
+            run.assert_not_called()
 
     def test_low_sample_tail_and_aux_numa_bits(self):
         self.assertEqual(wake.quantiles([1, 2, 3]), dict(p50=2, p99=3))
