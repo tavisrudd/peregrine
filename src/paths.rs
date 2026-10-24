@@ -67,6 +67,37 @@ pub(crate) fn file_listing_command(root: &Path, no_ignore: bool, hidden: bool) -
     command
 }
 
+// Test-only filesystem injection is scoped to the caller thread, like the
+// allocation counter; worker probes cannot be mistaken for input-thread work.
+#[cfg(test)]
+thread_local! {
+    static DISPLAY_PATH_PROBE: std::cell::RefCell<Option<std::sync::Arc<dyn Fn() + Send + Sync>>> =
+        const { std::cell::RefCell::new(None) };
+}
+#[cfg(test)]
+pub(crate) fn with_display_path_filesystem_probe<R>(
+    probe: std::sync::Arc<dyn Fn() + Send + Sync>,
+    run: impl FnOnce() -> R,
+) -> R {
+    struct Restore(Option<std::sync::Arc<dyn Fn() + Send + Sync>>);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            DISPLAY_PATH_PROBE.with(|slot| slot.replace(self.0.take()));
+        }
+    }
+    let _restore = Restore(DISPLAY_PATH_PROBE.with(|slot| slot.replace(Some(probe))));
+    run()
+}
+#[inline]
+fn display_path_filesystem_probe() {
+    #[cfg(test)]
+    DISPLAY_PATH_PROBE.with(|slot| {
+        if let Some(probe) = slot.borrow().as_ref() {
+            probe();
+        }
+    });
+}
+
 pub(crate) fn display_path(path: &Path) -> String {
     if let Some(uri) = crate::frontend::label(path) {
         return uri;
@@ -74,14 +105,27 @@ pub(crate) fn display_path(path: &Path) -> String {
     if let Some(name) = stdin_name(path) {
         return name;
     }
+    display_path_filesystem_probe();
     let absolute = path.canonicalize().unwrap_or_else(|_| {
+        display_path_filesystem_probe();
         env::current_dir()
             .unwrap_or_else(|_| PathBuf::from("."))
             .join(path)
     });
     if let Some(root) = absolute.ancestors().find(|candidate| {
-        candidate.join(".git").exists()
-            || (candidate.join("notes").is_dir() && candidate.join("AGENTS.md").is_file())
+        let exists = |name| {
+            display_path_filesystem_probe();
+            candidate.join(name).exists()
+        };
+        let is_dir = |name| {
+            display_path_filesystem_probe();
+            candidate.join(name).is_dir()
+        };
+        let is_file = |name| {
+            display_path_filesystem_probe();
+            candidate.join(name).is_file()
+        };
+        exists(".git") || (is_dir("notes") && is_file("AGENTS.md"))
     }) {
         if let Ok(relative) = absolute.strip_prefix(root) {
             // The project root itself has an empty relative path; label it by

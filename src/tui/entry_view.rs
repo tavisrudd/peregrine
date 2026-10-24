@@ -1,5 +1,7 @@
 //! Generic generated entry buffers: immutable facts, window search and previews.
+mod chrome;
 mod publication;
+use chrome::EntryChrome;
 pub(super) mod speculative;
 use super::{
     canvas::{Canvas, Rect},
@@ -949,16 +951,23 @@ impl Drop for EntryProjection {
     }
 }
 #[derive(Clone)]
-pub(crate) struct OwnedSnapshot(Arc<Retired<Arc<dyn EntrySnapshot>>>);
+pub(crate) struct OwnedSnapshot(Arc<Retired<SnapshotOwner>>);
+struct SnapshotOwner {
+    snapshot: Arc<dyn EntrySnapshot>,
+    labels: chrome::LabelCache,
+}
 impl OwnedSnapshot {
     pub(crate) fn new(snapshot: Arc<dyn EntrySnapshot>) -> Self {
-        Self(Arc::new(Retired::new(snapshot)))
+        Self(Arc::new(Retired::new(SnapshotOwner {
+            snapshot,
+            labels: Default::default(),
+        })))
     }
 }
 impl std::ops::Deref for OwnedSnapshot {
     type Target = Arc<dyn EntrySnapshot>;
     fn deref(&self) -> &Self::Target {
-        self.0 .0.as_ref().expect("live entry snapshot")
+        &self.0 .0.as_ref().expect("live entry snapshot").snapshot
     }
 }
 
@@ -980,6 +989,7 @@ pub(super) struct EntryBuffer {
     current: Mutex<SharedEntries>,
 }
 struct Prepared {
+    chrome: Option<EntryChrome>,
     revision: u64,
     generation: u64,
     projection: EntryProjection,
@@ -1025,6 +1035,7 @@ impl Prepared {
             })
             .unwrap_or(keyboard_start);
         let mut prepared = Self {
+            chrome: None,
             revision,
             generation: 0,
             collection_status: String::new(),
@@ -1078,6 +1089,21 @@ impl Prepared {
         if let Some((_, index)) = found {
             self.selected = index;
         }
+    }
+}
+impl Prepared {
+    fn prepare_chrome(
+        mut self,
+        snapshot: &OwnedSnapshot,
+        permit: &WorkerPermit,
+    ) -> Result<Self, String> {
+        self.chrome = Some(EntryChrome::prepare(
+            snapshot.root(),
+            &self.projection.rows,
+            &snapshot.0 .0.as_ref().expect("live entry snapshot").labels,
+            permit,
+        )?);
+        Ok(self)
     }
 }
 #[derive(Clone, PartialEq, Eq)]
@@ -1141,6 +1167,7 @@ impl OwnedQuery {
 /// Immutable geometry and selection captured before query work begins. Both
 /// the fused first projection and later geometry-only requests use this path.
 struct ProjectionRequest {
+    snapshot: OwnedSnapshot,
     revision: u64,
     generation: u64,
     size: (usize, usize),
@@ -1159,7 +1186,8 @@ impl ProjectionRequest {
         if let Some(initial) = self.initial {
             projection.prefer_initial(initial);
         }
-        let mut prepared = Prepared::new(self.revision, projection);
+        let mut prepared =
+            Prepared::new(self.revision, projection).prepare_chrome(&self.snapshot, permit)?;
         if let Some(collection) = &self.collection {
             prepared.decorate_selection(collection);
         }
@@ -1244,6 +1272,7 @@ pub(super) struct EntryWindow {
     root_label: String,
     root_path: crate::paths::DirectoryPathLabel,
     selection_label: String,
+    selection_labels: Vec<String>,
     metadata_path: Option<PathBuf>,
     metadata_revision: u64,
     metadata_job: Option<WorkerJob<super::file_info::SelectionInfo>>,
@@ -1287,7 +1316,9 @@ impl EntryWindow {
         policy: EntryPolicy,
         root_policy: Option<super::root_policy::RootPolicy>,
     ) -> Self {
-        let root_label = ov_text::sanitize_label_owned(crate::paths::display_path(snapshot.root()));
+        // An unopened seed has no prepared rows yet. Its lexical label is replaced
+        // atomically with the first worker-prepared projection and chrome.
+        let root_label = crate::paths::display_home_path(snapshot.root());
         let root_path = crate::paths::DirectoryPathLabel::new(
             snapshot.root(),
             root_policy
@@ -1304,6 +1335,7 @@ impl EntryWindow {
             root_label,
             root_path,
             selection_label: String::new(),
+            selection_labels: Vec::new(),
             modeline: Default::default(),
             metadata_path: None,
             metadata_revision: 0,
@@ -1524,6 +1556,7 @@ impl EntryWindow {
     }
     fn projection_request(&self) -> ProjectionRequest {
         ProjectionRequest {
+            snapshot: self.snapshot.clone(),
             revision: self.revision,
             generation: self.projection_generation,
             size: self.size,
@@ -1745,7 +1778,17 @@ impl EntryWindow {
         self.metadata_job = None;
         self.selection_label.clear();
         if let Some(path) = &path {
-            self.selection_label = ov_text::sanitize_label_owned(crate::paths::display_path(path));
+            if let Some(label) = self
+                .selectable
+                .get(self.selected)
+                .and_then(|row| self.selection_labels.get(*row))
+            {
+                self.selection_label.push_str(label);
+            } else {
+                // Unprepared/test seeds have only lexical facts; never probe here.
+                self.selection_label
+                    .push_str(&crate::paths::display_home_path(path));
+            }
             if has_metadata && self.refresh.is_none() {
                 let target = path.clone();
                 self.metadata_job =
@@ -1896,7 +1939,14 @@ impl EntryWindow {
         self.preferred_target = None;
         self.reset_tree_focus = false;
         self.collection_status = prepared.collection_status;
+        let labels = if let Some(chrome) = prepared.chrome.take() {
+            self.root_label = chrome.root;
+            chrome.selection
+        } else {
+            Vec::new()
+        };
         retire((
+            std::mem::replace(&mut self.selection_labels, labels),
             std::mem::replace(&mut self.projection, prepared.projection),
             std::mem::replace(&mut self.selectable, prepared.selectable),
             std::mem::replace(&mut self.matches, prepared.matches),
@@ -3275,7 +3325,9 @@ fn prepare_loaded_entry_provider(
     entries.query_facts = Some(facts);
     entries.startup_query_error = query_error;
     permit.trace_task("entry-install", || {
-        entries.install_projection(Prepared::new(0, projection));
+        entries.install_projection(
+            Prepared::new(0, projection).prepare_chrome(&entries.snapshot, permit)?,
+        );
         Ok(())
     })?;
     entries
@@ -4075,6 +4127,102 @@ mod tests {
         window.schedule();
         settle(&mut window);
         window
+    }
+
+    #[test]
+    fn prepared_entry_labels_preserve_paths_without_input_filesystem_probes() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let fixture = FileFixture::new("prepared-labels-界");
+        std::fs::write(fixture.0.join(".git"), "gitdir: elsewhere").unwrap();
+        let root = fixture.0.clone();
+        let snapshot: Arc<dyn EntrySnapshot> = Arc::new(Snapshot {
+            root: root.clone(),
+            hidden: true,
+        });
+        let counter = Arc::new(AtomicUsize::new(0));
+        let probes = counter.clone();
+        let probe: Arc<dyn Fn() + Send + Sync> = Arc::new(move || {
+            probes.fetch_add(1, Ordering::Relaxed);
+        });
+        let worker_probe = probe.clone();
+        let worker_counter = counter.clone();
+        let worker_snapshot = OwnedSnapshot::new(snapshot.clone());
+        let mut job = WorkerJob::spawn("entry-label-test", move |permit| {
+            crate::paths::with_display_path_filesystem_probe(worker_probe, || {
+                let mut projection = worker_snapshot.prepare("", 30, None, permit)?;
+                projection.rows.push(EntryRow {
+                    candidate: None,
+                    text: "界-é".to_owned(),
+                    highlights: Vec::new(),
+                    level: 1,
+                    matched: true,
+                    target: Some((root.join("界-é"), false)),
+                    location: None,
+                    gutter: TreeGutter::default(),
+                });
+                let prepared =
+                    Prepared::new(0, projection).prepare_chrome(&worker_snapshot, permit)?;
+                let probes = worker_counter.load(Ordering::Relaxed);
+                let _repeated = EntryChrome::prepare(
+                    worker_snapshot.root(),
+                    &prepared.projection.rows,
+                    &worker_snapshot.0 .0.as_ref().unwrap().labels,
+                    permit,
+                )?;
+                assert_eq!(
+                    worker_counter.load(Ordering::Relaxed),
+                    probes,
+                    "the same snapshot reuses its resolved path labels"
+                );
+                Ok(prepared)
+            })
+        });
+        job.wait_ready();
+        let prepared = job.poll().unwrap().unwrap();
+        assert!(
+            counter.load(Ordering::Relaxed) > 0,
+            "worker probes are injected"
+        );
+        let expected_root = crate::paths::display_path(&fixture.0);
+        let expected: Vec<_> = prepared
+            .selectable
+            .iter()
+            .map(|row| {
+                crate::paths::display_path(
+                    &prepared.projection.rows[*row].target.as_ref().unwrap().0,
+                )
+            })
+            .collect();
+        assert!(expected.iter().any(|label| label == "界-é"));
+        counter.store(0, Ordering::Relaxed);
+        crate::paths::with_display_path_filesystem_probe(probe, || {
+            let mut entries = EntryWindow::new(&SOURCE, snapshot, EntryPolicy::default());
+            entries.previewing = false;
+            entries.install_projection(prepared);
+            assert_eq!(entries.root_label, expected_root);
+            for _ in 0..3 {
+                for (index, label) in expected.iter().enumerate() {
+                    entries.selected = index;
+                    entries.select_metadata();
+                    assert_eq!(entries.modeline_path(), label);
+                }
+            }
+            let (_, allocations) = count_allocations(|| {
+                for step in 0..100 {
+                    entries.selected = step % expected.len();
+                    entries.select_metadata();
+                }
+            });
+            assert!(
+                allocations <= 200,
+                "warm label selection allocated {allocations}"
+            );
+            assert_eq!(
+                counter.load(Ordering::Relaxed),
+                0,
+                "input thread probed labels"
+            );
+        });
     }
 
     #[test]

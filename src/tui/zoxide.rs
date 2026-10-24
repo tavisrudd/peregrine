@@ -492,6 +492,35 @@ mod tests {
         }
     }
 
+    #[test]
+    fn menu_construction_does_not_probe_label_filesystem() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let count = Arc::new(AtomicUsize::new(0));
+        let observed = count.clone();
+        crate::paths::with_display_path_filesystem_probe(
+            Arc::new(move || {
+                observed.fetch_add(1, Ordering::Relaxed);
+            }),
+            || {
+                let _menu = Menu::new(
+                    PathBuf::from("/unopened-界-root"),
+                    ("origin.org".into(), None),
+                    WindowRef {
+                        frame: super::super::window::FrameId(0),
+                        window: super::super::window::WindowId::FIRST,
+                    },
+                    None,
+                    ScreenSize {
+                        width: 100,
+                        height: 30,
+                    },
+                    String::new(),
+                );
+                assert_eq!(count.load(Ordering::Relaxed), 0);
+            },
+        );
+    }
+
     fn menu(snapshot: Snapshot, source: &'static dyn EntrySource) -> Menu {
         let mut entries = EntryWindow::from_snapshot(
             source,
