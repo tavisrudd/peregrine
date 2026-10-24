@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C833
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C364 bug hunt finding (2026-10-21)
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,21 @@
 :ID: org:01a161ed-f586-72f1-a499-eb39b626d9b7
 :ADDED: [2026-10-21 Wed 21:45]
 :END:
+:CLOCK:
+CLOCK: [2026-10-23 Fri 16:33]--[2026-10-23 Fri 16:58] => 0:25
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-23 Fri 16:32]
+  Agent: opus-5.5-medium
+  Session-ID: f6e0a83f-f5e6-409f-b018-084de4c1f053
+- Clock-in [2026-10-23 Fri 16:33]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Clock-out [2026-10-23 Fri 16:58]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+- Card state STARTED → DONE [2026-10-23 Fri 17:04]
+  Note: cb12b6d5
   Agent: opus-5.5-medium
   Session-ID: f6e0a83f-f5e6-409f-b018-084de4c1f053
 :END:
@@ -59,26 +72,139 @@ Out of scope: the repeated block-closing scan in the Org scanner
 ([[file:../C287/index.org][C287]]), other inline grammar, long-line caps.
 
 Done when:
-- [ ] =bare_url_len= keeps a running delimiter balance and trims in one pass,
+- [X] =bare_url_len= keeps a running delimiter balance and trims in one pass,
   with the current punctuation and =*/= policy; existing URL boundary tests
   pass unchanged.
-- [ ] Date coloring checks the date prefix before searching for a closer, or
+- [X] Date coloring checks the date prefix before searching for a closer, or
   otherwise visits each byte a bounded number of times.
-- [ ] Scaling regressions, by visited-byte counts or an input that finished
+- [X] Scaling regressions, by visited-byte counts or an input that finished
   in well under a second only when linear (no timing benchmark), cover a long
   run of unmatched =)=, balanced parentheses, and a drawer value of unclosed
   =[= and mixed =<= candidates; they fail on main.
-- [ ] Normal dates, links next to dates, and URLs ending in =).,= render as
+- [X] Normal dates, links next to dates, and URLs ending in =).,= render as
   before.
 
 Stop and record if: preserving the exact trimming result for nested mixed
 brackets needs more than a running count.
 
-* TODO Single-pass suffix and date scans
+* DONE Single-pass suffix and date scans
 :PROPERTIES:
 :ID: org:01a161ed-f586-72f1-a499-eb3603d789cb
 :ADDED: [2026-10-21 Wed 21:45]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-23 Fri 16:57] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a161c2-6375-7110-b829-f1cd7cf4ffa3
+:END:
 
 Count delimiters once and update the counts as suffix bytes are dropped;
 test the date prefix at the opener before any closer search.
+
+For 20,000 unmatched URL closers, recounting two delimiter totals per trim
+visits about 400 million bytes. A running balance reduces that to one token
+scan and one suffix walk. Drawer scans validate the fixed-width date
+prefix first and remember an absent closer for each delimiter kind; successful
+matches advance the consumed boundary. Thus even repeated valid date prefixes
+without closers require only a bounded number of whole-value scans.
+
+The byte-work probes fail deterministically on the original implementations:
+at 256 unmatched closers the URL scan visits 71,170 bytes, and 256 unclosed
+square openers make the drawer scan visit 33,152 bytes. Their linear bounds
+are 800 and 3,584 bytes. The corrected scans pass the same probes through
+32,768 repeats, including balanced URLs and alternating valid, unclosed date
+prefixes. No timing threshold is used in these regressions.
+
+The suffix walk uses one delimiter count when a bracket is reached, then
+updates it for removed closers. A mixed-delimiter enumeration agrees with the
+original trimmer, so the stop rule does not apply. Drawer coloring skips
+consumed dates and caches each missing closer independently. Nested date
+styles and copied source offsets are covered, and warmed scan/output reuse
+allocates nothing. Existing URL boundary assertions are unchanged.
+
+[[file-rev:cb12b6d5:src/render.rs][The fix]] passes formatting, full workspace
+tests and all-target workspace clippy after rebasing onto main. The renderer
+context describes the linear scans and their zero-allocation warm path.
+
+Native release comparison: control =2cbc7f4a8269=, candidate =c0cd824808ae=,
+Rust 1.99.0, core 20, decorated/color =--print= at width 100, ASLR disabled.
+Each case has a discarded warm-up per arm and six rotating control/candidate/
+control-null rounds. All outputs match byte-for-byte and counters are fully
+enabled. The A/A instruction ratio ranges from 0.999424 to 1.000052.
+
+| Suffix          | Bytes | Control M instructions | Candidate M instructions |
+|-----------------+-------+------------------------+--------------------------|
+| Unmatched =)=   | 20000 |               5121.143 |                    6.401 |
+| Unmatched =)=   | 40000 |              20464.076 |                    9.605 |
+| Unmatched =)=   | 80000 |              81824.936 |                   16.015 |
+| Balanced =( )=  | 20000 |                  7.378 |                    6.756 |
+| Balanced =( )=  | 40000 |                 11.553 |                   10.308 |
+| Balanced =( )=  | 80000 |                 19.908 |                   17.418 |
+
+After subtracting the smaller size, doubling the added unmatched suffix work
+multiplies candidate instructions by 2.001, versus 3.999 for the control.
+Balanced URLs also remain linear and use fewer instructions. A small ordinary
+URL/link/date fixture has an instruction ratio of 0.999870, within the A/A
+noise. Drawer scaling is checked by the deterministic byte-work probes;
+ordinary printing hides drawers.
+
+Supplementary launcher-to-exit medians, including perf startup, are 244, 943
+and 3,666 ms for the unmatched control cases and 14–15 ms for the candidate.
+The host was shared; the one-minute load average after capture was 1.98.
+Instruction counts establish scaling independently of those process timings.
+
+The scaling inputs are =* URL=, a newline, =https://x/= and the suffix, then
+a final newline. Balanced suffixes contain half openers followed by half
+closers. Concatenating the six inputs in table order has SHA-256:
+=373eb204add0f271595bdc48ce7db6a0a774351a7613d6c5a39550d10394d06a=.
+
+#+begin_src sh
+# Retain both native arms with the same toolchain.
+scripts/retain-bin.sh 2cbc7f4a8269
+scripts/retain-bin.sh c0cd824808ae
+# Generate one input; repeat with 40000 and 80000 suffix bytes.
+C833_FIXTURE=~/.cache/org-view/url-suffix.org
+python3 -c 'print("* URL\nhttps://x/" + ")" * 20000)' > "$C833_FIXTURE"
+# Substitute each retained arm and rotate a second control as the A/A null.
+perf stat -e instructions:u -- taskset -c 20 setarch x86_64 -R \
+  "$RETAINED_ARM" --print --pretty --width 100 "$C833_FIXTURE" > /dev/null
+#+end_src
+
+** Review 2026-10-23
+:PROPERTIES:
+:ID: org:01a16b35-4692-76f0-8aac-92b369371294
+:ADDED: [2026-10-23 Fri 17:00]
+:END:
+Verdict: land [[file-rev:cb12b6d5:src/render.rs][c0cd8248]]. Zero defects.
+
+The URL balance preserves the old independent delimiter-count rule, including
+mixed brackets, punctuation, closing =*/= and empty scheme suffixes. Trimming
+cannot cross the scheme's final slash. Date prefix checks use byte slices,
+so Unicode cannot introduce a slicing panic. Successful closer searches
+consume their ranges; each delimiter kind permits only one failed search.
+Both recognizers are linear and retain stack-only scan state. The warm
+allocation regression covers output and provenance reuse. Rule 8 adds no
+requirement here: these scans run during requested rendering, with no new
+idle readiness checks.
+
+Both renderers call the changed shared recognizers. Existing drawer parity
+coverage includes neighboring links, dates, faces and source maps; the new
+nested-date assertions retain those source offsets. The deterministic work
+observers count the expensive scans in the production implementations, and
+the old repeated searches exceed their bounds. Existing URL boundary tests
+are unchanged. Review did not rebuild or rerun the workspace tests.
+
+Independent retained-binary checks found byte-identical decorated, colored
+output at widths 54 and 100 for README, performance.org, renderer context
+and a generated corpus of short URL suffixes, including Unicode and empty
+hosts. An independent comparison of old and new date-selection rules agreed
+on 100,000 generated mixed-opener, closer and date-prefix cases.
+
+The recorded retained comparison uses an unchanged renderer control across
+the intervening supervisor-only commits. Its near-unity A/A ratios and
+size differences support quadratic control versus linear candidate work;
+ordinary-fixture parity and the noise-sized instruction ratio support the
+unchanged ordinary path. Measurements were not rerun. No intended visual
+change or new UI interaction requires a terminal exercise.
+
+Pre-existing bugs: none identified within this review's scope.
