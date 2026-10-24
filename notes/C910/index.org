@@ -1,0 +1,71 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C910
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request 2026-10-23: code growth review; run after C894 lands
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 92f61b98-7247-4357-9532-c0560bb3dcb2
+:ID: org:01a16bfc-bef9-7570-ba78-d3c7d7c215b4
+:ADDED: [2026-10-23 Fri 20:38]
+:DEPENDS_ON: C894
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C894 [2026-10-23 Fri 20:38]
+  Agent: opus-5.5-medium
+  Session-ID: 92f61b98-7247-4357-9532-c0560bb3dcb2
+:END:
+#+title: C910 — Simplify today's landed work and move the terminal decoder out of vendored crossterm
+#+date: 2026-10-23
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a16bfc-bef9-7570-ba78-d3c6cfe8eae1
+:ADDED: [2026-10-23 Fri 20:38]
+:END:
+
+On 2026-10-23 main gained about 4,600 source lines across 17 cards (about
+half tests), and C894 adds about 4,800 more, including a roughly 400-line net
+patch to vendored crossterm. Tavis asked for a simplification pass once C894
+lands.
+
+Two parts:
+
+- Move the bounded terminal decoder that C894 added as
+  =vendor/crossterm/src/event/ingress.rs= into our own crate, leaving
+  crossterm with the smallest patch that exposes its sequence recognizer
+  (=parse_event=) and the read timestamp hook. Both the direct reader and the
+  listener keep using the one decoder.
+- Review the larger landed changes of the day for duplicated test helpers,
+  per-card fixtures that could share one helper, and production code that
+  more than one card added for the same purpose: C903, C899, C897, C894,
+  C888, C844, C907 first.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a16bfc-bef9-7570-ba78-d3c592f5d2f3
+:ADDED: [2026-10-23 Fri 20:38]
+:END:
+
+Starts after C894 lands. Behaviour-preserving only: no feature, policy or
+measurement change.
+
+Done when:
+- [ ] The crossterm patch shrinks to the exposure the decoder needs; the
+  decoder lives outside =vendor/=, with its tests.
+- [ ] Each duplicate found is merged or recorded with the reason it stays.
+- [ ] Workspace tests, clippy and the quick gate pass; the quick gate shows
+  no regression.
+
+Stop and record if: moving the decoder needs crossterm internals beyond
+=parse_event= and the timestamp hook.
+
+* TODO Decoder move and duplicate review
+:PROPERTIES:
+:ID: org:01a16bfc-bef9-7570-ba78-d3c4b558195d
+:ADDED: [2026-10-23 Fri 20:38]
+:END:
+
+Move the decoder, then review the day's duplicates.
