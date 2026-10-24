@@ -111,7 +111,6 @@ One implementer for the group; each card is its own commit.
 - [[file:../C847/index.org][C847]] — Mark label mode from loaded content.
 - [[file:../C848/index.org][C848]] — Mark label cancellation and highlighting cost.
 - [[file:../C851/index.org][C851]] — Disk log rotation across viewer processes.
-- [[file:../C852/index.org][C852]] — Isearch harness query prefixes by byte offset.
 - [[file:../C853/index.org][C853]] — Browser memory reuse check with two rounds.
 - [[file:../C854/index.org][C854]] — Org fold planning work on the UI thread.
 - [[file:../C855/index.org][C855]] — Document draw copies the active link pulse.
