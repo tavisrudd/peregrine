@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C816
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Observed on C484, C769 and C800 workspace runs (2026-10-21)
 :CREATED_BY: opus-5.5-medium
@@ -17,6 +17,9 @@
 - Clock-out [2026-10-21 Wed 20:05]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Card state TODO → STARTED [2026-10-23 Fri 18:44]
+  Agent: opus-5.5-medium
+  Session-ID: 92f61b98-7247-4357-9532-c0560bb3dcb2
 :END:
 :CLOCK:
 CLOCK: [2026-10-21 Wed 20:03]--[2026-10-21 Wed 20:05] => 0:02
