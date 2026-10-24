@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C915
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-10-24: pool wake review; mi_collect(true) contradicts its comment
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,35 @@
 :ID: org:01a16f31-4e5a-77e3-8334-0a0038ec455c
 :ADDED: [2026-10-24 Sat 11:34]
 :END:
+:CLOCK:
+CLOCK: [2026-10-24 Sat 13:24]--[2026-10-24 Sat 13:49] => 0:25
+CLOCK: [2026-10-24 Sat 13:50]--[2026-10-24 Sat 13:53] => 0:03
+CLOCK: [2026-10-24 Sat 13:54]--[2026-10-24 Sat 14:02] => 0:08
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-24 Sat 13:23]
+  Agent: opus-5.5-medium
+  Session-ID: dab8287b-f537-4b44-920f-33d75f4e1b80
+- Clock-in [2026-10-24 Sat 13:24]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f07-f3d9-70a0-9c91-e929acfd4622
+- Clock-out [2026-10-24 Sat 13:49]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f07-f3d9-70a0-9c91-e929acfd4622
+- Clock-in [2026-10-24 Sat 13:50]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f07-f3d9-70a0-9c91-e929acfd4622
+- Clock-out [2026-10-24 Sat 13:53]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f07-f3d9-70a0-9c91-e929acfd4622
+- Clock-in [2026-10-24 Sat 13:54]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f07-f3d9-70a0-9c91-e929acfd4622
+- Clock-out [2026-10-24 Sat 14:02]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f07-f3d9-70a0-9c91-e929acfd4622
+- Card state STARTED → DONE [2026-10-24 Sat 14:02]
+  Note: landed aebe19e4; supervisor diff check
   Agent: opus-5.5-medium
   Session-ID: dab8287b-f537-4b44-920f-33d75f4e1b80
 :END:
@@ -47,23 +74,181 @@ Out of scope: the wake mechanism (futex today; C914 times it), lane sizes,
 scheduling settings (C909).
 
 Done when:
-- [ ] The collection argument is chosen on evidence (resident memory after
+- [X] The collection argument is chosen on evidence (resident memory after
   a burst of parse jobs with =true= and =false=, and the collection time
   per job), and the comment states the reason.
-- [ ] A finished thread is on the idle list before or without waiting for
+- [X] A finished thread is on the idle list before or without waiting for
   its collection, so a submission right after a job ends reuses it; a
   regression with a barrier-held collection proves no overflow thread
   starts.
-- [ ] The pool's existing memory and reuse tests pass.
+- [X] The pool's existing memory and reuse tests pass.
 
 Stop and record if: making the thread visible as idle before collecting
 lets a new job start on a heap mid-collection (mimalloc's collection is
 per-thread, so the job would run after it on the same thread; check this).
 
-* TODO Idle before collection
+* DONE Idle before collection
 :PROPERTIES:
 :ID: org:01a16f31-8155-7415-a03a-b7b4abffaccf
 :ADDED: [2026-10-24 Sat 11:34]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-24 Sat 14:02] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f07-f3d9-70a0-9c91-e929acfd4622
+:END:
 
 Reorder and fix the argument with the regression above.
+
+** Collection result
+:PROPERTIES:
+:ID: org:01a16fb1-05d8-70ef-a013-b521df2a8c32
+:ADDED: [2026-10-24 Sat 13:53]
+:END:
+Retain =mi_collect(true)=. After the parse burst it returns the worker's
+resident memory close to the warmed baseline, while non-forced collection
+retains about 44.7 MiB more on this one resident. That difference is much
+larger than the forced A/A spread and agrees with the older mixed-workload
+memory evidence on [[file:../C687/index.org][C687]]. The code comment explains
+why forced release matters when the heap may remain parked indefinitely.
+
+The approved native release comparison at =83c51ece= completed in 120.75
+seconds, within its four-minute budget. All 21 child invocations completed;
+the warm-up invocation of each arm is discarded. Six fresh processes per
+arm each contribute eight collection samples. All jobs used the same
+private resident; every child was reaped and no profile process remains.
+The run was pinned to CPU 18. Other-core builds were permitted, so resident
+memory and thread CPU time are primary; wall time is descriptive only.
+
+The table gives medians of final post-burst memory over six processes, and
+pooled per-job CPU medians and observed ranges over 48 samples. Warmed RSS
+was approximately 22.0 MiB for every arm. Memory includes the parser's C
+heap; the anonymous column separates it from executable/file-backed pages.
+
+| Arm         | RSS MiB | Anon MiB | CPU p50 us | CPU min/max us    |
+|-------------+---------+----------+------------+-------------------|
+| Forced      | 22.068  | 16.338   | 2298.14    | 1807.53 / 3553.79 |
+| Non-forced  | 66.777  | 61.051   | 3.827      | 3.016 / 6.482     |
+| Forced null | 22.029  | 16.338   | 2336.63    | 1645.78 / 5883.03 |
+
+Forced post-burst RSS ranges from 22.012 to 22.133 MiB; its null ranges
+from 21.969 to 22.078 MiB. Non-forced ranges from 66.195 to 67.773 MiB.
+Forced per-process median collection CPU ranges from 2.106 to 2.575 ms;
+the forced null ranges from 1.929 to 3.309 ms. Precise timing ratios are
+not needed for this decision. The CPU interval includes clock bookkeeping,
+which is material to the few-microsecond non-forced samples.
+
+Descriptive wall medians per collection are 2.309 ms forced, 2.565 us
+non-forced and 2.349 ms null. These wall values do not establish a latency
+improvement. A task admitted while a resident collects still waits for that
+same thread's collection; this change avoids its unnecessary overflow
+start, rather than removing that wait. No before/after UI or C914 hop speed
+claim is made. The barrier regression establishes safe reuse independently.
+
+Reproduction uses a clean checkout of final revision =aebe19e4= and its
+retained native release test executable. Its pool source is byte-identical
+to the measured pre-rebase =83c51ece=:
+
+#+begin_src sh
+# Build the exact revision's native executable and tests.
+scripts/retain-bin.sh --tree --tests
+# After GO, substitute the retained test executable printed above.
+env -u OV_POOL_COLLECTION_PROFILE_CHILD choom -n 1000 -- taskset -c 18 \
+  RETAINED_TESTS --exact worker::pool::tests::collection_profile \
+  --ignored --nocapture --test-threads=1
+#+end_src
+
+The final verification below closes the remaining checks. No further
+measurement or additional workload is needed for the evidence gate.
+
+** Cost model
+:PROPERTIES:
+:ID: org:01a16f9d-8c32-720f-abe3-772db15509e7
+:ADDED: [2026-10-24 Sat 13:32]
+:END:
+One submission arriving during a finished resident's collection can reuse
+its slot instead of starting one overflow thread. C914's quiet 30 ms
+cohort measured about 0.43 ms for a new thread versus 0.049 ms for a parked
+resident: roughly 0.38 ms of startup/wake difference per avoided overflow,
+without claiming that difference for this change. The retained resident
+still completes collection before entering its next task. Publishing the
+slot removes the unnecessary thread start on the submitting path; it does
+not remove collection time from that resident's next-job entry.
+
+The argument comparison uses one private Normal resident and eight
+successive source-outline parse jobs, each using the same roughly 2 MiB
+Rust input. Each process first warms with a forced collection. Three arms
+then select forced, non-forced and an independent forced A/A null. One
+warm-up per arm and six rotating measured orders use fresh processes.
+Collection CPU and wall times are recorded per job; resident and anonymous
+memory are sampled after collection while the worker remains alive.
+The supervisor approved this as resident-memory and CPU-cost work without
+a quiet host; wall time is descriptive. No contention generators or C914
+timing rerun were used.
+
+** Ordering result
+:PROPERTIES:
+:ID: org:01a16fa6-bed3-70b2-9728-c864570191a3
+:ADDED: [2026-10-24 Sat 13:42]
+:END:
+=aebe19e4= publishes the finished resident's slot before collection. No
+pool or mailbox mutex is held while the allocator runs. A submission can
+claim that slot and publish its task, including its early condition-variable
+notification. The resident alone takes that task after collection returns.
+The existing overflow and priority-retirement decisions remain before
+publication. The same-thread sequence prevents a job from entering a heap
+mid-collection; the stop condition is not triggered.
+
+The barrier regression holds collection after an actual job finishes, then
+submits another task through the real admission path. Normal, Low and I/O
+lanes all keep one started thread, retain the submitted task until release,
+and execute it on the original resident after collection. Moving collection
+back before idle publication makes the regression fail with two thread
+starts instead of one. The mutation was removed and the pool tests passed.
+The existing large-source peak-memory regression also passes. Formatting,
+warning-free workspace Clippy and refreshed repository Org parity pass.
+
+The native argument remains =true=, selected by the comparison below. Its
+comment explains forced release before prolonged parking. The committed
+ignored =collection_profile= compares both choices and their costs. Its test hook is pool-owned and absent from production
+layout; no production setting or shared identity channel was introduced.
+
+[[file-rev:aebe19e4:src/worker/pool.rs][Pool ordering and collection profile]]
+
+** Measurement request
+:PROPERTIES:
+:ID: org:01a16fa6-bed3-70b2-9728-c863c495079b
+:ADDED: [2026-10-24 Sat 13:42]
+:END:
+The requested window runs the retained native release test executable at
+=83c51ece=, using the exact ignored test
+=worker::pool::tests::collection_profile=. The parent and all worker/child
+processes inherit CPU 18. There are no extra load generators or UI viewers.
+The arms are forced =true=, non-forced =false= and an independent forced
+A/A null, with one discarded warm-up and six rotating orders. Every child
+has one private Normal resident, a forced warm parse and eight measured
+parse jobs. The fixed Rust fixture is 2,097,234 bytes, SHA-256:
+=baa389bbcaf6a0184ef0ec95c9446574d2cfddf4149663a0f401558390f82ec0=.
+
+Expected duration is about one minute with a four-minute parent budget and
+30-second per-child limits, including kill/reap on expiry. The results are
+post-burst resident and anonymous KiB, with per-job collection CPU and wall
+time. Whole-process RSS includes the parser's C heap. The completed comparison below closes the argument gate. No C914 timing
+rerun was used.
+
+** Final verification
+:PROPERTIES:
+:ID: org:01a16fb9-159a-742e-a573-5defdc82c6e9
+:ADDED: [2026-10-24 Sat 14:02]
+:END:
+Ready at =aebe19e4=, rebased onto main =5721986f=. Formatting,
+warning-free workspace Clippy and the full workspace test suite pass on
+that exact tip. The repository Org corpus was refreshed after the rebase.
+The pool source is byte-identical to the measured revision, so the forced
+collection decision and its CPU/RSS tradeoff remain applicable. Tavis
+confirmed retaining forced collection after idle publication.
+
+All three Done-when items hold. The barrier proves reuse without overflow
+and without executing the new task during collection; the old-order
+mutation fails. Existing pool reuse, retirement and large-parse memory
+coverage pass. Temporary files are removed, and no task process remains.
