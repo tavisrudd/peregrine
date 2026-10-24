@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C894
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-10-23 after the C873 C3 result: MWAITX while typing, as asg in ~/src/sessions does; try pm_qos_resume_latency_us first
 :CREATED_BY: opus-5.5-medium
@@ -177,6 +177,10 @@ CLOCK: [2026-10-24 Sat 00:28]--[2026-10-24 Sat 00:37] => 0:09
 - Clock-out [2026-10-24 Sat 00:37]
   Agent: gpt-6.1-sol-high
   Session-ID: 01a16a0b-c48f-7541-9874-b73706d4581a
+- Card state STARTED → DONE [2026-10-24 Sat 09:27]
+  Note: landed 3df297ea..067df1e0; timing skipped by Tavis
+  Agent: opus-5.5-medium
+  Session-ID: dab8287b-f537-4b44-920f-33d75f4e1b80
 :END:
 #+title: C894 — Keep the UI core in shallow idle only while typing
 #+date: 2026-10-23
@@ -2406,10 +2410,16 @@ are confined to the review worktree and restored before handoff. No new
 pre-existing defect was established. Item 5 was not run or reassessed; the
 unpinned timing comparison and Tavis's merge approval remain outstanding.
 
-* TODO Motion comparison
+* CANCELLED Motion comparison
 :PROPERTIES:
 :ID: org:01a16a07-a1cd-77d2-b616-a4ecc007360c
 :ADDED: [2026-10-23 Fri 11:30]
+:END:
+:LOGBOOK:
+- State "CANCELLED"       from "TODO" [2026-10-24 Sat 09:27] \\
+  skipped by Tavis 2026-10-24; merged without timing
+  Agent: opus-5.5-medium
+  Session-ID: dab8287b-f537-4b44-920f-33d75f4e1b80
 :END:
 
 Run the standard regression timings with off and on modes of the same
@@ -2854,7 +2864,7 @@ requesting the next off/on comparison and approved contention load.
 :ADDED: [2026-10-24 Sat 00:31]
 :END:
 
-[[file-rev:656ea29a:src/render/code.rs][Block results]] now use the shared
+[[file-rev:067df1e0:src/render/code.rs][Block results]] now use the shared
 worker publication channel with =SOURCE_RESULTS=. The renderer adds no TUI dependency. The production guard
 scans =src/= and =crates/*/src/=, with narrow, commented exceptions for the
 publication primitive and non-UI worker requests, RPC/pipe replies and trace
@@ -2884,7 +2894,7 @@ Verdict: =656ea29a= land, zero defects in the requested fix-round scope.
 The previous doorbell-only review's code-block publication finding is closed.
 The branch includes current main =645ef64e=.
 
-- [[file-rev:656ea29a:src/render/code.rs][CodeHighlightCache]]
+- [[file-rev:067df1e0:src/render/code.rs][CodeHighlightCache]]
   now publishes through =UiSender= and retains only =UiReceiver=, naming
   =SOURCE_RESULTS=. The same wrapper covers successful rows, error results
   and disconnection; there is no raw result-channel escape in this cache.
@@ -2893,7 +2903,7 @@ The branch includes current main =645ef64e=.
   Restoring the old receiver, constructor and send makes it fail for lack
   of notification. The expanded source guard fails on the same reversion,
   naming both the renderer's raw constructor and send.
-- [[file-rev:656ea29a:src/tui/tests/bootstrap.rs][The guard]]
+- [[file-rev:067df1e0:src/tui/tests/bootstrap.rs][The guard]]
   now scans the embedded production sources under =src/= and
   =crates/*/src/=. The build script actually includes both roots. Renderer
   and leaf-crate bypass fixtures are rejected; the restored full-source
