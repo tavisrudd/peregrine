@@ -1022,7 +1022,23 @@ impl<T: Send + 'static> WorkerJob<T> {
         label: &'static str,
         work: impl FnOnce(&WorkerPermit) -> Result<T, String> + Send + 'static,
     ) -> Self {
-        Self::spawn_waking_with_deadline(label, OPEN_DEADLINE, work)
+        Self::spawn_waking_with(label, crate::wake::result_ready, work)
+    }
+
+    /// Publish completion before calling an owner-selected notifier.
+    pub(crate) fn spawn_waking_with(
+        label: &'static str,
+        notify: fn(),
+        work: impl FnOnce(&WorkerPermit) -> Result<T, String> + Send + 'static,
+    ) -> Self {
+        Self::spawn_notifying(
+            label,
+            JobControl::new(OPEN_DEADLINE),
+            Some(notify),
+            true,
+            Some(Lane::Normal),
+            work,
+        )
     }
 
     /// Completion notification with an owner-supplied deadline. The ordinary

@@ -44,6 +44,7 @@ struct Refresh {
 }
 struct Queries {
     context: runtime::Context,
+    notify: fn(),
     mode: &'static crate::mode::MajorMode,
     // Initial worker admission only touches cache; expensive evaluation never
     // holds either lock. Refresh is coordinated solely by nonblocking UI calls.
@@ -58,12 +59,23 @@ struct Queries {
     path: PathBuf,
     input: Mutex<Option<Arc<ResourceData>>>,
     initial_pending: std::sync::atomic::AtomicBool,
+    #[cfg(test)]
+    completion_gates: Mutex<std::collections::VecDeque<CompletionGate>>,
 }
+
+#[cfg(test)]
+struct CompletionGate {
+    tag: &'static str,
+    entered: std::sync::mpsc::Sender<()>,
+    release: std::sync::mpsc::Receiver<()>,
+}
+
 impl Queries {
     fn new(mode: &'static crate::mode::MajorMode, context: runtime::Context) -> Self {
         Self {
             mode,
             context,
+            notify: crate::wake::result_ready,
             cache: Mutex::new(None),
             refresh: Mutex::new(Refresh::default()),
             acknowledged: std::sync::atomic::AtomicU64::new(0),
@@ -75,7 +87,33 @@ impl Queries {
             path: PathBuf::new(),
             input: Mutex::new(None),
             initial_pending: std::sync::atomic::AtomicBool::new(false),
+            #[cfg(test)]
+            completion_gates: Mutex::new(std::collections::VecDeque::new()),
         }
+    }
+
+    #[cfg(test)]
+    fn arm_completion_gate_for_test(
+        &self,
+        label: &'static str,
+        entered: std::sync::mpsc::Sender<()>,
+        release: std::sync::mpsc::Receiver<()>,
+    ) {
+        self.completion_gates
+            .lock()
+            .unwrap()
+            .push_back(CompletionGate {
+                tag: label,
+                entered,
+                release,
+            });
+    }
+
+    #[cfg(test)]
+    fn take_completion_gate_for_test(&self, label: &'static str) -> Option<CompletionGate> {
+        let mut gates = self.completion_gates.lock().unwrap();
+        let index = gates.iter().position(|gate| gate.tag == label)?;
+        gates.remove(index)
     }
     fn retire(&self, ticket: runtime::Ticket) {
         if !self.context.current(ticket) {
@@ -190,6 +228,7 @@ impl Queries {
         self.enabled
             .store(ticket.sequence(), std::sync::atomic::Ordering::Release);
         let context = self.context.clone();
+        let notify = self.notify;
         let mode = self.mode;
         let path = self.path.clone();
         *cached = Some(Arc::new(Cache {
@@ -204,8 +243,12 @@ impl Queries {
             active: true,
             force_next: true,
         }));
-        let work =
-            crate::worker::WorkerJob::spawn("Query interpretation adoption", move |permit| {
+        #[cfg(test)]
+        let completion_gate = self.take_completion_gate_for_test("Query interpretation adoption");
+        let work = crate::worker::WorkerJob::spawn_waking_with(
+            "Query interpretation adoption",
+            notify,
+            move |permit| {
                 let result = (|| {
                     permit.check()?;
                     let path = if resource.producer.is_some() {
@@ -238,9 +281,16 @@ impl Queries {
                     });
                     Ok(Some((cache, projection)))
                 })();
-                context.wake();
+                #[cfg(test)]
+                if let Some(gate) = completion_gate {
+                    gate.entered
+                        .send(())
+                        .expect("completion gate receiver dropped");
+                    gate.release.recv().expect("completion gate disconnected");
+                }
                 result
-            });
+            },
+        );
         state.job = Some(PendingJob { ticket, work });
     }
     fn live(&self, cache: &Cache, state: &Refresh) -> bool {
@@ -265,39 +315,54 @@ impl Queries {
         state.due = None;
         let mode = self.mode;
         let context = self.context.clone();
-        let work = crate::worker::WorkerJob::spawn("Query dependency update", move |permit| {
-            let result = (|| {
-                permit.check()?;
-                if !force && !cache.force_next && !cache.dependencies.changed(permit)? {
-                    return Ok(None);
+        let notify = self.notify;
+        #[cfg(test)]
+        let completion_gate = self.take_completion_gate_for_test("Query dependency update");
+        let work = crate::worker::WorkerJob::spawn_waking_with(
+            "Query dependency update",
+            notify,
+            move |permit| {
+                let result = (|| {
+                    permit.check()?;
+                    if !force && !cache.force_next && !cache.dependencies.changed(permit)? {
+                        return Ok(None);
+                    }
+                    let host = cache.host.clone();
+                    let projection =
+                        mode.prepare_with(source_text(&host), Some(&host.path), cache.escapes);
+                    let (projection, index) = evaluate(permit, mode, projection, host.clone())?;
+                    if let Some(error) = index.errors.first() {
+                        return Err(error.clone());
+                    }
+                    permit.check()?;
+                    if !context.current(ticket) {
+                        return Err("Query update superseded".into());
+                    }
+                    let active = !index.sources.is_empty();
+                    Ok(Some(Arc::new(Cache {
+                        ticket,
+                        host,
+                        escapes: cache.escapes,
+                        dependencies: Arc::new(dependencies::Fingerprint::from_index(
+                            index, permit,
+                        )?),
+                        due: std::time::Instant::now() + INTERVAL,
+                        active,
+                        force_next: false,
+                    }))
+                    .map(|next| (next, projection)))
+                })();
+                // Projection stays with the worker result, never with a facade.
+                #[cfg(test)]
+                if let Some(gate) = completion_gate {
+                    gate.entered
+                        .send(())
+                        .expect("completion gate receiver dropped");
+                    gate.release.recv().expect("completion gate disconnected");
                 }
-                let host = cache.host.clone();
-                let projection =
-                    mode.prepare_with(source_text(&host), Some(&host.path), cache.escapes);
-                let (projection, index) = evaluate(permit, mode, projection, host.clone())?;
-                if let Some(error) = index.errors.first() {
-                    return Err(error.clone());
-                }
-                permit.check()?;
-                if !context.current(ticket) {
-                    return Err("Query update superseded".into());
-                }
-                let active = !index.sources.is_empty();
-                Ok(Some(Arc::new(Cache {
-                    ticket,
-                    host,
-                    escapes: cache.escapes,
-                    dependencies: Arc::new(dependencies::Fingerprint::from_index(index, permit)?),
-                    due: std::time::Instant::now() + INTERVAL,
-                    active,
-                    force_next: false,
-                }))
-                .map(|next| (next, projection)))
-            })();
-            // Projection stays with the worker result, never with a facade.
-            context.wake();
-            result
-        });
+                result
+            },
+        );
         state.job = Some(PendingJob { ticket, work });
     }
 }

@@ -1,7 +1,13 @@
 use super::*;
 use crate::document::OutlineDocument;
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::mpsc;
 static NEXT: AtomicUsize = AtomicUsize::new(0);
+static QUERY_COMPLETION_NOTIFIED: AtomicBool = AtomicBool::new(false);
+
+fn record_query_completion_notification() {
+    QUERY_COMPLETION_NOTIFIED.store(true, Ordering::Release);
+}
 struct Fixture(PathBuf);
 impl Fixture {
     fn new() -> Self {
@@ -322,6 +328,82 @@ fn wait_effect(provider: &Queries) -> runtime::Effect {
         std::thread::yield_now();
     }
 }
+
+fn wait_for_notified_effect(provider: &Queries) -> runtime::Effect {
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    while !QUERY_COMPLETION_NOTIFIED.load(Ordering::Acquire) {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "query completion notification timed out"
+        );
+        std::thread::yield_now();
+    }
+    provider
+        .poll()
+        .expect("query result was unavailable when its notifier ran")
+}
+
+fn arm_query_completion_gate(
+    provider: &Queries,
+    label: &'static str,
+) -> (mpsc::Receiver<()>, mpsc::Sender<()>) {
+    let (entered, entered_rx) = mpsc::channel();
+    let (release, release_rx) = mpsc::channel();
+    provider.arm_completion_gate_for_test(label, entered, release_rx);
+    (entered_rx, release)
+}
+
+#[test]
+fn query_completion_publishes_before_waking_for_both_jobs() {
+    let fixture = Fixture::new();
+    fixture.write("member.org", &member("C22", "C14", "Selected"));
+    let text = host("table");
+    let path = fixture.write("host.org", &text).canonicalize().unwrap();
+    let resource = ResourceData::from_file(text.as_bytes().to_vec(), None, &path);
+    let mut provider = Queries::new(&crate::mode::ORG_MODE, runtime::Context::for_test());
+    provider.path = path;
+    provider.notify = record_query_completion_notification;
+    provider.initialize(resource);
+
+    QUERY_COMPLETION_NOTIFIED.store(false, Ordering::Release);
+    let (entered, release) = arm_query_completion_gate(&provider, "Query interpretation adoption");
+    assert!(provider.poll().is_none());
+    entered
+        .recv_timeout(Duration::from_secs(5))
+        .expect("initial query completion did not reach its gate");
+    assert!(
+        !QUERY_COMPLETION_NOTIFIED.load(Ordering::Acquire),
+        "initial completion notified before its result was published"
+    );
+    assert!(
+        provider.poll().is_none(),
+        "gated result was already published"
+    );
+    release.send(()).expect("initial completion gate closed");
+    let initial = wait_for_notified_effect(&provider);
+    assert!(initial.result.unwrap().projection.contains("Selected"));
+
+    provider.acknowledge(initial.generation);
+    assert!(provider.poll().is_none());
+    QUERY_COMPLETION_NOTIFIED.store(false, Ordering::Release);
+    let (entered, release) = arm_query_completion_gate(&provider, "Query dependency update");
+    assert_eq!(provider.request_update(), runtime::RequestUpdate::Queued);
+    entered
+        .recv_timeout(Duration::from_secs(5))
+        .expect("query update completion did not reach its gate");
+    assert!(
+        !QUERY_COMPLETION_NOTIFIED.load(Ordering::Acquire),
+        "query update notified before its result was published"
+    );
+    assert!(
+        provider.poll().is_none(),
+        "gated update was already published"
+    );
+    release.send(()).expect("update completion gate closed");
+    let update = wait_for_notified_effect(&provider);
+    assert!(update.result.unwrap().projection.contains("Selected"));
+}
+
 #[test]
 fn query_refresh_detects_membership_and_preserves_host_until_reload() {
     let fixture = Fixture::new();
