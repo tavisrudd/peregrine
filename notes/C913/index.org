@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C913
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-10-23
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,21 @@
 :ID: org:01a16c58-3839-714b-8227-d3c3c96f96ff
 :ADDED: [2026-10-23 Fri 22:18]
 :END:
+:CLOCK:
+CLOCK: [2026-10-23 Fri 22:26]--[2026-10-23 Fri 22:51] => 0:25
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-23 Fri 22:26]
+  Agent: opus-5.5-medium
+  Session-ID: 92f61b98-7247-4357-9532-c0560bb3dcb2
+- Clock-in [2026-10-23 Fri 22:26]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-out [2026-10-23 Fri 22:51]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Card state STARTED → DONE [2026-10-23 Fri 22:54]
+  Note: Landed 1c337505; supervisor screenshot and diff check
   Agent: opus-5.5-medium
   Session-ID: 92f61b98-7247-4357-9532-c0560bb3dcb2
 :END:
@@ -46,23 +59,51 @@ and =stats-30fps= (pink), =README.md= (statistics chart description near the =60
 =docs/context/drawing-and-input.org= if it describes the guides.
 
 Done when:
-- [ ] The 120 fps guide, label and legend entry use the =stats-120fps= face,
+- [X] The 120 fps guide, label and legend entry use the =stats-120fps= face,
   green or cyan foreground, chosen from screenshots so it stands apart from
   the green event dots and the teal 60 fps guide.
-- [ ] Histograms show a =120fps= guide at 8,333 us beside the existing 60
+- [X] Histograms show a =120fps= guide at 8,333 us beside the existing 60
   and 30 fps guides, through the same guide list.
-- [ ] The timeline shows a =120fps= reference row and label like the 60 fps
+- [X] The timeline shows a =120fps= reference row and label like the 60 fps
   one, through the same reference mechanism (one list of frame references,
   not a second copy).
-- [ ] The legend names it; labels never overlap at 54 columns (drop or
+- [X] The legend names it; labels never overlap at 54 columns (drop or
   shorten by the existing rule when rows collide).
-- [ ] Tests on ANSI-stripped text; UI check at 100 and 54 columns with
+- [X] Tests on ANSI-stripped text; UI check at 100 and 54 columns with
   opened screenshots.
 
-* TODO 120 fps reference
+* DONE 120 fps reference
 :PROPERTIES:
 :ID: org:01a16c58-3839-714b-8227-d3c0e3bf8091
 :ADDED: [2026-10-23 Fri 22:18]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-23 Fri 22:51] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+:END:
 
 Add the 120 fps reference to the shared frame-guide list.
+
+Both chart builders now use one frame-reference list. It supplies 120 fps at
+8,333 µs and 60 fps at 16,667 µs to both charts, with the existing 30 fps
+reference retained for histograms. The timeline's guide label, axis segment,
+dotted row and legend entry use each reference's face; event dots retain
+their event foreground. A frame label replaces a colliding timeline tick
+(120 fps shares the 10 ms row), and the existing histogram packing keeps
+nearby labels on separate rows.
+
+The chosen =stats-120fps= face is bright cyan =#50e6f0=. In the opened
+histogram and timeline screenshots at 100 and 54 columns, it stands apart
+from the green key dots and the muted teal 60 fps guide. Neither the guide
+labels nor the legend overlap at 54 columns. All four screenshots were
+opened; private viewers and the tmux server are stopped.
+
+Tests check plain chart text, the 8,333 µs guide position, guide and legend
+faces, narrow label packing and event-dot colors on a reference row. One
+older test now identifies the event glyph's face directly rather than
+assuming the first face span belongs to the glyph rather than the axis.
+Formatting, workspace tests and clippy pass. No measurement was needed.
+
+Commit =1c337505= is rebased onto current main. With a fresh corpus snapshot,
+formatting, the full workspace suite and clippy pass again.
