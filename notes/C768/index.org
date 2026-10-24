@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C768
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: WAITING
 :MODE:     CONTRACT
 :ORIGIN:   Discovery in the C728 browser demo review, 2026-10-21
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,7 @@
 :END:
 :CLOCK:
 CLOCK: [2026-10-21 Wed 17:15]--[2026-10-21 Wed 17:17] => 0:02
+CLOCK: [2026-10-24 Sat 15:47]--[2026-10-24 Sat 15:48] => 0:01
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -25,6 +26,16 @@ CLOCK: [2026-10-21 Wed 17:15]--[2026-10-21 Wed 17:17] => 0:02
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
 - Card state TODO → STARTED [2026-10-24 Sat 15:47]
+  Agent: opus-5.5-medium
+  Session-ID: dab8287b-f537-4b44-920f-33d75f4e1b80
+- Clock-in [2026-10-24 Sat 15:47]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17018-b325-7182-ac9b-e9f19fa22c3f
+- Clock-out [2026-10-24 Sat 15:48]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17018-b325-7182-ac9b-e9f19fa22c3f
+- Card state STARTED → WAITING [2026-10-24 Sat 15:48]
+  Note: needs design approval: per-event producer tickets across readiness, preparation, previews and presentation (see question)
   Agent: opus-5.5-medium
   Session-ID: dab8287b-f537-4b44-920f-33d75f4e1b80
 :END:
@@ -137,6 +148,67 @@ Decision (supervisor, 2026-10-21): the run_core readiness, feedback and completi
 :END:
 
 Document the exact owner/generation facts available for Resize/Focus and make the two-flush baseline test fail.
+
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a17019-e992-709b-aa8b-55714aab4383
+:ADDED: [2026-10-24 Sat 15:48]
+:END:
+
+Second refinement at =130d63ea=: producer ownership needs paths outside the
+approved core and runner call sites. No source changes were made; the
+implementation and terminal gates remain open.
+
+The required contract is a bounded dependency ticket retained by the producer:
+initiating EventId, frame/window, runtime identity and request generation.
+Task settlement, render settlement and successful-flush publication must all
+refer to that same ticket. Replacement, failure and supersession must revoke
+it explicitly. Shared cached work may serve several tickets without acquiring
+ownership of unrelated pending events. A changed frame alone proves none of
+these associations.
+
+Available facts and missing coverage:
+
+- [[file-rev:130d63ea:src/tui/preparation.rs][Document preparation]]
+  starts a resize projection through =fit_document= and =spawn_view_update=.
+  Its =ShellInputs= retains runtime and render inputs, but no initiating
+  event or request generation. The pending slot cannot answer which event
+  caused it after replacement or cached adoption.
+- [[file-rev:130d63ea:src/tui/preparation/geometry.rs][StageSlot]]
+  validates resource, runtime, prepared document and captured window state.
+  Its retained job and installation result do not expose a causal ticket.
+  These are applicability checks, not event ownership.
+- [[file-rev:130d63ea:src/tui/buffer.rs][InteractionReadiness]]
+  exposes only task/render booleans. Document and source implementations,
+  previews and overlay owners cannot supply the required generic per-event
+  proof through that contract. Existing editor event checks and entry-view
+  publication contexts provide partial coverage, not coverage for every
+  pending owner.
+- [[file-rev:130d63ea:src/tui.rs][run_core]]
+  handles Focus by invalidating the presenter and requesting redraw. It
+  records no event-owned repaint generation. The existing geometry and
+  visible-window holds can postpone that repaint while resize preparation
+  is unresolved. A tracker-only two-flush fixture would not establish the
+  required real event-loop first flush.
+- [[file-rev:130d63ea:src/tui/frame_present.rs][Successful publication]]
+  has an actual flush timestamp and frame serial, but broadcasts changed
+  feedback. Accepted link witnesses prove projection identity rather than
+  the initiating event's response.
+
+Please approve a producer-contract refinement covering the shared readiness
+trait, document preparation and stage slot, source/preview/overlay readiness
+implementations, and their admission/adoption/publication owners, before
+implementation. It must enumerate the exact additional paths and bounded
+producer tickets for every pending barrier, including runner-local visits
+and entry opens. The proposed frame presentation/state paths also need an
+explicit approval; the recorded decision only adds runner call sites.
+
+The first gate also needs a proved scheduling case where Focus can flush
+while Resize remains unresolved under existing holds. If none exists, the
+two-flush acceptance must be revised explicitly rather than bypassing holds
+or declaring Focus ready by event kind. This is the card's producer-ownership
+stop rule, so no later task, artificial regression or UI change was started.
 
 * TODO Per-event completion
 :PROPERTIES:
