@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C914
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-10-24: time the no-op hop cost behind ADR 0002
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: dab8287b-f537-4b44-920f-33d75f4e1b80
 :ID: org:01a16f27-75a1-7708-8bc2-7868279e649b
 :ADDED: [2026-10-24 Sat 11:23]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-24 Sat 11:38]
+  Agent: opus-5.5-medium
+  Session-ID: dab8287b-f537-4b44-920f-33d75f4e1b80
 :END:
 #+title: C914 — Time the idle listener-to-UI hop
 #+date: 2026-10-24
