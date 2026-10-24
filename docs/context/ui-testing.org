@@ -387,10 +387,18 @@ above content results, responsive placement after removing the separator, tree
 clicks, and preview wheel/click opening. It also revisits normal find-file preview. Shared
 loader regression tests separately prove source locations across Org, Markdown
 and source modes; terminal text alone does not prove exact byte correspondence.
+Long content-query readiness checks the visible query and count in the bottom
+status row, expected result identities, selected file and its preview marker.
+The trailing scope label may clip at phone width, so the checker separately
+uses the short =# al b= query to verify full line and whole-file labels while
+the two scopes return different result sets. Predicate regressions accept a
+valid clipped phone frame and reject a wrong query, count, result set or
+selected preview; document text containing a count does not satisfy the check.
 
 #+begin_src sh
 # Use a Python environment with pyte installed.
 python3 scripts/directory_content_check.py --binary target/debug/org-view
+PYTHONPATH=scripts python3 -m unittest directory_content_check
 #+end_src
 
 The =directory_occurrence_check.py= checker exercises the =M-t= content-view

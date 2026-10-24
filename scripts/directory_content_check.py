@@ -7,7 +7,9 @@ from __future__ import annotations
 
 import argparse
 from pathlib import Path
+import re
 import tempfile
+import unittest
 
 from core_event_check import Viewer
 from picker_preview_pointer_check import wheel
@@ -29,13 +31,110 @@ def preview_match_style(view: Viewer, label: str, term: str = "needle") -> tuple
     return None
 
 
-def content_above(view: Viewer) -> bool:
+def content_above(view: Viewer, marker: str = "HIT_ALPHA") -> bool:
     lines = view.rows()
     preview = next((row for row, line in enumerate(lines)
-                    if "HIT_ALPHA" in line and "alpha.rs" not in line), None)
+                    if marker in line and ".rs" not in line), None)
     result = next((row for row, line in enumerate(lines)
                    if "alpha.rs" in line and ("├" in line or "└" in line)), None)
     return preview is not None and result is not None and preview < result
+
+
+def status_tail_for_query(view: Viewer, query: str) -> str | None:
+    status = view.rows()[-1]
+    prompt = f"Search: {query}"
+    if not status.startswith(prompt):
+        return None
+    suffix = status[len(prompt):]
+    if suffix and not suffix[0].isspace():
+        return None
+    return suffix
+
+
+def long_query_ready(view: Viewer, query: str, result_names: tuple[str, ...],
+                     selected_name: str, preview_marker: str) -> bool:
+    rows = view.rows()
+    status_tail = status_tail_for_query(view, query)
+    if status_tail is None:
+        return False
+    count = re.search(r"(?:^|\s)(\d+) matches\b", status_tail)
+    if count is None or int(count.group(1)) != len(result_names):
+        return False
+    actual_names = tuple(
+        match.group(1)
+        for row in rows
+        if ("├" in row or "└" in row)
+        for match in [re.search(r"([\w.-]+\.(?:org|md|rs))\b", row)]
+        if match is not None
+    )
+    if actual_names != result_names:
+        return False
+    selected = next((row for row in rows if row.lstrip().startswith("›")), "")
+    return selected_name in selected and preview_has(view, preview_marker)
+
+
+def short_scope_ready(view: Viewer, query: str, count: int, scope: str) -> bool:
+    status_tail = status_tail_for_query(view, query)
+    if status_tail is None or scope not in status_tail:
+        return False
+    match = re.search(r"(?:^|\s)(\d+) matches\b", status_tail)
+    return match is not None and int(match.group(1)) == count
+
+
+class LongQueryReadinessTests(unittest.TestCase):
+    class Frame:
+        width = 54
+
+        def __init__(self, rows: list[str]) -> None:
+            self._rows = rows
+
+        def rows(self) -> list[str]:
+            return self._rows
+
+    def frame(self) -> LongQueryReadinessTests.Frame:
+        return self.Frame([
+            "// alpha beta HIT_ALPHA",
+            "›├─ alpha.rs 2 // alpha beta HIT_ALPHA",
+            " └─ bravo.rs 2 // alpha beta HIT_BRAVO",
+            "Search: # alpha beta !excluded  2 matches · li",
+        ])
+
+    def ready(self, frame: LongQueryReadinessTests.Frame) -> bool:
+        return long_query_ready(
+            frame, "# alpha beta !excluded", ("alpha.rs", "bravo.rs"),
+            "alpha.rs", "HIT_ALPHA")
+
+    def test_clipped_scope_suffix_keeps_a_valid_phone_frame_ready(self) -> None:
+        frame = self.frame()
+        self.assertEqual(frame.width, 54)
+        self.assertLessEqual(len(frame.rows()[-1]), frame.width)
+        self.assertTrue(self.ready(frame))
+
+    def test_wrong_count_is_rejected(self) -> None:
+        frame = self.frame()
+        frame.rows()[-1] = "Search: # alpha beta !excluded  3 matches · li"
+        self.assertFalse(self.ready(frame))
+
+    def test_document_text_cannot_supply_the_status_count(self) -> None:
+        frame = self.frame()
+        frame.rows()[0] = "// document text mentions 2 matches and HIT_ALPHA"
+        frame.rows()[-1] = "Search: # alpha beta !excluded  no status count · li"
+        self.assertFalse(self.ready(frame))
+
+    def test_wrong_query_is_rejected(self) -> None:
+        frame = self.frame()
+        frame.rows()[-1] = "Search: # alpha beta !excludedx  2 matches · li"
+        self.assertFalse(self.ready(frame))
+
+    def test_missing_result_is_rejected(self) -> None:
+        frame = self.frame()
+        frame.rows().pop(2)
+        self.assertFalse(self.ready(frame))
+
+    def test_wrong_selected_preview_is_rejected(self) -> None:
+        frame = self.frame()
+        frame.rows()[0] = "// alpha beta HIT_BRAVO"
+        self.assertFalse(self.ready(frame))
 
 
 def exercise(binary: Path, root: Path, width: int, scratch: Path) -> None:
@@ -49,8 +148,11 @@ def exercise(binary: Path, root: Path, width: int, scratch: Path) -> None:
         view.wait_for(lambda screen: "HIT_ALPHA" in screen, "path-only preview")
         assert content_above(view) == (width < 80), view.text()
         view.send(b"\x15# alpha beta !excluded")
-        view.wait_for(lambda screen: "2 matches" in screen and "line content" in screen
-                      and "HIT_ALPHA" in screen, "line results and matching preview")
+        view.wait_for(
+            lambda _screen: long_query_ready(
+                view, "# alpha beta !excluded", ("alpha.rs", "bravo.rs"),
+                "alpha.rs", "HIT_ALPHA"),
+            "line results and matching preview")
         view.wait_for(lambda screen: content_above(view), "content preview above results")
         assert "split.rs" not in view.text(), view.text()
         view.click("bravo.rs")
@@ -62,30 +164,54 @@ def exercise(binary: Path, root: Path, width: int, scratch: Path) -> None:
         view.send(b"\x12")
         view.wait_for(lambda screen: preview_has(view, "HIT_ALPHA"), "HIT_ALPHA preview")
         view.send(b"\x1bs")
-        view.wait_for(lambda screen: "whole-file content" in screen and "3 matches" in screen,
-                      "whole-file experimental policy")
+        view.wait_for(
+            lambda _screen: long_query_ready(
+                view, "# alpha beta !excluded", ("split.rs", "alpha.rs", "bravo.rs"),
+                "alpha.rs", "HIT_ALPHA"),
+            "whole-file results and matching preview")
         view.send(b"\x1bs")
-        view.wait_for(lambda screen: "line content" in screen and "2 matches" in screen,
-                      "return to line policy")
+        view.wait_for(
+            lambda _screen: long_query_ready(
+                view, "# alpha beta !excluded", ("alpha.rs", "bravo.rs"),
+                "alpha.rs", "HIT_ALPHA"),
+            "return to line results and matching preview")
+        view.send(b"\x15# al b")
+        view.wait_for(lambda _screen: short_scope_ready(
+            view, "# al b", 3, "line content"),
+            "short-query line-content scope")
+        view.send(b"\x1bs")
+        view.wait_for(lambda _screen: short_scope_ready(
+            view, "# al b", 4, "whole-file content"),
+            "short-query whole-file scope")
+        view.send(b"\x1bs")
+        view.wait_for(lambda _screen: short_scope_ready(
+            view, "# al b", 3, "line content"),
+            "short-query return to line scope")
         other = 54 if width == 100 else 100
         view.resize(other, lambda screen: "HIT_ALPHA" in screen and "Search:" in screen)
         view.resize(width, lambda screen: "HIT_ALPHA" in screen and "Search:" in screen)
-        view.wait_for(lambda screen: content_above(view), "content stays above after resize")
+        view.wait_for(lambda _screen: content_above(view, "excluded"),
+                      "content stays above after resize")
         view.send(b"\x15alpha.rs")
         view.wait_for(lambda screen: "Search: alpha.rs" in screen and "content" not in view.rows()[0]
                       and "HIT_ALPHA" in screen
                       and content_above(view) == (width < 80), "separator removal restores responsive layout")
         view.send(b"\x15src # /alpha.*beta/")
-        view.wait_for(lambda screen: "2 matches" in screen and "HIT_ALPHA" in screen
-                      and "Search: src # /alpha.*beta/" in screen,
-                      "file filter and raw regex")
+        view.wait_for(
+            lambda _screen: long_query_ready(
+                view, "src # /alpha.*beta/", ("alpha.rs", "bravo.rs"),
+                "alpha.rs", "HIT_ALPHA"),
+            "file filter and raw regex results")
         view.send(b"\x15")
         view.wait_for(lambda screen: "Search: src" not in screen, "cleared query")
         view.send(b"src #")
         view.wait_text("enter content query")
         view.send(b" /alpha.*beta/")
-        view.wait_for(lambda screen: "line content" in screen and "HIT_ALPHA" in screen,
-                      "completed pending query")
+        view.wait_for(
+            lambda _screen: long_query_ready(
+                view, "src # /alpha.*beta/", ("alpha.rs", "bravo.rs"),
+                "alpha.rs", "HIT_ALPHA"),
+            "completed pending query results")
         before = view.frames
         view.send(b"\r")
         view.wait_for(lambda screen: view.frames > before and "Search:" not in screen
@@ -96,7 +222,11 @@ def exercise(binary: Path, root: Path, width: int, scratch: Path) -> None:
         view.send(b"xd")
         view.wait_text("Search:")
         view.send(b"src # /alpha.*beta/")
-        view.wait_for(lambda screen: content_above(view), "fresh content preview")
+        view.wait_for(
+            lambda _screen: long_query_ready(
+                view, "src # /alpha.*beta/", ("alpha.rs", "bravo.rs"),
+                "alpha.rs", "HIT_ALPHA"),
+            "fresh content results and matching preview")
         wheel(view, "ROW_000")
         view.wait_for(lambda screen: "ROW_000" not in screen and "ROW_008" in screen,
                       "scroll preview above content results")
