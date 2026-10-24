@@ -2,13 +2,19 @@
 :PROPERTIES:
 :CARD_ID:  C850
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Observed on a C781 workspace run (2026-10-21)
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
 :ID: org:01a16200-ea93-767c-b40f-75c68ac85356
 :ADDED: [2026-10-21 Wed 22:06]
+:END:
+:LOGBOOK:
+- Card state TODO → DONE [2026-10-24 Sat 16:27]
+  Note: fixed by C910 141ae600 (growth check in an isolated child process)
+  Agent: opus-5.5-medium
+  Session-ID: dab8287b-f537-4b44-920f-33d75f4e1b80
 :END:
 #+title: C850 — Resident memory sampling test flakes
 #+date: 2026-10-21
@@ -39,10 +45,16 @@ growth check in a child process or a serial test group), keeps its
 no-allocation check, and passes repeatedly in full workspace runs. Do not
 weaken the growth threshold to hide the race.
 
-* TODO Isolated resident growth check
+* DONE Isolated resident growth check
 :PROPERTIES:
 :ID: org:01a16200-ea93-767c-b40f-75c3746960f1
 :ADDED: [2026-10-21 Wed 22:06]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-24 Sat 16:27] \\
+  fixed by C910 141ae600
+  Agent: opus-5.5-medium
+  Session-ID: dab8287b-f537-4b44-920f-33d75f4e1b80
 :END:
 
 Isolate the growth check from concurrent tests.
