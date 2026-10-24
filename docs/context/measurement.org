@@ -500,6 +500,34 @@ Its genuine-fold option is a separate experiment; it does not silently replace
 the historical recipe. Capture differences are observations, not proof of a
 runtime cause or a stage-completion barrier.
 
+** Retained preview deployment
+
+=make fast-deploy REV=<revision>= defaults to committed main. It rejects a
+dirty checkout and unknown revisions, reuses a clean native release from
+the retention manifest, or calls =scripts/retain-bin.sh= with the resolved
+commit. Retention holds the existing host build lock; packaging takes that
+same lock. The script verifies the copied payload against the manifest
+digest before executing it or modifying the profile.
+
+Only the named =org-view-preview= profile entry is replaced, at priority 3.
+Its =ov= and =org-view= wrappers preserve ordinary viewer invocation and add
+the exact revision to version output. =make undeploy-preview= removes only
+that entry. Both operations verify that the =org-view= entry is unchanged.
+Preview deployment expects the normal main entry already installed and uses
+runtime tools from the existing PATH. It does not install the flake's other
+aliases or shell integration. The original =make deploy= remains the deploy
+of record for committed main.
+
+A plain =nix store add= records no embedded runtime references, even when
+the content names glibc. Garbage collection could therefore remove the
+interpreter beneath a copied ELF. The preview stages the retained binary
+with =nix store add=, then runs a small offline Nix copy derivation with
+its actual =ldd= libraries and interpreter as explicit inputs. Nix scans
+the output and registers those references; the script checks them with
+=nix-store -q --references= before replacing the preview. This packages
+the existing executable without rebuilding Rust or evaluating nixpkgs.
+Temporary roots bridge staging to the profile's garbage-collection root.
+
 ** Comparison harness
 :PROPERTIES:
 :ID: org:2de26559-8d9e-4d1f-8ca8-c05e01802d33

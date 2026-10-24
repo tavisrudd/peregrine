@@ -23,6 +23,15 @@ installed `org-view` entry's original URL is this repository with `ref=main`.
 The Nix package builds for the host's CPU (`-C target-cpu=native`), so a
 deployed binary may not run on an older machine.
 
+For a temporary preview, `make fast-deploy REV=<commit-or-branch>` reuses a
+clean native release from `scripts/retain-bin.sh`, building it when absent.
+The default revision is `main`. It refuses a dirty checkout or invalid revision
+and installs only `org-view-preview` at priority 3; `ov --version` identifies
+the preview revision. This shadows `ov` and `org-view` without upgrading the
+`org-view` flake entry. `make undeploy-preview` removes the preview and restores
+the main entry's commands. The preview uses runtime tools from your `PATH`.
+The preview helper targets Nix/Linux and requires Python 3, `readelf`, and `ldd`.
+
 The Nix package installs `org-view`, `ov`, and a `c-org-preview` compatibility
 alias that prints a preview by default, including on a terminal. Pass `--tui`
 to open the viewer through that alias.

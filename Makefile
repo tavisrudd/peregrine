@@ -37,3 +37,12 @@ DEPLOY_CORES ?= 6
 DEPLOY_MAX_JOBS ?= 1
 deploy:
 	BUILD_LOCK=$(BUILD_LOCK) DEPLOY_CORES=$(DEPLOY_CORES) DEPLOY_MAX_JOBS=$(DEPLOY_MAX_JOBS) DEPLOY_URL=$(DEPLOY_URL) scripts/deploy.sh
+
+.PHONY: fast-deploy undeploy-preview
+fast-deploy undeploy-preview: export BUILD_LOCK := $(BUILD_LOCK)
+fast-deploy: export REV ?= main
+fast-deploy:
+	scripts/fast-deploy.sh
+
+undeploy-preview:
+	scripts/fast-deploy.sh --remove

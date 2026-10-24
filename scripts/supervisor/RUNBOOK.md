@@ -192,10 +192,14 @@ close and integrate like a worker branch and remove the worktree.
 
 ## Previews
 
-To let Tavis try an unmerged branch: `scripts/retain-bin.sh <sha>` (native
-by default), then symlink the binary as `ov` in
-`~/.cache/org-view/preview-<card>/` (a binary not named `ov` or `org-view`
-runs in print mode). Give him the path and any launch settings to try.
+To let Tavis try a committed unmerged branch: from a clean checkout run
+`make fast-deploy REV=<sha-or-branch>`. This reuses or builds the native
+retained release and installs the named `org-view-preview` entry at priority
+3, shadowing `ov` and `org-view` without upgrading the `org-view` main entry.
+Check `ov --version` for the preview revision. The package retains its Nix
+runtime closure. Remove it with `make undeploy-preview` after testing or
+landing. Workers need an explicit exception to the protocol's profile rule
+before running either target.
 
 ## Cleanup
 
@@ -271,9 +275,10 @@ commit card notes only when no worker's fast-forward is pending.
   Workers send a `state=ready` line with msg starting `code-complete:` when
   their code passes focused checks; build the preview from main plus those
   branches (`~/.cache/org-view/worktrees/preview-c779`, branch
-  `preview/c779`), either as a retained binary or as the `org-view-1` profile
-  entry at priority 3 (see the memory note `preview-deploy`). Remove the
-  entry once the work lands; `c` launches whatever `ov` resolves to.
+  `preview/c779`), then use `make fast-deploy REV=<preview-commit>` to install
+  `org-view-preview` at priority 3 (the `preview-deploy` rule above). Remove
+  it with `make undeploy-preview` once the work lands; `c` launches whatever
+  `ov` resolves to.
 - Builds target the host CPU (2026-10-22): `flake.nix` and
   `scripts/retain-bin.sh` use `-C target-cpu=native`; native retained
   binaries carry a `-native` suffix and plain names are baseline builds.
