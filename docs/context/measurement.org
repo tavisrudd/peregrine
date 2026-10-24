@@ -1,5 +1,5 @@
 #+title: Measurement
-#+routes: src/tui/interaction_details.rs src/alloc_count.rs src/test_fixtures.rs src/tui/alloc_regression.rs src/tui/source_view/scroll_harness.rs src/context_routes.rs scripts/* bench*.py tests/* src/event_trace.rs src/tui/interaction_collector.rs src/tui/interaction_statistics.rs
+#+routes: src/tui/input_hop_harness.rs src/tui/interaction_details.rs src/alloc_count.rs src/test_fixtures.rs src/tui/alloc_regression.rs src/tui/source_view/scroll_harness.rs src/context_routes.rs scripts/* bench*.py tests/* src/event_trace.rs src/tui/interaction_collector.rs src/tui/interaction_statistics.rs
 
 This document covers the tools that compare a change against a retained control and the
 figures they have recorded: retained executables, the comparison harness, allocation
@@ -1504,3 +1504,62 @@ frame. It is application-output readiness, not physical display or SSH latency.
 The affected transport comparison supplements the shared picker regressions;
 it does not claim a renderer improvement. Startup measurements run pinned to
 one core after heavy builds finish.
+
+* Idle publication hops
+
+The ignored =hop_profile= test in =src/tui/input_hop_harness.rs= drives
+the existing input ring, =UiWake::monitored_wait=, the fallback socket
+poll and Normal-pool submission. Its functional =hop_harness_contract=
+test runs in an isolated child process without publishing timing results.
+The listener registers the test module beside its existing ring; the pool
+exposes a test-only access facade. Production paths and layouts are unchanged.
+
+Input timing starts in the ring publication clock callback, before its header
+stamping and Release store, and ends immediately after the production wait
+returns. The driver retains executed MWAITX slices, pre-sleep rechecks and
+kernel poll calls for each sample. It uses the production post-arm predicate:
+ring readiness, worker readiness, terminal end and slice deadline. The isolated
+driver collects socket generations between samples, so the generation terms
+in worker readiness are equal during each sample. Spurious returns repeat
+the production slice; they do not discard or cap a slow sample. Pre-wait
+arrivals take a production Recheck or zero-duration socket poll. A publication
+racing the return timestamp takes another production return before sampling.
+These cases remain visible in the per-sample counts.
+
+The outer listener wait also owns terminal reads, decoding timestamps and
+service control. Reaching it with a custom TSC-stamped publisher would require
+more than visibility changes, so this driver uses the permitted single-slice
+API. It measures publication-to-return, including timestamp fences, ring
+publication bookkeeping and production return classification. It excludes
+terminal read, command handling, rendering, physical display and SSH latency.
+
+Pool timing brackets submission and the first operation of a no-op task.
+The resident arm checks the same thread's kernel futex wait before every
+submission. The thread-start arm holds every resident busy, checks that no
+thread is idle and verifies that each submission starts a thread. Setup,
+channel allocation, parked-state probes and result collection are outside
+these intervals. Placement uses verified masks and the existing startup-mask
+restoration path, including its cost in new-thread timing.
+
+=scripts/hop_profile.py= requires explicit topology-validated CPU choices and
+a retained release test executable. It runs unpinned control, pinned placement
+and independent unpinned A/A null in six rotating orders, with one discarded
+warm-up per arm and comparison. It retains raw ticks and counts and reports
+medians of per-round nearest-rank p50, p99 and p99.9 in nanoseconds. These are
+not pooled percentiles. Each process checks invariant/nonstop TSC flags and
+the kernel's selected TSC clocksource, calibrates against a sleeping monotonic
+interval and rejects backwards cross-thread deltas. Those checks rely on the
+kernel's TSC synchronisation judgment; they cannot bound sub-round-trip skew.
+The matrix has a nine-minute timeout. Its actual duration and quiet-host
+results remain unverified until the separate authorised timing task.
+
+Do not pin the driver to one CPU: the unpinned arms inherit its full allowed
+mask. Request quiet-host approval with every proposed CPU before invocation.
+
+#+begin_src sh
+# After review and quiet-host GO, use the approved placement CPUs.
+choom -n 1000 -- python3 scripts/hop_profile.py RETAINED_TESTS \
+  --cpus UI SMT SAME_CCX CROSS_CCX --output ~/.cache/org-view/hop-profile.json
+# Functional parser and placement checks launch no timing workload.
+python3 -m unittest scripts.test_hop_profile
+#+end_src

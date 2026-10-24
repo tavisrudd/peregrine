@@ -23,6 +23,9 @@ use std::{
     time::{Duration, Instant},
 };
 
+#[cfg(all(test, target_os = "linux", target_arch = "x86_64"))]
+#[path = "input_hop_harness.rs"]
+mod hop_harness;
 #[path = "input_ring.rs"]
 mod ring;
 const ACTIVE_WINDOW: Duration = Duration::from_secs(3);

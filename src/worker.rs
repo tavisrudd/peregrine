@@ -36,6 +36,8 @@ mod ui_channel;
 pub(crate) use ui_channel::{ui_channel, ui_sync_channel, UiReceiver, UiSender};
 
 mod pool;
+#[cfg(all(test, target_os = "linux", target_arch = "x86_64"))]
+pub(crate) use pool::hop_access as hop_pool;
 mod terminal_session;
 use pool::Lane;
 pub(crate) use pool::{current_thread_name, prewarm};
