@@ -49,7 +49,6 @@ every other member depends on it.
 :END:
 
 - [[file:../C823/index.org][C823]] — Bracketed paste is never enabled.
-- [[file:../C840/index.org][C840]] — Source reflow failure recovery.
 - [[file:../C839/index.org][C839]] — Terminal outline job failures.
 - [[file:../C845/index.org][C845]] — Passive pointer events cancel pending visits.
 
