@@ -1,0 +1,56 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C911
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C891 worker observation, confirmed pre-existing by codex-3 review 2026-10-23
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 92f61b98-7247-4357-9532-c0560bb3dcb2
+:ID: org:01a16c40-6a99-701f-8059-c464b68f6419
+:ADDED: [2026-10-23 Fri 21:52]
+:END:
+#+title: C911 — Zoxide menu C-s does not step to the next match
+#+date: 2026-10-23
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a16c40-6a99-701f-8059-c463fcce868e
+:ADDED: [2026-10-23 Fri 21:52]
+:END:
+
+In the zoxide menu (=M-z=), =C-s= after typing a query does not move the
+selection to the next match; Down does. Reproduction on main =00cf8ddb=:
+with two sibling project directories in zoxide history, open =M-z=, type a
+shared term such as =project=, wait for the tree, press =C-s=: the context
+root stays selected and the key is consumed.
+
+The [[file-rev:00cf8ddb:src/tui/keymap.rs][zoxide minor map]] (line 886) has
+no =C-s= binding, while entry search binds it to =EntryNextMatch=. Found on
+C891; confirmed pre-existing by its review.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a16c40-6a99-701f-8059-c4620ff5962a
+:ADDED: [2026-10-23 Fri 21:52]
+:END:
+
+Allowed paths: =src/tui/keymap.rs= (the zoxide minor map), its tests,
+=README.md= key tables if they list the zoxide keys, =src/tui/help.rs= if the
+area needs it.
+
+Done when:
+- [ ] =C-s= (and =C-r= if entry search binds it) in the zoxide menu step
+  matches like entry search, through the same named commands; no new
+  per-menu handling.
+- [ ] A keymap regression fails on main.
+- [ ] UI check at 100 and 54 columns.
+
+* TODO Match-step keys in the zoxide map
+:PROPERTIES:
+:ID: org:01a16c40-6a99-701f-8059-c4619ec26acd
+:ADDED: [2026-10-23 Fri 21:52]
+:END:
+
+Bind the match-step commands in the zoxide map.

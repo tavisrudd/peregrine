@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C891
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Discovered by the C723 branch inventory (codex-3, vetted by supervisor 2026-10-23)
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,28 @@
 :ID: org:01a169a7-798c-76c2-b96e-541cde0afac1
 :ADDED: [2026-10-23 Fri 09:45]
 :END:
+:CLOCK:
+CLOCK: [2026-10-23 Fri 20:34]--[2026-10-23 Fri 21:43] => 1:09
+CLOCK: [2026-10-23 Fri 21:52]--[2026-10-23 Fri 22:02] => 0:10
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-23 Fri 20:33]
+  Agent: opus-5.5-medium
+  Session-ID: 92f61b98-7247-4357-9532-c0560bb3dcb2
+- Clock-in [2026-10-23 Fri 20:34]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-out [2026-10-23 Fri 21:43]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-in [2026-10-23 Fri 21:52]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-out [2026-10-23 Fri 22:02]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Card state STARTED → DONE [2026-10-23 Fri 22:03]
+  Note: Landed a9d8cf6c..ebd3e728; finding fix on supervisor diff check
   Agent: opus-5.5-medium
   Session-ID: 92f61b98-7247-4357-9532-c0560bb3dcb2
 :END:
@@ -45,17 +65,209 @@ Allowed paths: =src/tui/entry_view.rs=, =src/tui/entry_pointer.rs=,
 =src/tui/search_ui.rs=, their tests, =docs/context/navigation-and-pickers.org=.
 
 Done when:
-- [ ] Each defect reproduced by a deterministic test before its fix.
-- [ ] Pending match steps and endpoint moves apply to the result they were
+- [X] Each defect reproduced by a deterministic test before its fix.
+- [X] Pending match steps and endpoint moves apply to the result they were
   issued against; wheel input carries selection by identity without
   restarting query work.
-- [ ] One commit per defect; quick gate passes.
+- [X] One commit per defect; quick gate passes.
 
-* TODO Entry input intent survives pending query and domain changes
+* DONE Entry input intent survives pending query and domain changes
 :PROPERTIES:
 :ID: org:01a169a7-798c-76c2-b96e-5419e0fc7a42
 :ADDED: [2026-10-23 Fri 09:45]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-23 Fri 21:43] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+:END:
 
 Reproduce, then fix each defect separately through one bounded shared
 intent contract.
+
+** Pending match steps
+:PROPERTIES:
+:ID: org:01a16c10-4bea-70a5-bfd3-c56ddd5818e6
+:ADDED: [2026-10-23 Fri 20:59]
+:END:
+A worker-gated query reproduces the first defect: C-s before publication
+leaves alpha selected instead of advancing to beta. The regression fails
+before the fix and passes after it. The shared SearchSelection hook now
+retains semantic intents in a bounded, window-owned queue and replays them
+only after current rows publish. Original causes and order survive; a later
+RET remains after the movement. Replacing the query, its options or scope,
+or burying the window cancels old intents. Geometry and discovery can finish
+without changing the query-definition epoch.
+
+The queue uses the existing typeahead-sized bound of 256 intents; excess
+commands are ignored with a busy notice. Warm enqueue allocates nothing
+after initial reservation. The state lives behind the window's existing
+chrome-sized handle rather than adding an inline queue. Source, pointer and
+frame input owners are unchanged. Formatting, workspace tests and clippy
+pass. This is the first defect's commit; selection carry and endpoint/domain
+replay follow separately.
+
+** Selection carry
+:PROPERTIES:
+:ID: org:01a16c1e-6eda-7365-89b9-1d0d686cb5b8
+:ADDED: [2026-10-23 Fri 21:14]
+:END:
+A worker-gated regression reproduces the second defect: two movement commands
+over retained rows change the pending projection generation. Movement now
+keeps that query and projection alive and carries the latest raw candidate
+identity into publication, if it remains eligible. The regression checks one
+query, one projection and beta selected after publication. Preview allocation
+adapts to the accepted rows rather than the obsolete selection.
+
+Two interaction-detail tests failed on their broad rejection of =9999= in
+the first workspace run; each passes alone. They are outside this card's
+paths and are unchanged.
+
+** Domain and endpoint intent
+:PROPERTIES:
+:ID: org:01a16c24-6d65-751a-b72b-437cbd3ba774
+:ADDED: [2026-10-23 Fri 21:21]
+:END:
+The third worker-gated regression reproduces =M-p End RET=: the old list's
+endpoint disappears and acceptance opens first-project instead of
+last-project. Endpoints now wait for current rows, including endpoints that
+look like no-ops on retained rows. Relative movement waits when options,
+policy or scope differ from the accepted rows, and cannot overtake earlier
+queued input. Text-query-only movement still carries identity. A later RET
+replays after the movement, once, against the accepted domain.
+
+The accepted domain lives in the same cold entry state; no frame input owner
+or provider-specific branch is added. An additional ordered-input regression
+checks match-next followed by relative-previous and RET.
+
+Formatting, workspace tests and clippy pass with all three fixes. Terminal
+checks at 100 and 54 columns show =M-p End RET= opening the last project,
+directory query =C-s= selecting the next match and its preview, and menu
+cancellation preserving the invoking directory and query. All six screenshots
+were opened. The private tmux server and viewers are stopped.
+
+Separate terminal observation: =C-s= in the zoxide menu did not advance the
+root selection after the query settled; Down did. Its minor keymap has no
+=C-s= binding, unlike entry-search. This routing is outside the card's
+allowed paths and is unchanged. Directory =C-s= and the shared controller's
+named match-step regressions pass.
+
+** Quick gate
+:PROPERTIES:
+:ID: org:01a16c31-7b2a-73a9-aeea-d5456414bbfe
+:ADDED: [2026-10-23 Fri 21:35]
+:END:
+The pinned instruction quick gate passes against native control =87cf58a0=
+and native candidate =98bc3fae= on core 18, in 176.6 seconds. Each of the six
+cases passes Holm-corrected equivalence within 1%; none rejects for
+regression or improvement. The largest absolute A/A deviation is 0.285%.
+The per-run paired geometric changes and 90%-power minimum detectable
+effects are:
+
+| Surface | Size   | Motion     | Pairs | Change   | MDE    | Verdict |
+|---------+--------+------------+-------+----------+--------+---------|
+| Org     | 170x48 | Left/Right |     4 | +0.0058% | 0.499% | pass    |
+| Rust    | 170x48 | Left/Right |     4 | -0.0065% | 0.791% | pass    |
+| Stats   | 170x48 | Left/Right |     3 | +0.0178% | 0.240% | pass    |
+| Org     | 54x30  | Up/Down    |     8 | -0.0226% | 0.905% | pass    |
+| Rust    | 54x30  | Up/Down    |     6 | -0.0357% | 0.869% | pass    |
+| Stats   | 54x30  | Up/Down    |     6 | -0.1031% | 0.784% | pass    |
+
+Written-row distributions match across arms: zero for the desktop cases;
+two for phone Org, three for phone Rust, and three with a maximum of four
+for phone Stats. These are ordinary motion regression checks, not an entry
+latency measurement; the deterministic tests cover pending entry behavior.
+
+After rebasing onto =00cf8ddb=, the three commits are =a9d8cf6c= (pending match
+intent), =7d85dcf0= (selection carry) and =8b8a92a3= (domain/endpoint replay).
+The measured viewer source is identical after rebase; main added card and
+supervisor-runbook prose only.
+
+After the rebase and a fresh corpus snapshot, formatting, the full workspace
+suite and clippy pass. The branch is ready for review at =8b8a92a3=.
+
+** Review 2026-10-23
+:PROPERTIES:
+:ID: org:01a16c40-14ce-7158-b73f-53c3e0539f42
+:ADDED: [2026-10-23 Fri 21:51]
+:END:
+- =a9d8cf6c=: fix first; finding 1 leaves superseded intent live.
+- =7d85dcf0=: land, subject to fixing the series' cancellation gap.
+- =8b8a92a3=: land, subject to the same fix.
+
+1. P2, [[file-rev:8b8a92a3:src/tui/entry_view.rs][schedule_for]], line 1666:
+   the first edit during refresh does not cancel older movement. Refresh
+   clears =query_key= at line 2566, so =is_some_and= reports no definition
+   change. Deterministic reproduction with the existing =window()= fixture:
+   settle query =al= with cursor 2; issue =EntryRefresh=, =EntryNextMatch=,
+   then =InputDeleteBackward= before polling. After settling query =a=,
+   beta is selected instead of alpha: the C-s for the superseded =al= query
+   replays on the new result. The added review-only regression fails on the
+   final branch with exactly that destination mismatch. Clear intent on an
+   actual query-definition edit independently of the nullable job key, and
+   retain this refresh/edit regression. Apply the same rule to option and
+   scope changes while that key is absent.
+
+The three original deterministic regressions all fail against main's
+implementation: match-step stays on alpha, retained movement changes
+projection generation, and endpoint acceptance picks first-project. Their
+unchanged bodies pass against the reviewed implementation. The three commits
+separate those defects coherently. Other result adoption retains revision,
+query and projection generation guards. Identity carry uses raw path and
+location/match eligibility; the 256-intent bound and warm allocation check
+are explicit. The shared SearchSelection hook is generic with a default
+no-op; no entry-specific branch was added to shared search code. Replay runs
+on accepted publication and adds no idle polling.
+
+Private-terminal checks at 100 and 54 columns passed directory query C-s,
+preview selection, =M-p End RET= into the last project, cancellation preserving
+the prior query/selection, and return to the origin. Four candidate screenshots were opened. The quick gate's measured
+patches match the rebased series exactly; intervening main changes are prose.
+Its six recorded passes, MDEs below 1%, A/A maximum 0.285% and matching row
+distributions support the stated result. No measurement was rerun.
+
+*** Pre-existing zoxide binding
+:PROPERTIES:
+:ID: org:01a16c40-14ce-7158-b73f-53c252c69841
+:ADDED: [2026-10-23 Fri 21:51]
+:END:
+Confirmed on native =87cf58a0=, whose viewer source is identical to main
+=00cf8ddb=. With two sibling project directories in zoxide history, open
+=M-z=, type a shared term such as =project=, and wait for the tree. The
+context root remains selected after =C-s=; Down selects the first project.
+A following query-cursor movement confirmed C-s had been consumed before
+checking selection. The baseline screenshot was opened. The
+[[file-rev:00cf8ddb:src/tui/keymap.rs][zoxide minor map]], line 886,
+has no C-s binding, while entry-search binds =EntryNextMatch=. This is
+unchanged by C891 and belongs on its own card. Private terminals and viewers
+were stopped; temporary source edits were removed.
+
+** Fix round 1
+:PROPERTIES:
+:ID: org:01a16c45-e01c-77a9-943c-b9aff48c9043
+:ADDED: [2026-10-23 Fri 21:58]
+:END:
+Finding 1 is reproduced on =8b8a92a3= by the reviewer's refresh/edit
+regression: a match step for =al= survives the edit to =a= and selects beta
+instead of alpha. The retained regression now passes.
+
+Actual query edits, including paste, option changes and scope entry/restore
+clear old intent at their mutation sites, independently of the nullable job
+key. The scheduling comparison remains a guard for programmatic replacements.
+No additional cached query definition or idle-path work is introduced.
+Regressions cover projects-only, content scope, occurrence view, both scope
+directions and paste while refresh has no query key. A cursor-only edit
+preserves the current match intent. The refresh-focused tests pass.
+
+The pre-existing zoxide binding observation is unchanged and excluded from
+this fix.
+
+The fourth commit, =ebd3e728=, fixes finding 1 without rewriting the three
+reviewed commits. Formatting, workspace tests and clippy pass before commit.
+The final rebase is up to date. Terminal checks at 100 and 54 columns show
+refresh followed by C-s and deletion changing =al= to =a= while alpha stays
+selected with its preview. Both screenshots were opened, and private viewers
+and the tmux server are stopped. No measurement was repeated.
+
+After the final rebase and refreshed corpus snapshot, formatting, workspace
+tests and clippy pass. Finding 1 is ready at =ebd3e728=.
