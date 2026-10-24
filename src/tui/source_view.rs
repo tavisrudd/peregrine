@@ -154,6 +154,8 @@ impl VisibleLines {
         self.first_rows.clear();
         self.first_rows.resize(count + 1, None);
         for span in &self.spans {
+            #[cfg(test)]
+            projection::record_metadata_lines(span.end - span.start + 1);
             for line in span.start..=span.end {
                 self.first_rows[line] = Some(self.projected.len());
                 self.projected
@@ -1985,7 +1987,8 @@ pub(super) struct SourceView {
     literal_style_line: Option<usize>,
     point_part: Option<(usize, usize)>,
     literal_columns: ProjectionColumns,
-    projection_job: Option<WorkerJob<Arc<LiteralProjection>>>,
+    projection_job: Option<WorkerJob<projection::Reflow>>,
+    projection_recovery_window: Option<std::ops::Range<usize>>,
     /// A failed request stays windowed until its geometry or policy changes.
     projection_failed: bool,
     projection_request_width: usize,
@@ -2894,6 +2897,7 @@ impl SourceView {
             point_part: None,
             literal_columns: ProjectionColumns::default(),
             projection_job: None,
+            projection_recovery_window: None,
             projection_failed: false,
             projection_request_width: usize::MAX,
             projection_request_policy: None,
@@ -3461,6 +3465,7 @@ impl SourceView {
         let same_policy = self.projection_wrapped == wrapped && self.projection_options == options;
         if self.projection_width == width && same_policy && self.projection_window.is_none() {
             self.projection_job = None;
+            self.projection_recovery_window = None;
             self.projection_request_width = width;
             self.projection_request_policy = Some((wrapped, options));
             self.projection_failed = false;
@@ -3488,6 +3493,7 @@ impl SourceView {
             return;
         }
         self.projection_job = None;
+        self.projection_recovery_window = None;
         self.projection_failed = false;
         self.projection_request_width = width;
         self.projection_request_policy = Some((wrapped, options));
@@ -3516,7 +3522,9 @@ impl SourceView {
             let syntax = self.buffer.comment_link_syntax;
             let cache = self.buffer.projections.clone();
             self.projection_job = Some(WorkerJob::spawn_waking("Source reflow", move |permit| {
-                cache.prepare_projection(&source, &raw, key, syntax, permit)
+                cache
+                    .prepare_projection(&source, &raw, key, syntax, permit)
+                    .map(Into::into)
             }));
             self.cover_viewport_projection();
         } else {
@@ -3613,6 +3621,10 @@ impl SourceView {
             .saturating_sub(margin)
             .max(starts.partition_point(|start| *start < low))
             ..(lines.end + margin).min(starts.partition_point(|start| *start <= high));
+        if self.projection_failed {
+            self.prepare_recovery_window(window, lines);
+            return true;
+        }
         let prepared = LiteralProjection::prepare_window(
             &self.buffer.source,
             &self.buffer.resource.bytes,
@@ -3627,7 +3639,82 @@ impl SourceView {
         true
     }
 
+    /// Reuse the existing reflow job for a window-only recovery. Text remains
+    /// byte-bounded; every whole-file count/map/vector is built on the worker.
+    fn prepare_recovery_window(
+        &mut self,
+        window: std::ops::Range<usize>,
+        viewport: std::ops::Range<usize>,
+    ) {
+        if self.projection_job.is_some()
+            && self
+                .projection_recovery_window
+                .as_ref()
+                .is_some_and(|pending| {
+                    pending.start <= viewport.start && viewport.end <= pending.end
+                })
+        {
+            return;
+        }
+        let source = self.buffer.source.clone();
+        let raw = self.buffer.resource.bytes.clone();
+        let starts = self.buffer.line_starts.clone();
+        let outline = self.buffer.outline.clone();
+        let visibility = self.buffer.visibility.clone();
+        let total = self.buffer.total;
+        let syntax = self.buffer.comment_link_syntax;
+        let width = self.projection_request_width;
+        let (wrapped, options) = self.projection_request_policy.expect("projection request");
+        let zoom = self.zoom_extent();
+        let outline_generation = self.outline_generation;
+        let theme = faces::generation();
+        // A borrowed view can have unpublished fold edits only while it is
+        // itself on a worker. UI-owned views lend the shared fold owner instead
+        // of copying a potentially whole-file fold set on UI.
+        let local_folds =
+            (!self.publish_folds).then(|| (self.fold_generation, self.folded.clone()));
+        self.projection_recovery_window = Some(window.clone());
+        self.projection_job = Some(WorkerJob::spawn_waking("Source reflow", move |permit| {
+            permit.check()?;
+            let (folds, folded) = match local_folds {
+                Some(local) => local,
+                None => visibility.snapshot(permit)?,
+            };
+            let prepared = LiteralProjection::prepare_window(
+                &source, &raw, width, wrapped, options, syntax, &starts, window,
+            );
+            let mut visible = VisibleLines::rebuild_within(total, &outline, &folded, zoom);
+            if wrapped {
+                visible.project_counts(&prepared.counts);
+            }
+            let rows = projection::WindowRows {
+                visible,
+                styled: vec![false; total],
+                versions: vec![0; total],
+            };
+            permit.check()?;
+            Ok(projection::Reflow {
+                projection: Arc::new(prepared),
+                window: Some(projection::WindowAdoption {
+                    rows: super::entry_view::Retired::new(rows),
+                    folds,
+                    outline: outline_generation,
+                    theme,
+                    zoom,
+                }),
+            })
+        }));
+    }
+
     fn adopt_projection(&mut self, prepared: Arc<LiteralProjection>) {
+        self.adopt_projection_rows(prepared, None);
+    }
+
+    fn adopt_projection_rows(
+        &mut self,
+        prepared: Arc<LiteralProjection>,
+        metadata: Option<super::entry_view::Retired<projection::WindowRows>>,
+    ) {
         self.paint_changed();
         let layout = reload::capture_layout(self);
         let rows = self.viewport();
@@ -3640,6 +3727,9 @@ impl SourceView {
             .checked_sub(self.frame_layout().content_top(self.top))
             .filter(|offset| estimated && *offset < rows);
         self.projection_window = (!prepared.complete()).then(|| prepared.window());
+        if prepared.complete() {
+            self.projection_failed = false;
+        }
         self.projection_width = prepared.width;
         self.projection_wrapped = prepared.wrapped;
         self.projection_options = prepared.options;
@@ -3650,22 +3740,35 @@ impl SourceView {
             self.horizontal_offset = 0;
         }
         self.search_projection_cache = None;
-        self.projection_counts = prepared.counts.clone();
+        let old_counts = std::mem::replace(&mut self.projection_counts, prepared.counts.clone());
         self.literal_lines = ProjectionLines::new(prepared.lines.clone(), prepared.first);
         self.literal_columns = ProjectionColumns::new(prepared.columns.clone(), prepared.first);
         self.comment_links = ProjectionLinks::new(prepared.links.clone());
-        self.literal_styled.clear();
-        self.literal_styled.resize(self.buffer.total, false);
-        self.literal_versions.clear();
-        self.literal_versions.resize(self.buffer.total, 0);
-        self.visible = VisibleLines::rebuild_within(
-            self.buffer.total,
-            self.buffer.outline.as_ref(),
-            &self.folded,
-            self.zoom_extent(),
-        );
-        if self.projection_wrapped {
-            self.visible.project_counts(&self.projection_counts);
+        if let Some(rows) = metadata {
+            let rows = rows.into_inner();
+            let previous = projection::WindowRows {
+                visible: std::mem::replace(&mut self.visible, rows.visible),
+                styled: std::mem::replace(&mut self.literal_styled, rows.styled),
+                versions: std::mem::replace(&mut self.literal_versions, rows.versions),
+            };
+            drop(super::entry_view::Retired::new((previous, old_counts)));
+        } else {
+            drop(old_counts);
+            #[cfg(test)]
+            projection::record_metadata_lines(self.buffer.total);
+            self.literal_styled.clear();
+            self.literal_styled.resize(self.buffer.total, false);
+            self.literal_versions.clear();
+            self.literal_versions.resize(self.buffer.total, 0);
+            self.visible = VisibleLines::rebuild_within(
+                self.buffer.total,
+                self.buffer.outline.as_ref(),
+                &self.folded,
+                self.zoom_extent(),
+            );
+            if self.projection_wrapped {
+                self.visible.project_counts(&self.projection_counts);
+            }
         }
         self.sync_point_part();
         let (_, top) = layout.rows(|mark| self.row_for_source_mark(mark), 0, self.visible_row());
@@ -5981,8 +6084,25 @@ impl SourceView {
                 crate::wake::SOURCE_RESULTS,
             );
             self.projection_job = None;
+            self.projection_recovery_window = None;
             match result {
-                Ok(prepared) => self.adopt_projection(prepared),
+                Ok(prepared) => {
+                    let applicable = prepared.window.as_ref().is_none_or(|window| {
+                        window.folds == self.fold_generation
+                            && window.outline == self.outline_generation
+                            && window.theme == faces::generation()
+                            && window.zoom == self.zoom_extent()
+                    });
+                    if applicable {
+                        self.adopt_projection_rows(
+                            prepared.projection,
+                            prepared.window.map(|window| window.rows),
+                        );
+                    } else {
+                        drop(super::entry_view::Retired::new(prepared));
+                        self.source_dirty |= SOURCE_RESULTS_DIRTY;
+                    }
+                }
                 Err(error) => {
                     // Keep truthful coverage and re-window on demand, without
                     // restarting the failed full request on every poll/draw.
@@ -17755,7 +17875,8 @@ mod tests {
         let options = view.buffer.line_wrap.options();
         view.projection_job = Some(WorkerJob::spawn_waking("held reflow", move |_| {
             held.recv().ok();
-            LiteralProjection::prepare(&source, &raw, 54, true, options, None, None).map(Arc::new)
+            LiteralProjection::prepare(&source, &raw, 54, true, options, None, None)
+                .map(|prepared| Arc::new(prepared).into())
         }));
         for target in [3500, 4000] {
             view.go_to(target);
@@ -17780,6 +17901,56 @@ mod tests {
             "the complete projection moved point off screen"
         );
         std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn failed_recovery_metadata_stays_off_ui_as_offscreen_content_grows() {
+        use super::buffer::StyledRows;
+        let line = "0123456789 abcdefghij ".repeat(3) + " tailtail\n";
+        for wrapped in [true, false] {
+            let mut observations = Vec::new();
+            for total in [4000, 40_000] {
+                let (mut view, path) = open_ready(
+                    &format!("recovery-metadata-{wrapped}-{total}"),
+                    "txt",
+                    &line.repeat(total),
+                    None,
+                );
+                view.wait_until("initial projection", |view| view.projection_job.is_none());
+                view.suspend_highlighting();
+                if !wrapped {
+                    view.buffer.line_wrap.toggle();
+                }
+                view.resize(54, 30);
+                view.projection_job = Some(WorkerJob::spawn_waking("failed reflow", |_| {
+                    Err("forced reflow failure".to_owned())
+                }));
+                view.wait_until("failed projection", |view| view.projection_job.is_none());
+                projection::METADATA_LINES.with(|count| count.set(0));
+                view.go_to(3500);
+                let deadline = Instant::now() + Duration::from_secs(30);
+                while !view.visible_rows_styled() || view.geometry_pending() {
+                    view.poll();
+                    assert!(Instant::now() < deadline, "window recovery stalled");
+                    thread::yield_now();
+                }
+                let window = view.projection_window.clone().unwrap();
+                assert!(window.contains(&3499) && window.len() < 1000);
+                let visited = projection::METADATA_LINES.with(std::cell::Cell::get);
+                observations.push((window, visited));
+                view.draw(&mut Canvas::new(54, 30)).unwrap();
+                std::fs::remove_file(path).unwrap();
+            }
+            assert_eq!(
+                observations[0].0, observations[1].0,
+                "the window must stay fixed"
+            );
+            assert_eq!(
+                (observations[0].1, observations[1].1),
+                (0, 0),
+                "whole-file metadata visited on UI, wrapped={wrapped}"
+            );
+        }
     }
 
     #[test]
@@ -17881,7 +18052,7 @@ mod tests {
                     let offset = view.visible_row() - first;
                     assert!(!view.projection_covers_viewport());
                     assert!(buffer::StyledRows::geometry_pending(&view));
-                    view.cover_viewport_projection();
+                    view.wait_until("recovered window", |view| view.projection_covers_viewport());
                     assert_eq!(view.current_mark(), mark);
                     let first = view.frame_layout().content_top(view.top);
                     assert_eq!(view.visible_row() - first, offset);

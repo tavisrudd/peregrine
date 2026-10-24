@@ -4,6 +4,15 @@ use super::super::entry_view::Retired;
 use super::super::preparation::retained::RetainedCache;
 use super::*;
 
+#[cfg(test)]
+thread_local! {
+    pub(super) static METADATA_LINES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+#[cfg(test)]
+pub(super) fn record_metadata_lines(lines: usize) {
+    METADATA_LINES.with(|count| count.set(count.get() + lines));
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Key {
     pub width: usize,
@@ -40,6 +49,34 @@ impl RetainedCache<Key, LiteralProjection> {
             )
         })
     }
+}
+
+/// Ordinary reflow shares cached geometry; failed-request recovery also
+/// prepares the window owner's dense bookkeeping off the UI thread.
+pub(super) struct Reflow {
+    pub projection: Arc<LiteralProjection>,
+    pub window: Option<WindowAdoption>,
+}
+impl From<Arc<LiteralProjection>> for Reflow {
+    fn from(projection: Arc<LiteralProjection>) -> Self {
+        Self {
+            projection,
+            window: None,
+        }
+    }
+}
+
+pub(super) struct WindowAdoption {
+    pub rows: Retired<WindowRows>,
+    pub folds: u64,
+    pub outline: u64,
+    pub theme: u64,
+    pub zoom: Option<(usize, usize)>,
+}
+pub(super) struct WindowRows {
+    pub visible: VisibleLines,
+    pub styled: Vec<bool>,
+    pub versions: Vec<u64>,
 }
 
 /// Neutral source facts, shared by every width and mode-capability consumer.
@@ -293,6 +330,8 @@ impl LiteralProjection {
         }
         let counts = match &window {
             Some((_, starts)) => {
+                #[cfg(test)]
+                record_metadata_lines(starts.len());
                 let mut counts = vec![1; starts.len()];
                 for (count, line) in counts[first..].iter_mut().zip(&lines) {
                     *count = line.rows.len();

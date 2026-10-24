@@ -245,21 +245,29 @@ document facade. Resize continues to retain source caches and native owners.
   viewport, and drawing re-windows synchronously when motion leaves it. The
   complete projection replaces it through the same adoption path, which keeps
   the viewport's source lines; partial projections are never cached. A failed
-  full reflow retains truthful partial coverage and re-windows through the
-  existing projector as motion leaves it. That layout request does not retry
-  the full file; a changed width or wrapping policy permits a new full request.
+  full reflow retains truthful partial coverage. Motion beyond it uses the
+  existing reflow worker to prepare another bounded text window and all dense
+  count, visibility, styling and version metadata. UI installs those arrays
+  by ownership swap and retires replaced metadata off-thread; offscreen line
+  count does not add UI bookkeeping to permanent failure recovery. Results
+  retain fold, outline, theme and zoom identity checks. Dense metadata still
+  scales with line count on the worker; only text projection is window-bounded.
+  That layout request does not retry full-file text projection; a changed width
+  or wrapping policy permits a new full request.
   Viewport mutations arm geometry admission independently of syntax demand,
   including when an exact whole-file syntax cache skips all new demand.
   Coverage also requires the adopted width and wrapping policy to match the
   request, so an older partial window cannot cover a new layout. Horizontal
   slicing discards a cached slice if its physical line is absent.
-  Failure collection preserves point and viewport. The window is laid out on
-  the UI thread, so it is bounded to 256 KiB of source:
+  Failure collection preserves point and viewport. The ordinary partial
+  window is laid out on the UI thread, so it is bounded to 256 KiB of source;
+  failure recovery retains that byte bound on its existing worker:
   when the viewport's own lines exceed half of that (very long lines, or a
   fold spanning many hidden lines), the view waits for the worker as before.
-  If that worker fails too, geometry stays unready and the last complete frame
-  is retained until a different layout can cover it; recovery does not exceed
-  the existing byte budget or retry the failed full request in a loop.
+  If a recovery viewport cannot fit that bound or its worker fails too,
+  geometry stays unready and the last complete frame is retained while no
+  covering projection is available. Recovery does not exceed the existing
+  byte budget or retry the failed full request in a loop.
   Because rows above the window are estimates, a swap involving a partial
   projection keeps a visible point at its screen row rather than keeping the
   top line. A picker preview (a view with external picker rows) never starts
