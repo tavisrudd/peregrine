@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C910
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-10-23: code growth review; run after C894 lands
 :CREATED_BY: opus-5.5-medium
@@ -15,6 +15,9 @@
 - DEPENDS_ON (none) → C894 [2026-10-23 Fri 20:38]
   Agent: opus-5.5-medium
   Session-ID: 92f61b98-7247-4357-9532-c0560bb3dcb2
+- Card state TODO → STARTED [2026-10-24 Sat 09:33]
+  Agent: opus-5.5-medium
+  Session-ID: dab8287b-f537-4b44-920f-33d75f4e1b80
 :END:
 #+title: C910 — Simplify today's landed work and move the terminal decoder out of vendored crossterm
 #+date: 2026-10-23
@@ -31,7 +34,7 @@ half tests), and C894 adds about 4,800 more, including a roughly 400-line net
 patch to vendored crossterm. Tavis asked for a simplification pass once C894
 lands.
 
-Two parts:
+Three parts:
 
 - Move the bounded terminal decoder that C894 added as
   =vendor/crossterm/src/event/ingress.rs= into our own crate, leaving
@@ -47,30 +50,114 @@ Two parts:
   mutation. Replace that with a query-definition generation bumped by one
   setter; each intent records the generation it was typed against and replay
   drops older ones, so no mutation site needs to remember to clear.
+- Test suite and dev loop speed (Tavis, 2026-10-24): small features take far
+  too long to get from edit to landed. Find out where the time goes in the
+  edit, build, test, clippy, review and land cycle, and speed it up
+  substantially. The main crate is one large compilation unit, with several
+  integration test binaries that each link it, and every commit runs the full
+  workspace tests and clippy, several times per card (before each commit,
+  after each rebase, in review).
 
 * Scope and gate
 :PROPERTIES:
-:ID: org:01a16bfc-bef9-7570-ba78-d3c592f5d2f3
-:ADDED: [2026-10-23 Fri 20:38]
+:ID: org:01a16ec2-c0ec-7720-b3fe-4aa00b6f50c3
+:ADDED: [2026-10-24 Sat 09:33]
 :END:
 
-Starts after C894 lands. Behaviour-preserving only: no feature, policy or
-measurement change.
+Starts after C894 lands (done 2026-10-24). Product behaviour is unchanged:
+no feature, policy or measurement change. Work the tasks in order; report
+=ready= after each task.
+
+Allowed paths: =src/=, =crates/=, =tests/=, =vendor/crossterm/=,
+=Cargo.toml=, =Cargo.lock= (no new crates.io dependencies), =build.rs=,
+=.cargo/=, =Makefile=, =scripts/= (not =scripts/supervisor/=), =docs/=,
+=AGENTS.md= and =performance.org= only for the check commands and build
+rules the dev-loop task changes, and this card.
+
+Out of scope: splitting the main crate into several crates (record it as a
+proposal with its estimated saving instead); changing the review or landing
+procedure in =scripts/supervisor/= (propose it in the report); new linkers,
+cargo plugins or other tools that are not already in the dev shell (propose
+them with the measured saving; Tavis decides).
 
 Done when:
+- [ ] The dev-loop report exists with a measured breakdown and ranked
+  speedups, and every speedup inside the allowed paths has landed or is
+  recorded with the reason it did not.
+- [ ] A one-file edit under =src/tui/= followed by the commit checks
+  (=cargo fmt --check=, workspace tests, clippy) takes at most half its
+  baseline wall time on a quiet host, or the report shows why that cannot be
+  reached inside this card's scope and what would reach it.
 - [ ] The crossterm patch shrinks to the exposure the decoder needs; the
   decoder lives outside =vendor/=, with its tests.
+- [ ] C891's per-site intent clearing is replaced by one query-definition
+  generation; its regression tests pass unchanged.
 - [ ] Each duplicate found is merged or recorded with the reason it stays.
 - [ ] Workspace tests, clippy and the quick gate pass; the quick gate shows
   no regression.
 
-Stop and record if: moving the decoder needs crossterm internals beyond
-=parse_event= and the timestamp hook.
+Stop and record if:
+- moving the decoder needs crossterm internals beyond =parse_event= and the
+  timestamp hook;
+- a dev-loop speedup would remove or weaken a check that catches real bugs
+  (a test that failed on a real regression, clippy, the corpus tests);
+- the generation design needs a change to C891's tested behaviour.
 
-* TODO Decoder move and duplicate review
+* TODO Test suite and dev loop analysis
 :PROPERTIES:
-:ID: org:01a16bfc-bef9-7570-ba78-d3c4b558195d
-:ADDED: [2026-10-23 Fri 20:38]
+:ID: org:01a16ec2-c0ec-7720-b3fe-4a9f1ce46507
+:ADDED: [2026-10-24 Sat 09:33]
 :END:
 
-Move the decoder, then review the day's duplicates.
+Measure, on a quiet host (report =state=measure= first; builds are wall
+time), where the time goes in a small-feature cycle, starting from a warm
+=target/=:
+- incremental debug build, test build and clippy after a one-line edit in a
+  large =src/tui/= file, in =src/render.rs= and in =crates/ov-text=, with
+  =cargo build --timings= and =-Z self-profile= or =CARGO_LOG= where useful;
+  split codegen, linking, and the rebuild of each test binary;
+- the test run itself: total, per binary, the slowest tests (=--
+  -Z unstable-options --report-time= or timing per binary), tests that sleep,
+  poll or wait on deadlines, and the corpus tests that =build.rs= reruns;
+- what forces rebuilds: =build.rs= rerun triggers, features that differ
+  between test and clippy builds, and the debug-info and codegen settings of
+  the dev and test profiles;
+- the process cost per card: how many full check runs a typical card does
+  (commits, rebases, review rounds), and what waits on the host-wide build
+  lock.
+
+Write =notes/C910/report--dev-loop.org= with the breakdown, the causes, and
+a ranked list of speedups with measured or estimated savings. Implement the
+ones inside the allowed paths, smallest risk first (for example dev and test
+profile debug-info, merging integration test binaries into one, making slow
+tests fast without weakening them, narrowing =build.rs= rerun triggers, a
+focused-test command for iteration with the full run kept at =ready=).
+Remeasure the same one-file cycle after them. Record proposals outside the
+scope (crate split, linker, nextest, procedure changes) with their expected
+saving for the supervisor to bring to Tavis.
+
+* TODO Decoder move
+:PROPERTIES:
+:ID: org:01a16ec2-c0ec-7720-b3fe-4a9e72c0db0a
+:ADDED: [2026-10-24 Sat 09:33]
+:END:
+
+Move the decoder out of =vendor/crossterm= as described in the context.
+
+* TODO Entry intent generation
+:PROPERTIES:
+:ID: org:01a16ec2-c0ec-7720-b3fe-4a9dd8495da2
+:ADDED: [2026-10-24 Sat 09:33]
+:END:
+
+Replace C891's per-site intent clearing with the query-definition
+generation described in the context.
+
+* TODO Duplicate review
+:PROPERTIES:
+:ID: org:01a16ec2-c0ec-7720-b3fe-4a9c58b82b42
+:ADDED: [2026-10-24 Sat 09:33]
+:END:
+
+Review the day's landed cards for duplicates as described in the context;
+then run the quick gate for the whole card.
