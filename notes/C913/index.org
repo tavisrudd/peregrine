@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C913
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-10-23
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 92f61b98-7247-4357-9532-c0560bb3dcb2
 :ID: org:01a16c58-3839-714b-8227-d3c3c96f96ff
 :ADDED: [2026-10-23 Fri 22:18]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-23 Fri 22:26]
+  Agent: opus-5.5-medium
+  Session-ID: 92f61b98-7247-4357-9532-c0560bb3dcb2
 :END:
 #+title: C913 — 120 fps marker on the statistics histograms and timeline
 #+date: 2026-10-23

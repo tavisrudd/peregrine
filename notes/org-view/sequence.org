@@ -41,7 +41,6 @@ The user selected C909 (2026-10-23) to follow C894, and the cursor-motion
 pilot group (2026-10-21) to follow the cards in flight. C778 comes first:
 every other member depends on it.
 
-- [[file:../C913/index.org][C913]] — 120 fps marker on the statistics histograms and timeline.
 - [[file:../C910/index.org][C910]] — Simplify today's landed work; decoder out of vendored crossterm (after C894).
 - [[file:../C909/index.org][C909]] — Low-latency scheduling for the UI and listener threads (after C894).
 - [[file:../C779/index.org][C779]] — Cursor motion at first-principles cost (optimization pilot; design card).
