@@ -1546,8 +1546,9 @@ channel allocation, parked-state probes and result collection are outside
 these intervals. Placement uses verified masks and the existing startup-mask
 restoration path, including its cost in new-thread timing.
 
-=scripts/hop_profile.py= requires explicit topology-validated CPU choices and
-a retained release test executable. It runs unpinned control, pinned placement
+=scripts/hop_profile.py= requires a retained release test executable; placement
+runs also require explicit topology-validated CPU choices. The placement matrix
+runs unpinned control, pinned placement
 and independent unpinned A/A null in six rotating orders, with one discarded
 warm-up per arm and comparison. It retains raw ticks and counts and reports
 medians of per-round nearest-rank p50, p99 and p99.9 in nanoseconds. These are
@@ -1576,6 +1577,13 @@ the nine-minute cap. This spacing matches the motion gate. Five hundred
 samples support a nearest-rank p99; the p99.9 output field is the maximum
 at that sample count and is not a supported tail-percentile estimate.
 Default placement runs retain their original sample count and six orders.
+
+The approved 30 ms unpinned/control and A/A run completed in 364.41 seconds.
+Together with the 60.54-second warm matrix, its results and limits are recorded
+side by side on [[file:../../notes/C914/index.org][C914]]. Monitored summary p99 remains below a microsecond;
+kernel and pool wakes are larger at 30 ms spacing. Pool A/A tails vary
+materially, so the results do not establish precise speed ratios or hardware
+idle-state residency.
 
 Do not pin the driver to one CPU: the unpinned arms inherit its full allowed
 mask. Request quiet-host approval with every proposed CPU before invocation.

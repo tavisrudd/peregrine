@@ -4,8 +4,10 @@
 * Status
 
 Accepted by Tavis on 2026-10-24. Implemented by C894 (unpinned MWAITX with
-doorbell-only readiness). The cost of the listener-to-UI hop is measured by
-[[file:../notes/C914/index.org][C914]]; scheduling settings for both threads are compared by
+doorbell-only readiness). [[file:../notes/C914/index.org][C914]] measured the production input and pool hops
+with warm and 30 ms spacing on a quiet host. The unpinned monitored hop
+does not trigger the hop's revisit criterion; the decision remains accepted.
+Scheduling settings for both threads are compared by
 [[file:../notes/C909/index.org][C909]].
 
 * Decision
@@ -59,6 +61,49 @@ listener's whole job.
 
 * Consequences
 
+[[file:../notes/C914/index.org][C914]] isolates publication-to-wait-return and caller-to-job-entry costs
+through the production ring, monitored wait, fallback socket and Normal
+pool. The quiet-host native release runs used Rust 1.99.0: =bbab272d= for
+the 50 us warm gap and =a1392a3c= for the 30 ms gap. The table shows unpinned
+control arms, with both endpoints allowed on the hybrid host's CPUs 0-23.
+Values below are microseconds,
+reported as medians of per-round nearest-rank quantiles, not pooled samples.
+
+| Hop                    | Warm p50 | Warm p99 | 30 ms p50 | 30 ms p99 |
+|------------------------+----------+----------+-----------+-----------|
+| Monitored input        |    0.270 |    0.921 |     0.255 |     0.811 |
+| Socket input           |    3.521 |   19.311 |    53.555 |   110.441 |
+| Resident Normal worker |    3.050 |   18.425 |    49.005 |   754.830 |
+| New Normal thread      |   18.856 |   52.123 |   431.047 |  1226.477 |
+
+Independent unpinned A/A nulls gave monitored p99 of 0.791 us warm and
+0.852 us at 30 ms, and socket p99 of 19.727 us warm and 113.742 us at
+30 ms. The 30 ms resident null's per-round p99 ranged from 75.062 to
+955.880 us; pool tails therefore do not support precise speed ratios.
+The warm matrix also covered SMT, same-CCX and cross-CCX placements; its
+A/A tail variation prevents small placement differences from settling a
+pinning policy. The card retains those results and the warm p99.9 values.
+
+The warm matrix used 2,000 samples per path per invocation and six rotating
+control/placement/null orders. The 30 ms run used 500 samples per path,
+two alternating control/null rounds and one discarded warm-up per arm.
+Five hundred samples target p99; their maximum is not a supported p99.9
+estimate. The runs completed in 60.54 and 364.41 seconds respectively.
+
+The 30 ms spacing exposes much larger kernel and pool wake costs while
+the monitored input hop remains below one microsecond at the summary p99.
+This measures the isolated hop, including publication bookkeeping and
+timestamp/return overhead; it excludes terminal read wake, decoding,
+commands, rendering and SSH. New-thread timing includes production startup
+and affinity restoration. Hardware idle-state residency was not observed,
+and cross-core timing relies on invariant/nonstop TSC and the kernel's
+selected TSC clocksource, without a sub-round-trip skew bound.
+
+Hop revisit verdict: not triggered on this host in these quiet cohorts.
+At 30 ms, monitored per-round p99 was 0.631-0.991 us for control and
+0.641-1.062 us for the null, below the "few microseconds at p99" condition.
+This does not settle contention, other hardware or any other revisit trigger.
+
 Gains:
 - On a quiet host, C894's runs before its final doorbell fix measured
   median key latency of about 13 to 23 microseconds with the listener against
@@ -71,7 +116,8 @@ Gains:
 
 Costs:
 - One cache-line transfer between cores per published batch, plus up to four
-  terminal reads batched by the listener. C914 measures this hop.
+  terminal reads batched by the listener. The isolated hop costs above do
+  not include the listener's terminal-read wake.
 - A second thread that can be starved under CPU contention. C909 tests
   negative nice and pinning for it.
 - Machinery the direct reader does not need: the ring, pause and
