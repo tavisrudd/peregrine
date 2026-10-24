@@ -2,18 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C903
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Discovered by the C902 per-turn poll audit (codex-3, vetted by supervisor 2026-10-23)
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: f6e0a83f-f5e6-409f-b018-084de4c1f053
 :ID: org:01a16ad5-a62f-7710-8323-152182b1ab22
 :ADDED: [2026-10-23 Fri 15:15]
-:CLOCK_SESSION_ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
 :END:
 :CLOCK:
 CLOCK: [2026-10-23 Fri 15:30]--[2026-10-23 Fri 15:31] => 0:01
-CLOCK: [2026-10-23 Fri 15:32]
+CLOCK: [2026-10-23 Fri 15:32]--[2026-10-23 Fri 17:51] => 2:19
+CLOCK: [2026-10-23 Fri 17:57]--[2026-10-23 Fri 18:20] => 0:23
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-23 Fri 15:29]
@@ -28,6 +28,19 @@ CLOCK: [2026-10-23 Fri 15:32]
 - Clock-in [2026-10-23 Fri 15:32]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-out [2026-10-23 Fri 17:51]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-in [2026-10-23 Fri 17:57]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-out [2026-10-23 Fri 18:20]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Card state STARTED → DONE [2026-10-23 Fri 18:24]
+  Note: Landed 8d5c3eca..fdaf0d96
+  Agent: opus-5.5-medium
+  Session-ID: 92f61b98-7247-4357-9532-c0560bb3dcb2
 :END:
 #+title: C903 — Source demand and result collection armed by their triggers
 #+date: 2026-10-23
@@ -79,19 +92,48 @@ update function, with a test that an unrelated key sets no bits, and the idle
 pass measurement before any subsystem moves. C904 to C906 build on it.
 
 Done when:
-- [ ] Unrelated input turns read at most one pending or generation field
+- [X] Unrelated input turns read at most one pending or generation field
   for this owner; a regression proves they do not enter the work.
-- [ ] Zero warm allocations; unchanged full-repaint and input behaviour;
+- [X] Zero warm allocations; unchanged full-repaint and input behaviour;
   results arriving during pacing still adopt.
-- [ ] Quick gate equivalent or better.
+- [X] Quick gate equivalent or better.
 
-* TODO Source demand and result collection armed by their triggers
+* DONE Source demand and result collection armed by their triggers
 :PROPERTIES:
 :ID: org:01a16ad5-a62f-7710-8323-151e73e19f8f
 :ADDED: [2026-10-23 Fri 15:15]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-23 Fri 17:50] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+:END:
 
 Arm the work from its triggers per the scope above.
+
+Implementation is committed at =0d2c1908= on =4a707e56=. The first commit
+adds the frame word, ordered update boundary and unrelated-key regression;
+the next moves source demand and total result admission onto producer bits
+and publication generations; the last adds C894's notifying-only receipt
+contract. Buffer storage, authority, worker placement and channel topology
+are unchanged. Formatting, the full workspace suite and clippy pass on
+this base, including the final zero-word inlining correction. The last
+quick gate uses matching native builds of this base and candidate.
+
+Settled FullCache and Visible admissions enter no preparation or demand
+scans and allocate nothing. Controlled publication between readiness
+observations is adopted by styling admission, while bounded backlogs remain
+armed. Worker unwind and a failed demand submission retain plain-row
+fallback. Full-repaint and input regressions pass. Real-terminal checks
+with opened screenshots at 100 and 54 columns preserve syntax and wrapping
+after motion, scrolling and resize at 30 FPS; split and tree checks also
+preserve the neighbouring pane. No private viewer remains.
+
+For C894, =SourceService::notifying_results_ready= is the authoritative
+non-consuming post-arm predicate, forwarded by
+=SourceView::notifying_source_results_ready=. The total accessors remain
+for C903 admission; neither should be substituted for the notifying-only
+predicate. Bit zero is UI source demand; bit one is source results.
 
 The source-idle baseline on =f67389da= is captured before demand or result
 migration. At 170x48 on core 18, three 10k/20k batch differences give:
@@ -106,9 +148,33 @@ release probe uses the approved two styling admissions plus one collection,
 with the existing per-thread sampler, address randomization disabled and
 worker instructions excluded. The fixture is committed =src/cli.rs= at this
 revision. A deferred outline is explicitly started and settled in test setup
-for the Visible case; no production source work has moved. The ignored test
+for the Visible case; no production source work had moved at baseline. The ignored test
 is retained with the first infrastructure commit so the final comparison
 can use exactly the same operations and fixture.
+
+The after-count uses native =c0e0b80c= (the same production implementation
+as =2cf63028=, with the retained-fixture lookup fixed outside the count).
+All three after samples agree within 0.001 instructions per pass:
+
+| Settled policy | Before instructions | After instructions | Reduction | Allocations |
+|----------------+---------------------+--------------------+-----------+-------------|
+| FullCache      |            4268.001 |            992.000 |     76.8% |           0 |
+| Visible        |           17582.002 |           4724.000 |     73.1% |           0 |
+
+Both arms use Rust 1.99 native release tests, core 18, address randomization
+off, three 10k/20k differences and the same =src/cli.rs= blob
+=9c556bbd85f33b2ae9cfad2c6d034e2566ba2749=. Resolve the fixture from the
+running checkout's root. The baseline test was retained with =--tree --tests=
+before migration, keeping its original build-path fixture available. The
+new test supports ordinary retained executables without that build directory.
+These are isolated source-admission counts, not whole-loop or latency claims.
+The unchanged readiness/layout queries still contribute to the after-count.
+
+The cost model is corrected by code inspection: each old preparation entry
+took the service mutex in =SourceDemand::poll= and again through the empty
+subscriber channel's disconnect check. Three entries therefore meant six
+mutex acquisitions and channel probes per idle pass, plus two repeated
+Visible-demand reconstructions. Settled admissions now enter none of them.
 
 ** Question for supervisor: idle measurement
 :PROPERTIES:
@@ -168,3 +234,187 @@ and allocation counts. The quick gate remains the final motion check.
 Scope adds bootstrap only for dirty-word/deadline initialization and
 source-view service only for publication generation and subscriber pending
 facts. Storage, authority and scheduling remain unchanged.
+
+
+Supervisor coordination request for C894: keep total publication progress
+for C903, and add notifying-only authoritative readiness for the post-arm
+wait. The new =SourceService::notifying_results_ready= is forwarded through
+=SourceView::notifying_source_results_ready=. Requested syntax records,
+waking outline publication and raw syntax-worker terminal state count;
+quiet chunks and non-waking UI cache replay do not. Receipts are recorded
+only for actual records, after ingestion, with independent syntax, outline
+and terminal progress. A receipt preceding its delayed commit cannot
+manufacture backlog or mask another producer. An empty probe cannot
+acknowledge a later publication. Both accessors remain non-consuming and
+lock-free. No message hop, channel or scheduling policy is added.
+
+The coordination regression tests drive quiet publication, receipt before
+commit, and publication between an empty probe and handling that receipt.
+They also cover independent outline/terminal progress and zero-allocation
+reads while the service mutex is held. The total admission accessor remains
+unchanged. Measurement waits for this requested addition's full checks.
+
+
+The retained idle probe's first after-run stopped before collecting any
+samples: the test embedded a build-worktree path that retention removes.
+The test-only fix resolves the same committed fixture from the running
+checkout; this is outside the counted section and changes no production
+path. Its workspace check hit
+=worker::tests::latest_worker_takes_the_newest_waiting_request= (the
+=run count <= 2= assertion), tracked by [[file:../C809/index.org][C809]].
+That test passes once in isolation. No worker code was edited; the full
+workspace repeat and clippy passed before the probe fix was committed.
+
+
+The first quick gate compared native main =ce8f7d82= with =c0e0b80c=
+(Rust 1.99, core 18). Its 183.9-second result is =regress=: phone Stats
+Up/Down rises 0.044% with corrected regression p=0.0156, despite Rust gains
+of 2.4-3.4%. The other cases pass. The largest A/A deviation is 0.229%,
+below the refusal threshold; rows written per frame match in every case.
+This is a detected small increase, not an equivalence pass.
+
+| Surface | Size   | Motion     | Pairs | Paired change | MDE   | Verdict  |
+|---------+--------+------------+-------+---------------+-------+----------|
+| Org     | 170x48 | Left/Right |     4 |       +0.027% | 0.50% | pass     |
+| Rust    | 170x48 | Left/Right |     4 |       -3.443% | 0.79% | improved |
+| Stats   | 170x48 | Left/Right |     3 |       +0.051% | 0.53% | pass     |
+| Org     | 54x30  | Up/Down    |     8 |       +0.024% | 0.90% | pass     |
+| Rust    | 54x30  | Up/Down    |     6 |       -2.407% | 0.87% | improved |
+| Stats   | 54x30  | Up/Down    |     6 |       +0.044% | 0.78% | regress  |
+
+The native zero-word updater has three register pushes and three pops
+before returning, even when no owner has work. One bounded correction
+inlines that function so the existing zero-word guard stays in its caller;
+it preserves the single ordered update and all adoption phases. A final
+quick gate will test this per-key change. The isolated source-pass data
+above is unchanged: that probe does not call the frame updater. No further
+optimization or gate iteration is planned if this correction fails.
+
+The final gate on native =4a707e56= versus =0d2c1908= is =improved= in
+184.4 seconds, with per-run pairing, the prescribed A/A null and Holm
+correction. Rust improves in both cases; Org and Stats pass equivalence.
+The largest A/A deviation is 0.145%. All keys complete separately and all
+rows-written distributions match between arms. Stats stays off chart rows.
+This supersedes the failed first gate for the final implementation; it does
+not erase that observation. No latency claim is made.
+
+| Surface | Size   | Motion     | Pairs | Paired change | MDE   | Verdict  |
+|---------+--------+------------+-------+---------------+-------+----------|
+| Org     | 170x48 | Left/Right |     4 |       +0.037% | 0.50% | pass     |
+| Rust    | 170x48 | Left/Right |     4 |       -3.432% | 0.79% | improved |
+| Stats   | 170x48 | Left/Right |     3 |       +0.028% | 0.24% | pass     |
+| Org     | 54x30  | Up/Down    |     8 |       -0.009% | 0.90% | pass     |
+| Rust    | 54x30  | Up/Down    |     6 |       -2.429% | 0.87% | improved |
+| Stats   | 54x30  | Up/Down    |     6 |       +0.011% | 0.78% | pass     |
+
+Final branch =0d2c1908= is rebased onto =4a707e56=. After touching the
+corpus build input, formatting, workspace tests and clippy all pass with
+zero warnings. C894 can consume =SourceService::notifying_results_ready=
+through =SourceView::notifying_source_results_ready=; total publication
+progress remains separately available for C903 admission.
+
+** Review 2026-10-23
+:PROPERTIES:
+:ID: org:01a16b69-312d-763a-a313-dd2722dbfdb9
+:ADDED: [2026-10-23 Fri 17:56]
+:END:
+Commit verdicts:
+- =20f2026c=: land.
+- =12676a52=: fix first; one P2 defect below.
+- =f07048c4=: land after the trigger correction.
+- =aa827e9f=: land.
+- =0d2c1908=: land.
+
+1. P2: search selection can expose candidate rows without arming demand.
+   [[file-rev:12676a52:src/tui/source_view.rs][visible_rows_styled]] no longer requests demand (final branch line 8052),
+   but =preview_search= only requests it when =top= changes (lines
+   4885-4888). Reproduction: a Rust source whose first line is a comment
+   containing 30 copies of =needle=, followed by 600 filler comment lines
+   and a final =// needle=. Use Nearby demand (suspend/resume highlighting),
+   search for =needle=, settle, then advance among the first-line matches.
+   The candidate panel eventually exposes line 602 while =top= stays fixed.
+   That chunk has neither exact rows nor pending demand, including after
+   styling admission. It remains unstyled until another demand trigger.
+   A focused regression asserting exact-or-pending for the newly exposed
+   chunk fails on =0d2c1908= and passes on merge-base =4a707e56= with the
+   same fixture and operations. Smallest fix: arm demand when search
+   selection changes even when the contents viewport does not move; retain
+   the trigger-based admission and add this regression.
+
+The ordered frame update, existing wake path, publication-before-wake,
+bounded backlog retention and pacing-time styling adoption otherwise retain
+their intended contracts. Notifying-only receipts exclude quiet/cache-replay
+records, acknowledge actual ingestion and separate syntax, outline and
+terminal progress. The new unrelated-key and warm allocation regressions
+cover the intended settled path. The recorded idle reductions and final
+quick gate support their stated conclusions; measurements were not rerun.
+
+The candidate debug binary was checked on a private terminal at 100 and
+54 columns, at 30 FPS, with page scrolling, folding/unfolding, resize and
+syntax-face theme changes. Opened screenshots show the fold marker, intact
+source rows and changed/restored syntax colors. Review-only source edits
+were restored; no card state or clock was changed.
+
+Pre-existing bugs: none identified within this review's scope.
+
+Fix round 1: synchronous search selection now requests demand after placing
+its anchor, even when the contents viewport stays fixed. The existing
+DemandKey detects the changed selection; no idle polling or new admission
+path is added. The regression uses 30 first-line matches, 600 filler lines
+and a final match on line 602, Nearby demand, and both 100- and 54-column
+windows. It fails before the fix when the distant candidate first becomes
+visible, with neither exact rows nor pending demand for its chunk.
+
+Related trigger audit:
+- External picker-panel geometry uses =set_picker= and
+  =request_visible_with_demand= when its rows or contents-only policy change.
+  A selected preview location uses =restore_mark= or =go_to=; mark restoration
+  requests demand, and a jump exposing new content moves the viewport through
+  =set_window_rows=. Symbol-picker candidates show outline text, rather than
+  separately highlighted source rows.
+- Fold reveal calls =rebuild_visibility=, which requests demand even when
+  the top row stays fixed. Projection/fold generations invalidate its key.
+- Mark preview and restoration request demand after restoring their point
+  and top row. Their picker geometry also follows the shared trigger above.
+- Asynchronous search publication already requests demand after installing
+  its session and selection. The synchronous selection path was the missing
+  counterpart. No additional one-line trigger fix was found.
+
+The fixed regression passes at both widths after failing on the prior
+implementation. Real-terminal inspection at 100 and 54 columns, with both
+screenshots opened, shows candidate line 602 styled while selection remains
+on the first source line (29/31); source wrapping and search highlights stay
+intact. The private terminal and its viewer are stopped. Formatting,
+workspace tests and clippy passed before commit and after the code rebase.
+Final fix commit =fdaf0d96= is rebased onto =eae721e8=. The final notes-only
+rebase passes formatting and the fresh =plain_keeps_= corpus check under
+the standing prose-only rebase rule. No new measurement was requested.
+
+** Review 2026-10-23 fix round 1
+:PROPERTIES:
+:ID: org:01a16b81-730a-7178-a17b-8fb177048352
+:ADDED: [2026-10-23 Fri 18:23]
+:END:
+Verdict: land [[file-rev:fdaf0d96:src/tui/source_view.rs][fdaf0d96]]. Zero defects; the prior P2 is resolved.
+
+The committed regression fails at the exact-or-pending assertion with only
+this fix reverted, then passes with the fix restored at both widths. It
+checks that selection and viewport remain on the first source line while
+the candidate list exposes the distant chunk. The shared synchronous
+selection path now requests demand regardless of viewport movement;
+DemandKey detects selection changes without adding idle polling.
+
+The related-trigger audit is consistent with the code: external picker
+geometry and policy enter =request_visible_with_demand=; mark restoration
+requests demand after placement; fold and projection adoption invalidate
+demand through their shared paths; asynchronous search adoption requests
+demand after installing its session/selection. Symbol candidates themselves
+use outline text. No additional missing trigger was found among those listed.
+
+Independent private-terminal checks on the fixed debug binary show styled
+candidate line 602 at 29/31 while point stays on source line 1, at both 100
+and 54 columns. Both screenshots were opened. The terminal fixture exceeds
+the full-cache size threshold. Review-only edits were restored, private
+viewers stopped and temporary artifacts removed. No measurements were run.
+
+Pre-existing bugs: none identified in this bounded re-review.
