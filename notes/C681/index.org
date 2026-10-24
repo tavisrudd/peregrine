@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C681
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: WAITING
 :MODE:     CONTRACT
 :ORIGIN:   C677/C675 discovery 2026-10-19: tui::external::editor::tests::waiting_provider_preserves_exact_location_without_blocking_owner_poll fails in full runs under host load (5 s child wait), passes alone
 :CREATED_BY: opus-5.5-medium
@@ -13,6 +13,7 @@
 :CLOCK:
 CLOCK: [2026-10-21 Wed 17:48]--[2026-10-21 Wed 17:50] => 0:02
 CLOCK: [2026-10-23 Fri 19:40]--[2026-10-23 Fri 19:46] => 0:06
+CLOCK: [2026-10-23 Fri 22:14]--[2026-10-23 Fri 22:25] => 0:11
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -43,6 +44,16 @@ CLOCK: [2026-10-23 Fri 19:40]--[2026-10-23 Fri 19:46] => 0:06
   Agent: opus-5.5-medium
   Session-ID: 92f61b98-7247-4357-9532-c0560bb3dcb2
 - Card state NEXT → STARTED [2026-10-23 Fri 22:13]
+  Agent: opus-5.5-medium
+  Session-ID: 92f61b98-7247-4357-9532-c0560bb3dcb2
+- Clock-in [2026-10-23 Fri 22:14]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Clock-out [2026-10-23 Fri 22:25]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a160df-4c8a-7ae1-8f1c-b99ac4837f12
+- Card state STARTED → WAITING [2026-10-23 Fri 22:25]
+  Note: Ready-file race fixed 83343802; original flake cause still unproven
   Agent: opus-5.5-medium
   Session-ID: 92f61b98-7247-4357-9532-c0560bb3dcb2
 :END:
@@ -150,6 +161,30 @@ The focused test and a full workspace run pass with the existing location and
 allocation assertions. This did not force a deterministic failure of the old
 elapsed-time assumption, so the cause remains uncertain and the card is
 budget-spent rather than fixed.
+
+** Ready publication race
+:PROPERTIES:
+:ID: org:01a16c5c-1e17-7724-a7aa-3fc30bfaf567
+:ADDED: [2026-10-23 Fri 22:22]
+:END:
+At =00636a37=, the child creates =ready= before =printf= fills it. The
+parent's existence check can therefore acknowledge an empty file. A throwaway
+focused run with a deliberate 250 ms gap between creation and writing fails
+the existing payload assertion: the actual string is empty, rather than
+=ready=. This identifies the publication race reported by the C894 review;
+it does not attribute the older five-second failures to the same cause.
+
+The child now writes =ready.pending= completely and then renames it to
+=ready=, matching the argument-file publication. Existence proves a complete
+acknowledgement. The deliberate delay is removed. Every bounded wait and
+all exact-location, terminal-ownership, zero-allocation and exit-status
+assertions remain unchanged. This fix changes only the test fixture.
+
+The affected test, normal parallel workspace suite, formatting and clippy
+pass. Commit =83343802= is rebased onto main. Main gained only notes, so the
+post-rebase check refreshed the corpus and passed formatting plus
+=plain_keeps_= under the standing prose-only rebase rule. No production code,
+UI checks or performance measurements were needed for this narrow repair.
 
 * TODO Handshake fixture
 :PROPERTIES:
