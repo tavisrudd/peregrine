@@ -26,7 +26,8 @@ Linux origin xattrs remain a Linux-only capability.
   discovery belong to c.
 - =src/frontend/transport.rs= owns the inherited Unix socket, bounded requests,
   immutable snapshot cache and change observations. Socket decoding and resource
-  reads run on workers.
+  reads run on workers. Newline framing resumes from the first unsearched byte
+  after each read and compacts all consumed records once per read.
 - =src/tui/frontend.rs= adapts controller commands and snapshots to the existing
   session, frame, window and buffer registry. It does not keep a second registry.
   The adapter supplies backlog, shutdown-drain completion and bounded shutdown

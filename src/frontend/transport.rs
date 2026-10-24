@@ -991,6 +991,86 @@ impl Client {
     }
 }
 
+#[derive(Debug, Default)]
+struct FramingStats {
+    #[cfg(test)]
+    searched_bytes: usize,
+    #[cfg(test)]
+    compactions: usize,
+}
+
+struct RecordInput {
+    bytes: Vec<u8>,
+    search_from: usize,
+    record_start: usize,
+}
+
+impl RecordInput {
+    fn new() -> Self {
+        Self {
+            bytes: Vec::with_capacity(8192),
+            search_from: 0,
+            record_start: 0,
+        }
+    }
+
+    fn is_empty(&self) -> bool {
+        self.bytes.is_empty()
+    }
+
+    /// Append one socket read, dispatch complete records, and compact once.
+    fn read(
+        &mut self,
+        bytes: &[u8],
+        limit: usize,
+        mut handle: impl FnMut(Value) -> Result<(), String>,
+    ) -> Result<FramingStats, String> {
+        self.bytes.extend_from_slice(bytes);
+        #[cfg(test)]
+        let mut stats = FramingStats::default();
+        #[cfg(not(test))]
+        let stats = FramingStats::default();
+        while self.search_from < self.bytes.len() {
+            let remaining = &self.bytes[self.search_from..];
+            let Some(relative_end) = memchr::memchr(b'\n', remaining) else {
+                #[cfg(test)]
+                {
+                    stats.searched_bytes += remaining.len();
+                }
+                self.search_from = self.bytes.len();
+                break;
+            };
+            #[cfg(test)]
+            {
+                stats.searched_bytes += relative_end + 1;
+            }
+            let end = self.search_from + relative_end;
+            if end - self.record_start >= limit {
+                return Err("incoming record too large".into());
+            }
+            let message = serde_json::from_slice(&self.bytes[self.record_start..end])
+                .map_err(|error| error.to_string())?;
+            handle(message)?;
+            self.record_start = end + 1;
+            self.search_from = self.record_start;
+        }
+
+        if self.record_start > 0 {
+            self.bytes.drain(..self.record_start);
+            self.search_from -= self.record_start;
+            self.record_start = 0;
+            #[cfg(test)]
+            {
+                stats.compactions = 1;
+            }
+        }
+        if self.bytes.len() >= limit {
+            return Err("incoming record too large".into());
+        }
+        Ok(stats)
+    }
+}
+
 fn pump(
     mut socket: UnixStream,
     outgoing: mpsc::Receiver<Vec<u8>>,
@@ -998,7 +1078,7 @@ fn pump(
     client: &Client,
     permit: &WorkerPermit,
 ) -> Result<(), String> {
-    let mut input = Vec::with_capacity(8192);
+    let mut input = RecordInput::new();
     let mut output = Vec::new();
     let mut sent = 0;
     let mut chunk = [0; 8192];
@@ -1063,19 +1143,9 @@ fn pump(
                 Ok(0) if input.is_empty() => return Ok(()),
                 Ok(0) => return Err("truncated JSON record".into()),
                 Ok(count) => {
-                    input.extend_from_slice(&chunk[..count]);
-                    while let Some(end) = memchr::memchr(b'\n', &input) {
-                        if end >= client.limit() {
-                            return Err("incoming record too large".into());
-                        }
-                        let message = serde_json::from_slice(&input[..end])
-                            .map_err(|error| error.to_string())?;
-                        client.message(message)?;
-                        input.drain(..end + 1);
-                    }
-                    if input.len() >= client.limit() {
-                        return Err("incoming record too large".into());
-                    }
+                    input.read(&chunk[..count], client.limit(), |message| {
+                        client.message(message)
+                    })?;
                 }
                 Err(error) if error.kind() == io::ErrorKind::WouldBlock => {}
                 Err(error) => return Err(error.to_string()),
@@ -1145,6 +1215,68 @@ mod tests {
                 .read(permit, uri, pin)
                 .map_err(|error| error.to_string())
         })
+    }
+
+    fn fragmented_record_work(size: usize) -> (usize, usize) {
+        const FRAGMENT: usize = 8 * 1024;
+        let mut record = br#"{"text":""#.to_vec();
+        record.resize(size - 2, b'x');
+        record.extend_from_slice(b"\"}");
+        assert_eq!(record.len(), size);
+        record.push(b'\n');
+
+        let mut input = RecordInput::new();
+        let mut searched = 0;
+        let mut records = 0;
+        for fragment in record.chunks(FRAGMENT) {
+            let stats = input
+                .read(fragment, size + 1, |value| {
+                    assert_eq!(value["text"].as_str().unwrap().len(), size - 11);
+                    records += 1;
+                    Ok(())
+                })
+                .unwrap();
+            searched += stats.searched_bytes;
+            assert!(stats.compactions <= 1);
+        }
+        assert_eq!(records, 1);
+        assert!(input.is_empty());
+        (searched, record.len())
+    }
+
+    #[test]
+    fn fragmented_socket_record_search_scales_linearly() {
+        const LENGTH: usize = 512 * 1024;
+        let (small_searched, small_len) = fragmented_record_work(LENGTH);
+        let (large_searched, large_len) = fragmented_record_work(2 * LENGTH);
+        assert_eq!(small_searched, small_len);
+        assert_eq!(large_searched, large_len);
+        assert_eq!(large_searched, 2 * small_searched - 1);
+    }
+
+    #[test]
+    fn socket_records_compact_once_per_read_and_keep_size_limits() {
+        let mut input = RecordInput::new();
+        let mut records = Vec::new();
+        let bytes = b"{\"n\":1}\n{\"n\":2}\n";
+        let stats = input
+            .read(bytes, 64, |value| {
+                records.push(value);
+                Ok(())
+            })
+            .unwrap();
+        assert_eq!(records, [json!({"n": 1}), json!({"n": 2})]);
+        assert_eq!(stats.searched_bytes, bytes.len());
+        assert_eq!(stats.compactions, 1);
+        assert!(input.is_empty());
+
+        for oversized in [b"{\"n\":123456}\n".as_slice(), b"12345678"] {
+            let mut input = RecordInput::new();
+            assert_eq!(
+                input.read(oversized, 8, |_| Ok(())).unwrap_err(),
+                "incoming record too large"
+            );
+        }
     }
 
     fn launch_resource() -> Value {
