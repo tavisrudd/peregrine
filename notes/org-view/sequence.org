@@ -55,7 +55,6 @@ every other member depends on it.
 - [[file:../C840/index.org][C840]] — Source reflow failure recovery.
 - [[file:../C839/index.org][C839]] — Terminal outline job failures.
 - [[file:../C845/index.org][C845]] — Passive pointer events cancel pending visits.
-- [[file:../C891/index.org][C891]] — Entry input intent survives pending query and domain changes.
 
 
 ** 2. Small fixes

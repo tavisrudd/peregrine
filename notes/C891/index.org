@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C891
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Discovered by the C723 branch inventory (codex-3, vetted by supervisor 2026-10-23)
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: f6e0a83f-f5e6-409f-b018-084de4c1f053
 :ID: org:01a169a7-798c-76c2-b96e-541cde0afac1
 :ADDED: [2026-10-23 Fri 09:45]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-23 Fri 20:33]
+  Agent: opus-5.5-medium
+  Session-ID: 92f61b98-7247-4357-9532-c0560bb3dcb2
 :END:
 #+title: C891 — Entry input intent survives pending query and domain changes
 #+date: 2026-10-23
