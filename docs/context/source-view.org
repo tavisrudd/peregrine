@@ -343,7 +343,9 @@ separate allocation cost. Source-worker lifecycle regressions live in
   snapshot. Syntax retirement and cancellation clear it; incomplete or
   approximate installations reject it. Changed demand still reaches the source
   service. Viewport, projection, folds, theme, demand policy and search marks
-  arm the window's demand bit; unchanged Visible demand has its own proof and
+  arm the window's demand bit. Search selection arms it even when the contents
+  viewport stays fixed, because the candidate panel may expose distant rows.
+  Unchanged Visible demand has its own proof and
   does not require whole-file completion. Submission clears that bit and still
   uses the exact missing-row/pending-row coverage rules. Cache retirement and
   preparation adoption invalidate dependent demand and readiness.

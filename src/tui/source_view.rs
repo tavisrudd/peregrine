@@ -4877,14 +4877,13 @@ impl SourceView {
                         byte: position.byte(),
                         affinity: position.affinity(),
                     };
-                    let previous_top = self.top;
                     if self.install_source_anchor(hit) {
                         self.search_mut().unwrap().session.selected_anchors = Some(anchors);
                         self.cursor_visibility.explicit_motion();
                         self.center_point(false);
-                        if self.top != previous_top {
-                            self.request_visible();
-                        }
+                        // Selection also exposes candidate-panel rows while
+                        // the contents viewport stays on the same source line.
+                        self.request_visible();
                         return;
                     }
                 }
@@ -15072,6 +15071,58 @@ mod tests {
         assert_eq!(matched("^// r"), [1]);
         assert_eq!(matched(",nt"), [3]);
         std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn same_line_search_selection_requests_newly_exposed_candidate_chunks() {
+        use super::super::buffer::StyledRows;
+
+        let source = format!(
+            "// {}\n{}// needle\n",
+            "needle ".repeat(30),
+            "// filler\n".repeat(600)
+        );
+        for width in [100, 54] {
+            let (mut view, path) = open_ready(
+                &format!("search-candidate-demand-{width}"),
+                "rs",
+                &source,
+                None,
+            );
+            view.resize(width, 24);
+            view.wait_until("initial full cache", |view| view.fully_cached);
+            view.suspend_highlighting();
+            view.resume_highlighting();
+            assert_eq!(view.worker_setup.demand, HighlightDemand::Nearby);
+            view.start_search(false);
+            view.search_mut().unwrap().query = "needle".to_owned();
+            view.refresh_search();
+            view.wait_for_search_work();
+            view.wait_until("settled initial search demand", |view| {
+                view.pending.is_empty() && view.first_viewport_ready()
+            });
+            let chunk = (602 - 1) / CHUNK;
+            assert!(!view.row_exact(602));
+            assert!(!view.pending.contains(&chunk));
+            assert!(!view.visible_mark_chunks().contains(&chunk));
+            let top = view.top;
+            for _ in 0..29 {
+                view.step_search(1, true);
+                view.wait_for_search_work();
+                assert_eq!(view.point, 1, "selection stays among first-line matches");
+                assert_eq!(view.top, top, "contents viewport does not move");
+                if view.visible_mark_chunks().contains(&chunk) {
+                    view.visible_rows_styled();
+                    assert!(
+                        view.row_exact(602) || view.pending.contains(&chunk),
+                        "newly exposed candidate line 602 needs exact or pending syntax"
+                    );
+                    break;
+                }
+            }
+            assert!(view.visible_mark_chunks().contains(&chunk));
+            std::fs::remove_file(path).unwrap();
+        }
     }
 
     #[test]
