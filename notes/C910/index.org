@@ -42,6 +42,11 @@ Two parts:
   per-card fixtures that could share one helper, and production code that
   more than one card added for the same purpose: C903, C899, C897, C894,
   C888, C844, C907 first.
+- Root-cause versions of per-site fixes (Tavis, 2026-10-23): C891 cancels
+  pending entry intent by clearing it at each query, option and scope
+  mutation. Replace that with a query-definition generation bumped by one
+  setter; each intent records the generation it was typed against and replay
+  drops older ones, so no mutation site needs to remember to clear.
 
 * Scope and gate
 :PROPERTIES:

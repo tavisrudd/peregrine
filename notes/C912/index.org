@@ -1,0 +1,65 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C912
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User report 2026-10-23: retained binary org-view-<rev> FILE prints instead of opening the viewer
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 92f61b98-7247-4357-9532-c0560bb3dcb2
+:ID: org:01a16c54-bcfb-76c6-bfe5-a176d5435f2f
+:ADDED: [2026-10-23 Fri 22:14]
+:END:
+#+title: C912 — Viewer choice depends on the binary being named ov
+#+date: 2026-10-23
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a16c54-bcfb-76c6-bfe5-a1756b913913
+:ADDED: [2026-10-23 Fri 22:14]
+:END:
+
+=org-view-<rev>-native FILE= on a terminal prints the file instead of opening
+the viewer. The CLI opens the viewer only when the program name is =ov= or
+=org-view= (=is_view_alias=), or when =--tui=, a jump, a search or a
+=FILE:LINE= location is given
+([[file-rev:00cf8ddb:src/cli.rs][the interactive choice in cli.rs]], around
+line 882). Retained binaries, previews and any renamed install therefore
+print. Tavis: the viewer must not depend on the process name.
+
+The supervisor runbook and =docs/context/measurement.org= document the
+workaround (symlink as =ov=, or pass =--tui=); both lines go when this lands.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a16c54-bcfb-76c6-bfe5-a17489e26424
+:ADDED: [2026-10-23 Fri 22:14]
+:END:
+
+Allowed paths: =src/cli.rs= and its tests, =tests/= CLI integration tests,
+=README.md= (invocation and output selection), =docs/context/measurement.org=,
+=docs/context/file-info-and-external.org=, =scripts/supervisor/RUNBOOK.md=.
+
+Done when:
+- [ ] The viewer opens when stdout is a terminal and no print flag is given,
+  whatever the program name; non-TTY output prints as today.
+- [ ] =is_view_alias= and every program-name check that selects the viewer
+  are removed; =--print=, =--plain=, =--pretty=, =--tree=, =--zoom=, =peek=
+  and the other subcommands keep their behaviour.
+- [ ] A regression runs a copy of the binary under another name on a
+  pseudo-terminal and gets the viewer, and the same with stdout piped gets
+  print output.
+- [ ] Docs that tell people to symlink as =ov= or pass =--tui= for a retained
+  binary are corrected.
+
+Stop and record if: an existing caller relies on the name to force print
+mode on a terminal.
+
+* TODO Viewer choice from the terminal
+:PROPERTIES:
+:ID: org:01a16c54-bcfb-76c6-bfe5-a1734d1fb998
+:ADDED: [2026-10-23 Fri 22:14]
+:END:
+
+Choose viewer or print from the terminal, not the name.

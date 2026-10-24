@@ -1,0 +1,63 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C913
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request 2026-10-23
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 92f61b98-7247-4357-9532-c0560bb3dcb2
+:ID: org:01a16c58-3839-714b-8227-d3c3c96f96ff
+:ADDED: [2026-10-23 Fri 22:18]
+:END:
+#+title: C913 — 120 fps marker on the statistics histograms and timeline
+#+date: 2026-10-23
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a16c58-3839-714b-8227-d3c200192cf2
+:ADDED: [2026-10-23 Fri 22:18]
+:END:
+
+The interaction statistics view marks 60 fps (16.7 ms) on the timeline chart
+and 60 fps and 30 fps on the histograms
+([[file-rev:00cf8ddb:src/tui/interaction_statistics.rs][interaction statistics]]:
+the histogram frame guides near line 1293, the timeline reference row and
+label near lines 1627 and 1768, the legend near line 655). Tavis wants a
+120 fps (8.33 ms) marker on both, matching the 8 ms interactive budget.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a16c58-3839-714b-8227-d3c15297511b
+:ADDED: [2026-10-23 Fri 22:18]
+:END:
+
+Allowed paths: =src/tui/interaction_statistics.rs= and its tests,
+=src/tui/faces.rs= for a new named face =stats-120fps= with a green or cyan
+foreground (Tavis, 2026-10-23: green, or cyan if green blends into the event
+dots; it must also stay distinct from the teal 60 fps guide), defined beside =stats-guide= (teal, 60 fps)
+and =stats-30fps= (pink), =README.md= (statistics chart description near the =60fps= lines),
+=docs/context/drawing-and-input.org= if it describes the guides.
+
+Done when:
+- [ ] The 120 fps guide, label and legend entry use the =stats-120fps= face,
+  green or cyan foreground, chosen from screenshots so it stands apart from
+  the green event dots and the teal 60 fps guide.
+- [ ] Histograms show a =120fps= guide at 8,333 us beside the existing 60
+  and 30 fps guides, through the same guide list.
+- [ ] The timeline shows a =120fps= reference row and label like the 60 fps
+  one, through the same reference mechanism (one list of frame references,
+  not a second copy).
+- [ ] The legend names it; labels never overlap at 54 columns (drop or
+  shorten by the existing rule when rows collide).
+- [ ] Tests on ANSI-stripped text; UI check at 100 and 54 columns with
+  opened screenshots.
+
+* TODO 120 fps reference
+:PROPERTIES:
+:ID: org:01a16c58-3839-714b-8227-d3c0e3bf8091
+:ADDED: [2026-10-23 Fri 22:18]
+:END:
+
+Add the 120 fps reference to the shared frame-guide list.
