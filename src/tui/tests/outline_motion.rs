@@ -303,6 +303,7 @@ fn preview_keys_and_wheel_move_its_own_rows() {
         lines: (0..100).map(|index| format!("row {index}")).collect(),
         source_lines: (0..100).map(|index| Some(index + 1)).collect(),
         code_blocks: Vec::new(),
+        code_work: Default::default(),
         highlighted_code: Vec::new(),
         source_start: 0,
         source_end: 0,

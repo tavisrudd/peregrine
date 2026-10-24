@@ -245,6 +245,7 @@ impl App {
                 .into_iter()
                 .map(|line| line.map(|line| line + first_line - 1))
                 .collect(),
+            code_work: Default::default(),
             highlighted_code: std::iter::repeat_with(|| None)
                 .take(rendered.code_blocks.len())
                 .collect(),
@@ -788,6 +789,7 @@ impl App {
                     .and_then(|cache| cache.moved(*span, render_width))
             })
             .collect();
+        self.code_work.reset(&self.highlighted_code);
         self.prefetch_top = usize::MAX;
         self.prefetch_cursor = 0;
         self.layout_matches = None;

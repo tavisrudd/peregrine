@@ -232,6 +232,7 @@ fn header_preview_and_tree_handlers_consume_supplied_allocations() {
         lines: (0..40).map(|i| format!("row {i}")).collect(),
         source_lines: vec![Some(1); 40],
         code_blocks: Vec::new(),
+        code_work: Default::default(),
         highlighted_code: Vec::new(),
         source_start: 0,
         source_end: 0,

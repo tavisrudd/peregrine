@@ -12,6 +12,7 @@ pub(in crate::tui) struct ViewportPreview {
     pub(in crate::tui) source_lines: Vec<Option<usize>>,
     pub(in crate::tui) code_blocks: Vec<crate::render::CodeBlockSpan>,
     pub(in crate::tui) highlighted_code: Vec<Option<CodeHighlightCache>>,
+    pub(in crate::tui) code_work: super::highlighting::CodeWorkset,
     pub(in crate::tui) source_start: usize,
     pub(in crate::tui) source_end: usize,
     pub(in crate::tui) render_width: usize,
@@ -22,18 +23,11 @@ pub(in crate::tui) struct ViewportPreview {
 
 impl ViewportPreview {
     pub(in crate::tui) fn poll_code_highlighting(&mut self) -> bool {
-        self.highlighted_code
-            .iter_mut()
-            .filter_map(Option::as_mut)
-            .map(|cache| cache.poll())
-            .fold(false, |changed, polled| changed | polled)
+        self.code_work.poll(&mut self.highlighted_code)
     }
 
     pub(in crate::tui) fn waiting_for_code_highlighting(&self) -> bool {
-        self.highlighted_code
-            .iter()
-            .filter_map(Option::as_ref)
-            .any(CodeHighlightCache::waiting)
+        self.code_work.waiting()
     }
 
     /// `App::visible_code_waiting` for the preview's rows `first..end`.
@@ -43,22 +37,14 @@ impl ViewportPreview {
         first: usize,
         end: usize,
     ) -> bool {
-        let end = end.min(self.lines.len());
-        let mut index = self
-            .code_blocks
-            .partition_point(|block| block.end_row <= first);
-        let mut waiting = false;
-        while let Some(block) = self.code_blocks.get(index).copied() {
-            if block.start_row >= end {
-                break;
-            }
-            self.highlighted_code_line(source, block.end_row.min(end) - 1);
-            waiting |= self.highlighted_code[index]
-                .as_ref()
-                .is_some_and(CodeHighlightCache::waiting);
-            index += 1;
-        }
-        waiting
+        self.code_work.visible_waiting(
+            &mut self.highlighted_code,
+            &source[self.source_start..self.source_end],
+            &self.code_blocks,
+            self.render_width,
+            first,
+            end.min(self.lines.len()),
+        )
     }
 
     pub(in crate::tui) fn highlighted_code_line(
@@ -66,22 +52,13 @@ impl ViewportPreview {
         source: &str,
         row: usize,
     ) -> Option<&str> {
-        let index = self
-            .code_blocks
-            .partition_point(|block| block.start_row <= row)
-            .checked_sub(1)?;
-        let block = self.code_blocks[index];
-        if row >= block.end_row {
-            return None;
-        }
-        let section = &source[self.source_start..self.source_end];
-        if self.highlighted_code[index].is_none() {
-            self.highlighted_code[index] =
-                Some(CodeHighlightCache::new(section, block, self.render_width));
-        }
-        self.highlighted_code[index]
-            .as_mut()?
-            .line(section, row - block.start_row)
+        self.code_work.line(
+            &mut self.highlighted_code,
+            &source[self.source_start..self.source_end],
+            &self.code_blocks,
+            self.render_width,
+            row,
+        )
     }
 
     /// Unmapped rows at the top of a preview that starts the document, such as

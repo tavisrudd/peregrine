@@ -33,9 +33,13 @@ pub(super) struct FrameRuntime {
 
 pub(super) const SOURCE_DEMAND_DIRTY: u32 = 1 << 0;
 pub(super) const SOURCE_RESULTS_DIRTY: u32 = 1 << 1;
+pub(super) const CODE_HIGHLIGHT_DIRTY: u32 = 1 << 2;
+pub(super) const PREVIEW_READY_DIRTY: u32 = 1 << 3;
 pub(super) const OPTIONAL_WORK_NAMES: &[(u32, &str)] = &[
     (SOURCE_DEMAND_DIRTY, "source demand"),
     (SOURCE_RESULTS_DIRTY, "source results"),
+    (CODE_HIGHLIGHT_DIRTY, "code highlighting"),
+    (PREVIEW_READY_DIRTY, "preview readiness"),
 ];
 pub(super) struct FrameInput {
     pub overlay: Overlay,

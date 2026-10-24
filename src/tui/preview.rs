@@ -278,7 +278,15 @@ enum Kept {
     Loaded,
 }
 
-/// A buffer being readied off screen.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct ReadyKey {
+    size: (usize, usize),
+    picker: PickerRows,
+    theme: u64,
+}
+
+/// A buffer being readied off screen. Its unique lease owns every mutation;
+/// selection, fitting, scrolling and resume revoke the settled proof.
 struct Pending {
     target: Target,
     buffer: OwnedBuffer,
@@ -287,6 +295,17 @@ struct Pending {
     search_job: Option<crate::worker::WorkerJob<Arc<super::search_ui::SourceHighlights>>>,
     highlights: Option<Arc<super::search_ui::SourceHighlights>>,
     search_error: Option<String>,
+    configured: Option<((usize, usize), PickerRows)>,
+    ready_proof: Option<ReadyKey>,
+    readiness_dirty: u32,
+    #[cfg(test)]
+    readiness_entries: usize,
+}
+impl Pending {
+    fn invalidate_readiness(&mut self) {
+        self.ready_proof = None;
+        self.readiness_dirty |= super::frame_state::PREVIEW_READY_DIRTY;
+    }
 }
 
 /// The same cancellable loader serves previews that replace the window and
@@ -389,6 +408,11 @@ fn prepare_candidate(
         search_job,
         highlights: None,
         search_error: None,
+        configured: None,
+        ready_proof: None,
+        readiness_dirty: super::frame_state::PREVIEW_READY_DIRTY,
+        #[cfg(test)]
+        readiness_entries: 0,
     }
 }
 
@@ -399,9 +423,33 @@ fn ready_candidate(
     picker: PickerRows,
     interval: Duration,
 ) -> (bool, bool) {
-    pending.buffer.view_mut().set_picker(Some(picker));
-    if pending.buffer.view_mut().fitted() != size {
-        pending.buffer.fit_parked(size.0, size.1);
+    let key = ReadyKey {
+        size,
+        picker,
+        theme: super::faces::generation(),
+    };
+    if pending.readiness_dirty == 0
+        && pending.search_job.is_none()
+        && pending.search_error.is_none()
+        && pending.ready_proof == Some(key)
+        && !super::key_input::collection_pending()
+        && super::key_input::pending_worker_bits() == 0
+    {
+        return (true, false);
+    }
+    // A publication can arrive after earlier collection, including during
+    // pacing. These are non-consuming C894 facts; the frame still owns the
+    // once-per-wake drain. Revalidate shown providers on that trigger too.
+    #[cfg(test)]
+    {
+        pending.readiness_entries += 1;
+    }
+    if pending.configured != Some((size, picker)) {
+        pending.buffer.view_mut().set_picker(Some(picker));
+        if pending.buffer.view_mut().fitted() != size {
+            pending.buffer.fit_parked(size.0, size.1);
+        }
+        pending.configured = Some((size, picker));
     }
     let mut changed =
         pending.buffer.poll_geometry(interval) | pending.buffer.poll_background(interval);
@@ -421,6 +469,12 @@ fn ready_candidate(
         && !pending.buffer.geometry_pending()
         && (pending.buffer.view_mut().visible_rows_styled()
             || pending.since.elapsed() >= STYLE_HOLD_LIMIT);
+    if ready && !pending.buffer.waiting_background() {
+        pending.ready_proof = Some(key);
+        pending.readiness_dirty = 0;
+    } else {
+        pending.invalidate_readiness();
+    }
     (ready, changed)
 }
 
@@ -606,6 +660,7 @@ impl AuxiliaryPreview {
             shown: Some(shown), ..
         } = &mut self.engine.placement
         {
+            shown.invalidate_readiness();
             shown.search_job = None;
             shown.buffer.view_mut().suspend_preview_work();
         }
@@ -669,6 +724,8 @@ impl AuxiliaryPreview {
                 ..
             } = &mut self.engine.placement
             {
+                shown.invalidate_readiness();
+                shown.configured = None;
                 shown.buffer.view_mut().resume_preview_work();
                 shown.search_job = prepare_search(&shown.target, &shown.buffer);
                 shown.since = Instant::now();
@@ -696,6 +753,8 @@ impl AuxiliaryPreview {
         if *size != (width, height) {
             *size = (width, height);
             if let Some(shown) = shown {
+                shown.invalidate_readiness();
+                shown.configured = None;
                 shown.since = Instant::now();
                 shown.buffer.fit_parked(width, height);
                 *ready = false;
@@ -1192,6 +1251,7 @@ impl Preview {
             Placement::Auxiliary {
                 shown: Some(shown), ..
             } => {
+                shown.invalidate_readiness();
                 shown
                     .buffer
                     .view_mut()
@@ -1372,6 +1432,7 @@ impl Preview {
             if let Placement::Auxiliary { ready, shown, .. } = &mut self.placement {
                 *ready = false;
                 if let Some(shown) = shown {
+                    shown.invalidate_readiness();
                     shown.since = Instant::now();
                 }
             }
@@ -1566,6 +1627,7 @@ impl Preview {
                 let resource = shown.buffer.payload().resource_data();
                 let landed = land_retained(&target, &resource, shown.buffer.view_mut());
                 if matches!(landed, Ok(true)) {
+                    shown.invalidate_readiness();
                     shown.search_job = prepare_search(&target, &shown.buffer);
                     shown.highlights = None;
                     shown.search_error = None;
@@ -3196,6 +3258,30 @@ mod auxiliary_tests {
                 std::hint::black_box(preview.poll());
             }
         });
+    }
+
+    #[test]
+    fn settled_auxiliary_skips_readiness_work_until_resize() {
+        let mut preview = AuxiliaryPreview::new(PreviewOptions::FIND_FILE);
+        let selected = target("settled-proof");
+        preview.select(selected.clone(), 100, 30);
+        settle(&mut preview);
+        preview.poll();
+        let before = preview.engine.auxiliary_shown().unwrap().readiness_entries;
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..100 {
+                assert!(!preview.poll());
+            }
+        });
+        assert_eq!(allocations, 0);
+        assert_eq!(
+            preview.engine.auxiliary_shown().unwrap().readiness_entries,
+            before
+        );
+        preview.resize(54, 30);
+        settle(&mut preview);
+        assert!(preview.ready_for(&selected));
+        assert!(preview.engine.auxiliary_shown().unwrap().readiness_entries > before);
     }
 
     #[test]

@@ -154,6 +154,7 @@ pub(super) struct App {
     /// styled with; a theme swap renders them again (see `restyle`).
     pub(super) theme_generation: u64,
     pub(super) highlighted_code: Vec<Option<CodeHighlightCache>>,
+    pub(super) code_work: highlighting::CodeWorkset,
     /// Changes whenever highlighted code rows are installed or released, so
     /// a frame never keeps rows painted from older highlighting (C755).
     pub(super) paint_revision: u64,
@@ -510,6 +511,7 @@ impl App {
             theme_generation: faces::generation(),
             paint_revision: 0,
             highlighted_code: Vec::new(),
+            code_work: Default::default(),
             full_view: RenderOutput::default(),
             full_plain_lines: Vec::new(),
             full_matches: None,

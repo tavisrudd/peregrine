@@ -6,36 +6,218 @@ use super::App;
 use crate::render::{CodeHighlightCache, RenderOutput};
 use crate::tui::{buffer, window};
 
-impl App {
-    pub(in crate::tui) fn highlighted_code_line(&mut self, row: usize) -> Option<&str> {
-        let index = self
-            .view
-            .code_blocks
+/// Window-owned demand and collection facts beside the existing cache vector.
+/// Installation rebuilds these facts once; settled turns inspect no cache slots.
+#[derive(Default)]
+pub(in crate::tui) struct CodeWorkset {
+    pending: Vec<usize>,
+    requested: Vec<bool>,
+    generation: u64,
+    pub(in crate::tui) dirty: u32,
+    visible: Option<VisibleCodeProof>,
+    #[cfg(test)]
+    pub(in crate::tui) collections: usize,
+    #[cfg(test)]
+    pub(in crate::tui) demands: usize,
+}
+
+#[derive(Clone, Copy)]
+struct VisibleCodeProof {
+    first: usize,
+    end: usize,
+    generation: u64,
+    waiting: bool,
+}
+
+impl CodeWorkset {
+    pub(super) fn reset(&mut self, caches: &[Option<CodeHighlightCache>]) {
+        self.pending.clear();
+        self.pending.reserve(caches.len());
+        self.requested.clear();
+        self.requested.resize(caches.len(), false);
+        self.dirty = 0;
+        for (index, cache) in caches.iter().enumerate() {
+            if cache.as_ref().is_some_and(CodeHighlightCache::waiting) {
+                self.requested[index] = true;
+                self.pending.push(index);
+                self.dirty |= crate::tui::frame_state::CODE_HIGHLIGHT_DIRTY;
+            }
+        }
+        self.generation = self.generation.wrapping_add(1);
+        self.visible = None;
+    }
+
+    fn ensure(&mut self, caches: &[Option<CodeHighlightCache>]) {
+        if self.requested.len() != caches.len() {
+            self.reset(caches);
+        }
+    }
+
+    fn line_at<'a>(
+        &mut self,
+        caches: &'a mut [Option<CodeHighlightCache>],
+        source: &str,
+        block: crate::render::CodeBlockSpan,
+        index: usize,
+        width: usize,
+        row: usize,
+    ) -> Option<&'a str> {
+        self.ensure(caches);
+        if row > 0 && !self.requested[index] {
+            self.requested[index] = true;
+            self.pending.push(index);
+            self.dirty |= crate::tui::frame_state::CODE_HIGHLIGHT_DIRTY;
+            self.generation = self.generation.wrapping_add(1);
+            self.visible = None;
+        }
+        caches[index]
+            .get_or_insert_with(|| CodeHighlightCache::new(source, block, width))
+            .line(source, row)
+    }
+
+    pub(super) fn line<'a>(
+        &mut self,
+        caches: &'a mut [Option<CodeHighlightCache>],
+        source: &str,
+        blocks: &[crate::render::CodeBlockSpan],
+        width: usize,
+        row: usize,
+    ) -> Option<&'a str> {
+        let index = blocks
             .partition_point(|block| block.start_row <= row)
             .checked_sub(1)?;
-        let block = self.view.code_blocks[index];
+        let block = blocks[index];
         if row >= block.end_row {
             return None;
         }
-        if self.highlighted_code[index].is_none() {
-            self.highlighted_code[index] = Some(CodeHighlightCache::new(
-                &self.source,
-                block,
-                window::render_width(self.rendered_width),
-            ));
+        self.line_at(caches, source, block, index, width, row - block.start_row)
+    }
+
+    pub(super) fn poll(&mut self, caches: &mut [Option<CodeHighlightCache>]) -> bool {
+        if self.dirty == 0 {
+            return false;
         }
-        self.highlighted_code[index]
-            .as_mut()?
-            .line(&self.source, row - block.start_row)
+        #[cfg(test)]
+        {
+            self.collections += 1;
+        }
+        let before = self.pending.len();
+        let mut changed = false;
+        self.pending.retain(|index| {
+            let Some(cache) = caches.get_mut(*index).and_then(Option::as_mut) else {
+                return false;
+            };
+            changed |= cache.poll();
+            cache.waiting()
+        });
+        if changed || self.pending.len() != before {
+            self.generation = self.generation.wrapping_add(1);
+            self.visible = None;
+        }
+        if self.pending.is_empty() {
+            self.dirty = 0;
+        }
+        changed
+    }
+
+    pub(super) fn waiting(&self) -> bool {
+        self.dirty != 0
+    }
+
+    pub(super) fn visible_waiting(
+        &mut self,
+        caches: &mut [Option<CodeHighlightCache>],
+        source: &str,
+        blocks: &[crate::render::CodeBlockSpan],
+        width: usize,
+        first: usize,
+        end: usize,
+    ) -> bool {
+        self.ensure(caches);
+        // The final styling admission also collects active jobs: a result
+        // published during frame pacing must belong to this frame, even
+        // when ordinary idle collection was skipped for queued input.
+        self.poll(caches);
+        if let Some(proof) = self.visible {
+            if (proof.first, proof.end, proof.generation) == (first, end, self.generation) {
+                return proof.waiting;
+            }
+        }
+        #[cfg(test)]
+        {
+            self.demands += 1;
+        }
+        let first_index = blocks.partition_point(|block| block.end_row <= first);
+        let mut index = first_index;
+        while let Some(block) = blocks.get(index).copied() {
+            if block.start_row >= end {
+                break;
+            }
+            self.line_at(
+                caches,
+                source,
+                block,
+                index,
+                width,
+                block.end_row.min(end) - 1 - block.start_row,
+            );
+            index += 1;
+        }
+        self.poll(caches);
+        let waiting = self
+            .pending
+            .iter()
+            .any(|pending| first_index <= *pending && *pending < index);
+        self.visible = Some(VisibleCodeProof {
+            first,
+            end,
+            generation: self.generation,
+            waiting,
+        });
+        waiting
+    }
+
+    fn visible_pending(
+        &self,
+        caches: &[Option<CodeHighlightCache>],
+        blocks: &[crate::render::CodeBlockSpan],
+        first: usize,
+        end: usize,
+    ) -> bool {
+        if let Some(proof) = self.visible {
+            if (proof.first, proof.end, proof.generation) == (first, end, self.generation) {
+                return proof.waiting;
+            }
+        }
+        // A changed viewport can be queried before styling admission has
+        // submitted its demand. Preserve the existing foreground-only answer.
+        let start = blocks.partition_point(|block| block.end_row <= first);
+        blocks[start..]
+            .iter()
+            .enumerate()
+            .take_while(|(_, block)| block.start_row < end)
+            .any(|(offset, _)| {
+                caches
+                    .get(start + offset)
+                    .and_then(Option::as_ref)
+                    .is_some_and(CodeHighlightCache::waiting)
+            })
+    }
+}
+
+impl App {
+    pub(in crate::tui) fn highlighted_code_line(&mut self, row: usize) -> Option<&str> {
+        self.code_work.line(
+            &mut self.highlighted_code,
+            &self.source,
+            &self.view.code_blocks,
+            window::render_width(self.rendered_width),
+            row,
+        )
     }
 
     pub(in crate::tui) fn poll_code_highlighting(&mut self) -> bool {
-        let current = self
-            .highlighted_code
-            .iter_mut()
-            .filter_map(Option::as_mut)
-            .map(|cache| cache.poll())
-            .fold(false, |changed, polled| changed | polled);
+        let current = self.code_work.poll(&mut self.highlighted_code);
         let preview = self
             .viewport_preview
             .as_mut()
@@ -55,21 +237,20 @@ impl App {
         self.highlighted_code
             .iter_mut()
             .for_each(|cache| *cache = None);
+        self.code_work.reset(&self.highlighted_code);
         if let Some(preview) = &mut self.viewport_preview {
             preview
                 .highlighted_code
                 .iter_mut()
                 .for_each(|cache| *cache = None);
+            preview.code_work.reset(&preview.highlighted_code);
         }
         self.full_plain_lines = Vec::new();
         self.full_view = RenderOutput::default();
     }
 
     pub(in crate::tui) fn waiting_for_code_highlighting(&self) -> bool {
-        self.highlighted_code
-            .iter()
-            .filter_map(Option::as_ref)
-            .any(CodeHighlightCache::waiting)
+        self.code_work.waiting()
             || self
                 .viewport_preview
                 .as_ref()
@@ -79,6 +260,9 @@ impl App {
     /// Start highlighting every code block with a row on screen and report
     /// whether any of them is still waiting for its worker.
     pub(in crate::tui) fn visible_code_waiting(&mut self) -> bool {
+        if self.view.code_blocks.is_empty() && self.viewport_preview.is_none() {
+            return false;
+        }
         if self.tree_only() && self.frame_layout().companion.is_none() {
             return false;
         }
@@ -86,25 +270,26 @@ impl App {
         if let Some(preview) = self.viewport_preview.as_mut() {
             let first = preview.top.max(0) as usize;
             let end = (preview.top + viewport as isize).max(0) as usize;
-            return preview.visible_code_waiting(&self.source, first, end);
+            let before = preview.code_work.generation;
+            let waiting = preview.visible_code_waiting(&self.source, first, end);
+            if preview.code_work.generation != before {
+                self.paint_revision = self.paint_revision.wrapping_add(1);
+            }
+            return waiting;
         }
         let first = self.frame_layout().content_top(self.top);
         let end = first.saturating_add(viewport).min(self.content_range().1);
-        let mut index = self
-            .view
-            .code_blocks
-            .partition_point(|block| block.end_row <= first);
-        let mut waiting = false;
-        while let Some(block) = self.view.code_blocks.get(index).copied() {
-            if block.start_row >= end {
-                break;
-            }
-            // The last row on screen: asking for it starts the worker.
-            self.highlighted_code_line(block.end_row.min(end) - 1);
-            waiting |= self.highlighted_code[index]
-                .as_ref()
-                .is_some_and(CodeHighlightCache::waiting);
-            index += 1;
+        let before = self.code_work.generation;
+        let waiting = self.code_work.visible_waiting(
+            &mut self.highlighted_code,
+            &self.source,
+            &self.view.code_blocks,
+            window::render_width(self.rendered_width),
+            first,
+            end,
+        );
+        if self.code_work.generation != before {
+            self.paint_revision = self.paint_revision.wrapping_add(1);
         }
         waiting
     }
@@ -178,31 +363,33 @@ impl buffer::InteractionReadiness for App {
 impl App {
     /// Inspect only already requested syntax belonging to rows currently visible.
     fn interaction_visible_code_pending(&self) -> bool {
+        if self.view.code_blocks.is_empty() && self.viewport_preview.is_none() {
+            return false;
+        }
         if self.tree_only() && self.frame_layout().companion.is_none() {
             return false;
         }
-        let (blocks, caches, first, end) = if let Some(preview) = &self.viewport_preview {
+        if let Some(preview) = &self.viewport_preview {
             let first = preview.top.max(0) as usize;
             let end = (preview.top + self.viewport_height() as isize).max(0) as usize;
-            (&preview.code_blocks, &preview.highlighted_code, first, end)
+            preview.code_work.visible_pending(
+                &preview.highlighted_code,
+                &preview.code_blocks,
+                first,
+                end.min(preview.lines.len()),
+            )
         } else {
             let first = self.frame_layout().content_top(self.top);
             let end = first
                 .saturating_add(self.viewport_height())
                 .min(self.content_range().1);
-            (&self.view.code_blocks, &self.highlighted_code, first, end)
-        };
-        let start = blocks.partition_point(|block| block.end_row <= first);
-        blocks[start..]
-            .iter()
-            .enumerate()
-            .take_while(|(_, block)| block.start_row < end)
-            .any(|(offset, _)| {
-                caches
-                    .get(start + offset)
-                    .and_then(Option::as_ref)
-                    .is_some_and(CodeHighlightCache::waiting)
-            })
+            self.code_work.visible_pending(
+                &self.highlighted_code,
+                &self.view.code_blocks,
+                first,
+                end,
+            )
+        }
     }
 }
 
@@ -257,6 +444,7 @@ mod interaction_tests {
             lines: app.view.text.lines().map(str::to_owned).collect(),
             source_lines: app.view.source_lines.clone(),
             code_blocks: app.view.code_blocks.clone(),
+            code_work: Default::default(),
             highlighted_code: std::iter::repeat_with(|| None)
                 .take(app.view.code_blocks.len())
                 .collect(),
@@ -280,6 +468,60 @@ mod interaction_tests {
             black_box(preview.poll_code_highlighting());
             black_box(preview.waiting_for_code_highlighting());
         });
+    }
+
+    fn settle_code(app: &mut App) {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+        while app.visible_code_waiting() || app.waiting_for_code_highlighting() {
+            app.poll_code_highlighting();
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::yield_now();
+        }
+    }
+
+    #[test]
+    fn settled_code_work_does_not_reenter_collection_or_demand() {
+        let source = "#+begin_src rust\nfn example() {}\n#+end_src\n\n".repeat(512);
+        let mut app = App::new(&source, Path::new("settled-code.org"), 100, 30);
+        settle_code(&mut app);
+        let counts = (app.code_work.collections, app.code_work.demands);
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..100 {
+                assert!(!app.visible_code_waiting());
+                assert!(!app.poll_code_highlighting());
+                assert!(!app.waiting_for_code_highlighting());
+                assert!(!app.interaction_pending());
+            }
+        });
+        assert_eq!(allocations, 0);
+        assert_eq!((app.code_work.collections, app.code_work.demands), counts);
+        // A changed viewport requests only the newly intersecting blocks.
+        app.top = app.view.code_blocks[300].start_row;
+        app.visible_code_waiting();
+        assert!(app.code_work.demands > counts.1);
+        assert!(app.highlighted_code[300].is_some());
+        assert!(app.highlighted_code[200].is_none());
+        settle_code(&mut app);
+    }
+
+    #[test]
+    fn styling_admission_collects_code_without_idle_collection() {
+        let source = format!(
+            "#+begin_src rust\n{}#+end_src\n",
+            "fn example() {}\n".repeat(200)
+        );
+        let mut app = App::new(&source, Path::new("code-admission.org"), 100, 30);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+        while app.visible_code_waiting() {
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::yield_now();
+        }
+        // No ordinary poll ran: the final admission had to collect the result.
+        assert!(app.highlighted_code[0].is_some());
+        assert!(!app.waiting_for_code_highlighting());
+        let block = app.view.code_blocks[0];
+        let styled = app.highlighted_code_line(block.start_row + 1).unwrap();
+        assert!(ov_text::strip_ansi(styled).contains("fn example() {}"));
     }
 
     #[test]

@@ -1356,6 +1356,7 @@ mod tests {
             lines: Vec::new(),
             source_lines: Vec::new(),
             code_blocks: Vec::new(),
+            code_work: Default::default(),
             highlighted_code: Vec::new(),
             source_start: 0,
             source_end: 0,
