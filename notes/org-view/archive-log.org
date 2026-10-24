@@ -658,6 +658,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-24 Sat 14:47] [[file:../C908/index.org][C908]] — duplicate of C894: no Queue bursts on main (on 4096 keys p99 8.88us)
 - [2026-10-24 Sat 15:30] [[file:../C626/index.org][C626]] — landed 4b43b304; supervisor diff check
 - [2026-10-24 Sat 15:39] [[file:../C845/index.org][C845]] — landed f5ca1055; supervisor diff check
+- [2026-10-24 Sat 16:24] [[file:../C627/index.org][C627]] — landed 9c441745; supervisor diff check
 * meta
 :PROPERTIES:
 :LANE:     org-view

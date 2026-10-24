@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C627
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Found in the 2026-10-18 stats styling investigation: PERF entries for *log* name view core/interaction-stats-mode
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,11 @@
 :END:
 :CLOCK:
 CLOCK: [2026-10-21 Wed 17:07]--[2026-10-21 Wed 17:08] => 0:01
+CLOCK: [2026-10-24 Sat 15:33]--[2026-10-24 Sat 15:39] => 0:06
+CLOCK: [2026-10-24 Sat 15:39]--[2026-10-24 Sat 15:41] => 0:02
+CLOCK: [2026-10-24 Sat 15:46]--[2026-10-24 Sat 15:55] => 0:09
+CLOCK: [2026-10-24 Sat 15:59]--[2026-10-24 Sat 16:03] => 0:04
+CLOCK: [2026-10-24 Sat 16:08]--[2026-10-24 Sat 16:24] => 0:16
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -25,6 +30,40 @@ CLOCK: [2026-10-21 Wed 17:07]--[2026-10-21 Wed 17:08] => 0:01
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
 - Card state TODO → STARTED [2026-10-24 Sat 15:33]
+  Agent: opus-5.5-medium
+  Session-ID: dab8287b-f537-4b44-920f-33d75f4e1b80
+- Clock-in [2026-10-24 Sat 15:33]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a1700c-2fb0-7012-8981-7dc0e6175089
+- Clock-out [2026-10-24 Sat 15:39]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a1700c-2fb0-7012-8981-7dc0e6175089
+- Clock-in [2026-10-24 Sat 15:39]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a1700c-2fb0-7012-8981-7dc0e6175089
+- Clock-out [2026-10-24 Sat 15:41]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a1700c-2fb0-7012-8981-7dc0e6175089
+- Clock-in [2026-10-24 Sat 15:46]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a1700c-2fb0-7012-8981-7dc0e6175089
+- Clock-out [2026-10-24 Sat 15:55]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a1700c-2fb0-7012-8981-7dc0e6175089
+- Clock-in [2026-10-24 Sat 15:59]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a1700c-2fb0-7012-8981-7dc0e6175089
+- Clock-out [2026-10-24 Sat 16:03]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a1700c-2fb0-7012-8981-7dc0e6175089
+- Clock-in [2026-10-24 Sat 16:08]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a1700c-2fb0-7012-8981-7dc0e6175089
+- Clock-out [2026-10-24 Sat 16:24]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a1700c-2fb0-7012-8981-7dc0e6175089
+- Card state STARTED → DONE [2026-10-24 Sat 16:24]
+  Note: landed 9c441745; supervisor diff check
   Agent: opus-5.5-medium
   Session-ID: dab8287b-f537-4b44-920f-33d75f4e1b80
 :END:
@@ -71,7 +110,8 @@ boundary. Do not rewrite those origin facts to match the destination frame.
 No runtime reproduction was performed during refinement.
 
 Allowed paths: =src/tui.rs= (frame_report), =src/tui/frame_present.rs= (its call),
-=src/tui/tests/frame_present.rs= (regressions),
+=src/tui/tests/frame_present.rs= (regressions), =src/tui/frame_state.rs= (test-only
+assertion), =src/tui/keymap.rs= (delete the obsolete helper only),
 =docs/context/drawing-and-input.org= and this card.
 
 Out of scope: Changing keymap activation order, buffer identities, per-event origin capture,
@@ -79,20 +119,20 @@ command attribution, disk-log schema or PERF thresholds. Do not add a special
 case for log/stats filenames or their modes.
 
 Done when:
-- [ ] A failing-on-main deterministic test builds a PERF report with *log*
+- [X] A failing-on-main deterministic test builds a PERF report with *log*
   displayed while dispatch maps still name interaction-stats-mode; its file
   and view both identify the displayed log buffer and log-mode.
-- [ ] Reverse switching and ordinary Org/source buffers retain coherent
+- [X] Reverse switching and ordinary Org/source buffers retain coherent
   displayed-buffer pairs. An active search/overlay does not replace the
   buffer's major-mode identity in the frame report.
-- [ ] frame_report reads mode and file from the same navigation owner;
+- [X] frame_report reads mode and file from the same navigation owner;
   first-frame reporting also names its real major mode rather than inferring
   absence from uninitialized keymaps.
-- [ ] Private-terminal checks switch between *log* and *interaction-stats*
+- [X] Private-terminal checks switch between *log* and *interaction-stats*
   at 100 and 54 columns and inspect opened screenshots. Verify any produced
   PERF entries; use the deterministic report test if no natural outlier occurs,
   rather than generating load to force one.
-- [ ] Context docs and standard code/docs checks pass.
+- [X] Context docs and standard code/docs checks pass.
 No additional measurement is required by this metadata-correctness gate.
 
 Stop and record if: Navigation's own mode and location disagree before report construction; the
@@ -100,29 +140,66 @@ baseline mixed-map regression already passes; or the intended view field is
 an input-map identity rather than the displayed buffer's major mode. Do not
 change origin event metadata to describe a later destination.
 
-* TODO Mixed-owner regression
+* DONE Mixed-owner regression
 :PROPERTIES:
 :ID: org:01a150d2-efda-76a6-9495-5166df40badb
 :ADDED: [2026-10-21 Wed 17:13]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-24 Sat 15:51] \\
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a1700c-2fb0-7012-8981-7dc0e6175089
+:END:
 
 Directly exercise frame_report across generated buffer switches with deliberately stale dispatch maps, without timing sleeps.
 
-* TODO Displayed-buffer context
+* DONE Displayed-buffer context
 :PROPERTIES:
-:ID: org:01a160f4-455c-762c-8f54-5dac27e993f6
-:ADDED: [2026-10-21 Wed 17:13]
+:ID: org:01a17011-ceaa-7507-a3da-66fe1931b50c
+:ADDED: [2026-10-24 Sat 15:39]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-24 Sat 15:51] \\
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a1700c-2fb0-7012-8981-7dc0e6175089
+:END:
+** Supervisor ruling
+:PROPERTIES:
+:ID: org:01a17018-dc7a-7029-8c0e-f7b0298a8f6b
+:ADDED: [2026-10-24 Sat 15:47]
+:END:
+On 2026-10-24, the user authorized removing the mode-switching test's obsolete
+=innermost_mode= assertion in =src/tui/frame_state.rs= and deleting the now-dead
+helper from =src/tui/keymap.rs=. Both changes are in place; the keymap change is
+deletion only. The new =frame_report= regression tests assert the displayed
+buffer's mode and file. Both path exceptions are limited to this task.
 
 Remove dispatch-map dependence from frame_report and its presentation call; use the existing navigation major-mode capability.
 
-* TODO Frame acceptance
+* DONE Frame acceptance
 :PROPERTIES:
 :ID: org:01a160f4-455c-762c-8f54-5dabc9af8467
 :ADDED: [2026-10-21 Wed 17:13]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-24 Sat 16:24] \\
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a1700c-2fb0-7012-8981-7dc0e6175089
+:END:
 
 Check ordinary buffers, overlays and startup, then verify real terminal switches and update the frame-context documentation.
+
+
+The private terminal check switched between =*log*= and
+=*interaction-stats*= at 100 and 54 columns. Opened screenshots showed both
+buffers at each width. The naturally produced startup =PERF= entry paired
+=core/markdown-mode= with the README path; no load was generated to force another
+outlier.
+
+On rebased commit =9c441745=, =cargo fmt --check=, clippy with workspace
+all-target warnings denied, and =scripts/guarded-cargo test --workspace= pass.
+The workspace suite reported 3,499 passed and 49 ignored; all integration and
+leaf-crate tests also passed. =c check= passes.
 
 * COMMENT grooming
 :PROPERTIES:
