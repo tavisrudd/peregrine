@@ -888,6 +888,8 @@ impl Keymap {
         for (key, command) in [
             ("M-z", Command::ZoxideJump),
             ("M-p", Command::ZoxideProjects),
+            ("C-s", Command::EntryNextMatch),
+            ("C-r", Command::EntryPreviousMatch),
             ("C-l", Command::EntryParent),
             ("<paste>", Command::InputSelfInsert),
             ("<directory-row> <down-mouse-1>", Command::EntrySelectRow),
@@ -5959,6 +5961,14 @@ mod tests {
             (
                 KeyEvent::new(KeyCode::Up, KeyModifiers::NONE),
                 Command::MenuPrevious,
+            ),
+            (
+                KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL),
+                Command::EntryNextMatch,
+            ),
+            (
+                KeyEvent::new(KeyCode::Char('r'), KeyModifiers::CONTROL),
+                Command::EntryPreviousMatch,
             ),
             (
                 KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE),

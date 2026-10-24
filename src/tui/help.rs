@@ -262,7 +262,7 @@ const AREAS: &[Area] = &[
     },
     Area {
         title: "Zoxide directories",
-        intro: "M-z opens an ordered directory tree from the zoxide database, which ov reads itself. Shared ancestors collapse; amber names mark Git project roots. Enter chooses a leaf immediately. On a shared stem, Enter narrows first; a second consecutive Enter chooses the stem itself. Query edits and navigation reset that sequence. C-l restores the previous scope, query and focus. M-p filters to Git project roots. Selection uses the existing directory preview. Choosing a directory starts a fresh directory or file listing there. Escape or C-g keeps the invoking view. The zoxide executable is needed only for database formats ov cannot read.",
+        intro: "M-z opens an ordered directory tree from the zoxide database, which ov reads itself. Shared ancestors collapse; amber names mark Git project roots. C-s and C-r step to the next and previous query match, skipping connecting directory rows. Enter chooses a leaf immediately. On a shared stem, Enter narrows first; a second consecutive Enter chooses the stem itself. Query edits and navigation reset that sequence. C-l restores the previous scope, query and focus. M-p filters to Git project roots. Selection uses the existing directory preview. Choosing a directory starts a fresh directory or file listing there. Escape or C-g keeps the invoking view. The zoxide executable is needed only for database formats ov cannot read.",
         commands: &[Command::ZoxideJump, Command::ZoxideProjects, Command::EntryParent],
         mode: None,
     },
