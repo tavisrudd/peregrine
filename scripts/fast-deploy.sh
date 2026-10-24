@@ -110,12 +110,10 @@ def deploy(revision):
         bash = tool("bash")
         coreutils = store_root(tool("cp"))
         version = run(str(program), "--version").strip()
-        library_path = ":".join(path + "/lib" for path in runtime)
         wrapper = (f"#!{bash}\n"
                    "if [ \"$#\" -eq 1 ] && { [ \"$1\" = --version ] || [ \"$1\" = -V ]; }; then\n"
                    f"  printf '%s\\n' {shlex.quote(version + ' (preview ' + sha + ')')}\n  exit 0\nfi\n"
                    f'program=$({coreutils}/bin/readlink -f "$0")\n'
-                   f'export LD_LIBRARY_PATH={shlex.quote(library_path)}"${{LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}}"\n'
                    'exec "${program%/*}/../libexec/org-view" "$@"\n')
         (stage / "bin/org-view").write_text(wrapper)
         (stage / "bin/org-view").chmod(0o755)
@@ -129,6 +127,9 @@ def deploy(revision):
         run("nix-store", "--add-root", str(temp / "payload-root"), "--realise", payload)
         quote = json.dumps
         runtime_nix = "[ " + " ".join(map(quote, runtime)) + " ]"
+        copy_command = ('set -e; ${coreutils}/bin/cp -a ${payload} "$out"; '
+                        '${coreutils}/bin/chmod u+w "$out"; '
+                        'echo "$runtime" > "$out/runtime-references"')
         expression = ("let\n"
                       f" payload = builtins.storePath {quote(payload)};\n"
                       f" bash = builtins.storePath {quote(str(bash))};\n"
@@ -136,7 +137,7 @@ def deploy(revision):
                       f" runtime = map builtins.storePath {runtime_nix};\n"
                       "in builtins.derivation {\n"
                       f" name = {quote(ENTRY)}; system = builtins.currentSystem;\n"
-                      ' builder = bash; args = [ "-c" "exec ${coreutils}/bin/cp -a ${payload} $out" ];\n'
+                      f' builder = bash; args = [ "-c" {quote(copy_command)} ];\n'
                       " inherit runtime; preferLocalBuild = true; allowSubstitutes = false;\n}\n")
         source = temp / "preview.nix"
         source.write_text(expression)
