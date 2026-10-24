@@ -103,7 +103,10 @@ lands. The supervisor assigns, reviews, lands, deploys and cleans up.
   with a recommendation. Answer in the pane.
 - `blocked`: read `scratch.org`, fix the environment or reassign.
 - `budget-spent`: accept the finite result; decide whether the card closes,
-  goes WAITING with a note, or gets a new, narrower card.
+  goes WAITING with a note, or gets a new, narrower card. A WAITING card
+  whose partial work landed frees its worktree with
+  `c worktree release <ID> --commit <main sha> --note ...` (the commit must
+  contain the branch tip); then delete the branch and assign the next card.
 - `measure`: run `status.sh`, check `ps` for outside load and that no other
   wall-time run or heavy build is active, then give the go-ahead for exactly
   the run the card names. One wall-time run on the host at a time. The
