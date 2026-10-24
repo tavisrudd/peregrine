@@ -1995,8 +1995,9 @@ accepted rows is not a listing paint. A new entry window resets initial state.
 Publication tracking does not change readiness, selection or physical redraws.
 
 * Directory window chrome
-All entry hosts share =entry_view/chrome.rs=: the first seed uses a lexical
-home-relative root label without filesystem work. The existing query/projection
+All entry hosts share
+[[file-rev:77a6782e:src/tui/entry_view/chrome.rs][EntryChrome]] facts. The first
+seed uses a lexical home-relative root label without filesystem work. The existing query/projection
 worker prepares final root and selectable-row labels using the snapshot's
 memoized path facts. It preserves the shared formatter's project-root, symlink,
 home-relative, provider and Unicode rules. A snapshot refresh replaces that

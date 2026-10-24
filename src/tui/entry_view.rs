@@ -989,7 +989,7 @@ pub(super) struct EntryBuffer {
     current: Mutex<SharedEntries>,
 }
 struct Prepared {
-    chrome: Option<EntryChrome>,
+    chrome: Option<Arc<Retired<EntryChrome>>>,
     revision: u64,
     generation: u64,
     projection: EntryProjection,
@@ -1097,12 +1097,12 @@ impl Prepared {
         snapshot: &OwnedSnapshot,
         permit: &WorkerPermit,
     ) -> Result<Self, String> {
-        self.chrome = Some(EntryChrome::prepare(
+        self.chrome = Some(Arc::new(Retired::new(EntryChrome::prepare(
             snapshot.root(),
             &self.projection.rows,
             &snapshot.0 .0.as_ref().expect("live entry snapshot").labels,
             permit,
-        )?);
+        )?)));
         Ok(self)
     }
 }
@@ -1269,10 +1269,9 @@ pub(super) struct EntryWindow {
     show_root_preview: bool,
     presentation: EntryPresentation,
     modeline: super::modeline::ModelineCache,
-    root_label: String,
+    chrome: Arc<Retired<EntryChrome>>,
     root_path: crate::paths::DirectoryPathLabel,
     selection_label: String,
-    selection_labels: Vec<String>,
     metadata_path: Option<PathBuf>,
     metadata_revision: u64,
     metadata_job: Option<WorkerJob<super::file_info::SelectionInfo>>,
@@ -1318,7 +1317,7 @@ impl EntryWindow {
     ) -> Self {
         // An unopened seed has no prepared rows yet. Its lexical label is replaced
         // atomically with the first worker-prepared projection and chrome.
-        let root_label = crate::paths::display_home_path(snapshot.root());
+        let chrome = Arc::new(Retired::new(EntryChrome::seed(snapshot.root())));
         let root_path = crate::paths::DirectoryPathLabel::new(
             snapshot.root(),
             root_policy
@@ -1332,10 +1331,9 @@ impl EntryWindow {
             collection_status: String::new(),
             collection_error: None,
             validation_revision: 0,
-            root_label,
+            chrome,
             root_path,
             selection_label: String::new(),
-            selection_labels: Vec::new(),
             modeline: Default::default(),
             metadata_path: None,
             metadata_revision: 0,
@@ -1781,13 +1779,15 @@ impl EntryWindow {
             if let Some(label) = self
                 .selectable
                 .get(self.selected)
-                .and_then(|row| self.selection_labels.get(*row))
+                .and_then(|row| self.chrome.selection.get(*row))
             {
                 self.selection_label.push_str(label);
             } else {
                 // Unprepared/test seeds have only lexical facts; never probe here.
                 self.selection_label
-                    .push_str(&crate::paths::display_home_path(path));
+                    .push_str(&ov_text::sanitize_label_owned(
+                        crate::paths::display_home_path(path),
+                    ));
             }
             if has_metadata && self.refresh.is_none() {
                 let target = path.clone();
@@ -1804,7 +1804,7 @@ impl EntryWindow {
     /// entry view's own status line and an attached document's chrome both
     /// read it.
     pub(super) fn modeline_path(&self) -> &str {
-        Self::label(&self.selection_label, &self.root_label)
+        Self::label(&self.selection_label, &self.chrome.root)
     }
     /// The status-line details: collection progress while it runs, else the
     /// selection's metadata.
@@ -1939,14 +1939,10 @@ impl EntryWindow {
         self.preferred_target = None;
         self.reset_tree_focus = false;
         self.collection_status = prepared.collection_status;
-        let labels = if let Some(chrome) = prepared.chrome.take() {
-            self.root_label = chrome.root;
-            chrome.selection
-        } else {
-            Vec::new()
-        };
+        if let Some(chrome) = prepared.chrome.take() {
+            self.chrome = chrome;
+        }
         retire((
-            std::mem::replace(&mut self.selection_labels, labels),
             std::mem::replace(&mut self.projection, prepared.projection),
             std::mem::replace(&mut self.selectable, prepared.selectable),
             std::mem::replace(&mut self.matches, prepared.matches),
@@ -3057,7 +3053,7 @@ impl EntryWindow {
         }
         let rect = layout.rects.modeline;
         let status = self.modeline.text_with_options(
-            Self::label(&self.selection_label, &self.root_label),
+            Self::label(&self.selection_label, &self.chrome.root),
             self.buffer.mode,
             rect.width,
             super::modeline::ModelineOptions {
@@ -4150,16 +4146,18 @@ mod tests {
         let mut job = WorkerJob::spawn("entry-label-test", move |permit| {
             crate::paths::with_display_path_filesystem_probe(worker_probe, || {
                 let mut projection = worker_snapshot.prepare("", 30, None, permit)?;
-                projection.rows.push(EntryRow {
-                    candidate: None,
-                    text: "界-é".to_owned(),
-                    highlights: Vec::new(),
-                    level: 1,
-                    matched: true,
-                    target: Some((root.join("界-é"), false)),
-                    location: None,
-                    gutter: TreeGutter::default(),
-                });
+                for name in ["界-é", "./missing", "missing", "control\nname"] {
+                    projection.rows.push(EntryRow {
+                        candidate: None,
+                        text: name.to_owned(),
+                        highlights: Vec::new(),
+                        level: 1,
+                        matched: true,
+                        target: Some((root.join(name), false)),
+                        location: None,
+                        gutter: TreeGutter::default(),
+                    });
+                }
                 let prepared =
                     Prepared::new(0, projection).prepare_chrome(&worker_snapshot, permit)?;
                 let probes = worker_counter.load(Ordering::Relaxed);
@@ -4199,7 +4197,7 @@ mod tests {
             let mut entries = EntryWindow::new(&SOURCE, snapshot, EntryPolicy::default());
             entries.previewing = false;
             entries.install_projection(prepared);
-            assert_eq!(entries.root_label, expected_root);
+            assert_eq!(entries.chrome.root, expected_root);
             for _ in 0..3 {
                 for (index, label) in expected.iter().enumerate() {
                     entries.selected = index;
