@@ -1918,27 +1918,48 @@ mod tests {
         hover_first_link(app);
         app.link_preview.as_mut().unwrap().preview.settle_for_test();
         app.poll_link_preview(false, Duration::ZERO);
+        let companion = app.link_preview.as_mut().unwrap();
+        let selected = companion.selected.as_ref().unwrap().clone();
+        assert!(companion.preview.ready_for(&selected));
         let layout = app.frame_layout();
         let rect = layout.link_preview.unwrap();
         let mut canvas = Canvas::new(100, 30);
+        assert!(!app.poll_link_preview(false, Duration::ZERO));
         app.link_preview
             .as_mut()
             .unwrap()
             .draw(&mut canvas, layout, rect)
             .unwrap();
-        let (_, allocations) = crate::alloc_count::count_allocations(|| {
-            for _ in 0..20 {
-                assert!(!app.poll_link_preview(false, Duration::ZERO));
+        super::super::window::WindowPaint::stage_auxiliary_paint(app, owner, layout);
+        super::super::window::WindowPaint::commit_auxiliary_paint(app, Some(1));
+        let mut phase_allocations = [0; 4];
+        for _ in 0..20 {
+            let (changed, allocations) = crate::alloc_count::count_allocations(|| {
+                app.poll_link_preview(false, Duration::ZERO)
+            });
+            phase_allocations[0] += allocations;
+            assert!(!changed);
+            let (drawn, allocations) = crate::alloc_count::count_allocations(|| {
                 app.link_preview
                     .as_mut()
                     .unwrap()
                     .draw(&mut canvas, layout, rect)
-                    .unwrap();
+            });
+            phase_allocations[1] += allocations;
+            assert!(drawn.is_ok());
+            let (_, allocations) = crate::alloc_count::count_allocations(|| {
                 super::super::window::WindowPaint::stage_auxiliary_paint(app, owner, layout);
+            });
+            phase_allocations[2] += allocations;
+            let (_, allocations) = crate::alloc_count::count_allocations(|| {
                 super::super::window::WindowPaint::commit_auxiliary_paint(app, Some(1));
-            }
-        });
-        assert_eq!(allocations, 0);
+            });
+            phase_allocations[3] += allocations;
+        }
+        assert_eq!(
+            phase_allocations, [0; 4],
+            "poll/draw/stage/commit allocations"
+        );
         let plain = app
             .view
             .plain_rows()
@@ -1946,17 +1967,35 @@ mod tests {
             .unwrap();
         app.set_point_row(plain);
         app.poll_link_preview(false, Duration::ZERO);
-        let (_, allocations) = crate::alloc_count::count_allocations(|| {
-            for _ in 0..20 {
-                assert!(!app.poll_link_preview(false, Duration::ZERO));
+        assert!(app.link_preview.as_ref().unwrap().retained_hover.is_some());
+        let mut retained_phase_allocations = [0; 4];
+        for _ in 0..20 {
+            let (changed, allocations) = crate::alloc_count::count_allocations(|| {
+                app.poll_link_preview(false, Duration::ZERO)
+            });
+            retained_phase_allocations[0] += allocations;
+            assert!(!changed);
+            let (drawn, allocations) = crate::alloc_count::count_allocations(|| {
                 app.link_preview
                     .as_mut()
                     .unwrap()
                     .draw(&mut canvas, layout, rect)
-                    .unwrap();
-            }
-        });
-        assert_eq!(allocations, 0);
+            });
+            retained_phase_allocations[1] += allocations;
+            assert!(drawn.is_ok());
+            let (_, allocations) = crate::alloc_count::count_allocations(|| {
+                super::super::window::WindowPaint::stage_auxiliary_paint(app, owner, layout);
+            });
+            retained_phase_allocations[2] += allocations;
+            let (_, allocations) = crate::alloc_count::count_allocations(|| {
+                super::super::window::WindowPaint::commit_auxiliary_paint(app, Some(1));
+            });
+            retained_phase_allocations[3] += allocations;
+        }
+        assert_eq!(
+            retained_phase_allocations, [0; 4],
+            "retained-hover poll/draw/stage/commit allocations"
+        );
     }
     #[test]
     fn same_origin_links_reuse_preparation_identity_and_cached_provider() {
