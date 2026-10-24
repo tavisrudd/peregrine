@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C626
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-10-18: the Could not reload file log entry lacked context
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,8 @@
 :END:
 :CLOCK:
 CLOCK: [2026-10-21 Wed 17:06]--[2026-10-21 Wed 17:07] => 0:01
+CLOCK: [2026-10-24 Sat 14:53]--[2026-10-24 Sat 14:57] => 0:04
+CLOCK: [2026-10-24 Sat 15:00]--[2026-10-24 Sat 15:30] => 0:30
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -25,6 +27,22 @@ CLOCK: [2026-10-21 Wed 17:06]--[2026-10-21 Wed 17:07] => 0:01
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
 - Card state TODO → STARTED [2026-10-24 Sat 14:53]
+  Agent: opus-5.5-medium
+  Session-ID: dab8287b-f537-4b44-920f-33d75f4e1b80
+- Clock-in [2026-10-24 Sat 14:53]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a16f97-1ee9-77d0-af3c-2a1edbdaf9da
+- Clock-out [2026-10-24 Sat 14:57]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a16f97-1ee9-77d0-af3c-2a1edbdaf9da
+- Clock-in [2026-10-24 Sat 15:00]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a16f97-1ee9-77d0-af3c-2a1edbdaf9da
+- Clock-out [2026-10-24 Sat 15:30]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a16f97-1ee9-77d0-af3c-2a1edbdaf9da
+- Card state STARTED → DONE [2026-10-24 Sat 15:30]
+  Note: landed 4b43b304; supervisor diff check
   Agent: opus-5.5-medium
   Session-ID: dab8287b-f537-4b44-920f-33d75f4e1b80
 :END:
@@ -90,19 +108,19 @@ resource identity, retry policy, diagnostic retention or opening new workers.
 No query-specific branch in generic navigation and no provider-name registry.
 
 Done when:
-- [ ] Failing-on-main text regressions cover a background derived-update
+- [X] Failing-on-main text regressions cover a background derived-update
   failure and success, plus an explicit reload failure and success. Each names
   its retained buffer, qualified major mode, and operation; failures preserve
   the underlying cause and relevant path.
-- [ ] A query initial-adoption failure names canonicalization and its attempted
+- [X] A query initial-adoption failure names canonicalization and its attempted
   path. Ordinary preparation gets the same contextual operation wording.
-- [ ] Both echo and *log* preserve the contextual text through the existing
+- [X] Both echo and *log* preserve the contextual text through the existing
   message route; explicit reload retains reload wording, mode update does not.
-- [ ] Existing stale/rejected-update tests retain their acknowledgement and
+- [X] Existing stale/rejected-update tests retain their acknowledgement and
   display behavior. Cancelled or superseded results produce no new success.
-- [ ] Private terminal checks at 100 and 54 columns inspect success and failure
+- [X] Private terminal checks at 100 and 54 columns inspect success and failure
   in echo and *log*, with opened screenshots and no external handoffs.
-- [ ] Relevant context docs and standard code/docs checks pass.
+- [X] Relevant context docs and standard code/docs checks pass.
 No additional measurement is needed for this message-text gate.
 
 Stop and record if: The generic transaction lacks the needed origin/mode facts; a provider identity
@@ -114,29 +132,62 @@ provenance: the existing guard distinguishes updates from reloads only.
 
 Decision (supervisor, 2026-10-21): scope is mode update versus explicit reload only, labelled with the buffer's qualified major mode as the provider; trigger provenance (timer versus requested update) is out of scope.
 
-* TODO Message matrix
+* DONE Message matrix
 :PROPERTIES:
 :ID: org:01a150d2-ef97-74a1-991a-d6c3d8480743
 :ADDED: [2026-10-21 Wed 17:13]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-24 Sat 15:19] \\
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a16f97-1ee9-77d0-af3c-2a1edbdaf9da
+:END:
 
 Add exact-text baseline regressions using the existing reload/provider fixtures and retained guard metadata.
 
-* TODO Transaction context
+Exact-text regressions cover background update and explicit reload success and
+failure, including the buffer, qualified mode, operation, path and preserved
+cause. They check the echo text in the generated =*log*= source too. See
+[[file-rev:4b43b304:src/tui/navigation/reload.rs][reload message tests]].
+
+* DONE Transaction context
 :PROPERTIES:
 :ID: org:01a160f4-4547-7627-b799-53922891be83
 :ADDED: [2026-10-21 Wed 17:13]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-24 Sat 15:19] \\
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a16f97-1ee9-77d0-af3c-2a1edbdaf9da
+:END:
 
 Format success/failure centrally from retained buffer, mode and update-versus-reload facts; preserve the same echo/log route.
 
-* TODO Provider error context
+The retained guard formats both outcomes from its captured mode, buffer path
+and update/reload origin. Cancelled and superseded work still produces no new
+success, and stale peer rejection keeps the existing display behavior. See
+[[file-rev:4b43b304:src/tui/navigation.rs][reload failure routing]] and
+[[file-rev:4b43b304:src/tui/navigation/reload.rs][reload transaction]].
+
+* DONE Provider error context
 :PROPERTIES:
 :ID: org:01a160f4-4547-7627-b799-539112ae7cd4
 :ADDED: [2026-10-21 Wed 17:13]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-24 Sat 15:19] \\
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a16f97-1ee9-77d0-af3c-2a1edbdaf9da
+:END:
 
 Include operation/path at canonicalization sites, then verify terminal truncation/log readability and update context docs.
+
+Initial adoption and ordinary preparation now use the same canonicalization
+error context. At 100 and 54 columns, echo notices fit or shorten with an
+ellipsis while =*log*= retains the complete operation, path and cause. The
+[[file-rev:4b43b304:docs/context/navigation-and-pickers.org][navigation]] and
+[[file-rev:4b43b304:docs/context/background-work.org][background work]] docs
+describe the current behavior.
 
 * COMMENT grooming
 :PROPERTIES:
