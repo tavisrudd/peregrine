@@ -6983,7 +6983,7 @@ fn run_core_loop(
                 // continues from it, so held or repeated keys walk on.
                 let mut cancelled_step = None;
                 let mut cancelled_mode_toggle = false;
-                if pending_visit.is_some() && matches!(input, Event::Key(_) | Event::Mouse(_)) {
+                if pending_visit.is_some() && input_orchestration::cancels_pending_visit(&input) {
                     let PendingVisit { saved, route, .. } = pending_visit.take().unwrap();
                     if route == Return::Step {
                         cancelled_step = Some((saved.path.clone(), saved.revision.clone()));

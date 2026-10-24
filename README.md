@@ -1631,6 +1631,10 @@ removed positions fall back to surviving content. A read error or cancellation k
 the old content available and reports the failure. A successful reload reports
 “File reloaded” in the echo area.
 
+A key press, mouse button press or wheel event cancels a pending reload or
+revisit. Pointer motion, button releases and dragging without a press target
+leave it loading.
+
 For controller resources, a reload requests fresh contents from the provider. A
 provider can also push a change notification, which prepares a replacement
 through the same state transfer and guarded installation. Errors retain the

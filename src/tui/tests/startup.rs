@@ -125,6 +125,60 @@ fn input_typed_while_the_first_file_opens_is_queued() {
 }
 
 #[test]
+fn pending_visit_and_typeahead_share_command_input_policy() {
+    use crate::tui::input_orchestration::{cancels_pending_visit, typeahead_input, TypeaheadInput};
+    use crossterm::event::{Event, KeyEventKind};
+    for button in [MouseButton::Left, MouseButton::Middle, MouseButton::Right] {
+        for (kind, cancels) in [
+            (MouseEventKind::Down(button), true),
+            (MouseEventKind::Up(button), false),
+            (MouseEventKind::Drag(button), false),
+        ] {
+            let event = Event::Mouse(MouseEvent {
+                kind,
+                column: 4,
+                row: 4,
+                modifiers: KeyModifiers::NONE,
+            });
+            assert_eq!(cancels_pending_visit(&event), cancels);
+            assert_eq!(
+                typeahead_input(&event),
+                if cancels {
+                    TypeaheadInput::Queue
+                } else {
+                    TypeaheadInput::Ignore
+                }
+            );
+        }
+    }
+    for kind in [
+        MouseEventKind::ScrollUp,
+        MouseEventKind::ScrollDown,
+        MouseEventKind::ScrollLeft,
+        MouseEventKind::ScrollRight,
+    ] {
+        let event = Event::Mouse(MouseEvent {
+            kind,
+            column: 4,
+            row: 4,
+            modifiers: KeyModifiers::NONE,
+        });
+        assert!(cancels_pending_visit(&event));
+        assert_eq!(typeahead_input(&event), TypeaheadInput::Queue);
+    }
+    let release = Event::Key(KeyEvent::new_with_kind(
+        KeyCode::Char('q'),
+        KeyModifiers::NONE,
+        KeyEventKind::Release,
+    ));
+    assert!(!cancels_pending_visit(&release));
+    assert_eq!(typeahead_input(&release), TypeaheadInput::Ignore);
+    let paste = Event::Paste("text".into());
+    assert!(!cancels_pending_visit(&paste));
+    assert_eq!(typeahead_input(&paste), TypeaheadInput::Queue);
+}
+
+#[test]
 fn a_start_up_duplicate_id_shows_in_the_echo_area_and_the_message_log() {
     let path = Path::new("/srv/notes/a.org");
     let app = App::from_document(

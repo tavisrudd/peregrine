@@ -120,6 +120,22 @@ fn startup_same_size_report_keeps_the_event_loop_projection() {
 /// test runner. The parent only examines sanitized screen text.
 #[cfg(unix)]
 fn private_loop_terminal(child_env: &str, test_name: &str) -> bool {
+    private_loop_terminal_driven(child_env, test_name, None)
+}
+
+#[cfg(unix)]
+#[derive(Clone, Copy)]
+struct ReloadInput {
+    packets: &'static [&'static [u8]],
+    cancels: bool,
+}
+
+#[cfg(unix)]
+fn private_loop_terminal_driven(
+    child_env: &str,
+    test_name: &str,
+    drive: Option<ReloadInput>,
+) -> bool {
     if std::env::var_os(child_env).is_none() {
         use std::io::Read;
         use std::os::fd::{AsRawFd, FromRawFd};
@@ -176,6 +192,8 @@ fn private_loop_terminal(child_env: &str, test_name: &str) -> bool {
                 let _ = self.0.wait();
             }
         }
+        let input_probe = slave.try_clone().unwrap();
+        let controls = drive.map(|_| std::os::unix::net::UnixStream::pair().unwrap());
         let mut command = Command::new(std::env::current_exe().unwrap());
         command
             .args(["--exact", test_name, "--nocapture"])
@@ -187,8 +205,40 @@ fn private_loop_terminal(child_env: &str, test_name: &str) -> bool {
             .stdin(Stdio::from(slave.try_clone().unwrap()))
             .stdout(Stdio::from(slave.try_clone().unwrap()))
             .stderr(Stdio::from(slave));
+        if let Some((_, child_control)) = &controls {
+            use std::os::unix::process::CommandExt;
+            let fd = child_control.as_raw_fd();
+            command.env("OV_TEST_RELOAD_GATE_FD", fd.to_string());
+            command.env(
+                "OV_TEST_RELOAD_CANCEL",
+                if drive.unwrap().cancels { "yes" } else { "no" },
+            );
+            command.env("OV_UI_ACTIVE_WAIT", "off");
+            // SAFETY: only an async-signal-safe fcntl runs between fork and
+            // exec. The parent retains CLOEXEC; only this child inherits it.
+            unsafe {
+                command.pre_exec(move || {
+                    if libc::fcntl(fd, libc::F_SETFD, 0) < 0 {
+                        Err(std::io::Error::last_os_error())
+                    } else {
+                        Ok(())
+                    }
+                });
+            }
+        }
         let mut child = Child(command.spawn().unwrap());
         drop(command);
+        let mut control = controls.map(|(parent, child)| {
+            drop(child);
+            parent
+        });
+        if let Some(control) = &control {
+            control.set_nonblocking(true).unwrap();
+        }
+        let mut held = false;
+        let mut sent = 0;
+        let mut released = false;
+        let mut quit = false;
         let deadline = Instant::now() + Duration::from_secs(30);
         let mut bytes = [0; 4096];
         let mut output = Vec::new();
@@ -198,6 +248,58 @@ fn private_loop_terminal(child_env: &str, test_name: &str) -> bool {
                 Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {}
                 Err(error) if error.raw_os_error() == Some(libc::EIO) => {}
                 other => panic!("fixture terminal read failed: {other:?}"),
+            }
+            if let (Some(drive), Some(control)) = (drive, control.as_mut()) {
+                use std::io::Write;
+                let mut message = [0; 16];
+                if let Ok(count) = control.read(&mut message) {
+                    for byte in &message[..count] {
+                        match byte {
+                            b'B' => {
+                                assert!(!held, "reload worker entered twice");
+                                held = true;
+                                master.write_all(drive.packets[0]).unwrap();
+                                sent = 1;
+                            }
+                            b'C' => {
+                                assert!(drive.cancels, "passive pointer cancelled the held reload");
+                                master.write_all(b"\x1b-").unwrap();
+                                quit = true;
+                            }
+                            _ => panic!("unexpected reload control byte"),
+                        }
+                    }
+                }
+                if held && !released && !drive.cancels {
+                    let mut pending: libc::c_int = -1;
+                    // SAFETY: the clone is this child's private slave PTY.
+                    assert_eq!(
+                        unsafe {
+                            libc::ioctl(input_probe.as_raw_fd(), libc::FIONREAD, &mut pending)
+                        },
+                        0
+                    );
+                    if pending == 0 {
+                        if sent < drive.packets.len() {
+                            master.write_all(drive.packets[sent]).unwrap();
+                            sent += 1;
+                        } else {
+                            // Direct input has read the final packet. This
+                            // loop must handle it before polling the visit
+                            // again; earlier packets were handled to reach
+                            // that read. Never release from a timing guess.
+                            control.write_all(b"R").unwrap();
+                            released = true;
+                        }
+                    }
+                }
+                if released && !quit {
+                    let text = ov_text::strip_ansi(&String::from_utf8_lossy(&output));
+                    if text.contains("FRESH_CONTENT_INSTALLED") {
+                        master.write_all(b"\x1b-").unwrap();
+                        quit = true;
+                    }
+                }
             }
             if let Some(status) = child.0.try_wait().unwrap() {
                 break status;
@@ -403,5 +505,199 @@ fn assert_loop_motion_allocations(
             "unchanged motion fixture became stale on pass {pass} ({code:?}); path={path:?}; loaded stamp={:?}",
             watched.file_stamp,
         );
+    }
+}
+
+/// The actual loop owns the PendingVisit. Its worker reads through a typed
+/// authority and remains held until the parent drives body input, not a timer.
+#[cfg(unix)]
+#[test]
+fn pending_reload_ignores_passive_pointer_and_cancels_intentional_input() {
+    use crate::resource::{ResourceData, SnapshotAuthority};
+    use crate::tui::{
+        bootstrap, interaction_input::InputEvent, presenter, run_core_loop, ViewCommand,
+    };
+    use crate::worker::WorkerPermit;
+    use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
+    use std::io::{Read, Write};
+    use std::os::fd::FromRawFd;
+    use std::os::unix::net::UnixStream;
+    use std::sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc, Mutex,
+    };
+    use std::time::Duration;
+    const CHILD: &str = "OV_TEST_PENDING_RELOAD_INPUT_CHILD";
+    const TEST: &str = "tui::tests::navigation_fit::pending_reload_ignores_passive_pointer_and_cancels_intentional_input";
+    if std::env::var_os(CHILD).is_none() {
+        for drive in [
+            ReloadInput {
+                packets: &[b"\x1b[<35;8;8M", b"\x1b[<0;8;8m", b"\x1b[<32;8;8M"],
+                cancels: false,
+            },
+            ReloadInput {
+                packets: &[b"\x06"],
+                cancels: true,
+            },
+            ReloadInput {
+                packets: &[b"\x1b[<0;8;8M"],
+                cancels: true,
+            },
+            ReloadInput {
+                packets: &[b"\x1b[<65;8;8M"],
+                cancels: true,
+            },
+        ] {
+            assert!(!private_loop_terminal_driven(CHILD, TEST, Some(drive)));
+        }
+        return;
+    }
+    assert!(private_loop_terminal(CHILD, TEST));
+    struct Gate {
+        control: Mutex<UnixStream>,
+        entered: AtomicBool,
+        cancelled: AtomicBool,
+    }
+    struct Authority {
+        path: std::path::PathBuf,
+        gate: Arc<Gate>,
+    }
+    impl SnapshotAuthority for Authority {
+        fn path(&self) -> &Path {
+            &self.path
+        }
+        fn matches(&self, path: &Path, pin: Option<&str>) -> bool {
+            path == self.path && pin.is_none()
+        }
+        fn current(&self) -> Option<bool> {
+            Some(true)
+        }
+        fn read(&self, permit: &WorkerPermit, fresh: bool) -> std::io::Result<Arc<ResourceData>> {
+            assert!(fresh);
+            let mut control = self.gate.control.lock().unwrap();
+            self.gate.entered.store(true, Ordering::Release);
+            control.write_all(b"B")?;
+            control.set_read_timeout(Some(Duration::from_millis(2)))?;
+            loop {
+                if permit.cancelled() {
+                    self.gate.cancelled.store(true, Ordering::Release);
+                    control.write_all(b"C")?;
+                    return Err(std::io::Error::other(
+                        "reload cancelled by intentional input",
+                    ));
+                }
+                let mut byte = [0];
+                match control.read_exact(&mut byte) {
+                    Ok(()) => {
+                        assert_eq!(byte, *b"R");
+                        break;
+                    }
+                    Err(error)
+                        if matches!(
+                            error.kind(),
+                            std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+                        ) => {}
+                    Err(error) => return Err(error),
+                }
+            }
+            permit.check().map_err(std::io::Error::other)?;
+            let mut resource = ResourceData::from_backend(
+                ("* Replacement ready\nFRESH_CONTENT_INSTALLED\n".to_owned()
+                    + &"new body row\n".repeat(60))
+                    .into_bytes(),
+                None,
+                "v2".into(),
+            );
+            Arc::get_mut(&mut resource).unwrap().authority = Some(Arc::new(Authority {
+                path: self.path.clone(),
+                gate: self.gate.clone(),
+            }));
+            Ok(resource)
+        }
+    }
+    let descriptor: i32 = std::env::var("OV_TEST_RELOAD_GATE_FD")
+        .unwrap()
+        .parse()
+        .unwrap();
+    // SAFETY: the parent deliberately inherited this one descriptor; this
+    // child creates its sole owning stream here.
+    let control = unsafe { UnixStream::from_raw_fd(descriptor) };
+    let gate = Arc::new(Gate {
+        control: Mutex::new(control),
+        entered: AtomicBool::new(false),
+        cancelled: AtomicBool::new(false),
+    });
+    let path = Path::new("/__c845_reload.org");
+    let original_text = "* Pending reload\nORIGINAL_SNAPSHOT_USABLE\n".to_owned()
+        + &"original body row\n".repeat(60);
+    let mut resource =
+        ResourceData::from_backend(original_text.clone().into_bytes(), None, "v1".into());
+    Arc::get_mut(&mut resource).unwrap().authority = Some(Arc::new(Authority {
+        path: path.into(),
+        gate: gate.clone(),
+    }));
+    let source = crate::document::OutlineDocument::prepare_resource(
+        &crate::mode::ORG_MODE,
+        resource.clone(),
+        path,
+        crate::document::Escapes::Dropped,
+    )
+    .unwrap();
+    let mut output = presenter::UiOutput::stdout();
+    let terminal = presenter::TerminalGuard::new(&output).unwrap();
+    let mut initialized = bootstrap::initialize(
+        &source,
+        path,
+        None,
+        false,
+        bootstrap::Startup::default(),
+        &mut output,
+    )
+    .unwrap();
+    initialized.runtime.frame.input.deferred_command = Some(ViewCommand::ReloadBuffer);
+    initialized.runtime.frame.input.deferred_event = Some(InputEvent::synthetic(Event::Key(
+        KeyEvent::new(KeyCode::Null, KeyModifiers::NONE),
+    )));
+    run_core_loop(&source, None, &mut output, &mut initialized).unwrap();
+    terminal.finish().unwrap();
+    assert!(
+        gate.entered.load(Ordering::Acquire),
+        "the reload worker must actually run"
+    );
+    let cancels = std::env::var("OV_TEST_RELOAD_CANCEL").unwrap() == "yes";
+    if cancels {
+        assert!(gate.cancelled.load(Ordering::Acquire));
+        assert!(initialized
+            .runtime
+            .navigation
+            .app
+            .source
+            .contains("ORIGINAL_SNAPSHOT_USABLE"));
+        let accepted = initialized
+            .runtime
+            .navigation
+            .resource_snapshot()
+            .unwrap()
+            .0;
+        assert!(
+            Arc::ptr_eq(&accepted, &resource),
+            "cancel must retain the original snapshot"
+        );
+    } else {
+        assert!(!gate.cancelled.load(Ordering::Acquire));
+        assert!(initialized
+            .runtime
+            .navigation
+            .app
+            .source
+            .contains("FRESH_CONTENT_INSTALLED"));
+        let accepted = initialized
+            .runtime
+            .navigation
+            .resource_snapshot()
+            .unwrap()
+            .0;
+        assert!(!Arc::ptr_eq(&accepted, &resource));
+        assert_eq!(accepted.version.as_deref(), Some("v2"));
     }
 }

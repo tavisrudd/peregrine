@@ -597,21 +597,40 @@ pub(super) enum TypeaheadInput {
     /// Keys, clicks and wheel events wait, then run in order.
     Queue,
     Resize(u16, u16),
-    /// Pointer motion and focus changes carry nothing to replay.
+    /// Passive pointer events and focus changes carry nothing to replay.
     Ignore,
+}
+
+/// Command-bearing keys and pointer gestures cancel a prepared revisit.
+/// Motion, release and unowned drag carry no command. Paste retains its
+/// existing non-cancelling visit behavior, but typeahead still queues it.
+pub(super) fn cancels_pending_visit(input: &Event) -> bool {
+    match input {
+        Event::Key(_) => !ignored_input(input),
+        Event::Mouse(mouse) => matches!(
+            mouse.kind,
+            MouseEventKind::Down(_)
+                | MouseEventKind::ScrollUp
+                | MouseEventKind::ScrollDown
+                | MouseEventKind::ScrollLeft
+                | MouseEventKind::ScrollRight
+        ),
+        _ => false,
+    }
 }
 
 pub(super) fn typeahead_input(input: &Event) -> TypeaheadInput {
     match input {
-        Event::Key(key) if key.modifiers.is_empty() && key.code == KeyCode::Char('q') => {
+        Event::Key(key)
+            if key.modifiers.is_empty()
+                && key.code == KeyCode::Char('q')
+                && cancels_pending_visit(input) =>
+        {
             TypeaheadInput::Quit
         }
-        Event::Key(_) | Event::Paste(_) => TypeaheadInput::Queue,
-        Event::Mouse(mouse) => match mouse.kind {
-            MouseEventKind::Moved | MouseEventKind::Drag(_) => TypeaheadInput::Ignore,
-            _ => TypeaheadInput::Queue,
-        },
+        Event::Paste(_) => TypeaheadInput::Queue,
         Event::Resize(width, height) => TypeaheadInput::Resize(*width, *height),
+        _ if cancels_pending_visit(input) => TypeaheadInput::Queue,
         _ => TypeaheadInput::Ignore,
     }
 }

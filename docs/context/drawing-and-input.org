@@ -1349,7 +1349,10 @@ wake. Tree-only views and viewport previews always answer with point.
 - =src/tui/input_orchestration.rs=: bounded input choices, ordered idle waits,
   terminal read and resize admission, typeahead classification and cap,
   input/echo/repaint predicates, scroll burst collection, page/wheel ramps and
-  active minor-mode and focus-transition adapters. The minor modes travel as an
+  active minor-mode and focus-transition adapters. Pending visits and typeahead
+  share =cancels_pending_visit=: command-bearing keys, button presses and wheels
+  cancel; passive motion, releases and unowned drags do not. Paste remains
+  queued during startup without cancelling a visit. The minor modes travel as an
   inline =MinorModes= list, and =Keymap::set_modes= compares the requested
   scopes with its retained list before rebuilding it, so the mode setup before
   each key allocates nothing. FrameInput owns all live
