@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C907
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Found by codex-1 on C894 2026-10-23: two query completion closures call Context::wake before returning the result to WorkerJob
 :CREATED_BY: opus-5.5-medium
@@ -10,10 +10,30 @@
 :ID: org:01a16b67-e3b6-70c8-b0ff-6849e00d7be7
 :ADDED: [2026-10-23 Fri 17:55]
 :END:
+:CLOCK:
+CLOCK: [2026-10-23 Fri 18:17]--[2026-10-23 Fri 18:25] => 0:08
+CLOCK: [2026-10-23 Fri 18:26]--[2026-10-23 Fri 18:42] => 0:16
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-23 Fri 18:16]
   Agent: opus-5.5-medium
   Session-ID: f6e0a83f-f5e6-409f-b018-084de4c1f053
+- Clock-in [2026-10-23 Fri 18:17]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a16b33-f8ca-7311-acac-751260b737f7
+- Clock-out [2026-10-23 Fri 18:25]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a16b33-f8ca-7311-acac-751260b737f7
+- Clock-in [2026-10-23 Fri 18:26]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a16b33-f8ca-7311-acac-751260b737f7
+- Clock-out [2026-10-23 Fri 18:42]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a16b33-f8ca-7311-acac-751260b737f7
+- Card state STARTED → DONE [2026-10-23 Fri 18:43]
+  Note: Landed 3ae889f7; supervisor diff check, no review worker
+  Agent: opus-5.5-medium
+  Session-ID: 92f61b98-7247-4357-9532-c0560bb3dcb2
 :END:
 #+title: C907 — Query completion wakes before its result is published
 #+date: 2026-10-23
@@ -38,19 +58,68 @@ Found while checking result owners for
 :ADDED: [2026-10-23 Fri 17:55]
 :END:
 
-Allowed paths: =src/query/provider.rs= (the two completion closures) and
-its tests.
+Allowed paths: =src/query/provider.rs= (the two completion closures), its
+tests, and the single crate-private =WorkerJob::spawn_waking_with= constructor
+in =src/worker.rs=, approved by the supervisor.
 
 Done when:
-- [ ] The result is published before the wake, using the existing
+- [X] The result is published before the wake, using the existing
   =WorkerJob= publish-then-notify order; the =MODE_RESULTS= target and the
   notification and adoption policy are unchanged.
-- [ ] A regression gates the closure so a wake before publication fails it.
+- [X] A regression gates the closure so a wake before publication fails it.
 
-* TODO Query completion wakes before its result is published
+* DONE Query completion wakes before its result is published
 :PROPERTIES:
 :ID: org:01a16b67-e3b6-70c8-b0ff-6846d7ac4b3d
 :ADDED: [2026-10-23 Fri 17:55]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-23 Fri 18:39] \\
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a16b33-f8ca-7311-acac-751260b737f7
+:END:
 
 Publish, then wake.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a16b82-e147-73fd-82aa-1c8557287b87
+:ADDED: [2026-10-23 Fri 18:25]
+:END:
+The available =WorkerJob::spawn_waking= API publishes before notifying, but
+uses the generic worker result target. C894's query context uses
+=MODE_RESULTS=. Keeping that target requires a publish-then-notify API with an
+owner-supplied notifier, which is outside this card's allowed paths. The gated
+test also observed unrelated process-global wake requests during a full suite
+run, so the global wake latch is not a deterministic per-job test observer.
+May I extend the scope to add an owner-targeted waking constructor and a
+test-local notification observer, or is there an existing API/test seam to use?
+
+Supervisor answer (2026-10-23): approved. On main, =Context::wake= uses
+=crate::wake::result_ready=, the same notifier as =spawn_waking=; C894's
+=MODE_RESULTS= target is only on its unlanded branch and will retarget at
+rebase. Add one crate-private =WorkerJob::spawn_waking_with= constructor that
+accepts a =fn()= notifier and preserves the existing control, trace and lane.
+The query provider stores that notifier, and both jobs use it through
+=spawn_waking_with=. Use a test-local notification observer and a per-job gate
+to prove the result is receivable when notified, then prove the regression by
+temporarily restoring the early in-closure notification.
+
+Both completion jobs now use =WorkerJob::spawn_waking_with= and the provider's
+notifier, which defaults to the same =crate::wake::result_ready= used by
+=Context::wake= on main. Notification and adoption behavior stay with their
+existing owners.
+
+The regression gates both closures on their provider instance and uses a
+test-local notifier. It verifies no notification or result is available while
+the closure is held, then polls the published effect as soon as the notifier
+runs. Temporarily notifying inside the initial closure made the test fail with
+=initial completion notified before its result was published=; the fixed code
+was restored afterward. An earlier process-global wake probe also received
+unrelated full-suite wakes and was replaced by the per-job observer.
+
+=cargo fmt --check=, the focused regression, and the full workspace tests
+(3,400 passed, 46 ignored) and clippy passed.
+
+Commit =3ae889f7= is rebased onto =main= at =026f12c5=. Post-rebase format,
+workspace tests (3,411 passed, 47 ignored) and clippy passed.
