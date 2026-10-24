@@ -440,7 +440,10 @@ inputs count toward the query byte budget.
   to rows with no parse tree, whose warm render allocates nothing; it refuses Markdown,
   literal spans, unproved nested fold contexts, highlighted blocks and
   the Org objects it does not cover yet. =src/render/code.rs=: source blocks and
-  =CodeHighlightCache=; =src/render/table.rs=: table layout and rows. Its shared
+  =CodeHighlightCache=. Background block results use the shared
+  =worker::ui_channel= with =SOURCE_RESULTS=, so completion wakes collection
+  even for parked windows and previews. =src/render/table.rs=: table layout
+  and rows. Its shared
   =table_cells= iterator treats pipes inside projected literal spans as cell text
   in both width measurement and row painting; it allocates nothing and searches
   only the current row's markup. It also skips =LiteralKind::Protected= spans (kind

@@ -942,7 +942,7 @@ pub(crate) struct CodeHighlightCache {
     /// The syntax theme when the cache was made; a theme change makes a new
     /// cache (the view renders again for the new generation).
     syntax: Option<SyntaxTheme>,
-    result: Option<mpsc::Receiver<Result<Vec<String>, String>>>,
+    result: Option<crate::worker::UiReceiver<Result<Vec<String>, String>>>,
     cancelled: Arc<AtomicBool>,
     finished: bool,
 }
@@ -1013,7 +1013,7 @@ impl CodeHighlightCache {
 
     pub(crate) fn line(&mut self, source: &str, row: usize) -> Option<&str> {
         if self.result.is_none() && !self.finished && row >= self.rows.len() {
-            let (tx, rx) = mpsc::channel();
+            let (tx, rx) = crate::worker::ui_channel(crate::wake::SOURCE_RESULTS);
             let raw = source[self.span.start_byte..self.span.end_byte].to_owned();
             let qualifier = self.qualifier.clone();
             let kind = self.kind.clone();
@@ -1055,7 +1055,7 @@ impl CodeHighlightCache {
                 }))
                 .map_err(|_| "Syntax highlighting failed; showing plain text".to_owned());
                 if !cancelled.load(Ordering::Relaxed) {
-                    let _ = tx.send(result);
+                    let _ = tx.publish(result);
                 }
             });
             if started.is_ok() {
@@ -1142,6 +1142,20 @@ mod tests {
             std::thread::yield_now();
         }
         cache.line(BLOCK, 1).unwrap().to_owned()
+    }
+
+    #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
+    #[test]
+    fn code_block_result_rings_the_session_doorbell() {
+        let wake = crate::wake::UiWake::new().unwrap();
+        let before = wake.notifier.publications();
+        let row = cached_row();
+        assert!(row.contains("main"));
+        // The successful result, including a parked document's result, must
+        // wake collection without another key or a periodic polling timeout.
+        assert!(wake.poll(std::time::Duration::from_secs(5)).unwrap());
+        assert!(wake.notifier.publications() > before);
+        assert_ne!(wake.notifier.worker_bits() & crate::wake::SOURCE_RESULTS, 0);
     }
 
     #[test]

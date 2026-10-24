@@ -91,7 +91,7 @@ fn ui_channel_violations(path: &str, source: &str) -> Vec<String> {
     let tree = parser.parse(source, None).unwrap();
     let mut calls = Vec::new();
     visit(tree.root_node(), source, "", &mut calls);
-    let mut constructors = 0;
+    let mut constructors = std::collections::BTreeMap::<String, usize>::new();
     calls
         .into_iter()
         .filter_map(|(function, call)| {
@@ -101,8 +101,9 @@ fn ui_channel_violations(path: &str, source: &str) -> Vec<String> {
                 ("src/tui/source_view/service.rs", "start", "channel")
                 | ("src/tui/interaction_collector.rs", "start", "channel")
                 | ("src/tui/disk_log.rs", "start_with", "channel") => {
-                    constructors += 1;
-                    constructors == 1
+                    let count = constructors.entry(function.clone()).or_default();
+                    *count += 1;
+                    *count == 1
                 }
                 (
                     "src/tui/source_view/service.rs",
@@ -118,6 +119,41 @@ fn ui_channel_violations(path: &str, source: &str) -> Vec<String> {
                     _,
                     "import:usestd::sync::mpsc::{sync_channel,Receiver,SyncSender,TrySendError};",
                 ) => true,
+                // The shared publication primitive owns the only raw UI result
+                // constructors and sends; its private receiver cannot escape it.
+                ("src/worker/ui_channel.rs", "ui_channel" | "ui_sync_channel", "channel")
+                // Pipe chunks feed the subprocess worker, not the UI. Latest
+                // requests feed its serial worker; results use UiReceiver.
+                | ("src/worker.rs", "spawn_pipe_reader" | "spawn_notifying", "channel")
+                // RPC replies are awaited inside WorkerPermit operations. Their
+                // eventual presentation results go through WorkerJob.
+                | ("src/frontend/transport.rs", "from_socket" | "request_operation", "channel")
+                | ("src/xref/lsp.rs", "request", "channel") => {
+                    let count = constructors.entry(function.clone()).or_default();
+                    *count += 1;
+                    *count == 1
+                }
+                ("src/worker/ui_channel.rs", "publish_with" | "try_publish_with", "send:sender")
+                | ("src/worker.rs", "spawn_pipe_reader", "send:send")
+                | ("src/worker.rs", "request", "send:self.requests") => true,
+                // Trace batches go to the collector and recycled storage goes
+                // back to producers. Collector presentation replies use UiReceiver.
+                ("src/event_trace.rs", "transport_at", "channel") => {
+                    let count = constructors.entry(function.clone()).or_default();
+                    *count += 1;
+                    *count <= 2
+                }
+                ("src/event_trace.rs", "drop", "send:self.recycle")
+                | ("src/event_trace.rs", "transport_at", "send:recycle")
+                | ("src/event_trace.rs", "publish_to", "send:recorder.sender") => true,
+                // Socket output is sent to the controller writer; pending replies
+                // only resume the worker operation, never UI collection.
+                ("src/frontend/transport.rs", "send", "send:self.outgoing")
+                | ("src/frontend/transport.rs", "disconnect" | "message", "send:pending")
+                | ("src/xref/lsp.rs", "read_messages", "send:waiting") => true,
+                // These are methods writing protocol messages, not channel sends.
+                ("src/frontend/transport.rs", "error" | "reply" | "request_operation", "send:self")
+                | ("src/xref/lsp.rs", "notify" | "request", "send:self") => true,
                 _ => false,
             };
             (!allowed).then(|| format!("{path}: {function}: {call}"))
@@ -139,7 +175,7 @@ fn ui_results_cannot_bypass_publication_channels() {
             assert!(parent.contains("#[cfg(test)]\nmod embedded_tests;"));
             continue;
         }
-        if path.starts_with("src/tui/")
+        if (path.starts_with("src/") || path.starts_with("crates/"))
             && !TEST_ONLY_SOURCES.contains(&path)
             && !is_tui_test_suite(path, SOURCES)
         {
@@ -176,6 +212,12 @@ fn publication_guard_rejects_constructors_and_raw_sends_but_ignores_fixtures() {
         "fn start() { std::sync::mpsc::Sender::send(&tx, 1); }"
     )
     .is_empty());
+    for path in ["src/render/code.rs", "crates/ov-render/src/lib.rs"] {
+        assert_eq!(
+            ui_channel_violations(path, "fn line() { mpsc::channel(); tx.send(rows); }").len(),
+            2
+        );
+    }
     // Adding a second channel to an allowed request constructor is forbidden.
     assert_eq!(
         ui_channel_violations(

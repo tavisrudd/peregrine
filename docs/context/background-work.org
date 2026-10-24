@@ -144,11 +144,15 @@ releasing head. Neither input endpoint uses read-modify-write or locks.
 receiver is constructed only together with a sender and the session transport.
 Publication enqueues the payload, commits any owner metadata, then rings the
 doorbell and its nonblocking kernel socket. WorkerJob and LatestWorker results,
-source syntax and outlines, document stages, file observations, collector
-replies, controller controls/change notices, detached-program notices and disk
-writer failures and background-panic notices use this primitive. Worker requests and disk output are not UI
-results; a production-source guard permits their explicit non-UI channels and
-rejects other bare channels and sends under =src/tui=.
+source syntax and outlines, document stages and code-block highlighting,
+file observations, collector replies, controller controls/change notices,
+detached-program notices, disk-writer failures and background-panic notices
+use this primitive. Worker
+requests and disk output are not UI results; a production-source guard scans
+all Rust sources under =src/= and =crates/*/src/=. Its commented allowlist
+permits non-UI requests, worker-only RPC/pipe replies, collector trace
+transport and the shared primitive itself; other bare constructors and sends
+are rejected.
 
 The session transport token is captured before startup jobs, without creating a
 listener or detecting hardware. Starting input binds that token to the session
