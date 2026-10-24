@@ -1,0 +1,233 @@
+#!/usr/bin/env python3
+"""C918 resident tail attribution. Every invocation requires quiet-host GO.
+
+Runs a bounded untraced A/A pair and traced placement arms at 30 ms spacing.
+Kernel tracepoints are read through perf_event_open; no tracefs state is changed.
+No timing occurs with --help or in the parser unit tests.
+"""
+
+import argparse
+import bisect
+import hashlib
+import json
+import math
+import os
+from pathlib import Path
+import re
+import signal
+import subprocess
+import time
+
+TEST = "tui::key_input::listener::hop_harness::tests::pool_wake_profile"
+EVENTS = ("sched:sched_waking", "sched:sched_switch", "power:cpu_idle",
+          "power:cpu_frequency", "syscalls:sys_enter_futex", "syscalls:sys_exit_futex")
+LINE = re.compile(r"\s*(\d+)\s+\[(\d+)\]\s+(\d+)\.(\d+):\s+(\S+):\s*(.*)")
+FAST = {0, 1, 2, 3, 12, 13, 14, 15}
+
+
+def quantiles(values):
+    values = sorted(values)
+    if not values:
+        return None
+    return {name: values[max(0, math.ceil(len(values) * q) - 1)]
+            for name, q in (("p50", .50), ("p99", .99))}
+
+
+def parse_perf(text):
+    events = []
+    for line in text.splitlines():
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        match = LINE.fullmatch(line)
+        if not match:
+            raise ValueError(f"unrecognised perf record: {line}")
+        tid, cpu, sec, ns, name, detail = match.groups()
+        events.append(dict(tid=int(tid), cpu=int(cpu), ns=int(sec) * 10**9 +
+                           int(ns.ljust(9, "0")), name=name, detail=detail))
+    return sorted(events, key=lambda event: event["ns"])
+
+
+def field(event, key):
+    match = re.search(rf"\b{key}[=:]\s*(0x[0-9a-fA-F]+|-?\d+)", event["detail"])
+    if not match:
+        raise ValueError(f"missing {key}: {event}")
+    return int(match[1], 16 if match[1].startswith("0x") else 10)
+
+
+def clock_map(sample):
+    a, b = sample["before"], sample["after"]
+    at, bt = (a["before"] + a["after"]) / 2, (b["before"] + b["after"]) / 2
+    scale = (b["ns"] - a["ns"]) / (bt - at)
+    if not scale > 0:
+        raise ValueError("non-monotonic clock anchors")
+    return lambda ticks: round(a["ns"] + (ticks - at) * scale)
+
+
+def attribute(record, events):
+    """Join each span to its actual wake/run events, preserving missing joins.
+
+    The kernel portion includes remote idle exit and runnable delay; sched_waking
+    is a wake attempt, not a claim that the target was already runnable then.
+    """
+    times = [event["ns"] for event in events]
+    idle_by_cpu, frequency_by_cpu = {}, {}
+    for event in events:
+        if event["name"] == "power:cpu_idle":
+            idle_by_cpu.setdefault(field(event, "cpu_id"), []).append(event)
+        elif event["name"] == "power:cpu_frequency":
+            frequency_by_cpu.setdefault(field(event, "cpu_id"), []).append(event)
+    idle_times = {cpu: [event["ns"] for event in values]
+                  for cpu, values in idle_by_cpu.items()}
+    frequency_times = {cpu: [event["ns"] for event in values]
+                       for cpu, values in frequency_by_cpu.items()}
+    rows = []
+    for sample in record["observations"]:
+        convert = clock_map(sample)
+        start, end = convert(sample["start"]["ticks"]), convert(sample["entry"]["ticks"])
+        cpu = sample["entry"]["aux"] & 0xfff
+        caller_cpu = sample["start"]["aux"] & 0xfff
+        row = dict(worker=sample["worker"], cpu=cpu, caller_cpu=caller_cpu,
+                   core_class="fast" if cpu in FAST else "dense",
+                   total_ns=(sample["entry"]["ticks"] - sample["start"]["ticks"]) *
+                   10**9 / record["tsc_hz"],
+                   submit_ns=(sample["submitted"]["ticks"] - sample["start"]["ticks"]) *
+                   10**9 / record["tsc_hz"],
+                   anchor_uncertainty_ns=max(sample[key]["after"] - sample[key]["before"]
+                                             for key in ("before", "after")) *
+                   10**9 / record["tsc_hz"] / 2)
+        # Include anchor brackets so timestamp uncertainty never silently drops
+        # an endpoint event. Retain signed components when within uncertainty.
+        lo, hi = sample["before"]["ns"], sample["after"]["ns"]
+        window = events[bisect.bisect_left(times, lo):bisect.bisect_right(times, hi)]
+        waking = [event for event in window if event["name"] == "sched:sched_waking"
+                  and field(event, "pid") == sample["worker"]]
+        switches = [event for event in window if event["name"] == "sched:sched_switch"
+                    and field(event, "next_pid") == sample["worker"]]
+        if len(waking) == len(switches) == 1:
+            wake, run = waking[0], switches[0]
+            row.update(wake_cpu=wake["cpu"], target_cpu=field(wake, "target_cpu"),
+                       run_cpu=run["cpu"], submit_to_waking_ns=wake["ns"] - start,
+                       waking_to_run_ns=run["ns"] - wake["ns"],
+                       run_to_entry_ns=end - run["ns"])
+            # Join the idle episode ending immediately before dispatch. Do
+            # not scan the entire system-wide trace for every observation.
+            run_cpu = run["cpu"]
+            idle_events = idle_by_cpu.get(run_cpu, [])
+            index = bisect.bisect_right(idle_times.get(run_cpu, []), run["ns"])
+            if index >= 2:
+                idle, exited = idle_events[index - 2:index]
+                if (field(exited, "state") in (-1, 4294967295) and
+                        field(idle, "state") not in (-1, 4294967295) and
+                        idle["ns"] <= wake["ns"] <= exited["ns"]):
+                    row.update(idle_state=field(idle, "state"),
+                               waking_to_idle_exit_ns=exited["ns"] - wake["ns"])
+            index = bisect.bisect_right(frequency_times.get(run_cpu, []), run["ns"])
+            if index:
+                row["last_frequency_khz"] = field(frequency_by_cpu[run_cpu][index - 1], "state")
+            futex = [event for event in window if event["name"] == "syscalls:sys_enter_futex"
+                     and event["tid"] == record["caller"] and field(event, "op") & 127 == 1]
+            if futex:
+                row["futex_enter_to_waking_ns"] = wake["ns"] - futex[0]["ns"]
+        row["wake_matches"], row["run_matches"] = len(waking), len(switches)
+        rows.append(row)
+    return rows
+
+
+def summary(rows):
+    keys = ("total_ns", "submit_ns", "submit_to_waking_ns", "waking_to_run_ns",
+            "waking_to_idle_exit_ns", "run_to_entry_ns", "anchor_uncertainty_ns")
+    return {key: quantiles([row[key] for row in rows if key in row]) for key in keys}
+
+
+def read_record(output, samples):
+    records = [json.loads(line.split("OV_POOL ", 1)[1])
+               for line in output.splitlines() if "OV_POOL " in line]
+    if len(records) != 1 or len(records[0]["observations"]) != samples:
+        raise ValueError("missing/duplicate/incomplete pool observations")
+    if records[0]["gap_us"] != 30000 or records[0]["samples"] != samples:
+        raise ValueError("harness ignored requested sample count or 30 ms spacing")
+    return records[0]
+
+
+def bounded_run(command, deadline, **kwargs):
+    # A timeout must retire perf and its harness child together.
+    with subprocess.Popen(command, start_new_session=True, stdout=subprocess.PIPE,
+                          stderr=subprocess.PIPE, text=True, **kwargs) as process:
+        try:
+            stdout, stderr = process.communicate(timeout=max(1, deadline - time.monotonic()))
+        except subprocess.TimeoutExpired:
+            os.killpg(process.pid, signal.SIGKILL)
+            process.communicate()
+            raise
+        if process.returncode:
+            raise RuntimeError(f"{command}: {stdout}{stderr}")
+        return subprocess.CompletedProcess(command, process.returncode, stdout, stderr)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("binary", type=Path)
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--samples", type=int, default=500)
+    parser.add_argument("--rounds", type=int, default=2)
+    args = parser.parse_args()
+    if not 100 <= args.samples <= 1000 or not 1 <= args.rounds <= 2:
+        parser.error("samples must be 100-1000 and rounds 1-2")
+    args.output.mkdir(exist_ok=False)
+    deadline = time.monotonic() + 840
+    runs = []
+    # Each traced arm has its own untraced match; the independent unpinned
+    # null estimates variation before attributing any trace-induced difference.
+    arms = [("control", False, None), ("null", False, None),
+            ("traced", True, None), ("fast", False, (2, 3)),
+            ("fast_traced", True, (2, 3)), ("dense", False, (2, 4)),
+            ("dense_traced", True, (2, 4))]
+    plan = [("warmup", False, None, 16)]
+    for round_id in range(args.rounds):
+        order = arms if round_id % 2 == 0 else list(reversed(arms))
+        plan.extend((f"{round_id}-{arm}", trace, cpus, args.samples)
+                    for arm, trace, cpus in order)
+    for arm, trace, cpus, samples in plan:
+        env = dict(os.environ, OV_HOP_SAMPLES=str(samples), OV_HOP_GAP_US="30000")
+        for key in ("OV_HOP_CALLER_CPU", "OV_HOP_DEST_CPU"):
+            env.pop(key, None)
+        if cpus:
+            env["OV_HOP_CALLER_CPU"], env["OV_HOP_DEST_CPU"] = map(str, cpus)
+        command = [str(args.binary.resolve()), "--exact", TEST, "--ignored", "--nocapture"]
+        data = args.output / f"{arm}.perf"
+        if trace:
+            command = ["perf", "record", "--clockid", "mono", "-a", "-m", "256",
+                       "-o", str(data), *[arg for event in EVENTS for arg in ("-e", event)],
+                       "--", *command]
+        output = bounded_run(["choom", "-n", "1000", "--", *command], deadline, env=env)
+        (args.output / f"{arm}.stdout").write_text(output.stdout)
+        (args.output / f"{arm}.stderr").write_text(output.stderr)
+        if "lost" in output.stderr.lower():
+            raise RuntimeError("perf reported event loss; stop attribution")
+        record = read_record(output.stdout, samples)
+        events = []
+        if trace:
+            decoded = bounded_run(["perf", "script", "--ns", "-i", str(data),
+                                   "-F", "tid,cpu,time,event,trace"], deadline)
+            if "lost" in decoded.stderr.lower():
+                raise RuntimeError("perf script reported event loss")
+            (args.output / f"{arm}.events").write_text(decoded.stdout)
+            events = parse_perf(decoded.stdout)
+        rows = attribute(record, events)
+        if trace and not any(row["wake_matches"] == row["run_matches"] == 1 for row in rows):
+            raise RuntimeError("trace yielded no complete scheduler joins")
+        run = dict(arm=arm, traced=trace, placement=cpus, raw=record,
+                   observations=rows, summary=summary(rows), load=os.getloadavg(),
+                   by_core_class={kind: dict(count=sum(row["core_class"] == kind for row in rows),
+                       summary=summary([row for row in rows if row["core_class"] == kind]))
+                       for kind in ("fast", "dense")})
+        runs.append(run)
+        (args.output / "receipt.json").write_text(json.dumps(dict(
+            binary=str(args.binary.resolve()), sha256=hashlib.sha256(args.binary.read_bytes()).hexdigest(),
+            elapsed_s=840 - (deadline - time.monotonic()),
+            inherited_mask=sorted(os.sched_getaffinity(0)), runs=runs), indent=2) + "\n")
+        print(arm, json.dumps(run["summary"]), flush=True)
+
+
+if __name__ == "__main__":
+    main()

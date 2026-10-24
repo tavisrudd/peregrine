@@ -441,6 +441,156 @@ mod tests {
         assert!(sample_gap(Some("invalid")).is_err());
     }
 
+    /// RDTSCP carries Linux's CPU identity in TSC_AUX, without a syscall.
+    /// Capture both endpoints with the same instruction sequence.
+    #[derive(Clone, Copy, serde::Serialize)]
+    struct LocatedStamp {
+        ticks: u64,
+        aux: u32,
+    }
+
+    fn rdtscp_available() -> bool {
+        // Check the extended leaf before reading its RDTSCP capability bit.
+        std::arch::x86_64::__cpuid(0x8000_0000).eax >= 0x8000_0001
+            && std::arch::x86_64::__cpuid(0x8000_0001).edx & (1 << 27) != 0
+    }
+
+    fn located_stamp() -> LocatedStamp {
+        let mut aux = 0;
+        // SAFETY: this diagnostic checks RDTSCP support before entering a loop.
+        // LFENCE prevents subsequent work from preceding the timestamp.
+        let value = unsafe {
+            let value = std::arch::x86_64::__rdtscp(&mut aux);
+            std::arch::x86_64::_mm_lfence();
+            value
+        };
+        LocatedStamp { ticks: value, aux }
+    }
+
+    #[derive(serde::Serialize)]
+    struct ClockAnchor {
+        before: u64,
+        ns: u64,
+        after: u64,
+    }
+
+    fn clock_anchor() -> io::Result<ClockAnchor> {
+        let before = ticks();
+        let mut time = libc::timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        };
+        // SAFETY: time is a writable timespec. All clock calls are outside
+        // the measured interval; CLOCK_MONOTONIC matches perf --clockid mono.
+        if unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut time) } != 0 {
+            return Err(io::Error::last_os_error());
+        }
+        let after = ticks();
+        Ok(ClockAnchor {
+            before,
+            ns: time.tv_sec as u64 * 1_000_000_000 + time.tv_nsec as u64,
+            after,
+        })
+    }
+
+    #[derive(serde::Serialize)]
+    struct PoolObservation {
+        before: ClockAnchor,
+        start: LocatedStamp,
+        submitted: LocatedStamp,
+        entry: LocatedStamp,
+        after: ClockAnchor,
+        worker: libc::pid_t,
+    }
+
+    fn pool_observations(samples: usize, gap: Duration) -> io::Result<Vec<PoolObservation>> {
+        let (_, _, resident) = submit_stamp()?;
+        let mut observations = Vec::with_capacity(samples);
+        for _ in 0..samples {
+            // Match C914: prove this resident is parked, then leave 30 ms
+            // idle before taking the pool snapshot and submitting the task.
+            parked(resident)?;
+            thread::sleep(gap);
+            let (idle, started, residents) = pool::snapshot();
+            assert_eq!((idle, residents), (1, 1));
+            let (send, receive) = mpsc::sync_channel(1);
+            let task = Box::new(move || {
+                let entry = located_stamp();
+                // Identity lookup and result publication follow the end stamp.
+                let _ = send.send((entry, tid()));
+            });
+            let before = clock_anchor()?;
+            let start = located_stamp();
+            pool::submit(task)?;
+            let submitted = located_stamp();
+            let (entry, worker) = receive.recv_timeout(LIMIT).map_err(io::Error::other)?;
+            let after = clock_anchor()?;
+            assert_eq!(worker, resident);
+            assert_eq!(pool::snapshot().1, started);
+            stamp_delta(start.ticks, entry.ticks)?;
+            observations.push(PoolObservation {
+                before,
+                start,
+                submitted,
+                entry,
+                after,
+                worker,
+            });
+        }
+        Ok(observations)
+    }
+
+    #[test]
+    fn pool_observation_contract() {
+        if !isolated("pool_observation_contract") {
+            return;
+        }
+        assert!(rdtscp_available());
+        let values = pool_observations(4, REST).unwrap();
+        for value in values {
+            assert!(value.before.before <= value.before.after);
+            assert!(value.before.after <= value.start.ticks);
+            assert!(value.start.ticks <= value.submitted.ticks);
+            assert!(value.start.ticks <= value.entry.ticks);
+            assert!(value.after.before >= value.entry.ticks);
+            assert!(value.after.ns > value.before.ns);
+            assert!(value.after.after >= value.after.before);
+        }
+    }
+
+    #[test]
+    #[ignore = "quiet-host timing; supervisor GO required"]
+    fn pool_wake_profile() {
+        assert!(rdtscp_available());
+        let samples: usize = std::env::var("OV_HOP_SAMPLES")
+            .unwrap_or_else(|_| "500".into())
+            .parse()
+            .unwrap();
+        assert!((1..=100_000).contains(&samples));
+        let gap = sample_gap(std::env::var("OV_HOP_GAP_US").ok().as_deref()).unwrap();
+        let original = pool::current_mask().unwrap();
+        let mask = |key| {
+            std::env::var(key).ok().map_or_else(
+                || original.clone(),
+                |cpu| pool::single_cpu(cpu.parse().unwrap()),
+            )
+        };
+        let caller = mask("OV_HOP_CALLER_CPU");
+        let destination = mask("OV_HOP_DEST_CPU");
+        let hz = tsc_hz().unwrap();
+        pool::preserve_startup_affinity(destination, |message| panic!("{message}"));
+        caller.apply().unwrap();
+        let caller_tid = tid();
+        let observations = pool_observations(samples, gap).unwrap();
+        println!(
+            "OV_POOL {}",
+            serde_json::json!({
+                "samples": samples, "gap_us": gap.as_micros(), "tsc_hz": hz,
+                "caller": caller_tid, "observations": observations,
+            })
+        );
+    }
+
     #[test]
     #[ignore = "quiet-host timing; supervisor GO required"]
     fn hop_profile() {
