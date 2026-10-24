@@ -1,0 +1,51 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C907
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Found by codex-1 on C894 2026-10-23: two query completion closures call Context::wake before returning the result to WorkerJob
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: f6e0a83f-f5e6-409f-b018-084de4c1f053
+:ID: org:01a16b67-e3b6-70c8-b0ff-6849e00d7be7
+:ADDED: [2026-10-23 Fri 17:55]
+:END:
+#+title: C907 — Query completion wakes before its result is published
+#+date: 2026-10-23
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a16b67-e3b6-70c8-b0ff-68485378e6e2
+:ADDED: [2026-10-23 Fri 17:55]
+:END:
+
+Two completion closures in the Org query provider call =Context::wake=
+before returning their result to =WorkerJob= for publication, so the wake
+can reach the UI before the channel send. The UI can then collect nothing,
+go back to waiting, and see the result only at the next unrelated wake.
+Found while checking result owners for
+[[file:../C894/index.org][C894]]; latent on main.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a16b67-e3b6-70c8-b0ff-68476eec8bb6
+:ADDED: [2026-10-23 Fri 17:55]
+:END:
+
+Allowed paths: =src/query/provider.rs= (the two completion closures) and
+its tests.
+
+Done when:
+- [ ] The result is published before the wake, using the existing
+  =WorkerJob= publish-then-notify order; the =MODE_RESULTS= target and the
+  notification and adoption policy are unchanged.
+- [ ] A regression gates the closure so a wake before publication fails it.
+
+* TODO Query completion wakes before its result is published
+:PROPERTIES:
+:ID: org:01a16b67-e3b6-70c8-b0ff-6846d7ac4b3d
+:ADDED: [2026-10-23 Fri 17:55]
+:END:
+
+Publish, then wake.
