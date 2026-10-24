@@ -1986,6 +1986,8 @@ pub(super) struct SourceView {
     point_part: Option<(usize, usize)>,
     literal_columns: ProjectionColumns,
     projection_job: Option<WorkerJob<Arc<LiteralProjection>>>,
+    /// A failed request stays windowed until its geometry or policy changes.
+    projection_failed: bool,
     projection_request_width: usize,
     projection_request_policy: Option<(bool, super::line_layout::WrapOptions)>,
     /// Lines of the adopted projection when it is a partial window, laid
@@ -2892,6 +2894,7 @@ impl SourceView {
             point_part: None,
             literal_columns: ProjectionColumns::default(),
             projection_job: None,
+            projection_failed: false,
             projection_request_width: usize::MAX,
             projection_request_policy: None,
             projection_window: None,
@@ -3459,11 +3462,13 @@ impl SourceView {
         if self.projection_width == width && same_policy && self.projection_window.is_none() {
             self.projection_job = None;
             self.projection_request_width = width;
+            self.projection_request_policy = Some((wrapped, options));
+            self.projection_failed = false;
             return;
         }
         let same_request = self.projection_request_width == width
             && self.projection_request_policy == Some((wrapped, options));
-        if self.projection_job.is_some() && same_request {
+        if same_request && (self.projection_job.is_some() || self.projection_failed) {
             self.cover_viewport_projection();
             return;
         }
@@ -3483,6 +3488,7 @@ impl SourceView {
             return;
         }
         self.projection_job = None;
+        self.projection_failed = false;
         self.projection_request_width = width;
         self.projection_request_policy = Some((wrapped, options));
         if let Some(ready) = self.buffer.projections.get(&key) {
@@ -3544,20 +3550,26 @@ impl SourceView {
 
     /// Whether the viewport needs no projection beyond the adopted one.
     fn projection_covers_viewport(&self) -> bool {
+        if self.projection_request_policy.is_some_and(|policy| {
+            self.projection_width != self.projection_request_width
+                || policy != (self.projection_wrapped, self.projection_options)
+        }) {
+            return false;
+        }
         match &self.projection_window {
-            None => self.projection_job.is_none(),
+            None => self.projection_job.is_none() && !self.projection_failed,
             Some(window) => self
                 .viewport_lines()
                 .is_none_or(|lines| window.start <= lines.start && lines.end <= window.end),
         }
     }
 
-    /// While the complete projection is prepared on a worker, lay out a
+    /// While the complete projection is pending or has failed, lay out a
     /// window of lines around the viewport, so the first frame and early
     /// motion do not wait for every line of a large file. Lines outside the
     /// window count one row each until the complete projection replaces it.
     fn cover_viewport_projection(&mut self) {
-        if self.projection_job.is_none() || self.projection_covers_viewport() {
+        if self.projection_covers_viewport() {
             return;
         }
         self.project_viewport_window();
@@ -5963,8 +5975,9 @@ impl SourceView {
             match result {
                 Ok(prepared) => self.adopt_projection(prepared),
                 Err(error) => {
-                    // Keep the partial rows, but do not request them again.
-                    self.projection_window = None;
+                    // Keep truthful coverage and re-window on demand, without
+                    // restarting the failed full request on every poll/draw.
+                    self.projection_failed = true;
                     self.error = Some(error);
                 }
             }
@@ -17757,6 +17770,154 @@ mod tests {
             point_visible(&view),
             "the complete projection moved point off screen"
         );
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn failed_reflow_rewindows_without_losing_point_or_viewport() {
+        for wrapped in [true, false] {
+            for width in [100, 54] {
+                let line = "0123456789 abcdefghij ".repeat(12) + "\n";
+                let (mut view, path) = open_ready(
+                    &format!("failed-reflow-{wrapped}-{width}"),
+                    "txt",
+                    &line.repeat(4000),
+                    None,
+                );
+                view.wait_until("initial projection", |view| view.projection_job.is_none());
+                view.suspend_highlighting();
+                if !wrapped {
+                    view.buffer.line_wrap.toggle();
+                }
+                view.resize(width, 30);
+                let original = view.projection_window.clone().expect("partial adoption");
+                let (release, receive) = mpsc::channel();
+                view.projection_job = Some(WorkerJob::spawn_waking("failed reflow", move |_| {
+                    receive.recv().unwrap();
+                    Err("forced reflow failure".to_owned())
+                }));
+                let point = view.current_mark();
+                let top = view.top;
+                release.send(()).unwrap();
+                view.wait_until("failed projection", |view| view.projection_job.is_none());
+                assert_eq!(view.error.as_deref(), Some("forced reflow failure"));
+                assert_eq!(view.projection_window, Some(original.clone()));
+                assert_eq!(view.current_mark(), point);
+                assert_eq!(view.top, top);
+                for target in [3500, 2000, 1] {
+                    view.go_to(target);
+                    let mark = view.current_mark();
+                    let first = view.frame_layout().content_top(view.top);
+                    let offset = view.visible_row() - first;
+                    assert!(!view.projection_covers_viewport());
+                    assert!(buffer::StyledRows::geometry_pending(&view));
+                    view.cover_viewport_projection();
+                    assert_eq!(view.current_mark(), mark);
+                    let first = view.frame_layout().content_top(view.top);
+                    assert_eq!(view.visible_row() - first, offset);
+                    let top = view.top;
+                    let mut frame = Canvas::new(width, 30);
+                    view.draw(&mut frame).unwrap();
+                    assert_eq!(view.current_mark(), mark);
+                    assert_eq!(view.top, top);
+                    let window = view.projection_window.clone().expect("partial recovery");
+                    assert!(window.contains(&(target - 1)));
+                    assert!(
+                        view.projection_job.is_none(),
+                        "failed layout retried in full"
+                    );
+                    assert!(view.projection_covers_viewport());
+                    assert!(!buffer::StyledRows::geometry_pending(&view));
+                    assert!(!buffer::InteractionReadiness::interaction_pending(&view));
+                    let expected = buffer::LiteralProjector::new(
+                        view.projection_width,
+                        view.projection_options,
+                        wrapped,
+                    )
+                    .project_source_checked(
+                        &line,
+                        buffer::LiteralSource {
+                            raw: &line,
+                            display: &line,
+                            hidden: &[],
+                        },
+                        || Ok(()),
+                    )
+                    .unwrap();
+                    let actual = view.literal_lines.get(target - 1).unwrap();
+                    if wrapped {
+                        assert_eq!(actual.rows.len(), expected.rows.len());
+                        assert!(actual.rows.len() > 1);
+                        for (actual, expected) in actual.rows.iter().zip(&expected.rows) {
+                            assert_eq!(
+                                ov_text::strip_ansi(&actual.text),
+                                ov_text::strip_ansi(&expected.text)
+                            );
+                        }
+                    } else {
+                        // Truncation stores 128-column chunks, but exposes one
+                        // physical row per line to the viewport.
+                        assert_eq!(actual.rows.len(), expected.rows.len());
+                        let row = view.visible.row_of(target).unwrap();
+                        assert_eq!(view.visible.part_at(row), 0);
+                        assert_eq!(view.visible.line_at(row + 1), Some(target + 1));
+                        assert!(frame.row_text(1).contains("0123456789"));
+                    }
+                    // Repeated polling/drawing must not restart the failed full job.
+                    for _ in 0..3 {
+                        view.poll();
+                        view.draw(&mut frame).unwrap();
+                        assert!(view.projection_job.is_none());
+                    }
+                }
+                // An old partial window cannot cover a different wrapping policy.
+                view.buffer.line_wrap.toggle();
+                view.resize(width, 30);
+                assert_eq!(view.projection_wrapped, !wrapped);
+                assert_eq!(view.projection_width, if wrapped { 128 } else { width });
+                view.projection_job = Some(WorkerJob::spawn_waking("failed reflow", |_| {
+                    Err("second reflow failure".to_owned())
+                }));
+                view.wait_until("second failure", |view| view.projection_job.is_none());
+                view.draw(&mut Canvas::new(width, 30)).unwrap();
+                assert!(view.projection_covers_viewport());
+                assert_eq!(view.projection_wrapped, !wrapped);
+                // A genuinely new layout may prepare a complete projection again.
+                if !view.buffer.line_wrap.effective() {
+                    view.buffer.line_wrap.toggle();
+                }
+                view.resize(width + 1, 30);
+                view.wait_until("new projection", |view| view.projection_job.is_none());
+                assert!(!view.projection_failed);
+                assert!(view.projection_window.is_none());
+                std::fs::remove_file(path).unwrap();
+            }
+        }
+    }
+
+    #[test]
+    fn failed_reflow_without_a_partial_window_stays_unready_without_retrying() {
+        let line = "word ".repeat(40 * 1024) + "\n";
+        let (mut view, path) = open_ready("failed-reflow-budget", "txt", &line.repeat(2), None);
+        view.wait_until("initial projection", |view| view.projection_job.is_none());
+        view.suspend_highlighting();
+        view.resize(54, 30);
+        assert!(view.projection_window.is_none());
+        view.projection_job = Some(WorkerJob::spawn_waking("failed reflow", |_| {
+            Err("forced reflow failure".to_owned())
+        }));
+        view.wait_until("failed projection", |view| view.projection_job.is_none());
+        for _ in 0..3 {
+            view.project_rows(54);
+            view.poll();
+            assert!(view.projection_job.is_none());
+            assert!(buffer::StyledRows::geometry_pending(&view));
+        }
+        // Returning to an already complete layout clears the failed request.
+        view.resize(80, 24);
+        assert!(!view.projection_failed);
+        assert!(view.projection_job.is_none());
+        assert!(!buffer::StyledRows::geometry_pending(&view));
         std::fs::remove_file(path).unwrap();
     }
 

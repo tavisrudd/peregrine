@@ -217,6 +217,10 @@ impl SourceView {
         }
         let slot = visible_row % self.horizontal_rows.len();
         let offset = self.horizontal_offset;
+        let Some(projected) = self.literal_lines.get(line - 1) else {
+            self.horizontal_rows[slot] = None;
+            return;
+        };
         let version = self.literal_versions[line - 1];
         if self.horizontal_rows[slot].as_ref().is_some_and(|cached| {
             cached.line == line
@@ -226,7 +230,7 @@ impl SourceView {
         }) {
             return;
         }
-        let row = self.literal_lines[line - 1].slice_columns(offset, width);
+        let row = projected.slice_columns(offset, width);
         self.horizontal_rows[slot] = Some(HorizontalRow {
             line,
             offset,
@@ -402,6 +406,20 @@ mod tests {
         view.wait_for_first_viewport(&WorkerPermit::for_test())
             .unwrap();
         view
+    }
+
+    #[test]
+    fn missing_horizontal_line_drops_the_reused_slice() {
+        let mut view = source(54);
+        view.buffer.line_wrap.toggle();
+        view.reconcile_line_wrap();
+        view.size_horizontal_rows(1);
+        view.prepare_horizontal_row(0, 1, 52);
+        assert!(horizontal_row(&view.horizontal_rows, 0, 1).is_some());
+        // A sparse projection can lack a physical line at a reused ring slot.
+        view.literal_lines = projection::ProjectionLines::default();
+        view.prepare_horizontal_row(2, 2, 52);
+        assert!(view.horizontal_rows[0].is_none());
     }
 
     #[test]
