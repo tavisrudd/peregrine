@@ -55,7 +55,6 @@ every other member depends on it.
 - [[file:../C840/index.org][C840]] — Source reflow failure recovery.
 - [[file:../C839/index.org][C839]] — Terminal outline job failures.
 - [[file:../C845/index.org][C845]] — Passive pointer events cancel pending visits.
-- [[file:../C888/index.org][C888]] — Entry labels without input-thread filesystem probes.
 - [[file:../C891/index.org][C891]] — Entry input intent survives pending query and domain changes.
 
 
@@ -97,7 +96,6 @@ One implementer for the group; each card is its own commit.
 - [[file:../C673/index.org][C673]] — Directory content check times out at 54 columns.
 - [[file:../C674/index.org][C674]] — Compacted directory chains lose the file name at narrow widths.
 - [[file:../C678/index.org][C678]] — Window restore unfolds a folded heading in shared folds.
-- [[file:../C681/index.org][C681]] — Editor waiting-provider test flakes under load.
 - [[file:../C850/index.org][C850]] — Resident memory sampling test flakes.
 - [[file:../C827/index.org][C827]] — Controller snapshot cache byte budget.
 - [[file:../C828/index.org][C828]] — Affinity planning on preferred-core hosts and inherited masks.
