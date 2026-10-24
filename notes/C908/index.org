@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C908
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-10-23: interaction stats screenshot on docs/adr-0001-render-system.org with the C894 release build
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,35 @@
 :ID: org:01a16ba7-8363-77ae-afc0-ad4f92ba6bb9
 :ADDED: [2026-10-23 Fri 19:05]
 :END:
+:CLOCK:
+CLOCK: [2026-10-24 Sat 14:08]--[2026-10-24 Sat 14:28] => 0:20
+CLOCK: [2026-10-24 Sat 14:33]--[2026-10-24 Sat 14:41] => 0:08
+CLOCK: [2026-10-24 Sat 14:42]--[2026-10-24 Sat 14:47] => 0:05
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-24 Sat 14:08]
+  Agent: opus-5.5-medium
+  Session-ID: dab8287b-f537-4b44-920f-33d75f4e1b80
+- Clock-in [2026-10-24 Sat 14:08]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f07-f3d9-70a0-9c91-e929acfd4622
+- Clock-out [2026-10-24 Sat 14:28]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f07-f3d9-70a0-9c91-e929acfd4622
+- Clock-in [2026-10-24 Sat 14:33]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f07-f3d9-70a0-9c91-e929acfd4622
+- Clock-out [2026-10-24 Sat 14:41]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f07-f3d9-70a0-9c91-e929acfd4622
+- Clock-in [2026-10-24 Sat 14:42]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f07-f3d9-70a0-9c91-e929acfd4622
+- Clock-out [2026-10-24 Sat 14:47]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f07-f3d9-70a0-9c91-e929acfd4622
+- Card state STARTED → DONE [2026-10-24 Sat 14:47]
+  Note: duplicate of C894: no Queue bursts on main (on 4096 keys p99 8.88us)
   Agent: opus-5.5-medium
   Session-ID: dab8287b-f537-4b44-920f-33d75f4e1b80
 :END:
@@ -89,10 +116,188 @@ Done when:
 - [ ] A follow-up fix card exists with allowed paths, or this card gains a
   fix task.
 
-* TODO Attribute the slow motion bursts
+* DONE Attribute the slow motion bursts
 :PROPERTIES:
 :ID: org:01a16ba7-8363-77ae-afc0-ad4cc60cb250
 :ADDED: [2026-10-23 Fri 19:05]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-24 Sat 14:47] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f07-f3d9-70a0-9c91-e929acfd4622
+:END:
 
 Attribute the slow motion events to regions and phases.
+
+** Duplicate closure
+:PROPERTIES:
+:ID: org:01a16fdf-8485-77a4-9426-916f9524c846
+:ADDED: [2026-10-24 Sat 14:44]
+:END:
+The Queue bursts do not reproduce on current main after C894's
+doorbell-only readiness fix. Tavis accepts the complete 4,096-key on-arm
+and 3,840 validated off-arm keys as sufficient evidence to close this card
+as a duplicate of [[file:../C894/index.org][C894]]. No stopped repeat or
+phone cohort will be rerun. No source change or follow-up fix is needed.
+
+The measured main revision is =9bbe095e=. Its on-arm Queue p99 is 8.88 us
+and maximum approximately 52 us, with no sample reaching 300 us. The same
+Status, Decision and verbatim-heavy Context regions remain fast after
+=*interaction-stats*= is opened and buried halfway through. Monitored
+waiting resumes after the deliberately expired idle interval. The
+validated off-control also has no Queue bursts.
+
+The memory figures and observer boundaries below are retained as measured.
+RSS grows from 22.80 to 58.93 MiB, including a step from 35.30 to 52.14 MiB
+when Stats opens. That growth occurs without the Queue clusters; it does
+not establish a leak or block the accepted duplicate closure. The original
+reproduction, memory-attribution and new-fix gates are superseded by this
+accepted no-reproduction outcome.
+
+** Partial reproduction result
+:PROPERTIES:
+:ID: org:01a16fdc-e64c-73fd-b432-39d9fd616cff
+:ADDED: [2026-10-24 Sat 14:41]
+:END:
+The approved run stopped after 302.72 seconds because the driver missed a
+fixed 30 ms send deadline near the end of the desktop off-control. The
+runner closed its private viewer and stopped. One full on-session and
+3,840 keys of the off-control are valid; the independent on repeat and
+both phone sessions did not run. Those are recorded coverage limits;
+Tavis accepted the completed on-arm and validated off-arm evidence for
+duplicate closure. No source change or automatic retry followed.
+
+The complete current-main on-session delivered all 4,096 motion keys as
+Presented. None had Queue at or above 300 us, and none formed the original
+0.3-3 ms clusters. Queue p50 was 1.814 us, p99 8.876 us and maximum 51.717 us.
+All three requested ADR regions were covered before and after Stats burial.
+
+| State        | Keys | Queue p99 us | Queue max us |
+|--------------+------+--------------+--------------|
+| Before Stats | 2048 |        8.987 |       46.146 |
+| After burial | 2048 |        8.406 |       51.717 |
+
+The on-session retained 4,091 monitored, four recheck and one expired wait
+records. The expired event is the first motion after the deliberate
+five-second post-bury idle; subsequent motion returns to monitored waiting.
+After burial there are 2,045 monitored and two recheck events, without a
+permanent kernel-wait transition. These records support the C894 fix in
+this completed desktop cohort, without establishing the unrun cases.
+
+The partial desktop off-control has 3,840 Presented motions, all Direct.
+Queue p50 is 6.111 us, p99 22.983 us and maximum 73.547 us, again with no
+Queue sample at or above 300 us. The incomplete final leg is excluded.
+Direct mode starts its receipt clock on the UI read, so its Queue does not
+include time before that read and is not a kernel-wake timing comparison.
+
+Memory still grows without Queue clusters in the completed on-session:
+
+| Boundary                 | Keys | RSS MiB | Anonymous MiB |
+|--------------------------+------+---------+---------------|
+| Startup                  |    0 |  22.801 |         7.367 |
+| Before Stats opens       | 2048 |  35.301 |        19.805 |
+| Stats visible            | 2048 |  52.145 |        36.629 |
+| Stats buried, after idle | 2048 |  52.172 |        36.652 |
+| Final idle               | 4096 |  58.930 |        43.410 |
+
+Opening the retained Stats projection coincides with a 16.8 MiB step.
+Configured telemetry payload budgets include 3 MiB of raw trace storage,
+7.125 MiB of recent samples, 1.50 MiB of queued batches and approximately
+0.89 MiB of pending contexts. These are capacities, not additive measured
+RSS deltas; they exclude frozen projection, allocator and serialization
+storage. Periodic diagnostic dumps also allocate. This cohort notes that
+observer/state boundary but does not fully attribute the residual growth
+or prove a leak. It uses the declared larger raw retention budget rather
+than Tavis's unknown original telemetry settings.
+
+Both desktop screenshots were opened. Stats shows the collected motion
+commands and intact modeline; the returned ADR shows the styled =App=,
+=SourceView=, =ScreenPresenter= and =FrameComposer= spans at the restored
+Context cursor, with no Stats pane left visible. Phone checks remain unrun.
+
+The original Queue bursts are absent in the accepted current-main data.
+The unrun repeat and phone coverage remain limits, not outstanding work.
+The observer deadline is a run failure, not a reproduced UI Queue stall.
+No viewer remains, and no additional measurement will be run.
+
+** Current-main reproduction
+:PROPERTIES:
+:ID: org:01a16fd0-4eeb-77ca-85b3-f7c97a221093
+:ADDED: [2026-10-24 Sat 14:28]
+:END:
+The first question is whether the original Queue clusters remain after
+C894's doorbell-only readiness fix. The reported 2.09 ms interaction spent
+2.08 ms in Queue, so the investigation reads admission/wait evidence before
+considering render changes. No tracked source file has changed.
+
+The prepared input is clean main-derived native release =9bbe095e=, Rust
+1.99.0. The ADR SHA-256 is:
+=c8a439fddc11b61cc9a4a16266742707ba7483fca4059cfe60d84cf7f6bae702=.
+The disposable runner composes the committed private Viewer, persistent
+control sender and fixed 30 ms send loop in
+[[file-rev:9bbe095e:scripts/bench_motion.py][the motion helper]].
+Its default invocation only prints the plan. Synthetic checks cover phase
+interval union, missing evidence, exact command/key count and order, and
+burst boundaries; no live viewer or latency probe was used in preparation.
+
+The requested window contains five fresh sessions of the same binary:
+- 100 by 40: active wait on, off, and an independent on repeat.
+- 54 by 30: active wait off, then on.
+
+Each session sends 4,096 arrows bound to forward-char/backward-char: 2,048
+of each at 30 ms spacing. It traverses 256 displayed cells forward and back
+in the Status, Decision and Context sections. Both halves cover the same
+regions; Context gets two cycles per half to repeatedly cross =App=,
+=SourceView= and =ScreenPresenter=. At exactly 2,048 motion keys it opens
+=*interaction-stats*=, then executes =core/bury-buffer=, verifies return to
+the ADR cursor, and waits five seconds. The first post-bury motion resumes
+Context without another search or dump, exercising expiry and re-arming.
+No split, external opener or load generator is added.
+
+The driver uses CPU 18. Viewers retain the inherited CPUs 0-23 and existing
+hybrid UI/collector placement; neither UI nor listener is pinned to one
+core. The launch setting changes only active wait, with hint =0x00=,
+normal UI affinity and worker affinity off. The existing helper uses
+=--fps none=. All sessions use private configuration, state, faces and
+opener stubs on an =ov-codex-2-c908-= tmux socket.
+
+Existing raw records are dumped every 256 motion keys. Queue and other
+phase intervals are joined to those exact events, along with delivery
+clocks, wait path/counts, CPU/placement, worker bits, notification generation
+and existing UI CPU-usage records. Outcomes and command identities remain
+explicit; missing keys, Queue/wait facts or lost transport stop the run.
+A burst candidate is at least two consecutive keys within one paced leg
+with Queue at least 300 us; isolated spikes and counts above one millisecond
+are reported separately. Observer gaps never join a burst. Region, direction,
+pre/post-bury state and distance from the last diagnostic command are retained.
+This is a diagnostic reproduction, not a powered performance comparison.
+
+Resident and anonymous memory are sampled at startup, around every dump,
+before Stats opens, while visible, after burial/expiry and at final idle.
+The existing helper reserves 32,768 trace records, 4,096 recent samples and
+64 batches; the larger raw retention permits complete 256-key windows.
+The dump's memory-budget facts are retained. Diagnostic serialization and
+frozen Stats retention can themselves affect RSS; growth is noted against
+those boundaries and is not called a leak from RSS alone. Screenshots of
+Stats and the returned verbatim-heavy Context are retained at both widths.
+
+Expected duration is 12-13 minutes. The entire runner has an 870-second
+cutoff, leaving cleanup margin below fifteen minutes. There are no extra
+rounds or loads. If the clusters are absent, record the cohort and propose
+duplicate closure against C894. If they remain, name their regions, phases
+and wait facts before any source change.
+
+** Closeout verification
+:PROPERTIES:
+:ID: org:01a16fe1-e56a-72b0-a7bf-6a5eccba40d1
+:ADDED: [2026-10-24 Sat 14:47]
+:END:
+Ready to close as a duplicate of C894 under Tavis's accepted evidence gate.
+No source files changed and no motion cohort was rerun. The worker branch
+is rebased onto main =8362b7a3=; formatting, warning-free workspace Clippy
+and the full workspace tests pass on that exact tip, with a refreshed Org
+corpus. The measured native release remains identified as =9bbe095e=.
+
+The temporary runner, raw output and screenshots, and this task's retained
+binary are removed after their result was recorded. No viewer or task
+process remains. The supervisor owns the duplicate card closure.
