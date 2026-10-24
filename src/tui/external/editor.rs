@@ -401,17 +401,25 @@ mod tests {
 
     #[test]
     fn waiting_provider_preserves_exact_location_without_blocking_owner_poll() {
+        use std::os::unix::ffi::OsStrExt;
+
         let fixture = Fixture::new();
         let script = fixture.0.join("editor.sh");
         let path = fixture.0.join("source file.org");
         let arguments = fixture.0.join("arguments");
         let release = fixture.0.join("release");
+        let ready = fixture.0.join("ready");
         std::fs::write(&path, "* Source\n").unwrap();
+        let release_c = std::ffi::CString::new(release.as_os_str().as_bytes()).unwrap();
+        assert_eq!(unsafe { libc::mkfifo(release_c.as_ptr(), 0o600) }, 0);
         std::fs::write(
             &script,
             format!(
-                "printf '%s\\n' \"$@\" > '{}'; while ! test -e '{}'; do sleep 0.01; done; exit 4\n",
+                "printf '%s\\n' \"$@\" > '{}.pending' && mv '{}.pending' '{}' && printf ready > '{}' && IFS= read -r released < '{}' && test \"$released\" = release && exit 4\n",
                 arguments.display(),
+                arguments.display(),
+                arguments.display(),
+                ready.display(),
                 release.display()
             ),
         )
@@ -438,18 +446,25 @@ mod tests {
             })
             .unwrap();
         let mut output = super::super::super::presenter::UiOutput::stdout();
-        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        // The former fixture shared one five-second deadline across preparation,
+        // child startup, the held-child interval and result collection. These
+        // gates make that ordering explicit; acknowledgement, not elapsed time,
+        // establishes each phase.
+        controller.preparing.as_mut().unwrap().wait_ready();
+        assert!(controller.poll(&mut output).unwrap().is_none());
+        assert!(!controller.terminal_owned());
         let expected = format!("+9:4\n{}\n", path.display());
-        // The shell creates the file before it writes the arguments.
-        while std::fs::read_to_string(&arguments).ok().as_ref() != Some(&expected) {
+        let watchdog = std::time::Instant::now() + Duration::from_secs(5);
+        while !ready.is_file() {
             assert!(
-                std::time::Instant::now() < deadline,
-                "arguments: {:?}",
-                std::fs::read_to_string(&arguments)
+                std::time::Instant::now() < watchdog,
+                "editor child did not acknowledge complete arguments"
             );
-            assert!(controller.poll(&mut output).unwrap().is_none());
-            std::thread::sleep(Duration::from_millis(2));
+            std::thread::yield_now();
         }
+        assert_eq!(std::fs::read_to_string(&arguments).unwrap(), expected);
+        assert_eq!(std::fs::read_to_string(&ready).unwrap(), "ready");
+        assert!(controller.running.as_ref().unwrap().poll().is_none());
         assert!(!controller.terminal_owned());
         let (_, allocations) = crate::alloc_count::count_allocations(|| {
             for _ in 0..32 {
@@ -457,14 +472,9 @@ mod tests {
             }
         });
         assert_eq!(allocations, 0);
-        std::fs::write(&release, "ready").unwrap();
-        let result = loop {
-            assert!(std::time::Instant::now() < deadline);
-            if let Some(update) = controller.poll(&mut output).unwrap() {
-                break update;
-            }
-            std::thread::sleep(Duration::from_millis(2));
-        };
+        std::fs::write(&release, "release\n").unwrap();
+        controller.running.as_mut().unwrap().wait_ready();
+        let result = controller.poll(&mut output).unwrap().unwrap();
         assert!(!result.resumed);
         assert!(result.result.unwrap_err().contains("status 4"));
         assert!(!controller.pending());
