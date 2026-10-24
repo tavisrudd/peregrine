@@ -810,8 +810,10 @@ bases or absolute/home-relative links retain their existing target behavior.
   footnote definition lines remain raw TEXT; indented references stay paragraphs.
   Shown drawers and drawer folds use the shared =render_drawer_line_into= field
   decisions and =render_drawer_value_into= date/link ordering. Reference wrappers
-  and fused reusable outputs use the same faces and value offsets; empty property
-  keys, mixed-case names and generic/LOGBOOK drawers retain their distinctions.
+  and fused reusable outputs use the same faces and value offsets. Terminal drawer
+  rows wrap to the allocated row width, independent of the prose fill column;
+  plain rows retain their no-wrap width. Empty property keys, mixed-case names
+  and generic/LOGBOOK drawers retain their distinctions.
   Metadata and COMMENT/meta subtrees become visible when drawers are shown, and
   heading level numbers/keyword marker choices reuse existing layout settings.
   Full semantic/source/hit/block/fold parity and warm allocation tests cover these

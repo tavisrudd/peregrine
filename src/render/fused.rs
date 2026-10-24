@@ -3116,7 +3116,7 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
                 &mut self.text,
                 &mut self.rows,
                 &head,
-                ctx.fill_width,
+                ctx.width,
                 false,
                 ctx.color,
                 "",
@@ -6353,6 +6353,35 @@ mod tests {
                 request.show_drawers = true;
                 assert_full_parity(request);
             }
+        }
+    }
+
+    #[test]
+    fn drawer_rows_use_allocated_width_independent_of_fill_column() {
+        let source = format!("* H\n:PROPERTIES:\n:VALUE: {}\n:END:\n", "word ".repeat(30));
+        let folds = Folds::new();
+        for fill_column in [80, 32] {
+            let mut request = input(&source, 100, true, &folds);
+            request.show_drawers = true;
+            request.layout = request.layout.with_fill_column(fill_column);
+
+            assert_full_parity(request);
+
+            let mut fused = Fused::default();
+            fused.render(&request).expect("drawer is covered");
+            let plain = ov_text::strip_ansi(&fused.text);
+            let first_value_row = plain
+                .lines()
+                .find(|row| row.contains(":VALUE:"))
+                .expect("drawer value row");
+            let first_row_words = first_value_row
+                .split_whitespace()
+                .filter(|word| *word == "word")
+                .count();
+            assert_eq!(
+                first_row_words, 18,
+                "fill column {fill_column}: {first_value_row:?}"
+            );
         }
     }
 
