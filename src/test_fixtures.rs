@@ -105,6 +105,32 @@ pub(crate) fn org_files() -> impl Iterator<Item = (&'static str, &'static [u8])>
         .map(|(path, bytes)| (path.as_str(), bytes.as_slice()))
 }
 
+/// Execute a process-global fixture alone. The parent verifies that the
+/// selected test actually ran; the child returns true and executes its body.
+#[cfg(unix)]
+pub(crate) fn run_isolated(test: &str, configure: impl FnOnce(&mut std::process::Command)) -> bool {
+    use std::os::unix::process::CommandExt;
+    const CASE: &str = "OV_ISOLATED_TEST_CASE";
+    if std::env::var_os(CASE).as_deref() == Some(std::ffi::OsStr::new(test)) {
+        return true;
+    }
+    let mut command = std::process::Command::new(std::env::current_exe().unwrap());
+    command
+        .args(["--exact", test, "--nocapture"])
+        .env(CASE, test)
+        .process_group(0);
+    configure(&mut command);
+    let output = command.output().expect("run isolated test");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        output.status.success() && stdout.contains("test result: ok. 1 passed; 0 failed;"),
+        "isolated {test}: {}\n{stdout}{stderr}",
+        output.status
+    );
+    false
+}
+
 /// A temporary directory holding fixture files at their repository-relative
 /// paths.
 pub(crate) struct FixtureDir {

@@ -16,6 +16,14 @@ from repeated same-snapshot refresh. The linked-heading tree corpus isolates
 canonical title preparation through the usual output-parity comparison.
 
 * Scripts and test support
+Process-wide measurement fixtures use the test-only
+[[file-rev:213d8efa:src/test_fixtures.rs][run_isolated]] helper. It executes one exact test in a
+separate process and verifies that the selected case passed, so a stale or
+mistyped filter cannot silently run zero tests. The RSS growth regression
+releases neighboring pages through an IPC barrier after the measured
+baseline; those pages belong to the parent, while sampling belongs to the
+child. Per-record allocation, timing and growth assertions are unchanged.
+
 =scripts/memory_soak.py= places fixtures, configuration, state and opener stubs
 in one unique run directory under =~/.cache/org-view/tmp/=. The directory is
 removed after the private viewer and tmux server stop, including setup or phase
