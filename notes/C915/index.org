@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C915
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-10-24: pool wake review; mi_collect(true) contradicts its comment
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: dab8287b-f537-4b44-920f-33d75f4e1b80
 :ID: org:01a16f31-4e5a-77e3-8334-0a0038ec455c
 :ADDED: [2026-10-24 Sat 11:34]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-24 Sat 13:23]
+  Agent: opus-5.5-medium
+  Session-ID: dab8287b-f537-4b44-920f-33d75f4e1b80
 :END:
 #+title: C915 — Pool threads rejoin the idle list before collecting their heap
 #+date: 2026-10-24
