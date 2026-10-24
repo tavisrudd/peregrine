@@ -418,13 +418,16 @@ mod tests {
                 .success(),
             "could not create editor release FIFO"
         );
+        // Existence acknowledges a complete payload, not an opened empty file.
         std::fs::write(
             &script,
             format!(
-                "printf '%s\\n' \"$@\" > '{}.pending' && mv '{}.pending' '{}' && printf ready > '{}' && IFS= read -r released < '{}' && test \"$released\" = release && exit 4\n",
+                "printf '%s\\n' \"$@\" > '{}.pending' && mv '{}.pending' '{}' && printf ready > '{}.pending' && mv '{}.pending' '{}' && IFS= read -r released < '{}' && test \"$released\" = release && exit 4\n",
                 arguments.display(),
                 arguments.display(),
                 arguments.display(),
+                ready.display(),
+                ready.display(),
                 ready.display(),
                 release.display()
             ),
