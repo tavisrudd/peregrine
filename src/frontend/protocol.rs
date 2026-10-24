@@ -6,6 +6,8 @@ use std::sync::{Arc, Mutex};
 const ROOT: &str = "/@ov-frontend";
 const MAX_RECORD: usize = 32 * 1024 * 1024;
 const MAX_PENDING: usize = 32;
+/// Text admission is the same for launch envelopes and ordinary fs.read replies.
+pub(super) const MAX_SNAPSHOT_TEXT_BYTES: usize = 16 * 1024 * 1024;
 #[derive(Clone)]
 pub(crate) struct Provider {
     pub(crate) id: String,
@@ -219,7 +221,7 @@ fn configuration(params: &Value) -> Result<Configuration, String> {
             field(value, "revision", 256)?;
             if value["text"]
                 .as_str()
-                .is_none_or(|text| text.len() > 16 * 1024 * 1024)
+                .is_none_or(|text| text.len() > MAX_SNAPSHOT_TEXT_BYTES)
                 || serde_json::to_vec(value)
                     .map_err(|error| error.to_string())?
                     .len()
@@ -588,7 +590,9 @@ mod tests {
         params["initial_resource"]["text"] = json!("x".repeat(4096));
         assert!(configuration(&params).err().unwrap().contains("bounds"));
         params["limits"]["record_bytes"] = json!(MAX_RECORD);
-        params["initial_resource"]["text"] = json!("x".repeat(16 * 1024 * 1024 + 1));
+        params["initial_resource"]["text"] = json!("é".repeat(MAX_SNAPSHOT_TEXT_BYTES / 2));
+        assert!(configuration(&params).is_ok());
+        params["initial_resource"]["text"] = json!("x".repeat(MAX_SNAPSHOT_TEXT_BYTES + 1));
         assert!(configuration(&params).err().unwrap().contains("bounds"));
     }
 

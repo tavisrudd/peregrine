@@ -79,22 +79,100 @@ fn evict_unused(resources: &mut HashMap<Key, Slot>) -> bool {
         .iter()
         .filter(|(_, slot)| {
             slot.pending == 0
-                && slot.snapshot.as_ref().is_none_or(|snapshot| {
-                    let in_map = resources
-                        .values()
-                        .filter(|other| {
-                            other
-                                .snapshot
-                                .as_ref()
-                                .is_some_and(|other| Arc::ptr_eq(other, snapshot))
-                        })
-                        .count();
-                    Arc::strong_count(snapshot) == in_map
-                })
+                && slot.snapshot.as_ref().map_or_else(
+                    || {
+                        // An uncached snapshot still owns its change stamp. Keep
+                        // its slot while an authority outside the map holds it.
+                        let in_map = resources
+                            .values()
+                            .filter(|other| Arc::ptr_eq(&other.observed, &slot.observed))
+                            .count();
+                        Arc::strong_count(&slot.observed) == in_map
+                    },
+                    |snapshot| {
+                        let in_map = resources
+                            .values()
+                            .filter(|other| {
+                                other
+                                    .snapshot
+                                    .as_ref()
+                                    .is_some_and(|other| Arc::ptr_eq(other, snapshot))
+                            })
+                            .count();
+                        Arc::strong_count(snapshot) == in_map
+                    },
+                )
         })
         .min_by_key(|(_, slot)| slot.last_used)
         .map(|(key, _)| key.clone());
     victim.is_some_and(|key| resources.remove(&key).is_some())
+}
+
+/// Unique text reachable from the bounded map, optionally including a candidate.
+/// Each entry has at most one producer original: nested contexts are rejected.
+/// The extra candidate is private until its admission under the resource lock.
+fn retained_snapshot_bytes<'a>(
+    snapshots: impl IntoIterator<Item = &'a Arc<ResourceData>>,
+) -> usize {
+    let mut seen: [Option<&Arc<ResourceData>>; 2 * (MAX_RESOURCES + 1)] =
+        [None; 2 * (MAX_RESOURCES + 1)];
+    let mut used = 0;
+    let mut bytes = 0usize;
+    for snapshot in snapshots {
+        let original = snapshot
+            .producer
+            .as_ref()
+            .map(|context| &context.document.resource);
+        for resource in std::iter::once(snapshot).chain(original) {
+            if seen[..used]
+                .iter()
+                .flatten()
+                .any(|prior| Arc::ptr_eq(prior, resource))
+            {
+                continue;
+            }
+            seen[used] = Some(resource);
+            used += 1;
+            bytes = bytes.saturating_add(resource.bytes.len());
+        }
+    }
+    bytes
+}
+
+fn cache_snapshot(
+    resources: &mut HashMap<Key, Slot>,
+    key: &Key,
+    canonical: &Key,
+    snapshot: &Arc<ResourceData>,
+) {
+    // Replacement releases both target references before sizing the resulting
+    // cache. Other aliases can still retain the previous snapshot.
+    for target in [key, canonical] {
+        resources
+            .get_mut(target)
+            .expect("registered resource")
+            .snapshot = None;
+    }
+    if retained_snapshot_bytes([snapshot]) > MAX_CACHED_BYTES {
+        return;
+    }
+    if retained_snapshot_bytes(
+        resources
+            .values()
+            .filter_map(|slot| slot.snapshot.as_ref())
+            .chain(std::iter::once(snapshot)),
+    ) > MAX_CACHED_BYTES
+    {
+        for slot in resources.values_mut() {
+            slot.snapshot = None;
+        }
+    }
+    for target in [key, canonical] {
+        resources
+            .get_mut(target)
+            .expect("registered resource")
+            .snapshot = Some(snapshot.clone());
+    }
 }
 
 struct Authority {
@@ -872,11 +950,13 @@ impl Client {
             return Err(io::Error::other("fs.read returned a different URI"));
         }
         let version = protocol::field(&result, "revision", 256).map_err(io::Error::other)?;
-        let bytes = result["text"]
+        let text = result["text"]
             .as_str()
-            .ok_or_else(|| io::Error::other("fs.read needs text"))?
-            .as_bytes()
-            .to_vec();
+            .ok_or_else(|| io::Error::other("fs.read needs text"))?;
+        if text.len() > protocol::MAX_SNAPSHOT_TEXT_BYTES {
+            return Err(io::Error::other("fs.read text exceeds snapshot limit"));
+        }
+        let bytes = text.as_bytes().to_vec();
         let canonical = result
             .get("canonical_uri")
             .map(|_| protocol::field(&result, "canonical_uri", 8192))
@@ -962,16 +1042,6 @@ impl Client {
         let canonical_slot = resources.entry(canonical_key.clone()).or_default();
         canonical_slot.last_used = self.next.fetch_add(1, Ordering::Relaxed);
         let observed = canonical_slot.observed.clone();
-        let total: usize = resources
-            .values()
-            .filter_map(|slot| slot.snapshot.as_ref())
-            .map(|resource| resource.bytes.len())
-            .sum();
-        if total + snapshot.bytes.len() > MAX_CACHED_BYTES {
-            for slot in resources.values_mut() {
-                slot.snapshot = None;
-            }
-        }
         let slot = resources.get_mut(&key).expect("registered request");
         slot.observed = observed.clone();
         let at = observed.load(Ordering::Acquire);
@@ -993,11 +1063,10 @@ impl Client {
             .as_str()
             .map(|name| Arc::from(ov_text::sanitize_label(name).as_ref()));
         slot.canonical = Some(canonical.clone());
-        slot.snapshot = Some(snapshot.clone());
         let canonical_slot = resources.get_mut(&canonical_key).expect("canonical slot");
         canonical_slot.generation = generation;
         canonical_slot.canonical = Some(canonical);
-        canonical_slot.snapshot = Some(snapshot.clone());
+        cache_snapshot(&mut resources, &key, &canonical_key, &snapshot);
         Ok(snapshot)
     }
 }
@@ -1529,6 +1598,214 @@ mod tests {
         for index in 0..8 {
             assert_eq!(request(&mut reader)["sequence"], index);
         }
+    }
+
+    #[test]
+    fn read_reply_rejects_text_above_snapshot_ceiling() {
+        let (connection, mut controller) = connection();
+        let mut reader = io::BufReader::new(controller.try_clone().unwrap());
+        let job = read(connection.client.clone(), "vfs://cards/oversized", None);
+        let asked = request(&mut reader);
+        reply(
+            &mut controller,
+            &asked,
+            json!({"uri":"vfs://cards/oversized", "revision":"r",
+                   "text":"x".repeat(protocol::MAX_SNAPSHOT_TEXT_BYTES + 1)}),
+        );
+        let error = job
+            .wait_result()
+            .err()
+            .expect("oversized text was accepted");
+        assert!(error.contains("snapshot limit"), "{error}");
+        assert!(connection
+            .client
+            .resources
+            .lock()
+            .unwrap()
+            .values()
+            .all(|slot| slot.snapshot.is_none()));
+    }
+
+    #[test]
+    fn alias_snapshot_bytes_are_charged_once_before_another_read() {
+        let (connection, mut controller) = connection();
+        let mut reader = io::BufReader::new(controller.try_clone().unwrap());
+        let job = read(connection.client.clone(), "vfs://cards/alias", None);
+        let asked = request(&mut reader);
+        reply(
+            &mut controller,
+            &asked,
+            json!({"uri":"vfs://cards/alias", "canonical_uri":"vfs://cards/canonical",
+                   "revision":"r", "text":"x".repeat(MAX_CACHED_BYTES / 2 + 1)}),
+        );
+        let held = job.wait_result().unwrap();
+        read_through(
+            &connection.client,
+            &mut controller,
+            &mut reader,
+            "small",
+            None,
+        )
+        .unwrap();
+        let resources = connection.client.resources.lock().unwrap();
+        for uri in ["vfs://cards/alias", "vfs://cards/canonical"] {
+            assert!(
+                resources
+                    .get(&(uri.to_owned(), None))
+                    .and_then(|slot| slot.snapshot.as_ref())
+                    .is_some_and(|snapshot| Arc::ptr_eq(snapshot, &held)),
+                "alias sharing evicted a snapshot that fits the byte budget"
+            );
+        }
+    }
+
+    #[test]
+    fn snapshot_ceiling_is_inclusive_and_cache_overflow_releases_old_text() {
+        let (connection, mut controller) = connection();
+        let mut reader = io::BufReader::new(controller.try_clone().unwrap());
+        let old = read_through(
+            &connection.client,
+            &mut controller,
+            &mut reader,
+            "old",
+            None,
+        )
+        .unwrap();
+        let job = read(connection.client.clone(), "vfs://cards/ceiling", None);
+        let asked = request(&mut reader);
+        reply(
+            &mut controller,
+            &asked,
+            json!({"uri":"vfs://cards/ceiling", "revision":"r",
+                   "text":"é".repeat(protocol::MAX_SNAPSHOT_TEXT_BYTES / 2)}),
+        );
+        let accepted = job.wait_result().unwrap();
+        assert_eq!(accepted.bytes.len(), protocol::MAX_SNAPSHOT_TEXT_BYTES);
+        let resources = connection.client.resources.lock().unwrap();
+        assert_eq!(
+            retained_snapshot_bytes(resources.values().filter_map(|slot| slot.snapshot.as_ref())),
+            MAX_CACHED_BYTES
+        );
+        assert!(resources
+            .get(&("vfs://cards/old".to_owned(), None))
+            .unwrap()
+            .snapshot
+            .is_none());
+        assert!(Arc::ptr_eq(
+            resources
+                .get(&("vfs://cards/ceiling".to_owned(), None))
+                .unwrap()
+                .snapshot
+                .as_ref()
+                .unwrap(),
+            &accepted
+        ));
+        drop(resources);
+        assert_eq!(
+            old.text().unwrap(),
+            "* T\n",
+            "eviction preserves consumer-owned bytes"
+        );
+    }
+
+    #[test]
+    fn uncached_packet_keeps_its_original_and_change_tracking_under_the_budget() {
+        let (connection, mut controller) = connection();
+        let mut reader = io::BufReader::new(controller.try_clone().unwrap());
+        let job = read(connection.client.clone(), "vfs://cards/packet", None);
+        let asked = request(&mut reader);
+        reply(
+            &mut controller,
+            &asked,
+            json!({"uri":"vfs://cards/packet", "revision":"r",
+                   "text":"p".repeat(MAX_CACHED_BYTES / 2),
+                   "producer_context":{"uri":"vfs://cards/original"}}),
+        );
+        let context = request(&mut reader);
+        reply(
+            &mut controller,
+            &context,
+            json!({"uri":"vfs://cards/original", "revision":"r",
+                   "text":"o".repeat(MAX_CACHED_BYTES / 2 + 1)}),
+        );
+        let packet = job.wait_result().unwrap();
+        assert_eq!(packet.bytes.len(), MAX_CACHED_BYTES / 2);
+        assert_eq!(
+            packet
+                .producer
+                .as_ref()
+                .unwrap()
+                .document
+                .resource
+                .bytes
+                .len(),
+            MAX_CACHED_BYTES / 2 + 1
+        );
+        {
+            let mut resources = connection.client.resources.lock().unwrap();
+            assert!(resources
+                .get(&("vfs://cards/packet".to_owned(), None))
+                .unwrap()
+                .snapshot
+                .is_none());
+            assert_eq!(
+                retained_snapshot_bytes(
+                    resources.values().filter_map(|slot| slot.snapshot.as_ref())
+                ),
+                MAX_CACHED_BYTES / 2 + 1
+            );
+            assert!(
+                !evict_unused(&mut resources),
+                "live uncached authority lost its slot"
+            );
+        }
+        connection
+            .client
+            .message(json!({"jsonrpc":"2.0", "method":"fs.changed",
+            "params":{"uri":"vfs://cards/packet", "revision":"next"}}))
+            .unwrap();
+        assert_eq!(packet.authority.as_ref().unwrap().current(), Some(false));
+        drop(packet);
+        assert!(evict_unused(
+            &mut connection.client.resources.lock().unwrap()
+        ));
+    }
+
+    #[test]
+    fn cache_replacement_and_shared_original_accounting_allocate_nothing() {
+        let original =
+            ResourceData::from_backend(vec![b'o'; MAX_CACHED_BYTES / 2], None, "r".into());
+        let mut packet =
+            ResourceData::from_backend(vec![b'p'; MAX_CACHED_BYTES / 2], None, "r".into());
+        Arc::get_mut(&mut packet).unwrap().producer = Some(Arc::new(crate::producer::Context {
+            document: Arc::new(crate::document::origins::Snapshot {
+                path: "original.org".into(),
+                resource: original.clone(),
+            }),
+        }));
+        let key = ("vfs://cards/packet".to_owned(), None);
+        let alias = ("vfs://cards/alias".to_owned(), None);
+        let original_key = ("vfs://cards/original".to_owned(), None);
+        let mut resources = HashMap::from([
+            (key.clone(), Slot::default()),
+            (alias.clone(), Slot::default()),
+            (original_key.clone(), Slot::default()),
+        ]);
+        cache_snapshot(&mut resources, &original_key, &original_key, &original);
+        cache_snapshot(&mut resources, &alias, &key, &packet);
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            // The canonical/alias pair and the separately cached producer
+            // original form exactly one full budget, even on replacement.
+            cache_snapshot(&mut resources, &alias, &key, &packet);
+            assert_eq!(
+                retained_snapshot_bytes(
+                    resources.values().filter_map(|slot| slot.snapshot.as_ref())
+                ),
+                MAX_CACHED_BYTES
+            );
+        });
+        assert_eq!(allocations, 0);
+        assert!(resources.values().all(|slot| slot.snapshot.is_some()));
     }
 
     #[test]
