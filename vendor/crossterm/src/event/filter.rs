@@ -4,6 +4,11 @@ use crate::event::InternalEvent;
 pub(crate) trait Filter: Send + Sync + 'static {
     /// Returns whether the given event fulfills the filter.
     fn eval(&self, event: &InternalEvent) -> bool;
+
+    /// Preserve this specialization across the injected-reader boundary.
+    fn public_events(&self) -> bool {
+        false
+    }
 }
 
 #[cfg(any(unix, all(target_os = "wasi", target_vendor = "wasmer")))]
@@ -50,7 +55,12 @@ impl Filter for PrimaryDeviceAttributesFilter {
 pub(crate) struct EventFilter;
 
 impl Filter for EventFilter {
+    fn public_events(&self) -> bool {
+        true
+    }
+
     #[cfg(any(unix, all(target_os = "wasi", target_vendor = "wasmer")))]
+    #[inline]
     fn eval(&self, event: &InternalEvent) -> bool {
         matches!(*event, InternalEvent::Event(_))
     }

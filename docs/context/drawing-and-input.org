@@ -64,8 +64,9 @@ hangup watcher. The event descriptor initializes before fatal handlers are insta
 The browser encodes Enter and Alt-Enter as CSI u reports to preserve their identity
 when the pinned runtime normalizes raw carriage returns. Ctrl-J remains distinct.
 
-The dependency-free =ov-input= crate owns the bounded streaming terminal
-decoder, timestamped events and direct-source batch adapter. Crossterm
+The dependency-free
+[[file-rev:a12df8df:crates/ov-input/src/lib.rs][ov-input crate]] owns the bounded
+streaming terminal decoder, timestamped events and direct-source batch adapter. Crossterm
 supplies sequence recognition and event construction through its small
 =Grammar= implementation. Both the direct terminal sources and UI-owned
 listener reader use that one decoder. It retains first-byte and
@@ -1277,9 +1278,12 @@ wake. Tree-only views and viewport previews always answer with point.
   cursors on separate 128-byte-aligned lines. A full ring stops tty reads
   and excludes its descriptor from poll; capacity recovery needs no UI wake.
   The shared bounded =ov-input= decoder runs only on UI, including cursor
-  replies. =src/tui/input_ingress.rs= owns lazy delivery and bounded query
-  retention. Crossterm keeps the thread-local reader guard and a two-method
-  injected-reader interface; its private filters become borrowed predicates
+  replies.
+  [[file-rev:a12df8df:src/tui/input_ingress.rs][UI ingress]] owns lazy delivery
+  and bounded query retention.
+  Crossterm keeps the thread-local reader guard and a two-method
+  injected-reader interface. =Selection::Events= preserves static dispatch
+  to its public-event predicate; filtered queries lend a borrowed predicate
   at that boundary. Raw terminal transport and cursor-query policy remain
   in crossterm. Mouse translation uses the accepted presented terminal region.
   Paste payloads may allocate; ordinary records and decoding do not.

@@ -1,5 +1,5 @@
 //! UI-owned lazy input decoding and bounded retention for filtered queries.
-use crossterm::event::{Event, InternalEvent};
+use crossterm::event::{ingress as bridge, Event, InternalEvent};
 use std::{
     io,
     time::{Duration, Instant},
@@ -63,17 +63,15 @@ impl Reader {
             count: 0,
         }
     }
-    fn find(&self, filter: &dyn Fn(&InternalEvent) -> bool) -> Option<usize> {
+    fn find<F: Fn(&InternalEvent) -> bool + ?Sized>(&self, filter: &F) -> Option<usize> {
         self.retained[..self.count]
             .iter()
             .position(|event| filter(&event.as_ref().unwrap().event))
     }
-}
-impl crossterm::event::ingress::Reader for Reader {
-    fn poll(
+    fn poll_matching<F: Fn(&InternalEvent) -> bool + ?Sized>(
         &mut self,
         timeout: Option<Duration>,
-        filter: &dyn Fn(&InternalEvent) -> bool,
+        filter: &F,
         query: bool,
     ) -> io::Result<bool> {
         if self.find(filter).is_some() {
@@ -152,9 +150,9 @@ impl crossterm::event::ingress::Reader for Reader {
             }
         }
     }
-    fn read(
+    fn read_matching<F: Fn(&InternalEvent) -> bool + ?Sized>(
         &mut self,
-        filter: &dyn Fn(&InternalEvent) -> bool,
+        filter: &F,
         query: bool,
     ) -> io::Result<Stamped> {
         loop {
@@ -166,8 +164,33 @@ impl crossterm::event::ingress::Reader for Reader {
                 self.count -= 1;
                 return Ok(event);
             }
-            if !self.poll(None, filter, query)? {
+            if !self.poll_matching(None, filter, query)? {
                 return Err(io::ErrorKind::Interrupted.into());
+            }
+        }
+    }
+}
+
+impl bridge::Reader for Reader {
+    fn poll(
+        &mut self,
+        timeout: Option<Duration>,
+        selection: bridge::Selection<'_>,
+    ) -> io::Result<bool> {
+        match selection {
+            bridge::Selection::Events => {
+                self.poll_matching(timeout, &bridge::is_public_event, false)
+            }
+            bridge::Selection::Filtered { predicate, query } => {
+                self.poll_matching(timeout, predicate, query)
+            }
+        }
+    }
+    fn read(&mut self, selection: bridge::Selection<'_>) -> io::Result<Stamped> {
+        match selection {
+            bridge::Selection::Events => self.read_matching(&bridge::is_public_event, false),
+            bridge::Selection::Filtered { predicate, query } => {
+                self.read_matching(predicate, query)
             }
         }
     }
