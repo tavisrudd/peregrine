@@ -4,7 +4,7 @@
 
 BUILD_LOCK ?= $(or $(OV_BUILD_LOCK),$(HOME)/.cache/org-view/build.lock)
 
-.PHONY: build release test check fmt unit clippy deploy
+.PHONY: build release test check fmt unit focused clippy deploy
 
 build:
 	scripts/guarded-cargo build
@@ -12,7 +12,7 @@ build:
 release:
 	scripts/guarded-cargo build --release
 
-# The three checks every commit must pass.
+# The full gate before ready; individual commits use focused test coverage.
 test: fmt unit clippy
 
 check: test
@@ -22,6 +22,11 @@ fmt:
 
 unit:
 	scripts/guarded-cargo test --workspace
+
+# Iteration aid for the application's unit tests, with an explicit filter.
+focused:
+	$(if $(strip $(TEST)),,$(error Usage: make focused TEST=module-or-test))
+	scripts/guarded-cargo test --bin org-view "$(TEST)"
 
 clippy:
 	scripts/guarded-cargo clippy --workspace --all-targets -- -D warnings

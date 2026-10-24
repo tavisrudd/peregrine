@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Retain an org-view executable as a performance control.
 #
-# Usage: scripts/retain-bin.sh [REV] [--tree] [--tests] [--profile P] [--baseline | --target-cpu CPU] [--force]
+# Usage: scripts/retain-bin.sh [REV] [--tree] [--tests] [--profile P] [--fast-arm control|candidate] [--baseline | --target-cpu CPU] [--force]
 #
 #   REV        revision to build (default HEAD). Built in a detached worktree,
 #              so the executable is reproducible from REV.
@@ -11,6 +11,8 @@
 #   --tests    also retain the test executable of the org-view package, so
 #              the ignored source_scroll_harness can be run from the control.
 #   --profile  cargo profile (default release).
+#   --fast-arm ARM  use the no-clean bench-fast profile and a persistent private
+#              worktree/target for control or candidate. Takes a committed REV.
 #   --baseline build for baseline x86-64 instead of this host's CPU. Builds
 #              use -C target-cpu=native by default, like the deployed
 #              package, and native executables carry a -native suffix; the
@@ -43,11 +45,20 @@ profile=release
 force=0
 target_cpu=native
 target_set=0
+fast_arm=""
 while (($#)); do
   case "$1" in
     --tree) tree=1 ;;
     --tests) tests=1 ;;
     --profile) profile="$2"; shift ;;
+    --fast-arm)
+      [[ $# -ge 2 ]] || { echo "--fast-arm requires control or candidate" >&2; exit 2; }
+      fast_arm="$2"; shift
+      case "$fast_arm" in
+        control|candidate) ;;
+        *) echo "--fast-arm requires control or candidate" >&2; exit 2 ;;
+      esac
+      ;;
     --force) force=1 ;;
     --baseline|--target-cpu)
       if ((target_set)); then
@@ -73,6 +84,14 @@ while (($#)); do
   shift
 done
 
+if [[ -n "$fast_arm" ]]; then
+  if ((tree)) || [[ "$profile" != release ]]; then
+    echo "--fast-arm selects bench-fast and requires a committed revision" >&2
+    exit 2
+  fi
+  profile=bench-fast
+fi
+
 # A retained test executable must work after its build checkout is removed.
 # Ordinary test builds use their live checkout instead of a stale Org snapshot.
 if ((tests)); then
@@ -81,10 +100,19 @@ fi
 
 repo="$(git rev-parse --show-toplevel)"
 sha="$(git -C "$repo" rev-parse --short=12 "$rev^{commit}")"
+fast_config="$(dirname "$guarded_cargo")/../.cargo/bench-fast.toml"
+if [[ -n "$fast_arm" ]]; then
+  caller_rustc="$(rustc -V)"
+  # Artifacts cannot silently reuse another compiler or a changed fast profile.
+  fast_key="$( { rustc -Vv; cat "$fast_config"; printf '%s\n' "$target_cpu"; } | sha256sum | cut -c1-12)"
+  root_key="$(printf '%s' "$repo" | sha256sum | cut -c1-12)"
+  export CARGO_TARGET_DIR="$cache/fast-target/$root_key/$fast_arm"
+fi
 recipe="scripts/retain-bin.sh"
 ((tree)) && recipe+=" --tree"
 ((tests)) && recipe+=" --tests"
 [[ "$profile" != release ]] && recipe+=" --profile $profile"
+[[ -n "$fast_arm" ]] && recipe="${recipe% --profile bench-fast} --fast-arm $fast_arm"
 if [[ "$target_cpu" == x86-64 ]]; then
   recipe+=" --baseline"
 elif ((target_set)); then
@@ -129,6 +157,7 @@ else
   suffix="$sha"
   dirty="clean"
   build_dir="$cache/worktrees/retain-$sha"
+  [[ -n "$fast_arm" ]] && build_dir="$cache/worktrees/fast-$root_key-$fast_arm"
 fi
 
 mkdir -p "$bin_dir" "$cache/worktrees" "$CARGO_TARGET_DIR"
@@ -158,6 +187,7 @@ export OV_BUILD_LOCK_FD=7
 # Non-release profiles get their own names, so a debug build is never reused
 # as a release control.
 [[ "$profile" != release ]] && suffix="$suffix-$profile"
+[[ -n "$fast_arm" ]] && suffix="$suffix-$fast_key-$fast_arm"
 # Target levels of one revision are different executables.
 [[ "$target_cpu" == x86-64 ]] || suffix="$suffix-$target_cpu"
 name="org-view-$suffix"
@@ -177,7 +207,17 @@ cleanup() {
     git -C "$repo" worktree remove --force "$build_dir"
   fi
 }
-if ((tree == 0)); then
+if [[ -n "$fast_arm" ]]; then
+  if [[ -d "$build_dir" ]]; then
+    if [[ -n "$(git -C "$build_dir" status --porcelain --untracked-files=all)" ]]; then
+      echo "fast benchmark worktree has changes: $build_dir" >&2
+      exit 1
+    fi
+    git -C "$build_dir" switch --quiet --detach "$sha"
+  else
+    git -C "$repo" worktree add --quiet --detach "$build_dir" "$sha"
+  fi
+elif ((tree == 0)); then
   [[ -d "$build_dir" ]] && git -C "$repo" worktree remove --force "$build_dir"
   git -C "$repo" worktree add --quiet --detach "$build_dir" "$sha"
   trap cleanup EXIT
@@ -196,6 +236,10 @@ nice_cmd=("$guarded_cargo")
 
 cd "$build_dir"
 rustc_version="$(rustc -V)"
+if [[ -n "$fast_arm" && "$rustc_version" != "$caller_rustc" ]]; then
+  echo "fast comparison requires the same pinned compiler: $caller_rustc; control has $rustc_version" >&2
+  exit 1
+fi
 # The shared target directory can treat a different tree's sources as fresh,
 # which silently retains a stale binary. Discover this revision's workspace
 # packages first; older revisions do not all contain ov-render. Dependencies
@@ -214,9 +258,13 @@ for package in org-view ov-render; do
     clean_args+=(-p "$package")
   fi
 done
-"${nice_cmd[@]}" "${clean_args[@]}"
+if [[ -z "$fast_arm" ]]; then
+  "${nice_cmd[@]}" "${clean_args[@]}"
+fi
+profile_args=(--locked --profile "$profile")
+[[ -n "$fast_arm" ]] && profile_args+=(--config "$fast_config")
 if ((need_binary)); then
-  "${nice_cmd[@]}" build --locked --profile "$profile" --bin org-view
+  "${nice_cmd[@]}" build "${profile_args[@]}" --bin org-view
 fi
 profile_dir="$profile"
 [[ "$profile" == dev ]] && profile_dir=debug
@@ -224,7 +272,7 @@ built="$CARGO_TARGET_DIR/$profile_dir/org-view"
 
 tests_built=""
 if ((need_tests)); then
-  tests_built="$("${nice_cmd[@]}" test --locked --profile "$profile" --bin org-view \
+  tests_built="$("${nice_cmd[@]}" test "${profile_args[@]}" --bin org-view \
     --no-run --message-format=json |
     python3 -c 'import json, sys
 for line in sys.stdin:

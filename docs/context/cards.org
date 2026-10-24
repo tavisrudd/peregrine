@@ -79,6 +79,8 @@ Parent bodies and sibling branches are not included.
 :END:
 
 - =Makefile=: =build=, =release=, =test= and =deploy= over =scripts/guarded-cargo=.
+  =focused TEST=FILTER= builds and runs matching application unit tests for
+  iteration; =test= remains the full pre-ready gate.
   =deploy= runs =scripts/deploy.sh=: under the shared build lock and
   =choom -n 1000= it passes =--cores 6 --max-jobs 1= to =nix profile upgrade=
   (Make variables =DEPLOY_CORES=, =DEPLOY_MAX_JOBS=) and refuses unless

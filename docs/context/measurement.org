@@ -453,6 +453,64 @@ are observer pacing, not UI-thread execution time.
 :ADDED:    [2026-09-30 Wed 12:28]
 :END:
 
+** Fast-build controls
+:PROPERTIES:
+:ID: org:01a16ef8-99db-775e-828f-b63441860e02
+:ADDED: [2026-10-24 Sat 10:32]
+:END:
+The default per-card regression guard is the incremental fast tier. It uses
+the [[id:org:01a16ef8-99db-775e-828f-b633c843f488][quick instruction gate]] and its interleaved A/A null, completion
+checks, power requirements and verdicts. Performance cards and checkpoints
+use the full retained release tier below. Their instruction populations differ;
+compare two arms of one tier, never a fast arm against a full release arm.
+
+#+begin_src sh
+# Compare committed card base and candidate on the assigned counter core.
+choom -n 1000 -- python3 scripts/bench_fast.py BASE HEAD --cpu 17 --label card
+# Validate two independent same-source builds when the fast profile changes.
+choom -n 1000 -- python3 scripts/bench_fast.py HEAD HEAD --cpu 17 --label fast-aa
+#+end_src
+
+=scripts/bench_fast.py= builds both arms through
+=retain-bin.sh --fast-arm control|candidate= and calls the unchanged
+=bench_ab.py --motion-quick= statistics and workload. Fast arms take committed revisions.
+Their persistent worktrees and private target directories are keyed to the
+calling checkout and arm; advancing a revision keeps both directories and
+performs no clean. The host build lock covers checkout, compilation and copying.
+A changed worktree is rejected rather than overwritten. Each target therefore
+keeps its own generated-fixture provenance instead of sharing workspace output.
+
+=.cargo/bench-fast.toml= defines opt-level 2 for workspace code, incremental
+compilation, 256 codegen units and no LTO. Non-workspace dependencies use
+opt-level 3 and 16 codegen units. The explicit config also applies to controls
+whose source predates this profile. Both arms must use the same pinned compiler.
+The first build warms dependencies; subsequent cards reuse them and incremental
+workspace state. This changes build policy, not the quick gate's workload.
+
+The fast guard selects =--motion-wait-mode kernel=. It keeps the raw terminal
+listener and decoder, using their existing kernel-wait fallback instead of
+monitored idle slices. The whole-thread counter otherwise includes variable
+idle work between keys and during perf's enable acknowledgement. This mode is
+recorded in the receipt and applies equally to both arms. The full comparison
+driver defaults to =inherit=, retaining the requested production wait policy;
+hardware-wait performance remains a full-tier measurement. Key completion,
+frame evidence, A/A limits, equivalence bounds and power checks are unchanged.
+
+Each completed build is copied to an immutable, hashed executable under the
+usual retained bin directory, with the ordinary manifest row. Its name includes
+the fast profile/compiler/target key and the arm, so independent same-source
+arms remain distinct and a profile change cannot silently reuse an older arm.
+The comparison checks that both keys agree. Benchmarks read these frozen copies;
+they never execute a build output that another build can replace. Small deltas
+are investigated by rerunning the same copies.
+
+Calibration on 2026-10-24 used independent fast builds of =3ab97ebe9eb4=,
+Rust 1.99.0, native CPU code and core 17. With kernel waits, all six quick
+cases passed the existing corrected equivalence tests. The largest absolute
+A/A deviation was 0.177%; the largest current model-based MDE was 0.905%.
+The preceding inherited monitored-wait cohort was inconclusive, with a 4.31%
+maximum null deviation. The [[file:../../notes/C910/index.org][dev-loop card]] records that rejected cohort and the wait-mode diagnosis.
+
 ** Retained controls
 :PROPERTIES:
 :ID: org:4266aba0-230f-4b99-8d56-82b34f21833b
@@ -651,6 +709,10 @@ and wheel bursts) against a given binary; their counter options use the same
 event set.
 
 ** Quick instruction gate
+:PROPERTIES:
+:ID: org:01a16ef8-99db-775e-828f-b633c843f488
+:ADDED: [2026-10-24 Sat 10:32]
+:END:
 The default per-card regression check is =--motion-quick=. It measures only
 UI-thread user instructions, with the whole viewer pinned to =--cpu=. Other
 workers may build during this check; it needs no quiet-host reservation.

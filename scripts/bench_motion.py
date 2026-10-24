@@ -350,6 +350,8 @@ def stats_frame_guard(rows, expected):
 
 
 def add_arguments(parser):
+    parser.add_argument("--motion-wait-mode", choices=("inherit", "kernel"), default="inherit",
+                        help="kernel keeps the raw listener but excludes variable monitored idle slices")
     parser.add_argument("--motion-counter", choices=("instructions", "cycles"), default="instructions",
                         help="UI-thread user counter; cycles uses paired CIs, not instruction-power verdicts")
     parser.add_argument("--motion", action="store_true",
@@ -1085,6 +1087,16 @@ def run_motion(args, parser, common):
         parser.error(str(error))
 
 
+def input_wait_environment(environment, mode):
+    environment = dict(environment)
+    if mode == "kernel":
+        environment["OV_UI_ACTIVE_WAIT"] = "on"
+        # The existing nonnumeric-hint fallback retains the listener and kernel
+        # socket while disabling hardware waits. No production setting changes.
+        environment["OV_UI_WAIT_HINT"] = "kernel"
+    return environment
+
+
 def run_pinned_motion(args, common, driver_cpu):
     started = time.monotonic()
     quick = getattr(args, "motion_quick", False)
@@ -1096,9 +1108,14 @@ def run_pinned_motion(args, common, driver_cpu):
     out = (args.out or common.CACHE / "ab" / f"{stamp}-{args.label}-motion").resolve()
     out.mkdir(parents=True, exist_ok=False)
     environment, faces = common.benchmark_environment(out)
+    wait_mode = getattr(args, "motion_wait_mode", "inherit")
+    environment = input_wait_environment(environment, wait_mode)
     arms = {"control": args.control.resolve(), "candidate": args.candidate.resolve(),
             "control-null": args.control.resolve()}
     receipt = {"mode": "motion", "sizes": SIZES, "keys_per_run": args.motion_keys,
+               "input_wait": {"mode": wait_mode,
+                   "active_wait": environment.get("OV_UI_ACTIVE_WAIT"),
+                   "hint": environment.get("OV_UI_WAIT_HINT")},
                "quick_gate": quick, "pilot": pilot,
                "quick_statistics_model": ({"unit": "per-run paired log ratio",
                    "family_alpha": FAMILY_ALPHA, "claims": len(QUICK_CLAIMS) * len(QUICK_CASES),
@@ -1244,6 +1261,16 @@ def run_pinned_motion(args, common, driver_cpu):
 
 
 class MotionTests(unittest.TestCase):
+    def test_kernel_counter_wait_keeps_listener_and_does_not_mutate_parent(self):
+        parent = {"OV_UI_ACTIVE_WAIT": "off", "OV_UI_WAIT_HINT": "0x00", "PATH": "/tools"}
+        self.assertEqual(input_wait_environment(parent, "inherit"), parent)
+        kernel = input_wait_environment(parent, "kernel")
+        self.assertEqual(kernel["OV_UI_ACTIVE_WAIT"], "on")
+        self.assertEqual(kernel["OV_UI_WAIT_HINT"], "kernel")
+        self.assertEqual(kernel["PATH"], parent["PATH"])
+        self.assertEqual(parent["OV_UI_ACTIVE_WAIT"], "off")
+        self.assertEqual(parent["OV_UI_WAIT_HINT"], "0x00")
+
     numerical_test_sigma = math.log1p(0.0025)
     def test_closed_loop_waits_for_each_frame_without_a_send_deadline(self):
         from types import SimpleNamespace

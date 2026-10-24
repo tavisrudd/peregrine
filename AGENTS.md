@@ -153,12 +153,13 @@ cache ownership, and how to measure. Repo mechanics it does not cover:
   which enforce deadlines in-process; never through GNU `timeout`.
 - Review every larger change for performance regressions before it lands:
   anything touching rendering, drawing, the presenter, input, caches, reflow
-  or background jobs gets a control/candidate release comparison per
-  `performance.org` "Measurement and acceptance": retain the control with
-  `scripts/retain-bin.sh --tests` before editing, compare with
-  `scripts/bench_ab.py` (interleaved rounds with an A/A null, instruction
-  counts, output parity, the `source_scroll_harness` for draw-path changes),
-  and record meaningful results and limitations in the commit's finding note.
+  or background jobs gets the default fast-build instruction guard through
+  `scripts/bench_fast.py`, per `docs/context/measurement.org`. Performance
+  cards and checkpoints use full retained release comparisons through
+  `scripts/retain-bin.sh --tests` and `scripts/bench_ab.py`, including output
+  parity and the `source_scroll_harness` for draw-path changes. Both tiers
+  interleave arms with an A/A null. Record meaningful results and limitations
+  in the commit's finding note.
   New per-row or per-frame loops get an allocation regression (`count_allocations`).
   The recipe is in `docs/context/measurement.org`.
 
@@ -306,6 +307,11 @@ locked nixpkgs, which can differ; it is not a performance arm.
 under the same build lock; it refuses unless the profile entry is this
 repository's `ref=main`, so it deploys the committed `main`, not uncommitted
 work; never run a bare `nix profile upgrade` for it) are the other targets.
+
+For quick iteration, `make focused TEST=tui::tests::link_hits` builds and runs
+the matching application unit tests. This target is an iteration aid. Select
+commit coverage using the tiered check rule below; run the full workspace gate
+on the rebased tip before ready.
 
 Builds and memory: this host has limited RAM, and parallel builds have
 crashed it through the OOM killer. The rule is host-wide, across every

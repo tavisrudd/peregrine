@@ -142,10 +142,12 @@ hypothesis or failure, and earlier adverse results remain part of the evidence.
    page bursts, mouse wheel bursts, search selection, folding near the end of a
    large file, theme changes, and SIGWINCH. Measure at narrow and wide sizes.
    Use documents with many long source blocks and wrapping tables.
-3. Measure against a retained control executable, never a rebuild of the
-   baseline or a preserved build tree. Retain the control before the first
-   source change of a task, at the revision the tree carries. Diagnose a small
-   delta by rerunning both retained executables, not by rebuilding.
+3. Ordinary per-card guards use the fast-build tier described in the
+   measurement context: incremental builds in reused private arm trees,
+   without cleaning. Measurement uses immutable executable copies, never
+   a changing build output. Performance cards and checkpoints use the full
+   retained release tier; retain that control before the first source change.
+   Diagnose a small delta by rerunning the same frozen executables.
 4. Interleave runs: every round runs control, candidate and an A/A null
    (control against itself), and successive rounds cycle through all six
    orders of those three arms, so the candidate runs first, second and third
@@ -203,10 +205,12 @@ hypothesis or failure, and earlier adverse results remain part of the evidence.
 11. Record for each arm the revision, the dirty flag with the foreign files
     named, =rustc -V=, the profile and the retain recipe. Two arms built by
     different compilers compare compilers as much as code; retain a fresh
-    control when the toolchain moves. Build both arms through
-    =retain-bin.sh=, so they come from one retained cache and one target
-    directory: building the same source in a different target directory
-    changed instruction ratios by up to 0.7 per cent.
+    control when the toolchain moves. Full-tier arms use =retain-bin.sh=
+    with its common target directory: changing that directory once shifted
+    instruction ratios by up to 0.7 per cent. Fast-tier arms use separate,
+    stable private roots and targets. Validate independent same-source builds
+    with the quick gate when changing the fast profile, and keep its profile,
+    compiler and target key with the frozen snapshots. Never compare tiers.
 12. Record instructions, cycles, branches, allocations, wall latency
     distribution, frame misses and peak RSS as applicable. A profile share
     alone is not a cost estimate: size a candidate from counted events times

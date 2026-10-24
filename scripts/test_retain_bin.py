@@ -72,6 +72,10 @@ class RetainBinTests(unittest.TestCase):
             '[package]\nname = "org-view"\nversion = "0.1.0"\nedition = "2021"\n',
         )
         self._write(self.repo / ".retained-packages", "org-view\n")
+        self._write(
+            self.repo / ".cargo/bench-fast.toml",
+            (SOURCE_SCRIPT.parent.parent / ".cargo/bench-fast.toml").read_text(),
+        )
         self._write(self.repo / "tree-marker", "before-render-crate\n")
         self._write(
             self.repo / "scripts/retain-bin.sh",
@@ -109,6 +113,14 @@ class RetainBinTests(unittest.TestCase):
 set -euo pipefail
 command_name="$1"
 shift
+profile=release
+previous=""
+for argument in "$@"; do
+  [[ "$previous" == --profile ]] && profile="$argument"
+  previous="$argument"
+done
+profile_dir="$profile"
+[[ "$profile" == dev ]] && profile_dir=debug
 case "$command_name" in
   metadata)
     printf '%s\\tmetadata\\n' "$TEST_ID" >> "$TEST_CARGO_LOG"
@@ -118,13 +130,13 @@ case "$command_name" in
     printf '%s\\tclean\\t%s\\n' "$TEST_ID" "$*" >> "$TEST_CARGO_LOG"
     ;;
   build)
-    mkdir -p "$CARGO_TARGET_DIR/release"
-    git rev-parse HEAD > "$CARGO_TARGET_DIR/release/org-view"
+    mkdir -p "$CARGO_TARGET_DIR/$profile_dir"
+    git rev-parse HEAD > "$CARGO_TARGET_DIR/$profile_dir/org-view"
     printf '%s\\tbuild\\t%s\\n' "$TEST_ID" "$(git rev-parse HEAD)" >> "$TEST_CARGO_LOG"
     ;;
   test)
-    mkdir -p "$CARGO_TARGET_DIR/release"
-    test_binary="$CARGO_TARGET_DIR/release/org-view-tests"
+    mkdir -p "$CARGO_TARGET_DIR/$profile_dir"
+    test_binary="$CARGO_TARGET_DIR/$profile_dir/org-view-tests"
     git rev-parse HEAD > "$test_binary"
     chmod +x "$test_binary"
     printf '%s\\ttest-corpus\\t%s\\n' "$TEST_ID" "${OV_EMBED_TEST_CORPUS:-unset}" >> "$TEST_CARGO_LOG"
@@ -291,6 +303,74 @@ exec "{REAL_FLOCK}" "$@"
         )
         self.assertEqual(hashlib.sha256(binary.read_bytes()).hexdigest(), digest)
         self.assertEqual(len((self.cache / "bin/MANIFEST.tsv").read_text().splitlines()), 3)
+
+    def test_fast_arms_reuse_private_worktrees_without_cleaning(self) -> None:
+        builds = {}
+        for arm, revision in [
+            ("control", self.legacy),
+            ("candidate", self.legacy),
+            ("control", self.current),
+        ]:
+            result = subprocess.run(
+                [str(self.repo / "scripts/retain-bin.sh"), revision, "--fast-arm", arm],
+                cwd=self.repo,
+                env=self._environment(arm),
+                text=True,
+                capture_output=True,
+                timeout=30,
+            )
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            paths = list((self.cache / "worktrees").glob(f"fast-*-{arm}"))
+            self.assertEqual(len(paths), 1)
+            if arm in builds:
+                self.assertEqual(paths[0], builds[arm])
+            builds[arm] = paths[0]
+            self.assertEqual(self._run_git("-C", str(paths[0]), "rev-parse", "HEAD"), revision)
+            artifacts = list((self.cache / "bin").glob(f"org-view-{revision[:12]}-bench-fast-*-{arm}-native"))
+            self.assertEqual(len(artifacts), 1)
+            self.assertEqual(artifacts[0].read_text(), revision + "\n")
+        self.assertNotEqual(builds["control"], builds["candidate"])
+        self.assertEqual(len(list((self.cache / "fast-target").glob("*/*"))), 2)
+        self.assertFalse(any("\tclean\t" in line for line in self.log.read_text().splitlines()))
+
+    def test_fast_profile_change_does_not_reuse_an_old_snapshot(self) -> None:
+        for change in [False, True]:
+            if change:
+                profile = self.repo / ".cargo/bench-fast.toml"
+                profile.write_text(profile.read_text().replace("opt-level = 2", "opt-level = 1"))
+            result = subprocess.run(
+                [str(self.repo / "scripts/retain-bin.sh"), self.current, "--fast-arm", "control"],
+                cwd=self.repo,
+                env=self._environment("profile"),
+                text=True,
+                capture_output=True,
+                timeout=30,
+            )
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        artifacts = list((self.cache / "bin").glob("org-view-*-bench-fast-*-control-native"))
+        self.assertEqual(len(artifacts), 2)
+        self.assertEqual(sum("\tbuild\t" in line for line in self.log.read_text().splitlines()), 2)
+
+    def test_fast_worktree_changes_are_preserved_and_rejected(self) -> None:
+        def build(revision: str):
+            return subprocess.run(
+                [str(self.repo / "scripts/retain-bin.sh"), revision, "--fast-arm", "control"],
+                cwd=self.repo,
+                env=self._environment("dirty"),
+                text=True,
+                capture_output=True,
+                timeout=30,
+            )
+
+        first = build(self.legacy)
+        self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
+        tree = next((self.cache / "worktrees").glob("fast-*-control"))
+        marker = tree / "tree-marker"
+        marker.write_text("preserve this edit\n")
+        rejected = build(self.current)
+        self.assertEqual(rejected.returncode, 1)
+        self.assertIn("worktree has changes", rejected.stderr)
+        self.assertEqual(marker.read_text(), "preserve this edit\n")
 
     def test_distinct_revision_retains_hold_target_transaction_through_copy(self) -> None:
         first = self._retain(self.legacy, "A", hold_copy=True)
