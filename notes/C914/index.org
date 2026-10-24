@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C914
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-10-24: time the no-op hop cost behind ADR 0002
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,84 @@
 :ID: org:01a16f27-75a1-7708-8bc2-7868279e649b
 :ADDED: [2026-10-24 Sat 11:23]
 :END:
+:CLOCK:
+CLOCK: [2026-10-24 Sat 11:38]--[2026-10-24 Sat 11:43] => 0:05
+CLOCK: [2026-10-24 Sat 11:44]--[2026-10-24 Sat 11:52] => 0:08
+CLOCK: [2026-10-24 Sat 11:52]--[2026-10-24 Sat 11:58] => 0:06
+CLOCK: [2026-10-24 Sat 11:58]--[2026-10-24 Sat 12:03] => 0:05
+CLOCK: [2026-10-24 Sat 12:03]--[2026-10-24 Sat 12:04] => 0:01
+CLOCK: [2026-10-24 Sat 12:04]--[2026-10-24 Sat 12:12] => 0:08
+CLOCK: [2026-10-24 Sat 12:13]--[2026-10-24 Sat 12:14] => 0:01
+CLOCK: [2026-10-24 Sat 12:15]--[2026-10-24 Sat 12:25] => 0:10
+CLOCK: [2026-10-24 Sat 12:26]--[2026-10-24 Sat 12:33] => 0:07
+CLOCK: [2026-10-24 Sat 12:35]--[2026-10-24 Sat 12:43] => 0:08
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-24 Sat 11:38]
+  Agent: opus-5.5-medium
+  Session-ID: dab8287b-f537-4b44-920f-33d75f4e1b80
+- Clock-in [2026-10-24 Sat 11:38]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f34-e8bd-7be3-b4b1-0b1437b430f6
+- Clock-out [2026-10-24 Sat 11:43]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f34-e8bd-7be3-b4b1-0b1437b430f6
+- Clock-in [2026-10-24 Sat 11:44]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f34-e8bd-7be3-b4b1-0b1437b430f6
+- Clock-out [2026-10-24 Sat 11:52]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f34-e8bd-7be3-b4b1-0b1437b430f6
+- Clock-in [2026-10-24 Sat 11:52]
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a16f1a-a7ee-7532-b6a2-8fd14868ac8d
+- Clock-out [2026-10-24 Sat 11:58]
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a16f1a-a7ee-7532-b6a2-8fd14868ac8d
+- Clock-in [2026-10-24 Sat 11:58]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f34-e8bd-7be3-b4b1-0b1437b430f6
+- Clock-out [2026-10-24 Sat 12:03]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f34-e8bd-7be3-b4b1-0b1437b430f6
+- Clock-in [2026-10-24 Sat 12:03]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f34-e8bd-7be3-b4b1-0b1437b430f6
+- Clock-out [2026-10-24 Sat 12:04]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f34-e8bd-7be3-b4b1-0b1437b430f6
+- Clock-in [2026-10-24 Sat 12:04]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f34-e8bd-7be3-b4b1-0b1437b430f6
+- Clock-out [2026-10-24 Sat 12:12]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f34-e8bd-7be3-b4b1-0b1437b430f6
+- Clock-in [2026-10-24 Sat 12:13]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f34-e8bd-7be3-b4b1-0b1437b430f6
+- Clock-out [2026-10-24 Sat 12:14]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f34-e8bd-7be3-b4b1-0b1437b430f6
+- Clock-in [2026-10-24 Sat 12:15]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f34-e8bd-7be3-b4b1-0b1437b430f6
+- Clock-out [2026-10-24 Sat 12:25]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f34-e8bd-7be3-b4b1-0b1437b430f6
+- Clock-in [2026-10-24 Sat 12:26]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f34-e8bd-7be3-b4b1-0b1437b430f6
+- Clock-out [2026-10-24 Sat 12:33]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f34-e8bd-7be3-b4b1-0b1437b430f6
+- Clock-in [2026-10-24 Sat 12:35]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f34-e8bd-7be3-b4b1-0b1437b430f6
+- Clock-out [2026-10-24 Sat 12:43]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f34-e8bd-7be3-b4b1-0b1437b430f6
+- Card state STARTED → DONE [2026-10-24 Sat 12:43]
+  Note: landed a340ad3d..97127cfd; ADR 0002 verdict: hop revisit not triggered
   Agent: opus-5.5-medium
   Session-ID: dab8287b-f537-4b44-920f-33d75f4e1b80
 :END:
@@ -53,39 +129,358 @@ Out of scope: any change to the listener, ring, doorbell or wait code; a
 copied or simplified wait loop; scheduling settings (C909).
 
 Done when:
-- [ ] One harness drives the production publication and wait code; the
+- [X] One harness drives the production publication and wait code; the
   publisher stamps the cycle counter just before publication and the UI side
   just after the wait returns, with a no-op handler.
-- [ ] Hop p50, p99 and p99.9 in nanoseconds for: unpinned; the two threads
+- [X] Hop p50, p99 and p99.9 in nanoseconds for: unpinned; the two threads
   on SMT siblings; on two cores of one CCX; across CCXs. Each beside the
   same harness's kernel-wait path (the socket wake the fallback uses), and an
   A/A null of the unpinned arm.
-- [ ] The same harness times the UI-to-worker hop (Tavis, 2026-10-24):
+- [X] The same harness times the UI-to-worker hop (Tavis, 2026-10-24):
   from =pool::submit= on the caller to the first instruction of a no-op
   job on a parked resident Normal thread (futex wake today), with the same
   placements, p50/p99/p99.9, and the thread-start path when no thread is
   parked.
-- [ ] Results recorded under the task and summarised in the ADR's
+- [X] Results recorded under the task and summarised in the ADR's
   Consequences; the ADR's "Revisit if" verdict for the hop stated.
-- [ ] The run takes under ten minutes and needs a quiet host only for its
+- [X] The run takes under ten minutes and needs a quiet host only for its
   one wall-time run.
 
 Stop and record if: the production wait cannot be driven without changing
 its code; or the cycle counter is not invariant and synchronised across
 cores on this host.
 
-* TODO Hop harness
+* DONE Hop harness
 :PROPERTIES:
 :ID: org:01a16f27-ecc8-7706-8c31-03bd5b4ff1f6
 :ADDED: [2026-10-24 Sat 11:24]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-24 Sat 11:52] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f34-e8bd-7be3-b4b1-0b1437b430f6
+:END:
 
 Build the harness and its focused test; report =ready= for review.
 
-* TODO Hop timing
+** Supervisor rulings
+:PROPERTIES:
+:ID: org:01a16f3e-e9e5-774c-8161-de130c9fc05f
+:ADDED: [2026-10-24 Sat 11:49]
+:END:
+
+Tavis authorised repeated calls to the production single-slice wait on
+2026-10-24, with production readiness predicates and per-sample slice counts.
+He rejected a second ring module mount and authorised test-only accessors
+or visibility changes, with no production logic or layout changes.
+
+The harness is registered as a test-only listener child, beside the existing
+ring module. This exposes the actual private ring through Rust's existing
+child-module access; no ring or wake visibility change is needed. The pool
+adds the test-only =hop_access= facade, re-exported by the worker module as
+=hop_pool=. Its accessors forward Normal submission and startup-affinity
+capture, read the actual resident capacity and idle/start counters, and
+construct/read existing CPU masks. These are the only access additions;
+all disappear outside Linux x86-64 test builds.
+
+The production outer wait also owns terminal-service setup and fixed
+monotonic publication timestamps. Driving it with a custom TSC publisher
+would require more than visibility changes. The harness therefore uses the
+approved slice driver. Its post-arm predicate checks ring and worker
+readiness, terminal end and the slice deadline. Socket generations are
+collected between samples and equal during the isolated slice interval.
+Every sample retains executed slices, pre-sleep rechecks and kernel calls;
+spurious returns and publication/return races retain their latency.
+
+** Harness result
+:PROPERTIES:
+:ID: org:01a16f3e-e9e5-774c-8161-de122222620a
+:ADDED: [2026-10-24 Sat 11:49]
+:END:
+
+The functional contract drives both production input waits, validates the
+published payload and checks slice accounting. The resident pool arm
+checks the same thread's futex wait before submission and verifies no new
+thread starts; the thread-start arm holds all residents busy, verifies no
+idle thread and checks a new start for each submission. The Python checks
+validate topology classification, sample completeness and slice retention
+without launching the timing workload.
+
+The timing driver requires explicit CPUs and a retained release test binary.
+It prepares the placement/control/A-A matrix, keeps per-sample observations,
+and reports per-round quantiles and paired ratios. Both approved timing
+matrices and the hop verdict are recorded under
+[[id:org:01a16f56-663f-774d-b174-5382134b08a3][Timing run]].
+
+Initial harness commit =166ffcca= passed its post-rebase checks.
+Formatting, workspace
+clippy with warnings denied, the focused harness/routing/corpus checks,
+the Python functional checks and the full workspace test suite pass on
+that exact branch tip. The worktree is clean. No temporary directories or
+retained timing binaries were created for this task.
+
+** Review 2026-10-24
+:PROPERTIES:
+:ID: org:01a16f47-0d87-718c-9946-79d57d7276eb
+:ADDED: [2026-10-24 Sat 11:58]
+:END:
+Verdict for =166ffcca=: fix first; one P2 defect. Scope is Hop harness
+only. No timing workload, build or UI check was run for this review.
+
+1. P2, [[file-rev:166ffcca:src/tui/input_hop_harness.rs][pool_hop]],
+   lines 234-247 and 275-276: the resident arm can return while its last
+   worker is still leaving the timestamp task. Receiving the timestamp
+   does not acknowledge that the worker has rejoined the idle pool. If it
+   is descheduled there, the next arm's capacity-sized blocker loop can
+   occupy the other residents plus an overflow thread. When the old
+   resident resumes, it parks and leaves an idle thread; the fresh arm
+   then fails its path assertion, or reuses that resident before failing
+   the new-thread counter assertion. Both the normal contract test and
+   the full matrix call these arms consecutively. Establish quiescence
+   outside the measured interval before installing blockers, and verify
+   that the blockers occupy residents. Add a deterministic regression
+   holding the preceding resident after its result send but before park.
+
+Production and measurement checks:
+- Every source addition outside the new harness is under
+  =cfg(all(test, target_os = "linux", target_arch = "x86_64"))=.
+  Production logic and record layouts are unchanged. The harness is a
+  listener child using the one existing ring module; the pool facade
+  forwards the real Normal submission and mask APIs.
+- The publisher stamps through =Producer::publish='s clock callback,
+  before header stamping and the Release store. Input return stamps
+  immediately follow the production wait or poll call. Repeated slices
+  use the production readiness questions and retain their counts;
+  pre-wait and return-race observations take the documented recheck path.
+  Task/channel setup and sample/result collection are outside the stamps.
+  Socket polling, resident futex wake and thread creation retain their
+  intended production syscalls; new-thread intervals also include the
+  production allocations and affinity restoration.
+- Caller and destination masks have the same roles in every arm, are
+  applied with readback verification, and the driver validates sibling,
+  shared-L3 and remote-L3 topology. Independent unpinned control/null
+  invocations rotate around each placement; paired round ratios are kept.
+  Cross-core subtraction relies on invariant/nonstop flags and the kernel
+  selecting TSC, with the documented lack of a sub-round-trip skew bound.
+  No empirical synchronisation or latency claim was made in this review.
+- The worker records the full workspace run and focused Rust/Python checks
+  on the exact tip. Those checks and the timing matrix were not rerun.
+
+** Fix round 1
+:PROPERTIES:
+:ID: org:01a16f49-a434-77bb-a26a-55d811112a23
+:ADDED: [2026-10-24 Sat 12:00]
+:END:
+
+The thread-start setup now waits outside the measured interval until every
+existing resident is on the idle list. After every blocker acknowledges
+entry, setup verifies zero idle threads, full resident occupancy and only
+the starts needed to fill missing resident slots. An overflow blocker
+cannot satisfy those counts. The test-only pool snapshot also exposes the
+resident count; production pool logic and layouts are unchanged.
+
+The deterministic regression holds a preceding timestamp task after its
+result send but before it can park. A setup checkpoint proves the
+quiescence wait has rejected that state before any blocker submission.
+Releasing the resident permits blocker installation; resident/start counts
+then prove the blockers occupy residents and the next submission starts
+an overflow thread. This fix preceded both timing runs.
+
+Fix commit =bbab272d= was the reviewed rebased tip, after harness commit
+=a340ad3d=. Formatting, workspace clippy with warnings denied, focused
+harness/routing/corpus checks, the full workspace test suite and Python
+checks pass. The worktree is clean; no timing workload or temporary
+artifacts were created.
+
+* DONE Hop timing
 :PROPERTIES:
 :ID: org:01a16f27-ecc8-7706-8c31-03bcb58af319
 :ADDED: [2026-10-24 Sat 11:24]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-24 Sat 12:43] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f34-e8bd-7be3-b4b1-0b1437b430f6
+:END:
 
 After review, report =state=measure=, wait for GO, run once, record.
+
+** Measure request
+:PROPERTIES:
+:ID: org:01a16f4c-9d7c-7266-9254-630a9bfbe550
+:ADDED: [2026-10-24 Sat 12:04]
+:END:
+
+Reviewed revision: =bbab272d=. Proposed logical CPU placements apply to
+both monitored and socket input waits. UI-to-worker arms use the same UI
+CPU as caller and the publisher CPU as the pool-worker destination.
+
+| Arm        | UI / consumer | Publisher / pool worker |
+|------------+---------------+-------------------------|
+| Unpinned   | Allowed 0-23  | Allowed 0-23            |
+| A/A null   | Allowed 0-23  | Allowed 0-23            |
+| SMT        | 2             | 14                      |
+| Same CCX   | 2             | 3                       |
+| Across CCX | 2             | 4                       |
+
+Tavis selected the fast CCX for UI/consumer and caller placement. CPUs
+2 and 14 are SMT siblings; CPU 3 is a different core on the fast CCX.
+CPU 4 is on the dense CCX. The unpinned arms retain the full inherited
+mask. No scheduling priority changes were used.
+
+Expected timing duration is two to four minutes, with a hard nine-minute
+limit. The driver uses 2,000 samples per path per invocation, four paths,
+three placement comparisons, six rotating control/candidate/null rounds
+and one discarded warm-up per arm per comparison: 63 invocations in total.
+This is a work estimate, not a timing result. The clean reviewed revision
+has been retained with =scripts/retain-bin.sh --tree --tests=, release
+profile with native CPU targeting and Rust 1.99.0. The retained test
+executable has SHA-256
+=55992210cfd45317b521083af2d720894a64c9c2fcef2971c38d207c32735766=.
+Both release functional harness checks pass; the timing test remained
+ignored. Build and functional preflight passed before the approved warm matrix
+recorded below. The worktree was clean for retention and measurement.
+
+** Timing run
+:PROPERTIES:
+:ID: org:01a16f56-663f-774d-b174-5382134b08a3
+:ADDED: [2026-10-24 Sat 12:14]
+:END:
+
+The approved quiet-host matrix completed successfully in 60.54
+seconds, within the nine-minute cap, using the retained release harness
+from =bbab272d=. No builds ran in the measurement window. The table
+reports median per-round nearest-rank quantiles in nanoseconds, not pooled
+percentiles. The unpinned control and independent A/A null each appear in
+every placement comparison.
+
+| Arm        | Path         | p50 ns  | p99 ns   | p99.9 ns |
+|------------+--------------+---------+----------+----------|
+| unpinned   | monitored    |     270 |      921 |     3667 |
+| unpinned   | kernel       |    3521 |    19311 |    24138 |
+| unpinned   | resident     |    3050 |  18424.5 |    22667 |
+| unpinned   | thread_start | 18855.5 |  52122.5 |  88897.5 |
+| null       | monitored    |     270 |      791 |     3847 |
+| null       | kernel       |    3511 |    19727 |    24942 |
+| null       | resident     |    3050 |  18379.5 |    24596 |
+| null       | thread_start |   18830 |  53073.5 |  90658.5 |
+| smt        | monitored    |     190 |   1031.5 |     3276 |
+| smt        | kernel       |    2434 |    17077 |  22228.5 |
+| smt        | resident     |    2264 |     3366 |  15804.5 |
+| smt        | thread_start |   11892 |    75478 |   331780 |
+| same_ccx   | monitored    |     210 |      826 |     2970 |
+| same_ccx   | kernel       |    2544 |  17232.5 |   157552 |
+| same_ccx   | resident     |    2264 |   7268.5 |   166519 |
+| same_ccx   | thread_start |   14156 |  83511.5 |   391070 |
+| cross_ccx  | monitored    |     510 |      831 |     5149 |
+| cross_ccx  | kernel       |    5455 |    17564 |  36741.5 |
+| cross_ccx  | resident     |    5841 |     7714 |    17187 |
+| cross_ccx  | thread_start | 37595.5 |   142214 |   234028 |
+
+The first matrix used 50 us spacing and measures warm wakes. Its
+monitored unpinned samples all executed at least one production slice;
+spurious returns and rechecks remain represented in their counts. Warm
+monitored A/A p99 ratios ranged widely, so the placement arms cannot
+settle small pinning differences. The 30 ms comparison below addresses
+longer idle spacing without changing the production paths.
+
+*** Idle spacing
+:PROPERTIES:
+:ID: org:01a16f5a-32ad-734d-9c8c-db8253d522e3
+:ADDED: [2026-10-24 Sat 12:19]
+:END:
+
+Tavis requested a second quiet-host arm set because the first matrix's
+50-microsecond inter-sample gap measures warm wakes. The test-only gap
+parameter in =a1392a3c= preserves that default and captures an explicit
+gap before the timing loops. It delays the publisher before publication
+and the caller before pool submission, outside the measured intervals.
+Production ring, wait, listener and pool paths are unchanged.
+
+The second run used 30 ms spacing, unpinned/control and A/A null
+only, all four paths and 500 samples per path per invocation. Two measured
+rounds alternate control/null order, after one discarded warm-up per arm.
+The six invocations request 360 seconds of gaps; expected elapsed time is
+six to seven minutes, with the existing nine-minute hard cap. Both roles
+retain the full inherited CPU mask 0-23. At this sample count, p99.9 is
+the observed maximum; this run targets p99.
+
+Parameter checks pass: default and explicit gap parsing, the existing
+production-path functional contract, quiescence regression, routing and
+corpus checks, workspace clippy, formatting and Python driver checks. The
+Python driver check launches no processes and verifies gap forwarding,
+control/null-only arms, receipt fields and alternating round order.
+The clean revision =a1392a3c= is retained with the native release profile
+and Rust 1.99.0. Its test executable SHA-256 is
+=2ae962c7b920a3828645124111ffb5e778a0b77ede12eff87e58699ef631d980=.
+All release functional harness checks pass, with the timing test ignored.
+Build and preflight passed before the separately approved 30 ms run.
+It completed under the nine-minute cap, as recorded below.
+
+*** Gap comparison
+:PROPERTIES:
+:ID: org:01a16f67-87b2-75f4-adb5-84d45ae4951c
+:ADDED: [2026-10-24 Sat 12:33]
+:END:
+
+The approved 30 ms unpinned/control and A/A matrix completed in
+364.41 seconds on the quiet host, within the nine-minute cap. No
+builds ran in the measurement window. Both roles inherited CPUs 0-23.
+The retained native release harness is =a1392a3c=; the earlier 50 us
+matrix used =bbab272d=. Production paths and timestamp boundaries are
+unchanged between these revisions.
+
+All values below are nanoseconds: medians of per-round nearest-rank
+quantiles. Warm means a 50 us gap with 2,000 samples per path per round;
+30 ms uses 500 samples per path per round and two measured rounds. Its
+p99.9 field is a per-round maximum and is not reported as a supported
+percentile estimate.
+
+| Arm      | Path         | Warm p50 | Warm p99 | 30ms p50 | 30ms p99 |
+|----------+--------------+----------+----------+----------+----------|
+| unpinned | monitored    | 270      | 921      | 255      | 811      |
+| unpinned | kernel       | 3521     | 19311    | 53554.5  | 110440.5 |
+| unpinned | resident     | 3050     | 18424.5  | 49005    | 754829.5 |
+| unpinned | thread_start | 18855.5  | 52122.5  | 431047   | 1226477  |
+| null     | monitored    | 270      | 791      | 250      | 851.5    |
+| null     | kernel       | 3511     | 19727    | 78028    | 113741.5 |
+| null     | resident     | 3050     | 18379.5  | 57705    | 515471   |
+| null     | thread_start | 18830    | 53073.5  | 413526   | 1170032  |
+
+The monitored p99 remains below one microsecond in the control and null
+summary. Kernel and pool wake costs are substantially larger at 30 ms
+spacing. A/A pool tails differ materially, so these tail values describe
+this small quiet-host cohort rather than precise speed ratios. No actual
+hardware idle-state residency was recorded. The ADR summary records both
+spacings, the kernel and pool costs, and these limits.
+
+*** Hop verdict
+:PROPERTIES:
+:ID: org:01a16f6b-39cc-74df-b26c-0a2256d3ddd6
+:ADDED: [2026-10-24 Sat 12:37]
+:END:
+
+ADR 0002 remains accepted. The hop revisit condition is not triggered in
+these quiet-host cohorts: at 30 ms spacing, monitored per-round p99 was
+631-991 ns for control and 641-1,062 ns for the A/A null. Both are below
+the stated few-microsecond condition. This result does not settle
+contention, other hardware, or the ADR's other revisit triggers.
+
+The 50 us matrix completed in 60.54 seconds; the separately authorised
+30 ms matrix completed in 364.41 seconds. Both stayed under nine minutes,
+with builds and functional checks completed before their quiet windows.
+No production algorithm, data layout or scheduling policy changed.
+The only access additions are test-only. No temporary directories were
+created; retained executables and disposable receipts remain in the cache.
+
+The ADR Status and Consequences now distinguish publication-to-return
+from full key latency, show the unpinned warm and 30 ms hops side by side,
+and state the verdict and the limits of the measurements.
+
+Final write-up commit =97127cfd= is rebased onto current main. Formatting,
+workspace clippy with warnings denied, the full workspace test suite and
+Python driver checks pass on that exact tip. All Done-when items are
+verified and the worktree is clean.
+
+[[file-rev:97127cfd:docs/adr-0002-input-listener-and-monitored-wait.org][ADR 0002]]
+contains the committed Status and Consequences summary and hop verdict.
