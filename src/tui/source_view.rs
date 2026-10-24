@@ -14013,7 +14013,9 @@ mod tests {
     #[ignore = "manual pinned source idle-pass instruction measurement"]
     fn source_idle_pass_profile() {
         use std::hint::black_box;
-        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/cli.rs");
+        // Retention removes its build worktree; run from a checkout containing
+        // the committed fixture instead of embedding the transient build path.
+        let path = std::env::current_dir().unwrap().join("src/cli.rs");
         let link = FileLink {
             path,
             revision: None,
