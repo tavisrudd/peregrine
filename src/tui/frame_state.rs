@@ -3225,6 +3225,11 @@ mod tests {
         }
     }
 
+    fn admit_frame_previews(session: &mut SessionRuntime) -> bool {
+        session.frame.optional_dirty |= PREVIEW_READY_DIRTY;
+        super::super::update_optional_work(session, PREVIEW_READY_DIRTY)
+    }
+
     #[test]
     fn unrelated_key_leaves_optional_work_dormant() {
         let fixture = Fixture::new("unrelated-optional-work");
@@ -3237,11 +3242,42 @@ mod tests {
         assert_eq!(session.frame.optional_dirty, 0);
         let (_, allocations) = crate::alloc_count::count_allocations(|| {
             for _ in 0..100 {
-                super::super::update_optional_work(&mut session);
+                super::super::update_optional_work(&mut session, u32::MAX);
             }
         });
         assert_eq!(session.frame.optional_dirty, 0);
         assert_eq!(session.frame.optional_deadline, None);
+        assert_eq!(allocations, 0);
+    }
+
+    #[test]
+    fn optional_admission_keeps_later_bits_and_the_source_deadline() {
+        let fixture = Fixture::new("optional-admission-order");
+        let mut session = session(&fixture, 100);
+        let deadline = Instant::now() + Duration::from_secs(1);
+        session.frame.optional_deadline = Some(deadline);
+        session.frame.optional_dirty = PREVIEW_READY_DIRTY | CODE_HIGHLIGHT_DIRTY;
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            assert!(!super::super::update_optional_work(
+                &mut session,
+                SOURCE_DEMAND_DIRTY | SOURCE_RESULTS_DIRTY,
+            ));
+            assert_eq!(
+                session.frame.optional_dirty,
+                PREVIEW_READY_DIRTY | CODE_HIGHLIGHT_DIRTY
+            );
+            assert!(!super::super::update_optional_work(
+                &mut session,
+                PREVIEW_READY_DIRTY,
+            ));
+            assert_eq!(session.frame.optional_dirty, CODE_HIGHLIGHT_DIRTY);
+            assert!(!super::super::update_optional_work(
+                &mut session,
+                CODE_HIGHLIGHT_DIRTY,
+            ));
+        });
+        assert_eq!(session.frame.optional_dirty, 0);
+        assert_eq!(session.frame.optional_deadline, Some(deadline));
         assert_eq!(allocations, 0);
     }
 
@@ -3264,7 +3300,7 @@ mod tests {
                     .as_ref()
                     .unwrap()
                     .optional_work();
-                super::super::update_optional_work(&mut session);
+                super::super::update_optional_work(&mut session, u32::MAX);
             }
             let readiness = session
                 .navigation
@@ -7009,7 +7045,7 @@ mod tests {
         session.frame.input.overlay = Overlay::MarkPicker(Box::new(picker));
         session.frame.input.deferred_command = Some(ViewCommand::Recenter);
         assert!(session.frame.input.deferred_event.is_none());
-        assert!(!super::super::preview::poll_frame_boundary(&mut session));
+        assert!(!admit_frame_previews(&mut session));
         assert_eq!(
             session.frame.input.deferred_command,
             Some(ViewCommand::Recenter)
@@ -7025,7 +7061,7 @@ mod tests {
                 .pending_accept
         );
         session.frame.input.deferred_command = None;
-        assert!(super::super::preview::poll_frame_boundary(&mut session));
+        assert!(admit_frame_previews(&mut session));
         assert_eq!(
             session.frame.input.deferred_event,
             Some(InputEvent::synthetic(Event::Key(KeyEvent::new(
@@ -7053,7 +7089,7 @@ mod tests {
                 std::thread::sleep(Duration::from_millis(1));
             }
             while session.navigation.app.entries.as_ref().unwrap().waiting() {
-                super::super::preview::poll_frame_boundary(&mut session);
+                admit_frame_previews(&mut session);
                 assert!(Instant::now() < deadline);
                 std::thread::sleep(Duration::from_millis(1));
             }
@@ -7062,7 +7098,7 @@ mod tests {
                 KeyEvent::new(KeyCode::Down, KeyModifiers::NONE),
             );
             while session.navigation.app.entries.as_ref().unwrap().waiting() {
-                super::super::preview::poll_frame_boundary(&mut session);
+                admit_frame_previews(&mut session);
                 assert!(Instant::now() < deadline);
                 std::thread::sleep(Duration::from_millis(1));
             }
@@ -7085,7 +7121,7 @@ mod tests {
                     );
                 }
                 for _ in 0..8 {
-                    super::super::preview::poll_frame_boundary(&mut session);
+                    admit_frame_previews(&mut session);
                 }
                 let generation = session
                     .navigation
@@ -7097,7 +7133,7 @@ mod tests {
                 let owner = session.navigation.selected_window_ref();
                 let ((), allocations) = crate::alloc_count::count_allocations(|| {
                     for _ in 0..100 {
-                        super::super::preview::poll_frame_boundary(&mut session);
+                        admit_frame_previews(&mut session);
                     }
                 });
                 assert_eq!(allocations, 0);

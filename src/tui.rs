@@ -4547,29 +4547,53 @@ fn poll_frontend_requests(
 }
 
 /// Optional work has one frame-owned word and one straight-line adoption
-/// boundary, in the existing source demand-then-result adoption order.
+/// function. Admission masks retain preview, source demand/results and code
+/// collection at their existing points, including preview admission after pacing.
 // Keep the zero-word return in the caller: an out-of-line call saved/restored
 // three registers even when no optional owner had work (C903 quick gate).
 #[inline(always)]
-fn update_optional_work(runtime: &mut frame_state::SessionRuntime) -> bool {
+fn update_optional_work(runtime: &mut frame_state::SessionRuntime, admitted: u32) -> bool {
     if runtime.frame.optional_dirty == 0 {
         return false;
     }
-    let dirty = std::mem::take(&mut runtime.frame.optional_dirty);
+    // Each existing admission point lends only its bits. Other owners keep
+    // their work until their original position in the pass; re-armed work is
+    // collected at most once at that boundary.
+    let dirty = runtime.frame.optional_dirty & admitted;
+    if dirty == 0 {
+        return false;
+    }
+    runtime.frame.optional_dirty &= !dirty;
     let mut changed = false;
-    if let Some(view) = runtime.navigation.source_view.as_mut() {
-        if dirty & frame_state::SOURCE_DEMAND_DIRTY != 0 {
-            view.submit_visible_demand();
+    if dirty & frame_state::PREVIEW_READY_DIRTY != 0 {
+        changed |= preview::poll_frame_boundary(runtime);
+        if preview::frame_boundary_waiting(runtime) {
+            runtime.frame.optional_dirty |= frame_state::PREVIEW_READY_DIRTY;
         }
-        if dirty & frame_state::SOURCE_RESULTS_DIRTY != 0 {
-            changed |= view.poll();
+    }
+    if admitted & (frame_state::SOURCE_DEMAND_DIRTY | frame_state::SOURCE_RESULTS_DIRTY) != 0 {
+        if let Some(view) = runtime.navigation.source_view.as_mut() {
+            if dirty & frame_state::SOURCE_DEMAND_DIRTY != 0 {
+                view.submit_visible_demand();
+            }
+            if dirty & frame_state::SOURCE_RESULTS_DIRTY != 0 {
+                changed |= view.poll();
+            }
+            runtime.frame.optional_dirty |= view.optional_work();
+            runtime.frame.optional_deadline = view
+                .waiting()
+                .then(|| Instant::now() + Duration::from_millis(16));
+        } else {
+            runtime.frame.optional_deadline = None;
         }
-        runtime.frame.optional_dirty |= view.optional_work();
-        runtime.frame.optional_deadline = view
-            .waiting()
-            .then(|| Instant::now() + Duration::from_millis(16));
-    } else {
-        runtime.frame.optional_deadline = None;
+    }
+    if dirty & frame_state::CODE_HIGHLIGHT_DIRTY != 0 && runtime.navigation.source_view.is_none() {
+        changed |= runtime.navigation.app.poll_code_highlighting();
+        if runtime.navigation.app.waiting_for_code_highlighting()
+            || runtime.navigation.app.search_work_pending()
+        {
+            runtime.frame.optional_dirty |= frame_state::CODE_HIGHLIGHT_DIRTY;
+        }
     }
     changed
 }
@@ -4600,10 +4624,29 @@ fn run_core_loop(
     }
     loop {
         let work_pass = crate::event_trace::WorkPass::begin();
-        runtime.frame.optional_dirty |= input_orchestration::source_results_dirty(
-            key_input::begin_collection(),
-            key_input::collection_pending(),
-        );
+        let worker_bits = key_input::begin_collection();
+        let collection_pending = key_input::collection_pending();
+        runtime.frame.optional_dirty |=
+            input_orchestration::source_results_dirty(worker_bits, collection_pending);
+        if worker_bits != 0 || collection_pending {
+            if runtime.navigation.source_view.is_none() {
+                runtime.frame.optional_dirty |= frame_state::CODE_HIGHLIGHT_DIRTY;
+            }
+            if runtime.navigation.app.entries.is_some() || !runtime.frame.input.overlay.is_none() {
+                runtime.frame.optional_dirty |= frame_state::PREVIEW_READY_DIRTY;
+            }
+        }
+        if runtime.frame.optional_dirty & frame_state::CODE_HIGHLIGHT_DIRTY != 0
+            && runtime.navigation.source_view.is_some()
+        {
+            runtime.frame.optional_dirty &= !frame_state::CODE_HIGHLIGHT_DIRTY;
+        }
+        if runtime.frame.optional_dirty & frame_state::PREVIEW_READY_DIRTY != 0
+            && runtime.navigation.app.entries.is_none()
+            && runtime.frame.input.overlay.is_none()
+        {
+            runtime.frame.optional_dirty &= !frame_state::PREVIEW_READY_DIRTY;
+        }
         if runtime
             .frame
             .optional_deadline
@@ -5447,7 +5490,11 @@ fn run_core_loop(
                 && (runtime.navigation.app.entries.is_some()
                     || !runtime.frame.input.overlay.is_none())
             {
-                let preview_changed = preview::poll_frame_boundary(runtime);
+                // Fitting and pacing are explicit admission triggers. Workers
+                // that do not wake can have completed during the FPS wait.
+                runtime.frame.optional_dirty |= frame_state::PREVIEW_READY_DIRTY;
+                let preview_changed =
+                    update_optional_work(runtime, frame_state::PREVIEW_READY_DIRTY);
                 runtime.frame.display.redraw |= preview_changed;
             }
             let companion_pending = companion_view(&mut runtime.navigation).tree_focused()
@@ -5993,7 +6040,10 @@ fn run_core_loop(
             if let Some(view) = runtime.navigation.source_view.as_ref() {
                 runtime.frame.optional_dirty |= view.optional_work();
             }
-            if update_optional_work(runtime) {
+            if update_optional_work(
+                runtime,
+                frame_state::SOURCE_DEMAND_DIRTY | frame_state::SOURCE_RESULTS_DIRTY,
+            ) {
                 runtime.frame.display.redraw = true;
                 continue;
             }
@@ -6023,7 +6073,12 @@ fn run_core_loop(
                 continue;
             }
             if runtime.navigation.source_view.is_none() && !key_input::poll(Duration::ZERO)? {
-                if runtime.navigation.app.poll_code_highlighting() {
+                if runtime.navigation.app.waiting_for_code_highlighting()
+                    || runtime.navigation.app.search_work_pending()
+                {
+                    runtime.frame.optional_dirty |= frame_state::CODE_HIGHLIGHT_DIRTY;
+                }
+                if update_optional_work(runtime, frame_state::CODE_HIGHLIGHT_DIRTY) {
                     runtime.frame.display.redraw = true;
                     continue;
                 }

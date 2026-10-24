@@ -2351,6 +2351,16 @@ and physical origin reuse request identity; returning to a retained request
 reuses its provider. Different textual aliases can still require another load. Picker
 publication retains its existing ready-superseded-candidate option.
 
+Each auxiliary candidate retains a ready proof keyed by its size, picker
+geometry and theme. Selection, landing, scroll, resize, resume and checkpoint
+restoration revoke that proof; pending provider or query work prevents it from
+settling. Unchanged candidates skip fitting, geometry collection and styling
+admission. Proofs belong to individual candidates because several preview
+owners can coexist. The frame's preview-ready bit enters the existing ordered
+updater after pacing, before frame composition, and re-arms while its owners
+remain pending. Fitting and frame admission still collect results that arrived
+during the FPS wait. Source deadline ownership and preview timers are unchanged.
+
 Preview publication and candidate readiness borrow a resolved whole-frame
 interval from =FrameDisplay=. Window, auxiliary, parked-provider and zoxide
 entry previews share that interval; pane width never chooses a separate frame

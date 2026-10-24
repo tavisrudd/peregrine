@@ -297,14 +297,12 @@ struct Pending {
     search_error: Option<String>,
     configured: Option<((usize, usize), PickerRows)>,
     ready_proof: Option<ReadyKey>,
-    readiness_dirty: u32,
     #[cfg(test)]
     readiness_entries: usize,
 }
 impl Pending {
     fn invalidate_readiness(&mut self) {
         self.ready_proof = None;
-        self.readiness_dirty |= super::frame_state::PREVIEW_READY_DIRTY;
     }
 }
 
@@ -410,7 +408,6 @@ fn prepare_candidate(
         search_error: None,
         configured: None,
         ready_proof: None,
-        readiness_dirty: super::frame_state::PREVIEW_READY_DIRTY,
         #[cfg(test)]
         readiness_entries: 0,
     }
@@ -428,18 +425,9 @@ fn ready_candidate(
         picker,
         theme: super::faces::generation(),
     };
-    if pending.readiness_dirty == 0
-        && pending.search_job.is_none()
-        && pending.search_error.is_none()
-        && pending.ready_proof == Some(key)
-        && !super::key_input::collection_pending()
-        && super::key_input::pending_worker_bits() == 0
-    {
+    if pending.ready_proof == Some(key) {
         return (true, false);
     }
-    // A publication can arrive after earlier collection, including during
-    // pacing. These are non-consuming C894 facts; the frame still owns the
-    // once-per-wake drain. Revalidate shown providers on that trigger too.
     #[cfg(test)]
     {
         pending.readiness_entries += 1;
@@ -471,7 +459,6 @@ fn ready_candidate(
             || pending.since.elapsed() >= STYLE_HOLD_LIMIT);
     if ready && !pending.buffer.waiting_background() {
         pending.ready_proof = Some(key);
-        pending.readiness_dirty = 0;
     } else {
         pending.invalidate_readiness();
     }
@@ -516,6 +503,23 @@ pub(super) fn poll_frame_boundary(runtime: &mut super::frame_state::SessionRunti
         }
     }
     changed
+}
+
+/// The existing owners retain pending work across frame admissions. The
+/// frame bit schedules the next collection; each preview keeps its own proof.
+pub(super) fn frame_boundary_waiting(runtime: &mut super::frame_state::SessionRuntime) -> bool {
+    runtime
+        .navigation
+        .app
+        .entries
+        .as_ref()
+        .is_some_and(|entries| entries.waiting())
+        || match &mut runtime.frame.input.overlay {
+            super::overlay::Overlay::Zoxide(menu) => menu.entries_mut().waiting(),
+            overlay => overlay
+                .preview_mut()
+                .is_some_and(|preview| preview.waiting()),
+        }
 }
 
 /// Whether an auxiliary preview's loading belongs to its host's interaction.
@@ -1782,6 +1786,9 @@ impl Preview {
         } = &mut self.placement
         {
             let old_ready = *ready;
+            if !old_ready {
+                shown.invalidate_readiness();
+            }
             let (next_ready, rows_changed) =
                 ready_candidate(shown, *size, picker, self.frame_interval);
             *ready = next_ready;

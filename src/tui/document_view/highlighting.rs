@@ -13,7 +13,6 @@ pub(in crate::tui) struct CodeWorkset {
     pending: Vec<usize>,
     requested: Vec<bool>,
     generation: u64,
-    pub(in crate::tui) dirty: u32,
     visible: Option<VisibleCodeProof>,
     #[cfg(test)]
     pub(in crate::tui) collections: usize,
@@ -35,12 +34,10 @@ impl CodeWorkset {
         self.pending.reserve(caches.len());
         self.requested.clear();
         self.requested.resize(caches.len(), false);
-        self.dirty = 0;
         for (index, cache) in caches.iter().enumerate() {
             if cache.as_ref().is_some_and(CodeHighlightCache::waiting) {
                 self.requested[index] = true;
                 self.pending.push(index);
-                self.dirty |= crate::tui::frame_state::CODE_HIGHLIGHT_DIRTY;
             }
         }
         self.generation = self.generation.wrapping_add(1);
@@ -66,7 +63,6 @@ impl CodeWorkset {
         if row > 0 && !self.requested[index] {
             self.requested[index] = true;
             self.pending.push(index);
-            self.dirty |= crate::tui::frame_state::CODE_HIGHLIGHT_DIRTY;
             self.generation = self.generation.wrapping_add(1);
             self.visible = None;
         }
@@ -94,12 +90,9 @@ impl CodeWorkset {
     }
 
     pub(super) fn poll(&mut self, caches: &mut [Option<CodeHighlightCache>]) -> bool {
-        if self.dirty == 0 {
-            return false;
-        }
         #[cfg(test)]
         {
-            self.collections += 1;
+            self.collections += usize::from(!self.pending.is_empty());
         }
         let before = self.pending.len();
         let mut changed = false;
@@ -114,14 +107,11 @@ impl CodeWorkset {
             self.generation = self.generation.wrapping_add(1);
             self.visible = None;
         }
-        if self.pending.is_empty() {
-            self.dirty = 0;
-        }
         changed
     }
 
     pub(super) fn waiting(&self) -> bool {
-        self.dirty != 0
+        !self.pending.is_empty()
     }
 
     pub(super) fn visible_waiting(

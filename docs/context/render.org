@@ -447,7 +447,15 @@ inputs count toward the query byte budget.
   the Org objects it does not cover yet. =src/render/code.rs=: source blocks and
   =CodeHighlightCache=. Background block results use the shared
   =worker::ui_channel= with =SOURCE_RESULTS=, so completion wakes collection
-  even for parked windows and previews. =src/render/table.rs=: table layout
+  even for parked windows and previews. Document windows and viewport stand-ins
+  keep a compact pending-cache workset beside the cache vector. Projection
+  installation resets the workset while transferring in-flight caches; settled
+  collection and waiting queries do not walk absent or finished slots. Visible
+  demand retains its viewport and workset generation proof. Styling admission
+  still collects pending results after pacing, invalidating retained body paint
+  when rows change. The frame's code-highlight bit schedules idle collection at
+  its existing adoption point and re-arms while syntax or search work remains.
+  =src/render/table.rs=: table layout
   and rows. Its shared
   =table_cells= iterator treats pipes inside projected literal spans as cell text
   in both width measurement and row painting; it allocates nothing and searches
