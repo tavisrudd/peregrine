@@ -990,23 +990,72 @@ mod tests {
             assert_eq!(error.to_string(), "server is busy hint: retry later");
         }
 
+        fn await_client_start(
+            listener: &std::os::unix::net::UnixListener,
+            job: &mut WorkerJob<()>,
+            mut pending: impl FnMut(),
+        ) -> libc::pid_t {
+            use std::io::Read;
+            loop {
+                match listener.accept() {
+                    Ok((mut peer, _)) => {
+                        let mut pid = String::new();
+                        peer.read_to_string(&mut pid).unwrap();
+                        let pid = pid.strip_suffix('\n').expect("complete client PID");
+                        assert!(!pid.is_empty() && pid.bytes().all(|byte| byte.is_ascii_digit()));
+                        let pid: libc::pid_t = pid.parse().unwrap();
+                        assert!(pid > 0);
+                        return pid;
+                    }
+                    Err(error) if error.kind() == io::ErrorKind::WouldBlock => {}
+                    Err(error) => panic!("client startup event: {error}"),
+                }
+                if let Some(result) = job.poll() {
+                    panic!("link worker finished before its startup event: {result:?}");
+                }
+                pending();
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        }
+
         #[test]
         fn dropping_link_worker_cancels_and_reaps_the_client() {
+            const CASE: &str = "OV_TEST_LINK_CANCELLATION_CLIENT";
+            if let Some(socket) = std::env::var_os(CASE) {
+                use std::io::Write;
+                let socket = PathBuf::from(socket);
+                let root = socket.parent().unwrap();
+                fs::write(root.join("started"), []).unwrap();
+                fs::write(root.join("pid"), format!("{}\n", std::process::id())).unwrap();
+                let mut peer = std::os::unix::net::UnixStream::connect(socket).unwrap();
+                writeln!(peer, "{}", std::process::id()).unwrap();
+                drop(peer);
+                // Same long-lived client as the original sleep fixture. The
+                // cancellation must kill and reap it before this sleep ends.
+                std::thread::sleep(Duration::from_secs(30));
+                return;
+            }
             let fixture = Fixture::new("cancel");
-            let started = fixture.path("started");
-            let pid_file = fixture.path("pid");
             let script = fixture.script(
                 "client",
-                &format!(
-                    ": > {}\nprintf '%s\\n' \"$$\" > {}\nexec sleep 30",
-                    started.display(),
-                    pid_file.display()
-                ),
+                r#"OV_TEST_LINK_CANCELLATION_CLIENT="$0.socket" exec "$0.bin" --exact tui::external::tests::link_handoff::dropping_link_worker_cancels_and_reaps_the_client --nocapture"#,
             );
+            std::os::unix::fs::symlink(
+                std::env::current_exe().unwrap(),
+                fixture.path("client.bin"),
+            )
+            .unwrap();
+            let listener =
+                std::os::unix::net::UnixListener::bind(fixture.path("client.socket")).unwrap();
+            listener.set_nonblocking(true).unwrap();
             let (result_tx, result_rx) = mpsc::channel();
+            // The worker is deliberately not runnable until startup observation
+            // is installed. Polling the old marker first deterministically fails.
+            let (begin, started) = mpsc::sync_channel::<()>(0);
             let path = fixture.path("notes.org");
             let program = script.clone();
-            let job = WorkerJob::spawn("Link handoff", move |permit| {
+            let mut job = WorkerJob::spawn("Link handoff", move |permit| {
+                started.recv().unwrap();
                 let result =
                     follow_link_with_program(permit, &path, "file:target.org", program.as_os_str());
                 result_tx
@@ -1014,10 +1063,14 @@ mod tests {
                     .unwrap();
                 result.map_err(|error| error.to_string())
             });
-
-            wait_for(&started);
-            let pid =
-                wait_for_pid(&pid_file, Instant::now() + Duration::from_secs(5), || {}).unwrap();
+            let mut begin = Some(begin);
+            // Wait for the actual client or a worker failure, rather than
+            // charging scheduler delay against a five-second file poll.
+            let pid = await_client_start(&listener, &mut job, || {
+                if let Some(begin) = begin.take() {
+                    begin.send(()).unwrap();
+                }
+            });
             drop(job);
             assert_eq!(
                 result_rx.recv_timeout(Duration::from_secs(5)).unwrap(),

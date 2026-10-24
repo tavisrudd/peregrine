@@ -141,6 +141,14 @@ meaning. Local viewer navigation retains those filename bytes as a path.
   launch, metadata reads or clipboard formatting. Opaque resources without a
   physical origin and stdin are excluded from those file operations.
 
+The link-cancellation regression waits for an IPC startup event from its
+fixture client or a worker failure. A rendezvous deliberately defers worker
+entry until the startup observer is installed. Scheduler delay therefore
+cannot masquerade as failed client startup. The fixture reexecutes its own
+test executable as the long-lived client; the production five-second child
+limit, five-second cancellation completion check and reaping assertions
+remain unchanged.
+
 * Org link maintenance
 :PROPERTIES:
 :ID: org:01a12d98-3902-7296-a333-598841275c42
