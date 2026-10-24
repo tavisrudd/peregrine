@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C863
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C849 perf sweep finding (2026-10-21)
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc/agent:a2d578a959dd12bba
 :ID: org:01a16222-f134-7005-9d17-34ab4e1d1727
 :ADDED: [2026-10-21 Wed 22:43]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-23 Fri 17:26]
+  Agent: opus-5.5-medium
+  Session-ID: f6e0a83f-f5e6-409f-b018-084de4c1f053
 :END:
 #+title: C863 — Socket record framing rescans the accumulated input
 #+date: 2026-10-21

@@ -53,7 +53,6 @@ cards in flight. C778 comes first: every other member depends on it.
 - [[file:../C839/index.org][C839]] — Terminal outline job failures.
 - [[file:../C844/index.org][C844]] — Mark preview visibility restore.
 - [[file:../C845/index.org][C845]] — Passive pointer events cancel pending visits.
-- [[file:../C863/index.org][C863]] — Socket framing rescans an accumulating record.
 - [[file:../C888/index.org][C888]] — Entry labels without input-thread filesystem probes.
 - [[file:../C891/index.org][C891]] — Entry input intent survives pending query and domain changes.
 
