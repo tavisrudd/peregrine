@@ -1,0 +1,87 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C916
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request 2026-10-24: make fast-deploy for previews instead of a 5-minute Nix build
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: dab8287b-f537-4b44-920f-33d75f4e1b80
+:ID: org:01a16f40-c5e4-7796-805f-33efad9a8568
+:ADDED: [2026-10-24 Sat 11:51]
+:END:
+#+title: C916 — Fast preview deploy from a retained release binary
+#+date: 2026-10-24
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a16f40-f8bf-7485-845a-23670390de42
+:ADDED: [2026-10-24 Sat 11:51]
+:END:
+
+=make deploy= runs =nix profile upgrade= on the =ref=main= flake entry. Its
+=buildRustPackage= derivation rebuilds every dependency on every deploy
+(about 330 seconds in C910's measurement), even when a release binary of
+the same revision already sits in =~/.cache/org-view/bin= from
+=scripts/retain-bin.sh=. Previews today are a second flake entry at
+priority 3 (=nix profile add --priority 3 git+file://...?ref=BRANCH=), which
+pays the same full Nix build.
+
+Retained binaries are built from a clean worktree at a commit, for the
+host CPU, and already use the Nix glibc interpreter, so they run from any
+path.
+
+Design:
+
+#+begin_example
+make fast-deploy REV=<rev>     (default: HEAD of main)
+  retain-bin.sh REV            reuse if already retained, else build (~2 min)
+  stage DIR/bin/{org-view,ov}  copy of the retained binary
+  nix store add DIR            content-addressed store path, seconds
+  nix profile remove org-view-preview (if present)
+  nix profile add --priority 3 STORE_PATH   named org-view-preview
+make undeploy-preview          nix profile remove org-view-preview
+#+end_example
+
+The flake entry and =make deploy= stay as they are: the slow Nix build
+remains the deploy of record for main; a fast deploy only shadows it at
+priority 3 until removed.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a16f40-f8bf-7485-845a-23665e62d393
+:ADDED: [2026-10-24 Sat 11:51]
+:END:
+
+Allowed paths: =scripts/fast-deploy.sh= (new), =Makefile=, =README.md= (a
+short note under installation), =docs/context/measurement.org= or the area
+doc that describes deploys, the =preview-deploy= rule in
+=scripts/supervisor/RUNBOOK.md=, and this card.
+
+Out of scope: =flake.nix= and Nix dependency caching (C910 proposes it),
+=scripts/deploy.sh=, changes to =scripts/retain-bin.sh= beyond calling it.
+
+Done when:
+- [ ] =make fast-deploy REV=<rev>= installs that revision's retained binary
+  as =ov= and =org-view= in under ten seconds when the binary is retained;
+  =which ov= resolves to it and =ov --version= (or the build identity it
+  prints) names the revision.
+- [ ] Running it again for another revision replaces the preview entry;
+  =make undeploy-preview= removes it and =ov= resolves to the main entry.
+- [ ] It refuses a dirty or unknown revision, holds the host build lock
+  while it builds, and never touches the =org-view= flake entry.
+- [ ] The store path keeps the binary's runtime closure alive: check
+  =nix-store -q --references= on it; if glibc is not referenced, record
+  whether a garbage collection can break the preview, and fix it if so.
+
+Stop and record if: =nix store add= or =nix profile add= of a plain store
+path cannot be named or replaced reliably.
+
+* TODO Fast preview deploy
+:PROPERTIES:
+:ID: org:01a16f40-f8bf-7485-845a-236585825994
+:ADDED: [2026-10-24 Sat 11:51]
+:END:
+
+Write the script and Make targets; verify each Done-when item on this host.
