@@ -294,32 +294,16 @@ fn a_bare_url_wider_than_the_window_is_one_target() {
 fn links_skip_math_in_linear_time() {
     let source = "* Math\n\\[\n[[#inside]]\n\\]\nAfter [[#outside][out]].\n";
     assert_eq!(drawn_link_targets(source), ["#outside"]);
-    // One math kind absent used to make each step rescan to the end. Measure
-    // the shared classification that supplies math/link spans, rather than
-    // repeatedly laying out and painting entire windows. The small case above
-    // keeps end-to-end coverage of the resulting link visibility.
+    // One math kind absent used to make each renderer step rescan to the
+    // end. Exercise rendered link discovery so a quadratic scan restored
+    // in RendererImpl::render is covered, rather than only its classifier.
     crate::alloc_count::assert_linear_time("math link scan", 4_000, |lines| {
         let mut large = String::from("* Math\n");
         for _ in 0..lines {
             large.push_str("Inline \\(x\\) and more text.\n");
         }
         large.push_str("[[#end][end]]\n");
-        let structure = crate::render::visible_source(&large, &crate::folds::Folds::new(), false);
-        assert_eq!(
-            structure
-                .inline
-                .iter()
-                .filter(|(_, _, kind)| *kind == orgize::SyntaxKind::LATEX_FRAGMENT)
-                .count(),
-            lines
-        );
-        let links: Vec<_> = structure
-            .inline
-            .iter()
-            .filter(|(_, _, kind)| *kind == orgize::SyntaxKind::LINK)
-            .map(|(start, end, _)| &large[*start..*end])
-            .collect();
-        assert_eq!(links, ["[[#end][end]]"]);
+        assert_eq!(drawn_link_targets(&large), ["#end"]);
     });
 }
 
