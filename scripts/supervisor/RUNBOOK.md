@@ -169,6 +169,11 @@ Before landing, and before any wall-time run that depends on new code:
    next card on a fresh branch, `c set <next> started` and commit on main,
    then `c worktree assign <next> --path WT` (a completed card's worktree is
    reusable).
+   A card closed without merging its code (Tavis keeps it as a branch):
+   `git branch archive/C<ID>-<slug> <branch>`, commit the notes on main,
+   then `git branch -f <branch> main`, `c worktree complete` and `c worktree
+   integrate` with the notes commit, and delete the worker branch
+   (`c worktree release` refuses, because main does not contain the work).
 7. File every follow-up the worker or reviewer found as a card with
    `c new`, ranked in `sequence.org`.
 8. Before committing card text on main, `touch build.rs` and run
