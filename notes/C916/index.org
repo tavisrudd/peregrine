@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C916
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-10-24: make fast-deploy for previews instead of a 5-minute Nix build
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,49 @@
 :ID: org:01a16f40-c5e4-7796-805f-33efad9a8568
 :ADDED: [2026-10-24 Sat 11:51]
 :END:
+:CLOCK:
+CLOCK: [2026-10-24 Sat 12:46]--[2026-10-24 Sat 12:57] => 0:11
+CLOCK: [2026-10-24 Sat 13:17]--[2026-10-24 Sat 13:26] => 0:09
+CLOCK: [2026-10-24 Sat 13:26]--[2026-10-24 Sat 13:33] => 0:07
+CLOCK: [2026-10-24 Sat 13:34]--[2026-10-24 Sat 13:52] => 0:18
+CLOCK: [2026-10-24 Sat 13:54]--[2026-10-24 Sat 14:14] => 0:20
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-24 Sat 12:46]
+  Agent: opus-5.5-medium
+  Session-ID: dab8287b-f537-4b44-920f-33d75f4e1b80
+- Clock-in [2026-10-24 Sat 12:46]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f34-e8bd-7be3-b4b1-0b1437b430f6
+- Clock-out [2026-10-24 Sat 12:57]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f34-e8bd-7be3-b4b1-0b1437b430f6
+- Clock-in [2026-10-24 Sat 13:17]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f34-e8bd-7be3-b4b1-0b1437b430f6
+- Clock-out [2026-10-24 Sat 13:26]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f34-e8bd-7be3-b4b1-0b1437b430f6
+- Clock-in [2026-10-24 Sat 13:26]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f34-e8bd-7be3-b4b1-0b1437b430f6
+- Clock-out [2026-10-24 Sat 13:33]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f34-e8bd-7be3-b4b1-0b1437b430f6
+- Clock-in [2026-10-24 Sat 13:34]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f34-e8bd-7be3-b4b1-0b1437b430f6
+- Clock-out [2026-10-24 Sat 13:52]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f34-e8bd-7be3-b4b1-0b1437b430f6
+- Clock-in [2026-10-24 Sat 13:54]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f34-e8bd-7be3-b4b1-0b1437b430f6
+- Clock-out [2026-10-24 Sat 14:14]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f34-e8bd-7be3-b4b1-0b1437b430f6
+- Card state STARTED → DONE [2026-10-24 Sat 14:14]
+  Note: landed a993f5ca..a74cd341; supervisor diff check
   Agent: opus-5.5-medium
   Session-ID: dab8287b-f537-4b44-920f-33d75f4e1b80
 :END:
@@ -68,25 +109,189 @@ Out of scope: =flake.nix= and Nix dependency caching (C910 proposes it),
 =scripts/deploy.sh=, changes to =scripts/retain-bin.sh= beyond calling it.
 
 Done when:
-- [ ] =make fast-deploy REV=<rev>= installs that revision's retained binary
+- [X] =make fast-deploy REV=<rev>= installs that revision's retained binary
   as =ov= and =org-view= in under ten seconds when the binary is retained;
   =which ov= resolves to it and =ov --version= (or the build identity it
   prints) names the revision.
-- [ ] Running it again for another revision replaces the preview entry;
+- [X] Running it again for another revision replaces the preview entry;
   =make undeploy-preview= removes it and =ov= resolves to the main entry.
-- [ ] It refuses a dirty or unknown revision, holds the host build lock
+- [X] It refuses a dirty or unknown revision, holds the host build lock
   while it builds, and never touches the =org-view= flake entry.
-- [ ] The store path keeps the binary's runtime closure alive: check
+- [X] The store path keeps the binary's runtime closure alive: check
   =nix-store -q --references= on it; if glibc is not referenced, record
   whether a garbage collection can break the preview, and fix it if so.
 
 Stop and record if: =nix store add= or =nix profile add= of a plain store
 path cannot be named or replaced reliably.
 
-* TODO Fast preview deploy
+* DONE Fast preview deploy
 :PROPERTIES:
 :ID: org:01a16f40-f8bf-7485-845a-236585825994
 :ADDED: [2026-10-24 Sat 11:51]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-24 Sat 13:52] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f34-e8bd-7be3-b4b1-0b1437b430f6
+:END:
 
 Write the script and Make targets; verify each Done-when item on this host.
+
+** Outcome
+:PROPERTIES:
+:ID: org:01a16fa6-2cb1-7221-8fef-bc5f92ce6d2a
+:ADDED: [2026-10-24 Sat 13:42]
+:END:
+
+Retained native releases =8c8d643676fa= and =59f24a951aba= installed as the
+fixed =org-view-preview= entry at priority 3 in 1.286 and 1.394 seconds,
+respectively. Both inputs were clean native release builds with Rust
+1.99.0 (b940084d7), retained through the standard script. These were live
+functional checks on logical CPU 20 with normal host activity; no quiet
+host or Rust build was required. Each
+deployment packaged the existing retained binary with a small local Nix
+copy derivation. These observations meet the under-ten-second retained
+case; they are not a latency distribution or a bound under arbitrary load.
+
+The second revision replaced the first under the same entry name. Both
+=ov= and =org-view= selected the preview and printed its exact revision.
+The installed payload matched the retained executable's SHA-256, and
+ordinary print output matched the retained binary. Direct store references
+included glibc, libgcc, Bash and coreutils.
+
+=make undeploy-preview= removed the entry. The main =org-view= profile
+object remained identical throughout both deployments and removal. Final
+=which ov= resolves through the normal profile to the original main
+package. No preview remains installed; no main deploy or main-entry
+upgrade was run.
+
+** Runtime closure
+:PROPERTIES:
+:ID: org:01a16f7d-6f70-778d-b624-fda8ce64dc14
+:ADDED: [2026-10-24 Sat 12:57]
+:END:
+
+Read-only profile inspection found no pre-existing =org-view-preview=
+entry. A small store-add probe confirmed that plain content naming the
+Nix glibc path still has an empty reference set. Installing a copied ELF
+that way could lose its interpreter during garbage collection. A local
+copy derivation with explicit runtime inputs registers the glibc reference
+without rebuilding Rust dependencies. Declaring libgcc as an input alone
+does not retain it when the ELF names only the library basename. The
+copy derivation therefore records its declared runtime inputs in a
+=runtime-references= metadata file, retaining those store references
+without changing the wrapper or child library environment. The script
+verifies all detected runtime roots before profile replacement and leaves
+the retained executable unchanged.
+
+The Makefile addition is limited to the two preview targets and their
+target-specific exports, leaving the existing target list intact for the
+unlanded focused-check change.
+
+** Verification
+:PROPERTIES:
+:ID: org:01a16f97-7939-7506-a027-00a617faff36
+:ADDED: [2026-10-24 Sat 13:26]
+:END:
+
+The implementation and lock/runtime fixes are on the rebased branch.
+ShellCheck, Bash
+and embedded Python syntax, isolated deployment stubs, the existing
+deploy tests, formatting, workspace clippy and the focused routing and
+Org corpus checks pass. The stubs cover dirty/unknown revisions, clean
+release manifest checks, retention fallback and shared-lock forwarding,
+preview-only replacement/removal, runtime inputs and Make exports.
+
+The live verification used retained revisions =8c8d643676fa= and
+=59f24a951aba=, each a clean native release.
+The CLI ran on logical CPU 20; the Nix daemon's local copy builders
+were not pinned. The two deployments include only small Nix copy/package
+builds, with no Cargo or dependency build. Expected elapsed time is under
+30 seconds for both deployments and checks, with a 90-second cap.
+
+The live check installed the first revision, replaced it with the second,
+verified PATH, version identity, payload equality and glibc references,
+then removed the preview and verified that the original main entry and
+command resolution were unchanged. The outcome is recorded above.
+
+** Packaging lock
+:PROPERTIES:
+:ID: org:01a16f9e-a12b-730a-8ca1-53845ba3b1c9
+:ADDED: [2026-10-24 Sat 13:33]
+:END:
+
+Copy-only packaging must not wait behind full Cargo compilations: that
+would defeat the retained preview path. The supervisor clarified that the
+host build lock applies only while retention builds the executable. The
+copy/store/profile operations run outside that lock and serialize through
+their own per-user lock, as specified below.
+
+** Lock ruling
+:PROPERTIES:
+:ID: org:01a16f9f-e55e-73c7-9d36-22ea44835ea7
+:ADDED: [2026-10-24 Sat 13:35]
+:END:
+
+The supervisor clarified that the host build lock applies only to Cargo
+work in retention. Copying, store addition, the copy-only Nix package and
+profile replacement run outside that lock. Both preview targets now hold
+the independent =~/.cache/org-view/fast-deploy.lock= instead. This lock
+is independent of the selected retention cache, preventing separate cache
+settings from allowing concurrent profile changes.
+
+The isolated checks verify that both installation and removal hold the
+preview lock, that copy packaging does not take the Cargo lock, and that
+retention still receives the configured build-lock path. The successful live check ran without the former build-lock wait.
+
+** Final verification
+:PROPERTIES:
+:ID: org:01a16faf-fd1f-709d-9ead-40b0c451ad70
+:ADDED: [2026-10-24 Sat 13:52]
+:END:
+
+The initial implementation passed formatting, workspace clippy with
+warnings denied, the full workspace test suite, ShellCheck, isolated
+deployment checks and existing deploy/retention checks. The review fix
+and its final verification are recorded below.
+
+The live check's disposable directory and receipts have been removed.
+No retained binaries were created or deleted for this task. The preview
+entry is absent, and command resolution still selects the original main
+package. The main entry was never upgraded or otherwise modified.
+
+[[file-rev:a74cd341:scripts/fast-deploy.sh][The preview deployment script]]
+contains the final implementation, including its dedicated preview lock
+and retained runtime library references.
+
+** Review fix round 1
+:PROPERTIES:
+:ID: org:01a16fb9-f56b-711e-83c2-7e586c5f372d
+:ADDED: [2026-10-24 Sat 14:03]
+:END:
+The wrapper no longer exports =LD_LIBRARY_PATH=. Runtime paths remain
+explicit derivation inputs and are recorded in output metadata for Nix
+reference tracking. Editors and other children inherit the caller's
+library environment unchanged.
+
+The live check installed retained revision =8c8d643676fa= in 0.827 seconds
+and replaced it with =59f24a951aba= in 1.122 seconds. Both installed
+payloads matched their retained SHA-256 and produced identical print
+output with =LD_LIBRARY_PATH= absent from the launch environment. Nix
+registered both glibc and libgcc references through the metadata.
+
+The installed preview opened a fixture in a stub editor through the
+production editor handoff at widths 100 and 54. The stub verified that
+its parent was the preview's executable and that its environment had no
+=LD_LIBRARY_PATH=. Screen text and opened screenshots confirmed the
+viewer remained usable after each handoff. This check would fail with
+the reviewed wrapper, which injected the variable into children.
+
+Removal left the main profile object unchanged, and =which ov= resolves
+to the main package again. No preview remains installed. No Cargo build
+was needed for the live verification; its small copy derivations ran
+outside the Cargo build lock.
+
+The rebased fix is =a74cd341= on main =9bbe095e=. Formatting, workspace
+clippy with warnings denied and the full workspace test suite pass on
+that exact tip. ShellCheck, isolated wrapper regression checks and the
+existing deploy/retention checks also pass. Every Done-when item holds.
