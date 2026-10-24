@@ -63,7 +63,6 @@ One implementer for the group; each card is its own commit.
 - [[file:../C904/index.org][C904]] — Entry window owner tracks dirty and delivered state.
 - [[file:../C906/index.org][C906]] — Small per-turn polls armed by their triggers.
 - [[file:../C900/index.org][C900]] — Body paint keeps rows unaffected by linked-highlight changes.
-- [[file:../C627/index.org][C627]] — Interaction context attributes the log view to the stats mode.
 - [[file:../C644/index.org][C644]] — Break down pre-first-frame and main-thread directory setup.
 - [[file:../C751/index.org][C751]] — Asynchronous preview readiness for x d and other pickers.
 - [[file:../C745/index.org][C745]] — Asynchronous previews as their own interaction category.
