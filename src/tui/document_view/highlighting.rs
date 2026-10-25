@@ -18,6 +18,8 @@ pub(in crate::tui) struct CodeWorkset {
     pub(in crate::tui) collections: usize,
     #[cfg(test)]
     pub(in crate::tui) demands: usize,
+    #[cfg(test)]
+    pub(in crate::tui) admission_entries: usize,
 }
 
 #[derive(Clone, Copy)]
@@ -129,6 +131,10 @@ impl CodeWorkset {
             .is_some_and(|proof| (proof.first, proof.end) == (first, end) && !proof.waiting)
         {
             return (false, false);
+        }
+        #[cfg(test)]
+        {
+            self.admission_entries += 1;
         }
         let before = self.generation;
         self.ensure(caches);
@@ -479,6 +485,7 @@ mod interaction_tests {
         let source = "#+begin_src rust\nfn example() {}\n#+end_src\n\n".repeat(512);
         let mut app = App::new(&source, Path::new("settled-code.org"), 100, 30);
         settle_code(&mut app);
+        app.code_work.admission_entries = 0;
         let counts = (app.code_work.collections, app.code_work.demands);
         let (_, allocations) = crate::alloc_count::count_allocations(|| {
             for _ in 0..100 {
@@ -490,6 +497,7 @@ mod interaction_tests {
         });
         assert_eq!(allocations, 0);
         assert_eq!((app.code_work.collections, app.code_work.demands), counts);
+        assert_eq!(app.code_work.admission_entries, 0, "settled App admission");
         // A changed viewport requests only the newly intersecting blocks.
         app.top = app.view.code_blocks[300].start_row;
         app.visible_code_waiting();
@@ -497,6 +505,53 @@ mod interaction_tests {
         assert!(app.highlighted_code[300].is_some());
         assert!(app.highlighted_code[200].is_none());
         settle_code(&mut app);
+    }
+
+    #[test]
+    fn settled_viewport_work_does_not_reenter_collection_or_demand() {
+        let source = "#+begin_src rust\nfn example() {}\n#+end_src\n\n".repeat(512);
+        let app = App::new(&source, Path::new("settled-viewport.org"), 100, 30);
+        let mut preview = ViewportPreview {
+            lines: app.view.text.lines().map(str::to_owned).collect(),
+            source_lines: app.view.source_lines.clone(),
+            code_blocks: app.view.code_blocks.clone(),
+            code_work: Default::default(),
+            highlighted_code: std::iter::repeat_with(|| None)
+                .take(app.view.code_blocks.len())
+                .collect(),
+            source_start: 0,
+            source_end: source.len(),
+            render_width: window::render_width(app.rendered_width),
+            cursor: 0,
+            top: 0,
+            wheel_scrolled: false,
+        };
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+        while preview.admit_visible_code(&source, 0, 30).0
+            || preview.waiting_for_code_highlighting()
+        {
+            preview.poll_code_highlighting();
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::yield_now();
+        }
+        preview.code_work.admission_entries = 0;
+        let counts = (preview.code_work.collections, preview.code_work.demands);
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..100 {
+                assert_eq!(preview.admit_visible_code(&source, 0, 30), (false, false));
+                assert!(!preview.poll_code_highlighting());
+                assert!(!preview.waiting_for_code_highlighting());
+            }
+        });
+        assert_eq!(allocations, 0);
+        assert_eq!(
+            (preview.code_work.collections, preview.code_work.demands),
+            counts
+        );
+        assert_eq!(
+            preview.code_work.admission_entries, 0,
+            "settled viewport-stand-in admission"
+        );
     }
 
     #[test]
