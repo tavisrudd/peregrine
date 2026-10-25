@@ -339,7 +339,9 @@ commit card notes only when no worker's fast-forward is pending.
 - Quiet-host check (2026-10-24): after sending HOLD, wait until no
   `guarded-cargo`, `rustc` from the pinned toolchain or worktree test binary
   has run for 20 seconds before GO; paused ergodis processes (state `T`)
-  may stay.
+  may stay. A watcher that greps `ps` or `pgrep -f` for those names matches
+  its own `bash -c` command line and never reports quiet; exclude its PID
+  or match on `comm`.
 - Pane questions (2026-10-24): Codex can block on an in-pane multiple-choice
   question that never reaches the mailbox; when a worker is IDLE without a
   report, capture its pane before assuming it waits on a build.

@@ -29,6 +29,7 @@ CLOCK: [2026-10-24 Sat 15:56]--[2026-10-24 Sat 15:59] => 0:03
 CLOCK: [2026-10-24 Sat 16:18]--[2026-10-24 Sat 16:19] => 0:01
 CLOCK: [2026-10-24 Sat 16:20]--[2026-10-24 Sat 16:34] => 0:14
 CLOCK: [2026-10-24 Sat 16:35]--[2026-10-24 Sat 16:46] => 0:11
+CLOCK: [2026-10-24 Sat 17:14]--[2026-10-24 Sat 17:33] => 0:19
 :END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C894 [2026-10-23 Fri 20:38]
@@ -139,6 +140,12 @@ CLOCK: [2026-10-24 Sat 16:35]--[2026-10-24 Sat 16:46] => 0:11
 - Clock-out [2026-10-24 Sat 16:46]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a17035-2849-7072-84c1-332d9f099c18
+- Clock-in [2026-10-24 Sat 17:14]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17035-2849-7072-84c1-332d9f099c18
+- Clock-out [2026-10-24 Sat 17:33]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17035-2849-7072-84c1-332d9f099c18
 :END:
 #+title: C910 — Simplify today's landed work and move the terminal decoder out of vendored crossterm
 #+date: 2026-10-23
@@ -220,7 +227,7 @@ Done when:
   comparison, documented in =docs/context/measurement.org= as the default
   per-card regression guard; full retained binaries stay for performance
   cards and checkpoints.
-- [ ] The crossterm patch shrinks to the exposure the decoder needs; the
+- [X] The crossterm patch shrinks to the exposure the decoder needs; the
   decoder lives outside =vendor/=, with its tests.
 - [ ] C891's per-site intent clearing is replaced by one query-definition
   generation; its regression tests pass unchanged.
@@ -601,10 +608,10 @@ this reliability gate and the requested fix-round handoff.
 
 Move the decoder out of =vendor/crossterm= as described in the context.
 
-Implementation is committed as =c060dd74=, rebased onto =8c270c8b=.
-The full default-parallel workspace suite, fmt and post-rebase clippy pass
-on that exact tip. The first fast instruction guard rejects a small
-instruction increase; boundary-dispatch remediation is in progress.
+The implementation commits are =fb5792a2= and =06aabb04=, rebased onto
+=4e59da4d=. The full default-parallel workspace suite, fmt and clippy
+pass on that exact tip. Both fast guards reject instruction increases.
+The default two-approach budget is spent; the task is not ready.
 
 ** Question for supervisor
 :PROPERTIES:
@@ -655,8 +662,10 @@ a dependency cycle between crossterm's recognizer and our decoder.
 The UI-owned lazy reader and bounded query retention live in
 =src/tui/input_ingress.rs=. The vendor
 bridge retains only its thread-local reader guard, borrowed filter
-predicates and two reader methods. No raw transport or cursor-query
-policy moves.
+predicates for queries, a one-time public-event selection and two reader
+methods. The ordinary matcher remains library-owned and statically
+dispatched in the UI decoder. No raw transport or cursor-query policy
+moves.
 
 Vendor size comparison, relative to the unchanged pre-C894 vendor tree at
 =3df297ea^=, using =git diff --numstat= on =vendor/crossterm/=:
@@ -664,17 +673,17 @@ Vendor size comparison, relative to the unchanged pre-C894 vendor tree at
 | Revision          | Added | Removed | Net lines |
 |-------------------+-------+---------+-----------|
 | Before =22df3f54= |   525 |     174 |       351 |
-| Decoder move      |   211 |     274 |       -63 |
+| Static bridge     |   238 |     274 |       -36 |
 
-The move removes 414 net vendor lines. The negative final net includes
+The move removes 387 net vendor lines. The negative final net includes
 moving the direct adapter and its pre-existing tests out of the vendor
-tree too. The remaining ingress bridge has 76 lines; the direct adapter
+tree too. The remaining ingress bridge has 93 lines; the direct adapter
 is a two-line alias. Earlier transport and platform patches are retained.
 
 For the complete source/config patch against the upstream crossterm
 0.29.0 registry archive (=src/= and =Cargo.toml=, including deleted
 upstream paths), the corresponding figures are +3214/-2106 before and
-+2802/-2108 after: net +1108 to +694. Relocated upstream grammar files
++2829/-2108 after: net +1108 to +721. Relocated upstream grammar files
 contribute to both sides of those totals.
 
 Fermi estimate: the move removes no byte-processing or event-processing
@@ -698,15 +707,61 @@ search landing and responsive chrome, without escape residue.
 
 The first fast comparison, =8c270c8b= against =c060dd74= on CPU 17,
 uses Rust 1.99.0 and the standard kernel-wait quick guard. All six cases
-complete with matching frame output and adequate power. The corrected
+complete with matching written-row counts and adequate power. The corrected
 regression tests reject wide Org, narrow Org and narrow statistics:
 geometric instruction ratios are 1.001171, 1.001118 and 1.001491.
 The largest absolute A/A deviation is 0.148 percent. This is a rejected
 candidate, despite every equivalence test passing inside one percent.
 The added reader boundary loses static public-event filter dispatch;
 assembly also retains out-of-line calls to the tiny grammar adapters.
-The next bounded correction preserves that specialization across the
-bridge and exposes those adapter bodies for cross-crate inlining.
+The correction preserves that specialization across the bridge and
+exposes those adapter bodies for cross-crate inlining. Focused input,
+repository-document and routing tests pass, including the real-terminal
+contract for both input paths and their allocation checks.
+
+** Performance gate
+:PROPERTIES:
+:ID: org:01a17079-1de3-73db-a85b-d7253291f062
+:ADDED: [2026-10-24 Sat 17:32]
+:END:
+The second comparison rejects =06aabb04= against =4e59da4d= in every
+case. Completion and frame checks pass, as do corrected equivalence
+tests within one percent. The corrected regression tests take precedence.
+The static-dispatch correction does not close the regression, so the
+initial cost model is insufficient. The remaining cause is unconfirmed;
+allocation/layout effects and other generated-code changes have not been
+isolated. Neither measured candidate is accepted.
+
+| Surface    | Size   | Geometric ratio | Verdict |
+|------------+--------+-----------------+---------|
+| Org        | 170x48 |        1.002212 | Regress |
+| Rust       | 170x48 |        1.002110 | Regress |
+| Statistics | 170x48 |        1.002302 | Regress |
+| Org        | 54x30  |        1.002354 | Regress |
+| Rust       | 54x30  |        1.001518 | Regress |
+| Statistics | 54x30  |        1.002592 | Regress |
+
+The largest absolute A/A deviation is 0.172 percent. The largest current
+model-based MDE is 0.905 percent. Both clean native arms use Rust 1.99.0
+and the same fast-profile key, with UI-thread instructions counted on
+CPU 17. No wall-time or latency-distribution result is claimed.
+The static fixture hash below is SHA-256 of the concatenated bytes of
+=docs/context/render.org= and =src/tui.rs=, in that order:
+
+=ef0504c005c04686ec668ae587662e6eaa56fa4685ca85e4638f1cd690fa2d42=
+
+#+begin_src sh
+# Use Python with pyte; compare the two committed fast-tier arms on CPU 17.
+choom -n 1000 -- python3 scripts/bench_fast.py 4e59da4d 06aabb04 \
+  --cpu 17 --label C910-static-bridge
+#+end_src
+
+The [[file-rev:db6700fe:scripts/supervisor/PROTOCOL.md][worker protocol]] limits an unbudgeted task to two distinct approaches.
+The generic predicate bridge and the static-dispatch bridge have both
+been measured and rejected. Work stops with =budget-spent=; the task
+remains open. The supervisor must decide whether to authorize another
+bounded investigation or accept an explicitly documented instruction
+increase in return for the ownership simplification.
 
 * TODO Entry intent generation
 :PROPERTIES:
