@@ -51,6 +51,7 @@ every other member depends on it.
 - [[file:../C919/index.org][C919]] — Raw-read test fails with Interrupted under an optimized test build.
 - [[file:../C823/index.org][C823]] — Bracketed paste is never enabled.
 - [[file:../C839/index.org][C839]] — Terminal outline job failures.
+- [[file:../C922/index.org][C922]] — Last visible row of a Rust link preview stays uncoloured.
 
 
 ** 2. Small fixes
