@@ -2,14 +2,13 @@
 :PROPERTIES:
 :CARD_ID:  C840
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C364 bug hunt finding (2026-10-21)
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc/agent:a31058d7d3078a5b6
 :ID: org:01a161f2-4b14-74bf-a7e4-3e1bd7a1260a
 :ADDED: [2026-10-21 Wed 21:50]
-:CLOCK_SESSION_ID: 01a16f1a-a7ee-7532-b6a2-8fd14868ac8d
 :END:
 :CLOCK:
 CLOCK: [2026-10-24 Sat 14:15]--[2026-10-24 Sat 14:32] => 0:17
@@ -20,7 +19,8 @@ CLOCK: [2026-10-24 Sat 15:33]--[2026-10-24 Sat 15:58] => 0:25
 CLOCK: [2026-10-24 Sat 16:00]--[2026-10-24 Sat 16:03] => 0:03
 CLOCK: [2026-10-24 Sat 16:08]--[2026-10-24 Sat 16:35] => 0:27
 CLOCK: [2026-10-24 Sat 16:35]--[2026-10-24 Sat 16:38] => 0:03
-CLOCK: [2026-10-24 Sat 16:39]
+CLOCK: [2026-10-24 Sat 16:39]--[2026-10-24 Sat 16:48] => 0:09
+CLOCK: [2026-10-24 Sat 17:18]--[2026-10-24 Sat 17:36] => 0:18
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-24 Sat 14:15]
@@ -77,6 +77,19 @@ CLOCK: [2026-10-24 Sat 16:39]
 - Clock-in [2026-10-24 Sat 16:39]
   Agent: gpt-6.1-sol-high
   Session-ID: 01a16f1a-a7ee-7532-b6a2-8fd14868ac8d
+- Clock-out [2026-10-24 Sat 16:48]
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a16f1a-a7ee-7532-b6a2-8fd14868ac8d
+- Clock-in [2026-10-24 Sat 17:18]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f34-e8bd-7be3-b4b1-0b1437b430f6
+- Clock-out [2026-10-24 Sat 17:36]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f34-e8bd-7be3-b4b1-0b1437b430f6
+- Card state STARTED → DONE [2026-10-24 Sat 17:47]
+  Note: a4501b5b..74d5cf88
+  Agent: opus-5.5-medium
+  Session-ID: f28a0f47-dbbb-4a5b-8916-673fcb41dcb4
 :END:
 #+title: C840 — Source reflow failure recovery
 #+date: 2026-10-21
@@ -153,6 +166,12 @@ rather than widening the fix.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a16f34-e8bd-7be3-b4b1-0b1437b430f6
 - State "DONE"       from "TODO" [2026-10-24 Sat 16:38] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f34-e8bd-7be3-b4b1-0b1437b430f6
+- State "TODO"       from "DONE" [2026-10-24 Sat 17:18] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a16f34-e8bd-7be3-b4b1-0b1437b430f6
+- State "DONE"       from "TODO" [2026-10-24 Sat 17:35] \\
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a16f34-e8bd-7be3-b4b1-0b1437b430f6
 :END:
@@ -312,3 +331,71 @@ retry, followed by the complete green suite without code changes.
 The ordinary debug binary is restored, the worktree is clean, and no
 temporary hook, private server or viewer remains. Review fixes supersede
 the earlier verification at =968c94a2=.
+
+** Review 2026-10-24 fix round 1
+:PROPERTIES:
+:ID: org:01a1706b-9579-7640-ad1e-6dd577aefcf3
+:ADDED: [2026-10-24 Sat 17:17]
+:END:
+Verdict: land =0bac36cc=; fix =04a20ddc= first for one remaining P2.
+Both P2 findings from the earlier review are closed on this tip.
+
+1. P2, [[file-rev:04a20ddc:src/tui/source_view/projection.rs][Reflow]],
+   line 57: a completed, unpolled recovery result lacks retirement ownership
+   for its projection. Cancelling that job on a subsequent layout request
+   ([[file-rev:04a20ddc:src/tui/source_view.rs][project_rows]], line 3495)
+   drops the queued result on UI. Recovery projections are uncached, so
+   this releases the last =Arc<Vec<usize>>= for the whole-file counts array
+   there. Only =WindowAdoption.rows= carries =Retired=; wrapping rejected
+   results after polling does not cover cancellation before polling.
+   A probe on this tip waits for a 40,000-line recovery result, cancels
+   without polling and observes the last counts owner destroyed on UI.
+   This proves bulk deallocation ownership, not a measured frame delay or
+   a per-element destructor loop. Give the entire queued recovery payload
+   retirement ownership, taking it only for valid adoption. Add a
+   completed-but-unpolled cancellation regression.
+
+Verification:
+- The complete-syntax-cache regression passes on the candidate. Removing
+  the geometry-admission fix makes it fail before ordinary polling:
+  geometry is pending but optional work is zero.
+- The metadata regression passes on the candidate. Restoring synchronous
+  failed-window projection makes it fail with 12,000 versus 120,000 UI
+  metadata visits for the same window in 4,000- and 40,000-line files.
+  Candidate recovery performs zero such visits with wrapping on and off.
+- Normal-path additions remain scalar admission checks; no new per-frame
+  scan, I/O or syscall was found. Dense recovery preparation runs on the
+  existing worker. Ordinary partial-window UI bookkeeping remains the
+  previously documented debt, outside this recovery fix.
+- Private-terminal checks on a 480 KiB Rust file force full reflow failure
+  only after syntax is fully cached. At 100 and 54 columns, distant jumps
+  recover complete wrapped continuations and retain syntax colors;
+  wrapping off and horizontal line-end reveal draw without a panic.
+  All four screenshots were opened. Temporary probes and forced-error
+  source are removed, the original debug executable is restored, and the
+  private server and viewer are stopped.
+- The worker records the full-suite pass on exact tip =04a20ddc=; it was
+  not rerun. The reviewer ran the two focused positive checks and their
+  negative controls, plus the cancellation probe above.
+
+** Fix round 2
+:PROPERTIES:
+:ID: org:01a1706d-88c7-7100-a68a-cd95c04abf85
+:ADDED: [2026-10-24 Sat 17:19]
+:END:
+A completed recovery result must own retirement for the complete payload,
+including its uncached whole-file count array. The new regression prepares
+a 40,000-line recovery, waits for the production job queue to hold its
+result, then changes layout without polling that result. A final-field
+probe observes the last counts owner's destruction and its thread.
+The negative control fails because the probe observes the last counts
+owner destroyed on the UI thread. The job's result type now wraps the
+entire reflow payload in =Retired= before publication. Valid adoption alone
+takes the payload; cancelled and rejected results retain retirement
+ownership. The cancellation regression, existing failed-reflow regressions and
+clippy pass with the fix. The committed fix is =74d5cf88=, rebased onto main =93156e00=.
+Formatting, workspace clippy with warnings denied and the full workspace
+suite pass on that exact tip, including the cancellation regression.
+The worktree is clean; temporary verification artifacts are removed.
+This fix changes queued-payload ownership without changing UI behaviour;
+the earlier desktop and phone UI evidence remains applicable.
