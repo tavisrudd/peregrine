@@ -83,6 +83,7 @@ class KeyWorkerTests(unittest.TestCase):
     def test_new_thread_wake_is_not_reported_as_a_futex_wake(self):
         events = kernel_events()
         events[3]["name"] = "sched:sched_wakeup_new"
+        events[3]["detail"] = "viewer:20 [120] CPU:003"
         result = census.analyze_case(payload(), census.KernelTrace(events))
         job, = result["pool_jobs"]
         self.assertEqual(job["wake_kind"], "sched:sched_wakeup_new")
@@ -96,14 +97,40 @@ class KeyWorkerTests(unittest.TestCase):
             event("sched:sched_process_fork", 220000, "pid=20 child_pid=23"),
             rename(21, 230000, "ov-pool", "ov-other"),
             rename(22, 240000, "viewer", "ov-source-high"),
+            # A dedicated child can inherit ov-pool from its parent before
+            # pthread naming. It never joined the pool itself.
+            rename(23, 250000, "ov-pool", "ov-visible-file"),
         ]
         kernel = census.KernelTrace(events)
         self.assertEqual(census.descendants(10, kernel), {10, 20, 22, 23})
         self.assertEqual([job["tid"] for job in census.pool_jobs(10, kernel)], [20])
 
+    def test_source_service_cycle_includes_preemption_without_claiming_a_pool_job(self):
+        events = [
+            event("sched:sched_process_fork", 1000, "pid=10 child_pid=20"),
+            rename(20, 2000, "viewer", "ov-highlight-so"),
+            event("sched:sched_waking", 100000, "pid=20 target_cpu=3"),
+            event("sched:sched_switch", 120000, "idle:0 [120] R ==> ov-highlight-so:20 [120]"),
+            event("sched:sched_switch", 150000, "ov-highlight-so:20 [120] R+ ==> busy:21 [120]"),
+            event("sched:sched_switch", 170000, "busy:21 [120] S ==> ov-highlight-so:20 [120]"),
+            event("sched:sched_switch", 190000, "ov-highlight-so:20 [120] S ==> idle:0 [120]"),
+        ]
+        kernel = census.KernelTrace(events)
+        roots = [dict(event_id=1, start_ns=90000, end_ns=200000)]
+        cycle, = census.source_activity(10, roots, kernel)
+        self.assertEqual(cycle["event_candidates"], [1])
+        self.assertEqual(cycle["kernel_wake_ns"], 20000)
+        self.assertEqual(cycle["active_wall_ns"], 70000)
+        self.assertEqual(cycle["scheduled_ns"], 50000)
+        self.assertEqual(census.pool_jobs(10, kernel), [])
+        events[2]["tid"] = 31
+        cycle, = census.source_activity(10, roots, census.KernelTrace(events))
+        self.assertEqual(cycle["event_candidates"], [])
+
     def test_ambiguous_name_time_match_stays_unknown(self):
         events = kernel_events() + [
             event("sched:sched_process_fork", 125000, "pid=10 child_pid=21"),
+            rename(21, 126000, "viewer", "ov-pool"),
             rename(21, 130000, "ov-pool", census.os_name("Incremental search")),
             rename(21, 160000, census.os_name("Incremental search"), "ov-pool")]
         events.sort(key=lambda row: row["ns"])

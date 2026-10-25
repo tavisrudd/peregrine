@@ -7,7 +7,7 @@ Keep full reports and kernel records so analysis needs no timing rerun.
 from __future__ import annotations
 
 import argparse
-from bisect import bisect_right
+from bisect import bisect_left, bisect_right
 from collections import defaultdict
 import hashlib
 import json
@@ -60,6 +60,7 @@ class KernelTrace:
     def __init__(self, events):
         self.forks, self.renames = [], []
         self.waking, self.switches = defaultdict(list), defaultdict(list)
+        self.switch_out = defaultdict(list)
         self.futex = defaultdict(list)
         for event in events:
             name = event["name"]
@@ -71,6 +72,7 @@ class KernelTrace:
                 self.waking[wake.field(event, "pid")].append(event)
             elif name == "sched:sched_switch":
                 self.switches[wake.field(event, "next_pid")].append(event)
+                self.switch_out[wake.field(event, "prev_pid")].append(event)
             elif name == "syscalls:sys_enter_futex":
                 self.futex[event["tid"]].append(event)
 
@@ -92,7 +94,7 @@ def pool_jobs(pid, kernel):
     Dedicated services never return to ov-pool and are not counted as jobs.
     """
     owned = descendants(pid, kernel)
-    pending, jobs = {}, []
+    pending, jobs, members = {}, [], set()
     for event in kernel.renames:
         match = RENAME.fullmatch(event["detail"])
         if match is None:
@@ -101,11 +103,12 @@ def pool_jobs(pid, kernel):
         if tid not in owned:
             continue
         if new == "ov-pool":
+            members.add(tid)
             if tid in pending:
                 job = pending.pop(tid)
                 job["end_ns"] = event["ns"]
                 jobs.append(job)
-        elif old == "ov-pool":
+        elif old == "ov-pool" and tid in members:
             if tid in pending:
                 raise ValueError("overlapping pool job names")
             pending[tid] = dict(tid=tid, name=new, start_ns=event["ns"], end_ns=None)
@@ -163,6 +166,59 @@ def job_wake(job, kernel):
     return result
 
 
+def source_activity(pid, roots, kernel):
+    """Dedicated service wake cycles, not pool jobs or per-chunk task spans.
+
+    A cycle can include prefetch and several requests. Root time containment
+    supplies candidates only; it does not prove a foreground dependency.
+    """
+    if kernel is None or not roots:
+        return []
+    owned = descendants(pid, kernel)
+    threads = set()
+    for event in kernel.renames:
+        match = RENAME.fullmatch(event["detail"])
+        if match and int(match[1]) in owned and match[3] == "ov-highlight-so":
+            threads.add(int(match[1]))
+    first, last = min(root["start_ns"] for root in roots), max(root["end_ns"] for root in roots)
+    cycles = []
+    for tid in sorted(threads):
+        dispatches = kernel.switches.get(tid, [])
+        outgoing = kernel.switch_out.get(tid, [])
+        for waking in kernel.waking.get(tid, []):
+            if not first <= waking["ns"] <= last:
+                continue
+            candidates = [root["event_id"] for root in roots
+                          if waking["tid"] == pid and root["start_ns"] <= waking["ns"] <= root["end_ns"]]
+            cycle = dict(tid=tid, waker_tid=waking["tid"], wake_ns=waking["ns"],
+                         event_candidates=candidates)
+            at = bisect_left([event["ns"] for event in dispatches], waking["ns"])
+            if at == len(dispatches):
+                cycles.append(cycle)
+                continue
+            start = dispatches[at]
+            cpu_ns, end = 0, None
+            for dispatch in dispatches[at:]:
+                out_at = bisect_left([event["ns"] for event in outgoing], dispatch["ns"])
+                if out_at == len(outgoing):
+                    break
+                out = outgoing[out_at]
+                cpu_ns += out["ns"] - dispatch["ns"]
+                state = re.search(r"\bprev_state=(\S+)", out["detail"])
+                if state is None:
+                    state = re.search(r"\[\d+\]\s+(\S+)\s+==>", out["detail"])
+                if state is None:
+                    raise ValueError(f"unsupported scheduler state: {out}")
+                if not state[1].startswith("R"):
+                    end = out["ns"]
+                    break
+            cycle.update(dispatch_cpu=start["cpu"], kernel_wake_ns=start["ns"]-waking["ns"])
+            if end is not None:
+                cycle.update(end_ns=end, active_wall_ns=end-start["ns"], scheduled_ns=cpu_ns)
+            cycles.append(cycle)
+    return cycles
+
+
 def analyze_case(payload, kernel):
     reports, result = payload["result"]["reports"], payload["result"]
     records = merged_records(reports)
@@ -216,6 +272,8 @@ def analyze_case(payload, kernel):
             keys=[row["key"] for row in rows if row["type"] == "input_key"],
             commands=[row for row in rows if row["type"] == "command"],
             outcome=root["outcome"] if root else "missing",
+            start_ns=absolute(root["start_ns"]) if root else None,
+            end_ns=absolute(root["end_ns"]) if root else None,
             elapsed_ns=root["end_ns"] - root["start_ns"] if root else None,
             worker_requests=sum(item["phase"] == "WorkerTask" for item in tasks),
             syntax_stages=sum(item["phase"] != "WorkerTask" for item in tasks),
@@ -245,6 +303,8 @@ def analyze_case(payload, kernel):
     return dict(case=payload["case"], event_ids=sorted(ids), events=len(ids),
                 event_summaries=event_summaries, worker_spans=outputs,
                 pool_jobs=jobs, clock_join_tolerance_ns=tolerance,
+                source_service_cycles=source_activity(result["ui_tid"],
+                    [root for root in event_summaries if root["start_ns"] is not None], kernel),
                 limits="Worker spans are requests, not pool submissions. Kernel wake is wake attempt to dispatch. "
                        "Application thread tags are not OS TIDs; only unique name/time joins are attributed.")
 

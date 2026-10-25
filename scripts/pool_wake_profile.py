@@ -57,6 +57,14 @@ def field(event, key):
         match = re.search(r"==>\s+.*:(-?\d+)\s+\[\d+\]\s*$", event["detail"])
         if match:
             return int(match[1])
+    if key == "prev_pid" and event["name"] == "sched:sched_switch":
+        match = re.search(r":(-?\d+)\s+\[\d+\]\s+\S+\s+==>", event["detail"])
+        if match:
+            return int(match[1])
+    if event["name"] == "sched:sched_wakeup_new" and key in ("pid", "target_cpu"):
+        match = re.search(r":(-?\d+)\s+\[\d+\]\s+CPU:(\d+)\s*$", event["detail"])
+        if match:
+            return int(match[1 if key == "pid" else 2])
     if key == "op":
         match = re.search(r"\bop=(\S+)", event["detail"])
         operations = {"FUTEX_WAIT": 0, "FUTEX_WAKE": 1, "FUTEX_REQUEUE": 3,
