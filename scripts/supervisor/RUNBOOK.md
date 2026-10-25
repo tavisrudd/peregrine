@@ -333,3 +333,14 @@ commit card notes only when no worker's fast-forward is pending.
   guard; the full retained-binary benchmark (release, thin LTO, one codegen
   unit, as deployed) runs only for performance cards and periodic
   checkpoints. C910 builds the fast tier.
+- Fresh sessions between cards (2026-10-24): restart a worker's Codex
+  session before assigning its next card; sessions that reach 90 percent
+  context mid-card compact and lose detail.
+- Quiet-host check (2026-10-24): after sending HOLD, wait until no
+  `guarded-cargo`, `rustc` from the pinned toolchain or worktree test binary
+  has run for 20 seconds before GO; paused ergodis processes (state `T`)
+  may stay.
+- Pane questions (2026-10-24): Codex can block on an in-pane multiple-choice
+  question that never reaches the mailbox; when a worker is IDLE without a
+  report, capture its pane before assuming it waits on a build.
+
