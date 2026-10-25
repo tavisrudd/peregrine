@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C827
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C364 bug hunt finding (2026-10-21)
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,7 @@
 :END:
 :CLOCK:
 CLOCK: [2026-10-24 Sat 16:39]--[2026-10-24 Sat 16:46] => 0:07
+CLOCK: [2026-10-24 Sat 17:14]--[2026-10-24 Sat 17:25] => 0:11
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-24 Sat 16:39]
@@ -23,6 +24,16 @@ CLOCK: [2026-10-24 Sat 16:39]--[2026-10-24 Sat 16:46] => 0:07
 - Clock-out [2026-10-24 Sat 16:46]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a17018-b325-7182-ac9b-e9f19fa22c3f
+- Clock-in [2026-10-24 Sat 17:14]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17018-b325-7182-ac9b-e9f19fa22c3f
+- Clock-out [2026-10-24 Sat 17:25]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17018-b325-7182-ac9b-e9f19fa22c3f
+- Card state STARTED → DONE [2026-10-24 Sat 17:32]
+  Note: 112ae6e0
+  Agent: opus-5.5-medium
+  Session-ID: f28a0f47-dbbb-4a5b-8916-673fcb41dcb4
 :END:
 #+title: C827 — Controller snapshot cache byte budget
 #+date: 2026-10-21
@@ -62,39 +73,93 @@ Out of scope: the record limit itself, subprocess output bounds
 ([[file:../C343/index.org][C343]]).
 
 Done when:
-- [ ] One snapshot text ceiling applies to launch envelopes and =fs.read=
+- [X] One snapshot text ceiling applies to launch envelopes and =fs.read=
   replies, checked before the text is copied.
-- [ ] Cache insertion never leaves retained bytes over =MAX_CACHED_BYTES=, and
+- [X] Cache insertion never leaves retained bytes over =MAX_CACHED_BYTES=, and
   a snapshot shared by an alias and its canonical slot counts once.
-- [ ] A protocol test returning text just over the ceiling asserts the chosen
+- [X] A protocol test returning text just over the ceiling asserts the chosen
   policy (rejection or uncached admission); it fails on main.
 
 Stop and record if: rejecting large provider text breaks an existing provider
 contract or test fixture.
 
-* TODO One snapshot ceiling and bounded insertion
+* DONE One snapshot ceiling and bounded insertion
 :PROPERTIES:
 :ID: org:01a161d3-4ec3-77d5-a2e9-436c7609bdf0
 :ADDED: [2026-10-21 Wed 21:16]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-24 Sat 17:25] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17018-b325-7182-ac9b-e9f19fa22c3f
 :END:
 
 Share the launch-envelope text ceiling with =fs.read=, skip caching a
 snapshot that does not fit, and count shared snapshots once.
 
-WIP is committed on the assigned branch; work is paused at Tavis's request.
-The shared 16 MiB text ceiling rejects oversized ordinary replies before
-copying text. Cache accounting deduplicates aliases and producer originals,
-releases replacement references before sizing, and admits an over-budget
-packet/original pair without caching the packet. Live uncached authorities
-retain their change-tracking slots until released.
+The chosen policy is rejection above the shared 16 MiB UTF-8 text ceiling.
+Both initialization envelopes and ordinary replies check it before copying
+text into a snapshot. Exactly-at-limit text remains valid, including
+multibyte UTF-8.
+
+Cache insertion counts distinct snapshot text, including producer originals,
+once across aliases and canonical keys. Replacement releases target cache
+references before sizing. A packet whose own text and original together
+exceed the cache budget remains readable without caching the packet.
+The original remains owned by its consumer; its cache entry is independent.
+Uncached snapshot authorities protect their existing change-tracking slots
+until released. The accounting uses bounded stack storage and no new
+registry, allocations or UI polling.
 
 The oversized-reply and alias-accounting regressions both failed on the
-baseline. The frontend tests, including exact UTF-8 byte ceilings, cache
-replacement, uncached producer-context admission and zero-allocation
-accounting, pass with the WIP. Formatting and clippy passed before pause.
-No existing provider contract or fixture rejected the policy. All running
-commands have finished; no timing run was started.
+baseline. Frontend tests cover rejection, the exact byte ceiling, shared
+originals, replacement, cache eviction, uncached authority lifetime and
+change notification, with zero-allocation accounting. No existing provider
+contract or fixture required admission of text above the ceiling. Targeted
+tests, formatting, warning-free clippy and full workspace checks pass on the
+rebased final tip, =297adbb7=. The worktree is clean.
 
-Remaining closeout: review the diff, complete any required terminal
-validation, rebase onto current main, run full workspace checks on the final
-tip, record the final commit and gates, then report ready through the mailbox.
+[[file-rev:112ae6e0:src/frontend/protocol.rs][Text admission]]
+shares the ceiling with
+[[file-rev:112ae6e0:src/frontend/transport.rs][the transport cache]].
+
+Private-terminal checks at 100 and 54 columns accept an ordinary controller
+resource and reject an oversized reply with the snapshot-limit diagnostic.
+Opened screenshots show the accepted Org body/modeline and clean terminal
+restoration on failure; the diagnostic wraps legibly at phone width. Both
+viewer outcomes were checked, and the private server/viewers were stopped.
+
+** Review 2026-10-24
+:PROPERTIES:
+:ID: org:01a17077-947e-7119-b5ec-376657fb2316
+:ADDED: [2026-10-24 Sat 17:30]
+:END:
+Verdict for =297adbb7=: land; zero defects.
+
+- The shared ceiling is checked before launch-envelope cloning and before
+  the ordinary reply's snapshot byte copy. Exactly 16 MiB remains valid
+  by UTF-8 byte length; the protocol record ceiling stays independent.
+- Cache insertion accounts distinct snapshots and their producer originals,
+  releases replaced target references first, and leaves an over-budget
+  packet uncached. Alias/canonical sharing counts once. Nested originals
+  are rejected on both cache-hit and reply paths, so the bounded stack
+  accounting covers every reachable original. Uncached authorities retain
+  change tracking until their consumers release them. No UI polling or
+  global owner is added.
+- With the old reply admission and insertion behavior restored, the
+  oversized-reply regression fails because text is accepted, and the
+  alias regression fails because the fitting shared snapshot is evicted.
+  Restored candidate frontend checks pass, including the inclusive byte
+  ceiling, producer sharing, replacement, uncached authority and
+  zero-allocation accounting. The worker's exact-tip full-suite pass was
+  not repeated.
+- The stop rule is not triggered: no existing provider promise or fixture
+  requiring larger snapshot text was found. The current socket-backed
+  =c= provider already limits its documents to 4 MiB. Private-terminal
+  checks at 100 and 54 columns accept ordinary Org content and reject a
+  16 MiB-plus-one-byte reply with the snapshot-limit diagnostic. All four
+  screenshots were opened; body/modeline and wrapped diagnostics are
+  legible, and terminal attributes restore exactly for both exit paths.
+
+Temporary source changes and the debug executable are restored. The private
+server/viewers and reviewer-owned temporary directory are removed.
