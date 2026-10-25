@@ -249,7 +249,11 @@ document facade. Resize continues to retain source caches and native owners.
   existing reflow worker to prepare another bounded text window and all dense
   count, visibility, styling and version metadata. UI installs those arrays
   by ownership swap and retires replaced metadata off-thread; offscreen line
-  count does not add UI bookkeeping to permanent failure recovery. Results
+  count does not add UI bookkeeping to permanent failure recovery. The entire
+  queued reflow payload carries retirement ownership, including its uncached
+  count array. Cancellation before collection and rejection after collection
+  retire the payload off-thread; only valid adoption takes its contents.
+  Results
   retain fold, outline, theme and zoom identity checks. Dense metadata still
   scales with line count on the worker; only text projection is window-bounded.
   That layout request does not retry full-file text projection; a changed width

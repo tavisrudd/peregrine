@@ -1987,7 +1987,7 @@ pub(super) struct SourceView {
     literal_style_line: Option<usize>,
     point_part: Option<(usize, usize)>,
     literal_columns: ProjectionColumns,
-    projection_job: Option<WorkerJob<projection::Reflow>>,
+    projection_job: Option<WorkerJob<super::entry_view::Retired<projection::Reflow>>>,
     projection_recovery_window: Option<std::ops::Range<usize>>,
     /// A failed request stays windowed until its geometry or policy changes.
     projection_failed: bool,
@@ -3693,7 +3693,7 @@ impl SourceView {
                 versions: vec![0; total],
             };
             permit.check()?;
-            Ok(projection::Reflow {
+            Ok(super::entry_view::Retired::new(projection::Reflow {
                 projection: Arc::new(prepared),
                 window: Some(projection::WindowAdoption {
                     rows: super::entry_view::Retired::new(rows),
@@ -3702,7 +3702,9 @@ impl SourceView {
                     theme,
                     zoom,
                 }),
-            })
+                #[cfg(test)]
+                drop_probe: None,
+            }))
         }));
     }
 
@@ -6094,12 +6096,13 @@ impl SourceView {
                             && window.zoom == self.zoom_extent()
                     });
                     if applicable {
+                        let prepared = prepared.into_inner();
                         self.adopt_projection_rows(
                             prepared.projection,
                             prepared.window.map(|window| window.rows),
                         );
                     } else {
-                        drop(super::entry_view::Retired::new(prepared));
+                        drop(prepared);
                         self.source_dirty |= SOURCE_RESULTS_DIRTY;
                     }
                 }
@@ -17901,6 +17904,42 @@ mod tests {
             "the complete projection moved point off screen"
         );
         std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn completed_unpolled_recovery_cancellation_retires_the_counts_off_ui() {
+        let line = "0123456789 abcdefghij ".repeat(3) + " tailtail\n";
+        let (mut view, path) = open_ready("recovery-cancel", "txt", &line.repeat(40_000), None);
+        view.wait_until("initial projection", |view| view.projection_job.is_none());
+        view.suspend_highlighting();
+        view.resize(54, 30);
+        view.projection_job = Some(WorkerJob::spawn_waking("failed reflow", |_| {
+            Err("forced reflow failure".to_owned())
+        }));
+        view.wait_until("failed projection", |view| view.projection_job.is_none());
+        view.go_to(3500);
+        assert!(view.project_viewport_window());
+        let mut recovery = view.projection_job.take().unwrap().wait_result().unwrap();
+        assert!(recovery.window.is_some());
+        assert_eq!(recovery.projection.counts.len(), 40_000);
+        let counts = Arc::downgrade(&recovery.projection.counts);
+        assert_eq!(counts.strong_count(), 1, "uncached counts have one owner");
+        let (sent, received) = std::sync::mpsc::channel();
+        recovery.drop_probe = Some(projection::DropProbe(Box::new(move || {
+            sent.send((thread::current().id(), counts.strong_count()))
+                .unwrap();
+        })));
+        view.projection_job = Some(WorkerJob::spawn_waking("completed recovery", move |_| {
+            Ok(recovery)
+        }));
+        // Retain a completed result in the production job's queue. A new
+        // layout cancels it through project_rows without ordinary UI polling.
+        view.projection_job.as_mut().unwrap().wait_ready();
+        view.resize(80, 30);
+        let (dropped_on, owners) = received.recv_timeout(Duration::from_secs(10)).unwrap();
+        std::fs::remove_file(path).unwrap();
+        assert_eq!(owners, 0, "the last whole-file counts owner was destroyed");
+        assert_ne!(dropped_on, thread::current().id(), "counts destroyed on UI");
     }
 
     #[test]

@@ -56,13 +56,26 @@ impl RetainedCache<Key, LiteralProjection> {
 pub(super) struct Reflow {
     pub projection: Arc<LiteralProjection>,
     pub window: Option<WindowAdoption>,
+    // Last field: observe projection/count destruction after its other owners.
+    #[cfg(test)]
+    pub drop_probe: Option<DropProbe>,
 }
-impl From<Arc<LiteralProjection>> for Reflow {
+#[cfg(test)]
+pub(super) struct DropProbe(pub Box<dyn FnOnce() + Send>);
+#[cfg(test)]
+impl Drop for DropProbe {
+    fn drop(&mut self) {
+        (std::mem::replace(&mut self.0, Box::new(|| {})))();
+    }
+}
+impl From<Arc<LiteralProjection>> for Retired<Reflow> {
     fn from(projection: Arc<LiteralProjection>) -> Self {
-        Self {
+        Retired::new(Reflow {
             projection,
             window: None,
-        }
+            #[cfg(test)]
+            drop_probe: None,
+        })
     }
 }
 
