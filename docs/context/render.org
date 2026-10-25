@@ -451,8 +451,9 @@ inputs count toward the query byte budget.
   keep a compact pending-cache workset beside the cache vector. Projection
   installation resets the workset while transferring in-flight caches; settled
   collection and waiting queries do not walk absent or finished slots. Visible
-  demand retains its viewport and workset generation proof. Styling admission
-  still collects pending results after pacing, invalidating retained body paint
+  demand retains a viewport proof revoked by workset mutations. A settled
+  proof returns before collection or generation reads. Styling admission still
+  collects pending results after pacing, invalidating retained body paint
   when rows change. The frame's code-highlight bit schedules idle collection at
   its existing adoption point and re-arms while syntax or search work remains.
   =src/render/table.rs=: table layout

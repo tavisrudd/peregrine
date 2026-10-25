@@ -24,7 +24,6 @@ pub(in crate::tui) struct CodeWorkset {
 struct VisibleCodeProof {
     first: usize,
     end: usize,
-    generation: u64,
     waiting: bool,
 }
 
@@ -114,7 +113,7 @@ impl CodeWorkset {
         !self.pending.is_empty()
     }
 
-    pub(super) fn visible_waiting(
+    pub(super) fn admit_visible(
         &mut self,
         caches: &mut [Option<CodeHighlightCache>],
         source: &str,
@@ -122,15 +121,24 @@ impl CodeWorkset {
         width: usize,
         first: usize,
         end: usize,
-    ) -> bool {
+    ) -> (bool, bool) {
+        // Every demand, installation and collection mutation revokes this
+        // proof. Settled admission reads it alone, before workset collection.
+        if self
+            .visible
+            .is_some_and(|proof| (proof.first, proof.end) == (first, end) && !proof.waiting)
+        {
+            return (false, false);
+        }
+        let before = self.generation;
         self.ensure(caches);
         // The final styling admission also collects active jobs: a result
         // published during frame pacing must belong to this frame, even
         // when ordinary idle collection was skipped for queued input.
         self.poll(caches);
         if let Some(proof) = self.visible {
-            if (proof.first, proof.end, proof.generation) == (first, end, self.generation) {
-                return proof.waiting;
+            if (proof.first, proof.end) == (first, end) {
+                return (proof.waiting, self.generation != before);
             }
         }
         #[cfg(test)]
@@ -161,10 +169,9 @@ impl CodeWorkset {
         self.visible = Some(VisibleCodeProof {
             first,
             end,
-            generation: self.generation,
             waiting,
         });
-        waiting
+        (waiting, self.generation != before)
     }
 
     fn visible_pending(
@@ -175,7 +182,7 @@ impl CodeWorkset {
         end: usize,
     ) -> bool {
         if let Some(proof) = self.visible {
-            if (proof.first, proof.end, proof.generation) == (first, end, self.generation) {
+            if (proof.first, proof.end) == (first, end) {
                 return proof.waiting;
             }
         }
@@ -260,17 +267,15 @@ impl App {
         if let Some(preview) = self.viewport_preview.as_mut() {
             let first = preview.top.max(0) as usize;
             let end = (preview.top + viewport as isize).max(0) as usize;
-            let before = preview.code_work.generation;
-            let waiting = preview.visible_code_waiting(&self.source, first, end);
-            if preview.code_work.generation != before {
+            let (waiting, changed) = preview.admit_visible_code(&self.source, first, end);
+            if changed {
                 self.paint_revision = self.paint_revision.wrapping_add(1);
             }
             return waiting;
         }
         let first = self.frame_layout().content_top(self.top);
         let end = first.saturating_add(viewport).min(self.content_range().1);
-        let before = self.code_work.generation;
-        let waiting = self.code_work.visible_waiting(
+        let (waiting, changed) = self.code_work.admit_visible(
             &mut self.highlighted_code,
             &self.source,
             &self.view.code_blocks,
@@ -278,7 +283,7 @@ impl App {
             first,
             end,
         );
-        if self.code_work.generation != before {
+        if changed {
             self.paint_revision = self.paint_revision.wrapping_add(1);
         }
         waiting

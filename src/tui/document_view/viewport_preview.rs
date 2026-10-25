@@ -30,14 +30,24 @@ impl ViewportPreview {
         self.code_work.waiting()
     }
 
-    /// `App::visible_code_waiting` for the preview's rows `first..end`.
+    /// Boolean-only adapter for the retained admission probe.
+    #[cfg(test)]
     pub(in crate::tui) fn visible_code_waiting(
         &mut self,
         source: &str,
         first: usize,
         end: usize,
     ) -> bool {
-        self.code_work.visible_waiting(
+        self.admit_visible_code(source, first, end).0
+    }
+
+    pub(in crate::tui) fn admit_visible_code(
+        &mut self,
+        source: &str,
+        first: usize,
+        end: usize,
+    ) -> (bool, bool) {
+        self.code_work.admit_visible(
             &mut self.highlighted_code,
             &source[self.source_start..self.source_end],
             &self.code_blocks,
