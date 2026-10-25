@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C836
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C364 bug hunt finding (2026-10-21)
 :CREATED_BY: opus-5.5-medium
@@ -13,6 +13,7 @@
 :CLOCK:
 CLOCK: [2026-10-24 Sat 16:43]--[2026-10-24 Sat 16:45] => 0:02
 CLOCK: [2026-10-24 Sat 16:45]--[2026-10-24 Sat 16:46] => 0:01
+CLOCK: [2026-10-24 Sat 17:14]--[2026-10-24 Sat 17:29] => 0:15
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-24 Sat 16:43]
@@ -30,6 +31,16 @@ CLOCK: [2026-10-24 Sat 16:45]--[2026-10-24 Sat 16:46] => 0:01
 - Clock-out [2026-10-24 Sat 16:46]
   Agent: gpt-6-luna-medium
   Session-ID: 01a1700c-2fb0-7012-8981-7dc0e6175089
+- Clock-in [2026-10-24 Sat 17:14]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a1700c-2fb0-7012-8981-7dc0e6175089
+- Clock-out [2026-10-24 Sat 17:29]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a1700c-2fb0-7012-8981-7dc0e6175089
+- Card state STARTED → DONE [2026-10-24 Sat 17:30]
+  Note: 1bd8dfb7
+  Agent: opus-5.5-medium
+  Session-ID: f28a0f47-dbbb-4a5b-8916-673fcb41dcb4
 :END:
 #+title: C836 — Custom ID labels from canonical properties
 #+date: 2026-10-21
@@ -69,24 +80,40 @@ Out of scope: link resolution (already correct), ID links, a new property
 parser.
 
 Done when:
-- [ ] Inferred custom-ID labels come from the canonical, drawer-validated
+- [X] Inferred custom-ID labels come from the canonical, drawer-validated
   heading properties.
-- [ ] A regression with the same =:CUSTOM_ID:= line in a source block, in
+- [X] A regression with the same =:CUSTOM_ID:= line in a source block, in
   plain text and in a real drawer shows the real heading's title and
   resolves to the same heading; it fails on main.
-- [ ] Checked in a real terminal at 100 and 54 columns.
+- [X] Checked in a real terminal at 100 and 54 columns.
 
 Stop and record if: the canonical facts are not available on the render path
 that builds labels without a second structural pass.
 
-* TODO Labels from validated properties
+* DONE Labels from validated properties
 :PROPERTIES:
 :ID: org:01a161ed-f63b-72bd-b18e-2866a38ad457
 :ADDED: [2026-10-21 Wed 21:45]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-24 Sat 17:29] \\
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a1700c-2fb0-7012-8981-7dc0e6175089
+:END:
 
 Build the label map from the structure's property facts instead of a raw line
 scan, then add the fake-ID regression.
+
+The label builder now reads only validated property-drawer ranges in the
+render call's existing =OrgStructure=. It drops duplicate IDs, matching the
+resolver's ambiguity error. Tests resolve the same hash link through the
+inferred label and target selection with matching plain-text and Fake
+source-block lines; both resolve to the Real heading. A duplicate stays
+unlabeled while target resolution rejects it.
+At 100 and 54 columns the real terminal shows the inferred label as
+=Real target heading=; following the link lands on that heading.
+Validation passed: formatting, workspace clippy and all workspace tests
+(3503 passed, 49 ignored). Commit: =1bd8dfb=.
 
 ** Question for supervisor
 :PROPERTIES:
