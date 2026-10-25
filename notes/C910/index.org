@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C910
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: WAITING
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-10-23: code growth review; run after C894 lands
 :CREATED_BY: opus-5.5-medium
@@ -30,6 +30,7 @@ CLOCK: [2026-10-24 Sat 16:18]--[2026-10-24 Sat 16:19] => 0:01
 CLOCK: [2026-10-24 Sat 16:20]--[2026-10-24 Sat 16:34] => 0:14
 CLOCK: [2026-10-24 Sat 16:35]--[2026-10-24 Sat 16:46] => 0:11
 CLOCK: [2026-10-24 Sat 17:14]--[2026-10-24 Sat 17:33] => 0:19
+CLOCK: [2026-10-24 Sat 20:07]--[2026-10-24 Sat 20:11] => 0:04
 :END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C894 [2026-10-23 Fri 20:38]
@@ -146,6 +147,16 @@ CLOCK: [2026-10-24 Sat 17:14]--[2026-10-24 Sat 17:33] => 0:19
 - Clock-out [2026-10-24 Sat 17:33]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a17035-2849-7072-84c1-332d9f099c18
+- Clock-in [2026-10-24 Sat 20:07]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17035-2849-7072-84c1-332d9f099c18
+- Clock-out [2026-10-24 Sat 20:11]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17035-2849-7072-84c1-332d9f099c18
+- Card state STARTED → WAITING [2026-10-24 Sat 20:17]
+  Note: Decoder move landed 3ffb0fc0 (cost accepted); entry intent and duplicate review await Tavis
+  Agent: opus-5.5-medium
+  Session-ID: f28a0f47-dbbb-4a5b-8916-673fcb41dcb4
 :END:
 #+title: C910 — Simplify today's landed work and move the terminal decoder out of vendored crossterm
 #+date: 2026-10-23
@@ -600,18 +611,24 @@ will rebase for landing and the review worker will re-review the fixes.
 The corrected half-time timing remains unclaimed; it is separate from
 this reliability gate and the requested fix-round handoff.
 
-* TODO Decoder move
+* DONE Decoder move
 :PROPERTIES:
 :ID: org:01a16ec2-c0ec-7720-b3fe-4a9e72c0db0a
 :ADDED: [2026-10-24 Sat 09:33]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-24 Sat 20:10] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17035-2849-7072-84c1-332d9f099c18
+:END:
 
 Move the decoder out of =vendor/crossterm= as described in the context.
 
-The implementation commits are =fb5792a2= and =06aabb04=, rebased onto
-=4e59da4d=. The full default-parallel workspace suite, fmt and clippy
-pass on that exact tip. Both fast guards reject instruction increases.
-The default two-approach budget is spent; the task is not ready.
+The implementation commits are =d195dc6f= and =3ffb0fc0=, rebased onto
+=f190b713= without conflicts. Tavis accepts the measured instruction
+increase. Fmt, workspace/all-target clippy with zero warnings and one full
+default-parallel workspace suite pass on this exact tip. The decoder task
+is ready; the remaining tasks have not started.
 
 ** Question for supervisor
 :PROPERTIES:
@@ -689,7 +706,7 @@ contribute to both sides of those totals.
 Fermi estimate: the move removes no byte-processing or event-processing
 work, so instructions should be a wash. Grammar calls are statically
 dispatched. Injected reads gain bounded reader/predicate indirection;
-the fast instruction guard will check its effect on complete commands.
+the fast instruction guards below test its effect on complete commands.
 
 Possible follow-up, outside this task: own raw terminal transport and
 cursor queries in our crate. That would remove the vendor's reader
@@ -724,13 +741,20 @@ contract for both input paths and their allocation checks.
 :ID: org:01a17079-1de3-73db-a85b-d7253291f062
 :ADDED: [2026-10-24 Sat 17:32]
 :END:
+Acceptance (2026-10-24):
+
+Accepted by Tavis: about +0.2% UI-thread instructions on every surface in
+exchange for moving the decoder out of the vendor patch (-387 net lines);
+cause unconfirmed.
+
 The second comparison rejects =06aabb04= against =4e59da4d= in every
 case. Completion and frame checks pass, as do corrected equivalence
 tests within one percent. The corrected regression tests take precedence.
 The static-dispatch correction does not close the regression, so the
 initial cost model is insufficient. The remaining cause is unconfirmed;
 allocation/layout effects and other generated-code changes have not been
-isolated. Neither measured candidate is accepted.
+isolated. The statistical regression remains recorded; the acceptance
+above permits the static-dispatch implementation to proceed.
 
 | Surface    | Size   | Geometric ratio | Verdict |
 |------------+--------+-----------------+---------|
@@ -758,10 +782,55 @@ choom -n 1000 -- python3 scripts/bench_fast.py 4e59da4d 06aabb04 \
 
 The [[file-rev:db6700fe:scripts/supervisor/PROTOCOL.md][worker protocol]] limits an unbudgeted task to two distinct approaches.
 The generic predicate bridge and the static-dispatch bridge have both
-been measured and rejected. Work stops with =budget-spent=; the task
-remains open. The supervisor must decide whether to authorize another
-bounded investigation or accept an explicitly documented instruction
-increase in return for the ownership simplification.
+been measured and rejected by that guard. Work initially stopped with
+=budget-spent=. Tavis's acceptance above resolves that handoff. The
+rebased implementation passes its final code checks without further
+performance experiments.
+
+** Review 2026-10-24
+:PROPERTIES:
+:ID: org:01a1710f-aef6-717b-a249-1cec255a2f3a
+:ADDED: [2026-10-24 Sat 20:16]
+:END:
+Verdicts: =d195dc6f= land; =3ffb0fc0= land. Zero defects in the decoder
+move against base =f190b713=.
+
+- The
+  [[file-rev:3ffb0fc0:crates/ov-input/src/lib.rs][shared decoder and batch adapter]]
+  preserve sequence recognition, partial-read state, bare-Esc finalization,
+  first-byte/completing-read clocks and bounded storage. Direct sources
+  instantiate the same batch adapter through a type alias. The grammar
+  callbacks preserve event construction and static dispatch.
+- The
+  [[file-rev:3ffb0fc0:src/tui/input_ingress.rs][UI reader's poll/read bodies]]
+  match the previous reader after predicate/signature adaptation. Cursor
+  filters retain unrelated events in order, abort before exhausting their
+  128 slots, and preserve partial unread bytes. The query flag selects the
+  same cursor predicate. Source errors still propagate at the same read;
+  native EINTR handling, raw transport and cursor-query policy are unchanged.
+- The vendor bridge fits the ruling: one UI-only guard, one two-method
+  reader interface, borrowed query predicates and public-event selection,
+  plus grammar/timestamp exposure. The independent leaf crate avoids a
+  dependency cycle. No registry or second decoder is introduced.
+- All four former vendor adapter tests moved into application tests; their
+  assertions remain, and the warm-storage check now asserts zero actual
+  allocations. Existing streaming, timestamp, discard and real-PTY cursor
+  retention tests retain their bodies and switch only decoder imports.
+- The vendor figures reproduce: relative to the pre-C894 tree, +525/-174
+  becomes +238/-274, removing 387 net lines. The bridge has 93 lines.
+  Against upstream 0.29.0, source/config totals also match the card when
+  rename detection is disabled: +3214/-2106 becomes +2829/-2108.
+
+The debug UI passes at 100 and 54 columns with listener off and on:
+fragmented CSI and Unicode input, Alt-x, cancellation, search landing,
+picker paste, resize and answered inline cursor queries. All four
+screenshots were opened; Unicode cells and chrome align without escape
+residue. The worker records fmt, clippy and the full workspace suite
+passing on this exact tip; review did not repeat that suite. Tavis's
+accepted instruction increase remains recorded, and the gate was not rerun.
+
+The worktree is clean. The previous debug executable is restored, private
+viewers are stopped and review temporary files are removed.
 
 * TODO Entry intent generation
 :PROPERTIES:
