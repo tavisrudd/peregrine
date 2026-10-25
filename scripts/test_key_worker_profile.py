@@ -1,0 +1,184 @@
+"""Offline census joins and lifecycle guards; no viewer or tracing is started."""
+import subprocess
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from scripts import key_worker_profile as census
+
+
+def event(name, ns, detail, tid=10, cpu=2):
+    return dict(name=name, ns=ns, detail=detail, tid=tid, cpu=cpu)
+
+
+def rename(tid, ns, old, new):
+    return event("task:task_rename", ns,
+                 f"pid={tid} oldcomm={old} newcomm={new} oom_score_adj=1000", tid)
+
+
+def kernel_events():
+    return [
+        event("sched:sched_process_fork", 1000, "comm=viewer pid=10 child_comm=pool child_pid=20"),
+        rename(20, 2000, "viewer", "ov-pool"),
+        event("syscalls:sys_enter_futex", 99000, "op=FUTEX_WAKE|FUTEX_PRIVATE_FLAG"),
+        event("sched:sched_waking", 100000, "comm=ov-pool pid=20 target_cpu=3"),
+        event("sched:sched_switch", 120000, "prev_pid=0 next_pid=20", tid=0, cpu=3),
+        rename(20, 130000, "ov-pool", census.os_name("Incremental search")),
+        rename(20, 160000, census.os_name("Incremental search"), "ov-pool"),
+    ]
+
+
+def payload():
+    spans = [dict(type="span", event_id=1, span_id=1, thread_id=1,
+                  phase="Dispatch", start_ns=90000, end_ns=110000)]
+    labels = []
+    for identity, start, end in ((2, 140000, 145000), (3, 150000, 155000)):
+        spans.append(dict(type="span", event_id=1, span_id=identity, thread_id=8,
+                          phase="WorkerTask", start_ns=start, end_ns=end))
+        labels.append(dict(type="attribute", event_id=1, span_id=f"{identity:016x}",
+                           key="ov.task.name", value="Incremental search"))
+    records = spans + labels + [
+        dict(type="event_ended", event_id=1, start_ns=90000, end_ns=170000, outcome="presented"),
+        dict(type="command", event_id=1, namespace=["core"], mode_prefix="source", name="isearch"),
+        dict(type="input_key", event_id=1, key="s"),
+    ]
+    report = dict(trace=dict(transport_records_dropped=0, records=records),
+                  resourceSpans=[dict(scopeSpans=[dict(spans=[
+                      dict(spanId=f"{span['span_id']:016x}",
+                           startTimeUnixNano=str(10**12 + span["start_ns"]))
+                      for span in spans])])])
+    return dict(case="search", anchors=[dict(monotonic_ns=0, realtime_ns=10**12,
+                                            uncertainty_ns=2)] * 2,
+                result=dict(ui_tid=10, event_ids=[1], reports=[report]))
+
+
+class KeyWorkerTests(unittest.TestCase):
+    def test_request_spans_do_not_double_count_one_pool_submission(self):
+        result = census.analyze_case(payload(), census.KernelTrace(kernel_events()))
+        summary, = result["event_summaries"]
+        self.assertEqual(summary["worker_requests"], 2)
+        self.assertEqual(summary["associated_pool_jobs"], 1)
+        self.assertEqual(summary["observed_submissions"], 1)
+        self.assertEqual(summary["commands"][0]["mode_prefix"], "source")
+        job, = result["pool_jobs"]
+        self.assertEqual(job["causal_event_ids"], [1])
+        self.assertEqual(job["kernel_wake_ns"], 20000)
+        self.assertEqual(job["futex_to_waking_ns"], 1000)
+        self.assertEqual(job["dispatch_to_name_ns"], 10000)
+        self.assertEqual({span["tid"] for span in result["worker_spans"]}, {20})
+        self.assertEqual({span["thread_tag"] for span in result["worker_spans"]}, {8})
+
+    def test_hot_reuse_does_not_reuse_the_previous_wake(self):
+        events = kernel_events() + [
+            rename(20, 250000, "ov-pool", "ov-next"),
+            rename(20, 280000, "ov-next", "ov-pool")]
+        kernel = census.KernelTrace(events)
+        first, second = census.pool_jobs(10, kernel)
+        first["previous_end_ns"] = 0
+        second["previous_end_ns"] = first["end_ns"]
+        self.assertEqual(census.job_wake(first, kernel)["kernel_wake_ns"], 20000)
+        self.assertEqual(census.job_wake(second, kernel), {})
+
+    def test_new_thread_wake_is_not_reported_as_a_futex_wake(self):
+        events = kernel_events()
+        events[3]["name"] = "sched:sched_wakeup_new"
+        result = census.analyze_case(payload(), census.KernelTrace(events))
+        job, = result["pool_jobs"]
+        self.assertEqual(job["wake_kind"], "sched:sched_wakeup_new")
+        self.assertEqual(job["kernel_wake_ns"], 20000)
+        self.assertNotIn("futex_to_waking_ns", job)
+
+    def test_foreign_processes_and_dedicated_services_are_not_pool_jobs(self):
+        events = kernel_events() + [
+            event("sched:sched_process_fork", 200000, "parent_pid=99 child_pid=21"),
+            event("sched:sched_process_fork", 210000, "pid=10 child_pid=22"),
+            event("sched:sched_process_fork", 220000, "pid=20 child_pid=23"),
+            rename(21, 230000, "ov-pool", "ov-other"),
+            rename(22, 240000, "viewer", "ov-source-high"),
+        ]
+        kernel = census.KernelTrace(events)
+        self.assertEqual(census.descendants(10, kernel), {10, 20, 22, 23})
+        self.assertEqual([job["tid"] for job in census.pool_jobs(10, kernel)], [20])
+
+    def test_ambiguous_name_time_match_stays_unknown(self):
+        events = kernel_events() + [
+            event("sched:sched_process_fork", 125000, "pid=10 child_pid=21"),
+            rename(21, 130000, "ov-pool", census.os_name("Incremental search")),
+            rename(21, 160000, census.os_name("Incremental search"), "ov-pool")]
+        events.sort(key=lambda row: row["ns"])
+        result = census.analyze_case(payload(), census.KernelTrace(events))
+        self.assertTrue(all(span["job_matches"] == 2 for span in result["worker_spans"]))
+        self.assertTrue(all("tid" not in span for span in result["worker_spans"]))
+        self.assertEqual(result["event_summaries"][0]["associated_pool_jobs"], 0)
+
+    def test_syntax_stages_and_untraced_jobs_remain_distinct(self):
+        raw = payload()
+        records = raw["result"]["reports"][0]["trace"]["records"]
+        for row in records:
+            if row.get("phase") == "WorkerTask":
+                row["phase"] = "Stage"
+            if row.get("key") == "ov.task.name":
+                row.update(key="ov.stage.name", value="syntax chunk")
+        result = census.analyze_case(raw, None)
+        summary, = result["event_summaries"]
+        self.assertEqual(summary["syntax_stages"], 2)
+        self.assertEqual(summary["worker_requests"], 0)
+        self.assertEqual(summary["observed_submissions"], 0)
+        self.assertTrue(all("tid" not in row for row in result["worker_spans"]))
+
+    def test_trace_loss_and_inconsistent_epoch_reject_analysis(self):
+        raw = payload()
+        report = raw["result"]["reports"][0]
+        report["trace"]["transport_records_dropped"] = 1
+        with self.assertRaisesRegex(ValueError, "transport"):
+            census.analyze_case(raw, None)
+        report["trace"]["transport_records_dropped"] = 0
+        exported = report["resourceSpans"][0]["scopeSpans"][0]["spans"][0]
+        exported["startTimeUnixNano"] = str(int(exported["startTimeUnixNano"]) + 1)
+        with self.assertRaisesRegex(ValueError, "epoch"):
+            census.analyze_case(raw, None)
+
+    def test_os_names_match_production_normalization_and_kernel_limit(self):
+        self.assertEqual(census.os_name(" -- Mixed  case_ "), "ov-mixed-case-")
+        self.assertEqual(census.os_name("Incremental search"), "ov-incremental-")
+        self.assertIsNone(census.os_name("nonascii-é"))
+
+    def test_existing_private_server_is_never_killed(self):
+        args = SimpleNamespace(binary=Path("/binary"), output=Path("/output"))
+        with patch.object(census.subprocess, "run", return_value=SimpleNamespace(returncode=0)), \
+                patch.object(census, "cleanup_viewers") as cleanup, \
+                patch.object(census.wake, "bounded_run") as launch:
+            with self.assertRaisesRegex(RuntimeError, "already exists"):
+                census.run(args)
+            cleanup.assert_not_called()
+            launch.assert_not_called()
+
+    def test_failed_collection_always_cleans_up(self):
+        args = SimpleNamespace(binary=Path("/binary"), output=Path("/output"))
+        with patch.object(census.subprocess, "run", return_value=SimpleNamespace(returncode=1)), \
+                patch.object(census.Path, "mkdir"), \
+                patch.object(census.subprocess, "check_output", return_value="commit"), \
+                patch.object(census.wake, "binary_digest", return_value="digest"), \
+                patch.object(census.wake, "bounded_run", side_effect=RuntimeError("stopped")), \
+                patch.object(census, "cleanup_viewers") as cleanup:
+            with self.assertRaisesRegex(RuntimeError, "stopped"):
+                census.run(args)
+            cleanup.assert_called_once_with(args.binary, args.output)
+
+    def test_changed_binary_between_arms_stops_collection(self):
+        args = SimpleNamespace(binary=Path("/binary"), output=Path("/output"))
+        with patch.object(census.subprocess, "run", return_value=SimpleNamespace(returncode=1)), \
+                patch.object(census.Path, "mkdir"), patch.object(census.Path, "write_text"), \
+                patch.object(census.subprocess, "check_output", return_value="commit"), \
+                patch.object(census.wake, "binary_digest", return_value="digest"), \
+                patch.object(census.Path, "read_text", return_value='{"sha256":"changed","collector_revision":"commit"}'), \
+                patch.object(census.wake, "bounded_run", return_value=subprocess.CompletedProcess([], 0, "", "")) as launch, \
+                patch.object(census, "cleanup_viewers"):
+            with self.assertRaisesRegex(RuntimeError, "changed between arms"):
+                census.run(args)
+            self.assertEqual(launch.call_count, 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

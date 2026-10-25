@@ -24,7 +24,7 @@ from types import SimpleNamespace
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import pool_wake_profile as wake
 
-EVENTS = ("sched:sched_waking", "sched:sched_switch", "sched:sched_process_fork",
+EVENTS = ("sched:sched_waking", "sched:sched_wakeup_new", "sched:sched_switch", "sched:sched_process_fork",
           "task:task_rename", "syscalls:sys_enter_futex")
 RENAME = re.compile(r"pid=(\d+) oldcomm=(.*?) newcomm=(.*?) oom_score_adj=-?\d+")
 
@@ -67,7 +67,7 @@ class KernelTrace:
                 self.forks.append(event)
             elif name == "task:task_rename":
                 self.renames.append(event)
-            elif name == "sched:sched_waking":
+            elif name in ("sched:sched_waking", "sched:sched_wakeup_new"):
                 self.waking[wake.field(event, "pid")].append(event)
             elif name == "sched:sched_switch":
                 self.switches[wake.field(event, "next_pid")].append(event)
@@ -117,7 +117,7 @@ def os_name(label):
     # Worker labels are ASCII static strings; preserve unsupported names as unknown.
     if not label.isascii():
         return None
-    return ("ov-" + re.sub(r"[^a-z0-9]+", "-", label.lower()))[:15]
+    return ("ov-" + re.sub(r"[^a-z0-9]+", "-", label.lower()).lstrip("-"))[:15]
 
 
 def epoch_offset(reports, records):
@@ -151,13 +151,14 @@ def job_wake(job, kernel):
         return result
     waking = wakes[0]
     result.update(waker_tid=waking["tid"], wake_ns=waking["ns"],
+                  wake_kind=waking["name"],
                   dispatch_cpu=dispatch["cpu"],
                   kernel_wake_ns=dispatch["ns"] - waking["ns"],
                   dispatch_to_name_ns=job["start_ns"] - dispatch["ns"])
     calls = [event for event in kernel.futex.get(waking["tid"], [])
              if job["previous_end_ns"] <= event["ns"] <= waking["ns"]
              and wake.field(event, "op") & 127 == 1]
-    if calls:
+    if calls and waking["name"] == "sched:sched_waking":
         result["futex_to_waking_ns"] = waking["ns"] - calls[-1]["ns"]
     return result
 
@@ -207,6 +208,10 @@ def analyze_case(payload, kernel):
         rows = [record for record in records if record["event_id"] == event_id]
         root = next((row for row in rows if row["type"] == "event_ended"), None)
         tasks = [item for item in outputs if item["event_id"] == event_id]
+        if root:
+            for item in tasks:
+                item["within_root_ns"] = max(0, min(item["end_ns"], absolute(root["end_ns"])) -
+                    max(item["start_ns"], absolute(root["start_ns"])))
         event_summaries.append(dict(event_id=event_id,
             keys=[row["key"] for row in rows if row["type"] == "input_key"],
             commands=[row for row in rows if row["type"] == "command"],
@@ -278,12 +283,14 @@ def collect(args):
         motion_keys=16, motion_deadline=time.monotonic() + 780)
     original_mask = os.sched_getaffinity(0)
     os.sched_setaffinity(0, {2})  # driver apart from the committed CPU-17 workload
-    for target, direction, size in motion.QUICK_CASES:
-        name = "motion-" + motion.case_name(target, direction, size).replace("/", "_")
-        capture(name, lambda target=target, direction=direction, size=size, name=name:
-            motion.run_case(motion_args, args.binary, target, direction, size,
-                            root / name, environment, repo, capture_report=True))
-    os.sched_setaffinity(0, original_mask)
+    try:
+        for target, direction, size in motion.QUICK_CASES:
+            name = "motion-" + motion.case_name(target, direction, size).replace("/", "_")
+            capture(name, lambda target=target, direction=direction, size=size, name=name:
+                motion.run_case(motion_args, args.binary, target, direction, size,
+                                root / name, environment, repo, capture_report=True))
+    finally:
+        os.sched_setaffinity(0, original_mask)
     corpus = root / "fixture"
     source = latency.fixture(corpus)
     params = SimpleNamespace(binary=args.binary, outputdir=root / "cases", samples=8,
@@ -333,6 +340,8 @@ def run(args):
     if check.returncode == 0:
         raise RuntimeError("private tmux server already exists")
     args.output.mkdir(exist_ok=False)
+    expected = (wake.binary_digest(args.binary), subprocess.check_output(
+        ["git", "rev-parse", "HEAD"], cwd=Path(__file__).resolve().parent.parent, text=True).strip())
     deadline = time.monotonic() + 840
     try:
         for arm in ("control", "null", "traced"):
@@ -349,6 +358,9 @@ def run(args):
             (args.output / (arm + ".stderr")).write_text(completed.stderr)
             if "lost" in completed.stderr.lower():
                 raise RuntimeError("kernel trace event loss")
+            manifest = json.loads((output / "manifest.json").read_text())
+            if (manifest["sha256"], manifest["collector_revision"]) != expected:
+                raise RuntimeError("binary or collector revision changed between arms")
             print("completed", arm, flush=True)
     finally:
         cleanup_viewers(args.binary, args.output)
@@ -366,7 +378,7 @@ def main():
             parser.error("binary is required for collection")
         args.binary = args.binary.resolve(strict=True)
     def expired(_signal, _frame):
-        raise TimeoutError("C918 collection budget exhausted")
+        raise RuntimeError("C918 collection budget exhausted")
     if args.mode == "collect":
         signal.signal(signal.SIGALRM, expired)
         signal.alarm(args.budget_s)
