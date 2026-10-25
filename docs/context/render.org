@@ -26,6 +26,11 @@ Command availability uses this proof to distinguish survey navigation in a whole
 host document from expanded includes or generated content. Survey answer mutation
 adds local-file metadata requirements separately.
 
+Unlabeled Org hash links infer their displayed label from =CUSTOM_ID= properties
+inside the renderer's parsed property-drawer ranges. Text elsewhere, including
+source blocks, cannot claim an ID. Duplicate values are omitted from the label
+map because link resolution treats them as ambiguous.
+
 Prepared action ranges cache terminal columns and opaque action IDs for each
 copied row run. Hover eligibility remains a separate flag; non-hover chart
 ranges participate in linked selection without gaining link hover styling.

@@ -3494,21 +3494,36 @@ fn bare_url_len_with_work(text: &str, mut visited: impl FnMut(usize)) -> Option<
     (end > scheme).then_some(end)
 }
 
-fn custom_id_labels(source: &str, headings: &HeadingArena) -> StableHashMap<String, String> {
+fn custom_id_labels(source: &str, structure: &OrgStructure) -> StableHashMap<String, String> {
     let mut labels = StableHashMap::default();
-    let mut offset = 0;
-    for raw in source.split_inclusive('\n') {
-        let line = raw.trim();
-        if line
-            .get(..11)
-            .is_some_and(|prefix| prefix.eq_ignore_ascii_case(":custom_id:"))
-        {
-            let id = line[11..].trim();
-            if let Some(heading) = headings.before(offset).filter(|_| !id.is_empty()) {
-                labels.insert(id.to_owned(), headings.title(heading).to_owned());
+    let mut duplicates = std::collections::HashSet::new();
+    for drawer in structure.drawers.iter().filter(|drawer| drawer.properties) {
+        let Some(heading) = structure.headings.before(drawer.start) else {
+            continue;
+        };
+        for line in source[drawer.start..drawer.end].lines() {
+            let line = line.trim();
+            if line
+                .get(..11)
+                .is_some_and(|prefix| prefix.eq_ignore_ascii_case(":custom_id:"))
+            {
+                let value = &line[11..];
+                if !value.chars().next().is_some_and(char::is_whitespace) {
+                    continue;
+                }
+                let id = value.trim();
+                if id.is_empty() || duplicates.contains(id) {
+                    continue;
+                }
+                if labels
+                    .insert(id.to_owned(), structure.headings.title(heading).to_owned())
+                    .is_some()
+                {
+                    labels.remove(id);
+                    duplicates.insert(id.to_owned());
+                }
             }
         }
-        offset += raw.len();
     }
     labels
 }
@@ -6788,7 +6803,7 @@ fn render_reference_with_policy<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
     } = *input;
     let rules = layout.markup_rules();
     let structure = visible_source_with_rules(source, folded, show_drawers, rules, literals, todo);
-    let labels = custom_id_labels(source, &structure.headings);
+    let labels = custom_id_labels(source, &structure);
     let fill_width = layout.width(width);
     let width = layout.columns(width);
     let table_widths = table_layouts(
@@ -11373,6 +11388,49 @@ mod tests {
             .text
             .contains("\x1b[1;4;38;2;81;175;239mNumerical obstruction"));
         assert!(!view.text.contains("#part:numerical"));
+    }
+
+    #[test]
+    fn custom_id_labels_follow_validated_property_owners() {
+        let source = "* Real\n:PROPERTIES:\n:CUSTOM_ID: shared\n:END:\n* Text impostor\n:CUSTOM_ID: shared\n* Fake\n#+begin_src org\n:CUSTOM_ID: shared\n#+end_src\nPlain :CUSTOM_ID: shared text.\nSee [[#shared]].\n";
+        let view = render_view(source, 90, false, &Folds::new(), false);
+        let shown = ov_text::strip_ansi(&view.text);
+        assert!(shown.contains("See Real."), "{shown}");
+        assert!(!shown.contains("See Fake."), "{shown}");
+        let followed = crate::target_selection::internal_link(
+            source,
+            std::path::Path::new("test.org"),
+            "#shared",
+        )
+        .unwrap()
+        .unwrap();
+        assert!(matches!(
+            followed,
+            crate::target_selection::InternalLink::Here(
+                crate::navigation_target::InitialTarget::Jump(
+                    crate::navigation_target::JumpTarget::Line(1)
+                )
+            )
+        ));
+    }
+
+    #[test]
+    fn duplicate_custom_id_labels_match_ambiguous_link_resolution() {
+        let source = "* First\n:PROPERTIES:\n:CUSTOM_ID: duplicate\n:END:\n* Second\n:PROPERTIES:\n:CUSTOM_ID: duplicate\n:END:\nSee [[#duplicate]].\n";
+        let view = render_view(source, 90, false, &Folds::new(), false);
+        let shown = ov_text::strip_ansi(&view.text);
+        assert!(!shown.contains("See First."), "{shown}");
+        assert!(!shown.contains("See Second."), "{shown}");
+        assert!(shown.contains("duplicate"), "{shown}");
+        let error = match crate::target_selection::internal_link(
+            source,
+            std::path::Path::new("test.org"),
+            "#duplicate",
+        ) {
+            Err(error) => error,
+            Ok(_) => panic!("duplicate custom ID unexpectedly resolved"),
+        };
+        assert!(error.to_string().contains("more than once"));
     }
 
     #[test]
