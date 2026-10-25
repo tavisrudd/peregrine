@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C918
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-10-24: explain the UI-to-worker wake tail first; look for lower-hanging fruit than the wake
 :CREATED_BY: opus-5.5-medium
@@ -18,6 +18,10 @@ CLOCK: [2026-10-24 Sat 15:32]--[2026-10-24 Sat 15:49] => 0:17
 CLOCK: [2026-10-24 Sat 16:00]--[2026-10-24 Sat 16:00] => 0:00
 CLOCK: [2026-10-24 Sat 16:05]--[2026-10-24 Sat 16:23] => 0:18
 CLOCK: [2026-10-24 Sat 16:23]--[2026-10-24 Sat 16:39] => 0:16
+CLOCK: [2026-10-24 Sat 17:17]--[2026-10-24 Sat 17:26] => 0:09
+CLOCK: [2026-10-24 Sat 17:31]--[2026-10-24 Sat 17:33] => 0:02
+CLOCK: [2026-10-24 Sat 17:45]--[2026-10-24 Sat 18:09] => 0:24
+CLOCK: [2026-10-24 Sat 18:09]--[2026-10-24 Sat 18:18] => 0:09
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-24 Sat 14:20]
@@ -65,6 +69,34 @@ CLOCK: [2026-10-24 Sat 16:23]--[2026-10-24 Sat 16:39] => 0:16
 - Clock-out [2026-10-24 Sat 16:39]
   Agent: gpt-6.1-sol-high
   Session-ID: 01a16f1a-a7ee-7532-b6a2-8fd14868ac8d
+- Clock-in [2026-10-24 Sat 17:17]
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a16f1a-a7ee-7532-b6a2-8fd14868ac8d
+- Clock-out [2026-10-24 Sat 17:26]
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a16f1a-a7ee-7532-b6a2-8fd14868ac8d
+- Clock-in [2026-10-24 Sat 17:31]
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a16f1a-a7ee-7532-b6a2-8fd14868ac8d
+- Clock-out [2026-10-24 Sat 17:33]
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a16f1a-a7ee-7532-b6a2-8fd14868ac8d
+- Clock-in [2026-10-24 Sat 17:45]
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a16f1a-a7ee-7532-b6a2-8fd14868ac8d
+- Clock-out [2026-10-24 Sat 18:09]
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a16f1a-a7ee-7532-b6a2-8fd14868ac8d
+- Clock-in [2026-10-24 Sat 18:09]
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a16f1a-a7ee-7532-b6a2-8fd14868ac8d
+- Clock-out [2026-10-24 Sat 18:18]
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a16f1a-a7ee-7532-b6a2-8fd14868ac8d
+- Card state STARTED → DONE [2026-10-24 Sat 18:19]
+  Note: ba046e7f..09ad5dae; follow-ups C920 C921
+  Agent: opus-5.5-medium
+  Session-ID: f28a0f47-dbbb-4a5b-8916-673fcb41dcb4
 :END:
 #+title: C918 — Pool wake tail and key-path worker cost
 #+date: 2026-10-24
@@ -110,10 +142,10 @@ Done when:
   class of the woken thread per sample, idle state or frequency where
   observable, time split between submit, kernel wake and job entry), with
   the same 30 ms spacing as C914.
-- [ ] Key-path pool use is counted on the committed motion workload and on
+- [X] Key-path pool use is counted on the committed motion workload and on
   preview, search and source highlighting interactions: which keys submit
   a job and wait for its result, and job wake versus job run time.
-- [ ] A ranked list of fixes with expected savings, each mapped to an
+- [X] A ranked list of fixes with expected savings, each mapped to an
   existing card or proposed as a new one (the supervisor files cards),
   with changing how workers wait last unless the evidence puts it first.
 - [X] Every wall-time run reported =state=measure= first and stayed under
@@ -335,13 +367,23 @@ clippy with warnings denied, the full workspace suite and the Python
 parser/resume checks pass. The worktree is clean, and production behavior
 and layouts are unchanged.
 
-* TODO Key-path pool use
+* DONE Key-path pool use
 :PROPERTIES:
 :ID: org:01a16fc9-39e4-7334-a80f-0c231c287ee3
 :ADDED: [2026-10-24 Sat 14:20]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-24 Sat 18:16] \\
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a16f1a-a7ee-7532-b6a2-8fd14868ac8d
+:END:
 
 Count and time pool jobs that keys wait on.
+
+Delivered: the census and its timing stop condition are recorded in the
+[[id:org:01a17094-8400-7136-a76e-711356b0c88f][key-path report]]. Foreground pool requests are confined to previews
+and search in this cohort; source highlighting uses its dedicated actor.
+Final tip =09ad5dae= passes all required checks.
 
 ** Census draft
 :PROPERTIES:
@@ -356,10 +398,119 @@ offline regressions and a review before any timing request. No key-path
 collection has run. Use the existing Python environment containing pyte;
 the default Python does not include that terminal decoder dependency.
 
-* TODO Ranked fixes
+** Census plan
+:PROPERTIES:
+:ID: org:01a17071-6bcb-709b-bb3b-b59a1083db2e
+:ADDED: [2026-10-24 Sat 17:24]
+:END:
+
+The census join and lifecycle checks pass with the existing observer tests.
+Formatting, workspace clippy and the focused pool observation contract also
+pass. The draft is WIP-committed at =10e8a638= before the C827 review.
+No collection had run at that checkpoint; the census result below supersedes
+this draft.
+
+The rebased collector tip =4f11714f= passes formatting, workspace clippy
+with warnings denied, the full workspace suite and the offline Python
+checks. The retained application digest still matches its release record.
+No key-path collection has run. The next action is the quiet-host request
+below; current main may advance before the research branch is landed.
+
+The collector preserves the existing observers' keys, pacing and completion
+rules. Offline checks cover request-versus-submission counts, hot pool
+reuse, new-thread wakes, foreign processes, dedicated syntax services,
+ambiguous joins, transport loss, clock calibration and deadline cleanup.
+No key-path collection has run.
+
+The proposed window uses the retained native application from =b0f22fad=
+for three identical arms: untraced control, independent untraced null,
+and traced. Each arm runs:
+- The six committed quick motion cases, with sixteen alternating keys at
+  30 ms spacing. UI remains on CPU 17, with the driver on CPU 2.
+- Eight distinct directory preview selections at each of 100 and 54
+  columns, using the existing deterministic directory fixture.
+- 512 downward source-edge keys at each width on the committed large
+  source-view file, crossing fresh highlighting demand.
+- Two native isearch cycles in Org and Rust at each width, including
+  single-byte edits, broadening, repeat and cancellation.
+
+The latter cases retain CPUs 0-23 and their existing response-gated
+observer with automatic frame pacing. There are fourteen cases and 1,224
+selected key roots per arm; setup and diagnostic dump roots are excluded.
+No timing matrix, new placement arm or production hook is introduced.
+Expected duration is three to six minutes with a fourteen-minute hard cap
+and owned-viewer cleanup. Collection completion immediately reports
+measurement-finished; decoding and analysis use saved records offline.
+
+The trace records pool job-name intervals, process/thread ancestry,
+scheduler wake/dispatch and futex calls. Request spans retain their causal
+EventId and execution duration; dedicated syntax stages remain separate.
+Latest-request drains count as one physical pool submission even when
+they handle several requests. A wake-to-dispatch interval is not the full
+submit cost. Unique name/time joins supply OS thread IDs; process-local
+trace tags are never treated as kernel IDs. Semantic readiness ownership
+in production code, rather than temporal overlap alone, identifies work
+that a key waits for. Missing or ambiguous attribution remains unknown.
+
+The independent null exposes ordinary variation. Compare traced case
+costs with that A/A floor and stop at unusable perturbation, event loss
+or unavailable trace access; do not add timing runs to repair the data.
+Small preview/search samples describe observed costs, not supported tail
+percentile estimates. A new state=measure request and GO are required.
+
+** Census result
+:PROPERTIES:
+:ID: org:01a17095-9298-72e9-89e1-6577fff9aece
+:ADDED: [2026-10-24 Sat 18:03]
+:END:
+The [[id:org:01a17094-8400-7136-a76e-711356b0c88f][key-path report]] records all three approved arms and fourteen cases
+per arm, completed in about 96 seconds. Measurement-finished is mailed
+immediately. No timing arm is repeated; both parser corrections and the
+scheduler-role audit use the saved raw trace.
+
+The 1,224 keys per arm include 84 foreground pool requests: distinct
+previews and incremental search. Warm motion and source scrolls have no
+associated pool jobs. Metadata and retirement traffic remain separate
+from foreground dependencies. The trace contains 182 associated retirement
+jobs; counting causal task spans alone would miss most of them. Dedicated
+source highlighting runs during scrolls and retains a causal-span gap;
+its scheduler activity is reported without inventing per-key task spans.
+
+The fine-timing stop rule is reached: some traced contrasts exceed the
+A/A floor, so no precise wake speedup is accepted and no further timing
+is attempted. Counts and individual phase observations support the
+bounded result. The ranking task can use those conclusions without
+another measurement window. Final tip =09ad5dae= passes formatting,
+workspace clippy, the full workspace suite and the offline Python checks.
+
+* DONE Ranked fixes
 :PROPERTIES:
 :ID: org:01a16fc9-39e4-7334-a80f-0c22b8959f4a
 :ADDED: [2026-10-24 Sat 14:20]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-24 Sat 18:16] \\
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a16f1a-a7ee-7532-b6a2-8fd14868ac8d
+:END:
 
 Rank the fixes from the two tasks above.
+
+** Ranked route
+:PROPERTIES:
+:ID: org:01a170a0-eee6-71fb-807f-470c09b7d027
+:ADDED: [2026-10-24 Sat 18:15]
+:END:
+The [[id:org:01a1709d-3265-72d2-b1e8-4dc9a33729f0][ranked recommendations]] put shared asynchronous preview readiness
+and retained document search rows first, mapped to C751 and C667.
+Proposed follow-ups batch small retirement work and avoid heap construction
+of pooled job names while preserving off-UI disposal and thread identity.
+The paced completion decision remains held on C752; worker wait policy is
+last. Each entry states the expected dependency, work or allocation saved,
+with observed time bounds and its remaining validation limit.
+
+The supervisor owns filing the proposed cards. No production fix, new card,
+placement policy or additional timing run is introduced. Both requested
+research tasks are recorded. Final tip =09ad5dae= passes formatting,
+warning-free workspace clippy, the full workspace suite and the offline
+Python checks. No further task is started.

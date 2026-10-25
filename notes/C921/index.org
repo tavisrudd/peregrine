@@ -1,0 +1,57 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C921
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C918 ranked fixes, item 4 (codex-3, vetted by supervisor 2026-10-24)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: f28a0f47-dbbb-4a5b-8916-673fcb41dcb4
+:ID: org:01a170a3-a72b-743e-8f0c-6dc3b9acc5ad
+:ADDED: [2026-10-24 Sat 18:18]
+:END:
+#+title: C921 — Pooled job names without heap construction
+#+date: 2026-10-24
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a170a3-a72b-743e-8f0c-6dc245320827
+:ADDED: [2026-10-24 Sat 18:18]
+:END:
+
+The [[id:org:01a1709d-3265-72d2-b1e8-4dc9a33729f0][C918 ranked recommendations]] (item 4) found that the pool's
+[[file-rev:b0f22fad:src/worker/pool.rs][job_name]] builds a normalized
+=String= for every labelled job, then sets the OS thread name on entry and
+reset. The census saw 282 such pool intervals; the time saved is unknown,
+but one allocation per ordinary labelled job can go.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a170a3-a72b-743e-8f0c-6dc1d12a4e90
+:ADDED: [2026-10-24 Sat 18:18]
+:END:
+
+Prepare the bounded OS label on the stack or in typed retained metadata
+instead of a heap =String=, keeping the useful thread names and panic
+context.
+
+Allowed paths: =src/worker/pool.rs=, its tests, the background-work context
+doc.
+
+Done when:
+- [ ] A =count_allocations= test shows no allocation for naming a labelled
+  pooled job; it fails on main.
+- [ ] Thread names and panic context are unchanged (existing tests, or one
+  new test asserting the name).
+
+Stop and record if: the OS naming call itself needs an owned buffer that
+cannot live on the stack or in retained metadata.
+
+* TODO Pooled job names without heap construction
+:PROPERTIES:
+:ID: org:01a170a3-a72b-743e-8f0c-6dc0f080dda7
+:ADDED: [2026-10-24 Sat 18:18]
+:END:
+
+One commit: stack or retained job labels, with the allocation test.

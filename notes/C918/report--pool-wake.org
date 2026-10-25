@@ -169,3 +169,300 @@ scripts/retain-bin.sh c1edd53c --tests
 choom -n 1000 -- python3 scripts/pool_wake_profile.py RETAINED_TESTS \
   --output NEW_OUTPUT --samples 500 --rounds 2
 #+end_src
+
+* Key-path census
+:PROPERTIES:
+:ID: org:01a17094-8400-7136-a76e-711356b0c88f
+:ADDED: [2026-10-24 Sat 18:02]
+:END:
+Warm interior motion and source scrolling do not wait on pool work in this
+cohort. Preview loading and incremental search do. Their foreground task
+counts agree across control, independent null and traced arms. Retirement
+also creates substantial pool traffic during search, although it is not a
+foreground result that the key waits for.
+
+There are 1,224 selected keys per arm. Of these, 84 have a foreground pool
+request: sixteen distinct previews, thirty-two Org search edits and
+thirty-six source search edits/cancellations. This sampling deliberately
+contains 1,024 source scrolls; the fraction is not a model of user traffic.
+The 96 committed quick-motion keys have no worker-task span or associated
+pool job. No pool-wait change can improve those measured warm keys.
+
+| Case                 | Keys | Foreground requests | Other task spans | Associated pool jobs |
+|----------------------+------+---------------------+------------------+----------------------|
+| Quick motion, six    |   96 |                   0 |                0 |                    0 |
+| Source scroll, 100   |  512 |                   0 |                0 |                    0 |
+| Source scroll, 54    |  512 |                   0 |                0 |                    0 |
+| Preview, 100         |    8 |                   8 |                8 |                   20 |
+| Preview, 54          |    8 |                   8 |                8 |                   21 |
+| Org search, 100      |   22 |                  16 |                0 |                   50 |
+| Org search, 54       |   22 |                  16 |                0 |                   51 |
+| Source search, 100   |   22 |                  18 |               18 |                   70 |
+| Source search, 54    |   22 |                  18 |               18 |                   70 |
+
+Task columns are identical across arms. The physical job column is from the
+traced arm. All 136 selected worker-task spans join one job-name interval
+and OS thread. A latest-request drain is counted once even when it has
+several request spans; the response-gated foreground requests here occupy
+distinct drains. There are 282 associated pool intervals: 84 foreground,
+16 metadata and 182 retirement jobs. One foreground drain has no joined
+kernel wake; its task span and name interval remain counted.
+
+The Preview task holds the synchronous entry preview barrier. Each preview
+selection also starts metadata work, which the foreground-pending predicate
+excludes. Three desktop metadata tasks execute entirely after the key ends.
+Search insertion, broadening and retyping wait on Incremental search.
+Opening isearch and repeating a ready match have no pool request in these
+fixtures. Source cancellation has an additional search request to prepare
+its restored state; Org cancellation does not. Both source search cycles
+therefore have nine foreground requests rather than Org's eight.
+
+Source search has eighteen causal entry-retire spans per width, but the
+kernel sees fifty-two retirement jobs per width. Org has thirty-four and
+thirty-five retirement jobs, and preview has four and five. Those extra
+intervals are associated through the UI waker during a selected root;
+they are not additional foreground dependencies. Retirement jobs without
+an application context have no WorkerTask span, so counting spans alone
+would miss them. The 36 traced source retirement spans take a median of
+about 1.4-1.6 us, while each still incurs pool admission and naming.
+
+** Highlighting boundary
+:PROPERTIES:
+:ID: org:01a17094-8400-7136-a76e-71126312bbd3
+:ADDED: [2026-10-24 Sat 18:02]
+:END:
+The scroll fixture is the committed 723,380-byte source-view file, above
+the complete-cache threshold. The dedicated syntax thread does run during
+scrolling. Kernel records show four desktop and three phone service wakes
+inside selected key roots. Their active service cycles take 264-417 us;
+wake-to-dispatch takes 21-335 us. Every such cycle continues after its
+key's completed-result boundary, consistent with prefetch and publication
+before all queued work finishes. A whole service cycle is not one chunk
+or one foreground request.
+
+There are no matching key-owned syntax-stage spans. Scheduler records
+therefore establish service activity, not exact per-key syntax-task start
+and end. The remaining observed service wakes fall in the envelope's dump
+or inter-key gaps and are not counted as key work. Do not turn absent
+stage spans into an assertion that highlighting did no work. Source
+highlighting uses its dedicated actor, so it is not a pool-wake candidate;
+[[file:../C793/index.org][the syntax-session ownership card]] owns changing that lifetime.
+
+** Observed costs
+:PROPERTIES:
+:ID: org:01a17094-8400-7136-a76e-71112c08953f
+:ADDED: [2026-10-24 Sat 18:02]
+:END:
+Values below are microseconds, medians from the traced arm. Kernel wake is
+wake attempt to dispatch; run is the application's worker-task wall span.
+Neither is CPU time or the full submit cost. The table describes these
+observations, not accepted speed ratios or supported tail estimates.
+
+| Foreground task       | Requests | Wake p50 | Run p50 |
+|-----------------------+----------+----------+---------|
+| Preview, 100          |        8 |    39.73 |  287.68 |
+| Preview, 54           |        8 |    19.44 |  214.78 |
+| Org search, 100       |       16 |    42.74 |  279.51 |
+| Org search, 54        |       16 |    18.79 |  224.92 |
+| Source search, 100    |       18 |    31.51 |   67.69 |
+| Source search, 54     |       18 |    23.65 |   73.15 |
+
+Seventeen of the eighteen desktop source requests have a joined wake.
+Dispatch-to-job-name medians are about 9-31 us for these foreground jobs;
+that interval includes scheduling and part of naming, not an isolated
+measurement of the two naming syscalls. The largest joined foreground
+wake is 803 us. A short task can encounter the tail found by the no-op
+harness, but the median preview and Org search execution exceeds its
+median wake cost.
+
+Phone-width completion is often paced near one 60 Hz interval, while the
+foreground job itself is below a millisecond. Control/null phone search
+medians are 17.44-17.51 ms for Org and 17.33-17.37 ms for source. Source
+scroll medians are 12.26 and 13.18 ms. Desktop source search is itself
+unstable: its control median is 16.30 ms and its null is 0.34 ms. Frame
+pacing and run conditions must be separated before attributing those
+completion times to a worker wake. No frame-policy change is proposed
+without the decision on [[file:../C752/index.org][the paced selection card]].
+
+** Census conditions and limits
+:PROPERTIES:
+:ID: org:01a17094-8400-7136-a76e-7110f3b7a7d1
+:ADDED: [2026-10-24 Sat 18:02]
+:END:
+The approved collection runs all three arms and fourteen cases per arm
+in about 96 seconds, below its fourteen-minute cap. It mails
+measurement-finished immediately. No build runs during collection. The
+native release application is =b0f22fad=, Rust 1.99.0 with native CPU
+settings; its SHA-256 is
+=8da8cc42a4f995ef5b5ff70fb47a21184f7cf380ce91445b888056b2d31eea5c=.
+The committed collector/corpus revision is =4f11714f=. Subsequent parser
+corrections use these saved records; no arm is repeated.
+
+All arms use =OV_UI_ACTIVE_WAIT=on= and =OV_UI_WAIT_HINT=kernel=,
+the committed motion benchmark's input-wait profile. These elapsed times
+are not the deployed monitored-wait default. Dependency counts still
+identify which pool results the operations need. Motion disables ASLR;
+the other existing observers retain their normal launch policy.
+
+The six quick motion cases retain sixteen fixed-deadline keys at 30 ms,
+UI CPU 17 and driver CPU 2. Other cases inherit CPUs 0-23 and the existing
+response-gated observer with automatic frame pacing. Preview visits eight
+distinct files per width. Source scrolls use 512 Down keys per width after
+the existing setup. Search uses two cycles per mode/width with one physical
+key per edit. Diagnostic dumps retain current evidence outside selected
+roots. Application transport and kernel capture report no loss; every
+selected root has its required completion evidence.
+
+The scheduler trace records wake, new-thread wake, switch, fork, naming
+and futex entry. Pool membership requires the thread's own ov-pool naming,
+so a dedicated child inheriting that name from its parent is excluded.
+An incomplete job stays explicit. Application thread tags are not OS TIDs;
+only unique name/time matches supply that mapping. Unix/application and
+kernel monotonic clocks join through bracketing anchors plus a 5 us
+matching allowance; per-case allowances are 5.36-5.88 us. Missing wakes
+and ambiguous joins remain unknown, not zero.
+
+Tracing contrasts exceed the observed A/A floor in several case medians.
+For example, desktop source-scroll medians are 201.20 us control,
+200.47 us null and 98.43 us traced. That faster trace arm does not prove
+a causal tracing improvement; scheduling and frame populations also vary.
+All three use a changing mix of fast physical and SMT cores. The motion
+instruction counts are much steadier, differing by less than 0.03% across
+arms. Counts and individual phase boundaries remain useful, but precise
+wall-time comparisons are rejected. This reaches the card's stop rule
+for fine timing: no additional trace experiment or timing rerun is made.
+The result is a bounded census rather than a calibrated wake speedup.
+
+** Census reproduction
+:PROPERTIES:
+:ID: org:01a17099-a245-72aa-bbd3-b01948d6d02a
+:ADDED: [2026-10-24 Sat 18:07]
+:END:
+The [[file-rev:4f11714f:scripts/key_worker_profile.py][collection revision]]
+fixes the corpus and observer definitions used for this run. The
+[[file-rev:09ad5dae:scripts/key_worker_profile.py][final offline analyzer]]
+and [[file-rev:09ad5dae:scripts/test_key_worker_profile.py][its regressions]]
+cover compact scheduler formats, inherited thread names, hot reuse,
+request-versus-drain counts, source-service preemption and cleanup.
+The code changes only test harnesses and scripts, never production layout
+or scheduling. The report retains the useful conclusions; reproduction
+requires fresh collection rather than disposable cached artifacts.
+
+Final tip =09ad5dae= passes formatting, workspace clippy with warnings
+denied, the full workspace suite and offline parser/observer checks.
+Only the permitted test-only hop harness and scripts differ from its main
+base. Temporary datasets and private viewers are removed at handoff.
+
+Use a Python environment containing pyte. From an isolated checkout of the
+collection revision, retain the recorded application revision. A fresh run
+requires a new quiet-host GO. Decode its saved output from an isolated
+checkout of the final analyzer; that offline operation starts no viewer.
+
+#+begin_src sh
+# From collection revision 4f11714f, retain the native release application.
+scripts/retain-bin.sh b0f22fad
+# Only after a new GO; use that retained application and a fresh output path.
+choom -n 1000 -- python3 scripts/key_worker_profile.py run \
+  --binary RETAINED_APP --output NEW_OUTPUT
+# From analyzer revision 09ad5dae, reuse only the saved records.
+choom -n 1000 -- python3 scripts/key_worker_profile.py analyze \
+  --output NEW_OUTPUT
+#+end_src
+
+* Ranked fixes
+:PROPERTIES:
+:ID: org:01a1709d-3265-72d2-b1e8-4dc9a33729f0
+:ADDED: [2026-10-24 Sat 18:11]
+:END:
+Prefer removing foreground dependencies and avoidable work before changing
+how pool threads wait. The ordering combines evidence, implementation
+scope and existing user decisions; it is not a measured speedup ordering.
+Observed durations below are diagnostic bounds from the kernel-wait
+benchmark profile. None is a validated saving for the monitored default.
+Only the two research tasks are delivered here; no production fix or new
+card is created.
+
+1. [[file:../C751/index.org][Asynchronous preview readiness]].
+   This already-approved shared policy removes one waited Preview request
+   from every distinct selection in the cohort. Its observed median run
+   is 0.21-0.29 ms, plus a variable wake; neither disappears from preview
+   delivery, but the tree/selection no longer waits for it. That is a
+   larger removable foreground dependency than the observed 19-40 us
+   median wake. Preserve the last complete preview and existing publication
+   checks. Use this card's own comparison to establish the net key saving.
+
+2. [[file:../C667/index.org][Shared document search rows]].
+   The existing card identifies equal-fold copies of prepared document
+   rows and correspondence. Org search spends a median 0.22-0.28 ms in
+   the worker, versus 19-43 us in its observed wake. Sharing retained
+   immutable rows attacks execution on each edit without moving scans
+   onto UI or changing cancellation. The complete task duration is an
+   upper bound on recoverable time, not a claim that every microsecond
+   is copying; the copy's share still needs the card's attribution.
+
+3. Proposed card: bounded retirement batching.
+   The trace associates 182 retirement jobs with the selected keys,
+   compared with 84 foreground pool requests. Source retirement spans
+   do about 1.4-1.6 us of destruction at their medians. Batch small retired
+   values through an existing typed owner so a bounded group shares a
+   pool admission, naming pair and wake. Expected savings are fewer
+   background submissions and less scheduling traffic; no direct
+   end-to-end saving is established because keys do not await retirement.
+   Keep cancellation, rejected-result ownership and off-UI bulk disposal
+   intact. The supervisor can file this as a focused follow-up to
+   [[file:../C767/index.org][pooled finite work]], using
+   [[file-rev:09ad5dae:src/tui/entry_view.rs][Retired and Retirement]].
+
+4. Proposed card: pooled job names without heap construction.
+   [[file-rev:b0f22fad:src/worker/pool.rs][job_name]] constructs a normalized
+   String for each labeled job, then changes the OS name on entry and
+   reset. Preserve those useful names and panic context, but prepare the
+   bounded OS label on the stack or in typed retained metadata. This can
+   remove one name allocation per ordinary labeled job; the 282 associated
+   pool intervals show the potential repetition. Its time saving is
+   unknown. Dispatch-to-name includes scheduling and tracing, so its
+   9-31 us medians do not measure that allocation or either syscall.
+
+5. Paced completion policy, conditional on a user decision.
+   Affected phone completions cluster around a 16.7 ms frame interval,
+   far above the sub-millisecond foreground jobs. Eliminating an unnecessary
+   extra publication interval could save up to one interval for an affected
+   completion; this cohort does not prove that the interval is unnecessary.
+   [[file:../C752/index.org][The selection/preview decision]] remains held,
+   and [[file:../C746/index.org][the unchanged-flush pacing fix]] is already
+   done. Do not disable the 60 FPS policy to improve a benchmark. If the
+   user wants a different query/completion contract, the supervisor can
+   file a bounded search-publication follow-up that preserves the output
+   budget and separates prompt feedback from accepted results.
+
+6. Worker wait policy, last.
+   The tail task places the no-op delay mostly before dispatch, with dense
+   idle exits and fast-core runnable competition. The key census shows no
+   pool dependency for warm motion or source scrolls. Even perfect worker
+   wake would recover only the actual waited wake component: observed
+   foreground medians are 19-43 us, with one joined wake reaching 803 us.
+   These small samples do not establish a production tail-saving forecast.
+   Pinning alone does not remove the competing-task delay, and
+   [[file:../C909/index.org][the scheduling study]] found no setting worth
+   merging. Propose a new wait-policy card only if a calibrated remaining
+   critical tail, after the earlier work, makes that tradeoff worthwhile.
+
+** Remaining boundaries
+:PROPERTIES:
+:ID: org:01a1709d-3265-72d2-b1e8-4dc8b9d970ba
+:ADDED: [2026-10-24 Sat 18:11]
+:END:
+The motion cases execute about 88,600-128,800 UI instructions per key while
+waiting on no pool task. Their remaining cost belongs to input, command,
+composition and presentation work. This census does not isolate a function
+within that total. Finish the existing
+[[file:../C905/index.org][triggered preview and code-highlight worksets]]
+comparison rather than crediting a worker-wait change for these keys.
+
+The dedicated syntax actor's native key cost is a different ownership
+problem. [[file:../C793/index.org][Its session-owner design]] already owns
+thread reuse; the present measurements establish no native warm-key saving
+from pooling it. A bounded causal-trace regression should also retain the
+request owner through merged source demand before a future study claims
+exact per-key syntax duration. That is evidence debt, not a performance
+saving delivered by this card.

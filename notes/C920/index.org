@@ -1,0 +1,62 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C920
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C918 ranked fixes, item 3 (codex-3, vetted by supervisor 2026-10-24)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: f28a0f47-dbbb-4a5b-8916-673fcb41dcb4
+:ID: org:01a170a3-a6eb-712c-a0a5-1f64bdbd318a
+:ADDED: [2026-10-24 Sat 18:18]
+:END:
+#+title: C920 — Batch small retirement jobs
+#+date: 2026-10-24
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a170a3-a6eb-712c-a0a5-1f63c8fa12db
+:ADDED: [2026-10-24 Sat 18:18]
+:END:
+
+The [[id:org:01a1709d-3265-72d2-b1e8-4dc9a33729f0][C918 ranked recommendations]] (item 3) found 182 retirement jobs
+for the keys in the census against 84 foreground pool requests. Each source
+retirement destroys about 1.5 us of data at the median, yet costs its own
+pool admission, naming pair and wake. Keys do not wait on retirement, so the
+saving is background submissions and scheduling traffic, not a measured key
+latency gain.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a170a3-a6eb-712c-a0a5-1f62a83826e2
+:ADDED: [2026-10-24 Sat 18:18]
+:END:
+
+Batch small retired values through the existing typed owner
+([[file-rev:09ad5dae:src/tui/entry_view.rs][Retired and Retirement]]) so a
+bounded group shares one pool admission. Keep cancellation, rejected-result
+ownership and off-UI bulk disposal intact; a large value still retires
+promptly on its own.
+
+Allowed paths: =src/tui/entry_view.rs=, =src/worker/=, their tests, the
+background-work context doc.
+
+Done when:
+- [ ] Small retirements within a bound share one pool job; a test counts
+  pool submissions for a burst of small retirements.
+- [ ] The existing off-UI disposal tests still pass, including the C840
+  cancelled-before-poll regression.
+- [ ] The fast-tier benchmark shows no regression.
+
+Stop and record if: batching needs a timer, a new thread or a change to
+the pool's wait policy.
+
+* TODO Batch small retirement jobs
+:PROPERTIES:
+:ID: org:01a170a3-a6eb-712c-a0a5-1f61b2ba4f9f
+:ADDED: [2026-10-24 Sat 18:18]
+:END:
+
+One commit: batch small retirements behind the existing owner, with the
+submission-count test.
