@@ -53,7 +53,6 @@
                 --add-flags "tmux-pick" \
                 --prefix PATH : "$out/bin:${lib.makeBinPath [ pkgs.tmux ]}"
               ln -s org-view "$out/bin/ov"
-              ln -s org-view "$out/bin/c-org-preview"
             '';
           };
         in {

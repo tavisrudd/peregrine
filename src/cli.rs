@@ -125,7 +125,7 @@ struct Cli {
     /// Decorated, coloured output, including through pipes; writes to stdout
     #[arg(long, help_heading = "Output", conflicts_with = "tui")]
     pretty: bool,
-    /// Open the interactive explorer, including through c-org-preview
+    /// Open the interactive explorer, even when stdout is not a terminal
     #[arg(long, help_heading = "Output", conflicts_with_all = ["print", "plain", "pretty", "bench"])]
     tui: bool,
     /// Start at a raw line, Org ID, <<anchor>>, or matching heading (use line:, id:, heading: to disambiguate)

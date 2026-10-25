@@ -32,9 +32,9 @@ the preview revision. This shadows `ov` and `org-view` without upgrading the
 the main entry's commands. The preview uses runtime tools from your `PATH`.
 The preview helper targets Nix/Linux and requires Python 3.11+, `readelf`, and `ldd`.
 
-The Nix package installs `org-view`, `ov`, and a `c-org-preview` compatibility
-alias. All executable names follow the same rule: a terminal opens the viewer
-by default, while piped output prints. Use `--print` to print on a terminal.
+The Nix package installs `org-view` and `ov`. Both follow the same rule: a
+terminal opens the viewer by default, while piped output prints. Use `--print`
+to print on a terminal.
 
 ### Browser demo
 
@@ -136,7 +136,7 @@ An Org file opens interactively. These flags change what `ov` does:
 | `--tree --pretty`                                   | Prints the decorated outline (bullets, colored like `--pretty`) |
 | `--jump`                                            | Opens at a target (see Jump targets)                            |
 | `--search QUERY`                                    | Opens the viewer with incremental search active                 |
-| `--tui`                                             | Explicitly selects the viewer, regardless of executable name   |
+| `--tui`                                             | Opens the viewer even when stdout is not a terminal            |
 | `--width N`                                         | Sets the static preview width in terminal columns               |
 | `--bench [N]`                                       | Times N plain renders (default: 1000); prints timing to stderr  |
 | `--zoom --print`                                    | Renders only the matching subtree                               |
