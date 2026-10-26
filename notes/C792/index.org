@@ -84,9 +84,10 @@ scrolling and any assumption that TERM alone proves support.
 Done when:
 - [ ] C760 has landed; its live-path overlap proof and harness reuse assertions
   remain prerequisites.
-- [ ] Tavis agrees the supported matrix and capability source. Recommended
-  candidates are direct kitty, private tmux and the browser's xterm path;
-  unproved or unknown transports retain row writes.
+- [X] Tavis agrees the supported matrix (2026-10-26): tmux, kitty, wezterm
+  and the browser's xterm path, enabled and validated in that order, each
+  through an explicit capability owned by terminal setup; unproved or unknown
+  transports retain row writes.
 - [ ] A regression failing on main proves up/down terminal movement for a
   validated full-width body region, with fewer emitted bytes and the same
   virtual screen, cursor, styles and source proofs as row writes.
@@ -123,6 +124,9 @@ Supervisor decision (2026-10-21): waits for C760. Bring the terminal matrix and 
 :END:
 
 Agree matrix, explicit capability ownership and fallback tests before terminal encoding.
+
+Tavis decided the matrix on 2026-10-26: tmux, kitty, wezterm, then the browser
+xterm, in that order. Every other transport falls back to row writes.
 
 * TODO Pending scroll transaction
 :PROPERTIES:
