@@ -177,7 +177,6 @@ One implementer for the group; each card is its own commit.
 - [[file:../C572/index.org][C572]] — Trace SSH movement latency and cursor visibility.
 - [[file:../C726/index.org][C726]] — Profile and reduce zoxide selected-preview completion wait.
 - [[file:../C791/index.org][C791]] — Recheck the Wasm allocator with pooled preview workers.
-- [[file:../C927/index.org][C927]] — One channel publication finalization.
 
 ** 3. User requests and decided designs
 :PROPERTIES:
