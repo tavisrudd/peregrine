@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C665
 :LANE:     org-view
-:TODO_STATE: WAITING
+:TODO_STATE: CANCELLED
 :MODE:     CONTRACT
 :ORIGIN:   User 2026-10-19 during C664 remeasure: in ov src/ the selected file's preview costs 3-12 ms even for a 78-line file; other previews are much faster
 :CREATED_BY: opus-5.5-medium
@@ -25,6 +25,10 @@
   Note: p50 at 100 cols 1.45-1.9 ms vs 1.5 gate; rest is dispatch and per-view colour table
   Agent: opus-5.5-medium
   Session-ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
+- Card state WAITING → CANCELLED [2026-10-26 Mon 10:54]
+  Note: Merged residual palette work and unresolved latency gate into C672.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1793c-39b3-71a3-859c-794071a93be3
 :END:
 #+title: C665 — Directory-mode file preview costs a full source view
 #+date: 2026-10-19
@@ -35,6 +39,14 @@
 :ID: org:01a1555e-70a9-725d-84c2-58d0860421a4
 :ADDED: [2026-10-19 Mon 11:13]
 :END:
+
+This concerns source-file previews selected in the =x d= directory-mode
+listing and shared file/mark picker previews. Tavis transfers the residual
+palette work and unresolved latency gate to
+[[file:../C672/index.org][shared syntax capture palettes]] (2026-10-26).
+Viewport-bounded projection and parsing are delivered; the earlier p50
+1.45–1.9 ms does not prove the original under-1.5 ms gate. This card closes as
+transferred, with that gate's disposition owned by the receiving card.
 
 In directory mode (=ov src/= from the repository root), each selection change
 builds a preview of the selected file, and that preview costs about as much
@@ -87,10 +99,16 @@ visible rows, not the file: moving through =src/= at p50 under 1.5 ms and
 p95 under 4 ms per step, with no second projection at another width and the
 same rendered preview text as today.
 
-* TODO Preview cost proportional to visible rows
+* CANCELLED Preview cost proportional to visible rows
 :PROPERTIES:
 :ID: org:01a1555e-70a9-725d-84c2-58ce4ce2814f
 :ADDED: [2026-10-19 Mon 11:13]
+:END:
+:LOGBOOK:
+- State "CANCELLED"       from "TODO" [2026-10-26 Mon 10:54] \\
+  Residual work and latency gate transferred to C672.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1793c-39b3-71a3-859c-794071a93be3
 :END:
 
 Find why the preview prepares (and re-prepares) a full-file projection and

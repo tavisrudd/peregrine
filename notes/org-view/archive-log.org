@@ -667,6 +667,13 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-24 Sat 17:47] [[file:../C840/index.org][C840]] — a4501b5b..74d5cf88
 - [2026-10-24 Sat 18:19] [[file:../C918/index.org][C918]] — ba046e7f..09ad5dae; follow-ups C920 C921
 - [2026-10-24 Sat 18:43] [[file:../C905/index.org][C905]] — 4679954d..d58ee484; gate finite (desktop Org inconclusive)
+- [2026-10-26 Mon 10:54] [[file:../C681/index.org][C681]] — CANCELLED: Won't-fix unproven original cause; reopen on a named failing phase.
+- [2026-10-26 Mon 10:54] [[file:../C687/index.org][C687]] — Tavis accepts roughly 170 MB RSS; pinning stays; mask defect is C828.
+- [2026-10-26 Mon 10:54] [[file:../C581/index.org][C581]] — Landed work accepted by Tavis.
+- [2026-10-26 Mon 10:54] [[file:../C472/index.org][C472]] — Stale: directory_tree already uses corrected query and preview coordinates.
+- [2026-10-26 Mon 10:54] [[file:../C665/index.org][C665]] — CANCELLED: Merged residual palette work and unresolved latency gate into C672.
+- [2026-10-26 Mon 10:54] [[file:../C865/index.org][C865]] — CANCELLED: Merged bounded writer opening and shutdown into C851.
+- [2026-10-26 Mon 10:54] [[file:../C752/index.org][C752]] — CANCELLED: Keep immediate directory selection; previews never block it.
 * meta
 :PROPERTIES:
 :LANE:     org-view

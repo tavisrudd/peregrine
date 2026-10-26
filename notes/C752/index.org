@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C752
 :LANE:     org-view
-:TODO_STATE: WAITING
+:TODO_STATE: CANCELLED
 :MODE:     CONTRACT
 :ORIGIN:   C744
 :CREATED_BY: opus-5.5-medium
@@ -15,6 +15,10 @@
   Note: User: hold the selection frame at paced widths for a ready preview? Revisit after C746
   Agent: opus-5.5-medium
   Session-ID: a40d915d-7b72-494c-88b5-f14f3762f2f3
+- Card state WAITING → CANCELLED [2026-10-26 Mon 10:54]
+  Note: Keep immediate directory selection; previews never block it.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1793c-39b3-71a3-859c-794071a93be3
 :END:
 #+title: C752 — Phone-width selection and preview in one frame
 #+date: 2026-10-21
@@ -26,10 +30,25 @@
 :ADDED: [2026-10-21 Wed 09:38]
 :END:
 
-At paced widths a selection move shows its selection, then its preview one or
-two frames later (17 to 35 ms). Briefly holding the selection frame would show
-both together at about 1.5 ms, but delays the key's own frame. Measured in [[file-rev:91753ee9:notes/C744/report--x-d-latency.org][the x d latency report]].
-Revisit after the empty-flush pacing fix (C746), which removes most of the gap.
+This concerns the selected directory entry in the =x d= directory-mode
+picker: its highlighted listing row changes with next/previous-entry commands,
+while the adjacent preview loads the selected entry. It is not the text cursor
+or a selection inside the preview. At phone width the shared responsive layout
+can place listing and preview above/below each other.
+
+Here "paced" means terminal frame-rate pacing: the viewer delays changed
+terminal publications to obey its configured FPS interval. The historical
+[[file-rev:91753ee9:notes/C744/report--x-d-latency.org][directory latency report]]
+observed selection first and preview one or two frame intervals later. Its
+proposed hold would delay the listing's selected-row feedback until the preview
+was ready. Those timings predate
+[[file:../C746/index.org][the empty-flush pacing repair]] and later post-wait
+preview adoption; they are not current performance evidence.
+
+Decision (Tavis, 2026-10-26): keep showing the directory entry selection
+immediately; previews never block that selection feedback. Do not add the
+proposed selection-frame hold. Existing asynchronous preview-policy work stays
+on [[file:../C751/index.org][shared asynchronous preview readiness]].
 
 * Scope and gate
 :PROPERTIES:
@@ -37,12 +56,22 @@ Revisit after the empty-flush pacing fix (C746), which removes most of the gap.
 :ADDED: [2026-10-21 Wed 09:38]
 :END:
 
-Needs a user decision; it trades the key's own frame time for preview time.
+The hold proposal is closed as won't-fix by user decision. This card changes
+no runtime policy and authorizes no implementation. Future asynchronous preview
+work must preserve immediate directory-list selection feedback.
 
-* TODO Hold the selection frame for its preview
+* CANCELLED Hold the selection frame for its preview
 :PROPERTIES:
 :ID: org:01a15f53-d675-732f-be93-e659f5c1b4e2
 :ADDED: [2026-10-21 Wed 09:38]
 :END:
+:LOGBOOK:
+- State "CANCELLED"       from "TODO" [2026-10-26 Mon 10:54] \\
+  Tavis declined the selection-frame hold.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1793c-39b3-71a3-859c-794071a93be3
+:END:
 
-Decide whether paced widths hold the selection frame for a ready preview.
+Tavis declined the hold on 2026-10-26. Selection means the directory listing's
+selected entry; frame-rate pacing must not make preview loading a prerequisite
+for publishing that selection.

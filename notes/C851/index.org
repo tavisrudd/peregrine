@@ -10,7 +10,7 @@
 :ID: org:01a16200-ec93-73a3-95e6-ea085640da21
 :ADDED: [2026-10-21 Wed 22:06]
 :END:
-#+title: C851 — Disk log rotation across viewer processes
+#+title: C851 — Disk log rotation and bounded shutdown across viewer processes
 #+date: 2026-10-21
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
 
@@ -19,6 +19,14 @@
 :ID: org:01a16201-51b2-7276-8e21-57e27ac6f71b
 :ADDED: [2026-10-21 Wed 22:06]
 :END:
+
+This is global behavior of the optional disk mirror of =*log*=, independent
+of the displayed major mode. Tavis merges
+[[file:../C865/index.org][bounded writer teardown]] into this card
+(2026-10-26) so append opening, rotation/reopening and shutdown have one owner.
+A FIFO at the log path can block append-open indefinitely; dropping the logger
+then joins that writer without a bound. The combined card must fix both
+cross-process retention and bounded teardown; neither is already delivered.
 
 The opt-in disk log (=[log] enabled = true=) writes every =ERROR= and =PERF=
 entry of =*log*= to =org-view.jsonl= in the state directory, and every
@@ -49,8 +57,10 @@ Source: [[id:org:01a161ff-5de8-70cd-8ec2-59d7f513906b][the bug-hunt finding]].
 Allowed paths: =src/tui/disk_log.rs= and its tests, the =[log]= paragraph of
 =README.md=, =docs/context/background-work.org= and this card.
 
-Out of scope: record content and kinds, the queue limit and drop counting,
-the interaction statistics dump.
+Out of scope: record content and kinds, changing the queue capacity, the
+interaction-statistics dump, and introducing a worker-pool implementation.
+Existing dropped-record accounting may be extended only to report an abandoned
+drain at shutdown.
 
 Done when:
 - [ ] A deterministic two-writer test that fails on main interleaves two
@@ -59,11 +69,24 @@ Done when:
   whole older file, with both files under the cap.
 - [ ] A writer whose descriptor no longer names the current path reopens
   it before appending, and rotation decides on the file's real size.
-- [ ] The README states the multi-viewer retention rule.
+- [ ] The README states the multi-viewer retention rule and shutdown loss
+  reporting. Use one file-open/reopen policy for rotation and startup.
+- [ ] A failing-on-main regression makes the log path a FIFO, submits a record
+  and drops the logger. Opening rejects nonregular files without blocking;
+  drop returns within a documented bound and reports the failure once.
+- [ ] A controlled held-writer fixture proves shutdown waits at most a stated
+  drain deadline, counts records abandoned at that deadline and preserves
+  successful normal drain. Choose and document that deadline before coding;
+  keep the UI owner free of an unbounded join.
+- [ ] Focused and workspace tests, formatting and clippy pass; apply the
+  standard fast instruction guard for changed background lifecycle paths.
 
 Stop and record if: correct cross-process rotation needs a lock that can
 block the writer thread for long; per-process log files with a documented
-retention rule are then the alternative to ask about.
+retention rule are then the alternative to ask about. Also stop before moving
+logging onto the worker pool, or if cancellation cannot bound the proposed
+drain without leaving an unowned writer. Budget is two approaches or two
+hours for each of rotation and bounded teardown.
 
 * TODO Shared rotation ownership
 :PROPERTIES:
@@ -74,3 +97,14 @@ retention rule are then the alternative to ask about.
 Take an advisory lock on the log around the size check, rotation and
 append; under it, compare the held descriptor's inode with the path's and
 reopen when they differ, using the file's length rather than a local count.
+
+* TODO Bounded writer shutdown
+:PROPERTIES:
+:ID: org:01a17959-cce8-7198-870d-b88d330da17c
+:ADDED: [2026-10-26 Mon 10:54]
+:END:
+
+Use the same regular-file open/reopen boundary as rotation. Add deterministic
+FIFO and held-writer tests before changing teardown, then implement acknowledged
+bounded drain and abandoned-record reporting. Preserve the queue capacity and
+existing record content. Stop under the combined lifecycle rules above.

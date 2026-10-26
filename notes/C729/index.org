@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C729
 :LANE:     org-view
-:TODO_STATE: WAITING
+:TODO_STATE: TODO
 :MODE:     CONTRACT
 :ORIGIN:   C657 review 2026-10-20
 :CREATED_BY: opus-5.5-medium
@@ -15,6 +15,10 @@
   Note: User decision: hide empty header after a node ends? wrapped heading rows?
   Agent: opus-5.5-medium
   Session-ID: 119ec86b-cfb9-41a1-a24e-6c33cb6ee0dc
+- Card state WAITING → TODO [2026-10-26 Mon 10:54]
+  Note: Stable header row and whole wrapped-heading policy decided by Tavis.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1793c-39b3-71a3-859c-794071a93be3
 :END:
 #+title: C729 — Header row after a short node and on wrapped headings
 #+date: 2026-10-20
@@ -26,19 +30,24 @@
 :ADDED: [2026-10-20 Tue 12:05]
 :END:
 
-Since C657, no header row is shown until the viewport has scrolled past the
-opening line of the first node that is not front matter, and narrowed windows
-follow the same rule against their own node (=decision-header-bof= in the
-window plan). Two cases remain where a header row shows that the user may not
-want; both follow =decision-sticky-header=, which keeps an empty breadcrumb's
-row:
+This concerns the shared contents header row above ordinary Org, Markdown and
+source windows, including narrowed windows and wrapped heading titles. It is
+global header policy implemented through mode-provided outline facts.
 
-- After a short node ends, such as a one-line =fn one() {}= followed by
-  comments, scrolling past it leaves a blank header row over the trailing
-  text.
-- A heading that wraps at a narrow width counts as passed once its first
-  displayed row scrolls off, so its second row is covered by a header naming
-  that same heading.
+Decision (Tavis, 2026-10-26): after scrolling past the first heading, retain
+the header row whether its breadcrumb is empty or full. Headings entering or
+leaving the viewport must not hide/show that row and make the content jitter.
+A wrapped heading is one heading: its continuation rows remain part of the
+opening heading, not independent headings that trigger a header prematurely.
+Before that first heading has fully passed, preserve the initial headerless
+region. A narrowed window measures against its own first heading.
+
+Current [[file-rev:4e1488f8:src/tui/window.rs][FrameLayout::with_initial_header]]
+already retains the sticky row below its boundary. The document and source
+[[file-rev:4e1488f8:src/tui/header_line.rs][HeaderOutline]] adapters describe
+that boundary as the first displayed opening row plus one. The remaining work
+must use the complete wrapped heading through one shared policy, preserving
+the existing stable-row behavior.
 
 * Scope and gate
 :PROPERTIES:
@@ -46,15 +55,46 @@ row:
 :ADDED: [2026-10-20 Tue 12:05]
 :END:
 
-Waiting for the user's decision on each case. Gate once decided: the chosen
-behaviour in Org, Markdown and source windows at 100 and 54 columns, through
-the shared =FrameLayout::with_initial_header= boundary and the header
-breadcrumb, with regression tests and a tmux check.
+Allowed paths: =src/tui/header_line.rs=, =src/tui/window.rs=,
+=src/tui/document_view/chrome.rs=, =src/tui/document_view/projection.rs=,
+=src/tui/source_view.rs= only header-outline facts and layout callers,
+=src/tui/tests/= for header regressions, existing header observer scripts,
+=README.md= header behavior, =docs/context/drawing-and-input.org=,
+=docs/context/source-view.org=, =docs/window-and-position-plan-2026-09-28.org=
+for this decision, and this card.
 
-* TODO Decide the two header cases
+Out of scope: new header visibility settings, per-view policy implementations,
+scroll/pacing changes, source parsing, folds, and other header styling.
+
+Done when:
+- [ ] A regression failing on main covers a multi-row opening heading: no
+  header overlays its continuation, and the row appears only after the whole
+  heading passes. Org, Markdown and source adapters use one policy.
+- [ ] Tests preserve the header row after a short source node ends, across
+  empty/full breadcrumbs and later headings, without changing body geometry.
+  Cover narrowing, no-heading files, resize and scrolling back to the top.
+- [ ] Private-terminal checks at 100 and 54 columns exercise wrapped headings,
+  short nodes, trailing comments, narrowing and resize in Org, Markdown and
+  source windows. Read screen text and open both widths' screenshots; verify
+  stable content position as breadcrumbs change.
+- [ ] Record the decision in the window plan, update affected context/README,
+  pass relevant tests, formatting, clippy and final workspace checks, and run
+  the standard fast instruction guard with warm-allocation coverage if a new
+  per-frame loop is introduced.
+
+Stop and record if: complete heading-row facts require extending rendering or
+source-position ownership beyond these paths; a custom mode policy is needed;
+or the failing wrapped-heading baseline already passes. Budget is two
+approaches or two hours; report remaining facts instead of widening scope.
+
+* TODO Wrapped heading boundary
 :PROPERTIES:
 :ID: org:01a15ab4-9d88-7061-8eb0-40713a2f6900
 :ADDED: [2026-10-20 Tue 12:05]
 :END:
 
-Ask the user whether the header should hide when the breadcrumb would be empty after a node ends, and whether a wrapped heading's later rows count as its opening line. Record the answers under the window plan's user decisions.
+Implement the decided stable header-row policy using complete wrapped-heading
+bounds. First preserve the existing empty-row behavior in a regression, then
+fix the wrapped-heading boundary through the shared header interface. Record
+Tavis's decision under User decisions in the window plan during implementation;
+this bookkeeping batch edits only this card.

@@ -35,6 +35,18 @@ CLOCK: [2026-10-21 Wed 17:33]--[2026-10-21 Wed 17:34] => 0:01
 :ADDED: [2026-10-19 Mon 14:34]
 :END:
 
+This concerns tree-sitter source windows and source-file previews in the
+=x d= directory-mode listing, file picker and mark picker. Tavis merges the
+unfinished portion of [[file:../C665/index.org][viewport-bounded previews]]
+here (2026-10-26): share the remaining per-view capture palette, then dispose
+of the original preview latency gate using one current comparison.
+
+The earlier preview p50 was 1.45–1.9 ms and p95 2.0–2.6 ms at 100 and 54
+columns. That did not prove p50 below 1.5 ms at both widths. Viewport-bounded
+projection/parsing is delivered; repeated full-view construction, pooled syntax
+threads and earlier syntax requests are not reopened. Their rejected
+experiments and historical evidence remain on the originating card.
+
 Every source view builds the tree-sitter capture colour table from the
 active syntax theme on its highlight thread (the =syntax theme= stage, about
 0.06–0.1 ms). For a picker preview that is on the critical path of every
@@ -85,7 +97,8 @@ palette-sharing task.
 Allowed paths: =src/tui/source_view/highlight.rs= and
 =src/tui/source_view/highlight/ts_colour.rs=, with tests there;
 =src/tui/source_view.rs= only the worker's palette input and retheme plumbing if
-needed to carry the captured immutable key; =docs/context/source-view.org=; this
+needed to carry the captured immutable key; =docs/context/source-view.org=;
+=docs/context/navigation-and-pickers.org= for source-preview behavior; this
 card. The extra worker plumbing is a proposed scope clarification, not
 permission to refactor the worker.
 
@@ -110,7 +123,12 @@ Done when:
   control, A/A null and output parity. Attribute palette construction
   separately: a cache hit need not delete the =syntax theme= span,
   but must perform no scope-table rebuild. Quiet-host authorization precedes any
-  latency timing.
+  latency timing. Reuse this same comparison for the transferred directory-mode
+  preview gate: at 100 and 54 columns, report source-entry traversal p50 and
+  p95 against the original p50 < 1.5 ms and p95 < 4 ms requirements. Compare
+  rendered text/colors for parity and reject a second projection at another
+  width. If that latency gate still fails, name the remaining cost and return
+  the acceptance question to Tavis; do not declare it met or broaden scope.
 - [ ] At 100 and 54 columns, real-terminal checks with opened screenshots show
   preview selection, ordinary source windows, syntax-theme changes and a
   face-only override recolour all visible windows without stale rows.

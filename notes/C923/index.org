@@ -1,0 +1,91 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C923
+:LANE:     org-view
+:TODO_STATE: WAITING
+:MODE:     CONTRACT
+:ORIGIN:   Tavis decision 2026-10-26: split expansion from C664 retained-result narrowing
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a1793c-39b3-71a3-859c-794071a93be3
+:ID: org:01a17956-01ac-767c-911c-3e4356b81cf3
+:ADDED: [2026-10-26 Mon 10:50]
+:DEPENDS_ON: C664
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C664 [2026-10-26 Mon 10:54]
+  Note: Expansion builds on retained search results; narrowing does not wait on expansion.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1793c-39b3-71a3-859c-794071a93be3
+- Card state TODO → WAITING [2026-10-26 Mon 10:54]
+  Note: Needs search node/byte limits and partial-directory policy.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1793c-39b3-71a3-859c-794071a93be3
+:END:
+#+title: C923 — Directory search expansion beyond retained discovery bounds
+#+date: 2026-10-26
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a17956-01ac-767c-911c-3e42062a14af
+:ADDED: [2026-10-26 Mon 10:50]
+:END:
+
+This concerns search-time discovery in the =x d= directory-mode listing.
+Tavis split this work from
+[[file:../C664/index.org][narrowing retained directory results]] on 2026-10-26.
+Narrowing and content-list reuse can land independently using existing bounds
+and partial-result notices. This card alone waits for larger search node/byte
+limits and the treatment of a partly scanned directory.
+
+Proposed behavior: on the first nonempty directory query, resume skipped
+subtrees asynchronously using one buffer-owned scanner and its compiled ignore
+context. Publish append-only facts in batches, without renumbering existing
+nodes; cancel on refresh, root/policy change or buffer close. A directory cut
+short by a limit may need rollback to Pending to preserve contiguous child
+ranges. That policy and the resource limits need Tavis's decision before code.
+No larger limits or altered completeness claims are authorized yet.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a17956-01ac-767c-911c-3e4149d21f3f
+:ADDED: [2026-10-26 Mon 10:50]
+:END:
+
+Allowed paths for later refinement: =src/directory/scan.rs=,
+=src/directory.rs=, =src/directory/query.rs=, =src/tui/entry_view.rs= and its
+submodules for discovery admission/adoption, their tests, =README.md=,
+=docs/context/navigation-and-pickers.org= and the window plan's User decisions.
+
+Out of scope: retained-result narrowing and content-list reuse owned by the
+original card, source-preview work, unbounded scans and silent completeness.
+
+Done when:
+- [ ] Tavis chooses search-time node/byte limits and partial-directory policy.
+- [ ] A refined contract states scanner ownership, request identity,
+  cancellation, append stability and progress/partial notices before coding.
+- [ ] Regressions cover limit exhaustion, append parity, refresh/root/policy
+  replacement and closing the owner without accepting stale expansion work.
+- [ ] Bounds are exercised and documented; private-terminal screen checks and
+  opened screenshots cover search/progress/cancellation at 100 and 54 columns;
+  code/docs and appropriate retained performance checks pass.
+
+Stop and record if: decisions are absent, indices need renumbering, resumption
+needs a second listing per key, or the scanner cannot remain bounded and
+cancellable. Refine paths and one-task budgets after the decision; do not
+start implementation from this waiting proposal.
+
+* TODO Background expansion of skipped subtrees
+:PROPERTIES:
+:ID: org:01a15550-8ee2-75aa-81b4-947cfaf9ecfd
+:ADDED: [2026-10-19 Mon 10:58]
+:END:
+
+Needs the user's choice of search-time bounds first (nodes, bytes; =~/src=
+holds about 251k files under ignore rules against today's 50k bound). Retain
+the scanner at the discovery limit instead of dropping it, roll back the
+partly read directory, and on the first non-empty query start one buffer-owned
+expansion job under the search bound. Publish append-only snapshots in
+batches; queries extend over the new index range only. Cancel on refresh,
+policy, root change and buffer close. Show progress in the existing
+"limited scan" notice until expansion ends.

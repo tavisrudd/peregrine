@@ -20,6 +20,15 @@
 :ADDED: [2026-10-24 Sat 16:05]
 :END:
 
+This is global native terminal input and its allocation test, not a major-mode
+specific screen. It affects the listener and direct-reader paths used by every
+viewer window. Since the decoder move, the shared decoder lives in
+[[file-rev:3ffb0fc0:crates/ov-input/src/lib.rs][ov-input]] and the UI bridge is
+[[file-rev:3ffb0fc0:src/tui/input_ingress.rs][input_ingress]]. Distinguish a
+kernel EINTR from the intentional Interrupted notification used by the bridge
+when collection, resize or worker wake needs owner service. Blind retry at every
+layer could swallow that notification or spin.
+
 In C910's optimized-test arm (=opt-level= 1 for the application's tests),
 the unit suite failed in
 =raw_read_through_ui_decoding_and_observation_allocates_nothing=: the test
@@ -40,19 +49,35 @@ error would be a real input bug.
 :END:
 
 Allowed paths: =src/tui/input_listener.rs=, =src/tui/key_input.rs=,
-=vendor/crossterm/src/event/= only if the read retry lives there, their
-tests, =docs/context/drawing-and-input.org= and this card.
+=src/tui/input_ingress.rs=, =crates/ov-input/src/lib.rs= only if decoder
+propagation needs correction, native direct-read adapters under
+=vendor/crossterm/src/event/= only where an interrupted syscall is handled,
+inline tests, =docs/context/drawing-and-input.org= and this card.
+
+Out of scope: listener ring/doorbell protocol, worker-wake meaning, parser
+policy, broader signal infrastructure, dependency changes, allocation threshold
+changes, suppressing a legitimate resize, and adopting an optimized test profile.
 
 Done when:
-- [ ] The failure reproduces deterministically (inject EINTR into the read,
-  for example with a signal delivered during a blocked read).
-- [ ] Every production terminal read retries EINTR, with a regression per
-  read site; or the card records why a site cannot see EINTR.
-- [ ] The test passes under both the default and an =opt-level= 1 test
-  build.
+- [ ] A deterministic regression forces the observed interruption using the
+  existing fixture/injection seams or a synchronized signal while a read is
+  blocked. Attribute it to kernel interruption or a semantic owner wake;
+  repeated green suites alone are not a cause.
+- [ ] Inventory the listener and direct native terminal read sites. Each
+  actual syscall retries EINTR without consuming bytes, or document why it
+  cannot encounter EINTR. Regress each changed retry boundary.
+- [ ] Preserve semantic wake/resize delivery, cancellation and partial input.
+  The allocation test consumes all 1024 expected keys with timestamps and zero
+  allocations; a controlled peer event cannot manufacture a key or deadlock it.
+- [ ] The affected test passes under default tests and a private opt-level=1
+  test build through guarded-cargo, without changing tracked profiles. Run
+  formatting, clippy and the final default parallel workspace gate. Changes
+  to production input additionally get the fast instruction guard and terminal
+  checks with opened screenshots at 100 and 54 columns, listener off and on.
 
-Stop and record if: the fix needs a change to the listener's ring or
-doorbell protocol.
+Stop and record if: a fix needs the ring/doorbell protocol changed, semantic
+wake ownership outside these paths, new dependencies, or weakening the zero
+allocation test. Stop after two approaches or two hours without a forced cause.
 
 * TODO EINTR in terminal reads
 :PROPERTIES:
@@ -60,4 +85,7 @@ doorbell protocol.
 :ADDED: [2026-10-24 Sat 16:05]
 :END:
 
-Reproduce, fix, regress.
+Force and classify the interruption first, then make the smallest fixture or
+syscall-boundary correction justified by that cause. Preserve intentional owner
+wake delivery. Report a proved test-only cause as such; do not label it a
+production read bug unless the read-site regression establishes one.

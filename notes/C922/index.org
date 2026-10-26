@@ -20,6 +20,15 @@
 :ADDED: [2026-10-24 Sat 18:34]
 :END:
 
+This concerns a Rust source buffer shown in the auxiliary link-preview pane
+of an Org host window with link-preview mode enabled. It is the preview's last
+displayed source row, not the last row of the host or the source file. Source
+syntax preparation and preview sizing must agree through the shared interfaces.
+
+The allowed implementation files below correct the earlier directory-only path
+list: link-preview ownership and most source readiness logic currently also
+live in =src/tui/link_preview.rs= and =src/tui/source_view.rs=.
+
 At 100 by 30, an auxiliary Rust link preview leaves its last visible
 function row plain after settling while the rows above it are coloured. It
 reproduces on main before C905 (=3807bdf5=) and with C905's readiness change
@@ -35,20 +44,39 @@ onto the link. The last displayed function row stays plain.
 :ADDED: [2026-10-24 Sat 18:34]
 :END:
 
-Find why the last preview row misses its highlight (likely a row-range
-bound in the preview's styling request) and fix it in the shared preview or
-highlighting path, not per mode.
+Allowed paths: =src/tui/link_preview.rs= and =src/tui/link_preview/=,
+=src/tui/preview.rs= for shared pane sizing/readiness,
+=src/tui/document_view/highlighting.rs= only common styling-demand plumbing,
+=src/tui/source_view.rs= only visible-row syntax demand/adoption/readiness,
+=src/tui/source_view/= highlighting/readiness, inline/focused preview tests,
+existing =scripts/link_preview_check.py= observer,
+=docs/context/source-view.org=, =docs/context/navigation-and-pickers.org= and
+this card.
 
-Allowed paths: =src/tui/link_preview/=, =src/tui/document_view/highlighting.rs=,
-=src/tui/source_view/= highlighting, their tests, the routed context docs.
+Out of scope: Rust-specific paint fixes, grammar/query changes, changing the
+style hold limit, forcing a whole-file parse, hiding the last row, and other
+preview/pacing or C905 admission work.
 
 Done when:
-- [ ] A regression renders the preview from the reproduction and asserts the
-  last visible row is styled; it fails on main.
-- [ ] Checked in a real terminal at 100 and 54 columns.
+- [ ] A failing-on-main regression opens the Org-to-Rust auxiliary preview
+  with a comment and 200 one-line functions. After actual styling settlement,
+  its last displayed function row has the expected syntax spans/colors, not
+  merely some nondefault face from a cursor or search overlay.
+- [ ] Test exact visible row bounds, wrapped rows, pane resizing and at least
+  one other source-mode fixture through the same producer/consumer contract.
+  Preserve visible-row-only work and owner/generation checks on late results.
+- [ ] Private-terminal checks at 100 and 54 columns open the reproduction,
+  scroll/resize the preview and switch its target. Read screen text and open
+  both widths' screenshots to verify the last row and neighboring rows are
+  colored without an extra key.
+- [ ] Run relevant tests, formatting, clippy, final workspace tests and the
+  standard fast instruction guard. Preserve zero warm-draw allocations and
+  update the affected source/preview context.
 
-Stop and record if: the cause is in the tree-sitter query or grammar rather
-than in org-view's row range.
+Stop and record if: the cause lies in the tree-sitter query/grammar, the
+baseline regression already passes, or the repair needs a per-mode painter,
+whole-file demand or paths beyond this scope. Budget is two approaches or two
+hours; report the proven boundary rather than widen the change.
 
 * TODO Last visible row of a Rust link preview stays uncoloured
 :PROPERTIES:
@@ -56,4 +84,7 @@ than in org-view's row range.
 :ADDED: [2026-10-24 Sat 18:34]
 :END:
 
-One commit: the fix with its regression.
+First establish the missing row in a real settled preview and a failing test.
+Trace pane row bounds into source styling demand and result adoption; fix only
+the shared range/readiness boundary identified by that evidence. Deliver one
+bounded fix with its regression and both-width terminal checks.

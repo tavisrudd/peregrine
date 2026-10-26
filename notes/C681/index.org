@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C681
 :LANE:     org-view
-:TODO_STATE: WAITING
+:TODO_STATE: CANCELLED
 :MODE:     CONTRACT
 :ORIGIN:   C677/C675 discovery 2026-10-19: tui::external::editor::tests::waiting_provider_preserves_exact_location_without_blocking_owner_poll fails in full runs under host load (5 s child wait), passes alone
 :CREATED_BY: opus-5.5-medium
@@ -56,6 +56,10 @@ CLOCK: [2026-10-23 Fri 22:14]--[2026-10-23 Fri 22:25] => 0:11
   Note: Ready-file race fixed 83343802; original flake cause still unproven
   Agent: opus-5.5-medium
   Session-ID: 92f61b98-7247-4357-9532-c0560bb3dcb2
+- Card state WAITING → CANCELLED [2026-10-26 Mon 10:54]
+  Note: Won't-fix unproven original cause; reopen on a named failing phase.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1793c-39b3-71a3-859c-794071a93be3
 :END:
 #+title: C681 — Editor waiting-provider test flakes under load
 #+date: 2026-10-19
@@ -66,6 +70,13 @@ CLOCK: [2026-10-23 Fri 22:14]--[2026-10-23 Fri 22:25] => 0:11
 :ID: org:01a1568d-a76f-773c-8cf7-7ff0851bb66f
 :ADDED: [2026-10-19 Mon 16:44]
 :END:
+
+This is a global editor-handoff test fixture, reached from document and source
+windows when an editor provider runs without owning the terminal. Tavis's
+2026-10-26 decision closes the residual investigation as won't-fix. The
+ready-acknowledgement race is fixed in =83343802=; the original under-load
+cause remains unproven. Reopen only on a named failing phase. This closure
+does not claim that the original deterministic-cause gate passed.
 
 =tui::external::editor::tests::waiting_provider_preserves_exact_location_without_blocking_owner_poll=
 failed in full workspace runs under host load during C677 and C675 (two
@@ -142,10 +153,16 @@ the recorded failure cannot be distinguished from infrastructure starvation. Do
 not lengthen sleeps, weaken location/allocation assertions, or treat repeated
 green runs as a causal explanation.
 
-* TODO Phase diagnosis
+* CANCELLED Phase diagnosis
 :PROPERTIES:
 :ID: org:01a1568d-a76f-773c-8cf7-7fee5b58650c
 :ADDED: [2026-10-19 Mon 16:44]
+:END:
+:LOGBOOK:
+- State "CANCELLED"       from "TODO" [2026-10-26 Mon 10:54] \\
+  Original cause unproven; reopen on a named failing phase.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1793c-39b3-71a3-859c-794071a93be3
 :END:
 
 Identify the failed assertion and express the competing phase orderings with explicit test gates.
@@ -186,18 +203,34 @@ post-rebase check refreshed the corpus and passed formatting plus
 =plain_keeps_= under the standing prose-only rebase rule. No production code,
 UI checks or performance measurements were needed for this narrow repair.
 
-* TODO Handshake fixture
+* DONE Handshake fixture
 :PROPERTIES:
 :ID: org:01a16119-510a-75f5-8fbb-928b4c3eb078
 :ADDED: [2026-10-21 Wed 17:53]
 :END:
+:LOGBOOK:
+- State "CANCELLED"       from "TODO" [2026-10-26 Mon 10:54] \\
+  Original cause unproven; reopen on a named failing phase.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1793c-39b3-71a3-859c-794071a93be3
+- State "DONE"       from "CANCELLED" [2026-10-26 Mon 10:54] \\
+  Bounded handshake and atomic ready publication landed in 83343802.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1793c-39b3-71a3-859c-794071a93be3
+:END:
 
 use existing job readiness plus child ready/release acknowledgements, preserving the real command and exact arguments.
 
-* TODO Deterministic validation
+* CANCELLED Deterministic validation
 :PROPERTIES:
 :ID: org:01a16119-510a-75f5-8fbb-928a2e6bd545
 :ADDED: [2026-10-21 Wed 17:53]
+:END:
+:LOGBOOK:
+- State "CANCELLED"       from "TODO" [2026-10-26 Mon 10:54] \\
+  Original cause unproven; reopen on a named failing phase.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1793c-39b3-71a3-859c-794071a93be3
 :END:
 
 prove the old scheduling assumption fails under the controlled ordering and the synchronized fixture passes, then run normal parallel checks.

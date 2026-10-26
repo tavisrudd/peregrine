@@ -10,7 +10,13 @@
 :ID: org:01a16a5e-34a7-7272-93ac-3955b2f21f17
 :ADDED: [2026-10-23 Fri 13:05]
 :END:
+:LOGBOOK:
+- Card tag +parked [2026-10-26 Mon 10:54]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1793c-39b3-71a3-859c-794071a93be3
+:END:
 #+title: C900 — Body paint keeps rows unaffected by linked-highlight changes
+#+filetags: :parked:
 #+date: 2026-10-23
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
 

@@ -20,6 +20,16 @@
 :ADDED: [2026-10-21 Wed 20:28]
 :END:
 
+This is global terminal-mode setup and teardown. Its visible cases are the
+=x f= find-file minibuffer, the =x d= directory-mode query prompt and native
+search in ordinary Org, Markdown and source windows. Bracketed paste is the
+terminal protocol that wraps pasted bytes as one Paste event; it must be owned
+by the same enter/leave boundary as mouse and focus reporting.
+
+[[file-rev:4e1488f8:src/tui/external.rs][TerminalModes::enter and leave]]
+already centralize those modes and partial-setup cleanup but omit bracketed
+paste. Reuse that owner for quit, suspension, panic and editor handoff.
+
 The viewer handles =Event::Paste= (=src/tui.rs=, and the =<paste>= binding that
 [[file:../C811/index.org][C811]] routes to =core/minibuffer-self-insert=), but
 nothing in =src= or =crates= enables bracketed paste (no
@@ -35,12 +45,34 @@ paste) are covered only by unit tests that construct =Event::Paste= directly.
 :ADDED: [2026-10-21 Wed 20:28]
 :END:
 
-Enable bracketed paste on terminal setup and disable it on every exit path
-(normal quit, suspend, panic, editor handoff) through the existing terminal
-mode owner, or record why it must stay off. Gate: in a private tmux server
-(=paste-buffer -p=) a multi-line paste into find-file does not accept, native
-search paste stays inert, and the terminal is restored after quit and after
-suspend. Refine into the Codex-ready format before dispatch.
+Allowed paths: =src/tui/external.rs= terminal-mode enter/leave and tests,
+=src/tui/external/editor.rs= tests only for handoff coverage, existing terminal
+lifecycle and paste observer scripts under =scripts/=, =README.md= paste
+behavior, =docs/context/drawing-and-input.org= and this card.
+
+Out of scope: paste parsing, new key bindings, changing per-mode paste policy,
+listener ownership, terminal protocol negotiation and a new terminal-mode owner.
+
+Done when:
+- [ ] A failing-on-main terminal-mode regression proves setup enables bracketed
+  paste and leave disables it. Re-entry restores it; repeated leave and partial
+  setup failures use the existing symmetric cleanup semantics.
+- [ ] Tests exercise the shared cleanup used by normal quit, suspend/resume,
+  panic and editor handoff, including a write/setup error. Do not add per-exit
+  copies of mode control or weaken restoration assertions.
+- [ ] In a private tmux server at 100 and 54 columns, paste-buffer -p sends
+  multiline input to find-file without accepting a choice. Native search paste
+  stays inert. Check directory query behavior against its existing policy.
+- [ ] Verify restored terminal state after quit, suspend/resume and a logging
+  editor stub handoff; inspect screen text and opened screenshots at both
+  widths. Record protocol/restoration assertions separately from visual checks.
+- [ ] Relevant tests, formatting, clippy, final workspace checks and affected
+  docs pass; use the standard fast guard for changed input/setup paths.
+
+Stop and record if: safe restoration needs another terminal owner, existing
+Paste semantics do not match the claimed mode policy, or tmux cannot deliver
+bracketed paste to the viewer. Do not change insertion policy to hide a setup
+bug. Budget is two approaches or two hours.
 
 * TODO Bracketed paste enabled and restored
 :PROPERTIES:
@@ -48,4 +80,6 @@ suspend. Refine into the Codex-ready format before dispatch.
 :ADDED: [2026-10-21 Wed 20:28]
 :END:
 
-Enable bracketed paste with symmetric teardown and a real-terminal paste check.
+Enable and disable bracketed paste through TerminalModes. Add symmetric
+lifecycle regressions first, then verify actual terminal Paste delivery and the
+existing find-file/native-search policies at both widths.

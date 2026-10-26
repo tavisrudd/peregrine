@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C664
 :LANE:     org-view
-:TODO_STATE: WAITING
+:TODO_STATE: TODO
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-10-19: understand core/directory-search-self-insert costs and reuse previous results instead of a fresh search per char (trace: ov src/, p r o d u RET; screenshot 2026-10-19-10-46-23)
 :CREATED_BY: opus-5.5-medium
@@ -18,6 +18,10 @@
   Note: Design proposed; needs expansion size limit and partial-directory decisions
   Agent: opus-5.5-medium
   Session-ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
+- Card state WAITING → TODO [2026-10-26 Mon 10:54]
+  Note: Retained-result narrowing is independent; expansion waits on C923.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1793c-39b3-71a3-859c-794071a93be3
 :END:
 #+title: C664 — Directory search narrows previous results per typed char
 #+date: 2026-10-19
@@ -28,6 +32,18 @@
 :ID: org:01a15547-8f6a-71c6-8fe9-47c593658d73
 :ADDED: [2026-10-19 Mon 10:48]
 :END:
+
+This concerns file-name and =#= content queries in the =x d= directory-mode
+listing, plus the shared Orderless filters explicitly listed below. Selection
+means the selected listing entry, not point in its preview.
+
+Decision (Tavis, 2026-10-26): this actionable card owns narrowing completed
+results and reusing content file listings over retained facts. It has no
+dependency on expansion limits. Existing discovery bounds and partial notices
+stay unchanged. Search-time expansion moved to
+[[file:../C923/index.org][the separate expansion card]], which remains waiting
+for node/byte limits and partial-directory policy. The measurements below are
+historical motivation, not current acceptance results.
 
 Each typed character in directory search re-runs the whole query from scratch
 over the retained discovery snapshot. It does not re-walk the tree for the file
@@ -241,19 +257,13 @@ and [[file-rev:56e72ad4:src/search_pattern.rs][Component::compile]]:
 - Content queries take their file list from the retained snapshot (filtered
   by the file predicate), never =rg --files=; a refined content query
   searches only files that matched before.
-- Search-time expansion: when the snapshot stopped at a limit, the first
-  non-empty query starts one background job that resumes the retained
-  scanner (queue and compiled ignore frames kept, rather than dropped at the
-  limit) under a larger search bound, publishing append-only snapshots in
-  batches. Node indices below the old length never change, so a query
-  extends its result by matching only the new index range. The job is owned
-  by the shared buffer state like discovery, cancelled by refresh, policy
-  change, root change and buffer close, and counted against the search bound.
-  The directory that was being read when the limit hit is rolled back to
-  =Pending= so its children stay one contiguous range when resumed.
+- Search-time expansion is deferred to
+  [[file:../C923/index.org][the expansion decision]]. This card uses only the
+  currently retained discovery snapshot. Existing bounds and partial notices
+  remain; a query never makes the current retained listing claim completeness.
 
 Fallbacks to a full search: no refining base, revision change other than an
-append-only expansion, policy toggle (hidden, ignore), refresh, root or scope
+ordinary discovery append, policy toggle (hidden, ignore), refresh, root or scope
 change, options change (occurrences, scope), a content separator change, or
 a matcher error. Filesystem changes during a search are not detected, per
 the user decision; explicit refresh remains the way to rescan.
@@ -297,20 +307,34 @@ Allowed paths: =src/search_pattern.rs=, =src/search_pattern/*=,
 and the "User decisions" section of
 =docs/window-and-position-plan-2026-09-28.org= for the decision above.
 
+Out of scope: enlarging discovery/search limits, retaining/resuming a scanner
+beyond its current bound, search-time expansion, changing partial-directory
+semantics, and source-file preview construction. Expansion is exclusively on
+[[file:../C923/index.org][bounded directory search expansion]].
+
 Gate:
 - Parity: for each key of scripted sessions (append, Backspace, mid-query
   insertion, negation, alternatives, simple regex, content queries, root
-  toggle, discovery and expansion publication), the narrowed result's
+  toggle, discovery publication), the narrowed result's
   matches, highlights, rows and selection equal a fresh full search's.
-- No filesystem walk per keystroke: after the search starts, no
-  =entry-load= scan, =rg --files= process or ignore-rule load runs on a
-  self-insert, other than the background expansion job.
+- Query matching and content listing reuse the retained snapshot: no
+  =rg --files= or ignore-rule reload runs for a new query character. A complete
+  retained directory subtree also supplies its preview without a fresh scan.
+  The existing preview fallback for Pending or partial subtrees stays bounded
+  and unchanged; expansion and new completeness rules belong to the split card.
 - Latency at =~/src= (control 56e72ad4, interleaved A/B with an A/A null per
   =performance.org=): =entry-query= for keys 2–5 of =produ= p50 ≤ 3 ms and
   p95 ≤ 10 ms; Backspace to a seen query ≤ 1 ms; repo root unchanged or
   better; content keys in the repo root after the first p50 ≤ 20 ms.
-- Allocation regressions for the narrowed match loop and the proportional
-  layout; memory of the narrowing cache and expansion within their bounds.
+- Allocation regressions for the narrowed match loop and proportional layout;
+  specify cache entry/byte bounds before implementing it and test eviction.
+  Keep discovery bounds and partial-result notices unchanged.
+
+Stop and record if: parity requires changing discovery bounds or partial
+semantics; retained content listing cannot preserve the existing query scope;
+the refinement proof admits a counterexample; or a task needs paths outside
+this scope. Work one task per handoff, with two approaches or two hours per
+task. Do not wait on expansion or enlarge the snapshot to meet latency gates.
 
 * TODO Refinement proof for parsed queries
 :PROPERTIES:
@@ -386,21 +410,6 @@ the file predicate, dropping the per-key =rg --files=. When the content
 query refines the previous one, search only the files (and for line scope,
 the lines) that matched before. Keep the existing listing, file and match
 bounds and the partial marker.
-
-* TODO Background expansion of skipped subtrees
-:PROPERTIES:
-:ID: org:01a15550-8ee2-75aa-81b4-947cfaf9ecfd
-:ADDED: [2026-10-19 Mon 10:58]
-:END:
-
-Needs the user's choice of search-time bounds first (nodes, bytes; =~/src=
-holds about 251k files under ignore rules against today's 50k bound). Retain
-the scanner at the discovery limit instead of dropping it, roll back the
-partly read directory, and on the first non-empty query start one buffer-owned
-expansion job under the search bound. Publish append-only snapshots in
-batches; queries extend over the new index range only. Cancel on refresh,
-policy, root change and buffer close. Show progress in the existing
-"limited scan" notice until expansion ends.
 
 * TODO Adopt narrowing in the other Orderless filters
 :PROPERTIES:

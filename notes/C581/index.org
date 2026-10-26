@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C581
 :LANE:     org-view
-:TODO_STATE: WAITING
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request: latency charts show where interactions are slow, but not why or what caused them.
 :CREATED_BY: gpt-6.1-sol-medium
@@ -19,6 +19,10 @@
   Note: Pre-commit preview deployed; interactive feedback and final closeout remain while requested latency work moves to C582.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
+- Card state WAITING → DONE [2026-10-26 Mon 10:54]
+  Note: Landed work accepted by Tavis.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1793c-39b3-71a3-859c-794071a93be3
 :END:
 #+title: C581 — Explain slow interactions with correlated task and phase details
 #+date: 2026-10-14
@@ -29,6 +33,14 @@
 :ID: org:01a13d8d-0507-776b-aa5e-d84a92619689
 :ADDED: [2026-10-14 Wed 20:13]
 :END:
+
+This concerns the =*interaction statistics*= screen and global input/frame
+telemetry across document and source modes. Tavis accepts the landed work
+(2026-10-26). Commit =b248b2d6= supplies categorical event colors, correlated
+slow-event details, generated-buffer return consistency and finalized cursor
+publication. Later chart work is complete on
+[[file:../C583/index.org][distribution charts]] and
+[[file:../C585/index.org][chart inspection]].
 
 The user wants the charts to explain what was slow and why. They clarified
 that colors identify event types, while the vertical latency axis shows speed.
@@ -64,10 +76,16 @@ allocate nothing. Formatting, sorting and correlation run on the background
 collector during explicit frozen capture. Verify desktop and phone UI, normal
 workspace checks, independent ownership review and retained overhead.
 
-* TODO Event-type colors
+* DONE Event-type colors
 :PROPERTIES:
 :ID: org:01a13d8d-0507-776b-aa5e-d8488b9068ed
 :ADDED: [2026-10-14 Wed 20:13]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-26 Mon 10:54] \\
+  Landed work accepted by Tavis.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1793c-39b3-71a3-859c-794071a93be3
 :END:
 
 Preserve origin counts in each Braille cell and select the dominant type,
@@ -79,10 +97,16 @@ prepared revision. Cold layout maps copied producer correspondence into the
 existing row-face cache; paint resolves named faces without interpreting text.
 No raw ANSI, hidden tags, live-statistics lookup or duplicated painter.
 
-* TODO Slow interaction details
+* DONE Slow interaction details
 :PROPERTIES:
 :ID: org:01a13d92-98ac-71fd-9e02-e0a8a34cddbd
 :ADDED: [2026-10-14 Wed 20:19]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-26 Mon 10:54] \\
+  Landed work accepted by Tavis.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1793c-39b3-71a3-859c-794071a93be3
 :END:
 
 Retain EventId with recent samples and capture static command identity parts
@@ -155,10 +179,16 @@ uses fixed-size records and static metadata, with no event-path formatting.
 The retained clean control from before this coherent card remains the
 performance comparison arm.
 
-** TODO Viewport-edge cursor publication
+** DONE Viewport-edge cursor publication
 :PROPERTIES:
 :ID: org:01a13dff-3954-74dc-bd5b-2ccce1da9cca
 :ADDED: [2026-10-14 Wed 22:18]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-26 Mon 10:54] \\
+  Landed work accepted by Tavis.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1793c-39b3-71a3-859c-794071a93be3
 :END:
 
 The no-FPS-wait rerun reveals a real cursor presentation defect in addition to

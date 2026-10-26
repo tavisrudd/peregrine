@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C910
 :LANE:     org-view
-:TODO_STATE: WAITING
+:TODO_STATE: TODO
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-10-23: code growth review; run after C894 lands
 :CREATED_BY: opus-5.5-medium
@@ -157,6 +157,10 @@ CLOCK: [2026-10-24 Sat 20:07]--[2026-10-24 Sat 20:11] => 0:04
   Note: Decoder move landed 3ffb0fc0 (cost accepted); entry intent and duplicate review await Tavis
   Agent: opus-5.5-medium
   Session-ID: f28a0f47-dbbb-4a5b-8916-673fcb41dcb4
+- Card state WAITING → TODO [2026-10-26 Mon 10:54]
+  Note: Entry-intent cleanup and bounded read-only duplicate review approved.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1793c-39b3-71a3-859c-794071a93be3
 :END:
 #+title: C910 — Simplify today's landed work and move the terminal decoder out of vendored crossterm
 #+date: 2026-10-23
@@ -167,6 +171,18 @@ CLOCK: [2026-10-24 Sat 20:07]--[2026-10-24 Sat 20:11] => 0:04
 :ID: org:01a16bfc-bef9-7570-ba78-d3c6cfe8eae1
 :ADDED: [2026-10-23 Fri 20:38]
 :END:
+
+The remaining implementation concerns query-definition edits and deferred
+selected-entry commands in the =x d= directory-mode listing and other shared
+entry-host screens. An intent is a queued listing selection/acceptance command
+waiting for rows prepared for the query under which it was typed. The remaining
+review is global: inspect the named session changes for duplicated helpers or
+production behavior, without changing runtime policy.
+
+Decision (Tavis, 2026-10-26): resume both remaining tasks, entry-intent cleanup
+and a bounded read-only duplicate review. The dev-loop and decoder tasks are
+accepted and complete. The historical task results below remain evidence;
+only the two contracts below authorize new work.
 
 On 2026-10-23 main gained about 4,600 source lines across 17 cards (about
 half tests), and C894 adds about 4,800 more, including a roughly 400-line net
@@ -203,55 +219,36 @@ Three parts:
 :ADDED: [2026-10-24 Sat 09:33]
 :END:
 
-Starts after C894 lands (done 2026-10-24). Product behaviour is unchanged:
-no feature, policy or measurement change. Work the tasks in order; report
-=ready= after each task.
+The completed dev-loop and decoder work is not reopened. Work the two
+remaining tasks in order and report after each. Product behavior is unchanged.
 
-Allowed paths: =src/=, =crates/=, =tests/=, =vendor/crossterm/=,
-=Cargo.toml=, =Cargo.lock= (no new crates.io dependencies), =build.rs=,
-=.cargo/=, =Makefile=, =scripts/= (not =scripts/supervisor/=), =docs/=,
-=AGENTS.md= and =performance.org= only for the check commands and build
-rules the dev-loop task changes, and this card.
+Allowed paths for entry-intent cleanup: =src/tui/entry_view.rs= and
+=src/tui/entry_view/=, existing entry-intent tests there,
+=docs/context/navigation-and-pickers.org= and this card. Read the existing
+[[file:../C891/index.org][entry-intent behavior contract]] first.
 
-Out of scope: splitting the main crate into several crates (record it as a
-proposal with its estimated saving instead); changing the review or landing
-procedure in =scripts/supervisor/= (propose it in the report); new linkers,
-cargo plugins or other tools that are not already in the dev shell (propose
-them with the measured saving; Tavis decides).
+Allowed paths for duplicate review: read source/tests/tooling changes from the
+named C903, C899, C897, C894, C888, C844 and C907 commits, and their current
+successors; write results only under this card's Duplicate review task.
+Read-only review does not authorize merging duplicates or editing those paths.
+
+Out of scope: further decoder moves, vendor changes, build/check policy,
+new dependencies, new features, changing C891 behavior, broad entry refactors,
+and implementing duplicate-review findings.
 
 Done when:
-- [X] The dev-loop report exists with a measured breakdown and ranked
-  speedups, and every speedup inside the allowed paths has landed or is
-  recorded with the reason it did not.
-- [X] A one-file edit under =src/tui/= followed by the commit checks
-  (=cargo fmt --check=, workspace tests, clippy) takes at most half its
-  baseline wall time on a quiet host, or the report shows why that cannot be
-  reached inside this card's scope and what would reach it.
-  Result (supervisor, 2026-10-24): 45.20 s against the 84.89 s baseline, 47
-  percent faster, 2.8 s over the half-time target; the optimized test
-  profile was slower and is not adopted. Accepted together with tiered
-  checks (focused tests per commit, one full run per branch); the report
-  names what would reach the target (crate split).
-- [X] A fast-build benchmark tier exists beside the full retained-binary
-  tier (Tavis, 2026-10-24): an incremental, no-clean comparison with
-  reused per-arm build trees that gives a stable pinned instruction-count
-  comparison, documented in =docs/context/measurement.org= as the default
-  per-card regression guard; full retained binaries stay for performance
-  cards and checkpoints.
-- [X] The crossterm patch shrinks to the exposure the decoder needs; the
-  decoder lives outside =vendor/=, with its tests.
-- [ ] C891's per-site intent clearing is replaced by one query-definition
-  generation; its regression tests pass unchanged.
-- [ ] Each duplicate found is merged or recorded with the reason it stays.
-- [ ] Workspace tests, clippy and the quick gate pass; the quick gate shows
-  no regression.
+- [ ] Entry-intent cleanup meets its task gate with unchanged C891 semantics,
+  focused regressions, normal checks and affected-path fast guard.
+- [ ] Duplicate review records each concrete duplicate with pinned source
+  links, shared owner and recommended merge, or explains why apparent
+  duplication stays. If none exists, record that conclusion; no required quota.
+- [ ] Every unresolved review finding has a bounded follow-up proposed to the
+  supervisor; only the supervisor admits further implementation cards.
 
-Stop and record if:
-- moving the decoder needs crossterm internals beyond =parse_event= and the
-  timestamp hook;
-- a dev-loop speedup would remove or weaken a check that catches real bugs
-  (a test that failed on a real regression, clippy, the corpus tests);
-- the generation design needs a change to C891's tested behaviour.
+Stop and record if: the generation route changes tested semantics, requires
+new owner/lifecycle paths, or a review finding needs implementation. Each task
+has a maximum of two approaches or two hours; the review also stops after one
+pass over the named commits. Do not begin the second task without handoff.
 
 * DONE Test suite and dev loop analysis
 :PROPERTIES:
@@ -270,6 +267,15 @@ Stop and record if:
   Agent: opus-5.5-medium
   Session-ID: dab8287b-f537-4b44-920f-33d75f4e1b80
 :END:
+
+Accepted dev-loop result (2026-10-24): the corrected one-file check cycle was
+45.20 seconds against 84.89 seconds, about 47 percent faster and 2.8 seconds
+above the half-time goal. Tavis accepted that result with tiered checks; the
+optimized test profile was slower and is not adopted. The measured report
+names a crate split as the remaining route to the target. The fast benchmark
+tier is delivered beside retained release comparisons; the decoder and its
+tests are outside the vendor tree. These accepted gates are complete and
+are not new requirements for the remaining entry/review tasks.
 
 Measure, on a quiet host (report =state=measure= first; builds are wall
 time), where the time goes in a small-feature cycle, starting from a warm
@@ -838,8 +844,35 @@ viewers are stopped and review temporary files are removed.
 :ADDED: [2026-10-24 Sat 09:33]
 :END:
 
-Replace C891's per-site intent clearing with the query-definition
-generation described in the context.
+Allowed paths are the entry-intent implementation, tests and context listed
+above. Replace mutation-site calls to clear selection intents with one setter
+for the semantic query definition: query text, options and scope. Bump its
+definition generation on a real definition change, capture that generation in
+each pending intent, and discard older intents at replay. Cursor-only edits
+and a refresh that keeps the definition must preserve current tested behavior.
+The existing query job generation is scheduling identity, not automatically the
+same thing as semantic definition identity.
+
+Done when:
+- [ ] Existing C891 regression bodies pass unchanged. Add focused coverage for
+  each definition mutation, pending-row replay, cancellation/replacement,
+  definition-preserving refresh and cursor-only editing. A regression rejects
+  stale replay if the central setter fails to bump its generation.
+- [ ] One mutation boundary owns invalidation; individual query/option/scope
+  sites no longer need to remember to clear pending intents. No-op edits keep
+  the current definition and valid intents.
+- [ ] Private-terminal checks at 100 and 54 columns exercise rapid query edits,
+  queued next/accept, root/scope changes and cancellation in the directory
+  listing. Inspect screen text and opened screenshots; selection never accepts
+  a row prepared for a different definition.
+- [ ] Pass focused tests, formatting, workspace/all-target clippy, one full
+  workspace run at final tip and the standard fast instruction guard. Update
+  the shared entry-host context without changing the public behavior contract.
+
+Stop and record if: any existing C891 test must change meaning, definition
+mutation is owned outside allowed entry paths, or the approach requires a
+second intent invalidation authority. Stop after two approaches or two hours;
+report before moving to duplicate review.
 
 * TODO Duplicate review
 :PROPERTIES:
@@ -847,5 +880,22 @@ generation described in the context.
 :ADDED: [2026-10-24 Sat 09:33]
 :END:
 
-Review the day's landed cards for duplicates as described in the context;
-then run the quick gate for the whole card.
+This is a read-only global review of the session changes named in Context:
+C903, C899, C897, C894, C888, C844 and C907. Identify the landed commit ranges
+from their cards and Git history, then inspect current main so already removed
+duplication is not proposed again. Limit the pass to duplicated test fixtures,
+helpers and production behavior introduced by those changes.
+
+Done when:
+- [ ] Record the inspected committed ranges and current-code conclusion under
+  this task, with pinned source links for actionable duplicates.
+- [ ] For each duplicate, name the shared owner, small proposed change,
+  affected mode/screen or global scope, and preservation tests. Explain why
+  similar-looking code remains separate when its contracts differ.
+- [ ] If no actionable duplicate remains, record that result and stop. Do not
+  invent a cleanup to satisfy the task; no builds or source edits are needed
+  for this read-only task.
+
+Stop and record if: a finding requires changed behavior, an unlisted subsystem
+or implementing a merge. Propose the follow-up to the supervisor. Budget is
+one pass over the named ranges, at most two hours; no broader audit.

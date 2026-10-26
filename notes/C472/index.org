@@ -2,13 +2,19 @@
 :PROPERTIES:
 :CARD_ID:  C472
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C471 validation: the unchanged directory_tree case fails on the deployed C468 baseline before preview opens.
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :ID: org:01a12246-2c70-7602-8732-22042ea597b3
 :ADDED: [2026-10-09 Fri 13:06]
+:END:
+:LOGBOOK:
+- Card state TODO → DONE [2026-10-26 Mon 10:54]
+  Note: Stale: directory_tree already uses corrected query and preview coordinates.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1793c-39b3-71a3-859c-794071a93be3
 :END:
 #+title: C472 — Repair directory-tree preview acceptance fixture
 #+date: 2026-10-09
@@ -19,6 +25,14 @@
 :ID: org:01a12246-2c70-7602-8732-220349ccc817
 :ADDED: [2026-10-09 Fri 13:06]
 :END:
+
+This concerns the directory-mode listing and directory-tree preview in the
+picker pointer acceptance screen. The fixture is already repaired at main:
+[[file-rev:907ceb22:scripts/picker_preview_pointer_check.py][directory_tree]]
+uses =preview-folder/$=, waits for one match and addresses the visible preview
+child row for wheel/click input. It also checks rejection of unproved entry
+source points. Tavis closes this stale fixture task (2026-10-26); no product
+change remains.
 
 The directory-tree case in =scripts/picker_preview_pointer_check.py= uses
 =/preview-folder$/= and expects one matching directory and its preview.
@@ -36,10 +50,16 @@ matching syntax without changing product behavior. Allowed paths are the
 acceptance script, its context documentation and this card. Check both widths
 on a known deployed baseline and a current candidate.
 
-* TODO Repair directory-tree preview acceptance fixture
+* DONE Repair directory-tree preview acceptance fixture
 :PROPERTIES:
 :ID: org:01a12246-2c70-7602-8732-22012f1c9485
 :ADDED: [2026-10-09 Fri 13:06]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-26 Mon 10:54] \\
+  Current directory_tree fixture already covers the repair.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1793c-39b3-71a3-859c-794071a93be3
 :END:
 
 The current case is a stale acceptance fixture, not evidence of a C471 header

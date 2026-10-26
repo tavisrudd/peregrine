@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C687
 :LANE:     org-view
-:TODO_STATE: WAITING
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C682 memory leak hunt finding
 :CREATED_BY: opus-5.5-medium
@@ -18,6 +18,10 @@
   Note: mimalloc + pool merged (32fedf8f); soak RSS ~170 MB vs gate ~135 MB: accept, or keep pushing? Remove the unhelpful pinning switch?
   Agent: opus-5.5-medium
   Session-ID: 8de4bbca-799a-485f-898c-06bffbcf22a7
+- Card state WAITING → DONE [2026-10-26 Mon 10:54]
+  Note: Tavis accepts roughly 170 MB RSS; pinning stays; mask defect is C828.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1793c-39b3-71a3-859c-794071a93be3
 :END:
 #+title: C687 — Bound allocator retention from per-job worker threads
 #+date: 2026-10-19
@@ -28,6 +32,13 @@
 :ID: org:01a156e9-2ab2-70b3-a734-18c9100f3e99
 :ADDED: [2026-10-19 Mon 18:24]
 :END:
+
+This is global allocator and background-worker behavior across all viewer
+screens. Tavis accepts the measured roughly 170 MB mixed-soak resident memory
+against the earlier 135 MB goal (2026-10-26). That acceptance disposes of the
+remaining memory gate; it does not establish a new measurement. Opt-in worker
+pinning stays. The inherited-affinity-mask defect belongs to
+[[file:../C828/index.org][the affinity correction]].
 
 glibc arenas hold several times the live heap: the mixed soak reaches 435 MB by
 default and 135 MB with =MALLOC_ARENA_MAX=1=. Every background job runs on a new

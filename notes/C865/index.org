@@ -2,13 +2,19 @@
 :PROPERTIES:
 :CARD_ID:  C865
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: CANCELLED
 :MODE:     CONTRACT
 :ORIGIN:   C849 perf sweep finding (2026-10-21)
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc/agent:a2d578a959dd12bba
 :ID: org:01a16222-f1b5-7177-8146-56d539ff54c9
 :ADDED: [2026-10-21 Wed 22:43]
+:END:
+:LOGBOOK:
+- Card state TODO → CANCELLED [2026-10-26 Mon 10:54]
+  Note: Merged bounded writer opening and shutdown into C851.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1793c-39b3-71a3-859c-794071a93be3
 :END:
 #+title: C865 — Disk log writer open and join without a bound
 #+date: 2026-10-21
@@ -19,6 +25,12 @@
 :ID: org:01a16223-8924-71ad-8121-a3881176d894
 :ADDED: [2026-10-21 Wed 22:44]
 :END:
+
+This is global teardown of the opt-in disk mirror of =*log*=, independent of
+the displayed major mode. Tavis transfers bounded writer opening, drain and
+shutdown to [[file:../C851/index.org][shared disk-log ownership]] (2026-10-26).
+No teardown fix is claimed here; the receiving card owns both rotation and
+bounded shutdown gates.
 
 The opt-in disk log runs its writer on a dedicated thread (=ov-disk-log=)
 with no permit or deadline, and =DiskLog::drop= closes the queue and then
@@ -59,10 +71,16 @@ Done when:
 Stop and record if: a bounded drain needs the writer moved onto the worker
 pool; record the choice before moving it.
 
-* TODO Bounded writer teardown
+* CANCELLED Bounded writer teardown
 :PROPERTIES:
 :ID: org:01a16223-8924-71ad-8121-a386d4cc4092
 :ADDED: [2026-10-21 Wed 22:44]
+:END:
+:LOGBOOK:
+- State "CANCELLED"       from "TODO" [2026-10-26 Mon 10:54] \\
+  Rotation and bounded shutdown consolidated on C851.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1793c-39b3-71a3-859c-794071a93be3
 :END:
 
 Open the log with a nonblocking regular-file check, and replace the
