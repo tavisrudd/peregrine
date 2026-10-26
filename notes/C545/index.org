@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C545
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C21 terminal validation: fresh ordinary YAML M-x beginning-of-buffer has zero choices while g s works; C164 was absorbed into C141 with a narrower closeout gate
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :ID: org:01a137db-a85f-769f-a718-009ca6916a0f
 :ADDED: [2026-10-13 Tue 17:41]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-26 Mon 14:28]
+  Agent: opus-5.5-medium
+  Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
 :END:
 #+title: C545 — Buffer boundary commands missing from M-x
 #+date: 2026-10-13
