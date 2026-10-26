@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C147
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C32 report 2026-09-29: tree and header titles, link labels and table cells do not honour Markdown literal spans yet
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,21 @@
 :ID:       org:01a0efba-b7cc-74b5-90dd-05bfdfe8551f
 :ADDED:    [2026-09-29 Tue 17:33]
 :END:
+:CLOCK:
+CLOCK: [2026-10-26 Mon 16:21]--[2026-10-26 Mon 16:45] => 0:24
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-26 Mon 16:21]
+  Agent: opus-5.5-medium
+  Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
+- Clock-in [2026-10-26 Mon 16:21]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17a1d-0ec7-74a0-a46e-69b2e4b5ef4a
+- Clock-out [2026-10-26 Mon 16:45]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17a1d-0ec7-74a0-a46e-69b2e4b5ef4a
+- Card state STARTED → DONE [2026-10-26 Mon 16:52]
+  Note: Landed d38e69cf (reviewed, 0 defects)
   Agent: opus-5.5-medium
   Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
 :END:
@@ -63,13 +76,100 @@ coordinate the common projection/literal representation before editing.
 - Gate: each case shows literally, through the same literal spans; a test
   per case; =bench_ab.py= shows no regression.
 
-* TODO Literal spans in titles and labels
+Out of scope: changing link-target normalization or table splitting owned by
+C312/C245, a separate title/label renderer, new literal policy, new dependencies
+and unrelated projection changes. Those cards are closed; reuse their current
+literal and protected-link representation.
+
+Done when:
+- [X] Headings containing code and escaped markup remain literal in body,
+  tree, M-t choices and breadcrumb/header labels, including section offsets.
+- [X] Code and escaped markup inside Markdown link labels retain the same
+  projected literal spans and exact link targets. An escaped label pipe stays
+  in one cell under typed/plain and dropped/pretty policies.
+- [X] Focused regressions cover literal positions, title and label consumers,
+  adjacent markup, Unicode and link/source ownership at 100 and 54 columns.
+- [X] Real-terminal text and opened screenshots verify the UI cases at both
+  widths, with logging opener stubs and preserved navigation/cancellation.
+- [X] The standard retained fast-build instruction comparison through
+  bench_ab.py passes on core 20; formatting, clippy, full rebased workspace
+  tests, documentation and card checks pass.
+
+Stop and record if:
+- A new owner, copied implementation or user-visible policy is needed; ask
+  before proceeding. Similar existing owners may be included and recorded.
+- Two approaches or about two hours fail to meet the gates.
+
+* DONE Literal spans in titles and labels
 :PROPERTIES:
 :ID:       org:01a0efba-b7da-7967-9897-d6e220cbfde8
 :ADDED:    [2026-09-29 Tue 17:33]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-26 Mon 16:45] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17a1d-0ec7-74a0-a46e-69b2e4b5ef4a
+:END:
 
-Carry the literal spans to titles and link labels; C245 owns escaped pipes.
+Carry existing literal spans to titles and link labels.
+
+Existing-owner extension: reload heading identity also rebuilds outline labels
+without literal facts. Include the
+[[file-rev:d38e69cf:src/tui/document_outline.rs][outline adapter]] and two
+[[file-rev:d38e69cf:src/tui/document_view/reload.rs][reload calls]], delegating
+to existing canonical outline preparation. Include routed context documentation
+and title regressions; no separate renderer is needed.
+
+The [[file-rev:d38e69cf:README.md][Markdown description]] is included with the
+renderer and navigation context docs. Existing normalized heading/link code
+payloads keep zero-length fences; this does not add marker-display policy.
+
+Performance expectation: extra literal facts are constructed during cold
+Markdown projection; warm title consumers borrow canonical facts. The inline
+link classifier reuses its existing label mapping. The standard motion guard
+should remain equivalent; its fixtures do not measure cold Markdown preparation.
+
+Cause and delivered behavior: Markdown projection previously flattened link
+labels into strings without their code/escape annotations. Passing those
+annotations alone exposed a second gap: inline classification discarded the
+containing link when any literal overlapped it. Projection now shares the
+heading annotation producer with link labels, shifts spans past link targets,
+and keeps an enclosing link when its projected literals lie within the label.
+Ordinary inline mapping renders the label and retains its exact target.
+
+Canonical heading facts already protect tree, picker and breadcrumb titles.
+The remaining reload identity adapter now projects those same facts, including
+section-relative offsets, instead of parsing unannotated title strings.
+The old outline parser remains a test reference only.
+
+Regressions cover normalized code, typed and dropped escapes, Unicode byte
+positions, section offsets, adjacent bold markup, exact hit targets/source
+lines, table cell boundaries, title consumers and reload identity. The final
+rebased workspace suite and clippy pass on =d38e69cf=.
+
+Real-terminal review at 100 and 54 columns passed: body code labels retain
+dollar signs and emphasis-looking text; the escaped label pipe stays in a
+single cell; tree, M-t and sticky breadcrumbs retain literal titles. Opened
+screenshots show aligned table borders and intact narrow layout. Picker cancel
+restores contents. Table-link acceptance reached the logging opener with the
+exact URL; code-label confirmation showed its distinct URL and cancellation
+restored contents. The private terminal server is stopped.
+
+The retained control at =818ad6c1= directly reproduces both regressions at
+54 columns: the code label loses its dollar and emphasis markers, and the
+escaped-pipe label splits the table into three columns. The candidate retains
+the literal label and two-column table.
+
+
+The standard fast-build comparison, =818ad6c1= against =d38e69cf= on core 20,
+passes every corrected equivalence gate. Geometric instruction changes range
+from -0.030% to +0.063%; the largest A/A deviation is 0.185%. This guards warm
+motion, not cold Markdown preparation or latency. Native Org plain/pretty
+output matches the control at 100 and 54 columns. The live repository plain
+corpus checks pass with this card's results visible.
+
+Ready commit: =d38e69cf=. Formatting, clippy, final rebased workspace tests,
+focused regressions, live corpus, output parity and card checks pass.
 
 * COMMENT grooming
 :PROPERTIES:
@@ -101,3 +201,40 @@ Acceptance:
 - A retained comparison per the measurement recipe (title facts are built during preparation).
 
 Allowed paths: =src/document.rs=, =src/document/structure.rs=, the title form in =src/render.rs=, the title consumers in =src/tui.rs= and =src/tui/mark_picker.rs=, the Markdown table split, tests, =docs/context/render.org=.
+
+** Review 2026-10-26
+:PROPERTIES:
+:ID: org:01a17aa0-5430-705e-81c1-9952f07e7cc1
+:ADDED: [2026-10-26 Mon 16:51]
+:END:
+Verdict: =d38e69cf= land. No defects found; no separate pre-existing
+failures observed.
+
+[[file-rev:d38e69cf:src/document.rs][append_projected_label]] supplies the same code/escape facts for headings and
+link labels, with label offsets shifted past the unchanged target. The shared
+[[file-rev:d38e69cf:src/render.rs][inline classifier]] keeps containing links while protecting their literal
+labels. Plain and decorated output consume these facts. The fused renderer's
+existing Markdown/literal refusal delegates to this same reference path;
+there is no additional fused literal policy. New span storage is cold
+projection data; drawing and per-frame title lookup gain no allocation loop.
+
+[[file-rev:d38e69cf:src/tui/document_outline.rs][Reload outline preparation]] now borrows canonical heading facts, including
+section-relative offsets. Negative controls dropping label annotations and
+reparsing unannotated reload titles fail their regressions. Restored Markdown
+and title suites pass, including literal coordinates, adjacent markup,
+Unicode, source/link ownership and existing warm allocation checks.
+
+Independent plain/pretty checks at 100 and 54 columns preserve code labels
+and keep the escaped pipe in one table cell. The retained parent =818ad6c1=
+reproduces both failures at 54 columns. Private real-terminal checks at both
+widths verify body labels, tree, M-t choices, cancellation, sticky breadcrumbs
+and an actual reload changing a child's literal title. Opened screenshots show
+intact dollar/emphasis characters and aligned two-column tables. Table-link
+acceptance calls only the logging opener with its exact URL; the code label
+shows its distinct URL and cancels without opening it.
+
+The exact-tip core-20 instruction receipt passes every equivalence gate with
+its A/A control; it bounds warm motion, not cold Markdown preparation or
+latency. Full-workspace evidence is recorded by the worker; review did not
+repeat that gate or its measurements. Sources are restored, the private
+server is stopped and review scratch is removed.
