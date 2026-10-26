@@ -451,7 +451,41 @@ pub(crate) struct ProcessOutput {
     pub(crate) stderr: Vec<u8>,
 }
 
+/// A capture failure is different from an optional program being unavailable.
+#[derive(Debug)]
+enum CaptureError {
+    StdoutOverflow(usize),
+    IncompleteStdout,
+}
+impl std::fmt::Display for CaptureError {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::StdoutOverflow(maximum) => {
+                write!(out, "stdout exceeded capture limit of {maximum} bytes")
+            }
+            Self::IncompleteStdout => out.write_str("stdout capture incomplete after child exit"),
+        }
+    }
+}
+impl std::error::Error for CaptureError {}
+
 impl ProcessOutput {
+    /// Optional probes may omit unavailable programs and unsuccessful exits,
+    /// but must propagate capture failures through their existing error owner.
+    pub(crate) fn optional(result: io::Result<Self>) -> io::Result<Option<Self>> {
+        match result {
+            Ok(output) => Ok(output.success().then_some(output)),
+            Err(error)
+                if error
+                    .get_ref()
+                    .is_some_and(|inner| inner.is::<CaptureError>()) =>
+            {
+                Err(error)
+            }
+            Err(_) => Ok(None),
+        }
+    }
+
     pub(crate) fn code(&self) -> Option<i32> {
         match self.ended {
             Ended::Exited(status) => status.code(),
@@ -1076,15 +1110,12 @@ fn check_stdout_capture(
     ended: Ended,
 ) -> io::Result<()> {
     if state.exceeded.load(Ordering::Relaxed) {
-        return Err(io::Error::other(format!(
-            "stdout exceeded capture limit of {} bytes",
-            maximum.expect("capped reader")
+        return Err(io::Error::other(CaptureError::StdoutOverflow(
+            maximum.expect("capped reader"),
         )));
     }
     if matches!(ended, Ended::Exited(_)) && (!complete || state.failed.load(Ordering::Relaxed)) {
-        return Err(io::Error::other(
-            "stdout capture incomplete after child exit",
-        ));
+        return Err(io::Error::other(CaptureError::IncompleteStdout));
     }
     Ok(())
 }
@@ -2383,6 +2414,49 @@ mod tests {
         assert_eq!(
             error.to_string(),
             "stdout exceeded capture limit of 3 bytes"
+        );
+    }
+
+    #[test]
+    fn optional_process_results_keep_capture_failures() {
+        for (script, expected) in [("printf abc", true), ("printf abc; exit 7", false)] {
+            let mut command = Command::new("sh");
+            command.args(["-c", script]);
+            let output = ProcessOutput::optional(WorkerPermit::for_test().run_bounded(
+                &mut command,
+                Duration::from_secs(2),
+                3,
+                0,
+            ))
+            .unwrap();
+            assert_eq!(output.is_some(), expected);
+        }
+        assert!(
+            ProcessOutput::optional(Err(io::Error::from(io::ErrorKind::NotFound)))
+                .unwrap()
+                .is_none()
+        );
+        let mut command = Command::new("sh");
+        command.args(["-c", "printf abcd"]);
+        let error = ProcessOutput::optional(WorkerPermit::for_test().run_bounded(
+            &mut command,
+            Duration::from_secs(2),
+            3,
+            0,
+        ))
+        .err()
+        .expect("optional output must not swallow overflow");
+        assert_eq!(
+            error.to_string(),
+            "stdout exceeded capture limit of 3 bytes"
+        );
+        assert!(error.get_ref().unwrap().is::<CaptureError>());
+        let error = ProcessOutput::optional(Err(io::Error::other(CaptureError::IncompleteStdout)))
+            .err()
+            .expect("incomplete capture is not optional absence");
+        assert_eq!(
+            error.to_string(),
+            "stdout capture incomplete after child exit"
         );
     }
 

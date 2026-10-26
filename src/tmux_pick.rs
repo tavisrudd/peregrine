@@ -145,21 +145,21 @@ fn pane_state(pane: &str, permit: &WorkerPermit) -> Result<Capture, String> {
     })
 }
 
-fn ai_prompt(tty: &str, permit: &WorkerPermit) -> bool {
+fn ai_prompt(tty: &str, permit: &WorkerPermit) -> Result<bool, String> {
     let result = permit.run_bounded(
         Command::new("ps").args(["-t", tty, "-o", "comm=,args="]),
         COMMAND_LIMIT,
         1024 * 1024,
         STATE_BYTES,
     );
-    result.is_ok_and(|output| {
-        output.success() && {
+    Ok(crate::worker::ProcessOutput::optional(result)
+        .map_err(|error| error.to_string())?
+        .is_some_and(|output| {
             let processes = String::from_utf8_lossy(&output.stdout).to_lowercase();
             ["claude", "codex", "gemini"]
                 .iter()
                 .any(|name| processes.contains(name))
-        }
-    })
+        }))
 }
 
 fn open_popup(args: Args, permit: &WorkerPermit) -> Result<i32, String> {
@@ -188,7 +188,7 @@ fn open_popup(args: Args, permit: &WorkerPermit) -> Result<i32, String> {
         .to_owned();
     let token =
         text::path_token(text::text_before(&captured.state.line, captured.state.x)?).to_owned();
-    let at = token.starts_with('@') || ai_prompt(&captured.state.tty, permit);
+    let at = token.starts_with('@') || ai_prompt(&captured.state.tty, permit)?;
     let context = Context {
         pane,
         state: captured.state,

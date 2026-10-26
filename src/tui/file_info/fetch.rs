@@ -34,7 +34,7 @@ pub(super) fn load(
             .format("%Y-%m-%d %H:%M:%S %:z")
             .to_string(),
         id,
-        git: git_log(permit, path),
+        git: git_log(permit, path)?,
     })
 }
 
@@ -113,12 +113,12 @@ fn file_org_id(path: &Path) -> Option<String> {
     None
 }
 
-fn git_log(permit: &WorkerPermit, path: &Path) -> Vec<GitEntry> {
+fn git_log(permit: &WorkerPermit, path: &Path) -> Result<Vec<GitEntry>, String> {
     let Some(parent) = path.parent() else {
-        return Vec::new();
+        return Ok(Vec::new());
     };
     let Some(name) = path.file_name() else {
-        return Vec::new();
+        return Ok(Vec::new());
     };
     let mut command = Command::new("git");
     command
@@ -132,13 +132,16 @@ fn git_log(permit: &WorkerPermit, path: &Path) -> Vec<GitEntry> {
             "--",
         ])
         .arg(name);
-    let Ok(output) = permit.run(&mut command, Duration::from_secs(4), 1024 * 1024) else {
-        return Vec::new();
+    let Some(output) = crate::worker::ProcessOutput::optional(permit.run(
+        &mut command,
+        Duration::from_secs(4),
+        1024 * 1024,
+    ))
+    .map_err(|error| error.to_string())?
+    else {
+        return Ok(Vec::new());
     };
-    if !output.success() {
-        return Vec::new();
-    }
-    String::from_utf8_lossy(&output.stdout)
+    Ok(String::from_utf8_lossy(&output.stdout)
         .lines()
         .filter_map(|line| {
             let mut fields = line.splitn(3, '\x1f');
@@ -148,7 +151,7 @@ fn git_log(permit: &WorkerPermit, path: &Path) -> Vec<GitEntry> {
                 subject: sanitize_label_owned(fields.next()?.to_owned()),
             })
         })
-        .collect()
+        .collect())
 }
 
 #[cfg(test)]
@@ -161,6 +164,57 @@ mod tests {
         os::unix::fs::{symlink, PermissionsExt},
         time::{Duration, UNIX_EPOCH},
     };
+
+    #[test]
+    fn git_history_overflow_reaches_file_info_error() {
+        if !crate::test_fixtures::run_isolated(
+            "tui::file_info::fetch::tests::git_history_overflow_reaches_file_info_error",
+            |_| {},
+        ) {
+            return;
+        }
+        let fixture = FixtureDir::new(&[
+            ("source.org", b"* Source\n"),
+            ("git", b"#!/bin/sh\nhead -c 1048577 /dev/zero\n"),
+        ]);
+        fs::set_permissions(
+            fixture.path().join("git"),
+            fs::Permissions::from_mode(0o755),
+        )
+        .unwrap();
+        let mut paths = vec![fixture.path().to_owned()];
+        paths.extend(std::env::split_paths(
+            &std::env::var_os("PATH").unwrap_or_default(),
+        ));
+        std::env::set_var("PATH", std::env::join_paths(paths).unwrap());
+        let mut info =
+            crate::tui::file_info::FileInfo::open(fixture.path().join("source.org"), None);
+        let until = std::time::Instant::now() + Duration::from_secs(5);
+        while !info.poll() {
+            assert!(std::time::Instant::now() < until, "file info never settled");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(
+            info.error(),
+            Some("stdout exceeded capture limit of 1048576 bytes")
+        );
+        assert!(
+            info.facts.is_none(),
+            "overflow cannot publish an empty Git history"
+        );
+        for width in [100, 54] {
+            let text = info
+                .cached_canvas(width, 30)
+                .unwrap()
+                .text_rows()
+                .join("\n");
+            assert!(
+                text.contains("stdout exceeded capture limit of 1048576 bytes"),
+                "width={width}: {text}"
+            );
+            assert!(!text.contains("Recent Git commits"));
+        }
+    }
 
     #[test]
     fn selection_and_full_info_share_permissions_and_modified_time() {

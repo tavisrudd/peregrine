@@ -672,7 +672,13 @@ An incomplete stdout drain cannot report success. =WorkerPermit::run= and
 =run_bounded= select complete capture; =run_streaming= delivers callback-only
 stdout without a retained copy or cumulative cap. Callback stop remains
 =Ended::Stopped= and does not consume further stdout or invoke the callback
-again during cleanup. Directory content prefiltering owns its intentional
+again during cleanup. =CaptureError= retains the failure category inside the
+I/O error. Optional subprocess consumers use =ProcessOutput::optional=:
+missing tools and unsuccessful exits remain optional absence, while overflow
+and incomplete stdout propagate through the caller's existing error result.
+File-info history, LSP readiness, duplicate-ID tracked paths, Git existence
+probes and tmux process detection share this conversion rather than dropping
+capture errors through =ok()= or an empty-result fallback. Directory content prefiltering owns its intentional
 bounded prefix through that callback, retaining its partial-result indicator.
 
 Each pipe has a four-slot chunk queue, a 64 KiB reader buffer and at most one

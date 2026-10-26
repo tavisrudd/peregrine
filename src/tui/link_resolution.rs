@@ -246,7 +246,7 @@ pub(super) fn resolve_path(
             checked(permit)?;
             let root = search_root(permit, path)?;
             if let Ok(relative) = path.strip_prefix(&root) {
-                let found = crate::git_resource::file_exists(permit, &root, relative, revision);
+                let found = crate::git_resource::file_exists(permit, &root, relative, revision)?;
                 checked(permit)?;
                 if found {
                     return Ok(Some(path.clone()));

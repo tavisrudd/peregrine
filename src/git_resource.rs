@@ -85,16 +85,15 @@ pub(crate) fn file_exists(
     root: &Path,
     relative: &Path,
     revision: &str,
-) -> bool {
+) -> io::Result<bool> {
     let object = format!("{revision}:{}", relative.display());
     let mut command = Command::new("git");
     command
         .arg("-C")
         .arg(root)
         .args(["cat-file", "-e", &object]);
-    permit
-        .run(&mut command, GIT_DEADLINE, GIT_OUTPUT_BYTES)
-        .is_ok_and(|output| output.success())
+    crate::worker::ProcessOutput::optional(permit.run(&mut command, GIT_DEADLINE, GIT_OUTPUT_BYTES))
+        .map(|output| output.is_some())
 }
 
 pub(crate) fn object_is_tree(

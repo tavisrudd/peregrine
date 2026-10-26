@@ -389,7 +389,7 @@ pub(crate) fn resolve_input_path(
         ));
     }
     if found.len() > 1 {
-        let tracked = git_tracked(path, &found);
+        let tracked = git_tracked(path, &found)?;
         if !tracked.is_empty() {
             found.retain(|file| tracked.contains(file));
         }
@@ -469,34 +469,33 @@ const GIT_TRACKED_DEADLINE: Duration = Duration::from_secs(3);
 
 /// The files among `files` that the Git repository holding `root` tracks.
 /// Copies in other worktrees, ignored and untracked files are not tracked.
-/// Without Git, outside a repository or on a failure, none are.
-fn git_tracked(root: &Path, files: &[PathBuf]) -> Vec<PathBuf> {
+/// Without Git, outside a repository or on an unsuccessful exit, none are.
+/// Capture failures propagate instead of admitting an empty tracked set.
+fn git_tracked(root: &Path, files: &[PathBuf]) -> io::Result<Vec<PathBuf>> {
     let mut command = Command::new("git");
     command
         .arg("-C")
         .arg(root)
         .args(["ls-files", "-z", "--"])
         .args(files);
-    let Ok(output) = run_command(
+    let Some(output) = crate::worker::ProcessOutput::optional(run_command(
         &mut command,
         None,
         Instant::now() + GIT_TRACKED_DEADLINE,
         None,
         crate::worker::CapturePolicy::stdout(64 * 1024 * 1024),
         |_| true,
-    ) else {
-        return Vec::new();
+    ))?
+    else {
+        return Ok(Vec::new());
     };
-    if output.code() != Some(0) {
-        return Vec::new();
-    }
     // `ls-files` prints paths relative to `-C`, which is `root`.
-    output
+    Ok(output
         .stdout
         .split(|byte| *byte == 0)
         .filter(|bytes| !bytes.is_empty())
         .map(|bytes| root.join(OsString::from_vec(bytes.to_vec())))
-        .collect()
+        .collect())
 }
 
 /// Put the file a reader most likely means first: no hidden directory below
@@ -636,6 +635,37 @@ mod tests {
     use crate::navigation_target::{InitialTarget, JumpTarget};
     use std::fs;
     use std::path::Path;
+
+    #[test]
+    fn tracked_path_overflow_reaches_lookup_error() {
+        if !crate::test_fixtures::run_isolated(
+            "paths::tests::tracked_path_overflow_reaches_lookup_error",
+            |_| {},
+        ) {
+            return;
+        }
+        use std::os::unix::fs::PermissionsExt;
+        let fixture = crate::test_fixtures::FixtureDir::new(&[(
+            "git",
+            b"#!/bin/sh\nhead -c 67108865 /dev/zero\n",
+        )]);
+        fs::set_permissions(
+            fixture.path().join("git"),
+            fs::Permissions::from_mode(0o755),
+        )
+        .unwrap();
+        let mut paths = vec![fixture.path().to_owned()];
+        paths.extend(std::env::split_paths(
+            &std::env::var_os("PATH").unwrap_or_default(),
+        ));
+        std::env::set_var("PATH", std::env::join_paths(paths).unwrap());
+        let error =
+            super::git_tracked(fixture.path(), &[fixture.path().join("source.org")]).unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "stdout exceeded capture limit of 67108864 bytes"
+        );
+    }
 
     #[test]
     fn listing_globs_come_from_the_mode_loaders_extension_list() {

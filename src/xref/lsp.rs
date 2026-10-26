@@ -70,8 +70,9 @@ pub(crate) trait Launcher: Sync {
     fn command(&self) -> Command;
 
     /// Whether a server is already warm for `root`, so that attaching costs
-    /// no indexing.
-    fn serving(&self, root: &Path, permit: &WorkerPermit) -> bool;
+    /// no indexing. Capture failures propagate; an unavailable tool or cold
+    /// server returns `Ok(false)`.
+    fn serving(&self, root: &Path, permit: &WorkerPermit) -> Result<bool, String>;
 }
 
 /// `ra-multiplex`, which shares one rust-analyzer per workspace between
@@ -85,17 +86,19 @@ impl Launcher for RaMultiplex {
         command
     }
 
-    fn serving(&self, root: &Path, permit: &WorkerPermit) -> bool {
+    fn serving(&self, root: &Path, permit: &WorkerPermit) -> Result<bool, String> {
         let mut status = Command::new("ra-multiplex");
         status.arg("status");
-        permit
-            .run(&mut status, PROBE_BUDGET, 1024 * 1024)
-            .ok()
-            .filter(|output| output.success())
-            .is_some_and(|output| {
-                multiplex_paths(&String::from_utf8_lossy(&output.stdout))
-                    .any(|path| Path::new(path) == root)
-            })
+        let output = crate::worker::ProcessOutput::optional(permit.run(
+            &mut status,
+            PROBE_BUDGET,
+            1024 * 1024,
+        ))
+        .map_err(|error| error.to_string())?;
+        Ok(output.is_some_and(|output| {
+            multiplex_paths(&String::from_utf8_lossy(&output.stdout))
+                .any(|path| Path::new(path) == root)
+        }))
     }
 }
 
@@ -140,7 +143,7 @@ fn locate(search: Search, query: &XrefQuery, permit: &WorkerPermit) -> Result<An
     let Ok(text) = std::str::from_utf8(source) else {
         return Ok(Answer::Pass);
     };
-    let Some(session) = session(server, &query.root, permit) else {
+    let Some(session) = session(server, &query.root, permit)? else {
         return Ok(Answer::Pass);
     };
     let targets = session
@@ -197,7 +200,7 @@ pub(crate) fn hover(
     if !text.is_char_boundary(point) {
         return Ok(None);
     }
-    let Some(session) = session(server, root, permit) else {
+    let Some(session) = session(server, root, permit)? else {
         permit.check()?;
         return Ok(None);
     };
@@ -266,43 +269,47 @@ fn session(
     server: &'static LanguageServer,
     root: &Path,
     permit: &WorkerPermit,
-) -> Option<Arc<Session>> {
+) -> Result<Option<Arc<Session>>, String> {
     let key = (root.to_owned(), server.language_id);
     if let Some(session) = live_session(&key) {
-        return Some(session);
+        return Ok(Some(session));
     }
     // Cold starts are rare and run only on workers. Keep this lock through
     // publication so two requests cannot initialize separate clients for the
     // same root. Warm clients still use the fast lookup above.
     let mut idle = NOT_SERVING.lock().unwrap_or_else(PoisonError::into_inner);
-    permit.check().ok()?;
+    permit.check()?;
     if let Some(session) = live_session(&key) {
-        return Some(session);
+        return Ok(Some(session));
     }
     let idle = idle.get_or_insert_with(HashMap::new);
     if idle
         .get(&key)
         .is_some_and(|checked| checked.elapsed() < NOT_SERVING_RETRY)
     {
-        return None;
+        return Ok(None);
     }
-    if !server.launcher.serving(root, permit) {
+    if !server.launcher.serving(root, permit)? {
         if permit.check().is_ok() {
             idle.insert(key, Instant::now());
         }
-        return None;
+        return Ok(None);
     }
-    permit.check().ok()?;
+    permit.check()?;
     idle.remove(&key);
-    let (child, stdin, stdout) = ServiceChild::spawn(&mut server.launcher.command()).ok()?;
-    let session = Session::start(Some(child), stdin, stdout, root, permit)?;
-    permit.check().ok()?;
+    let Ok((child, stdin, stdout)) = ServiceChild::spawn(&mut server.launcher.command()) else {
+        return Ok(None);
+    };
+    let Some(session) = Session::start(Some(child), stdin, stdout, root, permit) else {
+        return Ok(None);
+    };
+    permit.check()?;
     SESSIONS
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .get_or_insert_with(HashMap::new)
         .insert(key, Arc::clone(&session));
-    Some(session)
+    Ok(Some(session))
 }
 
 /// Which unit a server counts columns in.
@@ -839,7 +846,7 @@ mod tests {
             panic!("a failed readiness probe must not launch a client")
         }
 
-        fn serving(&self, _root: &Path, _permit: &WorkerPermit) -> bool {
+        fn serving(&self, _root: &Path, _permit: &WorkerPermit) -> Result<bool, String> {
             PROBE_CALLS.fetch_add(1, Ordering::Relaxed);
             if let Some(entered) = PROBE_ENTERED.lock().unwrap().take() {
                 entered.send(()).unwrap();
@@ -851,7 +858,7 @@ mod tests {
                     .recv()
                     .unwrap();
             }
-            false
+            Ok(false)
         }
     }
 
@@ -872,7 +879,7 @@ mod tests {
         let (done_tx, done_rx) = mpsc::channel();
         let job = crate::worker::WorkerJob::spawn_service("Cancelled LSP probe", move |permit| {
             done_tx
-                .send(session(&SERVER, &root, permit).is_none())
+                .send(session(&SERVER, &root, permit).is_ok_and(|session| session.is_none()))
                 .unwrap();
             Ok(())
         });
@@ -885,9 +892,74 @@ mod tests {
             .unwrap()
             .as_ref()
             .is_some_and(|idle| idle.contains_key(&key)));
-        assert!(session(&SERVER, &key.0, &WorkerPermit::for_test()).is_none());
+        assert!(session(&SERVER, &key.0, &WorkerPermit::for_test())
+            .unwrap()
+            .is_none());
         assert_eq!(PROBE_CALLS.load(Ordering::Relaxed), 2);
         NOT_SERVING.lock().unwrap().as_mut().unwrap().remove(&key);
+    }
+
+    #[test]
+    fn probe_capture_error_is_not_cached_as_a_cold_server() {
+        struct OverflowProbe;
+        impl Launcher for OverflowProbe {
+            fn command(&self) -> Command {
+                panic!("failed probe cannot start a client")
+            }
+            fn serving(&self, _: &Path, permit: &WorkerPermit) -> Result<bool, String> {
+                let mut command = Command::new("sh");
+                command.args(["-c", "printf abcd"]);
+                crate::worker::ProcessOutput::optional(permit.run(&mut command, PROBE_BUDGET, 3))
+                    .map(|output| output.is_some())
+                    .map_err(|error| error.to_string())
+            }
+        }
+        static LAUNCHER: OverflowProbe = OverflowProbe;
+        static SERVER: LanguageServer = LanguageServer {
+            language_id: "capture-overflow-fixture",
+            launcher: &LAUNCHER,
+        };
+        let root = Path::new("/capture-overflow-fixture");
+        for _ in 0..2 {
+            let error = session(&SERVER, root, &WorkerPermit::for_test())
+                .err()
+                .expect("overflow must reach the backend error owner");
+            assert_eq!(error, "stdout exceeded capture limit of 3 bytes");
+        }
+        assert!(!NOT_SERVING
+            .lock()
+            .unwrap()
+            .as_ref()
+            .is_some_and(|idle| idle.contains_key(&(root.to_owned(), SERVER.language_id))));
+    }
+
+    #[test]
+    fn multiplex_stdout_overflow_reaches_probe_error() {
+        if !crate::test_fixtures::run_isolated(
+            "xref::lsp::tests::multiplex_stdout_overflow_reaches_probe_error",
+            |_| {},
+        ) {
+            return;
+        }
+        use std::os::unix::fs::PermissionsExt;
+        let fixture = crate::test_fixtures::FixtureDir::new(&[(
+            "ra-multiplex",
+            b"#!/bin/sh\nhead -c 1048577 /dev/zero\n",
+        )]);
+        std::fs::set_permissions(
+            fixture.path().join("ra-multiplex"),
+            std::fs::Permissions::from_mode(0o755),
+        )
+        .unwrap();
+        let mut paths = vec![fixture.path().to_owned()];
+        paths.extend(std::env::split_paths(
+            &std::env::var_os("PATH").unwrap_or_default(),
+        ));
+        std::env::set_var("PATH", std::env::join_paths(paths).unwrap());
+        let error = RaMultiplex
+            .serving(fixture.path(), &WorkerPermit::for_test())
+            .unwrap_err();
+        assert_eq!(error, "stdout exceeded capture limit of 1048576 bytes");
     }
 
     #[test]
