@@ -1309,13 +1309,15 @@ fn markdown_projection(
             .saturating_sub(1)
     };
 
-    // Line, level, title, explicit id, and the title's literal spans.
+    // Line, level, title, explicit id, its literal spans and inline links.
+    type HeadingLink = (usize, usize, String);
     type Heading = (
         usize,
         usize,
         String,
         Option<String>,
         Vec<(usize, usize, LiteralKind)>,
+        Vec<HeadingLink>,
     );
     let mut heading: Option<Heading> = None;
     type Link = (
@@ -1324,6 +1326,7 @@ fn markdown_projection(
         String,
         String,
         Vec<(usize, usize, LiteralKind)>,
+        Option<usize>,
     );
     let mut link: Option<Link> = None;
     let mut links = Vec::new();
@@ -1371,6 +1374,7 @@ fn markdown_projection(
                     String::new(),
                     id.map(|id| id.into_string()),
                     Vec::new(),
+                    Vec::new(),
                 ));
             }
             Event::Start(Tag::Link { dest_url, .. }) => {
@@ -1380,6 +1384,7 @@ fn markdown_projection(
                     dest_url.into_string(),
                     String::new(),
                     Vec::new(),
+                    heading.as_ref().map(|heading| heading.2.len()),
                 ));
             }
             Event::Code(text) if heading.is_none() && link.is_none() => {
@@ -1489,7 +1494,9 @@ fn markdown_projection(
                 heading.as_mut().unwrap().2.push(' ');
             }
             Event::End(TagEnd::Heading(_)) => {
-                if let Some((start, level, title, id, mut literals)) = heading.take() {
+                if let Some((start, level, title, id, mut literals, mut title_links)) =
+                    heading.take()
+                {
                     let end = line_at(range.end.saturating_sub(1));
                     let lead = title.len() - title.trim_start().len();
                     let title = title.trim();
@@ -1498,12 +1505,36 @@ fn markdown_projection(
                         span.1 = span.1.saturating_sub(lead);
                         span.0 < span.1 && span.1 <= title.len()
                     });
-                    headings.push((start, end, level, title.to_owned(), id, literals));
+                    title_links.retain_mut(|(from, to, _)| {
+                        *from = from.saturating_sub(lead);
+                        *to = to.saturating_sub(lead);
+                        *from < *to && *to <= title.len()
+                    });
+                    headings.push((
+                        start,
+                        end,
+                        level,
+                        title.to_owned(),
+                        id,
+                        literals,
+                        title_links,
+                    ));
                 }
             }
             Event::End(TagEnd::Link) => {
-                if let Some(link) = link.take() {
-                    links.push(link);
+                if let Some((start, end, destination, label, literals, title_start)) = link.take() {
+                    if let Some(title_start) = title_start {
+                        if !source[start..end].contains('\n') {
+                            if let Some(heading) = heading.as_mut() {
+                                let title_end = heading.2.len();
+                                if title_start < title_end {
+                                    heading.5.push((title_start, title_end, destination));
+                                }
+                            }
+                        }
+                    } else {
+                        links.push((start, end, destination, label, literals));
+                    }
                 }
             }
             Event::Start(Tag::CodeBlock(kind)) => {
@@ -1652,10 +1683,10 @@ fn markdown_projection(
     let mut heading_targets = StableHashMap::default();
     let mut slugs = StableHashMap::default();
     let mut title_counts: StableHashMap<&str, usize> = StableHashMap::default();
-    for (_, _, _, title, _, _) in &headings {
+    for (_, _, _, title, _, _, _) in &headings {
         *title_counts.entry(title).or_insert(0) += 1;
     }
-    for (start, _, _, title, id, _) in &headings {
+    for (start, _, _, title, id, _, _) in &headings {
         // A title search finds the first copy of a repeated title, so a
         // repeated heading is linked by its own line.
         let target = if title_counts[title.as_str()] > 1 {
@@ -1766,18 +1797,15 @@ fn markdown_projection(
         // A target of only dots names no file worth opening: keep the label as text.
         let mut protect_pipes = None;
         let mut label_start = 0;
-        let text = if is_dot_path(&destination) {
-            label
-        } else {
-            let target = markdown_link_target(&destination, &heading_targets);
+        let (text, target) = markdown_org_link(&destination, label, &heading_targets);
+        if let Some(target) = target {
             // In a table the target's pipes stay inside the link: they are
             // part of the destination, not cell boundaries.
             if kinds.get(line_at(start)) == Some(&LineKind::Table) && target.contains('|') {
                 protect_pipes = Some(2..2 + target.len());
             }
             label_start = target.len() + 4;
-            format!("[[{target}][{label}]]")
-        };
+        }
         Edit {
             line: line_at(start),
             start,
@@ -1878,10 +1906,12 @@ fn markdown_projection(
         }
     }
     let mut heading_literals = Vec::new();
-    for (start, end, level, title, _, literals) in headings {
+    for (start, end, level, title, _, literals, title_links) in headings {
         if start >= lines.len() {
             continue;
         }
+        let (title, literals) =
+            project_markdown_heading_links(&title, literals, title_links, &heading_targets);
         kinds[start] = LineKind::Heading;
         lines[start] = format!("{} {title}", "*".repeat(level));
         heading_literals.extend(
@@ -2154,6 +2184,101 @@ fn markdown_link_target(destination: &str, headings: &StableHashMap<String, Stri
         }
     }
     format!("file:{destination}")
+}
+
+/// Rebuilds heading titles with the same Org-link syntax used for body links.
+fn project_markdown_heading_links(
+    title: &str,
+    literals: Vec<(usize, usize, LiteralKind)>,
+    mut links: Vec<(usize, usize, String)>,
+    headings: &StableHashMap<String, String>,
+) -> (String, Vec<(usize, usize, LiteralKind)>) {
+    if links.is_empty() {
+        return (title.to_owned(), literals);
+    }
+    links.sort_unstable_by_key(|link| link.0);
+
+    // Source and projected title offsets differ after each inserted Org link.
+    // These tuples keep the source range, output start, label start and output
+    // range needed to preserve literal spans from Markdown code or escapes.
+    let mut maps = Vec::with_capacity(links.len());
+    let mut projected = String::with_capacity(title.len());
+    let mut source_cursor = 0;
+    for (start, end, destination) in links {
+        if start < source_cursor || start >= end || end > title.len() {
+            continue;
+        }
+        let Some(label) = title.get(start..end) else {
+            continue;
+        };
+        projected.push_str(&title[source_cursor..start]);
+        let output_start = projected.len();
+        let (replacement, target) =
+            markdown_org_link(destination.as_str(), label.to_owned(), headings);
+        let label_prefix = target.as_ref().map_or(0, |target| target.len() + 4);
+        let replacement_len = replacement.len();
+        projected.push_str(&replacement);
+        maps.push((start, end, output_start, label_prefix, replacement_len));
+        source_cursor = end;
+    }
+    projected.push_str(&title[source_cursor..]);
+
+    let literals = literals
+        .into_iter()
+        .map(|(start, end, kind)| {
+            (
+                map_heading_link_offset(start, &maps, true),
+                map_heading_link_offset(end, &maps, false),
+                kind,
+            )
+        })
+        .filter(|(start, end, _)| start < end && *end <= projected.len())
+        .collect();
+    (projected, literals)
+}
+
+fn markdown_org_link(
+    destination: &str,
+    label: String,
+    headings: &StableHashMap<String, String>,
+) -> (String, Option<String>) {
+    if is_dot_path(destination) {
+        (label, None)
+    } else {
+        let target = markdown_link_target(destination, headings);
+        (format!("[[{target}][{label}]]"), Some(target))
+    }
+}
+
+fn map_heading_link_offset(
+    offset: usize,
+    links: &[(usize, usize, usize, usize, usize)],
+    is_start: bool,
+) -> usize {
+    let mut source_cursor = 0;
+    let mut output_cursor = 0;
+    for (start, end, output_start, label_prefix, replacement_len) in links {
+        if offset < *start {
+            return output_cursor + (offset - source_cursor);
+        }
+        output_cursor += start - source_cursor;
+        if offset == *start && !is_start {
+            return output_cursor;
+        }
+        if offset < *end {
+            return output_start + label_prefix + (offset - start);
+        }
+        if offset == *end {
+            return if is_start {
+                output_start + replacement_len
+            } else {
+                output_start + label_prefix + (end - start)
+            };
+        }
+        source_cursor = *end;
+        output_cursor = output_start + replacement_len;
+    }
+    output_cursor + (offset - source_cursor)
 }
 
 /// CommonMark absolute URIs have a 2–32 byte ASCII scheme before the colon.
@@ -3370,6 +3495,19 @@ mod tests {
         assert_eq!(
             super::markdown_anchor_line("# Remote Heading\n", "#remote-heading"),
             Some(1)
+        );
+    }
+
+    #[test]
+    fn markdown_heading_links_become_shared_navigation_targets() {
+        let source =
+            "# Read [the docs](https://example.org/guide) and [guides](#read-the-docs-and-guides)\n";
+        let view = markdown_outline_source(source);
+        assert_eq!(
+            view.lines().next(),
+            Some(
+                "* Read [[https://example.org/guide][the docs]] and [[*Read the docs and guides][guides]]"
+            )
         );
     }
 

@@ -431,6 +431,11 @@ inputs count toward the query byte budget.
   inline classifier preserves a containing bracket link when projected literals
   lie inside its label, and renders that label through ordinary inline mapping.
   Thus a label's escaped pipe remains one table cell without changing its target.
+  Markdown bracket links in ATX heading titles become links in the projected
+  title. Their targets use the same heading-anchor map as body links, and their
+  labels and literal spans are remapped across the inserted Org target and
+  delimiters, so the renderer supplies ordinary link hits for hover and
+  activation. See [[file-rev:cd9cefda:src/document.rs][the Markdown heading projection]].
   Canonical title facts carry these spans to tree, heading picker and header;
   reload outline identities use the same prepared facts, including sections.
   The Markdown projection also translates pulldown-cmark's emphasis events into Org

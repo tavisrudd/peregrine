@@ -909,7 +909,8 @@ Org's rules cannot style (a marker touching a letter or a quote, or text broken 
 stays as typed, delimiters included; `--plain` keeps every Markdown marker as typed. Other Org
 markup in prose is still interpreted: `[[...]]` links and `$...$` math.
 Markdown heading links use GitHub's anchors, including `-1`, `-2` for repeated
-headings.
+headings. A bracket link inside a heading keeps its label and behaves like a
+body link, including its styling, hover and activation.
 
 Markdown headings and fenced blocks retain their raw source line numbers;
 Markdown links to local headings, other files, and source files use the same
