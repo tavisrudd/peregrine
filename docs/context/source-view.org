@@ -66,7 +66,8 @@ retries retain the same recovery contract.
 
 Source child-fold commands use the shared outline operation. Symbol facts
 supply fold indices and multiline eligibility; fallback from a top-level leaf
-or outside every symbol still addresses the whole file, including while zoomed.
+or outside every symbol addresses the current narrowed entry range. Folds
+outside that range remain unchanged.
 SourceView keeps projection capture, canonical fold mutation, point clamping
 and visibility rebuilding in its existing UI owner.
 

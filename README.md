@@ -1532,7 +1532,10 @@ its direct children, each collapsed; `M-<left>` unfolds every heading below it,
 at every depth. On a top-level heading with no children, or above the first
 heading, both apply to every heading in the document (in the
 narrowed subtree when narrowed). In source files they do the same with the
-nested symbols of the tree-sitter outline.
+nested symbols of the tree-sitter outline. When point is outside every symbol,
+including between top-level symbols and after the last symbol, they apply to
+the whole outline within the current narrowing. Text and blank lines in an Org
+or Markdown heading section still belong to that section.
 
 `f` followed by a digit (0 to 5) sets the buffer's fold depth in an Org or Markdown
 buffer, `*log*` and `*help*`: `f 3` shows the headings of levels 1 to 3 with

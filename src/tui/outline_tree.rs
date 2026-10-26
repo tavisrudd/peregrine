@@ -854,6 +854,30 @@ mod tests {
     }
 
     #[test]
+    fn child_folds_use_the_supplied_scope_when_point_is_outside_entries() {
+        let entry = |line, end_line, depth| crate::source_outline::Symbol {
+            line,
+            end_line,
+            depth,
+            ..Default::default()
+        };
+        let outline = vec![entry(2, 5, 0), entry(3, 4, 1), entry(8, 10, 0)];
+        for point in [1, 6, 7, 11] {
+            for fold in [false, true] {
+                let mut edits = Vec::new();
+                assert!(fold_children(
+                    &outline,
+                    containing_entry(&outline, point),
+                    fold,
+                    |entry| (0..2).contains(&entry),
+                    |key, fold| edits.push((key, fold))
+                ));
+                assert_eq!(edits, [(0, fold), (1, fold)]);
+            }
+        }
+    }
+
+    #[test]
     fn checked_tree_refresh_stops_before_visiting_later_entries() {
         use std::cell::Cell;
         struct Entries(Cell<usize>);

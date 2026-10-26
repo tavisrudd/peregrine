@@ -503,6 +503,32 @@ fn named_fold_children_on_a_childless_top_heading_or_preamble_apply_globally() {
 }
 
 #[test]
+fn child_folds_before_entries_are_shared_by_org_and_markdown() {
+    for width in [100, 54] {
+        for (path, source) in [
+            (
+                "outside.org",
+                "Preamble\n\n* First\nfirst body\n** Nested\nnested body\n* Last\nlast body\n",
+            ),
+            (
+                "outside.md",
+                "Preamble\n\n# First\nfirst body\n## Nested\nnested body\n# Last\nlast body\n",
+            ),
+        ] {
+            let mut app = App::new(source, Path::new(path), width, 30);
+            app.set_point_row(0);
+            let every: Folds = app.outline.iter().map(|item| item.offset).collect();
+            assert!(app.named_input_command(ViewCommand::FoldChildren));
+            assert_eq!(app.folded, every);
+            assert!(!plain_rows(&app).join("\n").contains("nested body"));
+            assert!(app.named_input_command(ViewCommand::UnfoldChildren));
+            assert!(app.folded.is_empty());
+            assert!(plain_rows(&app).join("\n").contains("nested body"));
+        }
+    }
+}
+
+#[test]
 fn named_fold_children_stays_inside_a_document_narrowing() {
     let source = "* Before\nbefore body\n** Before child\nold body\n\
                     * Target\ntarget body\n** Child\nchild body\n*** Grandchild\ngrand body\n\

@@ -1639,8 +1639,8 @@ impl Command {
             }
             Self::ShowFileMarks => "Search the marks set in this buffer, previewing each mark.",
             Self::ToggleDrawers => "Show or hide drawers, Org keyword lines, meta and COMMENT entries.",
-            Self::FoldChildren => "Fold every heading below this one, so only its direct children show; on a childless top heading, every heading.",
-            Self::UnfoldChildren => "Unfold every heading below this one, at every depth; on a childless top heading, every heading.",
+            Self::FoldChildren => "Fold descendants, leaving their root open; outside entries or on a childless top entry, fold the current narrowed outline.",
+            Self::UnfoldChildren => "Unfold descendants at every depth; outside entries or on a childless top entry, unfold the current narrowed outline.",
             Self::UpdateModeContent => "Update derived content through the current mode without rereading its host file.",
             Self::ReloadBuffer => "Request fresh resource contents while preserving the view; recenter and repaint buffers without a mutable resource.",
             Self::Recenter => "Put the current line at the center, then the top, then the bottom, and repaint the screen.",

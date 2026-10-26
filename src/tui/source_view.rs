@@ -4071,18 +4071,19 @@ impl SourceView {
     /// `M-<right>` and `M-<left>`: fold or unfold every symbol nested in the
     /// symbol at point, at every depth, leaving that symbol open. A top-level
     /// symbol with nothing nested in it, or point outside every symbol,
-    /// applies to every symbol in the file. Returns false when a nested
-    /// symbol has nothing nested in it.
+    /// applies to every symbol in the current narrowed range. Returns false
+    /// when a nested symbol has nothing nested in it.
     fn set_child_folds(&mut self, fold: bool) -> bool {
         super::cursor_dispatch::capture_projection(self);
         let index = self.current_symbol_index();
+        let scope = self.entry_range();
         let screen_offset = self.visible_row().saturating_sub(self.top);
         let mut changed = false;
         let applicable = super::outline_tree::fold_children(
             self.buffer.outline.as_ref(),
             index,
             fold,
-            |_| true,
+            |index| scope.contains(&index),
             |index, fold| {
                 changed |= if fold {
                     self.folded.insert(index)
@@ -10860,6 +10861,38 @@ mod tests {
     }
 
     #[test]
+    fn child_folds_outside_entries_cover_the_outline_at_both_widths() {
+        use super::super::keymap::Command;
+        let source = "use std::fmt;\n\nfn first() {\n    fn nested() {\n        let body = 1;\n    }\n}\n\n// gap\n\nfn second() {\n    let other_body = 2;\n}\n\n// trailing\n";
+        for width in [100, 54] {
+            let (mut view, path) = open_ready("outside-child-folds", "rs", source, Some(1));
+            view.resize(width, 30);
+            let every: HashSet<_> = view
+                .outline
+                .iter()
+                .enumerate()
+                .filter(|(_, symbol)| symbol.end_line > symbol.line)
+                .map(|(index, _)| index)
+                .collect();
+            for line in [1, 8, 9, 10, 14, 15] {
+                view.go_to(line);
+                assert!(view
+                    .current_symbol_index()
+                    .is_none_or(|index| view.outline[index].preamble));
+                assert!(view.named_input_command(Command::FoldChildren));
+                assert_eq!(view.folded, every, "line {line}, width {width}");
+                assert!(view.visible.row_of(5).is_none());
+                assert!(view.visible.row_of(12).is_none());
+                assert!(view.named_input_command(Command::UnfoldChildren));
+                assert!(view.folded.is_empty());
+                assert!(view.visible.row_of(5).is_some());
+                assert!(view.visible.row_of(12).is_some());
+            }
+            std::fs::remove_file(path).unwrap();
+        }
+    }
+
+    #[test]
     fn named_fold_children_preserves_source_depth_and_zoom_scope_rules() {
         use super::super::keymap::Command;
 
@@ -10904,14 +10937,12 @@ mod tests {
         view.narrow_to_subtree().unwrap();
         assert_eq!(view.zoom, Some(top_leaf));
         assert!(view.named_input_command(Command::FoldChildren));
-        assert!(view.folded.contains(&root));
-        assert!(view.folded.contains(&nested));
-        assert!(view.folded.contains(&branch));
-        assert!(!view.folded.contains(&leaf));
-        assert!(!view.folded.contains(&top_leaf));
-        assert_eq!(view.zoom, Some(top_leaf));
-        assert!(view.named_input_command(Command::UnfoldChildren));
         assert!(view.folded.is_empty());
+        assert_eq!(view.zoom, Some(top_leaf));
+        // Opening the narrowed leaf must preserve folds in other entries.
+        view.folded.extend([root, nested, branch]);
+        assert!(view.named_input_command(Command::UnfoldChildren));
+        assert_eq!(view.folded, HashSet::from([root, nested, branch]));
         assert_eq!(view.zoom, Some(top_leaf));
         std::fs::remove_file(path).unwrap();
     }
