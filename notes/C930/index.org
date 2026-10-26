@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C930
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Full workspace run on main 2026-10-26 after C343 landed: C919's isolated raw_read_through_ui_decoding_and_observation_allocates_nothing panicked in the child at input_listener.rs:1134 with Kind(Interrupted); passes 3/3 alone. C919's fix is incomplete.
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 537841f5-8286-464c-bc86-e879d28e6ba8
 :ID: org:01a17a2d-c0c3-73b6-9e08-4396afb1e29e
 :ADDED: [2026-10-26 Mon 14:46]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-26 Mon 14:55]
+  Agent: opus-5.5-medium
+  Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
 :END:
 #+title: C930 — Isolated raw-read test still sees Interrupted on its completing read
 #+date: 2026-10-26

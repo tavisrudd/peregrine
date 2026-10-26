@@ -47,7 +47,6 @@ every other member depends on it.
 :ID: org:01a10f11-a84b-725d-a015-f981ad65b3b4
 :ADDED: [2026-10-05 Mon 19:36]
 :END:
-- [[file:../C930/index.org][C930]] — Isolated raw-read test still sees Interrupted on its completing read.
 
 - [[file:../C361/index.org][C361]] — Survey writes off the UI thread.
 - [[file:../C116/index.org][C116]] — Fold all from outside any entry.
