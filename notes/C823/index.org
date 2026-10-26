@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C823
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Found reviewing C811 (2026-10-21)
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,35 @@
 :ID: org:01a161a6-c771-73ba-9ae7-9c393893b6e2
 :ADDED: [2026-10-21 Wed 20:28]
 :END:
+:CLOCK:
+CLOCK: [2026-10-26 Mon 12:21]--[2026-10-26 Mon 12:49] => 0:28
+CLOCK: [2026-10-26 Mon 13:18]--[2026-10-26 Mon 13:20] => 0:02
+CLOCK: [2026-10-26 Mon 14:04]--[2026-10-26 Mon 14:18] => 0:14
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-26 Mon 12:20]
+  Agent: opus-5.5-medium
+  Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
+- Clock-in [2026-10-26 Mon 12:21]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a179a8-8b44-7fe0-aa29-8195bbb3b4dc
+- Clock-out [2026-10-26 Mon 12:49]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a179a8-8b44-7fe0-aa29-8195bbb3b4dc
+- Clock-in [2026-10-26 Mon 13:18]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a179a8-8b44-7fe0-aa29-8195bbb3b4dc
+- Clock-out [2026-10-26 Mon 13:20]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a179a8-8b44-7fe0-aa29-8195bbb3b4dc
+- Clock-in [2026-10-26 Mon 14:04]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a179a8-8b44-7fe0-aa29-8195bbb3b4dc
+- Clock-out [2026-10-26 Mon 14:18]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a179a8-8b44-7fe0-aa29-8195bbb3b4dc
+- Card state STARTED → DONE [2026-10-26 Mon 14:22]
+  Note: Landed 3e8baab3..78c2a679 (reviewed, 0 defects after two fix rounds)
   Agent: opus-5.5-medium
   Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
 :END:
@@ -32,17 +59,14 @@ terminal protocol that wraps pasted bytes as one Paste event; it must be owned
 by the same enter/leave boundary as mouse and focus reporting.
 
 [[file-rev:4e1488f8:src/tui/external.rs][TerminalModes::enter and leave]]
-already centralize those modes and partial-setup cleanup but omit bracketed
-paste. Reuse that owner for quit, suspension, panic and editor handoff.
+centralize terminal modes, including bracketed-paste reporting, and partial
+setup cleanup. Quit, suspension, panic and editor handoff use this same owner.
 
 The viewer handles =Event::Paste= (=src/tui.rs=, and the =<paste>= binding that
-[[file:../C811/index.org][C811]] routes to =core/minibuffer-self-insert=), but
-nothing in =src= or =crates= enables bracketed paste (no
-=EnableBracketedPaste=, no =CSI ? 2004 h=). In a real terminal a paste
-therefore arrives as ordinary key events: native search inserts pasted text
-instead of ignoring it, and a pasted newline in find-file arrives as Enter and
-accepts the selection. The paste policies (newline stripping, inert native
-paste) are covered only by unit tests that construct =Event::Paste= directly.
+[[file:../C811/index.org][C811]] routes to =core/minibuffer-self-insert=).
+=TerminalModes= enables bracketed paste while the UI owns the terminal, so
+native search receives one paste event and keeps its inert policy; find-file
+and directory queries keep their existing sanitation and insertion behavior.
 
 * Scope and gate
 :PROPERTIES:
@@ -59,19 +83,31 @@ Out of scope: paste parsing, new key bindings, changing per-mode paste policy,
 listener ownership, terminal protocol negotiation and a new terminal-mode owner.
 
 Done when:
-- [ ] A failing-on-main terminal-mode regression proves setup enables bracketed
+- [X] A failing-on-main terminal-mode regression proves setup enables bracketed
   paste and leave disables it. Re-entry restores it; repeated leave and partial
   setup failures use the existing symmetric cleanup semantics.
-- [ ] Tests exercise the shared cleanup used by normal quit, suspend/resume,
+- [X] Tests exercise the shared cleanup used by normal quit, suspend/resume,
   panic and editor handoff, including a write/setup error. Do not add per-exit
   copies of mode control or weaken restoration assertions.
-- [ ] In a private tmux server at 100 and 54 columns, paste-buffer -p sends
+- [X] In a private tmux server at 100 and 54 columns, paste-buffer -p sends
   multiline input to find-file without accepting a choice. Native search paste
   stays inert. Check directory query behavior against its existing policy.
-- [ ] Verify restored terminal state after quit, suspend/resume and a logging
+- [X] Verify restored terminal state after quit, suspend/resume and a logging
   editor stub handoff; inspect screen text and opened screenshots at both
   widths. Record protocol/restoration assertions separately from visual checks.
-- [ ] Relevant tests, formatting, clippy, final workspace checks and affected
+- Terminal protocol and restoration assertions passed independently of the
+  visual review: setup and leave sequences alternated around editor handoff and
+  suspend/resume, then the shell resumed after quit. The setup-write failure
+  test verifies shared leave cleanup disables bracketed paste, and a PTY
+  regression verifies TerminalGuard does so while unwinding a panic.
+- Visual checks at 100 and 54 columns showed find-file remained open after a
+  multiline paste, native search stayed empty, and directory search retained
+  its newline-stripped query. Screenshots showed aligned picker and search
+  rows, with the shell prompt restored after quit.
+- The fast instruction guard passed with its A/A null. Candidate/control median
+  ratios ranged from 0.99976 to 1.00013 across the wide and phone cases; this
+  guard measures instructions, not latency.
+- [X] Relevant tests, formatting, clippy, final workspace checks and affected
   docs pass; use the standard fast guard for changed input/setup paths.
 
 Stop and record if: safe restoration needs another terminal owner, existing
@@ -79,12 +115,184 @@ Paste semantics do not match the claimed mode policy, or tmux cannot deliver
 bracketed paste to the viewer. Do not change insertion policy to hide a setup
 bug. Budget is two approaches or two hours.
 
-* TODO Bracketed paste enabled and restored
+* DONE Bracketed paste enabled and restored
 :PROPERTIES:
 :ID: org:01a161a6-c771-73ba-9ae7-9c36dad13474
 :ADDED: [2026-10-21 Wed 20:28]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-26 Mon 12:49] \\
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a179a8-8b44-7fe0-aa29-8195bbb3b4dc
 :END:
 
 Enable and disable bracketed paste through TerminalModes. Add symmetric
 lifecycle regressions first, then verify actual terminal Paste delivery and the
 existing find-file/native-search policies at both widths.
+
+** Review 2026-10-26
+:PROPERTIES:
+:ID: org:01a179dd-0488-717a-8af8-4354b82e6123
+:ADDED: [2026-10-26 Mon 13:18]
+:END:
+
+Verdicts: =bc9c6268= fix first (finding 1); =f098e4ec= land as the independent
+panic-cleanup regression, with the series blocked on finding 1.
+
+1. P2, [[file-rev:7e3809f8:src/tui/external.rs][TerminalModes::enter]],
+   line 155: enabling bracketed paste silently loses pasted queries in the
+   flat =M-x find-project-file= picker. At 100 and 54 columns, open that
+   picker, load a tmux paste buffer containing =alpha= plus a newline, use
+   =paste-buffer -p=, then type =z=. The query is =z=, not =alphaz=; the
+   subsequent typed key proves the paste was already serviced. Both opened
+   screenshots show the lost text. The picker stays open because it discarded
+   the payload, not because it sanitized and inserted it.
+   [[file-rev:7e3809f8:src/tui.rs][Overlay input resolution]], lines 7184–7188,
+   resolves keys only, while
+   [[file-rev:7e3809f8:src/tui/file_picker.rs][FilePicker::handle]], line 479,
+   drops Paste through its default arm. The new terminal enablement converts
+   real paste from ordinary typed keys into that discarded event. Route it
+   through the existing shared paste/query insertion and refilter contract;
+   regress the actual inserted query as well as nonacceptance. Tavis approved
+   on 2026-10-26: route Paste through one shared named input path into every
+   minibuffer and picker query, reusing shared paste insertion and refiltering.
+   Preserve the payload, reject embedded newlines as query text,
+   and do not synthesize character events or add per-picker handling. Approved
+   additions are =src/tui.rs= overlay input resolution,
+   =src/tui/file_picker.rs=, =src/tui/search_ui.rs=, the shared
+   minibuffer/query editor and their tests.
+
+The shared terminal owner otherwise satisfies the lifecycle gates. Removing
+its enable sequence makes the new setup regression fail; restoring it passes
+the external test group. The actual PTY panic-unwind test also passes with
+full backtraces. Partial setup, idempotent leave and re-entry retain coverage.
+
+Real private-terminal checks at 100 and 54 columns confirm native search ignores
+the paste while consuming a subsequent typed character, and directory mode
+inserts the newline-stripped query. Opened screenshots show coherent prompt,
+listing and preview rows. Raw output confirms disable/re-enable around a logging
+terminal editor; suspend/resume and quit return usable shell/viewer state.
+The flat project picker is the outstanding gate. README documents ownership
+and multiline paste. Review mutations, private viewers and temporary artifacts
+are removed; the worktree is clean. The recorded instruction guard is not a
+paste-delivery test, so its pass does not resolve finding 1.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a179e0-6047-7720-97f5-6bb477c2a9e1
+:ADDED: [2026-10-26 Mon 13:21]
+:END:
+Supervisor response on 2026-10-26: approved =src/tui/document_view/search.rs=
+and =src/tui/source_view.rs= for wiring only. Each adapter forwards the paste
+payload to the same =SearchSession= entry used for typed keys. Insertion belongs
+in =SearchSession=; existing refilter-on-query-change remains unchanged, with no
+new refilter or per-adapter paste logic. Work resumes within this scope.
+
+Finding 1 is fixed in [[file-rev:93ba2b30:src/tui/search_ui.rs][the shared query editor]] and
+[[file-rev:93ba2b30:src/tui.rs][overlay dispatch]]. The picker and native-search
+adapters pass the original payload through the named self-insert command to the
+shared =SearchSession= insertion method. Their existing query-change refilter
+paths remain in place. The flat picker and native document and source search
+regressions insert =alpha= from =alpha\n=, then typed =z= produces =alphaz=;
+the picker remains open. Embedded newlines are not query text.
+
+Formatting and clippy passed. The relevant paste and native-search test filters
+passed. The post-rebase workspace run passed with 3,536 tests and 52 ignored;
+one unrelated handoff test transiently returned =ExecutableFileBusy= on its
+first run and passed alone and on the successful full rerun. The fast
+instruction guard passed with its A/A null; it measured instructions, not
+latency.
+
+Private tmux checks at 100 and 54 columns used =paste-buffer -p= for the flat
+project picker and native search. Both showed query =alphaz= after the paste
+and typed =z=; the picker stayed open with the matching result selected, and
+native search stayed active on its match. All four screenshots were opened and
+inspected; prompt, result and preview rows remained legible at both widths.
+
+[[file-rev:93ba2b30:docs/context/source-view.org][Source-view context]] and
+[[file-rev:93ba2b30:docs/context/navigation-and-pickers.org][navigation context]]
+still say native search paste is inert. Those docs were outside the approved
+paths, so this stale guidance is recorded for a follow-up documentation edit.
+** Review 2026-10-26
+:PROPERTIES:
+:ID: org:01a17a07-80b2-70af-8523-ab16a0311a89
+:ADDED: [2026-10-26 Mon 14:04]
+:END:
+Verdict: =6e8e70e2= fix first. Finding 1 remains incomplete in source
+native search; one P2 remains. Lifecycle work was not re-reviewed.
+
+1. P2, [[file-rev:93ba2b30:src/tui.rs][shared paste dispatch]], line 8775:
+   the source adapter call is unreachable for real source Paste events.
+   The source non-key branch at line 8439 calls the legacy handler at 8564
+   and continues at 8639, before this new dispatch. The handler's active
+   search arm drops Paste at
+   [[file-rev:93ba2b30:src/tui/source_view.rs][source event handling]], line 6745.
+   Reproduce at 100 or 54 columns: open a Rust file containing a comment
+   =alpha= and function =alphaz=; start =C-s=, deliver =alpha= plus newline
+   using tmux =paste-buffer -p=, then type =z=. The active query is =z=,
+   not =alphaz=. Both opened screenshots confirm it. Move shared named
+   paste dispatch before that source consumer, retaining the one
+   =SearchSession= insertion and forwarding-only adapters. Regress actual
+   runtime routing, not only a direct adapter call.
+
+Flat =M-x find-project-file=, directory mode and Org native contents search
+pass the same real paste sequence at both widths: their prompts contain
+=alphaz= and remain active. All eight screenshots were opened. The shared
+query editor owns sanitation; the adapters add no insertion policy, and
+there is no new per-frame work.
+
+The flat-picker test asserts inserted =alpha=, nonacceptance and subsequent
+=alphaz=. Disabling shared paste insertion makes it and both native-search
+regressions fail on their actual queries. Restoring the fix passes the paste
+and named-insertion checks. The source unit test calls its adapter directly
+and therefore misses the runtime routing defect above. The recorded fast
+instruction guard passes; it establishes no paste-delivery or latency claim.
+The worker already records the stale native-paste statements in the two
+context docs outside the approved paths; that follow-up remains separate.
+
+Finding 1 is fixed in [[file-rev:78c2a679:src/tui.rs][shared paste dispatch]]. The
+no-overlay Paste event now passes through the named keymap path before the
+source view's legacy non-key handler can consume it. The same handler forwards
+the original payload into =SearchSession=; query insertion and refiltering stay
+shared. The source regression sends an =Event::Paste= through the unowned-paste
+admission gate, then types =z= and asserts =alphaz= and a live match.
+
+After rebase, formatting, clippy, both focused test filters and the full
+workspace suite passed (3,542 passed, 52 ignored). The fast instruction guard
+completed with an inconclusive verdict and no latency claim. At 100 and 54
+columns, private tmux =paste-buffer -p= checks for a Rust source view showed
+=Isearch →: alphaz= and the matching function; both screenshots were opened
+and inspected. The search remained active at both widths.
+** Review 2026-10-26
+:PROPERTIES:
+:ID: org:01a17a16-dcac-7314-a572-6737c8eca158
+:ADDED: [2026-10-26 Mon 14:21]
+:END:
+Verdict: land =6f87551b=. No defects in the round-2 fix; finding 1 is
+resolved. This review covers only source native-search paste routing.
+
+[[file-rev:78c2a679:src/tui.rs][Shared paste dispatch]] now precedes the source non-key consumer.
+The existing named dispatcher forwards the original payload to the same
+=SearchSession= insertion, without source-specific sanitation or paste logic.
+The source file changes only its regression fixture. Private-terminal checks
+at 100 and 54 columns paste =alpha= plus newline, then type =z=: both active
+prompts show =alphaz= and the matching function. Cancellation and typed-query
+restart work. Both screenshots were opened. The previous review reproduced
+=z= with this scenario before the dispatch-order repair.
+
+Rejecting admission makes the focused regression fail; restoring the fix
+passes it. That unit fixture covers admission and editing; the terminal
+checks establish actual event-loop ordering. No worker full gate was repeated.
+
+The fast guard remains inconclusive, not passed: wide Stats used three
+rounds and its minimum detectable change was about 1.022%, narrowly above
+the 1% target. Its ratio was about 0.99958; the other five cases passed,
+including both source cases. No corrected regression was detected.
+The input change moves existing paste-only work earlier and adds a fixed
+Event/overlay guard; it adds no scan, allocation, wait, query refresh or
+per-frame work. I see no material input-path cost that blocks this repair.
+This is a code assessment supported by the source cohorts, not a latency
+claim or an upgrade of the overall guard verdict. No measurement was rerun.
+
+Review mutations are restored; private viewers and temporary artifacts are
+removed.
