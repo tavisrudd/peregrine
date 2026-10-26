@@ -1299,7 +1299,7 @@ const MAX_PENDING_SELECTION: usize = 256;
 
 struct DeferredSelection {
     intent: super::search_ui::SelectionIntent,
-    epoch: u64,
+    definition_generation: u64,
     context: Option<crate::event_trace::Context>,
 }
 /// Cold window-local input state; the window still carries one pointer.
@@ -1308,7 +1308,8 @@ struct EntrySelection {
     pending: VecDeque<DeferredSelection>,
     carried: Option<EntryIdentity>,
     domain: Option<SelectionDomain>,
-    epoch: u64,
+    definition: SelectionDefinition,
+    definition_generation: u64,
 }
 impl EntrySelection {
     fn new(chrome: Arc<Retired<EntryChrome>>) -> Self {
@@ -1317,9 +1318,18 @@ impl EntrySelection {
             pending: VecDeque::new(),
             carried: None,
             domain: None,
-            epoch: 0,
+            definition: SelectionDefinition::default(),
+            definition_generation: 0,
         }
     }
+}
+
+/// Semantic identity survives replacement of nullable query job keys.
+#[derive(Default)]
+struct SelectionDefinition {
+    query: String,
+    options: EntrySearchOptions,
+    scope: Option<PathBuf>,
 }
 
 /// The domain of accepted rows, distinct from the pending request's key.
@@ -1592,10 +1602,27 @@ impl EntryWindow {
     fn pending_rows(&self) -> bool {
         self.job.is_some() || self.query_job.is_some() || self.refresh.is_some()
     }
-    // Actual definition edits invalidate here even when refresh has cleared
-    // the query job key. Cursor-only edits leave semantic selection intact.
+    /// All query producers converge here before scheduling rows. Definition
+    /// identity is independent of refresh, revision and projection job keys.
+    fn set_query_definition(&mut self) {
+        let definition = &mut self.selection_work.definition;
+        if definition.query == self.query
+            && definition.options == self.search_options
+            && definition.scope == self.directory_scope
+        {
+            return;
+        }
+        definition.query.clone_from(&self.query);
+        definition.options = self.search_options;
+        definition.scope.clone_from(&self.directory_scope);
+        self.selection_work.definition_generation =
+            self.selection_work.definition_generation.wrapping_add(1);
+        // Eager disposal preserves the bounded queue's capacity for new input;
+        // replay also checks the generation before applying any held intent.
+        self.clear_selection_intents();
+    }
+    /// Lifecycle cancellation clears work without changing semantic identity.
     fn clear_selection_intents(&mut self) {
-        self.selection_work.epoch = self.selection_work.epoch.wrapping_add(1);
         self.selection_work.pending.clear();
         self.selection_work.carried = None;
     }
@@ -1604,7 +1631,7 @@ impl EntryWindow {
             let Some(held) = self.selection_work.pending.pop_front() else {
                 break;
             };
-            if held.epoch != self.selection_work.epoch {
+            if held.definition_generation != self.selection_work.definition_generation {
                 continue;
             }
             let pending_accept = self.pending_accept;
@@ -1666,17 +1693,7 @@ impl EntryWindow {
         if self.opening_pending || self.unprepared {
             return;
         }
-        // Also guard programmatic replacements; command/scope edits already
-        // invalidate at the mutation, independently of this nullable job key.
-        let definition_changed = self.query_key.as_ref().is_some_and(|key| {
-            key.query != self.query
-                || key.options != self.search_options
-                || key.directory_scope.as_deref()
-                    != self.directory_scope.as_ref().map(|path| path.as_os_str())
-        });
-        if definition_changed {
-            self.clear_selection_intents();
-        }
+        self.set_query_definition();
         self.pointer_generation = self.pointer_generation.wrapping_add(1);
         self.projection_generation = self.projection_generation.wrapping_add(1);
         self.job = None;
@@ -2434,7 +2451,6 @@ impl EntryWindow {
         {
             return Action::Handled;
         }
-        self.clear_selection_intents();
         self.direct_accept = None;
         if self.snapshot.narrows_directories() {
             self.preferred_target = None;
@@ -2607,7 +2623,6 @@ impl EntryWindow {
             self.direct_accept = None;
             return Action::EnterDirectory(path);
         }
-        self.clear_selection_intents();
         self.scope_history.push(EntryScope {
             directory: self.directory_scope.clone(),
             query: self.query.clone(),
@@ -2631,7 +2646,6 @@ impl EntryWindow {
         let Some(previous) = self.scope_history.pop() else {
             return;
         };
-        self.clear_selection_intents();
         self.directory_scope = previous.directory;
         self.query = previous.query;
         self.input_cursor = previous.cursor;
@@ -2697,7 +2711,6 @@ impl EntryWindow {
                 let edit =
                     edit_search_query(&mut self.query, &mut self.input_cursor, Some(command), key);
                 if edit == QueryEdit::Changed {
-                    self.clear_selection_intents();
                     if self.snapshot.narrows_directories() {
                         self.preferred_target = None;
                     }
@@ -2749,7 +2762,6 @@ impl EntryWindow {
                 self.restore_directory_scope();
             }
             Command::ZoxideProjects if self.snapshot.narrows_directories() => {
-                self.clear_selection_intents();
                 self.search_options.projects_only = !self.search_options.projects_only;
                 self.cancel_accept();
                 self.schedule();
@@ -2809,7 +2821,6 @@ impl EntryWindow {
                 self.refresh(policy);
             }
             Command::EntryContentScope => {
-                self.clear_selection_intents();
                 self.search_options.scope = match self.search_options.scope {
                     crate::search_pattern::syntax::MatchScope::Line => {
                         crate::search_pattern::syntax::MatchScope::File
@@ -2822,7 +2833,6 @@ impl EntryWindow {
                 self.schedule();
             }
             Command::EntryContentView => {
-                self.clear_selection_intents();
                 self.search_options.occurrences = !self.search_options.occurrences;
                 self.cancel_accept();
                 self.schedule();
@@ -3224,7 +3234,7 @@ impl SearchSelection for EntryWindow {
         }
         self.selection_work.pending.push_back(DeferredSelection {
             intent,
-            epoch: self.selection_work.epoch,
+            definition_generation: self.selection_work.definition_generation,
             context: crate::event_trace::current(),
         });
         super::interaction_context::disposition(
@@ -8543,6 +8553,100 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn definition_generation_rejects_stale_replay_for_every_query_component() {
+        use std::sync::atomic::Ordering;
+        for change in [
+            "query",
+            "projects",
+            "scope",
+            "occurrences",
+            "collect",
+            "directory",
+        ] {
+            let (mut window, snapshot) = counting_window();
+            window.previewing = false;
+            window.query = "a".to_owned();
+            window.schedule();
+            window.named_command(Command::EntryNextMatch);
+            let held = window.selection_work.pending.pop_front().unwrap();
+            let generation = held.definition_generation;
+            match change {
+                "query" => window.query.clear(),
+                "projects" => window.search_options.projects_only = true,
+                "scope" => {
+                    window.search_options.scope = crate::search_pattern::syntax::MatchScope::File
+                }
+                "occurrences" => window.search_options.occurrences = true,
+                "collect" => window.search_options.collect = true,
+                "directory" => window.directory_scope = Some(snapshot.root.join("nested")),
+                _ => unreachable!(),
+            }
+            // Programmatic replacement converges on the same setter as named
+            // editing, even after refresh has removed the scheduling key.
+            window.query_key = None;
+            window.schedule();
+            // Exercise the replay guard independently of eager stale disposal.
+            window.selection_work.pending.push_back(held);
+            window.named_command(Command::MenuAccept);
+            snapshot.release.store(true, Ordering::Relaxed);
+            settle(&mut window);
+            assert_eq!(
+                window.selected_target().unwrap().0,
+                snapshot.root.join("alpha"),
+                "{change}"
+            );
+            assert!(window.take_pending_accept(), "{change}");
+            assert_eq!(
+                window.selection_work.definition_generation,
+                generation.wrapping_add(1),
+                "{change}"
+            );
+        }
+    }
+
+    #[test]
+    fn definition_generation_survives_noop_cursor_geometry_and_refresh() {
+        use std::sync::atomic::Ordering;
+        let (mut window, snapshot) = counting_window();
+        window.previewing = false;
+        window.query = "a".to_owned();
+        window.input_cursor = 1;
+        window.schedule();
+        let generation = window.selection_work.definition_generation;
+        window.named_command(Command::EntryNextMatch);
+        window.named_command(Command::InputForwardChar);
+        window.command_text(Command::InputSelfInsert, "");
+        window.named_command(Command::InputBackwardChar);
+        let (_, allocations) = count_allocations(|| {
+            for _ in 0..100 {
+                window.set_query_definition();
+            }
+        });
+        assert_eq!(allocations, 0);
+        window.size = (54, 20);
+        window.schedule();
+        assert_eq!(window.selection_work.pending.len(), 1);
+        assert_eq!(window.selection_work.definition_generation, generation);
+        snapshot.release.store(true, Ordering::Relaxed);
+        settle(&mut window);
+        assert_eq!(
+            window.selected_target().unwrap().0,
+            snapshot.root.join("beta")
+        );
+
+        let query_generation = window.query_generation;
+        window.named_command(Command::EntryRefresh);
+        window.named_command(Command::EntryPreviousMatch);
+        settle(&mut window);
+        assert!(window.query_generation > query_generation);
+        assert_eq!(window.selection_work.definition_generation, generation);
+        assert_eq!(
+            window.selected_target().unwrap().0,
+            snapshot.root.join("alpha")
+        );
     }
 
     #[test]
