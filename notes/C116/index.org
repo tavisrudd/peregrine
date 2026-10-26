@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C116
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-09-29: M-left / M-right outside any top-level entry fold or unfold every top-level node
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,21 @@
 :ID:       org:01a0eec9-90f5-78c1-b147-3c15bb7fcbd1
 :ADDED:    [2026-09-29 Tue 13:09]
 :END:
+:CLOCK:
+CLOCK: [2026-10-26 Mon 15:48]--[2026-10-26 Mon 16:06] => 0:18
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-26 Mon 15:47]
+  Agent: opus-5.5-medium
+  Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
+- Clock-in [2026-10-26 Mon 15:48]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a179eb-a260-7381-9dd6-b3db93045523
+- Clock-out [2026-10-26 Mon 16:06]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a179eb-a260-7381-9dd6-b3db93045523
+- Card state STARTED → DONE [2026-10-26 Mon 16:11]
+  Note: Landed 496d99f6 (reviewed, 0 defects)
   Agent: opus-5.5-medium
   Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
 :END:
@@ -51,14 +64,100 @@ command over the buffer's outline, not per-view code.
   and =M-<left>= unfolds every top-level node; regression tests; a tmux
   check.
 
-* TODO Top-level fold outside entries
+* DONE Top-level fold outside entries
 :PROPERTIES:
 :ID:       org:01a0eec9-9104-7188-b498-30b4f7a341aa
 :ADDED:    [2026-09-29 Tue 13:09]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-26 Mon 16:05] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a179eb-a260-7381-9dd6-b3db93045523
+:END:
 
 Find where the commands decide "the heading at point", treat "no enclosing
 top-level entry" like "above the first heading", and update README.
+
+** Done when
+:PROPERTIES:
+:ID: org:01a17a68-3254-7252-8095-3aea264f2b3d
+:ADDED: [2026-10-26 Mon 15:50]
+:END:
+- [X] One shared outline operation owns child-fold selection and fallback;
+  adapters supply only existing outline facts, fold storage and visible scope.
+- [X] At 100 and 54 columns, fold and unfold from before entries, source gaps
+  and trailing source text affect every eligible entry in the current scope.
+  Org and Markdown retain their heading-section containment semantics.
+- [X] Narrowing preserves folds outside its scope. Descendant roots stay open,
+  nested leaves remain no-ops, and plain-arrow behavior remains unchanged.
+- [X] Focused regressions, formatting, clippy and the full rebased workspace
+  suite pass, with real-terminal screen and opened-screenshot checks at both
+  widths and the default retained instruction guard with its A/A control.
+
+** Stop and record if
+:PROPERTIES:
+:ID: org:01a17a68-3254-7252-8095-3ae98136d82c
+:ADDED: [2026-10-26 Mon 15:50]
+:END:
+- A new owner, copied implementation or a user-visible policy beyond the
+  card's stated outside-entry and narrowed-scope behavior is required.
+- Mode facts cannot distinguish a containing entry from a gap without a
+  second parser or a new scan in drawing or input polling.
+- Two distinct approaches or about two hours do not meet these gates.
+
+** Existing ownership
+:PROPERTIES:
+:ID: org:01a17a68-3254-7252-8095-3ae886827866
+:ADDED: [2026-10-26 Mon 15:50]
+:END:
+The shared outline_tree::fold_children already applies absent selection to
+its supplied scope. The prepared source line map already distinguishes gaps
+from containing symbols. Source fallback formerly supplied the whole file
+while narrowed. Its existing adapter now supplies the narrowed entry range
+required by this card; the regression and context describe that contract.
+
+Scope extends to the existing shared-outline tests and affected drawing and
+source context documents. No new fold owner or copied operation is needed.
+
+The cost model adds only a constant-time entry-range check to each existing
+fallback edit. Selection, editing and visibility rebuilding retain their
+owners; drawing and idle polling gain no loop or allocation.
+
+Scope also includes the existing fold command descriptions in the keymap, so
+M-x and help describe the same scoped fallback as README. This changes only
+the existing command documentation owner.
+
+Real-terminal checks pass at 100 and 54 columns for Org, Markdown and Rust.
+Preamble commands close and reopen the whole outline; Rust gap and trailing
+commands do the same. Opening a narrowed childless symbol and then widening
+leaves the other function folded. All eight screenshots were opened and show
+the expected fold markers and scoped body visibility. The private server and
+its viewers have stopped.
+
+** Result
+:PROPERTIES:
+:ID: org:01a17a70-ce82-75df-afdd-f03c12337bdb
+:ADDED: [2026-10-26 Mon 15:59]
+:END:
+The existing
+[[file-rev:496d99f6:src/tui/outline_tree.rs][shared fold operation]]
+and source containment map already make
+unnarrowed preamble, gap and trailing-text commands apply to the whole
+outline. Regression coverage now protects those cases and both document
+modes. The [[file-rev:496d99f6:src/tui/source_view.rs][source adapter]]
+now supplies the current entry range, so commands in a
+narrowed childless symbol preserve folds outside it. Descendant selection
+remains in the shared operation; adapters supply facts and scope only.
+
+Formatting, warnings-denied clippy, focused fold suites and the full workspace
+suite pass at =496d99f6=, rebased onto =468fc259=. Real-terminal checks at
+100 and 54 columns pass, with every screenshot opened.
+
+The default retained bench-fast instruction guard passes all six cases on
+core 17 with Rust 1.99.0 and native targeting. Candidate/control geometric
+ratios range from -0.012 to +0.035 percent; the largest A/A deviation is
+0.148 percent. This checks ordinary interaction regressions and makes no
+bulk-fold throughput or latency claim.
 
 * COMMENT grooming
 :PROPERTIES:
@@ -79,3 +178,36 @@ Acceptance:
 - README says that point outside every top-level entry acts on the whole buffer.
 
 Allowed paths: the source view tests in source_view.rs, README (the =M-<right>= paragraph under folding).
+
+** Review 2026-10-26
+:PROPERTIES:
+:ID: org:01a17a79-d4b3-76f2-90d7-d5d94ad4320b
+:ADDED: [2026-10-26 Mon 16:09]
+:END:
+Verdict: land 496d99f6. No defects found; no separate pre-existing
+failures observed.
+
+[[file-rev:496d99f6:src/tui/outline_tree.rs][fold_children]] already owns descendant selection and absent-selection
+fallback for Org, Markdown and source. Document heading sections retain their
+containment semantics; the prepared source map identifies actual gaps.
+The production fix only supplies the existing narrowed entry range through
+[[file-rev:496d99f6:src/tui/source_view.rs][SourceView's fold adapter]]. There is no per-mode copy, new parser,
+per-frame work or idle allocation. Outside fold storage remains untouched.
+
+Replacing the scope predicate with its old whole-file behavior makes the
+narrowing regression fail. Restored focused suites pass, including outside
+entries, descendant roots, nested leaves, document narrowing and unchanged
+plain arrows. The original unnarrowed fallback is present in the parent.
+
+Private real-terminal checks pass at 100 and 54 columns in Org, Markdown and
+Rust. Preamble fold/unfold affects all eligible entries; Rust inter-function
+gap and trailing-text commands do the same. Folding and unfolding a narrowed
+multiline function, then widening, preserves the other function's fold.
+Every screenshot was opened: folded outlines hide both bodies, while the
+scoped result shows only the requested function's body. No opener ran.
+
+The exact-tip retained instruction receipt supports all-six-case equivalence,
+with A/A deviations below 0.15 percent. It establishes no bulk-fold latency
+claim. Full-workspace evidence is present; review did not repeat that gate or
+the worker's measurements. Sources are restored, the private server is
+stopped, and review scratch is removed.
