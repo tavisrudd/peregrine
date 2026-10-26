@@ -431,7 +431,11 @@ pub(in crate::tui) fn ready_outline(
         view.poll();
         thread::sleep(Duration::from_millis(1));
     }
-    permit.check()
+    permit.check()?;
+    match &view.outline_failure {
+        Some(error) => Err(error.to_string()),
+        None => Ok(()),
+    }
 }
 pub(in crate::tui) struct Map<'a> {
     source: Arc<crate::resource::ResourceData>,

@@ -2,6 +2,11 @@
 use super::*;
 use std::sync::Mutex;
 
+#[cfg(test)]
+thread_local! {
+    pub(super) static OUTLINE_FAILURE: std::cell::Cell<u8> = const { std::cell::Cell::new(0) };
+}
+
 pub(super) type SourcePublication = HighlightResult;
 
 /// The source's outline job. For a source its view parses whole
@@ -11,7 +16,7 @@ pub(super) struct OutlineWork {
     results: crate::worker::UiReceiver<PreparedOutline>,
     start: Option<crate::worker::UiSender<PreparedOutline>>,
     job: Option<WorkerJob<()>>,
-    ready: Option<Arc<PreparedOutline>>,
+    ready: Option<Result<Arc<PreparedOutline>, Arc<str>>>,
     whole: Option<WholeParse>,
 }
 
@@ -20,6 +25,20 @@ struct WholeParse {
     colour: &'static crate::ts_highlight::TreeSitterColour,
     line_starts: Option<Arc<Vec<usize>>>,
     worker: mpsc::Sender<WorkerInput>,
+}
+/// Created before submission so an unrun closure resolves the promise too.
+struct ColourFallback {
+    whole: Option<WholeParse>,
+    sent: bool,
+}
+impl Drop for ColourFallback {
+    fn drop(&mut self) {
+        if !self.sent {
+            if let Some(whole) = &self.whole {
+                let _ = whole.worker.send(WorkerInput::Colours(None));
+            }
+        }
+    }
 }
 impl OutlineWork {
     pub(super) fn new(
@@ -583,9 +602,21 @@ impl SourceDemand {
             return;
         }
         let publications = self.service.publications.clone();
+        let fallback = ColourFallback { whole, sent: false };
+        #[cfg(test)]
+        let failure = OUTLINE_FAILURE.replace(0);
         state.outline.job = Some(WorkerJob::spawn("Source outline", move |permit| {
+            // Bind the guard before any fallible work, including test failures.
+            let mut fallback = fallback;
+            #[cfg(test)]
+            match failure {
+                1 => return Err("scripted outline error".to_owned()),
+                2 => panic!("scripted outline panic"),
+                _ => {}
+            }
+
             permit.check()?;
-            let Some(whole) = whole else {
+            let Some(whole) = &fallback.whole else {
                 let symbols = source_outline::parse(mode, &source);
                 permit.check()?;
                 let prepared = prepare_outline(symbols, total, mode);
@@ -601,6 +632,7 @@ impl SourceDemand {
             // One parse: the outline from its tree, then the colour runs.
             let starts = whole
                 .line_starts
+                .clone()
                 .unwrap_or_else(|| Arc::new(crate::resource::line_starts(&source)));
             let mut outline = |symbols| {
                 if let Some(send) = &send {
@@ -610,8 +642,7 @@ impl SourceDemand {
                     }
                 }
             };
-            let mut sent = false;
-            let result = highlight::parse_whole(
+            highlight::parse_whole(
                 whole.colour,
                 mode,
                 &source,
@@ -619,28 +650,38 @@ impl SourceDemand {
                 send.is_some()
                     .then_some(&mut outline as &mut dyn FnMut(Vec<Symbol>)),
                 &mut |runs| {
-                    sent = true;
+                    fallback.sent = true;
                     let _ = whole.worker.send(WorkerInput::Colours(runs.map(Arc::new)));
                 },
                 permit,
-            );
-            if !sent && !permit.cancelled() {
-                // Late: the worker colours from window parses instead.
-                let _ = whole.worker.send(WorkerInput::Colours(None));
-            }
-            result
+            )
         }));
     }
-    pub(super) fn outline(&self) -> Option<Arc<PreparedOutline>> {
+    pub(super) fn outline(&self) -> Option<Result<Arc<PreparedOutline>, Arc<str>>> {
         let mut state = self
             .service
             .state
             .lock()
             .expect("source service is not poisoned");
-        if let Ok(outline) = state.outline.results.try_recv() {
-            state.outline.ready = Some(Arc::new(outline));
+        let work = &mut state.outline;
+        if work.ready.is_none() {
+            if let Ok(outline) = work.results.try_recv() {
+                work.ready = Some(Ok(Arc::new(outline)));
+            }
         }
-        state.outline.ready.clone()
+        if let Some(result) = work.job.as_ref().and_then(WorkerJob::poll) {
+            work.job = None;
+            // The callback can precede completion, or race the first receive.
+            if work.ready.is_none() {
+                work.ready = Some(match work.results.try_recv() {
+                    Ok(outline) => Ok(Arc::new(outline)),
+                    Err(_) => Err(Arc::from(result.err().unwrap_or_else(|| {
+                        "Source outline worker ended without an outline".to_owned()
+                    }))),
+                });
+            }
+        }
+        work.ready.clone()
     }
     #[cfg(test)]
     pub(super) fn outline_started(&self) -> bool {
@@ -653,6 +694,11 @@ impl SourceDemand {
             .is_none()
     }
     #[cfg(test)]
+    pub(super) fn wait_outline_job_for_test(&self) {
+        let mut state = self.service.state.lock().unwrap();
+        state.outline.job.as_mut().unwrap().wait_ready();
+    }
+    #[cfg(test)]
     pub(super) fn wait_outline(&self) {
         let mut state = self
             .service
@@ -661,7 +707,7 @@ impl SourceDemand {
             .expect("source service is not poisoned");
         if state.outline.ready.is_none() {
             if let Ok(outline) = state.outline.results.recv() {
-                state.outline.ready = Some(Arc::new(outline));
+                state.outline.ready = Some(Ok(Arc::new(outline)));
             }
         }
     }

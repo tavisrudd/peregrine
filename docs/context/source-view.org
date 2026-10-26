@@ -220,6 +220,13 @@ document facade. Resize continues to retain source caches and native owners.
   Replay satisfies the subscriber's requested rows; full-pass replay delivers all
   complete chunks before cached completion. Window-local outline generation tracks
   its projection, separately from immutable shared outline facts.
+  Outline readiness retains either prepared facts or the original worker failure.
+  While a started outline is pending, bounded preparation polling also checks
+  the job's nonblocking terminal result, independently of syntax publications.
+  A failure clears pending header state and tree commands report its diagnostic;
+  literal source and syntax remain usable. Reload stops at the observed failure.
+  A colour fallback guard is owned before submission and resolves the whole-parse
+  promise on early return, unwinding or failed start, making window rows exact.
   =src/tui/source_view/visibility.rs=: buffer-wide source folds, merged from
   window-local edits before visibility is rebuilt. Search workers acquire an
   immutable canonical set handle under the shared lock and copy its contents

@@ -1018,7 +1018,17 @@ pub(crate) struct WorkerJob<T> {
     label: &'static str,
 }
 
+#[cfg(test)]
+thread_local! {
+    static FAIL_NEXT_START: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 impl<T: Send + 'static> WorkerJob<T> {
+    #[cfg(test)]
+    pub(crate) fn fail_next_start_for_test() {
+        FAIL_NEXT_START.set(true);
+    }
+
     pub(crate) fn initiating_context(&self) -> Option<crate::event_trace::Context> {
         self.control.initiating_context
     }
@@ -1215,7 +1225,7 @@ impl<T: Send + 'static> WorkerJob<T> {
             drop(scope);
             crate::event_trace::flush();
         };
-        let spawned = match lane {
+        let start = || match lane {
             Some(lane) => pool::submit(lane, Box::new(job)),
             None => thread::Builder::new()
                 .name(thread_name(label))
@@ -1225,6 +1235,15 @@ impl<T: Send + 'static> WorkerJob<T> {
                 })
                 .map(drop),
         };
+        #[cfg(test)]
+        let spawned = if FAIL_NEXT_START.replace(false) {
+            drop(start);
+            Err(io::Error::other("scripted start failure"))
+        } else {
+            start()
+        };
+        #[cfg(not(test))]
+        let spawned = start();
         if let Err(error) = spawned {
             let (send, failed) = ui_channel(crate::wake::WORKER_RESULTS);
             publish_result(

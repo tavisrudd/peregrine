@@ -1958,7 +1958,9 @@ pub(super) struct SourceView {
     full_pending: bool,
     fully_cached: bool,
     outline_started: bool,
+    /// Terminal outline state, including a retained failure diagnostic.
     outline_ready: bool,
+    outline_failure: Option<Arc<str>>,
     outline_generation: u64,
     zoom: Option<usize>,
     /// A startup zoom resolved before the outline arrived
@@ -2379,7 +2381,7 @@ impl SourceView {
         }
     }
 
-    pub(super) fn tree_unavailable_message(&self) -> Option<&'static str> {
+    pub(super) fn tree_unavailable_message(&self) -> Option<&str> {
         if !self.outline_ready {
             Some("Outline is still loading")
         } else {
@@ -2387,11 +2389,14 @@ impl SourceView {
         }
     }
 
-    /// Why no outline command can open: the parse finished and found no
-    /// symbols. Imenu may still open while the parse runs, since its picker
+    /// Why no outline command can open: a terminal failure or no symbols.
+    /// Imenu may still open while the parse runs, since its picker
     /// fills when the outline arrives.
-    fn no_outline_message(&self) -> Option<&'static str> {
-        (self.outline_ready && self.buffer.outline.is_empty()).then_some("No outline for this file")
+    fn no_outline_message(&self) -> Option<&str> {
+        self.outline_failure.as_deref().or_else(|| {
+            (self.outline_ready && self.buffer.outline.is_empty())
+                .then_some("No outline for this file")
+        })
     }
 
     pub(super) fn mark_snapshot(&self) -> Vec<SourceMark> {
@@ -2459,7 +2464,7 @@ impl SourceView {
             if !self.outline_ready && self.request.outline_started() {
                 self.request.wait_outline();
                 if let Some(outline) = self.request.outline() {
-                    self.install_outline((*outline).clone());
+                    self.adopt_outline(outline);
                 } else {
                     panic!("{what}: the outline worker ended");
                 }
@@ -2873,6 +2878,7 @@ impl SourceView {
             fully_cached: false,
             outline_started: false,
             outline_ready: false,
+            outline_failure: None,
             outline_generation: 0,
             zoom: None,
             zoom_pending: None,
@@ -2940,6 +2946,7 @@ impl SourceView {
             None,
         );
         view.outline_ready = self.outline_ready;
+        view.outline_failure = self.outline_failure.clone();
         view.rebuild_visibility(0);
         view.project_rows(view.frame_layout().rects.body.width);
         view.start_outline();
@@ -5924,6 +5931,19 @@ impl SourceView {
         Ok(())
     }
 
+    /// Admit the shared terminal outline outcome in this window.
+    fn adopt_outline(&mut self, outline: Result<Arc<PreparedOutline>, Arc<str>>) {
+        match outline {
+            Ok(outline) => self.install_outline((*outline).clone()),
+            Err(error) => {
+                self.outline_failure = Some(error);
+                self.outline_ready = true;
+                self.outline_generation += 1;
+                self.jump_awaiting_outline = None;
+            }
+        }
+    }
+
     /// The symbols the background parse found, in place.
     fn install_outline(&mut self, outline: PreparedOutline) {
         // The resolved outline can give the window a header row it did not
@@ -6057,7 +6077,8 @@ impl SourceView {
         {
             self.preparation_entries += 1;
         }
-        let mut collect = self.source_dirty & SOURCE_RESULTS_DIRTY != 0
+        let mut collect = (!self.outline_ready && self.outline_started)
+            || self.source_dirty & SOURCE_RESULTS_DIRTY != 0
             || self.results_backlog
             || self.publication_seen != self.request.publication_generation();
         #[cfg(test)]
@@ -6117,7 +6138,7 @@ impl SourceView {
         }
         if collect && !self.outline_ready {
             if let Some(outline) = self.request.outline() {
-                self.install_outline((*outline).clone());
+                self.adopt_outline(outline);
                 changed = true;
             }
         }
@@ -6351,6 +6372,7 @@ impl SourceView {
         let mut dirty = self.source_dirty;
         let (committed, consumed) = self.source_result_readiness();
         if committed != consumed
+            || (!self.outline_ready && self.outline_started)
             || self.results_backlog
             || self.projection_job.is_some()
             || self.literal_style_job.is_some()
@@ -14278,6 +14300,72 @@ mod tests {
                     large.allocations.saturating_sub(small.allocations) as f64 / 10_000.0
                 );
             }
+        }
+    }
+
+    #[test]
+    fn outline_terminal_failures_preserve_source_and_resolve_colours() {
+        use buffer::PickerPanel;
+        for failure in 0..3 {
+            let source = "fn preserved() { let number = 42; }\n".repeat(100);
+            let fixture =
+                crate::test_fixtures::FixtureDir::new(&[("failure.rs", source.as_bytes())]);
+            let path = fixture.path().join("failure.rs");
+            let link = FileLink {
+                path: path.clone(),
+                revision: None,
+                line: None,
+                search: None,
+                column: None,
+            };
+            let mut view = SourceView::open_in_window(
+                &link,
+                &crate::mode::RUST_MODE,
+                100,
+                30,
+                Some(buffer::PickerRows {
+                    contents_only: true,
+                    rows: 15,
+                    current_line: false,
+                }),
+            )
+            .unwrap();
+            assert!(!view.outline_ready);
+            match failure {
+                0 => WorkerJob::<()>::fail_next_start_for_test(),
+                n => service::OUTLINE_FAILURE.set(n),
+            }
+            view.start_outline();
+            view.request.wait_outline_job_for_test();
+            view.request.wait_fixture_idle(|| {});
+            // A terminal outline must be collected even after all syntax
+            // publications have already been acknowledged.
+            view.source_dirty = 0;
+            view.publication_seen = view.request.publication_generation();
+            view.poll();
+            assert!(view.outline_ready, "terminal job left the outline pending");
+            // Reload must observe the already-published error in its first
+            // ordinary poll; no timeout or scheduling-dependent sleep is needed.
+            let error = reload::ready_outline(&mut view, &WorkerPermit::for_test()).unwrap_err();
+            let expected = match failure {
+                0 => "Could not start Source outline worker: scripted start failure",
+                1 => "scripted outline error",
+                _ => "scripted outline panic",
+            };
+            assert!(error.contains(expected), "{error}");
+            assert!(view.outline_ready);
+            assert_eq!(view.tree_unavailable_message(), Some(error.as_str()));
+            view.named_input_command(super::super::keymap::Command::ToggleTree);
+            assert_eq!(view.echo_message(), Some(error.as_str()));
+            view.set_picker(None);
+            view.wait_until("exact syntax after outline failure", |view| {
+                view.first_viewport_ready() && !view.waiting() && view.approximate.is_empty()
+            });
+            assert!(view.row_styled(1));
+            assert!(ov_text::strip_ansi(&view.cache[&0][0]).contains("fn preserved()"));
+            let mut peer = view.attached_view(54, 30);
+            peer.poll();
+            assert_eq!(peer.tree_unavailable_message(), Some(error.as_str()));
         }
     }
 
