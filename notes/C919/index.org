@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C919
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C910 opt-level-1 test arm 2026-10-24: raw_read_through_ui_decoding_and_observation_allocates_nothing unwraps an EINTR read
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,21 @@
 :ID: org:01a17029-aa3d-73e1-a637-363c385b6299
 :ADDED: [2026-10-24 Sat 16:05]
 :END:
+:CLOCK:
+CLOCK: [2026-10-26 Mon 12:21]--[2026-10-26 Mon 12:29] => 0:08
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-26 Mon 12:20]
+  Agent: opus-5.5-medium
+  Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
+- Clock-in [2026-10-26 Mon 12:21]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a179a8-8ad8-7811-a61f-e69d5df3ee65
+- Clock-out [2026-10-26 Mon 12:29]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a179a8-8ad8-7811-a61f-e69d5df3ee65
+- Card state STARTED → DONE [2026-10-26 Mon 12:29]
+  Note: Landed 22a82183 (test-only; supervisor diff check)
   Agent: opus-5.5-medium
   Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
 :END:
@@ -64,17 +77,17 @@ policy, broader signal infrastructure, dependency changes, allocation threshold
 changes, suppressing a legitimate resize, and adopting an optimized test profile.
 
 Done when:
-- [ ] A deterministic regression forces the observed interruption using the
+- [X] A deterministic regression forces the observed interruption using the
   existing fixture/injection seams or a synchronized signal while a read is
   blocked. Attribute it to kernel interruption or a semantic owner wake;
   repeated green suites alone are not a cause.
-- [ ] Inventory the listener and direct native terminal read sites. Each
+- [X] Inventory the listener and direct native terminal read sites. Each
   actual syscall retries EINTR without consuming bytes, or document why it
   cannot encounter EINTR. Regress each changed retry boundary.
-- [ ] Preserve semantic wake/resize delivery, cancellation and partial input.
+- [X] Preserve semantic wake/resize delivery, cancellation and partial input.
   The allocation test consumes all 1024 expected keys with timestamps and zero
   allocations; a controlled peer event cannot manufacture a key or deadlock it.
-- [ ] The affected test passes under default tests and a private opt-level=1
+- [X] The affected test passes under default tests and a private opt-level=1
   test build through guarded-cargo, without changing tracked profiles. Run
   formatting, clippy and the final default parallel workspace gate. Changes
   to production input additionally get the fast instruction guard and terminal
@@ -84,13 +97,70 @@ Stop and record if: a fix needs the ring/doorbell protocol changed, semantic
 wake ownership outside these paths, new dependencies, or weakening the zero
 allocation test. Stop after two approaches or two hours without a forced cause.
 
-* TODO EINTR in terminal reads
+* DONE EINTR in terminal reads
 :PROPERTIES:
 :ID: org:01a17029-c775-74fe-8bb1-de383c4d3643
 :ADDED: [2026-10-24 Sat 16:05]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-26 Mon 12:28] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a179a8-8ad8-7811-a61f-e69d5df3ee65
 :END:
 
 Force and classify the interruption first, then make the smallest fixture or
 syscall-boundary correction justified by that cause. Preserve intentional owner
 wake delivery. Report a proved test-only cause as such; do not label it a
 production read bug unless the read-site regression establishes one.
+
+The forced cause is a semantic owner wake, not a terminal read syscall
+failure. A controlled peer calls =signal_only= while the UI parser holds an
+incomplete arrow sequence. The installed SIGWINCH callback marks terminal
+owner work; the listener returns no chunk, and
+[[file-rev:284c8465:src/tui/input_ingress.rs][Reader::read_matching]]
+synthesizes =Interrupted= with no OS error code. The regression asserts that
+classification, services collection, completes the arrow without losing its
+timestamp, then consumes all 1024 expected keys. Partial decoding, wake return,
+completion and the full key batch each retain zero UI allocations; listener
+shutdown also retains its zero-allocation check.
+
+The allocation fixture now uses the existing isolated-process helper. Private
+socket bytes alone did not isolate it: parallel tests' process-wide SIGWINCH
+callbacks could request service before data arrived. A ring-ready probe can
+observe a resize record rather than the expected data. Production owner wakes
+must still reach collection; retrying the bridge's notification would spin.
+No production input code or retry boundary changes.
+
+Read-site inventory covers the
+[[file-rev:284c8465:src/tui/input_listener.rs][listener]],
+[[file-rev:284c8465:src/tui/key_input.rs][terminal facade]],
+[[file-rev:284c8465:src/wake.rs][wake transport]] and
+[[file-rev:284c8465:vendor/crossterm/src/event/source/unix/tty.rs][direct tty adapter]].
+
+Native read-site inventory:
+- The listener's nonblocking terminal =File::read= leaves bytes unread on
+  EINTR, exits the bounded read batch, and retries through level-triggered
+  =poll= after checking control and cancellation. Its =poll= retries EINTR
+  through the outer loop. Control and signal socket draining retries EINTR.
+- The direct Unix tty adapter retries interrupted =poll= and terminal reads,
+  retaining its parser and remaining timeout. Nonblocking signal/waker pipe
+  reads retry EINTR in =read_complete=. Expired bounded polls return no event.
+- The alternate Mio adapter, unselected by this application's =use-dev-tty=
+  feature, retries interrupted poll and terminal reads. Its explicit Waker
+  notification is semantic and must remain visible to the owner.
+- The hangup watcher retries interrupted =poll=. The UI wake socket probe
+  treats EINTR as no consumption, retaining socket readiness for the next
+  owner pass; its bounded =poll= retries within the remaining timeout.
+- The Windows direct adapter uses console input records and
+  =WaitForMultipleObjects=, which do not receive POSIX EINTR. Its event-stream
+  Waker's =Interrupted= is likewise an intentional notification. WASIX is
+  outside native scope and already retries stdin, eventfd and poll EINTR.
+
+Validation passes on commit =22a82183= after rebasing onto =a091630a=:
+formatting, warning-free workspace clippy and the default parallel workspace
+tests. The focused listener tests also pass. The affected regression passes
+with the private Cargo override
+=--config 'profile.test.package.org-view.opt-level=1'= through guarded-cargo;
+tracked profiles are unchanged. The change is entirely test code and its
+context documentation, so production-input benchmark and screenshot gates do
+not apply. No production terminal-read bug was established.
