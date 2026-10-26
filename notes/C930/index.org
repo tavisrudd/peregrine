@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C930
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Full workspace run on main 2026-10-26 after C343 landed: C919's isolated raw_read_through_ui_decoding_and_observation_allocates_nothing panicked in the child at input_listener.rs:1134 with Kind(Interrupted); passes 3/3 alone. C919's fix is incomplete.
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,21 @@
 :ID: org:01a17a2d-c0c3-73b6-9e08-4396afb1e29e
 :ADDED: [2026-10-26 Mon 14:46]
 :END:
+:CLOCK:
+CLOCK: [2026-10-26 Mon 14:56]--[2026-10-26 Mon 15:50] => 0:54
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-26 Mon 14:55]
+  Agent: opus-5.5-medium
+  Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
+- Clock-in [2026-10-26 Mon 14:56]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17a1d-0ec7-74a0-a46e-69b2e4b5ef4a
+- Clock-out [2026-10-26 Mon 15:50]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17a1d-0ec7-74a0-a46e-69b2e4b5ef4a
+- Card state STARTED → DONE [2026-10-26 Mon 15:50]
+  Note: Landed b4bb9dd9 (test-only; supervisor diff check)
   Agent: opus-5.5-medium
   Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
 :END:
@@ -25,7 +38,14 @@
 :ADDED: [2026-10-26 Mon 14:46]
 :END:
 
-Isolated raw-read test still sees Interrupted on its completing read
+This is the global native-input allocation fixture, with no major-mode or
+screen-specific behavior. After the C919 isolation fix, a full parallel
+workspace run on main still failed inside the isolated child: the completing
+read in =raw_read_through_ui_decoding_and_observation_allocates_nothing=
+returned =Kind(Interrupted)=. The test passes alone. The child itself can
+therefore receive a semantic owner wake or kernel EINTR; blaming a peer test
+alone does not explain this failure. The fixture must identify the cause and
+control its ordering without weakening zero-allocation or partial-input checks.
 
 * Scope and gate
 :PROPERTIES:
@@ -33,17 +53,78 @@ Isolated raw-read test still sees Interrupted on its completing read
 :ADDED: [2026-10-26 Mon 14:46]
 :END:
 
-Define allowed paths and acceptance evidence before implementation.
+Allowed paths:
+- The test module in
+  [[file-rev:22a82183:src/tui/input_listener.rs][input_listener.rs]].
+- [[file-rev:22a82183:src/test_fixtures.rs][test_fixtures.rs]].
+- [[file-rev:22a82183:docs/context/drawing-and-input.org][drawing and input context]].
+- This card and its scratch file.
 
-* TODO Isolated raw-read test still sees Interrupted on its completing read
+Out of scope: production changes without a supervisor question first,
+=src/tui/key_input.rs= and =crates/ov-input= (owned by C764), parser or wake
+policy, allocation thresholds, and changes that merely retry every interruption.
+
+Done when:
+- [X] Name the child-local cause with evidence and reproduce its ordering
+  deterministically; repeated green runs alone do not establish a cause.
+- [X] Make a deterministic test/fixture fix that preserves semantic wake
+  delivery, partial-sequence recovery, all expected keys and zero allocations.
+- [X] Pass ten consecutive full parallel workspace runs with the fix, plus
+  formatting, clippy, documentation checks and card validation. The final
+  full run uses the final rebased branch tip.
+
+Stop and record if:
+- Two distinct approaches fail to meet the gate.
+- A fix requires production code or a path owned by C764; ask first.
+
+* DONE Deterministic raw-read fixture
 :PROPERTIES:
 :ID: org:01a17a2d-c0c3-73b6-9e08-43936bb3bde9
 :ADDED: [2026-10-26 Mon 14:46]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-26 Mon 15:49] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17a1d-0ec7-74a0-a46e-69b2e4b5ef4a
+:END:
 
-Refine this headline into a short, concrete outcome or unit of work before
-dispatch. Put dependencies in Context and detailed steps and the stopping
-condition in this task body.
+Identify the wake or syscall interruption that reaches the isolated child,
+force that ordering, then correct the fixture at its existing owner boundary.
+Keep the allocation and input assertions intact.
 
-Keep task notes under the relevant TODO heading. Add reports and pinned
-=file-rev:= links here as work proceeds.
+Commit =b4bb9dd9= delivers the test-only fix. Ten consecutive full parallel
+workspace runs passed on =ed690150=, followed by a full workspace pass on the
+final rebased tip. Formatting, warning-free clippy, documentation checks and
+card validation pass. The patch is unchanged across the final rebase. No
+production-input benchmark or terminal screenshot gate applies to this
+fixture-only change.
+
+The cause is a second semantic owner-service notification inside the child,
+not a kernel EINTR or a signal from a peer test. The fixture itself calls
+=signal_only=, which sends process-wide SIGWINCH. The UI callback publishes
+terminal owner work, while a separate listener signal pipe later publishes
+an unchanged-size resize. Ring-tail publication also precedes the socket
+write. Collecting the first notification cannot acknowledge a later socket
+write. Joining the signal sender does not wait for every receiving callback.
+
+The regression forces the late socket notification after the first collection
+pass, with no worker-owner bits. It withholds the arrow's completing byte
+until another owner pass occurs. The bridge reports =Interrupted= with no OS
+error code and pending owner work; servicing collection releases the byte.
+The preceding single-read assumption fails deterministically under delayed
+notification delivery. The original full-suite failure's =Kind(Interrupted)=
+has this same synthetic classification, rather than an =Os= error.
+
+The fixture waits for its actual terminal callback and services only synthetic
+interruptions that retain pending owner work. Each is collected before another
+read. It still checks the partial arrow, timestamps, all 1024 following keys,
+zero UI allocations and zero listener allocations. New notifications arriving
+during collection stay eligible for another pass. Production input, the
+isolated-process helper and C764's files are unchanged.
+
+An earlier parallel run on =9f95f561= passed the raw-read fixture but failed
+the unrelated retained-hover allocation assertion in the link-preview suite:
+poll/draw/stage/commit measured =[0, 1, 0, 0]= instead of zero throughout.
+Preview code is outside this card's allowed paths and is unchanged here. That
+failure did not recur in the ten consecutive passing full runs or the final
+rebased-tip run; the separate allocation issue remains recorded for its owner.
