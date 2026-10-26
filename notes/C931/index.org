@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C931
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Corpus test plain_keeps_the_markers_of_every_span_in_the_repository_files failed 2026-10-26 on card lines beginning '=7ae89e65=. ...' and '=69762e1a=. I could not ...' after a wrapped previous line; other lines starting with a verbatim span pass
 :CREATED_BY: opus-5.5-medium
@@ -10,12 +10,25 @@
 :ID: org:01a17a45-c04f-7347-a71a-2c2ca353832e
 :ADDED: [2026-10-26 Mon 15:12]
 :END:
+:CLOCK:
+CLOCK: [2026-10-26 Mon 15:51]--[2026-10-26 Mon 16:19] => 0:28
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-26 Mon 15:51]
   Agent: opus-5.5-medium
   Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
+- Clock-in [2026-10-26 Mon 15:51]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17a1d-0ec7-74a0-a46e-69b2e4b5ef4a
+- Clock-out [2026-10-26 Mon 16:19]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17a1d-0ec7-74a0-a46e-69b2e4b5ef4a
+- Card state STARTED → DONE [2026-10-26 Mon 16:21]
+  Note: Landed eeee0bae (test-only; supervisor diff check)
+  Agent: opus-5.5-medium
+  Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
 :END:
-#+title: C931 — Plain render drops verbatim markers on a line starting with =sha=.
+#+title: C931 — Plain corpus visibility across COMMENT subtrees
 #+date: 2026-10-26
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
 
@@ -25,7 +38,15 @@
 :ADDED: [2026-10-26 Mon 15:12]
 :END:
 
-Plain render drops verbatim markers on a line starting with =sha=.
+This concerns the renderer's plain Org output and the repository-wide
+=plain_keeps_the_markers_of_every_span_in_the_repository_files= corpus test.
+Ordinary card paragraphs containing SHA verbatim spans or a qualified Rust
+symbol fail its marker-preservation assertion, although many similar spans
+pass. The examples include a standalone verdict paragraph, a wrapped startup
+limitation paragraph with an internal span, and the live shared-outline prose
+in [[file:notes/C116/index.org][C116]]. Determine whether valid Org markers are
+lost by rendering or whether the test expects markup that Org does not parse.
+Use the Org syntax specification's pre/post and border rules to decide.
 
 * Scope and gate
 :PROPERTIES:
@@ -33,17 +54,89 @@ Plain render drops verbatim markers on a line starting with =sha=.
 :ADDED: [2026-10-26 Mon 15:12]
 :END:
 
-Define allowed paths and acceptance evidence before implementation.
+Allowed paths:
+- =src/render.rs= and inline-markup implementation under =src/render/=.
+- Their regression tests.
+- =docs/context/render.org= and this card.
 
-* TODO Plain render drops verbatim markers on a line starting with =sha=.
+Out of scope: editing the failing prose to make the test pass, other rendering
+behaviors, a second inline parser, dependency changes and unrelated corpus fixes.
+
+Done when:
+- [X] Regress all four reported paragraphs, preserving their placement and
+  wrapping where relevant, and classify them using Org's verbatim syntax.
+- [X] Name the rejecting rule or incorrect test assumption with evidence;
+  make the smallest correction consistent with that classification.
+- [X] Pass the corpus marker test against the current repository, including
+  the live C116 text, plus formatting, clippy, full workspace tests,
+  documentation checks and card validation.
+
+Stop and record if:
+- The fix changes rendering of other valid markup.
+- Two approaches or two hours fail to establish the cause and meet the gate.
+
+* DONE Plain verbatim marker contract
 :PROPERTIES:
 :ID: org:01a17a45-c04f-7347-a71a-2c294b3c627e
 :ADDED: [2026-10-26 Mon 15:12]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-26 Mon 16:07] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17a1d-0ec7-74a0-a46e-69b2e4b5ef4a
+- State "TODO"       from "DONE" [2026-10-26 Mon 16:11] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17a1d-0ec7-74a0-a46e-69b2e4b5ef4a
+- State "DONE"       from "TODO" [2026-10-26 Mon 16:19] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17a1d-0ec7-74a0-a46e-69b2e4b5ef4a
+:END:
 
-Refine this headline into a short, concrete outcome or unit of work before
-dispatch. Put dependencies in Context and detailed steps and the stopping
-condition in this task body.
+Compare the four paragraphs with Org's emphasis grammar and the renderer's
+parsed spans. Fix the renderer or the corpus expectation according to that
+result; keep the coverage for all valid existing markup.
 
-Keep task notes under the relevant TODO heading. Add reports and pinned
-=file-rev:= links here as work proceeds.
+Commit =eeee0bae= corrects the test oracle and covers all four supplied
+paragraphs. Formatting, warning-free clippy and the full workspace suite pass
+on the final rebased tip. The live-main marker and link corpus checks pass,
+including C116. The focused plain-output suite passes against both the default
+corpus and the live override. The C931 patch changes no failing note prose or
+production rendering.
+
+The failure is the corpus oracle's subtree visibility rule, not verbatim
+recognition. The [[https://orgmode.org/worg/org-syntax.html#Text-Markup][Org text-markup specification]]
+allows the reported space PRE, period/semicolon/space POST, and non-whitespace
+content borders. Digits, colons and underscores inside verbatim are literal.
+All four paragraphs retain their markers when rendered as visible prose.
+
+The [[https://orgmode.org/manual/Comment-Lines.html][Org COMMENT rule]] excludes the entire subtree.
+C63's review text and the live C116 ownership paragraph are inside COMMENT
+ancestors. The corpus test resets its =commented= boolean at every descendant
+heading, mistakenly requiring that hidden text to appear in plain output. The
+old filter reproduced the exact live C116 failure through the new test-only
+corpus-root override. The corrected shared helper retains the ancestor depth
+until a peer or ancestor heading, using canonical heading facts and COMMENT
+classification. The duplicate link-corpus filter uses the same helper.
+
+Regressions classify the four reported verbatim spans, preserve their complete
+visible paragraphs and exclude them beneath nested COMMENT headings. Separate
+coverage retains visible peers, nested meta headings and near-match titles,
+while excluding bare and TODO-prefixed COMMENT entries and top-level meta
+subtrees. No production parser, inline writer or rendering policy changes.
+
+The focused plain-output regressions and both corpus assertions pass against
+the live main checkout through =OV_RENDER_TEST_CORPUS_ROOT=, including C116's
+uncommitted ownership paragraph. The original filter failed on that exact line.
+Renderer production code is byte-for-byte unchanged, so no user-visible
+rendering, terminal check or instruction comparison is part of this fix.
+
+The additional C116 verdict paragraph places the valid SHA span before the
+word land. It joins the regression matrix unchanged, both as a standalone
+visible paragraph and beneath COMMENT descendants. Its PRE and POST are
+spaces and its content borders are digits, so the same syntax classification
+applies.
+
+The additional verdict is also under C116's COMMENT grooming ancestor. Removing
+its equality markers makes the old test's =has_span= guard skip the line; it
+does not repair invalid Org or restore hidden output. The expanded regression
+keeps the reported word order and markers.
