@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C859
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C849 perf sweep finding (2026-10-21)
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,28 @@
 :ID: org:01a16211-d4d7-75a2-80fa-e9876f48205d
 :ADDED: [2026-10-21 Wed 22:24]
 :END:
+:CLOCK:
+CLOCK: [2026-10-26 Mon 13:12]--[2026-10-26 Mon 13:13] => 0:01
+CLOCK: [2026-10-26 Mon 13:13]--[2026-10-26 Mon 13:23] => 0:10
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-26 Mon 13:12]
+  Agent: opus-5.5-medium
+  Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
+- Clock-in [2026-10-26 Mon 13:12]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a179a8-8ad8-7811-a61f-e69d5df3ee65
+- Clock-out [2026-10-26 Mon 13:13]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a179a8-8ad8-7811-a61f-e69d5df3ee65
+- Clock-in [2026-10-26 Mon 13:13]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a179a8-8ad8-7811-a61f-e69d5df3ee65
+- Clock-out [2026-10-26 Mon 13:23]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a179a8-8ad8-7811-a61f-e69d5df3ee65
+- Card state STARTED → DONE [2026-10-26 Mon 13:23]
+  Note: Landed 68141407 (supervisor diff check)
   Agent: opus-5.5-medium
   Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
 :END:
@@ -53,20 +73,89 @@ Out of scope: cancellation (C291), other languages' scans unless they use
 the same search (list them here).
 
 Done when:
-- [ ] A scaling test that fails on main counts parent-search steps for
+- [X] A scaling test that fails on main counts parent-search steps for
   growing P with B fixed and growing B with P fixed, and requires them to
   grow linearly in P plus B.
-- [ ] Unbalanced input still falls back as now; the existing outline tests
+- [X] Unbalanced input still falls back as now; the existing outline tests
   pass.
 
 Stop and record if: another scan in =src/source_outline= shares the pattern;
 list it rather than widening the fix.
 
-* TODO Carried enclosing brace
+* DONE Carried enclosing brace
 :PROPERTIES:
 :ID: org:01a16212-71fb-713a-b6fe-ea4d1aa6776b
 :ADDED: [2026-10-21 Wed 22:25]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-26 Mon 13:23] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a179a8-8ad8-7811-a61f-e69d5df3ee65
+:END:
 
 Push the nearest enclosing brace index with each stack entry (or keep a
 separate brace stack) so a new block reads its parent in constant time.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a179d8-e511-7068-8804-b152b6e4696d
+:ADDED: [2026-10-26 Mon 13:13]
+:END:
+The stop-rule inventory found another repeated reverse parent search in
+[[file-rev:02b57f37:src/source_outline/data.rs][toml's table-parent lookup]].
+It calls =tables.iter().rposition= for each table. For N flat sibling tables,
+every earlier table fails the shorter-prefix test, so parent lookup examines
+=N(N-1)/2= entries. This follows directly from the loop; no benchmark or
+source modification was needed to establish the operation count.
+
+The card's binding stop rule is:
+
+#+begin_quote
+Stop and record if: another scan in =src/source_outline= shares the pattern;
+list it rather than widening the fix.
+#+end_quote
+
+The TOML walker operates on parsed table nodes rather than Rust's delimiter
+stack, but it shares the repeated reverse parent-search pattern. Rust is the
+only registered lexical =NestingScan=; no second lexical delimiter-stack
+lookup was found. The TOML case is outside the allowed fix paths.
+
+Should the Rust-only constant-time parent fix proceed with the TOML case
+reserved for a separate follow-up, or should this stop rule end C859 here?
+No implementation, test or context-document changes have been made; the
+worker branch remains clean at =02b57f37=.
+
+The supervisor authorized the Rust-only fix. The TOML reverse scan is tracked
+separately by [[file:../C928/index.org][C928]] and remains outside this change.
+
+** Implementation result
+:PROPERTIES:
+:ID: org:01a179dd-bb37-7759-b847-a583048af567
+:ADDED: [2026-10-26 Mon 13:18]
+:END:
+The Rust scan carries its nearest enclosing brace in one local variable. An
+opening brace reads it directly; a closing brace restores the parent already
+stored in the block record. Parentheses and brackets leave that field alone.
+No second stack or additional heap allocation is introduced. Item-start
+classification, strings/comments and the unbalanced-input fallback are
+unchanged. Cancellation remains outside this card.
+
+The operation-count regression fails with the original reverse search:
+16 parentheses around 128 sibling blocks take 2,176 parent-search steps,
+exceeding the linear delimiter bound. The carried-parent implementation takes
+129 parent reads as parentheses grow from 16 to 256 with 128 siblings fixed.
+With 128 parentheses fixed, growing siblings from 16 to 256 takes 17 to 257
+reads. These deterministic counts establish the targeted complexity change;
+no wall-time or real-file latency result is claimed.
+
+Functional regressions check parent restoration across mixed parentheses,
+brackets, nested blocks and later top-level items. Malformed delimiters still
+reject partial nesting. The existing whole/bounded outline equivalence and
+fallback tests pass, as do the other source-outline tests.
+
+The fix is committed in
+[[file-rev:68141407:src/source_outline/nesting.rs][the Rust nesting scan]].
+Final tip =68141407= is rebased onto =02b57f37=. Formatting, warning-free
+workspace/all-target clippy and the full default-parallel workspace suite
+pass on that exact tip. The TOML scan remains tracked separately by
+[[file:../C928/index.org][C928]].
