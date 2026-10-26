@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C348
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C341 read-only review: query classification disagrees with canonical COMMENT visibility
 :CREATED_BY: gpt-6.1-sol-medium
@@ -10,8 +10,28 @@
 :ID: org:01a10a51-0285-7723-a329-95cb55ed9d59
 :ADDED: [2026-10-04 Sun 21:27]
 :END:
+:CLOCK:
+CLOCK: [2026-10-26 Mon 15:01]--[2026-10-26 Mon 15:13] => 0:12
+CLOCK: [2026-10-26 Mon 15:19]--[2026-10-26 Mon 15:33] => 0:14
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-26 Mon 15:01]
+  Agent: opus-5.5-medium
+  Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
+- Clock-in [2026-10-26 Mon 15:01]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a179a8-8ad8-7811-a61f-e69d5df3ee65
+- Clock-out [2026-10-26 Mon 15:13]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a179a8-8ad8-7811-a61f-e69d5df3ee65
+- Clock-in [2026-10-26 Mon 15:19]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a179a8-8ad8-7811-a61f-e69d5df3ee65
+- Clock-out [2026-10-26 Mon 15:33]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a179a8-8ad8-7811-a61f-e69d5df3ee65
+- Card state STARTED → DONE [2026-10-26 Mon 15:39]
+  Note: Landed 6b1904a7 (reviewed, 0 defects)
   Agent: opus-5.5-medium
   Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
 :END:
@@ -52,10 +72,36 @@ Gate: Bare and prefixed COMMENT subtrees yield no native query entries. File
 results land on the first permitted content position. Query and canonical
 structure share comment recognition while preserving existing metadata policy.
 
-* TODO Exclude bare COMMENT subtrees from native queries
+Done when:
+- [X] Query indexing and canonical structure use one small, case-sensitive
+  comment-title predicate. Bare and labelled COMMENT subtrees are excluded
+  through descendants until a visible same-level or shallower heading.
+- [X] Regressions cover both comment forms, sibling resumption, literal blocks,
+  visible file-result landing and the existing all-hidden fallback anchor.
+  COMMENT meta extraction and ambiguous-metadata errors remain unchanged.
+- [X] Existing query budgets and cancellation checks pass. Affected query
+  instruction costs are compared on core 18 with an interleaved A/A null;
+  desktop/phone acceptance verifies the generated result's landing.
+- [X] Query documentation and render context are current; formatting,
+  warning-free workspace/all-target clippy and full workspace tests pass on
+  the final rebased tip.
+
+Stop and record if: the fix needs a new owner, copied classification/parser
+logic or a user-visible policy choice beyond the existing COMMENT rule. Do not
+absorb the broader canonical-facts migration or budget redesign. Record similar
+existing owners before extending scope. If another worker needs query.rs,
+serialize that implementation before editing. The budget is two approaches or
+about two hours without meeting these gates.
+
+* DONE Exclude bare COMMENT subtrees from native queries
 :PROPERTIES:
 :ID: org:01a10a51-0282-77f7-85ad-843f8571302e
 :ADDED: [2026-10-04 Sun 21:27]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-26 Mon 15:32] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a179a8-8ad8-7811-a61f-e69d5df3ee65
 :END:
 
 Extract the small canonical comment-title predicate and consume it in the query
@@ -72,3 +118,83 @@ works under COMMENT meta. Existing marker budgets and cancellation stay intact.
 Run repository checks, affected query comparison and desktop/phone acceptance
 of the generated landing. This is independent of C342's budget redesign but
 shares query.rs, so implementations must be serialized.
+
+The shared predicate recognizes only exact uppercase COMMENT or COMMENT followed
+by an ASCII space. Query-specific meta matching and property extraction stay
+separate. The existing hidden-level state also needs to retain the outermost
+hidden ancestor: a nested comment must not move the resumption boundary deeper.
+That correction belongs to the same query scanner and existing visibility rule.
+
+The implementation is [[file-rev:6b1904a7:src/query.rs][on the worker branch]].
+Both canonical structure providers and query indexing share the comment-title
+predicate. Nested comments retain their outer ancestor boundary. Query-specific
+metadata extraction and the all-hidden byte-zero fallback remain unchanged.
+
+Desktop and phone acceptance at 100 and 54 columns showed the generated file
+result at line 11. Following its title landed on the first visible heading
+after a bare COMMENT subtree with nested comments. Hidden descendants remained
+absent, and returning restored the generated table. All four screenshots were
+opened; no external handoff occurred.
+
+The baseline print fixture selects hidden line 6; the fixed binary selects
+visible line 11. Focused query and comment regressions pass.
+
+The affected comparison retained b34d7c30 and 609d5cbe with Rust 1.99.0,
+bench-fast and native CPU settings. The existing comparison harness ran six
+rounds with six path layouts, N/2N, forced pretty color output, frozen default
+faces, core 18 and ASLR disabled. Every output hash matched and counters were
+fully enabled. Median instruction ratios were 1.00265 at width 100 and 1.00615
+at width 54; their round ranges overlapped the A/A null ranges (0.99009 to
+1.00364 and 0.99166 to 1.00860). No clear regression emerged within that spread;
+this whole-print workload does not isolate scanner costs. The candidate also
+contains the intervening inherited-base maintenance rebase. Cycles and wall
+time were not used to assess the change.
+
+Reproduction uses the retained controls and existing comparison harness with
+=--synthetic-blocks 0 --widths 100,54 --rounds 6 --layouts 6 --cpu 18=. Supply a
+file containing a file-scope =(exists PICK)= table query, =@title= column and
+limit 1000, followed by 200 repetitions: a labelled COMMENT heading, its child,
+a visible numbered heading and its PICK property drawer. The harness supplies
+the doubled input. Both arms intentionally receive already-supported labelled
+comments for output parity; bare-comment correctness is covered separately.
+
+Final validation passes on d0975ffd, rebased onto main at 941e1f03:
+formatting, warning-free workspace/all-target clippy and the full parallel
+workspace suite, including existing query budget and cancellation coverage.
+The notes corpus was refreshed after the rebase.
+** Review 2026-10-26
+:PROPERTIES:
+:ID: org:01a17a5c-d4c8-702b-9fa9-265c21d2d0a6
+:ADDED: [2026-10-26 Mon 15:37]
+:END:
+Verdict: land =6b1904a7=. No defects.
+
+[[file-rev:6b1904a7:src/org_scan.rs][is_comment_title]] is the one case-sensitive predicate used by query indexing
+and both canonical structure providers. It recognizes bare COMMENT and the
+ASCII-space-prefixed title form. Query-specific meta extraction remains
+separate, preserving its existing case, duplicate-property and ambiguity
+rules. The scanner retains the outermost hidden level, so nested comments
+cannot expose hidden siblings before a visible same-level or shallower heading.
+No second general COMMENT classifier or parser is introduced.
+
+Negative controls for the former query condition and missing bare-title
+classification fail the query, canonical-provider and predicate regressions.
+Restoring the fix passes those checks and focused query coverage, including
+cancellation and existing provider behavior. Literal blocks, visible sibling
+resumption, first-visible file landing and the all-hidden byte-zero fallback
+are covered without changing metadata policy or budgets.
+
+Print and private-terminal checks at 100 and 54 columns show only permitted
+heading records. Discussion COMMENT, COMMENTARY and lowercase examples stay
+visible; bare/labelled comment descendants are absent. The generated file row
+points to line 11, following lands on that visible heading and returning
+restores the table. All four screenshots were opened. Source bytes remain
+unchanged and no external opener is invoked.
+
+The recorded interleaved core-18 comparison supports its limited conclusion:
+whole-print instruction differences sit within the reported A/A spread; it
+does not isolate scanner cost or establish a speedup. The measured query and
+classifier code is unchanged on the final tip. No measurement or full worker
+gate was repeated. README and render context match the implemented rule.
+Review mutations are restored; private viewers and temporary artifacts are
+removed.
