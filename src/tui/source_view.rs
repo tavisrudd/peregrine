@@ -16179,7 +16179,14 @@ mod tests {
         let Resolution::Command(command) = map.feed_paste() else {
             panic!("isearch paste must use the named insertion command");
         };
-        assert!(pasted.search_input_command(Some(command), None, Some("alpha\n")));
+        let paste = Event::Paste("alpha\n".to_owned());
+        assert!(super::super::dispatch_paste_if_unowned(
+            &paste,
+            true,
+            |text| {
+                assert!(pasted.search_input_command(Some(command), None, Some(text)));
+            }
+        ));
         let z = KeyEvent::new(KeyCode::Char('z'), KeyModifiers::NONE);
         let Resolution::Command(command) = map.feed(z) else {
             panic!("typed input must use the named insertion command");

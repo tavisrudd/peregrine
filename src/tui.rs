@@ -4598,6 +4598,69 @@ fn update_optional_work(runtime: &mut frame_state::SessionRuntime, admitted: u32
     changed
 }
 
+fn dispatch_shared_paste(runtime: &mut frame_state::SessionRuntime, text: &str) {
+    match runtime.frame.input.keymap.feed_paste() {
+        keymap::Resolution::Command(command) => {
+            runtime.frame.input.admit_command(command);
+            interaction_context::command(command, runtime.navigation.telemetry_path());
+            let action = runtime
+                .navigation
+                .app
+                .entries
+                .as_mut()
+                .map_or(entry_view::Action::Pass, |entries| {
+                    entries.command_text(command, text)
+                });
+            if matches!(action, entry_view::Action::Pass) {
+                let paste = (command == ViewCommand::InputSelfInsert).then_some(text);
+                let handled = if let Some(view) = runtime.navigation.source_view.as_mut() {
+                    view.search_input_command(Some(command), None, paste)
+                } else {
+                    runtime
+                        .navigation
+                        .app
+                        .search_input_command(Some(command), None, paste)
+                };
+                if handled {
+                    let state = pending_search_command_state(runtime);
+                    runtime
+                        .frame
+                        .input
+                        .finish_search_command(state.map(|(owner, _)| owner));
+                    runtime
+                        .frame
+                        .input
+                        .release_search_command(state.map(|(owner, _)| owner), false);
+                } else {
+                    runtime.frame.input.deferred_command = Some(command);
+                    runtime.frame.input.deferred_event = Some(InputEvent::synthetic(Event::Key(
+                        KeyEvent::new(KeyCode::Null, KeyModifiers::NONE),
+                    )));
+                }
+            }
+        }
+        keymap::Resolution::Prefix
+        | keymap::Resolution::Unbound
+        | keymap::Resolution::Undefined => {}
+    }
+    runtime.frame.display.redraw = true;
+}
+
+fn dispatch_paste_if_unowned(
+    input: &Event,
+    overlay_is_none: bool,
+    dispatch: impl FnOnce(&str),
+) -> bool {
+    let Event::Paste(text) = input else {
+        return false;
+    };
+    if !overlay_is_none {
+        return false;
+    }
+    dispatch(text);
+    true
+}
+
 fn run_core_loop(
     source: &OutlineDocument,
     target: Option<InitialTarget>,
@@ -8436,6 +8499,11 @@ fn run_core_loop(
                 }
             }
         }
+        if dispatch_paste_if_unowned(&input, runtime.frame.input.overlay.is_none(), |text| {
+            dispatch_shared_paste(runtime, text)
+        }) {
+            continue;
+        }
         if runtime.navigation.source_view.is_some()
             && !matches!(input, Event::Key(_))
             && !matches!(
@@ -8771,59 +8839,6 @@ fn run_core_loop(
             }
             runtime.frame.display.redraw = true;
             continue;
-        }
-        if let Event::Paste(text) = &input {
-            if runtime.frame.input.overlay.is_none() {
-                match runtime.frame.input.keymap.feed_paste() {
-                    keymap::Resolution::Command(command) => {
-                        runtime.frame.input.admit_command(command);
-                        interaction_context::command(command, runtime.navigation.telemetry_path());
-                        let action = runtime
-                            .navigation
-                            .app
-                            .entries
-                            .as_mut()
-                            .map_or(entry_view::Action::Pass, |entries| {
-                                entries.command_text(command, text)
-                            });
-                        if matches!(action, entry_view::Action::Pass) {
-                            let paste =
-                                (command == ViewCommand::InputSelfInsert).then_some(text.as_str());
-                            let handled =
-                                if let Some(view) = runtime.navigation.source_view.as_mut() {
-                                    view.search_input_command(Some(command), None, paste)
-                                } else {
-                                    runtime.navigation.app.search_input_command(
-                                        Some(command),
-                                        None,
-                                        paste,
-                                    )
-                                };
-                            if handled {
-                                let state = pending_search_command_state(runtime);
-                                runtime
-                                    .frame
-                                    .input
-                                    .finish_search_command(state.map(|(owner, _)| owner));
-                                runtime
-                                    .frame
-                                    .input
-                                    .release_search_command(state.map(|(owner, _)| owner), false);
-                            } else {
-                                runtime.frame.input.deferred_command = Some(command);
-                                runtime.frame.input.deferred_event = Some(InputEvent::synthetic(
-                                    Event::Key(KeyEvent::new(KeyCode::Null, KeyModifiers::NONE)),
-                                ));
-                            }
-                        }
-                    }
-                    keymap::Resolution::Prefix
-                    | keymap::Resolution::Unbound
-                    | keymap::Resolution::Undefined => {}
-                }
-                runtime.frame.display.redraw = true;
-                continue;
-            }
         }
         let resizing = matches!(&input, Event::Resize(..));
         let folding = matches!(
