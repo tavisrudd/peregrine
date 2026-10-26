@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C147
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C32 report 2026-09-29: tree and header titles, link labels and table cells do not honour Markdown literal spans yet
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :ID:       org:01a0efba-b7cc-74b5-90dd-05bfdfe8551f
 :ADDED:    [2026-09-29 Tue 17:33]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-26 Mon 16:21]
+  Agent: opus-5.5-medium
+  Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
 :END:
 #+title: C147 — Literal spans beyond the body
 #+date: 2026-09-29

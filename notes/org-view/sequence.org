@@ -48,7 +48,6 @@ every other member depends on it.
 :ADDED: [2026-10-05 Mon 19:36]
 :END:
 
-- [[file:../C147/index.org][C147]] — Literal spans beyond the body.
 - [[file:../C158/index.org][C158]] — Markdown links in headings.
 - [[file:../C378/index.org][C378]] — Mark picker fragments lose custom TODO keywords.
 - [[file:../C112/index.org][C112]] — Org timestamps wrap whole.
