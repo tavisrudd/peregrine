@@ -89,7 +89,7 @@ impl Launcher for RaMultiplex {
         let mut status = Command::new("ra-multiplex");
         status.arg("status");
         permit
-            .run(&mut status, PROBE_BUDGET)
+            .run(&mut status, PROBE_BUDGET, 1024 * 1024)
             .ok()
             .filter(|output| output.success())
             .is_some_and(|output| {

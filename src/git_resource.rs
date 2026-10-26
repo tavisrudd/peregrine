@@ -63,7 +63,7 @@ pub(crate) fn file_bytes(
     let object = format!("{revision}:{}", relative.display());
     let mut command = Command::new("git");
     command.arg("-C").arg(root).args(["show", &object]);
-    let output = permit.run(&mut command, GIT_DEADLINE)?;
+    let output = permit.run(&mut command, GIT_DEADLINE, GIT_OUTPUT_BYTES)?;
     if output.ended == Ended::TimedOut {
         return Err(io::Error::new(
             io::ErrorKind::TimedOut,
@@ -93,7 +93,7 @@ pub(crate) fn file_exists(
         .arg(root)
         .args(["cat-file", "-e", &object]);
     permit
-        .run(&mut command, GIT_DEADLINE)
+        .run(&mut command, GIT_DEADLINE, GIT_OUTPUT_BYTES)
         .is_ok_and(|output| output.success())
 }
 
@@ -111,7 +111,7 @@ pub(crate) fn object_is_tree(
         .arg(root)
         .args(["cat-file", "-t", &object]);
     let output = permit
-        .run(&mut command, GIT_DEADLINE)
+        .run(&mut command, GIT_DEADLINE, GIT_OUTPUT_BYTES)
         .map_err(|error| error.to_string())?;
     if output.ended == Ended::TimedOut {
         return Err("git cat-file exceeded its deadline".to_owned());
@@ -125,6 +125,8 @@ pub(crate) fn object_is_tree(
 /// even with `--no-gitconfig`.
 const DELTA_LAYOUT_ENV: [&str; 3] = ["DELTA_FEATURES", "DELTA_NAVIGATE", "DELTA_PAGER"];
 
+// Approved complete blob/commit/delta budget; overflow fails the read.
+const GIT_OUTPUT_BYTES: usize = 256 * 1024 * 1024;
 /// Local process limit, intersected with the calling worker deadline.
 const GIT_DEADLINE: Duration = Duration::from_secs(10);
 
@@ -175,7 +177,7 @@ pub(crate) fn show_commit(
         "--patch",
         revision,
     ]);
-    let mut shown = permit.run(&mut command, GIT_DEADLINE)?;
+    let mut shown = permit.run(&mut command, GIT_DEADLINE, GIT_OUTPUT_BYTES)?;
     if shown.ended == Ended::TimedOut {
         return Err(io::Error::new(
             io::ErrorKind::TimedOut,
@@ -222,7 +224,14 @@ fn colorize_with_delta(
     let deadline = permit.deadline().map_or(deadline, |due| deadline.min(due));
     // `run_command` feeds the input from its own thread while draining the
     // output, so a large commit cannot fill delta's pipe and deadlock.
-    let rendered = match run_command(&mut delta, Some(input), deadline, None, |_| true) {
+    let rendered = match run_command(
+        &mut delta,
+        Some(input),
+        deadline,
+        None,
+        crate::worker::CapturePolicy::stdout(GIT_OUTPUT_BYTES),
+        |_| true,
+    ) {
         Ok(rendered) => rendered,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
         Err(error) => return Err(error),

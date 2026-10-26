@@ -655,11 +655,17 @@ fn bounded_output(
     maximum: usize,
     permit: &WorkerPermit,
 ) -> Result<(Vec<u8>, bool), String> {
+    let mut bytes = Vec::new();
+    let mut partial = false;
     let output = permit
-        .run_bounded(command, PROCESS_LIMIT, maximum, 16 * 1024)
+        .run_streaming(command, PROCESS_LIMIT, |chunk| {
+            let retained = chunk.len().min(maximum - bytes.len());
+            bytes.extend_from_slice(&chunk[..retained]);
+            partial = retained < chunk.len();
+            !partial
+        })
         .map_err(|error| format!("Content search: {error}"))?;
     permit.check()?;
-    let partial = output.ended == Ended::Stopped || output.stdout.len() > maximum;
     if output.ended == Ended::TimedOut {
         return Err("Content search: ripgrep timed out".to_owned());
     }
@@ -671,8 +677,6 @@ fn bounded_output(
             )
         ));
     }
-    let mut bytes = output.stdout;
-    bytes.truncate(maximum);
     Ok((bytes, partial))
 }
 

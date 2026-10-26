@@ -665,13 +665,32 @@ Coalesced input followers can carry command identity without a resource record.
 These snapshots have no timestamp and do not define phase intervals.
 
 
-The shared process runner optionally caps stdout and stderr independently.
-=WorkerPermit::run_bounded= enforces those caps in pipe readers before channel
-enqueueing, preserving capped prefixes without an unbounded output spool.
-Excess output reports =Ended::Stopped=, including when discovered while draining
-an already-exited child. An incomplete bounded pipe drain cannot report a
-successful exit. Cancellation, deadlines and process-group teardown retain the
-ordinary runner's ownership.
+The shared process runner requires an explicit =CapturePolicy=. Complete
+stdout capture has a caller-supplied byte budget; overflow returns an I/O error
+naming stdout and that budget, including overflow found during the exit drain.
+An incomplete stdout drain cannot report success. =WorkerPermit::run= and
+=run_bounded= select complete capture; =run_streaming= delivers callback-only
+stdout without a retained copy or cumulative cap. Callback stop remains
+=Ended::Stopped= and does not consume further stdout or invoke the callback
+again during cleanup. Directory content prefiltering owns its intentional
+bounded prefix through that callback, retaining its partial-result indicator.
+
+Each pipe has a four-slot chunk queue, a 64 KiB reader buffer and at most one
+pending chunk. Readers enforce capture budgets before enqueueing. Both pipes
+progress during execution; stderr beyond its budget is discarded while its
+reader keeps draining. Diagnostics retain a 16 KiB prefix by default and append
+=[stderr truncated after 16384 bytes]= on excess. Explicit caller stderr budgets
+remain effective. Diagnostic truncation does not change the exit status.
+Dropping receivers releases blocked sends; cancellation and process-group
+teardown close owned pipes, and a reader stop token also ends discard loops.
+Exit drains have explicit deadlines even when their queue stays nonempty.
+
+Approved complete stdout budgets are 256 MiB for Git blob, commit and delta
+output, 64 MiB for project/ID path lists and link-repair Git output, and 1 MiB
+for file-info Git summaries and LSP status. Existing directory, zoxide and
+external-command budgets remain with their callers. Query discovery owns its
+existing 64 MiB/file-count limits without duplicate runner retention. Xref owns
+its streaming parser and hit limits without a runner-wide cumulative cap.
 :PROPERTIES:
 :ID:       org:01a0f3ca-738a-746f-8b79-7d865091617e
 :ADDED:    [2026-09-30 Wed 12:28]

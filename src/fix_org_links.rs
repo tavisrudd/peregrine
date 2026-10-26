@@ -26,16 +26,13 @@ fn git(
     let mut command = Command::new("git");
     command.arg("-C").arg(root).args(args);
     command.env("GIT_OPTIONAL_LOCKS", "0");
-    let mut bytes = 0usize;
     let output = run_command(
         &mut command,
         input.map(Arc::new),
         Instant::now() + GIT_LIMIT,
         None,
-        |chunk| {
-            bytes = bytes.saturating_add(chunk.len());
-            bytes <= OUTPUT_LIMIT
-        },
+        crate::worker::CapturePolicy::stdout(OUTPUT_LIMIT),
+        |_| true,
     )
     .map_err(|error| format!("git {}: {error}", args[0]))?;
     permit.check()?;

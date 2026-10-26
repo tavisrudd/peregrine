@@ -132,7 +132,7 @@ fn git_log(permit: &WorkerPermit, path: &Path) -> Vec<GitEntry> {
             "--",
         ])
         .arg(name);
-    let Ok(output) = permit.run(&mut command, Duration::from_secs(4)) else {
+    let Ok(output) = permit.run(&mut command, Duration::from_secs(4), 1024 * 1024) else {
         return Vec::new();
     };
     if !output.success() {

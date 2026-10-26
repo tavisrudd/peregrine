@@ -1453,7 +1453,7 @@ fn rg_files(
         command.arg("--").args(paths);
     }
     let output = permit
-        .run(&mut command, SCAN_DEADLINE)
+        .run(&mut command, SCAN_DEADLINE, 64 * 1024 * 1024)
         .map_err(|error| format!("Could not list project files: {error}"))?;
     let timed_out = match output.ended {
         Ended::TimedOut => true,

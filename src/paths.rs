@@ -328,6 +328,7 @@ pub(crate) fn resolve_input_path(
         None,
         Instant::now() + RG_DEADLINE,
         None,
+        crate::worker::CapturePolicy::stdout(64 * 1024 * 1024),
         |_| true,
     )
     .map_err(|error| io::Error::new(error.kind(), format!("directory lookup needs rg: {error}")))?;
@@ -481,6 +482,7 @@ fn git_tracked(root: &Path, files: &[PathBuf]) -> Vec<PathBuf> {
         None,
         Instant::now() + GIT_TRACKED_DEADLINE,
         None,
+        crate::worker::CapturePolicy::stdout(64 * 1024 * 1024),
         |_| true,
     ) else {
         return Vec::new();

@@ -1247,6 +1247,7 @@ stale stored row
                     .run(
                         Command::new("git").current_dir(&repository).args(arguments),
                         std::time::Duration::from_secs(5),
+                        1024 * 1024,
                     )
                     .map_err(|error| error.to_string())?;
                 if !output.success() {

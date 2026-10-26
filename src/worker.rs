@@ -282,13 +282,18 @@ impl WorkerPermit {
     /// Runs `command` to completion, or until `limit`, the job's deadline or
     /// its cancellation, whichever comes first. The child is killed and
     /// reaped in every case.
-    pub(crate) fn run(&self, command: &mut Command, limit: Duration) -> io::Result<ProcessOutput> {
-        self.run_streaming(command, limit, |_| true)
+    pub(crate) fn run(
+        &self,
+        command: &mut Command,
+        limit: Duration,
+        max_stdout: usize,
+    ) -> io::Result<ProcessOutput> {
+        self.run_bounded(command, limit, max_stdout, DIAGNOSTIC_BYTES)
     }
 
-    /// Like `run`, retaining at most the given bytes from each pipe. Exceeding
-    /// either cap stops the child and reports `Ended::Stopped`, even if the
-    /// child exited before its queued output was collected.
+    /// Like `run`, with explicit stdout and diagnostic stderr budgets. Stdout
+    /// overflow is an error, including during exit drain. Stderr is an excerpt;
+    /// excess diagnostics are discarded and marked without changing exit status.
     pub(crate) fn run_bounded(
         &self,
         command: &mut Command,
@@ -300,13 +305,13 @@ impl WorkerPermit {
             || Instant::now() + limit,
             |due| (Instant::now() + limit).min(due),
         );
-        run_command_with_bounds(
+        run_command_with_policy(
             command,
             None,
             Some(deadline),
             Some(&self.control.cancelled),
             |_| true,
-            Some((max_stdout, max_stderr)),
+            CapturePolicy::stdout(max_stdout).stderr(max_stderr),
         )
     }
 
@@ -318,13 +323,13 @@ impl WorkerPermit {
         max_stdout: usize,
         max_stderr: usize,
     ) -> io::Result<ProcessOutput> {
-        run_command_with_bounds(
+        run_command_with_policy(
             command,
             None,
             self.deadline(),
             Some(&self.control.cancelled),
             |_| true,
-            Some((max_stdout, max_stderr)),
+            CapturePolicy::stdout(max_stdout).stderr(max_stderr),
         )
     }
 
@@ -372,7 +377,9 @@ impl WorkerPermit {
     }
 
     /// Like [`WorkerPermit::run`], passing each chunk of standard output to
-    /// `on_output` as it arrives. The child is stopped when it returns false.
+    /// `on_output` as it arrives, without retaining a second stdout copy.
+    /// `ProcessOutput::stdout` is empty. The child stops when the callback
+    /// returns false; the callback owns its own accumulation or parsing limits.
     pub(crate) fn run_streaming(
         &self,
         command: &mut Command,
@@ -388,6 +395,7 @@ impl WorkerPermit {
             None,
             deadline,
             Some(&self.control.cancelled),
+            CapturePolicy::streaming(),
             on_output,
         )
     }
@@ -403,6 +411,38 @@ pub(crate) enum Ended {
     Cancelled,
     /// Killed because the output callback asked it to stop.
     Stopped,
+}
+
+/// Default diagnostic prefix budget; the truncation marker is additional.
+const DIAGNOSTIC_BYTES: usize = 16 * 1024;
+
+/// Capture belongs to the shared runner; callers choose their data budget.
+/// Callback-only stdout is delivered without a second retained copy or total cap.
+#[derive(Clone, Copy)]
+pub(crate) struct CapturePolicy {
+    stdout: Option<usize>,
+    stderr: usize,
+}
+
+impl CapturePolicy {
+    pub(crate) const fn stdout(maximum: usize) -> Self {
+        Self {
+            stdout: Some(maximum),
+            stderr: DIAGNOSTIC_BYTES,
+        }
+    }
+
+    pub(crate) const fn streaming() -> Self {
+        Self {
+            stdout: None,
+            stderr: DIAGNOSTIC_BYTES,
+        }
+    }
+
+    pub(crate) const fn stderr(mut self, maximum: usize) -> Self {
+        self.stderr = maximum;
+        self
+    }
 }
 
 pub(crate) struct ProcessOutput {
@@ -750,6 +790,24 @@ pub(crate) fn spawn_dedicated(name: &str, work: impl FnOnce() + Send + 'static) 
         .unwrap_or_else(|error| panic!("could not start thread {name}: {error}"));
 }
 
+#[derive(Default)]
+struct PipeState {
+    exceeded: AtomicBool,
+    failed: AtomicBool,
+    stop: AtomicBool,
+}
+
+// Stop discard-only readers too. Dropping receivers releases blocked sends;
+// killing the owned child group closes reads from ordinary descendants.
+struct StopReaders([Arc<PipeState>; 2]);
+impl Drop for StopReaders {
+    fn drop(&mut self) {
+        for state in &self.0 {
+            state.stop.store(true, Ordering::Relaxed);
+        }
+    }
+}
+
 /// Reads `pipe` to its end on an I/O-lane pool thread named `name`. The reader ends at
 /// end of file, which the run's process-group kill brings at once, or when
 /// the run stops collecting.
@@ -757,7 +815,8 @@ fn spawn_pipe_reader(
     name: &'static str,
     mut pipe: impl Read + Send + 'static,
     maximum: Option<usize>,
-    exceeded: Option<Arc<AtomicBool>>,
+    state: Arc<PipeState>,
+    excerpt: bool,
 ) -> io::Result<Receiver<Vec<u8>>> {
     // Bound queued chunk metadata as well as bytes. The process loop collects
     // both pipes concurrently, so stderr cannot deadlock a productive child.
@@ -765,15 +824,13 @@ fn spawn_pipe_reader(
     submit_named(Lane::Io, name, move || {
         let mut buffer = vec![0; 64 * 1024];
         let mut remaining = maximum;
-        loop {
+        while !state.stop.load(Ordering::Relaxed) {
             match pipe.read(&mut buffer) {
                 Ok(0) => break,
                 Ok(read) => {
                     let retained = remaining.map_or(read, |left| left.min(read));
                     if retained < read {
-                        if let Some(exceeded) = &exceeded {
-                            exceeded.store(true, Ordering::Relaxed);
-                        }
+                        state.exceeded.store(true, Ordering::Relaxed);
                     }
                     if retained != 0 && send.send(buffer[..retained].to_vec()).is_err() {
                         break;
@@ -781,12 +838,15 @@ fn spawn_pipe_reader(
                     if let Some(left) = &mut remaining {
                         *left -= retained;
                     }
-                    if retained < read {
+                    if retained < read && !excerpt {
                         break;
                     }
                 }
                 Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
-                Err(_) => break,
+                Err(_) => {
+                    state.failed.store(true, Ordering::Relaxed);
+                    break;
+                }
             }
         }
     })?;
@@ -801,6 +861,9 @@ fn drain_pipe(
     maximum: Option<usize>,
 ) -> bool {
     loop {
+        if Instant::now() >= until {
+            return false;
+        }
         match receive.recv_timeout(until.saturating_duration_since(Instant::now())) {
             Ok(chunk) => append_output(into, &chunk, maximum),
             Err(RecvTimeoutError::Disconnected) => return true,
@@ -831,18 +894,19 @@ pub(crate) fn run_command(
     input: Option<Arc<Vec<u8>>>,
     deadline: Instant,
     cancel: Option<&AtomicBool>,
+    policy: CapturePolicy,
     on_output: impl FnMut(&[u8]) -> bool,
 ) -> io::Result<ProcessOutput> {
-    run_command_with_bounds(command, input, Some(deadline), cancel, on_output, None)
+    run_command_with_policy(command, input, Some(deadline), cancel, on_output, policy)
 }
 
-fn run_command_with_bounds(
+fn run_command_with_policy(
     command: &mut Command,
     input: Option<Arc<Vec<u8>>>,
     deadline: Option<Instant>,
     cancel: Option<&AtomicBool>,
     mut on_output: impl FnMut(&[u8]) -> bool,
-    bounds: Option<(usize, usize)>,
+    policy: CapturePolicy,
 ) -> io::Result<ProcessOutput> {
     // On a worker thread the job's own token and deadline apply as well.
     let job = CURRENT_JOB.with(|job| job.borrow().clone());
@@ -869,22 +933,25 @@ fn run_command_with_bounds(
     #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
     command.process_group(0);
     let mut child = OwnedChild::new(command.spawn()?);
-    let exceeded = bounds.map(|_| Arc::new(AtomicBool::new(false)));
+    let stdout_state = Arc::new(PipeState::default());
+    let stderr_state = Arc::new(PipeState::default());
     let spawned = child.0.as_mut().expect("child was just spawned");
     let stdout = spawned.stdout.take().map(|pipe| {
         spawn_pipe_reader(
             "ov-pipe-stdout",
             pipe,
-            bounds.map(|b| b.0),
-            exceeded.clone(),
+            policy.stdout,
+            Arc::clone(&stdout_state),
+            false,
         )
     });
     let stderr = spawned.stderr.take().map(|pipe| {
         spawn_pipe_reader(
             "ov-pipe-stderr",
             pipe,
-            bounds.map(|b| b.1),
-            exceeded.clone(),
+            Some(policy.stderr),
+            Arc::clone(&stderr_state),
+            true,
         )
     });
     if let (Some(input), Some(mut pipe)) = (input, spawned.stdin.take()) {
@@ -895,21 +962,25 @@ fn run_command_with_bounds(
     }
     let stdout = stdout.transpose()?;
     let stderr = stderr.transpose()?;
+    let _stop_readers = StopReaders([Arc::clone(&stdout_state), Arc::clone(&stderr_state)]);
     let mut output = Vec::new();
     let mut errors = Vec::new();
+    let mut collect_stdout = |chunk: &[u8]| {
+        if let Some(maximum) = policy.stdout {
+            append_output(&mut output, chunk, Some(maximum));
+        }
+        on_output(chunk)
+    };
     let mut stdout_open = stdout.is_some();
     let mut exited: Option<(ExitStatus, Instant)> = None;
     let ended = loop {
         if let Some(receive) = &stderr {
             // One bounded burst per poll keeps child/cancellation checks fair.
             for chunk in receive.try_iter().take(4) {
-                append_output(&mut errors, &chunk, bounds.map(|b| b.1));
+                append_output(&mut errors, &chunk, Some(policy.stderr));
             }
         }
-        if exceeded
-            .as_ref()
-            .is_some_and(|flag| flag.load(Ordering::Relaxed))
-        {
+        if stdout_state.exceeded.load(Ordering::Relaxed) {
             break Ended::Stopped;
         }
         if exited.is_none() && child.leader_exited() {
@@ -939,8 +1010,7 @@ fn run_command_with_bounds(
         match stdout.as_ref().filter(|_| stdout_open) {
             Some(receive) => match receive.recv_timeout(CHILD_POLL) {
                 Ok(chunk) => {
-                    append_output(&mut output, &chunk, bounds.map(|b| b.0));
-                    if !on_output(&chunk) {
+                    if !collect_stdout(&chunk) {
                         break Ended::Stopped;
                     }
                 }
@@ -953,28 +1023,70 @@ fn run_command_with_bounds(
     let mut ended = settled(ended, child.finish());
     let grace = Instant::now() + PIPE_GRACE;
     let mut complete = true;
-    if !matches!(ended, Ended::Stopped | Ended::Cancelled)
-        || (bounds.is_some() && ended == Ended::Stopped)
-    {
+    if !matches!(ended, Ended::Stopped | Ended::Cancelled) {
         if let Some(receive) = &stdout {
-            complete &= drain_pipe(receive, &mut output, grace, bounds.map(|b| b.0));
+            loop {
+                if Instant::now() >= grace {
+                    complete = false;
+                    break;
+                }
+                match receive.recv_timeout(grace.saturating_duration_since(Instant::now())) {
+                    Ok(chunk) => {
+                        if !collect_stdout(&chunk) {
+                            ended = Ended::Stopped;
+                            break;
+                        }
+                    }
+                    Err(RecvTimeoutError::Disconnected) => break,
+                    Err(RecvTimeoutError::Timeout) => {
+                        complete = false;
+                        break;
+                    }
+                }
+            }
         }
     }
     if let Some(receive) = &stderr {
-        complete &= drain_pipe(receive, &mut errors, grace, bounds.map(|b| b.1));
+        // Diagnostic incompleteness never turns a successful exit into failure.
+        let drained = drain_pipe(receive, &mut errors, grace, Some(policy.stderr));
+        if !drained {
+            stderr_state.exceeded.store(true, Ordering::Relaxed);
+        }
     }
-    if exceeded
-        .as_ref()
-        .is_some_and(|flag| flag.load(Ordering::Relaxed))
-        || (bounds.is_some() && !complete && matches!(ended, Ended::Exited(_)))
+    check_stdout_capture(&stdout_state, policy.stdout, complete, ended)?;
+    if stderr_state.exceeded.load(Ordering::Relaxed) || stderr_state.failed.load(Ordering::Relaxed)
     {
-        ended = Ended::Stopped;
+        errors.extend_from_slice(
+            format!("\n[stderr truncated after {} bytes]", policy.stderr).as_bytes(),
+        );
     }
     Ok(ProcessOutput {
         ended,
         stdout: output,
         stderr: errors,
     })
+}
+
+// Called only after exit drains: the leader's successful exit cannot hide
+// a reader discovering overflow while its final queued bytes are collected.
+fn check_stdout_capture(
+    state: &PipeState,
+    maximum: Option<usize>,
+    complete: bool,
+    ended: Ended,
+) -> io::Result<()> {
+    if state.exceeded.load(Ordering::Relaxed) {
+        return Err(io::Error::other(format!(
+            "stdout exceeded capture limit of {} bytes",
+            maximum.expect("capped reader")
+        )));
+    }
+    if matches!(ended, Ended::Exited(_)) && (!complete || state.failed.load(Ordering::Relaxed)) {
+        return Err(io::Error::other(
+            "stdout capture incomplete after child exit",
+        ));
+    }
+    Ok(())
 }
 
 /// The final label of a run stopped at its deadline or cancellation. If the
@@ -2140,6 +2252,7 @@ mod tests {
             None,
             Instant::now() + Duration::from_millis(200),
             None,
+            crate::worker::CapturePolicy::stdout(1024 * 1024),
             |_| true,
         )
         .unwrap();
@@ -2157,6 +2270,7 @@ mod tests {
             Some(Arc::clone(&input)),
             Instant::now() + Duration::from_secs(10),
             None,
+            crate::worker::CapturePolicy::stdout(1024 * 1024),
             |_| true,
         )
         .unwrap();
@@ -2168,6 +2282,7 @@ mod tests {
             None,
             Instant::now() + Duration::from_secs(10),
             None,
+            crate::worker::CapturePolicy::stdout(1024 * 1024),
             |_| false,
         )
         .unwrap();
@@ -2181,6 +2296,7 @@ mod tests {
             None,
             Instant::now() + Duration::from_secs(1),
             None,
+            crate::worker::CapturePolicy::stdout(1024 * 1024),
             |_| true,
         )
         .err()
@@ -2206,22 +2322,88 @@ mod tests {
     }
 
     #[test]
-    fn rapid_exit_cannot_hide_stdout_or_stderr_overflow() {
+    fn rapid_exit_cannot_hide_stdout_overflow() {
         let permit = WorkerPermit::for_test();
-        for script in [
-            "printf abcd",
-            "printf abcd >&2",
-            "printf abcd; printf abcd >&2",
-        ] {
+        for script in ["printf abcd", "printf abcd; printf abcd >&2"] {
             for _ in 0..12 {
                 let mut command = Command::new("sh");
                 command.args(["-c", script]);
-                let output = permit
+                let error = permit
                     .run_bounded(&mut command, Duration::from_secs(2), 3, 3)
-                    .unwrap();
-                assert_eq!(output.ended, Ended::Stopped, "{script}");
-                assert!(!output.success());
-                assert!(output.stdout.len() <= 3 && output.stderr.len() <= 3);
+                    .err()
+                    .expect("overflow must fail even after rapid exit");
+                assert_eq!(
+                    error.to_string(),
+                    "stdout exceeded capture limit of 3 bytes"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn overflow_published_during_exit_drain_overrides_success() {
+        struct Gated {
+            release: Receiver<()>,
+            bytes: std::io::Cursor<Vec<u8>>,
+        }
+        impl Read for Gated {
+            fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+                self.release.recv().unwrap();
+                self.bytes.read(buffer)
+            }
+        }
+        let state = Arc::new(PipeState::default());
+        let (release, gate) = mpsc::sync_channel(1);
+        let receive = spawn_pipe_reader(
+            "ov-pipe-stdout",
+            Gated {
+                release: gate,
+                bytes: std::io::Cursor::new(b"abcd".to_vec()),
+            },
+            Some(3),
+            Arc::clone(&state),
+            false,
+        )
+        .unwrap();
+        use std::os::unix::process::ExitStatusExt;
+        let ended = Ended::Exited(ExitStatus::from_raw(0));
+        // The leader's zero exit is already known; the reader has not yet
+        // touched its last bytes. Only the exit drain can discover overflow.
+        check_stdout_capture(&state, Some(3), true, ended).unwrap();
+        release.send(()).unwrap();
+        let mut bytes = Vec::new();
+        assert!(drain_pipe(
+            &receive,
+            &mut bytes,
+            Instant::now() + Duration::from_secs(5),
+            Some(3)
+        ));
+        assert_eq!(bytes, b"abc");
+        let error = check_stdout_capture(&state, Some(3), true, ended).unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "stdout exceeded capture limit of 3 bytes"
+        );
+    }
+
+    #[test]
+    fn stderr_excerpt_preserves_exit_status_and_marks_only_excess() {
+        for (bytes, status) in [(3, 0), (4, 0), (400_000, 0), (400_000, 7)] {
+            let mut command = Command::new("sh");
+            command.args([
+                "-c",
+                &format!("head -c {bytes} /dev/zero >&2; printf ok; exit {status}"),
+            ]);
+            let output = WorkerPermit::for_test()
+                .run_bounded(&mut command, Duration::from_secs(2), 2, 3)
+                .unwrap();
+            assert_eq!(output.code(), Some(status));
+            assert_eq!(output.stdout, b"ok");
+            assert_eq!(&output.stderr[..3], &[0; 3]);
+            if bytes == 3 {
+                assert_eq!(output.stderr.len(), 3);
+            } else {
+                assert_eq!(&output.stderr[3..], b"\n[stderr truncated after 3 bytes]");
             }
         }
     }
@@ -2242,7 +2424,14 @@ mod tests {
             }
         }
         let (send, receive) = mpsc::channel();
-        let chunks = spawn_pipe_reader("ov-pipe-stdout", Probe(Some(send)), None, None).unwrap();
+        let chunks = spawn_pipe_reader(
+            "ov-pipe-stdout",
+            Probe(Some(send)),
+            None,
+            Arc::new(PipeState::default()),
+            false,
+        )
+        .unwrap();
         let (name, pooled) = receive.recv_timeout(Duration::from_secs(5)).unwrap();
         assert_eq!(name.as_deref(), Some("ov-pipe-stdout"));
         assert!(pooled, "the pipe reader did not run on a pool thread");
@@ -2255,16 +2444,127 @@ mod tests {
     }
 
     #[test]
-    fn bounded_pipe_readers_stop_large_stdout_and_stderr_without_deadlock() {
-        let permit = WorkerPermit::for_test();
-        for script in ["exec yes", "exec yes >&2"] {
+    fn stdout_and_combined_floods_fail_without_deadlock() {
+        for script in ["exec yes", "yes >&2 & exec yes"] {
             let mut command = Command::new("sh");
             command.args(["-c", script]);
-            let output = permit
+            let error = WorkerPermit::for_test()
                 .run_bounded(&mut command, Duration::from_secs(2), 70_000, 70_000)
-                .unwrap();
-            assert_eq!(output.ended, Ended::Stopped);
-            assert!(output.stdout.len() <= 70_000 && output.stderr.len() <= 70_000);
+                .err()
+                .expect("stdout flood must fail");
+            assert_eq!(
+                error.to_string(),
+                "stdout exceeded capture limit of 70000 bytes"
+            );
+        }
+    }
+
+    #[test]
+    fn callback_only_stdout_is_complete_without_retained_copy() {
+        let mut command = Command::new("sh");
+        command.args(["-c", "head -c 2000000 /dev/zero; printf problem >&2"]);
+        let mut delivered = 0;
+        let output = WorkerPermit::for_test()
+            .run_streaming(&mut command, Duration::from_secs(5), |chunk| {
+                delivered += chunk.len();
+                assert!(chunk.len() <= 64 * 1024);
+                assert!(chunk.iter().all(|byte| *byte == 0));
+                true
+            })
+            .unwrap();
+        assert!(output.success());
+        assert_eq!(delivered, 2_000_000);
+        assert!(output.stdout.is_empty());
+        assert_eq!(output.stdout.capacity(), 0);
+        assert_eq!(output.stderr, b"problem");
+    }
+
+    #[test]
+    fn dropping_full_pipe_queue_releases_reader() {
+        struct Producer {
+            reads: usize,
+            blocked: mpsc::SyncSender<()>,
+            dropped: mpsc::SyncSender<()>,
+        }
+        impl Read for Producer {
+            fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+                self.reads += 1;
+                // Four queued chunks fill the channel. The fifth read can
+                // finish, but its send cannot until receive or disconnect.
+                if self.reads == 5 {
+                    self.blocked.send(()).unwrap();
+                }
+                buffer.fill(0);
+                Ok(buffer.len())
+            }
+        }
+        impl Drop for Producer {
+            fn drop(&mut self) {
+                let _ = self.dropped.send(());
+            }
+        }
+        let (blocked, blocked_receive) = mpsc::sync_channel(1);
+        let (dropped, dropped_receive) = mpsc::sync_channel(1);
+        let receive = spawn_pipe_reader(
+            "ov-pipe-stdout",
+            Producer {
+                reads: 0,
+                blocked,
+                dropped,
+            },
+            None,
+            Arc::new(PipeState::default()),
+            false,
+        )
+        .unwrap();
+        blocked_receive
+            .recv_timeout(Duration::from_secs(5))
+            .unwrap();
+        drop(receive);
+        dropped_receive
+            .recv_timeout(Duration::from_secs(5))
+            .unwrap();
+    }
+
+    #[test]
+    fn callback_stop_and_cancellation_release_flooding_children() {
+        for stop in [true, false] {
+            let (entered, receive) = mpsc::sync_channel(1);
+            let (resume, resumed) = mpsc::sync_channel(1);
+            let job = WorkerJob::spawn("Capture cancellation fixture", move |permit| {
+                let mut first = true;
+                let mut calls = 0;
+                let mut command = Command::new("sh");
+                command.args(["-c", "yes >&2 & exec yes"]);
+                permit
+                    .run_streaming(&mut command, Duration::from_secs(10), |_| {
+                        calls += 1;
+                        if first {
+                            first = false;
+                            entered.send(()).unwrap();
+                            resumed.recv().unwrap();
+                        }
+                        !stop
+                    })
+                    .map(|output| (output.ended, calls))
+                    .map_err(|error| error.to_string())
+            });
+            receive.recv_timeout(Duration::from_secs(5)).unwrap();
+            if !stop {
+                job.control.cancel();
+            }
+            resume.send(()).unwrap();
+            assert_eq!(
+                wait_for(&job).unwrap(),
+                (
+                    if stop {
+                        Ended::Stopped
+                    } else {
+                        Ended::Cancelled
+                    },
+                    1
+                )
+            );
         }
     }
 
@@ -2689,6 +2989,7 @@ mod tests {
             None,
             Instant::now() + Duration::from_secs(10),
             None,
+            crate::worker::CapturePolicy::stdout(1024 * 1024),
             |_| true,
         )
         .unwrap();
@@ -2730,7 +3031,15 @@ mod tests {
             let mut command = Command::new("sh");
             command.args(["-c", "printf 'a\\0b\\0'"]);
             let start = Instant::now();
-            let output = run_command(&mut command, None, start, None, |_| true).unwrap();
+            let output = run_command(
+                &mut command,
+                None,
+                start,
+                None,
+                crate::worker::CapturePolicy::stdout(1024 * 1024),
+                |_| true,
+            )
+            .unwrap();
             if let Ended::Exited(status) = output.ended {
                 assert!(status.success());
                 assert_eq!(output.stdout, b"a\0b\0");
@@ -2780,6 +3089,7 @@ mod tests {
                 None,
                 Instant::now() + Duration::from_secs(30),
                 None,
+                crate::worker::CapturePolicy::stdout(1024 * 1024),
                 |chunk| {
                     let _ = pid_send.send(String::from_utf8_lossy(chunk).trim().to_owned());
                     true

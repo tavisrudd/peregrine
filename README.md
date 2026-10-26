@@ -51,6 +51,15 @@ come from the user's environment. `ov` enforces the deadlines on `rg`, `git`
 and `delta` runs itself, and stops a run whose result is no longer wanted,
 such as a directory content search cancelled by a new query or `ESC`.
 
+Captured stdout is limited to 256 MiB for Git file/commit reads and delta,
+64 MiB for project/ID path lists and link repair, and 1 MiB for file-info Git
+summaries and LSP status. Exceeding a capture limit fails the operation with
+the stream name and byte budget. Streaming searches retain their existing
+consumer limits. Diagnostic stderr keeps its first 16 KiB by default, followed
+by `[stderr truncated after 16384 bytes]` when necessary; callers with their own
+budgets keep those limits. Truncated stderr does not change the command's exit
+status.
+
 | Program                   | Used for                                                                                      | When it is missing                        |
 | ------------------------- | --------------------------------------------------------------------------------------------- | ----------------------------------------- |
 | `rg`                      | Directory ID lookup, the named project file picker and directory content search, `M-.`, `M-k` | Those features report an error            |
