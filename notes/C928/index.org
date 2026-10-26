@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C928
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Found by C859 (2026-10-26): data::toml reverse-scans prior parents, quadratic for flat tables; same shape as C859's Rust fix
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,21 @@
 :ID: org:01a179d8-f66e-7677-ba99-e556ee86e230
 :ADDED: [2026-10-26 Mon 13:13]
 :END:
+:CLOCK:
+CLOCK: [2026-10-26 Mon 13:28]--[2026-10-26 Mon 13:40] => 0:12
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-26 Mon 13:28]
+  Agent: opus-5.5-medium
+  Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
+- Clock-in [2026-10-26 Mon 13:28]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a179a8-8ad8-7811-a61f-e69d5df3ee65
+- Clock-out [2026-10-26 Mon 13:40]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a179a8-8ad8-7811-a61f-e69d5df3ee65
+- Card state STARTED → DONE [2026-10-26 Mon 13:40]
+  Note: Landed 845066fc (supervisor diff check)
   Agent: opus-5.5-medium
   Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
 :END:
@@ -25,7 +38,18 @@
 :ADDED: [2026-10-26 Mon 13:13]
 :END:
 
-TOML outline parent search scans every earlier table
+This concerns the TOML source outline's table-parent lookup in
+[[file-rev:68141407:src/source_outline/data.rs][data::toml]], shared by TOML tree,
+symbol navigation and source narrowing. It walks previously seen table paths
+backward for every table. For N unrelated flat tables, parent lookup examines
+=N(N-1)/2= earlier entries despite input with only N table declarations.
+
+The reverse scan was identified while working
+[[file:../C859/index.org][C859's Rust nesting fix]].
+Rust's carried brace does not apply directly:
+TOML tables can reopen earlier branches, and parent selection means the most
+recent previously declared proper path prefix, not necessarily the longest
+prefix. Repeated array elements must retain their own children and extents.
 
 * Scope and gate
 :PROPERTIES:
@@ -33,17 +57,68 @@ TOML outline parent search scans every earlier table
 :ADDED: [2026-10-26 Mon 13:13]
 :END:
 
-Define allowed paths and acceptance evidence before implementation.
+Allowed paths: the TOML portions of =src/source_outline/data.rs=, inline
+TOML tests in that file, =docs/context/source-view.org= and this card.
 
-* TODO TOML outline parent search scans every earlier table
+Out of scope: other languages, shared outline interfaces, changing TOML
+parent/label/extent semantics, and parser or dependency changes.
+
+Done when:
+- [X] A deterministic operation-count scaling regression fails with the old
+  reverse scan and passes with indexed parent lookup as flat table counts
+  grow. Parent lookup must not inspect unrelated earlier tables.
+- [X] Fixture parity covers flat tables, nested and reopened paths, quoted
+  dotted keys and repeated array elements, including labels, depths, names,
+  aliases, declaration order and line extents. Existing TOML outline tests
+  pass.
+- [X] Formatting, warning-free workspace/all-target clippy and the full
+  default-parallel workspace suite pass on the final rebased tip. The source
+  context describes the current parent lookup.
+
+Stop and record if: the fix needs a shared change outside this file. Do not
+expand to other languages. The implementation budget is two approaches or
+about two hours without meeting the gate.
+
+* DONE Indexed table parents
 :PROPERTIES:
 :ID: org:01a179d8-f66e-7677-ba99-e5531441d57c
 :ADDED: [2026-10-26 Mon 13:13]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-26 Mon 13:40] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a179a8-8ad8-7811-a61f-e69d5df3ee65
+:END:
 
-Refine this headline into a short, concrete outcome or unit of work before
-dispatch. Put dependencies in Context and detailed steps and the stopping
-condition in this task body.
+Replace the repeated reverse parent search with a file-local index. Preserve
+the most recent proper-prefix rule and the existing array-element ancestor
+chain. Prove the operation bound before accepting the implementation.
 
-Keep task notes under the relevant TODO heading. Add reports and pinned
-=file-rev:= links here as work proceeds.
+The TOML walker indexes each exact component path by its most recent table
+position. A new table probes only its own proper prefixes and chooses the
+highest matching position. This preserves declaration recency even when an
+older, longer prefix exists. The table history keeps only key lengths,
+symbol indices and parent indices; the index owns the path strings without
+copying them into a second history. Ancestor extent updates and symbol order
+are unchanged.
+
+The old reverse scan fails the operation-count regression with 16 flat tables:
+136 operations, comprising 120 candidate probes and 16 registrations. The
+indexed version uses one registration per flat table and no parent probes.
+A child appended after the flat series adds one proper-prefix probe and one
+registration, independent of the unrelated history length. These are counted
+lookup/registration operations, not hardware timing or hash-table collision
+measurements. The index uses standard randomized hashing.
+
+The initial golden symbol fixtures passed on the old walker before replacement.
+They cover the distinction between the most recent and the longest prefix, branch
+reopening, quoted dotted components and repeated array-element ownership.
+They compare complete symbol records, including labels, depths, names,
+aliases, qualified names, order and line extents. No shared interface or
+other language implementation changes are needed.
+
+[[file-rev:845066fc:src/source_outline/data.rs][Implementation and regression coverage]]
+preserve existing TOML symbol output while removing the prior-table scan.
+Formatting, workspace/all-target clippy with warnings denied and the full
+default-parallel workspace suite pass on the rebased commit. The source
+context now describes the indexed lookup.
