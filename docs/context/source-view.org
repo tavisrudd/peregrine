@@ -789,7 +789,12 @@ separate allocation cost. Source-worker lifecycle regressions live in
   omission marker at the first deeper group and continues with later siblings.
   Definitions within the limit retain their source order and flat labels;
   grouping depth does not become symbol depth or qualified-name ancestry.
-  The TOML walker still recurses.
+  TOML table parents are indexed by their parsed key components. Lookup probes
+  only proper prefixes of the new path and chooses the most recently declared
+  match, preserving reopened branches and array-element ownership rather than
+  preferring the longest prefix. Historical table records retain ancestor
+  chains for line extents; unrelated earlier tables are not scanned. TOML key
+  component extraction still recurses through dotted-key nodes.
 
 * Tree-sitter rows
 A mode with a tree-sitter colour capability (=Highlight::tree_sitter=, Rust
