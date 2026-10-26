@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C927
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C910 duplicate review 2026-10-26 (P3); see the matching heading under C910's Duplicate review task
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,21 @@
 :ID: org:01a179d6-b1d5-7365-978c-c9d9d41f77df
 :ADDED: [2026-10-26 Mon 13:11]
 :END:
+:CLOCK:
+CLOCK: [2026-10-26 Mon 14:08]--[2026-10-26 Mon 14:37] => 0:29
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-26 Mon 14:08]
+  Agent: opus-5.5-medium
+  Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
+- Clock-in [2026-10-26 Mon 14:08]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a179f0-569b-77a0-9fe1-7e49049c014a
+- Clock-out [2026-10-26 Mon 14:37]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a179f0-569b-77a0-9fe1-7e49049c014a
+- Card state STARTED → DONE [2026-10-26 Mon 14:48]
+  Note: Landed 7655277e (reviewed, 0 defects)
   Agent: opus-5.5-medium
   Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
 :END:
@@ -52,20 +65,20 @@ semantics, public error types, changing blocking versus nonblocking enqueue,
 new dependencies, producer migrations and UI-specific paths.
 
 Done when:
-- [ ] Blocking and nonblocking enqueue stay distinct; one private UiSender
+- [X] Blocking and nonblocking enqueue stay distinct; one private UiSender
   helper finalizes their Result without boxing callbacks or allocating.
   Pending admission remains before enqueue and failure restores its prior count.
-- [ ] A failed send invokes no owner callback and returns the original payload
+- [X] A failed send invokes no owner callback and returns the original payload
   and error kind. Cover bounded Full for try_publish_with and disconnected
   receivers through both publication entry points, plus unbounded disconnect.
-- [ ] Successful publication exposes owner metadata before the doorbell; the
+- [X] Successful publication exposes owner metadata before the doorbell; the
   unwind guard is installed before invoking the callback, so a callback panic
   cannot strand an enqueued result. Preserve ordering, unwind, last-sender
   disconnect and bounded backpressure regressions.
-- [ ] Warm successful publication through both entry points allocates nothing
+- [X] Warm successful publication through both entry points allocates nothing
   in the measured producer path after channels/receivers are prepared. Tests
   drain outside that count as needed and preserve the actual callback contract.
-- [ ] Focused channel tests, formatting, clippy, the final workspace suite and
+- [X] Focused channel tests, formatting, clippy, the final workspace suite and
   the standard fast instruction guard pass. Record extraction parity; do not
   claim a runtime speedup from removing source repetition.
 
@@ -74,17 +87,60 @@ ordering or either public error type, an owner-specific branch is needed, or
 new synchronization/notification policy is required. Budget is two approaches
 or two hours; preserve separate enqueue operations rather than widen scope.
 
-* TODO One channel publication finalization
+* DONE One channel publication finalization
 :PROPERTIES:
 :ID: org:01a179d6-b1d5-7365-978c-c9d62a52d3c5
 :ADDED: [2026-10-26 Mon 13:11]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-26 Mon 14:37] \\
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a179f0-569b-77a0-9fe1-7e49049c014a
+:END:
 
-1. [ ] First extract post-enqueue rollback, RingOnDrop installation and metadata
+1. [X] First extract post-enqueue rollback, RingOnDrop installation and metadata
    commit into one private helper on UiSender. Preserve each caller's existing
    transport operation and error type.
 
-2. [ ] Then exercise successful, disconnected, bounded-full and unwinding cases,
+2. [X] Then exercise successful, disconnected, bounded-full and unwinding cases,
    verify pending-count rollback and zero warm producer allocations, and run the
    normal background-path guard. Reject semantic changes discovered during the
-   extraction and report them separately.
+    extraction and report them separately.
+
+   One generic finalizer now handles failed-result rollback and successful
+   ring-and-metadata completion; each caller retains its blocking or nonblocking
+   enqueue and original error type. Tests preserve callback ordering and panic
+   notification, check bounded and unbounded error payloads and pending counts,
+   exercise bounded backpressure, and verify zero warm allocations through both
+   publication entry points. Focused channel tests, formatting, clippy and the
+   final workspace suite pass. The rebased fast instruction guard passes its
+   A/A and equivalence checks; this supports parity, not a runtime speedup.
+   Source commit =14df5595=.
+** Review 2026-10-26
+:PROPERTIES:
+:ID: org:01a17a2b-5619-70bf-95a0-a3bdaeddf8c9
+:ADDED: [2026-10-26 Mon 14:43]
+:END:
+Verdict: land =14df5595=. No defects.
+
+[[file-rev:7655277e:src/worker/ui_channel.rs][The generic finalizer]] is identical to both original post-enqueue blocks.
+Pending admission remains before enqueue; each failure rolls it back once,
+preserves the original payload/error and invokes neither callback nor bell.
+Each success installs exactly one RingOnDrop before committing metadata,
+including callback unwind. Both blocking and nonblocking sends use this one
+helper; batch payloads use those same publication entries. Sender/receiver
+close, last-sender disconnect and receive accounting are unchanged, retaining
+their existing notification semantics. No new allocation, lock, owner branch
+or notification policy appears.
+
+Removing rollback and the ring guard makes the bounded/unbounded error,
+metadata-ordering and unwind checks fail. Restoring the extraction passes
+the focused channel group, including bounded backpressure, disconnection and
+zero warm producer allocations through both entry points. Static comparison
+also confirms unchanged sender/receiver Drop and collection bodies.
+
+The final rebased fast guard passes with its A/A null and equivalence checks
+for =78c2a679= versus =14df5595=. This supports extraction parity, with no
+speedup or latency claim. No measurement or full worker gate was repeated.
+There is no UI-visible change. Review mutations are restored; no temporary
+artifacts or private processes were created.
