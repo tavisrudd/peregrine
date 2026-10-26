@@ -1315,6 +1315,103 @@ mod tests {
         );
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn panic_drops_the_terminal_guard_and_restores_bracketed_paste() {
+        const CHILD: &str = "OV_TEST_PANIC_TERMINAL_GUARD";
+        if std::env::var_os(CHILD).is_some() {
+            let mut output = super::super::presenter::UiOutput::stdout();
+            let guard = super::super::presenter::TerminalGuard::new(&output).unwrap();
+            MODES.features.store(true, Ordering::Release);
+            execute!(&mut output, Print("\x1b[?2004h")).unwrap();
+            let panic = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                let _guard = guard;
+                panic!("exercise terminal guard during unwinding");
+            }));
+            assert!(panic.is_err());
+            return;
+        }
+
+        use std::{
+            fs::File,
+            io::Read,
+            os::{fd::FromRawFd, unix::process::CommandExt},
+            process::Stdio,
+        };
+
+        let (mut master_fd, mut slave_fd) = (-1, -1);
+        // SAFETY: openpty receives valid output pointers and optional null
+        // pointers for the name, termios and window size.
+        assert_eq!(
+            unsafe {
+                libc::openpty(
+                    &mut master_fd,
+                    &mut slave_fd,
+                    std::ptr::null_mut(),
+                    std::ptr::null(),
+                    std::ptr::null(),
+                )
+            },
+            0
+        );
+        // SAFETY: openpty returned two owned descriptors above.
+        let mut master = unsafe { File::from_raw_fd(master_fd) };
+        let slave = unsafe { File::from_raw_fd(slave_fd) };
+        let mut command = Command::new(std::env::current_exe().unwrap());
+        command
+            .args([
+                "--exact",
+                "tui::external::tests::panic_drops_the_terminal_guard_and_restores_bracketed_paste",
+                "--nocapture",
+            ])
+            .env(CHILD, "1")
+            .env("TERM", "xterm-256color")
+            .stdin(Stdio::from(slave.try_clone().unwrap()))
+            .stdout(Stdio::from(slave.try_clone().unwrap()))
+            .stderr(Stdio::from(slave));
+        // SAFETY: pre_exec performs only session/TTY setup before exec, using
+        // the child's already duplicated PTY descriptors.
+        unsafe {
+            command.pre_exec(|| {
+                if libc::setsid() == -1 {
+                    return Err(io::Error::last_os_error());
+                }
+                if libc::ioctl(0, libc::TIOCSCTTY as libc::c_ulong, 0) == -1 {
+                    return Err(io::Error::last_os_error());
+                }
+                Ok(())
+            });
+        }
+        let mut child = command.spawn().unwrap();
+        drop(command);
+        let status = child.wait().unwrap();
+
+        let mut bytes = Vec::new();
+        let mut chunk = [0; 4096];
+        loop {
+            match master.read(&mut chunk) {
+                Ok(0) => break,
+                Ok(count) => bytes.extend_from_slice(&chunk[..count]),
+                Err(error) if error.raw_os_error() == Some(libc::EIO) => break,
+                Err(error) => panic!("could not read terminal guard output: {error}"),
+            }
+        }
+        assert!(
+            status.success(),
+            "terminal guard child failed: {status}\n{}",
+            String::from_utf8_lossy(&bytes)
+        );
+        let enabled = bytes
+            .windows(b"\x1b[?2004h".len())
+            .position(|window| window == b"\x1b[?2004h")
+            .expect("terminal setup enables bracketed paste");
+        let disabled = bytes
+            .windows(b"\x1b[?2004l".len())
+            .position(|window| window == b"\x1b[?2004l")
+            .expect("panic cleanup disables bracketed paste");
+        assert!(enabled < disabled, "terminal cleanup follows setup");
+    }
+
     /// The notice queue is process-wide; tests that read it take turns.
     static NOTICE_QUEUE: Mutex<()> = Mutex::new(());
 
