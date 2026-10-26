@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C926
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C910 duplicate review 2026-10-26 (P3); see the matching heading under C910's Duplicate review task
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,21 @@
 :ID: org:01a179d6-b19b-71f8-9fbf-2d50af6056c7
 :ADDED: [2026-10-26 Mon 13:11]
 :END:
+:CLOCK:
+CLOCK: [2026-10-26 Mon 13:58]--[2026-10-26 Mon 14:08] => 0:10
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-26 Mon 13:58]
+  Agent: opus-5.5-medium
+  Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
+- Clock-in [2026-10-26 Mon 13:58]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a179f0-569b-77a0-9fe1-7e49049c014a
+- Clock-out [2026-10-26 Mon 14:08]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a179f0-569b-77a0-9fe1-7e49049c014a
+- Card state STARTED → DONE [2026-10-26 Mon 14:08]
+  Note: Landed 2ea28655 (test-only; supervisor diff check)
   Agent: opus-5.5-medium
   Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
 :END:
@@ -51,16 +64,16 @@ scheduling, notification policy, a generic barrier library, other gates and
 fixture timeout changes.
 
 Done when:
-- [ ] One test-only method on CompletionGate owns entered acknowledgement and
+- [X] One test-only method on CompletionGate owns entered acknowledgement and
   release waiting. Initial and dependency-update closures call that method at
   their existing point after evaluation and before result return.
-- [ ] Keep =query_completion_publishes_before_waking_for_both_jobs= and its
+- [X] Keep =query_completion_publishes_before_waking_for_both_jobs= and its
   assertion semantics unchanged: neither gated result nor its completion wake
   is visible before release, and each publishes before notifying afterward.
-- [ ] The existing notify-before-publication negative control is still rejected
+- [X] The existing notify-before-publication negative control is still rejected
   for both jobs. Preserve gate disconnection diagnostics; do not replace the
   handshake with elapsed-time readiness.
-- [ ] Focused provider tests, formatting, clippy and the final workspace suite
+- [X] Focused provider tests, formatting, clippy and the final workspace suite
   pass. The non-test code path is unchanged; no UI check or performance study
   is needed for extracting test-only repetition.
 
@@ -69,17 +82,28 @@ would be compiled into production, or extraction requires changes outside these
 paths. Budget is two approaches or two hours; retain distinct closures rather
 than merge their evaluation or ownership.
 
-* TODO One query completion gate
+* DONE One query completion gate
 :PROPERTIES:
 :ID: org:01a179d6-b19b-71f8-9fbf-2d4dd4f55c0a
 :ADDED: [2026-10-26 Mon 13:11]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-26 Mon 14:08] \\
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a179f0-569b-77a0-9fe1-7e49049c014a
+:END:
 
-1. [ ] Extract entered notification and release waiting into one method on the
+1. [X] Extract entered notification and release waiting into one method on the
    existing cfg(test) CompletionGate. Replace both duplicated blocks without
    moving their position in either worker transaction.
 
-2. [ ] Then run both publication-ordering cases and the existing negative
+2. [X] Then run both publication-ordering cases and the existing negative
    control;
    check the non-test diff contains no behavior change. Keep query evaluation
    and initial/dependency result adoption separate.
+
+   The shared method preserves the gate's disconnected-channel diagnostics.
+   The publication test still rejects early notification and early result
+   visibility for both initial adoption and dependency refresh. The focused
+   provider tests, formatting, clippy and final workspace suite pass. The
+   source diff is confined to cfg(test) code; commit =2ea28655=.
