@@ -121,14 +121,25 @@ pub(crate) fn run_isolated(test: &str, configure: impl FnOnce(&mut std::process:
         .process_group(0);
     configure(&mut command);
     let output = command.output().expect("run isolated test");
+    assert_isolated_test_passed(test, &output);
+    false
+}
+
+#[cfg(unix)]
+fn assert_isolated_test_passed(test: &str, output: &std::process::Output) {
     let stdout = String::from_utf8_lossy(&output.stdout);
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(
-        output.status.success() && stdout.contains("test result: ok. 1 passed; 0 failed;"),
+        isolated_test_passed(output),
         "isolated {test}: {}\n{stdout}{stderr}",
         output.status
     );
-    false
+}
+
+#[cfg(unix)]
+fn isolated_test_passed(output: &std::process::Output) -> bool {
+    output.status.success()
+        && String::from_utf8_lossy(&output.stdout).contains("test result: ok. 1 passed; 0 failed;")
 }
 
 /// A temporary directory holding fixture files at their repository-relative
@@ -168,6 +179,19 @@ impl Drop for FixtureDir {
 #[cfg(test)]
 mod tests {
     use super::load_org_files;
+
+    #[cfg(unix)]
+    #[test]
+    fn isolated_test_rejects_successful_child_with_no_selected_test() {
+        use std::os::unix::process::ExitStatusExt;
+
+        let output = std::process::Output {
+            status: std::process::ExitStatus::from_raw(0),
+            stdout: b"running 0 tests\ntest result: ok. 0 passed; 0 failed;\n".to_vec(),
+            stderr: Vec::new(),
+        };
+        assert!(!super::isolated_test_passed(&output));
+    }
 
     #[test]
     fn live_corpus_observes_additions_edits_and_removals() {

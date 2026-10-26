@@ -722,28 +722,12 @@ mod tests {
     fn key(code: KeyCode) -> Event {
         Event::Key(KeyEvent::new(code, KeyModifiers::NONE))
     }
-    fn isolated(name: &str) -> bool {
-        const CASE: &str = "OV_TEST_DOORBELL_UNIT";
-        if std::env::var(CASE).ok().as_deref() == Some(name) {
-            return true;
-        }
-        let test = format!("tui::key_input::listener::tests::{name}");
-        let output = std::process::Command::new(std::env::current_exe().unwrap())
-            .args(["--exact", &test, "--nocapture"])
-            .env(CASE, name)
-            .output()
-            .unwrap();
-        assert!(
-            output.status.success(),
-            "{test}: {}{}",
-            String::from_utf8_lossy(&output.stdout),
-            String::from_utf8_lossy(&output.stderr)
-        );
-        false
-    }
     #[test]
     fn publication_generation_survives_hint_clears_and_bounded_drains() {
-        if !isolated("publication_generation_survives_hint_clears_and_bounded_drains") {
+        if !crate::test_fixtures::run_isolated(
+            "tui::key_input::listener::tests::publication_generation_survives_hint_clears_and_bounded_drains",
+            |_| {},
+        ) {
             return;
         }
         let (listener, _writer) = socket_listener();
@@ -798,7 +782,10 @@ mod tests {
 
     #[test]
     fn counter_wrap_retains_the_consumed_kernel_collection_obligation() {
-        if !isolated("counter_wrap_retains_the_consumed_kernel_collection_obligation") {
+        if !crate::test_fixtures::run_isolated(
+            "tui::key_input::listener::tests::counter_wrap_retains_the_consumed_kernel_collection_obligation",
+            |_| {},
+        ) {
             return;
         }
         let (listener, _writer) = socket_listener();
@@ -827,16 +814,12 @@ mod tests {
     #[test]
     fn every_owner_publication_wakes_both_idle_paths_without_a_bit_gate() {
         const CASE: &str = "OV_TEST_DOORBELL_OWNERS";
-        if std::env::var_os(CASE).is_none() {
-            let output = std::process::Command::new(std::env::current_exe().unwrap())
-                .args(["--exact", "tui::key_input::listener::tests::every_owner_publication_wakes_both_idle_paths_without_a_bit_gate", "--nocapture"])
-                .env(CASE, "1").output().unwrap();
-            assert!(
-                output.status.success(),
-                "{}{}",
-                String::from_utf8_lossy(&output.stdout),
-                String::from_utf8_lossy(&output.stderr)
-            );
+        if !crate::test_fixtures::run_isolated(
+            "tui::key_input::listener::tests::every_owner_publication_wakes_both_idle_paths_without_a_bit_gate",
+            |command| {
+                command.env(CASE, "1");
+            },
+        ) {
             return;
         }
         for active in [false, true] {
@@ -1216,16 +1199,12 @@ mod tests {
     #[test]
     fn late_transport_resize_after_collection_never_emits_geometry() {
         const CASE: &str = "OV_TEST_LATE_RAW_RESIZE";
-        if std::env::var_os(CASE).is_none() {
-            let output = std::process::Command::new(std::env::current_exe().unwrap())
-                .args(["--exact", "tui::key_input::listener::tests::late_transport_resize_after_collection_never_emits_geometry", "--nocapture"])
-                .env(CASE, "1").output().unwrap();
-            assert!(
-                output.status.success(),
-                "{}{}",
-                String::from_utf8_lossy(&output.stdout),
-                String::from_utf8_lossy(&output.stderr)
-            );
+        if !crate::test_fixtures::run_isolated(
+            "tui::key_input::listener::tests::late_transport_resize_after_collection_never_emits_geometry",
+            |command| {
+                command.env(CASE, "1");
+            },
+        ) {
             return;
         }
         let (listener, _writer) = socket_listener();
@@ -1277,16 +1256,12 @@ mod tests {
     #[test]
     fn raw_bytes_resume_monitored_and_kernel_waits_without_a_timer() {
         const CASE: &str = "OV_TEST_RAW_WAIT_ADMISSION";
-        if std::env::var_os(CASE).is_none() {
-            let output = std::process::Command::new(std::env::current_exe().unwrap())
-                .args(["--exact", "tui::key_input::listener::tests::raw_bytes_resume_monitored_and_kernel_waits_without_a_timer", "--nocapture"])
-                .env(CASE, "1").output().unwrap();
-            assert!(
-                output.status.success(),
-                "{}{}",
-                String::from_utf8_lossy(&output.stdout),
-                String::from_utf8_lossy(&output.stderr)
-            );
+        if !crate::test_fixtures::run_isolated(
+            "tui::key_input::listener::tests::raw_bytes_resume_monitored_and_kernel_waits_without_a_timer",
+            |command| {
+                command.env(CASE, "1");
+            },
+        ) {
             return;
         }
         use std::io::Write;
