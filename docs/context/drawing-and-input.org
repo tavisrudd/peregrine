@@ -830,7 +830,9 @@ wake. Tree-only views and viewport previews always answer with point.
   =run_core=. Invocation origin distinguishes a real key from palette or internal
   intent. The palette closes before acceptance is checked against the current
   owner. Window, cursor, survey and entry operations stay with their existing
-  owners; named execution never invents a physical key. Real input needed by a
+  owners; named execution never invents a physical key. Buffer-boundary commands
+  belong to the executable inventory and use the same document, source, tree
+  and entry endpoint operations as their bindings. Real input needed by a
   delayed operation retains its event and FIFO position.
   Resolved commands are authoritative for ordinary window and native-search
   input. Directory, zoxide, native contents/heading/tree searches and overlay

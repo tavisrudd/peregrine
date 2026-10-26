@@ -4598,6 +4598,19 @@ mod tests {
     }
 
     #[test]
+    fn named_buffer_boundaries_use_entry_endpoints() {
+        let mut named = window();
+        let mut direct = window();
+        for (command, last) in [(Command::End, true), (Command::Start, false)] {
+            assert!(matches!(named.named_command(command), Action::Handled));
+            direct.select_endpoint(last);
+            assert_eq!(named.selected, direct.selected);
+            assert_eq!(named.selected_target(), direct.selected_target());
+            assert_eq!(named.tree.cursor, direct.tree.cursor);
+        }
+    }
+
+    #[test]
     fn named_entry_selection_and_paging_match_the_owner_operations() {
         let mut named = window();
         let mut direct = window();

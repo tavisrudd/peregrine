@@ -1052,8 +1052,11 @@ Completing a command, changing focus or entering a minibuffer closes the menu.
 | `PageUp`                  | Move point up half a page                                              |
 | `l` or `n`, `h` or `p`     | Next and previous sibling heading (Org and Markdown)                   |
 | `u`                       | The current heading, then its parent (Org and Markdown)                |
-| `g s`, `g e`              | Jump to the start and end                                              |
+| `g s`, `g e`              | Jump to the start and end, leaving a mark                               |
 | `M-x recenter-top-bottom` | Cycle the current line through the center, top and bottom, and repaint |
+
+`M-x beginning-of-buffer` and `M-x end-of-buffer` run the same boundary commands
+as `g s` and `g e`. In entry windows they select the first or last entry.
 
 Point and marks retain their source content anchor through wrapping and resizing.
 The focused contents cursor moves and targets the displayed cells. Concealed Org

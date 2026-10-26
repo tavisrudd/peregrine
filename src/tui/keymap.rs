@@ -1863,6 +1863,8 @@ impl Command {
         Self::BackwardWord,
         Self::BeginningOfLine,
         Self::EndOfLine,
+        Self::Start,
+        Self::End,
         Self::LineDown,
         Self::LineUp,
         Self::PageDown,
@@ -1883,8 +1885,6 @@ impl Command {
     #[cfg(test)]
     const KEYED: &'static [Command] = &[
         Self::Quit,
-        Self::Start,
-        Self::End,
         Self::EditInEditor,
         Self::ShowFileMarks,
         Self::Execute,

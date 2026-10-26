@@ -449,6 +449,111 @@ mod tests {
     }
 
     #[test]
+    fn boundary_commands_follow_owner_eligibility_with_rebound_keys() {
+        use crate::mode::{DIRECTORY_MODE, LOG_MODE, TEXT_MODE, YAML_MODE};
+        use crate::tui::keymap::{CommandOwner, Mode};
+        use crate::tui::window::{FrameId, WindowId, WindowRef};
+
+        let mut map = Keymap::document_defaults();
+        // Neither the old binding nor its continued presence grants execution.
+        map.bind_kbd("g s", ViewCommand::Help).unwrap();
+        map.bind_kbd("g e", ViewCommand::Help).unwrap();
+        map.bind_kbd("C-x s", ViewCommand::Start).unwrap();
+        map.bind_kbd("C-x e", ViewCommand::End).unwrap();
+        for mode in [
+            &ORG_MODE,
+            &MARKDOWN_MODE,
+            &YAML_MODE,
+            &TEXT_MODE,
+            &LOG_MODE,
+            &DIRECTORY_MODE,
+        ] {
+            for pick in [false, true] {
+                let mut context = super::CommandContext::for_mode(mode);
+                context.entries_live = mode.entries().is_some();
+                context.pick_invocation = pick;
+                context.owner = Some(CommandOwner {
+                    window: WindowRef {
+                        frame: FrameId(0),
+                        window: WindowId::at(0),
+                    },
+                    runtime: None,
+                });
+                for command in [ViewCommand::Start, ViewCommand::End] {
+                    let mut palette = CommandPalette::for_context(&map, &context);
+                    palette.query = command.identity().render(NameDisplay::Qualified);
+                    palette.refresh();
+                    assert_eq!(palette.selected_command(), Some(command), "{}", mode.label);
+                    assert!(palette.accepts(command, &context));
+                    context.owner.as_mut().unwrap().window.window = WindowId::at(1);
+                    assert!(!palette.accepts(command, &context));
+                    context.owner.as_mut().unwrap().window.window = WindowId::at(0);
+                    for search in [None, Some(Mode::Isearch), Some(Mode::HeadingSearch)] {
+                        context.window_input = false;
+                        context.native_search = search;
+                        let hidden = CommandPalette::for_context(&map, &context);
+                        assert!(!hidden.entries.iter().any(|entry| entry.command == command));
+                        assert!(!palette.accepts(command, &context));
+                    }
+                    context.window_input = true;
+                    context.native_search = None;
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn boundary_palette_acceptance_and_cancellation_preserve_document_marks() {
+        let mut map = Keymap::document_defaults();
+        map.bind_kbd("g s", ViewCommand::Help).unwrap();
+        map.bind_kbd("g e", ViewCommand::Help).unwrap();
+        map.bind_kbd("C-x s", ViewCommand::Start).unwrap();
+        map.bind_kbd("C-x e", ViewCommand::End).unwrap();
+        for width in [100, 54] {
+            let mut app = App::new(
+                "* First\nbody\n* Last\nend\n",
+                Path::new("x.org"),
+                width,
+                30,
+            );
+            let mut view = None;
+            let context = super::CommandContext::for_mode(&ORG_MODE);
+            for command in [ViewCommand::End, ViewCommand::Start] {
+                let origin = app.cursor;
+                let mut palette = CommandPalette::for_context(&map, &context);
+                palette.query = command.identity().render(NameDisplay::DropCore);
+                palette.refresh();
+                palette.adjust_viewport(&mut app, &mut view, 30);
+                assert_eq!(
+                    palette.handle(key(KeyCode::Esc), &mut app, &mut view, 30, test_layout(30)),
+                    Action::Cancel
+                );
+                assert_eq!(app.cursor, origin);
+                let mut palette = CommandPalette::for_context(&map, &context);
+                palette.query = command.identity().render(NameDisplay::DropCore);
+                palette.refresh();
+                palette.adjust_viewport(&mut app, &mut view, 30);
+                assert_eq!(
+                    palette.handle(
+                        key(KeyCode::Enter),
+                        &mut app,
+                        &mut view,
+                        30,
+                        test_layout(30)
+                    ),
+                    Action::Run(command)
+                );
+                assert!(palette.accepts(command, &context));
+                assert!(app.named_input_command(command));
+                assert_ne!(app.cursor, origin);
+                assert!(app.named_input_command(ViewCommand::PopMark));
+                assert_eq!(app.cursor, origin);
+                assert!(app.named_input_command(command));
+            }
+        }
+    }
+
+    #[test]
     fn state_commands_require_the_invoking_state_and_revalidate_before_effects() {
         use crate::tui::window::{FrameId, WindowId};
         let mut context = super::CommandContext::for_mode(&ORG_MODE);
