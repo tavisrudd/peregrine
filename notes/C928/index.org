@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C928
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Found by C859 (2026-10-26): data::toml reverse-scans prior parents, quadratic for flat tables; same shape as C859's Rust fix
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 537841f5-8286-464c-bc86-e879d28e6ba8
 :ID: org:01a179d8-f66e-7677-ba99-e556ee86e230
 :ADDED: [2026-10-26 Mon 13:13]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-26 Mon 13:28]
+  Agent: opus-5.5-medium
+  Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
 :END:
 #+title: C928 — TOML outline parent search scans every earlier table
 #+date: 2026-10-26
