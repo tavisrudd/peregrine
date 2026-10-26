@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C922
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Pre-existing bug found in the C905 review (codex-3, vetted by supervisor 2026-10-24)
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: f28a0f47-dbbb-4a5b-8916-673fcb41dcb4
 :ID: org:01a170b1-8e7f-750b-96fc-ac645fedab2f
 :ADDED: [2026-10-24 Sat 18:34]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-26 Mon 12:57]
+  Agent: opus-5.5-medium
+  Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
 :END:
 #+title: C922 — Last visible row of a Rust link preview stays uncoloured
 #+date: 2026-10-24
