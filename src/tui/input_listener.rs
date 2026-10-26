@@ -1116,6 +1116,11 @@ mod tests {
         assert!(!ready);
         assert_eq!(allocations, 0);
         std::thread::spawn(crate::wake::signal_only).join().unwrap();
+        // Joining the sender waits for kill(2), not the receiving callback.
+        while listener.pending_bits() & crate::wake::TERMINAL_CAUSE == 0 {
+            listener.wake.poll(Duration::MAX).unwrap();
+            listener.consume().unwrap();
+        }
         let mut decoder = super::super::Decoder::default();
         let (error, allocations) = crate::alloc_count::count_allocations(|| {
             decoder.read_observed(&mut Terminal).unwrap_err()
@@ -1128,10 +1133,52 @@ mod tests {
         assert!(listener.worker_ready());
         listener.begin_collection();
         listener.collection_complete();
-        assert!(!listener.worker_ready());
-        writer.write_all(b"A").unwrap();
-        let (observed, allocations) =
-            crate::alloc_count::count_allocations(|| decoder.read_observed(&mut Terminal).unwrap());
+        assert_ne!(
+            listener.collection_mask.get() & crate::wake::TERMINAL_CAUSE,
+            0
+        );
+
+        // Ring publication precedes notify_input's socket write. The fixture's
+        // own SIGWINCH also reaches a separate listener pipe, whose unchanged
+        // resize can be published after the UI callback has been collected.
+        // Force the late socket half after collection, with no worker bits.
+        // Completing bytes remain withheld until that notice is serviced.
+        assert_eq!(listener.pending_bits(), 0);
+        listener.wake.notifier.notify_input();
+        let read_after_collection =
+            |decoder: &mut super::super::Decoder, collected: &mut dyn FnMut()| loop {
+                match decoder.read_observed(&mut Terminal) {
+                    Ok(observed) => break observed,
+                    Err(error) => {
+                        assert_eq!(error.kind(), io::ErrorKind::Interrupted);
+                        assert_eq!(
+                            error.raw_os_error(),
+                            None,
+                            "kernel errors are not owner wakes"
+                        );
+                        assert!(
+                            listener.worker_ready(),
+                            "interruption requires owner service"
+                        );
+                        listener.begin_collection();
+                        listener.collection_complete();
+                        collected();
+                    }
+                }
+            };
+        let mut collections = 0;
+        let (observed, allocations) = crate::alloc_count::count_allocations(|| {
+            read_after_collection(&mut decoder, &mut || {
+                if collections == 0 {
+                    writer.write_all(b"A").unwrap();
+                }
+                collections += 1;
+            })
+        });
+        assert!(
+            collections > 0,
+            "late socket notification must reach collection"
+        );
         assert_eq!(allocations, 0);
         assert_eq!(observed.event, key(KeyCode::Up));
         assert!(observed.stamp.is_some());
@@ -1144,7 +1191,7 @@ mod tests {
         }
         let (_, allocations) = crate::alloc_count::count_allocations(|| {
             for _ in 0..1024 {
-                let observed = decoder.read_observed(&mut Terminal).unwrap();
+                let observed = read_after_collection(&mut decoder, &mut || {});
                 assert_eq!(observed.event, key(KeyCode::Char('x')));
                 assert!(observed.stamp.is_some());
             }
