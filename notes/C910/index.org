@@ -10,6 +10,7 @@
 :ID: org:01a16bfc-bef9-7570-ba78-d3c7d7c215b4
 :ADDED: [2026-10-23 Fri 20:38]
 :DEPENDS_ON: C894
+:CLOCK_SESSION_ID: 01a179a8-8ad8-7811-a61f-e69d5df3ee65
 :END:
 :CLOCK:
 CLOCK: [2026-10-24 Sat 09:34]--[2026-10-24 Sat 09:35] => 0:01
@@ -31,6 +32,8 @@ CLOCK: [2026-10-24 Sat 16:20]--[2026-10-24 Sat 16:34] => 0:14
 CLOCK: [2026-10-24 Sat 16:35]--[2026-10-24 Sat 16:46] => 0:11
 CLOCK: [2026-10-24 Sat 17:14]--[2026-10-24 Sat 17:33] => 0:19
 CLOCK: [2026-10-24 Sat 20:07]--[2026-10-24 Sat 20:11] => 0:04
+CLOCK: [2026-10-26 Mon 12:29]--[2026-10-26 Mon 12:48] => 0:19
+CLOCK: [2026-10-26 Mon 12:48]
 :END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C894 [2026-10-23 Fri 20:38]
@@ -164,6 +167,15 @@ CLOCK: [2026-10-24 Sat 20:07]--[2026-10-24 Sat 20:11] => 0:04
 - Card state TODO → STARTED [2026-10-26 Mon 12:29]
   Agent: opus-5.5-medium
   Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
+- Clock-in [2026-10-26 Mon 12:29]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a179a8-8ad8-7811-a61f-e69d5df3ee65
+- Clock-out [2026-10-26 Mon 12:48]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a179a8-8ad8-7811-a61f-e69d5df3ee65
+- Clock-in [2026-10-26 Mon 12:48]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a179a8-8ad8-7811-a61f-e69d5df3ee65
 :END:
 #+title: C910 — Simplify today's landed work and move the terminal decoder out of vendored crossterm
 #+date: 2026-10-23
@@ -240,12 +252,12 @@ new dependencies, new features, changing C891 behavior, broad entry refactors,
 and implementing duplicate-review findings.
 
 Done when:
-- [ ] Entry-intent cleanup meets its task gate with unchanged C891 semantics,
+- [X] Entry-intent cleanup meets its task gate with unchanged C891 semantics,
   focused regressions, normal checks and affected-path fast guard.
-- [ ] Duplicate review records each concrete duplicate with pinned source
+- [X] Duplicate review records each concrete duplicate with pinned source
   links, shared owner and recommended merge, or explains why apparent
   duplication stays. If none exists, record that conclusion; no required quota.
-- [ ] Every unresolved review finding has a bounded follow-up proposed to the
+- [X] Every unresolved review finding has a bounded follow-up proposed to the
   supervisor; only the supervisor admits further implementation cards.
 
 Stop and record if: the generation route changes tested semantics, requires
@@ -841,10 +853,15 @@ accepted instruction increase remains recorded, and the gate was not rerun.
 The worktree is clean. The previous debug executable is restored, private
 viewers are stopped and review temporary files are removed.
 
-* TODO Entry intent generation
+* DONE Entry intent generation
 :PROPERTIES:
 :ID: org:01a16ec2-c0ec-7720-b3fe-4a9dd8495da2
 :ADDED: [2026-10-24 Sat 09:33]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-26 Mon 12:48] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a179a8-8ad8-7811-a61f-e69d5df3ee65
 :END:
 
 Allowed paths are the entry-intent implementation, tests and context listed
@@ -857,18 +874,18 @@ The existing query job generation is scheduling identity, not automatically the
 same thing as semantic definition identity.
 
 Done when:
-- [ ] Existing C891 regression bodies pass unchanged. Add focused coverage for
+- [X] Existing C891 regression bodies pass unchanged. Add focused coverage for
   each definition mutation, pending-row replay, cancellation/replacement,
   definition-preserving refresh and cursor-only editing. A regression rejects
   stale replay if the central setter fails to bump its generation.
-- [ ] One mutation boundary owns invalidation; individual query/option/scope
+- [X] One mutation boundary owns invalidation; individual query/option/scope
   sites no longer need to remember to clear pending intents. No-op edits keep
   the current definition and valid intents.
-- [ ] Private-terminal checks at 100 and 54 columns exercise rapid query edits,
+- [X] Private-terminal checks at 100 and 54 columns exercise rapid query edits,
   queued next/accept, root/scope changes and cancellation in the directory
   listing. Inspect screen text and opened screenshots; selection never accepts
   a row prepared for a different definition.
-- [ ] Pass focused tests, formatting, workspace/all-target clippy, one full
+- [X] Pass focused tests, formatting, workspace/all-target clippy, one full
   workspace run at final tip and the standard fast instruction guard. Update
   the shared entry-host context without changing the public behavior contract.
 
@@ -877,10 +894,94 @@ mutation is owned outside allowed entry paths, or the approach requires a
 second intent invalidation authority. Stop after two approaches or two hours;
 report before moving to duplicate review.
 
-* TODO Duplicate review
+
+The implementation is in the
+[[file-rev:c8e93f8a:src/tui/entry_view.rs][shared entry controller]].
+The entry controller now accepts the semantic query definition at one setter
+before row scheduling. Its cold window-owned snapshot contains text, options
+and directory scope; nullable job keys, discovery revisions and geometry
+remain scheduling identity. Named edits and programmatic replacements reach
+that same setter. Only a real change advances the definition generation.
+Mutation sites no longer clear selection intents. Lifecycle cancellation
+(refresh, bury and failed results) retains its existing queue clearing without
+changing semantic identity. Eager disposal keeps the bounded queue available
+for new input, and replay separately rejects a stale captured generation.
+
+All existing C891 regression bodies remain unchanged. New worker-gated tests
+cover every definition component, current-row acceptance after stale replay,
+no-op text/cursor edits, geometry, refresh and zero-allocation unchanged
+setter calls. Removing only the setter's generation increment makes the
+stale-replay regression select beta instead of alpha. The mutation is removed.
+
+Performance model: no per-row or idle-poll work is added. Scheduling compares
+the same semantic fields as before; only a changed definition copies retained
+text/scope into reusable cold storage. The instruction guard checks ordinary
+motion regression; worker-gated tests establish entry-intent ordering.
+
+
+Private-terminal checks pass at 100 and 54 columns. A single input burst
+replaces a query after queued next-match input and opens only the replacement
+file; cancellation after queued acceptance returns to the invoking document.
+Content scope and occurrence toggles show the current matching rows and their
+preview. Directory descent shows only the chosen subtree, and parent return
+restores the origin listing. All six screenshots were opened: selected
+content, narrow-path clipping, prompt and preview agree. The private server
+and viewer processes are stopped.
+
+
+The standard fast instruction guard passes all six cases on core 18, comparing
+=cfcbce53= with =e790c0df= under Rust 1.99.0 and the shared fast profile.
+The interleaved A/A null's largest deviation is 0.169 percent; paired geometric
+changes range from -0.078 to +0.040 percent. Every case meets corrected
+one-percent equivalence and the prescribed power gate. Written-row
+distributions match. This is regression evidence, not an entry latency or
+performance improvement claim.
+
+The task is ready at =e790c0df= on main base =cfcbce53=. Final rebase is
+current; formatting, warning-free workspace/all-target clippy and the full
+default parallel workspace suite pass on that exact tip. Temporary fixtures
+and screenshots are removed. Duplicate review remains unstarted pending the
+supervisor's handoff.
+
+** Review 2026-10-26
+:PROPERTIES:
+:ID: org:01a179cd-367b-7738-bbdd-2b6d74118612
+:ADDED: [2026-10-26 Mon 13:00]
+:END:
+
+Verdict: =e790c0df= land for Entry intent generation. No defects found in
+the shared directory-mode listing's query-definition and deferred-selection
+changes. This verdict covers the implementation task only.
+
+- One window-owned setter compares query text, options and directory scope
+  before row scheduling, advances the semantic definition generation and
+  releases obsolete intents. Replay independently checks the captured value.
+  Remaining clear calls handle refresh, bury or failed results. Query-job
+  generation still advances for scheduled jobs and remains a separate identity.
+- Existing C891 test bodies are unchanged in the diff. The complete entry-view
+  test group passes, including refresh/edit, option/scope changes, pending
+  selection order, carry, cancellation and no-op preservation.
+- Removing only the central generation increment makes the new stale-replay
+  regression choose beta rather than alpha. Restoring it passes. No new frame
+  or row loop exists; the snapshot stays in the existing cold window state.
+  Unchanged setter calls retain their zero-allocation regression.
+- Private-terminal checks at 100 and 54 columns queue next-match, replace the
+  directory query and accept only the replacement file. Cancellation returns
+  to the invoking file. Both opened screenshots show the correct Beta content
+  and coherent modeline. Review mutations and private viewers are removed.
+- The task's recorded fast guard supports unchanged ordinary-motion cost,
+  with matching row distributions and an A/A null; it does not measure entry
+  latency. Review did not repeat it or the worker's full workspace/clippy checks.
+
+* DONE Duplicate review
 :PROPERTIES:
 :ID: org:01a16ec2-c0ec-7720-b3fe-4a9c58b82b42
 :ADDED: [2026-10-24 Sat 09:33]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-26 Mon 12:54] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a179a8-8ad8-7811-a61f-e69d5df3ee65
 :END:
 
 This is a read-only global review of the session changes named in Context:
@@ -890,15 +991,179 @@ duplication is not proposed again. Limit the pass to duplicated test fixtures,
 helpers and production behavior introduced by those changes.
 
 Done when:
-- [ ] Record the inspected committed ranges and current-code conclusion under
+- [X] Record the inspected committed ranges and current-code conclusion under
   this task, with pinned source links for actionable duplicates.
-- [ ] For each duplicate, name the shared owner, small proposed change,
+- [X] For each duplicate, name the shared owner, small proposed change,
   affected mode/screen or global scope, and preservation tests. Explain why
   similar-looking code remains separate when its contracts differ.
-- [ ] If no actionable duplicate remains, record that result and stop. Do not
+- [X] If no actionable duplicate remains, record that result and stop. Do not
   invent a cleanup to satisfy the task; no builds or source edits are needed
   for this read-only task.
 
 Stop and record if: a finding requires changed behavior, an unlisted subsystem
 or implementing a merge. Propose the follow-up to the supervisor. Budget is
 one pass over the named ranges, at most two hours; no broader audit.
+
+
+** Review result
+:PROPERTIES:
+:ID: org:01a179c6-d393-7491-8acf-f8a8cd9bda3b
+:ADDED: [2026-10-26 Mon 12:53]
+:END:
+The bounded pass finds cleanup opportunities in test isolation, query test
+gates and channel publication finalization. These are proposed follow-ups,
+not newly established runtime defects. No source, test or tooling change is
+made; the entry-intent implementation remains at =e790c0df= in review.
+Only the supervisor should admit implementation work for these findings.
+
+** Inspected ranges
+:PROPERTIES:
+:ID: org:01a179c6-d393-7491-8acf-f8a762b43aed
+:ADDED: [2026-10-26 Mon 12:53]
+:END:
+The source of truth is committed main =cfcbce53=. The following are the
+landed implementation patches, excluding archived C894 WIP branches and
+bookkeeping-only commits. The ranges name each card's own patches; they do
+not include intervening work from another card.
+
+| Card | Inspected implementation commits                           |
+|------+------------------------------------------------------------|
+| C903 | 8d5c3eca, 410ec2f0, 05f19009, c0f0983b, bb17c4b2, fdaf0d96 |
+| C899 | 0a24ebd3, e39fca5a                                         |
+| C897 | 81a8a1a0, 5d5e5423, 42cbce99, 75d92cb9                     |
+| C894 | 3df297ea, bd9009ba, 976fec01, 067df1e0                     |
+| C888 | 23fd1813, 31936de4                                         |
+| C844 | 126c2238                                                   |
+| C907 | 3ae889f7                                                   |
+
+Current successors checked include the decoder move =d195dc6f= and
+=3ffb0fc0=, shared isolated fixtures =7b167710=, and the allocation-fixture
+correction =22a82183=. Conclusions below refer to current committed code,
+not removed intermediate implementations.
+
+** Isolated test launchers
+:PROPERTIES:
+:ID: org:01a179c6-d393-7491-8acf-f8a65f939cd9
+:ADDED: [2026-10-26 Mon 12:53]
+:END:
+P3 cleanup, global native-input tests. The
+[[file-rev:cfcbce53:src/tui/input_listener.rs][isolated helper and plain child launchers]]
+repeat current-executable lookup, exact-test arguments, child environment,
+output capture and success checking. The existing shared owner is
+[[file-rev:cfcbce53:src/test_fixtures.rs][run_isolated]]. The raw-listener and raw-read
+allocation fixtures already use it; those conversions are not proposed again.
+
+Proposed bounded follow-up: convert only the remaining plain, fixed-case
+listener launchers to the shared helper, retaining every test body and
+fixture-specific environment setting. The helper additionally rejects a
+successful child that ran no tests. Preserve signal/resize delivery, worker
+collection and allocation assertions; verify that an invalid selector fails.
+Keep the controlling-PTY harness and affinity/startup matrices separate:
+their terminal and process setup is substantive test behavior, not merely
+an isolation wrapper. No broader subprocess framework is proposed.
+
+** Query completion gates
+:PROPERTIES:
+:ID: org:01a179c6-d393-7491-8acf-f8a5de7e15e5
+:ADDED: [2026-10-26 Mon 12:53]
+:END:
+P3 cleanup, Org query-provider worker tests. The
+[[file-rev:cfcbce53:src/query/provider.rs][initial and dependency-update completion closures]]
+repeat the same entered-notification and release-wait block after evaluation
+and before returning the worker result. Both consume the same test-only
+=CompletionGate= type. This duplication was introduced by C907 and remains.
+
+Proposed bounded follow-up: put that block in one test-only method on
+=CompletionGate= and call it from both closures. Keep initial adoption and
+dependency evaluation separate; their resource and dependency contracts differ.
+Preserve the existing
+[[file-rev:cfcbce53:src/query/provider/tests.rs][publish-before-wake regression]]
+for both jobs, including the negative control that notification before
+publication is rejected. No generic barrier library or production change is
+needed.
+
+** Channel publication finalization
+:PROPERTIES:
+:ID: org:01a179c6-d393-7491-8acf-f8a4fe48f6d1
+:ADDED: [2026-10-26 Mon 12:53]
+:END:
+P3 cleanup, global UI result transport. In
+[[file-rev:cfcbce53:src/worker/ui_channel.rs][publish_with and try_publish_with]],
+the post-send error rollback, successful =RingOnDrop= installation and owner
+metadata callback sequence are duplicated. Blocking and nonblocking enqueue
+operations differ; the publication finalization contract is the same.
+
+Proposed bounded follow-up: let the existing =UiSender= owner finalize a
+transport result through one private helper generic over the error type.
+Keep pending admission before enqueue, rollback on failed enqueue, metadata
+before the doorbell, and the unwind guard before the callback. Preserve both
+public error types and bounded-channel backpressure. Retain the existing
+metadata-ordering, unwind and disconnect tests, and cover bounded Full and
+disconnected sends through both entry points: failed sends must invoke no
+metadata callback and leave no pending count. Check warm publication
+allocations and the normal background-work regression gate. This proposal
+changes no notification policy and does not authorize a ring/doorbell redesign.
+
+** Shared owners and distinct contracts
+:PROPERTIES:
+:ID: org:01a179c6-d393-7491-8acf-f8a3a8c9accf
+:ADDED: [2026-10-26 Mon 12:53]
+:END:
+- C903's demand submission and C894's transport readiness are different
+  authorities. Current
+  [[file-rev:cfcbce53:src/tui/source_view/service.rs][SourceService]]
+  retains total admission progress; C894's final channel implementation
+  removed the earlier =NotifyingProgress= receipt tracker and owner-coverage
+  scheme. Do not propose merging or restoring those deleted intermediates.
+- The terminal decoder is already shared by
+  [[file-rev:cfcbce53:crates/ov-input/src/lib.rs][ov-input]]. The direct batch adapter
+  delegates to it, and
+  [[file-rev:cfcbce53:src/tui/input_ingress.rs][UI ingress]]
+  owns lazy delivery and query retention. Different terminal transports and
+  semantic owner wakes are not a second sequence-decoder implementation.
+- C899 already has one
+  [[file-rev:cfcbce53:src/tui/hover_title.rs][hover-title controller]]
+  using the same
+  [[file-rev:cfcbce53:src/tui/link_preview/target.rs][LinkPreparation resolution]]
+  as full previews. Bounded optional metadata reads differ from complete
+  preview loading; they must retain silent failure and their own read bounds.
+- C888's
+  [[file-rev:cfcbce53:src/tui/entry_view/chrome.rs][snapshot-owned label cache]]
+  memoizes sanitized path labels for worker-prepared rows. The hover cache
+  instead keys optional titles by file stamp and refreshes on hover re-entry.
+  Their ownership, invalidation and payloads differ; a unified cache would
+  introduce policy rather than remove duplicated behavior.
+- C897 parses one proven metadata drawer and routes generated links through
+  the shared
+  [[file-rev:cfcbce53:src/render.rs][owned-target accessors]]. Its fixture in
+  [[file-rev:cfcbce53:src/tui/document_view/chrome.rs][card_text]]
+  supplies a long scrollable body for sticky-header exclusion, whereas
+  [[file-rev:cfcbce53:src/tui/tests/title.rs][card_source]]
+  supplies body links for ordering and hit geometry. Keep those distinct test
+  payloads; identical metadata syntax alone does not justify a new builder.
+- C844 already reuses conditional =FoldUndo= through the opaque
+  [[file-rev:cfcbce53:src/tui/document_view/position.rs][mark visibility transaction]].
+  Shared folds, drawer state and window narrowing have different ownership
+  and restoration guards. The generic preview carries the token; it does not
+  duplicate document fold policy. Acceptance and peer-edit preservation must
+  remain separate from location restoration.
+- C907's owner-selected completion hook and C894's mandatory channel wake
+  serve different contracts. Keep them distinct while sharing the enqueue
+  boundary; do not delete a notification merely because both can wake UI.
+
+The pass ends here. The proposed follow-ups above are the complete unresolved
+findings from this bounded review; none has been implemented or admitted as
+a new card. The conditional no-findings gate is inapplicable because concrete
+duplicates are recorded. No build, measurement or terminal run is required
+for this read-only task. No review implementation commit is added.
+
+Main advanced to =dfd4f21e= during the handoff. The files containing the
+proposed duplicates and the existing isolation helper are unchanged from the
+review pin. The new source-outline failure handling does not replace the
+source-admission or notification owners discussed above. The required branch
+rebase preserves the entry-intent patch as =d287a781=; its earlier review
+identity is =e790c0df=. No review implementation is added.
+
+The rebased tip =d287a781= passes formatting, warning-free workspace/all-target
+clippy and the full default-parallel workspace suite. Those checks validate
+the mandatory rebase, not additional review implementation. Card checks pass.

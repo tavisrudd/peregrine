@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C832
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C364 bug hunt finding (2026-10-21)
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,21 @@
 :ID: org:01a161ed-f54e-732a-94ad-1368316622a2
 :ADDED: [2026-10-21 Wed 21:45]
 :END:
+:CLOCK:
+CLOCK: [2026-10-26 Mon 12:50]--[2026-10-26 Mon 12:59] => 0:09
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-26 Mon 12:50]
+  Agent: opus-5.5-medium
+  Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
+- Clock-in [2026-10-26 Mon 12:50]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a179a8-8b44-7fe0-aa29-8195bbb3b4dc
+- Clock-out [2026-10-26 Mon 12:59]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a179a8-8b44-7fe0-aa29-8195bbb3b4dc
+- Card state STARTED → DONE [2026-10-26 Mon 13:00]
+  Note: Landed ac4e8d79 (supervisor diff check)
   Agent: opus-5.5-medium
   Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
 :END:
@@ -51,19 +64,28 @@ Out of scope: byte and boundary affinity of retained points, editor
 command construction.
 
 Done when:
-- [ ] =Origin::line_column= delegates to =ResourceData::line_column=, so
+- [X] =Origin::line_column= delegates to =ResourceData::line_column=, so
   there is one conversion.
-- [ ] A regression for an identity document ending in LF, one ending in CRLF,
+- [X] A regression for an identity document ending in LF, one ending in CRLF,
   one with non-ASCII text and an empty document gives the same coordinates
   from both representations at EOF; it fails on main.
 
 Stop and record if: an origin can name a byte the resource mapper rejects
 (not a character boundary), so delegation needs an error path.
 
-* TODO One physical coordinate mapper
+* DONE One physical coordinate mapper
 :PROPERTIES:
 :ID: org:01a161ed-f54e-732a-94ad-13652a4f78cf
 :ADDED: [2026-10-21 Wed 21:45]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-26 Mon 12:52] \\
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a179a8-8b44-7fe0-aa29-8195bbb3b4dc
+:END:
 
 Make the origin mapper call the resource mapper and add the EOF regressions.
+
+The origin now uses the shared resource coordinate mapper. The regression compares both APIs at EOF for LF, CRLF, Unicode and empty resources. The origin constructors validate source byte boundaries, so the shared mapper always returns a coordinate for an Origin.
+
+Formatting, workspace clippy and the focused regression pass. A real terminal editor handoff at 100 and 54 columns reported +2:5 for the last body character; both screenshots showed the expected Org view and completed handoff.
