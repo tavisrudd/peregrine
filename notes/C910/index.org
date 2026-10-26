@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C910
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-10-23: code growth review; run after C894 lands
 :CREATED_BY: opus-5.5-medium
@@ -10,7 +10,6 @@
 :ID: org:01a16bfc-bef9-7570-ba78-d3c7d7c215b4
 :ADDED: [2026-10-23 Fri 20:38]
 :DEPENDS_ON: C894
-:CLOCK_SESSION_ID: 01a179a8-8ad8-7811-a61f-e69d5df3ee65
 :END:
 :CLOCK:
 CLOCK: [2026-10-24 Sat 09:34]--[2026-10-24 Sat 09:35] => 0:01
@@ -33,7 +32,7 @@ CLOCK: [2026-10-24 Sat 16:35]--[2026-10-24 Sat 16:46] => 0:11
 CLOCK: [2026-10-24 Sat 17:14]--[2026-10-24 Sat 17:33] => 0:19
 CLOCK: [2026-10-24 Sat 20:07]--[2026-10-24 Sat 20:11] => 0:04
 CLOCK: [2026-10-26 Mon 12:29]--[2026-10-26 Mon 12:48] => 0:19
-CLOCK: [2026-10-26 Mon 12:48]
+CLOCK: [2026-10-26 Mon 12:48]--[2026-10-26 Mon 13:11] => 0:23
 :END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C894 [2026-10-23 Fri 20:38]
@@ -176,6 +175,13 @@ CLOCK: [2026-10-26 Mon 12:48]
 - Clock-in [2026-10-26 Mon 12:48]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a179a8-8ad8-7811-a61f-e69d5df3ee65
+- Clock-out [2026-10-26 Mon 13:11]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a179a8-8ad8-7811-a61f-e69d5df3ee65
+- Card state STARTED → DONE [2026-10-26 Mon 13:11]
+  Note: Decoder 3ffb0fc0, entry intent c8e93f8a; duplicate review follow-ups C925-C927
+  Agent: opus-5.5-medium
+  Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
 :END:
 #+title: C910 — Simplify today's landed work and move the terminal decoder out of vendored crossterm
 #+date: 2026-10-23
@@ -1012,16 +1018,16 @@ one pass over the named ranges, at most two hours; no broader audit.
 :END:
 The bounded pass finds cleanup opportunities in test isolation, query test
 gates and channel publication finalization. These are proposed follow-ups,
-not newly established runtime defects. No source, test or tooling change is
-made; the entry-intent implementation remains at =e790c0df= in review.
-Only the supervisor should admit implementation work for these findings.
+not newly established runtime defects. The review changes only card results;
+it does not revise the entry-intent implementation. Only the supervisor should
+admit implementation work for these findings.
 
 ** Inspected ranges
 :PROPERTIES:
 :ID: org:01a179c6-d393-7491-8acf-f8a762b43aed
 :ADDED: [2026-10-26 Mon 12:53]
 :END:
-The source of truth is committed main =cfcbce53=. The following are the
+The pass inspected committed main =cfcbce53=. The following are the
 landed implementation patches, excluding archived C894 WIP branches and
 bookkeeping-only commits. The ranges name each card's own patches; they do
 not include intervening work from another card.
@@ -1100,7 +1106,7 @@ before the doorbell, and the unwind guard before the callback. Preserve both
 public error types and bounded-channel backpressure. Retain the existing
 metadata-ordering, unwind and disconnect tests, and cover bounded Full and
 disconnected sends through both entry points: failed sends must invoke no
-metadata callback and leave no pending count. Check warm publication
+metadata callback and leave the prior pending count unchanged. Check warm publication
 allocations and the normal background-work regression gate. This proposal
 changes no notification policy and does not authorize a ring/doorbell redesign.
 
@@ -1157,13 +1163,13 @@ a new card. The conditional no-findings gate is inapplicable because concrete
 duplicates are recorded. No build, measurement or terminal run is required
 for this read-only task. No review implementation commit is added.
 
-Main advanced to =dfd4f21e= during the handoff. The files containing the
-proposed duplicates and the existing isolation helper are unchanged from the
-review pin. The new source-outline failure handling does not replace the
-source-admission or notification owners discussed above. The required branch
-rebase preserves the entry-intent patch as =d287a781=; its earlier review
-identity is =e790c0df=. No review implementation is added.
+The findings and shared isolation helper are unchanged on main =d122f0f2=.
+The source-outline failure handling does not replace the source-admission or
+notification owners discussed above. The entry-intent implementation is now
+landed as =c8e93f8a=; rebasing the worker branch drops its identical local
+patch. No review implementation commit is added.
 
-The rebased tip =d287a781= passes formatting, warning-free workspace/all-target
-clippy and the full default-parallel workspace suite. Those checks validate
-the mandatory rebase, not additional review implementation. Card checks pass.
+Final tip =d122f0f2= passes formatting, warning-free workspace/all-target
+clippy and the full default-parallel workspace suite. These checks validate
+the required rebase; the review itself adds no implementation. Card checks
+pass.

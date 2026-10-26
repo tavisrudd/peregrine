@@ -1,0 +1,44 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C927
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C910 duplicate review 2026-10-26 (P3); see the matching heading under C910's Duplicate review task
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 537841f5-8286-464c-bc86-e879d28e6ba8
+:ID: org:01a179d6-b1d5-7365-978c-c9d9d41f77df
+:ADDED: [2026-10-26 Mon 13:11]
+:END:
+#+title: C927 — One channel publication finalization
+#+date: 2026-10-26
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a179d6-b1d5-7365-978c-c9d84d07ff89
+:ADDED: [2026-10-26 Mon 13:11]
+:END:
+
+One channel publication finalization
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a179d6-b1d5-7365-978c-c9d71ceaecb6
+:ADDED: [2026-10-26 Mon 13:11]
+:END:
+
+Define allowed paths and acceptance evidence before implementation.
+
+* TODO One channel publication finalization
+:PROPERTIES:
+:ID: org:01a179d6-b1d5-7365-978c-c9d62a52d3c5
+:ADDED: [2026-10-26 Mon 13:11]
+:END:
+
+Refine this headline into a short, concrete outcome or unit of work before
+dispatch. Put dependencies in Context and detailed steps and the stopping
+condition in this task body.
+
+Keep task notes under the relevant TODO heading. Add reports and pinned
+=file-rev:= links here as work proceeds.
