@@ -706,6 +706,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-26 Mon 15:55] [[file:../C347/index.org][C347]] — Landed 83cc4316 (reviewed, 0 defects)
 - [2026-10-26 Mon 16:11] [[file:../C116/index.org][C116]] — Landed 496d99f6 (reviewed, 0 defects)
 - [2026-10-26 Mon 16:21] [[file:../C931/index.org][C931]] — Landed eeee0bae (test-only; supervisor diff check)
+- [2026-10-26 Mon 16:21] [[file:../C559/index.org][C559]] — Fixed by C931 eeee0bae: corpus tests keep COMMENT ancestry through descendants
 * meta
 :PROPERTIES:
 :LANE:     org-view

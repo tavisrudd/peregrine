@@ -2,13 +2,19 @@
 :PROPERTIES:
 :CARD_ID:  C559
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C558 validation: retained dec69476bdc1 fails both plain corpus preservation tests on the existing COMMENT grooming subtree in C558.
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a13acf-dfb7-7332-96ae-805f7b8bc954
 :ID: org:01a13adb-0778-7682-953f-bd9bcd052b65
 :ADDED: [2026-10-14 Wed 07:39]
+:END:
+:LOGBOOK:
+- Card state TODO → DONE [2026-10-26 Mon 16:21]
+  Note: Fixed by C931 eeee0bae: corpus tests keep COMMENT ancestry through descendants
+  Agent: opus-5.5-medium
+  Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
 :END:
 #+title: C559 — Corpus plain-render tests lose COMMENT ancestry at child headings
 #+date: 2026-10-14
@@ -39,10 +45,15 @@ COMMENT ancestry by headline depth, check visible siblings again after the
 subtree ends, and pass for both nested hidden and visible content. Run the
 standard checks.
 
-* TODO Corpus plain-render tests lose COMMENT ancestry at child headings
+* DONE Corpus plain-render tests lose COMMENT ancestry at child headings
 :PROPERTIES:
 :ID: org:01a13adb-0778-7682-953f-bd98fcc46cc1
 :ADDED: [2026-10-14 Wed 07:39]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-26 Mon 16:21] \\
+  Agent: opus-5.5-medium
+  Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
 :END:
 
 Retain headline depth with the hidden COMMENT ancestor in each scanner, or

@@ -53,7 +53,6 @@ every other member depends on it.
 - [[file:../C378/index.org][C378]] — Mark picker fragments lose custom TODO keywords.
 - [[file:../C112/index.org][C112]] — Org timestamps wrap whole.
 - [[file:../C363/index.org][C363]] — Multiline link descriptions in the fused renderer.
-- [[file:../C559/index.org][C559]] — Corpus plain-render tests lose COMMENT ancestry at child headings.
 - [[file:../C529/index.org][C529]] — Thread-name guard false positives.
 
 The added defects prioritize unbounded captured output and lost retained source
