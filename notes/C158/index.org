@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C158
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C153 report 2026-09-29: the Markdown to Org projection drops [text](url) links in headings; they render as plain text
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :ID:       org:01a0f008-1209-7efc-9222-f12984478d1a
 :ADDED:    [2026-09-29 Tue 18:57]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-26 Mon 16:32]
+  Agent: opus-5.5-medium
+  Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
 :END:
 #+title: C158 — Markdown links in headings
 #+date: 2026-09-29
