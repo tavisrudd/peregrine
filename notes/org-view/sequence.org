@@ -49,7 +49,6 @@ every other member depends on it.
 :END:
 
 - [[file:../C343/index.org][C343]] — Bound captured subprocess output.
-- [[file:../C63/index.org][C63]] — Cancelled source revisit loses retained state.
 - [[file:../C347/index.org][C347]] — Align link hit geometry with painted Unicode clusters.
 - [[file:../C568/index.org][C568]] — Honor inherited bases when repairing pinned links.
 - [[file:../C361/index.org][C361]] — Survey writes off the UI thread.

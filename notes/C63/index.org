@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C63
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     GATED
 :ORIGIN:   C57 discovery 2026-09-29
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :ID:       org:01a0ee23-196e-7d1f-b5f0-7953f626409e
 :ADDED:    [2026-09-29 Tue 10:07]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-26 Mon 13:34]
+  Agent: opus-5.5-medium
+  Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
 :END:
 #+title: C63 — Cancelled source revisit loses retained state
 #+date: 2026-09-29
