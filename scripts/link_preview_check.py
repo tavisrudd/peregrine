@@ -18,7 +18,6 @@ def preview_box(viewer, filename: str) -> tuple[int, int, int]:
     """Assert completed-frame border and spacing; return inset header bounds."""
     width, height = viewer.width, viewer.height
     left = (width - 1) // 2 + 1 if width >= 80 else 0
-    top = 1 if width >= 80 else 0
     bottom = height - 4
     if viewer.width < 80:
         rows = viewer.rows()
@@ -28,6 +27,8 @@ def preview_box(viewer, filename: str) -> tuple[int, int, int]:
         return 0, 0, viewer.width
     rows = viewer.rows()
     corners = {"┌": ("┐", "└", "┘"), "╭": ("╮", "╰", "╯")}
+    top = next((row for row, text in enumerate(rows) if text[left:left + 1] in corners), -1)
+    assert top >= 0, f"missing preview top border\n{viewer.text()}"
     first = rows[top][left:left + 1]
     assert first in corners, f"missing preview top border\n{viewer.text()}"
     top_right, bottom_left, bottom_right = corners[first]

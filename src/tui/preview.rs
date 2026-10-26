@@ -650,6 +650,16 @@ impl AuxiliaryPreview {
         }
     }
 
+    #[cfg(test)]
+    pub(super) fn assert_source_syntax_bounds_for_test(&self, height: usize, fresh: bool) {
+        let super::navigation::Buffer::Source(view) =
+            self.engine.auxiliary_shown().unwrap().buffer.payload()
+        else {
+            panic!("source fixture expected");
+        };
+        view.assert_preview_syntax_bounds_for_test(height, fresh);
+    }
+
     /// The event the latest load request was made under.
     #[cfg(test)]
     pub(super) fn requested_context(&self) -> Option<crate::event_trace::Context> {

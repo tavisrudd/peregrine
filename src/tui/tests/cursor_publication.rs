@@ -554,9 +554,18 @@ fn scrolling_cursor_replay_selects_its_own_link_preview_before_publication() {
             let draft = if replay {
                 // The event loop's own observation ran before this replay; only
                 // frame preparation sees the motion's final point.
-                let draft = frame_present::prepare_owned(&mut runtime, false, false)
-                    .unwrap()
-                    .expect("a settled replay composes a frame");
+                let deadline = Instant::now() + Duration::from_secs(10);
+                let mut waited_for_resize = false;
+                let draft = loop {
+                    if let Some(draft) = frame_present::prepare_owned(&mut runtime, false, false).unwrap() {
+                        break draft;
+                    }
+                    // Crossing the host's header boundary changes the real
+                    // companion height and may require provider geometry.
+                    waited_for_resize |= runtime.navigation.app.link_preview_waiting();
+                    settle(&mut runtime);
+                    assert!(Instant::now() < deadline, "preview resize never settled");
+                };
                 assert!(runtime.frame.input.pending_cursor.is_none());
                 let app = &runtime.navigation.app;
                 let point = app.source_point().cloned();
@@ -569,7 +578,7 @@ fn scrolling_cursor_replay_selects_its_own_link_preview_before_publication() {
                     "width {width}: the companion selected the replayed row's link"
                 );
                 assert!(
-                    app.link_preview_waiting(),
+                    waited_for_resize || app.link_preview_waiting(),
                     "width {width}: the interaction waits for this row's preview"
                 );
                 let row = app.cursor;

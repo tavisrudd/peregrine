@@ -2432,6 +2432,32 @@ impl SourceView {
         assert!(self.first_viewport_ready());
     }
 
+    #[cfg(test)]
+    pub(super) fn assert_preview_syntax_bounds_for_test(&self, height: usize, fresh: bool) {
+        assert!(
+            !self.outline_started,
+            "preview must not force a whole parse"
+        );
+        assert_eq!(self.viewport(), height, "syntax and painted row budgets");
+        let first = self.frame_layout().content_top(self.top);
+        let lines: Vec<_> = (first..first + height)
+            .filter_map(|row| self.visible.line_at(row))
+            .collect();
+        for &line in &lines {
+            assert!(
+                self.row_styled(line),
+                "painted source line {line} has no syntax publication"
+            );
+        }
+        if fresh {
+            let last = *lines.last().unwrap();
+            assert!(
+                !self.row_styled(last + 1),
+                "preview requested an offscreen source line"
+            );
+        }
+    }
+
     /// Demand readiness can precede a queued syntax publication. Fence the
     /// worker after fitting, then install all publications preceding its idle
     /// receipt before accepting the parity fixture's first frame.

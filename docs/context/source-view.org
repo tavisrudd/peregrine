@@ -674,7 +674,9 @@ separate allocation cost. Source-worker lifecycle regressions live in
   previews it, requests name exact visible row offsets: no lookahead, mark
   lookahead or idle full pass runs (a tree-sitter mode answers with whole
   chunks, which cost about as much as their visible rows). Partial chunks track ready offsets;
-  only those rows receive ANSI text and typed runs. The worker stops parsing
+  only those rows receive ANSI text and typed runs. Auxiliary hosts fit from
+  their resolved shared frame allocation, including reclaimed host chrome, so
+  the syntax viewport and the painted preview body use the same row budget. The worker stops parsing
   at the last requested row and retains its exact line state for expansion.
   A distant or folded viewport still parses earlier syntax context as
   needed, advancing in bounded chunks without emitting those rows.

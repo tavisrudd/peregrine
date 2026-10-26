@@ -600,6 +600,13 @@ impl App {
         }
     }
 
+    /// Reallocate from the host's resolved header and shared frame rows, as
+    /// composition does. Its natural layout can retain the pre-header pane.
+    fn link_preview_layout(&self) -> FrameLayout {
+        let layout = self.frame_layout();
+        layout.sharing_rows(layout)
+    }
+
     pub(super) fn poll_link_preview(&mut self, covered: bool, interval: Duration) -> bool {
         let Some(mut companion) = self.link_preview.take() else {
             return false;
@@ -611,7 +618,7 @@ impl App {
             }
             self.link_preview_covered = covered;
             self.link_preview_space = LinkPreviewSpace::Below;
-            let layout = self.frame_layout();
+            let layout = self.link_preview_layout();
             let changed = companion.update_placement(layout.link_preview, interval, false);
             let selection_changed = companion.host_selection_changed();
             if selection_changed {
@@ -634,7 +641,7 @@ impl App {
                 self.link_preview = Some(companion);
                 return covered_changed | was_visible;
             }
-            let layout = self.frame_layout();
+            let layout = self.link_preview_layout();
             companion.above = layout
                 .link_preview
                 .is_some_and(|rect| rect.y < layout.rects.body.y);
@@ -722,7 +729,7 @@ impl App {
         if changed_intent {
             self.keep_point_visible();
         }
-        let layout = self.frame_layout();
+        let layout = self.link_preview_layout();
         let fact = active_hover
             .then(|| self.hovered_preview_link())
             .flatten()
@@ -1059,7 +1066,10 @@ mod tests {
         app.poll_link_preview(false, Duration::ZERO);
         app.reflow(100, 30);
         app.poll_link_preview(false, Duration::ZERO);
-        let layout = app.frame_layout();
+        let natural = app.frame_layout();
+        // The frame resolves the host's reclaimed header before allocating
+        // its companion. Exercise that real placement, not the natural layout.
+        let layout = natural.sharing_rows(natural);
         let rect = layout.link_preview.unwrap();
         let companion = app.link_preview.as_mut().unwrap();
         companion.preview.settle_styling_for_test();
@@ -1080,10 +1090,86 @@ mod tests {
                 "last function syntax at column {column}; fitted={fitted_body:?} painted={body:?}"
             );
         }
+        companion
+            .preview
+            .assert_source_syntax_bounds_for_test(body.height, true);
         assert_ne!(
             canvas.row(first)[body.x].fg,
             canvas.row(first)[body.x + 14].fg
         );
+    }
+
+    #[test]
+    fn source_preview_bounds_cover_wrapping_resizing_and_other_modes() {
+        for (extension, source, marker) in [
+            (
+                "rs",
+                "// wrapped source\n".to_owned()
+                    + &(0..200)
+                        .map(|i| {
+                            format!(
+                                "fn item_{i:03}() {{ let value = \"{}\"; }}\n",
+                                "colored string ".repeat(8)
+                            )
+                        })
+                        .collect::<String>(),
+                "fn item_",
+            ),
+            (
+                "py",
+                "# python source\n".to_owned()
+                    + &(0..200)
+                        .map(|i| format!("def item_{i:03}(): return {i}\n"))
+                        .collect::<String>(),
+                "def item_",
+            ),
+        ] {
+            for width in [100, 54] {
+                let name = format!("target.{extension}");
+                let fixture = crate::test_fixtures::FixtureDir::new(&[(&name, source.as_bytes())]);
+                let path = fixture.path().join("origin.org");
+                let text = format!("#+STARTUP: showall\n* Origin\n[[file:{name}][target]]\n");
+                let document =
+                    OutlineDocument::from_source(crate::mode::mode_for(&path), &text, &path);
+                let mut app = App::from_document(&document, &path, width, 30);
+                app.set_point_row(app.link_hits()[0].row);
+                app.toggle_link_preview();
+                for (step, (width, height)) in [(width, 30), (width, 36), (54, 30), (100, 30)]
+                    .into_iter()
+                    .enumerate()
+                {
+                    app.reflow(width, height);
+                    app.poll_link_preview(false, Duration::ZERO);
+                    let natural = app.frame_layout();
+                    let layout = natural.sharing_rows(natural);
+                    let rect = layout.link_preview.unwrap();
+                    let companion = app.link_preview.as_mut().unwrap();
+                    companion.preview.settle_styling_for_test();
+                    let body = Companion::provider_layout(layout, rect).rects.body;
+                    companion
+                        .preview
+                        .assert_source_syntax_bounds_for_test(body.height, step == 0);
+                    let mut canvas = Canvas::new(width, height);
+                    companion.draw(&mut canvas, layout, rect).unwrap();
+                    assert!(canvas.text_rows().iter().any(|row| row.contains(marker)));
+                    if extension == "py" {
+                        let functions: Vec<_> = (body.y..body.y + body.height)
+                            .filter(|row| canvas.row_text(*row).contains(marker))
+                            .collect();
+                        for column in [0, 4, 16] {
+                            assert_eq!(
+                                canvas.row(*functions.last().unwrap())[body.x + column].fg,
+                                canvas.row(functions[0])[body.x + column].fg
+                            );
+                        }
+                        assert_ne!(
+                            canvas.row(functions[0])[body.x].fg,
+                            canvas.row(functions[0])[body.x + 3].fg
+                        );
+                    }
+                }
+            }
+        }
     }
 
     #[test]
@@ -1094,7 +1180,7 @@ mod tests {
         app.poll_link_preview(false, Duration::ZERO);
         app.reflow(100, 30);
         app.poll_link_preview(false, Duration::ZERO);
-        let layout = app.frame_layout();
+        let layout = app.link_preview_layout();
         let rect = layout.link_preview.unwrap();
         let companion = app.link_preview.as_mut().unwrap();
         companion.preview.settle_for_test();

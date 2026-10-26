@@ -2284,6 +2284,11 @@ above a single horizontal separator,
 without modeline or outside padding. Right panes with fewer than twelve rows
 use the shared content-only allocation with a vertical gutter divider.
 Neither placement exposes a provider echo area.
+Companion fitting resolves the host's shared frame rows before allocating its
+pane, matching composition after the host header is reclaimed. Source syntax
+demand and readiness therefore cover the same final body height as painting,
+including the last row. Header-boundary changes can refit a retained provider
+through the existing geometry and styling hold.
 
 [[file-rev:ccfb60d8:src/tui/link_preview.rs][The link companion]] adapts these facts to the one shared preview engine.
 [[file-rev:ec2b5ef4:src/tui/link_preview/target.rs][Its target adapter]] resolves immutable origin snapshots on its existing
