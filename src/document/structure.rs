@@ -477,8 +477,7 @@ impl SourceFacts {
                     drawer_proven = false;
                     let raw_title = &line.text[parts.title.clone()];
                     let metadata = (scanned.level == 1 && raw_title == "meta")
-                        || raw_title == "COMMENT"
-                        || raw_title.starts_with("COMMENT ");
+                        || crate::org_scan::is_comment_title(raw_title);
                     // Markup conversion reuses the existing title converter; its
                     // internal rendering remains cooperative-cancellation debt.
                     // Unproved headings are rebuilt by the reference parser below.
@@ -619,8 +618,7 @@ impl SourceFacts {
                     id: None,
                     custom_id: None,
                     metadata: (heading.level == 1 && raw_title == "meta")
-                        || raw_title == "COMMENT"
-                        || raw_title.starts_with("COMMENT "),
+                        || crate::org_scan::is_comment_title(raw_title),
                 });
             }
             let mut admitted = Vec::new();
@@ -807,6 +805,31 @@ mod tests {
             .map_err(|error| error.to_string())?
             .map(|base| base.resolve(&WorkerPermit::for_test()))
             .transpose()
+    }
+
+    #[test]
+    fn canonical_comment_classification_agrees_in_both_providers() {
+        let source =
+            "* COMMENT\n** Hidden\n* COMMENT label\n** Also hidden\n* Visible\nLiteral body\n";
+        let literal_start = source.find("Literal body").unwrap();
+        let literals = crate::document::Literals::new(vec![crate::document::LiteralSpan {
+            start: literal_start,
+            end: source.len(),
+            kind: crate::document::LiteralKind::Text,
+        }]);
+        for facts in [
+            SourceFacts::build(source, None).unwrap(),
+            SourceFacts::build_with_literals(source, literals.view(0..source.len()), None).unwrap(),
+        ] {
+            assert_eq!(
+                facts
+                    .headings
+                    .iter()
+                    .map(|heading| heading.metadata)
+                    .collect::<Vec<_>>(),
+                [true, true, true, true, false]
+            );
+        }
     }
 
     #[test]

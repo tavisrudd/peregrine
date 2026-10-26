@@ -159,6 +159,12 @@ inputs count toward the query byte budget.
 - [[file-rev:78f05652:src/query.rs][src/query.rs]]: serial property indexing, evaluation and table/list projection.
   The active mode supplies host block/entry syntax; only member loading selects
   a mode by filename. Query records retain generic immutable source snapshots.
+  Query indexing and both canonical structure providers share
+  =org_scan::is_comment_title=: exact uppercase =COMMENT= or =COMMENT=
+  followed by an ASCII space. Query hiding retains the outermost hidden
+  subtree boundary. File results select the first visible heading, falling
+  back to byte zero when none exists; query-specific metadata extraction
+  remains separate.
   The provider uses the same evaluator for initial preparation, dependency
   changes and forced updates. Records and indexing maps are transient worker
   data; retained display origins and packed dependency facts have separate owners.

@@ -21,6 +21,12 @@ use crate::folds::{DepthText, Fold, Folds};
 use crate::render::{starts_ascii_ci, TodoKeywords};
 use std::borrow::Cow;
 
+/// Case-sensitive COMMENT marker on a parsed heading title.
+#[inline]
+pub(crate) fn is_comment_title(title: &str) -> bool {
+    title == "COMMENT" || title.starts_with("COMMENT ")
+}
+
 pub(crate) fn id_source_section<'a>(
     source: &'a str,
     wanted: &str,
@@ -1313,14 +1319,30 @@ pub(crate) fn block_ranges(source: &str) -> Vec<(usize, usize)> {
 #[cfg(test)]
 mod tests {
     use super::{
-        element_at, entry_shows_text, fold_hides, heading_main_part, id_source_section, lines,
-        list_items, startup_visibility, Heading, LineKind, ListItem,
+        element_at, entry_shows_text, fold_hides, heading_main_part, id_source_section,
+        is_comment_title, lines, list_items, startup_visibility, Heading, LineKind, ListItem,
     };
     use crate::folds::Fold;
     use crate::mode::Element;
 
     fn kinds(source: &str) -> Vec<LineKind<'_>> {
         lines(source).map(|line| line.kind).collect()
+    }
+
+    #[test]
+    fn comment_title_marker_is_exact_and_case_sensitive() {
+        for title in ["COMMENT", "COMMENT label", "COMMENT  spaced label"] {
+            assert!(is_comment_title(title), "{title}");
+        }
+        for title in [
+            "",
+            "COMMENTARY",
+            "comment",
+            "Comment label",
+            "COMMENT\tlabel",
+        ] {
+            assert!(!is_comment_title(title), "{title}");
+        }
     }
 
     #[test]

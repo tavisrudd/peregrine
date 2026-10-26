@@ -711,8 +711,11 @@ Fields include properties and `@title`, `@path`, `@line`, `@todo` and `@tags`.
 Heading properties come from that heading's own drawer. File records merge file
 properties with one top-level `meta` or `COMMENT meta` drawer, unless
 `:metadata none` is given. Duplicate properties and multiple metadata headings
-are errors. Hidden metadata can be queried; result titles link to visible source
-content. Literal examples and stored dynamic-block output supply no records.
+are errors. Headings titled exactly `COMMENT` or beginning with `COMMENT `
+and all their descendants supply no heading records. Hidden metadata can be
+queried; file result titles link to the first visible heading, or the start of
+the file when none exists. Literal examples and stored dynamic-block output
+supply no records.
 
 Prefix a sort field with `-` for descending order and append `:number` for signed
 integer ordering; `:text` is the default and preserves A/B/C priorities. Missing
