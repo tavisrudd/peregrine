@@ -15,7 +15,7 @@ use ov_render::{Face, GlyphArenaId, StyledCell, WindowSurface};
 use ov_text::escape_end;
 use std::collections::HashMap;
 use std::hash::{BuildHasherDefault, Hasher};
-use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
+use unicode_width::UnicodeWidthChar;
 
 /// Cell flag: `glyph` is a byte offset into the canvas cluster arena, and
 /// the arena handle's slot holds the cluster's byte length. A cluster is a
@@ -1900,9 +1900,7 @@ impl Canvas {
         let bytes = styled.as_bytes();
         let mut style = Style::PLAIN;
         let mut column = x;
-        let mut last_glyph: Option<usize> = None;
-        // The last character that was not part of an ASCII run.
-        let mut previous = ' ';
+        let mut geometry = crate::render::GlyphColumns::new(x);
         let mut index = 0;
         while index < bytes.len() {
             let byte = bytes[index];
@@ -1915,7 +1913,7 @@ impl Canvas {
                 index = end;
                 continue;
             }
-            if !mapped && (b' '..=b'~').contains(&byte) {
+            if !mapped && geometry.allows_ascii_run() && (b' '..=b'~').contains(&byte) {
                 // Printable ASCII: one cell per byte until anything else.
                 let run = bytes[index..]
                     .iter()
@@ -1933,10 +1931,9 @@ impl Canvas {
                 {
                     *cell = styled_cell(u32::from(*byte), style, 0);
                 }
-                column += run;
+                geometry.ascii_run(run, bytes[index + run - 1]);
+                column = geometry.column();
                 index += run;
-                last_glyph = Some(column - 1);
-                previous = ' ';
                 continue;
             }
             let ch = if byte < 0x80 {
@@ -1962,8 +1959,8 @@ impl Canvas {
                 for cell in &mut self.row_mut(y)[column..column + spaces] {
                     *cell = styled_cell(b' ' as u32, style, 0);
                 }
-                column += spaces;
-                last_glyph = None;
+                geometry.tab(limit);
+                column = geometry.column();
                 if mapped {
                     self.columns.last_mut().unwrap().end = column as u16;
                 }
@@ -1973,70 +1970,51 @@ impl Canvas {
                 }
                 continue;
             }
-            if is_dropped_control(ch) {
-                continue;
-            }
-            let size = ch.width().unwrap_or(0);
-            let joined = crate::render::continues_glyph(previous, ch);
-            previous = ch;
-            if size > 0 && joined {
-                // A character after a zero-width joiner, or an emoji skin
-                // tone, is part of the glyph before it: no column of its own,
-                // as the renderer and terminals count it.
-                if let Some(at) = last_glyph {
-                    self.append_to_cluster(y, at, ch);
-                    continue;
-                }
-            }
-            if size == 0 {
-                let Some(at) = last_glyph else {
-                    continue;
-                };
-                // A variation selector asking for emoji presentation makes a
-                // narrow base two columns wide, as the renderer and
-                // terminals count it.
-                if ch == '\u{fe0f}' && at + 1 == column && emoji_presentation(self.row(y)[at]) {
-                    if column >= limit {
+            match geometry.push(ch) {
+                crate::render::GlyphAdvance::Ignore => continue,
+                crate::render::GlyphAdvance::Append { start: at, widened } => {
+                    if widened {
+                        if geometry.column() > limit {
+                            let row = self.row_mut(y);
+                            row[at] = styled_cell(b' ' as u32, Style::of(&row[at]), 0);
+                            self.building_at = None;
+                            cut = true;
+                            break;
+                        }
                         let row = self.row_mut(y);
-                        row[at] = styled_cell(b' ' as u32, Style::of(&row[at]), 0);
-                        self.building_at = None;
+                        row[at].flags |= StyledCell::WIDE_LEAD;
+                        row[column] =
+                            styled_cell(0, Style::of(&row[at]), StyledCell::WIDE_CONTINUATION);
+                        column = geometry.column();
+                        if mapped {
+                            for entry in self.columns.iter_mut().rev().take(2) {
+                                entry.end = column as u16;
+                            }
+                        }
+                    }
+                    self.append_to_cluster(y, at, ch);
+                }
+                crate::render::GlyphAdvance::Cell { start, width: size } => {
+                    if geometry.column() > limit {
+                        if mapped {
+                            self.columns.pop();
+                            self.plain.truncate(self.plain.len() - ch.len_utf8());
+                        }
                         cut = true;
                         break;
                     }
                     let row = self.row_mut(y);
-                    row[at].flags |= StyledCell::WIDE_LEAD;
-                    row[column] =
-                        styled_cell(0, Style::of(&row[at]), StyledCell::WIDE_CONTINUATION);
-                    column += 1;
+                    if size == 2 {
+                        row[start] = styled_cell(ch as u32, style, StyledCell::WIDE_LEAD);
+                        row[start + 1] = styled_cell(0, style, StyledCell::WIDE_CONTINUATION);
+                    } else {
+                        row[start] = styled_cell(ch as u32, style, 0);
+                    }
+                    column = geometry.column();
                     if mapped {
-                        // The base and the selector both end past the pair.
-                        for entry in self.columns.iter_mut().rev().take(2) {
-                            entry.end = column as u16;
-                        }
+                        self.columns.last_mut().unwrap().end = column as u16;
                     }
                 }
-                self.append_to_cluster(y, at, ch);
-                continue;
-            }
-            if column + size > limit {
-                if mapped {
-                    self.columns.pop();
-                    self.plain.truncate(self.plain.len() - ch.len_utf8());
-                }
-                cut = true;
-                break;
-            }
-            let row = self.row_mut(y);
-            if size == 2 {
-                row[column] = styled_cell(ch as u32, style, StyledCell::WIDE_LEAD);
-                row[column + 1] = styled_cell(0, style, StyledCell::WIDE_CONTINUATION);
-            } else {
-                row[column] = styled_cell(ch as u32, style, 0);
-            }
-            last_glyph = Some(column);
-            column += size;
-            if mapped {
-                self.columns.last_mut().unwrap().end = column as u16;
             }
         }
         self.finish_cluster();
@@ -2787,21 +2765,6 @@ const ATTRIBUTE_CODES: [(u16, &[u8]); 7] = [
     (Face::OVERLINE, b"\x1b[53m"),
 ];
 
-/// Whether a variation selector 16 after `base`, a one-column cell, makes
-/// it two columns wide, as `unicode-width` measures the pair.
-fn emoji_presentation(base: StyledCell) -> bool {
-    if base.flags & (CLUSTER | StyledCell::WIDE_LEAD | StyledCell::ERASED) != 0 {
-        return false;
-    }
-    let Some(base) = char::from_u32(base.glyph) else {
-        return false;
-    };
-    let mut pair = [0; 8];
-    let len = base.encode_utf8(&mut pair).len();
-    '\u{fe0f}'.encode_utf8(&mut pair[len..]);
-    std::str::from_utf8(&pair[..len + 3]).is_ok_and(|pair| pair.width() == 2)
-}
-
 const fn styled_cell(glyph: u32, style: Style, flags: u16) -> StyledCell {
     StyledCell {
         glyph,
@@ -2811,12 +2774,6 @@ const fn styled_cell(glyph: u32, style: Style, flags: u16) -> StyledCell {
         attrs: style.attrs,
         flags,
     }
-}
-
-/// Characters that never reach a cell: C0 and C1 controls, DEL, and the
-/// bidirectional embedding, override and isolate controls.
-fn is_dropped_control(ch: char) -> bool {
-    matches!(ch, '\0'..='\x1f' | '\x7f'..='\u{9f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
 }
 
 /// The parameters of an SGR sequence, or `None` for any other escape.
@@ -3106,6 +3063,38 @@ mod tests {
         // Overwriting half of a wide glyph blanks the other half.
         canvas.text(0, 2, "x", 1);
         assert_eq!(canvas.row_text(0), "a x       ");
+    }
+
+    #[test]
+    fn link_index_and_paint_share_geometry_across_style_changes() {
+        use crate::render::{Drawn, RenderOutput};
+        let link = crate::tui::faces::LINK.ansi;
+        let continuation = crate::tui::faces::link_continuation();
+        let cases = [
+            format!("{link}👨‍\x1b[1m👩‍👧‍👦\x1b[22m\x1b[0m {link}B\x1b[0m"),
+            format!("{link}❤\x1b[0m{continuation}\x1b[1m️\x1b[22m\x1b[0m {link}B\x1b[0m"),
+            format!("{link}👍\x1b[1m🏽\x1b[22m\x1b[0m {link}B\x1b[0m"),
+        ];
+        for row in cases {
+            let mut output = RenderOutput::default();
+            output.text = row.clone();
+            output.source_lines = vec![Some(1)];
+            output.source_first_lines = vec![Some(1)];
+            output.drawn = vec![Drawn::link(0, 1), Drawn::link(1, 2)];
+            output.index_rows();
+            assert_eq!(
+                output
+                    .links()
+                    .iter()
+                    .map(|hit| (hit.start, hit.end))
+                    .collect::<Vec<_>>(),
+                [(0, 2), (3, 4)]
+            );
+            let mut canvas = canvas(8);
+            assert_eq!(canvas.text(0, 0, &row, 8), 4);
+            assert!(canvas.row(0)[0].is_wide_lead() && canvas.row(0)[1].is_wide_continuation());
+            assert_eq!(canvas.glyph(&canvas.row(0)[3], &mut [0; 4]), Some("B"));
+        }
     }
 
     #[test]

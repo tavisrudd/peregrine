@@ -15,6 +15,209 @@ fn body_y(app: &App) -> usize {
 }
 
 #[test]
+fn unicode_link_targets_follow_the_painted_clusters() {
+    use crate::tui::buffer::PresentedLinks;
+    use crate::tui::window::MouseTarget;
+    for width in [100, 54] {
+        for (glyph, glyph_width) in [("👨‍👩‍👧‍👦", 2), ("❤️", 2), ("👍🏽", 2), ("e\u{301}", 1)]
+        {
+            let source = format!("* Root\n[[#first][{glyph}]] [[#second][B]]\n");
+            let mut app = App::new(&source, Path::new("clusters.org"), width, 30);
+            let mut canvas = Canvas::new(width, 30);
+            app.draw(&mut canvas).unwrap();
+            let row = app
+                .plain_rows()
+                .iter()
+                .position(|row| row.contains(glyph))
+                .unwrap();
+            let y = body_y(&app) + row;
+            let find = |label: &str| {
+                (0..width)
+                    .find(|&column| {
+                        canvas.glyph(&canvas.row(y)[column], &mut [0; 4]) == Some(label)
+                    })
+                    .unwrap()
+            };
+            let lead = find(glyph);
+            let ascii = find("B");
+            assert_eq!(ascii, lead + glyph_width + 1, "{glyph} at {width}");
+            if glyph_width == 2 {
+                assert!(canvas.row(y)[lead].is_wide_lead());
+                assert!(canvas.row(y)[lead + 1].is_wide_continuation());
+            }
+            for (column, target, start, end) in [
+                (lead, "#first", lead, lead + glyph_width),
+                (ascii, "#second", ascii, ascii + 1),
+            ] {
+                let event = MouseEvent {
+                    kind: MouseEventKind::Moved,
+                    column: column as u16,
+                    row: y as u16,
+                    modifiers: KeyModifiers::NONE,
+                };
+                app.mouse(event);
+                assert_eq!(
+                    app.hovered_link,
+                    Some((row, start, end)),
+                    "{glyph} at {width}"
+                );
+                assert_eq!(app.link_at(event).as_deref(), Some(target));
+                let activation = app
+                    .presented_link(
+                        MouseEvent {
+                            kind: MouseEventKind::Down(MouseButton::Left),
+                            ..event
+                        },
+                        app.frame_layout(),
+                        MouseTarget::Window(app.frame_layout().window),
+                    )
+                    .unwrap();
+                assert_eq!(activation.target, target);
+            }
+        }
+    }
+}
+
+#[test]
+fn wrapped_unicode_and_table_continuations_keep_the_painted_targets() {
+    for width in [100, 54] {
+        for glyph in ["👨‍👩‍👧‍👦", "❤️", "👍🏽", "e\u{301}"] {
+            for table in [false, true] {
+                let label = format!("{glyph} {}", "alpha ".repeat(width / 3));
+                let source = if table {
+                    format!("* Root\n| Left | Right |\n|------+-------|\n| [[#first][{label}]] [[#second][B]] | other |\n")
+                } else {
+                    format!("* Root\n[[#first][{label}]] [[#second][B]]\n")
+                };
+                let mut app = App::new(&source, Path::new("wrapped.org"), width, 30);
+                let mut canvas = Canvas::new(width, 30);
+                app.draw(&mut canvas).unwrap();
+                assert!(
+                    app.link_hits()
+                        .iter()
+                        .filter(|hit| hit.target == "#first")
+                        .count()
+                        > 1
+                );
+                let mut saw_glyph = false;
+                let mut saw_ascii = false;
+                for row in 0..app.view.row_count().min(app.viewport_height()) {
+                    for column in 0..width {
+                        let y = row + body_y(&app);
+                        let painted = canvas
+                            .glyph(&canvas.row(y)[column], &mut [0; 4])
+                            .map(str::to_owned);
+                        let target = if painted.as_deref() == Some(glyph) {
+                            saw_glyph = true;
+                            "#first"
+                        } else if painted.as_deref() == Some("B") {
+                            saw_ascii = true;
+                            "#second"
+                        } else {
+                            continue;
+                        };
+                        let mouse = MouseEvent {
+                            kind: MouseEventKind::Moved,
+                            column: column as u16,
+                            row: y as u16,
+                            modifiers: KeyModifiers::NONE,
+                        };
+                        app.mouse(mouse);
+                        assert_eq!(
+                            app.link_at(mouse).as_deref(),
+                            Some(target),
+                            "{glyph} table={table} at {width}"
+                        );
+                        assert!(app.hovered_link.is_some());
+                    }
+                }
+                assert!(
+                    saw_glyph && saw_ascii,
+                    "both painted labels must be checked"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn clipped_wide_link_cells_are_neither_hovered_nor_activated() {
+    use crate::tui::buffer::PresentedLinks;
+    use crate::tui::canvas::Rect;
+    use crate::tui::window::{InputRegion, MouseTarget};
+    for width in [100, 54] {
+        for glyph in ["👨‍👩‍👧‍👦", "❤️", "👍🏽"] {
+            let source = format!("* Root\nprefix [[#first][{glyph}]] [[#second][B]]\n");
+            let mut app = App::new(&source, Path::new("clipped.org"), width, 30);
+            let hit = app.link_hits()[0].clone();
+            let y = hit.row + body_y(&app);
+            let right = hit.start + 1;
+            let mut canvas = Canvas::new(right, 30);
+            app.draw(&mut canvas).unwrap();
+            assert_eq!(
+                canvas.glyph(&canvas.row(y)[hit.start], &mut [0; 4]),
+                Some(" ")
+            );
+            let mut layout = app.frame_layout();
+            layout.rects.body.width = right;
+            let event = MouseEvent {
+                kind: MouseEventKind::Moved,
+                column: hit.start as u16,
+                row: y as u16,
+                modifiers: KeyModifiers::NONE,
+            };
+            let body = layout.body_input(MouseTarget::Window(layout.window));
+            app.update_hover_in(event, body);
+            assert!(app.hovered_link.is_none());
+            assert!(app
+                .presented_link(event, layout, MouseTarget::Window(layout.window))
+                .is_none());
+            let left = hit.start + 1;
+            let visible = InputRegion {
+                origin: (0, body_y(&app)),
+                visible: Rect {
+                    x: left,
+                    y: body_y(&app),
+                    width: width - left,
+                    height: 20,
+                },
+            };
+            let event = MouseEvent {
+                column: left as u16,
+                ..event
+            };
+            app.update_hover_in(event, Some(visible));
+            assert!(app.hovered_link.is_none());
+            assert!(app.link_at_in(event, Some(visible)).is_none());
+        }
+    }
+}
+
+#[test]
+fn unicode_link_geometry_and_drawing_reuse_warm_storage() {
+    let source =
+        "* Root\n[[#family][👨‍👩‍👧‍👦]] [[#heart][❤️]] [[#skin][👍🏽]] [[#combining][é]] [[#ascii][B]]\n";
+    for width in [100, 54] {
+        let mut app = App::new(source, Path::new("clusters.org"), width, 30);
+        let mut canvas = Canvas::new(width, 30);
+        app.draw(&mut canvas).unwrap();
+        let mut indexed = app
+            .view
+            .copy_prepared(&crate::worker::WorkerPermit::for_test())
+            .unwrap();
+        indexed.index_rows();
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..32 {
+                indexed.index_rows();
+                canvas.begin_frame(width, 30);
+                app.draw(&mut canvas).unwrap();
+            }
+        });
+        assert_eq!(allocations, 0);
+    }
+}
+
+#[test]
 fn shifted_window_mouse_hits_document_links_point_and_modeline() {
     use crate::tui::window::{FrameId, FrameLayout, PanelRequest, WindowId};
     let mut app = App::new(

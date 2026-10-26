@@ -676,6 +676,14 @@ retain their worker ownership. Literal property drawers remain inert, and absent
 bases or absolute/home-relative links retain their existing target behavior.
 
 * Current implementation and debt
+
+- Row link columns and Canvas painting share =GlyphColumns=, an incremental
+  geometry cursor that retains the last glyph across ANSI styles. Printable
+  ASCII runs advance together; joined emoji, combining marks and presentation
+  selectors advance by the painted cluster. UTF-8 link spans remain separate.
+  The row index retains sparse linked wide-glyph leads so pointer adapters can
+  reject an erased half at either edge of a clipped body without rescanning
+  text. Reindexing clears these leads and reuses their storage.
 - Generated =Projection.appearance= may carry typed =SourceFace= foreground and optional background spans
   in final prepared-text byte coordinates. Admission validates ordered disjoint
   UTF-8 ranges and rejects annotated text changed by sanitation. The canonical

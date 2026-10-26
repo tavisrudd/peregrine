@@ -2444,12 +2444,14 @@ impl App {
         mouse: MouseEvent,
         body: Option<window::InputRegion>,
     ) -> Option<&crate::render::RowLink> {
-        let (col, offset) = body?.content_offset(mouse.column as usize, mouse.row as usize)?;
-        let row = self.top + offset;
-        self.view
-            .links_on(row)
-            .iter()
-            .find(|hit| col >= hit.start && col < hit.end)
+        let body = body?;
+        let (col, offset) = body.content_offset(mouse.column as usize, mouse.row as usize)?;
+        let left = body.visible.x.checked_sub(body.origin.0)?;
+        self.view.link_in_columns(
+            self.top + offset,
+            col,
+            left..left.saturating_add(body.visible.width),
+        )
     }
 
     #[cfg(test)]

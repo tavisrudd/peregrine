@@ -715,6 +715,8 @@ pub(crate) struct RowIndex {
     visible_copies: Vec<(usize, usize)>,
     visible_replacements: Vec<usize>,
     links: Vec<RowLink>,
+    /// Wide linked glyph leads, for rejecting an erased clipped half.
+    wide_link_glyphs: Vec<(usize, usize)>,
     /// The link each table cell of the current table line drew last, which
     /// that cell's continuation rows go on.
     cell_links: Vec<Option<Drawn>>,
@@ -1806,6 +1808,7 @@ impl RenderOutput {
             plain_rows,
             plain_segments,
             links,
+            wide_link_glyphs,
             cell_links,
             position_runs,
             source_order,
@@ -1834,6 +1837,7 @@ impl RenderOutput {
         plain_rows.clear();
         plain_segments.clear();
         links.clear();
+        wide_link_glyphs.clear();
         cell_links.clear();
         plain.reserve(text.len());
         let bytes = text.as_bytes();
@@ -1860,7 +1864,8 @@ impl RenderOutput {
         let mut last_link: Option<Drawn> = None;
         let mut start: Option<usize> = None;
         let mut plain_link_start = 0;
-        let mut column = 0;
+        let mut columns = GlyphColumns::new(0);
+        let mut last_link_glyph = false;
         let mut row = 0;
         let mut row_start = 0;
         let mut plain_row_start = 0;
@@ -1884,11 +1889,11 @@ impl RenderOutput {
                     plain.push_str(&text[plain_from..at]);
                     plain_from = at + 1;
                     if let (Some(target), Some(from)) = (active, start) {
-                        if column > from {
+                        if columns.column() > from {
                             links.push(RowLink {
                                 row,
                                 start: from,
-                                end: column,
+                                end: columns.column(),
                                 plain: (plain_link_start, plain.len() - plain_row_start),
                                 drawn: target,
                             });
@@ -1899,7 +1904,8 @@ impl RenderOutput {
                     row += 1;
                     row_start = at + 1;
                     plain_row_start = plain.len();
-                    column = 0;
+                    columns = GlyphColumns::new(0);
+                    last_link_glyph = false;
                     borders = 0;
                     start = active.map(|_| 0);
                     plain_link_start = 0;
@@ -1940,7 +1946,7 @@ impl RenderOutput {
                         } else {
                             last_link = active;
                         }
-                        start = active.map(|_| column);
+                        start = active.map(|_| columns.column());
                         plain_link_start = plain.len() - plain_row_start;
                     } else if sequence == continuation {
                         active = if borders > 0 {
@@ -1948,19 +1954,19 @@ impl RenderOutput {
                         } else {
                             last_link
                         };
-                        start = active.map(|_| column);
+                        start = active.map(|_| columns.column());
                         plain_link_start = plain.len() - plain_row_start;
                     } else if sequence == anchor {
                         active = take(true).filter(|_| mapped(row));
-                        start = active.map(|_| column);
+                        start = active.map(|_| columns.column());
                         plain_link_start = plain.len() - plain_row_start;
                     } else if sequence == b"\x1b[0m" {
                         if let (Some(target), Some(from)) = (active.take(), start.take()) {
-                            if column > from {
+                            if columns.column() > from {
                                 links.push(RowLink {
                                     row,
                                     start: from,
-                                    end: column,
+                                    end: columns.column(),
                                     plain: (plain_link_start, plain.len() - plain_row_start),
                                     drawn: target,
                                 });
@@ -1970,13 +1976,51 @@ impl RenderOutput {
                     plain_from = end;
                     at = end;
                 }
-                byte if byte.is_ascii() => {
-                    column += usize::from((0x20..0x7f).contains(&byte));
+                b'\t' => {
+                    columns.tab(usize::MAX);
+                    last_link_glyph = false;
                     at += 1;
+                }
+                byte if (b' '..=b'~').contains(&byte) && columns.allows_ascii_run() => {
+                    let len = bytes[at..]
+                        .iter()
+                        .take_while(|byte| (b' '..=b'~').contains(*byte))
+                        .count();
+                    columns.ascii_run(len, bytes[at + len - 1]);
+                    last_link_glyph = active.is_some();
+                    at += len;
                 }
                 _ => {
                     let ch = text[at..].chars().next().unwrap_or(' ');
-                    column += UnicodeWidthChar::width(ch).unwrap_or(0);
+                    let before = columns.column();
+                    match columns.push(ch) {
+                        GlyphAdvance::Cell { start, width } => {
+                            last_link_glyph = active.is_some();
+                            if width == 2 && last_link_glyph {
+                                wide_link_glyphs.push((row, start));
+                            }
+                        }
+                        GlyphAdvance::Append {
+                            start: lead,
+                            widened: true,
+                        } => {
+                            if last_link_glyph {
+                                wide_link_glyphs.push((row, lead));
+                                if let Some(previous) = links
+                                    .last_mut()
+                                    .filter(|link| link.row == row && link.end == before)
+                                {
+                                    previous.end = columns.column();
+                                }
+                            }
+                            // A style or link opening inside the existing glyph
+                            // cannot own a new cell of that glyph.
+                            if start == Some(before) {
+                                start = active.map(|_| columns.column());
+                            }
+                        }
+                        GlyphAdvance::Append { .. } | GlyphAdvance::Ignore => {}
+                    }
                     at += ch.len_utf8();
                 }
             }
@@ -1993,11 +2037,11 @@ impl RenderOutput {
             );
             plain.push_str(&text[plain_from..]);
             if let (Some(target), Some(from)) = (active, start) {
-                if column > from {
+                if columns.column() > from {
                     links.push(RowLink {
                         row,
                         start: from,
-                        end: column,
+                        end: columns.column(),
                         plain: (plain_link_start, plain.len() - plain_row_start),
                         drawn: target,
                     });
@@ -2280,6 +2324,29 @@ impl RenderOutput {
         let first = links.partition_point(|link| link.row < row);
         let last = first + links[first..].partition_point(|link| link.row == row);
         &links[first..last]
+    }
+
+    /// Link eligibility uses the same glyph leads as painting. A clipped
+    /// wide glyph is erased by Canvas, so neither half remains a target.
+    pub(crate) fn link_in_columns(
+        &self,
+        row: usize,
+        column: usize,
+        visible: std::ops::Range<usize>,
+    ) -> Option<&RowLink> {
+        let wide = &self.index.wide_link_glyphs;
+        if (column.checked_add(1) == Some(visible.end)
+            && wide.binary_search(&(row, column)).is_ok())
+            || (column == visible.start
+                && column
+                    .checked_sub(1)
+                    .is_some_and(|lead| wide.binary_search(&(row, lead)).is_ok()))
+        {
+            return None;
+        }
+        self.links_on(row)
+            .iter()
+            .find(|hit| column >= hit.start && column < hit.end)
     }
 
     pub(crate) fn row_contains_line(&self, row: usize, line: usize) -> bool {
@@ -5858,6 +5925,108 @@ fn stretch_width(stretch: &str) -> usize {
         index = end;
     }
     count
+}
+
+/// Incremental geometry shared by row indexing and cell painting. Escape
+/// parsing, styles, clipping and source-boundary admission remain with callers.
+#[derive(Clone, Copy)]
+pub(crate) struct GlyphColumns {
+    origin: usize,
+    column: usize,
+    previous: char,
+    last: Option<GlyphLead>,
+}
+#[derive(Clone, Copy)]
+struct GlyphLead {
+    column: usize,
+    base: Option<char>,
+    width: usize,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum GlyphAdvance {
+    Cell { start: usize, width: usize },
+    Append { start: usize, widened: bool },
+    Ignore,
+}
+impl GlyphColumns {
+    pub(crate) fn new(origin: usize) -> Self {
+        Self {
+            origin,
+            column: origin,
+            previous: ' ',
+            last: None,
+        }
+    }
+    pub(crate) fn column(&self) -> usize {
+        self.column
+    }
+    pub(crate) fn allows_ascii_run(&self) -> bool {
+        self.previous != '\u{200d}'
+    }
+    pub(crate) fn ascii_run(&mut self, len: usize, last: u8) {
+        debug_assert!(len > 0 && (b' '..=b'~').contains(&last));
+        self.column += len;
+        self.last = Some(GlyphLead {
+            column: self.column - 1,
+            base: Some(char::from(last)),
+            width: 1,
+        });
+        self.previous = ' ';
+    }
+    pub(crate) fn tab(&mut self, limit: usize) {
+        self.column += (8 - (self.column - self.origin) % 8).min(limit.saturating_sub(self.column));
+        self.last = None;
+    }
+    // This shared scalar step sits inside both hot loops. Inlining preserves
+    // caller ASCII knowledge and avoids materializing the cursor per call.
+    #[inline(always)]
+    pub(crate) fn push(&mut self, ch: char) -> GlyphAdvance {
+        if dropped_control(ch) {
+            return GlyphAdvance::Ignore;
+        }
+        let width = UnicodeWidthChar::width(ch).unwrap_or(0);
+        let joined = continues_glyph(self.previous, ch);
+        self.previous = ch;
+        if let Some(last) = &mut self.last {
+            if width == 0 || joined {
+                let widened = ch == '\u{fe0f}'
+                    && last.width == 1
+                    && last.base.is_some_and(emoji_presentation);
+                if widened {
+                    last.width = 2;
+                    self.column += 1;
+                }
+                last.base = None;
+                return GlyphAdvance::Append {
+                    start: last.column,
+                    widened,
+                };
+            }
+        }
+        if width == 0 {
+            return GlyphAdvance::Ignore;
+        }
+        let start = self.column;
+        self.column += width;
+        self.last = Some(GlyphLead {
+            column: start,
+            base: Some(ch),
+            width,
+        });
+        GlyphAdvance::Cell { start, width }
+    }
+}
+
+/// The controls Canvas discards rather than placing in a cell.
+fn dropped_control(ch: char) -> bool {
+    matches!(ch, '\0'..='\x1f' | '\x7f'..='\u{9f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+}
+
+fn emoji_presentation(base: char) -> bool {
+    let mut pair = [0; 8];
+    let len = base.encode_utf8(&mut pair).len();
+    '\u{fe0f}'.encode_utf8(&mut pair[len..]);
+    std::str::from_utf8(&pair[..len + 3]).is_ok_and(|pair| pair.width() == 2)
 }
 
 /// Whether `ch` joins the glyph before it: a zero-width joiner, a variation

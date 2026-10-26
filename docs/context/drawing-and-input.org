@@ -1699,6 +1699,13 @@ or pointer dispatch.
 
 * Current implementation and debt
 
+- Canvas text advancement uses the shared render =GlyphColumns= cursor, also
+  consumed by document link indexing. Canvas still owns ANSI decoding,
+  clipping, styled cells and character-column records. The copied-cell source
+  witness collector consumes those same records and retains its admission
+  policy. A clipped wide linked glyph has no pointer target on its erased
+  half.
+
 [[file:../../notes/C558/index.org][Top and bottom splits]] use the existing frame tree with =Axis::Rows=.
 The shared =buffer::Fit::frame_layout= capability supplies local layout facts
 without frame callers branching on the view implementation. The frame retains
