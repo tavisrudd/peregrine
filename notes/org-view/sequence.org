@@ -48,9 +48,6 @@ every other member depends on it.
 :ADDED: [2026-10-05 Mon 19:36]
 :END:
 
-- [[file:../C919/index.org][C919]] — Raw-read test fails with Interrupted under an optimized test build.
-- [[file:../C823/index.org][C823]] — Bracketed paste is never enabled.
-- [[file:../C839/index.org][C839]] — Terminal outline job failures.
 - [[file:../C922/index.org][C922]] — Last visible row of a Rust link preview stays uncoloured.
 - [[file:../C343/index.org][C343]] — Bound captured subprocess output.
 - [[file:../C63/index.org][C63]] — Cancelled source revisit loses retained state.

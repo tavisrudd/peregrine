@@ -1,0 +1,65 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C924
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   Backlog triage 2026-10-26: codex-5 found 53 unsequenced defect cards whose cause needs a controlled reproduction before ranking or closing
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 537841f5-8286-464c-bc86-e879d28e6ba8
+:ID: org:01a179a8-106b-76be-9119-60c31ef797a6
+:ADDED: [2026-10-26 Mon 12:20]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-26 Mon 12:20]
+  Agent: opus-5.5-medium
+  Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
+:END:
+#+title: C924 — Reproduce unconfirmed defect cards
+#+date: 2026-10-26
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a179a8-106a-71b0-9d6d-4fa87713b6f0
+:ADDED: [2026-10-26 Mon 12:20]
+:END:
+
+The 2026-10-26 backlog triage read the unsequenced TODO cards against main and
+could not tell from the code alone whether these defect cards still hold:
+C102 C111 C124 C162 C191 C311 C314 C323 C334 C345 C349 C352 C369 C370 C372 C376 C377 C379 C382 C384 C385 C388 C389 C402 C405 C410 C411 C415 C417 C425 C439 C442 C445 C452 C453 C454 C463 C485 C528 C538 C540 C541 C542 C554 C560 C572 C574 C580 C612 C726 C727 C731 C791.
+This card settles each one by reproducing it, so it can be ranked as a real bug
+or closed. It is global: each listed card names its own mode and screen.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a179a8-106a-71b0-9d6d-4fa756440cf8
+:ADDED: [2026-10-26 Mon 12:20]
+:END:
+
+Research only: no source changes and no commits. Allowed: building and running
+the viewer and tests from the worker's worktree, private tmux servers per
+docs/context/ui-testing.org, focused existing tests, and notes on the listed
+cards and on this card.
+
+Done when:
+- [ ] Every listed card has a dated "Reproduction" note under its first TODO
+  heading: reproduced (with the exact steps, width and screen), not reproduced
+  (with what was tried and the code that now prevents it), or cannot judge
+  (with what is missing).
+- [ ] A table under the task below lists card, result and the recommended
+  placement: real bug, small fix, close, or keep with a reason.
+
+Stop and record if: a reproduction needs a source change, a wall-time run or
+more than about fifteen minutes on one card; record what was tried and move to
+the next card.
+
+* TODO Reproduce unconfirmed defect cards
+:PROPERTIES:
+:ID: org:01a179a8-106a-71b0-9d6d-4fa638663e91
+:ADDED: [2026-10-26 Mon 12:20]
+:END:
+
+Work the listed cards in batches of about ten in the order above, reporting
+`ready` after each batch so the supervisor can rank or close them. Change no
+card state; the supervisor does that.

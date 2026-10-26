@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C919
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C910 opt-level-1 test arm 2026-10-24: raw_read_through_ui_decoding_and_observation_allocates_nothing unwraps an EINTR read
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: dab8287b-f537-4b44-920f-33d75f4e1b80
 :ID: org:01a17029-aa3d-73e1-a637-363c385b6299
 :ADDED: [2026-10-24 Sat 16:05]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-26 Mon 12:20]
+  Agent: opus-5.5-medium
+  Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
 :END:
 #+title: C919 — Raw-read allocation test fails with Interrupted under an optimized test build
 #+date: 2026-10-24
