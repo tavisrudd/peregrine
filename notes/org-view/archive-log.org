@@ -675,6 +675,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-26 Mon 10:54] [[file:../C865/index.org][C865]] — CANCELLED: Merged bounded writer opening and shutdown into C851.
 - [2026-10-26 Mon 10:54] [[file:../C752/index.org][C752]] — CANCELLED: Keep immediate directory selection; previews never block it.
 - [2026-10-26 Mon 12:29] [[file:../C919/index.org][C919]] — Landed 22a82183 (test-only; supervisor diff check)
+- [2026-10-26 Mon 12:52] [[file:../C839/index.org][C839]] — Landed 5f0789fa (reviewed, 0 defects)
 * meta
 :PROPERTIES:
 :LANE:     org-view

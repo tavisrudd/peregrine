@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C839
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C364 bug hunt finding (2026-10-21)
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,28 @@
 :ID: org:01a161f2-4add-775f-8eed-70bc29abfa43
 :ADDED: [2026-10-21 Wed 21:50]
 :END:
+:CLOCK:
+CLOCK: [2026-10-26 Mon 12:21]--[2026-10-26 Mon 12:22] => 0:01
+CLOCK: [2026-10-26 Mon 12:22]--[2026-10-26 Mon 12:46] => 0:24
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-26 Mon 12:20]
+  Agent: opus-5.5-medium
+  Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
+- Clock-in [2026-10-26 Mon 12:21]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a179a8-8a6b-7772-a9fe-2943a0c6d1e9
+- Clock-out [2026-10-26 Mon 12:22]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a179a8-8a6b-7772-a9fe-2943a0c6d1e9
+- Clock-in [2026-10-26 Mon 12:22]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a179a8-8a6b-7772-a9fe-2943a0c6d1e9
+- Clock-out [2026-10-26 Mon 12:46]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a179a8-8a6b-7772-a9fe-2943a0c6d1e9
+- Card state STARTED → DONE [2026-10-26 Mon 12:52]
+  Note: Landed 5f0789fa (reviewed, 0 defects)
   Agent: opus-5.5-medium
   Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
 :END:
@@ -63,27 +83,130 @@ thread scheduling ([[file:../C793/index.org][C793]]), outline grammar
 changes, and any second worker or retry loop.
 
 Done when:
-- [ ] Regression tests that fail on main drive a failed start, an early
+- [X] Regression tests that fail on main drive a failed start, an early
   =Err= and a panic of the outline job; each clears the pending state, shows
   the original diagnostic in place of "Outline is still loading", and keeps
   literal source viewable.
-- [ ] Reload's outline wait returns at the observed failure without waiting
+- [X] Reload's outline wait returns at the observed failure without waiting
   for a real timeout; the tests use no sleeps beyond the existing poll step.
-- [ ] A panic or failed start of the whole-parse job resolves the colour
+- [X] A panic or failed start of the whole-parse job resolves the colour
   promise, so window rows become the exact rows.
-- [ ] UI check at 100 and 54 columns: a tree command after a forced outline
+- [X] UI check at 100 and 54 columns: a tree command after a forced outline
   failure reports the failure, and the source scrolls and colours normally.
 
 Stop and record if: reporting the failure needs a new outline state shared
 with document views, or the WorkerJob result cannot be polled without
 blocking the UI thread.
 
-* TODO Ready-or-failed outline state
+* DONE Ready-or-failed outline state
 :PROPERTIES:
 :ID: org:01a161f2-4add-775f-8eed-70b9cfceb058
 :ADDED: [2026-10-21 Wed 21:50]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-26 Mon 12:46] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a179a8-8a6b-7772-a9fe-2943a0c6d1e9
 :END:
 
 Poll the retained outline job's terminal result alongside the channel and
 publish one explicit ready or failed outline state; move the colour fallback
 to a guard that runs on every exit of the job, unwinding included.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a179a9-ccab-70d8-8228-56abcc62007f
+:ADDED: [2026-10-26 Mon 12:22]
+:END:
+The failed-start acceptance gate needs a deterministic worker-start fixture.
+The existing =WorkerJob= API exposes no start-failure injection. Its pool
+submission and thread creation are private, and the existing test constructor
+only makes an expired job. Returning a start-shaped error from a running
+closure would exercise early error handling, not a failed start or disposal
+of the unrun colour-fallback guard.
+
+May this card also change
+[[file-rev:0a332020:src/worker.rs][worker fixtures]] and, if needed,
+[[file-rev:0a332020:src/worker/pool.rs][pool fixtures]]
+for a narrowly scoped test-only start-failure fixture?
+That would allow a real submission failure without exhausting host threads
+or changing process resource limits. The production outline fix can stay
+within the existing allowed paths.
+
+The retained job already exposes nonblocking =poll= and =result_ready=;
+no shared document-outline state or UI-thread wait appears necessary.
+
+Approved exception: the supervisor permits the requested test-only fixture.
+Pool changes are permitted only if needed. Production behaviour and the
+non-test WorkerJob API remain unchanged. The production outline fix stays
+within the original allowed paths.
+
+** Outcome
+:PROPERTIES:
+:ID: org:01a179b1-dcd6-7391-af45-b65e61af3111
+:ADDED: [2026-10-26 Mon 12:31]
+:END:
+Outline job failures now finish the source window's pending state and retain
+its original diagnostic for tree commands and reload. An unrun or unwinding
+whole-parse closure resolves its colour promise, so window syntax rows
+become exact. Attached windows retain the same terminal failure.
+
+Deterministic coverage exercises submission failure before the closure runs,
+an early error and a caught panic. Each case acknowledges syntax publications
+before polling, then verifies terminal outline admission independently of that
+generation. Reload returns the retained diagnostic without a timeout wait.
+Restoring main's success-only collection makes the regression fail immediately
+because the terminal job leaves the outline pending.
+
+Private-terminal checks at 100 and 54 columns showed the forced diagnostic
+in the echo row after the tree command. Source paging, resizing, the current
+line marker and syntax colours remained usable. The temporary forced-error
+branch used for this visual check was removed before the final checks.
+
+Cost estimate: a started, pending outline adds one bounded channel/job poll
+under its existing service lock per admitted preparation pass. This should
+cost well below a microsecond in the uncontended case. Settled and deferred
+preview outlines add no channel probes. No row or frame loop was added.
+
+The final branch tip =8ee41774= passes formatting, all-target clippy with
+warnings denied, and the full workspace test suite after rebasing onto
+=cfcbce53=. Source scroll and jump frame checks at both widths found no
+inconsistent frames. The checker skips scroll-offset, header and colour
+comparisons for wrapped phone rows; its current-line checks still ran.
+
+The default fast instruction guard passed against =cfcbce53= on core 17,
+using native bench-fast builds with Rust 1.99.0 at 170 by 48 and 54 by 30.
+Every cohort passed the guard's 1% equivalence test; the largest A/A
+instruction deviation was 0.328%. This supports unchanged settled-motion
+cost, without timing failed-job admission or claiming a speed improvement.
+
+** Review 2026-10-26
+:PROPERTIES:
+:ID: org:01a179c4-b987-7793-b5a6-d6f29250109e
+:ADDED: [2026-10-26 Mon 12:51]
+:END:
+
+Verdict: =8ee41774= land. No defects found in the Rust source window's
+outline/tree, reload and colour-fallback changes against =793bb01d=.
+
+- The retained outline outcome carries prepared facts or the original error.
+  Job collection uses nonblocking poll; terminal failure clears pending
+  outline/header state and reaches tree-command diagnostics. Reload returns
+  that error through its existing worker-only wait. No UI-thread wait was added.
+- The fallback guard is captured before submission. Dropping an unrun closure,
+  early error and unwinding all resolve the whole-parse colour promise;
+  attached windows retain the same failure. The regression covers all three.
+- The worker exception stays test-only: the thread-local injection and setter
+  are cfg(test), and non-test submission executes the original pool/thread
+  start expression through a local closure. No production worker policy or
+  pool change was introduced.
+- Removing terminal-result collection makes the new regression fail with
+  "terminal job left the outline pending". Restoring the fix passes it.
+  A temporary forced-error debug build showed the retained diagnostic at 100
+  and 54 columns; both opened screenshots retain syntax colours and coherent
+  source/modeline rows. Scrolling and resizing remain usable. Review mutations
+  were removed, private viewers stopped and the ordinary debug build restored.
+- The recorded fast comparison uses the source-equivalent =cfcbce53= control
+  and passes its instruction guard with an A/A null. It supports settled-motion
+  cost, not failed-job latency. Review did not repeat measurements or the
+  worker's recorded full workspace/clippy checks.
