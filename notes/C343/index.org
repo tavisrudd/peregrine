@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C343
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C341 read-only review: unbounded pipe queues and retained output can exhaust memory before deadlines
 :CREATED_BY: gpt-6.1-sol-medium
@@ -10,8 +10,35 @@
 :ID: org:01a10a50-faf3-78ab-b91f-94a4d8226f47
 :ADDED: [2026-10-04 Sun 21:27]
 :END:
+:CLOCK:
+CLOCK: [2026-10-26 Mon 13:40]--[2026-10-26 Mon 13:42] => 0:02
+CLOCK: [2026-10-26 Mon 13:45]--[2026-10-26 Mon 14:11] => 0:26
+CLOCK: [2026-10-26 Mon 14:18]--[2026-10-26 Mon 14:37] => 0:19
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-26 Mon 13:40]
+  Agent: opus-5.5-medium
+  Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
+- Clock-in [2026-10-26 Mon 13:40]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a179a8-8ad8-7811-a61f-e69d5df3ee65
+- Clock-out [2026-10-26 Mon 13:42]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a179a8-8ad8-7811-a61f-e69d5df3ee65
+- Clock-in [2026-10-26 Mon 13:45]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a179a8-8ad8-7811-a61f-e69d5df3ee65
+- Clock-out [2026-10-26 Mon 14:11]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a179a8-8ad8-7811-a61f-e69d5df3ee65
+- Clock-in [2026-10-26 Mon 14:18]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a179a8-8ad8-7811-a61f-e69d5df3ee65
+- Clock-out [2026-10-26 Mon 14:37]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a179a8-8ad8-7811-a61f-e69d5df3ee65
+- Card state STARTED → DONE [2026-10-26 Mon 14:46]
+  Note: Landed 88a197a0, 75cff720 (reviewed, 0 defects after one fix round)
   Agent: opus-5.5-medium
   Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
 :END:
@@ -25,9 +52,12 @@
 :ADDED: [2026-10-04 Sun 21:27]
 :END:
 
-[[file-rev:f440f2e3:src/worker.rs][spawn_pipe_reader]] uses an unbounded chunk channel. =run_command= retains every
-stdout chunk and drains stderr only after the child finishes. A streaming
-callback does not disable stdout retention or bound queued stderr.
+The historical review found unbounded chunk queues and retained output in
+[[file-rev:f440f2e3:src/worker.rs][spawn_pipe_reader and run_command]].
+The current runner has bounded queues and concurrent stderr collection, but
+ordinary capture still retains unlimited data and streaming callbacks retain
+a duplicate stdout copy. Existing optional caps conflate overflow and callback
+stop.
 
 Origin: user-requested whole-codebase review, confirmed by static inspection.
 Existing callback callers include query file discovery and xref; ordinary capture
@@ -46,14 +76,53 @@ Allowed paths: src/worker.rs, subprocess callers only to specify capture needs,
 focused worker/caller tests, background and measurement context, and this card.
 
 Gate: One shared capture policy bounds queued and retained bytes for both pipes,
-including the exit drain. Both streams progress while the child runs. Overflow
-is an explicit unsuccessful outcome; successful consumers never receive silently
-truncated data. Deadline, cancellation and kill-before-reap cleanup remain valid.
+including the exit drain. Both streams progress while the child runs. Stdout
+overflow is an explicit unsuccessful outcome; successful consumers never receive
+silently truncated data. Deadline, cancellation and kill-before-reap cleanup remain valid.
 
-* TODO Bound captured subprocess output
+Done when:
+- [X] One shared worker capture policy bounds both pipe queues, scratch,
+  retained output and exit drains. Both pipes progress concurrently.
+- [X] Full-capture overflow is distinct from normal exit and callback stop,
+  including overflow found after exit. Successful data remains complete.
+- [X] Existing streaming consumers use callback-only stdout where they already
+  own accumulation or parsing. Each caller states its data budget; diagnostic
+  excerpts carry an explicit truncation indicator.
+- [X] Deterministic flood, exact-limit, exit-drain, callback-stop and full-queue
+  cancellation regressions prove bounded retention and reader/process teardown.
+- [X] Affected discovery/capture costs are compared with an interleaved A/A
+  null on core 18. Context, formatting, warning-free workspace/all-target
+  clippy and full workspace tests pass on the final rebased tip. Independent
+  review remains required before admission.
+
+Stop and record if: the fix needs a new owner, a copied implementation or a
+user-visible policy choice, including how truncated output is presented or
+which previously uncapped successful results become failures. Similar existing
+owners may enter scope after their paths and reason are recorded here. The
+implementation budget is two approaches or about two hours without meeting
+these gates.
+
+* DONE Bound captured subprocess output
 :PROPERTIES:
 :ID: org:01a10a50-faf0-763d-a280-a80384f3a46e
 :ADDED: [2026-10-04 Sun 21:27]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-26 Mon 14:08] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a179a8-8ad8-7811-a61f-e69d5df3ee65
+- State "TODO"       from "DONE" [2026-10-26 Mon 14:09] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a179a8-8ad8-7811-a61f-e69d5df3ee65
+- State "DONE"       from "TODO" [2026-10-26 Mon 14:11] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a179a8-8ad8-7811-a61f-e69d5df3ee65
+- State "TODO"       from "DONE" [2026-10-26 Mon 14:25] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a179a8-8ad8-7811-a61f-e69d5df3ee65
+- State "DONE"       from "TODO" [2026-10-26 Mon 14:37] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a179a8-8ad8-7811-a61f-e69d5df3ee65
 :END:
 
 Implement one worker capture policy and migrate affected callers in the same
@@ -75,3 +144,262 @@ full queues. Check partial-output policy, callback-stop behavior, reader teardow
 and process-group cleanup. Compare affected discovery/capture costs and run the
 repository checks. This shared worker change needs independent review before
 admission; it is not a bounded one-line cap fix.
+
+Current inspection: the runner already uses four-slot pipe queues with 64 KiB
+reader buffers and drains stderr during execution. Existing bounded runs cap
+reader delivery before enqueueing, including post-exit overflow detection.
+The remaining common gaps are uncapped ordinary capture, duplicate retention
+for callback consumers and the use of =Ended::Stopped= for both overflow and
+callback stop. The historical finding describes the earlier implementation.
+
+Existing contracts provide 64 MiB for query discovery and link-repair Git
+output. Directory discovery, zoxide, external handoff and tmux pickers already
+supply their own caps. Git blob/commit reads, delta output, project file lists,
+ID discovery, file-info Git subjects and LSP status have no byte ceiling.
+The file picker currently presents complete entries on timeout with its
+existing timeout indicator; an output cap needs a distinct failure path.
+Xref intentionally accepts callback-stop results once its hit limit is met.
+
+The existing worker remains the capture owner; no new owner or copied runner
+is needed.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a179f3-052e-701e-b637-b9ddcdeb6763
+:ADDED: [2026-10-26 Mon 13:42]
+:END:
+The blocking decision is the new user-visible policy for oversized output.
+The card requires complete successful results, but formerly uncapped Git and
+listing consumers have no existing byte contract from which to derive a cap.
+
+Proposed policy for review:
+- Full-capture overflow fails the operation with an explicit stream name and
+  byte budget, through its existing error presentation. A partial stdout
+  prefix cannot become a successful Git read or project file list.
+- Retain at most 16 KiB of diagnostic stderr. On overflow, fail the operation
+  and append =[stderr truncated after 16384 bytes]= to its existing diagnostic
+  presentation. Preserve callers that explicitly request a different cap.
+- For previously uncapped stdout, use 256 MiB for Git blob/commit and delta
+  captures, 64 MiB for project/ID path lists, and 1 MiB for file-info Git
+  summaries and LSP status. These are proposed new product limits, not limits
+  established by existing code. Keep existing query/link-repair budgets.
+- Callback-only stdout does not acquire a cumulative byte cap merely because
+  the runner sees the stream. Existing consumer limits and callback stop
+  remain authoritative; runner queues and parser fragments remain bounded.
+
+May these limits and failure/diagnostic presentation be adopted, or should
+previously uncapped data use a different policy? In particular, stderr-only
+floods would now fail an otherwise successful command rather than silently
+truncate its diagnostics. This decision is required by the assigned stop rule
+before implementation can select those semantics.
+
+Supervisor decision: approved the proposed stdout limits and callback-only
+policy. Stdout overflow fails through the caller's existing error path with
+the stream name and byte budget. Retain 16 KiB of stderr and append
+=[stderr truncated after 16384 bytes]=, but stderr overflow does not fail a
+command: its exit status decides success. Explicit caller stderr caps remain.
+This replaces the proposed stderr-failure policy above.
+
+Implementation scope: existing callers in =src/git_resource.rs=, =src/paths.rs=,
+=src/fix_org_links.rs=, =src/tui/file_picker.rs=,
+=src/tui/file_info/fetch.rs= and =src/xref/lsp.rs= state approved capture
+budgets. The existing Git fixture in =src/cli.rs= receives an explicit budget.
+=src/query/dependencies.rs= and =src/xref/dumb_jump.rs= already own streaming
+parsing; their stdout is callback-only. =src/directory/content.rs= migrates its
+intentional bounded-prefix search to callback stop, preserving its existing
+partial-result indicator rather than treating full-capture overflow as success.
+No capture implementation moves out of the shared worker.
+
+The approved limits also belong in =README.md='s existing Runtime tools
+contract, so that existing documentation owner enters scope. Fermi estimate:
+callback-only delivery removes a second full stdout allocation/copy, up to
+64 MiB in query discovery. Complete captures remain proportional to their
+explicit budgets; pipe transport remains constant-space. No input/draw loop
+or worker scheduling owner changes.
+
+** Implementation results
+:PROPERTIES:
+:ID: org:01a17a01-60b1-7547-8de7-80bb69ea5107
+:ADDED: [2026-10-26 Mon 13:57]
+:END:
+Capture limits are enforced before pipe enqueueing. Full stdout overflow is
+an I/O error, separate from callback stop. Callback-only stdout retains no
+runner copy, including during exit drain. Stderr continues draining after its
+prefix budget and marks excess without changing the command's exit status.
+Fixed queue slots, fixed scratch buffers and explicit exit-drain deadlines
+bound transport and cleanup. Receiver disconnection releases blocked sends;
+reader stop tokens also stop discard loops.
+
+Regression coverage includes exact-cap success, rapid exit, gated overflow
+published after a successful leader exit, simultaneous pipe floods, stderr-only
+success and failure, callback-only complete delivery, callback stop, cancellation,
+full-queue reader destruction and existing process-group cleanup. The terminal
+check displayed the stderr marker in the message log at desktop and phone
+widths; both opened screenshots show ordinary wrapping without escape residue.
+Return to the original Org buffer and ordinary source opening remain usable.
+
+A successful Git resource read with more than 16 KiB of diagnostic stderr
+still opens its complete source text at both widths. Both additional opened
+screenshots preserve syntax, source text and the revision modeline. The private
+terminal server and its viewers were stopped after inspection.
+
+[[file-rev:1c1fc4c9:src/worker.rs][Implementation and regression coverage]]
+passes formatting, workspace/all-target clippy with warnings denied and the full
+default-parallel workspace suite on the rebased tip. The README and background
+context describe the approved budgets and stderr excerpt semantics. Independent
+review is still required before admission.
+
+** Capture cost comparison
+:PROPERTIES:
+:ID: org:01a17a0a-eb5e-7149-a732-9e017edf1ef6
+:ADDED: [2026-10-26 Mon 14:08]
+:END:
+Retained bench-fast test executables compare =b08f73152a59= with =4fc6d7c1f6e5=
+using Rust 1.99.0 on core 18, with address randomization disabled. One warm-up
+per arm/case preceded six rounds rotating every control/candidate/A/A order.
+All recorded events were fully enabled. Load averages at completion were
+7.48, 6.34 and 5.56. Only instruction counts are interpreted; this is not a
+quiet-host wall-time or latency comparison.
+
+| Case                      | Candidate/control | A/A null  |
+|---------------------------+-------------------+-----------|
+| Complete 500 kB pipe input | 1.000720          | 0.999975  |
+| Small definition search   | 1.000177          | 0.999897  |
+
+These are median per-round instruction ratios. Capture's A/A range was
+0.999216–1.000938; discovery's was 0.999803–0.999988. Both cases retain their
+successful result assertions, and definition search finds the same declaration.
+The small instruction increases do not demonstrate a speedup. These cold,
+small fixtures do not establish latency or large-project throughput. The
+functional memory regression separately verifies complete callback delivery
+without retained runner stdout, and bounded full capture/excerpts.
+
+The capture case is the existing worker input/callback-stop regression. The
+search case uses the existing =dumb_jump_cost= harness with =needle= and three
+internal repetitions, from a directory containing only =src/tui.rs= with:
+
+#+begin_src rust
+pub fn needle() -> usize { 1 }
+fn call() { let _ = needle(); }
+#+end_src
+
+Fixture SHA-256:
+=314d49bc9ca790f4ed4da3d50a1f2243cb5693b666724a05eca7a56496a1241e=.
+Retain each committed revision with =scripts/retain-bin.sh --tests --fast-arm=
+using its control/candidate arm. Run the retained tests with =--exact=,
+=--nocapture= and one test at a time; the discovery harness also takes
+=--ignored=, =OV_DUMB_JUMP_NAMES=needle= and =OV_DUMB_JUMP_ROUNDS=3=.
+Count =instructions:u,branches:u,branch-misses:u,page-faults,minor-faults= with
+=perf stat=, pin with =taskset -c 18= and rotate all six arm orders. No additional
+cost harness or product owner was introduced.
+
+The final rebase is =1c1fc4c9=. Formatting, warning-free clippy and the full
+workspace suite pass on that exact tip. The comparison above measures the
+same capture patch before this final rebase; its caller budgets and pipe
+implementation are unchanged. Temporary fixtures and screenshots are removed;
+retained binaries remain available for review.
+** Review 2026-10-26
+:PROPERTIES:
+:ID: org:01a17a13-a27b-7477-b8d9-339493721016
+:ADDED: [2026-10-26 Mon 14:17]
+:END:
+Verdict: =1c1fc4c9= fix first. One P2 policy gap remains.
+
+1. P2, [[file-rev:1c1fc4c9:src/tui/file_info/fetch.rs][Git summary capture]],
+   line 135: stdout overflow becomes an empty Git history instead of the
+   approved error with stream and budget. Reproduce in an ordinary Org
+   window: make the Git fixture emit a summary longer than 1048576 bytes,
+   then open =x i=. At 100 and 54 columns, File info settles with metadata
+   and no Git section or error. Both opened screenshots confirm this.
+   The runner's error is discarded by =let Ok(output) ... else=.
+   The same gap exists in
+   [[file-rev:1c1fc4c9:src/xref/lsp.rs][LSP status probing]], lines 92–93:
+   overflow becomes a cold-server answer through =.ok()=. Likewise,
+   [[file-rev:1c1fc4c9:src/paths.rs][duplicate-ID tracked-path lookup]],
+   lines 480–489, turns overflow into an empty tracked set. Propagate at
+   least capture-overflow errors through the existing result/error owners,
+   retaining the stream name and budget; regress these caller outcomes.
+   Optional absence must not swallow this newly approved failure policy.
+
+The shared runner otherwise meets the capture policy. Readers cap delivery
+before enqueueing; bounded queue slots and fixed scratch remain independent
+of total output, and retained full stdout stays within its chosen budget.
+Stdout overflow becomes an error after exit drain too. Stderr keeps its
+bounded prefix plus marker and never changes a successful exit. Streaming
+stdout has no cumulative runner cap or retained copy. Cancellation, callback
+stop and reader teardown retain their existing owner. No UI-thread wait or
+per-frame work is introduced.
+
+Negative controls for overflow errors, late overflow, stderr marking and
+callback retention each fail their focused regression. Restoring the patch
+passes the worker checks, including exact bounds, combined floods, full-queue
+release and cancellation. Private-terminal Git reads at both widths preserve
+complete coloured source despite more than 16 KiB of stderr; failed reads
+show the truncation marker in =*log*=. All six screenshots were opened.
+
+The recorded core-18 comparison supports its limited instruction-only
+conclusion, without a speedup or latency claim. Retained test binaries exist;
+the measured capture/caller code is unchanged on the final rebased tip.
+No worker measurement, clippy or full workspace gate was repeated. Review
+mutations are restored and temporary viewers are stopped.
+
+** Review fix
+:PROPERTIES:
+:ID: org:01a17a1a-f33d-71da-9a84-fed688780440
+:ADDED: [2026-10-26 Mon 14:25]
+:END:
+Optional subprocess probes now use one shared =ProcessOutput::optional=
+conversion. A typed capture error remains an error; missing programs and
+unsuccessful exits retain their existing optional-absence behavior. File info,
+LSP readiness and tracked duplicate-path lookup propagate that result through
+their existing error owners. Git existence probing and tmux process detection
+use the same helper, extending scope to those similar existing owners in
+=src/tui/link_resolution.rs= and =src/tmux_pick.rs=. No per-caller overflow
+classification, new notice owner or duplicate implementation is introduced.
+
+File-info, readiness and tracked-path regressions use the existing isolated-test
+launcher with private subprocess fixtures. The LSP session regression also
+checks that a capture failure cannot poison the cold-server cache. C568 is
+saved as WIP =6c192501= while this review fix is completed.
+
+The file-info regression verifies the actual worker result and rendered panel
+at 100 and 54 columns. Private-terminal checks show the complete stdout/budget
+error at both widths; both screenshots were opened. An ordinary unsuccessful
+Git probe still presents metadata with no Git section, preserving its optional
+absence policy. Temporary viewers, fixtures and screenshots are removed.
+The earlier instruction comparison covers the initial capture implementation;
+this review fix adds no new throughput or latency claim.
+
+[[file-rev:75cff720:src/worker.rs][Review fix and shared optional-result conversion]]
+passes formatting, warning-free workspace/all-target clippy and the full
+workspace suite on the exact rebased tip. File-info panel rendering, LSP
+probe/cache behavior and tracked-path lookup now retain capture failures.
+The file-info error remains complete at both tested terminal widths.
+** Review 2026-10-26
+:PROPERTIES:
+:ID: org:01a17a28-e313-7462-8655-9cf06d414d67
+:ADDED: [2026-10-26 Mon 14:41]
+:END:
+Verdict: land =9fa987a7=. No defects in the finding-1 repair.
+
+[[file-rev:75cff720:src/worker.rs][ProcessOutput::optional]] classifies capture failures once, using the retained
+error type rather than message matching. File info, LSP readiness, tracked
+paths, Git existence and tmux process detection only forward its result.
+Their existing error owners receive the stream and budget; ordinary missing
+programs and unsuccessful exits keep optional-absence behavior. No copied
+classification, new notice owner, UI wait or hot-path work appears. LSP probe
+errors cannot enter the cold-server cache.
+
+Disabling the shared conversion makes the helper, all three original caller
+regressions and the LSP cache regression fail. Restoring it passes those
+checks and the LSP group, including cancellation and connection behavior.
+The File info regression checks its actual worker result and canvas text at
+100 and 54 columns, so an empty-history fallback cannot pass.
+
+Private-terminal checks at both widths show the complete stdout/budget error
+in the File info panel. Ordinary unsuccessful Git probes still show metadata
+without a Git section or error; closing either panel returns to the document.
+All four screenshots were opened. The earlier pipe bounds, capture budgets
+and stderr semantics are unchanged by this repair. No full worker gate or
+measurement was repeated. Review mutations are restored and private viewers
+and temporary artifacts are removed.

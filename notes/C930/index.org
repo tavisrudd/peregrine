@@ -1,0 +1,44 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C930
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Full workspace run on main 2026-10-26 after C343 landed: C919's isolated raw_read_through_ui_decoding_and_observation_allocates_nothing panicked in the child at input_listener.rs:1134 with Kind(Interrupted); passes 3/3 alone. C919's fix is incomplete.
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 537841f5-8286-464c-bc86-e879d28e6ba8
+:ID: org:01a17a2d-c0c3-73b6-9e08-4396afb1e29e
+:ADDED: [2026-10-26 Mon 14:46]
+:END:
+#+title: C930 — Isolated raw-read test still sees Interrupted on its completing read
+#+date: 2026-10-26
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a17a2d-c0c3-73b6-9e08-43956ed451ac
+:ADDED: [2026-10-26 Mon 14:46]
+:END:
+
+Isolated raw-read test still sees Interrupted on its completing read
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a17a2d-c0c3-73b6-9e08-439463bb3a5f
+:ADDED: [2026-10-26 Mon 14:46]
+:END:
+
+Define allowed paths and acceptance evidence before implementation.
+
+* TODO Isolated raw-read test still sees Interrupted on its completing read
+:PROPERTIES:
+:ID: org:01a17a2d-c0c3-73b6-9e08-43936bb3bde9
+:ADDED: [2026-10-26 Mon 14:46]
+:END:
+
+Refine this headline into a short, concrete outcome or unit of work before
+dispatch. Put dependencies in Context and detailed steps and the stopping
+condition in this task body.
+
+Keep task notes under the relevant TODO heading. Add reports and pinned
+=file-rev:= links here as work proceeds.

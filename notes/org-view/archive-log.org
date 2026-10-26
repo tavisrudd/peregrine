@@ -696,6 +696,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-26 Mon 13:54] [[file:../C925/index.org][C925]] — Landed 346b9a2d (test-only; supervisor diff check)
 - [2026-10-26 Mon 14:08] [[file:../C926/index.org][C926]] — Landed 2ea28655 (test-only; supervisor diff check)
 - [2026-10-26 Mon 14:22] [[file:../C823/index.org][C823]] — Landed 3e8baab3..78c2a679 (reviewed, 0 defects after two fix rounds)
+- [2026-10-26 Mon 14:46] [[file:../C343/index.org][C343]] — Landed 88a197a0, 75cff720 (reviewed, 0 defects after one fix round)
 * meta
 :PROPERTIES:
 :LANE:     org-view
