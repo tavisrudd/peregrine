@@ -356,3 +356,120 @@ fn maintenance_error_sanitizes_nested_path_on_stderr() {
     );
     assert!(stderr.contains("invalid-?]0;C825?.org"), "{stderr:?}");
 }
+
+#[test]
+fn inherited_bases_repair_historical_links_without_changing_source_offsets() {
+    let repo = Repo::new();
+    for path in [
+        "historical/gone.org",
+        "historical/child/nested.org",
+        "historical/ spaced.org ",
+        "historical/base::named/item.org",
+        "notes/local.org",
+        "plain.org",
+    ] {
+        repo.write(path, "* Target\n<<chosen>>\nHistorical body.\n");
+    }
+    for path in ["gone.org", "nested.org", "local.org"] {
+        repo.write(path, "* Wrong root target\n");
+    }
+    let pin = repo.commit("historical targets");
+    let short = repo.git(&["rev-parse", "--short=8", &pin]);
+    repo.git(&["rm", "-r", "historical", "notes/local.org"]);
+    repo.commit("remove historical files");
+    let links = format!(
+        ":PROPERTIES:\r\n:BASE-DIRECTORY: ../historical\r\n:END:\r\n\
+         Preamble λ [[file-rev:{pin}:gone.org::chosen][historical]]\r\n\
+         [[file-rev:{pin}: spaced.org ::chosen][filename spaces]]\r\n\
+         * Parent\r\n:PROPERTIES:\r\n:BASE-DIRECTORY: child\r\n:END:\r\n\
+         [[file-rev:{pin}:nested.org::chosen][nested]]\r\n\
+         ** Dot override\r\n:PROPERTIES:\r\n:BASE-DIRECTORY: .\r\n:END:\r\n\
+         [[file-rev:{pin}:nested.org::chosen][dot inherits parent]]\r\n\
+         ** Relative override\r\n:PROPERTIES:\r\n:BASE-DIRECTORY: ..\r\n:END:\r\n\
+         [[file-rev:{pin}:gone.org::chosen][back to file base]]\r\n\
+         *** Delimiter base\r\n:PROPERTIES:\r\n:BASE-DIRECTORY: base::named\r\n:END:\r\n\
+         [[file-rev:{pin}:item.org::chosen][typed base path]]\r\n\
+         * Sibling\r\n[[file-rev:{pin}:gone.org::chosen][sibling]]\r\n\
+         * Literal property\r\n#+begin_example\r\n:PROPERTIES:\r\n:BASE-DIRECTORY: /wrong\r\n:END:\r\n#+end_example\r\n\
+         [[file-rev:{pin}:gone.org::chosen][literal property ignored]]\r\n"
+    );
+    let dot =
+        format!(":PROPERTIES:\n:BASE-DIRECTORY: .\n:END:\n[[file-rev:{pin}:local.org::chosen]]\n");
+    let ordinary = format!("[[file-rev:{pin}:plain.org::chosen]]\n");
+    for (path, source) in [
+        ("notes/bases.org", &links),
+        ("notes/dot.org", &dot),
+        ("notes/plain.org", &ordinary),
+    ] {
+        repo.write(path, source);
+    }
+    repo.commit("authored links");
+    let dry = repo.ov(&["fix-org-links", "--dry-run", "notes"]);
+    assert_eq!(dry.status.code(), Some(0), "{}", text(&dry));
+    for (path, source) in [
+        ("notes/bases.org", &links),
+        ("notes/dot.org", &dot),
+        ("notes/plain.org", &ordinary),
+    ] {
+        assert_eq!(fs::read_to_string(repo.0.join(path)).unwrap(), *source);
+    }
+    let applied = repo.ov(&["fix-org-links", "notes"]);
+    assert_eq!(applied.status.code(), Some(0), "{}", text(&applied));
+    assert_eq!(text(&dry), text(&applied));
+    for (path, source) in [
+        ("notes/bases.org", &links),
+        ("notes/dot.org", &dot),
+        ("notes/plain.org", &ordinary),
+    ] {
+        assert_eq!(
+            fs::read_to_string(repo.0.join(path)).unwrap(),
+            source.replace(&pin, &short)
+        );
+    }
+    let again = repo.ov(&["fix-org-links", "--dry-run", "notes"]);
+    assert_eq!(again.status.code(), Some(0), "{}", text(&again));
+    assert!(text(&again).contains("0 repaired"));
+}
+
+#[test]
+fn authored_base_is_authoritative_and_renames_keep_its_relative_spelling() {
+    let repo = Repo::new();
+    repo.write("historical/old.org", "* Target\n<<chosen>>\n");
+    repo.write("only-root.org", "* Root-only target\n");
+    repo.commit("targets");
+    repo.git(&["mv", "historical/old.org", "historical/new.org"]);
+    let pin = repo.commit("rename");
+    let short = repo.git(&["rev-parse", "--short=8", &pin]);
+    repo.git(&["rm", "historical/new.org"]);
+    repo.commit("remove renamed target");
+    let original = format!(":PROPERTIES:\n:BASE-DIRECTORY: historical\n:END:\n[[file-rev:{pin}:old.org::chosen][renamed]]\n[[file-rev:{pin}:only-root.org][must stay unresolved]]\n");
+    let absolute = repo.0.join("only-root.org");
+    let base = repo.0.join("historical");
+    let original = format!("{original}* Invalid declaration\n:PROPERTIES:\n:BASE-DIRECTORY:\n:END:\n[[file-rev:{pin}:only-root.org][invalid base]]\n[[file-rev:{pin}:{}][absolute bypass]]\n** Absolute override\n:PROPERTIES:\n:BASE-DIRECTORY: {}\n:END:\n[[file-rev:{pin}:old.org::chosen][valid override]]\n", absolute.display(), base.display());
+    repo.write("links.org", &original);
+    repo.commit("links");
+    let dry = repo.ov(&["fix-org-links", "--dry-run", "links.org"]);
+    assert_eq!(dry.status.code(), Some(1), "{}", text(&dry));
+    assert_eq!(
+        fs::read_to_string(repo.0.join("links.org")).unwrap(),
+        original
+    );
+    let applied = repo.ov(&["fix-org-links", "links.org"]);
+    assert_eq!(applied.status.code(), Some(1), "{}", text(&applied));
+    assert_eq!(text(&dry), text(&applied));
+    let expected = original
+        .replace(&format!("{pin}:old.org"), &format!("{short}:new.org"))
+        .replace(
+            &format!("{pin}:{}", absolute.display()),
+            &format!("{short}:{}", absolute.display()),
+        );
+    assert_eq!(
+        fs::read_to_string(repo.0.join("links.org")).unwrap(),
+        expected
+    );
+    let again = repo.ov(&["fix-org-links", "--dry-run", "links.org"]);
+    assert_eq!(again.status.code(), Some(1));
+    assert!(text(&again).contains("0 repaired"));
+    assert!(text(&again).contains("2 unresolved"));
+    assert!(text(&again).contains("Invalid BASE-DIRECTORY"));
+}

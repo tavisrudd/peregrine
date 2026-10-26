@@ -1,7 +1,7 @@
 //! Conservative maintenance of revision-pinned links in tracked Org files.
 //! Git facts are read on one bounded worker; only a completed plan may write.
 
-use crate::file_link::{map_path, parsed_file_target};
+use crate::file_link::{map_path, parsed_file_target, LinkTarget};
 use crate::worker::{run_command, WorkerJob, WorkerPermit};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::io::{self, Read, Write};
@@ -293,7 +293,7 @@ impl Repository {
         filename: &str,
         search: &str,
         path: &Path,
-        source_root: &Path,
+        relative_root: Option<&Path>,
         permit: &WorkerPermit,
     ) -> Result<Repair, String> {
         let Some(mut commit) = self.commit(revision, permit)? else {
@@ -363,13 +363,14 @@ impl Repository {
         };
         let filename = if !renamed {
             filename.to_owned()
-        } else if self.root == source_root
-            && !Path::new(filename).is_absolute()
-            && !filename.starts_with("~/")
-        {
-            name
         } else {
-            self.root.join(name).to_string_lossy().into_owned()
+            let absolute = self.root.join(name);
+            relative_root
+                .filter(|_| !Path::new(filename).is_absolute() && !filename.starts_with("~/"))
+                .and_then(|base| absolute.strip_prefix(base).ok())
+                .unwrap_or(&absolute)
+                .to_string_lossy()
+                .into_owned()
         };
         Ok(Repair::Target(format!(
             "file-rev:{revision}:{filename}{}",
@@ -390,17 +391,46 @@ struct Auditor<'a> {
 }
 
 impl Auditor<'_> {
-    fn repair(&mut self, current: &Path, target: &str) -> Result<Repair, String> {
+    fn repair(
+        &mut self,
+        current: &Path,
+        target: &str,
+        offset: usize,
+        facts: &crate::document::structure::SourceFacts,
+    ) -> Result<Repair, String> {
         let Some((Some(revision), filename, search)) = parsed_file_target(target) else {
             return Ok(Repair::Unresolved(
                 "malformed revision-pinned link".to_owned(),
             ));
         };
+        // Absolute and home-relative filenames ignore authored base errors,
+        // exactly as document navigation does. All relative declarations are
+        // prepared once from the original source, before any replacement.
+        let directory = if crate::file_link::is_absolute_file_link(target) {
+            None
+        } else {
+            match facts.link_base(offset) {
+                Ok(base) => base,
+                Err(error) => return Ok(Repair::Unresolved(error.to_string())),
+            }
+        };
+        let authored_base = directory
+            .as_ref()
+            .map(|base| base.resolve(self.permit))
+            .transpose()?;
         let mut candidates = Vec::new();
-        for base in [current.parent().unwrap_or(&self.root), &self.root] {
-            if let Some(path) = map_path(base, filename) {
-                if !candidates.contains(&path) {
-                    candidates.push(path);
+        if directory.is_some() {
+            // Keep filename bytes and selectors separate, as navigation does.
+            let file = LinkTarget::new(target, directory)
+                .resolved_file(self.permit)?
+                .expect("validated pinned target");
+            candidates.push(file.filename);
+        } else {
+            for base in [current.parent().unwrap_or(&self.root), &self.root] {
+                if let Some(path) = map_path(base, filename) {
+                    if !candidates.contains(&path) {
+                        candidates.push(path);
+                    }
                 }
             }
         }
@@ -421,7 +451,9 @@ impl Auditor<'_> {
                 filename,
                 search,
                 &path,
-                &self.root,
+                authored_base
+                    .as_deref()
+                    .or_else(|| (root == self.root).then_some(self.root.as_path())),
                 self.permit,
             )?;
             if let Repair::Target(mut updated) = repair {
@@ -553,6 +585,16 @@ fn plan(
         let original = std::fs::read(&path).map_err(|error| format!("{name}: {error}"))?;
         let source =
             std::str::from_utf8(&original).map_err(|_| format!("{name}: Org file is not UTF-8"))?;
+        if !source.contains("[[file-rev:") {
+            continue;
+        }
+        let facts = crate::document::structure::SourceFacts::build_with_context(
+            source,
+            crate::document::LiteralView::NONE,
+            &crate::document::origins::Origins::default(),
+            path.parent().unwrap_or(&root),
+            Some(permit),
+        )?;
         let mut changes = Vec::new();
         for (start, _) in source.match_indices("[[file-rev:") {
             permit.check()?;
@@ -574,7 +616,7 @@ fn plan(
                 placeholders += 1;
                 continue;
             }
-            match auditor.repair(&path, target)? {
+            match auditor.repair(&path, target, start, &facts)? {
                 Repair::Target(new) => {
                     output.push_str(&format!(
                         "{prefix}: {} -> {}\n",

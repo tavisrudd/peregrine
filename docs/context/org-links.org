@@ -59,6 +59,12 @@ abbreviation of at least eight characters. Missing search destinations and
 ambiguous or unavailable history remain unresolved; the command never substitutes
 HEAD. Dry-run and application produce the same per-link records and summary.
 
+Relative pinned filenames use the same prepared file/node =BASE-DIRECTORY=
+inheritance as navigation. Each scanned link queries its original byte offset;
+explicit bases replace file-parent/repository-root guessing. Literal property
+text does not declare a base. Rename repairs keep filenames relative to the
+effective base when the destination is beneath it.
+
 Test and copied corpus directories, including =examples/link-test/=, are excluded
 and reported once per file. Known template revision tokens are reported as
 placeholders. Exit statuses are 0 for no unresolved links, 1 for unresolved links

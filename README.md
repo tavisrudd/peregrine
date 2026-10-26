@@ -109,6 +109,12 @@ commits. Missing anchors, unavailable commits and ambiguous replacements are
 reported and left unchanged. There is no fallback to HEAD. Adjacent repositories
 may supply targets, but only selected files in the current repository are edited.
 
+Relative pinned filenames honor file-level and inherited node `BASE-DIRECTORY`
+properties, including nested relative overrides, as navigation does. An authored
+base is authoritative; without one, maintenance keeps its file-parent and
+repository-root candidates. Renamed paths stay relative to the effective base
+when possible. Declarations inside literal blocks do not supply a base.
+
 Each link prints `FILE:LINE: old -> new` (with identical targets for unchanged
 links), or `FILE:LINE: unresolved: reason`, followed by a summary. `--dry-run`
 prints the same plan and writes nothing. Exit status is 0 with no unresolved
