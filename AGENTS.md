@@ -234,6 +234,10 @@ evidence; neither supplies another execution queue or overrides live card gates.
   when this task is likely to trip on it. No filler repeated across cards
   (lane, sequence, previous/next card, workflow, "the workflow checks
   pass"): the lane files and this guide already hold those.
+- A card names the mode and UI screen it concerns (for example the `x d`
+  directory picker, a source view, the tree) or says that it is global, and
+  spells out its terms: "selection" names whose selection, "paced" names the
+  frame-rate pacing. A reader arriving cold must know where to look.
 - Keep everything for a task in its `index.org`: notes, results and evidence go
   under the task heading they belong to. Create a separate
   `notes/C<ID>/report--<slug>.org` only when the output would bury the card,
