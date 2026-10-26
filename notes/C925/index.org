@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C925
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C910 duplicate review 2026-10-26 (P3); see the matching heading under C910's Duplicate review task
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,21 @@
 :ID: org:01a179d6-b15a-72c4-974e-c49c7ffd9c7e
 :ADDED: [2026-10-26 Mon 13:11]
 :END:
+:CLOCK:
+CLOCK: [2026-10-26 Mon 13:39]--[2026-10-26 Mon 13:52] => 0:13
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-26 Mon 13:39]
+  Agent: opus-5.5-medium
+  Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
+- Clock-in [2026-10-26 Mon 13:39]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a179f0-569b-77a0-9fe1-7e49049c014a
+- Clock-out [2026-10-26 Mon 13:52]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a179f0-569b-77a0-9fe1-7e49049c014a
+- Card state STARTED → DONE [2026-10-26 Mon 13:54]
+  Note: Landed 346b9a2d (test-only; supervisor diff check)
   Agent: opus-5.5-medium
   Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
 :END:
@@ -51,35 +64,57 @@ frameworks, test bodies' signal/readiness/allocation behavior, sleeps, deadlines
 threshold changes, production code, UI behavior and performance studies.
 
 Done when:
-- [ ] The local =isolated= wrapper delegates to the shared helper or is removed
+- [X] The local =isolated= wrapper delegates to the shared helper or is removed
   in favor of it. The remaining plain launchers for owner-publication wakes,
   late transport resize and raw wait admission use the same owner.
-- [ ] Preserve fixture-specific child environment and all test-body assertions.
+- [X] Preserve fixture-specific child environment and all test-body assertions.
   Already migrated raw-listener/raw-read tests are not converted again.
-- [ ] Every selected child runs exactly one test; an invalid exact selector is
+- [X] Every selected child runs exactly one test; an invalid exact selector is
   rejected even when the child exits successfully. Retain or extend existing
   helper coverage with a controlled negative case.
-- [ ] Focused isolation/listener tests, formatting, clippy and the final parallel
-  workspace suite pass. No UI screenshots or timing comparison are needed for
-  this test-only extraction.
+- [X] Focused isolation/listener tests, formatting, clippy and the final
+  parallel workspace suite pass. No screenshots or timing comparison are
+  needed for this test-only extraction.
 
 Stop and record if: a listed launcher needs substantive PTY/session setup,
 shared-helper behavior must change, or preserving the child environment needs
 new production paths. Budget is two approaches or two hours. Do not weaken a
 fixture assertion to fit the helper.
 
-* TODO Share the isolated test launcher
+* DONE Share the isolated test launcher
 :PROPERTIES:
 :ID: org:01a179d6-b15a-72c4-974e-c4993c5246c4
 :ADDED: [2026-10-26 Mon 13:11]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-26 Mon 13:51] \\
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a179f0-569b-77a0-9fe1-7e49049c014a
+:END:
 
-1. [ ] First enumerate the remaining plain launchers and their environment
+1. [X] First enumerate the remaining plain launchers and their environment
    settings;
    convert only those and the local wrapper to the existing shared helper. Keep
    process setup that is part of a fixture's behavior outside this extraction.
 
-2. [ ] Then verify invalid-selector rejection and run the affected
-   listener/helper
-   tests with their original signal, collection and allocation assertions. Record
-   any launcher deliberately kept separate and the substantive setup it owns.
+   The fixed-case launchers used only marker variables: owner publication
+   (=OV_TEST_DOORBELL_OWNERS=), late transport resize
+   (=OV_TEST_LATE_RAW_RESIZE=), and raw wait admission
+   (=OV_TEST_RAW_WAIT_ADMISSION=). The local wrapper's publication-generation
+   and counter-wrap cases had no extra environment. The affinity startup matrix
+   still uses a child-only =pre_exec= affinity syscall, and the terminal
+   contract probe creates a controlling PTY session with =openpty= and
+   =setsid=; both retain their substantive fixture setup. Existing raw-listener
+   and raw-read cases
+   already use =run_isolated= and remain unchanged.
+
+2. [X] Then verify invalid-selector rejection and run the affected
+   listener/helper tests with their original signal, collection and allocation
+   assertions. Record any launcher deliberately kept separate and the
+   substantive setup it owns.
+
+   The controlled successful-child/no-tests result is rejected, and the affected
+   listener cases pass with their existing signal, collection and allocation
+   assertions. The focused helper and listener tests pass after rebase, as do
+   formatting and clippy. The final parallel workspace suite also passes.
+   Source changes are in commit =45308acb=.
