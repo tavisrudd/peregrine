@@ -52,6 +52,18 @@ retain the captured revision, while current-file and directory classification
 use the existing worker path. Ctrl-click does not move the origin's source point.
 
 * Modules
+
+Owned source resume preparation captures its window before applying a target,
+with fold publication disabled. A cancelled return keeps a =resume_origin=
+restoration intent on the retained facade. Receipt collection does not rebuild
+rows or publish attempted folds. The next ordinary resume worker refreshes
+canonical folds, discards this unpublished attempt, and reuses the source reload
+layout adapter with buffer-state restoration disabled. This preserves peer
+folds and marks while restoring point, viewport, zoom and companion. Successful
+UI placement clears the intent at the existing fold-commit boundary, with bulk
+capture disposal using shared worker retirement. Resize
+retries retain the same recovery contract.
+
 Source child-fold commands use the shared outline operation. Symbol facts
 supply fold indices and multiline eligibility; fallback from a top-level leaf
 or outside every symbol still addresses the whole file, including while zoomed.

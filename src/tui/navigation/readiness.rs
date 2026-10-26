@@ -117,7 +117,8 @@ impl Navigation {
                                 *reloaded,
                                 size.width,
                                 size.height,
-                            ),
+                            )
+                            .into(),
                         });
                         return Some(VisitUpdate::Retrying { redraw: false });
                     }
@@ -139,7 +140,8 @@ impl Navigation {
                                 mark,
                                 size.width,
                                 size.height,
-                            ),
+                            )
+                            .into(),
                         });
                         return Some(VisitUpdate::Retrying { redraw: false });
                     }
@@ -167,7 +169,16 @@ impl Navigation {
                         saved,
                         route,
                         reload,
-                        job: async_open::prepare_resized_visit(view, mark, size.width, size.height),
+                        job: if view.resume_origin.is_some() {
+                            self.resume_source(
+                                view,
+                                async_open::ResumeTarget::Resize(mark, size.width, size.height),
+                            )
+                            .expect("consumed receipt releases its retained slot")
+                        } else {
+                            async_open::prepare_resized_visit(view, mark, size.width, size.height)
+                                .into()
+                        },
                     });
                     VisitUpdate::Retrying { redraw: true }
                 } else {

@@ -24,7 +24,10 @@ use super::buffer_store::{
 use super::file_link_bytes;
 use super::keymap::Command;
 use super::{
-    async_open::{prepared_source, resume_buried_source, OpenJob, WorkerJob, WorkerPermit},
+    async_open::{
+        prepared_source, resume_buried_source, OpenJob, ResumeTarget, SourceJob, SourceReceipt,
+        WorkerJob, WorkerPermit,
+    },
     buffer::{PickerPanel, PreviewView},
     display_home_path, file_location,
     mark_picker::{file_mark_source, spawn_full_mark_view_with_runtime},
@@ -206,6 +209,8 @@ struct Buried {
 #[derive(Default)]
 pub(super) struct BufferList {
     buried: Vec<Buried>,
+    recovering: Vec<Arc<SourceReceipt>>,
+    returns_pending: Arc<std::sync::atomic::AtomicBool>,
 }
 
 /// How many left buffers stay loaded.
@@ -569,7 +574,11 @@ impl BufferList {
             buffer.view_mut().pause_highlighting();
         }
         self.buried.retain(|entry| entry.key != key);
-        if self.buried.len() >= MAX_BURIED {
+        let capacity = MAX_BURIED.saturating_sub(self.recovering.len());
+        if capacity == 0 {
+            return;
+        }
+        while self.buried.len() >= capacity {
             self.buried.remove(0);
         }
         let modified = if key.1.is_some() {
@@ -711,7 +720,7 @@ pub(super) enum Visit {
 pub(super) struct PendingVisit {
     pub(super) saved: FileMark,
     pub(super) route: Return,
-    pub(super) job: WorkerJob<Opened>,
+    pub(super) job: SourceJob,
     pub(super) reload: Option<Box<ReloadGuard>>,
 }
 
@@ -2201,7 +2210,7 @@ impl Navigation {
             return Visit::Pending(PendingVisit {
                 saved,
                 route,
-                job,
+                job: job.into(),
                 reload: None,
             });
         }
@@ -2245,7 +2254,7 @@ impl Navigation {
         Visit::Pending(PendingVisit {
             saved,
             route,
-            job,
+            job: job.into(),
             reload: None,
         })
     }
@@ -2262,7 +2271,7 @@ impl Navigation {
         self.show(key, next);
     }
 
-    fn bury_returned(&mut self, key: BufferKey, provider: OwnedBuffer) {
+    fn bury_returned(&mut self, key: BufferKey, provider: OwnedBuffer, publish: bool) {
         if !self.installable(&provider) {
             return;
         }
@@ -2290,7 +2299,9 @@ impl Navigation {
                 let mut entry = self.buffers.buried.remove(index);
                 entry.buffer = entry.buffer.returned_to_ui();
                 if let Buffer::Source(view) = &mut *entry.buffer {
-                    view.commit_worker_view();
+                    if publish {
+                        view.commit_worker_view();
+                    }
                 }
                 entry.buffer.view_mut().pause_highlighting();
                 self.buffers.buried.insert(index, entry);
@@ -2502,6 +2513,83 @@ impl Navigation {
         self.window_buffers.step_to(&here);
     }
 
+    /// One armed bit makes unrelated idle turns independent of receipt count.
+    pub(super) fn poll_source_returns(&mut self) {
+        use std::sync::atomic::Ordering;
+        if !self.buffers.returns_pending.swap(false, Ordering::AcqRel) {
+            return;
+        }
+        let mut index = 0;
+        while index < self.buffers.recovering.len() {
+            let receipt = &self.buffers.recovering[index];
+            if receipt.consumed() {
+                self.buffers.recovering.remove(index);
+            } else if let Some(view) = receipt.recover() {
+                let receipt = self.buffers.recovering.remove(index);
+                if self.applicable_source_receipt(&receipt) {
+                    self.bury_returned(receipt.key.clone(), view.map(Buffer::Source), false);
+                }
+            } else {
+                index += 1;
+            }
+        }
+    }
+
+    fn applicable_source_receipt(&self, receipt: &SourceReceipt) -> bool {
+        self.resume_runtime_applicable(receipt.runtime, receipt.active)
+    }
+
+    fn resume_runtime_applicable(
+        &self,
+        runtime: Option<super::buffer_store::RuntimeId>,
+        active: Option<super::buffer_store::RuntimeId>,
+    ) -> bool {
+        runtime.is_some_and(|runtime| {
+            self.store.is_canonical(runtime.buffer)
+                && self.store.resource_applicable(runtime)
+                && self.store.active_runtime(runtime.buffer) == active
+        })
+    }
+
+    fn outstanding_source(&self, key: &BufferKey) -> Option<Arc<SourceReceipt>> {
+        self.buffers
+            .recovering
+            .iter()
+            .find(|receipt| {
+                receipt.key == *key
+                    && !receipt.consumed()
+                    && self.applicable_source_receipt(receipt)
+            })
+            .cloned()
+    }
+
+    fn resume_source(
+        &mut self,
+        view: Provider<Box<SourceView>>,
+        target: ResumeTarget,
+    ) -> Option<SourceJob> {
+        self.poll_source_returns();
+        if self.buffers.recovering.len() >= MAX_BURIED {
+            return None;
+        }
+        let view = view
+            .begin_work()
+            .unwrap_or_else(|_| panic!("buried runtime is UI-owned"));
+        let active = view.resume_origin.as_ref().map_or_else(
+            || {
+                view.runtime()
+                    .and_then(|runtime| self.store.active_runtime(runtime.buffer))
+            },
+            |origin| origin.active,
+        );
+        let receipt = SourceReceipt::new(view, self.buffers.returns_pending.clone(), active);
+        self.buffers.recovering.push(receipt.clone());
+        while self.buffers.buried.len() + self.buffers.recovering.len() > MAX_BURIED {
+            self.buffers.buried.remove(0);
+        }
+        Some(resume_buried_source(receipt, target))
+    }
+
     /// The buffer buried for `key`, exactly as it was left.
     pub(super) fn reuse(&mut self, key: &BufferKey) -> Option<OwnedBuffer> {
         let Some(provider) = self.buffers.take(key) else {
@@ -2593,23 +2681,40 @@ impl Navigation {
                 Visit::Failed(saved, "Could not restore mark in file".to_owned())
             };
         }
+        if let Some(receipt) = self.outstanding_source(&key) {
+            let target = if to_mark {
+                ResumeTarget::Mark(saved.source_mark())
+            } else {
+                ResumeTarget::Keep
+            };
+            let job = resume_buried_source(receipt, target);
+            return Visit::Pending(PendingVisit {
+                saved,
+                route,
+                job,
+                reload: None,
+            });
+        }
         let mut rebuild_identity = None;
         if let Some(provider) = self.reuse(&key) {
             let (identity, payload) = provider.split();
             match payload {
-                Buffer::Source(mut view) => {
+                Buffer::Source(view) => {
                     // Shown by `finish_visit` once its rows are highlighted, so
                     // the first frame is never plain text.
-                    if to_mark {
-                        view.restore_external_mark(saved.source_mark());
+                    let target = if to_mark {
+                        ResumeTarget::Mark(saved.source_mark())
+                    } else {
+                        ResumeTarget::Keep
+                    };
+                    if let Some(job) = self.resume_source(Provider::join(identity, view), target) {
+                        return Visit::Pending(PendingVisit {
+                            saved,
+                            route,
+                            job,
+                            reload: None,
+                        });
                     }
-                    let job = resume_buried_source(Provider::join(identity, view));
-                    return Visit::Pending(PendingVisit {
-                        saved,
-                        route,
-                        job,
-                        reload: None,
-                    });
                 }
                 Buffer::Document(mut document) => {
                     if !to_mark || land_on_mark(&mut document.app, saved.mark.clone()) {
@@ -2650,7 +2755,7 @@ impl Navigation {
             return Visit::Pending(PendingVisit {
                 saved,
                 route,
-                job,
+                job: job.into(),
                 reload: None,
             });
         }
@@ -2698,7 +2803,7 @@ impl Navigation {
         Visit::Pending(PendingVisit {
             saved,
             route,
-            job,
+            job: job.into(),
             reload: None,
         })
     }
@@ -2868,6 +2973,11 @@ impl Navigation {
     /// Show the source view a pending visit prepared.
     pub(super) fn finish_visit(&mut self, route: Return, view: impl IntoSourceProvider) {
         let view = view.into_source_provider();
+        if let Some(origin) = &view.resume_origin {
+            if !self.resume_runtime_applicable(view.runtime(), origin.active) {
+                return;
+            }
+        }
         let mut provider = view.map(Buffer::Source);
         if !self.installable(&provider) {
             self.echo("Prepared buffer is no longer live".to_owned());
@@ -3203,7 +3313,7 @@ impl Navigation {
             Opened::Failed(failure) => {
                 let LinkFailure { error, buried } = *failure;
                 if let Some((key, buffer)) = buried {
-                    self.bury_returned(key, buffer.map(Buffer::Document));
+                    self.bury_returned(key, buffer.map(Buffer::Document), true);
                 }
                 Err(error)
             }
@@ -3291,12 +3401,26 @@ impl Navigation {
                     return Ok(Follow::Shown);
                 }
             }
+        } else if let Some(receipt) = self.outstanding_source(&key) {
+            let target = display_home_path(&link.path);
+            let job = resume_buried_source(receipt, ResumeTarget::FileLink(link));
+            return Ok(Follow::Open(OpenJob::resume(target, job)));
         } else if let Some(buffer) = self.reuse(&key) {
             let (identity, payload) = buffer.split();
             let Buffer::Source(mut view) = payload else {
                 self.buffers.bury(key, Provider::join(identity, payload));
                 return Ok(Follow::Open(OpenJob::start(link, width, height)));
             };
+            if view.resume_origin.is_some() {
+                let target = display_home_path(&link.path);
+                if let Some(job) = self.resume_source(
+                    Provider::join(identity, view),
+                    ResumeTarget::FileLink(link.clone()),
+                ) {
+                    return Ok(Follow::Open(OpenJob::resume(target, job)));
+                }
+                return Ok(Follow::Open(OpenJob::start(link, width, height)));
+            }
             view.poll();
             let line = if has_target {
                 view.link_line(&link)
@@ -3309,10 +3433,13 @@ impl Navigation {
                     // would paint plain text until its worker catches up.
                     // Restart the worker off the UI thread instead, and let
                     // `finish_source_open` land and show it like a new open.
-                    view.aim_at_link(line, link.search.as_deref(), link.column);
-                    return Ok(Follow::Open(OpenJob::resume(Provider::join(
-                        identity, view,
-                    ))));
+                    let target = display_home_path(&link.path);
+                    if let Some(job) = self.resume_source(
+                        Provider::join(identity, view),
+                        ResumeTarget::Link(line, link.search.clone(), link.column),
+                    ) {
+                        return Ok(Follow::Open(OpenJob::resume(target, job)));
+                    }
                 }
                 Some(Err(error)) => {
                     self.buffers
@@ -3344,6 +3471,11 @@ impl Navigation {
         height: usize,
     ) -> io::Result<()> {
         let key = next.mark_key();
+        if let Some(origin) = &next.resume_origin {
+            if !self.resume_runtime_applicable(next.runtime(), origin.active) {
+                return Err(io::Error::other("Prepared buffer is no longer live"));
+            }
+        }
         let next = next.map(Buffer::Source);
         if !self.installable(&next) {
             return Err(io::Error::other("Prepared buffer is no longer live"));
@@ -5245,7 +5377,7 @@ mod tests {
         let mut pending = Some(PendingVisit {
             saved: origin.clone(),
             route: Return::History,
-            job,
+            job: job.into(),
             reload: None,
         });
         let size = crate::tui::ScreenSize {
@@ -5514,22 +5646,28 @@ mod tests {
         }
     }
 
-    fn wait_for_source(job: &WorkerJob<Opened>) -> SourceView {
+    fn wait_for_source(job: &SourceJob) -> Provider<Box<SourceView>> {
         let deadline = Instant::now() + Duration::from_secs(10);
         loop {
             if let Some(result) = job.poll() {
-                return result.unwrap().into_source();
+                let Opened::Source(view) = result.unwrap() else {
+                    panic!("source view");
+                };
+                return view;
             }
             assert!(Instant::now() < deadline, "source job did not finish");
             std::thread::sleep(Duration::from_millis(1));
         }
     }
 
-    fn wait_for_open(job: &OpenJob) -> SourceView {
+    fn wait_for_open(job: &OpenJob) -> Provider<Box<SourceView>> {
         let deadline = Instant::now() + Duration::from_secs(10);
         loop {
             if let Some(result) = job.poll() {
-                return result.unwrap().into_source();
+                let Opened::Source(view) = result.unwrap() else {
+                    panic!("source view");
+                };
+                return view;
             }
             assert!(Instant::now() < deadline, "source job did not finish");
             std::thread::sleep(Duration::from_millis(1));
@@ -5676,6 +5814,485 @@ mod tests {
                 assert!(nav.app.source.contains("Alpha"));
             }
         }
+    }
+
+    fn wait_receipt(receipt: &SourceReceipt) {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while !receipt.ready_for_test() {
+            assert!(
+                Instant::now() < deadline,
+                "resume relinquishes its provider"
+            );
+            std::thread::yield_now();
+        }
+    }
+
+    fn source_recovery_fixture(tag: &str, width: usize) -> (Files, Navigation) {
+        let files = Files::new(tag);
+        let mut nav = navigation_at(&files.a);
+        let mut view = open_source(&files.rust);
+        view.resize(width, HEIGHT);
+        view.set_fold_for_test(0, true);
+        view.go_to(83);
+        nav.switch_buffer(
+            (files.rust.clone(), None),
+            Buffer::Source(Box::new(view)),
+            Leave::FORWARD,
+        );
+        nav.follow_now(&files.link(&files.b, None)).unwrap();
+        (files, nav)
+    }
+
+    fn checked_out_receipt(nav: &mut Navigation, key: &BufferKey) -> Arc<SourceReceipt> {
+        let provider = nav
+            .reuse(key)
+            .unwrap()
+            .map(|buffer| match buffer {
+                Buffer::Source(view) => view,
+                _ => panic!("source provider"),
+            })
+            .begin_work()
+            .unwrap_or_else(|_| panic!("UI provider"));
+        let active = provider
+            .runtime()
+            .and_then(|runtime| nav.store.active_runtime(runtime.buffer));
+        let receipt = SourceReceipt::new(provider, nav.buffers.returns_pending.clone(), active);
+        nav.buffers.recovering.push(receipt.clone());
+        receipt
+    }
+
+    #[test]
+    fn cancelled_source_resume_retains_identity_bytes_and_window_before_and_after_readiness() {
+        use super::super::async_open::resume_source_with;
+        for width in [100, 54] {
+            for completed in [false, true] {
+                let (files, mut nav) = source_recovery_fixture("cancel-resume", width);
+                let key = (files.rust.clone(), None);
+                let original = match nav
+                    .buffers
+                    .buried
+                    .iter_mut()
+                    .find(|entry| entry.key == key)
+                    .unwrap()
+                    .buffer
+                    .payload_mut()
+                {
+                    Buffer::Source(view) => {
+                        if completed {
+                            view.zoom_to_target(
+                                &JumpTarget::Heading("second".into()),
+                                &WorkerPermit::for_test(),
+                            )
+                            .unwrap();
+                            view.named_input_command(Command::ToggleTree);
+                        }
+                        let capture = super::super::source_view::reload::State::capture(view);
+                        (
+                            view.view_state(),
+                            view.mark(),
+                            view.buffer.resource.clone(),
+                            capture,
+                        )
+                    }
+                    _ => panic!("source"),
+                };
+                let receipt = checked_out_receipt(&mut nav, &key);
+                let (entered, ready) = mpsc::channel();
+                let (release, held) = mpsc::channel();
+                let job = resume_source_with(
+                    receipt.clone(),
+                    ResumeTarget::Mark(SourceMark {
+                        exact: None,
+                        line: 40,
+                        column: 2,
+                        screen_offset: 3,
+                    }),
+                    move |_, permit| {
+                        entered.send(()).unwrap();
+                        held.recv().unwrap();
+                        permit.check()
+                    },
+                );
+                ready.recv_timeout(Duration::from_secs(10)).unwrap();
+                let runtime = receipt.runtime.unwrap();
+                if completed {
+                    release.send(()).unwrap();
+                    wait_receipt(&receipt);
+                }
+                drop(job); // Never poll the result channel.
+                if !completed {
+                    release.send(()).unwrap();
+                }
+                wait_receipt(&receipt);
+                nav.poll_source_returns();
+                assert!(nav.buffers.recovering.is_empty());
+                assert_eq!(
+                    nav.store.validate(runtime),
+                    Ok(super::super::buffer_store::Availability::Ui)
+                );
+                let view = nav
+                    .buffers
+                    .buried
+                    .iter()
+                    .find(|entry| entry.key == key)
+                    .unwrap();
+                let resource = view.buffer.resource_data();
+                // Even disk deletion cannot turn recovery into reopening.
+                fs::remove_file(&files.rust).unwrap();
+                let saved = nav
+                    .file_history
+                    .iter()
+                    .rev()
+                    .find(|mark| mark.path == files.rust)
+                    .unwrap()
+                    .clone();
+                let visit = nav.visit(saved, Return::History, width, HEIGHT);
+                finish_pending_visit(&mut nav, visit);
+                assert_eq!(shown_runtime(&nav), runtime);
+                let view = nav.source_view.as_mut().unwrap();
+                assert!(Arc::ptr_eq(&view.buffer.resource, &resource));
+                assert_eq!(view.mark(), original.1);
+                assert_eq!(view.view_state(), original.0);
+                assert!(Arc::ptr_eq(&view.buffer.resource, &original.2));
+                assert!(
+                    original.3.still_current(view, true),
+                    "retained window layout and companion"
+                );
+                assert_eq!(nav.current_path, files.rust);
+            }
+        }
+    }
+
+    #[test]
+    fn source_resume_launch_failure_and_unwind_return_the_lease() {
+        use super::super::async_open::resume_source_with;
+        for launch in [false, true] {
+            let (files, mut nav) = source_recovery_fixture("resume-failure", WIDTH);
+            let key = (files.rust.clone(), None);
+            let receipt = checked_out_receipt(&mut nav, &key);
+            let runtime = receipt.runtime.unwrap();
+            if launch {
+                WorkerJob::<()>::fail_next_start_for_test();
+            }
+            let job = resume_source_with(receipt.clone(), ResumeTarget::Keep, |_, _| {
+                panic!("scripted resume unwind")
+            });
+            assert!(job.wait_result().is_err());
+            drop(job);
+            wait_receipt(&receipt);
+            nav.poll_source_returns();
+            assert!(nav.buffers.contains(&key));
+            assert_eq!(
+                nav.store.validate(runtime),
+                Ok(super::super::buffer_store::Availability::Ui)
+            );
+        }
+    }
+
+    #[test]
+    fn source_resume_keeps_readiness_until_the_receipt_can_be_taken() {
+        use super::super::async_open::resume_source_with;
+        let (files, mut nav) = source_recovery_fixture("resume-signal-race", WIDTH);
+        let receipt = checked_out_receipt(&mut nav, &(files.rust.clone(), None));
+        let runtime = receipt.runtime.unwrap();
+        let mut job = resume_source_with(receipt.clone(), ResumeTarget::Keep, |_, _| Ok(()));
+        job.wait_ready();
+        // A cancelled older waiter can briefly take the envelope after its
+        // last cancellation check. Readiness must survive that short race.
+        let older_waiter = receipt.hold_for_test();
+        assert!(job.poll().is_none());
+        drop(older_waiter);
+        let Opened::Source(view) = job.poll().unwrap().unwrap() else {
+            panic!("source");
+        };
+        nav.finish_visit(Return::History, view);
+        assert_eq!(shown_runtime(&nav), runtime);
+    }
+
+    #[test]
+    fn source_resume_deadline_keeps_a_still_running_return_charged() {
+        let (files, mut nav) = source_recovery_fixture("resume-deadline", WIDTH);
+        let key = (files.rust.clone(), None);
+        let receipt = checked_out_receipt(&mut nav, &key);
+        let runtime = receipt.runtime.unwrap();
+        let running = receipt.hold_for_test();
+        let (job, _send) = receipt.expired_job_for_test();
+        assert!(matches!(job.poll(), Some(Err(error)) if error.contains("timed out")));
+        drop(job);
+        nav.poll_source_returns();
+        assert_eq!(nav.buffers.recovering.len(), 1);
+        assert_eq!(
+            nav.store.validate(runtime),
+            Ok(super::super::buffer_store::Availability::CheckedOut)
+        );
+        drop(running);
+        nav.poll_source_returns();
+        assert!(nav.buffers.recovering.is_empty());
+        assert!(nav.buffers.contains(&key));
+        assert_eq!(
+            nav.store.validate(runtime),
+            Ok(super::super::buffer_store::Availability::Ui)
+        );
+    }
+
+    #[test]
+    fn cancelled_source_resume_keeps_managed_peer_folds_unpublished() {
+        use super::super::async_open::resume_source_with;
+        use super::super::window::{FrameId, WindowId, WindowRef};
+        let files = Files::new("resume-peer");
+        let text = fs::read_to_string(&files.rust).unwrap().replace(
+            "fn second() {}",
+            "fn second() {\n    let peer = 1;\n    let more = peer;\n}",
+        );
+        fs::write(&files.rust, text).unwrap();
+        let mut nav = navigation_at(&files.a);
+        let mut view = open_source(&files.rust);
+        view.set_fold_for_test(0, true);
+        view.go_to(83);
+        nav.switch_buffer(
+            (files.rust.clone(), None),
+            Buffer::Source(Box::new(view)),
+            Leave::FORWARD,
+        );
+        let peer_ref = WindowRef {
+            frame: FrameId(0),
+            window: WindowId::at(2),
+        };
+        nav.attach_window(peer_ref, 54, 12).unwrap();
+        nav.follow_now(&files.link(&files.b, None)).unwrap();
+        let key = (files.rust.clone(), None);
+        let receipt = checked_out_receipt(&mut nav, &key);
+        let runtime = receipt.runtime.unwrap();
+        let (entered, ready) = mpsc::channel();
+        let (release, held) = mpsc::channel();
+        let job = resume_source_with(
+            receipt.clone(),
+            ResumeTarget::Mark(SourceMark {
+                exact: None,
+                line: 40,
+                column: 1,
+                screen_offset: 2,
+            }),
+            move |_, _| {
+                entered.send(()).unwrap();
+                held.recv().unwrap();
+                Ok(())
+            },
+        );
+        ready.recv_timeout(Duration::from_secs(10)).unwrap();
+        let Buffer::Source(peer) = &mut nav.attached_window_mut(peer_ref).unwrap().view else {
+            panic!("peer source");
+        };
+        peer.refresh_buffer_state();
+        assert!(peer.folded.contains(&0), "attempted landing stays local");
+        peer.set_fold_for_test(1, true);
+        drop(job);
+        release.send(()).unwrap();
+        wait_receipt(&receipt);
+        nav.poll_source_returns();
+        assert_eq!(nav.current_path, files.b);
+        let Buffer::Source(peer) = &mut nav.attached_window_mut(peer_ref).unwrap().view else {
+            panic!("peer source");
+        };
+        peer.refresh_buffer_state();
+        assert!(peer.folded.contains(&0));
+        assert!(peer.folded.contains(&1));
+        let saved = nav
+            .file_history
+            .iter()
+            .rev()
+            .find(|mark| mark.path == files.rust)
+            .unwrap()
+            .clone();
+        let visit = nav.visit(saved, Return::History, WIDTH, HEIGHT);
+        finish_pending_visit(&mut nav, visit);
+        assert_eq!(shown_runtime(&nav), runtime);
+        let view = nav.source_view.as_ref().unwrap();
+        assert!(view.folded.contains(&0));
+        assert!(view.folded.contains(&1));
+    }
+
+    #[test]
+    fn repeated_cancelled_source_visits_wait_for_one_receipt() {
+        use super::super::async_open::resume_source_with;
+        let (files, mut nav) = source_recovery_fixture("resume-repeat", WIDTH);
+        let key = (files.rust.clone(), None);
+        let receipt = checked_out_receipt(&mut nav, &key);
+        let runtime = receipt.runtime.unwrap();
+        let (entered, ready) = mpsc::channel();
+        let (release, held) = mpsc::channel();
+        let job = resume_source_with(receipt.clone(), ResumeTarget::Keep, move |_, _| {
+            entered.send(()).unwrap();
+            held.recv().unwrap();
+            Ok(())
+        });
+        ready.recv_timeout(Duration::from_secs(10)).unwrap();
+        drop(job);
+        let saved = nav
+            .file_history
+            .iter()
+            .rev()
+            .find(|mark| mark.path == files.rust)
+            .unwrap()
+            .clone();
+        for _ in 0..8 {
+            let Visit::Pending(pending) = nav.visit(saved.clone(), Return::History, WIDTH, HEIGHT)
+            else {
+                panic!("waiting for the same receipt");
+            };
+            assert_eq!(nav.buffers.recovering.len(), 1);
+            assert!(!nav.buffers.contains(&key));
+            drop(pending);
+        }
+        let visit = nav.visit(saved, Return::History, WIDTH, HEIGHT);
+        release.send(()).unwrap();
+        finish_pending_visit(&mut nav, visit);
+        assert_eq!(shown_runtime(&nav), runtime);
+        nav.poll_source_returns();
+        assert!(nav.buffers.recovering.is_empty());
+    }
+
+    #[test]
+    fn source_receipt_returns_never_revive_a_killed_runtime() {
+        use super::super::async_open::resume_source_with;
+        let (files, mut nav) = source_recovery_fixture("resume-killed", WIDTH);
+        let key = (files.rust.clone(), None);
+        let receipt = checked_out_receipt(&mut nav, &key);
+        let runtime = receipt.runtime.unwrap();
+        let job = resume_source_with(receipt.clone(), ResumeTarget::Keep, |_, _| Ok(()));
+        wait_receipt(&receipt);
+        nav.store.kill(runtime.buffer).unwrap();
+        drop(job);
+        nav.poll_source_returns();
+        assert!(!nav.buffers.contains(&key));
+        assert!(nav.buffers.recovering.is_empty());
+        assert!(nav.store.validate(runtime).is_err());
+    }
+
+    #[test]
+    fn source_receipt_rejects_a_replaced_resource_without_a_late_landing() {
+        use super::super::async_open::resume_source_with;
+        for cancelled in [false, true] {
+            let (files, mut nav) = source_recovery_fixture("resume-replaced", WIDTH);
+            let key = (files.rust.clone(), None);
+            let receipt = checked_out_receipt(&mut nav, &key);
+            let old = receipt.runtime.unwrap();
+            let job = resume_source_with(receipt.clone(), ResumeTarget::Keep, |_, _| Ok(()));
+            wait_receipt(&receipt);
+            fs::write(&files.rust, "fn replacement() {}\n").unwrap();
+            nav.finish_source_open(open_source(&files.rust));
+            let replacement = shown_runtime(&nav);
+            let mark = nav.location();
+            assert_ne!(old, replacement);
+            if !cancelled {
+                let Opened::Source(view) = job.wait_result().unwrap() else {
+                    panic!("source");
+                };
+                nav.finish_visit(Return::History, view);
+            }
+            drop(job);
+            nav.poll_source_returns();
+            assert!(nav.store.validate(old).is_err());
+            assert_eq!(shown_runtime(&nav), replacement);
+            assert_eq!(nav.location().mark, mark.mark);
+            assert!(!nav.buffers.contains(&key));
+            assert!(nav.buffers.recovering.is_empty());
+        }
+    }
+
+    #[test]
+    fn source_receipt_rejects_a_changed_active_nonce_even_with_the_same_bytes() {
+        use super::super::async_open::resume_source_with;
+        for dispose in [false, true] {
+            let (files, mut nav) = source_recovery_fixture("resume-nonce-replaced", WIDTH);
+            let key = (files.rust.clone(), None);
+            let resource = nav
+                .buffers
+                .buried
+                .iter()
+                .find(|entry| entry.key == key)
+                .unwrap()
+                .buffer
+                .resource_data();
+            let receipt = checked_out_receipt(&mut nav, &key);
+            let old = receipt.runtime.unwrap();
+            let job = resume_source_with(receipt.clone(), ResumeTarget::Keep, |_, _| Ok(()));
+            wait_receipt(&receipt);
+            let replacement = nav
+                .store
+                .add_interpretation(old.buffer, (), &crate::mode::RUST_MODE)
+                .unwrap();
+            let replacement_runtime = replacement.lease.runtime();
+            nav.store
+                .admit_resource(replacement_runtime, resource)
+                .unwrap();
+            nav.store.activate(replacement_runtime).unwrap();
+            if dispose {
+                drop(replacement);
+            }
+            drop(job);
+            nav.poll_source_returns();
+            assert!(!nav.buffers.contains(&key));
+            assert!(nav.buffers.recovering.is_empty());
+            assert!(nav.store.validate(old).is_err());
+            assert_eq!(nav.current_path, files.b);
+        }
+    }
+
+    #[test]
+    fn source_receipt_capacity_falls_back_to_a_fresh_open_without_an_error() {
+        let files = Files::new("resume-capacity");
+        let mut nav = navigation_at(&files.a);
+        let mut guards = Vec::new();
+        for index in 0..MAX_BURIED {
+            let path = files.root.join(format!("held-{index}.rs"));
+            fs::write(&path, "fn held() {}\n").unwrap();
+            let provider = nav.admit_provider(Provider::provisional(
+                (path.clone(), None).into(),
+                Buffer::Source(Box::new(open_source(&path))),
+            ));
+            nav.buffers.bury((path.clone(), None), provider);
+            let receipt = checked_out_receipt(&mut nav, &(path, None));
+            guards.push(receipt.hold_for_test());
+        }
+        assert_eq!(nav.buffers.recovering.len(), MAX_BURIED);
+        nav.buffers.bury(
+            (files.rust.clone(), None),
+            Buffer::Source(Box::new(open_source(&files.rust))),
+        );
+        assert!(nav.buffers.buried.is_empty());
+        let mut saved = nav.location();
+        saved.path = files.rust.clone();
+        saved.mark.exact = None;
+        saved.mark.source_line = 40;
+        saved.mark.source_column = 1;
+        let visit = nav.visit(saved, Return::History, WIDTH, HEIGHT);
+        finish_pending_visit(&mut nav, visit);
+        assert_eq!(nav.current_path, files.rust);
+        assert_eq!(nav.source_view.as_ref().unwrap().mark().line, 40);
+        assert!(nav.source_view.as_ref().unwrap().resume_origin.is_none());
+        drop(guards);
+        nav.poll_source_returns();
+        assert!(nav.buffers.recovering.is_empty());
+        assert!(nav.buffers.buried.len() <= MAX_BURIED);
+    }
+
+    #[test]
+    fn idle_source_receipt_collection_does_not_scan_or_allocate() {
+        let (files, mut nav) = source_recovery_fixture("resume-idle", WIDTH);
+        let receipt = checked_out_receipt(&mut nav, &(files.rust.clone(), None));
+        // Deliberately hold the slot: idle collection must not enter its mutex.
+        let (_, allocations) = receipt.with_locked_slot_for_test(|| {
+            crate::alloc_count::count_allocations(|| {
+                for _ in 0..1000 {
+                    nav.poll_source_returns();
+                }
+            })
+        });
+        assert_eq!(allocations, 0);
+        assert_eq!(receipt.recover_probes_for_test(), 0);
+        assert_eq!(nav.buffers.recovering.len(), 1);
+        drop(receipt);
     }
 
     #[test]
@@ -9332,7 +9949,7 @@ mod tests {
         );
     }
     #[test]
-    fn identity_actual_borrowed_open_disposal_without_poll_retires_association() {
+    fn identity_actual_borrowed_open_cancel_without_poll_retains_association() {
         let files = Files::new("identity-open-disposal");
         let mut nav = navigation_at(&files.a);
         nav.switch_buffer(
@@ -9359,18 +9976,22 @@ mod tests {
         );
         drop(job);
         let deadline = Instant::now() + Duration::from_secs(5);
-        while nav.store.validate(borrowed).is_ok() {
+        while !nav.buffers.contains(&(files.rust.clone(), None)) {
+            nav.poll_source_returns();
             assert!(
                 Instant::now() < deadline,
-                "cancelled/unpolled OpenJob must dispose its physical provider"
+                "cancelled OpenJob returns its provider"
             );
             std::thread::yield_now();
         }
         assert_eq!(
-            nav.store.canonical(&ResourceKey(files.rust.clone(), None)),
-            None
+            nav.store.validate(borrowed),
+            Ok(super::super::buffer_store::Availability::Ui)
         );
-        assert!(!nav.buffers.contains(&(files.rust.clone(), None)));
+        assert_eq!(
+            nav.store.canonical(&ResourceKey(files.rust.clone(), None)),
+            Some(borrowed.buffer)
+        );
         assert_eq!(shown_runtime(&nav), origin);
         assert_eq!(nav.current_path, files.b);
         assert!(nav.source_view.is_none());

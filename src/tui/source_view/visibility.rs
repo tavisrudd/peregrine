@@ -52,6 +52,7 @@ impl SourceView {
         self.publish_folds = false;
     }
     pub(in crate::tui) fn commit_worker_view(&mut self) {
+        self.resume_origin = None;
         self.publish_folds = true;
         self.refresh_buffer_state();
         if self.synchronize_folds() {

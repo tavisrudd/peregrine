@@ -592,7 +592,50 @@ pub(super) fn capture_layout(
     }
 }
 
+pub(in crate::tui) struct ResumeState {
+    state: State,
+    pub(in crate::tui) active: Option<super::super::buffer_store::RuntimeId>,
+}
+
 impl SourceView {
+    pub(in crate::tui) fn capture_resume_origin(
+        &mut self,
+        active: Option<super::super::buffer_store::RuntimeId>,
+    ) {
+        self.resume_origin = Some(super::super::entry_view::Retired::new(Box::new(
+            ResumeState {
+                state: State::capture(self),
+                active,
+            },
+        )));
+    }
+
+    /// The attempt never published folds. Refresh from the shared authority,
+    /// then use the ordinary layout adapter without restoring buffer state.
+    /// Keeping the intent until success also makes deadline retries reversible.
+    pub(in crate::tui) fn restore_cancelled_resume(
+        &mut self,
+        permit: &WorkerPermit,
+    ) -> Result<(), String> {
+        let Some(state) = self.resume_origin.take() else {
+            return Ok(());
+        };
+        let result = (|| {
+            permit.check()?;
+            let (generation, folded) = self.buffer.visibility.snapshot(permit)?;
+            self.folded = folded.clone();
+            self.fold_snapshot = folded;
+            self.fold_generation = generation;
+            ready_outline(self, permit)?;
+            let resource = self.buffer.resource.clone();
+            let text = String::from_utf8_lossy(&resource.bytes);
+            let map = Map::new(&state.state, self, &text, &text, permit)?;
+            state.state.restore_with_map(self, &map, permit, false)
+        })();
+        self.resume_origin = Some(state);
+        result
+    }
+
     pub(in crate::tui) fn recenter_focused_window(&mut self) {
         if self.tree_only() {
             self.symbol_tree().recenter();

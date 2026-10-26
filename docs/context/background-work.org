@@ -547,8 +547,12 @@ projection receiver -> provenance check -> compact window capture
   consumers retain ordinary guarded admission, input priority and cancellation
   instead of waiting for a polling timeout.
   UI-owned =PendingVisit= source preparation, buried-source resumption and
-  source resize/reload retries use the same completion notification, as do
-  document visits and explicit major-mode preparation. Initial-source jobs and
+  source resize/reload retries use the same completion notification. Owned source
+  resumes retain their provider in a Navigation receipt, with a prelaunch
+  drop-return guard and a readiness-only worker signal. Request cancellation
+  cannot dispose an unpolled retained provider; receipt collection never waits
+  on preparation or rebuilds rows. Document visits and explicit major-mode
+  preparation retain ordinary completions. Initial-source jobs and
   their geometry retries retain their separate startup polling policy.
 - =src/mode/runtime.rs=: buffer interpretations own optional mode providers.
   Preparation runs with an immutable resource and =WorkerPermit=. Provider

@@ -1647,6 +1647,12 @@ A key press, mouse button press or wheel event cancels a pending reload or
 revisit. Pointer motion, button releases and dragging without a press target
 leave it loading.
 
+Cancelling a source revisit preserves its retained view, folds and window state,
+even when preparation finished before cancellation was processed. A repeated
+visit waits for that provider to return. If recovering providers fill the retained
+buffer limit, another file opens fresh at its saved location without a capacity
+error; its older retained state is then unavailable.
+
 For controller resources, a reload requests fresh contents from the provider. A
 provider can also push a change notification, which prepares a replacement
 through the same state transfer and guarded installation. Errors retain the

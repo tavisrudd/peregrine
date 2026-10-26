@@ -428,7 +428,7 @@ impl Navigation {
         Some(Visit::Pending(PendingVisit {
             saved,
             route: Return::Reload,
-            job,
+            job: job.into(),
             reload: Some(Box::new(guard)),
         }))
     }

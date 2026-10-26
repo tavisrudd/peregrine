@@ -80,6 +80,23 @@ window link + source witness -> typed request -----+
 #+end_example
 
 * Modules
+
+Buried source resumes use =async_open::SourceJob= and a viewer-owned
+=SourceReceipt=. A prelaunch guard returns the exclusive provider to that
+receipt before publishing readiness. Cancellation drops only the request and
+restores its history or mark location; even an unpolled completed result cannot
+dispose the retained provider. Navigation drains cancelled receipts through its
+ordinary validated return route, without selecting a window or landing a target.
+Killed or replaced runtimes remain ineligible. A captured active-runtime witness
+also admits a surviving peer's freshly issued lease without reviving its
+disposed predecessor; a subsequent active-runtime change invalidates the return.
+
+Recovering receipts, including running workers, share =MAX_BURIED= with ordinary
+buried providers. Repeated visits wait for the same receipt. If receipts fill
+the limit, another revisit uses its ordinary fresh open at the saved location
+without a capacity error. One publication-armed atomic bit gates collection;
+unrelated idle turns do not scan receipts or acquire their slot locks.
+
 Preview installation derives its resource key from the loaded buffer through
 =Buffer::resource_key=. The default =TargetPreparation.loaded_key= uses that
 same authority. A provisional request/cache key identifies preparation inputs;

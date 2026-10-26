@@ -5720,6 +5720,7 @@ fn run_core_loop(
             }
         }
         crate::event_trace::flush_after_frame();
+        runtime.navigation.poll_source_returns();
         if poll_frontend_requests(runtime, &mut pending_visit, &mut frontend_uri) {
             return Ok(crate::pick::Outcome::Cancelled);
         }

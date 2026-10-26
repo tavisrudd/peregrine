@@ -5,7 +5,219 @@ use crate::mode::MajorMode;
 pub(crate) use crate::worker::{
     kill_child_groups, spawn_named, Ended, Latest, LatestWorker, WorkerJob, WorkerPermit,
 };
-use std::sync::Arc;
+use std::sync::{
+    atomic::{AtomicBool, AtomicU64, Ordering},
+    Arc, Mutex,
+};
+
+type SourceProvider = super::buffer_store::Provider<Box<SourceView>>;
+
+/// Navigation retains the sole recovery route independently of a job's result
+/// channel. The mutex only moves an envelope; preparation never holds it.
+pub(super) struct SourceReceipt {
+    pub key: super::navigation::BufferKey,
+    pub runtime: Option<super::buffer_store::RuntimeId>,
+    pub active: Option<super::buffer_store::RuntimeId>,
+    slot: Mutex<Option<SourceProvider>>,
+    ready: AtomicBool,
+    wanted: AtomicBool,
+    consumed: AtomicBool,
+    epoch: AtomicU64,
+    pending: Arc<AtomicBool>,
+    notification: crate::wake::NotificationContext,
+    #[cfg(test)]
+    recover_probes: std::sync::atomic::AtomicUsize,
+}
+
+impl SourceReceipt {
+    pub(super) fn new(
+        view: SourceProvider,
+        pending: Arc<AtomicBool>,
+        active: Option<super::buffer_store::RuntimeId>,
+    ) -> Arc<Self> {
+        Arc::new(Self {
+            key: view.mark_key(),
+            runtime: view.runtime(),
+            active,
+            slot: Mutex::new(Some(view)),
+            ready: AtomicBool::new(true),
+            wanted: AtomicBool::new(false),
+            consumed: AtomicBool::new(false),
+            epoch: AtomicU64::new(0),
+            pending,
+            notification: crate::wake::NotificationContext::capture(),
+            #[cfg(test)]
+            recover_probes: std::sync::atomic::AtomicUsize::new(0),
+        })
+    }
+
+    fn notify(&self) {
+        self.pending.store(true, Ordering::Release);
+        self.notification.publish(crate::wake::WORKER_RESULTS);
+    }
+
+    #[cfg(test)]
+    pub(super) fn hold_for_test(self: &Arc<Self>) -> SourceReturn {
+        SourceReturn {
+            receipt: self.clone(),
+            view: self.take(),
+        }
+    }
+    #[cfg(test)]
+    pub(super) fn with_locked_slot_for_test<T>(&self, f: impl FnOnce() -> T) -> T {
+        let _slot = self.slot.lock().unwrap();
+        f()
+    }
+
+    #[cfg(test)]
+    pub(super) fn expired_job_for_test(
+        self: &Arc<Self>,
+    ) -> (SourceJob, crate::worker::UiSender<Result<(), String>>) {
+        let (signal, send) = WorkerJob::expired_for_test();
+        self.wanted.store(true, Ordering::Release);
+        let epoch = self.epoch.fetch_add(1, Ordering::AcqRel) + 1;
+        (
+            SourceJob::Resume {
+                signal,
+                receipt: self.clone(),
+                epoch,
+                ready_signal: AtomicBool::new(false),
+            },
+            send,
+        )
+    }
+
+    #[cfg(test)]
+    pub(super) fn recover_probes_for_test(&self) -> usize {
+        self.recover_probes.load(Ordering::Relaxed)
+    }
+
+    #[cfg(test)]
+    pub(super) fn ready_for_test(&self) -> bool {
+        self.ready.load(Ordering::Acquire)
+    }
+
+    pub(super) fn consumed(&self) -> bool {
+        self.consumed.load(Ordering::Acquire)
+    }
+
+    pub(super) fn recover(&self) -> Option<SourceProvider> {
+        #[cfg(test)]
+        self.recover_probes.fetch_add(1, Ordering::Relaxed);
+        if self.wanted.load(Ordering::Acquire) || !self.ready.load(Ordering::Acquire) {
+            return None;
+        }
+        self.take()
+    }
+
+    fn take(&self) -> Option<SourceProvider> {
+        if !self.ready.load(Ordering::Acquire) {
+            return None;
+        }
+        let mut slot = self.slot.try_lock().ok()?;
+        let view = slot.take()?;
+        self.ready.store(false, Ordering::Release);
+        Some(view)
+    }
+}
+
+/// The guard exists before launch, including pool rejection. Even an unpolled
+/// successful signal cannot dispose the only retained provider.
+pub(super) struct SourceReturn {
+    receipt: Arc<SourceReceipt>,
+    view: Option<SourceProvider>,
+}
+impl Drop for SourceReturn {
+    fn drop(&mut self) {
+        if let Some(view) = self.view.take() {
+            *self
+                .receipt
+                .slot
+                .lock()
+                .unwrap_or_else(|error| error.into_inner()) = Some(view);
+            self.receipt.ready.store(true, Ordering::Release);
+            self.receipt.notify();
+        }
+    }
+}
+
+/// An ordinary open or a readiness-only owned resume. Dropping the latter
+/// releases the request, while Navigation continues to own its receipt.
+pub(super) enum SourceJob {
+    Open(WorkerJob<Opened>),
+    Resume {
+        signal: WorkerJob<()>,
+        receipt: Arc<SourceReceipt>,
+        epoch: u64,
+        ready_signal: AtomicBool,
+    },
+}
+impl From<WorkerJob<Opened>> for SourceJob {
+    fn from(job: WorkerJob<Opened>) -> Self {
+        Self::Open(job)
+    }
+}
+impl SourceJob {
+    pub(super) fn poll(&self) -> Option<Result<Opened, String>> {
+        match self {
+            Self::Open(job) => job.poll(),
+            Self::Resume {
+                signal,
+                receipt,
+                ready_signal,
+                ..
+            } => {
+                if !ready_signal.load(Ordering::Acquire) {
+                    match signal.poll()? {
+                        Ok(()) => ready_signal.store(true, Ordering::Release),
+                        Err(error) => return Some(Err(error)),
+                    }
+                }
+                let view = receipt.take()?;
+                receipt.consumed.store(true, Ordering::Release);
+                receipt.notify();
+                Some(Ok(Opened::Source(view)))
+            }
+        }
+    }
+
+    #[cfg(test)]
+    pub(super) fn wait_ready(&mut self) {
+        match self {
+            Self::Open(job) => job.wait_ready(),
+            Self::Resume { signal, .. } => signal.wait_ready(),
+        }
+    }
+
+    #[cfg(test)]
+    pub(super) fn wait_result(&self) -> Result<Opened, String> {
+        loop {
+            if let Some(result) = self.poll() {
+                return result;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+    }
+}
+impl Drop for SourceJob {
+    fn drop(&mut self) {
+        if let Self::Resume { receipt, epoch, .. } = self {
+            if receipt.epoch.load(Ordering::Acquire) != *epoch {
+                return;
+            }
+            receipt.wanted.store(false, Ordering::Release);
+            receipt.notify();
+        }
+    }
+}
+
+pub(super) enum ResumeTarget {
+    Keep,
+    Mark(SourceMark),
+    Link(usize, Option<String>, Option<usize>),
+    FileLink(FileLink),
+    Resize(SourceMark, usize, usize),
+}
 
 /// Whether a captured resource still represents this path. A missing file can
 /// use the exact loaded bytes; other metadata failures must take the normal
@@ -37,7 +249,7 @@ pub(super) fn captured_resource_is_usable(
 /// A file opening off the UI thread for a followed link: a source view, a
 /// document buffer or a link's resolved target, as [`Opened`] says.
 pub(super) struct OpenJob {
-    inner: WorkerJob<Opened>,
+    inner: SourceJob,
     target: String,
     /// What the echo area says once the open lands, such as why `M-.`
     /// went there.
@@ -59,7 +271,7 @@ impl OpenJob {
         work: impl FnOnce(&WorkerPermit) -> Result<Opened, String> + Send + 'static,
     ) -> Self {
         Self {
-            inner: WorkerJob::spawn_waking(label, work),
+            inner: WorkerJob::spawn_waking(label, work).into(),
             target,
             note: None,
         }
@@ -85,10 +297,10 @@ impl OpenJob {
 
     /// Show a buried source view again, already moved to the link's target,
     /// once [`resume_buried_source`] has highlighted the rows on screen.
-    pub(super) fn resume(view: super::buffer_store::Provider<Box<SourceView>>) -> Self {
+    pub(super) fn resume(target: String, inner: SourceJob) -> Self {
         Self {
-            target: display_home_path(&view.mark_key().0),
-            inner: resume_buried_source(view),
+            target,
+            inner,
             note: None,
         }
     }
@@ -150,19 +362,10 @@ pub(super) fn prepared_source(
     })
 }
 
-/// Restart a buried source view's highlight worker and wait, off the UI
-/// thread, until the rows it will show are highlighted, so its first frame
-/// is never plain text: the previous screen stays until then. A worker that
-/// could not start or misses the deadline still hands the view back, to show
-/// as plain text rather than lose its state; only cancelling drops it.
-pub(super) fn resume_buried_source(
-    view: super::buffer_store::Provider<Box<SourceView>>,
-) -> WorkerJob<Opened> {
-    let mut view = view
-        .begin_work()
-        .unwrap_or_else(|_| panic!("buried runtime is UI-owned"));
-    view.prepare_worker_view();
-    WorkerJob::spawn_waking("Source preview", move |permit| {
+/// Resume the receipt's one provider. A repeated visit waits for its previous
+/// worker to relinquish the same lease, instead of opening another provider.
+pub(super) fn resume_buried_source(receipt: Arc<SourceReceipt>, target: ResumeTarget) -> SourceJob {
+    resume_source_with(receipt, target, |view, permit| {
         if view.resume_highlighting() {
             if let Err(error) = view.wait_for_first_viewport(permit) {
                 if permit.cancelled() {
@@ -170,8 +373,70 @@ pub(super) fn resume_buried_source(
                 }
             }
         }
-        Ok(Opened::Source(view))
+        Ok(())
     })
+}
+
+pub(super) fn resume_source_with(
+    receipt: Arc<SourceReceipt>,
+    target: ResumeTarget,
+    prepare: impl FnOnce(&mut SourceView, &WorkerPermit) -> Result<(), String> + Send + 'static,
+) -> SourceJob {
+    let epoch = receipt.epoch.fetch_add(1, Ordering::AcqRel) + 1;
+    receipt.wanted.store(true, Ordering::Release);
+    // Construct the guard before passing the closure to the worker launcher.
+    let mut returned = SourceReturn {
+        view: receipt.take(),
+        receipt: receipt.clone(),
+    };
+    if let Some(view) = &mut returned.view {
+        view.prepare_worker_view();
+    }
+    let signal = WorkerJob::spawn_waking("Source preview", move |permit| {
+        while returned.view.is_none() {
+            permit.check()?;
+            returned.view = returned.receipt.take();
+            if returned.view.is_none() {
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            }
+        }
+        permit.check()?;
+        let view = returned.view.as_mut().unwrap();
+        view.prepare_worker_view();
+        view.restore_cancelled_resume(permit)?;
+        view.capture_resume_origin(returned.receipt.active);
+        match target {
+            ResumeTarget::Keep => {}
+            ResumeTarget::Mark(mark) => view.restore_external_mark(mark),
+            ResumeTarget::Link(line, search, column) => {
+                view.aim_at_link(line, search.as_deref(), column)
+            }
+            ResumeTarget::FileLink(link) => {
+                let line = if link.line.is_some() || link.search.is_some() {
+                    super::source_view::reload::ready_outline(view, permit)?;
+                    view.link_line(&link)
+                        .ok_or("Source outline unavailable")?
+                        .map_err(|error| error.to_string())?
+                } else {
+                    view.mark().line
+                };
+                view.aim_at_link(line, link.search.as_deref(), link.column);
+            }
+            ResumeTarget::Resize(mark, width, height) => {
+                view.resize(width, height);
+                view.restore_external_mark(mark);
+            }
+        }
+        prepare(view, permit)?;
+        drop(returned); // Publish the recoverable payload before readiness.
+        Ok(())
+    });
+    SourceJob::Resume {
+        signal,
+        receipt,
+        epoch,
+        ready_signal: AtomicBool::new(false),
+    }
 }
 
 /// Open the startup source view, narrowed to the `zoom` target if given.
@@ -494,7 +759,7 @@ mod tests {
     fn open_deadline_names_the_target() {
         let (inner, _send) = WorkerJob::expired_for_test();
         let job = OpenJob {
-            inner,
+            inner: inner.into(),
             target: "src/example.rs".to_owned(),
             note: None,
         };
