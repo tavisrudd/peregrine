@@ -69,3 +69,14 @@ gates. Do not silently redefine the spike's scan limits as an RSS or latency bou
    selected labels disappear even though the preview still identifies the file.
    Verify root selection when invoked from another generated buffer.
    Record the production recommendation and any remaining bounded limitations.
+
+Reproduction assessment (2026-10-26). This is an integration task, not a
+single defect reproduction. Current entry selection uses candidate identity,
+while the shared navigation context still states that synthetic directory rows
+do not provide source-byte or saved-mark correspondence; see
+[[file-rev:cfcbce53:src/tui/entry_view/selection.rs][entry_view/selection.rs:15-36]]
+and
+[[file-rev:cfcbce53:docs/context/navigation-and-pickers.org][navigation-and-pickers.org:1908-1915]].
+The card's reconstruction, tiny-view, deep-tree and cost gates remain broader
+than a bounded reproduction. I did not run wall-time or memory comparisons
+under the C924 stop rule. Recommend keep as production integration work.

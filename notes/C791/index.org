@@ -54,3 +54,21 @@ Run one controlled allocator comparison with the committed browser tools.
 Separate initial warming from recurring cycle growth and preserve the isolated
 native allocator branch. Record whether thread reuse changes the original
 allocator attribution; do not broaden this task into preview-cache redesign.
+
+** Reproduction
+:PROPERTIES:
+:ID: org:01a179e5-b5c1-7587-bbaf-a01a77f08103
+:ADDED: [2026-10-26 Mon 14:02]
+:END:
+
+Measurement card: the fresh-guest allocator comparison, repeated preview
+cycle, guest-capacity samples and interaction timing were not run. They require
+the browser memory workload and cross-arm measurements, which this research
+batch does not initiate. The allocator path in the card still exists: WASIX
+selects =std::alloc::System= while native builds select mimalloc, and pool
+retirement skips mimalloc collection on WASIX. Recommend small-fix placement
+for the remaining measurement because the questioned allocator path is still
+present; the prior runtime-allocator capacity result does not compare mimalloc
+under pooled workers.
+
+Evidence: [[file-rev:02b57f37:src/main.rs][platform allocator selection]] (lines 52-71) and [[file-rev:02b57f37:src/worker/pool.rs][pool retirement behavior]] (lines 350-371).

@@ -42,3 +42,14 @@ Allowed paths and gate are set when the card is refined.
 :END:
 
 Refine before dispatch.
+
+Reproduction (2026-10-26). Opened the Org fixture =| a | long header |= at
+100, 54 and 10 columns in private tmux. At 10 the second column was clipped
+outside the pane and subsequent rows showed only wrap arrows and empty
+borders; at 54 both cells rendered. The 10-column screenshot matches the card.
+The existing width allocator still fits widths toward a positive per-column
+minimum in
+[[file-rev:cfcbce53:src/render/table.rs][render/table.rs:80-95,247-249]]. The
+related content-proportional narrow-table unit test passed, but it does not
+cover widths below the table minimum. Recommend real bug; clip overwide tables
+at the window edge.

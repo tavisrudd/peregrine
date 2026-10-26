@@ -54,3 +54,20 @@ query and subsequent empty and matching broad sample queries on the pooled-worke
 build. The full observer omits only the separately accepted M-z segment. A
 single passing run does not resolve the previously intermittent missing-path
 failure; retain the existing reproduction and keep this investigation open.
+
+** Reproduction
+:PROPERTIES:
+:ID: org:01a179e5-b5c1-7587-bbaf-a01a77f08102
+:ADDED: [2026-10-26 Mon 14:02]
+:END:
+
+Cannot judge in this checkout: I attempted the documented repository-only
+browser observer command. It exits during startup because =playwright-core= is
+not installed at the documented external path; the cache also has no built
+=org-view.wasm=. I did not install dependencies or initiate a fresh cross-build.
+The existing C790 run passed broad queries once, but the card's earlier
+intermittent missing-path reports remain, and the browser README still documents
+the failure. Keep this investigation open until the full browser acceptance can
+run at both widths.
+
+Evidence: [[file-rev:02b57f37:browser-demo/check.cjs][repository search observer]] (lines 352-359) and [[file-rev:02b57f37:browser-demo/README.md][current browser limitation]] (lines 61-65).

@@ -76,3 +76,12 @@ The original evidence is on the preserved c252-frontend-spike branch:
 The spike used vfs:// as its virtual protocol root. The restored behavior must
 work with current extensible provider schemes, including cards:, rather than
 copying that prototype namespace. No code change is included in this card creation.
+
+Reproduction assessment (2026-10-26). The shipped picker has history between
+local search directories, not registered provider roots: =FilePicker= stores a
+=PathBuf= root history and cycles it with =C-<up>/C-<down>= at
+[[file-rev:cfcbce53:src/tui/file_picker.rs][file_picker.rs:240-242,927-940]].
+Its keymap has no Alt-Left/Alt-Right root bindings; =M-.= only toggles the
+local/project policy. This does not satisfy the preserved provider-switch
+contract for cards: or per-root picker state. Recommend keep as a missing
+user-facing feature; do not revive the spike's obsolete resource owner.

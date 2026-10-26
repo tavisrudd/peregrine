@@ -2,13 +2,19 @@
 :PROPERTIES:
 :CARD_ID:  C541
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C362 validation: existing editor-handoff cancellation test observes the PID file after shell redirection creates it but before printf writes the PID, then parse fails on an empty string.
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :ID: org:01a1343c-0281-709a-acb7-a189a8ff1262
 :ADDED: [2026-10-13 Tue 00:48]
+:END:
+:LOGBOOK:
+- Card state TODO → DONE [2026-10-26 Mon 13:36]
+  Note: C924: delayed partial PID publication regression passes.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1793c-39b3-71a3-859c-794071a93be3
 :END:
 #+title: C541 — Wait for complete helper PID publication in cancellation tests
 #+date: 2026-10-13
@@ -41,13 +47,33 @@ cancelling its worker. It still proves kill and reap, and repeated concurrent
 workspace runs do not fail during empty or partial publication. Do not relax
 cancellation or helper deadlines.
 
-* TODO Wait for complete helper PID publication in cancellation tests
+* DONE Wait for complete helper PID publication in cancellation tests
 :PROPERTIES:
 :ID: org:01a1343c-0281-709a-acb7-a186050197e8
 :ADDED: [2026-10-13 Tue 00:48]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-26 Mon 13:36] \\
+  C924: delayed partial PID publication regression passes.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1793c-39b3-71a3-859c-794071a93be3
 :END:
 
 Replace the existence-only PID readiness check with bounded complete-content
 publication or an atomic fixture write. Preserve the cancellation and reaping
 assertions. Reproduce with a deliberately delayed PID publication so the
 regression does not depend on scheduler luck.
+
+** Reproduction
+:PROPERTIES:
+:ID: org:01a179e5-b5c1-7587-bbaf-a01a77f080c1
+:ADDED: [2026-10-26 Mon 13:16]
+:END:
+
+Closed: the partial PID publication race no longer exists on current main. The
+focused existing test =complete_pid_wait_holds_empty_and_partial_publications=
+passed in the guarded worker build. It writes the PID in fragments and confirms
+the reader stays pending until the newline; the implementation rejects
+incomplete and malformed contents before returning a PID.
+
+Evidence: [[file-rev:02b57f37:src/tui/external.rs][PID publication reader and regression]] (lines 795-834, 887-920).

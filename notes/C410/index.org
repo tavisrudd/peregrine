@@ -61,3 +61,11 @@ return eligibility and echo messages before changing the lifecycle.
 The comparison observer records control return failures explicitly; it does not
 convert them into successful cancellation samples. Candidate failures remain fatal.
 
+Reproduction assessment (2026-10-26). The card's prior retained-control
+evidence remains unresolved: its control-null arm reproduced a return failure
+after rapid preview acceptance, but the observed frames do not identify
+whether the directory was briefly shown, never shown, or reaccepted after =q=.
+I reviewed the current card scenario and did not run another repeated arm
+comparison because the required transition replay is wall-time-sensitive under
+C924's stop rule. No causal fix or observer correction is established.
+Recommend keep and require the captured command/frame trace in the card gate.

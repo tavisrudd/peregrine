@@ -2,13 +2,19 @@
 :PROPERTIES:
 :CARD_ID:  C376
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: CANCELLED
 :MODE:     CONTRACT
 :ORIGIN:   C358 agent discovery, 2026-10-05: resizing to 54 columns right after a burst of C-Right on a 2 MB single-word file echoed 'Cursor movement is unavailable for this content.'; not reproduced on fresh starts
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
 :ID: org:01a10f9c-5750-7037-843b-0edf0b85f573
 :ADDED: [2026-10-05 Mon 22:07]
+:END:
+:LOGBOOK:
+- Card state TODO → CANCELLED [2026-10-26 Mon 13:35]
+  Note: C924: 200 word motions plus resize produced no cursor error.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1793c-39b3-71a3-859c-794071a93be3
 :END:
 #+title: C376 — Cursor unavailable after resize during a word-motion burst
 #+date: 2026-10-05
@@ -52,3 +58,10 @@ condition in this task body.
 
 Keep task notes under the relevant TODO heading. Add reports and pinned
 =file-rev:= links here as work proceeds.
+
+Reproduction (2026-10-26). Created a 2 MB single-word source file, opened it
+at 100 columns, sent 200 rapid =C-Right= events, then resized the same pane to
+54. The resulting screen showed the wrapped source text and no “Cursor
+movement is unavailable” echo. A fresh width-54 view also opened normally.
+This careful burst did not reproduce the report. Recommend close; a narrower
+continuation race trigger remains possible but was not observed.

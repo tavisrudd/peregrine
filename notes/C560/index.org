@@ -2,13 +2,19 @@
 :PROPERTIES:
 :CARD_ID:  C560
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: CANCELLED
 :MODE:     CONTRACT
 :ORIGIN:   C558 frame validation: candidate and retained control dec69476bdc1 flag absent current-line backgrounds after Org jumps and folds, while rows remain contiguous and Markdown cases pass.
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a13acf-dfb7-7332-96ae-805f7b8bc954
 :ID: org:01a13af3-c67f-72a4-9bea-438e5ae16d35
 :ADDED: [2026-10-14 Wed 08:06]
+:END:
+:LOGBOOK:
+- Card state TODO → CANCELLED [2026-10-26 Mon 13:36]
+  Note: C924: current Org jump frame check has zero findings.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1793c-39b3-71a3-859c-794071a93be3
 :END:
 #+title: C560 — Reconcile frame checker current-line expectations with retained point visibility
 #+date: 2026-10-14
@@ -49,3 +55,17 @@ Reproduce the control with the committed frame checker, built-in default faces
 and Org at 100 columns. Compare point source authority and visibility with
 painted row membership. Preserve checks for mixed rows and duplicate highlights;
 do not silence warnings without establishing the intended point contract.
+
+** Reproduction
+:PROPERTIES:
+:ID: org:01a179e5-b5c1-7587-bbaf-a01a77f080c4
+:ADDED: [2026-10-26 Mon 13:16]
+:END:
+
+Close: the documented Nix Python invocation ran the current-main frame observer
+for =org@100-jumps= against the main checkout's debug viewer. It captured 83
+frames with zero findings, including the current-line, row and header checks.
+The same 83-frame result was obtained with the worker build. This removes the
+reported current-main Org jump warning at the requested width.
+
+Evidence: [[file-rev:02b57f37:scripts/frame_check.py][frame observer]] (capture and classification at lines 964-1064); current-main run used the debug executable built at 13:11, after the relevant source files were updated.

@@ -679,6 +679,18 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-26 Mon 13:00] [[file:../C832/index.org][C832]] — Landed ac4e8d79 (supervisor diff check)
 - [2026-10-26 Mon 13:11] [[file:../C910/index.org][C910]] — Decoder 3ffb0fc0, entry intent c8e93f8a; duplicate review follow-ups C925-C927
 - [2026-10-26 Mon 13:23] [[file:../C859/index.org][C859]] — Landed 68141407 (supervisor diff check)
+- [2026-10-26 Mon 13:35] [[file:../C352/index.org][C352]] — CANCELLED: C924: current 54-column Org scroll check has zero findings.
+- [2026-10-26 Mon 13:35] [[file:../C370/index.org][C370]] — CANCELLED: C924: focused outline remains visible after resize to 54 columns.
+- [2026-10-26 Mon 13:35] [[file:../C376/index.org][C376]] — CANCELLED: C924: 200 word motions plus resize produced no cursor error.
+- [2026-10-26 Mon 13:36] [[file:../C377/index.org][C377]] — C924: resolver uses one bounded or full parse, not both.
+- [2026-10-26 Mon 13:36] [[file:../C389/index.org][C389]] — C924: renamed retained release stays interactive.
+- [2026-10-26 Mon 13:36] [[file:../C439/index.org][C439]] — CANCELLED: C924: 100/54 splits preserve and share nested folds.
+- [2026-10-26 Mon 13:36] [[file:../C453/index.org][C453]] — CANCELLED: C924: 100-column cancellation restores heading and viewport.
+- [2026-10-26 Mon 13:36] [[file:../C454/index.org][C454]] — CANCELLED: C924: staged 3000-heading search retains the distant body match.
+- [2026-10-26 Mon 13:36] [[file:../C541/index.org][C541]] — C924: delayed partial PID publication regression passes.
+- [2026-10-26 Mon 13:36] [[file:../C560/index.org][C560]] — CANCELLED: C924: current Org jump frame check has zero findings.
+- [2026-10-26 Mon 13:36] [[file:../C612/index.org][C612]] — CANCELLED: C924: source prefix menu remains usable after resize to 100x6.
+- [2026-10-26 Mon 13:38] [[file:../C924/index.org][C924]] — Results applied: 11 closed, 6 bugs and 17 small fixes ranked
 * meta
 :PROPERTIES:
 :LANE:     org-view

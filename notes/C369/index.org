@@ -42,3 +42,12 @@ condition in this task body.
 
 Keep task notes under the relevant TODO heading. Add reports and pinned
 =file-rev:= links here as work proceeds.
+
+Reproduction (2026-10-26). The race window remains in the observer: its settle
+decision is a quiet interval, =SETTLE_S = 1.2= at
+[[file-rev:cfcbce53:scripts/frame_check.py][frame_check.py:98]], used by
+=drain= at lines 342, 370 and 376. The source explicitly describes it as a
+heuristic rather than a worker-completion barrier at lines 95-97. No
+controller stage barrier is available to distinguish a settled frame from a
+pending command. Recommend small-fix; keep the observer and its C311/C352
+results provisional until a completion signal exists.

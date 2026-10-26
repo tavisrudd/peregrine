@@ -47,3 +47,17 @@ file-picker ticket fence. Do not change UI publication or picker behavior.
 Extract worker retirement behind one generic interface. Check queued-result
 destruction, cancellation and final-owner allocator-release ordering. Existing
 entry and file-picker lifecycle regressions must continue to pass.
+
+** Reproduction
+:PROPERTIES:
+:ID: org:01a179d4-4510-71ff-be9d-ab946e74376c
+:ADDED: [2026-10-26 Mon 13:08]
+:END:
+The duplicated retirement admission remains: generated-entry retirement
+checks worker context, retains optional service-owner and presentation-fence
+behavior, and starts `entry-retire` at
+[[file-rev:d122f0f2:src/tui/entry_view.rs][src/tui/entry_view.rs:839-879]]. File-picker retirement separately
+checks worker context and starts `file-picker-retire` at
+[[file-rev:d122f0f2:src/tui/file_picker/release.rs][src/tui/file_picker/release.rs:66-79]]. The focused
+file-picker retirement test was queued behind the host-wide cargo lock and
+canceled without a result. Recommend keep the shared-interface extraction.

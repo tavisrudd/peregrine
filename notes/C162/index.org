@@ -49,11 +49,19 @@ A placement option must not copy message state into every picker.
 
 * TODO One message line under pickers
 :PROPERTIES:
-:ID:       org:01a0f014-837b-7757-bc80-ed072497f7f7
-:ADDED:    [2026-09-29 Tue 19:11]
+:ID: org:01a179a9-c243-733e-8f9a-6bcd4e7c7a17
+:ADDED: [2026-10-26 Mon 12:22]
 :END:
 
-Show echo messages while a picker is open, in one place.
+
+Reproduction (2026-10-26): Reproduced as inconsistent no-match messaging. In a
+private tmux session at 100 and 54 columns, I opened =x f=, entered
+=zz-c924-no-such-file-987654= and pressed Enter. The prompt showed =0
+matches=, but no =No match= notice. With =x b= and =r=, the same unmatched
+query showed =No match= on the line below the picker at both widths. Thus the
+notice is visible in two pickers but not presented consistently in the file
+picker. The separate 54-column =load-theme= modeline-placement case was not
+exercised. Recommend small-fix for the shared message contract.
 
 * COMMENT grooming
 :PROPERTIES:

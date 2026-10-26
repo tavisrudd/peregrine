@@ -20,7 +20,17 @@
 :ADDED: [2026-10-26 Mon 13:11]
 :END:
 
-One channel publication finalization
+This is global UI result-channel transport for workers serving every major
+mode and screen. The [[file:../C910/index.org][duplicate review]] found shared
+post-send logic repeated in
+[[file-rev:cfcbce53:src/worker/ui_channel.rs][UiSender publication]].
+
+Blocking =publish_with= and nonblocking =try_publish_with= enqueue differently,
+but both reserve a pending count before enqueue, undo it on error, install a
+RingOnDrop guard and commit owner metadata before ringing the doorbell. Keep
+that finalization on UiSender through one private helper generic over the
+transport error type. This is an extraction of an existing contract, not a
+new notification or readiness policy.
 
 * Scope and gate
 :PROPERTIES:
@@ -28,7 +38,36 @@ One channel publication finalization
 :ADDED: [2026-10-26 Mon 13:11]
 :END:
 
-Define allowed paths and acceptance evidence before implementation.
+Allowed paths: =src/worker/ui_channel.rs= and its inline tests,
+=docs/context/background-work.org= only if its description of the shared
+publication boundary needs updating, and this card.
+
+Out of scope: ring/doorbell redesign, readiness policy, queue capacity, callback
+semantics, public error types, changing blocking versus nonblocking enqueue,
+new dependencies, producer migrations and UI-specific paths.
+
+Done when:
+- [ ] Blocking and nonblocking enqueue stay distinct; one private UiSender
+  helper finalizes their Result without boxing callbacks or allocating.
+  Pending admission remains before enqueue and failure restores its prior count.
+- [ ] A failed send invokes no owner callback and returns the original payload
+  and error kind. Cover bounded Full for try_publish_with and disconnected
+  receivers through both publication entry points, plus unbounded disconnect.
+- [ ] Successful publication exposes owner metadata before the doorbell; the
+  unwind guard is installed before invoking the callback, so a callback panic
+  cannot strand an enqueued result. Preserve ordering, unwind, last-sender
+  disconnect and bounded backpressure regressions.
+- [ ] Warm successful publication through both entry points allocates nothing
+  in the measured producer path after channels/receivers are prepared. Tests
+  drain outside that count as needed and preserve the actual callback contract.
+- [ ] Focused channel tests, formatting, clippy, the final workspace suite and
+  the standard fast instruction guard pass. Record extraction parity; do not
+  claim a runtime speedup from removing source repetition.
+
+Stop and record if: finalization cannot share one helper without changing
+ordering or either public error type, an owner-specific branch is needed, or
+new synchronization/notification policy is required. Budget is two approaches
+or two hours; preserve separate enqueue operations rather than widen scope.
 
 * TODO One channel publication finalization
 :PROPERTIES:
@@ -36,9 +75,11 @@ Define allowed paths and acceptance evidence before implementation.
 :ADDED: [2026-10-26 Mon 13:11]
 :END:
 
-Refine this headline into a short, concrete outcome or unit of work before
-dispatch. Put dependencies in Context and detailed steps and the stopping
-condition in this task body.
+1. [ ] First extract post-enqueue rollback, RingOnDrop installation and metadata
+   commit into one private helper on UiSender. Preserve each caller's existing
+   transport operation and error type.
 
-Keep task notes under the relevant TODO heading. Add reports and pinned
-=file-rev:= links here as work proceeds.
+2. [ ] Then exercise successful, disconnected, bounded-full and unwinding cases,
+   verify pending-count rollback and zero warm producer allocations, and run the
+   normal background-path guard. Reject semantic changes discovered during the
+   extraction and report them separately.

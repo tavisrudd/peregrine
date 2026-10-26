@@ -50,3 +50,16 @@ rare diagnostics and debug paths; lazily repeated checks are not an exception.
 Record any genuine dynamic-environment contract for a user decision before
 changing it. Verify ordinary behavior and allocation-free warm paths, then run
 the required control comparison and standard checks.
+
+Reproduction assessment (2026-10-26). TUI startup already captures paths and
+several settings in
+[[file-rev:cfcbce53:src/tui/bootstrap.rs][bootstrap.rs:31-48,71-132]],
+including home, editor, tmux and affinity state. The full audit gate remains
+open: point-of-use environment reads still exist in
+[[file-rev:cfcbce53:src/cli.rs][cli.rs:563-565,849-857]],
+[[file-rev:cfcbce53:src/tmux_pick.rs][tmux_pick.rs:407-415]] and
+[[file-rev:cfcbce53:src/tmux_pick/text.rs][tmux_pick/text.rs:58-62]]. These
+are not evidence of hot-loop reads by themselves, but their owners and
+dynamic-environment contracts have not been inventoried against the card gate.
+Recommend keep until the complete inventory and startup-state migration review
+are done.

@@ -64,3 +64,18 @@ actual prompt input range and count boundary, preserving Unicode and query-curso
 coverage. Make the wake observer require the displayed mode and numbered result
 rows at narrow width. Update the empty-query chrome expectation from the current
 contract. Keep complete-frame, terminal-restoration and no-later-input assertions.
+
+** Reproduction
+:PROPERTIES:
+:ID: org:01a179d4-4574-745a-882a-452a3cd1c1b2
+:ADDED: [2026-10-26 Mon 13:08]
+:END:
+The startup query helper now reads the full painted query independently
+of cursor position at [[file-rev:d122f0f2:scripts/directory_root_toggle_check.py][scripts/directory_root_toggle_check.py:34-46]],
+so the older cursor-slice discrepancy is no longer present in this path. The
+terminal-wake predicate still requires full `whole-file content` and
+`occurrences` labels at narrow width in
+[[file-rev:d122f0f2:scripts/terminal_wake_check.py][scripts/terminal_wake_check.py:70-75]],
+although the card's phone capture showed those labels are clipped. The Python PTY
+suite could not run because `pyte` is unavailable. Recommend small-fix for the
+remaining responsive observer expectation.

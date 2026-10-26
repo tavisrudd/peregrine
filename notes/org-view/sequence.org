@@ -68,6 +68,16 @@ state, then wrong link targets or maintenance paths, blocked survey input and
 missing commands. Fold/query visibility and document presentation follow;
 misleading test oracles and developer guard failures come last.
 
+- [[file:../C345/index.org][C345]] — Validate retained files and origins against coherent snapshots.
+- [[file:../C382/index.org][C382]] — Per-window fallback buffer when a shown buffer is killed.
+- [[file:../C191/index.org][C191]] — Staged preview shows one frame of the old layout.
+- [[file:../C452/index.org][C452]] — Repair automatic refresh of originless Markdown resources.
+- [[file:../C402/index.org][C402]] — Tables narrower than their minimum width.
+- [[file:../C323/index.org][C323]] — Keep generated Cargo fixtures tied to their worktree.
+
+These reproduction additions prioritize resource validation and wrong window
+or point state, then rejected content updates and lost narrow table cells.
+Cross-checkout fixture contamination follows the viewer-facing defects.
 
 ** 2. Small fixes
 :PROPERTIES:
@@ -150,6 +160,27 @@ One implementer for the group; each card is its own commit.
 - [[file:../C892/index.org][C892]] — Failed entry refresh keeps installed choices.
 - [[file:../C889/index.org][C889]] — Bound generated path-tree expansion.
 - [[file:../C893/index.org][C893]] — Zoxide menu keeps the best 4,096 choices with a notice.
+
+- [[file:../C102/index.org][C102]] — Startup over budget on large files.
+- [[file:../C111/index.org][C111]] — Large file listing memory.
+- [[file:../C162/index.org][C162]] — Echo hidden under pickers.
+- [[file:../C334/index.org][C334]] — Investigate phone file-picker preview latency.
+- [[file:../C349/index.org][C349]] — Strengthen source scroll comparison and sample completeness.
+- [[file:../C369/index.org][C369]] — Frame observer stage-completion barrier.
+- [[file:../C372/index.org][C372]] — Org quote continuation spacing.
+- [[file:../C384/index.org][C384]] — Move the split window's first reflow off the UI thread.
+- [[file:../C385/index.org][C385]] — Reload and file-change notices for parked windows.
+- [[file:../C388/index.org][C388]] — Window switching while a picker or isearch is open.
+- [[file:../C442/index.org][C442]] — Keep inherited COMMENT state in repository Org marker checks.
+- [[file:../C485/index.org][C485]] — Use real Markdown headings in frame narrowing checks.
+- [[file:../C538/index.org][C538]] — Repair startup terminal observers.
+- [[file:../C542/index.org][C542]] — Resolve overlay menu input through its keymap.
+- [[file:../C572/index.org][C572]] — Trace SSH movement latency and cursor visibility.
+- [[file:../C726/index.org][C726]] — Profile and reduce zoxide selected-preview completion wait.
+- [[file:../C791/index.org][C791]] — Recheck the Wasm allocator with pooled preview workers.
+- [[file:../C925/index.org][C925]] — Share the isolated test launcher.
+- [[file:../C926/index.org][C926]] — One query completion gate.
+- [[file:../C927/index.org][C927]] — One channel publication finalization.
 
 ** 3. User requests and decided designs
 :PROPERTIES:

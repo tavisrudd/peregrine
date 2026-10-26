@@ -42,11 +42,19 @@ what the first viewport needs that cannot fit.
 
 * TODO First paint within budget
 :PROPERTIES:
-:ID:       org:01a0ee8f-8358-73fe-a234-3e22729323f8
-:ADDED:    [2026-09-29 Tue 12:06]
+:ID: org:01a179a9-c21f-74bc-88d6-3cdcc2a2b2f8
+:ADDED: [2026-10-26 Mon 12:22]
 :END:
 
-Measure the startup phases on a large file and cut them to the budget.
+
+Measurement card (2026-10-26). This asks whether startup meets a latency
+budget; it does not name a separate functional defect. The current source-open
+path still exists:
+[[file-rev:cfcbce53:src/tui/async_open.rs][prepare_initial_source_with_input]]
+waits for the initial viewport at =src/tui/async_open.rs:208-231=. The launch path still starts that job in [[file-rev:cfcbce53:src/tui/bootstrap.rs][bootstrap]] at
+=src/tui/bootstrap.rs:434-445=. Recommend
+small-fix while the original 55.4 ms report lacks a current phase breakdown;
+no wall-time run was authorized in this batch.
 
 * COMMENT grooming
 :PROPERTIES:

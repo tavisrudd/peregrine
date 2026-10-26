@@ -37,3 +37,16 @@ Allowed paths and gate are set when the card is refined.
 :END:
 
 Refine before dispatch.
+
+Reproduction (2026-10-26). A private tmux check confirmed =C-x 3= still
+creates and displays the split at 100 columns and keeps the selected tree
+layout at 54. The synchronous work remains in the split path: =split_window=
+attaches the peer and =build_window_view= at
+[[file-rev:cfcbce53:src/tui/navigation/windows.rs][navigation/windows.rs:83-97,513-531]]
+calls =App::attached_view=. That method calls =view.reflow(width, height)= at
+[[file-rev:cfcbce53:src/tui/document_view/shared.rs][document_view/shared.rs:184-220]].
+The source-view attached path also projects rows synchronously at
+[[file-rev:cfcbce53:src/tui/source_view.rs][source_view.rs:2924-2947]]. I did
+not run a latency measurement under the research stop rule. Recommend
+small-fix; move initial reflow/projection off the UI thread and retain rows
+until it lands.

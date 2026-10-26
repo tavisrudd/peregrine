@@ -46,3 +46,15 @@ Track inherited COMMENT state by heading level instead of resetting it on
 every heading. Cover nested child and sibling headings, then a shallower
 ordinary heading that ends the hidden subtree. Existing source-block and
 drawer exclusions keep their contracts.
+
+** Reproduction
+:PROPERTIES:
+:ID: org:01a179d4-4474-7308-ae3a-4bdd17e89191
+:ADDED: [2026-10-26 Mon 13:08]
+:END:
+The focused repository-link marker test passed, but its state tracker still
+clears `commented` at every heading. A child heading below `* COMMENT` therefore
+re-enters marker checks before the COMMENT subtree ends; the same reset appears
+in the span-marker loop. This is an observer/test defect, not renderer behavior,
+in [[file-rev:d122f0f2:src/render.rs][src/render.rs:9531-38,9613-20]]. Recommend small-fix for inherited COMMENT
+tracking and a nested-subtree fixture.

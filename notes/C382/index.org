@@ -44,3 +44,13 @@ Starts after C380 lands; allowed paths and gate are set when refined.
 Make a killed buffer's other windows fall back to their own previous
 buffer, with a regression test covering two windows that showed different
 buffers before both showed the killed one.
+
+Reproduction (2026-10-26). Static inspection confirms the reported fallback
+policy remains. After =kill_buffer= steps only the selected navigation history
+at [[file-rev:cfcbce53:src/tui/navigation.rs][navigation.rs:2834-2850]],
+=adopt_orphaned_windows= collects every parked window whose buffer is gone and
+replaces each view with the currently selected buffer at
+[[file-rev:cfcbce53:src/tui/navigation/windows.rs][navigation/windows.rs:730-755]].
+It does not choose from each window's own =window_buffers= history. Recommend
+real bug; refine scope and add the two-window regression specified by the
+card.

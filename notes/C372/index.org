@@ -42,3 +42,12 @@ condition in this task body.
 
 Keep task notes under the relevant TODO heading. Add reports and pinned
 =file-rev:= links here as work proceeds.
+
+Reproduction (2026-10-26). Opened a scratch Org quote with a long wrapped
+paragraph. At 40 columns, the source text showed =↪  space= on the final
+continuation row; at 54 columns it showed =↪  continuation=. The terminal
+captures and opened 40- and 54-column screenshots agree. The wrap path still
+uses =Continuation::quote= for =Hang::Quote= at
+[[file-rev:cfcbce53:src/render.rs][render.rs:5453]], with quote marker parsing
+at lines 5301-5338. Recommend small-fix; remove the extra continuation space
+and add the narrow-width render assertion.

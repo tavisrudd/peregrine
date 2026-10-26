@@ -51,13 +51,22 @@ acceptance evidence for live-buffer mode identity and file-level persistence.
 
 * TODO Keep the chosen mode
 :PROPERTIES:
-:ID:       org:01a0ef20-e30c-7e9b-be28-3f6f8e4e45a8
-:ADDED:    [2026-09-29 Tue 14:45]
+:ID: org:01a179a9-c237-70ee-b1ec-8b57d26628e6
+:ADDED: [2026-10-26 Mon 12:22]
 :END:
 
-Verify mode identity across reopen paths while the buffer is retained, and
-pass its syntax name to bat independently. Ask the user separately whether
-choices survive buffer destruction before implementing file-level persistence.
+
+Reproduction (2026-10-26): Not reproduced for retained history and syntax in
+this bounded check. I opened a scratch =mode-fixture.txt=, ran =M-x
+python-mode=, and saw Python colors and a Python modeline at 100 and 54
+columns. I opened a second Markdown fixture with =x f=, then pressed =q=; the
+returned text buffer still showed Python mode at 54 columns. The syntax
+override is supplied by [[file-rev:cfcbce53:src/mode.rs][PYTHON_MODE]] at
+=src/mode.rs:1390-1395= and reaches the source highlighter at
+[[file-rev:cfcbce53:src/tui/source_view.rs][source_view]] at
+=src/tui/source_view.rs:1465-1467=. I did not test mark or link return, nor
+kill the buffer: persistence after destruction is an explicit user decision in
+this card. Recommend keep for those open cases.
 
 * COMMENT grooming
 :PROPERTIES:

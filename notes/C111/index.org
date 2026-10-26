@@ -578,16 +578,19 @@ Design notes:
 
 * TODO Compact listing storage
 :PROPERTIES:
-:ID: org:01a12131-f02b-74a3-9827-034aa24ae1e1
-:ADDED: [2026-10-09 Fri 08:04]
+:ID: org:01a179a9-c22b-7270-8e75-800af6d70cee
+:ADDED: [2026-10-26 Mon 12:22]
 :END:
 
-Replace per-file absolute paths and labels with the directory/name arena from
-[[id:org:01a0eed2-1ca2-7a0c-a221-a74f6c9001f4][the storage recommendation]]. Preserve path reconstruction, root-history selection
-and query parity, and measure filtering independently of allocator release.
-The close-only slice leaves the open footprint and merge temporaries unchanged.
-Its cold Org-to-source transition also exposes persistent syntax-cache allocations
-among listing chunks; compact storage should reduce that fragmentation.
+
+Measurement card (2026-10-26). The allocator-release slice is complete, but
+the open-listing footprint question remains. Main still stores one absolute
+path and label per candidate at =src/tui/file_picker.rs:211-219= and scans and
+sorts the listing at =src/tui/file_picker.rs:1364-1395=. The card's
+compact-storage path therefore still exists in
+[[file-rev:cfcbce53:src/tui/file_picker.rs][FilePicker]]. Recommend small-fix; the cited
+close measurements do not cover the open memory and query-cost gate. No large
+RSS run was made.
 
 * COMMENT grooming
 :PROPERTIES:

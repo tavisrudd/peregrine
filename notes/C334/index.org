@@ -59,26 +59,19 @@ contracts.
 
 * TODO Latency attribution
 :PROPERTIES:
-:ID: org:01a10634-f314-75e4-8564-41c252497d08
-:ADDED: [2026-10-04 Sun 02:18]
+:ID: org:01a179a9-c27d-7487-8b97-094777628412
+:ADDED: [2026-10-26 Mon 12:22]
 :END:
 
-Use the committed script and stated revisions to recreate controls; no prior
-local artifacts are required. Pin the same Rust 1.93.1 toolchain. Retain revisions
-with [[file-rev:b2fe80fd:scripts/retain-bin.sh][the retention script]] and supply its emitted executable paths as CONTROL
-and CANDIDATE. Compare the preceding tree separately from the original control.
-Run with a pyte-enabled Python environment under the host-wide measurement
-lock, with no concurrent build or viewer.
 
-#+begin_src sh
-# Phone-only attribution workload; CONTROL and CANDIDATE are freshly retained paths.
-choom -n 1000 -- python3 scripts/bench_ab.py "$CONTROL" "$CANDIDATE" \
-  --picker-only --rounds 6 --picker-sizes 54x30 --picker-files 200 \
-  --picker-lines 100 --picker-keys 30 --picker-interval-ms 12 --cpu 18
-#+end_src
-
-Inspect request coalescing, preview arrival and completion separately from draw
-cost. Report useful outcomes and limits; do not inventory disposable output.
+Measurement card (2026-10-26). This is a latency-attribution question, not a
+separate functional defect. The shared preview path still selects or loads a
+candidate and sends a request to its worker at
+[[file-rev:cfcbce53:src/tui/preview.rs][Preview::select_inner]]
+(=src/tui/preview.rs:1682-1706=); completion still installs the candidate at
+=src/tui/preview.rs:1802-1851=. Recommend small-fix because the measured path
+remains in main. The prior A/B against the preceding tree was inconclusive; no
+new wall-time comparison was authorized in this batch.
 
 * COMMENT grooming
 :PROPERTIES:

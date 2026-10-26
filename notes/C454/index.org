@@ -2,13 +2,19 @@
 :PROPERTIES:
 :CARD_ID:  C454
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: CANCELLED
 :MODE:     CONTRACT
 :ORIGIN:   Agent terminal finding during C241, reproduced on retained control fe6c261ab8a4
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a11dbc-4ddc-7073-aa61-2ac59bf9b864
 :ID: org:01a11dc4-ffc3-744c-bec2-9dc26918baf3
 :ADDED: [2026-10-08 Thu 16:06]
+:END:
+:LOGBOOK:
+- Card state TODO → CANCELLED [2026-10-26 Mon 13:36]
+  Note: C924: staged 3000-heading search retains the distant body match.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1793c-39b3-71a3-859c-794071a93be3
 :END:
 #+title: C454 — Staged isearch loses distant body matches during typing
 #+date: 2026-10-08
@@ -58,3 +64,17 @@ Reproduce the loss with a deterministic held-publication regression, then
 identify which cache or restored query loses hidden body rows. Check both
 slow staged publication between characters and a fast burst. Add real-terminal
 coverage that waits for content readiness as well as prompt readiness.
+
+** Reproduction
+:PROPERTIES:
+:ID: org:01a179d4-44f2-77e2-b1e8-39e4b41574e1
+:ADDED: [2026-10-26 Mon 13:08]
+:END:
+At 100 columns, searched a 3,000-heading `#+STARTUP: overview` fixture
+(126,800 bytes, above the 64 KiB staging threshold) by typing `Some heading
+2999` one character at a time and allowing each query frame to update. The
+final prompt selected the distant `Some text for heading 2999.` body match
+(1/3); the reported 0/0 loss near heading 29 did not occur. Full-view search
+rows and staged folding remain in
+[[file-rev:d122f0f2:src/tui/document_view/search.rs][src/tui/document_view/search.rs:92-105,113-155,467-524]]. Recommend
+close for the reported staged body-match loss.

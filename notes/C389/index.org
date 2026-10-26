@@ -2,13 +2,19 @@
 :PROPERTIES:
 :CARD_ID:  C389
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Discovered during C380 (two live windows), 2026-10-06
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 26e47d37-7f10-49f5-9750-b098d581a80f
 :ID: org:01a11262-96ea-7601-b7d5-e6d76df8b1af
 :ADDED: [2026-10-06 Tue 11:03]
+:END:
+:LOGBOOK:
+- Card state TODO → DONE [2026-10-26 Mon 13:36]
+  Note: C924: renamed retained release stays interactive.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1793c-39b3-71a3-859c-794071a93be3
 :END:
 #+title: C389 — Retained release binaries exit at once when not named org-view
 #+date: 2026-10-06
@@ -28,12 +34,31 @@ Release binaries retained by =scripts/retain-bin.sh= as =org-view-<rev>= exit im
 :ADDED: [2026-10-06 Tue 11:03]
 :END:
 
-Allowed paths and gate are set when the card is refined.
+This is global CLI dispatch to the interactive terminal, independent of major
+mode. A retained executable with a nonstandard name must remain interactive
+when stdout is a terminal. The recorded renamed debug and retained release
+reproductions meet that gate. No source change remains on this card.
 
-* TODO Retained release binaries exit at once when not named org-view
+* DONE Retained release binaries exit at once when not named org-view
 :PROPERTIES:
 :ID: org:01a11262-96ea-7601-b7d5-e6d45ac13026
 :ADDED: [2026-10-06 Tue 11:03]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-26 Mon 13:36] \\
+  C924: renamed retained release stays interactive.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1793c-39b3-71a3-859c-794071a93be3
+:END:
 
-Refine before dispatch.
+The global retained-executable dispatch check passes for both renamed debug
+and retained release binaries, as recorded below.
+
+Reproduction (2026-10-26). Copied the worktree debug binary to a nonstandard
+=org-view-abc123= name and launched it in private tmux; it remained
+interactive on the Org table. I also launched retained release
+=org-view-e790c0dfe22d-bench-fast-8d0f7305f7dd-candidate-native=; tmux
+reported =pane_dead=0 and its table stayed painted. The argument path at
+[[file-rev:cfcbce53:src/cli.rs][cli.rs:652-706]] does not choose interactive
+versus print mode from argv[0]. This does not reproduce on current main.
+Recommend close; the retained-binary failure appears fixed.

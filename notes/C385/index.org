@@ -37,3 +37,15 @@ Allowed paths and gate are set when the card is refined.
 :END:
 
 Refine before dispatch.
+
+Reproduction (2026-10-26). Opened alpha.org and beta.org in separate split
+windows at 100 columns, focused Alpha, then changed beta.org on disk. After
+two seconds the parked Beta pane still showed “Beta body marker” with no stale
+marker or notice; resizing to 54 left it unchanged. This reproduces the
+parked-resource gap. The loop reconciles only
+Navigation::visible_file_resource at
+[[file-rev:cfcbce53:src/tui.rs][tui.rs:4799-4801]], and that method returns
+the selected navigation provider at
+[[file-rev:cfcbce53:src/tui/navigation.rs][navigation.rs:2093-2104]].
+Recommend small-fix; subscribe all visible window resources and publish
+freshness per window.

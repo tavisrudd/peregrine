@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C924
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Backlog triage 2026-10-26: codex-5 found 53 unsequenced defect cards whose cause needs a controlled reproduction before ranking or closing
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,63 @@
 :ID: org:01a179a8-106b-76be-9119-60c31ef797a6
 :ADDED: [2026-10-26 Mon 12:20]
 :END:
+:CLOCK:
+CLOCK: [2026-10-26 Mon 12:21]--[2026-10-26 Mon 12:22] => 0:01
+CLOCK: [2026-10-26 Mon 12:22]--[2026-10-26 Mon 12:32] => 0:10
+CLOCK: [2026-10-26 Mon 12:33]--[2026-10-26 Mon 12:44] => 0:11
+CLOCK: [2026-10-26 Mon 12:44]--[2026-10-26 Mon 12:57] => 0:13
+CLOCK: [2026-10-26 Mon 12:57]--[2026-10-26 Mon 13:09] => 0:12
+CLOCK: [2026-10-26 Mon 13:09]--[2026-10-26 Mon 13:16] => 0:07
+CLOCK: [2026-10-26 Mon 13:16]--[2026-10-26 Mon 13:30] => 0:14
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-26 Mon 12:20]
+  Agent: opus-5.5-medium
+  Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
+- Clock-in [2026-10-26 Mon 12:21]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a179a8-8a70-7340-9c1c-e392f613b74b
+- Clock-out [2026-10-26 Mon 12:22]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a179a8-8a70-7340-9c1c-e392f613b74b
+- Clock-in [2026-10-26 Mon 12:22]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a179a8-8a70-7340-9c1c-e392f613b74b
+- Clock-out [2026-10-26 Mon 12:32]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a179a8-8a70-7340-9c1c-e392f613b74b
+- Clock-in [2026-10-26 Mon 12:33]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a179a8-8a70-7340-9c1c-e392f613b74b
+- Clock-out [2026-10-26 Mon 12:44]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a179a8-8a70-7340-9c1c-e392f613b74b
+- Clock-in [2026-10-26 Mon 12:44]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a179a8-8a70-7340-9c1c-e392f613b74b
+- Clock-out [2026-10-26 Mon 12:57]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a179a8-8a70-7340-9c1c-e392f613b74b
+- Clock-in [2026-10-26 Mon 12:57]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a179a8-8a70-7340-9c1c-e392f613b74b
+- Clock-out [2026-10-26 Mon 13:09]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a179a8-8a70-7340-9c1c-e392f613b74b
+- Clock-in [2026-10-26 Mon 13:09]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a179a8-8a70-7340-9c1c-e392f613b74b
+- Clock-out [2026-10-26 Mon 13:16]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a179a8-8a70-7340-9c1c-e392f613b74b
+- Clock-in [2026-10-26 Mon 13:16]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a179a8-8a70-7340-9c1c-e392f613b74b
+- Clock-out [2026-10-26 Mon 13:30]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a179a8-8a70-7340-9c1c-e392f613b74b
+- Card state STARTED → DONE [2026-10-26 Mon 13:38]
+  Note: Results applied: 11 closed, 6 bugs and 17 small fixes ranked
   Agent: opus-5.5-medium
   Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
 :END:
@@ -43,23 +98,147 @@ docs/context/ui-testing.org, focused existing tests, and notes on the listed
 cards and on this card.
 
 Done when:
-- [ ] Every listed card has a dated "Reproduction" note under its first TODO
+- [X] Every listed card has a dated "Reproduction" note under its first TODO
   heading: reproduced (with the exact steps, width and screen), not reproduced
   (with what was tried and the code that now prevents it), or cannot judge
   (with what is missing).
-- [ ] A table under the task below lists card, result and the recommended
+- [X] A table under the task below lists card, result and the recommended
   placement: real bug, small fix, close, or keep with a reason.
 
 Stop and record if: a reproduction needs a source change, a wall-time run or
 more than about fifteen minutes on one card; record what was tried and move to
 the next card.
 
-* TODO Reproduce unconfirmed defect cards
+* DONE Reproduce unconfirmed defect cards
 :PROPERTIES:
 :ID: org:01a179a8-106a-71b0-9d6d-4fa638663e91
 :ADDED: [2026-10-26 Mon 12:20]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-26 Mon 13:37] \\
+  Reproduction tables and per-card outcomes recorded through Batch 6.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1793c-39b3-71a3-859c-794071a93be3
 :END:
 
 Work the listed cards in batches of about ten in the order above, reporting
 `ready` after each batch so the supervisor can rank or close them. Change no
 card state; the supervisor does that.
+
+** Batch 1 (2026-10-26)
+:PROPERTIES:
+:ID: org:01a179b1-df24-7125-9f61-19d47d61b1c4
+:ADDED: [2026-10-26 Mon 12:31]
+:END:
+
+| Card | Result                         | Recommended placement | Reason                                               |
+|------+--------------------------------+-----------------------+------------------------------------------------------|
+| C102 | measurement card               | small-fix             | Startup path remains; see card note.                 |
+| C111 | measurement card               | small-fix             | Per-file storage remains; see card note.             |
+| C124 | not reproduced in tested paths | keep                  | Destruction and other returns remain open.           |
+| C162 | reproduced                     | small-fix             | x f omits the notice shown in x b and r.             |
+| C191 | race window exists             | real bug              | Preview fallback moves point in old layout.          |
+| C311 | stale-stage window closed      | keep                  | Historical point divergence needs controlled replay. |
+| C314 | not reproduced                 | keep                  | Focused tests pass; workspace cause unknown.         |
+| C323 | reproduced                     | real bug              | Shared target reused A fixtures in B.                |
+| C334 | measurement card               | small-fix             | Shared preview path remains; see card note.          |
+| C345 | race windows exist             | real bug              | Mtime reuse and pathname xattr races remain.         |
+
+Cache artifacts: none. The temporary scratch and build probe were removed.
+
+** Batch 2 (2026-10-26)
+:PROPERTIES:
+:ID: org:01a179bb-7f63-73f9-86d0-ea15b5ecd788
+:ADDED: [2026-10-26 Mon 12:41]
+:END:
+
+| Card | Result                                  | Recommended placement | Reason                                                      |
+|------+-----------------------------------------+-----------------------+-------------------------------------------------------------|
+| C349 | observer gate remains unmet             | small-fix             | Aggregate-only parity and permissive completeness remain.   |
+| C352 | current viewer passes; retained control fails | close          | Worktree: 0 findings; old control: frame-218 header hold.   |
+| C369 | settle race window exists               | small-fix             | Observer uses 1.2 s quiet heuristic, not stage completion.  |
+| C370 | not reproduced with tree focused        | close                 | Focused outline remains visible alone at 54 columns.        |
+| C372 | reproduced                              | small-fix             | Quote continuation adds a second space at 40/54 columns.    |
+| C376 | not reproduced after burst attempt     | close                 | 200 rapid word motions then resize produced no error echo.  |
+| C377 | duplicate parse not present             | close                 | Current resolver uses bounded parse or one full parse.      |
+| C379 | render skip not reproduced              | keep                  | Label paints across wrap; pointer activation is unresolved. |
+| C382 | per-window fallback bug remains         | real bug              | Orphans adopt the selected buffer rather than own history.  |
+| C384 | synchronous split reflow remains        | small-fix             | Attached views reflow/project on the split path.            |
+
+Cache artifacts: none. The temporary fixtures, screenshots and private tmux server were removed.
+
+** Batch 3 (2026-10-26)
+:PROPERTIES:
+:ID: org:01a179c8-549a-71b0-a982-d45c4a7ef923
+:ADDED: [2026-10-26 Mon 12:55]
+:END:
+
+| Card | Result                                       | Recommended placement | Reason                                                    |
+|------+----------------------------------------------+-----------------------+-----------------------------------------------------------|
+| C385 | reproduced: parked file stays stale          | small-fix             | Only selected resource is monitored.                      |
+| C388 | reproduced: other-window click retains origin | small-fix             | Picker stays locked to its opening window.                 |
+| C389 | not reproduced on retained release binary    | close                 | Renamed retained executable remains interactive.          |
+| C402 | reproduced                                   | real bug              | At 10 columns table rows lose the second cell.             |
+| C405 | integration scope remains                    | keep                  | Generated entry correspondence and production gates open.  |
+| C410 | prior control failure remains unresolved     | keep                  | Return failure still lacks a causal command/frame trace.   |
+| C411 | prior control click failure remains open     | keep                  | Missed first-click cause is still unidentified.            |
+| C415 | startup inventory remains incomplete         | keep                  | Point-of-use env reads still need contract review.         |
+| C417 | provider root switching remains missing      | keep                  | Current history cycles local PathBuf roots only.           |
+| C425 | matched release replay remains pending       | keep                  | Input admission versus replay cause is unproved.            |
+
+Cache artifacts: none. The temporary fixtures, screenshots and private tmux server were removed.
+
+** Batch 4 (2026-10-26)
+:PROPERTIES:
+:ID: org:01a179d4-4592-70c9-9993-065d9656ecb0
+:ADDED: [2026-10-26 Mon 13:08]
+:END:
+| Card | Result                                             | Recommended placement | Reason                                                    |
+|------+----------------------------------------------------+-----------------------+-----------------------------------------------------------|
+| C439 | not reproduced at 100/54; fold state shared        | close                 | Split preserves nested folds and later changes in both.  |
+| C442 | inherited COMMENT reset remains in marker checks   | small-fix             | Child headings re-enable hidden-subtree marker checks.   |
+| C445 | Blink startup geometry remains unverified          | keep                  | Native PTY cannot establish device startup dimensions.   |
+| C452 | originless transformed update guard remains        | real bug              | Current code still rejects the reported update shape.    |
+| C453 | not reproduced at 100                             | close                 | Cancel returned to the original heading and viewport.    |
+| C454 | not reproduced in staged 3,000-heading search      | close                 | Distant body match was present in final results.         |
+| C463 | separate worker-retirement admission remains       | keep                  | Entry and picker implementations still duplicate it.    |
+| C485 | reproduced: README line 12 selected                | small-fix             | Raw heading scan selects a fenced shell comment.         |
+| C528 | frame classifications remain unproved              | keep                  | Matched point and row evidence is still required.        |
+| C538 | narrow terminal-wake label predicate remains stale | small-fix             | It requires clipped full labels at phone width.          |
+
+Cache artifacts: none. The temporary fixtures, screenshots and private tmux server were removed.
+
+** Batch 5 (2026-10-26)
+:PROPERTIES:
+:ID: org:01a179e5-b5c1-7587-bbaf-a01a77f08100
+:ADDED: [2026-10-26 Mon 13:17]
+:END:
+
+| Card | Result                                                | Recommended placement | Reason                                                     |
+|------+-------------------------------------------------------+-----------------------+------------------------------------------------------------|
+| C540 | not reproduced; mode-switch path remains plausible    | keep                  | Existing test misses fundamental-mode Org/Markdown case.  |
+| C541 | race closed                                           | close                 | Partial PID publication regression passes on main.        |
+| C542 | raw overlay key handling remains                      | small-fix             | Command palette interprets events outside keymap dispatch. |
+| C554 | admission owner unresolved                            | keep                  | Focus transition inspected; exact click burst not replayed.|
+| C560 | Nix observer: 83 Org jump frames, zero findings       | close                 | Current-main frame check passes at 100 columns.           |
+| C572 | measurement card                                      | small-fix             | Cursor publication path remains; remote latency unmeasured.|
+| C574 | platform incident unconfirmed                         | keep                  | Linux attempts pass; macOS/WezTerm evidence is absent.     |
+| C580 | Org checks clean; Markdown folds still miss markers   | keep                  | Three findings at 100 columns and one at 54.              |
+| C612 | short-frame prefix reproduced usable at 100x6         | close                 | Prefix menu appears after resize and is visibly paged.     |
+| C726 | measurement card                                      | small-fix             | Async rows remain preview-gated at completed readiness.    |
+
+Cache artifacts: none. The scratch directory, screenshot and private tmux server were removed.
+
+** Batch 6 (2026-10-26)
+:PROPERTIES:
+:ID: org:01a179e5-b5c1-7587-bbaf-a01a77f08104
+:ADDED: [2026-10-26 Mon 14:02]
+:END:
+
+| Card | Result                                                  | Recommended placement | Reason                                                       |
+|------+---------------------------------------------------------+-----------------------+--------------------------------------------------------------|
+| C727 | aged-trace path explained; original record unresolved   | keep                  | Tests preserve summary and distinguish expiration from loss. |
+| C731 | cannot judge: browser prerequisites missing             | keep                  | No Wasm artifact or Playwright; intermittent report remains.|
+| C791 | measurement card                                        | small-fix             | WASIX runtime allocator path still differs from native.     |
+
+Cache artifacts: none. The Nix frame observer cleaned its temporary captures; no private tmux server or scratch directory was created.

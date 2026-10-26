@@ -37,3 +37,14 @@ Allowed paths and gate are set when the card is refined.
 :END:
 
 Refine before dispatch.
+
+Reproduction (2026-10-26). With two Org windows at 100 columns, opened =M-x
+find-project-file= and clicked the other window's body (column 70, row 3)
+using the documented tmux SGR click. The picker stayed open, but the left
+origin remained selected; at 54 columns the prompt still covered input and the
+other window did not become selected. Current keymap coverage explicitly masks
+=C-x o= in FindFile, BufferSearch, MarkSearch and Isearch at
+[[file-rev:cfcbce53:src/tui/frame_state.rs][frame_state.rs:6591-6608]], and
+the prompt test keeps its origin selected through line 6618. Recommend
+small-fix; preserve the picker origin while transferring frame focus on an
+accepted other-window click.

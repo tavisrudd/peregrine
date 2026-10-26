@@ -20,7 +20,16 @@
 :ADDED: [2026-10-26 Mon 13:11]
 :END:
 
-Share the isolated test launcher
+This is global test-fixture work for native terminal input, not a change to a
+viewer screen. The listener tests exercise signal/resize delivery, worker
+collection and raw-input admission used by every major mode.
+
+The [[file:../C910/index.org][duplicate review]] found repeated plain child
+launching in [[file-rev:cfcbce53:src/tui/input_listener.rs][listener tests]].
+The shared [[file-rev:cfcbce53:src/test_fixtures.rs][run_isolated]] already
+looks up the current executable, selects one exact test, captures output and
+rejects a child that ran no tests. Existing raw-listener/raw-read conversions
+are complete; only the remaining fixed-case launchers belong here.
 
 * Scope and gate
 :PROPERTIES:
@@ -28,7 +37,31 @@ Share the isolated test launcher
 :ADDED: [2026-10-26 Mon 13:11]
 :END:
 
-Define allowed paths and acceptance evidence before implementation.
+Allowed paths: the test module in =src/tui/input_listener.rs=,
+=src/test_fixtures.rs= only focused shared-helper regression coverage, and this
+card. Production listener and helper semantics remain unchanged.
+
+Out of scope: controlling-PTY harnesses, affinity/startup matrices, new process
+frameworks, test bodies' signal/readiness/allocation behavior, sleeps, deadlines,
+threshold changes, production code, UI behavior and performance studies.
+
+Done when:
+- [ ] The local =isolated= wrapper delegates to the shared helper or is removed
+  in favor of it. The remaining plain launchers for owner-publication wakes,
+  late transport resize and raw wait admission use the same owner.
+- [ ] Preserve fixture-specific child environment and all test-body assertions.
+  Already migrated raw-listener/raw-read tests are not converted again.
+- [ ] Every selected child runs exactly one test; an invalid exact selector is
+  rejected even when the child exits successfully. Retain or extend existing
+  helper coverage with a controlled negative case.
+- [ ] Focused isolation/listener tests, formatting, clippy and the final parallel
+  workspace suite pass. No UI screenshots or timing comparison are needed for
+  this test-only extraction.
+
+Stop and record if: a listed launcher needs substantive PTY/session setup,
+shared-helper behavior must change, or preserving the child environment needs
+new production paths. Budget is two approaches or two hours. Do not weaken a
+fixture assertion to fit the helper.
 
 * TODO Share the isolated test launcher
 :PROPERTIES:
@@ -36,9 +69,12 @@ Define allowed paths and acceptance evidence before implementation.
 :ADDED: [2026-10-26 Mon 13:11]
 :END:
 
-Refine this headline into a short, concrete outcome or unit of work before
-dispatch. Put dependencies in Context and detailed steps and the stopping
-condition in this task body.
+1. [ ] First enumerate the remaining plain launchers and their environment
+   settings;
+   convert only those and the local wrapper to the existing shared helper. Keep
+   process setup that is part of a fixture's behavior outside this extraction.
 
-Keep task notes under the relevant TODO heading. Add reports and pinned
-=file-rev:= links here as work proceeds.
+2. [ ] Then verify invalid-selector rejection and run the affected
+   listener/helper
+   tests with their original signal, collection and allocation assertions. Record
+   any launcher deliberately kept separate and the substantive setup it owns.

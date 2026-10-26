@@ -55,3 +55,14 @@ selection while retaining the existing middle-section intent. Cover fenced
 code, ordinary headings, nested heading levels and files without an eligible
 interior heading. Keep the observer's positive and negative narrowing checks;
 do not silence diagnostics by accepting all rows or changing the viewer.
+
+** Reproduction
+:PROPERTIES:
+:ID: org:01a179d4-4535-738f-ba2e-f17c51f6a727
+:ADDED: [2026-10-26 Mon 13:08]
+:END:
+Executed the actual `narrow_line` function body from `scripts/frame_check.py`
+against the current README without importing the unavailable PTY dependency.
+It selects line 12, `# or build the CLI without Nix`, inside a fenced shell block,
+confirming the card's observer failure. The raw `# ` scan remains at
+[[file-rev:d122f0f2:scripts/frame_check.py][scripts/frame_check.py:908-916]]. Recommend small-fix for Markdown heading selection.

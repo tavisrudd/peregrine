@@ -56,3 +56,15 @@ Distinguish discarded input from blocked preview publication. Capture the
 first input owner and resolved command during the failure, then verify against
 a matched control. A separate acknowledged first-character probe may localize
 the race, but must not replace the bulk-input regression.
+
+Reproduction assessment (2026-10-26). The original intermittent failure
+remains unresolved. I inspected the current input gate: typeahead is released
+only after =held_input_ready= at
+[[file-rev:cfcbce53:src/tui.rs][tui.rs:5000-5018]], while deferred events
+retain priority in
+[[file-rev:cfcbce53:src/tui/frame_state.rs][frame_state.rs:439-450]]. This
+confirms distinct admission and replay stages but does not prove which one
+loses the bulk query. The card requires matched release runs with the same
+deep-root phone fixture; I did not launch a repeated distribution under C924's
+wall-time stop rule. Recommend keep until a causal trace and strict
+first-frame regression are captured.

@@ -56,22 +56,18 @@ warnings-denied clippy. Never replace diagnosis with repeated full runs until on
 
 * TODO Header failure classification
 :PROPERTIES:
-:ID: org:01a0ff69-81c4-757f-9e67-9ee54445a470
-:ADDED: [2026-10-02 Fri 18:38]
+:ID: org:01a179a9-c265-7083-a47a-441064c31f6a
+:ADDED: [2026-10-26 Mon 12:22]
 :END:
 
-Inspect the unchanged assertions, header production and path-label dependencies. Capture
-observed preview bytes in a bounded controlled reproduction, compare retained baseline and
-candidate inputs, and record what differs before editing. Keep single-thread isolated passes
-distinct from full-workspace evidence.
 
-The [[file:../C315/index.org][Peek integration]] workspace run also failed the outside-Git
-fallback assertion in =file_free_peek_uses_git_root_and_existing_id_resolution=: the observed
-root was /tmp instead of its fresh fixture directory. The same two header-prefix tests failed
-in that run. A shared-ancestor marker is one hypothesis, not a demonstrated cause. Inspection
-found no current /tmp or / Git marker, and all inspected test marker creators use their own
-fixture roots. Its relevant ancestor lookups returned ENOENT for /tmp/.git and /.git. This
-bounds that observation only; the initial cause and actual failing header bytes remain unknown.
+Reproduction (2026-10-26): Not reproduced in the focused current-main tests.
+From the worker worktree I ran =scripts/guarded-cargo test --package org-view
+header=; both =document_without_explicit_title_uses_path_only_in_header= and
+=cli_header_uses_title_under_comment_meta_and_path= passed. This run does not
+recover the original differing bytes or identify why earlier workspace runs
+failed. Recommend keep until the intermittent workspace observation is
+explained or bounded.
 
 * COMMENT grooming
 :PROPERTIES:

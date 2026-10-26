@@ -20,7 +20,16 @@
 :ADDED: [2026-10-26 Mon 13:11]
 :END:
 
-One query completion gate
+This concerns Org query-provider worker tests for initial content preparation
+and dependency-triggered refresh in Org buffers. It changes no query output or
+viewer screen. The [[file:../C910/index.org][duplicate review]] found the same
+completion handshake in both worker closures in
+[[file-rev:cfcbce53:src/query/provider.rs][the query provider]].
+
+The test-only =CompletionGate= already owns the entered sender and release
+receiver. Both closures signal entry after evaluation, wait for release, then
+return the result. That common gate behavior can live on its existing owner;
+initial adoption and dependency evaluation retain their separate contracts.
 
 * Scope and gate
 :PROPERTIES:
@@ -28,7 +37,32 @@ One query completion gate
 :ADDED: [2026-10-26 Mon 13:11]
 :END:
 
-Define allowed paths and acceptance evidence before implementation.
+Allowed paths: =src/query/provider.rs= only cfg(test) completion-gate code and
+its two call sites, =src/query/provider/tests.rs= for focused gate/publication
+coverage, and this card.
+
+Out of scope: production query behavior, resource/dependency ownership, job
+scheduling, notification policy, a generic barrier library, other gates and
+fixture timeout changes.
+
+Done when:
+- [ ] One test-only method on CompletionGate owns entered acknowledgement and
+  release waiting. Initial and dependency-update closures call that method at
+  their existing point after evaluation and before result return.
+- [ ] Keep =query_completion_publishes_before_waking_for_both_jobs= and its
+  assertion semantics unchanged: neither gated result nor its completion wake
+  is visible before release, and each publishes before notifying afterward.
+- [ ] The existing notify-before-publication negative control is still rejected
+  for both jobs. Preserve gate disconnection diagnostics; do not replace the
+  handshake with elapsed-time readiness.
+- [ ] Focused provider tests, formatting, clippy and the final workspace suite
+  pass. The non-test code path is unchanged; no UI check or performance study
+  is needed for extracting test-only repetition.
+
+Stop and record if: the two gates actually need different ordering, the helper
+would be compiled into production, or extraction requires changes outside these
+paths. Budget is two approaches or two hours; retain distinct closures rather
+than merge their evaluation or ownership.
 
 * TODO One query completion gate
 :PROPERTIES:
@@ -36,9 +70,11 @@ Define allowed paths and acceptance evidence before implementation.
 :ADDED: [2026-10-26 Mon 13:11]
 :END:
 
-Refine this headline into a short, concrete outcome or unit of work before
-dispatch. Put dependencies in Context and detailed steps and the stopping
-condition in this task body.
+1. [ ] Extract entered notification and release waiting into one method on the
+   existing cfg(test) CompletionGate. Replace both duplicated blocks without
+   moving their position in either worker transaction.
 
-Keep task notes under the relevant TODO heading. Add reports and pinned
-=file-rev:= links here as work proceeds.
+2. [ ] Then run both publication-ordering cases and the existing negative
+   control;
+   check the non-test diff contains no behavior change. Keep query evaluation
+   and initial/dependency result adoption separate.

@@ -53,3 +53,20 @@ Compare immediate dumps with the same event after deliberate trace pressure.
 Separate absent instrumentation, record eviction and transport loss. Retain
 causal EventIds and report coverage without summing overlapping task/stage spans.
 Record the precise cause before proposing broader retention storage.
+
+** Reproduction
+:PROPERTIES:
+:ID: org:01a179e5-b5c1-7587-bbaf-a01a77f08101
+:ADDED: [2026-10-26 Mon 14:02]
+:END:
+
+Keep: focused existing tests passed for expired raw-trace details, sample-owned
+identity after complete raw-ring eviction, retention-loss reporting, bounded
+transport overflow accounting and the disabled collector. The detail builder
+states when UI intervals expired and preserves the event's own summary and last
+presentation; absent spans remain unknown. These tests reproduce the aged-trace
+boundary without inventing phase attribution. The original record 4829 is not
+available to distinguish raw-ring eviction from transport loss or capture being
+disabled for that event, so its specific cause remains open.
+
+Evidence: [[file-rev:02b57f37:src/tui/interaction_details.rs][expired-span explanation]] (lines 1551-1560, 1702-1703) and [[file-rev:02b57f37:src/event_trace.rs][bounded transport accounting]] (lines 1712-1729).

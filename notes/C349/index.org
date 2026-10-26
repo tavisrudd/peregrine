@@ -73,3 +73,14 @@ fields must be rejected for strong acceptance or reported as explicitly weaker
 comparison; never silently fall back. Run repository and script checks and one
 controlled source-scroll comparison using the updated observer, recording its
 actual coverage and overhead limits.
+
+Reproduction (2026-10-26). Static inspection confirms the gate is still open:
+[[file-rev:cfcbce53:scripts/bench_ab.py][run_scroll]] checks warm =lines= and
+=output_kib= aggregates and cold =lines= only at lines 1063-1069 and
+1103-1110. Rows are appended as observed at lines 1090-1102; completeness only
+checks whether each arm has any rows at lines 1107-1109, and does not account
+for expected cases, requested rounds, duplicate rows or failed return codes in
+the per-case receipt. The requested controlled comparison needs wall-time runs
+and an updated observer, which research scope forbids implementing; per the
+stop rule I moved on. Recommend small-fix; the comparison contract remains
+unmet.

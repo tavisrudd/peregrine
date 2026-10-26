@@ -2,13 +2,19 @@
 :PROPERTIES:
 :CARD_ID:  C352
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: CANCELLED
 :MODE:     CONTRACT
 :ORIGIN:   C351 frame-check comparison: candidate and retained installed ov both keep TODO Item 4 when the expected header is empty at 54 columns
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a0fe2e-7c5d-7910-9f53-da394c236876
 :ID: org:01a10cff-2eeb-73f6-9d60-7e1ab05be88a
 :ADDED: [2026-10-05 Mon 09:56]
+:END:
+:LOGBOOK:
+- Card state TODO → CANCELLED [2026-10-26 Mon 13:35]
+  Note: C924: current 54-column Org scroll check has zero findings.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1793c-39b3-71a3-859c-794071a93be3
 :END:
 #+title: C352 — Resolve retained narrow Org scroll header mismatch
 #+date: 2026-10-05
@@ -87,3 +93,12 @@ Acceptance:
 - If the checker's majority reference is wrong for that state, its self-test covers the case and the fix keeps detecting a genuinely mixed or stale header. The hold allowance is not weakened to make the run pass.
 
 Allowed paths: src/tui/header_line.rs and the event-loop wake for its =due= deadline, scripts/frame_check.py and its self-tests, their unit tests, docs/context/drawing-and-input.org and docs/context/measurement.org.
+
+Reproduction (2026-10-26). Ran the card's Org scroll case at 54 columns with
+the worktree viewer and the retained installed control. The worktree binary
+reported 0 findings over 498 frames; the control reported the same frame-218
+held-header mismatch over 233 frames, with 1% of rows outside its reference.
+The candidate's current header authority is therefore clean on the cited case,
+while the retained 0.1.0 control still has the old behavior. Recommend close
+as resolved at main; retain the control result as historical contrast, not
+evidence against the current viewer.

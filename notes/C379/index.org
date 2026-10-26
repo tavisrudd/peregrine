@@ -42,3 +42,14 @@ condition in this task body.
 
 Keep task notes under the relevant TODO heading. Add reports and pinned
 =file-rev:= links here as work proceeds.
+
+Reproduction (2026-10-26). Opened a Rust comment link with a long label at 100
+and 54 columns. The wrapped continuation label remained link-colored and
+visible in the 54-column screenshot; this did not reproduce a rendering skip.
+I also attempted a mouse click on the continuation row, but the viewer did not
+show a link activation prompt, so pointer activation remains unconfirmed. The
+projection resolves comment-link syntax once per source interpretation in
+[[file-rev:cfcbce53:src/tui/source_view.rs][source_view.rs:2716]] and produces
+projected rows through =CommentLinks::project_line= at lines 4588 and 4694.
+Recommend keep until a click or focused hit-test establishes whether wrapped
+row activation is broken.

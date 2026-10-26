@@ -2,13 +2,19 @@
 :PROPERTIES:
 :CARD_ID:  C370
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: CANCELLED
 :MODE:     CONTRACT
 :ORIGIN:   User-approved in the backlog survey, 2026-10-05; unverified grooming observation during the C225 check
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
 :ID: org:01a10f10-2716-7570-b399-bab80c4347b3
 :ADDED: [2026-10-05 Mon 19:34]
+:END:
+:LOGBOOK:
+- Card state TODO → CANCELLED [2026-10-26 Mon 13:35]
+  Note: C924: focused outline remains visible after resize to 54 columns.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1793c-39b3-71a3-859c-794071a93be3
 :END:
 #+title: C370 — Tree hides after resize below pair width
 #+date: 2026-10-05
@@ -42,3 +48,11 @@ condition in this task body.
 
 Keep task notes under the relevant TODO heading. Add reports and pinned
 =file-rev:= links here as work proceeds.
+
+Reproduction (2026-10-26). On the private tmux server I opened the Org fixture
+at 100 columns, summoned the outline with =t=, moved focus to the outline with
+=C-x o=, confirmed the outline was selected, then resized to 54. The outline
+remained visible by itself at 54; the contents window was hidden. The same
+focused-tree sequence at 100 showed both panes. This does not reproduce the
+reported disappearance once focus is confirmed. Recommend close; the initial
+report likely resized while contents retained focus.

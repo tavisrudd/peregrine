@@ -56,3 +56,20 @@ fragmented delivery. Measure that interval rather than assuming batching makes
 SSH delivery atomic. Keep coalescing and footer fades distinct from extra motion
 publications. The existing cursor/marker observer supplies server-side consistency
 evidence; it does not prove what the remote client displays.
+
+** Reproduction
+:PROPERTIES:
+:ID: org:01a179e5-b5c1-7587-bbaf-a01a77f080c5
+:ADDED: [2026-10-26 Mon 13:16]
+:END:
+
+Measurement card: the required same-SSH comparison with terminal capability
+capture and bat/retained controls is a wall-time observation, so it was not run
+under this batch's stop rule. The cited cursor publication path remains at main:
+cursor hide, frame damage and cursor restoration are encoded into one
+synchronized update and submitted in one write/flush. Recommend small-fix
+placement for the unresolved remote visibility/latency investigation because
+the path under question remains present; this is not evidence that local batching
+causes the reported remote delay.
+
+Evidence: [[file-rev:02b57f37:src/tui/presenter.rs][cursor publication transaction]] (lines 1570-1591).

@@ -57,3 +57,17 @@ Compare physical and prepared point, visible row mapping and current-line face
 at the first failing transition. Include end-of-buffer jumps, hidden folded
 point and staged resize/fold sequences. Check the observer against the accepted
 producer correspondence before changing the cursor or highlight contract.
+
+** Reproduction
+:PROPERTIES:
+:ID: org:01a179d4-4555-728c-b8f9-92b2da89cd9b
+:ADDED: [2026-10-26 Mon 13:08]
+:END:
+Inspected the frame observer's missing-current-line checks and existing
+card evidence; distinguishing expected unmapped points from runtime misses
+still requires the matched completed-frame transitions and point/display-row
+proof named by this card. Attempted the focused Python module test, but import
+stopped because `pyte` is not installed (`ModuleNotFoundError`). No new sweep
+was run. The observer still reports missing rows at
+[[file-rev:d122f0f2:scripts/frame_check.py][scripts/frame_check.py:1016-56]]. Recommend
+keep until the bounded frame categories receive a proved classification.

@@ -52,3 +52,16 @@ source mappings. Prove the regression against the retained control.
 Add a regression for an originless Markdown resource receiving fs.changed
 following an explicit reload. Locate the incorrect transformed-content guard,
 fix the shared reload path and verify both widths and stale-result rejection.
+
+** Reproduction
+:PROPERTIES:
+:ID: org:01a179d4-44b4-7360-805a-9c6fa4733e8e
+:ADDED: [2026-10-26 Mon 13:08]
+:END:
+The watched-update path still reaches `OutlineDocument::from_content`; an
+originless projection whose text differs from its resource is rejected with the
+reported error at [[file-rev:d122f0f2:src/document.rs][src/document.rs:530-537,767-783]]. The read-only
+reload path validates explicit origins when present and then prepares the
+replacement at [[file-rev:d122f0f2:src/tui/navigation/reload.rs][src/tui/navigation/reload.rs:380-409]]. The
+card's frontend-provider sequence was not recreated in this batch, but the
+specific rejection condition remains in current main. Recommend real bug.

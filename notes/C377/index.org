@@ -2,13 +2,19 @@
 :PROPERTIES:
 :CARD_ID:  C377
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Agent finding from C331
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 9c0c922a-93d4-48e0-8b07-78b575e64262
 :ID: org:01a111b2-f1be-72d6-a658-2306da6573ff
 :ADDED: [2026-10-06 Tue 07:51]
+:END:
+:LOGBOOK:
+- Card state TODO → DONE [2026-10-26 Mon 13:36]
+  Note: C924: resolver uses one bounded or full parse, not both.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1793c-39b3-71a3-859c-794071a93be3
 :END:
 #+title: C377 — Source heading jump parses twice
 #+date: 2026-10-06
@@ -28,17 +34,33 @@ Source heading jump parses twice
 :ADDED: [2026-10-06 Tue 07:51]
 :END:
 
-Define allowed paths and acceptance evidence before implementation.
+This concerns heading-target resolution for CLI jumps into source views. The
+gate is one bounded symbol resolution or one full outline parse for a jump,
+without parsing both routes for the same call. The reproduction below records
+that current behavior; no implementation remains on this card.
 
-* TODO Source heading jump parses twice
+* DONE Source heading jump parses twice
 :PROPERTIES:
 :ID: org:01a111b2-f1be-72d6-a658-230319d3d575
 :ADDED: [2026-10-06 Tue 07:51]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-26 Mon 13:35] \\
+  C924: resolver uses one bounded or full parse, not both.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1793c-39b3-71a3-859c-794071a93be3
+:END:
 
-Refine this headline into a short, concrete outcome or unit of work before
-dispatch. Put dependencies in Context and detailed steps and the stopping
-condition in this task body.
+The current source-view heading-jump resolver reuses a bounded symbol result
+when available and otherwise performs one full parse. The reproduction below
+establishes that the reported duplicate parse is absent in this path.
 
-Keep task notes under the relevant TODO heading. Add reports and pinned
-=file-rev:= links here as work proceeds.
+Reproduction (2026-10-26). The current CLI heading-jump path has one target
+resolution call in
+[[file-rev:cfcbce53:src/tui/bootstrap.rs][bootstrap.rs:419-424]].
+=resolve_target_in= at
+[[file-rev:cfcbce53:src/source_outline.rs][source_outline.rs:772-782]] uses
+the bounded symbol result directly when available and otherwise parses once
+for the full outline; it does not parse both ways on the same call. Recommend
+close as already resolved; retain a parser-count benchmark only if a new
+caller demonstrates repeated resolution.

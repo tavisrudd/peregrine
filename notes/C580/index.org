@@ -77,3 +77,23 @@ fold and staging cases separately.
 This is an agent-discovered investigation, not a new user-reported regression.
 [[file:../C579/index.org][Statistics colors]] records the independent control comparison;
 [[file:../C563/index.org][the current-line card]] describes the intended marker behavior.
+
+** Reproduction
+:PROPERTIES:
+:ID: org:01a179e5-b5c1-7587-bbaf-a01a77f080c7
+:ADDED: [2026-10-26 Mon 13:16]
+:END:
+
+Keep: the documented Nix Python frame observer completed Org jumps, folds and
+staging with the worker viewer at both widths. Jump runs captured 83 frames at
+100 columns and 72 at 54; fold runs captured 502 and 577; staging runs captured
+163 and 157. Every Org run reported zero findings. The main checkout's debug
+viewer also reported zero findings for Org jumps and folds at both widths and
+100-column staging before its 54-column staging comparison was interrupted.
+
+The remaining Markdown comparison still finds missing current-line markers in
+its folds run: three frames at 100 columns and one at 54. The requested
+surrounding-mode behavior therefore remains unresolved, so keep the diagnosis
+open rather than attributing the Org warning to the renderer.
+
+Evidence: [[file-rev:02b57f37:scripts/frame_check.py][frame observer]] (capture and staged comparison at lines 964-1064).

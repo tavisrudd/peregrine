@@ -64,15 +64,22 @@ pass.
 
 * TODO Worktree fixture isolation
 :PROPERTIES:
-:ID: org:01a100da-69c6-759d-beb8-272f8f2aebec
-:ADDED: [2026-10-03 Sat 01:21]
+:ID: org:01a179a9-c270-71d0-966e-4c50af713025
+:ADDED: [2026-10-26 Mon 12:22]
 :END:
 
-Reproduce alternating generated-fixture reuse with a bounded deterministic
-fixture. Identify whether target selection, Cargo fingerprinting or build-script
-root tracking caused it, then implement one shared fix and its regression.
-Preserve the original ownership evidence. Keep unrelated compiler/performance
-questions on their existing cards.
+
+Reproduction (2026-10-26): Reproduced with a bounded fixture using copies of
+the current =build.rs= and =src/org_corpus.rs=. I made two same-package
+scratch projects with distinct Rust markers and Org notes, then built A and B
+through the worktree's =scripts/guarded-cargo= with the same
+=CARGO_TARGET_DIR= and =OV_EMBED_TEST_CORPUS=1=. A generated output listed A's
+marker and note. B reported an already-finished build and reused that same A
+output; its B marker and note were absent. This confirms shared-target
+generated fixtures can cross roots; serialization does not invalidate the
+prior output. The current writer emits absolute source paths and corpus
+snapshots at [[file-rev:cfcbce53:build.rs][build.rs]] (=build.rs:126-132=).
+Recommend real bug.
 
 * COMMENT grooming
 :PROPERTIES:

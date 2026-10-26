@@ -2,13 +2,19 @@
 :PROPERTIES:
 :CARD_ID:  C453
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: CANCELLED
 :MODE:     CONTRACT
 :ORIGIN:   Agent terminal finding during C241: cancellation refolds but fails to retain its origin viewport
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a11dbc-4ddc-7073-aa61-2ac59bf9b864
 :ID: org:01a11dc4-ff7c-76b6-bd6a-f60ff0463302
 :ADDED: [2026-10-08 Thu 16:06]
+:END:
+:LOGBOOK:
+- Card state TODO → CANCELLED [2026-10-26 Mon 13:36]
+  Note: C924: 100-column cancellation restores heading and viewport.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1793c-39b3-71a3-859c-794071a93be3
 :END:
 #+title: C453 — Isearch cancellation leaves viewport near the match
 #+date: 2026-10-08
@@ -56,3 +62,16 @@ Retire the searched-point visibility capture when cancellation restores its
 checkpoint. Use the existing explicit-motion or restoration contract rather
 than adding a second cursor owner. Add a regression through the next draw;
 asserting cancel_search fields alone misses the defect.
+
+** Reproduction
+:PROPERTIES:
+:ID: org:01a179d4-44d2-7478-b2c2-9c5b390f723f
+:ADDED: [2026-10-26 Mon 13:08]
+:END:
+At 100 columns, created the stated 300-heading overview fixture, searched
+from the first heading for the exact lowercase `heading 299`, and canceled with
+`C-g`. The search selected the final heading; the completed post-cancel frame
+returned to headings 0-27 at the origin viewport. The reported viewport jump
+was not reproduced. Cancellation restores the saved point and top at
+[[file-rev:d122f0f2:src/tui/document_view/search.rs][src/tui/document_view/search.rs:875-906]]. Recommend close for this
+reproduction.

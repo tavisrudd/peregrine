@@ -53,3 +53,18 @@ Replace physical-key interpretation with resolved command admission while
 retaining genuine text and pointer payload. Extend the common input contract
 only where a menu needs an explicit option. Stop after the affected overlays
 satisfy their ownership and changed-binding gates.
+
+** Reproduction
+:PROPERTIES:
+:ID: org:01a179e5-b5c1-7587-bbaf-a01a77f080c2
+:ADDED: [2026-10-26 Mon 13:16]
+:END:
+
+Small-fix: code inspection confirms the command palette still consumes raw
+=Event::Key= values and directly interprets escape, enter, selection, paging and
+query-edit keys. It also handles mouse input in this overlay path. This leaves
+overlay behavior outside the keymap command authority described by the card.
+The finding is confirmed at the code boundary; no binding-change UI replay was
+needed to establish that raw handler.
+
+Evidence: [[file-rev:02b57f37:src/tui/command_palette.rs][command palette raw input handler]] (lines 233-282; mouse branch begins at 284).

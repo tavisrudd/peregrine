@@ -51,3 +51,20 @@ Use the C723 route profiler to distinguish native source/tree preparation from
 selected-preview loading, result adoption and frame pacing. Evaluate overlap only
 when a measured dependency permits it; never predict focus from rank alone or
 show a provisional candidate as the completed result.
+
+** Reproduction
+:PROPERTIES:
+:ID: org:01a179e5-b5c1-7587-bbaf-a01a77f080c9
+:ADDED: [2026-10-26 Mon 13:16]
+:END:
+
+Measurement card: the C723 route-profiler and retained-control wall-time
+comparison were not run under this batch's stop rule. Current code does load the
+zoxide selected preview asynchronously, so menu rows can publish before the
+preview finishes, but the entry controller's =waiting= state still includes
+=preview.waiting()= and staged completion still requires preview readiness.
+The selected-preview completion dependency named by this card therefore remains;
+recommend small-fix placement for the measured investigation, without claiming
+that a latency improvement is already established.
+
+Evidence: [[file-rev:02b57f37:src/tui/zoxide.rs][zoxide asynchronous preview setup]] (lines 215-227) and [[file-rev:02b57f37:src/tui/entry_view.rs][entry preview readiness]] (lines 2906-2912, 2958-2966).

@@ -69,3 +69,16 @@ reservation. Trace its supplied height and actual allocation through
 [[file-rev:f2f334f3:src/tui/file_picker.rs][file-picker presentation]] and
 [[file-rev:f2f334f3:src/tui.rs][startup and resize admission]]. The cause remains
 unverified in this repository; the Blink attribution is the user's observation.
+
+** Reproduction
+:PROPERTIES:
+:ID: org:01a179d4-4495-71fa-b33e-dd340be680ec
+:ADDED: [2026-10-26 Mon 13:08]
+:END:
+Inspected the current picker allocation and exercised a native 100x30 PTY
+picker. The picker asks for half the supplied height through
+[[file-rev:d122f0f2:src/tui/window/responsive.rs][src/tui/window/responsive.rs:130-135]] and
+[[file-rev:d122f0f2:src/tui/file_picker.rs][src/tui/file_picker.rs:814-823]]. This does not provide Blink's
+initial and post-`x d` terminal dimensions or its onscreen-keyboard state, so
+the device-specific startup report remains unverified. Recommend keep pending
+a Blink capture of reported and accepted dimensions.

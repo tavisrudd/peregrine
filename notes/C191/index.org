@@ -58,11 +58,21 @@ evidence before closing any historical case.
 
 * TODO One state per staged change
 :PROPERTIES:
-:ID:       org:01a0f0e0-5898-78b9-a425-a3b4f05048b3
-:ADDED:    [2026-09-29 Tue 22:53]
+:ID: org:01a179a9-c24e-77d2-a9d2-95b71af0831e
+:ADDED: [2026-10-26 Mon 12:22]
 :END:
 
-Hold the previous frame or render from the landing heading; fix the end-of-buffer offset.
+
+Reproduction (2026-10-26): The race window still exists by code-path review.
+[[file-rev:cfcbce53:src/tui/document_view/projection.rs][prepare_viewport_preview]]
+can return no preview when the landing is above its bounded window
+(=src/tui/document_view/projection.rs:100-111=);
+[[file-rev:cfcbce53:src/tui/preparation.rs][stage_planned_view_change]] then
+moves the point in the current layout before starting the worker stage
+(=src/tui/preparation.rs:155-177=). That permits an intermediate old-layout
+frame before the background projection lands. I did not run a timing replay.
+The end-of-buffer and folded-partial-slice cases need separate checks.
+Recommend real bug.
 
 * COMMENT grooming
 :PROPERTIES:

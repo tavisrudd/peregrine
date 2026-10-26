@@ -58,3 +58,14 @@ reproduced missed first clicks twice on the retained control; repeating the clic
 then opened the editor. All candidate first clicks in that isolated sample worked.
 This proves the failure can occur before these directory changes, but does not
 identify why the first click lacked eligibility. No fix is included here.
+
+Reproduction assessment (2026-10-26). The previous six-run comparison still
+establishes missed first Alt-clicks on the retained control but does not
+identify why the click lacked eligibility. Current routing handles
+other-window pointer events through presented layout and has separate
+consumed/selected outcomes at
+[[file-rev:cfcbce53:src/tui/frame_state.rs][frame_state.rs:1455-1494]]. I did
+not repeat paired retained runs: the card requires comparable repeated
+terminal observations and C924's stop rule defers wall-time repetitions. The
+cause remains open; a successful second click is not resolution. Recommend
+keep.

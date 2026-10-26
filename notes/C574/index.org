@@ -66,3 +66,18 @@ A second replay opened the actual =src/tui.rs= and sent 500 Page Down events
 at each width using both legacy and enhanced repeat/release encodings. M-x
 opened and cancelled afterward in all cases. No freeze reproduced locally.
 No production code changed.
+
+** Reproduction
+:PROPERTIES:
+:ID: org:01a179e5-b5c1-7587-bbaf-a01a77f080c6
+:ADDED: [2026-10-26 Mon 13:16]
+:END:
+
+Keep: prior Linux PTY attempts sent repeated paging keys and remained responsive,
+but neither this batch nor those attempts reproduce the user's macOS/WezTerm
+freeze. Current code still bounds matching scroll-burst events at 256, while
+ignored modifier/release events take a continue path without incrementing the
+counter. This is a safeguard gap, not proof of the reported incident's cause;
+the native platform/process evidence named by the card remains absent.
+
+Evidence: [[file-rev:02b57f37:src/tui/input_orchestration.rs][scroll burst collector]] (lines 388-399).

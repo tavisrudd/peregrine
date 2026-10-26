@@ -61,3 +61,20 @@ apply one generic landing behavior against that fact. Keep explicit file opens
 separate by intent, rather than branching on filename extensions. Verify valid
 and invalid targets, source/document modes, return history, desktop/phone frames
 and warm-path allocation behavior.
+
+** Reproduction
+:PROPERTIES:
+:ID: org:01a179e5-b5c1-7587-bbaf-a01a77f080c0
+:ADDED: [2026-10-26 Mon 13:16]
+:END:
+
+The focused existing source-local-search test passed in the worker build, but it
+covers a historical =.rs= buffer, not an Org or Markdown file toggled to
+fundamental mode. The requested UI sequence with a retained historical Org
+resource and missing target was not reproduced in this batch. The current source
+facts carry a search origin but no local target capability; an unqualified
+source target becomes =DirectFile= and is then classified from the path's
+filename by =mode_for=. That leaves the reported mode switch plausible, so keep
+this card for a targeted reproduction rather than closing it.
+
+Evidence: [[file-rev:02b57f37:src/tui/link_activation.rs][source link facts and continuation]] (lines 256-268, 399-407, 556-565) and [[file-rev:02b57f37:src/tui.rs][classified file continuation]] (lines 3581-3592).

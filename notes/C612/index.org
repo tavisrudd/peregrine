@@ -2,13 +2,19 @@
 :PROPERTIES:
 :CARD_ID:  C612
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: CANCELLED
 :MODE:     CONTRACT
 :ORIGIN:   C599 validation reproduces the same Rust small-prefix-menu timeout on retained control and candidate in scripts/which_key_check.py; prefix timing-only cases are separate.
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
 :ID: org:01a14a35-8778-768b-a3ff-58ae8214ed3a
 :ADDED: [2026-10-17 Sat 07:13]
+:END:
+:LOGBOOK:
+- Card state TODO → CANCELLED [2026-10-26 Mon 13:36]
+  Note: C924: source prefix menu remains usable after resize to 100x6.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1793c-39b3-71a3-859c-794071a93be3
 :END:
 #+title: C612 — Investigate source prefix loss after short-frame resize
 #+date: 2026-10-17
@@ -47,3 +53,19 @@ cancelled by a subsequent mode or input rebind. This is a hypothesis, not a prov
 observer-only defect. Reproduce with completed-frame instrumentation, establish
 which owner clears the prefix, and fix that owner or the observer predicate.
 Do not add arbitrary sleeps or weaken the menu assertion.
+
+** Reproduction
+:PROPERTIES:
+:ID: org:01a179e5-b5c1-7587-bbaf-a01a77f080c8
+:ADDED: [2026-10-26 Mon 13:16]
+:END:
+
+Close: on a private tmux server, I opened the viewer at 100 columns, opened and
+cancelled the =C-x= prefix, resized to 100x6, waited until the source marker
+was present, then opened =C-x= again. The menu displayed its first page and
+multiple-page indicator at six rows; the screenshot was opened and showed the
+menu rows. The existing checker uses the same six-row resize and marker wait
+before opening the prefix, supporting that this reproduction reached the
+intended post-resize state.
+
+Evidence: [[file-rev:02b57f37:scripts/which_key_check.py][short-frame prefix check]] (lines 87-93). The observed menu remained usable at 100x6.

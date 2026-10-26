@@ -54,30 +54,20 @@ current provider and its accepted state usable; no UI metadata probe is added.
 
 * TODO Validate retained files and origins against coherent snapshots
 :PROPERTIES:
-:ID: org:01a10a50-fde5-7163-b1ad-fdedd0d7406d
-:ADDED: [2026-10-04 Sun 21:27]
+:ID: org:01a179a9-c288-7332-82bb-a8e371e4c07b
+:ADDED: [2026-10-26 Mon 12:22]
 :END:
 
-Land descriptor origin capture first, then worker-side retained validation.
-The shared loading transaction reads the existing bounded origin xattr with
-=fgetxattr= from its open descriptor before final descriptor/path checks; xattr
-changes update ctime and invalidate the snapshot. Initial text and raw reload
-use that transaction rather than calling pathname attach_origin afterwards.
-Keep absent/unsupported xattr behavior, invalid descriptor errors, mounted
-canonical namespaces, pinned revisions and generated/controller policies explicit.
 
-Share one captured-resource validation result based on ResourceData.file_stamp,
-not a separately resampled mtime. UI selects an identity-matching retained
-candidate without stat; the existing open/return worker validates before reuse
-or falls back to loading changed bytes. Preserve the lease through this choice
-and its eligible return. Complete missing-file snapshots remain reusable under
-the existing policy; permission failures take the normal fallible path. Do not
-add a new lease owner or solve C63's broader cancellation recovery here.
+Reproduction (2026-10-26): Both race windows remain by code-path review.
+Retained-resource validation compares the captured modification time only at
+[[file-rev:cfcbce53:src/tui/async_open.rs][captured_resource_is_usable]]
+(=src/tui/async_open.rs:13-34=), despite the resource carrying a [[file-rev:cfcbce53:src/resource.rs][FileStamp]].
+[[file-rev:cfcbce53:src/loading.rs][read_file_snapshot_after]] checks the open
+descriptor and pathname stamps around the byte read at =src/loading.rs:111-141=,
+but loading then reads origin xattr by pathname at =src/loading.rs:256-257= and
+=src/loading.rs:285-305=. Equal-mtime
+replacement can therefore pass reuse, and pathname replacement can pair
+earlier bytes with later origin metadata. No synchronized race injection was
+run. Recommend real bug.
 
-Regressions inject equal-length/equal-mtime atomic replacement, in-place change,
-xattr change and replacement between bytes and origin/final validation. Use
-synchronized hooks rather than timing races. Cover retained document/source
-revisit, mode-change reuse, deletion, permissions and pinned/generated resources.
-Linux xattr tests distinguish unsupported filesystems from exercised behavior.
-Compare affected reuse/loading paths, idle allocations and terminal behavior,
-and run all repository checks.

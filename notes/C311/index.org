@@ -144,114 +144,9 @@ implementation.
 
 * TODO Staged point regression
 :PROPERTIES:
-:ID: org:01a0fec7-4ea2-71e0-9c3f-1a6fd733019b
-:ADDED: [2026-10-02 Fri 15:41]
+:ID: org:01a179a9-c259-724b-b384-b357a28f431e
+:ADDED: [2026-10-26 Mon 12:22]
 :END:
-
-[[file-rev:ba6a6cc:scripts/reproduce_stage_point.py][The reproduction helper]] generates the original
-link-free Markdown fixture and compares burst versus sequential input through
-[[file-rev:ea43d55:scripts/frame_check.py][the frame observer]]. Its default historical recipe freezes the pre-C313
-sequence from =72a549b=, including RET writes that do not fold this fixture.
-Keeping that sequence explicit prevents a later observer command correction
-from changing the unresolved point-ordering case while it is reduced.
-Use =--recipe genuine-fold= to replace those writes with Left; that is a different
-workload, not an exact reproduction of the original observation.
-
-Build the historical application from Git revision =c37174e= when comparing the
-original behavior, or supply an existing executable from the revision being
-investigated. Set =OV_REPLAY_BINARY= to that executable and =OV_REPLAY_OUTPUT=
-to a new directory. The script does not build the application or overwrite an
-existing run.
-
-#+begin_src sh
-# Build the committed historical viewer; use its printed path as OV_REPLAY_BINARY.
-scripts/retain-bin.sh c37174e
-# Set OV_REPLAY_OUTPUT to a new disposable directory before the replay.
-# Generate the original fixture without launching a viewer or requiring pyte.
-python3 scripts/reproduce_stage_point.py --generate unique.md
-# Run the historical burst and sequential recipes with the supplied executable.
-choom -n 1000 -- nix shell --impure --expr \
-  'with import <nixpkgs> {}; python3.withPackages (p: [ p.pyte ])' \
-  --command python3 scripts/reproduce_stage_point.py \
-  --binary "$OV_REPLAY_BINARY" --out "$OV_REPLAY_OUTPUT"
-#+end_src
-
-The helper captures both terminal streams, action/read times, requested and observed
-geometry, and final text, colors, current rows and echo. Exit 1 means the last
-captured non-echo rows differ; it does not establish a cause. Matching captures
-do not prove a repair. The inherited quiet/deadline heuristic has no internal
-stage-completion barrier and does not identify which drain condition ended a run.
-Generated output is disposable; useful conclusions belong on this card.
-
-The current [[file-rev:0d522779:src/tui.rs][controller snapshot]] reports busy
-for resource opens/reloads, but not geometry stages or queued typeahead. It is
-not a stage-completion barrier for this reproduction; use the controlled Rust
-stage tests before adding diagnostic observer state.
-
-One bounded integration replay on the historical =c37174e= executable completed
-both recipes with matching captured current rows and echo =9/639=. This validates
-the helper integration, not reproduction or repair of the intermittent failure.
-
-Reconstruct the recorded burst sequence with the committed frame observer and reduce it using
-explicit stage-completion barriers. Trace source point, visual cursor, top, stage generation
-and consumed/deferred input at every transfer. Identify whether a move repeats or restoration
-chooses a different source anchor; add a deterministic failing regression before changing the
-shared path. Preserve [[file:../C177/index.org][staged command replay]] and
-[[file:../C186/index.org][preview/final point consistency]] rather than introducing a second
-restoration mechanism.
-
-Coordinate with the core extraction stream before editing its shared files. This defect does
-not require completion of the entire architecture migration.
-
-Start with the actual StageSlot tests that control producer delivery and transfer
-readiness independently. The existing waiting-command regression tests dispatch
-after installation; the =land_stage= helper is only an adapter and does not prove
-queued command order. Assert that depth zero executes once, reaches the enclosing
-heading, and retains that source landing through an installation retry. Record
-the canonical point and affinity, fold state, typed viewport intent, geometry and
-pending command state. Keep the historical RET recipe distinct from the separate
-real-fold probe.
-
-Read-only chronology analysis preserves both arms reaching point 10 after the single Down
-input. The sequential arm returns to point 9 after its final =f 0= depth command; the burst arm
-ends at point 10 after the final width, =d= and =f 0= tuple. Observed geometry agrees between
-arms. Reduce that final stage-wait/restoration segment with explicit completion barriers before
-attributing the difference to a repeated movement key.
-
-The replay action named =fold= sends RET, which resolves to =core/org-enter=. =run_org_enter=
-returns without a fold when there is no link, and run_core continues without a ToggleFold
-fallback. Those writes are no-ops on the preserved link-free Markdown fixture.
-[[file:../C313/index.org][Replay command coverage]] owns correcting the observer's
-names/recipes; retain the original C311 failing sequence as historical evidence. This trace
-identifies a reduction target, not a proven root cause or a fix.
-
-The inspected final depth path requests =FoldLanding::Heading=. Even when folds match,
-=apply_folds= selects the enclosing heading; changed folds stage with its source anchor. On the
-preserved fixture that heading is source line 9. The unresolved alternatives are
-missing/deferred depth dispatch or later stage adoption overriding that landing with a
-source-line-10 mark. Inspect waiting-command processing, fit/reflow, completion/typeahead
-ordering and =PreparedStage::install='s captured landing together. These are inspected suspects.
-
-A deterministic regression should begin at source line 10, inject resize, drawers and
-depth-zero commands under settled versus burst schedules, and control stage completion
-explicitly. At the current source boundary, separately assert that movement eligibility
-survives adoption; a missing face with identical source marks is not this card's original
-point defect. Observe the actual depth command's source-line-9 landing before adoption,
-then compare it with the adopted mark. The typed transfer preserves incoming point and
-viewport intent; it does not itself establish which queued command supplied that intent.
-Assert command execution counts, pending queue/wait state, source mark, cursor row,
-folds and final geometry after each adoption. The existing =land_stage= test helper and visibility-command waiting regression
-are starting points, but neither asserts the original line-10 versus line-9
-sequence. Use the actual StageSlot with controlled producer delivery and transfer
-readiness, then run =run_waiting_command= before releasing subsequent typeahead.
-Compare settled and burst schedules beginning at line 10; the final depth-zero
-command must execute once and land on the enclosing line-9 heading. Control
-receiver and transfer-job readiness separately, including a window change
-between preparation and installation. A single deterministic
-regression of that ordering should precede any source correction. A bounded titled Org stage replay on =b2fe80fd= at 100 and 54 columns has
-no findings and complete-frame parity. It validates the current C296 adoption boundary for that workload only: neither the
-historical RET-based Markdown recipe nor the intermittent genuine-fold observations are
-proven fixed. Preserve the full failing sequence before reducing it.
 
 ** Real-fold captured divergence
 :PROPERTIES:
@@ -343,6 +238,19 @@ comparator's full stream/final screen, observed geometry, key/read timestamps or
 reason. It uses the same quiet/deadline heuristic without a stage-completion barrier. These are
 last captured frames, not proven settled runtime states. The helper extraction preserved
 the runtime behavior; mechanical equivalence does not repair or explain the discrepancy.
+
+
+Reproduction (2026-10-26): The stale-stage installation window is closed by
+the current admission path, based on code review.
+[[file-rev:cfcbce53:src/tui/preparation/geometry.rs][PreparedStage::install]]
+rechecks captured state before adoption
+(=src/tui/preparation/geometry.rs:124-133=); capture checks exact point and
+viewport at [[file-rev:cfcbce53:src/tui/document_view/reload.rs][State::still_current]]
+(=src/tui/document_view/reload.rs:123-151=). The loop holds later
+input while a stage-wait command is pending and admits queued typeahead only
+after readiness (=src/tui.rs:4957-5018=). I did not replay the historical
+point divergence, so this does not establish that every burst schedule now
+lands identically. Recommend keep pending completion-controlled evidence.
 
 * Current fold observation
 :PROPERTIES:
