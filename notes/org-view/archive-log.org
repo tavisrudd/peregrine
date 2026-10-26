@@ -692,6 +692,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-26 Mon 13:36] [[file:../C612/index.org][C612]] — CANCELLED: C924: source prefix menu remains usable after resize to 100x6.
 - [2026-10-26 Mon 13:38] [[file:../C924/index.org][C924]] — Results applied: 11 closed, 6 bugs and 17 small fixes ranked
 - [2026-10-26 Mon 13:40] [[file:../C928/index.org][C928]] — Landed 845066fc (supervisor diff check)
+- [2026-10-26 Mon 13:52] [[file:../C922/index.org][C922]] — Landed 78e9f6d7, 9d93d945 (reviewed, 0 defects)
 * meta
 :PROPERTIES:
 :LANE:     org-view
