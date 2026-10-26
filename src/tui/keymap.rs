@@ -835,6 +835,12 @@ impl Keymap {
             Command::IsearchCompleteWord,
         )
         .unwrap();
+        map.bind_kbd_in(
+            Scope::Minor(Mode::Isearch),
+            "<paste>",
+            Command::InputSelfInsert,
+        )
+        .unwrap();
         map.bind_kbd_in(Scope::Minor(Mode::HeadingSearch), "TAB", Command::MenuNext)
             .unwrap();
         for mode in [Mode::Isearch, Mode::HeadingSearch, Mode::TreeSearch] {
@@ -900,6 +906,14 @@ impl Keymap {
         }
         let file = Scope::Minor(Mode::FindFile);
         let entries = Scope::Minor(Mode::EntrySearch);
+        map.bind_kbd_in(file, "<paste>", Command::InputSelfInsert)
+            .unwrap();
+        map.bind_kbd_in(
+            Scope::Minor(Mode::BufferSearch),
+            "<paste>",
+            Command::InputSelfInsert,
+        )
+        .unwrap();
         map.bind_kbd_in(file, "M-z", Command::ZoxideJump).unwrap();
         map.bind_kbd_in(entries, "M-z", Command::ZoxideJump)
             .unwrap();
@@ -3765,6 +3779,38 @@ mod tests {
         assert_eq!(
             rebound.feed_paste(),
             Resolution::Command(Command::EntryRefresh)
+        );
+    }
+
+    #[test]
+    fn find_file_and_native_isearch_resolve_terminal_paste_through_self_insert() {
+        let mut map = Keymap::document_defaults();
+        map.set_modes(
+            &crate::mode::ORG_MODE,
+            &[Mode::Minibuffer, Mode::FindFile],
+            &[],
+        );
+        assert_eq!(
+            map.feed_paste(),
+            Resolution::Command(Command::InputSelfInsert)
+        );
+        map.set_modes(
+            &crate::mode::ORG_MODE,
+            &[Mode::Minibuffer, Mode::BufferSearch],
+            &[],
+        );
+        assert_eq!(
+            map.feed_paste(),
+            Resolution::Command(Command::InputSelfInsert)
+        );
+        map.set_modes(
+            &crate::mode::ORG_MODE,
+            &[Mode::Minibuffer, Mode::Isearch],
+            &[],
+        );
+        assert_eq!(
+            map.feed_paste(),
+            Resolution::Command(Command::InputSelfInsert)
         );
     }
 

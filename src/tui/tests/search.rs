@@ -1009,8 +1009,10 @@ fn contents_search_printable_events_resolve_shared_insertion() {
             map.feed(KeyEvent::new(KeyCode::Char('q'), KeyModifiers::CONTROL)),
             Resolution::Unbound
         );
-        // Bracketed paste has a distinct delivery contract, outside this fix.
-        assert_eq!(map.feed_paste(), Resolution::Unbound);
+        assert_eq!(
+            map.feed_paste(),
+            Resolution::Command(crate::tui::keymap::Command::InputSelfInsert)
+        );
         assert_eq!(
             map.feed(KeyEvent::new(KeyCode::Char('g'), KeyModifiers::CONTROL)),
             Resolution::Command(crate::tui::keymap::Command::MenuCancel)
@@ -1039,15 +1041,25 @@ fn named_shared_insertion_edits_document_search_with_unicode_and_shift() {
         let Resolution::Command(command) = map.feed(key) else {
             panic!("insertion must be named");
         };
-        assert!(app.search_input_command(Some(command), Some(key)));
+        assert!(app.search_input_command(Some(command), Some(key), None));
     }
     assert_eq!(app.search().unwrap().query, "é界A!");
     assert_eq!(app.search().unwrap().input_cursor, "é界A!".len());
-    assert!(app.search_input_command(Some(Command::InputSelfInsert), None));
+    assert!(app.search_input_command(Some(Command::InputSelfInsert), None, None));
     assert_eq!(app.search().unwrap().query, "é界A!", "no invented payload");
     // Explicitly rebound printable keys retain their command's behavior.
     let key = KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE);
-    assert!(app.search_input_command(Some(Command::InputStart), Some(key)));
+    assert!(app.search_input_command(Some(Command::InputStart), Some(key), None));
     assert_eq!(app.search().unwrap().input_cursor, 0);
     assert_eq!(app.search().unwrap().query, "é界A!");
+
+    let mut pasted = App::new("* Search\nalpha\nalphaz\n", Path::new("paste.org"), 80, 24);
+    pasted.start_search(1);
+    assert!(pasted.search_input_command(Some(Command::InputSelfInsert), None, Some("alpha\n"),));
+    assert_eq!(pasted.search().unwrap().query, "alpha");
+    let z = KeyEvent::new(KeyCode::Char('z'), KeyModifiers::NONE);
+    assert!(pasted.search_input_command(Some(Command::InputSelfInsert), Some(z), None));
+    assert_eq!(pasted.search().unwrap().query, "alphaz");
+    super::support::settle_document_search(&mut pasted);
+    assert_eq!(pasted.search().unwrap().matches.len(), 1);
 }

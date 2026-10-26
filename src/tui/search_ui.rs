@@ -142,12 +142,24 @@ pub(super) fn insert_query(
     cursor: &mut usize,
     payload: Option<QueryInsertion<'_>>,
 ) -> QueryEdit {
-    match payload {
-        Some(QueryInsertion::Typed(key)) if is_printable_search_key(key) => {
-            edit_query(query, cursor, key)
+    SearchSession::insert_query(query, cursor, payload)
+}
+
+/// The single insertion implementation used by retained searches and other
+/// query owners that share their editing policy.
+impl SearchSession {
+    pub(super) fn insert_query(
+        query: &mut String,
+        cursor: &mut usize,
+        payload: Option<QueryInsertion<'_>>,
+    ) -> QueryEdit {
+        match payload {
+            Some(QueryInsertion::Typed(key)) if is_printable_search_key(key) => {
+                edit_query(query, cursor, key)
+            }
+            Some(QueryInsertion::Paste(text)) => insert_paste(query, cursor, text),
+            _ => QueryEdit::Ignored,
         }
-        Some(QueryInsertion::Paste(text)) => insert_paste(query, cursor, text),
-        _ => QueryEdit::Ignored,
     }
 }
 
@@ -358,7 +370,19 @@ impl SearchSession {
         &mut self,
         command: Option<crate::tui::keymap::Command>,
         key: Option<KeyEvent>,
+        paste: Option<&str>,
     ) -> QueryEdit {
+        if let Some(text) = paste {
+            return if command == Some(crate::tui::keymap::Command::InputSelfInsert) {
+                Self::insert_query(
+                    &mut self.query,
+                    &mut self.input_cursor,
+                    Some(QueryInsertion::Paste(text)),
+                )
+            } else {
+                QueryEdit::Ignored
+            };
+        }
         edit_search_query(&mut self.query, &mut self.input_cursor, command, key)
     }
 
@@ -2036,6 +2060,24 @@ mod tests {
             QueryEdit::Ignored
         );
         assert_eq!((&*query, cursor), ("é界ab終", "é界ab".len()));
+    }
+
+    #[test]
+    fn search_session_paste_and_typed_input_share_one_insertion_path() {
+        use crate::tui::keymap::Command;
+
+        let mut session = SearchSession::new(String::new(), 0, 1, None);
+        assert_eq!(
+            session.edit_input(Some(Command::InputSelfInsert), None, Some("alpha\n")),
+            QueryEdit::Changed
+        );
+        assert_eq!(session.query, "alpha");
+        let z = KeyEvent::new(KeyCode::Char('z'), KeyModifiers::NONE);
+        assert_eq!(
+            session.edit_input(Some(Command::InputSelfInsert), Some(z), None),
+            QueryEdit::Changed
+        );
+        assert_eq!(session.query, "alphaz");
     }
 
     #[test]

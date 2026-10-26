@@ -377,6 +377,18 @@ impl FilePicker {
         screen: ScreenSize,
         presented_layout: FrameLayout,
     ) -> Action {
+        if let (Some(ViewCommand::InputSelfInsert), Event::Paste(text)) = (command, &input) {
+            let changed = search_ui::SearchSession::insert_query(
+                &mut self.query,
+                &mut self.input_cursor,
+                Some(search_ui::QueryInsertion::Paste(text)),
+            ) == source_view::QueryEdit::Changed;
+            if changed {
+                self.refresh();
+                self.show_selection(nav, session, screen.height);
+            }
+            return Action::Keep;
+        }
         if let Some(command) = command {
             let changed = match command {
                 ViewCommand::FindFileParentDirectory => self.parent_directory(),
@@ -2100,6 +2112,49 @@ mod tests {
         picker.refresh();
         assert_eq!(picker.match_count(), 2, "no annotation to match");
         fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn flat_picker_paste_filters_query_without_accepting_embedded_newline() {
+        let fixture = crate::test_fixtures::FixtureDir::new(&[("alphaz.org", b"* Alpha Z\n")]);
+        let current = fixture.path().join("alphaz.org");
+        let mut picker = FilePicker::new(&current, &[], test_origin());
+        let screen = ScreenSize {
+            width: 100,
+            height: 30,
+        };
+        let origin = test_origin().0;
+        let mut nav = window(&origin, screen.height);
+        let messages = MessageLog::default();
+        let session = SessionData::with_log(&messages);
+
+        assert_eq!(
+            picker.handle(
+                Event::Paste("alpha\n".to_owned()),
+                Some(crate::tui::ViewCommand::InputSelfInsert),
+                &mut nav,
+                &session,
+                screen,
+                test_layout(screen),
+            ),
+            Action::Keep
+        );
+        assert_eq!(picker.query, "alpha");
+        let key = KeyEvent::new(KeyCode::Char('z'), KeyModifiers::NONE);
+        assert_eq!(
+            picker.handle(
+                Event::Key(key),
+                None,
+                &mut nav,
+                &session,
+                screen,
+                test_layout(screen),
+            ),
+            Action::Keep
+        );
+        assert_eq!(picker.query, "alphaz");
+        assert_eq!(picker.match_count(), 1);
+        assert_eq!(picker.selected_path(), Some(current.as_path()));
     }
 
     #[test]

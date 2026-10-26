@@ -5166,6 +5166,7 @@ impl SourceView {
         &mut self,
         command: Option<super::keymap::Command>,
         key: Option<KeyEvent>,
+        paste: Option<&str>,
     ) -> bool {
         use super::keymap::Command as C;
         if self.search().is_none() && self.picker.is_none() && self.tree_search().is_none() {
@@ -5217,7 +5218,7 @@ impl SourceView {
         } else if self.picker.is_some() {
             self.apply_symbol_picker_action(action, command, key);
         } else {
-            self.apply_line_search_action(action, command, key);
+            self.apply_line_search_action(action, command, key, paste);
         }
         true
     }
@@ -5227,6 +5228,7 @@ impl SourceView {
         action: super::search_ui::SearchKeyAction,
         command: Option<super::keymap::Command>,
         key: Option<KeyEvent>,
+        paste: Option<&str>,
     ) {
         use super::search_ui::{SearchFinish, SearchKeyAction as A};
         match action {
@@ -5289,13 +5291,7 @@ impl SourceView {
             }
             A::EditCommand(_) => {
                 let search = self.search_mut().unwrap();
-                if super::search_ui::edit_search_query(
-                    &mut search.session.query,
-                    &mut search.session.input_cursor,
-                    command,
-                    key,
-                ) == QueryEdit::Changed
-                {
+                if search.session.edit_input(command, key, paste) == QueryEdit::Changed {
                     self.refresh_search();
                 }
             }
@@ -6772,7 +6768,7 @@ impl SourceView {
                         half_page(self.picker_rows()) as isize,
                         super::search_ui::SearchTabAction::Complete,
                     );
-                    self.apply_line_search_action(action, None, Some(key));
+                    self.apply_line_search_action(action, None, Some(key), None);
                 }
                 Event::Mouse(mouse) => {
                     if let Some((layout, target)) = presented_mouse {
@@ -9145,6 +9141,7 @@ mod tests {
                 super::super::search_ui::SearchKeyAction::Accept,
                 None,
                 None,
+                None,
             );
             let accepted = view.source_point().unwrap().byte();
             assert_eq!(accepted, text.match_indices("needle").nth(3).unwrap().0 + 6);
@@ -9250,6 +9247,7 @@ mod tests {
                     },
                     None,
                     None,
+                    None,
                 );
                 view.wait_until("closed search", |view| !view.waiting());
                 assert!(view.search().is_none());
@@ -9302,6 +9300,7 @@ mod tests {
             view.prepare_worker_view();
             view.apply_line_search_action(
                 super::super::search_ui::SearchKeyAction::Cancel,
+                None,
                 None,
                 None,
             );
@@ -9360,6 +9359,7 @@ mod tests {
             view.refresh_search();
             view.apply_line_search_action(
                 super::super::search_ui::SearchKeyAction::Cancel,
+                None,
                 None,
                 None,
             );
@@ -16163,13 +16163,31 @@ mod tests {
             let Resolution::Command(command) = map.feed(key) else {
                 panic!("insertion must be named");
             };
-            assert!(view.search_input_command(Some(command), Some(key)));
+            assert!(view.search_input_command(Some(command), Some(key), None));
         }
         view.wait_for_search_work();
         assert_eq!(view.search().unwrap().query, "é界A!");
         assert_eq!(view.search().unwrap().input_cursor, "é界A!".len());
-        assert!(view.search_input_command(Some(Command::InputSelfInsert), None));
+        assert!(view.search_input_command(Some(Command::InputSelfInsert), None, None));
         assert_eq!(view.search().unwrap().query, "é界A!");
+
+        let resource = crate::resource::ResourceData::new(b"// alpha\n// alphaz\n".to_vec(), None);
+        let mut pasted =
+            SourceView::from_resource(&link, &crate::mode::RUST_MODE, 80, 24, None, resource)
+                .unwrap();
+        pasted.start_search(false);
+        let Resolution::Command(command) = map.feed_paste() else {
+            panic!("isearch paste must use the named insertion command");
+        };
+        assert!(pasted.search_input_command(Some(command), None, Some("alpha\n")));
+        let z = KeyEvent::new(KeyCode::Char('z'), KeyModifiers::NONE);
+        let Resolution::Command(command) = map.feed(z) else {
+            panic!("typed input must use the named insertion command");
+        };
+        assert!(pasted.search_input_command(Some(command), Some(z), None));
+        pasted.wait_for_search_work();
+        assert_eq!(pasted.search().unwrap().query, "alphaz");
+        assert!(!pasted.search().unwrap().occurrences.occurrences.is_empty());
     }
 
     #[test]
@@ -16555,18 +16573,20 @@ mod tests {
             assert!(view.search_input_command(
                 None,
                 Some(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE)),
+                None,
             ));
         }
         assert_eq!(view.point, 2, "the query previews its matching symbol");
         assert!(view.search_input_command(
             Some(Command::SearchHeadings),
             Some(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::ALT)),
+            None,
         ));
         let picker = view.picker.as_ref().unwrap();
         assert!(picker.query.is_empty());
         assert_eq!(picker.origin, origin);
         assert!(picker.layout == layout);
-        assert!(view.search_input_command(Some(Command::MenuCancel), None));
+        assert!(view.search_input_command(Some(Command::MenuCancel), None, None));
         assert!(view.picker.is_none());
         assert_eq!(view.current_mark(), origin);
         std::fs::remove_file(path).unwrap();

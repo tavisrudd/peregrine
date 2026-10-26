@@ -2275,14 +2275,16 @@ Directory, zoxide and overlay picker queries and native contents, heading and
 tree searches share `core/minibuffer-self-insert`. Each typed character retains its own
 command in interaction statistics, including a burst of keys. The command uses the
 shared Unicode query editor and preserves shifted text. Entry paste supplies
-explicit text to that same command, preserving control and newline sanitation;
-bracketed paste does not insert into native searches. Help lists printable
-fallback separately from concrete keys.
+explicit text to that same command, preserving control and newline sanitation.
+Flat file picking and native contents search also insert bracketed paste through
+the shared query editor; embedded newlines are omitted and do not accept a
+picker choice. Help lists printable fallback separately from concrete keys.
 
 Interactive terminal mode enables bracketed paste while the viewer owns the
 terminal and disables it during exit, suspend and external-program handoff. A
-multiline paste therefore arrives as one paste event instead of accepting a
-find-file choice through its newline.
+multiline paste arrives as one event, inserts sanitized query text in supported
+pickers and native contents search, and cannot accept a choice through its
+newline.
 
 #### Zoxide directories
 

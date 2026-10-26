@@ -325,7 +325,7 @@ impl App {
             half_page(self.search_rows()) as isize,
             tab_action,
         );
-        self.apply_search_input_action(action, None, Some(key));
+        self.apply_search_input_action(action, None, Some(key), None);
     }
 
     /// Consume a resolved command for an active document search. Heading
@@ -334,6 +334,7 @@ impl App {
         &mut self,
         command: Option<crate::tui::keymap::Command>,
         key: Option<KeyEvent>,
+        paste: Option<&str>,
     ) -> bool {
         use crate::tui::keymap::Command as C;
         if self.search().is_none() && self.tree_search().is_none() {
@@ -373,7 +374,7 @@ impl App {
             return false;
         };
         crate::tui::interaction_context::implementation(owner.name());
-        self.apply_search_input_action(action, command, key);
+        self.apply_search_input_action(action, command, key, paste);
         true
     }
 
@@ -382,6 +383,7 @@ impl App {
         action: search_ui::SearchKeyAction,
         command: Option<crate::tui::keymap::Command>,
         key: Option<KeyEvent>,
+        paste: Option<&str>,
     ) {
         match action {
             search_ui::SearchKeyAction::Recenter => self.recenter(),
@@ -454,7 +456,11 @@ impl App {
                 }
             }
             search_ui::SearchKeyAction::EditCommand(_) => {
-                if self.search_mut().unwrap().session.edit_input(command, key)
+                if self
+                    .search_mut()
+                    .unwrap()
+                    .session
+                    .edit_input(command, key, paste)
                     == search_ui::QueryEdit::Changed
                 {
                     self.refresh_search();

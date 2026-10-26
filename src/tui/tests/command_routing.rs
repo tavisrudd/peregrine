@@ -194,7 +194,7 @@ fn named_heading_search_step_rebases_a_peer_fold_before_revealing_child() {
         "search view has an older fold snapshot"
     );
 
-    assert!(app.search_input_command(Some(Command::MenuNext), None));
+    assert!(app.search_input_command(Some(Command::MenuNext), None, None));
     assert_eq!(
         app.heading_at_cursor().map(|heading| heading.offset),
         Some(child)

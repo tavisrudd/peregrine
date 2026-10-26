@@ -850,8 +850,11 @@ wake. Tree-only views and viewport previews always answer with point.
   dispatch. Printable keys bound to another command run through that dispatch
   instead of editing the query. Zoxide's early paste consumer records bindings
   other than self-insert as unbound.
-  Bracketed paste has no native-search insertion binding. Search adapters
-  interpret names once and apply existing window actions. M-x retains the active
+  Native contents search binds bracketed paste to the named self-insert
+  command; its original payload enters the shared =SearchSession= query editor
+  and the existing query-change path refilters once. Flat file picking resolves
+  paste through the overlay keymap and the same shared insertion policy.
+  Search adapters interpret names once and apply existing window actions. M-x retains the active
   native search and checks its specific owner before admitting query commands.
   Org and Markdown M-/ use the same buffer-return command as q; text-search TAB
   completes a word and heading-search TAB advances the result selection.

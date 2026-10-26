@@ -7185,6 +7185,7 @@ fn run_core_loop(
                     Event::Key(key) if key.kind != KeyEventKind::Release => {
                         Some(runtime.frame.input.resolve_key(*key, from_deferred))
                     }
+                    Event::Paste(_) => Some(runtime.frame.input.keymap.feed_paste()),
                     _ => None,
                 });
                 let insertion_owner = runtime.frame.input.overlay.key_mode();
@@ -7544,12 +7545,12 @@ fn run_core_loop(
                         }
                     }
                     let handled = if let Some(view) = runtime.navigation.source_view.as_mut() {
-                        view.search_input_command(command, original_key)
+                        view.search_input_command(command, original_key, None)
                     } else {
                         runtime
                             .navigation
                             .app
-                            .search_input_command(command, original_key)
+                            .search_input_command(command, original_key, None)
                     };
                     if handled {
                         if command.is_none() {
@@ -8722,6 +8723,10 @@ fn run_core_loop(
                 &runtime.navigation_defaults,
                 runtime.frame.input.interaction_timing.snapshot.as_ref(),
             );
+            let picker_command = picker_command.or_else(|| {
+                (matches!(input, Event::Paste(_)) && overlay_insertion_admitted)
+                    .then_some(ViewCommand::InputSelfInsert)
+            });
             match picker.handle(
                 input,
                 picker_command,
@@ -8782,10 +8787,34 @@ fn run_core_loop(
                                 entries.command_text(command, text)
                             });
                         if matches!(action, entry_view::Action::Pass) {
-                            runtime.frame.input.deferred_command = Some(command);
-                            runtime.frame.input.deferred_event = Some(InputEvent::synthetic(
-                                Event::Key(KeyEvent::new(KeyCode::Null, KeyModifiers::NONE)),
-                            ));
+                            let paste =
+                                (command == ViewCommand::InputSelfInsert).then_some(text.as_str());
+                            let handled =
+                                if let Some(view) = runtime.navigation.source_view.as_mut() {
+                                    view.search_input_command(Some(command), None, paste)
+                                } else {
+                                    runtime.navigation.app.search_input_command(
+                                        Some(command),
+                                        None,
+                                        paste,
+                                    )
+                                };
+                            if handled {
+                                let state = pending_search_command_state(runtime);
+                                runtime
+                                    .frame
+                                    .input
+                                    .finish_search_command(state.map(|(owner, _)| owner));
+                                runtime
+                                    .frame
+                                    .input
+                                    .release_search_command(state.map(|(owner, _)| owner), false);
+                            } else {
+                                runtime.frame.input.deferred_command = Some(command);
+                                runtime.frame.input.deferred_event = Some(InputEvent::synthetic(
+                                    Event::Key(KeyEvent::new(KeyCode::Null, KeyModifiers::NONE)),
+                                ));
+                            }
                         }
                     }
                     keymap::Resolution::Prefix
