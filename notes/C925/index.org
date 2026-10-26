@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C925
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C910 duplicate review 2026-10-26 (P3); see the matching heading under C910's Duplicate review task
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 537841f5-8286-464c-bc86-e879d28e6ba8
 :ID: org:01a179d6-b15a-72c4-974e-c49c7ffd9c7e
 :ADDED: [2026-10-26 Mon 13:11]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-26 Mon 13:39]
+  Agent: opus-5.5-medium
+  Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
 :END:
 #+title: C925 — Share the isolated test launcher
 #+date: 2026-10-26
