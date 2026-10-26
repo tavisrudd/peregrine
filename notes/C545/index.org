@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C545
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C21 terminal validation: fresh ordinary YAML M-x beginning-of-buffer has zero choices while g s works; C164 was absorbed into C141 with a narrower closeout gate
 :CREATED_BY: gpt-6.1-sol-medium
@@ -10,8 +10,21 @@
 :ID: org:01a137db-a85f-769f-a718-009ca6916a0f
 :ADDED: [2026-10-13 Tue 17:41]
 :END:
+:CLOCK:
+CLOCK: [2026-10-26 Mon 14:28]--[2026-10-26 Mon 14:45] => 0:17
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-26 Mon 14:28]
+  Agent: opus-5.5-medium
+  Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
+- Clock-in [2026-10-26 Mon 14:28]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17a1d-0ec7-74a0-a46e-69b2e4b5ef4a
+- Clock-out [2026-10-26 Mon 14:45]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17a1d-0ec7-74a0-a46e-69b2e4b5ef4a
+- Card state STARTED → DONE [2026-10-26 Mon 15:04]
+  Note: Landed 5872f5c1 (reviewed, 0 defects)
   Agent: opus-5.5-medium
   Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
 :END:
@@ -56,11 +69,95 @@ phone palette execution in document and source buffers, including cancellation
 and picker eligibility. Input changes receive the standard retained comparison;
 formatting, workspace tests, clippy and card validation pass.
 
-* TODO Boundary command inventory
+Done when:
+- [X] Both boundary commands appear where the existing owner permits them,
+  including ordinary document/source and entry windows.
+- [X] Rebound-key regressions prove named execution uses existing owner
+  operations, preserving marks, history and window ownership.
+- [X] Modal filtering, cancellation and standalone picker eligibility remain
+  correct; real-terminal document/source checks pass at 100 and 54 columns.
+- [X] The standard retained instruction comparison, formatting, clippy,
+  workspace tests, documentation checks and card validation pass.
+
+Stop and record if:
+- The fix requires a new owner, copied implementation or user-visible policy.
+- Existing owner routing cannot preserve mark/history or window ownership.
+- Two distinct approaches or two hours fail to meet the gate.
+
+* DONE Boundary command inventory
 :PROPERTIES:
 :ID: org:01a137db-a85f-769f-a718-0099f679dc12
 :ADDED: [2026-10-13 Tue 17:41]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-26 Mon 14:44] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17a1d-0ec7-74a0-a46e-69b2e4b5ef4a
+:END:
 
 Make the boundary commands discoverable and executable from =M-x= where their
 owner permits them. Preserve context filtering and the named dispatch contract.
+
+The implementation adds the existing boundary pair to the executable inventory.
+No owner or movement policy changes are needed. The expected steady-state
+instruction change is zero: palette construction gains two cold entries and
+ordinary movement keeps the same owner operations and per-frame work.
+
+The boundary pair now uses the existing document/source mark operations, tree
+motion and entry endpoint selection from named execution. Eligibility still
+requires window input, and accepting against a different window is rejected.
+Regressions cover rebinding both default sequences, named acceptance and
+cancellation, source/document mark return, modal exclusion, standalone picker
+admission and entry endpoints. No synthetic input or new owner is involved.
+
+Real-terminal checks passed in Org and YAML at 100 and 54 columns. Both named
+commands reached their endpoints, C-g cancelled without moving point, and
+successive mark returns restored the preceding locations. Opened screenshots
+showed aligned palette entries, readable phone labels and coherent endpoint
+content and modelines. The private terminal server and viewers were stopped.
+
+Commit =65296b8e= delivers the inventory fix and its regressions. The final
+rebase includes the independent subprocess capture changes from C343; the
+C545 patch is unchanged.
+
+The 2026-10-26 fast-build instruction guard passed all Org, Rust and generated
+statistics cases at 170x48 and 54x30, pinned to core 20 with kernel waits.
+Clean retained arms used Rust 1.99.0: =2f8aa74f= versus pre-rebase =cdfdb8ad=.
+Paired geometric instruction ratios ranged from 0.99972 to 1.00031; the
+maximum A/A deviation was 0.211%, with all corrected equivalence checks
+passing. One-minute host load ranged from 3.0 to 12.5. This supports unchanged
+ordinary movement cost; it does not measure cold palette opening or latency.
+
+Formatting, clippy with warnings denied and the full workspace suite pass on
+rebased tip =65296b8e=. Documentation and card validation pass. Temporary
+terminal fixtures and screenshots are removed; retained comparison binaries
+remain available for review.
+** Review 2026-10-26
+:PROPERTIES:
+:ID: org:01a17a3d-17bd-7707-86e5-202cc913324d
+:ADDED: [2026-10-26 Mon 15:03]
+:END:
+Verdict: land =65296b8e=. No defects.
+
+The production change lists the existing boundary pair in the one executable
+inventory. Their qualified core names, doc strings, shared help rows and named
+owner dispatch remain the same; no movement implementation or synthetic-key
+path is added. README matches the existing boundary bindings and entry-window
+endpoint behavior.
+
+Removing the inventory entries makes discovery and document/source palette
+execution regressions fail. Restoring them passes eligibility, rebound-key,
+cancellation, mark-return and entry-endpoint coverage. The tests retain the
+window-owner recheck and modal/standalone filtering.
+
+Private-terminal checks in Org and YAML at 100 and 54 columns invoke both
+qualified names, reach opposite endpoints, cancel without moving point and
+pop successive marks back to the preceding endpoint and middle location.
+Help shows both qualified names, doc strings and effective bindings. All
+eight palette/help screenshots were opened; phone text wraps readably.
+
+The recorded fast guard passes; the C545 patch is unchanged across rebase.
+It supports unchanged ordinary movement cost, without a cold-palette or
+latency claim. No new per-frame work appears. No worker measurement or full
+gate was repeated. Review mutations are restored and private viewers and
+temporary artifacts are removed.
