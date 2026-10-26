@@ -83,6 +83,16 @@ struct CompletionGate {
     release: std::sync::mpsc::Receiver<()>,
 }
 
+#[cfg(test)]
+impl CompletionGate {
+    fn wait(self) {
+        self.entered
+            .send(())
+            .expect("completion gate receiver dropped");
+        self.release.recv().expect("completion gate disconnected");
+    }
+}
+
 impl Queries {
     fn new(mode: &'static crate::mode::MajorMode, context: runtime::Context) -> Self {
         Self {
@@ -296,10 +306,7 @@ impl Queries {
                 })();
                 #[cfg(test)]
                 if let Some(gate) = completion_gate {
-                    gate.entered
-                        .send(())
-                        .expect("completion gate receiver dropped");
-                    gate.release.recv().expect("completion gate disconnected");
+                    gate.wait();
                 }
                 result
             },
@@ -368,10 +375,7 @@ impl Queries {
                 // Projection stays with the worker result, never with a facade.
                 #[cfg(test)]
                 if let Some(gate) = completion_gate {
-                    gate.entered
-                        .send(())
-                        .expect("completion gate receiver dropped");
-                    gate.release.recv().expect("completion gate disconnected");
+                    gate.wait();
                 }
                 result
             },
