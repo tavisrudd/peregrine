@@ -1044,6 +1044,49 @@ mod tests {
     }
 
     #[test]
+    fn source_preview_last_visible_function_has_syntax_after_settlement() {
+        let source = "// source preview\n".to_owned()
+            + &(0..200)
+                .map(|i| format!("fn item_{i:03}() {{ let number = {i}; }}\n"))
+                .collect::<String>();
+        let fixture = crate::test_fixtures::FixtureDir::new(&[("target.rs", source.as_bytes())]);
+        let path = fixture.path().join("origin.org");
+        let text = "#+STARTUP: showall\n* Origin\n[[file:target.rs][rust target]]\n";
+        let document = OutlineDocument::from_source(crate::mode::mode_for(&path), text, &path);
+        let mut app = App::from_document(&document, &path, 100, 30);
+        app.set_point_row(app.link_hits()[0].row);
+        app.toggle_link_preview();
+        app.poll_link_preview(false, Duration::ZERO);
+        app.reflow(100, 30);
+        app.poll_link_preview(false, Duration::ZERO);
+        let layout = app.frame_layout();
+        let rect = layout.link_preview.unwrap();
+        let companion = app.link_preview.as_mut().unwrap();
+        companion.preview.settle_styling_for_test();
+        let body = Companion::provider_layout(layout, rect).rects.body;
+        let fitted_body = companion.preview.frame_layout().unwrap().rects.body;
+        let mut canvas = Canvas::new(100, 30);
+        companion.draw(&mut canvas, layout, rect).unwrap();
+        let first = body.y + 1;
+        let last = body.y + body.height - 1;
+        assert!(canvas.row_text(last).contains("fn item_"));
+        // Match keyword, declaration name, binding keyword and literal syntax
+        // against the same semantic spans in the preceding complete functions.
+        // No cursor, current-line or search overlay supplies these foregrounds.
+        for column in [0, 3, 16, 29] {
+            assert_eq!(
+                canvas.row(last)[body.x + column].fg,
+                canvas.row(first)[body.x + column].fg,
+                "last function syntax at column {column}; fitted={fitted_body:?} painted={body:?}"
+            );
+        }
+        assert_ne!(
+            canvas.row(first)[body.x].fg,
+            canvas.row(first)[body.x + 14].fg
+        );
+    }
+
+    #[test]
     fn ready_companion_uses_full_pane_without_duplicate_target_label() {
         let mut app = linked();
         app.set_point_row(app.link_hits()[0].row);

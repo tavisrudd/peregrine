@@ -636,6 +636,20 @@ impl AuxiliaryPreview {
         }
     }
 
+    #[cfg(test)]
+    pub(super) fn settle_styling_for_test(&mut self) {
+        self.settle_for_test();
+        if let Placement::Auxiliary {
+            shown: Some(shown), ..
+        } = &mut self.engine.placement
+        {
+            let super::navigation::Buffer::Source(view) = shown.buffer.payload_mut() else {
+                panic!("source fixture expected");
+            };
+            view.settle_preview_styling_for_test();
+        }
+    }
+
     /// The event the latest load request was made under.
     #[cfg(test)]
     pub(super) fn requested_context(&self) -> Option<crate::event_trace::Context> {

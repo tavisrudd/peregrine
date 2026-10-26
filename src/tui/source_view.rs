@@ -2424,6 +2424,14 @@ impl SourceView {
         self.wait_until("source outline", |view| view.outline_ready);
     }
 
+    #[cfg(test)]
+    pub(super) fn settle_preview_styling_for_test(&mut self) {
+        self.wait_until("preview visible syntax", Self::first_viewport_ready);
+        self.request.wait_fixture_idle(|| {});
+        self.poll();
+        assert!(self.first_viewport_ready());
+    }
+
     /// Demand readiness can precede a queued syntax publication. Fence the
     /// worker after fitting, then install all publications preceding its idle
     /// receipt before accepting the parity fixture's first frame.
