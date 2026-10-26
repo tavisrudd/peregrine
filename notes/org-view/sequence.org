@@ -179,6 +179,7 @@ One implementer for the group; each card is its own commit.
 :ADDED: [2026-10-05 Mon 19:36]
 :END:
 
+- [[file:../C932/index.org][C932]] — Passive preview for directory links.
 - [[file:../C729/index.org][C729]] — Stable shared header row across wrapped headings.
 - [[file:../C664/index.org][C664]] — Narrow retained directory results and reuse content listings.
 - [[file:../C901/index.org][C901]] — Keyboard selection of each link on rows without source positions.
