@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C347
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C341 read-only review: scalar-width link intervals activate the wrong adjacent emoji link
 :CREATED_BY: gpt-6.1-sol-medium
@@ -10,8 +10,21 @@
 :ID: org:01a10a51-00f0-74e8-b09b-633eabf84747
 :ADDED: [2026-10-04 Sun 21:27]
 :END:
+:CLOCK:
+CLOCK: [2026-10-26 Mon 14:40]--[2026-10-26 Mon 15:47] => 1:07
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-26 Mon 14:40]
+  Agent: opus-5.5-medium
+  Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
+- Clock-in [2026-10-26 Mon 14:40]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a179eb-a260-7381-9dd6-b3db93045523
+- Clock-out [2026-10-26 Mon 15:47]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a179eb-a260-7381-9dd6-b3db93045523
+- Card state STARTED → DONE [2026-10-26 Mon 15:55]
+  Note: Landed 83cc4316 (reviewed, 0 defects)
   Agent: opus-5.5-medium
   Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
 :END:
@@ -54,10 +67,15 @@ contract without a second parser. Hover and selection agree for joined emoji,
 presentation selectors and clipped rows. Preserve source witnesses and warm
 allocation bounds.
 
-* TODO Align link hit geometry with painted Unicode clusters
+* DONE Align link hit geometry with painted Unicode clusters
 :PROPERTIES:
 :ID: org:01a10a51-00ee-749f-badd-a2d1a8b06d9f
 :ADDED: [2026-10-04 Sun 21:27]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-26 Mon 15:47] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a179eb-a260-7381-9dd6-b3db93045523
 :END:
 
 Use the existing glyph helpers and extract incremental column advancement where
@@ -74,3 +92,154 @@ wrapped-table continuation behavior. Compare draw and row-index construction
 costs and add a warmed allocation regression for any new frame/row loop.
 Coordinate the shared seam with C307 before changing its copied-cell decoder;
 complete repository and terminal checks.
+
+** Done when
+:PROPERTIES:
+:ID: org:01a17a2d-55bb-74d2-a170-13876670ae0d
+:ADDED: [2026-10-26 Mon 14:45]
+:END:
+- [X] RowIndex and Canvas share one incremental glyph-column contract, with
+  linear construction and no copied parser or growing-prefix width scans.
+- [X] Painted cells, hover and activated targets agree for joined family emoji,
+  FE0F hearts, skin tones, combining text, wrapping and clipped wide glyphs at
+  100 and 54 columns. Wrapped table links retain C213 continuation behavior.
+- [X] Source-position witnesses retain their existing boundaries and admission
+  policy; formatting escapes do not introduce columns inside a glyph.
+- [X] Warm drawing and row indexing preserve their allocation bounds, with a
+  regression for the shared advancement loop.
+- [X] Retained draw and row-index construction comparisons include an A/A null
+  on core 17, preserve output, and record meaningful costs and limitations.
+- [X] The required code and documentation checks and private real-terminal
+  checks at 100 and 54 columns pass, with every screenshot opened.
+
+** Stop and record if
+:PROPERTIES:
+:ID: org:01a17a2d-55bb-74d2-a170-13862e556e99
+:ADDED: [2026-10-26 Mon 14:45]
+:END:
+- The repair needs a new owner, copied behavior or a user-visible policy that
+  the existing painted-cell contract does not decide.
+- A source-witness or copied-cell decoder change is required without first
+  coordinating that seam with C307. Do not widen source authority here.
+- The shared seam requires another parser, unbounded prefix rescanning or
+  a new warm allocation beyond the existing bounds.
+- Two distinct approaches or about two hours do not meet these gates.
+
+** Shared seam
+:PROPERTIES:
+:ID: org:01a17a33-01a7-70c4-8513-f45152b65080
+:ADDED: [2026-10-26 Mon 14:52]
+:END:
+The existing Canvas advancement state is extracted into shared render geometry.
+ANSI decoding and the C307 copied-cell decoder remain in place; the same
+character-column records feed source witnesses. The necessary link-hit adapter
+tests use the existing focused-test owner:
+[[file-rev:83cc4316:src/tui/tests/link_hits.rs][link regressions]].
+
+The cost model preserves printable ASCII runs in both consumers. Unicode
+scalars make one constant-work advance each, and formatting escapes preserve
+the current glyph. Warm advancement retains no heap storage. Construction and
+draw comparisons will use the existing relayout and source-scroll harnesses.
+
+The existing
+[[file-rev:83cc4316:src/tui.rs][App::link_span_at_in]]
+adapter now passes the visible body columns to the row index. Sparse linked wide-glyph leads reject
+erased clipped halves. This is the existing document link owner, within the
+necessary adapter scope; source witness decoding is unchanged.
+
+** Validation
+:PROPERTIES:
+:ID: org:01a17a62-a5e8-728f-b4c8-1fdc2cf7d328
+:ADDED: [2026-10-26 Mon 15:44]
+:END:
+Private real-terminal checks at 100 and 54 columns confirm hover and file
+activation for family emoji, hearts, skin tones and combining labels, their
+adjacent ASCII targets, return navigation, resize and wrapped-table
+continuations. All four screenshots were opened: hover highlights only the
+ASCII target and the second destination is displayed. The screenshot font
+uses a family-emoji fallback; Canvas assertions verify the stored cluster.
+The private server and its viewers have stopped.
+
+The shared geometry, clipped-half and wrapped-table regressions pass.
+Repeated warm row indexing and drawing allocate nothing at both widths.
+Formatting, warnings-denied workspace clippy and the full workspace suite
+pass at =83cc4316=, rebased onto =9be91d03=. The working tree is clean.
+
+** Measurements
+:PROPERTIES:
+:ID: org:01a17a62-a5e8-728f-b4c8-1fdb6ba2e96e
+:ADDED: [2026-10-26 Mon 15:44]
+:END:
+The retained comparison uses =b41c3c899900= and =2d47c9e456ff=, Rust 1.99.0,
+the native bench-fast profile, core 17 and disabled address randomization.
+The final branch carries the same seam after rebasing. Exact print output
+matches for [[file-rev:b41c3c89:README.md][README]], the Unicode fixture
+and the [[file-rev:2d47c9e4:src/tui/canvas.rs][Canvas source]].
+
+The quick UI-thread instruction guard reports =improved=: all six cases
+pass or improve, with geometric ratios 0.16–0.27 percent below control.
+The largest A/A deviation is 0.20 percent. The scalar step is explicitly
+inlined: leaving it outlined caused a measured 1.5–2.3 percent regression.
+No latency claim is made.
+
+The existing =relayout_harness= compares N and 2N repetitions to remove
+opening cost, with three rotating control/candidate/A/A rounds. README uses
+20 and 40 repetitions; the Unicode fixture uses 200 and 400. These costs
+include rendering and row-index construction, rather than isolating indexing.
+
+| Construction workload | 100 columns | 54 columns |
+|-----------------------+-------------+------------|
+| README                | -0.39%      | -0.23%     |
+| Unicode links         | +1.18%      | +0.94%     |
+
+Construction A/A medians remain within 0.01 percent of control. The Unicode
+fixture contains separate paragraphs for linked family, heart, skin-tone and
+combining labels, each followed by an adjacent ASCII link, plus a wrapped
+family-emoji table label with 32 =alpha= words. The small bounded increase
+buys correct cluster geometry and the sparse clipped-wide-link index.
+
+The existing =source_scroll_harness= uses the committed Canvas source at
+100×30 and 54×30, with sweep enabled and budget reporting only. All warm
+emitted-output KiB totals and visited ranges agree. Whole-process instruction
+ratios include background syntax work: their A/A range reaches -5.68 to
++4.26 percent, so they do not establish a precise draw-cost change. The
+separate UI-thread guard supplies the stable interaction comparison. The
+larger source-view file exceeds the full-cache limit and supplies no warm
+cases, so it is unsuitable for this warm-output gate. No extra rounds were
+added to resolve that background noise.
+
+** Review 2026-10-26
+:PROPERTIES:
+:ID: org:01a17a6b-36ee-7401-ad4c-3fed52631b80
+:ADDED: [2026-10-26 Mon 15:53]
+:END:
+Verdict: =83cc4316= land. No defects found; no separate pre-existing
+failures observed.
+
+[[file-rev:83cc4316:src/render.rs][GlyphColumns]] owns the scalar advancement used by both row indexing and
+[[file-rev:83cc4316:src/tui/canvas.rs][Canvas painting]]. ANSI styles preserve its glyph state; printable ASCII
+retains the run path. Sparse wide-link leads drive clipped-half rejection in
+the existing document pointer adapter. No second cluster decoder, prefix
+rescanning, new warm allocation or source-witness admission change appears.
+
+Negative controls fail as required: scalar-width row indexing gives the family
+emoji an eight-column hit span despite its two painted cells; restoring the
+old pointer adapter makes the erased clipped half hoverable. Sources are
+restored. Focused link and Canvas suites pass, including style boundaries,
+wrapped-table continuation, both clipping edges and warmed zero allocations.
+
+Private real-terminal Org checks at 100 and 54 columns pass: family emoji,
+FE0F hearts, skin tones, combining text and CJK labels activate the first file;
+their adjacent ASCII links activate the second. Wrapped-table continuation
+text and its adjacent target also open the correct files. Return navigation
+and resize preserve targeting. Opened screenshots show the ASCII-only hover
+highlight and second destination. The screenshot font substitutes the family
+glyph; Canvas assertions verify the stored cluster. No opener ran.
+
+The recorded core-17 retained comparison includes A/A controls and output
+parity. The quick instruction receipt supports =improved=. Construction's
+roughly one-percent Unicode increase is recorded; noisy whole-process source
+draw counts establish no precise draw-cost delta. The measured advancement
+code matches the reviewed seam after rebasing. Full-suite evidence is present;
+review did not repeat the worker's measurements or full gate. The private
+server is stopped and review scratch is removed.
