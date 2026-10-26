@@ -443,5 +443,10 @@ width; automatic policy is unrestricted on desktop and 60 FPS at phone width;
 explicit rates survive resize. The cycle command selects 30 FPS from the
 unrestricted or automatic policy.
 
+The interactive =--escape-time MS= option carries an optional checked
+millisecond value through the same startup routes. It overrides =[input]
+escape-time=; absent explicit values resolve to 1 ms in tmux and 10 ms outside
+tmux. Printing does not install or wait on terminal input.
+
 The browser sandbox expands bare =~= through HOME, but has no named-user account
 database for =~user=. Native account lookup remains unchanged.

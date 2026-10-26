@@ -1101,7 +1101,10 @@ mod tests {
             assert!(slot.borrow().is_none());
             *slot.borrow_mut() = Some(Rc::clone(&listener));
         });
-        let input = super::super::ingress::install(Box::new(Input(Rc::clone(&listener))));
+        let input = super::super::ingress::install(
+            Box::new(Input(Rc::clone(&listener))),
+            super::super::ESC_WINDOW,
+        );
         // Leave a recognized partial sequence in the UI parser, then force a
         // peer's transport wake before any completing bytes can arrive.
         writer.write_all(b"\x1b[").unwrap();
@@ -1394,7 +1397,8 @@ mod tests {
         };
         let enabled = mode == "on";
         crossterm::terminal::enable_raw_mode().unwrap();
-        let session = super::super::Session::start(enabled, Some(0)).unwrap();
+        let session =
+            super::super::Session::start(enabled, Some(0), super::super::ESC_WINDOW).unwrap();
         super::super::terminal_active(true);
         super::super::accept_terminal_region(0, 30);
         fn marker(text: &str) {

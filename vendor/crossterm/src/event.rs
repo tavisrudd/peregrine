@@ -270,8 +270,9 @@ pub fn read() -> std::io::Result<Event> {
 
 /// Reserve the legacy reader at session startup without reading terminal bytes.
 #[doc(hidden)]
-pub fn prepare_reader() {
-    drop(lock_internal_event_reader());
+pub fn prepare_reader(escape_window: Duration) {
+    let mut reader = INTERNAL_EVENT_READER.lock();
+    reader.get_or_insert_with(|| InternalEventReader::with_escape_window(escape_window));
 }
 
 /// Read one event without replacing its physical read timestamps.

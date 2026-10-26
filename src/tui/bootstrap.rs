@@ -169,6 +169,7 @@ pub(crate) struct DocumentStartup<'a> {
     pub duplicate: Option<&'a crate::paths::DuplicateId>,
     pub extra_files: &'a [PathBuf],
     pub fps: Option<super::FpsPolicy>,
+    pub escape_time: Option<u64>,
 }
 
 pub(crate) fn run(
@@ -190,12 +191,17 @@ pub(crate) fn run(
             duplicate: options.duplicate,
             extra_files: options.extra_files,
             fps: options.fps,
+            escape_time: options.escape_time,
             ..Startup::default()
         },
     )
 }
 
-pub(crate) fn run_frontend(uri: String, fps: Option<super::FpsPolicy>) -> io::Result<()> {
+pub(crate) fn run_frontend(
+    uri: String,
+    fps: Option<super::FpsPolicy>,
+    escape_time: Option<u64>,
+) -> io::Result<()> {
     let path = Path::new("*frontend*");
     let empty = OutlineDocument::from_projection(
         crate::mode::placeholder_mode(),
@@ -210,6 +216,7 @@ pub(crate) fn run_frontend(uri: String, fps: Option<super::FpsPolicy>) -> io::Re
         Startup {
             frontend_uri: Some(uri),
             fps,
+            escape_time,
             ..Startup::default()
         },
     )
@@ -225,6 +232,7 @@ pub(crate) fn take_terminal_input() -> io::Result<()> {
 pub(crate) fn run_directory_launcher(
     launch: entry_view::EntryLaunch,
     fps: Option<super::FpsPolicy>,
+    escape_time: Option<u64>,
 ) -> io::Result<()> {
     let launcher = launch.invocation_directory.join(crate::mode::LAUNCHER_NAME);
     // Root resolution and the first directory read overlap terminal setup and
@@ -251,6 +259,7 @@ pub(crate) fn run_directory_launcher(
             entry_launch: Some(launch),
             entry_prefetch,
             fps,
+            escape_time,
             ..Startup::default()
         },
     )
@@ -274,6 +283,8 @@ pub(super) struct Startup<'a> {
     pick: Option<crate::pick::Options>,
     terminal_height: Option<terminal_region::Height>,
     fps: Option<super::FpsPolicy>,
+    escape_time: Option<u64>,
+    escape_window: Option<std::time::Duration>,
     initial_zoxide_query: Option<String>,
 }
 
@@ -282,6 +293,7 @@ pub(crate) fn run_pick(
     mut options: crate::pick::Options,
     terminal_height: Option<terminal_region::Height>,
     fps: Option<super::FpsPolicy>,
+    escape_time: Option<u64>,
     zoxide: bool,
 ) -> io::Result<crate::pick::Outcome> {
     let initial_zoxide_query = zoxide.then(|| std::mem::take(&mut options.initial_query));
@@ -302,6 +314,7 @@ pub(crate) fn run_pick(
             pick: Some(options),
             terminal_height,
             fps,
+            escape_time,
             initial_zoxide_query,
             ..Startup::default()
         },
@@ -323,7 +336,7 @@ fn run_session(
     path: &Path,
     target: Option<InitialTarget>,
     zoom: bool,
-    startup: Startup<'_>,
+    mut startup: Startup<'_>,
 ) -> io::Result<crate::pick::Outcome> {
     let mut output = if startup.pick.is_some() {
         UiOutput::controlling_terminal()?
@@ -336,6 +349,14 @@ fn run_session(
         }
         UiOutput::stdout()
     };
+    let telemetry = startup.telemetry.take().map_or_else(Telemetry::start, Ok)?;
+    let escape_window = config::resolve_escape_time(
+        startup.escape_time,
+        telemetry.config.escape_time,
+        telemetry.environment.tmux,
+    );
+    startup.escape_window = Some(escape_window);
+    startup.telemetry = Some(telemetry);
     // Cleanup guards clone the transport before initialize constructs the session.
     output.tmux = Environment::capture().tmux;
     // Initialize the WASIX event descriptor before a fatal-signal callback
@@ -349,6 +370,7 @@ fn run_session(
         let input = key_input::Session::start(
             Environment::capture().ui_active_wait,
             Environment::capture().ui_wait_hint,
+            escape_window,
         )?;
         let result = run_core(source, path, target, zoom, startup, &mut output);
         drop(input);
@@ -381,6 +403,7 @@ pub(crate) fn run_source(
     zoom: bool,
     extra_files: &[PathBuf],
     fps: Option<super::FpsPolicy>,
+    escape_time: Option<u64>,
 ) -> io::Result<()> {
     if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
         return Err(io::Error::new(
@@ -460,6 +483,7 @@ pub(crate) fn run_source(
             startup_request: Some(startup_request),
             extra_files,
             fps,
+            escape_time,
             ..Startup::default()
         },
     )
@@ -607,8 +631,12 @@ pub(super) fn initialize<'a>(
         pick,
         terminal_height,
         fps,
+        escape_time: _,
+        escape_window: resolved_escape_window,
         initial_zoxide_query,
     } = startup;
+    let escape_window = resolved_escape_window
+        .unwrap_or_else(|| config::resolve_escape_time(None, config.escape_time, environment.tmux));
     let startup_request =
         startup_request.unwrap_or_else(|| super::startup_timing::Request::new(target, zoom));
     interaction_timing.startup(
@@ -625,7 +653,7 @@ pub(super) fn initialize<'a>(
     let state_dir = environment.paths.state_dir.clone();
     super::zoxide::capture_startup_settings(std::sync::Arc::clone(&environment.zoxide));
     output.tmux = tmux;
-    super::key_input::prepare();
+    super::key_input::prepare(escape_window);
     drop(provider_setup);
     let terminal_geometry = crate::event_trace::stage("startup terminal geometry");
     // Before the first size query, so a resize from here on is never lost.

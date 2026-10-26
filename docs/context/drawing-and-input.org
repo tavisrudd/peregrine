@@ -82,7 +82,16 @@ before consuming excess input. Unrelated retained input remains ordered ahead
 of unread bytes.
 The UI Alt decoder has a four-entry fixed lookahead container and accepts a
 lookahead only when its completing read fits the raw-clock window. Explicit
-bare-Esc finalization never expires a recognized partial sequence.
+bare-Esc finalization never expires a recognized partial sequence. The startup
+resolved Escape wait configures both this Alt lookahead and the raw
+=ov-input= parser, including the direct crossterm source when the listener is
+disabled. =ov_input::DEFAULT_ESCAPE_WINDOW= supplies their shared default;
+=Parser::with_escape_window= and =BatchParser::with_escape_window= carry the
+resolved value into each owner. The value is captured before input preparation
+and both parsers keep it in their existing owners. On the direct path,
+=key_input::prepare= calls =crossterm::event::prepare_reader=, whose
+=InternalEventReader::with_escape_window= forwards it to the Unix and Wasix
+source constructors.
 
 * Modules
 Interaction capture is separate from frame-budget reports. =src/tui/interaction_input.rs=

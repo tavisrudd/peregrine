@@ -16,19 +16,24 @@ pub(crate) struct InternalEventReader {
 }
 impl Default for InternalEventReader {
     fn default() -> Self {
+        Self::with_escape_window(ov_input::DEFAULT_ESCAPE_WINDOW)
+    }
+}
+impl InternalEventReader {
+    pub(crate) fn with_escape_window(escape_window: Duration) -> Self {
         #[cfg(windows)]
         let source = WindowsEventSource::new();
+        #[cfg(windows)]
+        let _ = escape_window;
         #[cfg(unix)]
-        let source = UnixInternalEventSource::new();
+        let source = UnixInternalEventSource::new(escape_window);
         #[cfg(all(target_os = "wasi", target_vendor = "wasmer"))]
-        let source = WasixEventSource::new();
+        let source = WasixEventSource::new(escape_window);
         Self {
             source: source.ok().map(|x| Box::new(x) as Box<dyn EventSource>),
             events: VecDeque::with_capacity(128),
         }
     }
-}
-impl InternalEventReader {
     #[cfg(feature = "event-stream")]
     pub(crate) fn waker(&self) -> Waker {
         self.source.as_ref().expect("reader source not set").waker()

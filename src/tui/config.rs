@@ -7,6 +7,19 @@
 
 use super::window::{DEFAULT_MIN_WINDOW_COLUMNS, MIN_WINDOW_COLUMNS_FLOOR};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+const DEFAULT_ESCAPE_TIME_MS: u64 = 10;
+const TMUX_ESCAPE_TIME_MS: u64 = 1;
+const MAX_ESCAPE_TIME_MS: u64 = 1000;
+
+pub(super) fn resolve_escape_time(cli: Option<u64>, saved: Option<u64>, tmux: bool) -> Duration {
+    Duration::from_millis(cli.or(saved).unwrap_or(if tmux {
+        TMUX_ESCAPE_TIME_MS
+    } else {
+        DEFAULT_ESCAPE_TIME_MS
+    }))
+}
 
 const LOG_TABLE: &str = "log";
 const WINDOWS_TABLE: &str = "windows";
@@ -14,6 +27,7 @@ const DISPLAY_TABLE: &str = "display";
 const SOURCE_TABLE: &str = "source";
 const TELEMETRY_TABLE: &str = "telemetry";
 const EDITOR_TABLE: &str = "editor";
+const INPUT_TABLE: &str = "input";
 
 /// Validated startup bounds for fixed capture and background-owned retention.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -43,6 +57,8 @@ pub(super) struct Config {
     pub(super) editor: super::external::editor::Settings,
     /// The frame-wide startup publication rate.
     pub(super) frame_rate: Option<super::frame_rate::FpsPolicy>,
+    /// Optional explicit lone-Esc wait, in milliseconds.
+    pub(super) escape_time: Option<u64>,
     /// The directory the disk log writes to, when the log is on.
     pub(super) log_dir: Option<PathBuf>,
     /// A content window's minimum width in columns (`windows.min-width`).
@@ -61,6 +77,7 @@ impl Default for Config {
             editor: super::external::editor::Settings::default(),
             log_dir: None,
             frame_rate: None,
+            escape_time: None,
             windows_min_width: DEFAULT_MIN_WINDOW_COLUMNS,
             source_line_wrap_style: super::line_wrap::Style::default(),
             telemetry: Telemetry::default(),
@@ -115,11 +132,12 @@ fn parse(text: &str, state: Option<&Path>) -> Config {
                     | DISPLAY_TABLE
                     | TELEMETRY_TABLE
                     | EDITOR_TABLE
+                    | INPUT_TABLE
             ) {
                 config.problems.push(format!("{key}: expected a table"));
             } else {
                 config.problems.push(format!(
-                    "{key}: unknown table (expected log, windows, source, display, telemetry or editor)"
+                    "{key}: unknown table (expected log, windows, source, display, telemetry, editor or input)"
                 ));
             }
             continue;
@@ -131,8 +149,9 @@ fn parse(text: &str, state: Option<&Path>) -> Config {
             SOURCE_TABLE => parse_source(section, &mut config),
             TELEMETRY_TABLE => parse_telemetry(section, &mut config),
             EDITOR_TABLE => parse_editor(section, &mut config),
+            INPUT_TABLE => parse_input(section, &mut config),
             _ => config.problems.push(format!(
-                "{key}: unknown table (expected log, windows, source, display, telemetry or editor)"
+                "{key}: unknown table (expected log, windows, source, display, telemetry, editor or input)"
             )),
         }
     }
@@ -245,6 +264,27 @@ fn parse_display(display: &toml::Table, config: &mut Config) {
             config
                 .problems
                 .push("display.frame-rate: expected none, auto, 30, 60 or 120".to_owned());
+        }
+    }
+}
+
+/// `[input] escape-time` sets the checked lone-Esc wait in milliseconds.
+fn parse_input(input: &toml::Table, config: &mut Config) {
+    for (key, value) in input {
+        if key != "escape-time" {
+            config
+                .problems
+                .push(format!("input.{key}: unknown key (expected escape-time)"));
+            continue;
+        }
+        match value
+            .as_integer()
+            .and_then(|value| u64::try_from(value).ok())
+        {
+            Some(value @ 0..=MAX_ESCAPE_TIME_MS) => config.escape_time = Some(value),
+            _ => config.problems.push(
+                "input.escape-time: expected a whole number from 0 to 1000 milliseconds".to_owned(),
+            ),
         }
     }
 }
@@ -405,6 +445,40 @@ mod tests {
         }
         assert!(!parse("[display]\nunknown=60", None).problems.is_empty());
         assert!(!parse("display=60", None).problems.is_empty());
+    }
+
+    #[test]
+    fn escape_time_config_and_startup_precedence_are_explicit() {
+        assert_eq!(parse("", None).escape_time, None);
+        for value in [0, 1, 10, 1000] {
+            let config = parse(&format!("[input]\nescape-time={value}"), None);
+            assert_eq!(config.escape_time, Some(value));
+            assert!(config.problems.is_empty());
+        }
+        for value in ["-1", "1001", "true", "1.5", "'10'", "[]"] {
+            let config = parse(&format!("[input]\nescape-time={value}"), None);
+            assert_eq!(config.escape_time, None);
+            assert_eq!(config.problems.len(), 1);
+        }
+        assert_eq!(parse("[input]\nother=10", None).problems.len(), 1);
+        assert_eq!(parse("input=10", None).problems.len(), 1);
+        assert_eq!(
+            resolve_escape_time(None, Some(42), true),
+            Duration::from_millis(42)
+        );
+        assert_eq!(resolve_escape_time(Some(0), Some(42), true), Duration::ZERO);
+        assert_eq!(
+            resolve_escape_time(None, None, true),
+            Duration::from_millis(1)
+        );
+        assert_eq!(
+            resolve_escape_time(None, None, false),
+            Duration::from_millis(10)
+        );
+        assert_eq!(
+            resolve_escape_time(Some(17), Some(42), true),
+            Duration::from_millis(17)
+        );
     }
 
     #[test]

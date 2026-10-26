@@ -35,11 +35,14 @@ pub(crate) struct UnixInternalEventSource {
 }
 
 impl UnixInternalEventSource {
-    pub fn new() -> io::Result<Self> {
-        UnixInternalEventSource::from_file_descriptor(tty_fd()?)
+    pub fn new(escape_window: Duration) -> io::Result<Self> {
+        UnixInternalEventSource::from_file_descriptor(tty_fd()?, escape_window)
     }
 
-    pub(crate) fn from_file_descriptor(input_fd: FileDesc<'static>) -> io::Result<Self> {
+    pub(crate) fn from_file_descriptor(
+        input_fd: FileDesc<'static>,
+        escape_window: Duration,
+    ) -> io::Result<Self> {
         let poll = Poll::new()?;
         let registry = poll.registry();
 
@@ -56,7 +59,7 @@ impl UnixInternalEventSource {
         Ok(UnixInternalEventSource {
             poll,
             events: Events::with_capacity(3),
-            parser: Parser::default(),
+            parser: Parser::with_escape_window(escape_window),
             tty_buffer: [0u8; TTY_BUFFER_SIZE],
             tty_fd: input_fd,
             signals,

@@ -1917,6 +1917,18 @@ apply to the entire frame, including menus and previews, and survive splitting
 and resizing. They limit sustained updates; the first input after a pause
 responds immediately. The 8 ms work budget is independent of this setting.
 
+The lone `Esc` key waits briefly for a following Alt-key byte. Configure the
+wait with `[input] escape-time` in milliseconds or override it for one session
+with `ov --escape-time MS FILE` (also accepted by `ov pick`). The default is
+10 ms outside tmux and 1 ms inside tmux. The CLI overrides the saved value;
+explicit values range from 0 to 1000 ms. Invalid saved values are reported in
+`*log*` and use the default.
+
+```toml
+[input]
+escape-time = 10
+```
+
 `M-x set-frame-rate` opens a minibuffer menu of the policies `none`, `auto`, `30`,
 `60` and `120`, each with a note on what it does. The current policy is selected
 and its note ends in `current`. `RET` applies the selected policy to the current

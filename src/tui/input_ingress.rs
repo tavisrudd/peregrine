@@ -9,8 +9,8 @@ pub(super) use crossterm::event::ingress::{SourceGuard, Stamped};
 pub(super) type Parser = ov_input::Parser<InternalEvent>;
 const RETAINED: usize = 128;
 
-pub(super) fn install(source: Box<dyn RawSource>) -> SourceGuard {
-    crossterm::event::ingress::install(Box::new(Reader::new(source)))
+pub(super) fn install(source: Box<dyn RawSource>, escape_window: Duration) -> SourceGuard {
+    crossterm::event::ingress::install(Box::new(Reader::new(source, escape_window)))
 }
 
 /// One physical read, or a terminal status record. Data is in the supplied slice.
@@ -50,10 +50,10 @@ struct Reader {
     count: usize,
 }
 impl Reader {
-    fn new(source: Box<dyn RawSource>) -> Self {
+    fn new(source: Box<dyn RawSource>, escape_window: Duration) -> Self {
         Self {
             source,
-            parser: Parser::default(),
+            parser: Parser::with_escape_window(escape_window),
             bytes: [0; 1024],
             cursor: 0,
             len: 0,

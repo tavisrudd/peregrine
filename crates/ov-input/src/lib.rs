@@ -6,7 +6,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-const ESC_WINDOW: Duration = Duration::from_millis(10);
+pub const DEFAULT_ESCAPE_WINDOW: Duration = Duration::from_millis(10);
 const SEQUENCE: usize = 256;
 
 /// Terminal recognition supplied by the terminal library.
@@ -40,6 +40,7 @@ pub struct Parser<E> {
     first: Option<Instant>,
     discard: bool,
     paste: Option<Vec<u8>>,
+    escape_window: Duration,
     grammar: std::marker::PhantomData<E>,
 }
 impl<E> Default for Parser<E> {
@@ -50,13 +51,22 @@ impl<E> Default for Parser<E> {
             first: None,
             discard: false,
             paste: None,
+            escape_window: DEFAULT_ESCAPE_WINDOW,
             grammar: std::marker::PhantomData,
         }
     }
 }
 impl<E: Grammar> Parser<E> {
+    pub fn with_escape_window(escape_window: Duration) -> Self {
+        Self {
+            escape_window,
+            ..Self::default()
+        }
+    }
+
     pub fn bare_esc_deadline(&self) -> Option<Instant> {
-        (self.len == 1 && self.sequence[0] == 0x1b).then(|| self.first.unwrap() + ESC_WINDOW)
+        (self.len == 1 && self.sequence[0] == 0x1b)
+            .then(|| self.first.unwrap() + self.escape_window)
     }
 
     /// Never finalizes a recognized partial CSI, SS3, UTF-8 or paste.
@@ -175,6 +185,14 @@ impl<E> Default for BatchParser<E> {
     }
 }
 impl<E: Grammar> BatchParser<E> {
+    pub fn with_escape_window(escape_window: Duration) -> Self {
+        Self {
+            parser: Parser::with_escape_window(escape_window),
+            events: VecDeque::with_capacity(1025),
+            times: None,
+        }
+    }
+
     pub fn advance(&mut self, bytes: &[u8], more: bool) {
         self.advance_at(bytes, more, Instant::now());
     }
@@ -215,5 +233,40 @@ impl<E> Iterator for BatchParser<E> {
         let event = self.events.pop_front()?;
         self.times = Some((event.first_byte_at, event.ready_at));
         Some(event.event)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Event;
+    impl Grammar for Event {
+        fn parse(_: &[u8], _: bool) -> io::Result<Option<Self>> {
+            Ok(None)
+        }
+        fn escape() -> Self {
+            Self
+        }
+        fn paste(_: String) -> Option<Self> {
+            None
+        }
+    }
+
+    #[test]
+    fn parser_constructors_apply_the_configured_bare_escape_window() {
+        let at = Instant::now();
+        let mut parser = Parser::<Event>::with_escape_window(Duration::from_millis(37));
+        assert_eq!(parser.advance(b"\x1b", at, false).0, 1);
+        assert_eq!(
+            parser.bare_esc_deadline(),
+            Some(at + Duration::from_millis(37))
+        );
+
+        let mut batch = BatchParser::<Event>::with_escape_window(Duration::ZERO);
+        batch.advance_at(b"\x1b", false, at);
+        assert_eq!(batch.deadline(), Some(at));
+        batch.finalize(at);
+        assert!(batch.next().is_some());
     }
 }

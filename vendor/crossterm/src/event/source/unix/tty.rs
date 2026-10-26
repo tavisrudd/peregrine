@@ -83,13 +83,16 @@ fn nonblocking_unix_pair() -> io::Result<(UnixStream, UnixStream)> {
 }
 
 impl UnixInternalEventSource {
-    pub fn new() -> io::Result<Self> {
-        UnixInternalEventSource::from_file_descriptor(tty_fd()?)
+    pub fn new(escape_window: std::time::Duration) -> io::Result<Self> {
+        UnixInternalEventSource::from_file_descriptor(tty_fd()?, escape_window)
     }
 
-    pub(crate) fn from_file_descriptor(input_fd: FileDesc<'static>) -> io::Result<Self> {
+    pub(crate) fn from_file_descriptor(
+        input_fd: FileDesc<'static>,
+        escape_window: std::time::Duration,
+    ) -> io::Result<Self> {
         Ok(UnixInternalEventSource {
-            parser: Parser::default(),
+            parser: Parser::with_escape_window(escape_window),
             tty_buffer: [0u8; TTY_BUFFER_SIZE],
             tty: input_fd,
             winch_signal_receiver: {
@@ -279,6 +282,14 @@ mod tests {
     use std::io::Write;
     #[cfg(feature = "libc")]
     use std::os::fd::IntoRawFd;
+
+    #[test]
+    fn source_parser_uses_the_configured_escape_window() {
+        let at = std::time::Instant::now();
+        let mut parser = Parser::with_escape_window(Duration::from_millis(37));
+        parser.advance_at(b"\x1b", true, at);
+        assert_eq!(parser.deadline(), Some(at + Duration::from_millis(37)));
+    }
 
     #[test]
     fn poll_timeout_rounds_positive_durations_up_to_milliseconds() {

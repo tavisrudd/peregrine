@@ -175,6 +175,9 @@ struct Cli {
     /// Frame-rate limit: none (default, alias no), auto (60 FPS at phone width), 30, 60 or 120
     #[arg(long, value_name = "none|auto|30|60|120", conflicts_with_all = ["print", "plain", "pretty", "tree", "bench"])]
     fps: Option<tui::FpsPolicy>,
+    /// Maximum wait for a lone Escape before treating it as Esc (0–1000 ms)
+    #[arg(long, value_name = "MS", value_parser = parse_escape_time, conflicts_with_all = ["print", "plain", "pretty", "tree", "bench"])]
+    escape_time: Option<u64>,
     /// Version-1 sidecar identifying the original containing document of stdin
     #[arg(long, value_name = "PATH", help_heading = "Internal / developer")]
     source_context: Option<PathBuf>,
@@ -247,6 +250,17 @@ struct PickCli {
     /// Frame-rate limit: none (default, alias no), auto (60 FPS at phone width), 30, 60 or 120
     #[arg(long, value_name = "none|auto|30|60|120")]
     fps: Option<tui::FpsPolicy>,
+    /// Maximum wait for a lone Escape before treating it as Esc (0–1000 ms)
+    #[arg(long, value_name = "MS", value_parser = parse_escape_time)]
+    escape_time: Option<u64>,
+}
+
+fn parse_escape_time(value: &str) -> Result<u64, String> {
+    value
+        .parse::<u64>()
+        .ok()
+        .filter(|value| *value <= 1000)
+        .ok_or_else(|| "expected a whole number from 0 to 1000 milliseconds".to_owned())
 }
 
 fn parse_pick_invocation(arguments: &[OsString]) -> Result<Option<PickCli>, clap::Error> {
@@ -339,7 +353,14 @@ impl PickCli {
             }),
         };
         tui::faces::load_user_faces();
-        tui::run_pick(launch, options, self.height, self.fps, self.zoxide)
+        tui::run_pick(
+            launch,
+            options,
+            self.height,
+            self.fps,
+            self.escape_time,
+            self.zoxide,
+        )
     }
 
     fn run(self) -> io::Result<i32> {
@@ -737,7 +758,7 @@ fn run_arguments(arguments: Vec<std::ffi::OsString>) {
                         io::Error::other("--frontend-fd needs an initial resource URI")
                     })?;
                 tui::faces::load_user_faces();
-                tui::run_frontend(uri.to_owned(), args.fps)
+                tui::run_frontend(uri.to_owned(), args.fps, args.escape_time)
             });
             if let Err(error) = result {
                 diagnostic!("org-view: {error}");
@@ -800,6 +821,7 @@ fn run_arguments(arguments: Vec<std::ffi::OsString>) {
                 pick_startup: None,
             },
             args.fps,
+            args.escape_time,
         ) {
             diagnostic!("org-view: {error}");
             process::exit(1);
@@ -839,6 +861,7 @@ fn run_arguments(arguments: Vec<std::ffi::OsString>) {
                     pick_startup: None,
                 },
                 args.fps,
+                args.escape_time,
             ) {
                 diagnostic!("org-view: {error}");
                 process::exit(1);
@@ -969,6 +992,7 @@ fn run_arguments(arguments: Vec<std::ffi::OsString>) {
                 args.zoom,
                 &args.files[1..],
                 args.fps,
+                args.escape_time,
             ) {
                 diagnostic!("org-view: {error}");
                 process::exit(1);
@@ -1157,6 +1181,7 @@ fn run_arguments(arguments: Vec<std::ffi::OsString>) {
                 duplicate: duplicate.as_ref(),
                 extra_files: &args.files[1..],
                 fps: args.fps,
+                escape_time: args.escape_time,
             },
         ) {
             // The viewer never showed the warning, so it goes to stderr.
@@ -2045,6 +2070,40 @@ stale stored row
                 Cli::try_parse_from(["ov", "notes.org", "--fps", "auto", incompatible]).is_err()
             );
         }
+    }
+
+    #[test]
+    fn escape_time_flag_accepts_zero_through_one_thousand_on_viewer_and_pick() {
+        for value in ["0", "10", "1000"] {
+            assert_eq!(
+                Cli::try_parse_from(["ov", "notes.org", "--escape-time", value])
+                    .unwrap()
+                    .escape_time,
+                Some(value.parse().unwrap())
+            );
+            assert_eq!(
+                super::PickCli::try_parse_from(["ov pick", "--escape-time", value])
+                    .unwrap()
+                    .escape_time,
+                Some(value.parse().unwrap())
+            );
+        }
+        for value in ["-1", "1001", "nope"] {
+            assert!(Cli::try_parse_from(["ov", "notes.org", "--escape-time", value]).is_err());
+            assert!(super::PickCli::try_parse_from(["ov pick", "--escape-time", value]).is_err());
+        }
+        assert_eq!(
+            Cli::try_parse_from(["ov", "notes.org"])
+                .unwrap()
+                .escape_time,
+            None
+        );
+        assert_eq!(
+            super::PickCli::try_parse_from(["ov pick"])
+                .unwrap()
+                .escape_time,
+            None
+        );
     }
 
     #[test]

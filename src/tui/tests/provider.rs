@@ -70,6 +70,7 @@ fn mode_provider_idle_harness() {
             duplicate: None,
             extra_files: &[],
             fps: None,
+            escape_time: None,
         },
     )
     .unwrap();

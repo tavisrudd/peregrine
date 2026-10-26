@@ -50,7 +50,11 @@ pub(super) struct Session {
 }
 
 impl Session {
-    pub(super) fn start(enabled: bool, hint: Option<u32>) -> io::Result<Self> {
+    pub(super) fn start(
+        enabled: bool,
+        hint: Option<u32>,
+        escape_window: Duration,
+    ) -> io::Result<Self> {
         #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
         {
             let listener = enabled
@@ -62,13 +66,16 @@ impl Session {
                 *slot.borrow_mut() = listener.clone();
             });
             let source = listener.as_ref().map(|listener| {
-                ingress::install(Box::new(listener::Input(std::rc::Rc::clone(listener))))
+                ingress::install(
+                    Box::new(listener::Input(std::rc::Rc::clone(listener))),
+                    escape_window,
+                )
             });
             Ok(Self { listener, source })
         }
         #[cfg(all(target_os = "wasi", target_vendor = "wasmer"))]
         {
-            let _ = (enabled, hint);
+            let _ = (enabled, hint, escape_window);
             Ok(Self {})
         }
     }
@@ -101,7 +108,7 @@ pub(super) fn terminal_active(active: bool) {
 /// How long a lone Esc waits for the rest of an Alt key. Shorter than a
 /// frame, so Esc still feels instant, and longer than the gap between the
 /// packets of one key.
-pub(super) const ESC_WINDOW: Duration = Duration::from_millis(10);
+pub(super) const ESC_WINDOW: Duration = ov_input::DEFAULT_ESCAPE_WINDOW;
 
 /// Why input can no longer arrive. It is an `io::Error` so that every `?` in
 /// the event loop ends the loop through the normal cleanup; `run_interactive`
@@ -407,10 +414,20 @@ impl Default for Pending {
 }
 
 /// Events read ahead of the caller and not part of an Alt key, in order.
-#[derive(Default)]
 pub(super) struct Decoder {
     pending: Pending,
     terminal_region: Option<(usize, usize)>,
+    escape_window: Duration,
+}
+
+impl Default for Decoder {
+    fn default() -> Self {
+        Self {
+            pending: Pending::default(),
+            terminal_region: None,
+            escape_window: ESC_WINDOW,
+        }
+    }
 }
 
 // Off retains the existing direct reader's lock and kernel wait. The raw
@@ -418,9 +435,10 @@ pub(super) struct Decoder {
 static DIRECT_DECODER: Mutex<Decoder> = Mutex::new(Decoder {
     pending: Pending::new(),
     terminal_region: None,
+    escape_window: ESC_WINDOW,
 });
 thread_local! {
-    static STREAM_DECODER: std::cell::RefCell<Decoder> = const { std::cell::RefCell::new(Decoder { pending: Pending::new(), terminal_region: None }) };
+    static STREAM_DECODER: std::cell::RefCell<Decoder> = const { std::cell::RefCell::new(Decoder { pending: Pending::new(), terminal_region: None, escape_window: ESC_WINDOW }) };
 }
 fn with_decoder<T>(work: impl FnOnce(&mut Decoder) -> T) -> T {
     if listener_enabled() {
@@ -435,11 +453,14 @@ fn with_decoder<T>(work: impl FnOnce(&mut Decoder) -> T) -> T {
 }
 
 /// Reserve bounded Alt-sequence lookahead before input handling starts.
-pub(super) fn prepare() {
+pub(super) fn prepare(escape_window: Duration) {
     if !listener_enabled() {
-        event::prepare_reader();
+        event::prepare_reader(escape_window);
     }
-    with_decoder(|decoder| decoder.pending.reserve(4));
+    with_decoder(|decoder| {
+        decoder.pending.reserve(4);
+        decoder.escape_window = escape_window;
+    });
 }
 
 /// Probes distinguish worker readiness from terminal events and timeouts.
@@ -766,8 +787,9 @@ impl Decoder {
         mut esc: ObservedRaw,
         source: &mut impl Source,
     ) -> io::Result<ObservedRaw> {
-        let Some(second) = self.next_within_window(source, esc.started + ESC_WINDOW)? else {
-            esc.ready_at = esc.started + ESC_WINDOW;
+        let Some(second) = self.next_within_window(source, esc.started + self.escape_window)?
+        else {
+            esc.ready_at = esc.started + self.escape_window;
             return Ok(esc);
         };
         let Some(key) = press(&second.event) else {
@@ -781,8 +803,10 @@ impl Decoder {
             return Ok(esc);
         }
         if matches!(key.code, KeyCode::Char('[' | 'O')) && key.modifiers.is_empty() {
-            let Some(third) = self.next_within_window(source, second.ready_at + ESC_WINDOW)? else {
-                esc.ready_at = second.ready_at + ESC_WINDOW;
+            let Some(third) =
+                self.next_within_window(source, second.ready_at + self.escape_window)?
+            else {
+                esc.ready_at = second.ready_at + self.escape_window;
                 self.pending.push_front(second);
                 return Ok(esc);
             };
@@ -820,7 +844,7 @@ impl Decoder {
     ) -> io::Result<Option<ObservedRaw>> {
         let event = if let Some(event) = self.pending.pop_front() {
             Some(event)
-        } else if source.poll(deadline.saturating_duration_since(Instant::now()))? {
+        } else if source.poll(Self::timeout_until(deadline, Instant::now()))? {
             Some(ObservedRaw::read(source)?)
         } else {
             None
@@ -833,6 +857,10 @@ impl Decoder {
             return Ok(None);
         }
         Ok(event)
+    }
+
+    fn timeout_until(deadline: Instant, now: Instant) -> Duration {
+        deadline.saturating_duration_since(now)
     }
 }
 
@@ -848,7 +876,7 @@ mod tests {
     #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
     #[test]
     fn disabled_session_retains_the_original_reader_without_a_listener() {
-        let session = Session::start(false, Some(0)).unwrap();
+        let session = Session::start(false, Some(0), ESC_WINDOW).unwrap();
         assert!(session.listener.is_none());
         LISTENER.with(|slot| assert!(slot.borrow().is_none()));
         terminal_active(false);
@@ -883,7 +911,7 @@ mod tests {
             }
         }
         let at = Instant::now() - Duration::from_millis(20);
-        let _reader = ingress::install(Box::new(Bytes { at, sent: false }));
+        let _reader = ingress::install(Box::new(Bytes { at, sent: false }), ESC_WINDOW);
         let mut decoder = Decoder::default();
         let (_, allocations) = crate::alloc_count::count_allocations(|| {
             for _ in 0..1024 {
@@ -919,6 +947,7 @@ mod tests {
             }
         }
         let at = Instant::now() - Duration::from_secs(1);
+        let window = Duration::from_millis(13);
         for (chunks, key, ready_at) in [
             (
                 vec![
@@ -939,10 +968,10 @@ mod tests {
             (
                 vec![(b"\x1b".as_slice(), at, true)],
                 KeyCode::Esc,
-                at + ESC_WINDOW,
+                at + window,
             ),
         ] {
-            let _reader = ingress::install(Box::new(Chunks(chunks.into())));
+            let _reader = ingress::install(Box::new(Chunks(chunks.into())), window);
             assert!(event::poll(Duration::ZERO).unwrap());
             let stamped = event::read_timed().unwrap();
             assert_eq!(
@@ -1036,6 +1065,111 @@ mod tests {
         );
         let resize = decoder.read_observed(&mut empty).unwrap();
         assert_eq!(resize.stamp.unwrap().started, ready);
+    }
+
+    #[test]
+    fn configured_escape_window_controls_alt_boundary_without_clock_waits() {
+        let at = Instant::now();
+        for (delay, expected) in [
+            (Duration::from_millis(17), KeyCode::Char('x')),
+            (Duration::from_millis(18), KeyCode::Esc),
+        ] {
+            let mut decoder = Decoder {
+                escape_window: Duration::from_millis(17),
+                ..Decoder::default()
+            };
+            decoder.pending.push_back(ObservedRaw {
+                event: esc(),
+                started: at,
+                ready_at: at,
+            });
+            decoder.pending.push_back(ObservedRaw {
+                event: ch('x'),
+                started: at,
+                ready_at: at + delay,
+            });
+            let mut empty = Script(VecDeque::new());
+            let first = decoder.read(&mut empty).unwrap();
+            if expected == KeyCode::Char('x') {
+                assert_eq!(first, key(KeyCode::Char('x'), KeyModifiers::ALT));
+            } else {
+                assert_eq!(first, key(KeyCode::Esc, KeyModifiers::NONE));
+                assert_eq!(decoder.read(&mut empty).unwrap(), ch('x'));
+            }
+        }
+    }
+
+    #[test]
+    fn configured_window_sets_both_escape_prefixed_arrow_deadlines() {
+        let at = Instant::now();
+        for (delay, expected) in [
+            (Duration::from_millis(17), KeyCode::Right),
+            (Duration::from_millis(18), KeyCode::Esc),
+        ] {
+            let mut decoder = Decoder {
+                escape_window: Duration::from_millis(17),
+                ..Decoder::default()
+            };
+            decoder.pending.push_back(ObservedRaw {
+                event: esc(),
+                started: at,
+                ready_at: at,
+            });
+            decoder.pending.push_back(ObservedRaw {
+                event: ch('['),
+                started: at,
+                ready_at: at,
+            });
+            decoder.pending.push_back(ObservedRaw {
+                event: ch('C'),
+                started: at,
+                ready_at: at + delay,
+            });
+            let mut empty = Script(VecDeque::new());
+            let first = decoder.read(&mut empty).unwrap();
+            if expected == KeyCode::Right {
+                assert_eq!(first, key(KeyCode::Right, KeyModifiers::ALT));
+            } else {
+                assert_eq!(first, key(KeyCode::Esc, KeyModifiers::NONE));
+            }
+        }
+        let now = Instant::now();
+        assert_eq!(
+            Decoder::timeout_until(now + Duration::from_millis(17), now),
+            Duration::from_millis(17)
+        );
+        assert_eq!(Decoder::timeout_until(now, now), Duration::ZERO);
+    }
+
+    #[test]
+    fn zero_escape_window_requests_zero_poll_and_keeps_lone_escape() {
+        struct TimeoutSource(Vec<Duration>);
+        impl Source for TimeoutSource {
+            fn poll(&mut self, timeout: Duration) -> io::Result<bool> {
+                self.0.push(timeout);
+                Ok(false)
+            }
+            fn read(&mut self) -> io::Result<Event> {
+                unreachable!("a zero-timeout poll found no input")
+            }
+        }
+
+        let at = Instant::now() - Duration::from_secs(1);
+        let mut decoder = Decoder {
+            escape_window: Duration::ZERO,
+            ..Decoder::default()
+        };
+        decoder.pending.push_back(ObservedRaw {
+            event: esc(),
+            started: at,
+            ready_at: at,
+        });
+        let mut source = TimeoutSource(Vec::new());
+        assert_eq!(
+            decoder.read(&mut source).unwrap(),
+            key(KeyCode::Esc, KeyModifiers::NONE)
+        );
+        assert_eq!(source.0, [Duration::ZERO]);
     }
 
     #[test]

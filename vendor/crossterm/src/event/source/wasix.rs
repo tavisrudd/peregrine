@@ -73,12 +73,12 @@ pub(crate) struct WasixEventSource {
 }
 
 impl WasixEventSource {
-    pub(crate) fn new() -> io::Result<Self> {
+    pub(crate) fn new(escape_window: std::time::Duration) -> io::Result<Self> {
         wake_fd()?;
         let resized = Arc::new(AtomicBool::new(false));
         let handler = signal_hook::flag::register(libc::SIGWINCH, Arc::clone(&resized))?;
         Ok(Self {
-            parser: Parser::default(),
+            parser: Parser::with_escape_window(escape_window),
             buffer: [0; 1024],
             resized,
             handler,

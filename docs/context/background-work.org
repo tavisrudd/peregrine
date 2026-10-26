@@ -586,7 +586,7 @@ projection receiver -> provenance check -> compact window capture
   (=config.toml= =[log]=), fed from =MessageLog=, written by a named thread.
 - =src/tui/config.rs=: the one reader of =config.toml= at start-up (=[log]=,
   =windows.min-width=, =[display]= frame rate, =[telemetry]= memory capacities,
-  the =[editor]= provider declarations,
+  =[input]= Escape wait, the =[editor]= provider declarations,
   and the =[source]= wrapping defaults); problems become =*log*= warnings and the setting keeps
   its default. New settings add a table or key there, never a second reader.
 
