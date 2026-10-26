@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C832
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C364 bug hunt finding (2026-10-21)
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc/agent:a4e0f7ef98fc36a50
 :ID: org:01a161ed-f54e-732a-94ad-1368316622a2
 :ADDED: [2026-10-21 Wed 21:45]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-26 Mon 12:50]
+  Agent: opus-5.5-medium
+  Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
 :END:
 #+title: C832 — Prepared EOF editor coordinates
 #+date: 2026-10-21
