@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C932
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Tavis 2026-10-26: hovering or selecting a directory link (for example the worktree path in c's card list) shows 'Preview failed: Directory links have no passive preview'; use the x d directory preview mechanism instead. Screenshot ~/screenshots/2026-10-26-15-30-25.grover.reg.png
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 537841f5-8286-464c-bc86-e879d28e6ba8
 :ID: org:01a17a56-baad-77d9-aeb5-c4ee9946aa40
 :ADDED: [2026-10-26 Mon 15:31]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-26 Mon 15:33]
+  Agent: opus-5.5-medium
+  Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
 :END:
 #+title: C932 — Passive preview for directory links
 #+date: 2026-10-26
