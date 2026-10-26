@@ -2048,9 +2048,11 @@ the background pass's attachment. No authority is cached across passes.
   to the measured styled-title preparation cost.
 - A heading title shown as a label (breadcrumb, heading search and hover
   path, mark picker context, document title) is the display form from
-  =plain_title_text= in =src/render.rs=, computed once per outline build
-  (=document_outline::outline_items=) and never per frame: links show their label and emphasis
-  markers follow the view. =--tree --plain= keeps link syntax.
+  =title_label_checked= in =src/render.rs=, computed once in canonical heading
+  facts and projected by =document_outline::prepared_outline_items=. Reload
+  identities use the same facts. Producer literal spans protect code and escapes
+  in every label; links show their labels and emphasis markers follow the view.
+  =--tree --plain= keeps link syntax.
 - The terminal's size, not the frame's requested size, is the truth.
   =WinchFlag= (=src/tui/resize_events.rs=) records SIGWINCH independently of
   worker-wake events, and the loop queries the size (one =TIOCGWINSZ=) only after such

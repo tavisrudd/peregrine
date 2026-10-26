@@ -402,6 +402,7 @@ impl window::CompanionView for App {
     }
 }
 
+#[cfg(test)]
 pub(super) fn outline_items(source: &str, show_drawers: bool) -> Vec<OutlineItem> {
     let crate::render::OrgStructure {
         excluded,
@@ -721,16 +722,16 @@ pub(super) fn prepared_outline_items_checked(
 
 /// Buffer outline data includes its preamble alongside ordinary headings.
 pub(super) fn buffer_outline_items(
-    source: &str,
+    document: &crate::document::OutlineDocument,
     show_drawers: bool,
-    mode: &'static crate::mode::MajorMode,
     include_preamble: bool,
 ) -> Vec<OutlineItem> {
-    let mut items = outline_items(source, show_drawers);
-    if include_preamble {
-        outline_tree::include_preamble(&mut items, mode, 0);
-    }
-    items
+    prepared_outline_items(
+        document,
+        document.canonical_range(),
+        show_drawers,
+        include_preamble,
+    )
 }
 
 /// The tree of `source`'s `outline`, rendered whole: the reference that

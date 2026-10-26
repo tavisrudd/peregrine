@@ -188,6 +188,7 @@ pub(crate) struct OrgStructure {
     pub(crate) headings: HeadingArena,
     /// Offsets of the headings the outline drops (`* meta`, `COMMENT`),
     /// sorted, so a property drawer resolves to its own heading.
+    #[cfg(test)]
     pub(crate) hidden_headings: Vec<usize>,
     /// Source ranges of top-level `meta` and `COMMENT` subtrees hidden with
     /// drawers, kept separate from folds and other excluded text.
@@ -2852,6 +2853,7 @@ fn scan_org(
     let mut paragraphs = Vec::new();
     let mut excluded = Vec::new();
     let mut headings = HeadingArena::default();
+    #[cfg(test)]
     let mut hidden_headings = Vec::new();
     let mut hidden_metadata = Vec::new();
     let mut inline = Vec::new();
@@ -2923,6 +2925,7 @@ fn scan_org(
             let is_comment = title == "COMMENT" || title.starts_with("COMMENT ");
             if !show_drawers && ((headline.level() == 1 && title == "meta") || is_comment) {
                 excluded.push((start, end));
+                #[cfg(test)]
                 hidden_headings.push(start);
                 hidden_metadata.push((start, end));
             } else {
@@ -3098,7 +3101,13 @@ fn scan_org(
     display_math.sort_unstable();
     let mut code_fences = Vec::new();
     if !literals.is_empty() {
-        add_literal_spans(literals, &mut inline, &mut display_math, &mut code_fences);
+        add_literal_spans(
+            source,
+            literals,
+            &mut inline,
+            &mut display_math,
+            &mut code_fences,
+        );
     }
     if org_rules {
         add_backtick_spans(source, &paragraphs, &display_math, &mut inline);
@@ -3128,6 +3137,7 @@ fn scan_org(
         blocks,
         centers,
         headings,
+        #[cfg(test)]
         hidden_headings,
         hidden_metadata,
         inline,
@@ -3342,8 +3352,11 @@ fn italic_hides_markup(
 /// Add a projection's literal spans to `inline`, which stays sorted. An
 /// object that overlaps one is dropped, so its text shows as typed; only
 /// emphasis whose markers both lie outside every literal span stays, around
-/// it. Multi-line math that overlaps one is dropped too.
+/// it. A link enclosing literals wholly inside its label stays too, with the
+/// ordinary label renderer applying those spans. Multi-line math that overlaps
+/// one is dropped too.
 fn add_literal_spans(
+    source: &str,
     literals: LiteralView<'_>,
     inline: &mut Vec<InlineSpan>,
     display_math: &mut Vec<Range>,
@@ -3367,6 +3380,13 @@ fn add_literal_spans(
             SyntaxKind::BOLD | SyntaxKind::ITALIC | SyntaxKind::UNDERLINE | SyntaxKind::STRIKE
         ) {
             !overlaps(start, start + 1) && !overlaps(end - 1, end)
+        } else if kind == SyntaxKind::LINK {
+            bracket_label_range(&source[start..end], start).map_or_else(
+                || !overlaps(start, end),
+                |(label_start, label_end)| {
+                    !overlaps(start, label_start) && !overlaps(label_end, end)
+                },
+            )
         } else {
             !overlaps(start, end)
         }
@@ -3888,6 +3908,20 @@ fn bracket_parts(body: &str) -> Option<(&str, &str)> {
     body.split_once("][")
 }
 
+/// The description's source-byte domain, excluding the target and delimiters.
+fn bracket_label_range(text: &str, offset: usize) -> Option<Range> {
+    let body = text.strip_prefix("[[")?.strip_suffix("]]")?;
+    let (target, label) = bracket_parts(body)?;
+    let start = offset + target.len() + 4;
+    Some((start, start + label.len()))
+}
+
+/// A projected literal inside a label protects its text, not its container.
+fn projected_label_literal(span: InlineSpan, label: Option<Range>) -> bool {
+    matches!(span.2, LITERAL_CODE | LITERAL_ESCAPED | LITERAL_TEXT)
+        && label.is_some_and(|(start, end)| start <= span.0 && span.1 <= end)
+}
+
 fn inline_style(kind: SyntaxKind) -> &'static str {
     match kind {
         SyntaxKind::CODE | BACKTICK_CODE => faces::ORG_CODE.ansi,
@@ -3988,9 +4022,10 @@ fn classified_line_spans<'a>(
             break;
         };
         let end = start + 2 + relative_end + 2;
-        if !line_spans.iter().any(|(span_start, span_end, kind)| {
+        let label = bracket_label_range(&line[start..end], offset + start);
+        if !line_spans.iter().any(|&(span_start, span_end, kind)| {
             matches!(
-                *kind,
+                kind,
                 SyntaxKind::CODE
                     | SyntaxKind::VERBATIM
                     | SyntaxKind::LATEX_FRAGMENT
@@ -3998,11 +4033,14 @@ fn classified_line_spans<'a>(
                     | LITERAL_CODE
                     | LITERAL_ESCAPED
                     | LITERAL_TEXT
-            ) && *span_start < offset + end
-                && *span_end > offset + start
+            ) && span_start < offset + end
+                && span_end > offset + start
+                && !projected_label_literal((span_start, span_end, kind), label)
         }) {
-            line_spans.to_mut().retain(|(span_start, span_end, _)| {
-                *span_start >= offset + end || *span_end <= offset + start
+            line_spans.to_mut().retain(|&span| {
+                span.0 >= offset + end
+                    || span.1 <= offset + start
+                    || projected_label_literal(span, label)
             });
             line_spans
                 .to_mut()
@@ -6996,7 +7034,8 @@ fn render_reference_with_policy<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
         multiline_links,
         entities,
         code_fences,
-        hidden_headings: _,
+        #[cfg(test)]
+            hidden_headings: _,
         hidden_metadata: _,
     } = structure;
     let inline = Markup::new(&inline, &entities, &code_fences).plain(layout.decorations.is_plain());
@@ -12561,6 +12600,69 @@ mod tests {
             .into_iter()
             .filter(|row| !row.is_empty() && !row.starts_with('├'))
             .collect()
+    }
+
+    #[test]
+    fn markdown_link_labels_keep_literals_and_table_cells() {
+        use crate::document::{Escapes, OutlineDocument};
+        let source = "# Use `$x$` and \\$z$\n\n[`$x$ *a* _b_ λ`](https://example.invalid/code) and **bold**.\n\n| Link | Other |\n|---|---|\n| [a\\|b](https://example.invalid/label) | end |\n";
+        for escapes in [Escapes::Typed, Escapes::Dropped] {
+            let document = OutlineDocument::from_source_with(
+                &MARKDOWN_MODE,
+                source,
+                std::path::Path::new("n.md"),
+                escapes,
+            );
+            for width in [100, 54] {
+                for decorations in [Decorations::Terminal, Decorations::Plain] {
+                    let mut view = render_view_with_layout(
+                        &document,
+                        width,
+                        decorations != Decorations::Plain,
+                        &Folds::new(),
+                        false,
+                        ParagraphLayout::for_mode(&MARKDOWN_MODE).with_decorations(decorations),
+                        document.literals().view(0..document.len()),
+                    );
+                    let plain = ov_text::strip_ansi(&view.text);
+                    assert!(plain.contains("$x$ *a* _b_ λ"), "{plain}");
+                    let pipe = if escapes == Escapes::Typed {
+                        "a\\|b"
+                    } else {
+                        "a|b"
+                    };
+                    let row = plain.lines().find(|row| row.contains(pipe)).unwrap();
+                    if decorations == Decorations::Terminal {
+                        assert_eq!(row.matches('│').count(), 3, "{row}");
+                        if escapes == Escapes::Dropped {
+                            assert!(plain.contains("and bold."), "{plain}");
+                        }
+                    } else {
+                        assert_eq!(row.matches('|').count(), 4, "{row}");
+                        assert_eq!(row.rsplit('|').nth(1).unwrap().trim(), "end", "{row}");
+                    }
+                    if decorations == Decorations::Plain {
+                        continue;
+                    }
+                    view.index_rows();
+                    for target in [
+                        "https://example.invalid/code",
+                        "https://example.invalid/label",
+                    ] {
+                        let hits: Vec<_> = view
+                            .links()
+                            .iter()
+                            .filter(|hit| hit.drawn.target_text(&document) == target)
+                            .collect();
+                        assert!(!hits.is_empty(), "{target}: {plain}");
+                        let expected_line = if target.ends_with("code") { 3 } else { 7 };
+                        assert!(hits
+                            .iter()
+                            .all(|hit| view.source_lines[hit.row] == Some(expected_line)));
+                    }
+                }
+            }
+        }
     }
 
     #[test]

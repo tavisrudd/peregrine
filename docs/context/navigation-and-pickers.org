@@ -415,7 +415,9 @@ window owners.
   fold undo keeps before/produced values and drops ambiguous mappings.
 - [[file-rev:96437754:src/tui/state_transfer.rs][src/tui/state_transfer.rs]]: immutable buffer snapshots and typed window
   layout transfer. Reload adapters reuse one buffer capture and one set of
-  prepared maps for all peers. Shared folds and marks restore once; point,
+  prepared maps for all peers. Document reload heading identities borrow the
+  canonical title facts, preserving projected code and escape literals.
+  Shared folds and marks restore once; point,
   viewport, zoom and companion state restore independently for each window.
   Content publication restores native search selection and cancellation state
   on workers. Document geometry uses the same compact captures and guarded

@@ -1,7 +1,7 @@
 //! Card facts, title rows, correspondence and preview rendering.
 
 use super::support::plain_rows;
-use crate::tui::{App, Canvas};
+use crate::tui::{motion::PointMotion, App, Canvas};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use std::path::Path;
 
@@ -697,4 +697,45 @@ fn cards_without_group_properties_render_as_before() {
     let ordinary = "#+TITLE: T\n* Body\n:PROPERTIES:\n:GROUPS: C1\n:END:\n";
     let app = App::new(ordinary, Path::new("x.org"), 100, 24);
     assert!(!app.plain_rows().iter().any(|row| row.contains("Groups:")));
+}
+
+#[test]
+fn markdown_literal_titles_reach_tree_picker_header_and_reload_identity() {
+    let raw = "Preamble λ\n\n# Use `$x$` \\$z$\n\nbody\n\n## Child `$a$`\n\nend\n";
+    for width in [100, 54] {
+        let mut app = App::new(raw, Path::new("n.md"), width, 24);
+        let expected = "Use $x$ $z$";
+        assert_eq!(app.outline[1].title(), expected);
+        let items = crate::tui::buffer_outline_items(app.buffer.prepared_document(), false, true);
+        assert_eq!(items[1].title(), expected);
+        assert_eq!(
+            app.search_candidates(crate::tui::SearchMode::Headings, r"\$x\$"),
+            vec![1, 2]
+        );
+        let row = app
+            .view
+            .headings
+            .iter()
+            .find(|heading| heading.offset == app.outline[2].offset)
+            .unwrap()
+            .row;
+        app.move_point(row as isize);
+        app.top = row.saturating_sub(1);
+        let breadcrumb = ov_text::strip_ansi(&app.breadcrumb(width).0);
+        assert!(breadcrumb.contains(expected), "{breadcrumb}");
+        app.start_outline_search();
+        app.key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
+        assert!(app.search().is_none());
+        app.enter_tree();
+        let tree = app.tree_cache.as_ref().unwrap().lines.join("\n");
+        assert!(ov_text::strip_ansi(&tree).contains(expected), "{tree}");
+        let offset = app.outline[1].offset;
+        let section = app
+            .buffer
+            .prepared_document()
+            .section(offset..app.source.len());
+        let items = crate::tui::buffer_outline_items(&section, false, false);
+        assert_eq!(items[0].offset, 0);
+        assert_eq!(items[0].title(), expected);
+    }
 }

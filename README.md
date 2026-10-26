@@ -892,6 +892,10 @@ Inline code shows as typed in the code face, with no targets, math or emphasis
 inside it; file paths and commit hashes can link. Its backticks (and the space that pads the code when
 both ends have one) are markers, hidden unless the theme shows markers. A backslash escape (`\*`, `\$`, `\[`) shows the character without the
 backslash (`--plain` keeps the backslash) and without any Org meaning.
+Code and escapes stay literal in heading titles, the tree, heading search,
+and breadcrumbs, and inside Markdown link labels. Link labels and heading
+titles show normalized code text without backtick fences. An escaped pipe
+inside a link label stays within its table cell.
 
 Emphasis follows Markdown: `*italic*` and `_italic_` are italic, `**bold**` and `__bold__` bold,
 `***both***` bold italic and `~~strike~~` struck. The Org markup characters `/`, `+`, `=`, `~`,

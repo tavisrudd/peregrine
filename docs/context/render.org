@@ -424,6 +424,15 @@ inputs count toward the query byte budget.
   backslash escapes as typed: =--plain= projects with =document::Escapes::Typed=
   (=OutlineDocument::from_source_with=), which leaves the backslash in the text inside the
   =LiteralKind::Escaped= span; the viewer and coloured output use =Dropped=.
+  Heading titles and link labels share normalized code and escape annotations
+  from =document::append_projected_label=. Code payloads in these labels have
+  zero-length fences; escape spans retain the selected typed/dropped policy.
+  Link edits shift label spans past the exact target and delimiters. The shared
+  inline classifier preserves a containing bracket link when projected literals
+  lie inside its label, and renders that label through ordinary inline mapping.
+  Thus a label's escaped pipe remains one table cell without changing its target.
+  Canonical title facts carry these spans to tree, heading picker and header;
+  reload outline identities use the same prepared facts, including sections.
   The Markdown projection also translates pulldown-cmark's emphasis events into Org
   markers (emphasis =/=, strong =*=, strike =+=; =document::Emphasis=) when Org's marker
   boundary rules accept the delimiters where they stand, and marks every other Org marker
@@ -431,7 +440,7 @@ inputs count toward the query byte budget.
   =LiteralKind::Text= span. =visible_source_with_rules= parses Markdown with the marker
   characters inside literal spans masked (=mask_literal_markers=), so a literal =/= can
   neither open nor close an emphasis. Debt: with markers shown, strong shows as =*x*= not
-  =**x**=; emphasis inside headings and link labels is not translated (headings: C147);
+  =**x**=; emphasis inside headings and link labels is not translated;
   multi-line emphasis is not styled.
   A lazy continuation line of a paragraph in a list item (one starting left of the item's
   content column) is indented to that column in the projection, so Org's item rule keeps it

@@ -571,9 +571,9 @@ impl<'a> Map<'a> {
     ) -> Result<Self, String> {
         let source = &state.source;
         let lines = LineMap::new(source, target, permit)?;
-        let old_outline = buffer_outline_items(source, state.drawers, target.mode(), true);
+        let old_outline = buffer_outline_items(source, state.drawers, true);
         permit.check()?;
-        let new_outline = buffer_outline_items(target, state.drawers, target.mode(), true);
+        let new_outline = buffer_outline_items(target, state.drawers, true);
         permit.check()?;
         fn key(entry: &OutlineItem) -> (Option<&str>, &str, bool) {
             match entry.id.as_deref() {

@@ -26,8 +26,9 @@ use std::{
 pub(crate) enum LiteralKind {
     /// A Markdown code span, one piece per line it covers: with its
     /// backtick fences in prose and table cells, its text alone in a
-    /// heading. `open` and `close` are the byte lengths of the fences at
-    /// the piece's two ends (zero where the piece has none), each with the
+    /// heading or normalized link label. `open` and `close` are the byte
+    /// lengths of the fences at the piece's two ends (zero where the piece
+    /// has none), each with the
     /// space that pads the text when both ends have one; they show as
     /// emphasis markers do, hidden with `hide-emphasis-markers`.
     Code { open: u16, close: u16 },
@@ -1140,6 +1141,31 @@ struct Edit<'a> {
     /// A range of `text` whose `|` characters are not table cell
     /// boundaries: each becomes a one-byte `LiteralKind::Protected` span.
     protect_pipes: Option<Range<usize>>,
+    /// Literal spans inside replacement text, in that text's byte domain.
+    literals: Vec<(usize, usize, LiteralKind)>,
+}
+
+/// Headings and link labels share normalized text and literal classification.
+fn append_projected_label(
+    out: &mut String,
+    spans: &mut Vec<(usize, usize, LiteralKind)>,
+    text: &str,
+    literal: Option<LiteralKind>,
+    style: Escapes,
+) {
+    let at = out.len();
+    if literal == Some(LiteralKind::Escaped) && style == Escapes::Typed {
+        out.push('\\');
+    }
+    out.push_str(text);
+    if let Some(kind) = literal {
+        let end = if kind == LiteralKind::Escaped && style == Escapes::Dropped {
+            at + 1
+        } else {
+            out.len()
+        };
+        spans.push((at, end, kind));
+    }
 }
 
 /// A Markdown emphasis element between its start and end events. Its
@@ -1279,7 +1305,14 @@ fn markdown_projection(
         Vec<(usize, usize, LiteralKind)>,
     );
     let mut heading: Option<Heading> = None;
-    let mut link: Option<(usize, usize, String, String)> = None;
+    type Link = (
+        usize,
+        usize,
+        String,
+        String,
+        Vec<(usize, usize, LiteralKind)>,
+    );
+    let mut link: Option<Link> = None;
     let mut links = Vec::new();
     let mut code_spans = Vec::new();
     let mut escapes: Vec<Edit> = Vec::new();
@@ -1333,35 +1366,26 @@ fn markdown_projection(
                     range.end,
                     dest_url.into_string(),
                     String::new(),
+                    Vec::new(),
                 ));
             }
             Event::Code(text) if heading.is_none() && link.is_none() => {
                 code_spans.push((range.start, range.end, text));
             }
-            Event::Text(ref text) | Event::Code(ref text) if heading.is_some() => {
-                let heading = heading.as_mut().unwrap();
-                let at = heading.2.len();
-                if matches!(event, Event::Code(_)) {
-                    heading
-                        .4
-                        .push((at, at + text.len(), LiteralKind::Code { open: 0, close: 0 }));
-                } else if after_escape(source, range.start) {
-                    if style == Escapes::Typed {
-                        heading.2.push('\\');
-                        heading
-                            .4
-                            .push((at, at + 1 + text.len(), LiteralKind::Escaped));
-                    } else {
-                        heading.4.push((at, at + 1, LiteralKind::Escaped));
-                    }
+            Event::Text(ref text) | Event::Code(ref text)
+                if heading.is_some() || link.is_some() =>
+            {
+                let literal = if matches!(event, Event::Code(_)) {
+                    Some(LiteralKind::Code { open: 0, close: 0 })
+                } else {
+                    after_escape(source, range.start).then_some(LiteralKind::Escaped)
+                };
+                if let Some(heading) = &mut heading {
+                    append_projected_label(&mut heading.2, &mut heading.4, text, literal, style);
                 }
-                heading.2.push_str(text);
                 if let Some(link) = &mut link {
-                    link.3.push_str(text);
+                    append_projected_label(&mut link.3, &mut link.4, text, literal, style);
                 }
-            }
-            Event::Text(text) | Event::Code(text) if link.is_some() => {
-                link.as_mut().unwrap().3.push_str(&text);
             }
             // An escaped character shows without its backslash and is
             // literal: `\*` is no emphasis marker, `\[` no math, `\\` one
@@ -1375,6 +1399,7 @@ fn markdown_projection(
                     text: (style == Escapes::Dropped).then(|| Cow::Borrowed(&source[at..at + 1])),
                     literal: Some(LiteralKind::Escaped),
                     protect_pipes: None,
+                    literals: Vec::new(),
                 });
             }
             // Emphasis becomes the Org markers the renderer styles, where
@@ -1421,6 +1446,7 @@ fn markdown_projection(
                             text: translate.then_some(Cow::Borrowed(element.marker)),
                             literal: (!translate).then_some(LiteralKind::Text),
                             protect_pipes: None,
+                            literals: Vec::new(),
                         });
                     }
                 }
@@ -1441,6 +1467,7 @@ fn markdown_projection(
                             text: None,
                             literal: Some(LiteralKind::Text),
                             protect_pipes: None,
+                            literals: Vec::new(),
                         });
                     }
                 }
@@ -1664,6 +1691,7 @@ fn markdown_projection(
                 end,
                 format!("file:{}", target.display()),
                 label.into_string(),
+                Vec::new(),
             ));
             continue;
         }
@@ -1707,6 +1735,7 @@ fn markdown_projection(
                         close: u16::try_from(close_here).unwrap_or(u16::MAX),
                     }),
                     protect_pipes: None,
+                    literals: Vec::new(),
                 });
             }
             from = starts.get(line + 1).copied().unwrap_or(end).max(from);
@@ -1719,10 +1748,11 @@ fn markdown_projection(
     // A link over several lines stays as it is.
     let links = links
         .into_iter()
-        .filter(|(start, end, _, _)| !source[*start..*end].contains('\n'));
-    edits.extend(links.map(|(start, end, destination, label)| {
+        .filter(|(start, end, _, _, _)| !source[*start..*end].contains('\n'));
+    edits.extend(links.map(|(start, end, destination, label, literals)| {
         // A target of only dots names no file worth opening: keep the label as text.
         let mut protect_pipes = None;
+        let mut label_start = 0;
         let text = if is_dot_path(&destination) {
             label
         } else {
@@ -1732,6 +1762,7 @@ fn markdown_projection(
             if kinds.get(line_at(start)) == Some(&LineKind::Table) && target.contains('|') {
                 protect_pipes = Some(2..2 + target.len());
             }
+            label_start = target.len() + 4;
             format!("[[{target}][{label}]]")
         };
         Edit {
@@ -1741,6 +1772,10 @@ fn markdown_projection(
             text: Some(Cow::Owned(text)),
             literal: None,
             protect_pipes,
+            literals: literals
+                .into_iter()
+                .map(|(from, to, kind)| (label_start + from, label_start + to, kind))
+                .collect(),
         }
     }));
     if !edits.is_sorted_by_key(|edit| edit.start) {
@@ -1780,6 +1815,7 @@ fn markdown_projection(
             text,
             literal,
             protect_pipes,
+            literals,
         }) = edit
         {
             let from = start - line_start;
@@ -1814,6 +1850,11 @@ fn markdown_projection(
                         (line_index, pipe, pipe + 1, LiteralKind::Protected)
                     }));
                 }
+                line_literals.extend(
+                    literals
+                        .into_iter()
+                        .map(|(from, to, kind)| (line_index, at + from, at + to, kind)),
+                );
                 cursor = to;
             }
             edit = edits.next_if(|next| next.line == line_index);
@@ -3099,6 +3140,85 @@ mod tests {
         assert!(text.contains("\n\u{200B}* a `[[x][y]]` $5\n"), "{text}");
         assert!(text.contains("\n\u{200B}#+not `a` keyword\n"), "{text}");
         assert!(text.contains("\n| A | `b` |\n"), "{text}");
+    }
+
+    #[test]
+    fn markdown_titles_and_labels_share_projected_literal_coordinates() {
+        let source = "Preamble λ\n\n# Use `$x$` and \\$z$\n\n[λ `$x$` \\*v* a\\|b](https://example.invalid/label)\n";
+        for escapes in [Escapes::Dropped, Escapes::Typed] {
+            let document = OutlineDocument::from_source_with(
+                &crate::mode::MARKDOWN_MODE,
+                source,
+                std::path::Path::new("n.md"),
+                escapes,
+            );
+            let spans: Vec<_> = document
+                .literals()
+                .view(0..document.len())
+                .iter()
+                .map(|span| (span.start, span.end, span.kind))
+                .collect();
+            assert!(spans.windows(2).all(|pair| pair[0].1 <= pair[1].0));
+            let pieces: Vec<_> = spans
+                .iter()
+                .map(|&(start, end, kind)| (&document[start..end], kind))
+                .collect();
+            assert_eq!(
+                pieces
+                    .iter()
+                    .filter(|&&(text, kind)| text == "$x$"
+                        && kind == LiteralKind::Code { open: 0, close: 0 })
+                    .count(),
+                2
+            );
+            let slash = if escapes == Escapes::Typed {
+                "\\*"
+            } else {
+                "*"
+            };
+            assert!(
+                pieces
+                    .iter()
+                    .any(|&(text, kind)| text.starts_with(slash) && kind == LiteralKind::Escaped),
+                "{pieces:?}"
+            );
+            let pipe = if escapes == Escapes::Typed {
+                "\\|"
+            } else {
+                "|"
+            };
+            assert!(
+                pieces
+                    .iter()
+                    .any(|&(text, kind)| text.starts_with(pipe) && kind == LiteralKind::Escaped),
+                "{pieces:?}"
+            );
+            let start = document.find("* Use").unwrap();
+            let section = document.section(start..document.len());
+            let global: Vec<_> = spans
+                .iter()
+                .copied()
+                .filter(|span| span.0 >= start)
+                .map(|(a, b, k)| (a - start, b - start, k))
+                .collect();
+            assert_eq!(
+                section
+                    .literals()
+                    .view(0..section.len())
+                    .iter()
+                    .map(|span| (span.start, span.end, span.kind))
+                    .collect::<Vec<_>>(),
+                global
+            );
+            let title = &document.structure().headings[0].title;
+            let dollar = if escapes == Escapes::Typed {
+                "\\$z$"
+            } else {
+                "$z$"
+            };
+            assert_eq!(title, &format!("Use $x$ and {dollar}"));
+            assert_eq!(section.structure().headings[0].title, *title);
+        }
     }
 
     #[test]
