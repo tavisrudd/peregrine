@@ -437,7 +437,11 @@ separate allocation cost. Source-worker lifecycle regressions live in
   (=Grammar::nesting=, Rust's in =source_outline/nesting.rs=) gives the braces
   and the line starts where an item may begin: a line whose previous token is
   =;=, =}= or ={=, directly inside a brace or at the top level, outside strings,
-  characters and comments. =source_outline/bounded.rs= parses, with
+  characters and comments. The Rust scan carries the nearest enclosing brace
+  through parentheses and brackets, restoring the recorded parent on brace
+  close. Parent lookup is constant time and needs no second stack; deeply
+  nested parentheses around sibling blocks do not multiply scan work.
+  =source_outline/bounded.rs= parses, with
   tree-sitter included ranges that keep the file's rows, the run of items
   around each occurrence in its innermost block plus each enclosing item's
   header and closing tail, so symbols keep their depth, extent and enclosing

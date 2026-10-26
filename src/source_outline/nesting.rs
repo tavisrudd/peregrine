@@ -89,10 +89,19 @@ fn ident_byte(byte: u8) -> bool {
 /// closing bracket first. None when the scan does not end balanced, outside every
 /// string and comment (the source may not parse, so the whole parse decides).
 pub(crate) fn rust(source: &[u8]) -> Option<Nesting> {
+    rust_scanning(source, || {})
+}
+
+// The observer counts actual parent lookup operations in scaling regressions;
+// the production instantiation uses a zero-sized no-op closure.
+fn rust_scanning(source: &[u8], mut parent_step: impl FnMut()) -> Option<Nesting> {
     let mut blocks: Vec<Block> = Vec::new();
     let mut starts = vec![Vec::new()];
     // Open brackets: Some(block) for a brace, None for `(` or `[`.
     let mut open: Vec<Option<usize>> = Vec::new();
+    // Parentheses and brackets do not change this brace. Closing a brace
+    // restores its recorded parent without searching the delimiter stack.
+    let mut enclosing = None;
     // The last significant byte: whether it ends an item or opens a block.
     let mut item_edge = true;
     let mut line_start = Some(0usize);
@@ -136,19 +145,22 @@ pub(crate) fn rust(source: &[u8]) -> Option<Nesting> {
             }
             b'{' => {
                 let index = blocks.len();
+                parent_step();
                 blocks.push(Block {
                     open: at,
                     close: usize::MAX,
-                    parent: open.iter().rev().find_map(|open| *open),
+                    parent: enclosing,
                 });
                 starts.push(Vec::new());
                 open.push(Some(index));
+                enclosing = Some(index);
                 item_edge = true;
                 at += 1;
             }
             b'}' => {
                 let index = open.pop()??;
                 blocks[index].close = at;
+                enclosing = blocks[index].parent;
                 item_edge = true;
                 at += 1;
             }
@@ -306,6 +318,57 @@ mod tests {
             .iter()
             .map(|start| source[*start..].lines().next().unwrap().trim())
             .collect()
+    }
+
+    #[test]
+    fn parent_lookup_steps_are_linear_in_delimiters_on_both_axes() {
+        fn steps(parentheses: usize, siblings: usize) -> usize {
+            let source = format!(
+                "{{{}{}{}}}",
+                "(".repeat(parentheses),
+                "{},".repeat(siblings),
+                ")".repeat(parentheses)
+            );
+            let mut steps = 0;
+            let nesting = rust_scanning(source.as_bytes(), || steps += 1).unwrap();
+            assert_eq!(nesting.blocks.len(), siblings + 1);
+            assert_eq!(nesting.blocks[0].parent, None);
+            assert!(nesting.blocks[1..]
+                .iter()
+                .all(|block| block.parent == Some(0)));
+            assert!(
+                steps <= 2 * (parentheses + siblings + 1),
+                "P={parentheses}, B={siblings}, parent steps={steps}"
+            );
+            steps
+        }
+        for size in [16, 32, 64, 128, 256] {
+            assert_eq!(steps(size, 128), 129);
+            assert_eq!(steps(128, size), size + 1);
+        }
+    }
+
+    #[test]
+    fn parent_brace_restores_across_mixed_delimiters_and_sibling_blocks() {
+        let source = "fn outer() {
+ let tuple = ([{ fn first() {} }, { fn second() {} }]);
+}
+fn after() {}
+";
+        let nesting = rust(source.as_bytes()).unwrap();
+        let parents: Vec<_> = nesting.blocks.iter().map(|block| block.parent).collect();
+        assert_eq!(parents, [None, Some(0), Some(1), Some(0), Some(3), None]);
+        assert_eq!(nesting.enclosing(source.find("first").unwrap()), [0, 1]);
+        assert_eq!(nesting.enclosing(source.find("second").unwrap()), [0, 3]);
+        assert!(nesting.enclosing(source.find("after").unwrap()).is_empty());
+        assert_eq!(starts(source, None), ["fn outer() {", "fn after() {}"]);
+    }
+
+    #[test]
+    fn malformed_delimiters_discard_partial_nesting() {
+        for source in ["}", "{)", "({)}", "{(}", "[{]", "([{}"] {
+            assert!(rust(source.as_bytes()).is_none(), "{source}");
+        }
     }
 
     #[test]
