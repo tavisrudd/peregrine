@@ -119,7 +119,6 @@ One implementer for the group; each card is its own commit.
 - [[file:../C856/index.org][C856]] — Owned tmux client refresh job.
 - [[file:../C857/index.org][C857]] — Partial highlight merges copy rows on the UI thread.
 - [[file:../C858/index.org][C858]] — Styled source line overlays without eviction.
-- [[file:../C859/index.org][C859]] — Rust nesting scan parent search under parentheses.
 - [[file:../C860/index.org][C860]] — Inline link recovery span passes per line.
 - [[file:../C861/index.org][C861]] — File link same-file test canonicalizes on the UI thread.
 - [[file:../C862/index.org][C862]] — Bounded reads for ignore rules and listing sidecars.
