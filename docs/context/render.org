@@ -748,6 +748,15 @@ bases or absolute/home-relative links retain their existing target behavior.
   separate from the merged exclusions; the mark picker uses them for source
   lines and context without treating ordinary folds or hidden drawers as
   metadata.
+  The plain marker and link corpus assertions share canonical heading facts and
+  retain a hidden ancestor's depth through all descendants. A child heading
+  cannot make COMMENT or top-level meta prose eligible for preservation checks;
+  a peer or ancestor heading ends that exclusion. Verbatim objects still obey
+  Org's PRE/POST boundaries and non-whitespace content borders. Valid prose is
+  checked unchanged when visible, including SHA values and qualified symbols.
+  The test-only =OV_RENDER_TEST_CORPUS_ROOT= override selects another live Org
+  corpus for these assertions, including uncommitted notes. Without it they use
+  the ordinary checkout or retained test snapshot. It does not affect rendering.
 - Shown property drawers select their key/value faces from the declared
   =:PROPERTIES:= opener, case-insensitively, even when an empty value without
   trailing whitespace makes orgize classify the drawer as generic. Neighboring

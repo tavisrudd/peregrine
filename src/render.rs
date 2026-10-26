@@ -9687,24 +9687,60 @@ mod tests {
         );
     }
 
+    /// The default corpus is this test build's checkout (or retained snapshot).
+    /// Supervised workers can also check live, uncommitted card text without
+    /// copying it into their branch or changing the shared fixture owner.
+    fn for_plain_org_corpus(mut check: impl FnMut(&str, &str)) {
+        if let Some(root) = std::env::var_os("OV_RENDER_TEST_CORPUS_ROOT") {
+            let root = std::path::PathBuf::from(root);
+            assert!(
+                root.is_dir(),
+                "missing plain-render corpus: {}",
+                root.display()
+            );
+            for path in crate::org_corpus::files(&root) {
+                let bytes = std::fs::read(&path).expect("read live plain-render corpus");
+                if let Ok(source) = std::str::from_utf8(&bytes) {
+                    let relative = path.strip_prefix(&root).unwrap().to_str().unwrap();
+                    check(relative, source);
+                }
+            }
+        } else {
+            for (path, bytes) in crate::test_fixtures::org_files() {
+                if let Ok(source) = std::str::from_utf8(bytes) {
+                    check(path, source);
+                }
+            }
+        }
+    }
+
+    /// Drawers are hidden in the plain corpus fixtures, so COMMENT ancestors
+    /// and top-level meta entries exclude their complete subtrees. Use the
+    /// canonical heading facts; descendants cannot end an ancestor's scope.
+    fn plain_corpus_lines(source: &str) -> impl Iterator<Item = &str> {
+        let mut hidden_level = None;
+        crate::org_scan::lines(source).filter_map(move |line| {
+            if let crate::org_scan::LineKind::Heading(heading) = line.kind {
+                if hidden_level.is_some_and(|level| heading.level > level) {
+                    return None;
+                }
+                hidden_level = (crate::org_scan::is_comment_title(heading.title)
+                    || heading.level == 1 && heading.title == "meta")
+                    .then_some(heading.level);
+            }
+            hidden_level.is_none().then_some(line.text)
+        })
+    }
+
     #[test]
     fn plain_keeps_every_link_target_and_anchor_of_the_repository_files() {
         let mut links = 0;
-        for (path, bytes) in crate::test_fixtures::org_files() {
-            let Ok(source) = std::str::from_utf8(bytes) else {
-                continue;
-            };
+        for_plain_org_corpus(|path, source| {
             let shown = plain_org_rows(source).text;
             let mut in_block = false;
             let mut in_drawer = false;
-            let mut commented = false;
-            for line in source.lines() {
+            for line in plain_corpus_lines(source) {
                 let trimmed = line.trim_start().to_ascii_lowercase();
-                if line.starts_with('*') {
-                    let title = line.trim_start_matches('*').trim_start();
-                    // A COMMENT subtree and a lane file's meta heading are not shown.
-                    commented = title.starts_with("COMMENT ") || title == "meta";
-                }
                 if trimmed.starts_with("#+begin_") {
                     in_block = true;
                 } else if trimmed.starts_with("#+end_") {
@@ -9721,7 +9757,6 @@ mod tests {
                 // is not shown as an object.
                 if in_block
                     || in_drawer
-                    || commented
                     || line.contains(['=', '~', '`', '\\'])
                     || trimmed.starts_with('#')
                 {
@@ -9745,7 +9780,7 @@ mod tests {
                     }
                 }
             }
-        }
+        });
         assert!(links > 100, "{links}");
     }
 
@@ -9767,26 +9802,68 @@ mod tests {
         assert!(shown.contains("\n`- x` starts."), "{shown}");
     }
 
+    #[test]
+    fn plain_corpus_visibility_retains_ancestor_scope_and_visible_peers() {
+        let source = "preamble\n* meta\n** Child\nhidden meta\n* Visible\n** meta\nvisible nested meta\n** COMMENT\n*bold* hidden text\n*** Child\nhidden child\n** Peer\nvisible peer\n* TODO COMMENT Secret\nhidden keyword\n* COMMENTary\nvisible near match\n";
+        assert_eq!(
+            plain_corpus_lines(source).collect::<Vec<_>>(),
+            [
+                "preamble",
+                "* Visible",
+                "** meta",
+                "visible nested meta",
+                "** Peer",
+                "visible peer",
+                "* COMMENTary",
+                "visible near match",
+            ]
+        );
+        let shown = plain_org_rows(source).text;
+        for text in ["visible nested meta", "visible peer", "visible near match"] {
+            assert!(shown.contains(text), "{shown}");
+        }
+        assert!(!shown.contains("hidden"), "{shown}");
+    }
+
+    #[test]
+    fn plain_keeps_card_verbatim_spans_in_visible_subtrees() {
+        // Org text markup: space PRE; period, semicolon or space POST; neither
+        // content border is whitespace. Colons/underscores inside verbatim
+        // are literal. These examples must not need spelling changes to pass.
+        for (paragraph, marked) in [
+            ("Verdict: land =7ae89e65=. No new defects found.", "=7ae89e65="),
+            ("Verdict: =496d99f6= land. No defects found; ...", "=496d99f6="),
+            ("Startup recolour limitation: the worker records reproduction on the control\nbuild at =69762e1a=; I could not independently reproduce it: ...", "=69762e1a="),
+            ("The shared =outline_tree::fold_children= already applies absent selection to\nits supplied scope. The prepared source line map already distinguishes gaps\nfrom containing symbols. Source fallback currently supplies the whole file,\nincluding while narrowed; its existing adapter will supply the narrowed entry\nrange required by this card. The prior source regression and context describe\nthat old whole-file fallback and will be updated with the scoped contract.", "=outline_tree::fold_children="),
+        ] {
+            let visible = format!("* Heading\nHeading body.\n\n{paragraph}\n");
+            assert!(parse_shape(&visible).iter().any(|&(kind, start, end)| {
+                kind == orgize::SyntaxKind::VERBATIM && &visible[start..end] == marked
+            }), "{visible}");
+            let shown = plain_org_rows(&visible).text;
+            assert!(shown.contains(paragraph), "{shown}");
+
+            // The same valid object under a COMMENT ancestor is wholly hidden,
+            // even after multiple child headings. A peer heading ends the scope.
+            let hidden = format!("* COMMENT grooming\n** Review\n*** Details\n{paragraph}\n* Visible\nVisible =present=.\n");
+            let shown = plain_org_rows(&hidden).text;
+            assert!(!shown.contains(marked), "{shown}");
+            assert!(!plain_corpus_lines(&hidden).any(|line| line.contains(marked)), "hidden corpus expectation: {hidden}");
+            assert!(plain_corpus_lines(&hidden).any(|line| line == "Visible =present=."));
+        }
+    }
+
     /// Every line of the repository Org files that holds emphasis, code or
     /// verbatim spans prints with its markers, in plain.
     #[test]
     fn plain_keeps_the_markers_of_every_span_in_the_repository_files() {
         let mut checked = 0;
-        for (path, bytes) in crate::test_fixtures::org_files() {
-            let Ok(source) = std::str::from_utf8(bytes) else {
-                continue;
-            };
+        for_plain_org_corpus(|path, source| {
             let shown = plain_org_rows(source).text;
             let mut in_block = false;
             let mut in_drawer = false;
-            let mut commented = false;
-            for line in source.lines() {
+            for line in plain_corpus_lines(source) {
                 let trimmed = line.trim_start().to_ascii_lowercase();
-                if line.starts_with('*') {
-                    let title = line.trim_start_matches('*').trim_start();
-                    // A COMMENT subtree and a lane file's meta heading are not shown.
-                    commented = title.starts_with("COMMENT ") || title == "meta";
-                }
                 if trimmed.starts_with("#+begin_") {
                     in_block = true;
                 } else if trimmed.starts_with("#+end_") {
@@ -9801,7 +9878,6 @@ mod tests {
                 }
                 if in_block
                     || in_drawer
-                    || commented
                     || trimmed.starts_with(['#', '|', '*', ':'])
                     || ["[[", "<<", "|", "\\", "$", "^", "_{"]
                         .iter()
@@ -9817,7 +9893,7 @@ mod tests {
                     checked += 1;
                 }
             }
-        }
+        });
         assert!(checked > 100, "{checked}");
     }
 
