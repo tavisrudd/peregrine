@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C568
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C566 validation: fix-org-links dry-run reports a valid BASE-DIRECTORY historical link as unresolved
 :CREATED_BY: gpt-6.1-sol-medium
@@ -10,8 +10,28 @@
 :ID: org:01a13c27-ff1e-724c-bb81-0d9e2d42c83d
 :ADDED: [2026-10-14 Wed 13:43]
 :END:
+:CLOCK:
+CLOCK: [2026-10-26 Mon 14:11]--[2026-10-26 Mon 14:18] => 0:07
+CLOCK: [2026-10-26 Mon 14:37]--[2026-10-26 Mon 15:01] => 0:24
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-26 Mon 14:11]
+  Agent: opus-5.5-medium
+  Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
+- Clock-in [2026-10-26 Mon 14:11]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a179a8-8ad8-7811-a61f-e69d5df3ee65
+- Clock-out [2026-10-26 Mon 14:18]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a179a8-8ad8-7811-a61f-e69d5df3ee65
+- Clock-in [2026-10-26 Mon 14:37]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a179a8-8ad8-7811-a61f-e69d5df3ee65
+- Clock-out [2026-10-26 Mon 15:01]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a179a8-8ad8-7811-a61f-e69d5df3ee65
+- Card state STARTED → DONE [2026-10-26 Mon 15:19]
+  Note: Landed 1f45ea19 (reviewed, 0 defects)
   Agent: opus-5.5-medium
   Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
 :END:
@@ -47,13 +67,111 @@ Nested relative overrides, explicit '.', literal properties, absent declarations
 and missing historical files have regression coverage. Dry-run preserves bytes;
 application retains complete preflight and atomic writes. Required checks pass.
 
-* TODO Honor inherited bases when repairing pinned links
+Done when:
+- [X] Maintenance resolves every scanned pinned link through the existing
+  authored-directory rule using its original source offset and file context.
+  File and inherited node bases compose exactly as navigation does.
+- [X] Regressions cover missing historical targets, nested relative bases,
+  explicit dot overrides, literal properties and absent declarations. Existing
+  ambiguity, rename, revision identity and search-selector policies remain.
+- [X] Dry-run preserves bytes and agrees with application planning. Complete
+  preflight, atomic publication and unchanged source offsets remain covered.
+  Preview/navigation and maintenance select the same historical path.
+- [X] README/context describe the integrated rule; formatting, warning-free
+  workspace/all-target clippy and full workspace tests pass on the rebased tip.
+
+Stop and record if: the fix needs a new owner, a copied implementation or a
+user-visible policy choice beyond applying the existing authored-base rule.
+Record similar existing owners before extending scope to them. The budget is
+two approaches or about two hours without meeting these gates.
+
+* DONE Honor inherited bases when repairing pinned links
 :PROPERTIES:
 :ID: org:01a13c27-ff1e-724c-bb81-0d9b9d49d0c9
 :ADDED: [2026-10-14 Wed 13:43]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-26 Mon 15:01] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a179a8-8ad8-7811-a61f-e69d5df3ee65
 :END:
 
 Pass each scanned pinned link's source offset and captured directory context to
 the shared authored-link rule before selecting path candidates. Preserve ordinary
 repair ambiguity, rename and revision policies. Reproduce the valid historical
 link and verify preview/navigation and maintenance select the same path.
+
+Maintenance reuses the existing SourceFacts preparation and sparse base lookup
+with the original Org bytes, link offset and captured file parent. It does not
+add a base parser or change navigation. Absolute/home-relative targets retain
+their existing independence from declarations. Explicit bases are authoritative;
+absent declarations retain file-parent/repository-root candidates. Rename repairs
+spell destinations relative to the effective base when beneath it, preserving
+ordinary absolute spelling for destinations outside that base.
+
+Documentation scope includes the existing repair-command contract in
+=docs/context/org-links.org= alongside README and the file-information context.
+No new owner or copied implementation is needed. Existing planning/preflight and
+atomic publication remain in place.
+
+Maintenance and publication regressions pass, including nested file/node
+inheritance, dot overrides, literal declarations, absent bases, invalid parents
+with absolute overrides, authoritative-base failures and base-relative rename
+idempotence. Complete CRLF/Unicode source comparisons verify that only planned
+pin substrings change. Existing ambiguity, search validation and atomic
+publication tests remain green.
+
+Private-terminal preview and following at 100 and 54 columns select the same
+historical target as maintenance, despite its removal from the working tree
+and a misleading repository-root file. All four screenshots were opened: the
+preview and followed contents show the historical destination and its selector.
+Dry-run preserves bytes; application prints the identical plan, preserves Git
+refs and only shortens the original revision. A second plan is unchanged.
+No external opener was invoked. The private server and viewers are stopped.
+
+Authored filename materialization also delegates to the existing LinkTarget.
+This preserves leading/trailing filename spaces and delimiter-bearing directory
+names, without reparsing a joined path as a selector. Additional maintenance
+fixtures cover both spellings; undeclared links retain the legacy candidate
+policy.
+
+[[file-rev:1f45ea19:src/fix_org_links.rs][Implementation and shared authored-context integration]]
+passes formatting, warning-free workspace/all-target clippy and the full
+workspace suite on the exact rebased tip. Extended filename, maintenance and
+publication regressions pass. Documentation describes the integrated rule;
+no temporary artifacts remain.
+** Review 2026-10-26
+:PROPERTIES:
+:ID: org:01a17a41-f0ae-748a-9646-f4044b230e0b
+:ADDED: [2026-10-26 Mon 15:08]
+:END:
+Verdict: land =1f45ea19=. No defects.
+
+Maintenance builds the existing SourceFacts from original bytes and file
+context, queries each original link offset and delegates authored filename
+materialization to LinkTarget. There is no second base parser or resolver.
+Explicit bases are authoritative; absolute/home targets bypass declaration
+errors, and absent declarations preserve the existing candidate policy.
+Revision/selector separation and base-relative rename spelling remain intact.
+
+Ignoring authored bases makes the historical-link regression fail. Restoring
+the fix passes maintenance coverage for inheritance, dot/literal/absent and
+invalid bases, filename spaces, delimiter-bearing directories, CRLF/Unicode,
+ambiguity, renames, selectors and idempotence. Existing publication tests pass
+for complete preflight, staging failure, concurrent edits, symlink swaps and
+partial publication reporting. The staging/write implementation is unchanged.
+
+In an isolated tracked repository, dry-run preserves exact bytes and prints
+an identical plan to application. Application changes only the planned long
+pin to its unique abbreviation, preserves refs and produces an unchanged
+second plan. At 100 and 54 columns, the repaired link's preview and followed
+buffer show the intended historical target and selector through file, child
+and dot bases, despite deletion from the working tree and a misleading root
+file. All four screenshots were opened. Viewing preserves source/decoy bytes
+and refs, and invokes no external opener.
+
+Only the explicit CLI maintenance path calls the writer; SourceFacts
+preparation and ordinary viewing add no writes. README and the routed contexts
+match this integration. No full worker gate or measurement was repeated.
+Review mutations are restored and private viewers and temporary artifacts are
+removed.

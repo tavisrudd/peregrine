@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C63
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     GATED
 :ORIGIN:   C57 discovery 2026-09-29
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,35 @@
 :ID:       org:01a0ee23-196e-7d1f-b5f0-7953f626409e
 :ADDED:    [2026-09-29 Tue 10:07]
 :END:
+:CLOCK:
+CLOCK: [2026-10-26 Mon 13:34]--[2026-10-26 Mon 13:35] => 0:01
+CLOCK: [2026-10-26 Mon 13:35]--[2026-10-26 Mon 13:36] => 0:01
+CLOCK: [2026-10-26 Mon 13:36]--[2026-10-26 Mon 14:40] => 1:04
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-26 Mon 13:34]
+  Agent: opus-5.5-medium
+  Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
+- Clock-in [2026-10-26 Mon 13:34]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a179eb-a260-7381-9dd6-b3db93045523
+- Clock-out [2026-10-26 Mon 13:35]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a179eb-a260-7381-9dd6-b3db93045523
+- Clock-in [2026-10-26 Mon 13:35]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a179eb-a260-7381-9dd6-b3db93045523
+- Clock-out [2026-10-26 Mon 13:36]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a179eb-a260-7381-9dd6-b3db93045523
+- Clock-in [2026-10-26 Mon 13:36]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a179eb-a260-7381-9dd6-b3db93045523
+- Clock-out [2026-10-26 Mon 14:40]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a179eb-a260-7381-9dd6-b3db93045523
+- Card state STARTED → DONE [2026-10-26 Mon 15:19]
+  Note: Landed dc3991bc (reviewed, 0 new defects)
   Agent: opus-5.5-medium
   Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
 :END:
@@ -46,14 +73,21 @@ slot does not repair source resume cancellation.
 :END:
 
 - Allowed paths: the buried source view resume in =src/tui/navigation.rs=
-  and =src/tui/async_open.rs=, their tests.
+  and =src/tui/async_open.rs=; run_core cancellation/poll sites in =src/tui.rs=;
+  the existing restoration adapter in =src/tui/source_view/reload.rs= (reuse
+  only); their tests and affected context documentation.
 - Gate: a cancelled resume keeps the buried view and its folds; a regression
   test; a tmux check.
 
-* TODO Keep the buried view on cancel
+* DONE Keep the buried view on cancel
 :PROPERTIES:
 :ID:       org:01a0ee23-197f-77b3-8956-cd6fb0d47569
 :ADDED:    [2026-09-29 Tue 10:07]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-26 Mon 14:31] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a179eb-a260-7381-9dd6-b3db93045523
 :END:
 
 A viewer-owned return receipt is the preferred bounded route for review.
@@ -102,8 +136,7 @@ provider identity, immutable bytes and saved window state. Check desktop and
 phone frames remain whole during cancel/revisit; new idle receipt polling must
 allocate nothing. Any recovery restoration or row preparation runs on a worker.
 
-This route needs scope review before a Luna assignment: the existing allowed
-paths omit the two run_core cancellation/poll sites in
+The approved scope includes the run_core cancellation/poll sites in
 [[file-rev:eadefcc7:src/tui.rs][src/tui.rs]] and the same-resource restoration adapter
 in [[file-rev:eadefcc7:src/tui/source_view/reload.rs][source reload state]]. Reuse
 that adapter's layout/conditional-undo owners; do not create another state
@@ -115,12 +148,171 @@ not explicit C-l reload. Explicit reload retains the installed provider behind
 its own guarded transaction. Mark-ring resume can also reveal ancestors before
 worker handoff, so recovery must undo only that attempt's fold changes.
 
-This remains inactive for a dedicated ownership assignment. The safe scope
-includes exclusive-provider recovery, bounded receipts, cancellation races and
-attempt-state rollback; it is not an independent small patch alongside source
-position work. A reopen-on-cancel shortcut would lose identity and folds.
-Current code confirms the loss path; deterministic cancellation reproduction
-is still required before implementation acceptance.
+The dedicated assignment covers exclusive-provider recovery, bounded receipts,
+cancellation races and attempt-state rollback. Deterministic cancellation tests
+cover both an in-flight worker and a completed but unpolled result. A fresh open
+is reserved for the approved full-capacity fallback.
+
+** Done when
+:PROPERTIES:
+:ID: org:01a179ec-4c61-701a-87f8-fd051a54f98d
+:ADDED: [2026-10-26 Mon 13:34]
+:END:
+- [X] Deterministic tests reproduce cancellation before readiness and after
+  completion but before polling, then prove the original provider, immutable
+  bytes, folds and saved window state survive revisit.
+- [X] Recovery handles deadline and launch failure, repeated cancellation,
+  capacity and eviction without duplicate providers or revived dead runtimes.
+- [X] Attempt rollback preserves surviving managed-peer edits and uses the
+  existing source layout and conditional fold-undo owners on a worker.
+- [X] Recovering receipts count against the existing retained-buffer bound;
+  idle receipt polling allocates nothing and never blocks the UI.
+- [X] Real-terminal cancel/revisit checks at 100 and 54 columns show whole
+  frames, and the required code and documentation checks pass.
+
+** Stop and record if
+:PROPERTIES:
+:ID: org:01a179ec-4c61-701a-87f8-fd042750be28
+:ADDED: [2026-10-26 Mon 13:34]
+:END:
+- A required change falls outside Allowed paths, including the run_core
+  cancellation/poll sites or the source restoration adapter named below.
+- Full-capacity receipt behavior needs an unresolved ownership or retention
+  policy decision; do not add an unbounded queue or separate scheduler.
+- Recovery requires changing generic WorkerJob, cloning the provider, joining
+  a cancelled worker on UI, reviving a disposed runtime, or copying the source
+  restoration or fold-undo implementation.
+- Two distinct approaches or about two hours do not meet the gate.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a179ec-4c61-701a-87f8-fd0385b3f75e
+:ADDED: [2026-10-26 Mon 13:34]
+:END:
+The card now has explicit acceptance and stop rules derived from its task
+requirements. No source changes have been made. The current Allowed paths
+exclude the run_core cancellation/poll sites and source restoration adapter
+that the task itself says are needed. May Allowed paths include
+[[file-rev:eadefcc7:src/tui.rs][run_core]],
+[[file-rev:eadefcc7:src/tui/source_view/reload.rs][the source restoration adapter]],
+their tests, and the affected area context documentation? Please confirm the
+added gates and the full-capacity policy before implementation. A bounded
+candidate policy is to refuse a new owned resume when recovering receipts
+consume the retained limit, preserving the saved location and existing owners
+until a receipt settles; repeated visits reuse the outstanding receipt.
+
+Supervisor approval (2026-10-26): the gates above are accepted. Allowed paths
+include the run_core cancellation/poll sites, the existing source restoration
+adapter (reuse only), their tests and affected context docs. Keep run_core
+edits separate from C823's overlay input work and rebase before ready.
+
+A revisit must never fail or display an error because recovering receipts fill
+the retained limit. In that case use an ordinary fresh open at the saved
+location, losing only retained state. Repeated visits reuse an outstanding
+receipt. No unbounded queue or new scheduler is allowed. This supersedes the
+refusal policy proposed above.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a179ed-a8f0-7750-87fc-4d46d3609a92
+:ADDED: [2026-10-26 Mon 13:36]
+:END:
+Current code routes visit completion through
+[[file-rev:eadefcc7:src/tui/navigation/readiness.rs][Navigation::poll_visit]],
+which consumes the worker result and starts source resize retries. The approved
+run_core sites delegate to this owner. May Allowed paths also include this
+module's visit-result collection and retry handling, with its tests? Receipt
+readiness must be collected here without transferring the sole provider into
+WorkerJob's disposable result. Moving this behavior into an allowed file just
+to avoid the scope boundary would undermine its existing ownership. No source
+changes have been made.
+
+Supervisor approval (2026-10-26): receipt collection and resize retry handling
+in =src/tui/navigation/readiness.rs= are allowed. Further narrow extensions to
+existing owners may be recorded without asking; a new owner, copied behavior
+or generic WorkerJob changes still require a question. The existing SourceView
+facade and visibility commit boundary also need a restoration intent field and
+accepted-placement cleanup, respectively; these are narrow extensions to
+=src/tui/source_view.rs= and =src/tui/source_view/visibility.rs=.
+
+The shared =PendingVisit= job envelope requires an =into()= conversion at its
+existing constructor in =src/tui/navigation/reload.rs=; reload behavior is
+unchanged. The user-facing cancellation contract belongs in =README.md=.
+These existing-owner integration paths are included under the delegated scope
+extension rule.
+
+Performance estimate: unrelated idle turns add one atomic flag check and no
+receipt traversal, mutex acquisition or allocation. Recovery collection is
+bounded by the existing retained limit and runs only after publication or
+request cancellation. Layout/outline rebuilding stays on the next resume
+worker. No new row or frame scan is introduced.
+
+** Results
+:PROPERTIES:
+:ID: org:01a17a03-a7e8-73ee-a14d-c5849becf65b
+:ADDED: [2026-10-26 Mon 14:00]
+:END:
+Cancellation retains the unique provider independently of WorkerJob's disposable
+result. Target preparation is nonpublishing, and a returned facade carries its
+original layout until the next resume worker restores it through the existing
+source adapter. Canonical identity and active runtime checks reject replaced or
+killed returns, including successful completions that would otherwise land late.
+
+Recovering receipts share the existing retained bound. Repeated visits wait for
+one receipt; full capacity uses an ordinary fresh open without a capacity error.
+Idle collection is gated by one publication flag, with a regression proving no
+allocation or slot-lock entry on unrelated turns. Bulk layout-capture disposal
+uses the shared worker retirement owner.
+
+Real-terminal checks at 100 and 54 columns retained the folded source after
+cancel/revisit, kept the document origin visible on cancellation, and retained
+the summoned outline across revisit and responsive resize. All screenshots were
+opened. The private tmux server and its viewer are stopped.
+
+The broader source scroll/jump frame checker reports an initial first-row
+color change during standalone startup at both widths. Rows still match the
+reference, with no mixed offsets or held-header findings. The retained =69762e1a= control reproduces the same first-row startup color
+change at both widths, so it is recorded as a pre-existing limitation outside
+the cancel/revisit path.
+
+The resume envelope captures the registry's active-runtime witness at handoff,
+separately from its own exclusive lease. This preserves the existing path where
+a surviving managed peer supplies a fresh lease after provider eviction. The
+same captured witness follows resize and cancellation retries, so replacing the
+active interpretation later invalidates the return even with unchanged bytes.
+
+The full workspace gate and zero-warning clippy pass on =dc3991bc=, based on
+committed main =2f8aa74f=.
+Focused source and navigation coverage also passes, including fresh managed-peer
+lease admission after eviction and invalidation by later active-runtime changes.
+The ordinary fast instruction guard on core 17 passes.
+
+*** Instruction guard
+:PROPERTIES:
+:ID: org:01a17a1c-b7bd-76a8-9bc2-7a4cb253101a
+:ADDED: [2026-10-26 Mon 14:27]
+:END:
+The 2026-10-26 fast guard passes on core 17. Both arms are clean, built with
+Rust 1.99.0 (b940084d7) and the bench-fast profile: control =69762e1a= and
+candidate =22973dcd=. Org, Rust and generated Stats movement use 170 by 48
+and 54 by 30 cells with an interleaved A/A null. Geometric instruction ratios
+range from 0.99991 to 1.00068; every workload passes equivalence, with centered
+nulls. This checks warm movement overhead, not source-resume latency.
+
+The committed workload hashes are:
+
+- [[file-rev:22973dcd:docs/context/render.org][Org input]]
+  =e4c986b1223011fcd0b13f2f433100fc1f840291156eb3198840a1cc2f64039d=
+- [[file-rev:22973dcd:src/tui.rs][Rust input]]
+  =4cba77dbcc4f24987dcffd5d1df2ce87638aba76c3923c250b6f74d6a46c9c70=
+- [[file-rev:22973dcd:scripts/bench_motion.py][Generated Stats harness]]
+  =4df625558003bf0be932640d960cd42a6b8ffda54fe952331f490ed97b1a85c1=
+
+#+begin_src sh
+# Use Python with pyte and recreate both arms and the interleaved guard.
+choom -n 1000 -- python3 scripts/bench_fast.py 69762e1a 22973dcd \
+  --cpu 17 --label C63
+#+end_src
 
 * COMMENT grooming
 :PROPERTIES:
@@ -141,3 +333,45 @@ Acceptance:
 - Deterministic tests for cancel-before-ready and cancel-after-completion; a tmux check at 100 and 54 columns with a folded buried source view and rapid =]= steps.
 
 Allowed paths: =resume_buried_source= in =src/tui/async_open.rs=, the visit resume and =validate_return= and =bury_returned= in =src/tui/navigation.rs=, the =pending_visit= cancel and poll sites in =run_core= (=src/tui.rs=), their tests, =docs/context/navigation-and-pickers.org=. The generic =WorkerJob= is unchanged.
+** Review 2026-10-26
+:PROPERTIES:
+:ID: org:01a17a33-e89b-70e7-93ef-61dbadd672e1
+:ADDED: [2026-10-26 Mon 14:53]
+:END:
+Verdict: land the reviewed tip; no new defects found.
+
+The receipt retains the exclusive provider independently of the disposable
+worker signal. Its pre-launch guard covers launch rejection, unwind and
+cancellation; completed-but-unpolled results remain recoverable. UI recovery
+validates canonical resource and active-runtime witnesses, then reuses the
+existing return route without publishing an attempted landing. Restoration
+runs on the next resume worker through the existing State/Map adapter and
+canonical fold authority; no copied restoration or fold-undo list appears.
+Generic WorkerJob is unchanged. Integration files match the recorded approvals.
+
+Omitting cancelled-attempt restoration makes the identity/window regression
+fail: it retains attempted line 40 instead of saved line 83. Restoring the
+fix passes both cancellation phases at 100/54, immutable-byte/provider and
+window-state checks, peer-fold preservation, launch/deadline failure, repeated
+cancellation, invalidation and capacity fallback. Full capacity opens fresh at
+the saved location without a capacity error. Receipts consume the existing
+retained bound; idle polling passes zero allocations with the slot held and
+no receipt probes. UI collection uses try_lock, with no readiness wait.
+
+Private-terminal cancellation keeps the Org origin visible; subsequent
+resized revisits at 100 and 54 columns retain the folded Rust function.
+All four screenshots were opened and show complete settled views. The recorded
+fast guard supports warm-movement parity, without a resume-latency claim.
+No worker measurement or full workspace gate was repeated.
+
+Startup recolour limitation: the worker records reproduction on the control
+build at 69762e1a; I could not independently reproduce it: that retained control
+and reviewed debug build both pass the existing standalone startup and
+source jump frame checks at 100/54 on the frozen Rust workload, with no
+unknown rows or colour findings. Startup checks on the link fixture also
+pass. Thus the worker's pre-existing classification is recorded evidence,
+not independently confirmed by this review. No new startup colouring logic
+appears in this patch.
+
+Review mutations are restored; private processes and temporary artifacts are
+removed.

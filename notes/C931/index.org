@@ -1,0 +1,44 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C931
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Corpus test plain_keeps_the_markers_of_every_span_in_the_repository_files failed 2026-10-26 on card lines beginning '=7ae89e65=. ...' and '=69762e1a=. I could not ...' after a wrapped previous line; other lines starting with a verbatim span pass
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 537841f5-8286-464c-bc86-e879d28e6ba8
+:ID: org:01a17a45-c04f-7347-a71a-2c2ca353832e
+:ADDED: [2026-10-26 Mon 15:12]
+:END:
+#+title: C931 — Plain render drops verbatim markers on a line starting with =sha=.
+#+date: 2026-10-26
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a17a45-c04f-7347-a71a-2c2bd7fe1b06
+:ADDED: [2026-10-26 Mon 15:12]
+:END:
+
+Plain render drops verbatim markers on a line starting with =sha=.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a17a45-c04f-7347-a71a-2c2aeca8a40b
+:ADDED: [2026-10-26 Mon 15:12]
+:END:
+
+Define allowed paths and acceptance evidence before implementation.
+
+* TODO Plain render drops verbatim markers on a line starting with =sha=.
+:PROPERTIES:
+:ID: org:01a17a45-c04f-7347-a71a-2c294b3c627e
+:ADDED: [2026-10-26 Mon 15:12]
+:END:
+
+Refine this headline into a short, concrete outcome or unit of work before
+dispatch. Put dependencies in Context and detailed steps and the stopping
+condition in this task body.
+
+Keep task notes under the relevant TODO heading. Add reports and pinned
+=file-rev:= links here as work proceeds.
