@@ -27,21 +27,10 @@ pub(crate) struct Origin {
 }
 impl Origin {
     pub(crate) fn line_column(&self) -> (usize, usize) {
-        let text = self.source.resource.text().expect("validated source text");
-        let line = self
-            .source
+        self.source
             .resource
-            .line_starts
-            .partition_point(|offset| *offset <= self.offset)
-            .max(1);
-        let start = self
-            .source
-            .resource
-            .line_starts
-            .get(line - 1)
-            .copied()
-            .unwrap_or(0);
-        (line, text[start..self.offset].chars().count() + 1)
+            .line_column(self.offset)
+            .expect("validated source origin")
     }
 }
 /// Worker-only unique-line lookup uses cached boundaries and checks cancellation
@@ -551,6 +540,30 @@ impl Origins {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn eof_origin_coordinates_match_resource_coordinates() {
+        for text in ["* H\n", "* H\r\n", "λ\n", ""] {
+            let resource = ResourceData::new(text.as_bytes().to_vec(), None);
+            let origins = Origins::new(
+                "x",
+                vec![Run {
+                    prepared: 0..1,
+                    source: Arc::new(Snapshot {
+                        path: "eof.org".into(),
+                        resource: resource.clone(),
+                    }),
+                    mapping: Mapping::Anchor { offset: text.len() },
+                }],
+            )
+            .unwrap();
+            let origin = origins.resolve(0).unwrap();
+            assert_eq!(
+                origin.line_column(),
+                resource.line_column(text.len()).unwrap()
+            );
+        }
+    }
+
     #[test]
     fn changed_source_rebase_preserves_unique_unicode_anchors_and_ambiguity() {
         let path = std::path::Path::new("member.org");
