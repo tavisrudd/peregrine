@@ -11,6 +11,10 @@ usable file frame. Completion uses the existing echo notice and =LinkPulse=
 message effect; filename admission counts Unicode terminal cells and sanitizes
 labels once. Extra loads never select a window or move point.
 
+Interactive terminal ownership enables bracketed-paste reporting alongside
+keyboard, mouse and focus modes. The shared terminal leave path disables it on
+quit, suspend and external-program handoff, including partial setup cleanup.
+
 Presentation decisions are resolved by the frame-owned
 =window::ResponsivePolicy= in its private =responsive/presentation.rs= child.
 Callers supply measured cells and retain text formatting, clipping, caches and

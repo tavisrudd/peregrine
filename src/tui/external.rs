@@ -150,6 +150,9 @@ impl TerminalModes {
                 EnableMouseCapture,
                 EnableFocusChange,
                 Print("\x1b[?1003h"),
+                // Bracketed paste is required for terminals to emit one
+                // Event::Paste instead of ordinary key events.
+                Print("\x1b[?2004h"),
                 Hide
             )?;
         }
@@ -164,6 +167,7 @@ impl TerminalModes {
             let written = execute!(
                 output,
                 Print("\x1b[?1003l"),
+                Print("\x1b[?2004l"),
                 Print(super::presenter::pointer_shape_sequence(false, tmux)),
                 PopKeyboardEnhancementFlags,
                 DisableFocusChange,
@@ -1149,6 +1153,25 @@ mod tests {
         }
     }
 
+    struct BrokenWriter {
+        writes_left: usize,
+    }
+
+    impl Write for BrokenWriter {
+        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+            if self.writes_left == 0 {
+                Err(io::Error::other("terminal write failed"))
+            } else {
+                self.writes_left -= 1;
+                Ok(bytes.len())
+            }
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
     #[test]
     fn leaving_touches_only_the_modes_that_were_entered() {
         let modes = TerminalModes::new();
@@ -1168,6 +1191,10 @@ mod tests {
         modes.enter(&mut output, &mut tty).unwrap();
         let entered = String::from_utf8_lossy(&output).into_owned();
         assert!(entered.contains("\x1b[?1049h"));
+        assert!(
+            entered.contains("\x1b[?2004h"),
+            "enter enables bracketed paste"
+        );
         modes.enter(&mut output, &mut tty).unwrap();
         assert_eq!(output.len(), entered.len());
         assert_eq!(tty.enables, 1);
@@ -1176,6 +1203,10 @@ mod tests {
         modes.leave(&mut output, &mut tty).unwrap();
         let left = String::from_utf8_lossy(&output).into_owned();
         assert!(left.contains("\x1b[?1049l"));
+        assert!(
+            left.contains("\x1b[?2004l"),
+            "leave disables bracketed paste"
+        );
         assert!(left.contains("\x1b[?7h"), "leaving restores autowrap");
         assert_eq!(left.matches("\x1b[<1u").count(), 1);
         assert!(!tty.raw);
@@ -1188,6 +1219,13 @@ mod tests {
         assert!(output.is_empty());
         assert_eq!((tty.disables, tty.discards), (1, 1));
         assert_eq!((tty.prepares, tty.restores), (1, 1));
+
+        // A suspend/resume or editor return uses the same paired transition.
+        modes.enter(&mut output, &mut tty).unwrap();
+        assert!(String::from_utf8_lossy(&output).contains("\x1b[?2004h"));
+        output.clear();
+        modes.leave(&mut output, &mut tty).unwrap();
+        assert!(String::from_utf8_lossy(&output).contains("\x1b[?2004l"));
     }
 
     #[test]
@@ -1231,6 +1269,24 @@ mod tests {
     }
 
     #[test]
+    fn a_partial_mode_write_is_cleaned_up_by_the_shared_leave_path() {
+        let modes = TerminalModes::new();
+        let mut tty = FakeTty::default();
+        assert_eq!(
+            modes
+                .enter(&mut BrokenWriter { writes_left: 1 }, &mut tty)
+                .unwrap_err()
+                .to_string(),
+            "terminal write failed"
+        );
+        assert!(modes.features.load(Ordering::Acquire));
+        let mut cleanup = Vec::new();
+        modes.leave(&mut cleanup, &mut tty).unwrap();
+        assert!(String::from_utf8_lossy(&cleanup).contains("\x1b[?2004l"));
+        assert!(!modes.features.load(Ordering::Acquire));
+    }
+
+    #[test]
     fn a_failed_release_takes_the_terminal_back_without_running_the_body() {
         let modes = TerminalModes::new();
         let mut output = Vec::new();
@@ -1245,12 +1301,18 @@ mod tests {
         assert_eq!(tty.enables, 2);
         let written = String::from_utf8_lossy(&output).into_owned();
         assert!(written.find("\x1b[?1049l").unwrap() < written.find("\x1b[?1049h").unwrap());
+        assert!(written.find("\x1b[?2004l").unwrap() < written.find("\x1b[?2004h").unwrap());
         assert!(modes.raw.load(Ordering::Acquire) && modes.features.load(Ordering::Acquire));
 
         tty.fail_disable = false;
+        let released_start = output.len();
         let value = modes.released(&mut output, &mut tty, || 7);
         assert_eq!(value.unwrap(), 7);
         assert!(tty.raw);
+        let transitions = String::from_utf8_lossy(&output[released_start..]);
+        assert!(
+            transitions.find("\x1b[?2004l").unwrap() < transitions.find("\x1b[?2004h").unwrap()
+        );
     }
 
     /// The notice queue is process-wide; tests that read it take turns.

@@ -2279,6 +2279,11 @@ explicit text to that same command, preserving control and newline sanitation;
 bracketed paste does not insert into native searches. Help lists printable
 fallback separately from concrete keys.
 
+Interactive terminal mode enables bracketed paste while the viewer owns the
+terminal and disables it during exit, suspend and external-program handoff. A
+multiline paste therefore arrives as one paste event instead of accepting a
+find-file choice through its newline.
+
 #### Zoxide directories
 
 `M-z` or `M-x zoxide-jump` opens ov's searchable directory menu. ov reads the
