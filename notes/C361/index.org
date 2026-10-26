@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C361
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C360 review, 2026-10-05: survey answers write synchronously on the input thread, against performance.org's no-blocking-I/O rule; small files only today
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
 :ID: org:01a10edc-e24c-70b5-b683-f4e21672ac16
 :ADDED: [2026-10-05 Mon 18:38]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-26 Mon 16:06]
+  Agent: opus-5.5-medium
+  Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
 :END:
 #+title: C361 — Survey writes off the UI thread
 #+date: 2026-10-05

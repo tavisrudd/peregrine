@@ -48,7 +48,6 @@ every other member depends on it.
 :ADDED: [2026-10-05 Mon 19:36]
 :END:
 
-- [[file:../C361/index.org][C361]] — Survey writes off the UI thread.
 - [[file:../C147/index.org][C147]] — Literal spans beyond the body.
 - [[file:../C158/index.org][C158]] — Markdown links in headings.
 - [[file:../C378/index.org][C378]] — Mark picker fragments lose custom TODO keywords.
