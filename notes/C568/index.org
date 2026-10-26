@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C568
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C566 validation: fix-org-links dry-run reports a valid BASE-DIRECTORY historical link as unresolved
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a13bfc-a82f-7cf0-8c60-ae73c4ef8e4a
 :ID: org:01a13c27-ff1e-724c-bb81-0d9e2d42c83d
 :ADDED: [2026-10-14 Wed 13:43]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-26 Mon 14:11]
+  Agent: opus-5.5-medium
+  Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
 :END:
 #+title: C568 — Honor inherited bases when repairing pinned links
 #+date: 2026-10-14

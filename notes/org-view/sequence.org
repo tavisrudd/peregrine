@@ -49,7 +49,6 @@ every other member depends on it.
 :END:
 
 - [[file:../C347/index.org][C347]] — Align link hit geometry with painted Unicode clusters.
-- [[file:../C568/index.org][C568]] — Honor inherited bases when repairing pinned links.
 - [[file:../C361/index.org][C361]] — Survey writes off the UI thread.
 - [[file:../C545/index.org][C545]] — Buffer boundary commands missing from M-x.
 - [[file:../C116/index.org][C116]] — Fold all from outside any entry.
