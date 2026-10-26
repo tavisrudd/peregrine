@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C931
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Corpus test plain_keeps_the_markers_of_every_span_in_the_repository_files failed 2026-10-26 on card lines beginning '=7ae89e65=. ...' and '=69762e1a=. I could not ...' after a wrapped previous line; other lines starting with a verbatim span pass
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 537841f5-8286-464c-bc86-e879d28e6ba8
 :ID: org:01a17a45-c04f-7347-a71a-2c2ca353832e
 :ADDED: [2026-10-26 Mon 15:12]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-26 Mon 15:51]
+  Agent: opus-5.5-medium
+  Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
 :END:
 #+title: C931 — Plain render drops verbatim markers on a line starting with =sha=.
 #+date: 2026-10-26
