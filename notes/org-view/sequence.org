@@ -79,7 +79,6 @@ misleading test oracles and developer guard failures come last.
 
 One implementer for the group; each card is its own commit.
 
-- [[file:../C910/index.org][C910]] — Entry-intent cleanup and bounded duplicate review.
 - [[file:../C904/index.org][C904]] — Entry window owner tracks dirty and delivered state.
 - [[file:../C906/index.org][C906]] — Small per-turn polls armed by their triggers.
 - [[file:../C751/index.org][C751]] — Asynchronous preview readiness for x d and other pickers.
