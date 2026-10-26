@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C347
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C341 read-only review: scalar-width link intervals activate the wrong adjacent emoji link
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
 :ID: org:01a10a51-00f0-74e8-b09b-633eabf84747
 :ADDED: [2026-10-04 Sun 21:27]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-26 Mon 14:40]
+  Agent: opus-5.5-medium
+  Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
 :END:
 #+title: C347 — Align link hit geometry with painted Unicode clusters
 #+date: 2026-10-04
