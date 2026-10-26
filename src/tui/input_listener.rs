@@ -1103,6 +1103,14 @@ mod tests {
     #[test]
     fn raw_read_through_ui_decoding_and_observation_allocates_nothing() {
         use std::io::Write;
+        // UiWake registers a process-wide SIGWINCH callback. A parallel test's
+        // wake can interrupt this fixture even though its bytes are private.
+        if !crate::test_fixtures::run_isolated(
+            "tui::key_input::listener::tests::raw_read_through_ui_decoding_and_observation_allocates_nothing",
+            |_| {},
+        ) {
+            return;
+        }
         let (listener, mut writer) = socket_listener();
         let listener = Rc::new(listener);
         let control = Arc::clone(&listener.control);
@@ -1111,13 +1119,46 @@ mod tests {
             *slot.borrow_mut() = Some(Rc::clone(&listener));
         });
         let input = super::super::ingress::install(Box::new(Input(Rc::clone(&listener))));
+        // Leave a recognized partial sequence in the UI parser, then force a
+        // peer's transport wake before any completing bytes can arrive.
+        writer.write_all(b"\x1b[").unwrap();
+        let until = Instant::now() + Duration::from_secs(5);
+        while !listener.consumer.borrow_mut().ready() {
+            assert!(Instant::now() < until);
+            std::thread::yield_now();
+        }
+        let (ready, allocations) = crate::alloc_count::count_allocations(|| {
+            crossterm::event::poll(Duration::ZERO).unwrap()
+        });
+        assert!(!ready);
+        assert_eq!(allocations, 0);
+        std::thread::spawn(crate::wake::signal_only).join().unwrap();
+        let mut decoder = super::super::Decoder::default();
+        let (error, allocations) = crate::alloc_count::count_allocations(|| {
+            decoder.read_observed(&mut Terminal).unwrap_err()
+        });
+        assert_eq!(allocations, 0);
+        assert_eq!(error.kind(), io::ErrorKind::Interrupted);
+        // The bridge synthesized an owner-service notification, not EINTR
+        // from read(2). Retrying here without collection would spin.
+        assert_eq!(error.raw_os_error(), None);
+        assert!(listener.worker_ready());
+        listener.begin_collection();
+        listener.collection_complete();
+        assert!(!listener.worker_ready());
+        writer.write_all(b"A").unwrap();
+        let (observed, allocations) =
+            crate::alloc_count::count_allocations(|| decoder.read_observed(&mut Terminal).unwrap());
+        assert_eq!(allocations, 0);
+        assert_eq!(observed.event, key(KeyCode::Up));
+        assert!(observed.stamp.is_some());
+
         writer.write_all(&[b'x'; 1024]).unwrap();
         let until = Instant::now() + Duration::from_secs(5);
         while !listener.consumer.borrow_mut().ready() {
             assert!(Instant::now() < until);
             std::thread::yield_now();
         }
-        let mut decoder = super::super::Decoder::default();
         let (_, allocations) = crate::alloc_count::count_allocations(|| {
             for _ in 0..1024 {
                 let observed = decoder.read_observed(&mut Terminal).unwrap();

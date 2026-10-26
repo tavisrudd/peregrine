@@ -1287,6 +1287,12 @@ wake. Tree-only views and viewport previews always answer with point.
   at that boundary. Raw terminal transport and cursor-query policy remain
   in crossterm. Mouse translation uses the accepted presented terminal region.
   Paste payloads may allocate; ordinary records and decoding do not.
+  The raw-read allocation fixture runs in an isolated process because a peer
+  test's SIGWINCH can request owner service through every registered UI wake.
+  Its controlled peer wake verifies the bridge's synthetic =Interrupted=
+  notification (without an OS error code), collection and partial-sequence
+  recovery before counting all expected keys. Kernel EINTR remains handled at
+  the native read/poll boundaries; semantic wakes must reach the owner.
   The monitored doorbell holds only listener tail and the worker word. Its low
   32 bits name owners and high 32 bits count notifications until collection;
   a zero naming mask still leaves readiness. Workers publish through
