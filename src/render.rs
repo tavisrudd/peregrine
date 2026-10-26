@@ -5195,12 +5195,30 @@ struct Word<'a> {
     text: &'a str,
     width: usize,
     styled: bool,
+    tabs: bool,
+}
+
+impl Word<'_> {
+    /// Internal timestamp tabs use the destination row's tab stops.
+    fn width_at(self, column: usize) -> usize {
+        if !self.tabs {
+            return self.width;
+        }
+        let mut pieces = self.text.split('\t');
+        let mut end = column + visible_width(pieces.next().unwrap_or_default());
+        for piece in pieces {
+            end += 8 - end % 8;
+            end += visible_width(piece);
+        }
+        end - column
+    }
 }
 
 /// Words for reflow: split at whitespace except no-break spaces, which keep
-/// their neighbours on one row. One pass over the line measures each word
-/// and the whole line's columns (`columns`, separators included) together,
-/// so wrapping reads every byte once. ASCII bytes are classified without
+/// their neighbours on one row. Calendar timestamps use the shared grammar
+/// and keep their internal whitespace inside the word. The word pass measures
+/// each word and the whole line's columns (`columns`, separators included)
+/// together; timestamp candidates use grammar lookahead. ASCII bytes are classified without
 /// decoding a `char`; a word holding other text is measured as
 /// `visible_width` measures it.
 fn words(text: &str) -> Words<'_> {
@@ -5263,8 +5281,29 @@ impl<'a> Iterator for Words<'a> {
         let mut width = 0;
         let mut styled = false;
         let mut ascii = true;
+        let mut tabs = false;
+        let mut timestamp_until = start;
         while end < bytes.len() {
+            if matches!(bytes[end], b'[' | b'<') && end >= timestamp_until {
+                if let Some(stop) = fused::timestamp_end(self.line, end, bytes.len()) {
+                    // A long attached prefix must not force a fitting date to
+                    // break internally. This boundary consumes no whitespace.
+                    if width > 0 || !ascii {
+                        break;
+                    }
+                    timestamp_until = stop;
+                }
+            }
             match bytes[end] {
+                b' ' if end < timestamp_until => {
+                    width += 1;
+                    end += 1;
+                }
+                b'\t' if end < timestamp_until => {
+                    tabs = true;
+                    ascii = false;
+                    end += 1;
+                }
                 b'\t'..=b'\r' | b' ' => break,
                 0x1b => {
                     // An SGR escape is zero wide, as `visible_width` skips it.
@@ -5288,7 +5327,7 @@ impl<'a> Iterator for Words<'a> {
                 byte if byte.is_ascii() => end += 1,
                 _ => {
                     let rest = &self.line[end..];
-                    if separator_len(rest) > 0 {
+                    if separator_len(rest) > 0 && end >= timestamp_until {
                         break;
                     }
                     ascii = false;
@@ -5300,15 +5339,17 @@ impl<'a> Iterator for Words<'a> {
         if !ascii {
             width = visible_width(text);
         }
-        self.columns += width;
-        self.at = end;
-        Some(Word {
+        let word = Word {
             separator_start,
             start,
             text,
             width,
             styled,
-        })
+            tabs,
+        };
+        self.columns += word.width_at(self.columns);
+        self.at = end;
+        Some(word)
     }
 }
 
@@ -5596,16 +5637,20 @@ impl<const MAPPED: bool> WrapArena<MAPPED> {
                     row_words = None;
                 }
             }
+            let separator = usize::from(word.separator_start < word.start);
+            let gap = if row_words.is_some() { separator } else { 0 };
+            let mut word_width = word.width_at(current_width + gap);
             if let Some(bounds) = row_words {
-                if current_width + word.width + 1 > width {
+                if current_width + word_width + gap > width {
                     self.end_row(out, row_start, Some(bounds));
                     row_start = out.len();
                     self.start_continuation(out, &continuation);
                     current_width = prefix;
                     row_words = None;
+                    word_width = word.width_at(current_width);
                 }
             }
-            if break_words && row_words.is_none() && current_width + word.width > width {
+            if break_words && row_words.is_none() && current_width + word_width > width {
                 // A word wider than a row (a file path) breaks at the edge.
                 self.break_word(
                     out,
@@ -5623,7 +5668,9 @@ impl<const MAPPED: bool> WrapArena<MAPPED> {
             }
             match &mut row_words {
                 Some((_, last)) => {
-                    if MAPPED && word.start > 0 && line.as_bytes()[word.start - 1] == b' ' {
+                    if separator == 0 {
+                        // Adjacent timestamp boundaries add no displayed space.
+                    } else if MAPPED && word.start > 0 && line.as_bytes()[word.start - 1] == b' ' {
                         provenance::copy(out, &mut self.provenance, " ", word.start - 1);
                     } else if MAPPED && word.separator_start < word.start {
                         provenance::replacement_if::<MAPPED>(
@@ -5635,12 +5682,12 @@ impl<const MAPPED: bool> WrapArena<MAPPED> {
                     } else {
                         provenance::decoration_if::<MAPPED>(out, &mut self.provenance, " ");
                     }
-                    current_width += 1;
+                    current_width += separator;
                     *last = word.start;
                 }
                 None => row_words = Some((word.start, word.start)),
             }
-            current_width += word.width;
+            current_width += word_width;
             provenance::copy_if::<MAPPED>(out, &mut self.provenance, word.text, word.start);
             if word.styled {
                 update_active_sgr(&mut self.active_style, word.text);
@@ -5744,6 +5791,27 @@ impl<const MAPPED: bool> WrapArena<MAPPED> {
                 );
                 update_active_sgr(&mut self.active_style, &rest[..end]);
                 rest = &rest[end..];
+                continue;
+            }
+            if ch == '\t' {
+                let source = word.start + word.text.len() - rest.len();
+                let spaces = 8 - *current_width % 8;
+                for _ in 0..spaces {
+                    if *current_width >= width && *current_width > prefix {
+                        self.end_row(out, *row_start, bounds);
+                        *row_start = out.len();
+                        self.start_continuation(out, continuation);
+                        *current_width = prefix;
+                    }
+                    provenance::replacement_if::<MAPPED>(
+                        out,
+                        &mut self.provenance,
+                        " ",
+                        source..source + 1,
+                    );
+                    *current_width += 1;
+                }
+                rest = &rest[1..];
                 continue;
             }
             let columns = UnicodeWidthChar::width(ch).unwrap_or(0);
@@ -11335,6 +11403,180 @@ mod tests {
             }
             // The one pass measures the whole line as `visible_width` does.
             assert_eq!(scan.columns, super::visible_width(&text), "{text:?}");
+        }
+    }
+
+    #[test]
+    fn timestamp_words_keep_calendar_forms_whole() {
+        let dates = [
+            "[2026-09-29 Tue]",
+            "<2026-09-29 Tue>",
+            "[2026-09-29 Tue 13:00]",
+            "<2026-09-29 13:00-14:00>",
+            "[2026-09-29 Tue +1w]",
+            "<2026-09-29 Tue ++2w --3d>",
+            "[2026-09-29 Tue .+1m -2d]",
+            "[2026-09-29 Tue]--[2026-09-30 Wed]",
+            "<2026-09-29 13:00>--<2026-09-30 14:00>",
+            "<2026-09-29 火 13:00>",
+        ];
+        for date in dates {
+            for width in [100, 54] {
+                let prefix = "x ".repeat(width / 2 - 4);
+                for (before, after) in [("", ""), ("\x1b[1m", "\x1b[0m")] {
+                    let text = format!("{prefix}{before}{date}{after} tail");
+                    let mut rows = super::WrapRows::default();
+                    let mut out = String::new();
+                    rows.wrap_into::<false>(
+                        &mut out,
+                        &text,
+                        width,
+                        false,
+                        super::Hang::Marker,
+                        true,
+                    );
+                    let plain = ov_text::strip_ansi(&out);
+                    assert!(
+                        plain.lines().any(|row| row.contains(date)),
+                        "{width}: {plain}"
+                    );
+                    assert!(plain.lines().all(|row| super::visible_width(row) <= width));
+                    let words: Vec<_> = super::words(&text).collect();
+                    assert!(words
+                        .iter()
+                        .any(|word| ov_text::strip_ansi(word.text).contains(date)));
+                    for word in words {
+                        assert_eq!(word.width, super::visible_width(word.text));
+                    }
+                }
+            }
+        }
+        let malformed = "[2026-09-xx Tue] <2026-09-29 Tue +x> [ordinary bracket text]";
+        assert_eq!(
+            super::words(malformed)
+                .map(|word| word.text)
+                .collect::<Vec<_>>(),
+            malformed.split_whitespace().collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn attached_timestamp_boundaries_do_not_insert_spaces_or_split_a_fitting_date() {
+        let date = "[2026-09-29 Tue 13:00]";
+        for width in [100, 54] {
+            for prefix in ["x".repeat(width - 6), "λ".repeat(width - 6)] {
+                let text = format!("{prefix}{date}{date}.");
+                let mut rows = super::WrapRows::default();
+                let mut out = String::new();
+                rows.wrap_into::<false>(&mut out, &text, width, false, super::Hang::Marker, true);
+                assert_eq!(out.replace('\n', ""), text);
+                assert_eq!(out.matches(date).count(), 2, "{out}");
+                assert!(
+                    out.lines().all(|row| super::visible_width(row) <= width),
+                    "{out}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn timestamp_wraps_keep_source_lines_and_link_ownership() {
+        let date = "[2026-09-29 Tue 13:00 +1w]";
+        for width in [100, 54] {
+            for color in [false, true] {
+                for enclosure in [
+                    date.to_owned(),
+                    format!("*{date}*"),
+                    format!("[[https://example.invalid/date][{date}]]"),
+                ] {
+                    let source = format!(
+                        "{}\n{enclosure}\nfollowing words\n",
+                        "x ".repeat(width / 2 - 4)
+                    );
+                    let folds = Folds::new();
+                    let input = super::RenderInput {
+                        source: &source,
+                        width,
+                        color,
+                        folded: &folds,
+                        show_drawers: false,
+                        highlight_source_blocks: false,
+                        layout: ParagraphLayout::for_mode(&ORG_MODE).with_fill_column(width),
+                        literals: LiteralView::NONE,
+                        todo: None,
+                    };
+                    let mut view = super::RenderOutput::default();
+                    super::Renderer::default().render(&input, &mut view);
+                    let reference = super::render_reference(&input);
+                    assert_eq!(view.text, reference.text);
+                    assert_eq!(view.source_lines, reference.source_lines);
+                    let plain = ov_text::strip_ansi(&view.text);
+                    let row = plain
+                        .lines()
+                        .position(|row| row.contains(date))
+                        .unwrap_or_else(|| panic!("{plain}"));
+                    assert_eq!(view.source_first_lines[row], Some(2), "{plain}");
+                    assert_eq!(view.source_lines[row], Some(3), "{plain}");
+                    if color && enclosure.starts_with("[[") {
+                        view.index_rows();
+                        assert!(view
+                            .links_on(row)
+                            .iter()
+                            .any(|hit| hit.drawn.target_text(&source)
+                                == "https://example.invalid/date"));
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn oversized_timestamps_wrap_without_overflow_or_character_loss() {
+        let date = "[2026-09-29 Tue 13:00 ++1w --2d]--[2026-09-30 Wed 14:00 +1m]";
+        for width in [100, 54, 14] {
+            let mut rows = super::WrapRows::default();
+            let mut out = String::new();
+            rows.wrap_into::<false>(&mut out, date, width, false, super::Hang::Marker, true);
+            assert_eq!(out.replace('\n', ""), date);
+            assert!(
+                out.lines().all(|row| super::visible_width(row) <= width),
+                "{out}"
+            );
+            assert!(rows.words.iter().all(|bounds| bounds.unwrap().0 == 0));
+        }
+    }
+
+    #[test]
+    fn timestamp_tabs_measure_at_the_destination_and_warm_wrapping_allocates_nothing() {
+        let date = "<2026-09-29\t火\t13:00\t+1w>";
+        for width in [100, 54, 14] {
+            let text = format!("{}\x1b[1m{date}\x1b[0m tail", "x ".repeat(width / 2 - 4));
+            let mut scan = super::words(&text);
+            while scan.next().is_some() {}
+            assert_eq!(scan.columns, super::visible_width(&text));
+            let mut rows = super::WrapArena::<true>::default();
+            let mut out = String::new();
+            rows.wrap_into::<false>(&mut out, &text, width, false, super::Hang::Marker, true);
+            assert!(
+                out.lines().all(|row| super::visible_width(row) <= width),
+                "{out}"
+            );
+            let expected = out.clone();
+            let ((), allocations) = crate::alloc_count::count_allocations(|| {
+                for _ in 0..20 {
+                    out.clear();
+                    rows.wrap_into::<false>(
+                        &mut out,
+                        &text,
+                        width,
+                        false,
+                        super::Hang::Marker,
+                        true,
+                    );
+                }
+            });
+            assert_eq!(out, expected);
+            assert_eq!(allocations, 0);
         }
     }
 

@@ -778,14 +778,22 @@ bases or absolute/home-relative links retain their existing target behavior.
   dates, and remembers missing closers separately for square and angle brackets.
   Both scans have deterministic linear byte-work regressions; their warm scans
   reuse output and provenance storage without allocating.
-- Paragraph and heading reflow reads each line once: one word scan
-  (=Words= in =src/render.rs=) measures every word, notes its escapes and
+- Paragraph and heading reflow uses one measured word scan
+  (=Words= in =src/render.rs=), with grammar lookahead for calendar timestamp
+  candidates. It measures every word, notes its escapes and
   counts the line's columns, and =WrapRows= writes the rows straight into
   the render's output as ranges of an arena reused for every paragraph. The
   output and its row maps are reserved from the source size. Other parts of
   the reference render and the syntax paths still allocate or format on
   visible updates. Treat those as migration work; do not claim that the
   global allocation-free invariant is already met.
+- Shared reflow keeps calendar timestamps inside one word, reusing the fused
+  renderer's =timestamp_end= grammar for active/inactive dates, optional day
+  names/times, repeaters, delays and ranges. Their internal spaces stay intact;
+  internal tabs are measured at the destination row's tab stops. Oversized
+  timestamps use ordinary long-word breaking, including tab expansion with
+  source correspondence. Plain output retains its no-wrap policy. Repeated
+  warm mapped wrapping, including oversized timestamp tabs, allocates nothing.
 - Paragraph wrapping uses bounded three-word lookahead to keep an ASCII numbered
   marker with its preceding word when the marker would otherwise begin a
   continuation and the pair fits. Source order, styles, links and row ranges use

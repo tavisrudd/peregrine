@@ -796,6 +796,10 @@ the item's text ends the item, and a `\\` line break starts a new row.
 `--markdown-fill-column N` override one mode. Source blocks and tables keep
 their own viewport-based layout.
 
+Calendar timestamps such as `[2026-09-29 Tue 13:00]` stay together when they
+fit a row, including active dates, repeaters and ranges. A timestamp wider
+than the available row breaks at the edge so all of its text remains visible.
+
 A buffer can have a fill column of its own, as an Emacs buffer-local
 `fill-column`. The commands change only the buffer on screen, in every window
 that shows it; other buffers keep theirs, and the buffer keeps its value while

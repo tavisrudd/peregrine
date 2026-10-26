@@ -837,7 +837,7 @@ fn clock_line(source: &str, start: usize, end: usize) -> bool {
 /// A calendar timestamp's source extent, following orgize's date, optional
 /// day name/time and repeater/delay grammar without building an AST. Diary
 /// objects use their separate scanner; malformed calendar candidates fall back.
-fn timestamp_end(source: &str, start: usize, limit: usize) -> Option<usize> {
+pub(super) fn timestamp_end(source: &str, start: usize, limit: usize) -> Option<usize> {
     fn digits(bytes: &[u8], at: usize, count: usize) -> bool {
         bytes
             .get(at..at + count)
