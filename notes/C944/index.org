@@ -1,0 +1,61 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C944
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C943 bisect 2026-10-27: C112 a62003c4 adds 3.5-7% print instructions
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 5af088f9-b20d-428b-a0bc-2bc332248475
+:ID: org:01a17ded-cff8-7587-89e1-33064f43f0c3
+:ADDED: [2026-10-27 Tue 08:14]
+:END:
+#+title: C944 — Timestamp-aware word scan costs prose rendering
+#+date: 2026-10-27
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a17ded-cff8-7587-89e1-3305e21de0eb
+:ADDED: [2026-10-27 Tue 08:14]
+:END:
+
+Global: the Org and Markdown renderer's paragraph wrapping (=--print= and
+every document view). [[file:../C943/index.org][C943]] attributed a 3.5 to 7 percent per-copy
+instruction increase on ordinary prose to C112's
+[[file-rev:a62003c4:src/render.rs][shared word scanner and wrapper]], which keeps calendar
+timestamps together during reflow. The scanner consults the timestamp
+grammar inside its byte scan, and ordinary words also pass through
+destination-width and separator handling. Latency tails are unchanged; the
+cost is in instructions on every prose render.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a17ded-cff8-7587-89e1-3304467df6c3
+:ADDED: [2026-10-27 Tue 08:14]
+:END:
+
+- Allowed paths: the word scanner and wrapper that C112 changed in
+  =src/render.rs= and =src/render/=, and their tests.
+- Out of scope: timestamp behaviour; other renderer work.
+- Done when:
+  - [ ] the timestamp grammar runs only at a byte that can start a
+    timestamp, and ordinary words take the scan they took before C112;
+  - [ ] C112's timestamp tests pass unchanged, and =--print --pretty=
+    output is byte-identical to =15eba4a9= over the bench corpus;
+  - [ ] a full retained release comparison against =4e1488f8= (window plan
+    and README at 100 and 54 columns) is within 1 percent, and against
+    =15eba4a9= shows the improvement;
+  - [ ] no new allocation in the scan (=count_allocations= test);
+  - [ ] the review worker reviews the branch before it lands.
+- Stop and record if: keeping timestamps together needs the grammar at
+  every byte; report the alternatives with their cost.
+
+* TODO Timestamp-aware word scan costs prose rendering
+:PROPERTIES:
+:ID: org:01a17ded-cff8-7587-89e1-330399a3c80a
+:ADDED: [2026-10-27 Tue 08:14]
+:END:
+
+Read C112's change and C943's attribution, then write a short plan under
+this heading for supervisor review before changing code.

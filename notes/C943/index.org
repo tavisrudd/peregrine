@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C943
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Supervisor bench 2026-10-27: 4e1488f8 vs 15eba4a9, receipt label day-full and day-motion
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,21 @@
 :ID: org:01a17ddf-7bb4-7218-9e20-d97fe4f8b1e2
 :ADDED: [2026-10-27 Tue 07:59]
 :END:
+:CLOCK:
+CLOCK: [2026-10-27 Tue 08:03]--[2026-10-27 Tue 08:14] => 0:11
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-27 Tue 08:01]
+  Agent: opus-5.5-medium
+  Session-ID: 5af088f9-b20d-428b-a0bc-2bc332248475
+- Clock-in [2026-10-27 Tue 08:03]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17de2-bbd1-7492-b475-09a78b1be8b0
+- Clock-out [2026-10-27 Tue 08:14]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17de2-bbd1-7492-b475-09a78b1be8b0
+- Card state STARTED → DONE [2026-10-27 Tue 08:15]
+  Note: attributed to C112 a62003c4; fix on C944
   Agent: opus-5.5-medium
   Session-ID: 5af088f9-b20d-428b-a0bc-2bc332248475
 :END:
@@ -53,24 +66,177 @@ The commits between the two arms are all from 2026-10-26.
 - Out of scope: other performance work; renderer output changes beyond
   restoring a defect.
 - Done when:
-  - [ ] each output difference is attributed to the commit that made it,
+  - [X] each output difference is attributed to the commit that made it,
     and recorded as intended (naming its card) or as a defect;
-  - [ ] the print regression is attributed to commits by pinned
+  - [X] the print regression is attributed to commits by pinned
     instruction counts (fast tier, =scripts/bench_fast.py=, print mode);
   - [ ] the motion increase is attributed the same way, or recorded as
     below the gate's detectable effect;
-  - [ ] the supervisor decides from the attribution whether each cost is
+  - [X] the supervisor decides from the attribution whether each cost is
     accepted or gets a fix task.
 - Stop and record if: a regression spreads over many commits with no
   single step above the noise.
 
-* TODO Renderer and cursor instruction regression since 10-24
+* DONE Renderer and cursor instruction regression since 10-24
 :PROPERTIES:
 :ID: org:01a17ddf-7bb4-7218-9e20-d97c5954cab5
 :ADDED: [2026-10-27 Tue 07:59]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-27 Tue 08:15] \\
+  Agent: opus-5.5-medium
+  Session-ID: 5af088f9-b20d-428b-a0bc-2bc332248475
+:END:
+
+Output differences, attributed by the supervisor on 2026-10-27 (plain-text
+comparison of both retained arms over the bench corpus): every changed row
+is the wrapped-continuation marker losing its duplicate space, from C372's
+[[file-rev:e08d4e27:src/render.rs][avoid duplicate block wrap spaces]],
+and the wrap point moving one column with it; the one README line-count
+change is C112 keeping a calendar timestamp together. Both are intended.
+
+Latency tails, checked by the supervisor on 2026-10-27, show no regression,
+so the bisect is about instruction counts only:
+
+Values are control / candidate / A/A null. Desktop is 170x48 for motion
+and 100x30 for picker and scroll; phone is 54x30.
+
+| Workload                | Desktop            | Phone              |
+|-------------------------+--------------------+--------------------|
+| Motion p50 (us)         | 19 / 19 / 19       | 17 / 17 / 17       |
+| Motion p75 (us)         | 23 / 23 / 23       | 20 / 19 / 19       |
+| Motion p90 (us)         | 32 / 30 / 28       | 28 / 27 / 24       |
+| Motion p99 (us)         | 120 / 117 / 99     | 108 / 109 / 89     |
+| Motion p99.9 (us)       | 171 / 155 / 144    | 150 / 177 / 132    |
+| Picker p50 (ms)         | 1.83 / 1.78 / 1.73 | 1.52 / 1.53 / 1.43 |
+| Picker p75 (ms)         | 2.07 / 2.03 / 1.96 | 1.76 / 1.68 / 1.66 |
+| Picker p99 (ms)         | 2.73 / 2.47 / 2.38 | 2.80 / 2.24 / 2.56 |
+| Scroll p95 (us)         | 65 / 64 / 64       | 47 / 48 / 48       |
+| Scroll p99 (us)         | 5724 / 5748 / 5774 | 5706 / 5702 / 5709 |
+| Scroll frames over 8 ms | 47 / 45 / 44       | 40 / 39 / 34       |
+
+Motion p99.9 rests on one sample per arm. Scroll p99 near 5.7 ms in every
+arm is the cold harness sharing its pinned core with the syntax worker.
 
 Bisect over the first-parent commits =4e1488f8..15eba4a9= that touch
 =src/= or =crates/=, using fast-tier arms on your measurement core. Start
 with the output differences (cheap: compare =--print= output per commit),
 then instruction counts. Record the attribution table under this task.
+
+** Print attribution
+:PROPERTIES:
+:ID: org:01a17dea-702e-76d8-a150-6da8453754ab
+:ADDED: [2026-10-27 Tue 08:11]
+:END:
+The dominant print instruction regression is introduced by
+[[file-rev:a62003c4:src/render.rs][C112's shared word scanner and wrapper]].
+Its immediate parent is =ea5066de=. The timestamp grammar is now consulted
+inside the byte scan, and ordinary words also pass through destination-width
+and separator handling. This attributes the commit, not individual branches
+within it. No source changes or fixes were made.
+
+The table gives median per-copy instruction changes, candidate/control,
+for =--print --pretty=. Each cell is 100 columns / 54 columns. Window means
+[[file-rev:15eba4a9:docs/window-and-position-plan-2026-09-28.org][the window plan]],
+README means [[file-rev:15eba4a9:README.md][README]], and Performance means
+[[file-rev:15eba4a9:tests/corpus/performance.org][the frozen performance fixture]].
+
+| Revision interval       | Window         | README         | Performance    |
+|-------------------------+----------------+----------------+----------------|
+| 4e1488f8 -> 15eba4a9    | +5.87 / +5.24% | +3.45 / +3.96% | +7.68 / +4.18% |
+| 4e1488f8 -> ea5066de    | +0.33 / +0.08% | -0.70 / -0.68% | -0.27 / +0.57% |
+| ea5066de -> a62003c4    | +6.72 / +5.96% | +3.55 / +3.47% | +7.44 / +6.68% |
+| a62003c4 -> 15eba4a9    | -0.65 / -0.70% | +0.40 / +0.39% | +1.26 / +0.17% |
+
+C112 is a single positive step on both large documents at both widths.
+The surrounding intervals do not contain another comparable positive step.
+The C112 window-plan ratios range from 1.0638 to 1.0716 at 100 columns and
+1.0514 to 1.0644 at 54; their A/A medians are 1.0001 and 1.0016. README
+ratios range from 1.0136 to 1.0371 and 1.0337 to 1.0360; its A/A medians
+are 0.9995 and 0.9989, with every pair within 0.29% of one.
+
+These are fast-tier magnitudes, not estimates of the release-tier percentage.
+The smaller Performance fixture is inconclusive for precise attribution:
+its C112 A/A medians are 0.9870 and 0.9826, with wider individual outliers.
+The endpoint cohort also has outliers, including a README phone null of
+1.527; it is diagnostic only. Smaller surrounding shifts cannot be assigned
+to specific commits from this cohort. There were no repeat rounds to refine
+them. The window-plan and README local step supplies the attribution.
+
+All comparisons use core 18, Rust 1.99.0, native bench-fast builds, disabled
+ASLR, private default faces, six interleaved rounds and six path layouts,
+with N/2N differencing and an A/A null. Counters were 100% enabled. Only
+instruction counts informed attribution; cycle and elapsed fields emitted
+by the existing print driver were not used. Host load ranged from about
+4.3 to 15.3. The three input files are byte-identical to =15eba4a9=; their
+SHA-256 prefixes are =815bb260af90316f=, =d214f77cab372750= and
+=31daa470e4bae12f= respectively.
+
+The unchanged =scripts/bench_fast.py= retention function built four frozen
+arms through =retain-bin.sh --fast-arm=: =4e1488f8= and =ea5066de= in the
+control tree, =a62003c4= and =15eba4a9= in the candidate tree. Their common
+profile/compiler/CPU/checkout key is =8d0f7305f7dd=. Its CLI only runs motion,
+so print used the existing =scripts/bench_ab.py= driver on those snapshots,
+with three =--doc= arguments in window-plan, Performance, README order,
+=--synthetic-blocks 0=, =--cpu 18= and =--allow-diff=. Default rounds, layouts,
+widths and print policy were retained. The declared output differences are
+C112 and C372, as attributed above. This recipe uses committed inputs and
+requires no preexisting receipt or retained executable.
+
+** Motion attribution limit
+:PROPERTIES:
+:ID: org:01a17dec-d746-7733-88e9-183810696591
+:ADDED: [2026-10-27 Tue 08:13]
+:END:
+The permitted fast-tier comparison does not reproduce the release motion
+increase. The standard gate over =4e1488f8 -> 15eba4a9= returns =improved=;
+no case reports a corrected regression. Consequently there is no positive
+endpoint signal to bisect in this tier. The release-tier increase remains
+unattributed, rather than being disproved or assigned to C112.
+
+| Surface | Size   | Change  | Current MDE | Verdict  |
+|---------+--------+---------+-------------+----------|
+| Org     | 170x48 | -0.122% |      0.499% | improved |
+| Rust    | 170x48 | -0.125% |      0.791% | pass     |
+| Stats   | 170x48 | -0.059% |      0.319% | pass     |
+| Org     | 54x30  | -0.126% |      0.905% | improved |
+| Rust    | 54x30  | -0.143% |      0.869% | improved |
+| Stats   | 54x30  | -0.124% |      0.784% | improved |
+
+Changes are paired geometric instruction ratios minus one. Current MDEs
+come from the unchanged gate's power model. The historical 0.25--0.66%
+increase lies below the planned sensitivity of most cases, while some
+cases could detect a transferable increase of that size. The measured
+ratios are negative, so this is a failure to reproduce in a different
+build/wait/workload population, not a universal sub-percent resolution claim.
+The largest individual A/A deviation is 0.182%, below the 0.5% gate limit.
+
+The gate uses the same two fast endpoint snapshots as the print comparison,
+core 18, kernel waiting, main/UI-thread =instructions:u= without inheritance,
+response-gated keys, the default power-sized cohorts and their A/A null.
+No latency percentiles or cycle comparisons were run. Desktop uses Left/Right
+and phone uses Up/Down; this is the standard six-case quick gate rather than
+the historical twelve-case release motion cohort. Successful completion and
+raw presentation checks passed in every arm. Its command is:
+
+#+begin_src sh
+# Existing fast-tier gate; Python needs pyte as in the UI-testing context.
+choom -n 1000 -- python3 scripts/bench_fast.py 4e1488f8 15eba4a9 \
+  --cpu 18 --label c943-motion-endpoints
+#+end_src
+
+Four unique fast snapshots and five comparison cohorts were used: four print
+comparisons and one standard motion gate. No rounds were repeated, no new
+harness was added, and no source, scripts, tests or branch commits changed.
+The print cost acceptance or a scoped C112 fix belongs to the supervisor.
+The motion gate item remains open because release-specific attribution is
+unresolved; changing tiers or the motion workload needs a new instruction.
+
+** Supervisor decision
+:PROPERTIES:
+:ID: org:01a17dee-3ebd-70c4-b5a0-cd0ef02a34fd
+:ADDED: [2026-10-27 Tue 08:15]
+:END:
+The C112 print cost is fixed on [[file:../C944/index.org][C944]], keeping its behaviour. The
+motion increase (about 0.5 percent in the release tier, unchanged
+latency at every percentile) is accepted: the fast tier cannot detect it.
