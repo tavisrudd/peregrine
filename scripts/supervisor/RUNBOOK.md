@@ -370,8 +370,11 @@ commit card notes only when no worker's fast-forward is pending.
   review worker; no supervisor diff-check landing for them. Keep good tests
   (Tavis): merge setup; delete useless tests (no plausible defect fails
   them, they restate the implementation, or another test covers the same
-  defect); merge duplicate harness code. A duplication
-  and volume audit of the past week's landings runs weekly.
+  defect); merge duplicate harness code. Cleanup cards plan first (Sol
+  plan review, then the supervisor) and must shrink production code over
+  the whole branch; intermediate commits may grow (Tavis), and each
+  records its net line change. A duplication and volume audit of the past
+  week's landings runs weekly.
 - "No more task starts" (2026-10-26) means the workers finish their current
   cards to `ready` and the supervisor lands them; it does not mean pause or
   WIP commits.
