@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C402
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Found in C397 review, 2026-10-06
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 26e47d37-7f10-49f5-9750-b098d581a80f
 :ID: org:01a1136e-d440-740f-9df2-5ef2a39c625b
 :ADDED: [2026-10-06 Tue 15:56]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-27 Tue 11:55]
+  Agent: opus-5.5-medium
+  Session-ID: 5af088f9-b20d-428b-a0bc-2bc332248475
 :END:
 #+title: C402 — Tables narrower than their minimum width
 #+date: 2026-10-06

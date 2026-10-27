@@ -54,7 +54,6 @@ state, then wrong link targets or maintenance paths, blocked survey input and
 missing commands. Fold/query visibility and document presentation follow;
 misleading test oracles and developer guard failures come last.
 
-- [[file:../C402/index.org][C402]] — Tables narrower than their minimum width.
 - [[file:../C323/index.org][C323]] — Keep generated Cargo fixtures tied to their worktree.
 
 These reproduction additions prioritize resource validation and wrong window
