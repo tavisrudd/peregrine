@@ -9948,25 +9948,65 @@ mod tests {
         // content border is whitespace. Colons/underscores inside verbatim
         // are literal. These examples must not need spelling changes to pass.
         for (paragraph, marked) in [
-            ("Verdict: land =7ae89e65=. No new defects found.", "=7ae89e65="),
-            ("Verdict: =496d99f6= land. No defects found; ...", "=496d99f6="),
-            ("Startup recolour limitation: the worker records reproduction on the control\nbuild at =69762e1a=; I could not independently reproduce it: ...", "=69762e1a="),
-            ("The shared =outline_tree::fold_children= already applies absent selection to\nits supplied scope. The prepared source line map already distinguishes gaps\nfrom containing symbols. Source fallback currently supplies the whole file,\nincluding while narrowed; its existing adapter will supply the narrowed entry\nrange required by this card. The prior source regression and context describe\nthat old whole-file fallback and will be updated with the scoped contract.", "=outline_tree::fold_children="),
+            (
+                "Verdict: land =7ae89e65=. No new defects found.",
+                "=7ae89e65=",
+            ),
+            (
+                "Verdict: =496d99f6= land. No defects found; ...",
+                "=496d99f6=",
+            ),
+            ("Before\nbuild at =69762e1a=; more.", "=69762e1a="),
+            (
+                "The shared =outline_tree::fold_children= keeps\nits scope.",
+                "=outline_tree::fold_children=",
+            ),
         ] {
-            let visible = format!("* Heading\nHeading body.\n\n{paragraph}\n");
-            assert!(parse_shape(&visible).iter().any(|&(kind, start, end)| {
-                kind == orgize::SyntaxKind::VERBATIM && &visible[start..end] == marked
-            }), "{visible}");
-            let shown = plain_org_rows(&visible).text;
-            assert!(shown.contains(paragraph), "{shown}");
+            assert_card_verbatim_visibility(paragraph, marked, 3);
+        }
+    }
 
-            // The same valid object under a COMMENT ancestor is wholly hidden,
-            // even after multiple child headings. A peer heading ends the scope.
-            let hidden = format!("* COMMENT grooming\n** Review\n*** Details\n{paragraph}\n* Visible\nVisible =present=.\n");
-            let shown = plain_org_rows(&hidden).text;
-            assert!(!shown.contains(marked), "{shown}");
-            assert!(!plain_corpus_lines(&hidden).any(|line| line.contains(marked)), "hidden corpus expectation: {hidden}");
-            assert!(plain_corpus_lines(&hidden).any(|line| line == "Visible =present=."));
+    fn assert_card_verbatim_visibility(paragraph: &str, marked: &str, depth: usize) {
+        let visible = format!("* Heading\nHeading body.\n\n{paragraph}\n");
+        assert!(
+            parse_shape(&visible).iter().any(|&(kind, start, end)| {
+                kind == orgize::SyntaxKind::VERBATIM && &visible[start..end] == marked
+            }),
+            "{visible}"
+        );
+        let shown = plain_org_rows(&visible).text;
+        assert!(shown.contains(paragraph), "{shown}");
+
+        // The same valid object under a COMMENT ancestor is wholly hidden,
+        // even after multiple child headings. A peer heading ends the scope.
+        let children: String = (2..=depth)
+            .map(|level| format!("{} Child\n", "*".repeat(level)))
+            .collect();
+        let hidden =
+            format!("* COMMENT grooming\n{children}{paragraph}\n* Visible\nVisible =present=.\n");
+        let shown = plain_org_rows(&hidden).text;
+        assert!(!shown.contains(marked), "{shown}");
+        assert!(
+            !plain_corpus_lines(&hidden).any(|line| line.contains(marked)),
+            "hidden corpus expectation: {hidden}"
+        );
+        assert!(plain_corpus_lines(&hidden).any(|line| line == "Visible =present=."));
+        let revealed = format!("{hidden}{paragraph}\n");
+        assert!(plain_org_rows(&revealed).text.contains(paragraph));
+    }
+
+    proptest::proptest! {
+        #[test]
+        fn valid_verbatim_survives_only_visible_ancestry(
+            body in "[a-zA-Z0-9_][a-zA-Z0-9_:]{0,32}",
+            post in proptest::sample::select(vec![".", ";", " "]),
+            depth in 1usize..7,
+        ) {
+            // Space PRE, non-whitespace borders, no delimiter in the body,
+            // and a valid Org POST followed by whitespace.
+            let marked = format!("={body}=");
+            let paragraph = format!("Before {marked}{post} after.");
+            assert_card_verbatim_visibility(&paragraph, &marked, depth);
         }
     }
 
