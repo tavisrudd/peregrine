@@ -74,7 +74,6 @@ One implementer for the group; each card is its own commit.
 Duplication found by the code volume audit of 2026-10-27 comes first,
 lowest risk to highest.
 
-- [[file:../C949/index.org][C949]] — Production duplication from the week audit.
 
 - [[file:../C904/index.org][C904]] — Entry window owner tracks dirty and delivered state.
 - [[file:../C775/index.org][C775]] — Remaining per-use threads in opener, source highlighting and directory search.
