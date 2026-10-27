@@ -2268,10 +2268,6 @@ impl EntryWindow {
     /// invalidation once a prepared provider has entered the UI.
     fn adopt_geometry(&mut self, layout: FrameLayout) -> bool {
         self.dirty &= !ENTRY_GEOMETRY;
-        #[cfg(test)]
-        {
-            self.geometry_entries += 1;
-        }
         self.fitted_layout = Some(layout);
         if let Some(facts) = &self.query_facts {
             self.preview_placement = facts.preview_placement();
@@ -2289,6 +2285,12 @@ impl EntryWindow {
     pub(super) fn fit(&mut self, layout: FrameLayout) {
         if self.fitted_layout == Some(layout) && self.dirty & ENTRY_GEOMETRY == 0 {
             return;
+        }
+        #[cfg(test)]
+        {
+            // Count host fitting, independently of a query result that can
+            // install and resolve its own projection in this same admission.
+            self.geometry_entries += 1;
         }
         self.dirty &= !ENTRY_GEOMETRY;
         let changed = self.adopt_geometry(layout);
@@ -2638,6 +2640,7 @@ impl EntryWindow {
     }
     fn begin_launcher_retry(&mut self) {
         self.opening_pending = true;
+        self.dirty |= ENTRY_PREVIEW;
         self.unprepared = true;
         self.notice_is_match_count = false;
         self.notice = "Opening…".to_owned();
@@ -3154,12 +3157,16 @@ impl EntryWindow {
         std::mem::take(&mut self.pending_accept)
     }
     pub(super) fn waiting(&self) -> bool {
-        self.job.is_some()
-            || self.query_job.is_some()
-            || self.refresh.is_some()
-            || self.preview.waiting()
-            || self.discovery_pending()
-            || self.dirty & (ENTRY_GEOMETRY | ENTRY_BUFFER_REVISION | ENTRY_COLLECTION) != 0
+        self.dirty
+            & (ENTRY_GEOMETRY
+                | ENTRY_DISCOVERY
+                | ENTRY_REFRESH
+                | ENTRY_BUFFER_REVISION
+                | ENTRY_QUERY
+                | ENTRY_PROJECTION
+                | ENTRY_PREVIEW
+                | ENTRY_COLLECTION)
+            != 0
     }
     fn discovery_pending(&self) -> bool {
         self.dirty & ENTRY_DISCOVERY != 0
@@ -3333,6 +3340,9 @@ impl EntryWindow {
     /// Progressive discovery, its query rerun over installed rows, idle
     /// metadata and an asynchronous preview do not hold an interaction open.
     pub(super) fn interaction_pending(&self) -> bool {
+        if self.dirty == 0 {
+            return false;
+        }
         self.foreground_jobs_pending()
             || self.opening_pending
             || self.pending_accept
@@ -3345,6 +3355,9 @@ impl EntryWindow {
     /// Discovery, its rerun over installed rows, idle metadata and an
     /// asynchronous preview remain outside this foreground boundary.
     pub(super) fn interaction_task_pending(&self) -> bool {
+        if self.dirty == 0 {
+            return false;
+        }
         self.foreground_jobs_pending()
             || self.opening_pending
             || self.pending_accept
@@ -4053,6 +4066,7 @@ fn prepare_seed_provider(
         .as_mut()
         .expect("assembled entry window");
     entries.opening_pending = true;
+    entries.dirty |= ENTRY_PREVIEW;
     entries.unprepared = true;
     entries.previewing = false;
     Ok(Some((key, buffer)))
@@ -5400,6 +5414,9 @@ mod tests {
             let (_, allocations) = count_allocations(|| {
                 for _ in 0..100 {
                     assert!(!entries.pending());
+                    assert!(!entries.waiting());
+                    assert!(!entries.interaction_pending());
+                    assert!(!entries.interaction_task_pending());
                     assert!(!entries.poll());
                     assert!(!entries.poll_selection(None));
                 }

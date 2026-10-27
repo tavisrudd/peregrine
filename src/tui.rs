@@ -4316,7 +4316,9 @@ fn finish_zoxide_menu(
     runtime: &mut frame_state::SessionRuntime,
     pending_entries: &mut Option<entry_view::Opening>,
 ) -> bool {
-    runtime.frame.optional_dirty |= frame_state::PREVIEW_READY_DIRTY;
+    if !matches!(&action, zoxide::Action::Keep) || menu.pending_work() {
+        runtime.frame.optional_dirty |= frame_state::PREVIEW_READY_DIRTY;
+    }
     let cancel_pick = menu.cancel_pick && matches!(&action, zoxide::Action::Cancel);
     match action {
         zoxide::Action::Keep => runtime.frame.input.overlay = Overlay::Zoxide(menu),
@@ -4648,6 +4650,54 @@ fn poll_frontend_requests(
     false
 }
 
+fn retain_frame_preview_work(runtime: &mut frame_state::SessionRuntime) {
+    let entry_pending = runtime
+        .navigation
+        .app
+        .entries
+        .as_ref()
+        .is_some_and(entry_view::EntryWindow::pending);
+    let menu_pending = matches!(&runtime.frame.input.overlay,
+        Overlay::Zoxide(menu) if menu.pending_work());
+    if entry_pending || menu_pending || preview::frame_boundary_waiting(runtime) {
+        runtime.frame.optional_dirty |= frame_state::PREVIEW_READY_DIRTY;
+    }
+}
+
+fn poll_parked_entry_work(runtime: &mut frame_state::SessionRuntime) -> bool {
+    let mut changed = false;
+    // This is triggered collection, never an unrelated-turn owner scan.
+    // Other parked providers keep their existing background work unchanged.
+    let selected = runtime.navigation.selected_window_ref();
+    let interval = runtime.frame.display.frame_rate.interval();
+    for index in 0..runtime.frame.display.leaves.len() {
+        let (window, _) = runtime.frame.display.leaves[index];
+        if window == selected.window {
+            continue;
+        }
+        let owner = window::WindowRef {
+            frame: selected.frame,
+            window,
+        };
+        if let Ok(peer) = runtime.navigation.attached_window_mut(owner) {
+            let has_entries = if let Some(entries) = peer.view.entry_window() {
+                entries.dirty |= entry_view::ENTRY_DELIVERY;
+                true
+            } else {
+                false
+            };
+            if has_entries {
+                let layout = peer.view.frame_layout();
+                let entries = peer.view.entry_window().expect("entry owner");
+                changed |= entries.poll_fitted(layout, interval);
+                changed |= entries.poll_selection(peer.state.selection_session.as_mut());
+                runtime.frame.optional_dirty |= entries.frame_work();
+            }
+        }
+    }
+    changed
+}
+
 enum EntryPoll {
     Keep,
     Continue,
@@ -4663,6 +4713,7 @@ fn poll_entry_early(
     if runtime.frame.optional_dirty & frame_state::PREVIEW_READY_DIRTY == 0 {
         return EntryPoll::Keep;
     }
+    runtime.frame.optional_dirty &= !frame_state::PREVIEW_READY_DIRTY;
     let entry_layout = (runtime.navigation.app.entries.is_some()
         || matches!(runtime.frame.input.overlay, Overlay::Zoxide(_)))
     .then(|| runtime.navigation.app.frame_layout());
@@ -4718,6 +4769,8 @@ fn poll_entry_early(
             runtime.frame.display.redraw = true;
         }
     }
+    runtime.frame.display.redraw |= poll_parked_entry_work(runtime);
+    retain_frame_preview_work(runtime);
     EntryPoll::Keep
 }
 
@@ -4752,46 +4805,8 @@ fn update_optional_work(runtime: &mut frame_state::SessionRuntime, admitted: u32
     let mut changed = false;
     if dirty & frame_state::PREVIEW_READY_DIRTY != 0 {
         changed |= preview::poll_frame_boundary(runtime);
-        let entry_pending = runtime
-            .navigation
-            .app
-            .entries
-            .as_ref()
-            .is_some_and(entry_view::EntryWindow::pending);
-        let menu_pending = matches!(&runtime.frame.input.overlay,
-            Overlay::Zoxide(menu) if menu.pending_work());
-        if entry_pending || menu_pending || preview::frame_boundary_waiting(runtime) {
-            runtime.frame.optional_dirty |= frame_state::PREVIEW_READY_DIRTY;
-        }
-        // This is triggered collection, never an unrelated-turn owner scan.
-        // Other parked providers keep their existing background work unchanged.
-        let selected = runtime.navigation.selected_window_ref();
-        let interval = runtime.frame.display.frame_rate.interval();
-        for index in 0..runtime.frame.display.leaves.len() {
-            let (window, _) = runtime.frame.display.leaves[index];
-            if window == selected.window {
-                continue;
-            }
-            let owner = window::WindowRef {
-                frame: selected.frame,
-                window,
-            };
-            if let Ok(peer) = runtime.navigation.attached_window_mut(owner) {
-                let has_entries = if let Some(entries) = peer.view.entry_window() {
-                    entries.dirty |= entry_view::ENTRY_DELIVERY;
-                    true
-                } else {
-                    false
-                };
-                if has_entries {
-                    let layout = peer.view.frame_layout();
-                    let entries = peer.view.entry_window().expect("entry owner");
-                    changed |= entries.poll_fitted(layout, interval);
-                    changed |= entries.poll_selection(peer.state.selection_session.as_mut());
-                    runtime.frame.optional_dirty |= entries.frame_work();
-                }
-            }
-        }
+        changed |= poll_parked_entry_work(runtime);
+        retain_frame_preview_work(runtime);
     }
     if admitted & (frame_state::SOURCE_DEMAND_DIRTY | frame_state::SOURCE_RESULTS_DIRTY) != 0 {
         if let Some(view) = runtime.navigation.source_view.as_mut() {

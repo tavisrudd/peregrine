@@ -127,6 +127,7 @@ impl EntryWindow {
     }
     pub(in crate::tui) fn defer_pick_accept(&mut self) {
         self.pending_accept = true;
+        self.dirty |= ENTRY_PREVIEW;
     }
     pub(in crate::tui) fn pick_authority(&self) -> PickAuthority {
         PickAuthority {

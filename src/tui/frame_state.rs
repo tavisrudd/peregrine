@@ -3609,6 +3609,12 @@ mod tests {
         let fixture = Fixture::new("entry-dormant-frame");
         for width in [100, 54] {
             let mut runtime = entry_session(&fixture, width);
+            let mut opening = None;
+            runtime.frame.display.redraw = false;
+            runtime.frame.optional_dirty |= PREVIEW_READY_DIRTY;
+            super::super::poll_entry_early(&mut runtime, &mut opening);
+            assert_eq!(runtime.frame.optional_dirty & PREVIEW_READY_DIRTY, 0);
+            assert!(!runtime.frame.display.redraw);
             let before = runtime
                 .navigation
                 .app
@@ -3616,7 +3622,6 @@ mod tests {
                 .as_ref()
                 .unwrap()
                 .admissions_for_test();
-            let mut opening = None;
             let (_, allocations) = crate::alloc_count::count_allocations(|| {
                 for _ in 0..100 {
                     assert!(matches!(
@@ -3784,6 +3789,11 @@ mod tests {
             refit(&mut runtime);
             settle_entry_frame(&mut runtime);
             let interval = runtime.frame.display.frame_rate.interval();
+            runtime.frame.display.redraw = false;
+            runtime.frame.optional_dirty |= PREVIEW_READY_DIRTY;
+            super::super::poll_entry_early(&mut runtime, &mut None);
+            assert_eq!(runtime.frame.optional_dirty & PREVIEW_READY_DIRTY, 0);
+            assert!(!runtime.frame.display.redraw);
             let peer = runtime.navigation.attached_window_mut(owner).unwrap();
             let before = peer.view.entry_window().unwrap().admissions_for_test();
             let (_, allocations) = crate::alloc_count::count_allocations(|| {
