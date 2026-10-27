@@ -643,6 +643,8 @@ pub(crate) mod test_provider {
         scheduled: Mutex<Option<(std::time::Instant, Effect)>>,
         pub(crate) input: std::sync::OnceLock<Arc<ResourceData>>,
         pub(crate) suspended: AtomicU64,
+        pub(crate) polls: AtomicU64,
+        pub(crate) due_queries: AtomicU64,
         pub(crate) resumed: AtomicU64,
         pub(crate) dropped: AtomicBool,
     }
@@ -697,6 +699,8 @@ pub(crate) mod test_provider {
                 scheduled: Mutex::default(),
                 input: std::sync::OnceLock::new(),
                 suspended: AtomicU64::new(0),
+                polls: AtomicU64::new(0),
+                due_queries: AtomicU64::new(0),
                 resumed: AtomicU64::new(0),
                 dropped: AtomicBool::new(false),
             });
@@ -726,6 +730,7 @@ pub(crate) mod test_provider {
             Ok(Projection::plain(std::borrow::Cow::Borrowed(source)).into())
         }
         fn poll(&self) -> Option<Effect> {
+            self.0.polls.fetch_add(1, Ordering::Relaxed);
             if let Some(effect) = self.0.effects.try_lock().ok()?.pop_front() {
                 return Some(effect);
             }
@@ -739,6 +744,7 @@ pub(crate) mod test_provider {
             None
         }
         fn due(&self) -> Option<std::time::Instant> {
+            self.0.due_queries.fetch_add(1, Ordering::Relaxed);
             self.0
                 .scheduled
                 .try_lock()

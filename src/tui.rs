@@ -3077,8 +3077,30 @@ fn follow_id_elsewhere(origin: &Path, id: &str) -> OpenJob {
 // channel-receive temporaries belong in a transient frame, not in every pass
 // of the resident loop, including passes with no result to collect.
 #[inline(never)]
-fn poll_loop_mode_update(nav: &mut Navigation, screen: ScreenSize) -> Option<navigation::Visit> {
-    nav.poll_mode_update(screen.width, screen.height)
+fn poll_loop_mode_update(
+    nav: &mut Navigation,
+    dirty: &mut u32,
+    screen: ScreenSize,
+) -> Option<navigation::Visit> {
+    if nav.optional_dirty != 0 {
+        *dirty |= nav.optional_dirty;
+        nav.optional_dirty = 0;
+    }
+    if nav.mode_poll_due.is_some_and(|due| Instant::now() >= due) {
+        *dirty |= frame_state::MODE_UPDATE_DIRTY;
+    }
+    if *dirty & frame_state::MODE_UPDATE_DIRTY == 0 {
+        return None;
+    }
+    *dirty &= !frame_state::MODE_UPDATE_DIRTY;
+    let visit = nav.poll_mode_update(screen.width, screen.height);
+    nav.mode_poll_due = nav.mode_update_due();
+    if visit.is_some() {
+        // Projection cancellation must leave the retained effect deliverable.
+        // Eligibility keeps this bit parked until the pending visit settles.
+        *dirty |= frame_state::MODE_UPDATE_DIRTY;
+    }
+    visit
 }
 
 #[inline(never)]
@@ -4559,7 +4581,12 @@ fn update_optional_work(runtime: &mut frame_state::SessionRuntime, admitted: u32
     // Each existing admission point lends only its bits. Other owners keep
     // their work until their original position in the pass; re-armed work is
     // collected at most once at that boundary.
-    let dirty = runtime.frame.optional_dirty & admitted;
+    let dirty = runtime.frame.optional_dirty
+        & admitted
+        & (frame_state::PREVIEW_READY_DIRTY
+            | frame_state::SOURCE_DEMAND_DIRTY
+            | frame_state::SOURCE_RESULTS_DIRTY
+            | frame_state::CODE_HIGHLIGHT_DIRTY);
     if dirty == 0 {
         return false;
     }
@@ -4692,6 +4719,9 @@ fn run_core_loop(
         runtime.frame.optional_dirty |=
             input_orchestration::source_results_dirty(worker_bits, collection_pending);
         if worker_bits != 0 || collection_pending {
+            // Unnamed job completions include backend host preparation. Named
+            // mode/controller publications and drain retries use the same gate.
+            runtime.frame.optional_dirty |= frame_state::MODE_UPDATE_DIRTY;
             if runtime.navigation.source_view.is_none() {
                 runtime.frame.optional_dirty |= frame_state::CODE_HIGHLIGHT_DIRTY;
             }
@@ -5788,9 +5818,11 @@ fn run_core_loop(
             && runtime.frame.input.overlay.is_none()
             && runtime.navigation.pending_source_open.is_none();
         if mode_updates_allowed {
-            if let Some(visit) =
-                poll_loop_mode_update(&mut runtime.navigation, runtime.frame.display.requested)
-            {
+            if let Some(visit) = poll_loop_mode_update(
+                &mut runtime.navigation,
+                &mut runtime.frame.optional_dirty,
+                runtime.frame.display.requested,
+            ) {
                 runtime
                     .navigation
                     .settle(visit, Return::Reload, &mut pending_visit);
@@ -6351,7 +6383,7 @@ fn run_core_loop(
                         runtime.frame.display.surface.height,
                     )
                 {
-                    runtime.frame.optional_dirty |= frame_state::SOURCE_RESULTS_DIRTY;
+                    runtime.frame.optional_dirty |= frame_state::FALLBACK_RESULTS_DIRTY;
                     runtime.frame.input.interaction_timing.forget_input(&event);
                     runtime
                         .frame
@@ -6435,7 +6467,7 @@ fn run_core_loop(
                         runtime.frame.display.surface.height,
                     )
                 {
-                    runtime.frame.optional_dirty |= frame_state::SOURCE_RESULTS_DIRTY;
+                    runtime.frame.optional_dirty |= frame_state::FALLBACK_RESULTS_DIRTY;
                     runtime.frame.input.interaction_timing.forget_input(&event);
                     runtime
                         .frame
@@ -6505,7 +6537,7 @@ fn run_core_loop(
                     runtime.frame.display.surface.height,
                 ) && !terminal_changed
                 {
-                    runtime.frame.optional_dirty |= frame_state::SOURCE_RESULTS_DIRTY;
+                    runtime.frame.optional_dirty |= frame_state::FALLBACK_RESULTS_DIRTY;
                     runtime.frame.input.interaction_timing.forget_current();
                     // The loop top already drained what the wake was for.
                     runtime
@@ -9343,6 +9375,7 @@ fn run_core_loop(
                         &mut runtime.frame.input.interaction_timing,
                     )?;
                     // The burst may have absorbed a wake's resize.
+                    runtime.frame.optional_dirty |= frame_state::FALLBACK_RESULTS_DIRTY;
                     key_input::finish_resize_burst();
                     if output.inline() {
                         let (width, height) = output.size()?;

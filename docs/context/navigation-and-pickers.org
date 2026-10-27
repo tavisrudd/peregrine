@@ -624,6 +624,14 @@ retain kernel waiting; this fact does not change polling or adoption.
   =request_update= capability serves =core/update-mode-content= without rereading
   the host. Displayed/selected identity and active lease checks precede automatic
   polling and forced requests; an ineligible preview cannot mint an update ticket.
+  Navigation arms the frame's mode-update bit when it installs a provider or
+  requests an explicit update. Mode/controller publication, backend job completion
+  and retained drain retries also arm collection. The runner preserves the bit
+  while overlays or pending visits exclude adoption. Admitted collection caches
+  the provider deadline; unrelated input neither polls the provider nor queries
+  its due locks. Deadline expiry re-arms collection without keyboard input.
+  Direct terminal and browser readers arm the same work from their signal wake
+  envelope; a real resize also preserves work whose wake it absorbed.
   Unsupported, inactive and busy requests preserve retained ready content.
   Producer-backed resources retain distinct packet and original snapshots;
   automatic and forced updates preserve both. Initial and content preparation

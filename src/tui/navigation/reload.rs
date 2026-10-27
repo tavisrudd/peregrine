@@ -174,7 +174,7 @@ impl Navigation {
     pub(super) fn mode_runtime(&self) -> &crate::mode::runtime::Runtime {
         self.mode_runtime_owner().mode_runtime()
     }
-    pub(in crate::tui) fn request_mode_update(&self) -> crate::mode::runtime::RequestUpdate {
+    pub(in crate::tui) fn request_mode_update(&mut self) -> crate::mode::runtime::RequestUpdate {
         let displayed = self
             .displayed_identity
             .as_ref()
@@ -185,6 +185,7 @@ impl Navigation {
         if self.selected_id != Some(displayed.buffer) || !self.store.is_active(displayed) {
             return crate::mode::runtime::RequestUpdate::Inactive;
         }
+        self.optional_dirty |= super::super::frame_state::MODE_UPDATE_DIRTY;
         self.mode_runtime().request_update()
     }
     pub(in crate::tui) fn mode_update_due(&self) -> Option<Instant> {
@@ -1425,6 +1426,70 @@ mod tests {
             diagnostics: Default::default(),
         }
     }
+    #[test]
+    fn mode_collection_is_dormant_until_publication_mutation_or_deadline() {
+        use std::sync::atomic::Ordering;
+        let file = File::new("armed-mode.org", "* Host\nbody\n");
+        let (mut nav, fixture) = provider_nav(&file);
+        let screen = crate::tui::ScreenSize {
+            width: 100,
+            height: 30,
+        };
+        let mut dirty = 0;
+        let collect = |nav: &mut Navigation, dirty: &mut u32| {
+            crate::tui::poll_loop_mode_update(nav, dirty, screen)
+        };
+        assert!(collect(&mut nav, &mut dirty).is_none());
+        let polls = fixture.polls.load(Ordering::Relaxed);
+        let due_queries = fixture.due_queries.load(Ordering::Relaxed);
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..100 {
+                assert!(collect(&mut nav, &mut dirty).is_none());
+            }
+        });
+        assert_eq!(allocations, 0);
+        assert_eq!(fixture.polls.load(Ordering::Relaxed), polls);
+        assert_eq!(fixture.due_queries.load(Ordering::Relaxed), due_queries);
+
+        // Publication may precede admission while an overlay or pacing owns
+        // the frame. Retain the bit until this collector is allowed to run.
+        fixture.send(fixture.generation(), Ok(effect(&nav, "* Published\n")));
+        dirty |= crate::tui::frame_state::MODE_UPDATE_DIRTY;
+        assert!(matches!(
+            collect(&mut nav, &mut dirty),
+            Some(Visit::Pending(_))
+        ));
+        assert!(fixture.polls.load(Ordering::Relaxed) > polls);
+        assert_ne!(dirty & crate::tui::frame_state::MODE_UPDATE_DIRTY, 0);
+        assert!(matches!(
+            collect(&mut nav, &mut dirty),
+            Some(Visit::Pending(_))
+        ));
+    }
+
+    #[test]
+    fn mode_deadline_is_cached_between_admitted_collections() {
+        use std::sync::atomic::Ordering;
+        let file = File::new("armed-mode-deadline.org", "* Host\n");
+        let (mut nav, fixture) = provider_nav(&file);
+        fixture.schedule(Duration::from_secs(60), effect(&nav, "* Scheduled\n"));
+        let screen = crate::tui::ScreenSize {
+            width: 100,
+            height: 30,
+        };
+        let mut dirty = 0;
+        assert!(crate::tui::poll_loop_mode_update(&mut nav, &mut dirty, screen).is_none());
+        assert!(nav.mode_poll_due.is_some());
+        let queries = fixture.due_queries.load(Ordering::Relaxed);
+        for _ in 0..100 {
+            assert!(crate::tui::poll_loop_mode_update(&mut nav, &mut dirty, screen).is_none());
+        }
+        assert_eq!(fixture.due_queries.load(Ordering::Relaxed), queries);
+        nav.mode_poll_due = Some(Instant::now());
+        assert!(crate::tui::poll_loop_mode_update(&mut nav, &mut dirty, screen).is_none());
+        assert!(fixture.due_queries.load(Ordering::Relaxed) > queries);
+    }
+
     fn provider_pending(nav: &mut Navigation) -> PendingVisit {
         let Some(Visit::Pending(pending)) = nav.poll_mode_update(100, 30) else {
             panic!("provider update must use shared publication");
@@ -2053,8 +2118,19 @@ mod tests {
             .unwrap()
             .applicable(&owner));
         assert!(!nav.finish_reload(*pending.reload.unwrap(), prepared));
+        let screen = crate::tui::ScreenSize {
+            width: 100,
+            height: 30,
+        };
+        let mut dirty = 0;
+        assert!(crate::tui::poll_loop_mode_update(&mut nav, &mut dirty, screen).is_none());
+        assert_eq!(dirty, 0);
         picker.preview.restore(&mut nav);
-        let retry = provider_pending(&mut nav);
+        let Some(Visit::Pending(retry)) =
+            crate::tui::poll_loop_mode_update(&mut nav, &mut dirty, screen)
+        else {
+            panic!("restoration must re-arm retained effects")
+        };
         assert!(finish(&mut nav, retry));
         assert!(nav.app.source.contains("new body"));
         assert!(nav.poll_mode_update(100, 30).is_none());

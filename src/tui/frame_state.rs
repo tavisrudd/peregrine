@@ -35,11 +35,15 @@ pub(super) const SOURCE_DEMAND_DIRTY: u32 = 1 << 0;
 pub(super) const SOURCE_RESULTS_DIRTY: u32 = 1 << 1;
 pub(super) const CODE_HIGHLIGHT_DIRTY: u32 = 1 << 2;
 pub(super) const PREVIEW_READY_DIRTY: u32 = 1 << 3;
+pub(super) const MODE_UPDATE_DIRTY: u32 = 1 << 4;
+/// Direct readers have a signal envelope rather than named doorbell bits.
+pub(super) const FALLBACK_RESULTS_DIRTY: u32 = SOURCE_RESULTS_DIRTY | MODE_UPDATE_DIRTY;
 pub(super) const OPTIONAL_WORK_NAMES: &[(u32, &str)] = &[
     (SOURCE_DEMAND_DIRTY, "source demand"),
     (SOURCE_RESULTS_DIRTY, "source results"),
     (CODE_HIGHLIGHT_DIRTY, "code highlighting"),
     (PREVIEW_READY_DIRTY, "preview readiness"),
+    (MODE_UPDATE_DIRTY, "mode updates"),
 ];
 pub(super) struct FrameInput {
     pub overlay: Overlay,
@@ -2269,7 +2273,7 @@ impl FrameRuntime {
             (navigation.header().due(), "header-hold", Animation),
             (
                 mode_updates_allowed
-                    .then(|| navigation.mode_update_due())
+                    .then_some(navigation.mode_poll_due)
                     .flatten(),
                 "mode-update",
                 Interaction,

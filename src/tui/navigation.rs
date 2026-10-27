@@ -903,6 +903,10 @@ struct DetachedBuffers {
 type DeferredDisposal = super::entry_view::Retirement<DetachedBuffers>;
 
 pub(super) struct Navigation {
+    /// Mutations awaiting the frame-owned ordered collectors.
+    pub(super) optional_dirty: u32,
+    /// Provider deadline captured only after admitted collection.
+    pub(super) mode_poll_due: Option<std::time::Instant>,
     /// Startup pane identity, used only for explicit client refresh.
     pub(super) tmux_pane: Option<std::ffi::OsString>,
     /// Explicit startup defaults for newly admitted source interpretations.
@@ -1335,6 +1339,8 @@ impl Navigation {
             (Some(id), ProviderIdentity::Registered(initial.lease))
         };
         let mut nav = Self {
+            optional_dirty: super::frame_state::MODE_UPDATE_DIRTY,
+            mode_poll_due: None,
             tmux_pane: None,
             source_layout: super::line_wrap::Defaults::default(),
             pending_initial_source: None,
@@ -1566,6 +1572,8 @@ impl Navigation {
     /// Put another view on screen for a preview, leaving the file on screen
     /// as it is, and return the view it replaces.
     pub(super) fn replace_display(&mut self, parts: DisplayedParts) -> DisplayedParts {
+        self.optional_dirty |= super::frame_state::MODE_UPDATE_DIRTY;
+        self.mode_poll_due = None;
         let replaced = DisplayedParts {
             identity: self
                 .displayed_identity
@@ -1914,6 +1922,8 @@ impl Navigation {
         self.name_selected_window();
         self.mode_runtime_owner().resume_runtime();
         self.displayed_identity = Some(identity);
+        self.optional_dirty |= super::frame_state::MODE_UPDATE_DIRTY;
+        self.mode_poll_due = None;
         if let Some(ProviderIdentity::Returned(_)) = &self.displayed_identity {
             let ProviderIdentity::Returned(lease) = self.displayed_identity.take().unwrap() else {
                 unreachable!()
