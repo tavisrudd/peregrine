@@ -217,9 +217,16 @@ fn fill(pool: &'static LanePool) {
     }
 }
 
+#[cfg(test)]
+thread_local! {
+    static TEST_SUBMISSIONS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 /// Runs `task` on an idle thread of `lane`, or on a new one. Fails only when
 /// a new thread cannot be started; the task is then dropped unrun.
 pub(super) fn submit(lane_kind: Lane, task: Task) -> io::Result<()> {
+    #[cfg(test)]
+    TEST_SUBMISSIONS.set(TEST_SUBMISSIONS.get() + 1);
     submit_to(lane(lane_kind), task)
 }
 
@@ -475,6 +482,14 @@ pub(crate) mod hop_access {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn retirement_burst_shares_pool_submission() {
+        super::TEST_SUBMISSIONS.set(0);
+        crate::tui::entry_view::retirement_submission_burst(|| {
+            assert_eq!(super::TEST_SUBMISSIONS.get(), 1);
+        });
+    }
+
     use super::*;
     use crate::worker::WorkerJob;
     use std::sync::mpsc;

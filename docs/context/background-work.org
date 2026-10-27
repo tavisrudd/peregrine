@@ -75,6 +75,14 @@ only part of preparation and cannot finish a preview sample. Existing entry
 publication facts keep their initiating relationship independently.
 
 * Modules
+Ordinary =Retired= values share one retirement drain. Enqueue and the drain's
+empty-to-idle transition use the same lock; the worker detaches groups of at
+most 16 values and destroys them outside the lock. A value already on a worker
+is destroyed there immediately. Presentation-fenced =Retirement= jobs keep
+their separate service lifetime and cancellation behavior. If pool submission
+fails, the unrun drain releases queued values on the submitting thread, as the
+former individual jobs did on submission failure.
+
 =src/worker/pool.rs= runs finite =WorkerJob= work (every spawn variant but the
 service ones) on reused threads. A job takes an available thread or, when none
 is available, a new one at once, so a job blocked on a child process never delays

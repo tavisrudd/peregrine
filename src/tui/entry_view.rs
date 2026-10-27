@@ -33,7 +33,7 @@ use std::{
     collections::VecDeque,
     io,
     path::{Path, PathBuf},
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, OnceLock},
     time::Duration,
 };
 
@@ -850,10 +850,135 @@ fn project_directory(
     })
 }
 
+// A single drain owns all ordinary retirements. The lock covers both enqueue
+// and the transition to idle; payload destructors never run while it is held.
+const RETIRE_GROUP_LIMIT: usize = 16;
+
+#[derive(Default)]
+struct RetirementBatch {
+    state: Mutex<RetirementBatchState>,
+    #[cfg(test)]
+    before_idle: Mutex<Option<Box<dyn FnOnce() + Send>>>,
+}
+
+#[derive(Default)]
+struct RetirementBatchState {
+    running: bool,
+    values: VecDeque<Box<dyn Send>>,
+}
+
+struct RetirementDrain {
+    batch: Arc<RetirementBatch>,
+    armed: bool,
+}
+
+impl RetirementBatch {
+    fn enqueue(self: &Arc<Self>, value: impl Send + 'static) {
+        let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        state.values.push_back(Box::new(value));
+        if state.running {
+            return;
+        }
+        state.running = true;
+        drop(state);
+        let drain = RetirementDrain {
+            batch: Arc::clone(self),
+            armed: true,
+        };
+        drop(WorkerJob::spawn("entry-retire", move |_| {
+            drain.run();
+            Ok(())
+        }));
+    }
+}
+
+impl RetirementDrain {
+    fn run(mut self) {
+        loop {
+            let mut state = self.batch.state.lock().unwrap_or_else(|e| e.into_inner());
+            if state.values.is_empty() {
+                #[cfg(test)]
+                if let Some(hook) = self.batch.before_idle.lock().unwrap().take() {
+                    hook();
+                }
+                state.running = false;
+                self.armed = false;
+                return;
+            }
+            let count = state.values.len().min(RETIRE_GROUP_LIMIT);
+            let group: Vec<_> = state.values.drain(..count).collect();
+            drop(state);
+            drop(group);
+        }
+    }
+}
+
+impl Drop for RetirementDrain {
+    fn drop(&mut self) {
+        if !self.armed {
+            return;
+        }
+        // A rejected pool submission drops its closure on the submitter, as
+        // the original retirement path did. Release queued values outside the
+        // lock and leave later enqueues free to start a new drain.
+        let values = {
+            let mut state = self.batch.state.lock().unwrap_or_else(|e| e.into_inner());
+            state.running = false;
+            std::mem::take(&mut state.values)
+        };
+        drop(values);
+    }
+}
+
 // Retired projections and the final discovery owner release their bulk storage
 // on workers, including cancellation and stale-result paths.
 fn retire<T: Send + 'static>(value: T) {
-    retire_with_options(value, RetirementOptions::default());
+    if WorkerPermit::current().is_some() {
+        drop(value);
+        return;
+    }
+    static BATCH: OnceLock<Arc<RetirementBatch>> = OnceLock::new();
+    BATCH
+        .get_or_init(|| Arc::new(RetirementBatch::default()))
+        .enqueue(value);
+}
+
+#[cfg(test)]
+pub(crate) fn retirement_submission_burst(check: impl FnOnce()) {
+    struct Probe(std::sync::mpsc::Sender<bool>);
+    impl Drop for Probe {
+        fn drop(&mut self) {
+            self.0.send(WorkerPermit::current().is_some()).unwrap();
+        }
+    }
+    struct Held {
+        entered: std::sync::mpsc::Sender<()>,
+        release: std::sync::mpsc::Receiver<()>,
+    }
+    impl Drop for Held {
+        fn drop(&mut self) {
+            self.entered.send(()).unwrap();
+            self.release.recv_timeout(Duration::from_secs(3)).unwrap();
+        }
+    }
+    let batch = Arc::new(RetirementBatch::default());
+    let (entered, started) = std::sync::mpsc::channel();
+    let (release, held) = std::sync::mpsc::channel();
+    batch.enqueue(Held {
+        entered,
+        release: held,
+    });
+    started.recv_timeout(Duration::from_secs(3)).unwrap();
+    let (send, received) = std::sync::mpsc::channel();
+    for _ in 0..40 {
+        batch.enqueue(Probe(send.clone()));
+    }
+    batch.enqueue((vec![0_u8; 1024 * 1024], Probe(send)));
+    check();
+    release.send(()).unwrap();
+    for _ in 0..41 {
+        assert!(received.recv_timeout(Duration::from_secs(3)).unwrap());
+    }
 }
 
 #[derive(Default)]
@@ -6121,6 +6246,54 @@ mod tests {
         assert_eq!(target("broken-link"), None);
         assert_eq!(target("pipe"), None);
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn retirement_enqueue_racing_idle_transition_starts_another_drain() {
+        struct Probe(std::sync::mpsc::Sender<bool>);
+        impl Drop for Probe {
+            fn drop(&mut self) {
+                self.0.send(WorkerPermit::current().is_some()).unwrap();
+            }
+        }
+        let batch = Arc::new(RetirementBatch::default());
+        let (at_idle, idle) = std::sync::mpsc::channel();
+        let (release, resume) = std::sync::mpsc::channel();
+        *batch.before_idle.lock().unwrap() = Some(Box::new(move || {
+            at_idle.send(()).unwrap();
+            resume.recv_timeout(Duration::from_secs(3)).unwrap();
+        }));
+        let (send, received) = std::sync::mpsc::channel();
+        batch.enqueue(Probe(send.clone()));
+        assert!(received.recv_timeout(Duration::from_secs(3)).unwrap());
+        idle.recv_timeout(Duration::from_secs(3)).unwrap();
+        let (attempting, attempted) = std::sync::mpsc::channel();
+        let other = Arc::clone(&batch);
+        let thread = std::thread::spawn(move || {
+            attempting.send(()).unwrap();
+            other.enqueue(Probe(send));
+        });
+        attempted.recv_timeout(Duration::from_secs(3)).unwrap();
+        release.send(()).unwrap();
+        thread.join().unwrap();
+        assert!(received.recv_timeout(Duration::from_secs(3)).unwrap());
+    }
+
+    #[test]
+    fn rejected_retirement_submission_clears_running_and_drops_on_caller() {
+        struct Probe(std::sync::mpsc::Sender<bool>);
+        impl Drop for Probe {
+            fn drop(&mut self) {
+                self.0.send(WorkerPermit::current().is_some()).unwrap();
+            }
+        }
+        let batch = Arc::new(RetirementBatch::default());
+        let (send, received) = std::sync::mpsc::channel();
+        WorkerJob::<()>::fail_next_start_for_test();
+        batch.enqueue(Probe(send.clone()));
+        assert!(!received.recv_timeout(Duration::from_secs(3)).unwrap());
+        batch.enqueue(Probe(send));
+        assert!(received.recv_timeout(Duration::from_secs(3)).unwrap());
     }
 
     #[test]
