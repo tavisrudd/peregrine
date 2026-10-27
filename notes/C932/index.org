@@ -10,10 +10,19 @@
 :ID: org:01a17a56-baad-77d9-aeb5-c4ee9946aa40
 :ADDED: [2026-10-26 Mon 15:31]
 :END:
+:CLOCK:
+CLOCK: [2026-10-26 Mon 15:33]--[2026-10-26 Mon 15:35] => 0:02
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-26 Mon 15:33]
   Agent: opus-5.5-medium
   Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
+- Clock-in [2026-10-26 Mon 15:33]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17a58-bf77-7a03-a6bb-558e7380ff1c
+- Clock-out [2026-10-26 Mon 15:35]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17a58-bf77-7a03-a6bb-558e7380ff1c
 :END:
 #+title: C932 — Passive preview for directory links
 #+date: 2026-10-26
@@ -60,15 +69,47 @@ Done when:
 Stop and record if: the =x d= producer cannot be reused without copying it, or
 it needs a new owner or a user-visible policy choice.
 
-* TODO Passive preview for directory links
+* TODO Shared directory listing previews
 :PROPERTIES:
 :ID: org:01a17a56-baad-77d9-aeb5-c4eb05a85935
 :ADDED: [2026-10-26 Mon 15:31]
 :END:
 
-Refine this headline into a short, concrete outcome or unit of work before
-dispatch. Put dependencies in Context and detailed steps and the stopping
-condition in this task body.
+Reuse the existing entry preview producer for directory destinations, through
+the shared auxiliary preview engine. Preserve directory-picker behavior and
+validate passive preview at both required terminal widths. Stop before changing
+link-companion readiness policy without a decision.
 
-Keep task notes under the relevant TODO heading. Add reports and pinned
-=file-rev:= links here as work proceeds.
+Paused for the day. Producer reuse and the readiness-policy boundary have
+been traced; the worker branch is clean with no source changes to commit.
+Next: resolve the question below, then implement shared producer reuse,
+add regression coverage and run the required terminal and code checks.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a17a5a-393a-71e1-9998-4708a944dd4e
+:ADDED: [2026-10-26 Mon 15:34]
+:END:
+The directory renderer is reusable. [[file-rev:ba4375f5:src/tui/entry_view.rs][EntryPreparation]] already
+prepares the bounded directory provider through =EntrySource::load_preview=;
+exposing that producer to the link adapter needs no second renderer or owner.
+
+The asynchronous gate needs a policy decision before implementation.
+[[file-rev:ba4375f5:src/tui/link_preview.rs][Ordinary link companions]] construct a synchronous
+=AuxiliaryPreview=. Only action inspection opts into asynchronous readiness.
+[[file-rev:ba4375f5:src/tui/preview.rs][The shared readiness policy]] explicitly keeps synchronous
+loading behind the host interaction barrier. Directory classification happens
+inside the worker, after that barrier is established, so reusing the loader
+alone would not satisfy the requirement that point movement never waits.
+
+May ordinary passive link companions opt into the existing asynchronous policy
+for all targets? This would keep point movement responsive before directory
+classification and reuse the existing empty-first-pane and retained-previous-pane
+behavior. It also changes file-link preview timing and requires a small change
+in the companion host, outside the listed target-resolution/loading paths.
+Alternatively, directory-only readiness requires a worker classification handoff
+in the shared preview owner before the directory scan; please confirm that
+larger route if file-link timing must stay unchanged.
+
+No source changes or commits were made. The card's policy-choice stop rule
+applies; implementation and terminal validation await the decision.
