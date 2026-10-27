@@ -1,0 +1,60 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C952
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   2026-10-27 print comparisons (C943, C944, C402): A/A null ranges of 0.92-1.08 at 100 columns on quiet hosts, within 1 percent at 54
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 5af088f9-b20d-428b-a0bc-2bc332248475
+:ID: org:01a17ed2-7a3b-71c0-8848-d2868748efd5
+:ADDED: [2026-10-27 Tue 12:24]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-27 Tue 12:25]
+  Agent: opus-5.5-medium
+  Session-ID: 5af088f9-b20d-428b-a0bc-2bc332248475
+:END:
+#+title: C952 — Print comparison nulls are noisy at 100 columns
+#+date: 2026-10-27
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a17ed2-7a3b-71c0-8848-d2850209d328
+:ADDED: [2026-10-27 Tue 12:24]
+:END:
+
+Global: the full-tier =scripts/bench_ab.py= print comparison. On 2026-10-27
+three comparisons on quiet hosts (load 1.1 to 1.7, core 18, six rounds,
+rotating path layouts) showed per-round A/A null ranges of about 0.92 to
+1.08 at 100 columns on the window plan, the code review report and the ADR,
+and 0.96 to 1.04 on README, while the same documents at 54 columns stayed
+within about 1 percent. C944 lost a gate reading to it. The noise follows
+the width, not host load, so it is likely in the workload (a one-off cost
+inside the N/2N differencing at 100 columns, or a layout-dependent path)
+rather than in the host.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a17ed2-7a3b-71c0-8848-d2843a4625f3
+:ADDED: [2026-10-27 Tue 12:24]
+:END:
+
+- Allowed paths: =scripts/bench_ab.py=, =scripts/bench.py= and their tests;
+  renderer code only with supervisor approval if the cause is a real
+  per-copy cost.
+- Done when: the cause of the 100-column variance is named from the raw
+  rows; the A/A null at 100 columns is within 1 percent on those documents
+  in one quiet-host run, or the card records why it cannot be.
+- Stop and record if: the cause is a renderer cost that varies with input
+  path layout; report it as a finding instead of masking it.
+
+* TODO Print comparison nulls are noisy at 100 columns
+:PROPERTIES:
+:ID: org:01a17ed2-7a3b-71c0-8848-d283c74e56c7
+:ADDED: [2026-10-27 Tue 12:24]
+:END:
+
+Analyse raw-print.jsonl from the 2026-10-27 receipts first; no new runs
+until the cause is hypothesised.
