@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C952
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   2026-10-27 print comparisons (C943, C944, C402): A/A null ranges of 0.92-1.08 at 100 columns on quiet hosts, within 1 percent at 54
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,42 @@
 :ID: org:01a17ed2-7a3b-71c0-8848-d2868748efd5
 :ADDED: [2026-10-27 Tue 12:24]
 :END:
+:CLOCK:
+CLOCK: [2026-10-27 Tue 12:26]--[2026-10-27 Tue 12:26] => 0:00
+CLOCK: [2026-10-27 Tue 12:27]--[2026-10-27 Tue 12:27] => 0:00
+CLOCK: [2026-10-27 Tue 12:35]--[2026-10-27 Tue 12:36] => 0:01
+CLOCK: [2026-10-27 Tue 12:37]--[2026-10-27 Tue 12:38] => 0:01
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-27 Tue 12:25]
+  Agent: opus-5.5-medium
+  Session-ID: 5af088f9-b20d-428b-a0bc-2bc332248475
+- Clock-in [2026-10-27 Tue 12:26]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a17ed3-69cb-7383-9300-5ed407038934
+- Clock-out [2026-10-27 Tue 12:26]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a17ed3-69cb-7383-9300-5ed407038934
+- Clock-in [2026-10-27 Tue 12:27]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a17ed3-69cb-7383-9300-5ed407038934
+- Clock-out [2026-10-27 Tue 12:27]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a17ed3-69cb-7383-9300-5ed407038934
+- Clock-in [2026-10-27 Tue 12:35]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a17ed3-69cb-7383-9300-5ed407038934
+- Clock-out [2026-10-27 Tue 12:36]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a17ed3-69cb-7383-9300-5ed407038934
+- Clock-in [2026-10-27 Tue 12:37]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a17ed3-69cb-7383-9300-5ed407038934
+- Clock-out [2026-10-27 Tue 12:38]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a17ed3-69cb-7383-9300-5ed407038934
+- Card state STARTED → DONE [2026-10-27 Tue 12:38]
+  Note: a99898b6 print gate on instructions:u; kernel kept as a diagnostic
   Agent: opus-5.5-medium
   Session-ID: 5af088f9-b20d-428b-a0bc-2bc332248475
 :END:
@@ -50,11 +84,92 @@ rather than in the host.
 - Stop and record if: the cause is a renderer cost that varies with input
   path layout; report it as a finding instead of masking it.
 
-* TODO Print comparison nulls are noisy at 100 columns
+* DONE Print comparison nulls are noisy at 100 columns
 :PROPERTIES:
 :ID: org:01a17ed2-7a3b-71c0-8848-d283c74e56c7
 :ADDED: [2026-10-27 Tue 12:24]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-27 Tue 12:38] \\
+  Agent: opus-5.5-medium
+  Session-ID: 5af088f9-b20d-428b-a0bc-2bc332248475
+:END:
 
 Analyse raw-print.jsonl from the 2026-10-27 receipts first; no new runs
 until the cause is hypothesised.
+
+The raw rows point first to arm order, with layout and order confounded by
+round. In the C402 print receipt, the window plan at 100 columns has null
+ratios 0.925 and 0.922 in layouts 0 and 1, 1.008 and 0.999 in layouts 2
+and 3, and 1.073 and 1.080 in layouts 4 and 5. The first arm is control,
+candidate, and control-null respectively. Within each round all arms use
+the same N path and the same 2N path. For layout 0, control is 69.612M
+instructions at N and 109.236M at 2N; null is 66.753M and 103.405M.
+The roughly 2.9M and 5.8M excesses survive subtraction as about 3.0M.
+Layout 4 reverses the first arm and the excess: null exceeds control by
+2.6M at N and 5.3M at 2N. The review report and README show the same
+order pattern; at 54 columns the window plan stays near 1.0. The ADR has
+smaller, less regular absolute differences, amplified by its smaller delta.
+
+The six-document C944 receipt shows a similar first-arm pattern. The day
+full receipt does not: its window-plan null ranges 0.989 to 1.003. The two
+short C944 receipts instead show a 1.064 to 1.066 window-plan null at
+layout 0: control N alone is about 2.1M above null, while 2N is close.
+README in those receipts has approximately 8M differences at both sizes
+in layouts 1, 4 and 5, largely cancelling in the per-copy ratio. These
+cases rule out one uniform explanation for every swing.
+
+The event is =instructions= without a user or kernel qualifier: raw rows
+contain their combined count, not separate kernel counts. Page faults are
+also recorded, but their differences do not establish where instructions
+were spent. Identical paths within a round rule out differing input path
+layouts between the two control arms; they do not rule out path-sensitive
+renderer cost across layouts, or other process-to-process variation. The
+receipts alone do not locate the excess in renderer or kernel code.
+
+Plan: after review, isolate user and kernel instruction counts at N and 2N
+for the same cases while independently varying arm order and path layout.
+Retain the first-arm effect and compare absolute counts as well as the
+per-copy null. If user counts reveal a real path-dependent renderer cost,
+record it and stop at the card's renderer approval gate; do not normalize
+or discard it to force the null within one percent.
+
+
+The approved diagnostic separated user and kernel instructions on core 19,
+with three cyclic arm orders at every layout, N and 2N, and both widths.
+All arms used the same retained binary and output hashes agreed within each
+case. Counters were fully enabled. Across these cases, user-instruction null
+ratios stayed between 0.9994 and 1.0004. Across layouts, the observed user
+per-copy counts varied by at most 0.09 percent for these documents.
+
+The large reproduced first-arm excess was in kernel instructions. In the
+first sweep at 100 columns, README's first arm exceeded the median of the
+other arms by 7.9 to 10.3M kernel instructions at N and 7.9 to 12.2M at
+2N across layouts 1 through 5, whichever arm ran first. User counts did
+not show a corresponding excess. The effect largely disappeared in later
+sweeps, and the review report did not reproduce a comparably large excess.
+The window plan had isolated 2N kernel outliers, including a later arm, so
+first position alone does not explain every fluctuation. The original rows
+cannot independently assign their combined counts to user or kernel work;
+the new run supports kernel work as the cause of the reproduced pattern,
+without identifying a particular kernel operation.
+
+Proposed harness fix: use =instructions:u= for the print instruction
+comparison and its A/A gate, and retain separate =instructions:k= as a
+diagnostic rather than silently dropping kernel work. Keep N and 2N raw
+counts, rotating layouts, arm order, and parity checks visible. A discarded
+per-round warm-up would not address the observed later-arm kernel outliers.
+The measurements do not show a material path-dependent renderer cost in
+these cases; they do not prove that other documents or revisions lack one.
+
+
+The harness now compares user instructions and records kernel instructions
+separately, with the policy named in new receipts. Raw N and 2N rows retain
+both counters, path layout and arm order. In the short 100-column window
+plan comparison, output parity passed and the user null ranged from 0.99987
+to 1.00013 over three layouts; counters were fully enabled. This is a short
+smoke check, not a full retained-release comparison. The focused harness
+unit tests and formatting check passed. Per the requested bounded validation,
+full workspace tests and clippy were not rerun.
+
+Branch change: =a99898b6=.
