@@ -4,14 +4,14 @@ use super::buffer::{PickerPanel, PickerRows};
 use super::help::CommandBindings;
 use super::keymap::{CommandContext, CommandName, Keymap};
 use super::orderless::Candidate;
-use super::search_ui::SearchSelection;
+use super::search_ui;
+use super::search_ui::{MenuInteraction, SearchSelection};
 use super::window::{FrameLayout, ResponsivePolicy};
 use super::{
     canvas::Canvas,
     search_ui::{draw_query_prompt, draw_result},
     selection_counter, App, Orderless, ScreenSize, SourceView, ViewCommand, SEARCH_PROMPT_STYLE,
 };
-use super::{search_ui, source_view};
 use crate::command_name::{NameDisplay, Namespace};
 #[cfg(test)]
 use crate::mode::MajorMode;
@@ -117,6 +117,15 @@ impl SearchSelection for CommandPalette {
     }
     fn select_index(&mut self, index: usize) {
         self.selected = index;
+    }
+}
+
+impl MenuInteraction for CommandPalette {
+    fn query_input(&mut self) -> (&mut String, &mut usize) {
+        (&mut self.query, &mut self.input_cursor)
+    }
+    fn refresh_menu(&mut self) {
+        self.refresh();
     }
 }
 
@@ -279,27 +288,7 @@ impl CommandPalette {
                             return Action::Run(command);
                         }
                     }
-                    A::Endpoint(last) => changed = self.select_endpoint(last),
-                    A::Step { amount, wrap } => {
-                        self.step(amount, wrap);
-                        changed = true;
-                    }
-                    A::Page(amount) => {
-                        self.step(amount, false);
-                        changed = true;
-                    }
-                    A::EditCommand(command)
-                        if search_ui::edit_search_query(
-                            &mut self.query,
-                            &mut self.input_cursor,
-                            Some(command),
-                            Some(*key),
-                        ) == source_view::QueryEdit::Changed =>
-                    {
-                        self.refresh();
-                        changed = true;
-                    }
-                    _ => {}
+                    action => changed = self.apply_menu_action(action, *key),
                 }
             }
             Event::Mouse(mouse) => {
