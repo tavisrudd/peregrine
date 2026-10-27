@@ -741,6 +741,11 @@ retain kernel waiting; this fact does not change polling or adoption.
   buffer follows its drawer setting; other Org files use their default hidden
   policy. Current parsed documents pass their retained text, mode and drawer
   setting to the label worker; other file candidates use their normal loader.
+  Each Org mark source retains its full text's shared =TodoKeywords= facts.
+  Metadata classification and marked-line fragments consume that same table,
+  so declarations outside the fragment preserve custom keyword faces and active
+  or done markers. Both rings and external-file labels use this one path;
+  fragments never synthesize declarations or parse a separate keyword grammar.
   A fresh file-mark preview keeps the ResourceData returned by its coherent
   loading envelope, so the displayed bytes and freshness stamp come from the
   same accepted file generation.

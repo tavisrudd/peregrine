@@ -440,6 +440,101 @@ fn commit_target_renders_git_show_and_draws_current_line() {
 }
 
 #[test]
+fn mark_fragments_keep_full_source_custom_keyword_facts() {
+    use crate::render::{HeadingDisplay, KeywordMarkers};
+    let previous = crate::render::heading_display();
+    crate::render::set_heading_display(HeadingDisplay {
+        keyword_markers: KeywordMarkers::Complement,
+        ..previous
+    });
+    let text = "#+TODO: NEXT(n) | FIXED(f)\n#+seq_todo: OPEN SHUT\n#+TYP_TODO: BUG | CLOSED\n\n* NEXT Plan\n* FIXED Finished\n* OPEN Work\n* SHUT Complete\n* BUG Investigate\n* CLOSED Resolved\n";
+    let whole = crate::document::OutlineDocument::org(text);
+    for width in [100, 54] {
+        let full = crate::render::render_view_with_source_highlighting(
+            &whole,
+            width,
+            true,
+            &crate::folds::Folds::new(),
+            true,
+            true,
+            crate::render::ParagraphLayout::for_mode(&crate::mode::ORG_MODE),
+            whole.literals().view(0..whole.len()),
+            Some(whole.todo_keywords()),
+        );
+        let source =
+            crate::tui::mark_picker::MarkSource::new(&crate::mode::ORG_MODE, text.to_owned(), None);
+        for (line, marker) in [(5, "☐"), (6, "☑"), (7, "☐"), (8, "☑"), (9, "☐"), (10, "☑")]
+        {
+            let row = crate::tui::mark_picker::colored_mark_line(&source, line, width).unwrap();
+            let plain = ov_text::strip_ansi(&row);
+            let expected = full
+                .text
+                .lines()
+                .nth(full.row_for_line(line).unwrap())
+                .unwrap();
+            assert_eq!(
+                plain,
+                ov_text::strip_ansi(expected),
+                "line {line} at {width}"
+            );
+            assert!(plain.contains(marker), "{plain}");
+        }
+        let other = crate::tui::mark_picker::MarkSource::new(
+            &crate::mode::ORG_MODE,
+            "* NEXT Not declared here\n".to_owned(),
+            None,
+        );
+        let row = crate::tui::mark_picker::colored_mark_line(&other, 1, width).unwrap();
+        assert!(!ov_text::strip_ansi(&row).contains('☐'));
+    }
+    let path = std::env::temp_dir().join(format!("ov-mark-keywords-{}.org", std::process::id()));
+    // The active buffer's retained declarations, rather than a newer disk
+    // version, must supply facts to either ring's label worker.
+    std::fs::write(&path, "* NEXT Different disk interpretation\n").unwrap();
+    for ring in [
+        crate::tui::mark_picker::Ring::Global,
+        crate::tui::mark_picker::Ring::Buffer,
+    ] {
+        let app = App::new(text, &path, 100, 30);
+        app.buffer.marks().push(app.mark_for_line(5, 0, 0).unwrap());
+        let nav = test_nav(app, &crate::tui::GlobalMarkRing::default(), &path);
+        let mut picker = crate::tui::mark_picker::MarkPicker::new(&nav, &whole, ring);
+        picker.wait_for_labels();
+        let source = &picker.sources[&(path.clone(), None)];
+        let row = crate::tui::mark_picker::colored_mark_line(source, 5, 100).unwrap();
+        let plain = ov_text::strip_ansi(&row);
+        assert!(plain.contains("☐ NEXT Plan"), "{plain}");
+    }
+    // A global mark in an external file instead uses that file's declarations.
+    std::fs::write(&path, text).unwrap();
+    let mut ring = crate::tui::GlobalMarkRing::default();
+    ring.push(crate::tui::FileMark::source(
+        &path,
+        None,
+        crate::tui::SourceMark {
+            exact: None,
+            line: 6,
+            column: 0,
+            screen_offset: 0,
+        },
+    ));
+    let app = App::new("* Here\n", Path::new("here.org"), 100, 30);
+    let nav = test_nav(app, &ring, Path::new("here.org"));
+    let mut picker = crate::tui::mark_picker::MarkPicker::new(
+        &nav,
+        &crate::document::OutlineDocument::org("* Here\n"),
+        crate::tui::mark_picker::Ring::Global,
+    );
+    picker.wait_for_labels();
+    let row =
+        crate::tui::mark_picker::colored_mark_line(&picker.sources[&(path.clone(), None)], 6, 100)
+            .unwrap();
+    assert!(ov_text::strip_ansi(&row).contains("☑ FIXED Finished"));
+    std::fs::remove_file(path).unwrap();
+    crate::render::set_heading_display(previous);
+}
+
+#[test]
 fn mark_rows_use_org_and_markdown_render_colors() {
     for (name, source, line) in [
         ("sample.org", "* TODO Review\nText with =code=\n", 1),

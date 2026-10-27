@@ -739,6 +739,8 @@ bases or absolute/home-relative links retain their existing target behavior.
   same scanner. Tree rows (=HeadingLabels= in =src/tui/document_outline.rs=,
   through =outline_rows=) render with the document's table instead of
   synthetic declaration lines.
+  Mark-picker fragments likewise receive the full mark source's shared keyword
+  table through =RenderInput::todo=, including declarations outside their slice.
 - =src/tui/document_outline.rs= constructs document outline data and its tree
   label adapters. Document buffers add a preamble entry to their outline data before headings
   through the shared =PreambleEntry= interface. The entry has a source offset

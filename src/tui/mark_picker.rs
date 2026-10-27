@@ -34,7 +34,7 @@ use crate::{
     document::{OutlineDocument, Projection},
     mode::{mode_for, MajorMode},
     paths::display_path,
-    render::{document_title, render_view_with_layout, visible_width},
+    render::{document_title, render_view_with_source_highlighting, visible_width, TodoKeywords},
 };
 use bat::{
     line_range::{LineRange, LineRanges},
@@ -180,6 +180,8 @@ pub(super) struct MarkSource {
     pub(super) blocks: Vec<(usize, usize)>,
     /// Metadata subtrees omitted by this source's drawer visibility policy.
     hidden_metadata: Vec<(usize, usize)>,
+    /// Full-source Org keyword facts, shared by metadata and every fragment.
+    todo: Option<Cow<'static, TodoKeywords>>,
     /// Parsed title and its physical source row, from this interpretation's
     /// document capability.
     title: Option<(usize, String)>,
@@ -210,9 +212,17 @@ impl MarkSource {
             .into_iter()
             .map(|(start, end)| (line_of(start), line_of(end.saturating_sub(1))))
             .collect();
-        let hidden_metadata = if mode.org_source() {
-            crate::render::visible_source(&text, &crate::folds::Folds::new(), show_drawers)
-                .hidden_metadata
+        let todo = mode.org_source().then(|| TodoKeywords::scan(&text));
+        let hidden_metadata = if let Some(todo) = &todo {
+            crate::render::visible_source_with_rules(
+                &text,
+                &crate::folds::Folds::new(),
+                show_drawers,
+                crate::render::MarkupRules::Org,
+                crate::document::LiteralView::NONE,
+                Some(todo),
+            )
+            .hidden_metadata
         } else {
             Vec::new()
         };
@@ -228,6 +238,7 @@ impl MarkSource {
             colored_lines: HashMap::new(),
             blocks,
             hidden_metadata,
+            todo,
             title,
         }
     }
@@ -372,14 +383,16 @@ pub(super) fn colored_mark_line(source: &MarkSource, line: usize, width: usize) 
         document.close_block(opener, &mut fragment);
     }
     let prepared = source.mode.prepare(&fragment, None);
-    let rendered = render_view_with_layout(
+    let rendered = render_view_with_source_highlighting(
         &prepared,
         width.max(20),
         true,
         &crate::folds::Folds::new(),
         true,
+        true,
         crate::render::ParagraphLayout::for_mode(source.mode),
         prepared.literal_view(),
+        source.todo.as_deref(),
     );
     let local_line = line - first + 1;
     let row = rendered.row_for_line(local_line)?;
