@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C112
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-09-29: in Org paragraph wrapping, do not break inside [yyyy-mm-dd Day] and similar timestamps; wrap after the closing ]
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,21 @@
 :ID:       org:01a0eec0-b65f-7e0e-8a46-4ebf073798dc
 :ADDED:    [2026-09-29 Tue 13:00]
 :END:
+:CLOCK:
+CLOCK: [2026-10-26 Mon 16:45]--[2026-10-26 Mon 17:04] => 0:19
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-26 Mon 16:45]
+  Agent: opus-5.5-medium
+  Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
+- Clock-in [2026-10-26 Mon 16:45]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17a1d-0ec7-74a0-a46e-69b2e4b5ef4a
+- Clock-out [2026-10-26 Mon 17:04]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17a1d-0ec7-74a0-a46e-69b2e4b5ef4a
+- Card state STARTED → DONE [2026-10-26 Mon 17:11]
+  Note: Landed a62003c4 (reviewed, 0 defects)
   Agent: opus-5.5-medium
   Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
 :END:
@@ -46,15 +59,92 @@ a timestamp's date, day name and time are separate words today.
   line mapping (=row_words=) stays correct; a regression test for each form
   and a tmux check at phone width.
 
-* TODO Keep timestamps on one row
+Out of scope: changing timestamp syntax, date faces, source text, plain-output
+no-wrap policy, or adding a separate wrapper for timestamps.
+
+Done when:
+- [X] Active and inactive calendar timestamps with optional day names, times,
+  repeaters, delays and date/time ranges stay whole when they fit a row.
+- [X] A timestamp wider than the available row uses the existing long-word
+  wrapping fallback, retains every character and does not overflow.
+- [X] Regressions cover 100 and 54 columns, emphasis and link enclosures,
+  source-line mapping, malformed bracket text, Unicode and styled text.
+- [X] Repeated warm wrapping allocates nothing; the standard retained fast
+  instruction comparison on core 20 passes, with its interleaved A/A null.
+- [X] Real-terminal text and opened screenshots pass at 100 and 54 columns;
+  formatting, clippy, final rebased workspace tests and card/docs checks pass.
+
+Stop and record if:
+- A new owner, copied implementation or user-visible policy beyond this
+  timestamp wrapping rule is needed. Similar existing owners may be extended
+  and recorded here.
+- Two approaches or about two hours fail to meet these gates.
+
+Existing-owner extension: include the shared calendar timestamp scanner in
+=src/render/fused.rs= to expose its existing grammar to the word scanner,
+plus renderer context documentation. Do not duplicate timestamp recognition.
+
+* DONE Keep timestamps on one row
 :PROPERTIES:
 :ID:       org:01a0eec0-b671-7cf9-a0bf-89c4d69888d9
 :ADDED:    [2026-09-29 Tue 13:00]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-26 Mon 17:04] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17a1d-0ec7-74a0-a46e-69b2e4b5ef4a
 :END:
 
 Treat a timestamp as one unbreakable unit when wrapping: likely by letting
 =words= yield it as one word, so the row width and word counts stay
 consistent. Check emphasis and link spans around a timestamp.
+
+The existing =Word= measurement and =WrapRows::break_word= paths also need
+internal tab support: timestamps can contain tabs, unlike ordinary words.
+Measure those words at their destination tab stops; use the existing copied
+and replacement provenance writers when an oversized timestamp breaks.
+
+Performance expectation: ordinary text adds a bracket-prefix check while
+scanning words; timestamp candidates reuse the existing calendar grammar.
+Only words containing timestamp tabs need destination-width measurement.
+All storage remains in warmed wrapping arenas; no frame owner is added.
+
+A fitting timestamp attached to a long preceding token also needs a break
+before its opener. The same word iterator supplies that zero-whitespace
+boundary; the existing wrapper preserves adjacency rather than inserting a
+space. Regressions cover attached ASCII and Unicode prefixes and neighboring
+timestamps, with character preservation across wrapping.
+
+The shared word iterator now protects calendar timestamp whitespace using
+=timestamp_end=. Active/inactive dates, optional times, repeaters, delays and
+ranges stay whole when they fit; over-wide units use ordinary hard wrapping.
+The wrapper preserves zero-space boundaries beside attached timestamps and
+uses destination tab stops for timestamp tabs. Warm mapped wrapping allocates
+nothing, including the oversized-tab path.
+
+Focused timestamp, scanner and allocation regressions and clippy pass.
+Real-terminal text and opened screenshots pass at 100 and 54 columns for
+calendar forms, Unicode day names, emphasis/link enclosures, oversized ranges
+and attached ASCII/Unicode prefixes. Heading navigation, search cancellation
+and link confirmation retain the correct source/URL. The private terminal
+server is stopped. The branch is rebased over landed C147.
+
+Ready commit: =a62003c4=. The
+[[file-rev:a62003c4:src/render.rs][shared wrapping]] reuses the existing
+[[file-rev:a62003c4:src/render/fused.rs][calendar recognizer]]. The final rebased
+workspace suite, with live repository corpus checks, passes; formatting,
+clippy and card checks pass too.
+
+The retained control at =bd6827cf= reproduces the split between date and day
+name at 54 columns. Plain output remains identical at both widths, as does
+pretty output on timestamp-free markup. Pretty timestamp wrapping differs
+only as intended by this card.
+
+The standard fast-build instruction guard on core 20, =bd6827cf= against
+=a62003c4=, passes every corrected equivalence gate. Geometric instruction
+changes range from -0.004% to +0.040%, with maximum A/A deviation 0.128%.
+This guards warm motion; it does not measure cold timestamp recognition or
+latency. No performance improvement is claimed.
 
 * COMMENT grooming
 :PROPERTIES:
@@ -82,3 +172,40 @@ Acceptance:
 - An allocation check shows no per-word allocation; a tmux check at 100 and 54 columns.
 
 Allowed paths: =Wrapper::wrap_into= and =words= in render.rs, =timestamp_end= in fused.rs (visibility only), their tests, README if it describes wrapping.
+
+** Review 2026-10-26
+:PROPERTIES:
+:ID: org:01a17ab1-5a18-7637-bfa8-95627e83dd44
+:ADDED: [2026-10-26 Mon 17:10]
+:END:
+Verdict: =a62003c4= land. No defects found; no separate pre-existing
+failures observed.
+
+[[file-rev:a62003c4:src/render.rs][Words and WrapArena]] reuse the existing
+[[file-rev:a62003c4:src/render/fused.rs][timestamp_end calendar grammar]]; no regex or second timestamp recognizer is added.
+Attached openers create zero-space boundaries. Destination-column measurement
+handles internal tabs, and oversized words use the existing break path with
+copied/replacement provenance. The added iteration uses borrowed text and
+retained arenas, with no per-row heap owner.
+
+Disabling recognition fails the calendar-word regression. Restored timestamp
+and warmed wrapping suites pass: calendar forms, malformed candidates,
+Unicode/styles, adjacent timestamps/punctuation, oversized words, fused versus
+reference row/source maps and exact linked targets. Repeated mapped wrapping,
+including oversized tabs, allocates nothing.
+
+At 54 columns, the retained parent =bd6827cf= splits the date from its day
+name after twenty =x= words; the candidate moves the whole timestamp. Plain
+output at 100/54 and timestamp-free pretty output match that control exactly.
+Private real-terminal Org checks at both widths retain active/inactive dates,
+times, repeaters, delays, ranges and a Unicode day name. A narrow fill column
+exercises attached ASCII/Unicode prefixes, oversized ranges and tabs. Opened
+screenshots show intact fitting timestamps and bounded oversized rows.
+Heading/search cancellation and linked-date confirmation retain their context
+and exact URL; cancellation invokes no opener.
+
+The exact-tip core-20 instruction receipt passes all equivalence gates with
+its A/A control. It guards warm motion, not cold recognition or latency.
+The worker records the full rebased workspace gate; review did not repeat it
+or the measurements. Sources are restored, the private server is stopped and
+review scratch is removed.
