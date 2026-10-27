@@ -10,10 +10,19 @@
 :ID: org:01a17dce-a832-734c-88ab-08344dedc030
 :ADDED: [2026-10-27 Tue 07:40]
 :END:
+:CLOCK:
+CLOCK: [2026-10-27 Tue 07:42]--[2026-10-27 Tue 07:53] => 0:11
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-27 Tue 07:41]
   Agent: opus-5.5-medium
   Session-ID: 5af088f9-b20d-428b-a0bc-2bc332248475
+- Clock-in [2026-10-27 Tue 07:42]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17dcf-496d-72a2-9d97-97f66fac4542
+- Clock-out [2026-10-27 Tue 07:53]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17dcf-496d-72a2-9d97-97f66fac4542
 :END:
 #+title: C937 — Code volume audit of the last day
 #+date: 2026-10-27
@@ -48,25 +57,30 @@ Research only: no source edits, no builds, no commits.
   =notes/C937/report--code-volume-2026-10-27.org= report.
 - Out of scope: fixing anything; benchmarks; cards older than the range.
 - Done when:
-  - [ ] the report splits the range's source growth into production code,
+  - [X] the report splits the range's source growth into production code,
     tests and comments/doc strings, per file or module, with the cards
     that added each large block;
-  - [ ] it lists every duplication found: two or more implementations of
+  - [X] it lists every duplication found: two or more implementations of
     one behaviour, copied helpers, parallel per-mode or per-view code,
     repeated test scaffolding that a shared fixture could hold; each with
     file and line on both sides and the card that introduced the copy;
-  - [ ] it lists growth that looks unjustified for its feature (dead code,
+  - [X] it lists growth that looks unjustified for its feature (dead code,
     unused generality, oversized tests, verbose comments), with a short
     reason each;
-  - [ ] each finding has a proposed merge or removal and a rough size of
+  - [X] each finding has a proposed merge or removal and a rough size of
     lines saved; findings are ranked by lines saved and risk.
 - Stop and record if: the audit would need a build or a benchmark to
   decide a finding; record it as an open question instead.
 
-* TODO Code volume audit of the last day
+* DONE Code volume audit of the last day
 :PROPERTIES:
 :ID: org:01a17dce-a832-734c-88ab-083154927abb
 :ADDED: [2026-10-27 Tue 07:40]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-27 Tue 07:53] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17dcf-496d-72a2-9d97-97f66fac4542
 :END:
 
 Read the range with =git log --stat 4e1488f8..15eba4a9= and the per-file
@@ -74,3 +88,46 @@ diffs, starting from the largest source files. Search the whole tree (not
 only the diff) for older code each new block duplicates. Write the report,
 then summarize the top findings here in a few lines. Findings become cards
 only after the supervisor vets them; do not run =c new=.
+
+The [[id:org:01a17dd9-1174-73c3-8d86-e3eb0d100e32][report]] lists 17 duplication findings, led by the four pickers'
+named-command application loops (60–90 lines), boundary-palette test
+drivers and survey test setup (35–55 each). Proposed savings total roughly
+350–550 physical lines; the kill-group readiness merge needs particular
+care. Source growth splits approximately into 3,643 production, 6,628
+test, 130 comment/doc-string and 367 blank net lines. The report separates
+preexisting repetition and records test-only kill cache state in production.
+Research only: no builds, benchmarks, source changes, commits or new cards.
+
+* TODO Audit of the landings from 2026-10-23 to 2026-10-24
+:PROPERTIES:
+:ID: org:01a17dde-a921-7176-99b1-46948df548a3
+:ADDED: [2026-10-27 Tue 07:58]
+:END:
+
+Same method, report shape and rules as the first task, over
+=72aef6f0..4e1488f8=. Write
+=notes/C937/report--code-volume-2026-10-23-24.org=. Leave out duplications
+already listed in the first report, and cards C939 to C942, which own the
+fixes for those. Rank by lines saved and risk. Also list useless tests
+and duplicate harness code (test drivers, fixtures, the Python scripts
+under =scripts/=) with file and line. List
+families of example tests that one property test would cover better with
+less code (=proptest= is already a dev-dependency), naming the property
+and the tests it replaces.
+
+* TODO Audit of the landings from 2026-10-20 to 2026-10-22
+:PROPERTIES:
+:ID: org:01a17dde-a921-7176-99b1-469311351e0c
+:ADDED: [2026-10-27 Tue 07:58]
+:END:
+
+Same method, report shape and rules as the first task, over
+=bee49e51..72aef6f0=. Write
+=notes/C937/report--code-volume-2026-10-20-22.org=. Leave out duplications
+already listed in the earlier reports and cards C939 to C942. Rank by lines
+saved and risk.
+Also list useless tests and duplicate harness code (test drivers,
+fixtures, the Python scripts under =scripts/=) with file and line. List
+families of example tests that one property test would cover better with
+less code (=proptest= is already a dev-dependency), naming the property
+and the tests it replaces.

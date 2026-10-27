@@ -1,0 +1,53 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C938
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   Supervisor 2026-10-27: assigning C937 to the detached codex-3 worktree exits 1 printing only 'c: '
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 5af088f9-b20d-428b-a0bc-2bc332248475
+:ID: org:01a17dd4-a567-74b9-8856-274a63fd4f67
+:ADDED: [2026-10-27 Tue 07:47]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-27 Tue 08:02]
+  Agent: opus-5.5-medium
+  Session-ID: 5af088f9-b20d-428b-a0bc-2bc332248475
+:END:
+#+title: C938 — c worktree assign fails with an empty error
+#+date: 2026-10-27
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a17dd4-a567-74b9-8856-2749269bd51e
+:ADDED: [2026-10-27 Tue 07:47]
+:END:
+
+Global: the =c= card tool in =~/src/agentic-workflow/cards=. Assigning a card
+to a worktree whose HEAD is detached (the review worker's checkout) exited 1
+and printed only =c: =. =register= in =cards/src/coordination.rs= read the
+branch with =git symbolic-ref --quiet=, which fails silently on a detached
+HEAD, and =git::checked= turned the empty stderr into an empty message.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a17dd4-a567-74b9-8856-27487a67cd6d
+:ADDED: [2026-10-27 Tue 07:47]
+:END:
+
+- Allowed paths: =cards/src/coordination.rs=, =cards/src/git.rs=,
+  =cards/tests/store_contract.rs= in =~/src/agentic-workflow=.
+- Done when: assigning to a detached worktree says that HEAD is detached; any
+  git failure without stderr names its exit status; a regression test covers
+  the detached case; the tool's tests pass and the profile is upgraded.
+
+* TODO c worktree assign fails with an empty error
+:PROPERTIES:
+:ID: org:01a17dd4-a567-74b9-8856-2747e13bc7c7
+:ADDED: [2026-10-27 Tue 07:47]
+:END:
+
+Assignment still needs a task branch: a detached research worktree simply
+does not take a worktree record. The message now says so.

@@ -1,0 +1,81 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C939
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   C937 code volume audit 2026-10-27
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 5af088f9-b20d-428b-a0bc-2bc332248475
+:ID: org:01a17dda-ea93-72b8-84d5-0e0bcd44e769
+:ADDED: [2026-10-27 Tue 07:54]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-27 Tue 07:58]
+  Agent: opus-5.5-medium
+  Session-ID: 5af088f9-b20d-428b-a0bc-2bc332248475
+:END:
+#+title: C939 — One action applicator for menu pickers
+#+date: 2026-10-27
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a17dda-ea93-72b8-84d5-0e0a741aab32
+:ADDED: [2026-10-27 Tue 07:54]
+:END:
+
+Global to the menu pickers: the =M-x= command palette, the choice list, the
+=C-x C-f= file picker and the mark picker. The code volume audit found that
+each applies the shared menu actions (endpoint, step, page, query edit and
+refresh) in its own copy of one loop; see [[id:org:01a17dd9-1174-73c3-8d86-e3ea5504ca32][picker command application]].
+Command classification is already shared by =interpret_menu_command=.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a17dda-ea93-72b8-84d5-0e09fe9565e7
+:ADDED: [2026-10-27 Tue 07:54]
+:END:
+
+- Allowed paths: =src/tui/choice_list.rs=, =src/tui/command_palette.rs=,
+  =src/tui/file_picker.rs=, =src/tui/mark_picker.rs= and one new shared
+  module or trait beside =interpret_menu_command=.
+- Out of scope: accept and cancel effects, preview ownership, keymaps.
+- Done when:
+  - [ ] one default action applicator over a small menu trait (query,
+    cursor, selection, step, refresh) serves all four pickers;
+  - [ ] the file picker keeps its explicit-selection policy as a hook;
+  - [ ] existing picker routing tests pass unchanged, and each picker's
+    keys are checked in a real terminal at 100 and 54 columns;
+  - [ ] behaviour is unchanged: existing tests pass without edits to their
+    assertions, and no test is deleted unless the card records why;
+  - [ ] the fast-tier instruction gate (=scripts/bench_fast.py BASE HEAD=)
+    passes by equivalence against the card's base;
+  - [ ] the review worker reviews the branch before it lands.
+- Stop and record if: a picker needs a per-picker branch inside the shared
+  applicator.
+
+* TODO Plan
+:PROPERTIES:
+:ID: org:01a17de1-4246-750b-a667-372e09f6d547
+:ADDED: [2026-10-27 Tue 08:01]
+:END:
+Write the plan under this heading before changing any code, then report
+=ready= with a message starting =plan:= and wait. The supervisor reviews
+it; implementation starts only on its approval. The plan names:
+- each merge or removal, with the files and the shared owner it lands in;
+- every test to delete, with why it is useless or which test keeps its
+  coverage, and every family to replace with a property test;
+- which existing tests prove behaviour is unchanged, and any test to add;
+- the performance check: the fast-tier gate case set, or why the change
+  cannot reach a hot path;
+- the commit order, one merge per commit, and the risks.
+
+* TODO One action applicator for menu pickers
+:PROPERTIES:
+:ID: org:01a17dda-ea93-72b8-84d5-0e08b63b328f
+:ADDED: [2026-10-27 Tue 07:54]
+:END:
+
+Write the trait and default applicator, move the pickers onto it one per
+commit, then delete the copies.

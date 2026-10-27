@@ -41,7 +41,10 @@ and the card's "Done when" items. Load the card with
 3. Architecture (`AGENTS.md`): no `match` or `if` on a mode, view kind,
    extension or file type outside the mode loader; no per-view copy of a
    shared behaviour; data in types, not global side channels; new
-   interactions are named commands in a keymap.
+   interactions are named commands in a keymap. A commit that edits the
+   same logic in two or more places is a defect even when the copies
+   predate it: report the merge it should have made. New test setup that
+   repeats an existing fixture is a defect: extend the fixture.
 4. Performance (`performance.org`): no allocation, formatting or
    run-constant branching in hot loops; no blocking on the UI thread;
    background work bounded and cancellable through `WorkerJob`.

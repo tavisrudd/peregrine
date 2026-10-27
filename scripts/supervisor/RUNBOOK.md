@@ -132,6 +132,11 @@ Before landing, and before any wall-time run that depends on new code:
   yourself, or take one.
 - Check the card's "Done when" items against the evidence, not the
   worker's summary.
+- When a branch touches three or more sibling owners (pickers, views,
+  modes), open the diff yourself before landing, whatever the reviewer's
+  verdict, and check that they share one implementation.
+- A card that touches parallel owners names the shared implementation in
+  its "Done when" items.
 - Send defects back as one numbered fix round in the pane or as a
   `** Review feedback <date>` heading under the task.
 - Reviewers and research workers never clock in to a card; the card's
@@ -358,6 +363,15 @@ commit card notes only when no worker's fast-forward is pending.
   (`git cherry-pick --abort`). Never run the close steps after a failed pick.
   Workers must not commit card files on their branch, because a card commit
   conflicts with the main checkout's copy.
+- Cleanup and dedup first (2026-10-27): the day's work is the duplication
+  found by the code volume audits (C937 and its follow-ups). Correctness
+  and performance must not regress: dedup cards keep existing assertions,
+  pass the fast-tier instruction gate by equivalence, and always go to the
+  review worker; no supervisor diff-check landing for them. Keep good tests
+  (Tavis): merge setup; delete useless tests (no plausible defect fails
+  them, they restate the implementation, or another test covers the same
+  defect); merge duplicate harness code. A duplication
+  and volume audit of the past week's landings runs weekly.
 - "No more task starts" (2026-10-26) means the workers finish their current
   cards to `ready` and the supervisor lands them; it does not mean pause or
   WIP commits.

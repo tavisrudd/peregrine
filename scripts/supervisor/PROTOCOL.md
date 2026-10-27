@@ -97,6 +97,12 @@ to the supervisor, not to you.
   model. Never branch on a mode, file type or view kind in generic code;
   never write a per-view copy of shared behaviour. If the clean design is
   unclear, report `question`.
+- When a task changes the same logic in several owners (pickers, views,
+  modes), merge it into one shared implementation instead of editing each
+  copy; if the card's scope forbids that, report `question`.
+- Extend an existing test fixture instead of repeating its setup. Cleanup
+  keeps every good test (one that fails on a real defect and asserts
+  behaviour a user or caller depends on); merge its setup, not its cases.
 - Carry data in types, never in process-global side channels.
 - Edition 2021 (no `if let ... && let` chains); no `#[allow(...)]` without a
   comment saying why; widths with `unicode-width`; guard `usize` subtraction.

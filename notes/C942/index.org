@@ -1,0 +1,79 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C942
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   C937 code volume audit 2026-10-27
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 5af088f9-b20d-428b-a0bc-2bc332248475
+:ID: org:01a17dda-eb4c-77d3-8eaf-977299d587e5
+:ADDED: [2026-10-27 Tue 07:54]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-27 Tue 07:58]
+  Agent: opus-5.5-medium
+  Session-ID: 5af088f9-b20d-428b-a0bc-2bc332248475
+:END:
+#+title: C942 — Shared origin witness for survey and links
+#+date: 2026-10-27
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a17dda-eb4c-77d3-8eaf-9771497b91fa
+:ADDED: [2026-10-27 Tue 07:54]
+:END:
+
+Global; survey mode's answer writes and asynchronous link opens. Both capture
+the origin window, displayed identity, resource and mode, then validate them
+before publishing; see [[id:org:01a17dd9-1174-73c3-8d86-e3e76114d510][origin snapshot witnesses]].
+The guards differ at the edges: survey also checks that survey mode is still
+active and allows an absent identity; links check the prepared document.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a17dda-eb4c-77d3-8eaf-9770f4038f92
+:ADDED: [2026-10-27 Tue 07:54]
+:END:
+
+- Allowed paths: =src/tui/survey.rs=, =src/tui/link_transaction.rs= and the
+  shared navigation object interface they would call.
+- Out of scope: survey's active-mode predicate and the link's prepared-
+  document proof, which stay at their callers.
+- Done when:
+  - [ ] one immutable window, provider and resource witness, with explicit
+    admission options, serves both callers;
+  - [ ] existing survey and link admission tests pass, plus one test per
+    admission option;
+  - [ ] survey answers and link opens are checked in a real terminal.
+  - [ ] behaviour is unchanged: existing tests pass without edits to their
+    assertions, and no test is deleted unless the card records why;
+  - [ ] the fast-tier instruction gate (=scripts/bench_fast.py BASE HEAD=)
+    passes by equivalence against the card's base;
+  - [ ] the review worker reviews the branch before it lands.
+- Stop and record if: the shared witness needs a branch on its caller.
+
+* TODO Plan
+:PROPERTIES:
+:ID: org:01a17de1-4272-7719-a6c6-b68fc3ad7366
+:ADDED: [2026-10-27 Tue 08:01]
+:END:
+Write the plan under this heading before changing any code, then report
+=ready= with a message starting =plan:= and wait. The supervisor reviews
+it; implementation starts only on its approval. The plan names:
+- each merge or removal, with the files and the shared owner it lands in;
+- every test to delete, with why it is useless or which test keeps its
+  coverage, and every family to replace with a property test;
+- which existing tests prove behaviour is unchanged, and any test to add;
+- the performance check: the fast-tier gate case set, or why the change
+  cannot reach a hot path;
+- the commit order, one merge per commit, and the risks.
+
+* TODO Shared origin witness for survey and links
+:PROPERTIES:
+:ID: org:01a17dda-eb4c-77d3-8eaf-976f8706802c
+:ADDED: [2026-10-27 Tue 07:54]
+:END:
+
+Extract the witness, move links onto it, then survey.

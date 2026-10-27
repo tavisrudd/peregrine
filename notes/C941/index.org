@@ -1,0 +1,76 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C941
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C937 code volume audit 2026-10-27
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 5af088f9-b20d-428b-a0bc-2bc332248475
+:ID: org:01a17dda-eb11-74d1-ab3a-10f5189bb665
+:ADDED: [2026-10-27 Tue 07:54]
+:END:
+#+title: C941 — Kill module readiness and test-only state
+#+date: 2026-10-27
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a17dda-eb11-74d1-ab3a-10f411b8f9fc
+:ADDED: [2026-10-27 Tue 07:54]
+:END:
+
+Global; the shared kill path in =src/tui/navigation/kill.rs= (killing a
+buffer shown in several windows). The code volume audit found that it builds
+a second readiness flag and deadline around =WorkerJob=, rebuilds window
+state and origin checks that exist elsewhere, and keeps a test-only cache in
+production state: [[id:org:01a17dd9-1174-73c3-8d86-e3e407c3927b][kill group readiness]], [[id:org:01a17dd9-1174-73c3-8d86-e3e0bd07a520][kill window reconstruction]], [[id:org:01a17dd9-1174-73c3-8d86-e3da7bffb857][kill origin checks]], [[id:org:01a17dd9-1173-7628-bab4-76cf47147c9b][production state for a test cache]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a17dda-eb11-74d1-ab3a-10f3a5e078ed
+:ADDED: [2026-10-27 Tue 07:54]
+:END:
+
+- Allowed paths: =src/tui/navigation/kill.rs=, =src/worker.rs= (readiness
+  only), =src/tui/navigation/buffer_list.rs= tests.
+- Out of scope: kill behaviour visible to the user.
+- Done when:
+  - [ ] the kill group uses =WorkerJob='s readiness and deadline, or the
+    card records why its earlier completion flag must stay;
+  - [ ] the =ready= cache exists only in test builds;
+  - [ ] window reconstruction and origin checks call the shared code;
+  - [ ] concurrency tests for publish, cancel and timeout pass, and a shared
+    kill is checked in a real terminal with split windows.
+  - [ ] behaviour is unchanged: existing tests pass without edits to their
+    assertions, and no test is deleted unless the card records why;
+  - [ ] the fast-tier instruction gate (=scripts/bench_fast.py BASE HEAD=)
+    passes by equivalence against the card's base;
+  - [ ] the review worker reviews the branch before it lands.
+- Stop and record if: preserving the current completion semantics needs a
+  new primitive in =WorkerJob=; ask first.
+
+* TODO Plan
+:PROPERTIES:
+:ID: org:01a17de1-4264-73fd-82de-9b83698c2e42
+:ADDED: [2026-10-27 Tue 08:01]
+:END:
+Write the plan under this heading before changing any code, then report
+=ready= with a message starting =plan:= and wait. The supervisor reviews
+it; implementation starts only on its approval. The plan names:
+- each merge or removal, with the files and the shared owner it lands in;
+- every test to delete, with why it is useless or which test keeps its
+  coverage, and every family to replace with a property test;
+- which existing tests prove behaviour is unchanged, and any test to add;
+- the performance check: the fast-tier gate case set, or why the change
+  cannot reach a hot path;
+- the commit order, one merge per commit, and the risks.
+
+* TODO Kill module readiness and test-only state
+:PROPERTIES:
+:ID: org:01a17dda-eb11-74d1-ab3a-10f270c043d3
+:ADDED: [2026-10-27 Tue 07:54]
+:END:
+
+Start with the test-only cache, then the reconstruction and origin checks,
+then readiness last.

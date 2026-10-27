@@ -1,0 +1,674 @@
+#+title: Code volume audit — 2026-10-27
+
+* Duplications
+:PROPERTIES:
+:ID: org:01a17dd9-1174-73c3-8d86-e3eb0d100e32
+:ADDED: [2026-10-27 Tue 07:52]
+:END:
+
+The clearest new production duplication is the external pickers' command
+application loop. Most other concrete savings are repeated test setup and
+small return-preparation helpers. The findings below suggest roughly
+350–550 physical lines of savings, subject to implementation. They do not
+support calling the day's entire source increase duplicated code.
+
+All source coordinates refer to =15eba4a9=, not today's working tree.
+Links name both sides; ranges below include context around the duplicate.
+The introducing card is the card that added the in-range copy. An older
+implementation is evidence for comparison, not an audit of its older card.
+Savings are net estimates after adding the shared helper, not the combined
+size of all similar blocks. Preserve the distinct assertions and policies.
+
+| Rank | Finding                          | Lines saved | Risk   |
+|------+----------------------------------+-------------+--------|
+| 1    | Picker command application       | 60–90       | Medium |
+| 2    | Boundary palette test drivers    | 35–55       | Low    |
+| 3    | Survey pipeline test setup       | 35–55       | Low    |
+| 4    | Origin snapshot witnesses        | 25–40       | Medium |
+| 5    | Equal-mtime replacement fixtures | 20–35       | Low    |
+| 6    | Navigation completion waiters    | 20–35       | Low    |
+| 7    | Kill group readiness ownership   | 20–35       | High   |
+| 8    | Maintenance workflow assertions  | 20–30       | Low    |
+| 9    | Executable PATH fixtures         | 15–25       | Low    |
+| 10   | Survey directory ownership       | 15–25       | Low    |
+| 11   | Kill window reconstruction       | 15–25       | Medium |
+| 12   | Comparison arm scheduling        | 15–25       | Medium |
+| 13   | Channel disconnect assertions    | 12–20       | Low    |
+| 14   | Escape decoder setup             | 10–20       | Low    |
+| 15   | Frontend startup fixture         | 10–15       | Low    |
+| 16   | Preview fixture delegation       | 8–12        | Low    |
+| 17   | Kill origin checks               | 8–12        | Low    |
+
+Risk describes the proposed merge's chance of changing behavior. Low-risk
+test cleanup is a better first batch than the concurrency candidate at
+rank 7, despite its similar estimated saving.
+
+** Picker command application
+:PROPERTIES:
+:ID: org:01a17dd9-1174-73c3-8d86-e3ea5504ca32
+:ADDED: [2026-10-27 Tue 07:52]
+:END:
+
+[[file-rev:15eba4a9:src/tui/choice_list.rs][src/tui/choice_list.rs:232–259]]
+and
+[[file-rev:15eba4a9:src/tui/command_palette.rs][src/tui/command_palette.rs:282–309]]
+repeat endpoint selection, stepping, paging, query editing, refresh and a
+changed flag. The same loop appears in
+[[file-rev:15eba4a9:src/tui/file_picker.rs][src/tui/file_picker.rs:480–505]]
+and
+[[file-rev:15eba4a9:src/tui/mark_picker.rs][src/tui/mark_picker.rs:875–895]].
+The first two share a particularly close sequence with the file picker;
+the mark picker calls its flag =refresh_preview=.
+
+[[file:notes/C542/index.org][C542]], commit =182a3b81=, added these copies while moving
+physical-key interpretation into named commands. Command classification is
+already shared by =interpret_menu_command=; applying its ordinary editing
+and motion actions remains copied. Picker-specific loops existed before
+the range; C542 re-expressed them as these matching named-action branches.
+The estimate is their consolidation opportunity, not 60–90 newly added
+net lines attributable solely to that card.
+
+Merge: a small menu-interaction trait exposing query/cursor, selection,
+step and refresh, with one default action applicator returning a changed
+result. Keep accept/cancel effects and the file picker's explicit-selection
+policy as client hooks. Do not merge distinct preview ownership. Estimated
+saving: 60–90 production lines; medium risk around selection callbacks.
+
+** Boundary palette test drivers
+:PROPERTIES:
+:ID: org:01a17dd9-1174-73c3-8d86-e3e9b514d41c
+:ADDED: [2026-10-27 Tue 07:52]
+:END:
+
+[[file-rev:15eba4a9:src/tui/command_palette.rs][src/tui/command_palette.rs:609–657]]
+and
+[[file-rev:15eba4a9:src/tui/source_view.rs][src/tui/source_view.rs:16266–16350]]
+both replace the old keys, bind boundary commands elsewhere, construct a
+palette, cancel it without moving, construct it again, accept the command,
+and verify mark restoration. Within the source test, lines 16293–16302 and
+16316–16325 repeat the character-input driver too.
+
+[[file:notes/C545/index.org][C545]], commit =5872f5c1=, introduced both tests.
+Merge their keymap builder and palette input/finish driver into shared test
+support. Retain separate document and source point/mark assertions: those
+exercise different adapters. Estimated saving: 35–55 test lines, low risk.
+
+** Survey pipeline test setup
+:PROPERTIES:
+:ID: org:01a17dd9-1174-73c3-8d86-e3e866b8ecd3
+:ADDED: [2026-10-27 Tue 07:52]
+:END:
+
+[[file-rev:15eba4a9:src/tui/survey.rs][src/tui/survey.rs:1274–1283]]
+and the same file at 1311–1320, 1348–1357 and 1416–1425 repeatedly pass an
+empty overlay, pending slot and a 100-by-30 screen to =drive=. Stateful
+cases at 1375–1383 and 1494–1501 separately construct the same screen and
+overlay/pending bundle.
+
+[[file:notes/C361/index.org][C361]], commit =e564d4f5=, introduced the repetitions.
+Merge: let its existing test =Fixture= own screen, overlay and pending
+visit; provide =drive= and prompt access on that fixture. Keep the explicit
+poll in the delayed-save allocation test and the deliberate reload-failure
+interruption. Estimated saving: 35–55 test lines, low risk. This estimate
+excludes directory ownership below.
+
+** Origin snapshot witnesses
+:PROPERTIES:
+:ID: org:01a17dd9-1174-73c3-8d86-e3e76114d510
+:ADDED: [2026-10-27 Tue 07:52]
+:END:
+
+[[file-rev:15eba4a9:src/tui/survey.rs][src/tui/survey.rs:263–300]]
+captures window, displayed identity, resource and mode, then compares those
+facts before publishing. Existing
+[[file-rev:15eba4a9:src/tui/link_transaction.rs][src/tui/link_transaction.rs:17–58]]
+captures and validates the same core owner facts for asynchronous links.
+
+[[file:notes/C361/index.org][C361]], commit =e564d4f5=, added the survey copy.
+These guards are not interchangeable: survey also checks active survey
+mode, allows the absent-identity pair, and link admission checks prepared
+document identity. Merge the common immutable window/provider/resource
+witness into the shared navigation object interface, with explicit
+admission options; keep survey's active-mode predicate and the link's
+prepared-document proof at their callers. Estimated saving: 25–40
+production lines, medium risk. Reusing =OriginGuard= unchanged is incorrect.
+
+** Equal-mtime replacement fixtures
+:PROPERTIES:
+:ID: org:01a17dd9-1174-73c3-8d86-e3e676467905
+:ADDED: [2026-10-27 Tue 07:52]
+:END:
+
+[[file-rev:15eba4a9:src/tui/navigation.rs][src/tui/navigation.rs:6802–6809]]
+and 6860–6872 both write replacement bytes, restore the original modification
+time and rename the file. The same operation is at 6246–6253 and in
+[[file-rev:15eba4a9:src/loading.rs][src/loading.rs:700–710]].
+
+[[file:notes/C345/index.org][C345]], commit =7a0ee3c3=, added these copies.
+Merge: a test fixture operation taking destination, replacement bytes and
+expected timestamp, called inside the existing race-injection closure when
+needed. Keep the loader race and navigation admission tests separate.
+Estimated saving: 20–35 test lines, low risk.
+
+** Navigation completion waiters
+:PROPERTIES:
+:ID: org:01a17dd9-1174-73c3-8d86-e3e5f773a14b
+:ADDED: [2026-10-27 Tue 07:52]
+:END:
+
+[[file-rev:15eba4a9:src/tui/navigation.rs][src/tui/navigation.rs:5898–5910]]
+adds =wait_for_source= beside =wait_for_open= at 5912–5924; both poll,
+unwrap =Opened::Source=, enforce ten seconds, and sleep one millisecond.
+The bounded waiting skeleton is also in =wait_for_opened= at 5887–5895,
+and repeated at 5930–5937 and 5965–5972.
+
+[[file:notes/C63/index.org][C63]], commit =dc3991bc=, added the SourceJob copy.
+[[file:notes/C345/index.org][C345]], commit =7a0ee3c3=, expanded pending visit handling.
+Merge: a bounded test poll helper taking a closure and label, returning
+the actual result; a separate extractor checks the source variant.
+Alternatively drive completed visits through the existing production
+=poll_visit= path instead of extending the test's parallel settlement
+match. Preserve tests that intentionally inspect uninstalled results.
+Estimated saving: 20–35 test lines, low risk for waiting only. A settlement
+rewrite needs more care and is not counted as additional savings.
+
+** Kill group readiness ownership
+:PROPERTIES:
+:ID: org:01a17dd9-1174-73c3-8d86-e3e407c3927b
+:ADDED: [2026-10-27 Tue 07:52]
+:END:
+
+[[file-rev:15eba4a9:src/tui/navigation/kill.rs][src/tui/navigation/kill.rs:30–70]]
+and 144–173 build a second ready flag, completion guard and deadline around
+=WorkerJob=. Existing
+[[file-rev:15eba4a9:src/worker.rs][src/worker.rs:1371–1389]]
+publishes readiness after enqueue, 1445–1451 exposes readiness, and
+1484–1497 enforces timeout/cancellation. The kill wrapper marks completion
+before enqueue, then explicitly handles that gap by rearming its owner.
+
+[[file:notes/C382/index.org][C382]], commit =0c1da999=, introduced the second mechanism.
+Merge candidate: give the shared job publication boundary a typed owner
+completion signal; use that signal for the group's aggregate arming and
+the job's own ready fact. Keep kill's grouping and all-or-nothing commit.
+Estimated saving: 20–35 production lines, high risk. Its exact deadline
+differs from WorkerJob's grace policy; preserve that policy explicitly.
+This is a static duplication finding, not a measured performance claim.
+Do not replace the armed owner with a per-frame scan of every group.
+
+** Maintenance workflow assertions
+:PROPERTIES:
+:ID: org:01a17dd9-1174-73c3-8d86-e3e3f38457aa
+:ADDED: [2026-10-27 Tue 07:52]
+:END:
+
+[[file-rev:15eba4a9:tests/fix_org_links.rs][tests/fix_org_links.rs:407–431]]
+and 451–474 repeat dry-run status, unchanged input, application status,
+matching diagnostics, expected rewritten bytes and an idempotence pass.
+The older workflow at 130–175 already performs the same common checks.
+
+[[file:notes/C568/index.org][C568]], commit =1f45ea19=, added both new workflows.
+Merge the test driver into the existing Repo fixture, parameterized by
+selected paths, expected exit code and expected bytes. Keep each test's
+base inheritance, renaming and unresolved-target assertions explicit.
+The three-file source tuple at 400–402 is also repeated at 410–412 and
+420–422; bind it once. Estimated saving: 20–30 test lines, low risk.
+
+** Executable PATH fixtures
+:PROPERTIES:
+:ID: org:01a17dd9-1174-73c3-8d86-e3e28db31a70
+:ADDED: [2026-10-27 Tue 07:52]
+:END:
+
+[[file-rev:15eba4a9:src/paths.rs][src/paths.rs:647–661]]
+and
+[[file-rev:15eba4a9:src/tui/file_info/fetch.rs][src/tui/file_info/fetch.rs:176–189]]
+both create a fake Git program, set executable permissions, prepend its
+directory to PATH and use an isolated child test.
+
+[[file:notes/C343/index.org][C343]], commit =75cff720=, added both copies.
+Merge: shared test fixture methods for executable files and child-local
+PATH prepending, used inside =run_isolated=. Keep each consumer's overflow
+assertions and distinct output caps. Estimated saving: 15–25 test lines,
+low risk. Preserve the atomic executable-publication discipline documented
+by the in-range fixture repair; do not introduce open executable writers.
+
+** Survey directory ownership
+:PROPERTIES:
+:ID: org:01a17dd9-1174-73c3-8d86-e3e130b7644e
+:ADDED: [2026-10-27 Tue 07:52]
+:END:
+
+[[file-rev:15eba4a9:src/tui/survey.rs][src/tui/survey.rs:1046–1071]]
+and 1100–1103 add a directory name, creation, a root field and Drop cleanup.
+Existing
+[[file-rev:15eba4a9:src/test_fixtures.rs][src/test_fixtures.rs:145–176]]
+already owns unique fixture directories, file creation and cleanup.
+
+[[file:notes/C361/index.org][C361]], commit =e564d4f5=, introduced this directory owner.
+Merge: retain a =FixtureDir= in the survey fixture and write its survey
+through that owner. Navigation construction remains survey-specific.
+Estimated saving: 15–25 test lines, low risk. Do not replace the entire
+survey fixture with a general UI framework.
+
+** Kill window reconstruction
+:PROPERTIES:
+:ID: org:01a17dd9-1174-73c3-8d86-e3e0bd07a520
+:ADDED: [2026-10-27 Tue 07:52]
+:END:
+
+[[file-rev:15eba4a9:src/tui/navigation/kill.rs][src/tui/navigation/kill.rs:228–249]]
+and 367–384 both capture a prepared view's reconstruction factory and
+publish callback, run the factory with geometry/window/mark, then put the
+callback back on the result. One handles emergency fallback and the other
+resize, but their reconstruction behavior is the same.
+
+[[file:notes/C382/index.org][C382]], commit =0c1da999=, introduced both.
+Merge: a method on =PreparedBuffer= that captures a return factory while
+preserving publication policy. Existing =WindowRestore= remains the view
+capability; neither caller should inspect the view variant. Estimated
+saving: 15–25 production lines, medium risk around callback lifetime.
+
+** Comparison arm scheduling
+:PROPERTIES:
+:ID: org:01a17dd9-1174-73c3-8d86-e3df27eee657
+:ADDED: [2026-10-27 Tue 07:52]
+:END:
+
+[[file-rev:15eba4a9:scripts/interaction_stats_check.py][scripts/interaction_stats_check.py:1241–1263]]
+adds the same control/candidate/control-null arms, discarded warm-up and
+permutation rotation used by
+[[file-rev:15eba4a9:scripts/bench_ab.py][scripts/bench_ab.py:115–116 and 1088–1092]].
+The new median/max aggregation at 1264–1285 also repeats ordinary summary
+operations already exposed at bench_ab.py:843–847.
+
+[[file:notes/C751/index.org][C751]], commit =136f1e6c= and its follow-ups, introduced this
+separate runner. Merge arm scheduling and scalar summaries into a small
+shared Python comparison utility. Keep selection-specific trace metrics,
+corpus identity, warm-up failures and output schema with their caller.
+Estimated saving attributable to this copy: 15–25 tooling lines, medium
+risk. A common scheduler must not silently change the order or count of
+measured samples. No comparison was run for this audit.
+
+** Channel disconnect assertions
+:PROPERTIES:
+:ID: org:01a17dd9-1174-73c3-8d86-e3de88cc7014
+:ADDED: [2026-10-27 Tue 07:52]
+:END:
+
+[[file-rev:15eba4a9:src/worker/ui_channel.rs][src/worker/ui_channel.rs:274–289]]
+and 299–315 repeat disconnected blocking/nonblocking publication checks:
+preserved payload, callback not called, and pending count unchanged.
+
+[[file:notes/C927/index.org][C927]], commit =7655277e=, introduced these test bodies.
+Merge the disconnect assertion driver over the shared sender type and run
+it for bounded and unbounded constructors. Keep the bounded-full case and
+the blocking-capacity test independent. Estimated saving: 12–20 test lines,
+low risk; deleting either constructor's coverage is not the proposal.
+
+** Escape decoder setup
+:PROPERTIES:
+:ID: org:01a17dd9-1174-73c3-8d86-e3dd14d2e02b
+:ADDED: [2026-10-27 Tue 07:52]
+:END:
+
+[[file-rev:15eba4a9:src/tui/key_input.rs][src/tui/key_input.rs:1165–1193]]
+and 1314–1346 repeat the configured decoder, 17/18-millisecond boundary
+cases, pending Escape observation and empty scripted source. They differ
+in the subsequent observed events and expected Alt key.
+
+[[file:notes/C764/index.org][C764]], commit =f535aa0a=, introduced these cases.
+Merge just the timed decoder/observation builder, or table-drive the two
+sequences with explicit expected outputs. Keep the arrow's extra bytes
+and the character case's trailing-key assertion. Estimated saving: 10–20
+test lines, low risk. This is not a proposal to merge the raw-byte parser
+and the higher-level Alt decoder.
+
+** Frontend startup fixture
+:PROPERTIES:
+:ID: org:01a17dd9-1174-73c3-8d86-e3dc9efafe19
+:ADDED: [2026-10-27 Tue 07:52]
+:END:
+
+[[file-rev:15eba4a9:scripts/frontend_startup_check.py][scripts/frontend_startup_check.py:163–171]]
+duplicates the provider/viewer lifetime and successful initialization path
+at 84–89 and 110–114. The new path omits the earlier initialized-result
+and busy assertions, illustrating the maintenance cost of the copy.
+
+[[file:notes/C452/index.org][C452]], commit =5c611364=, added =exercise_refresh=.
+Merge a context manager for provider/viewer lifetime plus a successful
+initialization helper. Keep timeout/disconnect-before-init cases outside
+that helper. Estimated saving: 10–15 tooling lines, low risk.
+
+** Preview fixture delegation
+:PROPERTIES:
+:ID: org:01a17dd9-1174-73c3-8d86-e3db7f821ed3
+:ADDED: [2026-10-27 Tue 07:52]
+:END:
+
+[[file-rev:15eba4a9:src/tui/preview.rs][src/tui/preview.rs:2238–2248]]
+and 3476–3486 clone the request target, clear its preparation hook, rebuild
+the request and delegate to =load_preview=.
+
+[[file:notes/C751/index.org][C751]], commit =136f1e6c=, added the gated fixture's copy.
+Merge this fallback load into one test helper taking a request and permit.
+Retain the gate and counter as distinct fixture effects. Estimated saving:
+8–12 test lines, low risk.
+
+** Kill origin checks
+:PROPERTIES:
+:ID: org:01a17dd9-1174-73c3-8d86-e3da7bffb857
+:ADDED: [2026-10-27 Tue 07:52]
+:END:
+
+[[file-rev:15eba4a9:src/tui/navigation/kill.rs][src/tui/navigation/kill.rs:312–324]]
+and 510–522 repeat selected WindowRef, displayed runtime and resource
+pointer admission for the same prepared kill origin.
+
+[[file:notes/C382/index.org][C382]], commit =0c1da999=, introduced both checks.
+Merge the predicate into the prepared kill's origin-witness method and
+call it at both admission boundaries. Keep both validations; return
+different failure types at their callers. Estimated saving: 8–12
+production lines, low risk. This is separate from the survey/link witness
+merge and should not be counted twice in a broader witness refactor.
+
+* Unjustified growth and limits
+:PROPERTIES:
+:ID: org:01a17dd9-1173-7628-bab4-76d079c874c6
+:ADDED: [2026-10-27 Tue 07:52]
+:END:
+
+** Production state for a test cache
+:PROPERTIES:
+:ID: org:01a17dd9-1173-7628-bab4-76cf47147c9b
+:ADDED: [2026-10-27 Tue 07:52]
+:END:
+
+[[file-rev:15eba4a9:src/tui/navigation/kill.rs][src/tui/navigation/kill.rs:81–84]]
+adds =ready: Mutex<Option<Opened>>=. Its only writer is the test-only
+=wait_ready= at 267–275; production =poll= at 144–147 still locks and checks
+it. Initializers at 405 and 849 always put None there.
+
+[[file:notes/C382/index.org][C382]], commit =0c1da999=, introduced it.
+Removal proposal: gate the cache and its poll branch with =cfg(test)=,
+or use a test polling adapter. This removes about 7–10 compiled production
+lines and a production mutex probe; cfg gating saves no physical source
+lines and may add a few attributes. It is a production-boundary cleanup,
+not a large source-volume win. Runtime impact remains unmeasured.
+
+** Oversized regression prose
+:PROPERTIES:
+:ID: org:01a17dd9-1173-7628-bab4-76ce69a999f6
+:ADDED: [2026-10-27 Tue 07:52]
+:END:
+
+[[file-rev:15eba4a9:src/render.rs][src/render.rs:9945–9949]]
+embeds long real card paragraphs to check ordinary verbatim punctuation
+and COMMENT ancestry. Most of their content is unrelated to either rule.
+[[file:notes/C931/index.org][C931]], commit =eeee0bae=, introduced these cases.
+Replace them with minimal punctuation and multiline examples while keeping
+one real-world regression string. Estimated physical saving: only 2–4
+lines because the long paragraphs are escaped string literals; the main
+gain is readability. Low risk. Do not count their displayed text length
+as hundreds of Rust lines.
+
+** Growth retained on static evidence
+:PROPERTIES:
+:ID: org:01a17dd9-1173-7628-bab4-76cd41529e95
+:ADDED: [2026-10-27 Tue 07:52]
+:END:
+
+No new unreachable production implementation was established by this
+audit. The SourceReceipt state machine on
+[[file-rev:15eba4a9:src/tui/async_open.rs][src/tui/async_open.rs:15–291]]
+separates cancellation recovery from result consumption; its retained
+provider slot is not another preview cache. The survey write acknowledgement
+channel at
+[[file-rev:15eba4a9:src/tui/survey.rs][src/tui/survey.rs:302–330]]
+deliberately outlives WorkerJob's timeout result so an admitted filesystem
+replacement cannot be mistaken for a failed write. Removing either channel
+as superficially duplicated would erase a required distinction.
+
+The kill module's multiwindow preparation, fallback grouping and atomic
+publication are new behavior. The document/source =WindowRestore=
+implementations supply different representation facts through an existing
+shared trait; their mere existence is not duplicate navigation behavior.
+The large subprocess tests cover overflow during exit drain, cancellation,
+blocked pipes and optional-result propagation. Their size alone does not
+justify deletion. The C529 thread-constructor guard uses tree-sitter to
+distinguish unrelated builders; a smaller textual check would lose the
+bug's regression coverage.
+
+Existing event-admission copies at
+[[file-rev:15eba4a9:src/tui.rs][src/tui.rs:6418–6462 and 6502–6543]]
+and corpus block/drawer loops at
+[[file-rev:15eba4a9:src/render.rs][src/render.rs:9852–9871 and 9975–9992]]
+predate this range. This day's cards modified or called them, but did not
+introduce those copies. They are excluded from the ranked savings and
+their older cards were not audited.
+
+** Open questions
+:PROPERTIES:
+:ID: org:01a17dd9-1173-7628-bab4-76cc90a26dcf
+:ADDED: [2026-10-27 Tue 07:52]
+:END:
+
+- The kill wrapper's earlier completion flag and no-grace deadline differ
+  from WorkerJob publication semantics. The shared completion-signal
+  proposal needs explicit policy preservation and concurrency tests before
+  implementation can be considered safe. No benchmark or build was used
+  to decide its runtime effect.
+- Net line savings are estimates, not patches. No assertion here depends
+  on running the application. Any proposed cleanup requiring runtime or
+  performance evidence remains a future implementation decision.
+
+* Volume accounting
+:PROPERTIES:
+:ID: org:01a17dd9-1173-7628-bab4-76cb0d93616d
+:ADDED: [2026-10-27 Tue 07:52]
+:END:
+
+The endpoint diff is 22,340 additions and 2,558 deletions: 19,782 net lines.
+Of that, notes account for 7,949 net lines, not production code. Source
+under =src/= and =crates/= accounts for 12,520 additions and 1,752 deletions,
+or 10,768 net lines. Most of that net growth is tests, as partitioned below.
+
+| Tree                    | Added | Removed | Net   |
+|-------------------------+-------+---------+-------|
+| src                     | 12465 | 1750    | 10715 |
+| crates                  | 55    | 2       | 53    |
+| tests                   | 117   | 0       | 117   |
+| vendor                  | 36    | 16      | 20    |
+| scripts                 | 338   | 21      | 317   |
+| notes                   | 8577  | 628     | 7949  |
+| docs                    | 612   | 104     | 508   |
+| README.md and AGENTS.md | 140   | 37      | 103   |
+
+** Largest block owners
+:PROPERTIES:
+:ID: org:01a17dd9-1173-7628-bab4-76ca6dbc3ff0
+:ADDED: [2026-10-27 Tue 07:52]
+:END:
+
+- [[file:notes/C382/index.org][C382]] introduced the 853-line kill module, the new shared-kill
+  tests in the existing buffer-list module, and document/source return
+  factories. The buffer-list file's 392 net lines are test growth; its
+  production buffer-list implementation was already present.
+- [[file:notes/C63/index.org][C63]] introduced source-resume receipts and their cancellation,
+  identity and readiness tests. [[file:notes/C345/index.org][C345]] expanded retained return
+  validation, equal-mtime replacement coverage and asynchronous mode
+  returns. Their navigation diff includes substantial rewrites of existing
+  routes; gross insertions are not all new behavior.
+- [[file:notes/C361/index.org][C361]] owns the survey pipeline growth: 380 net nonblank
+  production lines and 504 net nonblank test lines in the edited-line split.
+- [[file:notes/C343/index.org][C343]] owns bounded subprocess capture and its tests;
+  [[file:notes/C529/index.org][C529]] owns the thread-constructor guard expansion.
+  [[file:notes/C839/index.org][C839]] adds outline failure completion and
+  [[file:notes/C921/index.org][C921]] shares normalized thread-name emission.
+- [[file:notes/C764/index.org][C764]] owns Escape-window configuration and worker-wake
+  disambiguation. The key-input file contributes 110 net production and
+  221 net test lines; the remaining growth is comments and blanks.
+- [[file:notes/C112/index.org][C112]], [[file:notes/C147/index.org][C147]], [[file:notes/C347/index.org][C347]] and
+  [[file:notes/C158/index.org][C158]] add timestamp wrapping, literal/link correspondence and
+  Unicode link-hit fixes in the renderer/document areas.
+  [[file:notes/C931/index.org][C931]] adds corpus visibility regression coverage.
+- [[file:notes/C542/index.org][C542]] adds picker command-routing tests and the application
+  copies above; [[file:notes/C545/index.org][C545]] adds boundary command eligibility and
+  document/source palette regressions. [[file:notes/C906/index.org][C906]] adds cause-armed
+  polling and tests. [[file:notes/C751/index.org][C751]], [[file:notes/C922/index.org][C922]] and
+  [[file:notes/C932/index.org][C932]] add asynchronous preview/readiness coverage.
+
+** Counting method
+:PROPERTIES:
+:ID: org:01a17dd9-1173-7628-bab4-76c9dbdca7aa
+:ADDED: [2026-10-27 Tue 07:52]
+:END:
+
+The next table partitions added and removed physical lines from the
+endpoint =git diff --no-ext-diff -U0 4e1488f8 15eba4a9=, restricted to Rust
+under =src/= and =crates/=. A line is test code when inside an inline test
+module, a =cfg(test)= item, a =test= function, a TUI test suite, or the shared
+test-fixture module. Nonblank comments/doc strings outside test scopes go
+in Comments; blank lines are separate. Other nonblank lines, including
+attributes and closing braces, go in Production. Test comments and test
+string fixtures stay with Tests.
+
+This is an indentation/attribute-based textual partition, not compiler or
+AST coverage. It does not expand macros, follow every conditional build,
+or reclassify unchanged lines whose surrounding attributes changed. Its
+role is to distinguish test growth from production growth; the endpoint
+addition/deletion totals are exact. Columns P, T, C and B are signed net
+changes for production, tests, comments/doc strings and blanks. The cards
+column names all in-range source-touching cards for that file; the block
+owners above identify the largest features more specifically.
+
+The duplication pass read the range's commit/file statistics and largest
+source diffs, searched the complete endpoint Rust tree for repeated
+nonblank code sequences, and inspected the resulting pairs and related
+interfaces. It also inspected the changed integration and Python harness
+code and compared their new helpers with existing fixtures and comparison
+runners. Blame and introducing diffs distinguish in-range copies from
+preexisting repetition. This is a bounded static research audit, not proof
+that every possible semantic duplication in the repository was found.
+
+The source split is approximately 3,643 production, 6,628 test, 130 comment
+and 367 blank net lines. That makes tests about 62% of net source growth.
+
+| Category              | Added | Removed | Net  |
+|-----------------------+-------+---------+------|
+| Production            | 4821  | 1178    | 3643 |
+| Tests and scaffolding | 7091  | 463     | 6628 |
+| Comments/doc strings  | 234   | 104     | 130  |
+| Blank lines           | 374   | 7       | 367  |
+
+The separate integration test file adds another 117 lines, entirely test
+material, under [[file:notes/C568/index.org][C568]]. Vendor changes are C764's
+Escape-window plumbing plus one eight-line parser configuration test.
+Scripts add 317 net lines, chiefly the C751 readiness scenarios, C191
+frame checks and C452 frontend checks; these are test/measurement tooling,
+not application production growth.
+
+** Per-file source partition
+:PROPERTIES:
+:ID: org:01a17dd9-1173-7628-bab4-76c80432bbd8
+:ADDED: [2026-10-27 Tue 07:52]
+:END:
+
+| File                                                                                                   | Added | Removed | P    | T    | C   | B   | Cards                                            |
+|--------------------------------------------------------------------------------------------------------+-------+---------+------+------+-----+-----+--------------------------------------------------|
+| [[file-rev:15eba4a9:src/tui/navigation.rs][src/tui/navigation.rs]]                                     | 1474  | 302     | 306  | 834  | -4  | 36  | C345,C382,C385,C63,C906                          |
+| [[file-rev:15eba4a9:src/tui/survey.rs][src/tui/survey.rs]]                                             | 976   | 68      | 380  | 504  | 4   | 20  | C361                                             |
+| [[file-rev:15eba4a9:src/tui/navigation/kill.rs][src/tui/navigation/kill.rs]]                           | 853   | 0       | 778  | 53   | 6   | 16  | C345,C382                                        |
+| [[file-rev:15eba4a9:src/worker.rs][src/worker.rs]]                                                     | 697   | 89      | 140  | 431  | 15  | 22  | C343,C529,C839,C921                              |
+| [[file-rev:15eba4a9:src/render.rs][src/render.rs]]                                                     | 656   | 62      | 247  | 308  | 20  | 19  | C112,C147,C347,C372,C931                         |
+| [[file-rev:15eba4a9:src/tui/navigation/buffer_list.rs][src/tui/navigation/buffer_list.rs]]             | 398   | 6       | 0    | 380  | 0   | 12  | C345,C382                                        |
+| [[file-rev:15eba4a9:src/tui/async_open.rs][src/tui/async_open.rs]]                                     | 429   | 43      | 288  | 69   | 9   | 20  | C345,C382,C63                                    |
+| [[file-rev:15eba4a9:src/tui/key_input.rs][src/tui/key_input.rs]]                                       | 410   | 61      | 110  | 221  | 3   | 15  | C764                                             |
+| [[file-rev:15eba4a9:src/document.rs][src/document.rs]]                                                 | 400   | 52      | 165  | 163  | 8   | 12  | C147,C158,C452                                   |
+| [[file-rev:15eba4a9:src/tui.rs][src/tui.rs]]                                                           | 439   | 132     | 297  | 5    | 0   | 5   | C162,C345,C347,C361,C382,C385,C542,C63,C823,C906 |
+| [[file-rev:15eba4a9:src/tui/source_view.rs][src/tui/source_view.rs]]                                   | 364   | 63      | 54   | 237  | 1   | 9   | C116,C345,C382,C545,C63,C823,C839,C922           |
+| [[file-rev:15eba4a9:src/tui/entry_view.rs][src/tui/entry_view.rs]]                                     | 337   | 54      | 35   | 234  | 3   | 11  | C162,C345,C545,C751,C910,C932                    |
+| [[file-rev:15eba4a9:src/tui/frame_state.rs][src/tui/frame_state.rs]]                                   | 230   | 5       | 64   | 148  | 4   | 9   | C906,C932                                        |
+| [[file-rev:15eba4a9:src/tui/link_preview.rs][src/tui/link_preview.rs]]                                 | 232   | 9       | 6    | 209  | 2   | 6   | C345,C922,C932                                   |
+| [[file-rev:15eba4a9:src/tui/external.rs][src/tui/external.rs]]                                         | 220   | 5       | 2    | 199  | 2   | 12  | C823,C934                                        |
+| [[file-rev:15eba4a9:src/tui/command_palette.rs][src/tui/command_palette.rs]]                           | 241   | 33      | 7    | 196  | 0   | 5   | C542,C545                                        |
+| [[file-rev:15eba4a9:src/tui/tests/link_hits.rs][src/tui/tests/link_hits.rs]]                           | 203   | 0       | 0    | 199  | 0   | 4   | C347                                             |
+| [[file-rev:15eba4a9:src/tui/file_picker.rs][src/tui/file_picker.rs]]                                   | 222   | 48      | 47   | 119  | 2   | 6   | C162,C343,C542,C751,C823                         |
+| [[file-rev:15eba4a9:src/source_outline/data.rs][src/source_outline/data.rs]]                           | 180   | 9       | 10   | 149  | 4   | 8   | C928                                             |
+| [[file-rev:15eba4a9:src/loading.rs][src/loading.rs]]                                                   | 164   | 17      | 51   | 91   | 0   | 5   | C345                                             |
+| [[file-rev:15eba4a9:src/tui/keymap.rs][src/tui/keymap.rs]]                                             | 150   | 4       | 59   | 81   | 4   | 2   | C116,C542,C545,C823                              |
+| [[file-rev:15eba4a9:src/worker/ui_channel.rs][src/worker/ui_channel.rs]]                               | 141   | 14      | 1    | 115  | 0   | 11  | C927                                             |
+| [[file-rev:15eba4a9:src/tui/tests/stage_adoption.rs][src/tui/tests/stage_adoption.rs]]                 | 128   | 13      | 0    | 112  | 0   | 3   | C191                                             |
+| [[file-rev:15eba4a9:src/tui/tests/mark_picker.rs][src/tui/tests/mark_picker.rs]]                       | 104   | 1       | 0    | 102  | 0   | 1   | C378,C542                                        |
+| [[file-rev:15eba4a9:src/query.rs][src/query.rs]]                                                       | 100   | 1       | 2    | 92   | 0   | 5   | C348                                             |
+| [[file-rev:15eba4a9:src/mode/runtime.rs][src/mode/runtime.rs]]                                         | 100   | 2       | 4    | 90   | 2   | 2   | C452,C906                                        |
+| [[file-rev:15eba4a9:src/tui/navigation/readiness.rs][src/tui/navigation/readiness.rs]]                 | 98    | 3       | 95   | 0    | 0   | 0   | C345,C382,C63                                    |
+| [[file-rev:15eba4a9:src/tui/file_monitor.rs][src/tui/file_monitor.rs]]                                 | 106   | 13      | 15   | 66   | 3   | 9   | C385,C906                                        |
+| [[file-rev:15eba4a9:src/tui/search_ui.rs][src/tui/search_ui.rs]]                                       | 94    | 5       | 36   | 41   | 5   | 7   | C162,C542,C823                                   |
+| [[file-rev:15eba4a9:src/render/fused.rs][src/render/fused.rs]]                                         | 99    | 12      | 10   | 71   | 2   | 4   | C112,C363,C372                                   |
+| [[file-rev:15eba4a9:src/tui/choice_list.rs][src/tui/choice_list.rs]]                                   | 113   | 28      | 16   | 67   | 0   | 2   | C542                                             |
+| [[file-rev:15eba4a9:src/tui/input_listener.rs][src/tui/input_listener.rs]]                             | 138   | 58      | 0    | 78   | 0   | 2   | C764,C919,C925,C930                              |
+| [[file-rev:15eba4a9:src/tui/preview.rs][src/tui/preview.rs]]                                           | 86    | 10      | 4    | 67   | 1   | 4   | C751,C922                                        |
+| [[file-rev:15eba4a9:src/tui/navigation/reload.rs][src/tui/navigation/reload.rs]]                       | 90    | 15      | -2   | 74   | 0   | 3   | C345,C452,C63,C906                               |
+| [[file-rev:15eba4a9:src/tui/mark_picker.rs][src/tui/mark_picker.rs]]                                   | 141   | 67      | 8    | 64   | -1  | 3   | C162,C378,C542                                   |
+| [[file-rev:15eba4a9:src/tui/config.rs][src/tui/config.rs]]                                             | 76    | 2       | 35   | 33   | 2   | 4   | C764                                             |
+| [[file-rev:15eba4a9:src/xref/lsp.rs][src/xref/lsp.rs]]                                                 | 101   | 29      | 6    | 63   | 1   | 2   | C343                                             |
+| [[file-rev:15eba4a9:src/tui/document_view/shared.rs][src/tui/document_view/shared.rs]]                 | 93    | 28      | 59   | 0    | 2   | 4   | C382                                             |
+| [[file-rev:15eba4a9:src/source_outline/nesting.rs][src/source_outline/nesting.rs]]                     | 64    | 1       | 7    | 48   | 4   | 4   | C859                                             |
+| [[file-rev:15eba4a9:src/cli.rs][src/cli.rs]]                                                           | 62    | 2       | 22   | 34   | 2   | 2   | C343,C764                                        |
+| [[file-rev:15eba4a9:src/tui/file_info/fetch.rs][src/tui/file_info/fetch.rs]]                           | 65    | 11      | 3    | 50   | 0   | 1   | C343                                             |
+| [[file-rev:15eba4a9:crates/ov-input/src/lib.rs][crates/ov-input/src/lib.rs]]                           | 55    | 2       | 16   | 31   | 0   | 6   | C764                                             |
+| [[file-rev:15eba4a9:src/tui/tests/frame_present.rs][src/tui/tests/frame_present.rs]]                   | 50    | 0       | 0    | 49   | 0   | 1   | C751                                             |
+| [[file-rev:15eba4a9:src/tui/interaction_readiness.rs][src/tui/interaction_readiness.rs]]               | 55    | 6       | 2    | 45   | 0   | 2   | C751                                             |
+| [[file-rev:15eba4a9:src/tui/source_view/reload.rs][src/tui/source_view/reload.rs]]                     | 48    | 1       | 41   | 0    | 3   | 3   | C63,C839                                         |
+| [[file-rev:15eba4a9:src/tui/source_view/service.rs][src/tui/source_view/service.rs]]                   | 62    | 16      | 25   | 17   | 2   | 2   | C839                                             |
+| [[file-rev:15eba4a9:src/tui/document_view/projection.rs][src/tui/document_view/projection.rs]]         | 52    | 9       | 32   | 0    | 11  | 0   | C191                                             |
+| [[file-rev:15eba4a9:src/tui/tests/title.rs][src/tui/tests/title.rs]]                                   | 42    | 1       | 0    | 40   | 0   | 1   | C147                                             |
+| [[file-rev:15eba4a9:src/fix_org_links.rs][src/fix_org_links.rs]]                                       | 59    | 20      | 35   | 0    | 4   | 0   | C343,C568                                        |
+| [[file-rev:15eba4a9:src/tui/xref.rs][src/tui/xref.rs]]                                                 | 68    | 33      | 7    | 27   | -1  | 2   | C542                                             |
+| [[file-rev:15eba4a9:src/resource.rs][src/resource.rs]]                                                 | 33    | 0       | 30   | 0    | 2   | 1   | C345                                             |
+| [[file-rev:15eba4a9:src/paths.rs][src/paths.rs]]                                                       | 43    | 11      | 0    | 30   | 1   | 1   | C343                                             |
+| [[file-rev:15eba4a9:src/tui/preparation.rs][src/tui/preparation.rs]]                                   | 33    | 2       | 2    | 28   | 0   | 1   | C191                                             |
+| [[file-rev:15eba4a9:src/tui/bootstrap.rs][src/tui/bootstrap.rs]]                                       | 32    | 4       | 28   | 0    | 0   | 0   | C764,C906                                        |
+| [[file-rev:15eba4a9:src/tui/tests/fold_depth.rs][src/tui/tests/fold_depth.rs]]                         | 26    | 0       | 0    | 25   | 0   | 1   | C116                                             |
+| [[file-rev:15eba4a9:src/tui/tests/echo.rs][src/tui/tests/echo.rs]]                                     | 26    | 0       | 0    | 25   | 0   | 1   | C162                                             |
+| [[file-rev:15eba4a9:src/worker/pool.rs][src/worker/pool.rs]]                                           | 25    | 1       | 9    | 10   | 1   | 4   | C921                                             |
+| [[file-rev:15eba4a9:src/tui/outline_tree.rs][src/tui/outline_tree.rs]]                                 | 24    | 0       | 0    | 23   | 0   | 1   | C116                                             |
+| [[file-rev:15eba4a9:src/test_fixtures.rs][src/test_fixtures.rs]]                                       | 26    | 2       | 0    | 20   | 0   | 4   | C925                                             |
+| [[file-rev:15eba4a9:src/document/structure.rs][src/document/structure.rs]]                             | 27    | 4       | -2   | 24   | 0   | 1   | C348                                             |
+| [[file-rev:15eba4a9:src/tui/disk_log.rs][src/tui/disk_log.rs]]                                         | 22    | 0       | 0    | 21   | 0   | 1   | C906                                             |
+| [[file-rev:15eba4a9:src/org_scan.rs][src/org_scan.rs]]                                                 | 24    | 2       | 4    | 15   | 1   | 2   | C348                                             |
+| [[file-rev:15eba4a9:src/tui/link_preview/target.rs][src/tui/link_preview/target.rs]]                   | 43    | 22      | 28   | -7   | 0   | 0   | C932                                             |
+| [[file-rev:15eba4a9:src/tui/document_view/reload.rs][src/tui/document_view/reload.rs]]                 | 41    | 25      | 12   | 0    | 3   | 1   | C147,C191                                        |
+| [[file-rev:15eba4a9:src/tui/message_log.rs][src/tui/message_log.rs]]                                   | 14    | 0       | 0    | 14   | 0   | 0   | C906                                             |
+| [[file-rev:15eba4a9:src/document/origins.rs][src/document/origins.rs]]                                 | 27    | 14      | -11  | 23   | 0   | 1   | C832                                             |
+| [[file-rev:15eba4a9:src/tui/tests/search.rs][src/tui/tests/search.rs]]                                 | 17    | 5       | 0    | 11   | 0   | 1   | C823                                             |
+| [[file-rev:15eba4a9:src/tui/preparation/geometry.rs][src/tui/preparation/geometry.rs]]                 | 16    | 4       | 8    | 4    | 0   | 0   | C191,C452                                        |
+| [[file-rev:15eba4a9:src/tui/document_view/search.rs][src/tui/document_view/search.rs]]                 | 17    | 6       | 9    | 1    | 0   | 1   | C191,C823                                        |
+| [[file-rev:15eba4a9:src/tui/frame_echo.rs][src/tui/frame_echo.rs]]                                     | 8     | 0       | 6    | 0    | 2   | 0   | C162                                             |
+| [[file-rev:15eba4a9:src/git_resource.rs][src/git_resource.rs]]                                         | 16    | 8       | 7    | 0    | 1   | 0   | C343                                             |
+| [[file-rev:15eba4a9:src/tui/tests/cursor_publication.rs][src/tui/tests/cursor_publication.rs]]         | 12    | 5       | 0    | 7    | 0   | 0   | C922,C932                                        |
+| [[file-rev:15eba4a9:src/tui/buffer.rs][src/tui/buffer.rs]]                                             | 9     | 2       | 5    | 0    | 1   | 1   | C382                                             |
+| [[file-rev:15eba4a9:src/tui/tests/point_origins.rs][src/tui/tests/point_origins.rs]]                   | 7     | 1       | 0    | 6    | 0   | 0   | C452                                             |
+| [[file-rev:15eba4a9:src/render/code.rs][src/render/code.rs]]                                           | 12    | 6       | 3    | 0    | 3   | 0   | C372                                             |
+| [[file-rev:15eba4a9:src/tui/tests/external.rs][src/tui/tests/external.rs]]                             | 13    | 8       | 0    | 5    | 0   | 0   | C345                                             |
+| [[file-rev:15eba4a9:src/tui/navigation/windows.rs][src/tui/navigation/windows.rs]]                     | 6     | 1       | 5    | 0    | 0   | 0   | C382,C906                                        |
+| [[file-rev:15eba4a9:src/tui/document_view.rs][src/tui/document_view.rs]]                               | 4     | 0       | 2    | 0    | 2   | 0   | C191                                             |
+| [[file-rev:15eba4a9:src/query/provider.rs][src/query/provider.rs]]                                     | 12    | 8       | 0    | 3    | 0   | 1   | C926                                             |
+| [[file-rev:15eba4a9:src/directory/content.rs][src/directory/content.rs]]                               | 8     | 4       | 4    | 0    | 0   | 0   | C343                                             |
+| [[file-rev:15eba4a9:src/tui/zoxide.rs][src/tui/zoxide.rs]]                                             | 4     | 1       | 0    | 3    | 0   | 0   | C751                                             |
+| [[file-rev:15eba4a9:src/tui/frame_present.rs][src/tui/frame_present.rs]]                               | 14    | 11      | 3    | 0    | 0   | 0   | C162,C906                                        |
+| [[file-rev:15eba4a9:src/tui/tests/startup.rs][src/tui/tests/startup.rs]]                               | 7     | 5       | 0    | 2    | 0   | 0   | C191                                             |
+| [[file-rev:15eba4a9:src/tui/tests/provider.rs][src/tui/tests/provider.rs]]                             | 1     | 0       | 0    | 1    | 0   | 0   | C764                                             |
+| [[file-rev:15eba4a9:src/tui/source_view/visibility.rs][src/tui/source_view/visibility.rs]]             | 1     | 0       | 1    | 0    | 0   | 0   | C63                                              |
+| [[file-rev:15eba4a9:src/tui/document_view/interpretation.rs][src/tui/document_view/interpretation.rs]] | 1     | 0       | 1    | 0    | 0   | 0   | C382                                             |
+| [[file-rev:15eba4a9:src/tui/document_outline.rs][src/tui/document_outline.rs]]                         | 8     | 7       | 0    | 1    | 0   | 0   | C147                                             |
+| [[file-rev:15eba4a9:src/tui/tests/command_routing.rs][src/tui/tests/command_routing.rs]]               | 1     | 1       | 0    | 0    | 0   | 0   | C823                                             |
+| [[file-rev:15eba4a9:src/tui/link_transaction.rs][src/tui/link_transaction.rs]]                         | 3     | 3       | 0    | 0    | 0   | 0   | C345                                             |
+| [[file-rev:15eba4a9:src/tui/link_resolution.rs][src/tui/link_resolution.rs]]                           | 1     | 1       | 0    | 0    | 0   | 0   | C343                                             |
+| [[file-rev:15eba4a9:src/tui/input_ingress.rs][src/tui/input_ingress.rs]]                               | 4     | 4       | 0    | 0    | 0   | 0   | C764                                             |
+| [[file-rev:15eba4a9:src/tmux_pick.rs][src/tmux_pick.rs]]                                               | 6     | 6       | 0    | 0    | 0   | 0   | C343                                             |
+| [[file-rev:15eba4a9:src/tui/tests/link_resolution.rs][src/tui/tests/link_resolution.rs]]               | 2     | 4       | 0    | -2   | 0   | 0   | C345                                             |
+| [[file-rev:15eba4a9:src/tui/tests/generated.rs][src/tui/tests/generated.rs]]                           | 3     | 5       | 0    | -2   | 0   | 0   | C345                                             |
+| [[file-rev:15eba4a9:src/tui/document_view/adoption.rs][src/tui/document_view/adoption.rs]]             | 1     | 8       | -7   | 0    | 0   | 0   | C382                                             |
+| [[file-rev:15eba4a9:src/tui/canvas.rs][src/tui/canvas.rs]]                                             | 75    | 86      | -29  | 31   | -12 | -1  | C347                                             |
+| Total                                                                                                  | 12520 | 1752    | 3643 | 6628 | 130 | 367 |                                                  |

@@ -1,0 +1,76 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C943
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   Supervisor bench 2026-10-27: 4e1488f8 vs 15eba4a9, receipt label day-full and day-motion
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 5af088f9-b20d-428b-a0bc-2bc332248475
+:ID: org:01a17ddf-7bb4-7218-9e20-d97fe4f8b1e2
+:ADDED: [2026-10-27 Tue 07:59]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-27 Tue 08:01]
+  Agent: opus-5.5-medium
+  Session-ID: 5af088f9-b20d-428b-a0bc-2bc332248475
+:END:
+#+title: C943 — Renderer and cursor instruction regression since 10-24
+#+date: 2026-10-27
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a17ddf-7bb4-7218-9e20-d97e563a789c
+:ADDED: [2026-10-27 Tue 07:59]
+:END:
+
+Global: the Org and Markdown renderer (=--print= and document views) and
+cursor motion in document and source views. A full retained release
+comparison of main at =4e1488f8= (2026-10-24) against =15eba4a9=
+(2026-10-26, as deployed) found:
+
+- =--print --pretty= per-copy instructions up 1.5 to 5 percent on the
+  repository documents (window plan 1.046, =performance.org= 1.049 at 100
+  columns, nulls within 0.6 percent); the large source-heavy fixture is
+  unchanged.
+- Output differs from the control at 54 columns on five documents and on
+  the source-heavy fixture at both widths. This may be intended by the
+  timestamp-wrapping and link-correspondence fixes, or may be a defect.
+- Cursor motion (=--motion=) UI-thread instructions per key up 0.25 to 0.66
+  percent in all twelve cases; latency is unchanged.
+
+The commits between the two arms are all from 2026-10-26.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a17ddf-7bb4-7218-9e20-d97dc984ad05
+:ADDED: [2026-10-27 Tue 07:59]
+:END:
+
+- Allowed paths: none for the bisect itself; a fix touches only the
+  commit's own files and their tests.
+- Out of scope: other performance work; renderer output changes beyond
+  restoring a defect.
+- Done when:
+  - [ ] each output difference is attributed to the commit that made it,
+    and recorded as intended (naming its card) or as a defect;
+  - [ ] the print regression is attributed to commits by pinned
+    instruction counts (fast tier, =scripts/bench_fast.py=, print mode);
+  - [ ] the motion increase is attributed the same way, or recorded as
+    below the gate's detectable effect;
+  - [ ] the supervisor decides from the attribution whether each cost is
+    accepted or gets a fix task.
+- Stop and record if: a regression spreads over many commits with no
+  single step above the noise.
+
+* TODO Renderer and cursor instruction regression since 10-24
+:PROPERTIES:
+:ID: org:01a17ddf-7bb4-7218-9e20-d97c5954cab5
+:ADDED: [2026-10-27 Tue 07:59]
+:END:
+
+Bisect over the first-parent commits =4e1488f8..15eba4a9= that touch
+=src/= or =crates/=, using fast-tier arms on your measurement core. Start
+with the output differences (cheap: compare =--print= output per commit),
+then instruction counts. Record the attribution table under this task.
