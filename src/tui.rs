@@ -7624,6 +7624,11 @@ fn run_core_loop(
                                 runtime.frame.display.redraw = true;
                                 continue;
                             }
+                            entry_view::Action::NoMatch => {
+                                search_ui::report_no_match(&mut runtime.navigation);
+                                runtime.frame.display.redraw = true;
+                                continue;
+                            }
                             entry_view::Action::Root(root)
                             | entry_view::Action::EnterDirectory(root) => {
                                 runtime.cancel_entry_acceptance();

@@ -6,6 +6,10 @@ faces and themes, the header and modeline, movement, narrowing and the keymap, w
 allocation regressions that hold the warm path. Read it before any change to those, or
 to anything that adds a per-row or per-frame loop.
 
+The frame echo compositor owns the message row below picker panels. Picker overlays
+select a shared echo policy that preserves their own errors and frame notices while
+allowing the active buffer's message to show when those are absent.
+
 Multiple-file startup begins extra work only after presenting the first
 usable file frame. Completion uses the existing echo notice and =LinkPulse=
 message effect; filename admission counts Unicode terminal cells and sanitizes

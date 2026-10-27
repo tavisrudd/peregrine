@@ -515,6 +515,32 @@ fn composed_frame_echo_preserves_overlay_and_view_priority() {
         echo.paint(&mut frame, rect, now, sources, empty_prompt());
         assert_eq!(frame.row_text(2).trim_end(), expected);
     }
+
+    // Every picker uses the same frame echo row for buffer-owned messages.
+    // Its own error and frame notices retain precedence.
+    echo.notice = None;
+    sources.source = Some("No match");
+    for width in [100, 54] {
+        let mut frame = Canvas::new(width, 3);
+        let rect = canvas::Rect {
+            x: 0,
+            y: 2,
+            width,
+            height: 1,
+        };
+        sources.overlay = OverlayEcho::Picker(None);
+        echo.paint(&mut frame, rect, now, sources, empty_prompt());
+        assert!(frame.row_text(2).contains("No match"));
+        sources.source = None;
+        sources.document = Some("No match");
+        echo.paint(&mut frame, rect, now, sources, empty_prompt());
+        assert!(frame.row_text(2).contains("No match"));
+        sources.source = Some("No match");
+        sources.document = Some("document echo");
+        sources.overlay = OverlayEcho::Picker(Some("picker error"));
+        echo.paint(&mut frame, rect, now, sources, empty_prompt());
+        assert!(frame.row_text(2).contains("picker error"));
+    }
 }
 
 #[test]

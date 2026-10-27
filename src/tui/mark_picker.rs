@@ -833,7 +833,7 @@ impl MarkPicker {
                 }
                 if key.code == KeyCode::Enter {
                     let Some(&index) = self.matches.get(self.selected) else {
-                        nav.echo(search_ui::NO_MATCH.to_owned());
+                        search_ui::report_no_match(nav);
                         return Action::Keep(self);
                     };
                     if !self.preview.shows(&self.target(index)) {
@@ -1390,6 +1390,38 @@ mod tests {
     use super::preview_mark;
     use crate::tui::motion::PointMotion;
     use crate::tui::OutlineDocument;
+
+    #[test]
+    fn accepting_an_empty_mark_picker_publishes_the_shared_notice() {
+        use crate::tui::window::{FrameLayout, PanelRequest};
+        use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
+
+        let path = PathBuf::from("/nonexistent/ov-empty-mark-picker.org");
+        let document = OutlineDocument::from_source(&crate::mode::ORG_MODE, "* Origin\n", &path);
+        let app = App::from_document(&document, &path, 80, 24);
+        let mut nav = Navigation::new(app, None, false, path);
+        let picker = Box::new(MarkPicker::new(&nav, &document, super::Ring::Global));
+        let size = crate::tui::ScreenSize {
+            width: 80,
+            height: 24,
+        };
+        let layout = FrameLayout::single(
+            size,
+            PanelRequest {
+                active: true,
+                rows: 10,
+            },
+            1,
+        );
+        let action = picker.handle(
+            Event::Key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE)),
+            &mut nav,
+            size,
+            layout,
+        );
+        assert!(matches!(action, super::Action::Keep(_)));
+        assert_eq!(nav.app.echo_message.as_deref(), Some("No match"));
+    }
 
     fn mark_at_line(line: usize) -> FileMark {
         let mut saved = mark_in("/tmp/preview.org");

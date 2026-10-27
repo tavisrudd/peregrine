@@ -2493,8 +2493,10 @@ prepare no companion tree rows.
 
 Previews of a location (`x b`, `r`, `g m`) highlight the previewed line; the project file picker
 previews a file in general and does not. When a query matches nothing, the
-picker says "No match", the window shows its own buffer again, and `Enter` does
-nothing.
+picker says "No match" on the shared frame echo row below its panel, the window
+shows its own buffer again, and `Enter` does nothing. This message behavior is
+shared by `x f`, `x b`, and `r`; a nonempty unmatched query reports the notice
+when `Enter` is pressed.
 
 #### Switching files
 

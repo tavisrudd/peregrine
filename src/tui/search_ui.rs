@@ -1745,6 +1745,11 @@ pub(super) fn draw_result(
 /// What a picker says when its query matches nothing.
 pub(super) const NO_MATCH: &str = "No match";
 
+/// Publish the common picker no-match message through the active buffer echo.
+pub(super) fn report_no_match(navigation: &mut super::navigation::Navigation) {
+    navigation.echo(NO_MATCH.to_owned());
+}
+
 /// Blank result rows `from..rows` of a picker whose results start at row
 /// `start`; the first says "No match" when `none_matched`.
 pub(super) fn draw_blank_results(

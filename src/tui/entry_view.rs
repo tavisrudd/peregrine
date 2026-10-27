@@ -2606,7 +2606,11 @@ impl EntryWindow {
     }
     fn narrow_or_accept(&mut self) -> Action {
         let Some((path, true)) = self.selected_target().cloned() else {
-            return Action::Handled;
+            return if self.query.trim().is_empty() {
+                Action::Handled
+            } else {
+                Action::NoMatch
+            };
         };
         let shared_stem = self.selectable.get(self.selected).is_some_and(|&row| {
             self.projection
@@ -2862,6 +2866,8 @@ impl EntryWindow {
                         self.previewing = true;
                         self.select_preview();
                         self.accepting = true;
+                    } else if !self.query.trim().is_empty() {
+                        return Action::NoMatch;
                     }
                 }
             }
@@ -3310,6 +3316,7 @@ impl SearchSelection for EntryWindow {
 pub(super) enum Action {
     Pass,
     Handled,
+    NoMatch,
     Root(PathBuf),
     EnterDirectory(PathBuf),
     RetryLauncher(EntryLaunch, EntryPolicy),
@@ -5031,6 +5038,22 @@ mod tests {
         settle(&mut window);
         assert!(!window.take_pending_accept());
         assert!(!window.accepting);
+    }
+
+    #[test]
+    fn accepting_a_nonempty_unmatched_query_requests_the_shared_notice() {
+        let mut entries = window();
+        entries.query = "zz-c924-no-such-file-987654".to_owned();
+        entries.matches.clear();
+        entries.selectable.clear();
+        assert!(matches!(entries.narrow_or_accept(), Action::NoMatch));
+        assert!(matches!(
+            entries.command(Command::MenuAccept, key(KeyCode::Enter)),
+            Action::NoMatch
+        ));
+
+        entries.query.clear();
+        assert!(matches!(entries.narrow_or_accept(), Action::Handled));
     }
 
     #[test]

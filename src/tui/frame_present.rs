@@ -480,18 +480,16 @@ fn compose_once(
     }
     frame.display.prefix_menu.paint(&mut frame.display.canvas);
     let overlay_echo = match &frame.input.overlay {
-        Overlay::FilePicker(picker) => frame_echo::OverlayEcho::Exclusive(picker.echo()),
-        Overlay::Zoxide(menu) => frame_echo::OverlayEcho::Exclusive(menu.error()),
+        Overlay::FilePicker(picker) => frame_echo::OverlayEcho::Picker(picker.echo()),
+        Overlay::Zoxide(menu) => frame_echo::OverlayEcho::Picker(menu.error()),
         Overlay::Xref(picker) => {
-            frame_echo::OverlayEcho::Exclusive(picker.echo().or(picker.preview.error.as_deref()))
+            frame_echo::OverlayEcho::Picker(picker.echo().or(picker.preview.error.as_deref()))
         }
         Overlay::MarkPicker(picker) => {
-            frame_echo::OverlayEcho::Exclusive(picker.preview.error.as_deref())
+            frame_echo::OverlayEcho::Picker(picker.preview.error.as_deref())
         }
-        Overlay::CommandPalette(_)
-        | Overlay::Choice(_)
-        | Overlay::Confirm(_)
-        | Overlay::TextPrompt(_) => frame_echo::OverlayEcho::Exclusive(None),
+        Overlay::CommandPalette(_) | Overlay::Choice(_) => frame_echo::OverlayEcho::Picker(None),
+        Overlay::Confirm(_) | Overlay::TextPrompt(_) => frame_echo::OverlayEcho::Exclusive(None),
         Overlay::None | Overlay::FileInfo(_) => frame_echo::OverlayEcho::Ordinary,
     };
     let prompt = match &frame.input.overlay {

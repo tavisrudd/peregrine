@@ -428,7 +428,7 @@ impl FilePicker {
                 }
                 if key.code == KeyCode::Enter {
                     let Some(path) = self.selected_path().map(Path::to_owned) else {
-                        nav.echo(search_ui::NO_MATCH.to_owned());
+                        search_ui::report_no_match(nav);
                         return Action::Keep;
                     };
                     self.selection_explicit = true;
@@ -2482,6 +2482,29 @@ mod tests {
         picker.refresh();
         assert_eq!(picker.match_count(), 0);
         fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn accepting_an_empty_buffer_picker_publishes_the_shared_notice() {
+        let origin = PathBuf::from("/nonexistent/ov-empty-buffer-picker.org");
+        let mut nav = window(&origin, 24);
+        let mut picker = FilePicker::marked_buffers(&origin, &[], test_origin());
+        let size = ScreenSize {
+            width: 80,
+            height: 24,
+        };
+        let messages = MessageLog::default();
+        let session = SessionData::with_log(&messages);
+        let action = picker.handle(
+            Event::Key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE)),
+            None,
+            &mut nav,
+            &session,
+            size,
+            test_layout(size),
+        );
+        assert!(matches!(action, Action::Keep));
+        assert_eq!(nav.app.echo_message.as_deref(), Some("No match"));
     }
 
     #[test]

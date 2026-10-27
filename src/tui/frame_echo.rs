@@ -34,6 +34,9 @@ pub(super) struct FrameEcho {
 pub(super) enum OverlayEcho<'a> {
     Ordinary,
     Exclusive(Option<&'a str>),
+    /// A picker-owned message takes priority, then the ordinary buffer echo
+    /// remains available on the shared frame echo row.
+    Picker(Option<&'a str>),
 }
 
 /// Prepared color is optional; plain text remains the priority and pulse identity.
@@ -194,6 +197,11 @@ impl FrameEcho {
         let notice = self.notice.as_ref().map(|(message, _)| message.as_str());
         let left = match sources.overlay {
             OverlayEcho::Exclusive(echo) => echo.map(Text::plain),
+            OverlayEcho::Picker(echo) => echo
+                .or(notice)
+                .or(sources.source)
+                .or(sources.document)
+                .map(Text::plain),
             OverlayEcho::Ordinary => notice
                 .map(Text::plain)
                 .or(hover)

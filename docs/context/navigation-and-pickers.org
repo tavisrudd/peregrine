@@ -6,6 +6,12 @@ switching, the overlay and every picker with its preview, and how a file picks i
 mode. Read it before any change to a picker, the preview pipeline, history, marks,
 buffer switching, the overlay, or how a file picks its mode.
 
+Picker overlays share the frame echo row beneath their panel. The frame echo compositor
+gives a picker's own error first priority, then a frame notice, then the active buffer's
+echo message. Picker code does not copy buffer echo state into its own notice line. The
+shared picker message publisher reports =No match= when Enter accepts a nonempty query
+with no selected result.
+
 Palette annotation, file scope/icon and mark location/context choices delegate
 measured scalar inputs to =window::ResponsivePolicy=. Text, matching and
 preview ownership remain local. The presentation-policy module map and its
