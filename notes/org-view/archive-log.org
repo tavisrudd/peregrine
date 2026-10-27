@@ -730,6 +730,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-26 Mon 23:44] [[file:../C751/index.org][C751]] — Landed 136f1e6c..f704c42b (reviewed, 0 defects)
 - [2026-10-27 Tue 08:07] [[file:../C938/index.org][C938]] — agentic-workflow 94c3d24
 - [2026-10-27 Tue 08:15] [[file:../C943/index.org][C943]] — attributed to C112 a62003c4; fix on C944
+- [2026-10-27 Tue 08:35] [[file:../C942/index.org][C942]] — CANCELLED: merge adds 22 production lines; draft kept on archive/C942-origin-witness
 * meta
 :PROPERTIES:
 :LANE:     org-view

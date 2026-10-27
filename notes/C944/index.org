@@ -9,11 +9,32 @@
 :SESSION_ID: 5af088f9-b20d-428b-a0bc-2bc332248475
 :ID: org:01a17ded-cff8-7587-89e1-33064f43f0c3
 :ADDED: [2026-10-27 Tue 08:14]
+:CLOCK_SESSION_ID: 01a17def-9017-73e2-9e2d-46458c5f4020
+:END:
+:CLOCK:
+CLOCK: [2026-10-27 Tue 08:17]--[2026-10-27 Tue 08:18] => 0:01
+CLOCK: [2026-10-27 Tue 08:19]--[2026-10-27 Tue 08:20] => 0:01
+CLOCK: [2026-10-27 Tue 08:20]
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-27 Tue 08:16]
   Agent: opus-5.5-medium
   Session-ID: 5af088f9-b20d-428b-a0bc-2bc332248475
+- Clock-in [2026-10-27 Tue 08:17]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17def-9017-73e2-9e2d-46458c5f4020
+- Clock-out [2026-10-27 Tue 08:18]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17def-9017-73e2-9e2d-46458c5f4020
+- Clock-in [2026-10-27 Tue 08:19]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17dcf-496d-72a2-9d97-97f66fac4542
+- Clock-out [2026-10-27 Tue 08:20]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17dcf-496d-72a2-9d97-97f66fac4542
+- Clock-in [2026-10-27 Tue 08:20]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17def-9017-73e2-9e2d-46458c5f4020
 :END:
 #+title: C944 — Timestamp-aware word scan costs prose rendering
 #+date: 2026-10-27
@@ -64,3 +85,116 @@ cost is in instructions on every prose render.
 
 Read C112's change and C943's attribution, then write a short plan under
 this heading for supervisor review before changing code.
+
+Plan for review; implementation waits for approval.
+
+1. Limit changes to the shared word scanner, wrapper and their tests in
+   [[file-rev:a62003c4:src/render.rs][the C112 implementation]]. Use its parent
+   =ea5066de= as the ordinary-scan reference; retain the timestamp grammar.
+2. Move candidate recognition into explicit square/angle opener arms of
+   the existing byte match, before its printable-ASCII arm. Invoke
+   =fused::timestamp_end= only there, never on ordinary letters or inside
+   an already validated timestamp. Failed candidates remain ordinary text.
+3. Consume a validated timestamp extent in that opener path, accounting
+   for its internal whitespace and Unicode there. Remove =timestamp_until=
+   checks from ordinary whitespace and Unicode branches. Preserve the
+   existing zero-whitespace split before an attached fitting timestamp,
+   SGR-only prefixes, adjacent dates, ranges and trailing punctuation.
+4. Ordinary words regain the pre-C112 ASCII/SGR/Unicode measurement loop
+   and direct cached-width column addition. Restrict destination tab-stop
+   measurement to words containing timestamp tabs. Keep separator handling
+   in the one shared wrapper, with the ordinary one-space case direct and
+   zero-space timestamp boundaries explicit; do not copy wrapping logic.
+5. Expected savings scale with prose bytes: remove the extra timestamp
+   guards per byte and tab-width work per ordinary word. Candidate grammar
+   cost scales with opener occurrences. Confirm with release instructions,
+   rather than treating the fast-tier attribution as a release estimate.
+6. Run C112's five timestamp regressions unchanged, including attached
+   ASCII/Unicode prefixes, oversized dates, destination tabs, styles,
+   source lines and link ownership. Extend the existing scanner fixture
+   for rejected/nested openers, SGR boundaries and ordinary Unicode/NBSP;
+   verify word offsets, widths and total columns. Keep numbered-marker,
+   long-word, fused/reference parity and correspondence regressions green.
+7. Add repeated direct scanning to the existing warm allocation coverage:
+   ordinary prose, rejected candidates and valid timestamps must allocate
+   zero. Keep the existing warm mapped-wrap and timestamp-tab checks.
+8. Before source edits, retain native release controls with
+   =scripts/retain-bin.sh --tests= at =4e1488f8= and =15eba4a9=; retain the
+   approved candidate identically. Freeze corpus bytes from =15eba4a9=.
+   Run =scripts/bench_ab.py= on core 18, six rotating rounds/path layouts,
+   N/2N and A/A nulls, default pretty/color/default-face policy. Compare
+   the full bench corpus against =15eba4a9= with exact byte/hash parity;
+   compare window plan and README at 100/54 against =4e1488f8= within 1%.
+   Declare only the known C112/C372 output differences for the older arm.
+9. Run formatting, clippy, relevant tests and final rebased workspace tests;
+   record ratios, nulls and limits, then request the required branch review.
+   No wall-time/latency or scroll study is proposed for this scan-only change.
+   Stop and record alternatives/cost if grammar at every byte is necessary;
+   stop on scope ambiguity or the two-approach/two-hour budget. Do not widen
+   scope, relax correctness/parity/allocation gates or accept a regression.
+
+** Implementation
+:PROPERTIES:
+:ID: org:01a17dfe-00e1-7444-a22c-9db7776a5b4f
+:ADDED: [2026-10-27 Tue 08:32]
+:END:
+[[file-rev:0ed05854:src/render.rs][Commit 0ed05854]] moves timestamp extent handling
+into the opener arms of the existing byte match. Ordinary bytes no longer test a
+protected timestamp extent. Ordinary words use cached widths directly;
+destination tab-stop measurement is entered only for timestamp tabs.
+The shared grammar, zero-space boundaries and oversized-word breaker remain.
+
+The unchanged timestamp regressions pass, including the oversized range at
+width 14. Scanner boundary checks cover rejected and nested openers,
+SGR-only prefixes, Unicode whitespace, word offsets and widths. Direct
+scanning and repeated warm wrapping allocate nothing in their regressions.
+Formatting, clippy, renderer tests and the full workspace suite pass on the
+rebased commit. The documentation search found no stale contract: timestamp
+wrapping and its source/link correspondence are unchanged.
+
+The supervisor supplied the retained native release controls; only the
+candidate is retained. Release print comparisons remain pending. No motion,
+scroll or picker comparison is authorized or run.
+
+** Plan review 2026-10-27
+:PROPERTIES:
+:ID: org:01a17df2-e823-7239-9355-1acbd0aba961
+:ADDED: [2026-10-27 Tue 08:20]
+:END:
+
+Verdict: approve the plan; 0 defects. No implementation is present on
+=codex/codex-2/C944=. This is a static plan review, not performance evidence.
+
+- Correctness: the opener arms may call the unchanged shared grammar and
+  consume its complete returned extent. That extent includes both ends of
+  a date range, active/inactive delimiters, time ranges, repeaters and
+  delays. No recognition is needed inside a validated extent. Failed
+  candidates retain the ordinary path. The existing scanner already calls
+  the grammar only on openers; the intended saving is removing the outer
+  per-byte candidate guard and timestamp-state checks, not removing grammar
+  calls on ordinary letters that currently occur.
+- Boundary behavior is covered: preserve the visible-prefix split while
+  allowing SGR-only prefixes, keep zero-space adjacency and punctuation,
+  and measure timestamp tabs at each destination column after wrapping.
+  Consuming an extent must still set styled/Unicode/tab facts correctly.
+  It must not disable the existing long-word breaker: the oversized range
+  at width 14 must retain every character and stay inside the row width.
+- The five unchanged C112 regressions cover those timestamp forms, attached
+  ASCII/Unicode prefixes, styles, source lines, link ownership, oversized
+  ranges and tab stops. Proposed rejected/nested-opener, SGR and NBSP cases
+  address the changed scanner boundary. Direct scan and existing warm
+  wrapping allocation checks cover both ordinary and timestamp paths.
+  No deletion or weakened assertion is proposed.
+- Scope and architecture are appropriate: one shared scanner and wrapper,
+  no per-mode implementation, unchanged grammar and timestamp behavior.
+  Restoring cached-width addition for ordinary words avoids making the
+  destination-tab path their default. The proposed candidate recognition
+  belongs in existing byte classification, not another whole-input pass.
+- Measurement matches the card's release comparison with its two required
+  references: the frozen 15eba4a9 corpus and exact newer-arm parity, plus
+  window plan/README at 100 and 54 columns against 4e1488f8 within 1%.
+  Six interleaved rounds, path layouts, N/2N and A/A nulls keep the existing
+  recipe. Declare only the attributed C112/C372 differences for the older
+  reference; do not allow differences against 15eba4a9. No extra timing,
+  motion or scroll study is proposed. The stop rule and finite budget stay
+  binding if the attempted fast path cannot preserve these semantics.

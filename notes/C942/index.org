@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C942
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: CANCELLED
 :MODE:     CONTRACT
 :ORIGIN:   C937 code volume audit 2026-10-27
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,35 @@
 :ID: org:01a17dda-eb4c-77d3-8eaf-977299d587e5
 :ADDED: [2026-10-27 Tue 07:54]
 :END:
+:CLOCK:
+CLOCK: [2026-10-27 Tue 08:28]--[2026-10-27 Tue 08:30] => 0:02
+CLOCK: [2026-10-27 Tue 08:31]--[2026-10-27 Tue 08:31] => 0:00
+CLOCK: [2026-10-27 Tue 08:32]--[2026-10-27 Tue 08:34] => 0:02
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-27 Tue 07:58]
+  Agent: opus-5.5-medium
+  Session-ID: 5af088f9-b20d-428b-a0bc-2bc332248475
+- Clock-in [2026-10-27 Tue 08:28]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17df9-baf8-71d2-b190-96b743d1228b
+- Clock-out [2026-10-27 Tue 08:30]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17df9-baf8-71d2-b190-96b743d1228b
+- Clock-in [2026-10-27 Tue 08:31]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17dcf-496d-72a2-9d97-97f66fac4542
+- Clock-out [2026-10-27 Tue 08:31]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17dcf-496d-72a2-9d97-97f66fac4542
+- Clock-in [2026-10-27 Tue 08:32]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17df9-baf8-71d2-b190-96b743d1228b
+- Clock-out [2026-10-27 Tue 08:34]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17df9-baf8-71d2-b190-96b743d1228b
+- Card state STARTED → CANCELLED [2026-10-27 Tue 08:35]
+  Note: merge adds 22 production lines; draft kept on archive/C942-origin-witness
   Agent: opus-5.5-medium
   Session-ID: 5af088f9-b20d-428b-a0bc-2bc332248475
 :END:
@@ -70,6 +97,104 @@ it; implementation starts only on its approval. The plan names:
   cannot reach a hot path;
 - the commit order, one merge per commit, and the risks.
 
+
+Proposed scope: merge only the immutable window/provider/resource witness.
+No caller discriminator is needed; stop if implementation requires one.
+Base: =a193abd452d0b9176f3a0b96d73abf166927945e=.
+
+1. Shared owner and link migration, first commit.
+   Add =OriginWitness= and a small =OriginOwner= trait to
+   [[file-rev:a193abd4:src/tui/navigation.rs][the navigation interface]].
+   The trait supplies selected WindowRef and borrowed displayed identity;
+   default capture/admission methods own the shared algorithm. Navigation
+   supplies facts without mode, view-kind or caller dispatch. The witness
+   retains WindowRef, IdentityWitness and optional Arc<ResourceData>.
+   Resource facts are explicit borrowed inputs at capture and admission:
+   links use =resource_snapshot()=; survey uses =app.buffer.resource()=.
+   Preserve canonical-store versus displayed-document authority. Require
+   pointer equality for present resources, accept paired absence, and reject
+   presence changes. Never retain a provider lease.
+   The explicit =MissingIdentity= admission option has =Reject= and
+   =AllowBothAbsent= values. Present identities always use witness matching;
+   mismatched presence always rejects.
+   In [[file-rev:a193abd4:src/tui/link_transaction.rs][OriginGuard]], replace
+   duplicate window, identity and resource capture/comparison with this owner.
+   Keep key/current_revision equality and prepared-document proof local;
+   links select =Reject=. Preserve captured key/window destination routing.
+2. Survey migration, second commit.
+   In [[file-rev:a193abd4:src/tui/survey.rs][Origin]], replace duplicate window,
+   identity and resource capture/comparison with the same witness; select
+   =AllowBothAbsent=. Keep selected BufferId, mode pointer, source exclusion
+   and active-survey checks local: links did not enforce these predicates.
+   Preserve prompt, queue, write acknowledgement and reload ordering.
+   Keep =after_reload= and its saved-text proof separate: successful reload
+   intentionally replaces resource/provider identity. Retain buffer, window
+   and mode facts for its existing landing and retry checks.
+
+Coverage: retain every existing test and assertion; delete no tests and
+replace no family with a property test. Finite admission cases are direct;
+extend existing fixtures rather than repeating setup.
+- Run complete =link_transaction::tests= and =survey::tests= suites.
+  Links prove unchanged document/source admission, revision/provider/prepared
+  document rejection, stale success/failure, peer rejection, errors and history.
+  Survey proves admitted writes survive navigation/mode changes safely,
+  prompt identity, FIFO, failure, reload failure, timeout and host eligibility.
+- Add one focused test per MissingIdentity value: paired absence rejects or
+  admits respectively; both reject one-sided absence and changed identity.
+  Cover unchanged/changed WindowRef (including frame), resource replacement,
+  paired absent resources and one-sided absence through the shared owner.
+  Keep caller tests for prepared-document and active-survey rejection.
+- After approval, check answers, Other/cancel, reload, link opening and return
+  in a private terminal at 100 and 54 columns; inspect text and screenshots.
+
+Validation per merge: fmt, clippy and affected suites; full workspace once
+on the final rebased tip. Search docs for affected names; record any required
+scope extension before editing documentation outside the allowed paths.
+Run =scripts/bench_fast.py BASE HEAD --cpu 19= against the base above:
+Org/Rust/Stats, 170x48 Left/Right and 54x30 Up/Down, A/A and equivalence.
+No latency run is planned. Fermi estimate: no row/frame loop changes;
+bounded checks replace existing checks, without new admission key/string
+allocations. Survey's pending-origin poll must retain that property.
+Risks: confusing resource authorities, strengthening either guard, or using
+old-resource admission after reload. Stop rather than add caller branches
+or relax assertions; implementation awaits approval of these items.
+
+** Plan review 2026-10-27
+:PROPERTIES:
+:ID: org:01a17dfd-2df2-744d-a44a-2aff277c2b3b
+:ADDED: [2026-10-27 Tue 08:31]
+:END:
+Verdict: approve; 0 defects. This reviews the plan against base
+=a193abd4=, before implementation.
+
+The common witness has the correct boundary: WindowRef, displayed provider
+witness and resource pointer equality. MissingIdentity is an explicit
+admission option, not caller dispatch. Both options reject one-sided
+absence and changed present identities; only survey admits paired absence.
+Borrowed resource inputs preserve links' canonical-store authority and
+survey's displayed-document authority without retaining a provider lease.
+
+Survey retains BufferId, source exclusion, active-survey and mode-pointer
+checks. Links retain key/revision equality, prepared-document proof and
+captured destination routing. Keeping after_reload separate is essential:
+its saved-text proof admits an intentional resource replacement that the
+old witness must reject. The plan explicitly preserves that distinction.
+
+The two commits remain inside allowed paths and use the navigation object
+interface without mode or caller branches. All existing assertions remain;
+the option tests cover paired and one-sided identity absence, changed
+identity, frame/window changes and resource presence/replacement. Existing
+caller suites retain active-survey and prepared-document rejection, plus
+queue, failure and reload coverage. No deletion or property replacement is
+justified by this small finite admission matrix.
+
+Bounded borrowed comparisons preserve the pending-origin poll's cost;
+implementation must not rebuild identities or allocate admission keys.
+The single fast-tier comparison uses the required Org/Rust/Stats layout
+set and A/A equivalence. Terminal checks cover both callers at 100 and 54
+columns. The named checks are sufficient for this refactor; no build or
+measurement was run for this plan review.
+
 * TODO Shared origin witness for survey and links
 :PROPERTIES:
 :ID: org:01a17dda-eb4c-77d3-8eaf-976f8706802c
@@ -77,3 +202,30 @@ it; implementation starts only on its approval. The plan names:
 :END:
 
 Extract the witness, move links onto it, then survey.
+
+The approved extraction stops at the production-size gate. After moving
+survey onto the shared witness, production grows by 22 lines against
+=a193abd4=. No commits were created; the draft remains in the assigned
+worktree for inspection. No caller branch was needed.
+
+The prospective commit boundaries have these line changes, measured from
+=git diff --numstat a193abd4=, with each file split at its test module:
+
+| Boundary                  | Production + / - | Net | Tests + / - | Net |
+|---------------------------+------------------+-----+-------------+-----|
+| Shared owner and links    | 60 / 30          | +30 | 1 / 1       |   0 |
+| Survey alone              | 9 / 17           |  -8 | 0 / 0       |   0 |
+| Both migrations from base | 69 / 47          | +22 | 1 / 1       |   0 |
+
+Raw file totals after both migrations are 47/0 in the navigation interface,
+14/31 in link transactions and 9/17 in survey. The link totals include a
+one-line test name-qualification change; no assertion or case changed.
+No new tests were added before the stop gate. The shared trait, witness,
+option and Navigation implementation add more lines than the two callers
+remove. The draft retains separate resource authorities and caller proofs.
+
+Formatting and whitespace checks pass. Compilation, regression suites,
+terminal checks and the instruction gate were not run: the user's binding
+size condition rejects this draft before those gates. Implementation is
+incomplete; report =budget-spent= rather than =ready=. Further changes need
+a revised approved scope or design.

@@ -12,6 +12,10 @@
 :END:
 :CLOCK:
 CLOCK: [2026-10-27 Tue 07:42]--[2026-10-27 Tue 07:53] => 0:11
+CLOCK: [2026-10-27 Tue 08:17]--[2026-10-27 Tue 08:19] => 0:02
+CLOCK: [2026-10-27 Tue 08:21]--[2026-10-27 Tue 08:21] => 0:00
+CLOCK: [2026-10-27 Tue 08:24]--[2026-10-27 Tue 08:31] => 0:07
+CLOCK: [2026-10-27 Tue 08:31]--[2026-10-27 Tue 08:35] => 0:04
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-27 Tue 07:41]
@@ -21,6 +25,30 @@ CLOCK: [2026-10-27 Tue 07:42]--[2026-10-27 Tue 07:53] => 0:11
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a17dcf-496d-72a2-9d97-97f66fac4542
 - Clock-out [2026-10-27 Tue 07:53]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17dcf-496d-72a2-9d97-97f66fac4542
+- Clock-in [2026-10-27 Tue 08:17]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17dcf-496d-72a2-9d97-97f66fac4542
+- Clock-out [2026-10-27 Tue 08:19]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17dcf-496d-72a2-9d97-97f66fac4542
+- Clock-in [2026-10-27 Tue 08:21]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17dcf-496d-72a2-9d97-97f66fac4542
+- Clock-out [2026-10-27 Tue 08:21]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17dcf-496d-72a2-9d97-97f66fac4542
+- Clock-in [2026-10-27 Tue 08:24]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17dcf-496d-72a2-9d97-97f66fac4542
+- Clock-out [2026-10-27 Tue 08:31]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17dcf-496d-72a2-9d97-97f66fac4542
+- Clock-in [2026-10-27 Tue 08:31]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17dcf-496d-72a2-9d97-97f66fac4542
+- Clock-out [2026-10-27 Tue 08:35]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a17dcf-496d-72a2-9d97-97f66fac4542
 :END:
@@ -98,10 +126,15 @@ test, 130 comment/doc-string and 367 blank net lines. The report separates
 preexisting repetition and records test-only kill cache state in production.
 Research only: no builds, benchmarks, source changes, commits or new cards.
 
-* TODO Audit of the landings from 2026-10-23 to 2026-10-24
+* DONE Audit of the landings from 2026-10-23 to 2026-10-24
 :PROPERTIES:
 :ID: org:01a17dde-a921-7176-99b1-46948df548a3
 :ADDED: [2026-10-27 Tue 07:58]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-27 Tue 08:35] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17dcf-496d-72a2-9d97-97f66fac4542
 :END:
 
 Same method, report shape and rules as the first task, over
@@ -115,10 +148,26 @@ families of example tests that one property test would cover better with
 less code (=proptest= is already a dev-dependency), naming the property
 and the tests it replaces.
 
-* TODO Audit of the landings from 2026-10-20 to 2026-10-22
+The [[id:org:01a17e00-18b1-733b-927a-8c2fbaa21f7e][report]] records nine merge candidates and two redundant assertion
+removals, suggesting roughly 195–305 physical lines saved. Isolated child
+launchers (60–90), PTY ownership (35–55) and retained-arm test invocation
+(30–45) lead the list. Three property candidates cover raw-input partitions,
+ring publication and compacted-tail boundaries. Existing independent
+oracles and timing/concurrency/allocation regressions remain protected.
+Rust growth splits approximately into 6,015 production, 9,020 test,
+360 comment/doc-string and 509 blank net lines. Earlier audit findings are
+excluded. Research only: no builds, benchmarks, source changes, commits or
+new cards. Priority plan reviews are recorded on their respective cards.
+
+* DONE Audit of the landings from 2026-10-20 to 2026-10-22
 :PROPERTIES:
 :ID: org:01a17dde-a921-7176-99b1-469311351e0c
 :ADDED: [2026-10-27 Tue 07:58]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-27 Tue 08:27] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17def-9017-73e2-9e2d-466bf1979a0d
 :END:
 
 Same method, report shape and rules as the first task, over
@@ -131,3 +180,12 @@ fixtures, the Python scripts under =scripts/=) with file and line. List
 families of example tests that one property test would cover better with
 less code (=proptest= is already a dev-dependency), naming the property
 and the tests it replaces.
+
+The [[id:org:01a17df8-4cda-72e1-8ce2-e6ef48a236b8][report]] records 16 ranked merge/removal candidates and four property-test
+families. Estimated savings are roughly 320–495 physical lines, led by the
+frame publication driver (65–100) and Python terminal observer (45–70).
+The main Rust source growth is approximately 8,869 production, 11,652
+test, 1,165 comment/doc-string and 890 blank net lines. Source coordinates
+and attribution are pinned to 72aef6f0. Independent reference algorithms
+and distinct row-work/allocation coverage remain explicitly retained.
+Research only: no builds, benchmarks, source changes, commits or new cards.

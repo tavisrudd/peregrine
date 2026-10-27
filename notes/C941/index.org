@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C941
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C937 code volume audit 2026-10-27
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 5af088f9-b20d-428b-a0bc-2bc332248475
 :ID: org:01a17dda-eb11-74d1-ab3a-10f5189bb665
 :ADDED: [2026-10-27 Tue 07:54]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-27 Tue 08:34]
+  Agent: opus-5.5-medium
+  Session-ID: 5af088f9-b20d-428b-a0bc-2bc332248475
 :END:
 #+title: C941 — Kill module readiness and test-only state
 #+date: 2026-10-27

@@ -1,0 +1,401 @@
+#+title: Code volume audit — 2026-10-23 to 2026-10-24
+
+* Duplications
+:PROPERTIES:
+:ID: org:01a17e00-18b1-733b-927a-8c2fbaa21f7e
+:ADDED: [2026-10-27 Tue 08:34]
+:END:
+The strongest new copies are test launchers, terminal ownership and profiling
+fixtures. Nine merge candidates and two redundant assertions suggest roughly
+195–305 physical lines saved. Only 8–15 of those are production lines;
+most of the range's growth implements new behavior and its regression coverage.
+
+Coordinates below refer to =4e1488f8=; the range is
+=72aef6f0..4e1488f8=, excluding the left endpoint. Introducing cards name
+the in-range copy. Estimates subtract the proposed shared helper and retain
+caller policy and assertions. They are static estimates, not measurements.
+The October 27 and October 20–22 reports, and C939–C942, are excluded.
+In particular, event-loop startup fixtures, comparison scheduling and
+nearest-rank summaries are already reported and are not counted again.
+
+| Rank | Finding                    | Lines saved | Risk   |
+|------+----------------------------+-------------+--------|
+|    1 | Isolated test launchers    | 60–90       | Low    |
+|    2 | Private PTY ownership      | 35–55       | Medium |
+|    3 | Retained-arm test command  | 30–45       | Low    |
+|    4 | Controller reply fixture  | 15–25       | Low    |
+|    5 | Idle-pass sampling        | 15–25       | Low    |
+|    6 | Hop profile configuration | 15–22       | Low    |
+|    7 | Viewport preview fixture  | 10–15       | Low    |
+|    8 | Directory label append    | 8–15        | Medium |
+|    9 | Saved perf decoding       | 5–10        | Low    |
+|   10 | Fixed budget arithmetic   | 2           | Low    |
+
+** Directory label append
+:PROPERTIES:
+:ID: org:01a17e00-18b1-733b-927a-8c2e7d79cf14
+:ADDED: [2026-10-27 Tue 08:34]
+:END:
+[[file-rev:4e1488f8:src/directory/summary.rs][src/directory/summary.rs:333–341]]
+repeats label append and query-highlight offsetting at 356–362 and 374–381.
+[[file:notes/C674/index.org][C674]], =adb108ff=, introduced the elided copies.
+Merge the append/span operation into one small row-builder operation taking
+segment and current character offset. Keep face transitions, separator and
+ellipsis decisions outside it; omitted segments must contribute no spans.
+Return or update the character count without another scan or allocation.
+Estimated saving: 8–15 production lines, medium risk. Do not merge the two
+traversals: one walks retained prefixes and one walks the original chain.
+
+* Duplicate harness code
+:PROPERTIES:
+:ID: org:01a17e00-18b1-733b-927a-8c2d3889956b
+:ADDED: [2026-10-27 Tue 08:34]
+:END:
+** Isolated test launchers
+:PROPERTIES:
+:ID: org:01a17e00-18b1-733b-927a-8c2cdb761638
+:ADDED: [2026-10-27 Tue 08:34]
+:END:
+[[file-rev:4e1488f8:src/tui/input_listener.rs][src/tui/input_listener.rs:725–743]]
+and
+[[file-rev:4e1488f8:src/tui/input_hop_harness.rs][src/tui/input_hop_harness.rs:322–339]]
+launch the current test executable, set a child marker and assert success.
+Listener tests repeat inline launchers at 829–844, 1177–1192 and 1237–1252;
+[[file-rev:4e1488f8:src/tui/frame_state.rs][src/tui/frame_state.rs:5674–5689]]
+adds another. [[file:notes/C894/index.org][C894]] =976fec01= and =3df297ea= introduced listener/frame
+copies; [[file:notes/C914/index.org][C914]] =a340ad3d= and =bbab272d= introduced the hop wrapper.
+
+Use the existing
+[[file-rev:4e1488f8:src/test_fixtures.rs][src/test_fixtures.rs:108–132]]
+run_isolated owner, added by [[file:notes/C910/index.org][C910]] =141ae600=. Pass the exact test name and
+child configuration; retain signal/affinity setup where required. Its
+one-test-ran assertion is stronger than success alone: a misspelled filter
+must not silently pass. Preserve process-global isolation and each test
+body. Estimated saving across these copies: 60–90 test lines, low risk.
+A later cleanup may already remove some listener copies; this estimate is
+for the audited endpoint, not an additional claim on present main.
+
+** Private PTY ownership
+:PROPERTIES:
+:ID: org:01a17e00-18b1-733b-927a-8c2b4adf2b26
+:ADDED: [2026-10-27 Tue 08:34]
+:END:
+[[file-rev:4e1488f8:src/tui/input_listener.rs][src/tui/input_listener.rs:1455–1534]]
+repeats child kill/reap, openpty, descriptor ownership and child stdio wiring
+beside the existing
+[[file-rev:4e1488f8:src/tui/tests/navigation_fit.rs][src/tui/tests/navigation_fit.rs:145–207]].
+[[file:notes/C894/index.org][C894]] =3df297ea= introduced the listener copy; the older navigation driver
+comes from C766 and is not itself an in-range finding.
+
+Extract a test-only PTY/child owner with explicit size, command configuration
+and bounded reads. Preserve navigation's nonblocking/CLOEXEC descriptors and
+control stream; listener's setsid/TIOCSCTTY requirement is an explicit child
+configuration. Keep DSR, fragmented Unicode, CSI, resize and on/off assertions
+in their callers. Estimated saving: 35–55 test lines, medium risk. Sharing
+transport must not turn the real-terminal contract into a synthetic decoder
+check or change when either measured interval starts.
+
+** Retained-arm test command
+:PROPERTIES:
+:ID: org:01a17e00-18b0-7005-8438-f0b7b8d67e3f
+:ADDED: [2026-10-27 Tue 08:34]
+:END:
+[[file-rev:4e1488f8:scripts/test_retain_bin.py][scripts/test_retain_bin.py:314–322]]
+repeats subprocess arguments, environment, cwd, capture and timeout at
+346–355, 371–380, 391–399 and 405–413. [[file:notes/C910/index.org][C910]] =907f7250= introduced the
+checkout-root copies; C910's fast-arm test family supplies the others.
+
+Extend the existing test fixture with run_fast(revision, arm, repository,
+test_id), returning CompletedProcess. Assert success only at successful
+call sites: dirty-worktree rejection intentionally fails. Keep artifact
+identity, digest, private-root, build-count and no-clean assertions.
+Estimated saving: 30–45 Python lines, low risk. This is test invocation
+scaffolding, separate from the previously reported comparison scheduler.
+
+** Controller reply fixture
+:PROPERTIES:
+:ID: org:01a17e00-18b0-7005-8438-f0b6ab5393ab
+:ADDED: [2026-10-27 Tue 08:34]
+:END:
+[[file-rev:4e1488f8:src/frontend/transport.rs][src/frontend/transport.rs:1605–1618]]
+repeats read/request/reply/wait at 1633–1641 and 1674–1682. The existing
+read_through at 2159–2174 already owns that transaction for a fixed reply.
+[[file:notes/C827/index.org][C827]] =112ae6e0= introduced the ceiling/alias copies.
+
+Delegate read_through to a test transaction accepting an explicit URI and
+reply Value. Keep controller/reader lifetime with the caller and expose the
+Result for rejection tests. Preserve byte ceilings, alias pointer sharing,
+cache eviction and authority assertions independently. Estimated saving:
+15–25 test lines, low risk. Do not hide an unexpected success by converting
+all outcomes to an unwrapped resource.
+
+** Idle-pass sampling
+:PROPERTIES:
+:ID: org:01a17e00-18b0-7005-8438-f0b5fb322233
+:ADDED: [2026-10-27 Tue 08:34]
+:END:
+[[file-rev:4e1488f8:src/tui/preview.rs][src/tui/preview.rs:2166–2185]]
+and
+[[file-rev:4e1488f8:src/tui/source_view.rs][src/tui/source_view.rs:14260–14280]]
+repeat 100 warmups, three N/2N samples and subtraction of instruction and
+allocation counters. [[file:notes/C903/index.org][C903]] =8d5c3eca= introduced the source version;
+[[file:notes/C905/index.org][C905]] =4679954d= copied it for preview/document idle probes.
+
+Share the sample engine through the existing profile_harness and return
+counter differences. Leave the measured closure and output formatter at
+callers, retaining owner/visibility labels and existing output schema.
+Estimated saving: 15–25 test lines, low risk. Do not put formatting or
+fixture setup inside the counted closure, or silently alter N and 2N.
+
+** Hop profile configuration
+:PROPERTIES:
+:ID: org:01a17e00-18b0-7005-8438-f0b4458dbe37
+:ADDED: [2026-10-27 Tue 08:34]
+:END:
+[[file-rev:4e1488f8:src/tui/input_hop_harness.rs][src/tui/input_hop_harness.rs:565–581]]
+and 598–615 duplicate sample parsing, gap parsing, inherited CPU mask,
+caller/destination masks and TSC frequency acquisition. [[file:notes/C918/index.org][C918]] =ba046e7f=
+added pool_wake_profile beside C914's hop_profile.
+
+Share startup configuration with explicit sample default and lower bound:
+pool defaults to 500 and permits 1; hop defaults to 2000 and requires 500.
+Retain RDTSCP and MWAITX capability requirements with their callers and
+apply affinity at the same point. Estimated saving: 15–22 test lines,
+low risk. Never move environment parsing into observation loops.
+
+** Viewport preview fixture
+:PROPERTIES:
+:ID: org:01a17e00-18b0-7005-8438-f0b361a367ac
+:ADDED: [2026-10-27 Tue 08:34]
+:END:
+[[file-rev:4e1488f8:src/tui/document_view/highlighting.rs][src/tui/document_view/highlighting.rs:444–458]]
+and 514–528 construct the same ViewportPreview from App rows, source map,
+code blocks and empty code-work/cache state. [[file:notes/C905/index.org][C905]] =4679954d= introduced
+the profiling fixture; =d58ee484= copied it for settled-work assertions.
+
+Use one test builder taking App, source extent and render width. Preserve
+170 columns in the profile and window::render_width in the settled test;
+neither may inherit an already-settled highlighted cache. Keep all demand,
+collection, allocation and output assertions. Estimated saving: 10–15 test
+lines, low risk. This is separate from generic preview-loader work already
+reported on October 27.
+
+** Saved perf decoding
+:PROPERTIES:
+:ID: org:01a17e00-18b0-7005-8438-f0b2ed1ed9d0
+:ADDED: [2026-10-27 Tue 08:34]
+:END:
+[[file-rev:4e1488f8:scripts/pool_wake_profile.py][scripts/pool_wake_profile.py:276–286]]
+and
+[[file-rev:4e1488f8:scripts/key_worker_profile.py][scripts/key_worker_profile.py:449–456]]
+repeat saved-event reuse, perf script fields, stderr loss rejection and
+writing decoded output. [[file:notes/C918/index.org][C918]] =0bf81860= introduced the key-worker copy;
+=ba046e7f= introduced pool attribution.
+
+Share this offline decode operation beside the already shared parse_perf,
+with an explicit subprocess/deadline policy and artifact path. Preserve
+recover-only behavior and reject decoder failure/loss before parsing.
+Estimated saving: 5–10 Python lines, low risk. The scripts already share
+several parsing helpers; their different attribution models are not copies.
+
+* Useless tests and assertions
+:PROPERTIES:
+:ID: org:01a17e00-18b0-7005-8438-f0b11755538b
+:ADDED: [2026-10-27 Tue 08:34]
+:END:
+No complete named test inspected in this range is justified for deletion.
+The following assertion fragments are redundant; keep their containing tests.
+
+[[file-rev:4e1488f8:scripts/test_hop_profile.py][scripts/test_hop_profile.py:45–53]],
+[[file:notes/C914/index.org][C914]] =a1392a3c=, fixes the plan's two warmups and four measured rows before
+line 51 multiplies its length by literal constants to obtain 360. No new
+implementation defect can fail that arithmetic after the earlier assertions
+pass. Delete line 51; keep scheduling, arm membership and non-idle coverage.
+
+[[file-rev:4e1488f8:scripts/test_pool_wake_profile.py][scripts/test_pool_wake_profile.py:113–117]],
+[[file:notes/C918/index.org][C918]] =01ea78ce=, fixes the exact pending-arm list before line 117 multiplies
+its length by 500 and .03 to obtain 165. Delete that line; retain offline
+resume's no-process assertions and subsequent missing-arm launch checks.
+Together these remove two Python lines. Neither proves an actual runtime
+budget; a real budget test would observe rejection or deadline handling.
+
+* Property-test candidates
+:PROPERTIES:
+:ID: org:01a17e00-18b0-7005-8438-f0b09c721dc0
+:ADDED: [2026-10-27 Tue 08:34]
+:END:
+These estimates are separate and nonadditive. Preserve named bug seeds,
+allocation tests and concurrent/real-terminal tests; a generated sequential
+model does not replace those dimensions. Proptest is already available in
+the main crate. A property must use independent expected behavior, not call
+the implementation twice with identical partitioning.
+
+** Raw input partition invariance
+:PROPERTIES:
+:ID: org:01a17e00-18b0-7005-8438-f0afeeb2ff9a
+:ADDED: [2026-10-27 Tue 08:34]
+:END:
+[[file-rev:4e1488f8:src/tui/input_ingress.rs][src/tui/input_ingress.rs:206–266]]
+contains retains_split_unicode_and_terminal_sequences,
+shares_mouse_paste_and_control_decoding and
+decodes_fragmented_in_band_resize_and_keeps_following_input.
+[[file:notes/C910/index.org][C910]] =d195dc6f= introduced this adapter family. Compare the timed examples at
+[[file-rev:4e1488f8:src/tui/key_input.rs][src/tui/key_input.rs:901–1059]],
+introduced across C894/C910.
+
+Generate bounded sequences of known events and their Unicode, CSI, mouse,
+paste and resize encodings; partition their bytes arbitrarily. At a fixed
+physical clock, complete decoding must yield the independently expected
+event sequence, without losing following bytes. A separate generated timing
+model must constrain chunks relative to the Escape deadline; unrestricted
+partition invariance across different arrival times is false.
+Replace the generic handpicked fragmentation rows in the three ingress
+tests with one event/partition property. Retain bare-Escape, partial Unicode,
+delayed-drain and physical readiness boundary regressions as named seeds.
+Estimated saving: 0–20 test lines; coverage is the main benefit. This does
+not repeat the configured-window example family in the October 27 report.
+
+** Ring publication state machine
+:PROPERTIES:
+:ID: org:01a17e00-18b0-7005-8438-f0ae3477ac00
+:ADDED: [2026-10-27 Tue 08:34]
+:END:
+[[file-rev:4e1488f8:src/tui/input_ring.rs][src/tui/input_ring.rs:309–338]]
+and 409–441 check batched publication, stable acquired timestamps,
+unpublished invisibility and WouldBlock retention. [[file:notes/C894/index.org][C894]] =3df297ea=
+introduced the ring and these examples.
+
+Generate read-success, WouldBlock, publish and drain operations against an
+independent queue of unpublished/published records. Assert FIFO exactly once,
+no visibility before publication, unchanged acquired timestamps and no clock
+read on failure/empty publish. Generate sequences crossing the actual ring
+capacity; do not assume a configurable capacity API exists.
+Replace the two fixed operation scripts with one model property, retaining
+their sequences as regression seeds. Keep concurrent stress and allocation
+checks separately. Estimated saving: 0–20 test lines after the model; the
+property broadens state coverage more reliably than it reduces volume.
+
+** Compacted tail boundaries
+:PROPERTIES:
+:ID: org:01a17e00-18b0-7005-8438-f0adc80ec734
+:ADDED: [2026-10-27 Tue 08:34]
+:END:
+[[file-rev:4e1488f8:src/directory/tests.rs][src/directory/tests.rs:710–869]],
+888–914 and 916 onward contain the new compacted-chain elision family.
+C674 =adb108ff= introduced it. This is the new tail-fitting behavior,
+not the older compressed-highlight property already reported for C743.
+
+Generate bounded path components and widths around the tail's visible cell
+width. When the complete tail fits, retain it, preserve the target entry
+and depth, keep total row width within the allocation, map only surviving
+query spans and emit exactly one directory trailing slash. If the tail
+itself cannot fit, check the established clipping fallback separately.
+Replace generic wide/narrow and exactly-fitting rows in
+compacted_chain_elision_keeps_the_tail_and_remaps_surviving_matches and
+compacted_tail_fits_without_an_elision_marker_when_it_fills_the_row with
+one boundary property using the existing Tree fixture. Retain the concrete
+wide/combining-character seed, trailing-slash regression and allocation/
+cheap-fit counters. Estimated saving: 20–40 test lines, medium risk around
+valid generated trees and character versus cell offsets.
+
+* Unjustified growth and limits
+:PROPERTIES:
+:ID: org:01a17e00-18b0-7005-8438-f0acc6c03ab1
+:ADDED: [2026-10-27 Tue 08:34]
+:END:
+The collector's counter initialization at
+[[file-rev:4e1488f8:src/tui/interaction_collector.rs][src/tui/interaction_collector.rs:722–746]]
+resembles its legacy serialization reference at 3036–3060. Keep that
+reference independent: sharing serialization would make parity circular.
+No savings are assigned. Likewise private work counters are useful where
+identical output could hide unnecessary collection, demand or allocation.
+
+C899's hover-title module already centralizes one frame-owned controller
+for multiple surfaces. C894's UI channels and C910's shared input decoder
+also remove prior duplication. Parallel adapters with distinct syscall or
+publication ownership are not by themselves duplicated behavior.
+C644/C888/C891 entry selection queues carry asynchronous intent and domain
+invalidation; retaining those predicates is justified. Source readiness,
+worker-end publication and retained demand proofs cover failure and stale
+publication, beyond the pictures produced by ordinary frame tests.
+No larger dead-code or unused-generality removal is established here.
+
+This is bounded static research, not a proof that all semantic repetition
+was found. No build, benchmark, source edit, commit or new card was made.
+Performance cost and mutation-test outcomes remain unmeasured. If a proposed
+merge needs measurements to decide whether it is safe, that decision belongs
+to a vetted follow-up, not an extra experiment in this audit.
+
+* Growth and method
+:PROPERTIES:
+:ID: org:01a17e00-18b0-7005-8438-f0ab997cec73
+:ADDED: [2026-10-27 Tue 08:34]
+:END:
+Git reports 37,700 added and 2,129 removed lines across 287 files:
+35,571 net lines. Notes contribute 15,609 net lines; docs 908; scripts
+2,733; integration tests 304. These are distinct from application Rust.
+
+For Rust sources under src and crates, the lexical partition is:
+
+| Category              | Added | Removed | Net   |
+|-----------------------+-------+---------+-------|
+| Production            |  6779 |     764 |  6015 |
+| Tests and scaffolding |  9306 |     286 |  9020 |
+| Comments/doc strings  |   417 |      57 |   360 |
+| Blank lines           |   512 |       3 |   509 |
+| Total                 | 17014 |    1110 | 15904 |
+
+Tests account for about 57% of the net Rust growth. Test-only modules,
+individual cfg(test) items and harness files count as Tests, including
+fixture strings and comments within those scopes. Other comments and blank
+lines are separate; braces and attributes count with their owner. This is
+textual classification using paths, attributes and indentation, not an AST
+or macro expansion. Git supplies exact changed lines; the role split is
+approximate. Unchanged lines reclassified by a new cfg are not extra growth.
+
+** Largest source owners
+:PROPERTIES:
+:ID: org:01a17e00-18b0-7005-8438-f0aa42be8a47
+:ADDED: [2026-10-27 Tue 08:34]
+:END:
+P, T, C and B are signed net production, test, comment and blank changes.
+The remaining-source row closes the partition rather than omitting smaller
+files. Cards name source-touching owners, not independent savings.
+
+| Module                                                                                 | Added | Removed | P    | T    | C   | B   | Cards                         |
+|----------------------------------------------------------------------------------------+-------+---------+------+------+-----+-----+-------------------------------|
+| [[file-rev:4e1488f8:src/tui/input_listener.rs][src/tui/input_listener.rs]]             | 1579  | 0       | 643  | 904  | 15  | 17  | C894,C910,C914                |
+| [[file-rev:4e1488f8:src/tui/source_view.rs][src/tui/source_view.rs]]                   | 1223  | 89      | 384  | 695  | 29  | 26  | C776,C840,C894,C895,C899,C903 |
+| [[file-rev:4e1488f8:src/wake.rs][src/wake.rs]]                                         | 968   | 8       | 596  | 274  | 52  | 38  | C894                          |
+| [[file-rev:4e1488f8:src/tui/entry_view.rs][src/tui/entry_view.rs]]                     | 877   | 26      | 197  | 623  | 15  | 16  | C644,C888,C891                |
+| [[file-rev:4e1488f8:src/tui/input_hop_harness.rs][src/tui/input_hop_harness.rs]]       | 637   | 0       | 0    | 606  | 0   | 31  | C914,C918                     |
+| [[file-rev:4e1488f8:src/tui/key_input.rs][src/tui/key_input.rs]]                       | 609   | 41      | 305  | 224  | 11  | 28  | C894,C910                     |
+| [[file-rev:4e1488f8:src/tui/hover_title.rs][src/tui/hover_title.rs]]                   | 537   | 0       | 221  | 288  | 8   | 20  | C899                          |
+| [[file-rev:4e1488f8:src/tui/document_view/chrome.rs][src/tui/document_view/chrome.rs]] | 496   | 11      | 238  | 220  | 15  | 12  | C886,C897                     |
+| [[file-rev:4e1488f8:src/tui/input_ring.rs][src/tui/input_ring.rs]]                     | 442   | 0       | 272  | 136  | 23  | 11  | C894                          |
+| [[file-rev:4e1488f8:src/frontend/transport.rs][src/frontend/transport.rs]]             | 477   | 57      | 115  | 278  | 8   | 19  | C827,C863,C894                |
+| Remaining Rust sources                                                                 | 9169  | 878     | 3044 | 4772 | 184 | 291 | Other source-touching cards   |
+
+C894 supplies the raw listener, ring, doorbell/wait transport, publication
+channels and real-terminal contracts. C910 supplies the shared ov-input
+decoder, retained-build identity and test isolation changes. C914/C918 add
+hop/pool/key-worker attribution harnesses and offline scheduler parsing;
+their diagnostic machinery is test/tooling growth, not an ordinary frame
+feature. C903/C905 add retained demand/readiness proofs and idle regressions.
+
+C886/C897 add prepared header/chrome faces and card metadata presentation;
+C899 shares hover-title resolution. C644/C888/C891 add queued entry
+selection and worker-prepared labels. C840 adds source-reflow failure
+recovery and delayed payload retirement. These explain the largest source
+blocks; none justifies deleting the new behavior wholesale.
+
+** Audit checkpoint
+:PROPERTIES:
+:ID: org:01a17e00-18b0-7005-8438-f0a96d9c3186
+:ADDED: [2026-10-27 Tue 08:34]
+:END:
+The requested range audit is complete. C944, C939, C940 and C942 plan
+reviews interrupted it and were recorded on their own cards. The collector
+reference candidate was rejected as an independent oracle; event-loop
+startup and other earlier findings were excluded. No unfinished source
+inspection is being delegated to the other audit task.

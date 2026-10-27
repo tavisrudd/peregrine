@@ -9,11 +9,32 @@
 :SESSION_ID: 5af088f9-b20d-428b-a0bc-2bc332248475
 :ID: org:01a17dda-ead2-7153-bf5f-4613e109b490
 :ADDED: [2026-10-27 Tue 07:54]
+:CLOCK_SESSION_ID: 01a17def-9017-73e2-9e2d-4650371f6e0e
+:END:
+:CLOCK:
+CLOCK: [2026-10-27 Tue 08:17]--[2026-10-27 Tue 08:21] => 0:04
+CLOCK: [2026-10-27 Tue 08:21]--[2026-10-27 Tue 08:24] => 0:03
+CLOCK: [2026-10-27 Tue 08:24]
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-27 Tue 07:58]
   Agent: opus-5.5-medium
   Session-ID: 5af088f9-b20d-428b-a0bc-2bc332248475
+- Clock-in [2026-10-27 Tue 08:17]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17def-9017-73e2-9e2d-4650371f6e0e
+- Clock-out [2026-10-27 Tue 08:21]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17def-9017-73e2-9e2d-4650371f6e0e
+- Clock-in [2026-10-27 Tue 08:21]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17dcf-496d-72a2-9d97-97f66fac4542
+- Clock-out [2026-10-27 Tue 08:24]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17dcf-496d-72a2-9d97-97f66fac4542
+- Clock-in [2026-10-27 Tue 08:24]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17def-9017-73e2-9e2d-4650371f6e0e
 :END:
 #+title: C940 — Shared test scaffolding from the code volume audit
 #+date: 2026-10-27
@@ -64,10 +85,15 @@ during the last day, each a candidate for one shared fixture: [[id:org:01a17dd9-
 - Stop and record if: a merge would weaken an assertion or hide a distinct
   policy the report says to keep.
 
-* TODO Plan
+* DONE Plan
 :PROPERTIES:
 :ID: org:01a17de1-4257-74e5-87ba-76c11609296f
 :ADDED: [2026-10-27 Tue 08:01]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-27 Tue 08:21] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17def-9017-73e2-9e2d-4650371f6e0e
 :END:
 Write the plan under this heading before changing any code, then report
 =ready= with a message starting =plan:= and wait. The supervisor reviews
@@ -80,6 +106,145 @@ it; implementation starts only on its approval. The plan names:
   cannot reach a hot path;
 - the commit order, one merge per commit, and the risks.
 
+Propose one commit per finding in report rank order after approval.
+Skip gated items until C939/C942 land; reconsider their live fixtures then.
+No tests are deleted. The Escape property generalizes both boundary tables;
+their 17/18-ms examples remain named regression seeds on the same driver.
+
+1. [[id:org:01a17dd9-1174-73c3-8d86-e3e9b514d41c][Palette]] (C939):
+   command_palette.rs::test_support owns rebound keys and query/finish
+   drivers used by source_view.rs; keep both point/mark regression tests.
+2. [[id:org:01a17dd9-1174-73c3-8d86-e3e866b8ecd3][Survey pipeline]] (C942):
+   survey.rs::tests::Fixture owns size, overlay and pending visit; expose
+   drive/prompt access. Keep allocation polling and reload interruption.
+3. [[id:org:01a17dd9-1174-73c3-8d86-e3e676467905][Equal-mtime fixtures]]:
+   src/test_fixtures.rs owns replace_preserving_mtime(path, bytes, time);
+   loading.rs/navigation.rs keep race closures and all mode/receipt cases.
+4. [[id:org:01a17dd9-1174-73c3-8d86-e3e5f773a14b][Completion waiters]]:
+   src/test_fixtures.rs owns bounded poll_until(closure, label); migrate
+   navigation.rs waits; preserve Result, Source extraction and settlement.
+5. [[id:org:01a17dd9-1174-73c3-8d86-e3e3f38457aa][Maintenance workflow]]:
+   tests/fix_org_links.rs::Repo owns dry/apply/idempotence checks with
+   paths, statuses and before/after bytes; keep policy diagnostics local.
+   Use it in all three audited workflows; bind the source tuple once.
+6. [[id:org:01a17dd9-1174-73c3-8d86-e3e28db31a70][Executable PATH]]:
+   src/test_fixtures.rs::FixtureDir owns closed/renamed executable creation
+   and child-only PATH setup for paths.rs and tui/file_info/fetch.rs.
+   Keep run_isolated and each overflow limit/error/canvas assertion.
+7. [[id:org:01a17dd9-1174-73c3-8d86-e3e130b7644e][Survey directory]] (C942):
+   survey.rs::tests::Fixture retains FixtureDir; remove its duplicate
+   root creation/Drop only. Keep navigation setup and owned-temp checks.
+8. [[id:org:01a17dd9-1174-73c3-8d86-e3df27eee657][Comparison scheduling]]:
+   scripts/comparison.py owns arm rotation and scalar summaries for
+   bench_ab.py/interaction_stats_check.py; callers keep warm-up failure,
+   metrics, corpus identity and schemas. Preserve exact sample order/count.
+9. [[id:org:01a17dd9-1174-73c3-8d86-e3de88cc7014][Channel disconnect]]:
+   worker/ui_channel.rs::tests owns one disconnect assertion driver;
+   keep bounded/unbounded tests, bounded-full and blocking-capacity cases.
+10. [[id:org:01a17dd9-1174-73c3-8d86-e3dd14d2e02b][Escape setup]]:
+    tui/key_input.rs::tests owns timed pending-event/empty-source setup.
+    Add one property over a bounded positive window, completion delay and
+    ordinary-character/bracket-arrow shape: completion at or before the
+    window folds to the expected Alt key; later completion returns Escape
+    first and retains the ordinary trailing key. Check decoded events.
+    Keep the named 17/18-ms regressions on that driver, arrow bytes and
+    timeout saturation assertions. Zero-window, wakes and partial sequences
+    retain their separate tests and policies.
+11. [[id:org:01a17dd9-1174-73c3-8d86-e3dc9efafe19][Frontend startup]]:
+    scripts/frontend_startup_check.py owns provider/viewer context manager
+    and init helper; exercise/refresh share it. Keep pre-init failures raw.
+12. [[id:org:01a17dd9-1174-73c3-8d86-e3db7f821ed3][Preview delegation]]:
+    tui/preview.rs owns cfg(test) fallback loading without preparation;
+    Gate/PreparedFixture keep their separate cancellation gate/load count.
+13. [[id:org:01a17dd9-1173-7628-bab4-76ce69a999f6][Regression prose]]:
+    render.rs keeps named card-verbatim/SHA regressions; trim unrelated prose.
+    Minimal multiline/symbol text keeps PRE/POST, colon/underscore and
+    COMMENT/peer coverage in that test; no test is deleted.
+    Add one proptest over valid verbatim bodies, POST and ancestor depth:
+    visible text survives, COMMENT hides it, and a peer ends exclusion.
+
+Validation retains all existing assertions in the named suites.
+Add scripts/test_comparison.py for warm-ups, six orders, failures and
+sample/schema parity; scripts/test_frontend_startup_check.py for cleanup.
+Keep test_round_orders_and_failed_warmup; spot-revert one fix per finding
+locally, then restore it; stop if coverage or a distinct policy weakens.
+After approval: fmt, clippy, affected suites per commit; full workspace and
+script unit tests on final rebased tip, then review worker and Tavis review.
+No fast-tier run: Rust helpers are cfg(test); Python orchestration cannot
+reach shipped hot paths. Verify order/schema parity without timing runs.
+Risks: gated-file drift, lost assertions/cleanup, executable writers, arm order.
+
+** Plan review 2026-10-27
+:PROPERTIES:
+:ID: org:01a17df6-3b4c-7562-91df-61b0bfcf48ab
+:ADDED: [2026-10-27 Tue 08:24]
+:END:
+
+Verdict: revise the plan first; 1 defect. No implementation is present on
+=codex/codex-5/C940=. This review ran no builds or timing workloads.
+
+1. Medium, property selection: the blanket "No test deletion/family
+   replacement" does not satisfy this card's property preference for the
+   configured Escape-window family. In
+   [[file-rev:15eba4a9:src/tui/key_input.rs][key_input.rs:1165–1193 and 1314–1352]],
+   =configured_escape_window_controls_alt_boundary_without_clock_waits=
+   and =configured_window_sets_both_escape_prefixed_arrow_deadlines=
+   enumerate the same 17/18-ms boundary for two event shapes. Plan one
+   property over a bounded positive window, completion delay and shape
+   (ordinary character or bracket/arrow): completion at or before the
+   window folds to the expected Alt key; later completion first returns
+   Escape, with the ordinary trailing key retained. Test decoded events,
+   not a copy of the decoder's branches. Keep the fixed 17/18-ms examples
+   as named regression seeds, using the same fixture/driver, and retain
+   the timeout saturation assertions. Revise item 10 and the blanket claim
+   to name that property and the example tables it generalizes. The
+   existing zero-window, worker-wake and partial-sequence regressions keep
+   their separate policies and are not deletion candidates.
+
+No whole-test deletion is justified by the inspected findings. Repeated
+setup does not make their assertions useless. In particular, keep both
+bounded and unbounded disconnect tests: they exercise different sender
+adapters and preserve payload/callback behavior. Keep the bounded-full and
+capacity-blocking tests separately. Private pending counters here support
+publication-accounting coverage; the tests also assert actual outcomes.
+Do not delete the palette/source mark tests or survey failure cases merely
+because their drivers can be shared.
+
+The proposed merges are otherwise appropriate, with these assertion
+boundaries preserved explicitly during implementation:
+
+- The maintenance helper must retain dry/apply diagnostic equality,
+  unchanged bytes before application, exact expected replacements and the
+  final idempotence result. The older workflow's final pass is application,
+  while the newer workflows use dry-run; do not silently normalize those
+  into one final invocation mode. Keep its ref/negative-fixture checks and
+  policy diagnostics local. A helper that checks success status alone
+  would weaken the tests and trigger the stop rule.
+- The replacement helper stays inside each existing injected race closure;
+  preserve equal-size/mtime facts, replacement identity and the navigation
+  admission assertions. The waiter must return Result without turning an
+  expected error into success or settling a deliberately uninstalled result.
+- Comparison helpers must preserve warm-up failures, measured order/count,
+  scalar/schema differences and caller-owned metrics. Keep
+  =test_round_orders_and_failed_warmup= and check both callers' schemas;
+  no timing run is needed to verify orchestration parity.
+- The renderer property in item 13 is useful if its generator establishes
+  valid Org PRE/POST and body syntax independently. Preserve the fixed
+  SHA/punctuation regressions and multiline case; generated valid objects
+  must remain visible, disappear below COMMENT ancestry, and reappear
+  after the matching peer. Adding a property is not a reason to discard
+  the parse-shape and renderer assertions in that regression.
+- Items 1, 2 and 7 are correctly gated on C939/C942 landing. Leave their
+  files alone until those dependencies land and then inspect the live
+  fixtures before planning the actual merge. Rust changes remain test-only;
+  Python order/schema checks cannot reach application hot paths. No fast
+  instruction or latency run is needed for those stated changes.
+
+No additional defect was found in the remaining merge boundaries. Keep the
+card's unchanged-assertion and stop rules; if a proposed helper cannot
+carry a distinct policy, record that finding as not worth merging instead
+of removing the policy.
+
 * TODO Shared test scaffolding from the code volume audit
 :PROPERTIES:
 :ID: org:01a17dda-ead2-7153-bf5f-4610ae7dc45c
@@ -90,3 +255,22 @@ Work the findings in the report's rank order, one commit per finding.
 Skip the boundary palette drivers until C939 lands, and the survey
 pipeline setup and survey directory ownership until C942 lands: those
 cards change the same files.
+
+Implementation approval includes the Escape property and the review's
+assertion boundaries. No tests are deleted. Palette and survey merges
+remain gated on their dependencies landing.
+
+Production changes remain zero for every finding: production code is
+outside this card's approved scope. Shared Rust helpers compile only for
+tests; Python changes affect measurement/check orchestration. Line changes
+below use =git diff --numstat= against each commit's parent; the branch
+base is =a193abd4=. New property and lifecycle coverage may increase test
+lines even where a duplicated fixture shrinks.
+
+| Commit   | Finding           | Production net | Test/harness net |
+|----------+-------------------+----------------+------------------|
+| dabf6a8e | Equal-mtime setup |              0 |               -5 |
+
+Equal-mtime fixtures retain each race injection and admission assertion.
+Loading/navigation suites pass; disabling final snapshot validation still
+fails the atomic-replacement regression. No application hot path changes.

@@ -9,11 +9,32 @@
 :SESSION_ID: 5af088f9-b20d-428b-a0bc-2bc332248475
 :ID: org:01a17dda-ea93-72b8-84d5-0e0bcd44e769
 :ADDED: [2026-10-27 Tue 07:54]
+:CLOCK_SESSION_ID: 01a17def-903c-7843-9a1e-5df9ed3fadf3
+:END:
+:CLOCK:
+CLOCK: [2026-10-27 Tue 08:17]--[2026-10-27 Tue 08:19] => 0:02
+CLOCK: [2026-10-27 Tue 08:20]--[2026-10-27 Tue 08:21] => 0:01
+CLOCK: [2026-10-27 Tue 08:22]
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-27 Tue 07:58]
   Agent: opus-5.5-medium
   Session-ID: 5af088f9-b20d-428b-a0bc-2bc332248475
+- Clock-in [2026-10-27 Tue 08:17]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17def-903c-7843-9a1e-5df9ed3fadf3
+- Clock-out [2026-10-27 Tue 08:19]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17def-903c-7843-9a1e-5df9ed3fadf3
+- Clock-in [2026-10-27 Tue 08:20]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17dcf-496d-72a2-9d97-97f66fac4542
+- Clock-out [2026-10-27 Tue 08:21]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17dcf-496d-72a2-9d97-97f66fac4542
+- Clock-in [2026-10-27 Tue 08:22]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17def-903c-7843-9a1e-5df9ed3fadf3
 :END:
 #+title: C939 — One action applicator for menu pickers
 #+date: 2026-10-27
@@ -55,10 +76,15 @@ Command classification is already shared by =interpret_menu_command=.
 - Stop and record if: a picker needs a per-picker branch inside the shared
   applicator.
 
-* TODO Plan
+* DONE Plan
 :PROPERTIES:
 :ID: org:01a17de1-4246-750b-a667-372e09f6d547
 :ADDED: [2026-10-27 Tue 08:01]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-27 Tue 08:19] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17def-903c-7843-9a1e-5df9ed3fadf3
 :END:
 Write the plan under this heading before changing any code, then report
 =ready= with a message starting =plan:= and wait. The supervisor reviews
@@ -71,6 +97,111 @@ it; implementation starts only on its approval. The plan names:
   cannot reach a hot path;
 - the commit order, one merge per commit, and the risks.
 
+
+Approved implementation plan. Base: =3e909933115d=.
+
+- Shared owner: add =MenuInteraction: SearchSelection= beside
+  [[file-rev:3e909933:src/tui/search_ui.rs][interpret_menu_command]].
+  It lends query/cursor together, exposes refresh, and provides one default
+  =apply_menu_action(action, key) -> bool= for endpoint, step, page and edit.
+  Reuse =SearchSelection= movement and =edit_search_query=; no new editor,
+  selection algorithm, picker identity switch or preview abstraction.
+- Add a default no-op endpoint-intent hook before =select_endpoint=.
+  FilePicker alone implements it: mark a nonempty selection explicit,
+  including an unchanged endpoint, without clearing preview error or
+  pending Enter. Its existing =selection_key= retains moving/step effects.
+- Preserve the returned flag exactly: endpoints report actual movement;
+  step/page report true even when clamped or empty. Only =QueryEdit::Changed=
+  refreshes and reports true; cursor-only edits still mutate the cursor but
+  report false. Ignored actions have no effects. Keep actual key payloads.
+- Each keyboard adapter keeps classification, release filtering, accept and
+  cancel branches, then delegates remaining actions once. Mouse, resize,
+  paste, root commands, client callbacks and preview updates stay local,
+  in their current order and governed by the same changed flag.
+
+Commit order, one picker merge per commit; remove its copy immediately:
+1. Introduce the trait/default applicator and shared contract tests; merge
+   [[file-rev:3e909933:src/tui/choice_list.rs][choice_list.rs]].
+   Preserve selection notifications, including clamped step/page calls.
+2. Merge [[file-rev:3e909933:src/tui/command_palette.rs][command_palette.rs]].
+3. Merge [[file-rev:3e909933:src/tui/file_picker.rs][file_picker.rs]], adding
+   its endpoint-intent hook without changing accept or query-reset policy.
+4. Merge [[file-rev:3e909933:src/tui/mark_picker.rs][mark_picker.rs]].
+   Preserve pending-accept reset only when its existing flag is true.
+
+Validation keeps every existing test and assertion. Delete no tests and
+replace no test family with property tests; their owner effects differ.
+- Run all four picker suites unchanged, especially choice-list
+  =resolved_commands_own_selection_editing_and_finish= and
+  =the_client_hears_every_selection_and_how_the_list_closed=; palette
+  =resolved_commands_override_physical_controls= and
+  =page_keys_move_the_selection_half_a_page_of_the_list=; file-picker
+  =resolved_commands_own_file_query_and_cancellation= plus the no-op Home,
+  keyboard/pointer async ranking and deferred-Enter cases; mark-picker
+  =named_endpoints_select_mark_results_and_noop_keeps_pending_accept=.
+- Add table-driven contract cases using one small shared fixture: empty,
+  singleton, clamped/wrapped step, page, endpoint/no-op hook order,
+  Unicode insertion/deletion, cursor-only edits and ignored actions.
+  Extend the choice-list fixture for boundary notification behavior and
+  the file-picker fixture for empty versus nonempty endpoint intent.
+  Keep existing allocation regressions; introduce no per-row/frame loops.
+- Per commit: format, guarded clippy, affected tests and stale-doc search.
+  Full workspace tests on the final rebased tip before implementation ready.
+- Real private terminal, widths 100 and 54: all four pickers, typing and
+  Unicode cursor edits, Up/Down/Tab, Home/End, page keys, Enter, Esc/C-g,
+  empty results and adjacent mouse/resize paths; large file listing and
+  pending-preview selection stability. Read screens and open screenshots.
+- Fast gate: =scripts/bench_fast.py BASE HEAD --cpu 17=, base above; require
+  equivalence with its interleaved A/A null for Org/Rust/Stats, 170x48
+  Left/Right and 54x30 Up/Down. This guards shared-path/code-layout effects,
+  not picker-specific instruction cost. Add no latency runs or harnesses.
+Risks are endpoint intent, no-op flags, callback order and pending Enter.
+Stop and record any need for a per-picker branch in the applicator; ask
+before any unapproved scope change. Await plan and branch review gates.
+
+** Plan review 2026-10-27
+:PROPERTIES:
+:ID: org:01a17df3-f870-73d9-b2fd-363b931610ff
+:ADDED: [2026-10-27 Tue 08:21]
+:END:
+
+Verdict: approve the plan; 0 defects. No code is present on
+=codex/codex-1/C939=. Implementation still needs the supervisor's approval.
+
+- The proposed =MenuInteraction: SearchSelection= default method owns the
+  single action match. Query/cursor access, refresh and the default no-op
+  endpoint hook are capability methods, not switches on picker identity.
+  FilePicker's hook is the right boundary for nonempty endpoint intent;
+  it must run before endpoint selection even when selection does not move.
+  Its existing =selection_key= remains responsible for moving/step effects,
+  including clearing pending Enter and preview errors.
+- The flag contract matches all four existing handlers: endpoints return
+  actual movement, step/page return true even when clamped or empty, and
+  only =QueryEdit::Changed= refreshes and returns true. Cursor-only query
+  edits still mutate their cursor. Keeping client callbacks, viewport and
+  preview work after delegation preserves their order. In particular, the
+  mark picker's pending acceptance is cleared and its preview refreshed
+  only under its existing flag, while a no-op endpoint keeps pending Enter.
+- The named existing routing, page and no-op endpoint regressions, plus
+  the unchanged complete picker suites, cover the adapters. The planned
+  shared fixture covers hook ordering, changed flags, clamping/wrapping,
+  Unicode/cursor-only edits and ignored actions. Extending the existing
+  choice and file fixtures covers their distinct side effects. No good
+  test is deleted and no assertion is weakened; a property-test replacement
+  is not necessary for this small action/effect matrix.
+- Scope is appropriate: accept/cancel, keymaps, preview ownership, pointer,
+  resize and paste paths stay with their current owners. One migrated
+  picker per commit is reviewable. Stop rather than adding an identity
+  branch if the shared default cannot express a required behavior.
+- The gate case set is the card's existing fast guard: Org/Rust/Stats,
+  desktop Left/Right and phone Up/Down, response-gated instructions with
+  interleaved A/A and equivalence. These cases guard shared dispatch and
+  layout effects; they do not execute the picker applicator and cannot
+  establish its own instruction cost. The plan states that limit and
+  separately exercises every changed picker at 100 and 54 columns with
+  unchanged tests and terminal evidence. It proposes no extra latency run,
+  measurement harness or altered gate population.
+
 * TODO One action applicator for menu pickers
 :PROPERTIES:
 :ID: org:01a17dda-ea93-72b8-84d5-0e08b63b328f
@@ -79,3 +210,57 @@ it; implementation starts only on its approval. The plan names:
 
 Write the trait and default applicator, move the pickers onto it one per
 commit, then delete the copies.
+
+Supervisor approval adds one retained release picker comparison after the
+last merge commit: =scripts/bench_ab.py BASE CANDIDATE --picker-only --cpu 17=,
+with defaults. Report =measure= and wait for GO before this wall-time run.
+Keep new shared contract cases small and table-driven; replace no tests.
+
+The choice list delegates ordinary actions to =MenuInteraction=; its
+callbacks and finish effects keep their existing owner. Small table-driven
+cases reuse its recorder fixture to protect boundary notification flags,
+Unicode editing and cursor-only refresh suppression. Existing assertions
+are unchanged. Format, clippy and the choice-list suite pass.
+
+Cost expectation: the refactor preserves one action match per key and adds
+no scans, buffers or work on unrelated input. No speedup is claimed.
+
+The palette merge preserves named routing, availability checks and its
+viewport owner. Its unchanged suite, format and clippy pass. The only
+production change is replacing the ordinary action branches with the
+shared default and adding query/refresh capability methods.
+
+Line changes include blanks, comments and imports from =git diff --numstat=,
+split at the test module. Cumulative columns compare with =3e909933115d=.
+
+| Commit   | Production net | Test net | Base production net | Base test net |
+|----------+----------------+----------+---------------------+---------------|
+| 2573fe5f |            +29 |      +83 |                 +29 |           +83 |
+| d6a5f6e9 |            -11 |        0 |                 +18 |           +83 |
+| 3b533c3c |             -9 |      +24 |                  +9 |          +107 |
+| 22426278 |            -11 |        0 |                  -2 |          +107 |
+
+The first merge grows production code because it introduces the shared
+trait and default applicator before the remaining clients migrate. The
+following merges remove their ordinary-action copies. Its added cases use
+the existing recorder fixture; boundary flags, host-owned notifications
+and cursor-only refresh suppression are observable contracts that the
+original routing cases do not distinguish.
+
+The palette and frame-rate choice list pass the private-terminal key
+sweep at 100 and 54 columns. Opened screenshots show fitted prompts,
+selection markers and candidate rows at both widths; Unicode cursor
+editing, empty Enter, cancellation and choice acceptance behave as before.
+
+The file-picker suite, format and clippy pass with endpoint intent exposed
+as a capability hook. Its added table protects the empty/nonempty no-op
+policy and the existing pending-accept/error reset on actual movement.
+Async ranking, paste and preview tests keep their original assertions.
+
+All four pickers now share one ordinary-action implementation. The mark
+picker retains its preview and pending-accept owner; its unchanged suite,
+format and clippy pass. The branch rebases cleanly onto =a193abd4=.
+Production shrinks by two physical lines overall: removing the copied
+branches pays for the typed capability adapters and shared default. The
+benefit is one behavior owner; there is no claim of the audit's estimated
+60–90 line saving. Tests grow by 107 lines; none are deleted or weakened.

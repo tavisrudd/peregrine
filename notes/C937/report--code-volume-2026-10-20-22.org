@@ -1,0 +1,686 @@
+#+title: Code volume audit — 2026-10-20 to 2026-10-22
+
+* Duplications
+:PROPERTIES:
+:ID: org:01a17df8-4cda-72e1-8ce2-e6ef48a236b8
+:ADDED: [2026-10-27 Tue 08:26]
+:END:
+The largest credible reductions are shared test and terminal drivers. The
+production copies are smaller: CPU-frequency discovery, source-demand
+revocation and repeated paint preparation. The findings below suggest
+roughly 320–495 physical lines of net savings before property-test work.
+They do not establish that the range's entire growth was unnecessary.
+
+All coordinates refer to =72aef6f0=. The audit covers
+=bee49e51..72aef6f0=, excluding the left endpoint. Introducing cards name
+the in-range copy, not the older implementation used for comparison.
+Savings subtract the proposed helper and count only removable repetition.
+Distinct policies and assertions remain. Estimates are static, not measured.
+
+The October 27 report and C939–C942 are excluded. In particular, this report
+does not repeat menu action application, comparison arm scheduling,
+navigation waiters, executable PATH fixtures or generic preview loaders.
+The later October 23–24 audit belongs to a separate task and report.
+
+| Rank | Finding                      | Lines saved | Risk   |
+|------+------------------------------+-------------+--------|
+| 1    | Frame publication driver     | 65–100      | Low    |
+| 2    | Python terminal observer     | 45–70       | Medium |
+| 3    | Startup environment guard    | 27–34       | Low    |
+| 4    | Event-loop startup fixture   | 25–40       | Low    |
+| 5    | Browser observer setup       | 25–40       | Low    |
+| 6    | Included-resource fixture    | 25–35       | Low    |
+| 7    | Gated zoxide fixture         | 20–35       | Low    |
+| 8    | CPU-frequency facts          | 15–25       | Medium |
+| 9    | Named insertion driver       | 15–22       | Low    |
+| 10   | Source-demand revocation     | 15–22       | Medium |
+| 11   | Tree-search state builder    | 10–16       | Low    |
+| 12   | Nearest-rank summaries       | 8–15        | Low    |
+| 13   | Body-paint sampling          | 8–12        | Low    |
+| 14   | Cell-proof row preparation   | 8–12        | Medium |
+| 15   | CPU-usage spin assertion     | 8–10        | Low    |
+| 16   | Exact hash formula assertion | 4–5         | Low    |
+
+The table ranks concrete merges and removals together; the sections below
+separate production/test duplication, useless assertions and harnesses.
+For similarly sized candidates, test-only merges precede concurrency or
+platform changes. Property candidates have separate, nonadditive estimates.
+
+** Included-resource fixture
+:PROPERTIES:
+:ID: org:01a17df8-4cda-72e1-8ce2-e6eecd1f7e04
+:ADDED: [2026-10-27 Tue 08:26]
+:END:
+[[file-rev:72aef6f0:src/tui/mark_ring.rs][src/tui/mark_ring.rs:535–575]]
+builds a host document, included member snapshot, copied origin run and
+projection. Existing
+[[file-rev:72aef6f0:src/tui/preview_point.rs][src/tui/preview_point.rs:486–522]]
+builds essentially the same host/member projection for click rejection.
+
+[[file:notes/C785/index.org][C785]], =1b451215=, introduced the mark-ring copy.
+Merge a test-only document builder taking host text, member bytes/path and
+copied source range. Keep each caller's App/Navigation construction and
+all recent-file versus click-mutation assertions. Estimated saving:
+25–35 test lines, low risk. Do not merge the behaviors under test.
+
+** CPU-frequency facts
+:PROPERTIES:
+:ID: org:01a17df8-4cda-72e1-8ce2-e6ed72d204db
+:ADDED: [2026-10-27 Tue 08:26]
+:END:
+[[file-rev:72aef6f0:src/tui/interaction_details.rs][src/tui/interaction_details.rs:677–705]]
+adds its own sysfs CPU enumeration and maximum-frequency parsing beside
+existing
+[[file-rev:72aef6f0:src/worker/affinity.rs][src/worker/affinity.rs:269–300]].
+[[file:notes/C758/index.org][C758]], =b5afd18e=, introduced the report-side copy.
+C780 subsequently consumes the older topology reader for placement.
+
+Merge the frequency acquisition into a platform facts interface returning
+CPU IDs and optional maximum kHz. Placement additionally asks for online
+and core topology; formatting keeps its own frequency-class labels. The
+report must retain frequency facts when core IDs are unavailable and must
+not stop at a missing numbered CPU directory. Calling read_topology
+unchanged would lose those distinctions. Keep the report's lazy worker
+acquisition and startup placement's capture timing explicit; do not add
+filesystem work to input handling. Estimated saving: 15–25 production
+lines, medium risk. No older placement card is audited here.
+
+** Source-demand revocation
+:PROPERTIES:
+:ID: org:01a17df8-4cda-72e1-8ce2-e6ec0238e48f
+:ADDED: [2026-10-27 Tue 08:26]
+:END:
+[[file-rev:72aef6f0:src/tui/source_view/service.rs][src/tui/source_view/service.rs:433–447]]
+adds =cancel_for_retirement= beside =suspend= at 450–464. Both lock the same
+service, set subscriber epoch, clear demand and send the revised demand.
+[[file:notes/C884/index.org][C884]], =ee61003b=, introduced the retirement copy.
+
+Merge that transaction on the shared subscription owner with an explicit
+ready-cache retention option. Suspend must still call =park_if_idle=;
+retirement must leave cache destruction to its worker. Preserve locking
+and request publication in the same transaction. Estimated saving:
+15–22 production lines, medium risk around destruction placement. Do not
+replace retirement with a direct suspend call.
+
+** Named insertion driver
+:PROPERTIES:
+:ID: org:01a17df8-4cda-72e1-8ce2-e6ebf7285f34
+:ADDED: [2026-10-27 Tue 08:26]
+:END:
+[[file-rev:72aef6f0:src/tui/source_view.rs][src/tui/source_view.rs:15188–15206]]
+and
+[[file-rev:72aef6f0:src/tui/tests/search.rs][src/tui/tests/search.rs:1026–1043]]
+repeat keymap setup, the same Unicode/Shift key sequence, named resolution
+and consumer invocation.
+
+[[file:notes/C621/index.org][C621]], =5c389513=, introduced both copies.
+Merge the test driver over major mode and an insertion callback. Keep
+source work settlement and each adapter's query/cursor assertions local;
+the document test's rebound printable command and missing-payload checks
+remain explicit. Estimated saving: 15–22 test lines, low risk. Shared
+input editing already exists; these are duplicate tests' drivers, not two
+new production editors.
+
+** Tree-search state builder
+:PROPERTIES:
+:ID: org:01a17df8-4cd9-743b-81b0-bb48a59b84c4
+:ADDED: [2026-10-27 Tue 08:26]
+:END:
+[[file-rev:72aef6f0:src/tui/tests/tree_search.rs][src/tui/tests/tree_search.rs:318–327]]
+and
+[[file-rev:72aef6f0:src/tui/tests/heading_search.rs][src/tui/tests/heading_search.rs:201–210]]
+construct the same initial TreeSearch state and refresh it.
+[[file:notes/C701/index.org][C701]], =9f945c15=, added the large-tree copy;
+[[file:notes/C630/index.org][C630]], =18ef904b=, added the heading-label copy.
+
+Merge a test helper on the existing TUI support fixture that starts a
+query with cursor at its end. Keep label-reference computation, TODO/tag
+expectations and the :: heading rule at their callers. Estimated saving:
+10–16 test lines, low risk. There is no need for a new production setter.
+
+** Body-paint sampling
+:PROPERTIES:
+:ID: org:01a17df8-4cd9-743b-81b0-bb47f77f7051
+:ADDED: [2026-10-27 Tue 08:26]
+:END:
+[[file-rev:72aef6f0:src/tui/window.rs][src/tui/window.rs:1479–1487]]
+and 1499–1507 obtain a body's paint state, clone the source-search handle
+and install SearchPaint. [[file:notes/C759/index.org][C759]], =5aa1f9f4=,
+introduced both; C881's =ccdd9eef= limits the second query to painted leaves.
+
+Merge into a shared WindowPaint default method that samples the current
+body with the supplied search identity. Call it before planning and again
+only when painting occurred. The second call is a revalidation boundary;
+reuse of the first result would be incorrect. Estimated saving: 8–12
+production lines, low risk. Preserve C881's no-query kept-leaf branch.
+
+** Cell-proof row preparation
+:PROPERTIES:
+:ID: org:01a17df8-4cd9-743b-81b0-bb465fe1810a
+:ADDED: [2026-10-27 Tue 08:26]
+:END:
+[[file-rev:72aef6f0:src/tui/cell_map.rs][src/tui/cell_map.rs:747–759]]
+and 791–803 repeat lazy row preparation, owner lookup and stage_row's
+split mutable borrows. [[file:notes/C782/index.org][C782]], =5d552d6a=,
+introduced this duplicated staging sequence in glyph and boundary writers.
+
+Merge a PresentedCells row-writer operation returning the validated owner
+witness and mutable staged row. Glyph clipping, word flags, endpoint
+policy and boundary's refusal to overwrite an occupied cell stay local.
+Preserve out-of-range handling and prepare_row ordering. Estimated saving:
+8–12 production lines, medium risk around borrow splitting and proof
+initialization. This is small enough to defer if the return type obscures
+ownership more than the copy does.
+
+* Useless tests and assertions
+:PROPERTIES:
+:ID: org:01a17df8-4cd9-743b-81b0-bb45b7c668ac
+:ADDED: [2026-10-27 Tue 08:26]
+:END:
+These are narrow removal candidates, not a recommendation to delete
+whole regression families. Static inspection establishes their limitations;
+no mutation test or build was run.
+
+** Startup environment guard
+:PROPERTIES:
+:ID: org:01a17df8-4cd9-743b-81b0-bb4456a51769
+:ADDED: [2026-10-27 Tue 08:26]
+:END:
+[[file-rev:72aef6f0:src/tui/interaction_timing.rs][src/tui/interaction_timing.rs:1238–1268]]
+implements a textual guard by splitting on a function signature and a doc
+comment, demanding exactly one startup environment read, and checking five
+named dependencies for the substring =env::var=.
+
+[[file:notes/C784/index.org][C784]], =ba9533f9=, introduced it. The later in-range
+[[file:notes/C866/index.org][C866]] guard at
+[[file-rev:72aef6f0:src/tui/tests/bootstrap.rs][src/tui/tests/bootstrap.rs:81–212]]
+uses syntax traversal across all sources and exempts Tracker::start while
+rejecting runtime reads. Its guard regression is at 214 onward. That guard
+keeps the meaningful dependency/runtime-read coverage and does not reject
+comments or harmless function/doc-comment renaming.
+
+Remove the older substring test. Exact spelling and exactly one call are
+implementation assertions; the user contract is startup capture with no
+per-event environment acquisition. Keep C784's default/full/unavailable
+behavior tests at interaction_timing.rs:1128–1236. If specific startup
+capture needs more coverage, test its resolved value through an injected
+startup input, not source punctuation. Estimated saving: 27–34 test lines
+net, low risk. Do not delete the global guard.
+
+** CPU-usage spin assertion
+:PROPERTIES:
+:ID: org:01a17df8-4cd9-743b-81b0-bb434102dbc2
+:ADDED: [2026-10-27 Tue 08:26]
+:END:
+[[file-rev:72aef6f0:src/tui/interaction_timing.rs][src/tui/interaction_timing.rs:1292–1302]]
+spins for 200,000 iterations between two real reads and checks only
+=second.cpu_ns >= first.cpu_ns= and monotonic wall time. It passes when
+the CPU reader always returns zero; the work does not force any stronger
+assertion.
+
+[[file:notes/C754/index.org][C754]], =843fa712=, introduced the block. Replace
+only the spin block with a direct successful-read smoke assertion. Keep
+the deterministic delta assertion immediately above it and the
+full-capture/failure/default tests at 1128–1236. If actual
+syscall integration is required, replace this with an injected boundary
+counter or a separately scoped integration check that fails when that
+boundary is omitted. Estimated saving: 8–10 test lines, low risk. The
+whole delta test remains useful and must stay.
+
+** Exact hash formula assertion
+:PROPERTIES:
+:ID: org:01a17df8-4cd9-743b-81b0-bb42b413f7a7
+:ADDED: [2026-10-27 Tue 08:26]
+:END:
+[[file-rev:72aef6f0:src/tui/source_view/cache_tests.rs][src/tui/source_view/cache_tests.rs:240–243]]
+repeats the IndexHasher multiplication constant from
+[[file-rev:72aef6f0:src/tui/source_view/index_cache.rs][src/tui/source_view/index_cache.rs:16]].
+[[file:notes/C786/index.org][C786]], =725fb359=, introduced it.
+
+Remove this exact-value assertion and the now-unused BuildHasher import.
+It fails on a correct replacement integer hash while proving no retrieval
+or collision invariant. The same test's cache insert/get checks at
+244–253 keep functional coverage, and the source drawing/readiness tests
+retain allocation and invalidation coverage. Estimated saving: 4–5 test
+lines, low risk. Keep the remainder of the combined cache/link-sharing test.
+
+* Duplicate harness code
+:PROPERTIES:
+:ID: org:01a17df8-4cd9-743b-81b0-bb41d278d392
+:ADDED: [2026-10-27 Tue 08:26]
+:END:
+** Frame publication driver
+:PROPERTIES:
+:ID: org:01a17df8-4cd9-743b-81b0-bb40264567fa
+:ADDED: [2026-10-27 Tue 08:26]
+:END:
+[[file-rev:72aef6f0:src/tui/tests/frame_present.rs][src/tui/tests/frame_present.rs:487–510]]
+already prepares, publishes and verifies a frame. Tests at 662–672,
+734–754, 793–802, 821–825, 880–892 and 923–936 repeat the same publication
+bundle because they need to inspect the draft before committing, or defer
+the oracle until after consecutive retained frames.
+
+The in-range copies belong to [[file:notes/C759/index.org][C759]]
+(=5aa1f9f4=), [[file:notes/C781/index.org][C781]] (=6ebc4e8a=,
+=79e6ff4f=, =fddf4268=), and [[file:notes/C788/index.org][C788]]
+(=179a232b= changes the draft representation).
+
+Merge one test publication helper accepting an existing draft and a caller
+owned output. Keep prepare and draft assertions outside it; keep explicit
+oracle invocation so it cannot reset a three-frame retention sequence.
+Extend publish_checked by delegation. Share the stable-echo split-session
+setup at 719–730 and 812–818 as a second small fixture operation.
+Estimated saving: 65–100 test lines combined, low risk. The allocation
+case must reuse its output capacity; a helper that creates a fresh Vec
+would invalidate the test. Do not delete row-work counters: terminal
+silence alone cannot prove rows were not recomposed.
+
+** Python terminal observer
+:PROPERTIES:
+:ID: org:01a17df8-4cd9-743b-81b0-bb3fc91ea5d2
+:ADDED: [2026-10-27 Tue 08:26]
+:END:
+[[file-rev:72aef6f0:scripts/bench_motion.py][scripts/bench_motion.py:692–757]],
+776–810 and 939–958 reproduce private tmux launch, pane capture,
+predicate waiting, named command invocation, dump waiting and cleanup.
+[[file-rev:72aef6f0:scripts/interaction_stats_check.py][scripts/interaction_stats_check.py:857–930]]
+adds another owner of those same operations.
+
+[[file:notes/C778/index.org][C778]], =22a840bc= and its follow-ups,
+introduced the motion observer; [[file:notes/C812/index.org][C812]],
+=2d0eb963=, introduced the attribution observer copy.
+The older PTY Viewer is a different transport and is not a drop-in base.
+
+Merge a private tmux transport/lifetime utility with configurable session,
+capture joining, timeout, environment and error type. Share named-command
+and new-dump polling through the existing wait_dump helper where possible.
+Keep motion's persistent ControlSender, exact PID/affinity checks,
+nonblocking timed sends, completion parser and counters as motion policy.
+Keep attribution's scenario-specific zoxide data and literal-key entry.
+Estimated saving: 45–70 Python lines, medium risk. A common observer must
+not introduce a subprocess or a wait inside a counted motion interval.
+This estimate excludes the already-reported comparison arm scheduler.
+
+** Event-loop startup fixture
+:PROPERTIES:
+:ID: org:01a17df8-4cd9-743b-81b0-bb3e36a0d461
+:ADDED: [2026-10-27 Tue 08:26]
+:END:
+[[file-rev:72aef6f0:src/tui/tests/navigation_fit.rs][src/tui/tests/navigation_fit.rs:74–90]],
+244–260 and 301–312 repeat construction of OutlineDocument, UiOutput,
+TerminalGuard and bootstrap::initialize. The first test's private PTY
+runner at 122–231 is already shared and should remain shared.
+
+[[file:notes/C766/index.org][C766]], =45ac6dbd=, introduced the first setup;
+[[file:notes/C785/index.org][C785]], =abeecdd7= and =9dae9911=, copied it for
+Org/source loop allocation checks.
+
+Merge a scoped helper taking source/path and a callback receiving the
+initialized runtime and output. It must keep the document and terminal
+guard alive through the callback and finish terminal ownership afterward.
+Leave queued resize input, pointer identity and source installation at the
+callers. Estimated saving: 25–40 test lines, low risk. Do not replace the
+run_core_loop tests with lower-level motion tests: they cover a real gap.
+
+** Browser observer setup
+:PROPERTIES:
+:ID: org:01a17df8-4cd9-743b-81b0-bb3df115f59b
+:ADDED: [2026-10-27 Tue 08:26]
+:END:
+[[file-rev:72aef6f0:browser-demo/check.cjs][browser-demo/check.cjs:15–31,69–76]],
+[[file-rev:72aef6f0:browser-demo/memory-check.cjs][browser-demo/memory-check.cjs:10–34,78–84]]
+and
+[[file-rev:72aef6f0:browser-demo/memory-probe-check.cjs][browser-demo/memory-probe-check.cjs:10–29]]
+repeat Chromium executable selection, page lifetime, idle/start waits and
+xterm buffer extraction. Each repeats Array.from over terminal rows.
+
+[[file:notes/C728/index.org][C728]], =1c1e1066=, introduced the browser observer;
+[[file:notes/C735/index.org][C735]], =cff9d6c9=, added the memory observer copies.
+Merge a small CommonJS support module for browser lifetime, terminal text
+and waitText. Keep an explicit visible-versus-scrollback option and a
+pre-navigation hook for routing probe modules or allocator instrumentation.
+Every allocator case still gets a fresh page/guest. Estimated saving:
+25–40 JavaScript lines, low risk. Do not share a warmed guest between
+memory cases or hide their different completion conditions.
+
+** Gated zoxide fixture
+:PROPERTIES:
+:ID: org:01a17df8-4cd9-743b-81b0-bb3cd6dbee3e
+:ADDED: [2026-10-27 Tue 08:26]
+:END:
+[[file-rev:72aef6f0:src/tui/zoxide.rs][src/tui/zoxide.rs:903–917]],
+963–975 and 1007–1023 repeatedly define a closed static GatedPreviewSource,
+create directory facts, construct an asynchronous menu and fit it.
+The suite already has =gated_fixture= at 877–890 and =wait_for= at 518.
+
+[[file:notes/C739/index.org][C739]], =0f3f32f5= and =472f120c=,
+introduced these copies. Extend the fixture to borrow the test
+static gate and own its fitted menu, taking files, choices, width and
+expected initial readiness. Have Drop release that gate even on failure. Keep
+each test's poll-grace, validation,
+projects and late-publication assertions. Estimated saving: 20–35 test
+lines, low risk. The static source lifetime required by EntryWindow needs
+an explicit fixture ownership solution; do not replace gates with sleeps.
+This is separate from the preview fallback-load finding in the first report.
+
+** Nearest-rank summaries
+:PROPERTIES:
+:ID: org:01a17df8-4cd9-743b-81b0-bb3b874f24ad
+:ADDED: [2026-10-27 Tue 08:26]
+:END:
+[[file-rev:72aef6f0:scripts/bench_motion.py][scripts/bench_motion.py:465–470]]
+adds another sorted nearest-rank percentile helper beside
+[[file-rev:72aef6f0:scripts/interaction_latency_check.py][scripts/interaction_latency_check.py:66–72]]
+and
+[[file-rev:72aef6f0:scripts/bench_ab.py][scripts/bench_ab.py:167–175]].
+[[file:notes/C778/index.org][C778]], =22a840bc=, introduced the motion copy.
+
+Merge the nearest-rank selection primitive with explicit quantile requests
+and output options. Keep each caller's empty-cohort shape, count field and
+metric names: motion wants p10/p50/p90/p99 while latency wants p50/p95/p99/max.
+Estimated saving: 8–15 Python lines, low risk. Preserve nearest-rank
+rounding; changing to interpolation would change reported evidence.
+
+* Property-test candidates
+:PROPERTIES:
+:ID: org:01a17df8-4cd9-743b-81b0-bb3acf068dce
+:ADDED: [2026-10-27 Tue 08:26]
+:END:
+The main crate already depends on proptest. Candidates below name the
+property and replaceable loops, not just the library. Keep historical bug
+examples and independent expected-result computation. Do not add these
+estimates to fixture savings: they overlap some setup and carry uncertainty.
+
+** Row-comparator equivalence
+:PROPERTIES:
+:ID: org:01a17df8-4cd9-743b-81b0-bb3936770faf
+:ADDED: [2026-10-27 Tue 08:26]
+:END:
+[[file-rev:72aef6f0:src/tui/presenter.rs][src/tui/presenter.rs:251–353]]
+contains =row_compare_all_alignments_lengths_and_short_change_masks= and
+=row_compare_every_field_bit_and_wide_or_combining_cells=.
+[[file:notes/C871/index.org][C871]], =1c819eb3=, introduced both.
+
+Property: for arbitrary equally sized initialized StyledCell arrays, both
+portable and detected comparators return None exactly for equality;
+otherwise their result is the smallest interval containing every mismatch.
+Generate simultaneous changes in several fields, not only one-bit flips.
+Use the independent scalar reference at 199–211. The generated property
+can replace the selected long-length paired-edge examples at 288–301 and
+the nested selected-bit slice examples at 339–349. Keep exhaustive short
+masks, every legal alignment, each field's bit coverage, the Linux guard
+pages and the actual wide/combining example. Estimated net saving:
+5–15 test lines, low risk; the primary benefit is shrinking mixed-field
+failures. This does not propose dropping exhaustive safety boundaries.
+
+** Compressed directory highlights
+:PROPERTIES:
+:ID: org:01a17df8-4cd9-743b-81b0-bb38654b50e6
+:ADDED: [2026-10-27 Tue 08:26]
+:END:
+[[file-rev:72aef6f0:src/directory/query.rs][src/directory/query.rs:665–775]]
+contains the per-node reference and
+=compressed_rows_match_per_node_reference_highlights=.
+[[file:notes/C715/index.org][C715]], =490b9b7f=, introduced the compressed
+row comparison after [[file:notes/C705/index.org][C705]]'s ancestor reuse.
+
+Property: for a bounded generated directory tree and a valid generated
+file query, each compressed row equals the independent per-node reference;
+relative ranges equal the reference ranges shifted along that entry's
+ancestor chain, and packed span storage contains exactly those spans.
+Generate shared prefixes, Unicode/control characters in names and positive,
+negative and literal query terms. Replace the hand-picked query family at
+727–741 and the one-off tree list at 705–718 with a reusable bounded
+strategy. Keep the ancestor-dedup and sanitized-highlight regressions at
+636–664 and 778 onward. Estimated saving: 0–15 test lines after strategy
+cost, low risk. Do not merge the reference algorithm with production.
+
+** Zoxide format and ranking parity
+:PROPERTIES:
+:ID: org:01a17df8-4cd9-743b-81b0-bb37fa3b7de8
+:ADDED: [2026-10-27 Tue 08:26]
+:END:
+[[file-rev:72aef6f0:src/tui/zoxide/database.rs][src/tui/zoxide/database.rs:791–866]]
+contains =pinned_formats_share_frecency_and_reverse_stored_ties= and
+=text_rank_quantization_ties_use_reverse_stored_order=.
+[[file:notes/C737/index.org][C737]], =06e79c05=, introduced this family;
+=e2441d09= clarifies that tied upstream order is not promised.
+
+Property: for records with text-representable finite nonnegative ranks,
+valid absolute UTF-8 paths and bounded epochs, native binary and text
+snapshots produce identical ranked raw paths; equal effective scores
+reverse stored order. Restrict ranks to values whose text encoding round
+trips, or explicitly quantize both expected inputs. Generate duplicate
+paths and age-band boundary epochs. Replace the generic 512-equal-record
+and format parity setup at 802–827; retain concrete hour/day/week cutoffs,
+signed zero and the quantization regression. Estimated net saving:
+10–20 test lines, low risk. Unrestricted binary/text equality would assert
+an invalid property because text rounds ranks.
+
+** CPU placement plans
+:PROPERTIES:
+:ID: org:01a17df8-4cd9-743b-81b0-bb36a468b857
+:ADDED: [2026-10-27 Tue 08:26]
+:END:
+[[file-rev:72aef6f0:src/worker/affinity.rs][src/worker/affinity.rs:440–498]]
+uses example hybrid topologies and inherited masks.
+[[file:notes/C780/index.org][C780]], =94e88906= and =5294c249=,
+introduced this plan family.
+
+Property: every admitted UI/collector mask is nonempty, disjoint and a
+subset of the inherited online mask; UI CPUs have maximum known frequency
+and collector CPUs are slower. No plan is returned for an unknown or
+uniform topology or too few physical cores; an unchanged UI mask is
+rejected. Generate SMT groups and sparse inherited subsets, and compare
+to a small independent set-based specification. Replace the general
+=hybrid_ui_and_collector_masks_include_every_sibling= and inherited-mask
+example family; retain startup restoration and failure-injection tests.
+Estimated net saving: 0–10 test lines after the topology strategy, low
+risk. Property testing here improves coverage more than source volume.
+
+* Unjustified growth and limits
+:PROPERTIES:
+:ID: org:01a17df8-4cd9-743b-81b0-bb35c0e82fc3
+:ADDED: [2026-10-27 Tue 08:26]
+:END:
+** Independent checks retained
+:PROPERTIES:
+:ID: org:01a17df8-4cd9-743b-81b0-bb3476146897
+:ADDED: [2026-10-27 Tue 08:26]
+:END:
+The compiled-ignore walker at
+[[file-rev:72aef6f0:src/directory/scan.rs][src/directory/scan.rs:883–986]]
+resembles the new scanner's packing and queue management. It intentionally
+uses WalkBuilder as an independent semantic reference. Merging its ignore
+selection or limit logic with production would make parity circular;
+there is no removal estimate for that oracle.
+
+Likewise the scalar/bulk comparator reference and the older surface
+terminal model at
+[[file-rev:72aef6f0:crates/ov-render/src/surface.rs][crates/ov-render/src/surface.rs:1388–1608]]
+provide independent output checking. That model's hand-written Rng predates
+the range; it is not an in-range property-replacement finding. The leaf
+crate also has no proptest dependency at this endpoint. Moving a main-crate
+property into that leaf would require a dependency decision outside this
+audit's authorization.
+
+The large retained-canvas and proof-row additions implement new work
+avoidance, source/pointer authority, failed-output recovery and neighbour
+invalidation. A picture-parity test does not subsume an allocation or
+row-work test: identical output can hide extra composition. Neither the
+C781 counts nor C759 peer-damage tests are useless merely because a full
+repaint oracle also checks their final pictures.
+
+The real-terminal allocation tests run the event loop; the frame-level
+allocation tests do not. Keep both. Keep CPU placement tests that change
+actual thread affinity separate from pure plan tests. Browser positive-PID
+reaping differs from native process-group teardown; parallel platform
+adapters alone are not duplicated behavior.
+
+** Preexisting repetition
+:PROPERTIES:
+:ID: org:01a17df8-4cd9-743b-81b0-bb337dca1845
+:ADDED: [2026-10-27 Tue 08:26]
+:END:
+Repeated raw-event admission in src/tui.rs, old per-mode key adapters,
+renderer block loops, test JSON reference serialization and the surface
+model's Rng predate the audited range. The in-range changes do not justify
+counting their entire existing size as newly introduced duplication.
+The first report's exclusions still apply even where an older copy is
+visible at this endpoint.
+
+** Open questions
+:PROPERTIES:
+:ID: org:01a17df8-4cd9-743b-81b0-bb3235945731
+:ADDED: [2026-10-27 Tue 08:26]
+:END:
+- Source revocation must retain retirement's delayed cache destruction;
+  an implementation review must check locking and publication ownership.
+- CPU facts have different completeness and acquisition-time requirements;
+  a shared reader must not make reporting require online core metadata.
+- No benchmark was needed to establish these static copies. No claim is
+  made about their runtime cost or about the total amount of removable
+  code. Any performance comparison belongs to a vetted follow-up task.
+- No mutation test was authorized. Removal candidates identify existing
+  coverage and counterexamples; the implementing task must validate them.
+
+* Growth and method
+:PROPERTIES:
+:ID: org:01a17df8-4cd9-743b-81b0-bb3119f78d94
+:ADDED: [2026-10-27 Tue 08:26]
+:END:
+The audit read the range's commit/file statistics and largest source
+changes, searched the full endpoint Rust/Python tree for repeated code,
+and checked matching blocks by blame and introducing diffs. It inspected
+browser integration/observer code and compared changed harness owners.
+This is bounded static research, not an exhaustive proof of all semantic
+repetition. No builds, benchmarks, source edits, commits or cards were made.
+
+The partition below follows the first report: test-only files, inline
+cfg(test) scopes, individual gated items and test harnesses count as Tests;
+their comments and fixture strings remain there. Production comments/doc
+strings and blanks are separate. Other nonblank lines, including braces
+and attributes, count as Production. Classification is textual, based on
+paths, attributes and indentation; macro expansion and conditional targets
+can change ownership. Additions/deletions come from Git's endpoint diff.
+
+The main Rust source tree and leaf sources grow by 22,576 net
+lines: approximately 8,869 production, 11,652 tests,
+1,165 comments/doc strings and 890 blanks. Tests account for
+about 52% of that net increase.
+
+| Category              | Added | Removed | Net   |
+|-----------------------+-------+---------+-------|
+| Production            | 10769 | 1900    | 8869  |
+| Tests and scaffolding | 12170 | 518     | 11652 |
+| Comments/doc strings  | 1349  | 184     | 1165  |
+| Blank lines           | 897   | 7       | 890   |
+
+** Module source partition
+:PROPERTIES:
+:ID: org:01a17df8-4cd8-7726-aab2-7b387a3c2183
+:ADDED: [2026-10-27 Tue 08:26]
+:END:
+P, T, C and B are signed net changes. Grouped paths include every changed
+Rust source under that prefix; the two Other rows cover the remainder.
+A cards cell lists source-touching cards, not independent savings.
+
+| Module                                                                                     | Added | Removed | P    | T     | C    | B   | Cards                                                                                                                                       |
+|--------------------------------------------------------------------------------------------+-------+---------+------+-------+------+-----+---------------------------------------------------------------------------------------------------------------------------------------------|
+| =Other TUI modules=                                                                        | 2567  | 390     | 925  | 1005  | 152  | 95  | C621,C630,C657,C701,C707,C708,C728,C734,C737,C739,C754,C755,C758,C759,C766,C773,C774,C778,C780,C784,C785,C811,C812,C866,C875,C881,C884,C885 |
+| [[file-rev:72aef6f0:src/tui/presenter.rs][src/tui/presenter.rs]]                           | 2053  | 122     | 849  | 919   | 75   | 88  | C706,C728,C755,C759,C781,C866,C871,C875,C887                                                                                                |
+| [[file-rev:72aef6f0:src/tui/zoxide/database.rs][src/tui/zoxide/database.rs]]               | 1663  | 0       | 709  | 852   | 46   | 56  | C737,C866                                                                                                                                   |
+| =src/directory*=                                                                           | 1933  | 370     | 673  | 643   | 177  | 70  | C705,C713,C715,C716,C728,C740,C743                                                                                                          |
+| [[file-rev:72aef6f0:src/tui/cell_map.rs][src/tui/cell_map.rs]]                             | 1370  | 105     | 635  | 563   | 45   | 22  | C755,C759,C782,C879,C881                                                                                                                    |
+| [[file-rev:72aef6f0:src/tui/tests/frame_present.rs][src/tui/tests/frame_present.rs]]       | 1292  | 39      | 0    | 1217  | 0    | 36  | C706,C708,C746,C755,C759,C778,C781,C788,C817,C881                                                                                           |
+| [[file-rev:72aef6f0:src/tui/canvas.rs][src/tui/canvas.rs]]                                 | 1268  | 21      | 830  | 273   | 87   | 57  | C708,C755,C759,C778,C781,C782,C875,C879,C881                                                                                                |
+| =src/worker*=                                                                              | 1444  | 213     | 590  | 463   | 103  | 75  | C728,C732,C735,C737,C767,C780,C866,C884                                                                                                     |
+| =src/tui/source_view*=                                                                     | 1335  | 139     | 395  | 697   | 48   | 56  | C621,C657,C703,C708,C755,C759,C785,C786,C817,C879,C881,C884                                                                                 |
+| [[file-rev:72aef6f0:src/tui/interaction_collector.rs][src/tui/interaction_collector.rs]]   | 944   | 51      | 303  | 553   | 7    | 30  | C734,C739,C754,C758,C778,C780,C783,C784                                                                                                     |
+| =src/tui/tests*=                                                                           | 928   | 79      | 0    | 823   | 0    | 26  | C621,C630,C657,C701,C708,C788,C812,C866                                                                                                     |
+| =Other core modules=                                                                       | 903   | 125     | 279  | 401   | 57   | 41  | C630,C728,C735,C737,C741,C773,C787,C825,C826,C837,C866                                                                                      |
+| =crates/ov-render/src*=                                                                    | 577   | 8       | 292  | 218   | 36   | 23  | C755,C759,C781,C871,C875                                                                                                                    |
+| =src/xref*=                                                                                | 609   | 40      | 235  | 265   | 27   | 42  | C728,C767,C769,C800                                                                                                                         |
+| [[file-rev:72aef6f0:src/tui/window.rs][src/tui/window.rs]]                                 | 611   | 95      | 292  | 165   | 47   | 12  | C657,C708,C755,C759,C785,C879,C881                                                                                                          |
+| =src/tui/bootstrap*=                                                                       | 481   | 16      | 314  | 96    | 32   | 23  | C706,C708,C728,C737,C767,C780,C788,C866,C876                                                                                                |
+| [[file-rev:72aef6f0:src/tui/zoxide.rs][src/tui/zoxide.rs]]                                 | 545   | 81      | 77   | 366   | 14   | 7   | C737,C739,C743,C811,C866                                                                                                                    |
+| [[file-rev:72aef6f0:src/tui/interaction_timing.rs][src/tui/interaction_timing.rs]]         | 462   | 8       | 186  | 231   | 18   | 19  | C754,C758,C778,C780,C784,C877                                                                                                               |
+| [[file-rev:72aef6f0:src/event_trace.rs][src/event_trace.rs]]                               | 442   | 23      | 132  | 252   | 21   | 14  | C754,C758,C778,C783,C784                                                                                                                    |
+| [[file-rev:72aef6f0:src/tui/entry_view.rs][src/tui/entry_view.rs]]                         | 464   | 47      | 111  | 252   | 47   | 7   | C739,C742,C743,C774,C811,C884                                                                                                               |
+| [[file-rev:72aef6f0:src/tui/tests/navigation_fit.rs][src/tui/tests/navigation_fit.rs]]     | 335   | 0       | 0    | 325   | 0    | 10  | C766,C785                                                                                                                                   |
+| =src/tui/navigation*=                                                                      | 389   | 67      | 56   | 248   | 11   | 7   | C657,C722,C866,C881,C884                                                                                                                    |
+| [[file-rev:72aef6f0:src/tui/interaction_details.rs][src/tui/interaction_details.rs]]       | 331   | 15      | 196  | 100   | 12   | 8   | C734,C754,C758,C778,C784                                                                                                                    |
+| [[file-rev:72aef6f0:src/tui.rs][src/tui.rs]]                                               | 470   | 157     | 280  | 4     | 19   | 10  | C708,C739,C755,C759,C766,C783,C785,C788,C811,C812,C866,C875,C881,C884                                                                       |
+| [[file-rev:72aef6f0:src/tui/interaction_statistics.rs][src/tui/interaction_statistics.rs]] | 406   | 103     | 130  | 159   | 5    | 9   | C734,C778,C784,C885                                                                                                                         |
+| [[file-rev:72aef6f0:src/tui/header_line.rs][src/tui/header_line.rs]]                       | 300   | 3       | 83   | 186   | 14   | 14  | C657,C759,C785                                                                                                                              |
+| [[file-rev:72aef6f0:src/tui/frame_present.rs][src/tui/frame_present.rs]]                   | 250   | 37      | 163  | 17    | 25   | 8   | C706,C746,C755,C759,C778,C781,C788,C881                                                                                                     |
+| =src/source_outline*=                                                                      | 217   | 34      | 27   | 139   | 7    | 10  | C842                                                                                                                                        |
+| [[file-rev:72aef6f0:src/tui/frame_state.rs][src/tui/frame_state.rs]]                       | 268   | 123     | -5   | 137   | 9    | 4   | C657,C708,C746,C759,C788,C811,C881                                                                                                          |
+| =src/tui/document_view*=                                                                   | 188   | 53      | 98   | 11    | 18   | 8   | C630,C657,C708,C755,C759,C781,C785                                                                                                          |
+| =src/render*=                                                                              | 140   | 45      | 14   | 72    | 6    | 3   | C630,C710,C767                                                                                                                              |
+| Total                                                                                      | 25185 | 2609    | 8869 | 11652 | 1165 | 890 |                                                                                                                                             |
+
+** Other source and tooling
+:PROPERTIES:
+:ID: org:01a17df8-4cd8-7726-aab2-7b3775973b73
+:ADDED: [2026-10-27 Tue 08:26]
+:END:
+Scripts outside supervisor tooling add 2,722 net lines;
+the supervisor directory adds 648 script/protocol lines separately.
+Integration tests add 108 lines, chiefly C825 CLI stderr
+coverage and C826 atomic link-repair checks.
+
+The browser package is separately classified by role rather than added to
+the main Rust application total. C728 adds the direct WASIX platform,
+browser host, build/dependency preparation and primitive probes; C732
+adds clock/keyboard adaptation, C734 linear-memory sampling, and C735
+allocator probes and reuse checks. Committed locks/configuration are not
+application code growth.
+
+| Browser role                                        | Added lines | Classification                          |
+|-----------------------------------------------------+-------------+-----------------------------------------|
+| main.js, clock.js, index.html                       | 350         | Production host and markup              |
+| build.py, dependencies.py, prepare.py, serve.py     | 418         | Build/asset tooling                     |
+| check.cjs, memory-check.cjs, memory-probe-check.cjs | 569         | Integration/measurement harnesses       |
+| clock.test.cjs                                      | 67          | Tests                                   |
+| probe and memory-probe Rust sources                 | 611         | Platform/allocator diagnostic harnesses |
+
+Vendored crossterm changes chiefly share the existing decoder/keyboard
+queries with WASIX and add the WASIX transport. Rename-aware line churn
+is not a second implementation of all moved parser code. Vendored
+platform-specific entry points need their distinct syscall behavior;
+there is no justified blanket removal estimate.
+
+** Largest block owners
+:PROPERTIES:
+:ID: org:01a17df8-4cd8-7726-aab2-7b36145f8472
+:ADDED: [2026-10-27 Tue 08:26]
+:END:
+- C755/C759/C781/C782/C879/C881 supply the retained canvas, compact row
+  proofs, producer-damage identities, kept peer/chrome planning and
+  invalidation coverage. C871 adds portable/vector row comparison and its
+  safety/equivalence harness. C875 adds damage visualization, fade budgets
+  and the associated terminal checks. These explain most canvas,
+  presenter, proof-map and frame-test growth.
+- C737 supplies native zoxide formats, ranking, filtering and bounded
+  process fallback. Its new database module is split approximately into
+  709 production, 852 test, 46 comment and 56 blank lines. C739 adds
+  asynchronous preview lifecycle and its gated regression family.
+- C754/C758 add retained interaction phases and CPU/usage attribution;
+  C778 adds presentation evidence and motion measurement; C783 recycles
+  trace batches and implements the quick instruction gate; C784 makes
+  usage capture optional. C877 prepares observation storage at startup.
+- C705/C715/C716/C740/C743 supply compact directory nodes, ancestor span
+  reuse, compressed query rows, compiled-ignore listing optimizations and
+  preview-height-bounded discovery. Their independent reference checks
+  account for much of their test growth.
+- C767 changes worker scheduling, named pooled jobs and pool prewarming;
+  C780 adds inherited-affinity preservation, UI/collector placement and
+  their integration checks. C876 adds the executable-page startup worker.
+- C769/C800 add bounded ordered xref backend fallback. C701 adds batched
+  outline labels and cached search labels; C630 changes heading naming.
+  C621/C811/C812 share named insertion and check adapter attribution.
+- C766/C785 add exact resize fitting, header/layout reuse and terminal loop
+  allocation tests. C788 retains frame drafts and removes large cold
+  temporary objects from the hot loop; C884 defers killed-state disposal
+  until after replacement presentation.
