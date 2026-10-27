@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C345
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C341 read-only review: mtime-only reuse and pathname origin reads weaken existing FileStamp coherence
 :CREATED_BY: gpt-6.1-sol-medium
@@ -10,8 +10,21 @@
 :ID: org:01a10a50-fde7-711c-bd81-6a01320efc58
 :ADDED: [2026-10-04 Sun 21:27]
 :END:
+:CLOCK:
+CLOCK: [2026-10-26 Mon 19:06]--[2026-10-26 Mon 20:28] => 1:22
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-26 Mon 19:05]
+  Agent: opus-5.5-medium
+  Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
+- Clock-in [2026-10-26 Mon 19:06]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a179eb-a260-7381-9dd6-b3db93045523
+- Clock-out [2026-10-26 Mon 20:28]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a179eb-a260-7381-9dd6-b3db93045523
+- Card state STARTED → DONE [2026-10-26 Mon 20:40]
+  Note: Landed 7a0ee3c3, 1f433b63 (reviewed, 0 defects)
   Agent: opus-5.5-medium
   Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
 :END:
@@ -35,8 +48,8 @@ replacement generation to accompany the earlier bytes.
 Origin: user-requested whole-codebase review, confirmed by static inspection.
 [[file:../C318/index.org][Missing-file retention]] and
 [[file:../C330/index.org][Coherent byte loading]] are delivered contracts.
-Preserve provider lease disposition; [[file:../C63/index.org][cancelled revisit
-recovery]] remains a separate ownership defect. This does not implement
+Preserve the delivered provider lease disposition from
+[[file:../C63/index.org][cancelled revisit recovery]]. This does not implement
 [[file:../C329/index.org][retained version history]].
 
 - [[id:org:01a10a45-adfe-7309-a979-d8db73f15f03][Review finding]].
@@ -57,10 +70,15 @@ missing-file policy. Bytes and optional origin are captured through the same
 opened descriptor before final stamp validation. Rejected generations leave the
 current provider and its accepted state usable; no UI metadata probe is added.
 
-* TODO Validate retained files and origins against coherent snapshots
+* DONE Validate retained files and origins against coherent snapshots
 :PROPERTIES:
 :ID: org:01a179a9-c288-7332-82bb-a8e371e4c07b
 :ADDED: [2026-10-26 Mon 12:22]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-26 Mon 20:28] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a179eb-a260-7381-9dd6-b3db93045523
 :END:
 
 
@@ -76,3 +94,205 @@ replacement can therefore pass reuse, and pathname replacement can pair
 earlier bytes with later origin metadata. No synchronized race injection was
 run. Recommend real bug.
 
+
+** Out of scope
+:PROPERTIES:
+:ID: org:01a17b1f-a6b7-717f-90a1-a97737df9ccb
+:ADDED: [2026-10-26 Mon 19:10]
+:END:
+New worker or pending-return owners, copied restoration, generic WorkerJob
+changes, new missing-file or origin policy, resource ownership redesign and
+C329 are excluded. Existing selected/attached buffers keep their current
+explicit-refresh policy. Historical, generated, stdin and controller resources
+retain their distinct authorities.
+
+** Done when
+:PROPERTIES:
+:ID: org:01a17b1f-a6b7-717f-90a1-a976b5aac5c1
+:ADDED: [2026-10-26 Mon 19:10]
+:END:
+- [X] Ordinary retained file reuse compares the captured complete FileStamp
+  on an existing worker, rather than only mtime or UI pathname metadata.
+  Complete deleted-file snapshots retain C318's missing-file policy; partial
+  snapshots and other metadata failures follow existing error handling.
+- [X] Ordinary disk loading and reload capture bytes and optional origin from
+  one opened descriptor before final descriptor/path stamp validation.
+  Mounted aliases keep their canonical namespace and physical origin.
+- [X] Each reported race has code-path evidence and a deterministic regression:
+  same-size equal-mtime replacement before retained return, replacement between
+  bytes and origin, and origin mutation before final validation. Tests use
+  synchronous seams or barriers rather than scheduling delays.
+- [X] Failed or cancelled preparation leaves the displayed provider usable;
+  existing return receipts and publication guards preserve lease disposition.
+  No new input-thread filesystem probe or unrelated per-frame work is added.
+- [X] Required formatting, focused tests, warnings-denied clippy and final
+  rebased workspace tests pass. One default fast guard runs with A/A on core
+  17; record the conclusion and limitations without adding experiments.
+- [X] Desktop/phone real-terminal open, return and reload checks pass at 100
+  and 54 columns, with opened screenshots. Affected context remains accurate.
+
+** Stop and record if
+:PROPERTIES:
+:ID: org:01a17b1f-a6b7-717f-90a1-a97523de9225
+:ADDED: [2026-10-26 Mon 19:10]
+:END:
+A new owner, copied implementation or user-visible policy is needed; ask before
+coding that extension. Similar existing owners may be extended after a scope
+note. Stop if coherent admission requires UI filesystem work, weakens lease or
+publication guards, or changes missing-file policy. The task budget is two
+approaches or about two hours.
+
+** Race windows and route
+:PROPERTIES:
+:ID: org:01a17b1f-a6b7-717f-90a1-a97484b1f628
+:ADDED: [2026-10-26 Mon 19:10]
+:END:
+The C924 note confirms both defects by inspection, without synchronized race
+injection. BufferList::take samples pathname mtime on the UI path and removes
+the retained provider before reuse. captured_resource_is_usable repeats the
+mtime-only decision on preparation workers. Equal-size replacement with restored
+mtime changes FileStamp identity but passes both checks.
+
+Ordinary loading validates byte stamps, then attach_origin reads user.ov.origin
+from the pathname. Explicit reload repeats that post-validation attachment.
+A replacement at that seam can combine old bytes with the replacement's origin.
+Origin mutation on the same inode must also be inside final stamp validation.
+
+Reuse the existing loading transaction and retained document/source preparation
+workers. Retained extraction becomes an in-memory operation; the existing visit
+and open owners perform full-stamp validation before publication. Origin reads
+move into the descriptor transaction for ordinary snapshots. Deterministic seams
+exercise each boundary; existing error and missing-file behavior are preserved.
+
+** Scope extensions
+:PROPERTIES:
+:ID: org:01a17b1f-a6b6-735c-90af-1b080dfa3e19
+:ADDED: [2026-10-26 Mon 19:10]
+:END:
+The loading owner's routed resource-provider context is included. Existing
+navigation document-open, source resume and pending-visit adapters may be
+extended to move freshness decisions onto their existing workers. No separate
+validation slot or receipt owner is added.
+
+The now-unused mtime accessor in =src/tui/source_view.rs= is included for
+removal. The raw-byte wrapper in =src/tui.rs= becomes test-only after retained
+selector lookup moves to the authoritative captured resource. These extend existing
+adapters only; they add no owner or policy.
+
+The existing origin guard in =src/tui/link_transaction.rs= is included for reuse
+by PendingVisit publication. Moving an immediate document return onto a worker
+must retain initiating-window, provider and snapshot checks. The existing visit
+slot carries this guard; no second validation/publication owner is introduced.
+The affected external-helper regression is included in focused tests.
+
+The same BufferList also owns bounded alternate-mode retention. Its existing
+M-r return now validates the captured stamp on the existing PendingVisit worker
+before taking and restoring that cached view. The cached provider stays UI-owned
+until validation finishes, and guarded publication either reuses it or invokes
+the existing major-mode preparation path.
+
+Changed-source preparation keeps the original provider in its existing recovery
+receipt. A fresh candidate is an owned result payload on that same SourceJob,
+not a replacement receipt or visit owner. Cancellation or rejected publication
+can therefore recover the original lease instead of consuming it during a read.
+
+Fresh source completion retains the receipt's expected runtime, active mode and
+resource proof until UI admission. A killed, replaced or inactive target cannot
+be revived as a provisional fresh open. Retained source visits and major-mode
+preparation reuse the same initiating-origin guard as document returns.
+
+Integration-test scope extends to existing test sections in
+=src/tui/entry_view.rs=, =src/tui/link_preview.rs=,
+=src/tui/navigation/buffer_list.rs=, =src/tui/source_view.rs=,
+=src/tui/tests/generated.rs= and =src/tui/tests/link_resolution.rs=. These
+assertions must settle the existing asynchronous return owner before checking
+the delivered state. The source resize adapter retains fresh-result proofs
+while reusing the existing native resized_source implementation.
+
+** Cost model
+:PROPERTIES:
+:ID: org:01a17b4a-08d4-73d0-90fc-e71078ece39b
+:ADDED: [2026-10-26 Mon 19:56]
+:END:
+Freshness decisions remove the pathname stat from UI retained extraction and
+perform one full-stamp comparison on the existing preparation worker. Document
+returns and alternate-mode reuse arm the existing visit slot only when invoked.
+Origin capture uses the existing bounded xattr read inside the snapshot
+transaction. No new per-row or per-frame loop is introduced.
+
+** Delivered behavior
+:PROPERTIES:
+:ID: org:01a17b58-57f9-76c9-b2a7-a65952661378
+:ADDED: [2026-10-26 Mon 20:12]
+:END:
+[[file-rev:7a0ee3c3:src/resource.rs][Worker FileStamp validation]] replaces pathname metadata probes during
+retained extraction. The existing
+preparation workers compare full FileStamp identity, length and timestamps,
+including alternate-mode returns. [[file-rev:7a0ee3c3:src/loading.rs][Ordinary snapshots]] read optional origins through their byte descriptor
+before final descriptor/path validation. Reload
+uses that same transaction, and mounted aliases retain their canonical namespace.
+
+Deterministic regressions replace equal-size files with preserved mtime in Org,
+Markdown, source and alternate-mode returns. An injected origin-reader seam
+replaces the pathname while retaining the opened descriptor: the reader sees
+the original origin, and final validation rejects the changed path. A second
+injection changes origin and a known metadata stamp before validation, without
+waiting on scheduling or clock progress.
+
+Source refresh keeps the original receipt while preparing a fresh candidate.
+Cancellation and read failure recover that original provider. Fresh completion
+validates the retained runtime, active interpretation and resource; killed or
+replaced targets cannot revive. Origin and target guards survive native geometry
+retries, with deterministic tests for a changed origin and a killed target.
+
+Real-terminal checks at 100 and 54 columns pass for Org, Markdown and Rust:
+equal-mtime replacement returns new bytes, deletion restores complete retained
+bytes, failed explicit reload preserves them, and a later reload installs fresh
+content. Opened Org/source screenshots confirm the replacement content and
+normal focused-row/style presentation. The private server and viewers stopped.
+
+The full workspace suite, formatting and warnings-denied clippy pass on the
+final rebased tip =1f433b63=. The implementation is =7a0ee3c3=; =1f433b63= adds
+geometry-guard regressions and makes integration tests settle the asynchronous
+return owner before checking delivered state.
+
+The single default fast instruction guard passes, with interleaved A/A on core
+17, Rust 1.99.0 and native bench-fast arms. It compares =061223a8= against
+=95494031= before the final clean rebase over C542. The C345 implementation is
+unchanged by that rebase. Rows per frame agree; this movement proxy supplies
+no file-loading or kill-latency claim. No additional comparison was run.
+
+** Review 2026-10-26
+:PROPERTIES:
+:ID: org:01a17b70-8dd0-7063-b932-fc6a27a17bd9
+:ADDED: [2026-10-26 Mon 20:38]
+:END:
+=7a0ee3c3=: land. =1f433b63=: land. No defects found.
+
+[[file-rev:7a0ee3c3:src/resource.rs][Retained validation]] compares the complete FileStamp on existing preparation
+workers. Retained extraction is in-memory; no UI filesystem probe or wait is
+added. [[file-rev:7a0ee3c3:src/loading.rs][Snapshot loading]] reads origin through the opened descriptor before final
+descriptor/path validation. Reload shares this transaction, including mounted
+alias handling and existing missing-file policy.
+
+[[file-rev:1f433b63:src/tui/async_open.rs][Source completion]] retains the original recovery receipt while preparing a
+fresh candidate. Runtime, resource and initiating-origin proofs survive geometry
+retries. Cancellation, failed reads and rejected publication preserve the
+original provider; generic WorkerJob is unchanged.
+
+Independent negative controls fail deterministically when restoring mtime-only
+reuse, pathname xattr lookup, or origin reads after final validation. Candidate
+loading, equal-mtime replacement, recovery and fresh-source guard tests pass.
+These controls restore the parent behavior at each boundary without timing
+assumptions; review mutations were removed.
+
+Independent terminal checks pass for Org, Markdown and Rust at 100 and 54
+columns: equal-mtime replacement returns new bytes, deletion restores complete
+retained bytes, failed reload preserves them, and later reload installs fresh
+content. Four opened Org/Rust screenshots show replacement content and normal
+syntax/focused-row presentation. Review viewers and the private server stopped.
+
+The recorded full workspace, formatting and clippy gates cover =1f433b63=.
+The single default fast guard passes with interleaved A/A on core 17; the
+measured C345 implementation is unchanged at the reviewed tip. This warm
+movement proxy establishes no loading-latency claim. No comparison was rerun.
