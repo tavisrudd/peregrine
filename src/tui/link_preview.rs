@@ -295,10 +295,7 @@ impl Companion {
             if changed || visibility_changed {
                 // The poll turn has no event of its own; the load and its
                 // worker task belong to the event that released it.
-                let _owner = self
-                    .owner
-                    .take()
-                    .map(crate::event_trace::DeferredOwner::enter);
+                let _owner = self.owner.take().unwrap_or_default().enter();
                 self.preview.select_in(target.clone(), allocation);
             } else {
                 self.preview.resize_in(allocation);
@@ -613,6 +610,12 @@ impl App {
         let Some(mut companion) = self.link_preview.take() else {
             return false;
         };
+        companion
+            .preview
+            .set_timing_owner(super::window::WindowRef {
+                frame: self.frame_id,
+                window: self.window_id,
+            });
         if companion.explicit {
             if companion.revision.as_ref() != Some(&self.buffer.prepared_document().revision()) {
                 self.link_preview_space = LinkPreviewSpace::Disabled;

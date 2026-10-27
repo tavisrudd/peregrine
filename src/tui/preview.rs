@@ -572,6 +572,14 @@ impl AuxiliaryPreview {
         }
     }
 
+    pub(super) fn set_timing_owner(&mut self, owner: super::window::WindowRef) {
+        if self.engine.timing_owner != Some(owner) {
+            self.engine
+                .finish_timing(crate::event_trace::Outcome::Cancelled);
+            self.engine.timing_owner = Some(owner);
+        }
+    }
+
     /// Choose the host's readiness policy; only hosts that opt in change it.
     pub(super) fn set_readiness(&mut self, readiness: PreviewReadiness) {
         self.readiness = readiness;
@@ -676,6 +684,8 @@ impl AuxiliaryPreview {
     /// Hidden companions retain their intent and cached provider, while revoked
     /// selection prevents cancelled worker results from publishing off screen.
     pub(super) fn suspend(&mut self) {
+        self.engine
+            .finish_timing(crate::event_trace::Outcome::Cancelled);
         self.suspended = true;
         self.engine.stop_loading(None);
         self.engine.worker = None;
@@ -737,6 +747,7 @@ impl AuxiliaryPreview {
     ) {
         let provider = allocation.layout(layout);
         self.engine.pending_paint = None;
+        self.engine.staged_timing = None;
         if self.error().is_none() && provider.rects.body.width > 0 && provider.rects.body.height > 0
         {
             self.stage_paint(owner, provider);
@@ -908,10 +919,8 @@ impl AuxiliaryPreview {
         let layout = layout.with_preview_chrome(true);
         self.engine.pending_paint = None;
         if let Some(shown) = self.engine.auxiliary_shown() {
-            self.engine.pending_paint = Some((
-                PaintStamp::of(&shown.buffer.view().preview_witness(owner, layout)),
-                layout,
-            ));
+            let witness = shown.buffer.view().preview_witness(owner, layout);
+            self.engine.stage_paint(witness, layout);
         }
     }
     pub(super) fn commit_paint(&mut self, serial: Option<u64>) {
@@ -1092,6 +1101,8 @@ impl AuxiliaryPreview {
         Ok(shown.buffer.view().prepared_action(position))
     }
     pub(super) fn clear(&mut self) {
+        self.engine
+            .finish_timing(crate::event_trace::Outcome::Cancelled);
         self.engine.reset_interaction(None);
         self.engine.painted = None;
         self.engine.stop_loading(None);
@@ -1184,6 +1195,10 @@ pub(super) struct Preview {
     painted: Option<Painted>,
     pending_paint: Option<(PaintStamp, super::window::FrameLayout)>,
     interaction: Option<Box<Interaction>>,
+    timing_owner: Option<super::window::WindowRef>,
+    timing: Option<super::interaction_timing::PreviewEvent>,
+    request_generation: u64,
+    staged_timing: Option<u64>,
     options: PreviewOptions,
     /// The window's buffer when the picker opened.
     origin_key: BufferKey,
@@ -1229,6 +1244,10 @@ impl Preview {
             painted: None,
             pending_paint: None,
             interaction: None,
+            timing_owner: None,
+            timing: None,
+            request_generation: 0,
+            staged_timing: None,
             options,
             origin_key,
             origin: None,
@@ -1250,6 +1269,52 @@ impl Preview {
         }
     }
 
+    fn finish_timing(&mut self, outcome: crate::event_trace::Outcome) {
+        if let Some(mut timing) = self.timing.take() {
+            timing.finish(outcome, Instant::now());
+        }
+        self.staged_timing = None;
+    }
+    fn enter_timing(&self) -> crate::event_trace::OwnerGuard {
+        self.timing.as_ref().map_or_else(
+            || crate::event_trace::DeferredOwner::current().enter(),
+            super::interaction_timing::PreviewEvent::enter,
+        )
+    }
+    fn stage_timing(&mut self, layout: super::window::FrameLayout) {
+        self.staged_timing = None;
+        let Some(timing) = &self.timing else {
+            return;
+        };
+        if layout.frame != timing.owner.frame
+            || layout.window != timing.owner.window
+            || layout.rects.body.width == 0
+            || layout.rects.body.height == 0
+            || self.waiting()
+        {
+            return;
+        }
+        let Some(selected) = &self.selected else {
+            return;
+        };
+        let selected_shown = match &self.placement {
+            Placement::Auxiliary { shown, ready, .. } => {
+                *ready
+                    && shown.as_ref().is_some_and(|shown| {
+                        !shown.buffer.geometry_pending() && shown.target.same(selected)
+                    })
+            }
+            Placement::Window => {
+                self.shows(selected)
+                    || (self.shown.is_none()
+                        && self.local_target.is_none()
+                        && selected.key == self.origin_key)
+            }
+        };
+        if selected_shown {
+            self.staged_timing = Some(timing.generation);
+        }
+    }
     fn displayed_key(&self) -> Option<&BufferKey> {
         if let Some(shown) = self.auxiliary_shown() {
             return Some(&shown.target.key);
@@ -1293,6 +1358,7 @@ impl Preview {
         witness: super::cell_map::Witness,
         layout: super::window::FrameLayout,
     ) {
+        self.stage_timing(layout);
         self.pending_paint = self
             .displayed_key()
             .is_some()
@@ -1304,11 +1370,20 @@ impl Preview {
         layout: super::window::FrameLayout,
     ) {
         self.pending_paint = None;
-        if let Some(witness) = nav.position_witness(layout) {
-            self.stage_paint(witness, layout);
+        self.staged_timing = None;
+        if !nav.staging() && !nav.window().geometry_pending() {
+            if let Some(witness) = nav.position_witness(layout) {
+                self.stage_paint(witness, layout);
+            }
         }
     }
     pub(super) fn commit_paint(&mut self, serial: Option<u64>) {
+        self.commit_paint_observed(serial, None);
+    }
+    /// Successful completion requires the actual flush clock. Placement adapters
+    /// forward it in the flush-integration task; serial-only commits grant no time.
+    fn commit_paint_observed(&mut self, serial: Option<u64>, at: Option<Instant>) {
+        let generation = self.staged_timing.take();
         self.painted = self
             .pending_paint
             .take()
@@ -1318,6 +1393,17 @@ impl Preview {
                 layout,
                 serial,
             });
+        if let (Some(at), Some(generation), Some(_)) = (at, generation, &self.painted) {
+            if self
+                .timing
+                .as_ref()
+                .is_some_and(|timing| timing.generation == generation)
+            {
+                if let Some(mut timing) = self.timing.take() {
+                    timing.presented(serial.expect("painted preview has a serial"), at);
+                }
+            }
+        }
     }
     /// Relative wheel movement may continue before another frame is painted;
     /// exact clicks require the complete same painted projection.
@@ -1570,6 +1656,7 @@ impl Preview {
     /// Preview `target`, the picker's new selection.
     pub(super) fn select(&mut self, target: Target, nav: &mut Navigation) {
         self.source_layout = nav.source_layout;
+        self.timing_owner = Some(nav.selected_window_ref());
         self.select_inner(target, Some(nav));
     }
 
@@ -1578,6 +1665,14 @@ impl Preview {
         if self.is_selected(&target) {
             return;
         }
+        // Capture before entering the new root, including explicit unowned causes.
+        let cause = crate::event_trace::DeferredOwner::current();
+        self.finish_timing(crate::event_trace::Outcome::Coalesced);
+        self.request_generation = self.request_generation.wrapping_add(1);
+        self.timing = self.timing_owner.and_then(|owner| {
+            super::interaction_timing::PreviewEvent::begin(owner, self.request_generation, cause)
+        });
+        let _timing = self.enter_timing();
         self.selected = Some(target.clone());
         if let Some(pending) = self.pending.take() {
             self.supersede(nav.as_deref_mut(), pending);
@@ -1737,6 +1832,7 @@ impl Preview {
     }
 
     fn fail_landing(&mut self, error: String, nav: Option<&mut Navigation>) {
+        self.finish_timing(crate::event_trace::Outcome::Failed);
         self.stop_loading(nav);
         self.selected = None;
         self.pending_accept = false;
@@ -1777,6 +1873,7 @@ impl Preview {
     /// the preview of the last selection and show the window's own buffer,
     /// which is what `restore` puts back.
     pub(super) fn clear(&mut self, nav: &mut Navigation) {
+        self.finish_timing(crate::event_trace::Outcome::Cancelled);
         self.error = None;
         self.selected = None;
         self.pending_accept = false;
@@ -1791,7 +1888,9 @@ impl Preview {
     }
 
     fn poll_inner(&mut self, mut nav: Option<&mut Navigation>) -> Option<bool> {
+        let _timing = self.enter_timing();
         let mut changed = false;
+        let mut failed = false;
         if let Some(result) = self
             .window_search
             .as_ref()
@@ -1802,6 +1901,13 @@ impl Preview {
                 Ok(highlights) => self.window_highlights = Some(highlights),
                 Err(error) => {
                     self.window_highlights = None;
+                    if self
+                        .selected
+                        .as_ref()
+                        .is_some_and(|target| self.shows(target))
+                    {
+                        self.finish_timing(crate::event_trace::Outcome::Failed);
+                    }
                     self.error = Some(format!("Preview search failed: {error}"));
                 }
             }
@@ -1825,6 +1931,10 @@ impl Preview {
             changed |= rows_changed || old_ready != *ready;
             if let Some(error) = shown.search_error.take() {
                 self.error = Some(format!("Preview search failed: {error}"));
+                failed = self
+                    .selected
+                    .as_ref()
+                    .is_some_and(|target| shown.target.same(target));
                 self.pending_accept = false;
                 changed = true;
             }
@@ -1842,6 +1952,7 @@ impl Preview {
                     self.supersede(nav.as_deref_mut(), pending);
                 }
                 Latest::Current(Err(error)) => {
+                    self.finish_timing(crate::event_trace::Outcome::Failed);
                     self.requested = None;
                     // Selecting it again tries again.
                     let failed = self.selected.take();
@@ -1855,6 +1966,9 @@ impl Preview {
                 }
             }
         }
+        if failed {
+            self.finish_timing(crate::event_trace::Outcome::Failed);
+        }
         let size = self.size(nav.as_deref_mut());
         let picker = self.picker();
         let Some(pending) = &mut self.pending else {
@@ -1863,6 +1977,13 @@ impl Preview {
         let (ready, _) = ready_candidate(pending, size, picker, self.frame_interval);
         if let Some(error) = pending.search_error.take() {
             self.error = Some(format!("Preview search failed: {error}"));
+            if self
+                .selected
+                .as_ref()
+                .is_some_and(|target| pending.target.same(target))
+            {
+                self.finish_timing(crate::event_trace::Outcome::Failed);
+            }
         }
         if !ready {
             return changed.then_some(false);
@@ -2081,6 +2202,7 @@ impl Preview {
     /// Close without keeping the preview: the window shows what it showed
     /// when the picker opened, and buried buffers go back to the list.
     pub(super) fn restore(&mut self, nav: &mut Navigation) {
+        self.finish_timing(crate::event_trace::Outcome::Cancelled);
         self.stop_loading(Some(nav));
         self.show_origin(nav);
         self.kept.clear();
@@ -2097,6 +2219,7 @@ impl Preview {
     /// holds only part of a document; its whole text renders in the
     /// background. `None` when the window's own buffer was on screen.
     pub(super) fn accept(&mut self, nav: &mut Navigation) -> Option<(BufferKey, OwnedBuffer)> {
+        self.finish_timing(crate::event_trace::Outcome::Cancelled);
         self.clear_window_search();
         self.reset_interaction(Some(nav));
         self.painted = None;
@@ -2444,6 +2567,243 @@ mod auxiliary_tests {
             false,
             path.to_owned(),
         )
+    }
+
+    #[test]
+    fn changed_request_captures_its_own_preview_lifecycle_and_cause() {
+        use crate::event_trace::{self as trace, Context, Origin, Record};
+        if !crate::test_fixtures::run_isolated(
+            "tui::preview::auxiliary_tests::changed_request_captures_its_own_preview_lifecycle_and_cause", |_| {}) {
+            return;
+        }
+        let mut reader = trace::start_session(256, 64, Instant::now()).unwrap();
+        let mut nav = pointer_host();
+        let selected = target("lifecycle-selected");
+        let initiating = Context::root(trace::new_event_id());
+        let identity = trace::CommandIdentity {
+            namespace: &["core"],
+            mode: None,
+            name: "menu-next",
+        };
+        {
+            let _context = trace::context_guard(initiating);
+            let _command = trace::command_guard(Some(identity));
+            let mut preview = Preview::new(
+                PreviewOptions::FIND_FILE,
+                (nav.location().path, nav.location().revision),
+            );
+            preview.select(selected.clone(), &mut nav);
+            assert_eq!(
+                preview.worker.as_ref().unwrap().requested_context(),
+                Some(preview.timing.as_ref().unwrap().context)
+            );
+            preview.select(selected, &mut nav);
+        }
+        trace::flush();
+        let mut records = Vec::new();
+        while let Ok(batch) = reader.try_recv() {
+            records.extend(batch.records[..batch.len].iter().flatten().copied());
+        }
+        let starts: Vec<_> = records
+            .iter()
+            .filter_map(|record| match record {
+                Record::EventStarted {
+                    id,
+                    origin: Origin::AsyncPreview,
+                    ..
+                } => Some(*id),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            starts.len(),
+            1,
+            "changed request starts once; repeated selection does not"
+        );
+        assert_ne!(starts[0], initiating.event_id);
+        assert!(records.iter().any(|record| matches!(record,
+            Record::PreviewCause { id, initiating: cause, command: Some(command) }
+            if *id == starts[0] && *cause == initiating && *command == identity)));
+        assert!(
+            records.iter().any(|record| matches!(record,
+            Record::EventEnded { id, outcome: trace::Outcome::Cancelled, .. } if *id == starts[0]))
+        );
+    }
+
+    #[test]
+    fn preview_timing_requires_exact_paint_and_flush_and_preserves_missing_cause() {
+        use crate::event_trace::{self as trace, Context, Origin, Record};
+        if !crate::test_fixtures::run_isolated(
+            "tui::preview::auxiliary_tests::preview_timing_requires_exact_paint_and_flush_and_preserves_missing_cause", |_| {}) { return; }
+        let mut reader = trace::start_session(256, 64, Instant::now()).unwrap();
+        let nav = pointer_host();
+        let layout = nav.window().frame_layout();
+        let host = super::super::window::WindowRef {
+            frame: layout.frame,
+            window: layout.window,
+        };
+        let owner = nav
+            .displayed_identity
+            .as_ref()
+            .unwrap()
+            .runtime()
+            .unwrap()
+            .buffer;
+        let allocation = super::super::window::AuxiliaryAllocation::inset(layout.rects.body);
+        let mut preview = AuxiliaryPreview::new(PreviewOptions::FIND_FILE);
+        preview.set_timing_owner(host);
+        let first = target("timed-first");
+        let second = target("timed-second");
+        let unrelated = Context::root(trace::new_event_id());
+        let _unrelated = trace::context_guard(unrelated);
+        let _command = trace::command_guard(Some(trace::CommandIdentity {
+            namespace: &["core"],
+            mode: None,
+            name: "unrelated-command",
+        }));
+        {
+            let _missing_owner = trace::DeferredOwner::default().enter();
+            preview.select_in(first.clone(), allocation);
+        }
+        let first_id = preview.engine.timing.as_ref().unwrap().context.event_id;
+        preview.settle_for_test();
+        // Worker readiness and serial-only pointer publication cannot finish timing.
+        preview.stage_allocated(owner, layout, allocation);
+        preview.commit_paint(Some(1));
+        assert!(preview.engine.timing.is_some());
+        preview.stage_allocated(owner, layout, allocation);
+        preview
+            .engine
+            .commit_paint_observed(None, Some(Instant::now()));
+        assert!(preview.engine.timing.is_some());
+        // A covered frame stages nothing, and a wrong host supplies no authority.
+        preview
+            .engine
+            .commit_paint_observed(Some(2), Some(Instant::now()));
+        assert!(preview.engine.timing.is_some());
+        let mut wrong = layout;
+        wrong.window = super::super::window::WindowId::at(9);
+        preview.stage_allocated(owner, wrong, allocation);
+        preview
+            .engine
+            .commit_paint_observed(Some(3), Some(Instant::now()));
+        assert!(preview.engine.timing.is_some());
+        let flushed_at = Instant::now();
+        let ((), allocations) = crate::alloc_count::count_allocations(|| {
+            preview.stage_allocated(owner, layout, allocation);
+            preview
+                .engine
+                .commit_paint_observed(Some(4), Some(flushed_at));
+        });
+        assert_eq!(allocations, 0);
+        assert!(preview.engine.timing.is_none());
+        preview
+            .engine
+            .commit_paint_observed(Some(4), Some(Instant::now()));
+        // Old retained content and a cancelled/superseded stage cannot finish a new request.
+        let (gated, gate) = gated_target_for_test("timed-gated");
+        preview.select_in(gated, allocation);
+        if let Placement::Auxiliary {
+            shown: Some(shown), ..
+        } = &mut preview.engine.placement
+        {
+            shown.search_error = Some("old displayed search failed".to_owned());
+        }
+        preview.poll();
+        assert!(
+            preview.engine.timing.is_some(),
+            "old provider failure cannot fail the new request"
+        );
+        preview.stage_allocated(owner, layout, allocation);
+        preview
+            .engine
+            .commit_paint_observed(Some(5), Some(Instant::now()));
+        assert!(preview.engine.timing.is_some());
+        preview.select_in(second, allocation);
+        gate.store(true, std::sync::atomic::Ordering::Release);
+        preview.settle_for_test();
+        preview.stage_allocated(owner, layout, allocation);
+        preview
+            .engine
+            .commit_paint_observed(Some(6), Some(Instant::now()));
+        preview.select_in(first, allocation); // Cached revisit still requires its own proof.
+        assert!(preview.engine.timing.is_some());
+        preview.settle_for_test();
+        preview.stage_allocated(owner, layout, allocation);
+        preview
+            .engine
+            .commit_paint_observed(Some(7), Some(Instant::now()));
+        assert!(preview.engine.timing.is_none());
+        let mut missing = target("timing-failure");
+        missing.key = (Default::default(), None);
+        missing.text = None;
+        preview.select_in(missing, allocation);
+        let failed_id = preview.engine.timing.as_ref().unwrap().context.event_id;
+        preview.settle_for_test();
+        assert!(preview.error().is_some());
+        assert!(preview.engine.timing.is_none());
+        preview.select_in(target("timing-suspended"), allocation);
+        preview.suspend();
+        assert!(preview.engine.timing.is_none());
+        preview.clear();
+        drop(preview);
+        // Window-placement landings share the same proof, even without a load.
+        for width in [100, 54] {
+            let (mut nav, first, second, _, _) = local_mark_fixture(width);
+            let mut local = Preview::new(PreviewOptions::MARKS, first.key.clone());
+            local.select(first, &mut nav);
+            local.settle(&mut nav);
+            assert!(local.worker.is_none(), "same-buffer landing uses no loader");
+            assert!(local.timing.is_some());
+            let layout = nav.window().frame_layout();
+            local.stage_window_paint(&nav, layout);
+            local.commit_paint_observed(Some(8), Some(Instant::now()));
+            assert!(local.timing.is_none());
+            local.select(second, &mut nav);
+            local.settle(&mut nav);
+            local.commit_paint_observed(Some(9), Some(Instant::now()));
+            assert!(
+                local.timing.is_some(),
+                "old landing paint cannot complete a new mark"
+            );
+            local.stage_window_paint(&nav, layout);
+            local.commit_paint_observed(Some(10), Some(Instant::now()));
+            assert!(local.timing.is_none());
+        }
+        trace::flush();
+        let mut records = Vec::new();
+        while let Ok(batch) = reader.try_recv() {
+            records.extend(batch.records[..batch.len].iter().flatten().copied());
+        }
+        assert!(records.iter().any(|record| matches!(record,
+            Record::EventEnded { id, outcome: trace::Outcome::Failed, .. } if *id == failed_id)));
+        assert!(
+            !records.iter().any(|record| matches!(record,
+            Record::PreviewCause { id, .. } if *id == first_id)),
+            "unowned request must not borrow ambient input"
+        );
+        assert!(records.iter().any(|record| matches!(record,
+            Record::EventEnded { id, origin: Origin::AsyncPreview, outcome: trace::Outcome::Presented, ended, .. }
+            if *id == first_id && *ended == flushed_at)));
+        assert!(records.iter().any(|record| matches!(record,
+            Record::ResultPublication { context, serial: 4, at, .. }
+            if context.event_id == first_id && *at == flushed_at)));
+        assert_eq!(
+            records
+                .iter()
+                .filter(|record| matches!(record,
+            Record::EventEnded { id, .. } if *id == first_id))
+                .count(),
+            1
+        );
+        assert!(records.iter().any(|record| matches!(
+            record,
+            Record::EventEnded {
+                origin: Origin::AsyncPreview,
+                outcome: trace::Outcome::Coalesced,
+                ..
+            }
+        )));
     }
 
     #[test]

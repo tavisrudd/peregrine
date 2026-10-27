@@ -128,6 +128,15 @@ or prevent new terminal input. Overflow records a dropped input without growing
 the queue. This is a bounded continuation in the current runner, not the planned
 general dispatcher or arena-backed event API.
 
+=interaction_timing::PreviewEvent= is the shared preview lifecycle, retained
+on Preview outside the host tracker's notification and input cohorts. It owns
+one request generation and explicit WindowRef. The existing staging path
+checks selected/displayed identity, readiness and nonempty host allocation;
+its completion helper requires both staged proof and an actual flush clock.
+The serial-only adapters currently retain pointer publication while leaving
+timing pending; successful-flush forwarding is the remaining integration gate.
+Warm lifecycle capture, context entry and completion allocate nothing.
+
 Statistics retains =Origin::AsyncPreview= as its own category. Fixed
 =PreviewCause= and =PreviewOwner= records keep the initiating context/command
 and explicit host frame/window independently of worker delivery. Separate

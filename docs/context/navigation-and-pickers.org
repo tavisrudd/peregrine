@@ -779,6 +779,18 @@ retain kernel waiting; this fact does not change polling or adoption.
   restart preview work. A failed label worker leaves unknown marks withheld and displays
   a retry hint, without changing either ring. Current source and fundamental
   views label from their retained raw resource text.
+The shared Preview owner captures one optional asynchronous timing lifecycle
+per changed target, before cache, same-buffer landing or worker branches.
+Host adapters supply frame/window identity before selection; capture retains
+the request's DeferredOwner before entering its independent root. Repeated
+targets create no sample. Clear, suspend, acceptance, restoration and Drop
+close pending samples, and supersession records Coalesced. Load and search
+failure record Failed. Worker readiness alone never records Presented.
+The shared paint proof retains the request generation only for a ready,
+nonempty allocation of its exact selected target and original host. Completion
+requires a successful serial and the real flush timestamp; serial-only pointer
+commits leave timing pending until the flush adapters supply that clock.
+
 - =src/tui/preview.rs=: the shared loader and readiness pipeline for auxiliary
   entry previews and every picker (=x f=, =x b=, =*log*=,
   =r=, =g m=), with per-picker knobs in =PreviewOptions=; =src/tui/buffer.rs=: the small traits
@@ -2408,8 +2420,9 @@ A companion load is submitted while the frame loop polls, after the moving
 key's dispatch has ended, so it carries its owner explicitly. Deliberate point
 movement records its event in the window's cursor visibility state; the
 companion adopts that owner when it observes the movement and enters it around
-the load request, so the preview worker task, any controller round trip and its
-reads appear under the moving key in event details. Movement coalesced before
+the load request. The shared preview event retains that initiating key/command;
+its worker task, controller round trip and reads use the independent preview
+root. Entry publication facts retain their original initiating context. Movement coalesced before
 one poll attributes the load to the latest key, which is also the event whose
 frame publishes it. Enabling the mode owns its first load, a details action
 reached by movement belongs to that movement, and an owner whose poll selected

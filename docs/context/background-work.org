@@ -67,6 +67,13 @@ groups remain native-only. Persistent services, detached commands and terminal
 handoff report unsupported. WASIX panics abort the process. Worker readiness uses
 a terminal event descriptor because signals do not interrupt WASIX poll.
 
+Preview request admission creates its own typed root in the shared preview
+owner. Existing worker labels and scheduling remain unchanged. The request's
+captured initiating context/command stays separate from that root; missing
+ownership actively clears an ambient poll key or wake. Worker readiness is
+only part of preparation and cannot finish a preview sample. Existing entry
+publication facts keep their initiating relationship independently.
+
 * Modules
 =src/worker/pool.rs= runs finite =WorkerJob= work (every spawn variant but the
 service ones) on reused threads. A job takes an available thread or, when none

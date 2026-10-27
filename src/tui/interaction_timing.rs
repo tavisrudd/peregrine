@@ -11,6 +11,105 @@ use crossterm::event::{Event, MouseEventKind};
 use std::collections::HashMap;
 use std::time::Instant;
 
+/// One shared preview request, independent of the host tracker's completion.
+/// Its owner is supplied before request admission; completion never queries focus.
+pub(super) struct PreviewEvent {
+    pub(super) context: Context,
+    pub(super) owner: super::window::WindowRef,
+    pub(super) generation: u64,
+    started: Instant,
+    cause: trace::DeferredOwner,
+    finished: bool,
+}
+impl PreviewEvent {
+    pub(super) fn begin(
+        owner: super::window::WindowRef,
+        generation: u64,
+        cause: trace::DeferredOwner,
+    ) -> Option<Self> {
+        if !trace::enabled() {
+            return None;
+        }
+        // Restore the captured cause before creating/entering the preview root.
+        let _cause = cause.enter();
+        let initiating = trace::current();
+        let command = trace::current_command();
+        let context = Context::root(trace::new_event_id());
+        let started = Instant::now();
+        trace::emit(Record::EventStarted {
+            id: context.event_id,
+            origin: trace::Origin::AsyncPreview,
+            at: started,
+        });
+        trace::emit(Record::PreviewOwner {
+            id: context.event_id,
+            frame: owner.frame.0 as u64,
+            window: (owner.window.slot() as u32, owner.window.generation()),
+        });
+        if let Some(initiating) = initiating {
+            trace::emit(Record::PreviewCause {
+                id: context.event_id,
+                initiating,
+                command,
+            });
+        }
+        Some(Self {
+            context,
+            owner,
+            generation,
+            started,
+            cause,
+            finished: false,
+        })
+    }
+    pub(super) fn enter(&self) -> trace::OwnerGuard {
+        // Retain the initiating UI command in existing worker-cause facts.
+        // Entering this derived root emits no named-command execution record.
+        self.cause.derived(self.context).enter()
+    }
+    /// Called only after the shared preview owner validates the staged request.
+    pub(super) fn presented(&mut self, serial: u64, at: Instant) {
+        if self.finished {
+            return;
+        }
+        trace::emit(Record::ResultPublication {
+            context: self.context,
+            stage: trace::PublicationStage::Preview,
+            reason: trace::PublicationReason::Selection,
+            generation: self.generation,
+            frame: self.owner.frame.0 as u64,
+            serial,
+            at,
+        });
+        trace::emit(Record::Milestone {
+            id: self.context.event_id,
+            name: Milestone::Flushed,
+            at,
+        });
+        self.finish(trace::Outcome::Presented, at);
+    }
+    pub(super) fn finish(&mut self, outcome: trace::Outcome, at: Instant) {
+        if self.finished {
+            return;
+        }
+        self.finished = true;
+        trace::emit(Record::EventEnded {
+            id: self.context.event_id,
+            class: trace::EventClass::Interaction,
+            origin: trace::Origin::AsyncPreview,
+            outcome,
+            started: self.started,
+            ended: at,
+            first_response: None,
+        });
+    }
+}
+impl Drop for PreviewEvent {
+    fn drop(&mut self) {
+        self.finish(trace::Outcome::Cancelled, Instant::now());
+    }
+}
+
 const CAPACITY: usize = 512;
 // Notification cohorts plus bounded independent controller commands.
 const GROUPS: usize = 32;
@@ -1047,7 +1146,7 @@ fn event_group(event: &Event, kind: Kind) -> usize {
 }
 fn group(kind: Kind) -> usize {
     match kind {
-        Kind::AsyncPreview => 10,
+        Kind::AsyncPreview => unreachable!("preview lifecycles belong to PreviewEvent"),
         Kind::Startup => STARTUP_GROUP,
         Kind::Key | Kind::Mouse | Kind::Wheel | Kind::Paste => 0,
         Kind::Resize => 1,
@@ -1117,6 +1216,46 @@ mod lifecycle_tests {
                 kind: Kind::Key,
             }),
         )
+    }
+
+    #[test]
+    fn preview_lifecycle_capture_enter_and_completion_allocate_nothing() {
+        if !crate::test_fixtures::run_isolated(
+            "tui::interaction_timing::lifecycle_tests::preview_lifecycle_capture_enter_and_completion_allocate_nothing", |_| {}) { return; }
+        let _reader = trace::start_session(256, 64, Instant::now()).unwrap();
+        let initiating = Context::root(trace::new_event_id());
+        let _context = trace::context_guard(initiating);
+        let _command = trace::command_guard(Some(trace::CommandIdentity {
+            namespace: &["core"],
+            mode: None,
+            name: "menu-next",
+        }));
+        let cause = trace::DeferredOwner::current();
+        let ((), allocations) = crate::alloc_count::count_allocations(|| {
+            for generation in 0..16 {
+                let mut event = PreviewEvent::begin(
+                    super::super::window::WindowRef::PRIMARY,
+                    generation,
+                    cause,
+                )
+                .unwrap();
+                {
+                    let _preview = event.enter();
+                    assert_eq!(trace::current(), Some(event.context));
+                    assert_eq!(
+                        trace::current_command(),
+                        Some(trace::CommandIdentity {
+                            namespace: &["core"],
+                            mode: None,
+                            name: "menu-next",
+                        })
+                    );
+                }
+                assert_eq!(trace::current(), Some(initiating));
+                event.presented(generation, Instant::now());
+            }
+        });
+        assert_eq!(allocations, 0);
     }
 
     #[test]

@@ -1215,6 +1215,7 @@ enum EntryPresentation {
 
 #[derive(Default)]
 struct EntryProviderOptions {
+    host: Option<WindowRef>,
     presentation: EntryPresentation,
     root_policy: Option<super::root_policy::RootPolicy>,
     invocation: EntryInvocation,
@@ -1854,6 +1855,12 @@ impl EntryWindow {
     }
     fn select_preview_for(&mut self, context: Option<crate::event_trace::Context>) {
         let _cause = self.publication.enter_for(context);
+        if let Some(layout) = self.fitted_layout {
+            self.preview.set_timing_owner(super::window::WindowRef {
+                frame: layout.frame,
+                window: layout.window,
+            });
+        }
         self.select_metadata();
         if !self.previewing || self.presentation == EntryPresentation::Preview {
             self.preview.clear();
@@ -3644,6 +3651,7 @@ fn prepare_project_provider(
     navigation: Option<&crate::resource::NavigationContext>,
     size: ScreenSize,
     warmed: Option<speculative::Prepared>,
+    host: WindowRef,
     permit: &WorkerPermit,
 ) -> Result<(BufferKey, Buffer), String> {
     let source = mode.entries().expect("entry mode has an entry source");
@@ -3653,6 +3661,10 @@ fn prepare_project_provider(
         load_project_entries(source, file_location, navigation, size, permit)?;
     if let Some(warmed) = warmed {
         let (key, mut buffer) = warmed.into_inner(permit);
+        if let Buffer::Document(document) = &mut buffer {
+            document.app.frame_id = host.frame;
+            document.app.window_id = host.window;
+        }
         let entries = buffer.entry_window().expect("speculative entry window");
         let same_owner = entries.buffer.mode == mode
             && entries.buffer.root_policy == root_policy
@@ -3689,6 +3701,7 @@ fn prepare_project_provider(
         load,
         EntryPolicy::default(),
         EntryProviderOptions {
+            host: Some(host),
             root_policy,
             ..EntryProviderOptions::default()
         },
@@ -3740,6 +3753,7 @@ fn assemble_entry_provider(
         root_policy,
         invocation,
         pick_startup,
+        host,
     } = options;
     let path = source.buffer_path(snapshot.root());
     let document = OutlineDocument::from_projection(
@@ -3750,6 +3764,10 @@ fn assemble_entry_provider(
         ))),
     )?;
     let mut app = App::from_document(&document, &path, size.width, size.height);
+    if let Some(host) = host {
+        app.frame_id = host.frame;
+        app.window_id = host.window;
+    }
     let mut entries = EntryWindow::from_snapshot(
         source,
         mode,
@@ -3892,6 +3910,7 @@ impl Opening {
                     &root,
                     policy,
                     EntryProviderOptions {
+                        host: Some(window),
                         root_policy,
                         invocation: EntryInvocation::Launcher,
                         pick_startup: launch.pick_startup.clone(),
@@ -3938,6 +3957,7 @@ impl Opening {
                     &root,
                     EntryPolicy::default(),
                     EntryProviderOptions {
+                        host: Some(window),
                         invocation,
                         ..EntryProviderOptions::default()
                     },
@@ -3975,6 +3995,7 @@ impl Opening {
                     navigation.as_deref(),
                     size,
                     warmed,
+                    window,
                     permit,
                 )
             }),
@@ -4023,6 +4044,7 @@ impl Opening {
                     &root,
                     EntryPolicy::default(),
                     EntryProviderOptions {
+                        host: Some(window),
                         root_policy: job_policy,
                         invocation,
 
@@ -5963,6 +5985,7 @@ mod tests {
                     None,
                     size,
                     Some(warmed),
+                    WindowRef::PRIMARY,
                     permit,
                 )
             });
@@ -6016,6 +6039,7 @@ mod tests {
                 None,
                 size,
                 Some(warmed),
+                WindowRef::PRIMARY,
                 permit,
             )
         });
@@ -8240,12 +8264,17 @@ mod tests {
         let fixture = FileFixture::new("prepared-provider-geometry");
         for width in [100, 54] {
             for presentation in [EntryPresentation::Navigation, EntryPresentation::Preview] {
+                let host = WindowRef {
+                    frame: super::super::window::FrameId(3),
+                    window: super::super::window::WindowId::new(2, 4),
+                };
                 let (_, mut buffer) = prepare_entry_provider(
                     &crate::directory::DirectorySource,
                     &crate::mode::DIRECTORY_MODE,
                     &fixture.0,
                     EntryPolicy::default(),
                     EntryProviderOptions {
+                        host: Some(host),
                         presentation,
                         ..EntryProviderOptions::default()
                     },
@@ -8257,6 +8286,8 @@ mod tests {
                     panic!("entry provider")
                 };
                 let layout = document.app.frame_layout();
+                assert_eq!(layout.frame, host.frame);
+                assert_eq!(layout.window, host.window);
                 let entries = document.app.entries.as_mut().unwrap();
                 let pair = entries.allocations(layout);
                 let fitted = entries.fitted_layout.unwrap();

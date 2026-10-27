@@ -1072,6 +1072,14 @@ pub(crate) struct DeferredOwner {
     command: Option<CommandIdentity>,
 }
 impl DeferredOwner {
+    /// A derived root retains this captured command solely as a worker cause.
+    /// Unlike retarget, this never borrows a command from the ambient event.
+    pub(crate) fn derived(self, context: Context) -> Self {
+        Self {
+            context: Some(context),
+            command: self.command,
+        }
+    }
     /// The ambient event and its admitted command.
     pub(crate) fn current() -> Self {
         Self::of(current())
