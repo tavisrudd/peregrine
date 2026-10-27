@@ -569,6 +569,29 @@ fn warm_arrow_key_dispatch_and_scrolling_presentation_allocate_nothing() {
     }
 }
 
+fn publish_draft(
+    session: &mut SessionRuntime,
+    output: &mut TestOutput,
+    draft: frame_present::Draft,
+) {
+    frame_present::publish(
+        PresentFacets {
+            navigation: &mut session.navigation,
+            frame: &mut session.frame,
+            messages: &mut session.messages,
+        },
+        output,
+        draft,
+        None,
+    )
+    .unwrap();
+}
+
+fn stable_echo(session: &mut SessionRuntime) {
+    session.frame.echo.notice = Some(("stable echo".to_owned(), None));
+    session.frame.echo.mtime_notice = None;
+}
+
 /// Publish the next frame as the event loop does, then compose the same
 /// state again repainting every row and check that the terminal image, cursor
 /// and accepted cell proofs equal it. Returns whether the frame kept the
@@ -583,17 +606,7 @@ fn publish_checked(
         .unwrap_or_else(|| panic!("{context}: the frame publishes"));
     let kept = session.frame.display.canvas.keeps_body();
     let mut output = TestOutput::new();
-    frame_present::publish(
-        PresentFacets {
-            navigation: &mut session.navigation,
-            frame: &mut session.frame,
-            messages: &mut session.messages,
-        },
-        &mut output,
-        draft,
-        None,
-    )
-    .unwrap();
+    publish_draft(session, &mut output, draft);
     let written = session.frame.display.presenter.last_written();
     frame_present::verify_presented(session, context).unwrap();
     (kept, written)
@@ -832,17 +845,7 @@ fn visible_inspection_keeps_uncovered_rows_and_updates_linked_selection() {
         let body = draft.layout.rects.body;
         assert!(body.height > 4);
         let painted = session.frame.display.canvas.painted_rows()[body.y + 4];
-        frame_present::publish(
-            PresentFacets {
-                navigation: &mut session.navigation,
-                frame: &mut session.frame,
-                messages: &mut session.messages,
-            },
-            &mut TestOutput::new(),
-            draft,
-            None,
-        )
-        .unwrap();
+        publish_draft(session, &mut TestOutput::new(), draft);
         frame_present::verify_presented(session, context).unwrap();
         painted
     }
@@ -988,11 +991,7 @@ fn character_motion_with_a_visible_tree_keeps_body_rows_and_matches_a_full_repai
                 assert!(session.navigation.window().frame_layout().companion.is_some());
                 assert!(session.frame.display.canvas.keeps_body(), "source={source}, width={width}");
                 assert_eq!(session.frame.display.canvas.composition_passes - before, 1);
-                frame_present::publish(PresentFacets {
-                    navigation: &mut session.navigation,
-                    frame: &mut session.frame,
-                    messages: &mut session.messages,
-                }, &mut TestOutput::new(), draft, None).unwrap();
+                publish_draft(&mut session, &mut TestOutput::new(), draft);
             }
             frame_present::verify_presented(&mut session, "kept motion beside visible tree").unwrap();
         }
@@ -1049,8 +1048,7 @@ fn motion_keeps_unchanged_modelines_echo_and_peer_columns() {
             settle_highlighting(&mut session);
             // A stable priority winner deliberately hides changing position
             // notices: these are keys whose visible echo fields do not change.
-            session.frame.echo.notice = Some(("stable echo".to_owned(), None));
-            session.frame.echo.mtime_notice = None;
+            stable_echo(&mut session);
             session.frame.echo.pulse = None;
             for _ in 0..3 { publish_checked(&mut session, "warm split chrome"); }
             for command in [ViewCommand::ForwardChar, ViewCommand::BackwardChar,
@@ -1072,10 +1070,7 @@ fn motion_keeps_unchanged_modelines_echo_and_peer_columns() {
                         && damage.y >= rect.y && damage.y < rect.y + rect.height),
                         "{command:?}: unchanged peer body never enters staging/diff");
                 }
-                frame_present::publish(PresentFacets {
-                    navigation: &mut session.navigation, frame: &mut session.frame,
-                    messages: &mut session.messages,
-                }, &mut TestOutput::new(), draft, None).unwrap();
+                publish_draft(&mut session, &mut TestOutput::new(), draft);
                 frame_present::verify_presented(&mut session, "motion with unchanged peer/chrome").unwrap();
             }
             if split.is_some() {
@@ -1121,9 +1116,7 @@ fn picker_preview_retention_matches_a_full_repaint_and_scroll() {
         assert!(!session.frame.display.canvas.damage().iter().any(|span|
             span.y >= body.y && span.y < body.y + body.height
             && span.x < body.x + body.width && body.x < span.x + span.width));
-        frame_present::publish(PresentFacets { navigation: &mut session.navigation,
-            frame: &mut session.frame, messages: &mut session.messages },
-            &mut TestOutput::new(), draft, None).unwrap();
+        publish_draft(&mut session, &mut TestOutput::new(), draft);
         frame_present::verify_presented(&mut session, "unchanged picker preview").unwrap();
         session.navigation.window_mut().scroll(1);
         publish_checked(&mut session, "scrolled picker preview");
@@ -1138,16 +1131,13 @@ fn warm_kept_split_motion_allocates_nothing() {
         let mut session = cursor_test_session(&fixture, 170, source);
         assert_eq!(session.run_window_command(ViewCommand::SplitWindowRight), WindowChange::Refit);
         settle_highlighting(&mut session);
-        session.frame.echo.notice = Some(("stable echo".to_owned(), None));
-        session.frame.echo.mtime_notice = None;
+        stable_echo(&mut session);
         let mut output = TestOutput::new();
         let mut step = |session: &mut SessionRuntime, forward| {
             run_cursor_fixture(session, if forward { ViewCommand::ForwardChar } else { ViewCommand::BackwardChar }, None);
             output.bytes.clear();
             let draft = frame_present::prepare_owned(session, false, false).unwrap().unwrap();
-            frame_present::publish(PresentFacets { navigation: &mut session.navigation,
-                frame: &mut session.frame, messages: &mut session.messages },
-                &mut output, draft, None).unwrap();
+            publish_draft(session, &mut output, draft);
         };
         for forward in [true, false, true, false, true, false] { step(&mut session, forward); }
         for forward in [true, false, true, false] {
@@ -1209,11 +1199,7 @@ fn directory_after_a_kept_document_composes_once_and_matches_a_full_repaint() {
             assert!(session.frame.display.canvas.painted_rows().iter().enumerate()
                 .all(|(row, painted)| *painted || row == draft.layout.echo.y),
                 "directory paints its allocation; unchanged frame echo may remain kept");
-            frame_present::publish(PresentFacets {
-                navigation: &mut session.navigation,
-                frame: &mut session.frame,
-                messages: &mut session.messages,
-            }, &mut TestOutput::new(), draft, None).unwrap();
+            publish_draft(&mut session, &mut TestOutput::new(), draft);
             frame_present::verify_presented(&mut session, "single-composition directory").unwrap();
         }
     }
@@ -1250,11 +1236,7 @@ fn kept_character_frames_only_stage_compare_and_commit_painted_rows() {
                 let painted = session.frame.display.canvas.painted_rows()
                     .iter().filter(|row| **row).count();
                 assert!(painted < session.frame.display.surface.height / 2);
-                frame_present::publish(PresentFacets {
-                    navigation: &mut session.navigation,
-                    frame: &mut session.frame,
-                    messages: &mut session.messages,
-                }, &mut TestOutput::new(), draft, None).unwrap();
+                publish_draft(&mut session, &mut TestOutput::new(), draft);
                 assert_eq!(session.frame.display.presenter.debug_row_work(),
                            (painted, painted, painted), "source={source}, width={width}");
             }
@@ -1779,9 +1761,7 @@ fn fold_narrow_and_changing_position_notice_invalidate_only_their_regions() {
     let draft = frame_present::prepare_owned(&mut session, false, false).unwrap().unwrap();
     assert!(session.frame.display.canvas.damage().iter().all(|span|
         span.y == draft.layout.echo.y));
-    frame_present::publish(PresentFacets { navigation: &mut session.navigation,
-        frame: &mut session.frame, messages: &mut session.messages },
-        &mut TestOutput::new(), draft, None).unwrap();
+    publish_draft(&mut session, &mut TestOutput::new(), draft);
     assert_eq!(session.frame.display.presenter.last_written().rows, 1);
     frame_present::verify_presented(&mut session, "changed notice row only").unwrap();
 }
@@ -1882,9 +1862,7 @@ fn scrolling_one_window_keeps_another_windows_tree_pane() {
                 && span.y >= tree.body.y && span.y < tree.body.y + tree.body.height),
                 "stable tree allocation: {tree:?}");
         }
-        frame_present::publish(PresentFacets { navigation: &mut session.navigation,
-            frame: &mut session.frame, messages: &mut session.messages },
-            &mut TestOutput::new(), draft, None).unwrap();
+        publish_draft(&mut session, &mut TestOutput::new(), draft);
         frame_present::verify_presented(&mut session, "scroll beside a kept tree pane").unwrap();
     }
     assert!(stable_layouts > 0, "exercise retained trees after the header transition");
