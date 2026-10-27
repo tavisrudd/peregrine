@@ -477,7 +477,10 @@ projection receiver -> provenance check -> compact window capture
   (the renderer pass itself still runs to its end, then retains nothing).
   =stage_view_change= and
   =run_search_stage= retain pending/fold/landing and supersession/input-priority
-  order. =fit_document= owns the resize/stage guards; =fit_active_view= retains
+  order. A declined bounded preview retains its source-line landing separately
+  from displayed point; the existing geometry capture checks that intent and
+  applies it only to the prepared projection. Failed stages release it.
+  =fit_document= owns the resize/stage guards; =fit_active_view= retains
   restyle and companion synchronization. After replacing a provisional document
   with the canonical preparation and section bases, the producer binds its
   copied-byte map to that preparation before publication. The window-owned slot

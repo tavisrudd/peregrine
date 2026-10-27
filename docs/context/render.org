@@ -536,6 +536,16 @@ inputs count toward the query byte budget.
   Outline-item commands wait for complete preparation instead of using partial
   outline facts. Native search input refreshes canonical buffer state before
   previewing a result, keeping attached-window fold changes coherent.
+  Bounded viewport previews begin at a known heading, block or nearby
+  document/scope start; a mid-paragraph/list slice has no proved indentation
+  or wrapping phase. A missing fold opener, earlier unknown rows or too few
+  rendered rows before the slice ends refuses the preview. The window retains
+  its old point/viewport while the existing stage carries the landing into
+  worker geometry. A preview reaching the true scope end uses the same padded
+  EOF clamp as the final projection. Geometry capture distinguishes preview
+  body-row offsets from ordinary logical tops and applies the existing header
+  boundary conversion on installation. These are document layout previews;
+  auxiliary link-preview readiness and timing remain separate.
   A viewport preview never cuts a source block in two: its end moves before a
   block that starts below the visible rows, or after a block that starts within
   them (blocks above a fixed size cap keep the cut), so each block it draws has

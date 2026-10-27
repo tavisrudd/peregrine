@@ -99,10 +99,10 @@ impl App {
 
     /// Render a bounded window around the viewport with the new fold and
     /// drawer state, so the change shows before the background render of the
-    /// whole file lands. Returns `None` when the anchor lies above the window,
-    /// such as a folded heading beyond the bounded backward heading scan:
-    /// rendering from there could cover most of a huge section on the UI
-    /// thread, so the caller waits for the background render instead.
+    /// whole file lands. Refuse an anchor above the window, missing structural
+    /// or fold context, or unknown rows needed to fill it. Extending the scan
+    /// could cover a huge section on UI; the caller retains the previous
+    /// projection and carries the landing to the background render instead.
     pub(in crate::tui) fn prepare_viewport_preview(
         &self,
         show_drawers: bool,
@@ -187,7 +187,12 @@ impl App {
         let first_line = block_heading_line
             .or(block_line)
             .or(heading_line)
-            .unwrap_or(top_line.saturating_sub(40).max(1))
+            .or_else(|| {
+                // A paragraph/list fragment has neither its structural indent
+                // nor its wrapping phase. Only a known document/scope start
+                // within the bounded scan can replace a missing opener.
+                (top_line.saturating_sub(narrowing_line) <= 160).then_some(narrowing_line)
+            })?
             .max(narrowing_line);
         if anchor_line < first_line {
             return None;
@@ -204,6 +209,26 @@ impl App {
             .min(narrowing.end);
         let last_byte =
             self.whole_block_end(first_byte, last_byte, top_line + self.viewport_height());
+        // A slice without an element's opener cannot apply that element's
+        // fold. Do not expose its body by dropping an earlier item/drawer
+        // fold in the same heading. Without a bounded proof of its end, hold
+        // the old frame instead of scanning a potentially huge element here.
+        let scope = self
+            .outline
+            .partition_point(|heading| heading.offset <= first_byte)
+            .checked_sub(1)
+            .and_then(|index| self.outline.get(index))
+            .map_or(0, |heading| heading.offset);
+        if folded.iter().any(|(offset, _)| {
+            scope <= offset
+                && offset < first_byte
+                && self
+                    .outline
+                    .binary_search_by_key(&offset, |heading| heading.offset)
+                    .map_or(true, |index| self.outline[index].preamble)
+        }) {
+            return None;
+        }
         let local_folds = folded.window(first_byte..last_byte);
         let mut rendered = render_view_with_source_highlighting(
             &self.source[first_byte..last_byte],
@@ -229,14 +254,32 @@ impl App {
             .or_else(|| rendered.first_row_at_or_after(local_line))
             .unwrap_or(rendered.source_lines.len().saturating_sub(1));
         let screen_offset = self.viewport_preview.as_ref().map_or_else(
-            || self.cursor.saturating_sub(self.top),
+            || {
+                self.cursor
+                    .saturating_sub(self.frame_layout().content_top(self.top))
+            },
             ViewportPreview::screen_offset,
         );
         let mut top = selected as isize - screen_offset as isize;
-        if self.narrowed_to.is_some() && first_byte == narrowing.start {
-            // The rows above the narrowing's first are outside it; the full
-            // view keeps its top there too.
+        if first_byte == narrowing.start {
+            // The complete view cannot scroll above its document/scope start.
             top = top.max(0);
+        } else if top < 0 {
+            // Earlier rows are outside this bounded render, not blank padding.
+            return None;
+        }
+        if last_byte == narrowing.end {
+            // The bounded render reaches the true end, so use the final
+            // window's padding clamp rather than retaining a stale offset.
+            top = top.min(super::super::eof_max_top(
+                0,
+                rendered.source_lines.len(),
+                self.viewport_height(),
+            ) as isize);
+        } else if top + self.viewport_height() as isize > rendered.source_lines.len() as isize {
+            // A fold may hide the rest of this slice. Its missing following
+            // rows are unknown, not blank viewport padding.
+            return None;
         }
         Some(ViewportPreview {
             lines: rendered.text.lines().map(str::to_owned).collect(),

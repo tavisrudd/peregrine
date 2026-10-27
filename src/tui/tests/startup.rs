@@ -51,16 +51,16 @@ fn folding_a_heading_far_above_the_viewport_waits_for_the_full_render() {
             .position(|candidate| *candidate == Some(line))
             .unwrap()
     };
-    // A heading inside the backward scan still gets the quick preview.
+    // The heading is in the backward scan, but its folded body extends
+    // past the bounded slice. The next visible heading is not known yet.
     app.set_point_row(row_of(&app, 100));
     app.top = app.cursor - 5;
     let (show_drawers, folded, anchor) = app
         .viewport_change(KeyEvent::new(KeyCode::Left, KeyModifiers::NONE))
         .unwrap();
-    let preview = app
+    assert!(app
         .prepare_viewport_preview(show_drawers, &folded, anchor)
-        .unwrap();
-    assert!(ov_text::strip_ansi(&preview.lines[preview.cursor]).contains("Big"));
+        .is_none());
 
     // Past the scan, no preview is rendered on the UI thread; the
     // background render shows the fold with the heading selected.
@@ -73,7 +73,9 @@ fn folding_a_heading_far_above_the_viewport_waits_for_the_full_render() {
     assert!(app
         .prepare_viewport_preview(show_drawers, &folded, anchor)
         .is_none());
-    app.select_line_for_stage(1);
+    let old = (app.cursor, app.top, app.source_point().cloned());
+    app.retain_stage_landing(1);
+    assert_eq!((app.cursor, app.top, app.source_point().cloned()), old);
     app.pending_view = Some((app.show_drawers, app.folded.clone()));
     app.show_drawers = show_drawers;
     app.folded = folded.clone();

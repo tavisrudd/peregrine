@@ -163,9 +163,10 @@ pub(super) fn stage_planned_view_change(nav: &mut Navigation, plan: document_vie
         nav.app
             .prepare_viewport_preview(show_drawers, &folded, anchor)
     };
-    if preview.is_none() {
+    nav.app.stage_landing = None;
+    if preview.is_none() && !searching {
         if let Some(line) = anchor {
-            nav.app.select_line_for_stage(line);
+            nav.app.retain_stage_landing(line);
         }
     }
     nav.app.pending_view = Some((nav.app.show_drawers, nav.app.folded.clone()));
@@ -188,6 +189,7 @@ pub(super) fn failed_view_stage(nav: &mut Navigation) {
 /// [`failed_view_stage`] for any window's view.
 pub(super) fn release_failed_stage(app: &mut App) {
     app.pending_view = None;
+    app.stage_landing = None;
     app.viewport_preview = None;
     app.synchronize_buffer_state();
     app.loading = None;
@@ -294,6 +296,35 @@ pub(super) fn fit_active_view(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn refused_preview_retains_old_point_until_staged_landing() {
+        for width in [100, 54] {
+            let source = format!(
+                "* Big\n{}* After\nTail\n",
+                "Body line with enough padding to stage.\n".repeat(2200)
+            );
+            let path = Path::new("no-preview.org");
+            let mut app = App::new(&source, path, width, 30);
+            let row = app.view.row_for_line(300).unwrap();
+            app.set_point_row(row);
+            app.top = row - 5;
+            let mut nav = Navigation::new(app, None, false, path.to_owned());
+            let old = (nav.app.cursor, nav.app.top, nav.app.source_point().cloned());
+            let mut folded = nav.app.folded.clone();
+            folded.insert(0);
+            stage_view_change(&mut nav, (false, folded, Some(1)));
+            assert!(nav.app.viewport_preview.is_none());
+            assert_eq!(
+                (nav.app.cursor, nav.app.top, nav.app.source_point().cloned()),
+                old
+            );
+            let next = nav.stage_rx.take().unwrap().recv().unwrap();
+            nav.app.adopt_stage(next);
+            assert_eq!(nav.app.view.source_lines[nav.app.cursor], Some(1));
+            assert!(nav.app.view.row_for_line(300).is_none());
+        }
+    }
 
     #[test]
     fn document_fit_checks_body_width_even_at_the_same_terminal_size() {

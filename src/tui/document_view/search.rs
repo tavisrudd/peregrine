@@ -178,9 +178,14 @@ impl App {
         opened
     }
 
-    /// Put the cursor on `line` in the current view before a background render
-    /// with no quick preview, so the render lands with that line selected
-    /// rather than whatever follows a newly folded cursor line.
+    /// Carry a landing into worker geometry without selecting old rows.
+    pub(in crate::tui) fn retain_stage_landing(&mut self, line: usize) {
+        self.stage_landing = Some(line);
+    }
+
+    /// Position existing test fixtures on a source line. Production staged
+    /// landings use `retain_stage_landing` without changing displayed rows.
+    #[cfg(test)]
     pub(in crate::tui) fn select_line_for_stage(&mut self, line: usize) {
         if let Some(row) = self.view.row_for_line(line) {
             self.set_point_row(row);

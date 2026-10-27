@@ -8,6 +8,17 @@ use crate::tui::{stage_ends, App, FoldLanding, SearchMode, ViewportPreview};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use std::path::Path;
 
+// A bounded preview needs a real render boundary within its backward window.
+// Keep the source-line count stable while separating the last paragraph.
+fn staged_filler() -> String {
+    let line = "Some earlier content in this document.\n";
+    format!(
+        "{}* Nearby boundary\n{}",
+        line.repeat(2180),
+        line.repeat(19)
+    )
+}
+
 #[test]
 fn stage_adoption_rebases_the_search_origin() {
     use crate::target_selection::zoom_source_section;
@@ -100,7 +111,7 @@ fn staged_view_keeps_heading_search_and_cancel_location() {
 
 #[test]
 fn large_file_staged_fold_level_lands_point_where_the_final_view_does() {
-    let filler = "Some earlier content in this document.\n".repeat(2200);
+    let filler = staged_filler();
     let source = format!(
         "* Earlier\n{filler}* Parent\nParent body.\n** Child A\nA body.\n\
              ** Child B\nB body.\n* After\n{}",
@@ -151,12 +162,15 @@ fn large_file_staged_fold_level_lands_point_where_the_final_view_does() {
         folded,
     ));
     assert!(plain_rows(&app)[app.cursor].contains("Parent"));
-    assert_eq!(app.cursor - app.top, screen_offset);
+    assert_eq!(
+        app.cursor - app.frame_layout().content_top(app.top),
+        screen_offset
+    );
 }
 
 #[test]
 fn large_file_staged_change_keeps_the_narrowing() {
-    let filler = "Some earlier content in this document.\n".repeat(2200);
+    let filler = staged_filler();
     let source = format!(
         "* Earlier\n{filler}* Target\n:PROPERTIES:\n:ID: inside-target\n:END:\nTarget body.\n\
              ** Child\nChild body.\n* After\nAfter body.\n"
@@ -217,11 +231,15 @@ fn large_file_staged_change_keeps_the_narrowing() {
 
 #[test]
 fn large_file_drawer_and_fold_refresh_keep_the_viewport_anchor() {
-    let filler = "Some earlier content in this document.\n".repeat(2200);
+    let filler = staged_filler();
     let source = format!(
         "* Earlier\n{filler}* Target\n:PROPERTIES:\n:ID: visible-near-target\n:END:\nTarget body.\n* After\nAfter body.\n"
     );
     assert!(source.len() > 64 * 1024);
+    let source = source.replace(
+        "* After\nAfter body.\n",
+        &format!("* After\n{}", "After body.\n\n".repeat(60)),
+    );
     let path = Path::new("x.org");
     let mut app = App::new(&source, path, 80, 22);
     let target_line = 2202;
@@ -259,13 +277,9 @@ fn large_file_drawer_and_fold_refresh_keep_the_viewport_anchor() {
         folded,
     ));
     assert_eq!(app.view.source_lines[app.cursor], Some(target_line));
-    // Near the end of the file the shown drawer pushes the window to its
-    // padded end, which moves point down from where it was drawn.
-    assert!(drawn(&app) > screen_row);
-    assert_eq!(
-        app.frame_layout().content_top(app.top),
-        crate::tui::eof_max_top(0, app.content_range().1, app.viewport_height())
-    );
+    // This case tests retained screen offset away from EOF; the separate
+    // EOF regression checks the padded clamp and full viewport rows.
+    assert_eq!(drawn(&app), screen_row);
 
     app.set_point_row(
         app.view
@@ -301,7 +315,10 @@ fn large_file_drawer_and_fold_refresh_keep_the_viewport_anchor() {
         folded,
     ));
     assert_eq!(app.view.source_lines[app.cursor], Some(target_line));
-    assert_eq!(app.cursor - app.top, folded_screen_row);
+    assert_eq!(
+        app.cursor - app.frame_layout().content_top(app.top),
+        folded_screen_row
+    );
     let (show_drawers, unfolded, anchor) = app
         .viewport_change(KeyEvent::new(KeyCode::Right, KeyModifiers::NONE))
         .unwrap();
@@ -363,5 +380,103 @@ fn large_file_drawer_and_fold_refresh_keep_the_viewport_anchor() {
         folded,
     ));
     assert_eq!(app.view.source_lines[app.cursor], Some(selected_line));
-    assert_eq!(app.cursor - app.top, selected_screen_row);
+    assert_eq!(
+        app.cursor - app.frame_layout().content_top(app.top),
+        selected_screen_row
+    );
+}
+
+#[test]
+fn eof_preview_rows_match_the_final_clamped_viewport() {
+    for width in [100, 54] {
+        let filler: String = (0..2200)
+            .map(|line| {
+                if line % 32 == 0 {
+                    format!("* Earlier {line}\n")
+                } else {
+                    format!("Earlier body {line} with enough padding to stage.\n")
+                }
+            })
+            .collect();
+        let source = format!("{filler}* Target\n:PROPERTIES:\n:ID: target\n:END:\nTarget body.\n* After\nAfter body.\n");
+        let path = Path::new("eof-preview.org");
+        let mut app = App::new(&source, path, width, 30);
+        app.select_heading(outline_offset(&app, "Target"));
+        assert!(
+            plain_rows(&app)[app.cursor].contains("Target"),
+            "point row: {}",
+            plain_rows(&app)[app.cursor]
+        );
+        let preview = app
+            .prepare_viewport_preview(true, &app.folded, None)
+            .unwrap();
+        let top = preview.top;
+        let rows: Vec<_> = (0..app.viewport_height())
+            .map(|row| {
+                let index = top + row as isize;
+                usize::try_from(index)
+                    .ok()
+                    .and_then(|i| preview.lines.get(i))
+                    .map(|line| ov_text::strip_ansi(line))
+                    .unwrap_or_default()
+            })
+            .collect();
+        let screen = preview.screen_offset();
+        app.viewport_preview = Some(preview);
+        app.show_drawers = true;
+        app.adopt_stage(App::new_with_view(
+            &source,
+            &crate::mode::ORG_MODE,
+            path,
+            width,
+            30,
+            true,
+            app.folded.clone(),
+        ));
+        let plain = plain_rows(&app);
+        let body_top = app.frame_layout().content_top(app.top);
+        let final_rows: Vec<_> = (body_top..body_top + app.viewport_height())
+            .map(|i| plain.get(i).cloned().unwrap_or_default())
+            .collect();
+        assert_eq!(rows, final_rows, "width {width}");
+        assert_eq!(screen, app.cursor - app.frame_layout().content_top(app.top));
+    }
+}
+
+#[test]
+fn preview_refuses_folded_item_context_outside_its_bounded_slice() {
+    for width in [100, 54] {
+        let source = format!(
+            "* Root\n- Item\n{}- After item\nTail\n",
+            "  Hidden continuation with enough padding to stage.\n".repeat(2200)
+        );
+        let mut app = App::new(&source, Path::new("partial-item.org"), width, 30);
+        app.set_point_row(app.view.row_for_line(300).unwrap());
+        app.top = app.cursor - 5;
+        let mut folded = app.folded.clone();
+        folded.insert(source.find("- Item").unwrap());
+        // The item opener lies outside the bounded backward scan. Rendering
+        // that slice would silently drop its fold and expose its hidden body.
+        assert!(app
+            .prepare_viewport_preview(false, &folded, Some(300))
+            .is_none());
+        app.retain_stage_landing(300);
+        app.folded = folded.clone();
+        app.adopt_stage(App::new_with_view(
+            &source,
+            &crate::mode::ORG_MODE,
+            Path::new("partial-item.org"),
+            width,
+            30,
+            false,
+            folded,
+        ));
+        assert!(!plain_rows(&app)[app.cursor].contains("Hidden continuation"));
+        assert!(plain_rows(&app)
+            .iter()
+            .any(|row| row.contains("After item")));
+        assert!(!plain_rows(&app)
+            .iter()
+            .any(|row| row.contains("Hidden continuation")));
+    }
 }

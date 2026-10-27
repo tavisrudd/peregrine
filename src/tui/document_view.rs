@@ -203,6 +203,9 @@ pub(super) struct App {
     pub(super) loading: Option<(usize, usize)>,
     pub(super) viewport_preview: Option<ViewportPreview>,
     pub(super) pending_view: Option<(bool, Folds)>,
+    /// Landing retained without moving point on the old projection when a
+    /// bounded viewport preview cannot represent the staged change.
+    pub(super) stage_landing: Option<usize>,
     /// Set while the stage in flight (`pending_view`) carries the fold state
     /// of a line search; see [`App::refresh_search`].
     pub(super) search_stage: Option<SearchStage>,
@@ -545,6 +548,7 @@ impl App {
             loading: None,
             viewport_preview: None,
             pending_view: None,
+            stage_landing: None,
             search_stage: None,
             search_work: None,
             search_work_generation: 0,

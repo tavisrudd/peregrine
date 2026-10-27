@@ -3,11 +3,29 @@ use super::*;
 use crate::position::{unique_matches, LineMap};
 use crate::tui::async_open::WorkerPermit;
 
+/// Geometry captured from ordinary rows or the bounded preview's body rows.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct GeometryViewport {
+    wheel: bool,
+    preview: bool,
+}
+impl GeometryViewport {
+    fn capture(app: &App) -> Self {
+        Self {
+            wheel: app
+                .viewport_preview
+                .as_ref()
+                .is_some_and(|preview| preview.wheel_scrolled),
+            preview: app.viewport_preview.is_some(),
+        }
+    }
+}
+
 #[derive(Clone)]
 pub(in crate::tui) struct State {
     fold_revision: u64,
     geometry_window: bool,
-    geometry_wheel: bool,
+    geometry_viewport: GeometryViewport,
     size: (usize, usize),
     link_preview_enabled: bool,
     link_preview_space: window::LinkPreviewSpace,
@@ -51,10 +69,7 @@ impl State {
         Self {
             fold_revision: app.fold_generation,
             geometry_window: geometry,
-            geometry_wheel: app
-                .viewport_preview
-                .as_ref()
-                .is_some_and(|preview| preview.wheel_scrolled),
+            geometry_viewport: GeometryViewport::capture(app),
             size: (app.width, app.height),
             link_preview_enabled: app.link_preview.is_some(),
             link_preview_space: app.link_preview_space,
@@ -113,12 +128,7 @@ impl State {
             && self.link_preview_space == app.link_preview_space
             && self.link_preview_covered == app.link_preview_covered
             && self.fold_revision == app.fold_generation
-            && (!self.geometry_window
-                || self.geometry_wheel
-                    == app
-                        .viewport_preview
-                        .as_ref()
-                        .is_some_and(|preview| preview.wheel_scrolled))
+            && (!self.geometry_window || self.geometry_viewport == GeometryViewport::capture(app))
             && (!geometry || self.size == (app.width, app.height))
             && match (&self.layout.point, &current_layout.point) {
                 (
@@ -443,7 +453,7 @@ impl State {
             app,
             &layout,
             &mark,
-            self.geometry_window.then_some(self.geometry_wheel),
+            self.geometry_window.then_some(self.geometry_viewport),
         );
         app.tree_cache = (layout.companion.shown || layout.companion.selection.is_some())
             .then(|| app.build_tree());
@@ -845,32 +855,41 @@ pub(in crate::tui) fn rebase_saved_mark(
     Ok(mark)
 }
 /// Put point and the viewport on the rows a layout captured. `geometry` is
-/// `Some(wheel_scrolled)` when only the window's geometry changed: the viewport
+/// present when only the window's geometry changed: the viewport
 /// keeps its EOF padding and reveal policy, and a wheel-scrolled viewport stays
 /// where the wheel left it.
 fn place_rows(
     app: &mut App,
     layout: &super::super::state_transfer::Layout<Mark>,
     mark: &Mark,
-    geometry: Option<bool>,
+    geometry: Option<GeometryViewport>,
 ) {
     let leading = leading_unmapped_rows(&app.view.source_lines);
     let (cursor, top) = layout.rows(|mark| app.row_for_mark(&mark), leading, app.cursor);
     app.cursor = cursor;
     app.retain_exact_mark(mark);
-    app.top = if geometry.is_some() {
+    app.top = if geometry.is_some_and(|geometry| geometry.preview) {
+        // Preview offsets name painted body rows. Ordinary saved tops name
+        // logical rows; use the shared header-boundary conversion once.
+        let moved = if geometry.is_some_and(|geometry| geometry.wheel) {
+            motion::Moved::Wheel
+        } else {
+            motion::Moved::Point
+        };
+        app.frame_layout().logical_top(top, cursor, moved)
+    } else if geometry.is_some() {
         top
     } else {
         let rows = app.window_rows();
         top.clamp(rows.start, rows.max_top(motion::EndRule::Flush))
     };
     match geometry {
-        Some(true) => {
+        Some(GeometryViewport { wheel: true, .. }) => {
             app.top = app
                 .top
                 .min(app.view.row_count().saturating_sub(app.viewport_height()));
         }
-        Some(false) => app.keep_point_visible(),
+        Some(_) => app.keep_point_visible(),
         None => {}
     }
 }
@@ -880,16 +899,13 @@ fn place_rows(
 /// new rows by the same code as a worker geometry stage.
 pub(in crate::tui) struct GeometryRows {
     layout: super::super::state_transfer::Layout<Mark>,
-    wheel: bool,
+    viewport: GeometryViewport,
 }
 impl GeometryRows {
     pub(in crate::tui) fn capture(app: &App) -> Self {
         Self {
             layout: capture_geometry_layout(app, app.narrowed_to),
-            wheel: app
-                .viewport_preview
-                .as_ref()
-                .is_some_and(|preview| preview.wheel_scrolled),
+            viewport: GeometryViewport::capture(app),
         }
     }
     pub(in crate::tui) fn restore(&self, app: &mut App) {
@@ -897,7 +913,7 @@ impl GeometryRows {
             app,
             &self.layout,
             &point_mark(&self.layout),
-            Some(self.wheel),
+            Some(self.viewport),
         );
     }
 }

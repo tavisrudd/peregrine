@@ -1142,6 +1142,62 @@ class RustBaselineTests(unittest.TestCase):
         self.assertGreater(text.count("\n"), 25000)
 
 
+def staged_preview_cases(root: Path):
+    """Independent large-file cases for fallback, EOF and folded items."""
+    earlier = "".join(f"Earlier body {index:04d} with padding for staging.\n" for index in range(2200))
+    bounded = "".join(f"* Segment {index}\n" if index % 32 == 0
+                      else f"Earlier body {index:04d} with padding for staging.\n"
+                      for index in range(2200))
+    cases = [
+        ("remote-landing", "* Big\n" + earlier + "* After\nTail\n", 300, "fold", "After"),
+        ("eof", "* Earlier\n" + earlier +
+         "* Target\n:PROPERTIES:\n:ID: target-property\n:END:\nTarget body.\n* After\nTail\n",
+         2202, "drawers", "target-property"),
+        ("eof-bounded", "* Earlier\n" + bounded +
+         "* Target\n:PROPERTIES:\n:ID: target-property\n:END:\nTarget body.\n* After\nTail\n",
+         2202, "drawers", "target-property"),
+        ("folded-item", "* Root\n- Item\n" +
+         "".join(f"  Hidden continuation {index:04d} with padding for staging.\n" for index in range(2200)) +
+         "- After item\n" + "Visible tail.\n" * 40, 2, "tab", "After item"),
+    ]
+    for name, text, line, key, needle in cases:
+        document = root / f"{name}.org"
+        document.write_text(text)
+        yield name, document, line, key, needle
+
+
+def check_staged_preview(binary: Path, document: Path, width: int, height: int,
+                         line: int, key: str, needle: str, dump: Path | None = None) -> Report:
+    """Every completed body is the old viewport or the settled new viewport.
+
+    Palette frames have their own allocation and are excluded. These isolated
+    fold/drawer cases have a settled header anchor, so it participates too;
+    the echo retains its command-notice policy.
+    No worker delay or alternate readiness policy is injected.
+    """
+    report = Report(f"{document.stem}@{width}-preview")
+    captured = capture(binary, document, width, height, [(key, 1, 0)],
+                       ["--jump", f"line:{line}"])
+    shown = frames(captured, width, height, report)
+    dump_capture(dump, report.name, captured, shown)
+    report.frames = len(shown)
+    before = [frame for frame in shown if frame.at <= captured.keys[0]]
+    after = [frame for frame in shown if frame.at > captured.keys[0]]
+    assert before and after, f"{report.name}: no before/after frame evidence"
+    assert needle in "\n".join(after[-1].rows), after[-1].rows
+
+    def body(frame):
+        _, modeline = layout(frame)
+        return tuple(frame.rows[:modeline])
+
+    accepted = (body(before[-1]), body(after[-1]))
+    for frame in after:
+        _, modeline = layout(frame)
+        if not command_palette_active(frame, modeline) and body(frame) not in accepted:
+            report.add(frame, "intermediate staged viewport", "body differs from old and final rows")
+    return report
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--binary", type=Path, default=ROOT / "target/debug/org-view")
@@ -1157,12 +1213,25 @@ def main() -> int:
     parser.add_argument("--runs", default="scroll,folds,jumps,narrow,stage",
                         help="comma-separated subset of scroll,folds,jumps,narrow,stage")
     parser.add_argument("--only", help="comma-separated subset of rust,org,markdown")
+    parser.add_argument("--staged-previews", action="store_true",
+                        help="check remote fold landing, EOF clamping and folded-item frames")
     args = parser.parse_args()
     binary = args.binary.resolve()
     if args.write_org:
         org_fixture(args.write_org)
         return 0
     with tempfile.TemporaryDirectory(prefix="frame-check-") as scratch:
+        if args.staged_previews:
+            failed = False
+            for width in (int(w) for w in args.widths.split(",")):
+                for _, document, line, key, needle in staged_preview_cases(Path(scratch)):
+                    report = check_staged_preview(binary, document, width, args.height,
+                                                  line, key, needle, args.dump)
+                    print(f"{report.name}: {report.frames} frames, {len(report.findings)} findings")
+                    for finding in report.findings:
+                        print(f"  {finding}")
+                    failed |= bool(report.findings)
+            return int(failed)
         org = args.org
         if org is None:
             org = Path(scratch) / "frame-check.org"

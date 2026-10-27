@@ -597,6 +597,16 @@ measure physical key release, display or SSH transport.
 choom -n 1000 -- python3 scripts/arrow_motion_check.py --binary target/debug/org-view
 #+end_src
 
+The =--staged-previews= cases use large Org fixtures for a remote fold landing,
+EOF drawer expansion and a folded long list item at 100 and 54 columns. Every
+completed body after the command must match the preceding or settled viewport;
+palette frames have their own allocation. These isolated cases have a settled
+header anchor, so it participates too; echo notices keep their separate policy.
+An EOF control starts at a known nearby heading and exercises a complete
+preview instead of refusal. The cases inject
+no worker delay or readiness override. Use =--dump= for raw synchronized updates
+and their replayed frame text.
+
 The document-header equivalence in =frame_check.py= compares headers only
 within one anchor phase: the fast top-row anchor and the resting point anchor
 may name different headers at the same viewport and current row. Frames within

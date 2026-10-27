@@ -58,7 +58,11 @@ impl Capture {
             tree_share: app.tree_share,
             landing: app
                 .search_stage
-                .map(|stage| stage.landing.map(|line| line + app.source_line_base)),
+                .map(|stage| stage.landing.map(|line| line + app.source_line_base))
+                .or_else(|| {
+                    app.stage_landing
+                        .map(|line| Some(line + app.source_line_base))
+                }),
         }
     }
     fn same_owner(&self, app: &App) -> bool {
@@ -79,6 +83,10 @@ impl Capture {
                 == app
                     .search_stage
                     .map(|stage| stage.landing.map(|line| line + app.source_line_base))
+                    .or_else(|| {
+                        app.stage_landing
+                            .map(|line| Some(line + app.source_line_base))
+                    })
             && self.state.still_current(app, false, true)
     }
     fn prepare(self, mut next: App, permit: &WorkerPermit) -> Result<PreparedStage, String> {
