@@ -709,6 +709,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-26 Mon 16:21] [[file:../C559/index.org][C559]] — Fixed by C931 eeee0bae: corpus tests keep COMMENT ancestry through descendants
 - [2026-10-26 Mon 16:52] [[file:../C147/index.org][C147]] — Landed d38e69cf (reviewed, 0 defects)
 - [2026-10-26 Mon 17:11] [[file:../C112/index.org][C112]] — Landed a62003c4 (reviewed, 0 defects)
+- [2026-10-26 Mon 17:22] [[file:../C361/index.org][C361]] — Landed e564d4f5 (reviewed, 0 defects)
 * meta
 :PROPERTIES:
 :LANE:     org-view

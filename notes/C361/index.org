@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C361
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C360 review, 2026-10-05: survey answers write synchronously on the input thread, against performance.org's no-blocking-I/O rule; small files only today
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,35 @@
 :ID: org:01a10edc-e24c-70b5-b683-f4e21672ac16
 :ADDED: [2026-10-05 Mon 18:38]
 :END:
+:CLOCK:
+CLOCK: [2026-10-26 Mon 16:06]--[2026-10-26 Mon 16:14] => 0:08
+CLOCK: [2026-10-26 Mon 16:15]--[2026-10-26 Mon 17:09] => 0:54
+CLOCK: [2026-10-26 Mon 17:09]--[2026-10-26 Mon 17:10] => 0:01
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-26 Mon 16:06]
+  Agent: opus-5.5-medium
+  Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
+- Clock-in [2026-10-26 Mon 16:06]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a179eb-a260-7381-9dd6-b3db93045523
+- Clock-out [2026-10-26 Mon 16:14]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a179eb-a260-7381-9dd6-b3db93045523
+- Clock-in [2026-10-26 Mon 16:15]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a179eb-a260-7381-9dd6-b3db93045523
+- Clock-out [2026-10-26 Mon 17:09]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a179eb-a260-7381-9dd6-b3db93045523
+- Clock-in [2026-10-26 Mon 17:09]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a179eb-a260-7381-9dd6-b3db93045523
+- Clock-out [2026-10-26 Mon 17:10]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a179eb-a260-7381-9dd6-b3db93045523
+- Card state STARTED → DONE [2026-10-26 Mon 17:22]
+  Note: Landed e564d4f5 (reviewed, 0 defects)
   Agent: opus-5.5-medium
   Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
 :END:
@@ -35,15 +62,280 @@ Survey answers ([[file:../C360/index.org][survey mode]]) are written synchronous
 
 Move the guarded write into a =WorkerJob= with the same refuse-if-changed check, publish the result to the UI, and keep queued survey keys ordered. Gate: no file I/O on the input thread for survey commands; existing survey tests pass; terminal check answering quickly with y n y.
 
-* TODO Survey writes off the UI thread
+** Allowed paths
+:PROPERTIES:
+:ID: org:01a17a7c-e67b-749c-970e-2e81f63f1233
+:ADDED: [2026-10-26 Mon 16:12]
+:END:
+- [[file-rev:79d9bcb5:src/tui/survey.rs][Survey state, edit and guarded save]],
+  including its focused tests. This remains the single survey write owner.
+- [[file-rev:79d9bcb5:src/tui.rs][Event loop survey sites]]: request dispatch,
+  survey prompt accept/cancel, completion collection, reload handoff, notices
+  and the bounded survey quit wait only.
+- [[file-rev:79d9bcb5:src/tui/navigation.rs][Navigation survey plumbing]] and
+  [[file-rev:79d9bcb5:src/tui/navigation/readiness.rs][Existing reload collection]]
+  only where origin validation and survey completion require it.
+- [[file-rev:79d9bcb5:src/tui/text_prompt.rs][Survey Other prompt identity]]
+  and its focused tests, without changing generic prompt editing behavior.
+- [[file-rev:79d9bcb5:scripts/core_event_check.py][Existing terminal observer]]
+  for survey-specific cases if needed; manual private-terminal checks also
+  remain required.
+- README's survey section and the survey-related portions of the navigation,
+  background-work, drawing/input and UI-testing context documents. Record an
+  accepted behavior decision in the existing window plan's survey decision.
+- This card's files in the main checkout. Approval was recorded before coding.
+
+** Out of scope
+:PROPERTIES:
+:ID: org:01a17a7c-e67b-749c-970e-2e8062c6eef2
+:ADDED: [2026-10-26 Mon 16:12]
+:END:
+- New survey modes, question syntax, answer formats, key bindings or provider
+  write support. Keep local current-revision files without includes as the
+  existing eligibility boundary.
+- A generic save service, scheduler, per-buffer write queues, generic
+  WorkerJob changes, a second reload implementation or optimistic buffer edits.
+- Filesystem locking protocols, conflict merges, backup/journal features,
+  changed symlink/hard-link policy or stronger crash-durability guarantees.
+- Broad input, navigation, prompt, monitor or shutdown refactoring. Only the
+  existing survey integration sites and bounded survey quit wait are covered.
+
+* DONE Serialize guarded survey saves
 :PROPERTIES:
 :ID: org:01a10edc-e24c-70b5-b683-f4dffb37e9ad
 :ADDED: [2026-10-05 Mon 18:38]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-26 Mon 17:09] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a179eb-a260-7381-9dd6-b3db93045523
+:END:
+Move the existing survey file operation off the input thread, preserving one
+shared edit/write behavior and ordered survey commands. The contract below is
+implemented with the decisions recorded below and ready for review. The supervisor
+accepted the inconclusive instruction guard as a recorded limitation.
 
-Refine this headline into a short, concrete outcome or unit of work before
-dispatch. Put dependencies in Context and detailed steps and the stopping
-condition in this task body.
+** Write contract
+:PROPERTIES:
+:ID: org:01a17a7c-e67b-749c-970e-2e7ed849275a
+:ADDED: [2026-10-26 Mon 16:12]
+:END:
+1. SurveyState owns one active write/reload pipeline for the session, using
+   the existing finite WorkerJob and completion wake mechanism. The request
+   captures the originating buffer, frame/window, resource snapshot, local
+   path and answer intent. Filesystem calls, including path resolution,
+   comparison, metadata, temporary output, permissions, sync, rename and
+   cleanup, run only with a worker permit. UI collection never waits on I/O.
+2. Keep the current pure edit and mode-supplied question facts. A write uses
+   the admitted source bytes as its expected version. Preserve refusal on a
+   detected disk change and same-directory atomic replacement with original
+   permissions. Recheck expected bytes immediately before replacement to
+   reduce the asynchronous conflict window. This is not an atomic external
+   compare-and-swap guarantee. Cleanup removes only this attempt's temporary
+   file; it never removes an existing file after a create-new collision.
+3. Admit at most one write at a time. Resolved survey commands for the same
+   origin wait in FIFO order, retaining the existing bound of 32 queued
+   commands in addition to the active operation. No coalescing or replacement
+   of answers. Resolve each queued command against the last successfully
+   reloaded text and landing, rather than precomputing edits for old offsets.
+   Next/previous unanswered and Other participate in that order; an Other
+   prompt pauses replay until ordinary prompt acceptance or cancellation.
+   Overflow explicitly refuses the new command with a notice.
+4. Show no saved acknowledgement or next-question landing before replacement
+   succeeds. After success, use the existing guarded reload and landing path;
+   only its accepted publication releases the next queued command. Snapshot,
+   buffer, interpretation and originating-window checks prevent a completion
+   from installing text or moving point in another view.
+5. A comparison or filesystem failure makes no optimistic answer change and
+   does not move point or reverse intervening user movement. A conflict marks
+   the origin stale only while it still owns the captured resource. Report
+   and retain the error with its origin, stop replay and
+   discard unstarted survey commands. The echo says the write failed and
+   counts the discarded answers, including zero. Do not retry a
+   failed write automatically. Keep any accepted earlier answers on disk.
+6. A successful replacement followed by reload failure is still a saved
+   answer. Report that it was saved but the display is stale, preserve the
+   accepted display, discard the unstarted queue and offer C-l. Reuse
+   the existing bounded retry behavior for cancelled reload preparation;
+   never repeat the disk write to recover a reload or lose its commit result.
+7. Ordinary movement, resize and navigation remain responsive. Leaving the
+   originating view, an unrelated resource/mode replacement, killing its
+   buffer or
+   disabling survey mode discards unstarted commands with a notice, without
+   retargeting or cancelling the already admitted write. Its result remains
+   owned until collected. If the origin is no longer eligible, record the
+   disk outcome without a reload or landing in the newly selected view;
+   returning uses existing stale/C-l behavior. Answers in another survey are
+   refused as busy until this single pipeline settles. Prompt acceptance
+   validates the original question/resource rather than using a new buffer.
+8. Quit while the pipeline is pending shows =Saving survey answers…= and
+   waits asynchronously for admitted and queued writes, bounded at about two
+   seconds. Successful settlement exits. A write failure or deadline expiry
+   abandons the quit request, keeps the viewer open and reports the error.
+   Timeout does not abandon or cancel an admitted write whose disk result is
+   still unknown. ESC/C-g still cancels an unaccepted Other prompt.
 
-Keep task notes under the relevant TODO heading. Add reports and pinned
-=file-rev:= links here as work proceeds.
+** Done when
+:PROPERTIES:
+:ID: org:01a17a7c-e67b-749c-970e-2e7d32d01de4
+:ADDED: [2026-10-26 Mon 16:12]
+:END:
+- [X] The approved write contract is implemented through the existing survey
+  owner, one worker pipeline and existing reload publication; no file I/O or
+  blocking wait remains on the input thread for survey commands.
+- [X] Rapid y n y updates successive questions in order, with correct markers,
+  cookies, modeline totals and point. Clear, Other, N/P and prompt cancellation
+  preserve their existing semantics and the approved ordering policy.
+- [X] Deterministic delayed-worker tests cover FIFO, queue overflow, disk
+  conflict, write/sync/rename failure, owned temporary cleanup, committed-save
+  reload failure, stale completion, origin/mode changes and pending exit.
+  Tests verify file bytes and publication/landing, not only messages.
+- [X] A blocked test writer leaves unrelated input and resize serviceable.
+  Idle and pending collection do bounded work without repeated scans or new
+  warm allocations; new hot loops have allocation regressions.
+- [X] Existing survey tests, formatting, warnings-denied clippy and the full
+  workspace suite pass on the final rebased tip. A default retained fast
+  instruction guard with its A/A control runs on core 17; no throughput or
+  latency claim is inferred from that ordinary-interaction guard.
+- [X] Private real-terminal checks at 100 and 54 columns cover rapid answers,
+  Other/clear, navigation and return, refused changed-file saves, and the
+  approved pending-exit behavior. Inspect screen text and every screenshot.
+  README, affected context and the accepted survey decision agree.
+
+** Stop and record if
+:PROPERTIES:
+:ID: org:01a17a7c-e67b-749c-970e-2e7caef83bb6
+:ADDED: [2026-10-26 Mon 16:12]
+:END:
+- Existing WorkerJob, reload or notice capabilities cannot retain and collect
+  an admitted commit result without a new owner, copied implementation,
+  generic worker change or broader shutdown mechanism.
+- The change requires an unbounded queue, a per-mode writer, input-thread I/O,
+  a new polling scan, or loses an accepted write's outcome on view changes.
+- A race-free external compare-and-swap, filesystem locking, changed link
+  semantics or stronger durability is required to meet the requested guard.
+- A different user-visible failure/ordering policy, another owner or a path
+  outside the approved scope is needed. Record it before extending scope.
+- Two distinct approaches or about two hours do not meet the implementation
+  gates after approval.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a17a7c-e67b-749c-970e-2e7b41c3d2d5
+:ADDED: [2026-10-26 Mon 16:12]
+:END:
+Resolved: the user accepted the inconclusive fast guard as a recorded
+limitation, with no rerun. This card moves filesystem work off the UI thread
+and adds no per-frame processing. Commit =e564d4f5= is ready for codex-3 review;
+formatting, clippy, full workspace tests and 100/54-column UI checks pass.
+
+The earlier write-contract question was resolved by the user before coding;
+its accepted ordering, failure and quit decisions are recorded below.
+
+** Approved decisions
+:PROPERTIES:
+:ID: org:01a17a7f-cb7e-7682-9ef7-9a90e0c64b85
+:ADDED: [2026-10-26 Mon 16:15]
+:END:
+The user approved FIFO with 32 queued commands and explicit overflow refusal;
+a failed write stops replay and discards unstarted commands, with an echo
+stating failure and the number of discarded answers. An admitted write
+finishes against its origin after navigation. Quit waits asynchronously for
+pending writes for about two seconds while showing a saving echo; failure or
+timeout keeps the viewer open with the error. This replaces the proposed quit
+refusal. The admitted write remains owned after timeout.
+
+** Commit acknowledgement
+:PROPERTIES:
+:ID: org:01a17a88-ddce-743c-9cc5-67fa7d1cbb3b
+:ADDED: [2026-10-26 Mon 16:25]
+:END:
+SurveyState retains an acknowledgement channel alongside its finite worker.
+Generic worker polling can synthesize a deadline result while a filesystem
+call still runs; the survey owner collects only the actual write completion
+or producer disconnect. This reuses the existing UI channel and worker
+notification primitives without changing generic WorkerJob. The separate
+quit deadline never drops the admitted operation.
+
+** Implementation and validation
+:PROPERTIES:
+:ID: org:01a17aa8-c86a-72f7-b6f8-f7a8ed78dfd2
+:ADDED: [2026-10-26 Mon 17:00]
+:END:
+The [[file-rev:e564d4f5:src/tui/survey.rs][single survey owner]] admits worker saves,
+retains their actual commit result and replays bounded commands only after
+accepted reload and landing.
+Origin validation includes the existing interpretation witness. Failure echoes
+always name failure and the discarded answer count; full origin and cause go
+to the existing log. Temporary cleanup preserves foreign create-new collisions.
+The quit deadline never cancels a write whose outcome remains unknown.
+
+Delayed-worker tests verify file bytes, accepted display, point, prompt origin,
+mode interpretation changes and quit outcomes. Fault injection covers creation,
+write, sync and replacement, including a disk edit before final comparison.
+Both idle and pending collection probes allocate nothing when warm. The UI
+cost model replaces synchronous filesystem calls with optional-state checks
+and one result probe; no per-frame question scan or periodic survey job is new.
+
+Private terminal checks at 100 and 54 columns passed rapid y/n/y, Other,
+clear, cancelled Other, navigation away during a blocked write, return/reload,
+immediate quit with queued answers, resize during blocked I/O, quit timeout and
+write failure. Opened screenshots showed the expected answer markers and
+cookies, the stay-open timeout, counted failure echo and full log diagnostic.
+Only the admitted answer reached the origin after navigation; queued answers
+were visibly discarded. The counted failure echo also survived a subsequent
+file-monitor collection before new input.
+
+Formatting, warnings-denied workspace clippy and the full workspace tests pass
+on rebased commit =e564d4f5=. The final rebase adds only card bookkeeping;
+source, dependencies and benchmark scripts equal measured commit =320cb6ff=.
+The default fast instruction guard ran on core 17 with interleaved A/A.
+Five cases pass; Rust 54-column Up/Down is inconclusive because one A/A
+sample differs by 1.90%, above the 0.5% diagnostic limit. Its paired geometric
+candidate/control change is +0.036%; corrected regression is not rejected,
+but the current MDE is 2.13%, so this does not establish the required 1%
+sensitivity. No latency or survey-throughput claim is made. No extra rounds
+were run. The measured source equals the final rebased source.
+
+The user accepted this measurement limitation with no rerun and directed the
+branch to review by codex-3. The guard is recorded as inconclusive, not passed.
+
+** Review 2026-10-26
+:PROPERTIES:
+:ID: org:01a17abb-09c9-74a0-a174-237169a36adc
+:ADDED: [2026-10-26 Mon 17:20]
+:END:
+=e564d4f5=: land. No defects found against the approved contract.
+
+The [[file-rev:e564d4f5:src/tui/survey.rs][survey owner]] keeps one WorkerJob and its actual
+commit acknowledgement, bounds FIFO admission at 32 waiting commands and
+releases replay only after accepted reload and landing. Filesystem calls,
+including metadata and cleanup, run in the worker. UI collection uses a
+nonblocking channel probe; dropping the completed job never joins. Origin
+validation prevents completion from changing another selected view. Quit
+uses the existing input deadline mechanism and retains the admitted write
+after timeout. Generic WorkerJob is unchanged.
+
+The FIFO negative control, replacing front removal with back removal, fails
+on the saved answer order. Restored focused survey tests pass, including
+write-stage faults, conflicts, owned temporary cleanup, reload failure,
+origin changes, prompt identity and quit outcomes. Warm idle and pending
+polling allocation assertions pass. The worker's full workspace and clippy
+results cover the reviewed tip; scope and affected documentation agree.
+
+Independent private-terminal checks pass at 100 and 54 columns in the Org
+contents screen with =core/survey-mode=: rapid y/n/y, clear, Other acceptance
+and cancellation, N/P, blocked-worker resize, successful quit drain, timeout,
+overflow refusal, failed-write stay-open and navigation away/return/reload.
+A held fsync proves the UI remains responsive. Releasing it after timeout
+still commits; navigating away commits only the admitted origin answer and
+discards queued answers. Injected fsync failure preserves original bytes,
+reports 32 discarded answers and records the path and cause in =*log*=.
+External edits remain intact with a stale modeline and zero-discard failure.
+Every captured screenshot was opened; visible markers, totals, notices and
+log diagnostics agree with the disk assertions at both widths.
+
+The recorded core-17 fast guard matches its receipt: five cases pass; Rust
+54-column motion is inconclusive with A/A spread 1.90%, paired change
++0.036% and MDE 2.13%. Measured source equals the reviewed source. This is
+the user's accepted limitation; no measurement was rerun.
