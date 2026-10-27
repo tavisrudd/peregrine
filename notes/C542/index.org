@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C542
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C141 independent review found overlay-specific raw keyboard decoders beyond the native view-handler scope.
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :ID: org:01a13603-0dd9-72a8-9b5f-e86a70b0f76a
 :ADDED: [2026-10-13 Tue 09:05]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-26 Mon 19:23]
+  Agent: opus-5.5-medium
+  Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
 :END:
 #+title: C542 — Resolve overlay menu input through its keymap
 #+date: 2026-10-13

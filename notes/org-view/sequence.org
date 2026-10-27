@@ -153,7 +153,6 @@ One implementer for the group; each card is its own commit.
 - [[file:../C442/index.org][C442]] — Keep inherited COMMENT state in repository Org marker checks.
 - [[file:../C485/index.org][C485]] — Use real Markdown headings in frame narrowing checks.
 - [[file:../C538/index.org][C538]] — Repair startup terminal observers.
-- [[file:../C542/index.org][C542]] — Resolve overlay menu input through its keymap.
 - [[file:../C572/index.org][C572]] — Trace SSH movement latency and cursor visibility.
 - [[file:../C726/index.org][C726]] — Profile and reduce zoxide selected-preview completion wait.
 - [[file:../C791/index.org][C791]] — Recheck the Wasm allocator with pooled preview workers.
