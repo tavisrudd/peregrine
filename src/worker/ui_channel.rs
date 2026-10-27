@@ -256,6 +256,25 @@ mod tests {
     }
 
     #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
+    fn assert_disconnected(send: &UiSender<i32>, pending: usize, first: i32) {
+        let mut committed = false;
+        match send.publish_with(first, || committed = true) {
+            Err(mpsc::SendError(value)) if value == first => {}
+            result => panic!("unexpected blocking disconnect result: {result:?}"),
+        }
+        assert!(!committed);
+        assert_eq!(send.publication.pending.load(Ordering::Acquire), pending);
+
+        let mut committed = false;
+        match send.try_publish_with(first + 1, || committed = true) {
+            Err(mpsc::TrySendError::Disconnected(value)) if value == first + 1 => {}
+            result => panic!("unexpected nonblocking disconnect result: {result:?}"),
+        }
+        assert!(!committed);
+        assert_eq!(send.publication.pending.load(Ordering::Acquire), pending);
+    }
+
+    #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
     #[test]
     fn failed_bounded_publications_preserve_payload_callback_and_pending_count() {
         let (send, receive) = ui_sync_channel(1, 0);
@@ -272,21 +291,7 @@ mod tests {
         assert_eq!(send.publication.pending.load(Ordering::Acquire), pending);
 
         drop(receive);
-        let mut committed = false;
-        match send.publish_with(3, || committed = true) {
-            Err(mpsc::SendError(3)) => {}
-            result => panic!("unexpected blocking disconnect result: {result:?}"),
-        }
-        assert!(!committed);
-        assert_eq!(send.publication.pending.load(Ordering::Acquire), pending);
-
-        let mut committed = false;
-        match send.try_publish_with(4, || committed = true) {
-            Err(mpsc::TrySendError::Disconnected(4)) => {}
-            result => panic!("unexpected nonblocking disconnect result: {result:?}"),
-        }
-        assert!(!committed);
-        assert_eq!(send.publication.pending.load(Ordering::Acquire), pending);
+        assert_disconnected(&send, pending, 3);
     }
 
     #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
@@ -298,21 +303,7 @@ mod tests {
         assert_eq!(pending, 1);
         drop(receive);
 
-        let mut committed = false;
-        match send.publish_with(2, || committed = true) {
-            Err(mpsc::SendError(2)) => {}
-            result => panic!("unexpected unbounded blocking disconnect: {result:?}"),
-        }
-        assert!(!committed);
-        assert_eq!(send.publication.pending.load(Ordering::Acquire), pending);
-
-        let mut committed = false;
-        match send.try_publish_with(3, || committed = true) {
-            Err(mpsc::TrySendError::Disconnected(3)) => {}
-            result => panic!("unexpected unbounded nonblocking disconnect: {result:?}"),
-        }
-        assert!(!committed);
-        assert_eq!(send.publication.pending.load(Ordering::Acquire), pending);
+        assert_disconnected(&send, pending, 2);
     }
 
     #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
