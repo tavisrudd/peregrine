@@ -47,6 +47,7 @@ every other member depends on it.
 :ID: org:01a10f11-a84b-725d-a015-f981ad65b3b4
 :ADDED: [2026-10-05 Mon 19:36]
 :END:
+- [[file:../C934/index.org][C934]] — Link handoff test flakes with Text file busy.
 
 
 The added defects prioritize unbounded captured output and lost retained source
