@@ -146,7 +146,6 @@ One implementer for the group; each card is its own commit.
 
 - [[file:../C102/index.org][C102]] — Startup over budget on large files.
 - [[file:../C111/index.org][C111]] — Large file listing memory.
-- [[file:../C162/index.org][C162]] — Echo hidden under pickers.
 - [[file:../C334/index.org][C334]] — Investigate phone file-picker preview latency.
 - [[file:../C349/index.org][C349]] — Strengthen source scroll comparison and sample completeness.
 - [[file:../C369/index.org][C369]] — Frame observer stage-completion barrier.
