@@ -161,8 +161,10 @@ impl Companion {
     }
 
     fn new() -> Self {
+        let mut preview = AuxiliaryPreview::new(PreviewOptions::LINK_COMPANION);
+        preview.set_readiness(PreviewReadiness::Asynchronous);
         Self {
-            preview: AuxiliaryPreview::new(PreviewOptions::LINK_COMPANION),
+            preview,
             host_selection: None,
             explicit: false,
             revision: None,
@@ -1170,6 +1172,100 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn directory_link_companion_shows_shared_listing_at_desktop_and_phone_sizes() {
+        let fixture = crate::test_fixtures::FixtureDir::new(&[
+            ("folder/child.rs", b"fn child() {}\n"),
+            ("folder/deep/nested.org", b"* Nested\n"),
+        ]);
+        let path = fixture.path().join("origin.org");
+        let document = OutlineDocument::from_source(
+            crate::mode::mode_for(&path),
+            "#+STARTUP: showall\n* Origin\n[[file:folder][Directory]]\n",
+            &path,
+        );
+        let mut app = App::from_document(&document, &path, 100, 30);
+        app.set_point_row(app.link_hits()[0].row);
+        app.toggle_link_preview();
+        for (width, height) in [(100, 30), (54, 30), (100, 40)] {
+            app.reflow(width, height);
+            app.poll_link_preview(false, Duration::ZERO);
+            let layout = app.link_preview_layout();
+            let rect = layout.link_preview.unwrap();
+            let companion = app.link_preview.as_mut().unwrap();
+            companion.preview.settle_for_test();
+            assert_eq!(companion.preview.error(), None);
+            let mut canvas = Canvas::new(width, height);
+            companion.draw(&mut canvas, layout, rect).unwrap();
+            let text = canvas.text_rows().join("\n");
+            assert!(text.contains("child.rs"), "{text}");
+            assert!(text.contains("deep/"), "{text}");
+            assert!(!text.contains("Search:"), "{text}");
+        }
+    }
+
+    #[test]
+    fn directory_link_companion_keeps_bounded_and_unreadable_notices() {
+        use std::os::unix::fs::PermissionsExt;
+        let fixture = crate::test_fixtures::FixtureDir::new(&[("folder/child.rs", b"")]);
+        let folder = fixture.path().join("folder");
+        for index in 0..200 {
+            let child = folder.join(format!("item-{index:03}"));
+            std::fs::create_dir(&child).unwrap();
+            std::fs::write(child.join("first.txt"), "").unwrap();
+            std::fs::write(child.join("second.txt"), "").unwrap();
+        }
+        let path = fixture.path().join("origin.org");
+        let document = OutlineDocument::from_source(
+            crate::mode::mode_for(&path),
+            "#+STARTUP: showall\n* Origin\n[[file:folder][Directory]]\n",
+            &path,
+        );
+        for unreadable in [false, true] {
+            if unreadable {
+                std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o000)).unwrap();
+            }
+            let mut app = App::from_document(&document, &path, 100, 30);
+            app.set_point_row(app.link_hits()[0].row);
+            app.toggle_link_preview();
+            app.poll_link_preview(false, Duration::ZERO);
+            let layout = app.link_preview_layout();
+            let rect = layout.link_preview.unwrap();
+            let companion = app.link_preview.as_mut().unwrap();
+            companion.preview.settle_for_test();
+            // Restore access before assertions so fixture cleanup also works
+            // if the rendered notice regresses.
+            std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o755)).unwrap();
+            assert_eq!(companion.preview.error(), None);
+            let mut canvas = Canvas::new(100, 30);
+            companion.draw(&mut canvas, layout, rect).unwrap();
+            let text = canvas.text_rows().join("\n");
+            assert!(text.contains("folder/"), "{text}");
+            assert!(text.contains('…'), "{text}");
+            if unreadable {
+                assert!(!text.contains("item-000"), "{text}");
+            } else {
+                assert!(text.contains("item-000"), "{text}");
+                assert!(!text.contains("item-199"), "{text}");
+            }
+        }
+    }
+
+    #[test]
+    fn ordinary_link_companions_do_not_hold_the_host_interaction() {
+        let mut app = linked();
+        app.set_point_row(app.link_hits()[0].row);
+        app.toggle_link_preview();
+        app.poll_link_preview(false, Duration::ZERO);
+        let companion = app.link_preview.as_ref().unwrap();
+        assert_eq!(
+            companion.preview.readiness(),
+            PreviewReadiness::Asynchronous
+        );
+        assert!(!companion.waiting());
+        assert!(!companion.holding_frame());
     }
 
     #[test]

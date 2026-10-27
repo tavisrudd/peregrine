@@ -120,6 +120,18 @@ impl TargetPreparation for LinkPreparation {
 
     fn prepare(&self, permit: &WorkerPermit, request: &Request) -> Result<Buffer, String> {
         let destination = self.resolve(permit)?;
+        if destination.directory {
+            let mode = crate::mode::launcher_mode();
+            let source = mode.entries().ok_or("Directory preview is unavailable")?;
+            return crate::tui::entry_view::prepare_entry_preview(
+                source,
+                mode,
+                &destination.link.path,
+                crate::tui::entry_view::EntryPolicy::default(),
+                request,
+                permit,
+            );
+        }
         navigation::load_link_preview(
             permit,
             request,
@@ -133,6 +145,7 @@ impl TargetPreparation for LinkPreparation {
 /// The same destination facts feed full previews and bounded hover metadata.
 pub(in crate::tui) struct Destination {
     pub link: FileLink,
+    directory: bool,
     snapshot: Option<(
         Arc<crate::resource::ResourceData>,
         &'static crate::mode::MajorMode,
@@ -189,6 +202,7 @@ impl LinkPreparation {
                 None,
             )?;
             return Ok(Destination {
+                directory: link.path.is_dir(),
                 link,
                 snapshot: None,
                 initial: None,
@@ -239,6 +253,7 @@ impl LinkPreparation {
                         search: None,
                         column: None,
                     },
+                    directory: false,
                     snapshot: Some((snapshot.resource.clone(), mode)),
                     initial: Some(initial),
                 })
@@ -264,6 +279,7 @@ impl LinkPreparation {
                         search: None,
                         column: None,
                     },
+                    directory: false,
                     snapshot: None,
                     initial: Some(initial),
                 })
@@ -302,15 +318,27 @@ impl LinkPreparation {
                 match classified {
                     LinkDestination::File { link, .. } => Ok(Destination {
                         link,
+                        directory: false,
                         snapshot: None,
                         initial: None,
                     }),
                     LinkDestination::PreparedHere { .. } => {
                         unreachable!("file classifier returns only filesystem destinations")
                     }
-                    LinkDestination::Directory { .. }
-                    | LinkDestination::HistoricalDirectory { .. } => {
-                        Err("Directory links have no passive preview".to_owned())
+                    LinkDestination::Directory { path, .. } => Ok(Destination {
+                        link: FileLink {
+                            path,
+                            revision: None,
+                            line: None,
+                            search: None,
+                            column: None,
+                        },
+                        directory: true,
+                        snapshot: None,
+                        initial: None,
+                    }),
+                    LinkDestination::HistoricalDirectory { .. } => {
+                        Err("Historical directory links have no passive preview".to_owned())
                     }
                 }
             }
@@ -782,26 +810,19 @@ mod tests {
     }
 
     #[test]
-    fn external_directory_and_unmapped_relative_targets_fail_without_rows() {
-        let fixture = crate::test_fixtures::FixtureDir::new(&[
-            ("origin.org", b"* Origin\n"),
-            ("folder/item", b""),
-        ]);
+    fn external_and_unmapped_relative_targets_fail_without_rows() {
+        let fixture = crate::test_fixtures::FixtureDir::new(&[("origin.org", b"* Origin\n")]);
         let path = fixture.path().join("origin.org");
-        for (link, expected) in [
-            ("https://example.com", "External"),
-            ("file:folder", "Directory"),
-        ] {
-            let document = OutlineDocument::from_source(
-                crate::mode::mode_for(&path),
-                &format!("[[{link}]]\n"),
-                &path,
-            );
-            assert!(load(target(document, &path, link))
-                .err()
-                .unwrap()
-                .contains(expected));
-        }
+        let link = "https://example.com";
+        let document = OutlineDocument::from_source(
+            crate::mode::mode_for(&path),
+            &format!("[[{link}]]\n"),
+            &path,
+        );
+        assert!(load(target(document, &path, link))
+            .err()
+            .unwrap()
+            .contains("External"));
         let document = OutlineDocument::from_projection(
             crate::mode::mode_for(&path),
             Projection::plain(Cow::Owned("[[file:relative.org]]\n".into())),

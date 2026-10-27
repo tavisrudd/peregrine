@@ -2378,8 +2378,8 @@ verification checks cancellation between candidates and reads coherent snapshots
 The ID scanner inside an individual candidate remains cooperative-cancellation
 debt. Registered-resource context and destination selectors use the same provider
 resolution as following links, including generated buffers without a physical
-source. Browser/editor, unregistered controller URI and directory targets report a
-bounded explanation; relative targets without source correspondence are refused.
+source. Browser/editor, unregistered controller URI and historical directory
+targets without a working copy report a bounded explanation; relative targets without source correspondence are refused.
 Previewing performs no browser/editor handoff or web fetch.
 
 A companion load is submitted while the frame loop polls, after the moving
@@ -2402,6 +2402,13 @@ Missing or unreadable targets and files without a title retain target-only
 echo. The metadata never changes navigation, source authority or preview
 selection, and stale completions cannot label another hovered link.
 
+Local directory targets reuse =entry_view::prepare_entry_preview=, the same
+bounded producer used for directories selected in =x d=. The shared auxiliary
+preview engine owns loading, cancellation, retention and pane fitting; the
+entry provider owns bounded enumeration and reloading facts for a taller pane.
+Default directory listing policy applies, including existing unlisted/error
+notices. Historical directories without a current working copy retain an
+explanation. Directory activation is unchanged.
 
 Link previews prepare an independent interpretation, preserving the source
 snapshot and explicit mode. They do not change canonical origin or peer folds.
@@ -2411,9 +2418,9 @@ new selection loads. The event loop observes link selection once per turn,
 before frame admission. A cursor motion that scrolls the window installs its
 point later, when frame preparation replays it over the composed rows, so that
 preparation observes the selection again after each replay. The new row's
-preview request then holds the interaction open until its own content is
-published: each scrolling Down loads one target, and a held Down shows every
-link it passes. Where retained, the provider modeline names the displayed file, and
+preview request runs asynchronously, without holding the host interaction.
+The point frame can publish while the pane is initially empty or retains the
+previous complete provider; rapid motion can supersede intermediate loads. Where retained, the provider modeline names the displayed file, and
 loading adds no target header or status text. All previews reclaim the header
 row for content through shared =FrameLayout::with_preview_chrome=. Existing
 =PickerRows.contents_only= intent applies it during document and source fitting;

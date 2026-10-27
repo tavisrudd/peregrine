@@ -3339,24 +3339,42 @@ impl TargetPreparation for EntryPreparation {
         }
     }
     fn prepare(&self, permit: &WorkerPermit, request: &Request) -> Result<Buffer, String> {
-        let (_, buffer) = prepare_entry_provider(
+        prepare_entry_preview(
             self.source,
             self.mode,
             &self.root,
             self.policy,
-            EntryProviderOptions {
-                presentation: EntryPresentation::Preview,
-
-                ..EntryProviderOptions::default()
-            },
-            ScreenSize {
-                width: request.width,
-                height: request.height,
-            },
+            request,
             permit,
-        )?;
-        Ok(buffer)
+        )
     }
+}
+
+/// The same bounded entry provider serves picker and passive link previews.
+pub(super) fn prepare_entry_preview(
+    source: &'static dyn EntrySource,
+    mode: &'static MajorMode,
+    root: &Path,
+    policy: EntryPolicy,
+    request: &Request,
+    permit: &WorkerPermit,
+) -> Result<Buffer, String> {
+    let (_, buffer) = prepare_entry_provider(
+        source,
+        mode,
+        root,
+        policy,
+        EntryProviderOptions {
+            presentation: EntryPresentation::Preview,
+            ..EntryProviderOptions::default()
+        },
+        ScreenSize {
+            width: request.width,
+            height: request.height,
+        },
+        permit,
+    )?;
+    Ok(buffer)
 }
 
 /// Both ordinary entry opening and preview targets prepare the same provider.

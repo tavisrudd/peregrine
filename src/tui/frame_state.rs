@@ -5329,6 +5329,9 @@ mod tests {
                 if app.reflow_pending() {
                     app.reflow(app.width, app.height);
                 }
+                // Loading no longer holds the host interaction. This wheel
+                // fixture needs the actual provider before staging its paint.
+                app.settle_inspection_for_test();
                 if !app.link_preview_waiting() && !app.reflow_pending() {
                     break;
                 }

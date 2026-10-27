@@ -2837,7 +2837,8 @@ target.
 
 While the mode is enabled, the pane stays open even on rows without links.
 It is blank until the first target is available, then retains the last preview
-between links and while the next target loads. No loading header is shown.
+between links and while the next target loads. All link previews load in the
+background without holding point movement. No loading header is shown.
 All preview windows omit their header line and use the reclaimed row for
 content. On wide screens a faint inset border encloses the link preview content
 and filename modeline, with one blank row outside the bottom edge. Right panes
@@ -2850,9 +2851,12 @@ Previewing keeps the current buffer, point, folds, zoom and navigation history.
 Use `RET` or click the link to follow it. Local and file links use the same
 resolution as following them. Links in registered resources use their provider,
 including generated buffers without a source file. Ambiguous filesystem IDs,
-web links and directory targets show an explanation. Where present, the preview
-modeline shows the file name. Scroll the wheel over the preview to browse it without moving
-contents point or changing the selected link.
+web links and historical directory targets show an explanation. Local directory
+links use the same bounded listing preview as a directory selected in `x d`,
+sized to the preview pane. Unreadable entries keep that listing's existing
+notice. Where present, the preview modeline shows the file name. Scroll the wheel
+over the preview to browse it without moving contents point or changing the
+selected link.
 
 Left click enters the displayed file at the clicked source line and column,
 including when the clicked text is a link. Border, separator, retained modeline
