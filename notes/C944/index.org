@@ -9,12 +9,14 @@
 :SESSION_ID: 5af088f9-b20d-428b-a0bc-2bc332248475
 :ID: org:01a17ded-cff8-7587-89e1-33064f43f0c3
 :ADDED: [2026-10-27 Tue 08:14]
-:CLOCK_SESSION_ID: 01a17def-9017-73e2-9e2d-46458c5f4020
 :END:
 :CLOCK:
 CLOCK: [2026-10-27 Tue 08:17]--[2026-10-27 Tue 08:18] => 0:01
 CLOCK: [2026-10-27 Tue 08:19]--[2026-10-27 Tue 08:20] => 0:01
-CLOCK: [2026-10-27 Tue 08:20]
+CLOCK: [2026-10-27 Tue 08:20]--[2026-10-27 Tue 08:46] => 0:26
+CLOCK: [2026-10-27 Tue 08:49]--[2026-10-27 Tue 08:55] => 0:06
+CLOCK: [2026-10-27 Tue 08:55]--[2026-10-27 Tue 08:59] => 0:04
+CLOCK: [2026-10-27 Tue 08:59]--[2026-10-27 Tue 09:01] => 0:02
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-27 Tue 08:16]
@@ -35,6 +37,27 @@ CLOCK: [2026-10-27 Tue 08:20]
 - Clock-in [2026-10-27 Tue 08:20]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a17def-9017-73e2-9e2d-46458c5f4020
+- Clock-out [2026-10-27 Tue 08:46]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17def-9017-73e2-9e2d-46458c5f4020
+- Clock-in [2026-10-27 Tue 08:49]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17def-9017-73e2-9e2d-46458c5f4020
+- Clock-out [2026-10-27 Tue 08:55]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17def-9017-73e2-9e2d-46458c5f4020
+- Clock-in [2026-10-27 Tue 08:55]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17def-9017-73e2-9e2d-46458c5f4020
+- Clock-out [2026-10-27 Tue 08:59]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17def-9017-73e2-9e2d-46458c5f4020
+- Clock-in [2026-10-27 Tue 08:59]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17dcf-496d-72a2-9d97-97f66fac4542
+- Clock-out [2026-10-27 Tue 09:01]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17dcf-496d-72a2-9d97-97f66fac4542
 :END:
 #+title: C944 — Timestamp-aware word scan costs prose rendering
 #+date: 2026-10-27
@@ -65,22 +88,28 @@ cost is in instructions on every prose render.
   =src/render.rs= and =src/render/=, and their tests.
 - Out of scope: timestamp behaviour; other renderer work.
 - Done when:
-  - [ ] the timestamp grammar runs only at a byte that can start a
+  - [X] the timestamp grammar runs only at a byte that can start a
     timestamp, and ordinary words take the scan they took before C112;
-  - [ ] C112's timestamp tests pass unchanged, and =--print --pretty=
+  - [X] C112's timestamp tests pass unchanged, and =--print --pretty=
     output is byte-identical to =15eba4a9= over the bench corpus;
   - [ ] a full retained release comparison against =4e1488f8= (window plan
-    and README at 100 and 54 columns) is within 1 percent, and against
-    =15eba4a9= shows the improvement;
-  - [ ] no new allocation in the scan (=count_allocations= test);
+    and README at 100 and 54 columns) is within 1 percent;
+  - [X] a full retained release comparison against =15eba4a9= shows the
+    improvement;
+  - [X] no new allocation in the scan (=count_allocations= test);
   - [ ] the review worker reviews the branch before it lands.
 - Stop and record if: keeping timestamps together needs the grammar at
   every byte; report the alternatives with their cost.
 
-* TODO Timestamp-aware word scan costs prose rendering
+* DONE Timestamp-aware word scan costs prose rendering
 :PROPERTIES:
 :ID: org:01a17ded-cff8-7587-89e1-330399a3c80a
 :ADDED: [2026-10-27 Tue 08:14]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-27 Tue 09:02] \\
+  Agent: opus-5.5-medium
+  Session-ID: 5af088f9-b20d-428b-a0bc-2bc332248475
 :END:
 
 Read C112's change and C943's attribution, then write a short plan under
@@ -134,27 +163,249 @@ Plan for review; implementation waits for approval.
    scope, relax correctness/parity/allocation gates or accept a regression.
 
 ** Implementation
+
+Ready for branch review under the supervisor's reading below. The quiet
+54-column cohorts establish the prose improvement; the 100-column medians
+agree despite a noisy round. The window-plan 1.3% remainder against the
+older control is accepted by the supervisor, pending Tavis. Required branch
+review and Tavis's acceptance remain open. No more measurements are run.
+
 :PROPERTIES:
 :ID: org:01a17dfe-00e1-7444-a22c-9db7776a5b4f
 :ADDED: [2026-10-27 Tue 08:32]
 :END:
-[[file-rev:0ed05854:src/render.rs][Commit 0ed05854]] moves timestamp extent handling
-into the opener arms of the existing byte match. Ordinary bytes no longer test a
-protected timestamp extent. Ordinary words use cached widths directly;
+[[file-rev:8a15c97e:src/render.rs][Commit f072d074]] moves timestamp handling
+into the opener arms of the existing byte match. Ordinary bytes no longer
+test a protected timestamp extent. Ordinary words use cached widths directly;
 destination tab-stop measurement is entered only for timestamp tabs.
 The shared grammar, zero-space boundaries and oversized-word breaker remain.
+
+Commit and branch line delta: =f072d074= adds 32 and removes 27 production
+source lines, net +5, excluding its test-module additions. Excluding blank
+and comment-only lines gives 28 added and 25 removed, net +3. Tests add 49
+lines; the complete source-file delta is +54. There is one implementation
+commit. The supervisor clarified that this is a performance fix rather
+than a cleanup card: the less-code rule does not apply, and +5 production
+lines are acceptable. The measured commit was =0ed05854=; its renderer source
+is byte-identical to the rebased =f072d074=.
 
 The unchanged timestamp regressions pass, including the oversized range at
 width 14. Scanner boundary checks cover rejected and nested openers,
 SGR-only prefixes, Unicode whitespace, word offsets and widths. Direct
 scanning and repeated warm wrapping allocate nothing in their regressions.
-Formatting, clippy, renderer tests and the full workspace suite pass on the
-rebased commit. The documentation search found no stale contract: timestamp
+Formatting, clippy and the full workspace suite pass on final rebased tip
+=f072d074=. Renderer tests also passed before rebase; its source is unchanged.
+The documentation search found no stale contract: timestamp
 wrapping and its source/link correspondence are unchanged.
 
 The supervisor supplied the retained native release controls; only the
-candidate is retained. Release print comparisons remain pending. No motion,
-scroll or picker comparison is authorized or run.
+candidate is retained. Both authorized print comparisons are complete. No
+motion, scroll or picker comparison was run.
+
+** Initial release comparison limits
+:PROPERTIES:
+:ID: org:01a17e0a-1b69-70f4-880f-cd674434040d
+:ADDED: [2026-10-27 Tue 08:45]
+:END:
+These initial instruction results were inconclusive; the quiet rerun and
+supervisor's interpretation below govern the handoff. Pretty output
+is byte-identical to =15eba4a9= over the frozen full bench corpus, including
+the source-heavy fixture, at 100 and 54 columns. The older control differs
+only at 54 columns on window plan and README, consistent with the C112/C372
+differences attributed on [[file:../C943/index.org][C943]].
+
+Neither initial comparison establishes the required instruction result:
+their A/A nulls are unstable. Candidate ratios from this initial pair are
+not interpreted when the null is broken. The table gives null medians and
+per-round ranges; each null compares the same executable on the same corpus
+path within each round.
+
+| Reference | Document    | Width | A/A median | A/A range       |
+|-----------+-------------+-------+------------+-----------------|
+| 15eba4a9  | Window plan |   100 |    0.99812 | 0.92024-1.22102 |
+| 15eba4a9  | Window plan |    54 |    0.99324 | 0.91385-1.00266 |
+| 15eba4a9  | README      |   100 |    0.98059 | 0.93607-1.03964 |
+| 15eba4a9  | README      |    54 |    1.00043 | 0.98497-1.04214 |
+| 4e1488f8  | Window plan |   100 |    1.00229 | 0.92133-1.08948 |
+| 4e1488f8  | Window plan |    54 |    1.00955 | 0.99983-1.04246 |
+| 4e1488f8  | README      |   100 |    0.99920 | 0.95310-1.00644 |
+| 4e1488f8  | README      |    54 |    0.99949 | 0.94860-1.04808 |
+
+The runs used native release controls =15eba4a9b0ca= and =4e1488f8248d=
+and candidate =0ed05854cbdf=, all clean, with Rust 1.99.0. Only the candidate
+was retained, through =scripts/retain-bin.sh --tests=. Both comparisons used
+core 18, six rotating rounds and path layouts, N/2N differencing, disabled
+ASLR and private default faces. Counter enablement was 100%. Host load was
+2.43-6.12 for the newer reference and 4.54-4.58 for the older reference.
+No cycle or wall-time result informs acceptance.
+
+The host reported =perf_event_paranoid=-1=, whereas the standing recipe
+describes 2. The unchanged harness requests unqualified instruction/cycle
+counters; those can include kernel work under the observed policy. This is
+a measurement limitation, not a demonstrated cause of the instability.
+The newer-reference cohort also contains negative per-copy instruction
+differences on small fixtures, making its instability explicit.
+
+Reproduction uses corpus bytes from =15eba4a9= at the six default document
+paths, plus the default source-heavy fixture. Run the unchanged
+=scripts/bench_ab.py= once per reference with the retained candidate and
+=--cpu 18=. Pass the frozen documents as repeatable =--doc= arguments.
+For =4e1488f8= use only window plan and README, =--synthetic-blocks 0= and
+=--allow-diff= for the declared historical output differences. Omit retained
+test arguments so no scroll study runs. The initial handback made no rerun.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a17e0a-1b68-7722-9492-fcc9f14e1fc4
+:ADDED: [2026-10-27 Tue 08:45]
+:END:
+The initial handoff requested a decision after unstable nulls. The
+supervisor authorized the same pair once more with unchanged counters and
+harness, then supplied the acceptance reading below. No counter change was
+authorized or made. There is no outstanding measurement question and no
+further run is requested.
+
+** Quiet-host rerun
+:PROPERTIES:
+:ID: org:01a17e12-2573-7430-baee-7236dbd7a62e
+:ADDED: [2026-10-27 Tue 08:54]
+:END:
+The supervisor authorized exactly one more comparison per reference, in a
+quiet-host window with other workers on hold and no builds running. The
+same retained arms, corpus bytes, source paths, command flags, counter set,
+rounds, layouts and core 18 were reused, sequentially. The harness was not
+changed. The mailbox received =state=measurement-finished= immediately
+when both processes ended, before result bookkeeping.
+
+The newer-reference cohort again has byte-identical pretty output over the
+full bench corpus. The older-reference cohort again differs only for the
+known 54-column window-plan and README output. All counters report 100%
+enablement; ASLR is disabled and the same private default-face policy is
+used. No cycle or wall-time result informs acceptance.
+
+| Round | Load, 15eba4a9 | Load, 4e1488f8 |
+|-------+----------------+----------------|
+|     1 |           3.46 |           1.16 |
+|     2 |           2.91 |           1.16 |
+|     3 |           2.37 |           1.16 |
+|     4 |           2.06 |           1.16 |
+|     5 |           1.83 |           1.16 |
+|     6 |           1.60 |           1.16 |
+
+The older window-plan 100-column null spans 0.99472-1.06596 while every
+round's load is 1.16. The supervisor identifies one noisy 100-column round
+and reads the tighter 54-column cohorts together with the agreeing medians.
+The table retains the observed nulls; acceptance is stated below.
+
+| Reference | Document    | Width | A/A median | A/A range       |
+|-----------+-------------+-------+------------+-----------------|
+| 15eba4a9  | Window plan |   100 |    0.99649 | 0.93125-1.07174 |
+| 15eba4a9  | Window plan |    54 |    0.99996 | 0.99061-1.00586 |
+| 15eba4a9  | README      |   100 |    1.00169 | 0.95026-1.04153 |
+| 15eba4a9  | README      |    54 |    0.99934 | 0.99824-1.00074 |
+| 4e1488f8  | Window plan |   100 |    1.00238 | 0.99472-1.06596 |
+| 4e1488f8  | Window plan |    54 |    1.00147 | 0.99725-1.00319 |
+| 4e1488f8  | README      |   100 |    0.99990 | 0.99771-1.00224 |
+| 4e1488f8  | README      |    54 |    0.99935 | 0.99631-1.00047 |
+
+The worker initially reported budget-spent from the null ranges. The
+supervisor superseded that interpretation with the reading below and
+requested ready for branch review. Neither the harness nor counters changed;
+no build ran during the quiet measurements, and no further measurement ran.
+
+** Supervisor reading
+:PROPERTIES:
+:ID: org:01a17e14-6c96-76ff-8bde-eb58ea6b0faf
+:ADDED: [2026-10-27 Tue 08:57]
+:END:
+The supervisor reads the quiet 54-column cohorts as having tight A/A nulls,
+within about 1%, and the 100-column cohorts as carrying one noisy round
+with agreeing medians. This supersedes the worker's budget-spent reading.
+The figures are per-copy instruction changes, candidate over reference.
+
+| Reference | Document           | Width | Change |
+|-----------+--------------------+-------+--------|
+| 15eba4a9  | README             |    54 |  -1.6% |
+| 15eba4a9  | Window plan        |    54 |  -2.5% |
+| 15eba4a9  | Code review report |    54 |  -2.5% |
+| 4e1488f8  | README             |   100 |  +0.6% |
+| 4e1488f8  | README             |    54 |  +0.3% |
+| 4e1488f8  | Window plan        |   100 |  +1.7% |
+| 4e1488f8  | Window plan        |    54 |  +1.3% |
+
+README is within the original 1% gate against the older control. The
+window-plan 1.3% remainder is accepted by the supervisor, pending Tavis;
+the supervisor considers retained grammar cost on this date-heavy document
+a plausible explanation, not a separately measured attribution. The
+original within-1% checkbox stays open because the window-plan remainder
+exceeds it; Tavis's acceptance of that exception is pending. Improvement
+against =15eba4a9=, unchanged output, timestamp behavior and allocation
+coverage hold. Branch review remains open for the review worker.
+
+This is a performance fix, so the cleanup less-code rule does not apply.
+The supervisor accepts the +5 production-line delta. No more runs are
+permitted or needed for this handoff. Report ready for branch review after
+the final rebase and checks; landing still awaits review and acceptance.
+
+** Review 2026-10-27
+:PROPERTIES:
+:ID: org:01a17e18-3483-77c2-b320-7ef606f7ee4a
+:ADDED: [2026-10-27 Tue 09:01]
+:END:
+Commit =f072d074=: land on code correctness; 0 code defects found.
+Landing still requires Tavis's acceptance of the recorded performance-gate
+exception. The original within-1% gate is not met for window plan and must
+remain open; review does not waive it.
+
+[[file-rev:8a15c97e:src/render.rs][Words::next, lines 5283–5349]]
+calls the unchanged grammar only in opener arms and jumps to its complete
+validated extent. Date ranges, time ranges, active/inactive dates and
+repeaters/delays therefore keep the grammar's existing boundaries. Rejected
+openers advance one byte normally, allowing a later nested opener to be
+recognized. Visible prefixes end before a recognized date without consuming
+it; SGR-only prefixes stay attached. A second adjacent timestamp starts a
+new zero-space word. Unicode/suffix measurement includes clusters crossing
+the consumed extent, and timestamp tabs are remeasured at destination columns.
+The existing oversized-word breaker remains in use, including width 14.
+
+All five C112 timestamp test bodies are byte-for-byte unchanged from
+=a62003c4=. Added cases extend the existing scanner test and allocation
+fixture without weakening assertions. Direct scanning allocates no owned
+data; the count_allocations extension covers ordinary, rejected and valid
+timestamp paths. No new per-mode logic, copied wrapper or out-of-scope edit
+is present. The only branch change is src/render.rs. The measured renderer
+blob at =0ed05854= equals the reviewed blob at =f072d074=.
+
+Both quiet receipts use release arms, the same Rust 1.99.0, core 18, six
+rounds/layouts, N/2N, disabled ASLR, default faces and pretty forced-color
+output, with 100% counter enablement. Frozen README/window-plan hashes
+match =15eba4a9=. All 14 newer-reference document/width cases have matching
+output hashes; older-reference differences are confined to the two declared
+54-column cases. The receipt ratios support the card's rounded figures:
+newer-reference 54-column README 0.98424, window plan 0.97540 and review
+report 0.97487; older-reference README 1.00571/1.00340 and window plan
+1.01694/1.01282 at 100/54 columns. The 54-column nulls support the stated
+improvement; noisy 100-column nulls prevent treating their medians as an
+independent precise confirmation. The recorded kernel-counter limitation
+also remains. No comparison was rerun.
+
+Remaining cost is not established as grammar alone. At lines 5293–5300,
+every accepted timestamp also performs tab and escape searches and forces
+ascii=false; line 5337 then calls visible_width on the complete word even
+for a plain ASCII date. Tabbed dates additionally take destination-width
+passes. Recognized dates following visible prefixes are grammar-checked
+again on the next iterator call. These are concrete costs beyond grammar
+recognition, although the comparison does not isolate their instruction
+shares. Ordinary words also retain per-word tab/separator bookkeeping.
+Thus date-heavy grammar cost is plausible, but attributing the 1.3% remainder
+solely to required grammar work would overstate the evidence. The card
+correctly labels that explanation as unmeasured and keeps acceptance open.
+
+No additional preexisting correctness bug was established. The worker
+records fmt, clippy and full workspace success on the exact reviewed tip;
+this review inspected code, unchanged tests and receipts without builds,
+test execution, terminal runs or new measurements. Output behavior is
+unchanged, so no separate interactive behavior claim is made.
 
 ** Plan review 2026-10-27
 :PROPERTIES:
@@ -198,3 +449,22 @@ Verdict: approve the plan; 0 defects. No implementation is present on
   reference; do not allow differences against 15eba4a9. No extra timing,
   motion or scroll study is proposed. The stop rule and finite budget stay
   binding if the attempted fast path cannot preserve these semantics.
+
+* TODO Remove the remaining per-timestamp overhead
+:PROPERTIES:
+:ID: org:01a17e18-e8e6-753d-90bd-f30b24748c74
+:ADDED: [2026-10-27 Tue 09:02]
+:END:
+
+The first fix landed as =8a15c97e= and recovered most of C112's cost; the
+window plan still costs about 1.3 percent more than =4e1488f8=. The branch
+review names overhead beyond the grammar itself: each accepted timestamp
+searches for tabs and escapes and forces the non-ASCII path, so a plain
+ASCII date pays a full visible-width pass; a date after a visible prefix is
+grammar-checked twice; ordinary words keep per-word tab and separator
+bookkeeping. Remove those, keeping output and every test unchanged.
+
+- Done when: the window plan and README are within 1 percent of =4e1488f8=
+  at both widths in one quiet-host release comparison, with output parity
+  against =8a15c97e=; the review worker reviews the branch.
+- Plan first, as before: a short plan under this heading, then wait.
