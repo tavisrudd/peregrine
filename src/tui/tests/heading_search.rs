@@ -198,16 +198,7 @@ fn tree_and_heading_search_use_the_main_part_before_the_separator() {
             ("alpha", vec![0]),
             ("std::fs", vec![3]),
         ] {
-            app.set_tree_search(Some(crate::tui::TreeSearch {
-                query: query.to_owned(),
-                input_cursor: query.len(),
-                matches: Vec::new(),
-                selected: 0,
-                origin_cursor: 0,
-                origin_top: 0,
-                direction: 1,
-            }));
-            app.refresh_tree_search();
+            super::support::start_tree_search(&mut app, query);
             assert_eq!(app.tree_search().unwrap().matches, expected, "{query}");
         }
     }

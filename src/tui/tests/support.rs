@@ -241,3 +241,17 @@ pub(in crate::tui) fn named_search_insertion(
     }
     map
 }
+
+/// Start and refresh a tree search with point at the query's end.
+pub(super) fn start_tree_search(app: &mut App, query: &str) {
+    app.set_tree_search(Some(crate::tui::TreeSearch {
+        query: query.to_owned(),
+        input_cursor: query.len(),
+        matches: Vec::new(),
+        selected: 0,
+        origin_cursor: 0,
+        origin_top: 0,
+        direction: 1,
+    }));
+    app.refresh_tree_search();
+}

@@ -315,16 +315,7 @@ fn tree_search_matches_equal_the_per_heading_labels() {
             "Front",
             "zzz",
         ] {
-            app.set_tree_search(Some(crate::tui::TreeSearch {
-                query: query.to_owned(),
-                input_cursor: query.len(),
-                matches: Vec::new(),
-                selected: 0,
-                origin_cursor: 0,
-                origin_top: 0,
-                direction: 1,
-            }));
-            app.refresh_tree_search();
+            super::support::start_tree_search(&mut app, query);
             let matcher = crate::tui::Orderless::new(query);
             let expected: Vec<usize> = labels
                 .iter()
