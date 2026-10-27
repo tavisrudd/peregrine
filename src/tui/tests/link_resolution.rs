@@ -1127,10 +1127,8 @@ fn directory_file_links_use_shared_entry_opening_and_retained_back_history() {
                 target.canonicalize().unwrap()
             );
             assert_eq!(nav.selected_window_ref(), window);
-            assert!(matches!(
-                nav.bury_buffer(width, 30),
-                Some(navigation::Visit::Shown)
-            ));
+            let visit = nav.bury_buffer(width, 30).unwrap();
+            nav.finish_visit_for_test(visit, width, 30);
             assert_eq!(nav.current_path, origin);
             assert!(nav.app.source.contains("Retained origin contents"));
         }

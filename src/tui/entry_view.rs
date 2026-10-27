@@ -7468,10 +7468,8 @@ mod tests {
                 assert!(!nav.buffer_paths().contains(&nav.current_path));
             }
             assert!(nav.app.entries.is_some());
-            assert!(matches!(
-                nav.bury_buffer(width, 30),
-                Some(super::super::navigation::Visit::Shown)
-            ));
+            let visit = nav.bury_buffer(width, 30).unwrap();
+            nav.finish_visit_for_test(visit, width, 30);
             assert_eq!(nav.current_path, start);
             assert!(nav.app.entries.is_none());
             assert!(nav.store.resource_snapshot(departed.unwrap()).is_none());
@@ -7830,7 +7828,8 @@ mod tests {
             nav.primary.selection_session.as_ref().unwrap().id(),
             session
         );
-        nav.bury_buffer(120, 30);
+        let visit = nav.bury_buffer(120, 30).unwrap();
+        nav.finish_visit_for_test(visit, 120, 30);
         assert!(nav.primary.selection_session.is_none());
     }
 
@@ -7875,10 +7874,8 @@ mod tests {
         assert!(nav.store.validate(runtime).is_ok());
         assert_eq!(nav.parked_entry_window(peer).unwrap().2.query, "peer-only");
 
-        assert!(matches!(
-            nav.bury_buffer(120, 30),
-            Some(super::super::navigation::Visit::Shown)
-        ));
+        let visit = nav.bury_buffer(120, 30).unwrap();
+        nav.finish_visit_for_test(visit, 120, 30);
         assert_eq!(nav.current_path, fixture.0.join("start.org"));
         assert!(!nav.buffer_paths().contains(&directory.0));
         assert!(nav.store.validate(reopened).is_err());
@@ -7989,7 +7986,7 @@ mod tests {
         assert!(!nav.buffer_paths().contains(&directory_key.0));
         assert!(nav.store.canonical(&directory_key.clone().into()).is_none());
         let visit = nav.bury_buffer(120, 30).unwrap();
-        assert!(matches!(visit, super::super::navigation::Visit::Shown));
+        nav.finish_visit_for_test(visit, 120, 30);
         assert_eq!(nav.current_path, start);
         assert!(nav.app.entries.is_none());
     }

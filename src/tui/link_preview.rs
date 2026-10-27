@@ -1428,10 +1428,8 @@ mod tests {
             nav.location().source_mark().exact.unwrap().byte(),
             destination.find("TARGET BODY").unwrap() + 7
         );
-        assert!(matches!(
-            nav.bury_buffer(100, 30),
-            Some(super::super::navigation::Visit::Shown)
-        ));
+        let visit = nav.bury_buffer(100, 30).unwrap();
+        nav.finish_visit_for_test(visit, 100, 30);
         assert_eq!(nav.current_path, origin);
         assert!(nav.app.link_preview.is_some());
         assert!(nav.app.link_preview.as_ref().unwrap().offset.is_none());

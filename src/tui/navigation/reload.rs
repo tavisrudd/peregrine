@@ -2086,10 +2086,8 @@ mod tests {
         );
         assert!(!nav.finish_reload(*pending.reload.unwrap(), prepared));
         assert!(nav.app.source.contains("other body"));
-        assert!(matches!(
-            nav.visit(saved, Return::History, 100, 30),
-            Visit::Shown
-        ));
+        let visit = nav.visit(saved, Return::History, 100, 30);
+        nav.finish_visit_for_test(visit, 100, 30);
         assert!(owner.same(nav.app.buffer.runtime()));
         let retry = provider_pending(&mut nav);
         assert!(finish(&mut nav, retry));

@@ -12163,7 +12163,7 @@ mod tests {
 
     #[test]
     fn managed_source_peer_retains_its_mode_view_and_rebases_reload_window_state() {
-        use crate::tui::navigation::{Buffer, Leave, Navigation, Opened, Return, Visit};
+        use crate::tui::navigation::{Buffer, Leave, Navigation, Visit};
         use crate::tui::window::{FrameId, WindowId, WindowRef};
         let source = "fn alpha() {\n    let first = 1;\n}\nfn beta() {\n    let needle = 2;\n}\nfn gamma() {\n    let last = 3;\n}\n";
         let (first, path) = open_ready("managed-peer-state", "rs", source, None);
@@ -12216,12 +12216,7 @@ mod tests {
         );
         for _ in 0..2 {
             let visit = nav.toggle_fundamental_mode(100, 30);
-            if let Visit::Pending(pending) = visit {
-                let Opened::Source(view) = pending.job.wait_result().unwrap() else {
-                    panic!("source mode result");
-                };
-                nav.finish_visit(Return::ModeToggle, view);
-            }
+            nav.finish_visit_for_test(visit, 100, 30);
         }
         assert!(nav.source_view.as_ref().unwrap().zoom.is_none());
         let peer = nav.attached_window_mut(reference).unwrap();

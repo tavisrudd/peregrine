@@ -37,7 +37,7 @@ fn generated_buffers_open_directly_and_q_returns() {
             let Some(visit) = nav.bury_buffer(80, 24) else {
                 panic!("q has a buffer to return to");
             };
-            assert!(matches!(visit, crate::tui::navigation::Visit::Shown));
+            nav.finish_visit_for_test(visit, 80, 24);
             assert_eq!(nav.current_path, path);
         }
     }
@@ -154,10 +154,8 @@ fn generated_help_links_land_in_the_same_snapshot_for_enter_and_pointer() {
                         .origins()
                         .resolve(hit.prepared_offset.unwrap())
                         .is_none());
-                    assert!(matches!(
-                        nav.bury_buffer(width, 30),
-                        Some(crate::tui::navigation::Visit::Shown)
-                    ));
+                    let visit = nav.bury_buffer(width, 30).unwrap();
+                    nav.finish_visit_for_test(visit, width, 30);
                     assert_eq!(nav.current_path, path);
                 }
             }

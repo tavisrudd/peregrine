@@ -3400,7 +3400,7 @@ impl Navigation {
                     )))
                 }
             }
-            Opened::Reload(_) | Opened::RetainedMode(_) | Opened::Kill(_) => {
+            Opened::Reload(_) | Opened::RetainedMode(_) => {
                 Err(io::Error::other("Reload result cannot follow a link"))
             }
             Opened::FreshSource(prepared) => {
@@ -3553,6 +3553,31 @@ impl Navigation {
     }
 
     /// Show a source file an [`OpenJob`] opened for a followed link.
+    /// Integration tests drive the real visit owner at their terminal geometry.
+    #[cfg(test)]
+    pub(super) fn finish_visit_for_test(&mut self, visit: Visit, width: usize, height: usize) {
+        let mut slot = match visit {
+            Visit::Shown => return,
+            Visit::Pending(pending) => Some(pending),
+            Visit::Failed(_, error) => panic!("{error}"),
+        };
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        while slot.is_some() {
+            if let Some(update) = self.poll_visit(&mut slot, super::ScreenSize { width, height }) {
+                match update {
+                    VisitUpdate::Returned { .. }
+                    | VisitUpdate::Reloaded { installed: true }
+                    | VisitUpdate::Retrying { .. }
+                    | VisitUpdate::Killed { empty: false, .. } => {}
+                    VisitUpdate::ReturnFailed(error) => panic!("{error}"),
+                    _ => panic!("visit did not publish"),
+                }
+            }
+            assert!(std::time::Instant::now() < deadline, "visit did not finish");
+            std::thread::yield_now();
+        }
+    }
+
     #[cfg(test)]
     pub(super) fn finish_source_open(&mut self, next: impl IntoSourceProvider) {
         let next = next.into_source_provider();
@@ -6209,6 +6234,59 @@ mod tests {
         };
         assert!(nav.checked_fresh_source(*prepared).is_err());
         assert_eq!(nav.current_path, files.b);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn fresh_source_resize_retains_origin_and_target_publication_guards() {
+        for superseded in [false, true] {
+            let (files, mut nav) = source_recovery_fixture("fresh-source-resize-guards", WIDTH);
+            let key = (files.rust.clone(), None);
+            let saved = nav
+                .file_history
+                .iter()
+                .rev()
+                .find(|mark| mark.path == files.rust)
+                .unwrap()
+                .clone();
+            let receipt = checked_out_receipt(&mut nav, &key);
+            let runtime = receipt.runtime.unwrap();
+            let replacement = files.root.join("replacement.rs");
+            let text = fs::read_to_string(&files.rust)
+                .unwrap()
+                .replace("first", "fresh");
+            fs::write(&replacement, text).unwrap();
+            fs::rename(replacement, &files.rust).unwrap();
+            let Visit::Pending(mut pending) = nav.visit(saved, Return::History, WIDTH, HEIGHT)
+            else {
+                panic!("source return")
+            };
+            pending.job.wait_ready();
+            let size = super::super::ScreenSize {
+                width: 54,
+                height: 20,
+            };
+            let mut slot = Some(pending);
+            assert!(matches!(
+                nav.poll_visit(&mut slot, size),
+                Some(VisitUpdate::Retrying { .. })
+            ));
+            slot.as_mut().unwrap().job.wait_ready();
+            let selected = if superseded {
+                let path = files.root.join("selected.org");
+                fs::write(&path, "* Selected\n").unwrap();
+                nav.follow_now(&files.link(&path, None)).unwrap();
+                path
+            } else {
+                nav.store.kill(runtime.buffer).unwrap();
+                files.b.clone()
+            };
+            assert!(matches!(
+                nav.poll_visit(&mut slot, size),
+                Some(VisitUpdate::ReturnFailed(_))
+            ));
+            assert_eq!(nav.current_path, selected);
+        }
     }
 
     #[test]

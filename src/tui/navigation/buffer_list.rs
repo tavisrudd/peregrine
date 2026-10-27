@@ -801,14 +801,14 @@ mod tests {
             .window_buffers
             .contains(&(b.clone(), None)));
         let killed = nav.selected_id.unwrap();
-        assert!(matches!(
-            nav.kill_buffer(
+        let visit = nav
+            .kill_buffer(
                 &SessionData::with_log(&MessageLog::default()),
                 WIDTH,
-                HEIGHT
-            ),
-            Some(Visit::Shown)
-        ));
+                HEIGHT,
+            )
+            .unwrap();
+        nav.finish_visit_for_test(visit, WIDTH, HEIGHT);
         assert_eq!(paths(&nav), [a.clone(), c.clone()]);
         assert!(nav.select_parked(RIGHT));
         assert_eq!(paths(&nav), [c.clone(), a.clone()]);
