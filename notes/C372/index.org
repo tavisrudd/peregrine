@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C372
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User-approved in the backlog survey, 2026-10-05; agent-found: two spaces after the wrap sigil on Org quote rows
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
 :ID: org:01a10f10-2798-7345-9c99-e5aca8744c74
 :ADDED: [2026-10-05 Mon 19:34]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-26 Mon 19:02]
+  Agent: opus-5.5-medium
+  Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
 :END:
 #+title: C372 — Org quote continuation spacing
 #+date: 2026-10-05

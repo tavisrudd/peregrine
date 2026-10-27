@@ -148,7 +148,6 @@ One implementer for the group; each card is its own commit.
 - [[file:../C334/index.org][C334]] — Investigate phone file-picker preview latency.
 - [[file:../C349/index.org][C349]] — Strengthen source scroll comparison and sample completeness.
 - [[file:../C369/index.org][C369]] — Frame observer stage-completion barrier.
-- [[file:../C372/index.org][C372]] — Org quote continuation spacing.
 - [[file:../C384/index.org][C384]] — Move the split window's first reflow off the UI thread.
 - [[file:../C385/index.org][C385]] — Reload and file-change notices for parked windows.
 - [[file:../C388/index.org][C388]] — Window switching while a picker or isearch is open.
