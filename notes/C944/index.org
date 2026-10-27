@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C944
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C943 bisect 2026-10-27: C112 a62003c4 adds 3.5-7% print instructions
 :CREATED_BY: opus-5.5-medium
@@ -17,6 +17,11 @@ CLOCK: [2026-10-27 Tue 08:20]--[2026-10-27 Tue 08:46] => 0:26
 CLOCK: [2026-10-27 Tue 08:49]--[2026-10-27 Tue 08:55] => 0:06
 CLOCK: [2026-10-27 Tue 08:55]--[2026-10-27 Tue 08:59] => 0:04
 CLOCK: [2026-10-27 Tue 08:59]--[2026-10-27 Tue 09:01] => 0:02
+CLOCK: [2026-10-27 Tue 09:08]--[2026-10-27 Tue 09:11] => 0:03
+CLOCK: [2026-10-27 Tue 09:12]--[2026-10-27 Tue 09:12] => 0:00
+CLOCK: [2026-10-27 Tue 09:13]--[2026-10-27 Tue 09:26] => 0:13
+CLOCK: [2026-10-27 Tue 09:27]--[2026-10-27 Tue 09:32] => 0:05
+CLOCK: [2026-10-27 Tue 09:44]--[2026-10-27 Tue 09:52] => 0:08
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-27 Tue 08:16]
@@ -58,6 +63,40 @@ CLOCK: [2026-10-27 Tue 08:59]--[2026-10-27 Tue 09:01] => 0:02
 - Clock-out [2026-10-27 Tue 09:01]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a17dcf-496d-72a2-9d97-97f66fac4542
+- Clock-in [2026-10-27 Tue 09:08]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17def-9017-73e2-9e2d-46458c5f4020
+- Clock-out [2026-10-27 Tue 09:11]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17def-9017-73e2-9e2d-46458c5f4020
+- Clock-in [2026-10-27 Tue 09:12]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17dcf-496d-72a2-9d97-97f66fac4542
+- Clock-out [2026-10-27 Tue 09:12]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17dcf-496d-72a2-9d97-97f66fac4542
+- Clock-in [2026-10-27 Tue 09:13]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17def-9017-73e2-9e2d-46458c5f4020
+- Clock-out [2026-10-27 Tue 09:26]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17def-9017-73e2-9e2d-46458c5f4020
+- Clock-in [2026-10-27 Tue 09:27]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17def-9017-73e2-9e2d-46458c5f4020
+- Clock-out [2026-10-27 Tue 09:32]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17def-9017-73e2-9e2d-46458c5f4020
+- Clock-in [2026-10-27 Tue 09:44]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17def-9017-73e2-9e2d-46458c5f4020
+- Clock-out [2026-10-27 Tue 09:52]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17def-9017-73e2-9e2d-46458c5f4020
+- Card state STARTED → DONE [2026-10-27 Tue 09:57]
+  Note: 8a15c97e landed; round 2 archived (no gain)
+  Agent: opus-5.5-medium
+  Session-ID: 5af088f9-b20d-428b-a0bc-2bc332248475
 :END:
 #+title: C944 — Timestamp-aware word scan costs prose rendering
 #+date: 2026-10-27
@@ -450,10 +489,15 @@ Verdict: approve the plan; 0 defects. No implementation is present on
   motion or scroll study is proposed. The stop rule and finite budget stay
   binding if the attempted fast path cannot preserve these semantics.
 
-* TODO Remove the remaining per-timestamp overhead
+* CANCELLED Remove the remaining per-timestamp overhead
 :PROPERTIES:
 :ID: org:01a17e18-e8e6-753d-90bd-f30b24748c74
 :ADDED: [2026-10-27 Tue 09:02]
+:END:
+:LOGBOOK:
+- State "CANCELLED"       from "TODO" [2026-10-27 Tue 09:57] \\
+  Agent: opus-5.5-medium
+  Session-ID: 5af088f9-b20d-428b-a0bc-2bc332248475
 :END:
 
 The first fix landed as =8a15c97e= and recovered most of C112's cost; the
@@ -468,3 +512,212 @@ bookkeeping. Remove those, keeping output and every test unchanged.
   at both widths in one quiet-host release comparison, with output parity
   against =8a15c97e=; the review worker reviews the branch.
 - Plan first, as before: a short plan under this heading, then wait.
+
+Plan for review; implementation waits for approval.
+
+1. Change only the shared scanner/wrapper in
+   [[file-rev:8a15c97e:src/render.rs][the landed implementation]].
+   Keep the shared timestamp grammar and every existing test body unchanged.
+2. Classify a validated extent once for printable ASCII, tabs, escapes and
+   Unicode. Count plain ASCII dates directly; do not force =ascii=false=
+   or a whole-word =visible_width= pass. Keep whole-word measurement for
+   Unicode/escape cases and clusters crossing into suffixes, plus destination
+   tab stops. Expected saving: two searches and a width pass per ASCII date.
+3. When a recognized date ends a visible prefix, retain its validated end
+   in one iterator-local pending record. Consume it on the next call without
+   another grammar check. No allocation, global state or new recognizer;
+   rejected candidates retain ordinary scanning. This saves one grammar call.
+4. Represent timestamp tabs and zero-space adjacency with one compact
+   exceptional-layout classification. Ordinary wrapping consumes cached width
+   and its normal one-space gap without tab or separator setup. Keep one
+   wrapper loop and source separator offsets; only tabbed words remeasure
+   destination width after a row break. Preserve SGR-only prefixes, Unicode,
+   adjacent dates, ranges, punctuation and the width-14 long-word breaker.
+5. Run unchanged scanner, timestamp, prefix, oversized, tab, source/link,
+   numbered-marker and allocation regressions. Report missing coverage before
+   proposing any existing-test edit. Run formatting, clippy and final rebased
+   workspace checks; record each commit's net production-line change.
+6. Freeze the full bench corpus from =8a15c97e=; require byte-identical pretty
+   output against it at 100/54 columns. Reuse retained native controls where
+   present, retain missing controls before source edits, and retain the
+   committed candidate identically. Parity is an output check, not another
+   counter comparison. No runtime behavior or correspondence may change.
+7. After builds finish, report =state=measure= and wait for quiet-host GO.
+   Run one unchanged =scripts/bench_ab.py= print comparison against
+   =4e1488f8= on core 18: window plan/README, 100/54 columns, six rotating
+   rounds/path layouts, N/2N, A/A nulls, disabled ASLR and private defaults.
+   Use =--synthetic-blocks 0=; declare only the known old-output differences.
+   Record round loads, ratios and null limits. No motion, scroll, picker,
+   counter changes or repeat comparisons. Require within 1% at both widths
+   and branch review. Stop on grammar-per-byte necessity, scope ambiguity or
+   the two-approach/two-hour budget; record a loss or inconclusive result.
+
+** Plan review 2026-10-27
+:PROPERTIES:
+:ID: org:01a17e22-d299-75ef-9f92-793a0c54f505
+:ADDED: [2026-10-27 Tue 09:12]
+:END:
+Verdict: approve; 0 defects. Reviewed before implementation, with branch
+and main both at =3b2b4f7c=.
+
+The three changes address the review's concrete overhead: one extent
+classification replaces independent searches and avoids whole-word width
+measurement for printable ASCII dates; an iterator-local pending extent
+avoids recognizing the same opener twice after a visible prefix; one
+exceptional-layout classification moves timestamp tabs and zero-space gaps
+out of ordinary-word setup. Keep the shared grammar and wrapper loop.
+A valid classification must still distinguish nonprinting ASCII from
+printable ASCII: byte length is a width only for the printable case.
+Unicode or escape-bearing words retain the whole-word fallback, including
+clusters crossing the timestamp/suffix boundary. Destination tab width is
+recomputed after a row break, never cached as an input-position fact.
+
+The pending extent is sound under the plan's next-call restriction. Words
+owns one immutable line and has no seek/reset API. Returning a visible
+prefix leaves at at exactly the recognized opener; the next call consumes
+that extent once, before it can advance elsewhere. Store the opener offset
+with the end, or make that equality an explicit invariant; never use an
+unqualified end as a general cache hit. Initialize pending empty for every
+new iterator and clear it on consumption. WrapArena's three-word lookahead,
+row breaks and oversized-word continuation consume scanned words without
+rewinding Words, so wrapping cannot make an old extent applicable again.
+Rejected candidates must not populate pending. Adjacent timestamps each
+establish their own boundary; SGR-only prefixes do not split prematurely.
+
+Ordinary words still need correct source separator offsets for provenance.
+The default one-space layout applies only when a row already has a word;
+zero-space adjacency remains exceptional, including an ordinary-looking
+prefix before a date. Keep tab width, zero-space boundaries and styling
+independent facts in the compact classification. The unchanged tests cover
+attached ASCII/Unicode prefixes, adjacent dates, rejected/nested openers,
+SGR, NBSP, ranges/repeaters, source/link mapping and width-14 breaking.
+All existing test bodies and allocation assertions stay unchanged. No test
+deletion, new allocation, caller branch or wider renderer change is needed.
+
+The measurement plan matches this task: one quiet-host release counter
+comparison against 4e1488f8, window plan/README at 100 and 54, six rotating
+rounds/layouts, N/2N, A/A, core 18, ASLR off and private defaults. The separate
+full-corpus pretty parity check against 8a15c97e is output validation, not
+a second counter study. Retain known older-arm output differences only;
+keep the within-1% requirement and inconclusive/loss stop outcome. The
+state=measure and GO barrier, unchanged counters and no repeat comparisons
+are explicit. No build, test or measurement was run for this plan review.
+
+** Remaining-overhead checkpoints
+:PROPERTIES:
+:ID: org:01a17e2f-8499-7626-a89a-166ac09ac5b9
+:ADDED: [2026-10-27 Tue 09:26]
+:END:
+The three approved overhead changes are committed separately. Every step
+passes formatting, clippy and the renderer suite. The full workspace suite
+passes on final rebased tip =6ad24891=. This task changes no test bodies or
+grammar. The rebase incorporates upstream test-only edits; its production
+renderer is byte-identical to measured commit =35455c94=.
+
+| Commit   | Overhead                         | Added | Removed | Net |
+|----------+----------------------------------+-------+---------+-----|
+| 80021010 | Printable ASCII timestamp widths | 22    | 6       | +16 |
+| 540fbdce | Repeated prefix grammar check    | 11    | 1       | +10 |
+| 6ad24891 | Ordinary tab/gap setup           | 41    | 14      | +27 |
+
+These are production source-line deltas, including comments; no test lines
+changed. The retained and measured tip is =35455c94=; the final rebase
+preserves its production renderer and the three separate overhead commits.
+The retained =8a15c97e4abc= parity control and frozen corpus are ready. Candidate
+=35455c94f919= is retained as a clean native release arm with Rust 1.99.0,
+matching both controls' compiler/profile/target settings. The unchanged
+retention recipe built application binaries only; no scroll test arm is used.
+
+Pretty output is byte-identical against =8a15c97e= over its frozen default
+bench documents and the source-heavy fixture at 100 and 54 columns, for N
+and 2N inputs. The check uses private built-in faces and forced pretty color;
+no counters or latency results are collected. Existing test bodies and the
+shared grammar remain unchanged. The single release comparison is complete;
+the measured window-plan medians miss the within-1% gate, as recorded below.
+
+Preparation resumed after supervisor RELEASE; measurement began only after
+=state=measure= and quiet-host GO. The approved single comparison is complete.
+No rerun, counter change, motion, scroll or picker study was performed.
+
+** Remaining-overhead measurement
+:PROPERTIES:
+:ID: org:01a17e43-be34-7504-a6f3-83dd6b6fddb7
+:ADDED: [2026-10-27 Tue 09:48]
+:END:
+Results are ready for review; the within-1% gate is not met for window
+plan. README medians are inside 1% with tight nulls. Window-plan medians
+are above 1% and its nulls are noisy, so this is not a demonstrated win or
+an accepted performance exception. The task and branch-review gate remain
+open. No rerun or follow-up source change was made.
+
+The single approved quiet-host comparison used retained native release
+control =4e1488f8248d= and candidate =35455c94f919=, both clean, Rust 1.99.0,
+core 18, six rotating rounds/path layouts, N/2N differencing, disabled ASLR,
+private default faces and unchanged pretty forced-color counter policy.
+Counter enablement was 100%; =perf_event_paranoid=-1= remained unchanged.
+No cycle or wall-time result informs acceptance. The mailbox received
+=state=measurement-finished= as soon as the comparison process ended.
+
+| Case            | Instruction median | A/A median |
+|-----------------+--------------------+------------|
+| Window plan 100 | 1.02503            | 1.00126    |
+| Window plan 54  | 1.02217            | 1.00250    |
+| README 100      | 1.00775            | 0.99915    |
+| README 54       | 1.00744            | 1.00018    |
+
+| Case            | Instruction range | A/A range       |
+|-----------------+-------------------+-----------------|
+| Window plan 100 | 0.96841-1.08834   | 0.99338-1.06403 |
+| Window plan 54  | 1.01753-1.08114   | 0.94190-1.01172 |
+| README 100      | 1.00557-1.01854   | 0.99807-1.00006 |
+| README 54       | 1.00576-1.00980   | 0.99862-1.00078 |
+
+| Round | Load |
+|-------+------|
+| 1     | 1.73 |
+| 2     | 1.73 |
+| 3     | 1.73 |
+| 4     | 1.73 |
+| 5     | 1.73 |
+| 6     | 1.67 |
+
+The raw instruction medians are +2.50%/+2.22% for window plan and
++0.78%/+0.74% for README at 100/54 columns. The noisy window-plan ranges
+limit precision; their candidate medians do not satisfy the original gate.
+This comparison does not isolate the contribution of individual commits.
+The earlier first-fix cohort is a different run, so no causal per-step cost
+is inferred by dividing their medians. The separate commits preserve the
+requested review boundaries.
+
+Output against the older control matches at 100 columns and has only the
+declared historical differences for window plan and README at 54 columns.
+The separate full-corpus pretty-output check against =8a15c97e= passes at
+both widths and N/2N. There is no new output behavior change.
+
+Final rebased tip =6ad24891= passes formatting, clippy and the full workspace
+suite. Its production renderer is identical to measured =35455c94=; the
+rebase includes upstream test-only edits, while this task's commits change
+no test bodies. The documentation search found no stale contract. Required
+review and performance acceptance remain pending; ready is a result-review
+handoff, not a claim that the failed window-plan gate passed.
+
+Supervisor HOLD arrived after the final checks had started. The running
+clippy check completed successfully; no new build, test or measurement was
+started during HOLD. RELEASE resumed the final handoff; no further build,
+test or measurement was needed.
+
+** Supervisor decision
+:PROPERTIES:
+:ID: org:01a17e4b-b6e7-74d1-97e7-73669a4667e0
+:ADDED: [2026-10-27 Tue 09:57]
+:END:
+The three overhead commits are not landed; they are kept on the branch
+=archive/C944-timestamp-overhead-round2=. In the one quiet-host comparison
+against =4e1488f8=, README (tight A/A within 0.2 percent) measured +0.78 and
++0.74 percent at 100 and 54 columns, slightly above the landed first fix
+(+0.57 and +0.34 percent), so the named overhead was not where the remaining
+cost lives. Window-plan nulls were noisy again (0.94 to 1.06), so its
++2.2 to +2.5 percent is not a reliable reading. The landed first fix
+(=8a15c97e=) stands; the remaining README cost is inside the 1 percent gate,
+and the window-plan remainder is within that document's own measurement
+noise.
