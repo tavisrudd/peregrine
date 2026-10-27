@@ -3807,17 +3807,20 @@ mod tests {
         );
     }
 
+    #[cfg(unix)]
     #[test]
     fn a_timed_out_scan_is_a_partial_listing_not_an_error() {
-        let unique = SystemTime::now()
-            .duration_since(SystemTime::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
-        let root = std::env::temp_dir().join(format!("ov-scan-deadline-{unique}"));
-        fs::create_dir_all(&root).unwrap();
-        fs::write(root.join("a.md"), "# A\n").unwrap();
-        let scan_root = root.clone();
-        // A deadline already past: the rg run is killed at once.
+        if !crate::test_fixtures::run_isolated(
+            "tui::file_picker::tests::a_timed_out_scan_is_a_partial_listing_not_an_error",
+            |_| {},
+        ) {
+            return;
+        }
+        let fixture = crate::test_fixtures::FixtureDir::new(&[("a.md", b"# A\n")]);
+        fixture.executable("rg", b"#!/bin/sh\nexec sleep 30\n");
+        fixture.prepend_to_path();
+        let scan_root = fixture.path().to_owned();
+        // The fixture cannot complete before the expired deadline stops it.
         let job = super::WorkerJob::spawn_with_deadline(
             "Project scan",
             std::time::Duration::ZERO,
@@ -3836,7 +3839,6 @@ mod tests {
             .notice
             .as_ref()
             .is_some_and(|notice| notice.contains("partial")));
-        fs::remove_dir_all(root).unwrap();
     }
 
     #[cfg(unix)]
