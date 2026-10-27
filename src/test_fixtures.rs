@@ -196,6 +196,31 @@ impl FixtureDir {
     pub(crate) fn path(&self) -> &Path {
         &self.root
     }
+
+    /// Publish only after the executable writer is closed.
+    #[cfg(unix)]
+    pub(crate) fn executable(&self, name: &str, bytes: &[u8]) {
+        use std::io::Write;
+        use std::os::unix::fs::PermissionsExt;
+        let path = self.root.join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let mut file = tempfile::NamedTempFile::new_in(path.parent().unwrap()).unwrap();
+        file.write_all(bytes).unwrap();
+        file.as_file()
+            .set_permissions(std::fs::Permissions::from_mode(0o755))
+            .unwrap();
+        file.into_temp_path().persist(path).unwrap();
+    }
+
+    /// Process-wide mutation: call only inside a run_isolated child.
+    #[cfg(unix)]
+    pub(crate) fn prepend_to_path(&self) {
+        let mut paths = vec![self.path().to_owned()];
+        paths.extend(std::env::split_paths(
+            &std::env::var_os("PATH").unwrap_or_default(),
+        ));
+        std::env::set_var("PATH", std::env::join_paths(paths).unwrap());
+    }
 }
 
 impl Drop for FixtureDir {

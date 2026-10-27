@@ -173,20 +173,9 @@ mod tests {
         ) {
             return;
         }
-        let fixture = FixtureDir::new(&[
-            ("source.org", b"* Source\n"),
-            ("git", b"#!/bin/sh\nhead -c 1048577 /dev/zero\n"),
-        ]);
-        fs::set_permissions(
-            fixture.path().join("git"),
-            fs::Permissions::from_mode(0o755),
-        )
-        .unwrap();
-        let mut paths = vec![fixture.path().to_owned()];
-        paths.extend(std::env::split_paths(
-            &std::env::var_os("PATH").unwrap_or_default(),
-        ));
-        std::env::set_var("PATH", std::env::join_paths(paths).unwrap());
+        let fixture = FixtureDir::new(&[("source.org", b"* Source\n")]);
+        fixture.executable("git", b"#!/bin/sh\nhead -c 1048577 /dev/zero\n");
+        fixture.prepend_to_path();
         let mut info =
             crate::tui::file_info::FileInfo::open(fixture.path().join("source.org"), None);
         let until = std::time::Instant::now() + Duration::from_secs(5);

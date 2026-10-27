@@ -644,21 +644,9 @@ mod tests {
         ) {
             return;
         }
-        use std::os::unix::fs::PermissionsExt;
-        let fixture = crate::test_fixtures::FixtureDir::new(&[(
-            "git",
-            b"#!/bin/sh\nhead -c 67108865 /dev/zero\n",
-        )]);
-        fs::set_permissions(
-            fixture.path().join("git"),
-            fs::Permissions::from_mode(0o755),
-        )
-        .unwrap();
-        let mut paths = vec![fixture.path().to_owned()];
-        paths.extend(std::env::split_paths(
-            &std::env::var_os("PATH").unwrap_or_default(),
-        ));
-        std::env::set_var("PATH", std::env::join_paths(paths).unwrap());
+        let fixture = crate::test_fixtures::FixtureDir::new(&[]);
+        fixture.executable("git", b"#!/bin/sh\nhead -c 67108865 /dev/zero\n");
+        fixture.prepend_to_path();
         let error =
             super::git_tracked(fixture.path(), &[fixture.path().join("source.org")]).unwrap_err();
         assert_eq!(
