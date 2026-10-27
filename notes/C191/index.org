@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C191
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C186 agent 2026-09-29: landing heading above the preview window falls back to moving point in the old layout for one frame; end-of-buffer preview keeps the old offset
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,21 @@
 :ID:       org:01a0f0e0-5887-7ad7-9d7f-4350c7070011
 :ADDED:    [2026-09-29 Tue 22:53]
 :END:
+:CLOCK:
+CLOCK: [2026-10-26 Mon 18:19]--[2026-10-26 Mon 19:19] => 1:00
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-26 Mon 18:19]
+  Agent: opus-5.5-medium
+  Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
+- Clock-in [2026-10-26 Mon 18:19]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17a1d-0ec7-74a0-a46e-69b2e4b5ef4a
+- Clock-out [2026-10-26 Mon 19:19]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17a1d-0ec7-74a0-a46e-69b2e4b5ef4a
+- Card state STARTED → DONE [2026-10-26 Mon 19:30]
+  Note: Landed b59b866d (reviewed, 0 defects)
   Agent: opus-5.5-medium
   Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
 :END:
@@ -61,12 +74,64 @@ evidence before closing any historical case.
   the preview and the final view agree near the end of the buffer; the
   frame checker covers both; =bench_ab.py= no regression.
 
-* TODO One state per staged change
+
+Out of scope: auxiliary link-preview timing/readiness policy (including C932),
+new publication owners, copied rendering paths, and unrelated renderer syntax.
+
+The existing document window, geometry-transfer and viewport-preview owners
+may carry a staged landing without changing the displayed point. Allowed
+paths also include =src/tui/document_view.rs=,
+=src/tui/document_view/viewport_preview.rs=,
+=src/tui/document_view/reload.rs=, =src/tui/preparation/geometry.rs= and their
+existing tests, plus the render, drawing/input, background-work, UI-testing
+and measurement context docs when their current descriptions change.
+
+Done when:
+- [X] A deterministic regression exposes the no-preview fallback moving
+  point in the old projection; staged publication preserves the previous
+  frame whole until coherent new rows and landing are available.
+- [X] Separate regressions compare preview and final viewport rows near
+  end of buffer and within a folded list item's partial slice; each
+  historical case is fixed or ruled out with current-code evidence.
+- [X] Completed-frame evidence at 100 and 54 columns covers the cases,
+  with private-terminal text checks and opened screenshots.
+- [X] The standard retained fast instruction guard (through =bench_ab.py=)
+  passes on core 20. Formatting, focused tests, warning-free clippy, final
+  rebased workspace tests and documentation/card checks pass.
+
+Stop and record if:
+- A new owner, copied implementation or user-visible policy is needed;
+  ask first, especially for link-preview readiness policy.
+- A correct fix needs unbounded synchronous rendering or mixes old point,
+  viewport or header state with new rows.
+- Two approaches or about two hours fail to meet these gates.
+
+* DONE One state per staged change
 :PROPERTIES:
 :ID: org:01a179a9-c24e-77d2-a9d2-95b71af0831e
 :ADDED: [2026-10-26 Mon 12:22]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-26 Mon 19:19] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17a1d-0ec7-74a0-a46e-69b2e4b5ef4a
+:END:
 
+
+Ready in =b59b866d=. Final rebased workspace tests against the live Org corpus,
+formatting and warning-free clippy pass. The C191 patch is unchanged from the
+retained instruction comparison. Temporary fixtures and private terminals are
+cleaned up.
+
+Implementation: [[file-rev:b59b866d:src/tui/preparation.rs][stage admission]],
+[[file-rev:b59b866d:src/tui/document_view/projection.rs][bounded previews]] and
+[[file-rev:b59b866d:src/tui/document_view/reload.rs][geometry restoration]].
+
+Staged changes retain the previous displayed point when a bounded preview
+cannot represent the new state. Landing intent reaches the existing guarded
+geometry publication separately. Accepted previews retain the structural/fold
+context and visible rows they need, share the final EOF clamp, and restore
+painted body offsets through the existing header-boundary placement policy.
 
 Reproduction (2026-10-26): The race window still exists by code-path review.
 [[file-rev:cfcbce53:src/tui/document_view/projection.rs][prepare_viewport_preview]]
@@ -78,6 +143,101 @@ moves the point in the current layout before starting the worker stage
 frame before the background projection lands. I did not run a timing replay.
 The end-of-buffer and folded-partial-slice cases need separate checks.
 Recommend real bug.
+
+** Preparation findings
+:PROPERTIES:
+:ID: org:01a17af9-1ff8-7184-b021-5a96507e1438
+:ADDED: [2026-10-26 Mon 18:28]
+:END:
+The deterministic fallback regression fails on the original path: initiating
+the fold moves the displayed point and viewport to the remote heading before
+worker publication. A retained source-line landing now travels through the
+existing window geometry capture instead of changing the old projection.
+
+The preview cases use independent fixtures. No auxiliary link-preview
+owner or readiness policy is involved. All new work is on cold stage requests;
+warm drawing and motion add no loop or allocation. The fast guard checks those
+warm paths, not stage-completion latency.
+
+
+The retained control at =82936c64= shows an intermediate body in each
+remote-landing, EOF drawer and long-list-item replay at both widths. The
+completed-frame checker compares every command frame with the preceding and
+settled viewports, excluding palette allocations and echo notices. The
+settled header anchor participates in these isolated cases. No worker delay
+or readiness-policy override is injected.
+
+The EOF replay also loses paragraph indentation/wrapping when its slice starts
+inside a paragraph. Bounded previews now require an opener or nearby known
+scope start, sufficient visible rows, and contained fold context. Otherwise
+they retain the previous frame. Complete previews use the final EOF clamp.
+Existing anchor-preview fixtures now supply a nearby structural boundary;
+the separate partial-slice regressions require refusal rather than invented
+context or an unbounded scan.
+
+
+A complete EOF control also exposed a coordinate mismatch: preview offsets
+name painted body rows, while ordinary geometry captures name logical tops.
+The existing geometry-restoration owner now carries that distinction and uses
+its shared header-boundary conversion when placing preview rows. The EOF
+regression compares painted rows and point offset, rather than equating a
+logical top with a body top. This extends the same allowed geometry owner;
+no second placement implementation or header policy was added.
+
+
+Candidate frame replays pass remote landing, partial and complete EOF, and long
+list-item folding at 100 and 54 columns. The retained control fails each
+historical case. Opened private-terminal screenshots show the correct fold
+markers, following rows, paragraph indentation, drawer contents and modelines
+at both widths. Focused preview/stage/geometry tests and warning-free clippy
+pass; the frame-checker unit suite also passes. Link-preview readiness code
+and policy are unchanged.
+
+
+The retained fast instruction guard on core 20 passes every quick workload,
+including its interleaved A/A checks, for =30b358e2= versus =6f00f6d2=.
+The comparison isolates this fix on its rebased main parent. It covers warm
+motion and drawing, not stage-completion latency.
+
+#+begin_src sh
+# Python needs pyte; keep TMPDIR and XDG homes in private scratch.
+python3 scripts/frame_check.py --staged-previews \
+  --binary target/debug/org-view --widths 100,54
+#+end_src
+
+
+** Review 2026-10-26
+:PROPERTIES:
+:ID: org:01a17b30-21e2-762b-8881-4e172b63fbea
+:ADDED: [2026-10-26 Mon 19:28]
+:END:
+=b59b866d=: land. No defects found.
+
+The [[file-rev:b59b866d:src/tui/preparation.rs][stage admission path]]
+retains landing intent without changing the old displayed point or viewport.
+The existing guarded geometry owner carries that intent to prepared rows;
+failed stages release it. This closes the named race independently of worker
+timing. Preview eligibility checks require structural/fold context and enough
+known rows; complete EOF previews share the final clamp. The shared geometry
+adapter converts preview body offsets through the existing header policy.
+
+Restoring old fallback movement makes the point-preservation regression fail.
+Restoring the old preview/geometry rules separately makes the EOF row-equality
+and folded-item refusal regressions fail. The restored candidate's fallback
+and stage-adoption tests pass. Temporary source edits were restored.
+
+Independent completed-frame replay covers remote landing, partial and complete
+EOF, and folded items at 100 and 54 columns: every case has zero findings.
+Private-terminal checks cover the same cases; all screenshots were opened.
+Fold markers, following rows, drawer contents, paragraph wrapping and modelines
+are coherent. No worker delay or alternate readiness policy was injected.
+
+Auxiliary link-preview readiness is unchanged. No UI-thread wait, second
+publication owner or warm per-frame loop is added. The recorded core-20 fast
+guard passes with interleaved A/A; its C191 production patch is identical to
+this tip. It measures warm work rather than stage latency and was not rerun.
+The worker records formatting, clippy and final workspace tests as passing;
+routed context docs describe the new landing and geometry contract.
 
 * COMMENT grooming
 :PROPERTIES:
