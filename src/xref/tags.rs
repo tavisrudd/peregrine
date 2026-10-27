@@ -503,7 +503,7 @@ mod tests {
 
     #[test]
     fn haskell_declarations_are_scoped_and_named() {
-        let source = "module Example.Core where\nimport Data.List\nfoo, bar :: Int -> Int\nfoo x = x\nfoo y = y\nvalue = foo 1\ndata Thing = One | Rec { left, right :: Int }\nnewtype Wrap = Wrap { unwrap :: Int }\ntype Alias = Int\nclass Showish a where\n  showish :: a -> String\ninstance Showish Thing where\n  showish x = \"foo\"\nuse r = r { left = 1 }\nlocal x = let hidden = x in hidden\n-- phantom = 1\n";
+        let source = "module Example.Core where\nimport Data.List\nfoo, bar :: Int -> Int\nfoo x = x\nfoo y = y\nvalue = foo 1\ndata Thing = One | Rec { left, right :: Int }\nnewtype Wrap = Wrap { unwrap :: Int }\ntype Alias = Int\nclass Showish a where\n  showish :: a -> String\n  a `classOp` b = a\ninstance Showish Thing where\n  showish x = \"foo\"\n  a `instanceOp` b = a\nuse r = r { left = 1 }\nlocal x = let hidden = x in hidden\ndata Pair a = a `MkPair` a\nleft `combine` right = left + right\nuseInfix a b = a `notDefinition` b\n-- phantom = 1\n";
         let language = tree_sitter_haskell::LANGUAGE.into();
         let mut parser = Parser::new();
         parser.set_language(&language).unwrap();
@@ -552,6 +552,36 @@ mod tests {
             .iter()
             .any(|(name, _)| ["Data.List", "x", "y", "r", "hidden", "phantom"].contains(name)));
         assert_eq!(names.iter().filter(|(name, _)| *name == "left").count(), 1);
+        for (name, declaration, kind) in [
+            ("MkPair", " a `MkPair` a", DefinitionKind::Variant),
+            (
+                "combine",
+                "left `combine` right = left + right",
+                DefinitionKind::Function,
+            ),
+            ("classOp", "a `classOp` b = a", DefinitionKind::Function),
+            (
+                "instanceOp",
+                "a `instanceOp` b = a",
+                DefinitionKind::Function,
+            ),
+        ] {
+            let found: Vec<_> = defs
+                .iter()
+                .filter(|d| &source[d.name.clone()] == name)
+                .collect();
+            assert_eq!(
+                found.len(),
+                1,
+                "{name}: {names:?}; {}",
+                tree.root_node().to_sexp()
+            );
+            assert_eq!(found[0].kind, kind);
+            assert_eq!(&source[found[0].bytes.clone()], declaration);
+            assert_eq!(found[0].name.start, source.find(name).unwrap());
+            assert_eq!(found[0].name.end, found[0].name.start + name.len());
+        }
+        assert!(!names.iter().any(|(name, _)| *name == "notDefinition"));
         let foo: Vec<_> = defs
             .iter()
             .filter(|d| &source[d.name.clone()] == "foo")

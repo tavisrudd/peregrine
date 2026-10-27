@@ -725,6 +725,28 @@ mod tests {
                 .collect::<Vec<_>>(),
             [(1, Some(1)), (2, Some(1)), (3, Some(1))]
         );
+        std::fs::write(
+            &target,
+            "data Pair a = a `MkPair` a\nleft `combine` right = left + right\n",
+        )
+        .unwrap();
+        std::fs::write(
+            &origin,
+            "caller x y = x `combine` y\nother x y = x `MkPair` y\n",
+        )
+        .unwrap();
+        for (name, line, column) in [("MkPair", 1, 18), ("combine", 2, 7)] {
+            let query = XrefQuery {
+                mode: mode_for(&origin),
+                ..rust_query(&directory, &origin, name)
+            };
+            let locations = search(&WorkerPermit::for_test(), &query).unwrap();
+            assert_eq!(locations.len(), 1, "{name}: {locations:?}");
+            assert_eq!(
+                (&locations[0].path, locations[0].line, locations[0].column),
+                (&target, line, Some(column))
+            );
+        }
         let origin = directory.join("caller.ts");
         let target = directory.join("jsx.tsx");
         std::fs::write(&origin, "jsx_needle();\n").unwrap();

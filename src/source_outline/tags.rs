@@ -263,7 +263,7 @@ mod tests {
 
     #[test]
     fn haskell_outline_nests_constructors_fields_and_methods() {
-        let source = b"module Example where\ndata Thing = Rec { field :: Int }\nclass C a where\n  method :: a -> Int\n";
+        let source = b"module Example where\ndata Thing = Rec { field :: Int }\nclass C a where\n  method :: a -> Int\ndata Pair a = a `MkPair` a\nleft `combine` right = left\nuse x y = x `notDefinition` y\n";
         let symbols = crate::source_outline::parse(&mode::HASKELL_MODE, source);
         let facts: Vec<_> = symbols
             .iter()
@@ -277,7 +277,11 @@ mod tests {
                 ("Rec", 1, 2, 2),
                 ("field", 2, 2, 2),
                 ("C", 0, 3, 4),
-                ("method", 1, 4, 4)
+                ("method", 1, 4, 4),
+                ("Pair", 0, 5, 5),
+                ("MkPair", 1, 5, 5),
+                ("combine", 0, 6, 6),
+                ("use", 0, 7, 7)
             ]
         );
     }
