@@ -1937,19 +1937,14 @@ mod tests {
         std::fs::create_dir_all(fixture.path()).unwrap();
         let pid_file = fixture.path().join("detached-pids");
         let child_file = pid_file.clone();
-        let job = WorkerJob::spawn_service("Detached launcher fixture", move |permit| {
-            let mut command = Command::new("sh");
-            command.args([
-                "-c",
-                r#"sleep 30 & printf '%s %s' "$$" "$!" >"$1" || exit 7; exit 0"#,
-                "sh",
-            ]);
-            command.arg(child_file);
-            permit
-                .run_detached(&mut command, Duration::from_secs(2))
-                .map_err(|error| error.to_string())
-        });
-        assert!(matches!(job.wait_result().unwrap(), Ended::Exited(status) if status.success()));
+        let mut command = Command::new("sh");
+        command.args([
+            "-c",
+            r#"sleep 30 & printf '%s %s' "$$" "$!" >"$1" || exit 7; exit 0"#,
+            "sh",
+        ]);
+        command.arg(child_file);
+        assert_eq!(crate::tui::detached_opener_fixture(command), Ok(()));
         let pids = std::fs::read_to_string(pid_file).unwrap();
         let mut pids = pids
             .split_whitespace()

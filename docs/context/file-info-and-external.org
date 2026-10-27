@@ -121,6 +121,18 @@ meaning. Local viewer navigation retains those filename bytes as a path.
 
 - =src/tui/external.rs=: terminal enter/leave, =C-z= suspend, editor command
   parsing and the URL opener.
+  Session-owned =OpenerRequests= retains finite normal-pool handoffs with exact
+  target, monotonic request ID and the job's initiating trace context. Admission
+  reports pending; completion reports success or one failure with that identity.
+  The shared editor =Handoff= owns execution and result interpretation. Its
+  detached policy uses =WorkerPermit::run_detached= and =OPEN_DEADLINE=
+  (15 seconds), null stdio and inherited child affinity. Successful launcher
+  descendants survive; cancellation, timeout and failed exits retain worker
+  cleanup. Dropping the session cancels pending jobs without waiting on UI.
+  The job's existing completion hook signals =EXTERNAL_NOTICES= after result
+  publication, including scheduling failure. =BACKGROUND_NOTICES_DIRTY= gates
+  collection; unrelated input never scans requests. No global job owner or
+  persistent opener service is added.
 - =src/tui/external/editor.rs=: the session-owned asynchronous editor request,
   startup provider configuration and optional versioned provider description.
   Pure source-position admission precedes worker-only filesystem validation,

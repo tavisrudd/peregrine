@@ -139,8 +139,10 @@ left and returns its thread. Threads that live as long as something the
 session keeps stay dedicated: service jobs (=spawn_service=, including the
 awaited external editor and tmux picker), the LSP connection reader
 (=spawn_dedicated=), each source buffer's syntax thread, the terminal watch
-and the disk log writer. The external opener's waiter (=ov-opener=) is still
-a thread per open, joined by its caller. A child process's pipe readers and
+and the disk log writer. The external opener shares the editor controller's
+running =Handoff= lifecycle, using a finite normal-pool job retained by
+session-owned =OpenerRequests= until notification-driven collection. The UI
+never joins an opener waiter. A child process's pipe readers and
 its standard-input writer are jobs of the pool's I/O lane (=ov-pipe-stdout=,
 =ov-pipe-stderr=, =ov-pipe-stdin=); they end at end of file, which the run's
 process-group kill brings at once, and keep their bounded channels. The I/O
@@ -192,7 +194,7 @@ The session transport token is captured before startup jobs, without creating a
 listener or detecting hardware. Starting input binds that token to the session
 notifier. Early channels and persistent producers can therefore publish to the
 live doorbell without a signal or a hop through the listener. Scoped contexts
-also follow jobs, latest requests and raw highlight/opener threads. Exceptional
+also follow jobs, latest requests and raw highlight threads. Exceptional
 signal-safe callbacks retain SIGWINCH; identified unchanged-size transport
 resizes are discarded even after their collection has completed.
 
@@ -252,8 +254,7 @@ placement. New pool threads restore it before applying the independent optional
 pool policy. Restoration is best-effort: a changed cpuset or offline CPU must
 not panic a pool thread or prevent its job. One shared warning ticket reports
 the first restoration failure through the existing background notice queue.
-Dedicated worker and service threads restore that original mask, as do
-external-opener waiters. The disk-log writer starts before UI narrowing.
+Dedicated worker and service threads restore that original mask. The disk-log writer starts before UI narrowing.
 Opener and editor commands register a child-only pre-exec restoration using only
 the raw affinity syscall, leaving the parent UI mask unchanged. The child hook
 also tolerates restoration failure so external programs still launch. These

@@ -10,6 +10,7 @@ pub(super) use super::frame_echo::FrameEcho;
 
 pub(super) struct SessionRuntime {
     pub editor: super::external::editor::Controller,
+    pub openers: super::external::OpenerRequests,
     pub navigation_defaults: std::sync::Arc<crate::resource::NavigationContext>,
     pub navigation: Navigation,
     pub frontend: Option<frontend::Service>,
@@ -3383,6 +3384,7 @@ mod tests {
         assert_eq!(session.messages.disk_context_updates, 1);
         assert_eq!(session.messages.disk_failure_collections, 0);
         assert_eq!(session.messages.background_notice_collections, 0);
+        assert_eq!(session.openers.collections, 0);
 
         session.navigation.switch_buffer(
             (fixture.path("b.org"), None),
@@ -4593,6 +4595,7 @@ mod tests {
         frame.display.surface = ScreenSize { width, height: 30 };
         let mut session = SessionRuntime {
             editor: Default::default(),
+            openers: Default::default(),
             navigation_defaults: std::sync::Arc::new(crate::resource::NavigationContext {
                 directory: fixture.path(""),
                 project_root: None,
@@ -4805,6 +4808,7 @@ mod tests {
         frame.display.surface = ScreenSize { width, height: 30 };
         let mut session = SessionRuntime {
             editor: Default::default(),
+            openers: Default::default(),
             navigation_defaults: std::sync::Arc::new(crate::resource::NavigationContext {
                 directory: fixture.path(""),
                 project_root: None,

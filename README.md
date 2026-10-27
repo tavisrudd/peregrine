@@ -3065,7 +3065,11 @@ With no answer after 5 seconds it answers No by itself. `y` or a click on
 `[y] Open` opens the link with `xdg-open` (`open` on macOS); `n`, `q`, `ESC`,
 `C-g` or a click on `[n] Cancel` closes it. While it is open, other keys, pointer
 motion, the wheel and clicks outside its buttons do nothing, and `M--` still
-quits. The echo area reports the outcome.
+quits. Answering yes queues the launcher immediately; point movement remains
+available while it runs. The echo area and `*log*` first show a pending request
+number, then success or one failure with the URL and the same number. The
+launcher has a 15-second deadline. Quitting cancels pending launches; a browser
+left running after a successful launcher exit remains open.
 
 | Key                    | Command            | Action                         |
 |------------------------|--------------------|--------------------------------|
@@ -3162,8 +3166,10 @@ opens are recorded in `*log*` without appearing in the echo area; errors still
 appear there. Every link a click follows or opens is recorded with its target:
 `Following` for a heading, ID or file link, `Opening … externally` for an
 Alt-click, and for a web link the question (`Opening … in browser: asking`)
-followed by its answer (`Opened … in browser`, `Did not open …: declined` or
-`no answer in time`); an opener that fails or exits with an error adds an
+followed by pending admission and its completed result (`Opened … in browser`),
+or its cancellation (`Did not open …: declined` or `no answer in time`).
+Accepted requests retain a request number in pending and completed messages;
+an opener that fails, times out or exits with an error adds one
 `ERROR` entry. An internal error in a background thread appears in the echo area
 and `*log*`, and a background job that panics reports the same detail. `*log*`
 keeps the most recent 1000 entries.

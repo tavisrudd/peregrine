@@ -7,30 +7,19 @@ use std::path::Path;
 
 #[test]
 fn every_confirmation_answer_has_its_log_event_and_echo() {
-    use crate::tui::{confirmation_outcome, Answer, LinkEvent};
+    use crate::tui::{confirmation_outcome, Answer};
     let url = "https://example.com/x";
     assert_eq!(
-        confirmation_outcome(url, Answer::Yes, Some(Ok(()))),
-        (LinkEvent::Opened, format!("Opened {url}"))
-    );
-    let failed = std::io::Error::new(std::io::ErrorKind::NotFound, "no xdg-open");
-    assert_eq!(
-        confirmation_outcome(url, Answer::Yes, Some(Err(failed))),
-        (
-            LinkEvent::Failed("no xdg-open".to_owned()),
-            "Browser open failed: no xdg-open".to_owned()
-        )
+        confirmation_outcome(url, Answer::Yes, Some(7)),
+        format!("Browser pending #7: {url}")
     );
     assert_eq!(
         confirmation_outcome(url, Answer::No, None),
-        (LinkEvent::Declined, "Browser link cancelled".to_owned())
+        "Browser link cancelled"
     );
     assert_eq!(
         confirmation_outcome(url, Answer::TimedOut, None),
-        (
-            LinkEvent::TimedOut,
-            "Browser link cancelled: no answer in 5 s".to_owned()
-        )
+        "Browser link cancelled: no answer in 5 s"
     );
 }
 

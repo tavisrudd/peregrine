@@ -888,6 +888,7 @@ pub(super) fn initialize<'a>(
     });
     let mut runtime = frame_state::SessionRuntime {
         editor: external::editor::Controller::new(editor_provider),
+        openers: Default::default(),
         navigation_defaults,
         navigation: nav,
         frontend: crate::frontend::active().map(frontend::Service::new),

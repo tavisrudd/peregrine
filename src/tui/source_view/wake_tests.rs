@@ -209,15 +209,34 @@ fn source_service_and_opener_publish_directly_without_sigwinch() {
     let mut command = std::process::Command::new("sh");
     command.args(["-c", "exit 3"]);
     assert!(crate::tui::external::take_notices().is_empty());
-    let opener = crate::tui::external::spawn_reaped(command, "Epoch opener").unwrap();
-    assert_eq!(opener.join().unwrap().unwrap().code(), Some(3));
+    let mut owner = crate::tui::external::OpenerRequests::default();
+    crate::tui::external::opener_wake_fixture(&mut owner, command);
     assert_ne!(
         wake.notifier.worker_bits() & crate::wake::EXTERNAL_NOTICES,
         0
     );
-    assert!(crate::tui::external::take_notices()
-        .contains(&"Epoch opener exited with status 3".to_owned()));
-    assert!(crate::tui::external::take_notices().is_empty());
+    let completed = owner.collect();
+    assert_eq!(completed.len(), 1);
+    assert_eq!(
+        completed[0].result,
+        Err("Browser opener exited with status 3".into())
+    );
+    assert!(owner.collect().is_empty());
+    wake.notifier.take_worker_bits();
+    crate::worker::WorkerJob::<()>::fail_next_start_for_test();
+    crate::tui::external::opener_wake_fixture(&mut owner, std::process::Command::new("sh"));
+    assert_ne!(
+        wake.notifier.worker_bits() & crate::wake::EXTERNAL_NOTICES,
+        0
+    );
+    let failed = owner.collect().pop().unwrap();
+    assert_eq!(failed.target, "epoch target");
+    assert!(failed.context.is_some());
+    assert!(failed
+        .result
+        .unwrap_err()
+        .contains("scripted start failure"));
+    assert!(owner.collect().is_empty());
 
     // SAFETY: sigpending initializes the valid, writable set on success.
     let pending = unsafe {

@@ -59,6 +59,11 @@ mod disk_log;
 mod document_outline;
 mod document_view;
 mod external;
+#[cfg(test)]
+pub(crate) use external::{
+    detached_opener_fixture, opener_overlap_fixture, opener_reuse_fixture, opener_shutdown_fixture,
+    opener_timeout_fixture,
+};
 mod fold_state;
 mod interaction_context;
 mod interaction_details;
@@ -2894,41 +2899,36 @@ fn ask_to_open_url(
 fn settle_confirmation(
     nav: &mut Navigation,
     messages: &mut MessageLog,
+    openers: &mut external::OpenerRequests,
     confirmation: Confirmation,
     answer: Answer,
 ) {
     let target = confirmation.shown_target().to_owned();
-    let opened = match (confirmation.into_action(), answer) {
-        (ConfirmAction::OpenUrl(url), Answer::Yes) => Some(external::open_url(&url)),
+    let queued = match (confirmation.into_action(), answer) {
+        (ConfirmAction::OpenUrl(url), Answer::Yes) => Some(openers.open_url(url)),
         (ConfirmAction::OpenUrl(_), Answer::No | Answer::TimedOut) => None,
     };
-    let (event, status) = confirmation_outcome(&target, answer, opened);
-    messages.push_link(&target, event);
-    // The entry above records the outcome; no INFO copy of the echo.
+    let status = confirmation_outcome(&target, answer, queued);
+    match answer {
+        Answer::Yes => messages.push(status.clone()),
+        Answer::No => messages.push_link(&target, LinkEvent::Declined),
+        Answer::TimedOut => messages.push_link(&target, LinkEvent::TimedOut),
+    }
     messages.mark_echo_logged(&status);
     set_echo(&mut nav.app, nav.source_view.as_mut(), Some(status));
 }
 
-/// The `*log*` event and the echo message of a confirmation's `answer`;
-/// `opened` is the opener's start result after a Yes.
-fn confirmation_outcome(
-    target: &str,
-    answer: Answer,
-    opened: Option<io::Result<()>>,
-) -> (LinkEvent, String) {
-    match (answer, opened) {
-        (Answer::Yes, Some(Err(error))) => (
-            LinkEvent::Failed(error.to_string()),
-            format!("Browser open failed: {error}"),
+/// Admission is pending until the owned launcher result arrives.
+fn confirmation_outcome(target: &str, answer: Answer, queued: Option<u64>) -> String {
+    match answer {
+        Answer::Yes => format!(
+            "Browser pending #{}: {target}",
+            queued.expect("accepted request")
         ),
-        (Answer::Yes, _) => (LinkEvent::Opened, format!("Opened {target}")),
-        (Answer::No, _) => (LinkEvent::Declined, "Browser link cancelled".to_owned()),
-        (Answer::TimedOut, _) => (
-            LinkEvent::TimedOut,
-            format!(
-                "Browser link cancelled: no answer in {} s",
-                confirm::TIMEOUT.as_secs()
-            ),
+        Answer::No => "Browser link cancelled".to_owned(),
+        Answer::TimedOut => format!(
+            "Browser link cancelled: no answer in {} s",
+            confirm::TIMEOUT.as_secs()
         ),
     }
 }
@@ -3136,6 +3136,31 @@ fn poll_loop_log_and_notices(runtime: &mut frame_state::SessionRuntime) {
         #[cfg(test)]
         {
             runtime.messages.background_notice_collections += 1;
+        }
+        for completion in runtime.openers.collect() {
+            let _context = completion.context.map(crate::event_trace::context_guard);
+            let event = match completion.result {
+                Ok(()) => LinkEvent::Opened,
+                Err(error) => LinkEvent::Failed(error),
+            };
+            let status = match &event {
+                LinkEvent::Failed(error) => {
+                    format!("Failed #{}: {error}; {}", completion.id, completion.target)
+                }
+                _ => format!("{} #{}", event.summary(&completion.target), completion.id),
+            };
+            if matches!(event, LinkEvent::Failed(_)) {
+                runtime.messages.push_error(status.clone());
+            } else {
+                runtime.messages.push(status.clone());
+            }
+            runtime.messages.mark_echo_logged(&status);
+            set_echo(
+                &mut runtime.navigation.app,
+                runtime.navigation.source_view.as_mut(),
+                Some(status),
+            );
+            runtime.frame.display.redraw = true;
         }
         for notice in panic_report::take_background_notices()
             .into_iter()
@@ -5563,6 +5588,7 @@ fn run_core_loop(
                         settle_confirmation(
                             &mut runtime.navigation,
                             &mut runtime.messages,
+                            &mut runtime.openers,
                             confirmation,
                             Answer::TimedOut,
                         );
@@ -7475,6 +7501,7 @@ fn run_core_loop(
                                 settle_confirmation(
                                     &mut runtime.navigation,
                                     &mut runtime.messages,
+                                    &mut runtime.openers,
                                     confirmation,
                                     answer,
                                 );

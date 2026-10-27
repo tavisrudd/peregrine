@@ -23,14 +23,16 @@ use std::{
     ffi::OsStr,
     io::{self, Write},
     path::{Path, PathBuf},
-    process::{Command, ExitStatus, Stdio},
+    process::{Command, ExitStatus},
     sync::{
         atomic::{AtomicBool, Ordering},
-        Arc, Mutex, PoisonError,
+        Mutex, PoisonError,
     },
-    thread,
     time::Duration,
 };
+
+#[cfg(test)]
+use std::process::Stdio;
 
 const LINK_HANDOFF_LIMIT: Duration = Duration::from_secs(5);
 const LINK_HANDOFF_STDOUT_LIMIT: usize = 64 * 1024;
@@ -288,11 +290,152 @@ pub(super) const URL_OPENER: &str = if cfg!(target_os = "macos") {
     "xdg-open"
 };
 
-/// Open `url` with [`URL_OPENER`] without waiting for it.
-pub(super) fn open_url(url: &str) -> io::Result<()> {
-    let mut command = Command::new(URL_OPENER);
-    command.arg(url);
-    spawn_reaped(command, "Browser opener").map(drop)
+/// Session ownership survives the temporary admission result returned to UI.
+#[derive(Default)]
+pub(super) struct OpenerRequests {
+    next_id: u64,
+    pending: Vec<OpenerRequest>,
+    #[cfg(test)]
+    pub(super) collections: usize,
+}
+
+struct OpenerRequest {
+    id: u64,
+    target: String,
+    handoff: editor::Handoff,
+}
+
+pub(super) struct OpenerCompletion {
+    pub context: Option<crate::event_trace::Context>,
+    pub id: u64,
+    pub target: String,
+    pub result: Result<(), String>,
+}
+
+impl OpenerRequests {
+    pub fn open_url(&mut self, url: String) -> u64 {
+        let mut command = Command::new(URL_OPENER);
+        command.arg(&url);
+        self.start(url, command)
+    }
+
+    fn start(&mut self, target: String, command: Command) -> u64 {
+        self.next_id += 1;
+        let id = self.next_id;
+        self.pending.push(OpenerRequest {
+            id,
+            target,
+            handoff: editor::Handoff::start(
+                command,
+                editor::Policy::Detached,
+                None,
+                editor::HandoffUse::Opener,
+            ),
+        });
+        id
+    }
+
+    /// Called only after an external-result notification, never per input turn.
+    pub fn collect(&mut self) -> Vec<OpenerCompletion> {
+        #[cfg(test)]
+        {
+            self.collections += 1;
+        }
+        let mut completed = Vec::new();
+        let mut index = 0;
+        while index < self.pending.len() {
+            if let Some(result) = self.pending[index].handoff.poll() {
+                let request = self.pending.swap_remove(index);
+                completed.push(OpenerCompletion {
+                    context: request.handoff.job.initiating_context(),
+                    id: request.id,
+                    target: request.target,
+                    result,
+                });
+            } else {
+                index += 1;
+            }
+        }
+        completed
+    }
+}
+
+#[cfg(test)]
+pub(super) fn opener_wake_fixture(owner: &mut OpenerRequests, command: Command) {
+    let context = crate::event_trace::Context::root(crate::event_trace::new_event_id());
+    let guard = crate::event_trace::context_guard(context);
+    owner.start("epoch target".into(), command);
+    assert_eq!(
+        owner.pending[0].handoff.job.initiating_context(),
+        Some(context)
+    );
+    drop(guard);
+    owner.pending[0].handoff.job.wait_ready();
+}
+
+#[cfg(test)]
+pub(crate) fn opener_reuse_fixture(url: &str, observe: impl FnOnce()) {
+    let mut owner = OpenerRequests::default();
+    owner.open_url(url.to_owned());
+    assert!(
+        owner.collect().is_empty(),
+        "blocked launcher completed early"
+    );
+    observe();
+    owner.pending[0].handoff.job.wait_ready();
+    let completed = owner.collect();
+    assert_eq!(completed.len(), 1);
+    assert!(completed[0].result.is_ok());
+    assert!(owner.collect().is_empty());
+}
+
+#[cfg(test)]
+pub(crate) fn opener_overlap_fixture(url: &str, mut observe: impl FnMut()) {
+    let mut owner = OpenerRequests::default();
+    let first = owner.open_url(url.to_owned());
+    let second = owner.open_url(url.to_owned());
+    assert_ne!(first, second);
+    observe();
+    observe();
+    for request in &mut owner.pending {
+        request.handoff.job.wait_ready();
+    }
+    let completed = owner.collect();
+    assert_eq!(completed.len(), 2);
+    assert!(completed.iter().all(|result| result.result.is_ok()));
+    assert!(owner.collect().is_empty());
+}
+
+#[cfg(test)]
+pub(crate) fn opener_shutdown_fixture<T>(url: &str, observe: impl FnOnce() -> T) -> T {
+    let mut owner = OpenerRequests::default();
+    owner.open_url(url.to_owned());
+    let held = observe();
+    drop(owner);
+    held
+}
+
+#[cfg(test)]
+pub(crate) fn opener_timeout_fixture<T>(url: &str, observe: impl FnOnce() -> T) {
+    let mut owner = OpenerRequests::default();
+    owner.open_url(url.to_owned());
+    let _held = observe();
+    owner.pending[0].handoff.job.wait_ready();
+    let completed = owner.collect();
+    assert_eq!(completed.len(), 1);
+    assert_eq!(
+        completed[0].result,
+        Err("Browser opener request timed out".into())
+    );
+    assert!(owner.collect().is_empty());
+}
+
+#[cfg(test)]
+pub(crate) fn detached_opener_fixture(command: Command) -> Result<(), String> {
+    let mut owner = OpenerRequests::default();
+    owner.start("detached browser".into(), command);
+    owner.pending[0].handoff.job.wait_ready();
+    owner.collect().pop().unwrap().result
 }
 
 /// The directory external link handlers resolve `path`'s links against. A
@@ -421,55 +564,6 @@ pub(super) fn take_notices() -> Vec<String> {
 
 pub(super) fn push_notice(notice: String) {
     let _ = notices().0.publish(notice);
-}
-
-/// Spawn `command` with null stdio and wait for it on an `ov-opener` thread,
-/// so the child is reaped instead of left as a zombie. A failed exit queues
-/// a notice naming `label` (see [`take_notices`]). If that thread cannot
-/// start, the child is killed and reaped here and the error returned.
-pub(super) fn spawn_reaped(
-    mut command: Command,
-    label: &'static str,
-) -> io::Result<thread::JoinHandle<io::Result<ExitStatus>>> {
-    crate::worker::restore_child_affinity(&mut command);
-    let child = command
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()?;
-    let slot = Arc::new(Mutex::new(Some(child)));
-    let waiter_slot = Arc::clone(&slot);
-    let notification =
-        crate::wake::NotificationContext::capture().for_worker(crate::wake::EXTERNAL_NOTICES);
-    thread::Builder::new()
-        .name("ov-opener".to_owned())
-        .spawn(move || {
-            crate::worker::restore_startup_affinity();
-            let _notification = notification.install();
-            let child = waiter_slot
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .take();
-            let status = match child {
-                Some(mut child) => child.wait(),
-                None => Err(io::Error::other("opener was already reaped")),
-            };
-            match &status {
-                Ok(status) if !status.success() => {
-                    push_notice(format!("{label} {}", exit_description(*status)))
-                }
-                Err(error) => push_notice(format!("{label} failed: {error}")),
-                Ok(_) => {}
-            }
-            status
-        })
-        .inspect_err(|_| {
-            let child = slot.lock().unwrap_or_else(PoisonError::into_inner).take();
-            if let Some(mut child) = child {
-                let _ = child.kill();
-                let _ = child.wait();
-            }
-        })
 }
 
 const DEFAULT_EDITOR: &str = "emacsclient --no-wait";
@@ -1476,12 +1570,29 @@ mod tests {
         let _queue = NOTICE_QUEUE.lock().unwrap_or_else(PoisonError::into_inner);
         let mut command = Command::new("sh");
         command.args(["-c", "exit 3"]);
-        let waiter = spawn_reaped(command, "Test opener").unwrap();
-        assert_eq!(waiter.thread().name(), Some("ov-opener"));
-        let status = waiter.join().unwrap().unwrap();
-        assert_eq!(status.code(), Some(3));
-        assert!(take_notices().contains(&"Test opener exited with status 3".to_owned()));
-        assert!(spawn_reaped(Command::new("/nonexistent/ov-opener"), "Missing").is_err());
+        let mut owner = OpenerRequests::default();
+        let id = owner.start("test target".into(), command);
+        owner.pending[0].handoff.job.wait_ready();
+        let result = owner.collect().pop().unwrap();
+        assert_eq!(result.id, id);
+        assert_eq!(result.target, "test target");
+        assert_eq!(
+            result.result,
+            Err("Browser opener exited with status 3".into())
+        );
+        assert!(owner.collect().is_empty());
+        owner.start("missing".into(), Command::new("/nonexistent/ov-opener"));
+        owner.pending[0].handoff.job.wait_ready();
+        assert!(owner.collect()[0].result.is_err());
+        crate::worker::WorkerJob::<()>::fail_next_start_for_test();
+        owner.start("unscheduled target".into(), Command::new("sh"));
+        let failed = owner.collect().pop().unwrap();
+        assert_eq!(failed.target, "unscheduled target");
+        assert!(failed
+            .result
+            .unwrap_err()
+            .contains("scripted start failure"));
+        assert!(owner.collect().is_empty());
         assert_eq!(
             URL_OPENER,
             if cfg!(target_os = "macos") {

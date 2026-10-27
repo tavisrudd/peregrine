@@ -482,6 +482,140 @@ pub(crate) mod hop_access {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn warm_openers_start_no_additional_workers() {
+        use std::io::{BufRead, BufReader, Read, Write};
+        use std::os::unix::net::{UnixListener, UnixStream};
+        if let Some(socket) = std::env::var_os("OV_OPENER_STUB_SOCKET") {
+            let mut stream = UnixStream::connect(socket).unwrap();
+            writeln!(
+                stream,
+                "launched {} {}",
+                std::process::id(),
+                super::super::CpuMask::current().unwrap()
+            )
+            .unwrap();
+            let mut release = [0];
+            stream.read_exact(&mut release).unwrap();
+            return;
+        }
+        if !crate::test_fixtures::run_isolated(
+            "worker::pool::tests::warm_openers_start_no_additional_workers",
+            |_| {},
+        ) {
+            return;
+        }
+        let fixture = crate::test_fixtures::FixtureDir::new(&[]);
+        std::fs::create_dir_all(fixture.path()).unwrap();
+        let socket = fixture.path().join("opener.sock");
+        let listener = UnixListener::bind(&socket).unwrap();
+        listener.set_nonblocking(true).unwrap();
+        fixture.executable("xdg-open", b"#!/bin/sh\nprintf '%s\\n' \"$1\" >> \"$OV_OPENER_STUB_LOG\"\nexec \"$OV_OPENER_TEST_EXE\" --exact worker::pool::tests::warm_openers_start_no_additional_workers\n");
+        fixture.prepend_to_path();
+        std::env::set_var("OV_OPENER_TEST_EXE", std::env::current_exe().unwrap());
+        std::env::set_var("OV_OPENER_STUB_SOCKET", &socket);
+        let log = fixture.path().join("opened.log");
+        std::env::set_var("OV_OPENER_STUB_LOG", &log);
+        let inherited = super::super::CpuMask::current().unwrap();
+        preserve_startup_affinity(inherited.clone(), |_| {});
+        let pool = lane(Lane::Normal);
+        fill(pool);
+        wait_idle(pool, pool.resident_cap);
+        let threads = || -> std::collections::BTreeSet<_> {
+            std::fs::read_dir("/proc/self/task")
+                .unwrap()
+                .map(|entry| entry.unwrap().file_name())
+                .collect()
+        };
+        let baseline = threads();
+        let mut ui_mask = inherited.clone();
+        ui_mask.0.truncate(1);
+        ui_mask.apply().unwrap();
+        let accept = || {
+            let until = Instant::now() + Duration::from_secs(5);
+            let mut stream = loop {
+                match listener.accept() {
+                    Ok((stream, _)) => break stream,
+                    Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
+                        assert!(Instant::now() < until, "opener stub did not connect");
+                        thread::yield_now();
+                    }
+                    Err(error) => panic!("opener startup: {error}"),
+                }
+            };
+            stream
+                .set_read_timeout(Some(Duration::from_secs(5)))
+                .unwrap();
+            let mut logged = String::new();
+            BufReader::new(&mut stream).read_line(&mut logged).unwrap();
+            let fields: Vec<_> = logged.split_whitespace().collect();
+            assert_eq!(fields[0], "launched");
+            assert_eq!(fields[2], inherited.to_string());
+            let pid: libc::pid_t = fields[1].parse().unwrap();
+            (pid, stream)
+        };
+        let reaped = |pid| {
+            let until = Instant::now() + Duration::from_secs(5);
+            // SAFETY: pid was published by this owned fixture child.
+            while unsafe { libc::kill(pid, 0) } == 0 {
+                assert!(Instant::now() < until, "opener child was not reaped");
+                thread::yield_now();
+            }
+            assert_eq!(io::Error::last_os_error().raw_os_error(), Some(libc::ESRCH));
+            // SAFETY: null status is valid; ECHILD proves the worker reaped it.
+            assert_eq!(
+                unsafe { libc::waitpid(pid, std::ptr::null_mut(), libc::WNOHANG) },
+                -1
+            );
+            assert_eq!(
+                io::Error::last_os_error().raw_os_error(),
+                Some(libc::ECHILD)
+            );
+        };
+        let starts = pool.started.load(Ordering::Relaxed);
+        TEST_SUBMISSIONS.set(0);
+        for _ in 0..4 {
+            let mut child_pid = None;
+            crate::tui::opener_reuse_fixture("https://example.com/reuse", || {
+                let (pid, mut stream) = accept();
+                child_pid = Some(pid);
+                let additional: Vec<_> = threads().difference(&baseline).cloned().collect();
+                // Release even when the assertion fails, so the stub cannot leak.
+                stream.write_all(b"x").unwrap();
+                assert!(
+                    additional.is_empty(),
+                    "additional opener workers: {additional:?}"
+                );
+            });
+            reaped(child_pid.unwrap());
+            wait_idle(pool, pool.resident_cap);
+            assert_eq!(pool.started.load(Ordering::Relaxed), starts);
+        }
+        assert_eq!(TEST_SUBMISSIONS.get(), 4);
+        assert_eq!(
+            std::fs::read_to_string(&log).unwrap(),
+            "https://example.com/reuse\n".repeat(4)
+        );
+        // Separate overlap: finite work can start overflow threads under load.
+        crate::tui::opener_overlap_fixture("https://example.com/overlap", || {
+            let (_, mut stream) = accept();
+            stream.write_all(b"x").unwrap();
+        });
+        let (pid, held) = crate::tui::opener_shutdown_fixture("https://example.com/cancel", accept);
+        reaped(pid);
+        drop(held);
+        let mut timeout_pid = None;
+        crate::tui::opener_timeout_fixture("https://example.com/timeout", || {
+            let (pid, stream) = accept();
+            timeout_pid = Some(pid);
+            // Keep the blocked child alive until the real launcher deadline.
+            (pid, stream)
+        });
+        reaped(timeout_pid.unwrap());
+        inherited.apply().unwrap();
+    }
+
     #[test]
     fn retirement_burst_shares_pool_submission() {
         super::TEST_SUBMISSIONS.set(0);

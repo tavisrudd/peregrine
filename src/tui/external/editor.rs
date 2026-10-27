@@ -205,12 +205,73 @@ pub(in crate::tui) struct Request {
     pub column: usize,
 }
 
+/// Shared running handoff: scheduling differs, process and result policy do not.
+pub(in crate::tui) struct Handoff {
+    pub(super) job: WorkerJob<()>,
+}
+
+pub(super) enum HandoffUse {
+    Editor,
+    Opener,
+}
+
+impl Handoff {
+    pub(super) fn start(
+        mut command: std::process::Command,
+        policy: Policy,
+        terminal: Option<crate::worker::ReleasedTerminal>,
+        usage: HandoffUse,
+    ) -> Self {
+        let label = match usage {
+            HandoffUse::Editor => "Editor",
+            HandoffUse::Opener => "Browser opener",
+        };
+        crate::worker::restore_child_affinity(&mut command);
+        let work = move |permit: &WorkerPermit| {
+            let ended = if let Some(terminal) = terminal {
+                permit.run_terminal(&mut command, terminal, None)
+            } else if policy == Policy::Detached {
+                permit.run_detached(&mut command, crate::worker::OPEN_DEADLINE)
+            } else {
+                permit
+                    .run_awaiting(&mut command, 16 * 1024, 16 * 1024)
+                    .map(|output| output.ended)
+            }
+            .map_err(|error| error.to_string())?;
+            match ended {
+                crate::worker::Ended::Exited(status) if status.success() => Ok(()),
+                crate::worker::Ended::Exited(status) => {
+                    Err(format!("{label} {}", super::exit_description(status)))
+                }
+                crate::worker::Ended::Cancelled => Err(format!("{label} request cancelled")),
+                crate::worker::Ended::TimedOut => Err(format!("{label} request timed out")),
+                crate::worker::Ended::Stopped => Err(format!("{label} output exceeded its limit")),
+            }
+        };
+        let job = match usage {
+            HandoffUse::Editor => WorkerJob::spawn_service_waking("Editor handoff", work),
+            HandoffUse::Opener => {
+                WorkerJob::spawn_waking_with("Browser opener", opener_ready, work)
+            }
+        };
+        Self { job }
+    }
+
+    pub(super) fn poll(&self) -> Option<Result<(), String>> {
+        self.job.poll()
+    }
+}
+
+fn opener_ready() {
+    crate::wake::result_ready_for(crate::wake::EXTERNAL_NOTICES);
+}
+
 /// One session-owned request, never a feature-local input or dispatch loop.
 pub(in crate::tui) struct Controller {
     _ui: std::marker::PhantomData<std::rc::Rc<()>>,
     provider: Result<Arc<Provider>, String>,
     preparing: Option<WorkerJob<Prepared>>,
-    running: Option<WorkerJob<()>>,
+    running: Option<Handoff>,
     reclaim: Option<crate::worker::TerminalReclaim>,
     result: Option<Result<(), String>>,
     context: Option<crate::event_trace::Context>,
@@ -286,7 +347,7 @@ impl Controller {
                         resumed: false,
                     }))
                 }
-                Ok(mut prepared) => {
+                Ok(prepared) => {
                     let _context = self.context.map(crate::event_trace::context_guard);
                     let terminal = if prepared.policy == Policy::TerminalSession {
                         if let Err(error) = super::leave_terminal(output) {
@@ -301,53 +362,17 @@ impl Controller {
                     } else {
                         None
                     };
-                    crate::worker::restore_child_affinity(&mut prepared.launch.command);
-                    self.running = Some(WorkerJob::spawn_service_waking(
-                        "Editor handoff",
-                        move |permit| {
-                            let ended = if let Some(terminal) = terminal {
-                                permit
-                                    .run_terminal(&mut prepared.launch.command, terminal, None)
-                                    .map_err(|error| error.to_string())?
-                            } else if prepared.policy == Policy::Detached {
-                                permit
-                                    .run_detached(
-                                        &mut prepared.launch.command,
-                                        crate::worker::OPEN_DEADLINE,
-                                    )
-                                    .map_err(|error| error.to_string())?
-                            } else {
-                                permit
-                                    .run_awaiting(
-                                        &mut prepared.launch.command,
-                                        16 * 1024,
-                                        16 * 1024,
-                                    )
-                                    .map_err(|error| error.to_string())?
-                                    .ended
-                            };
-                            match ended {
-                                crate::worker::Ended::Exited(status) if status.success() => Ok(()),
-                                crate::worker::Ended::Exited(status) => {
-                                    Err(format!("Editor {}", super::exit_description(status)))
-                                }
-                                crate::worker::Ended::Cancelled => {
-                                    Err("Editor request cancelled".into())
-                                }
-                                crate::worker::Ended::TimedOut => {
-                                    Err("Editor request timed out".into())
-                                }
-                                crate::worker::Ended::Stopped => {
-                                    Err("Editor output exceeded its limit".into())
-                                }
-                            }
-                        },
+                    self.running = Some(Handoff::start(
+                        prepared.launch.command,
+                        prepared.policy,
+                        terminal,
+                        HandoffUse::Editor,
                     ));
                 }
             }
         }
         if self.result.is_none() {
-            self.result = self.running.as_ref().and_then(WorkerJob::poll);
+            self.result = self.running.as_ref().and_then(Handoff::poll);
         }
         let resumed = if let Some(reclaim) = &self.reclaim {
             if !reclaim.restored()? {
