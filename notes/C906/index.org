@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C906
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Discovered by the C902 per-turn poll audit (codex-3, vetted by supervisor 2026-10-23)
 :CREATED_BY: opus-5.5-medium
@@ -11,11 +11,31 @@
 :ADDED: [2026-10-23 Fri 15:15]
 :DEPENDS_ON: C903
 :END:
+:CLOCK:
+CLOCK: [2026-10-26 Mon 21:49]--[2026-10-26 Mon 22:26] => 0:37
+CLOCK: [2026-10-26 Mon 22:36]--[2026-10-26 Mon 23:11] => 0:35
+:END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C903 [2026-10-23 Fri 15:24]
   Agent: opus-5.5-medium
   Session-ID: f6e0a83f-f5e6-409f-b018-084de4c1f053
 - Card state TODO → STARTED [2026-10-26 Mon 21:49]
+  Agent: opus-5.5-medium
+  Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
+- Clock-in [2026-10-26 Mon 21:49]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17bb1-0965-76b0-b187-8b4f46bc3177
+- Clock-out [2026-10-26 Mon 22:26]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17bb1-0965-76b0-b187-8b4f46bc3177
+- Clock-in [2026-10-26 Mon 22:36]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17bb1-0965-76b0-b187-8b4f46bc3177
+- Clock-out [2026-10-26 Mon 23:11]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17bb1-0965-76b0-b187-8b4f46bc3177
+- Card state STARTED → DONE [2026-10-26 Mon 23:19]
+  Note: Landed 828744c8..bdb19871 (reviewed, 0 defects)
   Agent: opus-5.5-medium
   Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
 :END:
@@ -44,12 +64,42 @@ lock, compares paths or writes an atomic every pass.
 :ADDED: [2026-10-23 Fri 15:15]
 :END:
 
+This card is global. The frame loop serves ordinary, generated and provisional
+buffer displays through their existing owners.
+
 Arm each from its producer or deadline: a ready flag for provider updates and
 subscriptions, a due deadline for disk-log maintenance, and once-only
 diagnostics. One commit per site.
 
-Allowed paths: the files named in each finding and their tests, the routed
-context docs.
+Allowed paths:
+- =src/tui.rs=, =src/tui/frame_state.rs= and =src/tui/bootstrap.rs=.
+- =src/mode/runtime.rs=, =src/tui/navigation.rs= and
+  =src/tui/navigation/reload.rs= and =src/tui/navigation/windows.rs=,
+  including their inline tests.
+- =src/tui/file_monitor.rs=, =src/tui/disk_log.rs= and
+  =src/tui/message_log.rs=, including their inline tests.
+- Existing notice owners =src/panic_report.rs= and
+  =src/tui/external.rs=, plus their existing submodules and tests.
+- =src/tui/frame_present.rs= for painted-window eligibility mutations.
+- =src/tui/alloc_regression.rs= and =src/tui/tests/= for regressions.
+- Routed context documents under =docs/context/=.
+
+The shared frame and bootstrap paths carry the existing dirty word. Notice
+collection is an extension to the two existing notice owners, because the
+runner still drains both on every turn. No new owner is introduced.
+
+Out of scope:
+- New scheduling owners, copied behavior, dependencies or user-visible policy.
+- Preview blocking, provider applicability changes or filesystem work on UI.
+- Other poll-audit sites, card files on the worker branch and deployment.
+
+Stop and record if:
+- A new owner, copied implementation or user-visible policy is required.
+- A correctness-preserving trigger cannot be identified in two approaches.
+- A task exceeds two hours without satisfying its acceptance checks.
+
+Each task below is bounded to its named existing owner and one commit. The
+assignment authorizes these four tasks; unrelated discoveries remain notes.
 
 Approach (Tavis, 2026-10-23): one integer of dirty bits on the frame
 state with named constants; trigger sites set bits with plain =|== on the UI
@@ -66,16 +116,226 @@ Depends on [[file:../C903/index.org][C903]], which adds the dirty word and the
 ordered update function.
 
 Done when:
-- [ ] Unrelated input turns read at most one pending or generation field
+- [x] Unrelated input turns read at most one pending or generation field
   for this owner; a regression proves they do not enter the work.
-- [ ] Zero warm allocations; unchanged full-repaint and input behaviour;
+- [x] Zero warm allocations; unchanged full-repaint and input behaviour;
   results arriving during pacing still adopt.
-- [ ] Quick gate equivalent or better.
+- [x] Quick gate equivalent or better.
 
-* TODO Small per-turn polls armed by their triggers
+* DONE Mode-provider collection
 :PROPERTIES:
 :ID: org:01a16ad5-a6e9-725d-b299-b5d54500634f
 :ADDED: [2026-10-23 Fri 15:15]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-26 Mon 22:55] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17bb1-0965-76b0-b187-8b4f46bc3177
+:END:
 
-Arm the work from its triggers per the scope above.
+Paths: =src/tui.rs=, =src/tui/frame_state.rs=,
+=src/tui/bootstrap.rs=, =src/tui/navigation/reload.rs=,
+=src/tui/navigation.rs= and =src/mode/runtime.rs=; their inline tests and
+routed context documents.
+
+Arm collection from provider publication, activation/adoption, explicit
+requests, controller host changes and the retained provider deadline. Keep
+ready effects until acknowledgement and retain eligibility at adoption.
+
+Done when:
+- [x] An unrelated input turn cannot enter provider collection or due locks.
+- [x] Deadline, retained effect, controller and pacing regressions pass.
+- [x] Warm admission allocates nothing; formatting and clippy pass.
+
+Provider collection is implemented by commit =828744c8=. Focused reload
+regressions, warm admission allocation checks and clippy pass. The socket
+refresh observer verified initial, explicit and watched replacement at both
+terminal widths with the listener enabled and disabled. The same observer
+passed at thirty FPS. Automatic query dependency refresh also completed from
+its cached deadline at both widths and with either input transport, without
+another terminal byte.
+
+Fermi estimate: each unrelated control turn enters the provider ready lock,
+backend bookkeeping when present, and provider due locks. Gating should replace
+those calls with bounded dirty/deadline reads. The expected saving is hundreds
+of UI instructions per provider-bearing turn; allocation remains zero. The
+quick comparison will decide whether that estimate is visible in ordinary
+motion, where unrelated rendering and cursor work dominate.
+
+* DONE Visible-file subscription
+:PROPERTIES:
+:ID: org:01a17bb5-28ea-7680-8a6a-a65cbd91d7ab
+:ADDED: [2026-10-26 Mon 21:53]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-26 Mon 22:55] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17bb1-0965-76b0-b187-8b4f46bc3177
+:END:
+Paths: =src/tui.rs=, =src/tui/frame_state.rs=,
+=src/tui/bootstrap.rs=, =src/tui/navigation.rs=,
+=src/tui/file_monitor.rs=, =src/tui/navigation/windows.rs= and
+=src/tui/frame_present.rs=; their inline tests and routed context documents.
+
+Reconcile only after displayed resources or painted eligibility change.
+Collect only after observations, completion, failure or renewal publication.
+
+Done when:
+- [x] Unrelated input does not clone resources, reconcile or probe channels.
+- [x] Subscription, failure, renewal and survey suppression regressions pass.
+- [x] Warm admission allocates nothing; formatting and clippy pass.
+
+File collection is implemented by commit =8d41d088=. Dormant-admission and
+painted-membership regressions allocate nothing. Existing file observation,
+renewal, failure and resource-reorder checks pass. Named publications admit
+only their collectors; signal fallback retains its bounded collection cause.
+The painted-layout vector compares window identity during its existing loop;
+covering overlays do not rebuild hidden subscriptions on repeated frames.
+The idle-wait boundary revisits early collection when composition has armed a
+new subscription. This closes the late-trigger gap exposed by restoring a
+hidden parked window: its changed file is observed without another key.
+Private-terminal checks at thirty FPS passed parked reload, narrow hiding,
+wide restoration and immediate resubscription. Opened screenshots retained
+both modelines and the divider at desktop width, and one correctly wrapped
+selected window at phone width.
+
+* DONE Disk context and background notices
+:PROPERTIES:
+:ID: org:01a17bb5-28ea-7680-8a6a-a65be500b66e
+:ADDED: [2026-10-26 Mon 21:53]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-26 Mon 22:55] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17bb1-0965-76b0-b187-8b4f46bc3177
+:END:
+Paths: =src/tui.rs=, =src/tui/frame_state.rs=,
+=src/tui/bootstrap.rs=, =src/tui/navigation.rs=,
+=src/tui/disk_log.rs=, =src/tui/message_log.rs=,
+=src/panic_report.rs= and =src/tui/external.rs= with its submodules;
+existing inline tests and routed context documents.
+
+Update disk context only on resource, mode or surface mutation. Gate failure
+and notice drains on existing publications, preserving once-only delivery.
+
+Done when:
+- [x] Unrelated input neither maintains context nor drains notice channels.
+- [x] Idle failures wake and report once without recursive disk logging.
+- [x] Warm admission allocates nothing; formatting and clippy pass.
+
+Disk context and notice collection are implemented by commit =d4f0da6b=.
+Resource/mode adoption and surface mutation update context; writer failure and
+existing notice publications arm collection. Context and empty-result warm
+paths allocate nothing. The failure regression waits for the real session
+notification, then consumes the already-published error once. Warnings are
+not forwarded back to disk. Newly adopted frame bits avoid worker-bit aliases
+in the existing cold admission reports.
+
+* DONE Preparation diagnostics
+:PROPERTIES:
+:ID: org:01a17bb5-28ea-7680-8a6a-a65a8b0a1bed
+:ADDED: [2026-10-26 Mon 21:53]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-26 Mon 23:11] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17bb1-0965-76b0-b187-8b4f46bc3177
+:END:
+Paths: =src/tui.rs= and =src/mode/runtime.rs=; their inline tests and routed
+context documents.
+
+Avoid repeated atomic writes after diagnostics are claimed, retaining the
+shared canonical once-only authority across sections and peers.
+
+Done when:
+- [x] Already-reported diagnostics require at most one pending-field read.
+- [x] Shared claims and warm zero-allocation regressions pass.
+- [x] Formatting, clippy, full workspace and quick comparison gates pass.
+
+Diagnostic disposition is implemented by commit =bdb19871=. After the shared
+reported flag is true, claims read it once and return without an atomic
+exchange. Instrumented warm claims enter the exchange only for the original
+claim and allocate nothing. Racing preparation clones retain one winner.
+
+Before the final test-only integration rebase, one full run failed in an
+isolated collector-notification regression: its notification did not yield the
+expected snapshot. That child test does not enter the changed handlers. The
+complete workspace retry on the unchanged tip passed. Full workspace tests,
+formatting and clippy with warnings denied also passed on the final tip
+=bdb19871= after rebasing onto =9cec6aaa=.
+
+** Instruction counts
+:PROPERTIES:
+:ID: org:01a17bfb-cdaa-71d5-9fad-48698a803dd9
+:ADDED: [2026-10-26 Mon 23:11]
+:END:
+The retained native release comparison used clean revisions =0f2972f03e28=
+and =576ff3041ef9=, Rust 1.99.0, core 17, disabled ASLR and kernel waiting.
+The final rebase only inherited the external-handoff test fixture and docs;
+production changes measured in that cohort are unchanged on =bdb19871=.
+
+The quick instruction gate returned =improved=. Phone Org and source cases
+showed corrected improvements of about 0.05% and 0.07%; the other cases passed
+equivalence. The largest individual A/A deviation was 0.147%, below the
+runner's 0.5% rejection bound. This is a small change in total input cost,
+consistent with cursor and rendering work dominating those cases.
+
+The requested idle-pass measurement used ignored key-release turns at 100
+and 54 columns, two-point differencing at 512 and 1024 turns, six interleaved
+arm orders and an A/A null. That cohort is inconclusive: null pairs ranged
+from 0.9836 to 1.0036 at desktop width and 0.9970 to 1.0477 at phone width.
+Those samples do not support an idle speedup claim. Entry-count and allocation
+regressions establish that the owners remain dormant on unrelated turns;
+the accepted quick gate supplies the broader input-cost check.
+
+The retained comparison is reproducible with =scripts/retain-bin.sh --tests=
+and =scripts/bench_ab.py --motion-quick --motion-wait-mode kernel --cpu 17=.
+Use the committed control =0f2972f03e28= and final production-equivalent tip
+=bdb19871=; no existing cache artifacts are required.
+
+** Review 2026-10-26
+:PROPERTIES:
+:ID: org:01a17c02-a45a-7782-a023-a2f4741dae53
+:ADDED: [2026-10-26 Mon 23:18]
+:END:
+=828744c8=: land. =8d41d088=: land. =d4f0da6b=: land.
+=bdb19871=: land. No defects found.
+
+[[file-rev:bdb19871:src/tui.rs][The existing adoption boundaries]] consume named publications, navigation
+mutations or the cached provider deadline. Startup drains pre-listener notices;
+explicit requests, provider installation, preview exchange/restoration and
+controller/backend completion re-arm mode collection. Pending visits and overlays
+retain its bit. Publication after collection or during pacing remains in the
+existing notification word or retained drain generation for the next pass.
+
+[[file-rev:bdb19871:src/tui/frame_state.rs][Painted membership]] changes arm file subscription reconciliation within the
+existing layout loop. The late-trigger check returns to collection before idle
+waiting. File observations, finish, disconnect and failed start retain their
+existing publication route. Disk context follows resource/mode adoption and
+surface mutation; notice and writer-failure publications arm their own drains.
+Direct-reader and absorbed-resize fallback preserve collection. No new owner,
+per-frame scan, filesystem work or UI wait is introduced.
+
+Independent negative controls restoring per-turn admission fail the provider,
+file and disk-context dormancy regressions. Removing the diagnostic fast read
+fails its exchange-count regression. Candidate trigger, cached-deadline,
+retained-effect, painted-membership, file-monitor, disk-log and shared diagnostic
+checks pass, including warm zero-allocation and one racing diagnostic winner.
+Temporary mutations were restored. Independent terminal checks pass controller
+open, explicit reload and watched replacement at 100/54; thirty-FPS split-window
+checks pass parked change notices, resize and reload. Both screenshots were
+opened and retain correct modelines/dividers; the private server stopped.
+
+Pre-existing test flake: the collector-notification child does not enter these
+changed collectors. Its collector, channel, wake and trace code are unchanged
+from =0f2972f0=. [[file-rev:bdb19871:src/tui/interaction_collector.rs][The existing collector]] publishes a reply through a notifying channel and
+then sends another notification. A late second notification can satisfy the
+next request's wait before that snapshot exists; the test assumes one wake
+implies its requested reply. This is a viable pre-existing synchronization
+race, not a C906 regression. Thirty independent control attempts passed, so the
+review did not reproduce the reported occurrence or establish its frequency.
+
+The recorded release quick gate supports the small corrected improvements and
+equivalence results; measured production code is identical at this tip. The
+idle-pass cohort is inconclusive because its A/A null is unstable. No benchmark
+was rerun. The worker records final workspace, formatting and clippy success.
