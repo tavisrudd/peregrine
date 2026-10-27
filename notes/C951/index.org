@@ -1,0 +1,55 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C951
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   C948 full run 2026-10-27 on 9d7931b6: unchanged_selection_and_companion_paint_allocate_nothing saw draw allocations [0, 2, 0, 0]; passes 8/8 alone
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 5af088f9-b20d-428b-a0bc-2bc332248475
+:ID: org:01a17e6e-c93f-7779-b92a-88eaac704591
+:ADDED: [2026-10-27 Tue 10:35]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-27 Tue 10:38]
+  Agent: opus-5.5-medium
+  Session-ID: 5af088f9-b20d-428b-a0bc-2bc332248475
+:END:
+#+title: C951 — Link preview paint allocation test flakes in full runs
+#+date: 2026-10-27
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a17e6e-c93f-7779-b92a-88e97d7e2867
+:ADDED: [2026-10-27 Tue 10:35]
+:END:
+
+Global, tests: the link preview's warm-paint allocation regression. In a
+full workspace run on 2026-10-27 at =9d7931b6=,
+=tui::link_preview::tests::unchanged_selection_and_companion_paint_allocate_nothing=
+saw draw allocations =[0, 2, 0, 0]= where it expects zero. It passed 8 of 8
+focused runs on main. A first-use initialisation shared with another test,
+or a thread-local counter seeing another test's work, are likely causes.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a17e6e-c93f-7779-b92a-88e8901ca91d
+:ADDED: [2026-10-27 Tue 10:35]
+:END:
+
+- Allowed paths: the test, its fixture and =src/alloc_count.rs= if the
+  counter is at fault; production code only with supervisor approval.
+- Done when: the cause is named and shown deterministically; the test still
+  fails on a real warm-path allocation; 200 consecutive passes inside full
+  parallel runs or under the same load.
+- Stop and record if: the two allocations are real production work on the
+  warm path; report it instead of hiding it.
+
+* TODO Link preview paint allocation test flakes in full runs
+:PROPERTIES:
+:ID: org:01a17e6e-c93f-7779-b92a-88e79bde8b90
+:ADDED: [2026-10-27 Tue 10:35]
+:END:
+
+Reproduce in parallel runs, name the cause, plan the fix and report.

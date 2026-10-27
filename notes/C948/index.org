@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C948
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C937 week audits 2026-10-27
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,35 @@
 :ID: org:01a17e09-0486-7494-96d6-9c026c28ea3b
 :ADDED: [2026-10-27 Tue 08:44]
 :END:
+:CLOCK:
+CLOCK: [2026-10-27 Tue 10:30]--[2026-10-27 Tue 10:33] => 0:03
+CLOCK: [2026-10-27 Tue 10:36]--[2026-10-27 Tue 10:37] => 0:01
+CLOCK: [2026-10-27 Tue 10:37]--[2026-10-27 Tue 10:38] => 0:01
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-27 Tue 10:28]
+  Agent: opus-5.5-medium
+  Session-ID: 5af088f9-b20d-428b-a0bc-2bc332248475
+- Clock-in [2026-10-27 Tue 10:30]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a17e69-5524-7853-a3d1-1905325d1ca8
+- Clock-out [2026-10-27 Tue 10:33]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a17e69-5524-7853-a3d1-1905325d1ca8
+- Clock-in [2026-10-27 Tue 10:36]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17dcf-496d-72a2-9d97-97f66fac4542
+- Clock-out [2026-10-27 Tue 10:37]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17dcf-496d-72a2-9d97-97f66fac4542
+- Clock-in [2026-10-27 Tue 10:37]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a17e69-5524-7853-a3d1-1905325d1ca8
+- Clock-out [2026-10-27 Tue 10:38]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a17e69-5524-7853-a3d1-1905325d1ca8
+- Card state STARTED → DONE [2026-10-27 Tue 10:38]
+  Note: no change: every property grows test code once past-bug seeds and exhaustive checks are kept
   Agent: opus-5.5-medium
   Session-ID: 5af088f9-b20d-428b-a0bc-2bc332248475
 :END:
@@ -52,10 +79,15 @@ is the model.
 - Stop and record if: a merge would weaken an assertion or needs a branch
   on its caller.
 
-* TODO Plan
+* DONE Plan
 :PROPERTIES:
 :ID: org:01a17e09-7e44-7373-9185-7b45c6604919
 :ADDED: [2026-10-27 Tue 08:45]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-27 Tue 10:31] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a17e69-5524-7853-a3d1-1905325d1ca8
 :END:
 Write the plan under this heading before changing any code, then report
 =ready= with a message starting =plan:= and wait. The review worker and
@@ -70,10 +102,176 @@ and only the approved items. The plan names:
   reach a hot path;
 - the commit order, one finding per commit, and the risks.
 
-* TODO Property tests from the week audit
+
+The seven candidates are not worth replacing under the shrinking and seed
+requirements. No assertions or tests are proposed for deletion. Each
+estimated change below is production/test lines, including retained seeds;
+all estimates are provisional until implemented. No implementation commit is
+planned, so the branch cannot meet the card's net-shrink gate as written.
+
+- [[file-rev:72aef6f0:src/tui/presenter.rs][Row comparator]]:
+  A generated equal-length pair should yield the
+  smallest mismatch interval for both backends, against the scalar reference.
+  Drop: the proposed replacement removes exhaustive paired boundary positions
+  across every alignment and exhaustive selected-bit slices of real clusters.
+  Random cases cannot guarantee those safety boundaries; retaining them makes
+  the property additive (estimated 0/+25 to +45). Keep both named tests,
+  guard pages and allocation test; no examples replaced.
+- [[file-rev:72aef6f0:src/directory/query.rs][Compressed highlights]]:
+  Generated trees and valid queries should match
+  per-node reference spans, shifted ancestry ranges and exact packed storage.
+  Drop: the fixed tree and query lists occupy about 25 lines, while a bounded
+  valid tree/query strategy and its edge seeds cost more (0/+15 to +35).
+  Keep =compressed_rows_match_per_node_reference_highlights= and the ancestor
+  deduplication and sanitized Unicode regressions; no examples replaced.
+- [[file-rev:72aef6f0:src/tui/zoxide/database.rs][Zoxide ranking]]:
+  Text-representable ranks in both formats should rank
+  paths identically, with equal scores in reverse stored order. Drop: the
+  replaceable 512-tie setup is about 16 lines; bounded record, format and tie
+  generators plus a named 512-tie seed cost more (0/+15 to +35). Keep
+  =pinned_formats_share_frecency_and_reverse_stored_ties=, including age
+  boundaries and signed zero, and the named text quantization regression;
+  no examples replaced. Text rounding prevents unrestricted format parity.
+- [[file-rev:72aef6f0:src/worker/affinity.rs][CPU placement]]:
+  Generated topologies should produce disjoint nonempty
+  inherited subsets with fast UI and slower collector CPUs, or no plan when
+  topology and masks cannot support one. Drop: a valid SMT topology generator
+  and independent admission oracle exceed the general example bodies once
+  their exact sibling and partial-mask seeds remain (0/+20 to +45). Keep
+  =hybrid_ui_and_collector_masks_include_every_sibling=,
+  =ui_placement_requires_a_large_known_hybrid_topology= and
+  =ui_plan_intersects_the_inherited_mask=; no examples replaced. A weaker
+  subset-only property would miss omitted siblings or incorrect rejection.
+- [[file-rev:4e1488f8:src/tui/input_ingress.rs][Input partitioning]]:
+  At fixed time, all partitions of generated encoded
+  events should decode to their independently specified sequence. Drop:
+  Unicode, paste and resize examples are specific fragmentation regressions;
+  retaining them plus encoding, partition and event strategies increases test
+  code (0/+35 to +65). Keep all three named ingress tests, including invalid
+  resize and following-input assertions, and the timing tests in
+  [[file-rev:4e1488f8:src/tui/key_input.rs][key input]]; no examples replaced. Varying arrival time across
+  Escape's
+  deadline would make the invariant false.
+- [[file-rev:4e1488f8:src/tui/input_ring.rs][Ring publication]]:
+  Generated read, publish and drain operations should
+  match an independent published/unpublished FIFO, preserving timestamps and
+  never reading the clock on failure or empty publication. Drop: the queue
+  model, capacity crossing and retained fixed scripts exceed the two current
+  scripts (0/+40 to +80). Keep the named publication clock regression,
+  =batch_is_invisible_until_publish_and_would_block_keeps_prior_data= and
+  concurrent wrap/allocation stress; no examples replaced.
+- [[file-rev:4e1488f8:src/directory/tests.rs][Compacted tails]]:
+  Generated paths and widths should retain a fitting tail,
+  identity, depth and surviving highlights within the cell budget, and use
+  the established fallback when it cannot fit. Drop: the wide/combining and
+  exact-fit cases are regression seeds, so retaining them alongside a valid
+  tree and cell-width strategy grows the suite (0/+30 to +60). Keep
+  =compacted_chain_elision_keeps_the_tail_and_remaps_surviving_matches=,
+  =compacted_tail_fits_without_an_elision_marker_when_it_fills_the_row=,
+  the trailing-slash and cheap-fit tests; no examples replaced. The fallback
+  can exceed the allocation, so it must not share the fitting-width assertion.
+
+Existing tests listed above retain the current behaviour assertions; no new
+property is proposed. All seven would be test-only, so production hot paths
+and the fast-tier instruction gate are unaffected. If review identifies a
+net-shrinking, equally strong replacement, implement only that approved finding
+in its own commit and report its measured production/test line delta. Otherwise
+there are no implementation commits; the net-shrink gate needs supervisor
+resolution. The main risk in these estimates is strategy size; deleting a
+boundary regression to make an estimate fit would weaken coverage.
+
+** Plan review 2026-10-27
+:PROPERTIES:
+:ID: org:01a17e70-5ddf-7327-842a-6d2de804d4ea
+:ADDED: [2026-10-27 Tue 10:37]
+:END:
+Verdict: revise first; 1 defect in the no-change disposition. No code,
+build or test execution was reviewed; the unrelated C951 failure is outside
+this review.
+
+1. Medium, row-comparator disposition misstates the proposed replacement.
+   The linked finding explicitly keeps every legal alignment, exhaustive
+   short masks, every field bit, real wide/combining cells, guard pages and
+   allocation coverage. It proposes replacing only selected long-length
+   paired-edge examples at presenter.rs:288–301 and selected-bit slice
+   examples at 339–349. Rejecting the property because it would remove the
+   exhaustive boundaries evaluates a different, weaker replacement.
+   Reassess those two narrow subloops with the existing scalar reference
+   and fixture; count a generated mixed-field strategy and retained seeds
+   against only that removable code. Keep all named exhaustive safety checks.
+   A grounded net-growth estimate may still justify skipping it, but the
+   current safety reason does not. Do not implement a weaker random-only
+   replacement to satisfy shrinkage.
+
+The candidate invariants are otherwise meaningful rather than copies of
+production: smallest mismatch interval against an independent scalar
+reference; compressed spans against the independent per-node reference;
+binary/text ranking parity for exactly representable ranks with explicit
+tie order; topology admission against an independent set-based model;
+fixed-time partition invariance against known encoded events; published/
+unpublished FIFO with independent timestamp state; and fitting-tail cell,
+identity and span invariants. Preserve text quantization restrictions and
+the over-budget fallback exception. Properties must retain actual defect
+seeds, not assume every fixed illustrative row is itself a past-bug seed.
+
+The six other skip decisions have plausible concrete size/safety reasons:
+compressed query/tree lists are small compared with a valid strategy;
+zoxide parity needs format/tie generation while age, signed-zero and
+quantization checks remain; topology's sibling/completeness conditions need
+more than subset assertions; raw input keeps specific fragmentation/time
+regressions; the ring model cannot replace concurrent/allocator coverage;
+and compacted tails retain wide/combining, exact-fit and trailing-slash
+regressions. Their positive estimates are unimplemented estimates, not
+measured proof. Retaining them all is safe, but not evidence of shrinkage.
+No property currently replaces an example, so no assertion is weakened.
+
+All seven findings have explicit dispositions and no proposal touches
+preview.rs. Reassess the comparator disposition before concluding all seven
+are not worth it. If every correctly scoped candidate still grows code,
+record that finite result and obtain supervisor resolution of the net-shrink
+gate; a zero-change branch does not meet it. Do not manufacture a deletion
+or broaden scope to force the card closed. No performance run is needed
+for these test-only candidates.
+
+* DONE Property tests from the week audit
 :PROPERTIES:
 :ID: org:01a17e09-0486-7494-96d6-9bffd94959c3
 :ADDED: [2026-10-27 Tue 08:44]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-27 Tue 10:38] \\
+  Agent: opus-5.5-medium
+  Session-ID: 5af088f9-b20d-428b-a0bc-2bc332248475
+:END:
 
 One family per commit; keep examples that pin past bugs as seeds.
+
+The six non-comparator families remain unchanged. Their proposed properties
+are estimated to grow test code after retaining the relevant coverage; the
+estimates in Plan are not measured implementation results.
+
+The comparator reassessment is limited to the two proposed subloops in
+[[file-rev:72aef6f0:src/tui/presenter.rs][the presenter tests]]. The paired-edge block is 14 lines: it checks seven
+long lengths, both orderings of every pair of twelve edge positions and all
+256 alignment pairs, using =check= and its independent scalar reference. The
+selected-bit block is six inner lines, within the existing slice and index
+loops: it checks twelve boundary bits at every position of every slice of a
+real wide/combining row. The surrounding slice loop also checks equality.
+The other exhaustive short masks, all lengths and alignments, every field bit,
+cluster fixture, guard pages and allocation check stay.
+
+A generated mixed-field property could check both backends against the same
+reference, with generated lengths, alignments, changed indices and field bits.
+It cannot guarantee either finite cross product: random selection can miss a
+specific alignment/edge pair or a slice/bit case. Keeping those exhaustive
+checks requires retaining their loops or an equivalent enumeration. A property
+and its initialized aligned fixtures, generation and mutation logic would add
+an estimated 25–45 test lines on top of the existing 20 candidate lines,
+with zero production lines changed. Encoding the finite cross products into
+strategies and sampling them instead would be shorter only by weakening the
+checks. No past-bug seed or assertion is removed. The estimate is based on the
+existing blocks and fixture, not a measured implementation; no replacement
+satisfies both the shrink and coverage gates on this assessment.
+
+No code change or implementation commit is proposed. The card's net-shrink
+gate is unmet; supervisor resolution is needed to close it without code.
