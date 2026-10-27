@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C764
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C754
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :CLOCK:
 CLOCK: [2026-10-21 Wed 17:14]--[2026-10-21 Wed 17:15] => 0:01
+CLOCK: [2026-10-26 Mon 14:38]--[2026-10-26 Mon 14:44] => 0:06
+CLOCK: [2026-10-26 Mon 14:49]--[2026-10-26 Mon 16:32] => 1:43
+CLOCK: [2026-10-26 Mon 16:43]--[2026-10-26 Mon 16:58] => 0:15
+CLOCK: [2026-10-26 Mon 16:59]--[2026-10-26 Mon 17:37] => 0:38
 :END:
 :LOGBOOK:
 - Card state TODO → WAITING [2026-10-21 Wed 11:29]
@@ -33,6 +37,34 @@ CLOCK: [2026-10-21 Wed 17:14]--[2026-10-21 Wed 17:15] => 0:01
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
 - Card state TODO → STARTED [2026-10-26 Mon 14:38]
+  Agent: opus-5.5-medium
+  Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
+- Clock-in [2026-10-26 Mon 14:38]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a179f0-569b-77a0-9fe1-7e49049c014a
+- Clock-out [2026-10-26 Mon 14:44]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a179f0-569b-77a0-9fe1-7e49049c014a
+- Clock-in [2026-10-26 Mon 14:49]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a179f0-569b-77a0-9fe1-7e49049c014a
+- Clock-out [2026-10-26 Mon 16:32]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a179f0-569b-77a0-9fe1-7e49049c014a
+- Clock-in [2026-10-26 Mon 16:43]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a179f0-569b-77a0-9fe1-7e49049c014a
+- Clock-out [2026-10-26 Mon 16:58]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a179f0-569b-77a0-9fe1-7e49049c014a
+- Clock-in [2026-10-26 Mon 16:59]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a179f0-569b-77a0-9fe1-7e49049c014a
+- Clock-out [2026-10-26 Mon 17:37]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a179f0-569b-77a0-9fe1-7e49049c014a
+- Card state STARTED → DONE [2026-10-26 Mon 17:50]
+  Note: Landed f535aa0a..dcadf201 (reviewed; also fixes pre-existing early Esc expiry on worker wakes)
   Agent: opus-5.5-medium
   Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
 :END:
@@ -73,8 +105,11 @@ only adds delay (a lone Esc costs about 20 ms in total). Default (user
 confirmed 2026-10-21): 10 ms outside tmux, about 1 ms when =TMUX= is set; an
 explicit setting always wins.
 
-Allowed paths: =src/tui/key_input.rs= (=ESC_WINDOW=), configuration loading and
-the CLI; read =docs/context/drawing-and-input.org= and =docs/context/file-info-and-external.org=
+Allowed paths: =src/tui/key_input.rs= (=ESC_WINDOW=),
+=src/tui/input_listener.rs= (listener integration helper and regression),
+=crates/ov-input/src/lib.rs= (raw decoder expiry), and the vendored crossterm
+direct-source constructor plumbing and its regression test; configuration
+loading and the CLI; read =docs/context/drawing-and-input.org= and =docs/context/file-info-and-external.org=
 for CLI output. README: document the key and flag beside the frame rate
 settings. Acceptance: tests for a split Alt sequence within and past the window,
 a lone Esc at each setting, and the CLI overriding the file; the =Esc wait=
@@ -102,9 +137,15 @@ there is no reason to add a separate global timeout atomic or read TMUX per key.
 No tmux-default assumption was independently researched; use the card's user
 choice of 10 ms outside tmux and 1 ms when TMUX is set.
 
-Allowed paths: =src/tui/key_input.rs=, =src/tui/config.rs=, =src/cli.rs=,
+Allowed paths: =src/tui/key_input.rs=, =crates/ov-input/src/lib.rs=,
+=src/tui/config.rs=, =src/cli.rs=,
 =src/tui/bootstrap.rs=, =src/tui.rs= (startup API re-exports/call plumbing),
 =src/tui/interaction_timing.rs= (existing EscapeWait regression only),
+=src/tui/input_listener.rs= (listener integration helper and regression),
+=vendor/crossterm/src/event.rs=, =vendor/crossterm/src/event/read.rs=,
+=vendor/crossterm/src/event/source/unix/tty.rs=,
+=vendor/crossterm/src/event/source/unix/mio.rs=,
+=vendor/crossterm/src/event/source/wasix.rs= (constructor plumbing only),
 =README.md=, =docs/context/drawing-and-input.org=,
 =docs/context/file-info-and-external.org=,
 =docs/window-and-position-plan-2026-09-28.org= and this card.
@@ -115,28 +156,30 @@ C-g behavior, per-key environment reads, a new decoder, and reducing delays
 inside vendored crossterm. No generic input behavior branches by picker/mode.
 
 Done when:
-- [ ] Failing-on-main configuration/CLI tests cover [input] escape-time and
+- [X] Failing-on-main configuration/CLI tests cover [input] escape-time and
   --escape-time MS, omission, zero, malformed/negative/out-of-range values,
   and CLI-over-file precedence. Invalid saved values use existing diagnostics.
-- [ ] One startup resolution function tests CLI > config > TMUX default >
+- [X] One startup resolution function tests CLI > config > TMUX default >
   ordinary default, with TMUX supplied as an explicit captured fact. A zero
   override remains explicit and is never treated as missing.
-- [ ] All interactive routes (document, source, directory/no-arg launcher,
+- [X] All interactive routes (document, source, directory/no-arg launcher,
   frontend, stdin/peek and ov pick) transfer the resolved value into the same
   decoder before its first input read. Printing creates no input wait.
-- [ ] Scripted-source regressions fail on main for nondefault settings and
-  verify the exact poll timeout: lone Esc, Alt byte inside/past the window,
-  ESC-prefixed arrow, unrelated events and zero-timeout readiness. No guessed
-  real-time sleeps or signal timing are used for these unit assertions.
-- [ ] EscapeWait remains actual ingress-to-decision time ahead of Queue;
+- [X] Scripted-source regressions fail on main for nondefault settings and
+  verify that the same configured duration controls raw decoder expiry and
+  TUI Alt lookahead, including exact poll deadlines: lone Esc, Alt byte
+  inside/past the window, ESC-prefixed arrow, unrelated events and zero-timeout
+  readiness. No guessed real-time sleeps or signal timing are used for these
+  unit assertions.
+- [X] EscapeWait remains actual ingress-to-decision time ahead of Queue;
   a folded Alt key retains one earliest-ingress interaction, and unread
   followers keep their own timestamps. A configured maximum is not reported
   as elapsed time when lookahead returns early.
-- [ ] Private-terminal checks at 100 and 54 columns use scratch settings to
+- [X] Private-terminal checks at 100 and 54 columns use scratch settings to
   exercise Esc/C-g cancellation and Alt keys, including CLI override and the
   tmux default, with opened screenshots. A direct-PTY control verifies the
   outside-tmux default without changing the user's tmux server.
-- [ ] README documents precedence/defaults beside frame-rate settings;
+- [X] README documents precedence/defaults beside frame-rate settings;
   context/decision docs and standard code/docs checks pass. Warm decoder
   configuration lookup adds no allocation or formatting.
 No latency-distribution measurement is needed; this gate is timeout selection,
@@ -149,29 +192,122 @@ Do not introduce a new process-global side channel or hot-path environment read.
 
 Decisions (supervisor, 2026-10-21): config and CLI share one checked range of 0 to 1000 ms inclusive; values outside it are rejected with an error, not clamped. The default when TMUX is set is exactly 1 ms; an explicit setting always wins.
 
-* TODO Startup precedence
+* DONE Startup precedence
 :PROPERTIES:
 :ID: org:01a15fb9-4a80-75b0-9856-66f928209152
 :ADDED: [2026-10-21 Wed 11:29]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-26 Mon 15:49] \\
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a179f0-569b-77a0-9fe1-7e49049c014a
+:END:
 
 Add typed optional milliseconds to config/CLI and a pure resolution test matrix; capture TMUX once as startup input.
 
-* TODO Decoder installation
+The option remains absent or an explicit integer, preserving zero as a value.
+Resolution tests cover CLI, saved configuration, the captured tmux fact and both
+startup defaults. Invalid saved input retains the existing configuration
+warning path.
+
+Result: config and CLI accept the checked 0–1000 ms setting, preserve an
+explicit zero, and resolve CLI > saved config > captured tmux default > ordinary
+default. Invalid saved values use the existing diagnostics. Regression tests
+cover omission, zero, invalid values and CLI-over-file precedence.
+
+** Approved scope extension
+:PROPERTIES:
+:ID: org:01a17a2c-1996-76ea-9133-462d3dc16cea
+:ADDED: [2026-10-26 Mon 14:44]
+:END:
+
+The supervisor approved a narrow vendor change: pass the configured duration
+into the direct-source parser constructor and add regression coverage. No vendor
+parsing logic changes are allowed; keep this adapter patch minimal.
+
+* DONE Decoder installation
 :PROPERTIES:
 :ID: org:01a160fd-50cd-7183-b8a4-d98e89216ce9
 :ADDED: [2026-10-21 Wed 17:22]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-26 Mon 15:49] \\
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a179f0-569b-77a0-9fe1-7e49049c014a
+:END:
 
 Pass the resolved duration through every startup route and store it in the existing decoder owner before prepare/read.
 
-* TODO Boundary acceptance
+One resolved duration initializes the UI lookahead decoder, the shared raw
+=ov-input= parser and crossterm's direct-source parser. Direct-source construction
+receives it before input preparation; the vendor patch only forwards the value
+through constructors.
+
+Result: all interactive startup routes install one duration before their first
+read. The raw parser and direct-source constructor regression tests verify their
+configured deadlines. The vendored change only forwards the constructor
+argument; no parser logic changed.
+
+* DONE Boundary acceptance
 :PROPERTIES:
 :ID: org:01a160fd-50cd-7183-b8a4-d98d110146dd
 :ADDED: [2026-10-21 Wed 17:22]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-26 Mon 15:49] \\
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a179f0-569b-77a0-9fe1-7e49049c014a
+:END:
 
 Test split/queued Alt and lone Escape with scripted polls, then inspect actual terminal cancellation and update docs.
+
+Scripted cases cover a configured Alt boundary, an ESC-prefixed arrow, the raw
+bare-Esc deadline, unrelated input and zero timeout. Private-tmux checks at 100
+and 54 columns open M-x with Alt-x and cancel with Esc and C-g; a CLI zero
+setting overrides a saved 90 ms value. A direct PTY with tmux unset and listener
+off exercises the outside-tmux path. Opened screenshots show the menu fitting
+at both widths.
+
+Result: scripted tests cover Alt within and beyond the configured window,
+ESC-prefixed arrows, lone Esc, unrelated events and zero-timeout readiness.
+Private-tmux checks at 100 and 54 columns and the direct-PTY check passed.
+README and context docs describe the setting. Formatting, warning-free clippy,
+the fast instruction guard and full workspace tests passed on =f535aa0a= (3591
+passed, 52 ignored, plus integration suites). The fast guard verdict was
+“improved”; it measures instructions, not latency.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a17aa6-f41f-76bd-9194-4343bd2ae831
+:ADDED: [2026-10-26 Mon 16:58]
+:END:
+
+The new transport regression passes, but the listener integration suite finds
+an existing terminal-contract helper that treats the decoder's inert Null
+release during a worker wake as user input. May the allowed paths include
+=src/tui/input_listener.rs= solely to update that test helper to skip the
+synthetic Null release?
+
+Supervisor approval (2026-10-26): extend the allowed paths to
+=src/tui/input_listener.rs= for the listener integration helper and regression.
+Production changes there are also approved if needed because the review named
+=Listener::chunk=; keep them minimal. The planned change is test-only.
+
+Result: the listener helper now skips the inert synthetic Null release after
+checking that it has no timestamp or EscapeWait interaction. The decoder keeps
+unresolved Esc pending on a worker-only wake, returns the worker classification
+without probing readiness twice, expires Esc at its deadline, and timestamps
+the actual decision. Transport regressions cover early false polls at the
+default 10 ms and custom 500 ms windows, sticky worker readiness, and expiry.
+Commits: =78ed686c= and =dcadf201= (on top of =f535aa0a=).
+
+After rebasing to =7e08fe29=, formatting, warning-free workspace clippy, and
+the full workspace tests passed (3,653 main-crate tests plus integration and
+leaf-crate suites). The core-19 fast instruction gate passed as improved; its
+input-path comparison found no regression and a small improvement at 54
+columns. It reports instructions, not latency. In private tmux, Esc then x
+after 100 ms opened the =M-x= menu with =--escape-time 500= at both 100 and 54
+columns; opened screenshots confirm the menu fits. The listener suite passed.
 
 * COMMENT grooming
 :PROPERTIES:
@@ -185,3 +321,85 @@ Test split/queued Alt and lone Escape with scripted polls, then inspect actual t
 :ADDED: [2026-10-21 Wed 17:22]
 :END:
 Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.
+
+** Review 2026-10-26
+:PROPERTIES:
+:ID: org:01a17a98-6e12-70cd-94c4-bb1b565a8cb6
+:ADDED: [2026-10-26 Mon 16:42]
+:END:
+Superseded by the [[id:org:01a17ad4-e177-741f-83cb-80fc3ac70719][round-1 review]].
+
+Verdict: =f535aa0a= fix first. One P2 acceptance failure, with an inherited
+input-path cause; the configuration plumbing itself checks out.
+
+1. P2: The default listener path still splits Alt inside the configured window.
+   In [[file-rev:f535aa0a:src/tui/key_input.rs][fold_alt, lines 790–793]], a false lookahead poll is treated as expiry and
+   stamped with the configured deadline. However,
+   [[file-rev:f535aa0a:src/tui/input_listener.rs][Listener::chunk, lines 414–422]] can return no input for worker readiness, and
+   [[file-rev:f535aa0a:src/tui/input_ingress.rs][Reader::poll_matching, lines 135–145]] forwards false before that deadline.
+   Reproduction: use the committed
+   [[file-rev:f535aa0a:scripts/core_event_check.py][Viewer PTY helper]], unset =TMUX= and =TMUX_PANE=, open a small Org document with
+   =--escape-time 500=, then write Esc and, 100 ms later, =x=.
+   The injection completes within 300 ms, but the UI opens the =x= prefix menu
+   instead of M-x. It fails after settling too; =OV_UI_ACTIVE_WAIT=off= passes.
+   Saved =escape-time=500= also fails. Private tmux reproduces it at 100/54.
+   Preserve unresolved Esc across nonterminal wakeups, expire only at its
+   deadline, and add a transport-level regression for this early-false case.
+   Do not spin on sticky worker readiness or report a future deadline as
+   elapsed EscapeWait. The current pending-event tests miss this path.
+
+Pre-existing behavior: the same listener-enabled failure with a split under
+8 ms reproduces at the ordinary 10 ms default on both parent =82546521= and
+candidate, at 100/54. This is not newly introduced by the setting, but it
+prevents the card's split-input gate from passing.
+
+Verified: one startup resolution implements CLI > file > captured tmux fact >
+ordinary default, including zero. Every interactive route forwards it before
+input consumption; configuration and environment reads stay at startup.
+The raw parser and TUI timer retain it in their existing owners. Vendor edits
+only pass constructor arguments; parser logic is unchanged. README covers
+precedence, checked range and both defaults.
+
+Negative controls for fixed raw and TUI windows fail; restored decoder,
+configuration/CLI and raw-parser suites pass, including warm allocations.
+Listener-off PTY checks retain a saved custom setting after its file changes,
+and accept split Alt and lone-Esc/C-g cancellation. Private tmux menus and
+cancellation pass at both widths for default, custom and CLI zero over a saved
+500 ms value; opened screenshots also show the failed split's prefix menu.
+The exact-tip instruction receipt supports its improved verdict; no latency
+claim is made. Sources are restored, private processes are stopped and review
+scratch is removed.
+
+** Review 2026-10-26 round 1
+:PROPERTIES:
+:ID: org:01a17ad4-e177-741f-83cb-80fc3ac70719
+:ADDED: [2026-10-26 Mon 17:48]
+:END:
+=78ed686c=: land. =dcadf201=: land. Finding 1 is resolved at the latter tip;
+no remaining defects found in this bounded re-review.
+
+The [[file-rev:dcadf201:src/tui/key_input.rs][shared input decoder]] retains unresolved Esc and its
+deadline across worker-only wakes. One classified poll result reaches the
+caller, which returns to worker collection instead of spinning inside Alt
+lookahead. Expiry records observation time; a deferred wake is an inert Null
+release with neither an interaction stamp nor EscapeWait. The listener change
+is confined to its approved test helper, which verifies and skips that event.
+No parser grammar, startup setting or per-key environment lookup is added.
+
+Independent worker-wake checks fail with the parent decoder at both 10 and
+500 ms and pass with the ready tip, including repeated sticky probes and
+subsequent Alt folding. The committed default/custom, expiry and warm input
+allocation regressions pass. The focused listener suite passes, including its
+real-terminal contract. Temporary negative-control edits are restored.
+
+The original direct-PTY reproduction fails on retained parent input code at
+both widths and both default/custom windows: a 2 ms or 100 ms split opens
+the x prefix. Ready-tip transport opens M-x in every corresponding case and
+passes C-g and lone-Esc cancellation. Private tmux with the debug binary,
+=--escape-time 500= and Esc then x after 100 ms also opens M-x at 100 and
+54 columns. Every screenshot was opened; menus fit and cancellation restores
+the Org contents screen.
+
+The exact-tip core-19 instruction receipt supports its improved verdict;
+no comparison was rerun and no latency claim is made. The worker's final
+workspace/clippy evidence covers the reviewed tip.
