@@ -611,14 +611,12 @@ pub(super) fn poll(timeout: Duration) -> io::Result<bool> {
 }
 
 pub(super) fn readiness(timeout: Duration) -> io::Result<Readiness> {
-    let terminal_ready = with_decoder(|decoder| decoder.poll(&mut Terminal, timeout))?;
-    if terminal_ready {
-        Ok(Readiness::Terminal)
-    } else if worker_ready() {
-        Ok(Readiness::Worker)
-    } else {
-        Ok(Readiness::Timeout)
-    }
+    let ready = with_decoder(|decoder| decoder.poll_result(&mut Terminal, timeout))?;
+    Ok(match ready {
+        PollResult::Ready => Readiness::Terminal,
+        PollResult::Worker => Readiness::Worker,
+        PollResult::Timeout => Readiness::Timeout,
+    })
 }
 
 /// The UI owns this decoder in both modes, including cursor query retention.
@@ -696,15 +694,25 @@ fn arrow(letter: KeyEvent) -> Option<KeyCode> {
 }
 
 impl Decoder {
+    #[cfg(test)]
     pub(super) fn poll(&mut self, source: &mut impl Source, timeout: Duration) -> io::Result<bool> {
+        self.poll_result(source, timeout)
+            .map(|ready| ready == PollResult::Ready)
+    }
+
+    fn poll_result(
+        &mut self,
+        source: &mut impl Source,
+        timeout: Duration,
+    ) -> io::Result<PollResult> {
         if !self.pending.is_empty() {
             let Some(deadline) = self.deferred_escape_until else {
-                return Ok(true);
+                return Ok(PollResult::Ready);
             };
             let now = Instant::now();
             if now >= deadline {
                 self.deferred_escape_until = None;
-                return Ok(true);
+                return Ok(PollResult::Ready);
             }
             let wait = timeout.min(deadline.saturating_duration_since(now));
             let reached_deadline = wait == deadline.saturating_duration_since(now);
@@ -715,12 +723,17 @@ impl Decoder {
             return match source.ended() {
                 Some(ended) => Err(ended.into()),
                 None => Ok(match ready {
-                    PollResult::Ready => true,
+                    PollResult::Ready => PollResult::Ready,
                     PollResult::Timeout if reached_deadline || Instant::now() >= deadline => {
                         self.deferred_escape_until = None;
-                        true
+                        PollResult::Ready
                     }
-                    PollResult::Timeout | PollResult::Worker => false,
+                    PollResult::Worker if Instant::now() >= deadline => {
+                        self.deferred_escape_until = None;
+                        PollResult::Ready
+                    }
+                    PollResult::Timeout => PollResult::Timeout,
+                    PollResult::Worker => PollResult::Worker,
                 }),
             };
         }
@@ -733,7 +746,7 @@ impl Decoder {
         let ready = source.poll(timeout)?;
         match source.ended() {
             Some(ended) => Err(ended.into()),
-            None => Ok(ready == PollResult::Ready),
+            None => Ok(ready),
         }
     }
 
