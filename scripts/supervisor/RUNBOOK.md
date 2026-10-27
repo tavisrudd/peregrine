@@ -82,6 +82,8 @@ lands. The supervisor assigns, reviews, lands, deploys and cleans up.
 - Watch the mailbox with the Monitor tool:
   `tail -n0 -F ~/.cache/org-view/supervisor/mailbox.log 2>/dev/null | grep --line-buffered -E 'worker='`
   at the maximum timeout; re-arm on every expiry and run `status.sh` then.
+  A report written between expiry and re-arm is missed: after each re-arm,
+  `tail -3` the mailbox and handle any unanswered line.
 - `status.sh` is one line per worker (pane alive, BUSY or IDLE, branch
   ahead and behind, dirty files, last mailbox line) plus dirty card notes on
   main, running builds and host load. `-v` adds recent activity. Capture a
@@ -112,7 +114,10 @@ lands. The supervisor assigns, reviews, lands, deploys and cleans up.
   the run the card names. One wall-time run on the host at a time. The
   sequence: check ergodis is paused (its processes in state `T`); send `msg-hold.txt` to every other
   worker; wait until no org-view `rustc` or `guarded-cargo` runs (paused
-  ergodis processes show state `T` and may stay); GO; on
+  ergodis processes show state `T` and may stay; run
+  `~/.cache/org-view/supervisor/quiet-wait.sh`, which matches compilers and
+  test binaries by `comm` and never long-lived daemons, and check `ps` for
+  running benchmark binaries it does not see); GO; on
   `measurement-finished` send `msg-release.txt`. Your own corpus checks and deploys are builds too: run none
   during a window.
 - `ready`: review, then land or send one numbered fix round.
@@ -385,6 +390,10 @@ commit card notes only when no worker's fast-forward is pending.
   features with an approved plan and clear Done-when items, flaky tests.
   Sol at medium keeps plan and branch reviews (the quality gate), design
   cards and concurrency work; Luna takes trivial cards.
+- Print comparisons gate on user instructions (2026-10-27, C952): kernel
+  work caused the noisy 100-column nulls; `instructions:k` is a diagnostic.
+- Flaky tests (2026-10-27): reproduce in about 30 full parallel runs; if not
+  reproduced, park the card (`:parked:`, TODO) with what to record next time.
 - "No more task starts" (2026-10-26) means the workers finish their current
   cards to `ready` and the supervisor lands them; it does not mean pause or
   WIP commits.
