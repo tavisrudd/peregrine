@@ -87,6 +87,9 @@ on identical parse jobs, with a forced A/A null. It is ignored by normal tests
 and needs quiet-host approval before execution.
 While a job runs, =prctl= (=pthread_setname_np= on macOS) gives the thread the
 job's =ov-…= name, and =current_thread_name= gives panic reports the same name.
+Pool labels are normalized into the OS-bounded stack buffer before the syscall;
+the retained =JobTag= supplies the full panic-report name without changing the
+allocating =thread_name= interface used by other owners.
 A job's panic is caught and published as today; the thread stays in the pool.
 Low-lane threads lower their nice value once; a normal thread whose nice value
 a job changed exits, because it cannot raise it back without privilege.

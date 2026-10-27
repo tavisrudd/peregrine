@@ -332,7 +332,7 @@ fn next_task(pool: &LanePool, slot: &Arc<Slot>) -> Task {
 pub(super) fn job_name(tag: JobTag) -> JobName {
     JOB_TAG.with(|current| current.set(Some(tag)));
     match tag {
-        JobTag::Label(label) => set_os_thread_name(&super::thread_name(label)),
+        JobTag::Label(label) => set_os_thread_label(label),
         JobTag::Thread(name) => set_os_thread_name(name),
     }
     JobName
@@ -381,6 +381,18 @@ fn set_os_thread_name(name: &str) {
     let mut buffer = [0u8; 16];
     let length = name.len().min(15);
     buffer[..length].copy_from_slice(&name.as_bytes()[..length]);
+    set_os_thread_name_bytes(&buffer);
+}
+
+fn set_os_thread_label(label: &str) {
+    // Keep the same 15-byte OS prefix without first building an owned name.
+    let mut buffer = [0u8; 16];
+    let length = super::thread_name_prefix(label, &mut buffer[..15]);
+    buffer[length] = 0;
+    set_os_thread_name_bytes(&buffer);
+}
+
+fn set_os_thread_name_bytes(buffer: &[u8; 16]) {
     #[cfg(target_os = "linux")]
     // SAFETY: `buffer` is NUL-terminated and outlives the call, which copies it.
     unsafe {
@@ -781,6 +793,18 @@ mod tests {
         if cfg!(target_os = "linux") {
             assert_eq!(comm.trim_end(), "ov-pool-name-te");
         }
+    }
+
+    #[test]
+    fn naming_a_labelled_pool_job_does_not_allocate() {
+        let _name = job_name(JobTag::Label("Pool name test"));
+        assert_eq!(current_thread_name().as_deref(), Some("ov-pool-name-test"));
+        drop(_name);
+
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            drop(job_name(JobTag::Label("Pool name test")));
+        });
+        assert_eq!(allocations, 0);
     }
 
     /// Run only after quiet-host GO: both collection choices on identical

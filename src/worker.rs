@@ -737,15 +737,37 @@ impl ServiceChild {
 /// `top -H` names the job.
 pub(crate) fn thread_name(label: &str) -> String {
     let mut name = String::with_capacity(label.len() + 3);
-    name.push_str("ov-");
+    normalized_thread_name(label, |byte| name.push(byte as char));
+    name
+}
+
+/// Emits the shared normalized name without requiring an owned result.
+fn normalized_thread_name(label: &str, mut emit: impl FnMut(u8)) {
+    emit(b'o');
+    emit(b'v');
+    emit(b'-');
+    let mut previous_hyphen = true;
     for ch in label.chars() {
         if ch.is_ascii_alphanumeric() {
-            name.push(ch.to_ascii_lowercase());
-        } else if !name.ends_with('-') {
-            name.push('-');
+            emit(ch.to_ascii_lowercase() as u8);
+            previous_hyphen = false;
+        } else if !previous_hyphen {
+            emit(b'-');
+            previous_hyphen = true;
         }
     }
-    name
+}
+
+/// Writes the OS-bounded prefix of a normalized thread name into caller storage.
+pub(crate) fn thread_name_prefix(label: &str, output: &mut [u8]) -> usize {
+    let mut length = 0;
+    normalized_thread_name(label, |byte| {
+        if length < output.len() {
+            output[length] = byte;
+            length += 1;
+        }
+    });
+    length
 }
 
 /// Runs finite detached `work` on a pool thread, which carries the name
