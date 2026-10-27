@@ -916,9 +916,16 @@ bases or absolute/home-relative links retain their existing target behavior.
   ordinary paragraph spacing, while spacing within each fragment is preserved.
   Plain output preserves the original per-line syntax.
   A projected literal overlapping any part of the link excludes conversion.
-  The fused renderer deliberately falls back for multiline descriptions, so
-  both paths use the reference inline converter. Same-line label markup and
-  inline math retain their existing conversion. Cross-line emphasis and a
+  The fused renderer deliberately reports =multiline link description= at
+  the link opener before emitting that link, so both paths use the reference
+  inline converter. This remains an explicit fallback boundary, not fused
+  syntax coverage. Direct refusal and full public-renderer parity regressions
+  cover source/style/hit/heading/block maps in paragraph and list labels;
+  single-line links remain fused controls. Literal block text keeps its own
+  block boundary: decorated links in blocks fall back as =link or target in a
+  block=, while plain block syntax remains fused.
+  Covered-subset fixtures stay frozen; explicit split-label cases test fallback.
+  Same-line label markup and inline math retain their existing conversion. Cross-line emphasis and a
   multiline display-math fragment inside a description remain unsupported
   composition boundaries; the math converter can render that fragment outside
   the link face and hit accounting.

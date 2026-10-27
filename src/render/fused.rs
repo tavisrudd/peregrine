@@ -6660,14 +6660,19 @@ mod tests {
     }
 
     fn assert_full_parity(request: RenderInput<'_>) {
+        assert_renderer_parity(request, None);
+    }
+
+    /// Full public-renderer parity also applies when the fused pass refuses.
+    fn assert_renderer_parity(request: RenderInput<'_>, refusal: Option<&str>) {
         let mut expected = render_reference(&request);
         let mut renderer = Renderer::default();
         let mut actual = RenderOutput::default();
         renderer.render(&request, &mut actual);
-        assert!(
-            actual.fallback.is_none(),
-            "{:?} source {:?}",
-            actual.fallback,
+        assert_eq!(
+            actual.fallback.as_ref().map(|fallback| fallback.what),
+            refusal,
+            "source {:?}",
             request.source
         );
         assert_eq!(
@@ -6706,6 +6711,54 @@ mod tests {
                 (a.start_row, a.end_row, a.start_byte, a.end_byte, a.indent),
                 (b.start_row, b.end_row, b.start_byte, b.end_byte, b.indent)
             );
+        }
+    }
+
+    #[test]
+    fn multiline_link_descriptions_refuse_explicitly_and_keep_complete_fallback_parity() {
+        let sources = [
+            "Before [[file:x][the large print\nbenchmark]] after.\n",
+            "* Links\nBefore [[https://example.invalid/first][*styled* 漢字\n  label with =code=]] after [[https://example.invalid/second][second]].\n\n** Next\n#+begin_example\nplain example\n#+end_example\n",
+            "* List\n- Before [[file:x][first\n  indented λ label]] after.\n\n* Next\nBody.\n",
+            "Before [[file:x][\n  empty first fragment]] after.\n",
+        ];
+        for source in sources {
+            let opener = source.find("[[").unwrap();
+            for width in [100, 54, 30] {
+                for (color, plain) in [(true, false), (false, false), (false, true)] {
+                    let folds = Folds::new();
+                    let request = if plain {
+                        plain_input(source, width, &folds)
+                    } else {
+                        input(source, width, color, &folds)
+                    };
+                    let refused = Fused::default().render(&request).unwrap_err();
+                    assert_eq!(refused.what, "multiline link description", "{source}");
+                    assert_eq!(refused.offset, Some(opener), "{source}");
+                    assert_renderer_parity(request, Some("multiline link description"));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn single_line_links_and_multiline_literal_examples_keep_their_boundaries() {
+        let sources = [
+            ("Before [[file:x][the large print benchmark]] after.\n", None),
+            ("* Literal links\n#+begin_example\n[[file:x][the large print\nbenchmark]]\n#+end_example\n\n#+begin_src org\n[[file:y][literal\nlabel]]\n#+end_src\n", Some("link or target in a block")),
+        ];
+        for (source, decorated_refusal) in sources {
+            for width in [100, 54, 30] {
+                for (color, plain) in [(true, false), (false, false), (false, true)] {
+                    let folds = Folds::new();
+                    let request = if plain {
+                        plain_input(source, width, &folds)
+                    } else {
+                        input(source, width, color, &folds)
+                    };
+                    assert_renderer_parity(request, if plain { None } else { decorated_refusal });
+                }
+            }
         }
     }
 
