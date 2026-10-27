@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C452
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C198 in agentic-workflow: unchanged retained ov control rejects fs.changed publication for originless Markdown with Transformed mode content requires explicit source origins
 :CREATED_BY: gpt-6.1-sol-medium
@@ -10,8 +10,21 @@
 :ID: org:01a11d7d-6214-72bd-8b47-1f9d022b9721
 :ADDED: [2026-10-08 Thu 14:48]
 :END:
+:CLOCK:
+CLOCK: [2026-10-26 Mon 18:01]--[2026-10-26 Mon 18:18] => 0:17
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-26 Mon 18:00]
+  Agent: opus-5.5-medium
+  Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
+- Clock-in [2026-10-26 Mon 18:01]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17a1d-0ec7-74a0-a46e-69b2e4b5ef4a
+- Clock-out [2026-10-26 Mon 18:18]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17a1d-0ec7-74a0-a46e-69b2e4b5ef4a
+- Card state STARTED → DONE [2026-10-26 Mon 18:26]
+  Note: Landed 5c611364 (reviewed, 0 defects)
   Agent: opus-5.5-medium
   Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
 :END:
@@ -48,15 +61,64 @@ widths through ordinary guarded publication. Preserve resource authority,
 revision freshness and explicit origin requirements for actual transformed
 source mappings. Prove the regression against the retained control.
 
-* TODO Repair automatic refresh of originless Markdown resources
+Allowed paths: shared prepared-document admission in =src/document.rs=,
+mode update preparation in =src/mode/runtime.rs=, their tests and focused
+reload contracts in =src/tui/navigation/reload.rs=. Include the existing
+frontend provider checker =scripts/frontend_startup_check.py= and its helpers
+only as needed for the reproduction. The existing prepared-content fixtures
+in =src/tui/preparation/geometry.rs= and =src/tui/tests/point_origins.rs=
+may pass the preparing runtime through the shared admission API. Include
+renderer, background-work, resource-provider and navigation context
+documentation and this card. The
+existing UI-testing and measurement checker entries may describe the added
+refresh coverage.
+
+Out of scope: a Markdown-only reload path, a new publication owner, changing
+provider/source-origin policy, treating routing paths as physical origins,
+or weakening ticket, resource, connection or window-state admission guards.
+
+Done when:
+- [X] Reproduce originless Markdown v1 open, explicit v2 reload and watched
+  v3 replacement against the retained control, with the expected rejection.
+- [X] Built-in mode projections use the same origin requirement on initial,
+  explicit and watched preparation; transformed provider content still needs
+  explicit validated origins. Originless resources gain no physical authority.
+- [X] Focused regressions cover refresh after explicit reload, retained
+  resource/revision authority, explicit-origin rejection and stale replacement
+  rejection, including desktop and phone geometry.
+- [X] Real-terminal text and opened screenshots verify the provider sequence
+  at 100 and 54 columns, through ordinary guarded publication.
+- [X] The standard retained fast-build instruction guard passes on core 20;
+  formatting, focused tests, clippy, final rebased workspace tests and
+  documentation/card checks pass. New warm loops require allocation coverage.
+
+Stop and record if:
+- A new owner, copied implementation or user-visible policy is needed;
+  ask first. Similar existing owners may be extended and recorded here.
+- The fix needs guessed source mappings or a bypass of freshness/publication
+  validation, rather than preserving the existing mode preparation contract.
+- Two approaches or about two hours fail to meet these gates.
+
+* DONE Repair automatic refresh of originless Markdown resources
 :PROPERTIES:
 :ID: org:01a11d7d-6214-72bd-8b47-1f9a695206dc
 :ADDED: [2026-10-08 Thu 14:48]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-26 Mon 18:18] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17a1d-0ec7-74a0-a46e-69b2e4b5ef4a
 :END:
 
 Add a regression for an originless Markdown resource receiving fs.changed
 following an explicit reload. Locate the incorrect transformed-content guard,
 fix the shared reload path and verify both widths and stale-result rejection.
+
+Watched originless Markdown now accepts a fresh replacement after explicit
+reload. The shared admission rule retains the preparing runtime's provider
+origin requirement and all ordinary freshness/publication guards.
+Implementation: [[file-rev:5c611364:src/document.rs][document admission]] and
+[[file-rev:5c611364:src/mode/runtime.rs][runtime updates]].
 
 ** Reproduction
 :PROPERTIES:
@@ -70,3 +132,88 @@ reload path validates explicit origins when present and then prepares the
 replacement at [[file-rev:d122f0f2:src/tui/navigation/reload.rs][src/tui/navigation/reload.rs:380-409]]. The
 card's frontend-provider sequence was not recreated in this batch, but the
 specific rejection condition remains in current main. Recommend real bug.
+
+** Admission rule
+:PROPERTIES:
+:ID: org:01a17ae8-59fc-713e-9bde-4807d053cb44
+:ADDED: [2026-10-26 Mon 18:10]
+:END:
+Initial preparation distinguished built-in projections from mode-provider
+transformations, but watched admission required raw-text equality for both.
+Markdown rewrites its heading syntax, so that guard rejected valid built-in
+output even when an explicit reload had accepted the same shape.
+
+Shared admission now checks the preparing runtime: the candidate runtime for
+host replacements, or the installed runtime for derived effects. Existing
+explicit-origin validation, immutable authority and publication tickets remain
+in force. The existing identity mapping leaves originless provider resources
+without physical coordinates.
+
+The geometry and point-origin test fixtures also call this shared admission
+API; their only extension is supplying their preparing runtime. The frontend
+startup checker now covers the full open/reload/watch sequence at both widths.
+
+The change adds one cold-preparation predicate and no new row or frame loop.
+Warm motion should be unchanged; the fast instruction guard covers that path,
+not refresh latency.
+
+The retained control at =0fc455d6= reproduces the reported sequence at both
+100 and 54 columns: v1 opens, explicit reload installs v2, and the v3
+notification reports the transformed-content error while retaining v2.
+
+Candidate checks accept v3 after explicit reload at both widths. Opened
+private-terminal screenshots show the watched heading, literal and neighboring
+paragraph with an intact Markdown modeline. Runtime coverage verifies retained
+resource/revision authority, absent physical origins and revocation by a newer
+change; admission coverage retains provider-origin and invalid-map rejection.
+Focused reload, geometry and point-origin checks and clippy pass.
+
+The final rebased =5c611364= passes workspace tests against the live repository
+Org corpus, formatting and warning-free clippy. The retained fast instruction
+guard passes all six workloads on core 20 against =0fc455d6=, with the
+interleaved A/A null. Geometric instruction changes range from -0.071% to
++0.018%; the largest null deviation is 0.308%. This covers warm motion,
+not provider-refresh latency.
+
+The focused frontend regression is reproducible with Python containing =pyte=:
+
+#+begin_src sh
+python3 scripts/frontend_startup_check.py --refresh-only \
+  --binary target/debug/org-view
+#+end_src
+
+** Review 2026-10-26
+:PROPERTIES:
+:ID: org:01a17af6-b683-702e-b662-34b021092228
+:ADDED: [2026-10-26 Mon 18:25]
+:END:
+=5c611364=: land. No defects found.
+
+The [[file-rev:5c611364:src/document.rs][shared admission predicate]] now applies the preparing
+runtime's origin policy on initial and watched preparation. Host replacement
+passes its candidate runtime; derived effects pass the installed runtime.
+There is no Markdown branch or second refresh owner. Transformed mode-provider
+output still requires validated explicit origins, while an originless host
+keeps no physical authority through the unchanged identity-mapping rule.
+Publication still checks the update ticket, resource, runtime and window state;
+point and folds use the existing reload capture/map/restore path.
+
+The retained control reproduces v1 open, explicit v2 reload and rejected v3
+watch at 100/54, retaining v2 with the reported origin error. Restoring the
+old watched raw-text guard makes the new runtime regression fail. Restored
+runtime, provider-origin and reload suites pass, including invalid mappings,
+stale generations and changed window state. Temporary edits are restored.
+
+Independent private-terminal checks at 100 and 54 columns accept v3 after
+explicit reload. A folded subtree stays closed, and inserting two lines before
+point keeps the cursor on its sentinel with the reported line advanced by two.
+A v4 reply delivered after the v5 notification is superseded; the accepted v5
+snapshot retains point and folds. Controller snapshots confirm the accepted
+resource version. Every screenshot was opened: Markdown rendering, literal
+styling, folded marker, current row and modeline remain consistent.
+
+The exact-tip core-20 fast receipt passes every workload with interleaved A/A;
+its ratios and null spread support the card's stated warm-motion result.
+No comparison was rerun. The worker records formatting, warning-free clippy
+and full workspace acceptance on this tip. Changed context/checker docs agree
+with the shared admission rule and the covered provider sequence.
