@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C382
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Follow-up of C380 design (2026-10-06): killing a buffer shown in several windows should give each window its own previous buffer, as Emacs does
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 26e47d37-7f10-49f5-9750-b098d581a80f
 :ID: org:01a1121d-f852-7651-a9c7-cbd7206df7fa
 :ADDED: [2026-10-06 Tue 09:48]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-26 Mon 17:36]
+  Agent: opus-5.5-medium
+  Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
 :END:
 #+title: C382 — Per-window fallback buffer when a shown buffer is killed
 #+date: 2026-10-06
