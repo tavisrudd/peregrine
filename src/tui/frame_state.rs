@@ -3556,6 +3556,61 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "manual pinned entry idle-pass instruction measurement"]
+    fn entry_idle_pass_profile() {
+        use std::hint::black_box;
+        let fixture = Fixture::new("entry-idle-profile");
+        for width in [100, 54] {
+            let mut session = session(&fixture, width);
+            let opening = entry_view::Opening::start(
+                &session.navigation,
+                &crate::mode::DIRECTORY_MODE,
+                fixture.root.clone(),
+                session.frame.display.requested,
+            )
+            .unwrap();
+            let deadline = Instant::now() + Duration::from_secs(10);
+            while opening.poll(&mut session.navigation).is_none() {
+                assert!(Instant::now() < deadline);
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            // Warm all jobs, including metadata which is not part of waiting().
+            for _ in 0..100 {
+                admit_frame_previews(&mut session);
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            let mut pending_entries = None;
+            let mut pass = || {
+                black_box(super::super::poll_entry_early(
+                    &mut session,
+                    &mut pending_entries,
+                ));
+                black_box(super::super::poll_entry_after_pacing(&mut session));
+            };
+            for _ in 0..100 {
+                pass();
+            }
+            for sample in 0..3 {
+                let (_, small) = crate::directory::profile_harness::sample(|| {
+                    for _ in 0..10_000 {
+                        pass();
+                    }
+                });
+                let (_, large) = crate::directory::profile_harness::sample(|| {
+                    for _ in 0..20_000 {
+                        pass();
+                    }
+                });
+                println!(
+                    "entry_idle_pass width={width} sample={sample} instructions_per_pass={} allocations_per_pass={}",
+                    (large.instructions.unwrap() - small.instructions.unwrap()) as f64 / 10_000.0,
+                    large.allocations.saturating_sub(small.allocations) as f64 / 10_000.0,
+                );
+            }
+        }
+    }
+
+    #[test]
     fn held_search_command_waits_without_deferred_spin_and_keeps_ingress_authority() {
         let fixture = Fixture::new("held-search-command");
         let mut session = session(&fixture, 100);

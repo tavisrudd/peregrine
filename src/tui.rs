@@ -4638,6 +4638,80 @@ fn poll_frontend_requests(
     false
 }
 
+// Test-only baseline adapter; the implementation will use these same boundaries.
+#[cfg(test)]
+#[inline(always)]
+fn poll_entry_early(
+    runtime: &mut frame_state::SessionRuntime,
+    pending_entries: &mut Option<entry_view::Opening>,
+) -> bool {
+    let entry_layout = (runtime.navigation.app.entries.is_some()
+        || matches!(runtime.frame.input.overlay, Overlay::Zoxide(_)))
+    .then(|| runtime.navigation.app.frame_layout());
+    let entry_frame_interval = runtime.frame.display.frame_rate.interval();
+    if let Some(mut menu) = runtime.frame.input.overlay.take_zoxide() {
+        if menu.applicable(&runtime.navigation) {
+            menu.entries_mut()
+                .set_preview_frame_interval(entry_frame_interval);
+            menu.fit(menu.layout(runtime.frame.display.surface));
+            let changed = menu.poll();
+            let action = menu.take_action();
+            let completed = !matches!(action, zoxide::Action::Keep);
+            if finish_zoxide_menu(menu, action, runtime, pending_entries) {
+                if survey::request_quit(&mut runtime.navigation, Instant::now()) {
+                    return true;
+                }
+                runtime.frame.display.redraw = true;
+                return false;
+            }
+            runtime.frame.display.redraw |= changed || completed;
+        } else {
+            runtime.frame.display.redraw = true;
+        }
+    }
+    if let Some(entries) = &mut runtime.navigation.app.entries {
+        entries.set_preview_frame_interval(entry_frame_interval);
+        entries.fit(entry_layout.expect("entry owner or zoxide admission scheduled layout"));
+        runtime.frame.display.redraw |= entries.poll();
+        runtime.frame.display.redraw |=
+            entries.poll_selection(runtime.navigation.primary.selection_session.as_mut());
+        if runtime.frame.input.overlay.is_none()
+            && !runtime.frame.input.has_deferred_input()
+            && entries.take_pending_accept()
+        {
+            runtime.frame.input.deferred_command =
+                Some(runtime.navigation.primary.pick_invocation.as_mut().map_or(
+                    ViewCommand::MenuAccept,
+                    pick_invocation::Invocation::pending_command,
+                ));
+            runtime.frame.input.deferred_event = Some(InputEvent::synthetic(Event::Key(
+                KeyEvent::new(KeyCode::Null, KeyModifiers::NONE),
+            )));
+        }
+        if !runtime.frame.input.overlay.is_none() {
+            entries.cancel_accept();
+        } else if let Some((key, buffer)) = entries.take_accept(
+            runtime.frame.display.requested.width,
+            runtime.frame.display.requested.height,
+        ) {
+            runtime.navigation.accept_picked(key, buffer);
+            runtime.frame.display.redraw = true;
+        }
+    }
+    false
+}
+
+#[cfg(test)]
+#[inline(always)]
+fn poll_entry_after_pacing(runtime: &mut frame_state::SessionRuntime) -> bool {
+    if runtime.navigation.app.entries.is_some() || !runtime.frame.input.overlay.is_none() {
+        runtime.frame.optional_dirty |= frame_state::PREVIEW_READY_DIRTY;
+        update_optional_work(runtime, frame_state::PREVIEW_READY_DIRTY)
+    } else {
+        false
+    }
+}
+
 /// Optional work has one frame-owned word and one straight-line adoption
 /// function. Admission masks retain preview, source demand/results and code
 /// collection at their existing points, including preview admission after pacing.
