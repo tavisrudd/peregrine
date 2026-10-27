@@ -1684,13 +1684,15 @@ through the same state transfer and guarded installation. Errors retain the
 accepted content; a later change or explicit reload can retry. A pushed refresh
 does not switch the selected buffer or steal focus.
 
-Visible file-backed buffers, including file previews, are checked for disk
-changes in the background. A change briefly shows a C-l hint in the echo area
-and adds `(stale)` after the filename in the modeline. The displayed content
-stays unchanged until you reload it with `C-l`. The indicator remains after a
-failed reload or file deletion, and clears when the current disk version is
-successfully loaded. Each window follows its own buffer's notice. Search and
-picker prompts keep their input; close the menu before using C-l to reload.
+Visible file-backed buffers, including file previews and parked split windows,
+are checked for disk changes in the background. The monitor watches one
+resource for the selected window and one for each other visible window; buried
+and hidden buffers are not watched. A change briefly shows a C-l hint in the
+echo area and adds `(stale)` after the filename in the affected window's
+modeline. The displayed content stays unchanged until you reload it with
+`C-l`. The indicator remains after a failed reload or file deletion, and
+clears when the current disk version is successfully loaded. Search and picker
+prompts keep their input; close the menu before using C-l to reload.
 
 Stdin, local generated buffers and pinned historical versions never show the
 notice, so `C-l` always recenters and repaints them. Minibuffer and picker

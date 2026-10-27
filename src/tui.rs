@@ -4865,8 +4865,19 @@ fn run_core_loop(
             }
         }
         // Collect early owner readiness before fitting and frame admission.
-        let visible_resource = runtime.navigation.visible_file_resource();
-        runtime.file_monitor.reconcile(visible_resource.as_slice());
+        let navigation = &runtime.navigation;
+        let parked_resources = runtime.frame.display.others.iter().filter_map(|layout| {
+            navigation.visible_parked_file_resource(window::WindowRef {
+                frame: layout.frame,
+                window: layout.window,
+            })
+        });
+        runtime.file_monitor.reconcile(
+            navigation
+                .visible_file_resource()
+                .into_iter()
+                .chain(parked_resources),
+        );
         let freshness = runtime.file_monitor.poll();
         runtime.frame.display.redraw |= freshness.redraw;
         if freshness.stopped {

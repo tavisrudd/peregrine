@@ -2166,10 +2166,16 @@ impl Navigation {
             || self.app.buffer.prepared_document().resource().clone(),
             |view| view.resource.clone(),
         );
-        (resource.backing_path.is_some()
-            && resource.revision.is_none()
-            && !self.major_mode().is_special())
-        .then_some(resource)
+        file_resource_for_mode(resource, self.major_mode())
+    }
+
+    /// The file resource actually displayed by a parked frame window.
+    pub(super) fn visible_parked_file_resource(
+        &self,
+        reference: super::window::WindowRef,
+    ) -> Option<std::sync::Arc<crate::resource::ResourceData>> {
+        let view = self.parked_view(reference)?;
+        file_resource_for_mode(view.resource_data(), view.major_mode())
     }
 
     /// Borrow navigation policy from the accepted selected resource, never a
@@ -3636,6 +3642,14 @@ impl Navigation {
     }
 }
 
+fn file_resource_for_mode(
+    resource: Arc<crate::resource::ResourceData>,
+    mode: &'static MajorMode,
+) -> Option<Arc<crate::resource::ResourceData>> {
+    (resource.backing_path.is_some() && resource.revision.is_none() && !mode.is_special())
+        .then_some(resource)
+}
+
 /// The parts of a buried document buffer that stay with the file picker
 /// while it previews that buffer: the window holds the rest.
 pub(super) struct PreviewedBuffer {
@@ -4565,6 +4579,50 @@ mod tests {
         let mut nav = Navigation::new(document.app, None, false, path.to_owned());
         nav.switched_source = document.source;
         nav
+    }
+
+    #[test]
+    fn parked_file_resource_comes_from_the_requested_displayed_window() {
+        use super::super::window::{FrameId, WindowId, WindowRef};
+
+        let files = Files::new("parked-monitor-resource");
+        let mut nav = navigation_at(&files.a);
+        let parked = WindowRef {
+            frame: FrameId(0),
+            window: WindowId::at(2),
+        };
+        nav.attach_window(parked, 54, 12).unwrap();
+        let displayed = nav.parked_view(parked).unwrap().resource_data();
+
+        let watched = nav
+            .visible_parked_file_resource(parked)
+            .expect("a parked file-backed view is watched");
+        assert!(Arc::ptr_eq(&displayed, &watched));
+        assert!(nav
+            .visible_parked_file_resource(WindowRef {
+                frame: FrameId(1),
+                window: parked.window,
+            })
+            .is_none());
+        assert!(nav
+            .visible_parked_file_resource(WindowRef {
+                frame: parked.frame,
+                window: WindowId::at(3),
+            })
+            .is_none());
+    }
+
+    #[test]
+    fn file_monitor_resource_filter_excludes_memory_and_generated_modes() {
+        let files = Files::new("monitor-resource-filter");
+        let memory = crate::resource::ResourceData::new(b"* Memory\n".to_vec(), None);
+        let generated_mode_resource =
+            crate::resource::ResourceData::from_file(fs::read(&files.a).unwrap(), None, &files.a);
+
+        assert!(file_resource_for_mode(memory, &crate::mode::ORG_MODE).is_none());
+        assert!(
+            file_resource_for_mode(generated_mode_resource, &crate::mode::SPECIAL_MODE,).is_none()
+        );
     }
 
     #[cfg(not(target_os = "wasi"))]

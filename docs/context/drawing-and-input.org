@@ -2104,8 +2104,11 @@ the background pass's attachment. No authority is cached across passes.
   wake requests. View-update projection and window-transfer results each wake
   after publication, so installation and waiting commands do not depend on the
   selected stage's 40 ms fallback poll. Initial loading producers still use their
-  existing bounded polls. The visible-file monitor wakes on changed observations and
-  finite-job renewal; it does not poll the filesystem or redraw on a UI timer.
+  existing bounded polls. Each loop reconciles the selected file and the
+  resources in other painted frame windows with the existing file-monitor
+  owner; the set is bounded by visible windows, with at most one resource per
+  window. The monitor wakes on changed observations and finite-job renewal; it
+  does not poll the filesystem or redraw on a UI timer.
   Hangups and fatal signals wake the wait itself (details: card C228).
 - The general document presenter still uses =Vec<Vec<u8>>= row storage and
   constructs a frame before diffing it. Move it toward a packed row arena and

@@ -37,14 +37,16 @@ pub(super) struct Update {
     pub stopped: bool,
 }
 impl FileMonitor {
-    /// Caller supplies distinct visible resources, not buried picker origins.
-    pub(super) fn reconcile(&mut self, resources: &[Arc<ResourceData>]) {
-        if self.resources.len() == resources.len()
-            && self
-                .resources
-                .iter()
-                .zip(resources)
-                .all(|(old, new)| Arc::ptr_eq(old, new))
+    /// Caller supplies displayed resources, not buried picker origins.
+    pub(super) fn reconcile<I>(&mut self, resources: I)
+    where
+        I: Iterator<Item = Arc<ResourceData>> + Clone,
+    {
+        let mut current = self.resources.iter();
+        if resources
+            .clone()
+            .all(|new| current.next().is_some_and(|old| Arc::ptr_eq(old, &new)))
+            && current.next().is_none()
         {
             return;
         }
@@ -55,8 +57,8 @@ impl FileMonitor {
             .checked_add(1)
             .expect("file subscription exhausted");
         self.resources.clear();
-        self.resources.extend_from_slice(resources);
-        self.observed = loaded_baselines(resources);
+        self.resources.extend(resources);
+        self.observed = loaded_baselines(&self.resources);
         self.failures = 0;
         self.start();
     }
@@ -477,7 +479,7 @@ mod tests {
         assert!(!update.redraw && !update.notify && !resource.stale());
         // Visibility replacement cancels the old subscription and closes its
         // delivery channel; an old event cannot reach the replacement.
-        monitor.reconcile(&[]);
+        monitor.reconcile(std::iter::empty());
         assert!(monitor.job.is_none());
         assert!(send
             .send(Observation {
@@ -490,13 +492,17 @@ mod tests {
     fn renewal_preserves_observations_and_warm_polling_allocates_nothing() {
         let file = File::new("renewal");
         let resource = file.resource();
+        let parked = file.resource();
         let (mut monitor, send) = quiet(resource.clone());
+        monitor.resources.push(parked.clone());
         let paths = [file.path.clone()];
         sample(&mut monitor, &send, &paths);
         let observed = monitor.observed.clone();
         let (_, allocations) = crate::alloc_count::count_allocations(|| {
             for _ in 0..100 {
-                monitor.reconcile(std::slice::from_ref(&resource));
+                monitor.reconcile(
+                    std::iter::once(resource.clone()).chain(std::iter::once(parked.clone())),
+                );
                 let update = monitor.poll();
                 assert!(!update.notify && !update.redraw);
             }
@@ -513,8 +519,30 @@ mod tests {
         assert_eq!(monitor.observed, observed);
         assert_eq!(monitor.subscription, 7);
         assert!(monitor.job.is_some());
-        monitor.reconcile(&[]);
+        monitor.reconcile(std::iter::empty());
         assert!(monitor.job.is_none());
+    }
+
+    #[test]
+    fn one_path_change_updates_every_visible_resource_for_that_path() {
+        let file = File::new("shared-visible-path");
+        let selected = file.resource();
+        let parked = file.resource();
+        let (mut monitor, send) = quiet(selected.clone());
+        monitor.resources.push(parked.clone());
+        assert_eq!(
+            watch_paths(&monitor.resources).as_slice(),
+            std::slice::from_ref(&file.path)
+        );
+
+        std::fs::write(&file.path, "* Changed in both windows\n").unwrap();
+        let update = sample(&mut monitor, &send, std::slice::from_ref(&file.path));
+
+        assert!(update.notify && update.redraw);
+        assert!(selected.stale());
+        assert!(parked.stale());
+        let repeated = sample(&mut monitor, &send, std::slice::from_ref(&file.path));
+        assert!(!repeated.notify && !repeated.redraw);
     }
     #[test]
     fn disconnected_monitor_stops_after_one_retry() {

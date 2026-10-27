@@ -127,7 +127,11 @@ its standard-input writer are jobs of the pool's I/O lane (=ov-pipe-stdout=,
 =ov-pipe-stderr=, =ov-pipe-stdin=); they end at end of file, which the run's
 process-group kill brings at once, and keep their bounded channels. The I/O
 lane also runs =spawn_observer= jobs (the visible-file monitor, which renews
-every fifteen seconds and otherwise sleeps between checks). It parks its own
+every fifteen seconds and otherwise sleeps between checks). The single
+session-owned =FileMonitor= worker observes the selected displayed file plus
+at most one file resource for each other painted frame window; it deduplicates
+paths and publishes each observation to every matching visible resource. It
+does not enumerate buried buffers or hidden windows. The monitor parks its own
 threads, so these waits never take a thread a job could reuse: a definition
 lookup's search job, its three backend jobs and the ripgrep readers fit the
 parked threads at once.

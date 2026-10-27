@@ -966,9 +966,15 @@ retain kernel waiting; this fact does not change polling or adoption.
   and views intact, and requests another C-l. Primary resize-derived geometry
   remains governed by the existing readiness path; source resize retains peers
   in the same bundle.
-  =visible_file_resource= exposes the provider actually displayed, including
-  provisional picker previews whose buffer differs from =selected_id=. File
-  monitoring uses this snapshot rather than the selected buffer's stored resource.
+  =Navigation::visible_file_resource= exposes the selected provider actually
+  displayed, including provisional picker previews whose buffer differs from
+  =selected_id=. =Navigation::visible_parked_file_resource= exposes each other
+  painted window's displayed provider, using the same =file_resource_for_mode=
+  eligibility rule. The frame loop supplies these resources to
+  =FileMonitor::reconcile=. The set contains at most one resource per visible
+  window and excludes buried buffers and hidden windows; the monitor deduplicates
+  paths while retaining every resource that shares a path for freshness
+  publication.
 - [[file-rev:9afa1bca:src/tui/navigation/readiness.rs][src/tui/navigation/readiness.rs]]: bounded collection of the initial source,
   background CLI buffers, latest OpenJob and selected-window visit. Navigation
   owns the first three slots. A consumed OpenReady retains the optional landing
