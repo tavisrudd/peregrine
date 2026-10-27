@@ -381,6 +381,7 @@ fn read_origin(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_fixtures::replace_preserving_mtime;
     use std::fs::FileTimes;
     use std::os::unix::{ffi::OsStrExt, fs::symlink};
 
@@ -698,16 +699,10 @@ mod tests {
         let fixture = crate::test_fixtures::FixtureDir::new(&[("notes.org", b"* Before\n")]);
         let path = fixture.path().join("notes.org");
         let old_modified = std::fs::metadata(&path).unwrap().modified().unwrap();
-        let replacement = fixture.path().join("replacement.org");
         let load_path = path.clone();
         let result = crate::worker::WorkerJob::spawn("Coherent replacement race", move |permit| {
             read_text_file_snapshot_after(&load_path, permit, || {
-                std::fs::write(&replacement, b"* After!\n").unwrap();
-                std::fs::File::open(&replacement)
-                    .unwrap()
-                    .set_times(FileTimes::new().set_modified(old_modified))
-                    .unwrap();
-                std::fs::rename(&replacement, &load_path).unwrap();
+                replace_preserving_mtime(&load_path, b"* After!\n", old_modified);
             })
             .map_err(|error| error.to_string())
         })

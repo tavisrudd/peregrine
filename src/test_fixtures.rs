@@ -142,6 +142,19 @@ fn isolated_test_passed(output: &std::process::Output) -> bool {
         && String::from_utf8_lossy(&output.stdout).contains("test result: ok. 1 passed; 0 failed;")
 }
 
+/// Atomically replace a fixture's inode while retaining its observed mtime.
+/// Call inside the injected race when testing descriptor/path disagreement.
+pub(crate) fn replace_preserving_mtime(path: &Path, bytes: &[u8], modified: std::time::SystemTime) {
+    use std::io::Write;
+    let mut replacement = tempfile::NamedTempFile::new_in(path.parent().unwrap()).unwrap();
+    replacement.write_all(bytes).unwrap();
+    replacement
+        .as_file()
+        .set_times(std::fs::FileTimes::new().set_modified(modified))
+        .unwrap();
+    replacement.persist(path).unwrap();
+}
+
 /// A temporary directory holding fixture files at their repository-relative
 /// paths.
 pub(crate) struct FixtureDir {

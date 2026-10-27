@@ -4415,6 +4415,7 @@ pub(super) fn lookup_id(permit: &WorkerPermit, root: &Path, id: &str) -> Result<
 #[cfg(test)]
 mod tests {
     use super::super::mark_picker::spawn_full_mark_view;
+    use crate::test_fixtures::replace_preserving_mtime;
     fn test_panel_layout(screen: crate::tui::ScreenSize) -> crate::tui::window::FrameLayout {
         use crate::tui::window::{CandidateCapacity, FrameLayout, PanelRequest, ResponsivePolicy};
 
@@ -6243,14 +6244,12 @@ mod tests {
                 fs::remove_file(&files.rust).unwrap();
                 fs::create_dir(&files.rust).unwrap();
             } else {
-                let replacement = files.root.join("replacement.rs");
-                fs::write(&replacement, old_text.replace("first", "fresh")).unwrap();
                 let old_modified = fs::metadata(&files.rust).unwrap().modified().unwrap();
-                fs::File::open(&replacement)
-                    .unwrap()
-                    .set_times(fs::FileTimes::new().set_modified(old_modified))
-                    .unwrap();
-                fs::rename(replacement, &files.rust).unwrap();
+                replace_preserving_mtime(
+                    &files.rust,
+                    old_text.replace("first", "fresh").as_bytes(),
+                    old_modified,
+                );
             }
             let mut job =
                 resume_buried_source(receipt.clone(), ResumeTarget::Mark(saved.source_mark()));
@@ -6800,13 +6799,7 @@ mod tests {
         let visit = nav.toggle_fundamental_mode(WIDTH, HEIGHT);
         finish_pending_visit(&mut nav, visit);
         let text = old.text().unwrap().replace("Alpha", "Other");
-        let replacement = files.root.join("replacement");
-        fs::write(&replacement, text.as_bytes()).unwrap();
-        fs::File::open(&replacement)
-            .unwrap()
-            .set_times(fs::FileTimes::new().set_modified(old.modified.unwrap()))
-            .unwrap();
-        fs::rename(replacement, &files.a).unwrap();
+        replace_preserving_mtime(&files.a, text.as_bytes(), old.modified.unwrap());
         let visit = nav.toggle_fundamental_mode(WIDTH, HEIGHT);
         assert!(matches!(visit, Visit::Pending(_)));
         assert_eq!(nav.major_mode(), &crate::mode::FUNDAMENTAL_MODE);
@@ -6857,19 +6850,13 @@ mod tests {
             let resource = nav.resource_snapshot().unwrap().0;
             let text = resource.text().unwrap().to_owned();
             nav.follow_now(&files.link(&files.b, None)).unwrap();
-            let replacement = files.root.join("replacement");
             let changed = text
                 .replace("Alpha", "Other")
                 .replace("Before", "After!")
                 .replace("first", "fresh");
             assert_ne!(changed, text);
             assert_eq!(changed.len(), text.len());
-            fs::write(&replacement, changed.as_bytes()).unwrap();
-            fs::File::open(&replacement)
-                .unwrap()
-                .set_times(fs::FileTimes::new().set_modified(resource.modified.unwrap()))
-                .unwrap();
-            fs::rename(&replacement, &path).unwrap();
+            replace_preserving_mtime(&path, changed.as_bytes(), resource.modified.unwrap());
             let metadata = fs::metadata(&path).unwrap();
             assert_eq!(metadata.modified().unwrap(), resource.modified.unwrap());
             assert_eq!(metadata.len(), resource.bytes.len() as u64);
