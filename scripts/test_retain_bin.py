@@ -63,6 +63,13 @@ class RetainBinTests(unittest.TestCase):
             capture_output=True,
         ).stdout.strip()
 
+    def run_fast(self, revision: str, arm: str, repository: Path, test_id: str):
+        return subprocess.run(
+            [str(repository / "scripts/retain-bin.sh"), revision, "--fast-arm", arm],
+            cwd=repository, env=self._environment(test_id), text=True,
+            capture_output=True, timeout=30,
+        )
+
     def _make_repo(self) -> None:
         self._run_git("init", "--initial-branch=main")
         self._run_git("config", "user.name", "Retention test")
@@ -311,14 +318,7 @@ exec "{REAL_FLOCK}" "$@"
             ("candidate", self.legacy),
             ("control", self.current),
         ]:
-            result = subprocess.run(
-                [str(self.repo / "scripts/retain-bin.sh"), revision, "--fast-arm", arm],
-                cwd=self.repo,
-                env=self._environment(arm),
-                text=True,
-                capture_output=True,
-                timeout=30,
-            )
+            result = self.run_fast(revision, arm, self.repo, arm)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             paths = list((self.cache / "worktrees").glob(f"fast-*-{arm}"))
             self.assertEqual(len(paths), 1)
@@ -343,15 +343,7 @@ exec "{REAL_FLOCK}" "$@"
         )
         artifacts = {}
         for repository, test_id in [(self.repo, "root-A"), (other, "root-B")]:
-            result = subprocess.run(
-                [str(repository / "scripts/retain-bin.sh"), self.current,
-                 "--fast-arm", "control"],
-                cwd=repository,
-                env=self._environment(test_id),
-                text=True,
-                capture_output=True,
-                timeout=30,
-            )
+            result = self.run_fast(self.current, "control", repository, test_id)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertNotIn("already retained:", result.stdout)
             artifacts[repository] = next(
@@ -368,15 +360,7 @@ exec "{REAL_FLOCK}" "$@"
         )
         # Each checkout may reuse its own frozen arm after both have built.
         for repository, test_id in [(self.repo, "reuse-A"), (other, "reuse-B")]:
-            result = subprocess.run(
-                [str(repository / "scripts/retain-bin.sh"), self.current,
-                 "--fast-arm", "control"],
-                cwd=repository,
-                env=self._environment(test_id),
-                text=True,
-                capture_output=True,
-                timeout=30,
-            )
+            result = self.run_fast(self.current, "control", repository, test_id)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertIn(f"already retained: {artifacts[repository]}", result.stdout)
         self.assertEqual(
@@ -388,36 +372,19 @@ exec "{REAL_FLOCK}" "$@"
             if change:
                 profile = self.repo / ".cargo/bench-fast.toml"
                 profile.write_text(profile.read_text().replace("opt-level = 2", "opt-level = 1"))
-            result = subprocess.run(
-                [str(self.repo / "scripts/retain-bin.sh"), self.current, "--fast-arm", "control"],
-                cwd=self.repo,
-                env=self._environment("profile"),
-                text=True,
-                capture_output=True,
-                timeout=30,
-            )
+            result = self.run_fast(self.current, "control", self.repo, "profile")
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         artifacts = list((self.cache / "bin").glob("org-view-*-bench-fast-*-control-native"))
         self.assertEqual(len(artifacts), 2)
         self.assertEqual(sum("\tbuild\t" in line for line in self.log.read_text().splitlines()), 2)
 
     def test_fast_worktree_changes_are_preserved_and_rejected(self) -> None:
-        def build(revision: str):
-            return subprocess.run(
-                [str(self.repo / "scripts/retain-bin.sh"), revision, "--fast-arm", "control"],
-                cwd=self.repo,
-                env=self._environment("dirty"),
-                text=True,
-                capture_output=True,
-                timeout=30,
-            )
-
-        first = build(self.legacy)
+        first = self.run_fast(self.legacy, "control", self.repo, "dirty")
         self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
         tree = next((self.cache / "worktrees").glob("fast-*-control"))
         marker = tree / "tree-marker"
         marker.write_text("preserve this edit\n")
-        rejected = build(self.current)
+        rejected = self.run_fast(self.current, "control", self.repo, "dirty")
         self.assertEqual(rejected.returncode, 1)
         self.assertIn("worktree has changes", rejected.stderr)
         self.assertEqual(marker.read_text(), "preserve this edit\n")
