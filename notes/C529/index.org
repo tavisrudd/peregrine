@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C529
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C522 validation: production_threads_are_all_named collects every .name string, including Clap command metadata
 :CREATED_BY: gpt-6.1-sol-medium
@@ -10,8 +10,21 @@
 :ID: org:01a13245-2e26-7140-b0e6-7d4a8f9e623f
 :ADDED: [2026-10-12 Mon 15:39]
 :END:
+:CLOCK:
+CLOCK: [2026-10-26 Mon 17:31]--[2026-10-26 Mon 17:59] => 0:28
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-26 Mon 17:31]
+  Agent: opus-5.5-medium
+  Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
+- Clock-in [2026-10-26 Mon 17:31]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17a1d-0ec7-74a0-a46e-69b2e4b5ef4a
+- Clock-out [2026-10-26 Mon 17:59]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17a1d-0ec7-74a0-a46e-69b2e4b5ef4a
+- Card state STARTED → DONE [2026-10-26 Mon 18:00]
+  Note: Landed 004920f9 (test-only; supervisor diff check)
   Agent: opus-5.5-medium
   Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
 :END:
@@ -44,13 +57,69 @@ context if its documented guard contract changes. Read that context before
 admission. Keep thread-constructor and thread-name validation in one authority;
 do not exempt CLI files or unrelated whole modules.
 
-* TODO Thread-name detection
+Allowed paths: the test-only thread source guard and snippet fixtures in
+=src/worker.rs=, =docs/context/background-work.org= and this card.
+
+Out of scope: changing runtime worker/thread creation, adding dependencies,
+exempting CLI files or whole modules, weakening constructor/import checks,
+or building a general Rust type/data-flow analyzer.
+
+Done when:
+- [X] Constructor and literal-name validation share one authority; only names
+  on recognized qualified thread-builder chains and named worker helpers are
+  collected and checked for the =ov-= prefix.
+- [X] Bounded fixtures allow unrelated named builders, alone and beside
+  threads, while rejecting unnamed threads, invalid thread/helper names and
+  the existing hidden-constructor import forms.
+- [X] Nested unrelated name calls cannot name an unnamed thread or produce
+  a false positive inside a dynamically named thread constructor.
+- [X] The unchanged workspace source guard passes; formatting, focused tests,
+  clippy, final rebased workspace tests and documentation/card checks pass.
+  The change is test-only, so no terminal or runtime performance checks apply.
+
+Stop and record if:
+- A new owner, copied implementation or user-visible policy is required;
+  ask first. Similar existing owners may be extended and recorded here.
+- Supporting an existing production constructor requires general type/data-flow
+  analysis or weakens the named-thread requirement.
+- Two approaches or about two hours fail to meet these gates.
+
+* DONE Thread-name detection
 :PROPERTIES:
 :ID: org:01a13245-2e26-7140-b0e6-7d4748dcaff3
 :ADDED: [2026-10-12 Mon 15:39]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-26 Mon 17:59] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17a1d-0ec7-74a0-a46e-69b2e4b5ef4a
 :END:
 
 Restrict name collection to recognized thread constructors or named worker
 helpers. A non-thread builder with =.name("ov peek")= must pass; an unnamed
 thread or a thread name outside =ov-= must still fail. Add bounded snippet
 fixtures for both cases and pass the unchanged workspace source guard.
+
+The guard now uses the existing Rust parser dependency to associate each name
+with its actual thread-builder receiver chain. Nested argument builders do not
+satisfy the thread's name requirement and their names are not collected.
+Named worker helper literals go through the same validation authority; macro
+token-tree contents reuse it rather than bypassing constructor checks.
+No runtime code, dependencies or module exemptions are changed.
+
+Leading literal prefixes retain their existing validation through ownership
+conversions, slicing and concatenation. This keeps a bad literal prefix from
+being hidden behind a dynamic suffix; dynamic formatter inputs retain their
+existing contract. Focused snippet fixtures, the workspace thread source guard
+and clippy pass.
+
+Ready commit: =004920f9=. The
+[[file-rev:004920f9:src/worker.rs][shared source guard]] now collects and validates
+names only from recognized thread constructors and named helpers. The
+[[file-rev:004920f9:docs/context/background-work.org][background-work context]]
+records the guard's scope. CLI and other builder names need no exemption.
+
+The unchanged workspace thread guard, bounded fixtures, formatting, clippy
+and full workspace suite pass on the final rebased tip, including live corpus
+checks. No runtime thread creation or UI behavior changes; terminal and runtime
+performance checks do not apply to this test-only fix.
