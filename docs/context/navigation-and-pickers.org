@@ -979,7 +979,16 @@ retain kernel waiting; this fact does not change polling or adoption.
   =selected_id=. =Navigation::visible_parked_file_resource= exposes each other
   painted window's displayed provider, using the same =file_resource_for_mode=
   eligibility rule. The frame loop supplies these resources to
-  =FileMonitor::reconcile=. The set contains at most one resource per visible
+  =FileMonitor::reconcile= only after displayed-resource adoption, preview
+  exchange, attachment mutation or a change to the painted window set. Stable
+  redraws update the existing layout vector without rearming the subscription.
+  Covering overlays omit parked windows until they are painted again. A late
+  painted-membership change returns to early collection before the loop can
+  block on input, so restoring a hidden window starts its observer immediately.
+  File observation, observer finish/disconnect and renewal publications arm collection
+  through the existing doorbell or direct-reader signal fallback. Unrelated input
+  neither clones file resources nor probes monitor channels.
+  The set contains at most one resource per visible
   window and excludes buried buffers and hidden windows; the monitor deduplicates
   paths while retaining every resource that shares a path for freshness
   publication.

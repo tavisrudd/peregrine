@@ -120,6 +120,7 @@ impl Navigation {
             return Ok(());
         }
         let attachment = self.store.attach_window(runtime)?;
+        self.optional_dirty |= super::super::frame_state::FILE_SUBSCRIPTION_DIRTY;
         let view = self.build_window_view(reference, width, height);
         self.attached_windows.insert(
             reference,
@@ -688,6 +689,7 @@ impl Navigation {
         let Some(mut window) = self.attached_windows.remove(&reference) else {
             return false;
         };
+        self.optional_dirty |= super::super::frame_state::FILE_SUBSCRIPTION_DIRTY;
         let key = self.parked_key(&window);
         let id = window.state.selected_id;
         let shown = id.is_some()

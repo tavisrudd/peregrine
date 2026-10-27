@@ -36,14 +36,33 @@ pub(super) const SOURCE_RESULTS_DIRTY: u32 = 1 << 1;
 pub(super) const CODE_HIGHLIGHT_DIRTY: u32 = 1 << 2;
 pub(super) const PREVIEW_READY_DIRTY: u32 = 1 << 3;
 pub(super) const MODE_UPDATE_DIRTY: u32 = 1 << 4;
+pub(super) const FILE_SUBSCRIPTION_DIRTY: u32 = 1 << 5;
+pub(super) const FILE_RESULTS_DIRTY: u32 = 1 << 6;
 /// Direct readers have a signal envelope rather than named doorbell bits.
-pub(super) const FALLBACK_RESULTS_DIRTY: u32 = SOURCE_RESULTS_DIRTY | MODE_UPDATE_DIRTY;
+pub(super) const FALLBACK_RESULTS_DIRTY: u32 =
+    SOURCE_RESULTS_DIRTY | MODE_UPDATE_DIRTY | FILE_RESULTS_DIRTY;
+pub(super) fn publication_work(bits: u64, collection_pending: bool) -> u32 {
+    let mut dirty = 0;
+    if bits & wake::TERMINAL_CAUSE != 0 || (bits == 0 && collection_pending) {
+        dirty |= FALLBACK_RESULTS_DIRTY;
+    }
+    if bits & wake::FILE_RESULTS != 0 {
+        dirty |= FILE_RESULTS_DIRTY;
+    }
+    if bits & (wake::MODE_RESULTS | wake::CONTROLLER_RESULTS | wake::WORKER_RESULTS) != 0 {
+        dirty |= MODE_UPDATE_DIRTY;
+    }
+    dirty
+}
+
 pub(super) const OPTIONAL_WORK_NAMES: &[(u32, &str)] = &[
     (SOURCE_DEMAND_DIRTY, "source demand"),
     (SOURCE_RESULTS_DIRTY, "source results"),
     (CODE_HIGHLIGHT_DIRTY, "code highlighting"),
     (PREVIEW_READY_DIRTY, "preview readiness"),
     (MODE_UPDATE_DIRTY, "mode updates"),
+    (FILE_SUBSCRIPTION_DIRTY, "file subscriptions"),
+    (FILE_RESULTS_DIRTY, "file observations"),
 ];
 pub(super) struct FrameInput {
     pub overlay: Overlay,
@@ -1241,7 +1260,7 @@ impl SessionRuntime {
         if !self.select_window(press.origin.window) {
             return OtherWindowInput::Consumed;
         }
-        self.frame.display.others.clear();
+        self.frame.hide_other_windows();
         self.frame.input.replay_after_present = Some(ReplayAfterPresent::Link(press));
         OtherWindowInput::Selected
     }
@@ -1658,7 +1677,7 @@ impl SessionRuntime {
         if !self.select_window(window) {
             return OtherWindowInput::Consumed;
         }
-        self.frame.display.others.clear();
+        self.frame.hide_other_windows();
         self.frame.input.replay_after_present =
             Some(ReplayAfterPresent::Press(Event::Mouse(mouse)));
         OtherWindowInput::Selected
@@ -2245,6 +2264,11 @@ impl FrameRuntime {
     }
 
     /// Compose existing owner clocks without changing their polling phase.
+    /// Work armed after its early adoption point cannot wait for another key.
+    pub(super) fn early_work_pending(&self) -> bool {
+        self.optional_dirty & FILE_SUBSCRIPTION_DIRTY != 0
+    }
+
     pub(super) fn readiness_deadline(
         &self,
         navigation: &mut Navigation,
@@ -2355,7 +2379,8 @@ impl FrameRuntime {
         navigation: &Navigation,
         layout: window::FrameLayout,
     ) {
-        self.display.others.clear();
+        let mut count = 0;
+        let mut changed = false;
         let selected = self.selection.selected();
         let selected_rect = self
             .display
@@ -2378,7 +2403,26 @@ impl FrameRuntime {
             }
             placed.active = false;
             placed.window = id;
-            self.display.others.push(placed);
+            if let Some(previous) = self.display.others.get_mut(count) {
+                changed |= previous.window != placed.window || previous.frame != placed.frame;
+                *previous = placed;
+            } else {
+                changed = true;
+                self.display.others.push(placed);
+            }
+            count += 1;
+        }
+        changed |= self.display.others.len() != count;
+        self.display.others.truncate(count);
+        if changed {
+            self.optional_dirty |= FILE_SUBSCRIPTION_DIRTY;
+        }
+    }
+
+    pub(super) fn hide_other_windows(&mut self) {
+        if !self.display.others.is_empty() {
+            self.optional_dirty |= FILE_SUBSCRIPTION_DIRTY;
+            self.display.others.clear();
         }
     }
     #[cfg(test)]
@@ -3232,6 +3276,97 @@ mod tests {
     fn admit_frame_previews(session: &mut SessionRuntime) -> bool {
         session.frame.optional_dirty |= PREVIEW_READY_DIRTY;
         super::super::update_optional_work(session, PREVIEW_READY_DIRTY)
+    }
+
+    #[test]
+    fn publication_bits_arm_only_their_existing_collectors() {
+        assert_eq!(publication_work(0, false), 0);
+        assert_eq!(publication_work(wake::SOURCE_RESULTS, true), 0);
+        assert_eq!(
+            publication_work(wake::FILE_RESULTS, true),
+            FILE_RESULTS_DIRTY
+        );
+        assert_eq!(
+            publication_work(wake::MODE_RESULTS, true),
+            MODE_UPDATE_DIRTY
+        );
+        assert_eq!(
+            publication_work(wake::WORKER_RESULTS, true),
+            MODE_UPDATE_DIRTY
+        );
+        assert_eq!(
+            publication_work(wake::CONTROLLER_RESULTS, true),
+            MODE_UPDATE_DIRTY
+        );
+        assert_eq!(publication_work(0, true), FALLBACK_RESULTS_DIRTY);
+        assert_eq!(
+            publication_work(wake::TERMINAL_CAUSE, true),
+            FALLBACK_RESULTS_DIRTY
+        );
+    }
+
+    #[test]
+    fn file_collectors_stay_dormant_between_resource_and_result_triggers() {
+        let fixture = Fixture::new("file-collector-triggers");
+        let mut session = session(&fixture, 100);
+        super::super::poll_loop_file_monitor(&mut session);
+        assert_eq!(session.file_monitor.reconciliations, 1);
+        assert_eq!(session.file_monitor.collections, 0);
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..100 {
+                super::super::poll_loop_file_monitor(&mut session);
+            }
+        });
+        assert_eq!(allocations, 0);
+        assert_eq!(session.file_monitor.reconciliations, 1);
+        assert_eq!(session.file_monitor.collections, 0);
+
+        session.navigation.switch_buffer(
+            (fixture.path("b.org"), None),
+            navigation::Buffer::Document(Box::new(fixture.document("b.org", 100))),
+            navigation::Leave::FORWARD,
+        );
+        super::super::poll_loop_file_monitor(&mut session);
+        assert_eq!(session.file_monitor.reconciliations, 2);
+        assert_eq!(session.file_monitor.collections, 0);
+        session.frame.optional_dirty |= FILE_RESULTS_DIRTY;
+        super::super::poll_loop_file_monitor(&mut session);
+        assert_eq!(session.file_monitor.collections, 1);
+        super::super::poll_loop_file_monitor(&mut session);
+        assert_eq!(session.file_monitor.collections, 1);
+    }
+
+    #[test]
+    fn file_subscription_tracks_painted_window_membership_without_warm_allocations() {
+        let fixture = Fixture::new("file-window-membership");
+        let mut session = session(&fixture, 100);
+        assert!(session.split_window_right());
+        let layout = session.navigation.window().frame_layout();
+        session
+            .frame
+            .plan_other_windows(&session.navigation, layout);
+        assert_ne!(session.frame.optional_dirty & FILE_SUBSCRIPTION_DIRTY, 0);
+        assert!(session.frame.early_work_pending());
+        session.frame.optional_dirty = 0;
+        assert!(!session.frame.early_work_pending());
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..100 {
+                session
+                    .frame
+                    .plan_other_windows(&session.navigation, layout);
+            }
+        });
+        assert_eq!(allocations, 0);
+        assert_eq!(session.frame.optional_dirty, 0);
+        session.frame.hide_other_windows();
+        assert_ne!(session.frame.optional_dirty & FILE_SUBSCRIPTION_DIRTY, 0);
+        session.frame.optional_dirty = 0;
+        session.frame.hide_other_windows();
+        assert_eq!(session.frame.optional_dirty, 0);
+        session
+            .frame
+            .plan_other_windows(&session.navigation, layout);
+        assert_ne!(session.frame.optional_dirty & FILE_SUBSCRIPTION_DIRTY, 0);
     }
 
     #[test]

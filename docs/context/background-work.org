@@ -133,8 +133,12 @@ lane also runs =spawn_observer= jobs (the visible-file monitor, which renews
 every fifteen seconds and otherwise sleeps between checks). The single
 session-owned =FileMonitor= worker observes the selected displayed file plus
 at most one file resource for each other painted frame window; it deduplicates
-paths and publishes each observation to every matching visible resource. It
-does not enumerate buried buffers or hidden windows. The monitor parks its own
+paths and publishes each observation to every matching visible resource.
+Resource and painted-window mutations arm subscription reconciliation; observation
+and completion publications arm result collection. Both stay dormant on unrelated
+input. Failed observer starts publish the same pending finish cause as workers;
+disconnection notifications preserve failure/renewal handling.
+It does not enumerate buried buffers or hidden windows. The monitor parks its own
 threads, so these waits never take a thread a job could reuse: a definition
 lookup's search job, its three backend jobs and the ripgrep readers fit the
 parked threads at once.

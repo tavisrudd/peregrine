@@ -23,6 +23,10 @@ enum ObservationKind {
 }
 #[derive(Default)]
 pub(super) struct FileMonitor {
+    #[cfg(test)]
+    pub(super) reconciliations: usize,
+    #[cfg(test)]
+    pub(super) collections: usize,
     resources: Vec<Arc<ResourceData>>,
     subscription: u64,
     observed: HashMap<PathBuf, DiskState>,
@@ -42,6 +46,10 @@ impl FileMonitor {
     where
         I: Iterator<Item = Arc<ResourceData>> + Clone,
     {
+        #[cfg(test)]
+        {
+            self.reconciliations += 1;
+        }
         if same_resource_set(&self.resources, resources.clone()) {
             return;
         }
@@ -124,6 +132,10 @@ impl FileMonitor {
         }
     }
     pub(super) fn poll(&mut self) -> Update {
+        #[cfg(test)]
+        {
+            self.collections += 1;
+        }
         let mut update = Update::default();
         let mut finished = None;
         let mut disconnected = false;

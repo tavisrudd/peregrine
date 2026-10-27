@@ -3073,6 +3073,39 @@ fn follow_id_elsewhere(origin: &Path, id: &str) -> OpenJob {
     })
 }
 
+#[inline(always)]
+fn take_navigation_work(nav: &mut Navigation, dirty: &mut u32) {
+    if nav.optional_dirty != 0 {
+        *dirty |= nav.optional_dirty;
+        nav.optional_dirty = 0;
+    }
+}
+
+fn poll_loop_file_monitor(runtime: &mut frame_state::SessionRuntime) -> file_monitor::Update {
+    take_navigation_work(&mut runtime.navigation, &mut runtime.frame.optional_dirty);
+    if runtime.frame.optional_dirty & frame_state::FILE_SUBSCRIPTION_DIRTY != 0 {
+        runtime.frame.optional_dirty &= !frame_state::FILE_SUBSCRIPTION_DIRTY;
+        let navigation = &runtime.navigation;
+        let parked_resources = runtime.frame.display.others.iter().filter_map(|layout| {
+            navigation.visible_parked_file_resource(window::WindowRef {
+                frame: layout.frame,
+                window: layout.window,
+            })
+        });
+        runtime.file_monitor.reconcile(
+            navigation
+                .visible_file_resource()
+                .into_iter()
+                .chain(parked_resources),
+        );
+    }
+    if runtime.frame.optional_dirty & frame_state::FILE_RESULTS_DIRTY == 0 {
+        return file_monitor::Update::default();
+    }
+    runtime.frame.optional_dirty &= !frame_state::FILE_RESULTS_DIRTY;
+    runtime.file_monitor.poll()
+}
+
 // These calls may adopt whole window owners. Their large construction and
 // channel-receive temporaries belong in a transient frame, not in every pass
 // of the resident loop, including passes with no result to collect.
@@ -3082,10 +3115,7 @@ fn poll_loop_mode_update(
     dirty: &mut u32,
     screen: ScreenSize,
 ) -> Option<navigation::Visit> {
-    if nav.optional_dirty != 0 {
-        *dirty |= nav.optional_dirty;
-        nav.optional_dirty = 0;
-    }
+    take_navigation_work(nav, dirty);
     if nav.mode_poll_due.is_some_and(|due| Instant::now() >= due) {
         *dirty |= frame_state::MODE_UPDATE_DIRTY;
     }
@@ -4718,10 +4748,9 @@ fn run_core_loop(
         let collection_pending = key_input::collection_pending();
         runtime.frame.optional_dirty |=
             input_orchestration::source_results_dirty(worker_bits, collection_pending);
+        runtime.frame.optional_dirty |=
+            frame_state::publication_work(worker_bits, collection_pending);
         if worker_bits != 0 || collection_pending {
-            // Unnamed job completions include backend host preparation. Named
-            // mode/controller publications and drain retries use the same gate.
-            runtime.frame.optional_dirty |= frame_state::MODE_UPDATE_DIRTY;
             if runtime.navigation.source_view.is_none() {
                 runtime.frame.optional_dirty |= frame_state::CODE_HIGHLIGHT_DIRTY;
             }
@@ -4895,20 +4924,7 @@ fn run_core_loop(
             }
         }
         // Collect early owner readiness before fitting and frame admission.
-        let navigation = &runtime.navigation;
-        let parked_resources = runtime.frame.display.others.iter().filter_map(|layout| {
-            navigation.visible_parked_file_resource(window::WindowRef {
-                frame: layout.frame,
-                window: layout.window,
-            })
-        });
-        runtime.file_monitor.reconcile(
-            navigation
-                .visible_file_resource()
-                .into_iter()
-                .chain(parked_resources),
-        );
-        let freshness = runtime.file_monitor.poll();
+        let freshness = poll_loop_file_monitor(runtime);
         runtime.frame.display.redraw |= freshness.redraw;
         if freshness.stopped {
             let notice = "File monitoring stopped; C-l can still reload the file.".to_owned();
@@ -5837,6 +5853,12 @@ fn run_core_loop(
         let mut deadline_frame = false;
         if early_event.is_none() && !runtime.frame.input.has_deferred_input() && !controller_backlog
         {
+            // Composition can change visible file membership after its early
+            // collector. Revisit that boundary before sleeping; no input or
+            // deferred command has been taken at this point.
+            if runtime.frame.early_work_pending() {
+                continue;
+            }
             let frontend = runtime.frontend.as_ref().filter(|service| {
                 !(service.shutdown_ready() && survey::exit_waiting_or_failed(&runtime.navigation))
             });

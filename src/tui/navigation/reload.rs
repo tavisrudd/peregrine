@@ -2124,7 +2124,7 @@ mod tests {
         };
         let mut dirty = 0;
         assert!(crate::tui::poll_loop_mode_update(&mut nav, &mut dirty, screen).is_none());
-        assert_eq!(dirty, 0);
+        assert_eq!(dirty & crate::tui::frame_state::MODE_UPDATE_DIRTY, 0);
         picker.preview.restore(&mut nav);
         let Some(Visit::Pending(retry)) =
             crate::tui::poll_loop_mode_update(&mut nav, &mut dirty, screen)

@@ -396,7 +396,14 @@ fn compose_once(
                 | Overlay::TextPrompt(_)
         ) || previewing)
         && layout.prefix_menu.is_none();
-    frame.plan_other_windows(navigation, layout);
+    if matches!(
+        frame.input.overlay,
+        Overlay::FileInfo(_) | Overlay::Zoxide(_)
+    ) {
+        frame.hide_other_windows();
+    } else {
+        frame.plan_other_windows(navigation, layout);
+    }
     frame.display.canvas.plan_layout(
         layout,
         &frame.display.leaves,
@@ -439,13 +446,11 @@ fn compose_once(
     }
     if let Overlay::FileInfo(info) = &mut frame.input.overlay {
         // The page covers every window.
-        frame.display.others.clear();
         frame
             .display
             .canvas
             .copy_from(info.cached_canvas(screen_width, screen_height)?);
     } else if let Overlay::Zoxide(menu) = &mut frame.input.overlay {
-        frame.display.others.clear();
         menu.draw(&mut frame.display.canvas, layout)?;
         if let Some(identity) = navigation
             .displayed_identity
