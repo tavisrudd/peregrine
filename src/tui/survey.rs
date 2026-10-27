@@ -1047,6 +1047,9 @@ mod tests {
         nav: Navigation,
         path: PathBuf,
         directory: PathBuf,
+        size: ScreenSize,
+        overlay: Overlay,
+        pending: Option<PendingVisit>,
     }
     impl Fixture {
         fn new(name: &str, width: usize) -> Self {
@@ -1068,6 +1071,9 @@ mod tests {
                 nav,
                 path,
                 directory,
+                size: ScreenSize { width, height: 30 },
+                overlay: Overlay::None,
+                pending: None,
             }
         }
         fn block_first(&mut self, failure: bool) -> std::sync::mpsc::Sender<()> {
@@ -1092,6 +1098,23 @@ mod tests {
             let worker = entering.recv_timeout(Duration::from_secs(5)).unwrap();
             assert_ne!(worker, std::thread::current().id());
             release
+        }
+        fn drive(&mut self) -> bool {
+            drive(
+                &mut self.nav,
+                &mut self.overlay,
+                &mut self.pending,
+                self.size,
+            )
+        }
+        fn poll(&mut self, now: Instant) -> (bool, bool) {
+            poll(
+                &mut self.nav,
+                &mut self.overlay,
+                self.size,
+                &mut self.pending,
+                now,
+            )
         }
         fn text(&self) -> String {
             std::fs::read_to_string(&self.path).unwrap()
@@ -1141,21 +1164,9 @@ mod tests {
             run(&mut fixture.nav, Command::SurveyYes);
             assert_eq!(fixture.text(), THREE, "the worker is still held");
             assert_eq!(fixture.nav.app.buffer.resource().text().unwrap(), THREE);
-            let size = ScreenSize { width, height: 30 };
-            let mut overlay = Overlay::None;
-            let mut pending = None;
             let (_, allocations) = crate::alloc_count::count_allocations(|| {
                 for _ in 0..32 {
-                    assert_eq!(
-                        poll(
-                            &mut fixture.nav,
-                            &mut overlay,
-                            size,
-                            &mut pending,
-                            Instant::now()
-                        ),
-                        (false, false)
-                    );
+                    assert_eq!(fixture.poll(Instant::now()), (false, false));
                 }
             });
             assert_eq!(allocations, 0);
@@ -1169,7 +1180,7 @@ mod tests {
                 .unwrap()
                 .contains("Saving survey answers"));
             release.send(()).unwrap();
-            assert!(drive(&mut fixture.nav, &mut overlay, &mut pending, size));
+            assert!(fixture.drive());
             let expected = answered(THREE, 0, Some(Answer::Yes));
             let expected = answered(&expected, 1, Some(Answer::No));
             let expected = answered(&expected, 2, Some(Answer::Yes));
@@ -1184,26 +1195,11 @@ mod tests {
             );
             assert!(fixture.nav.survey.writing.is_none());
             assert_eq!(lighter(&fixture.nav).as_deref(), Some("Survey 3/3"));
-            poll(
-                &mut fixture.nav,
-                &mut overlay,
-                size,
-                &mut pending,
-                Instant::now(),
-            );
+            fixture.poll(Instant::now());
             let (_, allocations) = crate::alloc_count::count_allocations(|| {
                 for _ in 0..32 {
                     assert!(!super::pending(&fixture.nav));
-                    assert_eq!(
-                        poll(
-                            &mut fixture.nav,
-                            &mut overlay,
-                            size,
-                            &mut pending,
-                            Instant::now()
-                        ),
-                        (false, false)
-                    );
+                    assert_eq!(fixture.poll(Instant::now()), (false, false));
                 }
             });
             assert_eq!(allocations, 0);
@@ -1216,22 +1212,7 @@ mod tests {
         let release = fixture.block_first(false);
         let now = Instant::now();
         assert!(!request_quit(&mut fixture.nav, now));
-        let size = ScreenSize {
-            width: 100,
-            height: 30,
-        };
-        let mut overlay = Overlay::None;
-        let mut pending = None;
-        assert!(
-            !poll(
-                &mut fixture.nav,
-                &mut overlay,
-                size,
-                &mut pending,
-                now + Duration::from_secs(2)
-            )
-            .1
-        );
+        assert!(!fixture.poll(now + Duration::from_secs(2)).1);
         assert!(fixture.nav.survey.writing.is_some());
         assert!(fixture
             .nav
@@ -1242,7 +1223,7 @@ mod tests {
             .contains("timed out"));
         assert_eq!(fixture.text(), THREE);
         release.send(()).unwrap();
-        assert!(!drive(&mut fixture.nav, &mut overlay, &mut pending, size));
+        assert!(!fixture.drive());
         assert_eq!(fixture.text(), answered(THREE, 0, Some(Answer::Yes)));
         assert!(fixture
             .nav
@@ -1271,15 +1252,7 @@ mod tests {
         let before = point_offset(&fixture.nav.app);
         assert!(!request_quit(&mut fixture.nav, Instant::now()));
         release.send(()).unwrap();
-        assert!(!drive(
-            &mut fixture.nav,
-            &mut Overlay::None,
-            &mut None,
-            ScreenSize {
-                width: 100,
-                height: 30
-            }
-        ));
+        assert!(!fixture.drive());
         assert_eq!(fixture.text(), THREE);
         assert_eq!(point_offset(&fixture.nav.app), before);
         let message = fixture.nav.app.echo_message.as_deref().unwrap();
@@ -1308,15 +1281,7 @@ mod tests {
             .unwrap()
             .contains("queue full"));
         release.send(()).unwrap();
-        drive(
-            &mut fixture.nav,
-            &mut Overlay::None,
-            &mut None,
-            ScreenSize {
-                width: 100,
-                height: 30,
-            },
-        );
+        fixture.drive();
         assert!(fixture
             .nav
             .app
@@ -1345,15 +1310,7 @@ mod tests {
             }
             let resource = fixture.nav.app.buffer.resource().clone();
             release.send(()).unwrap();
-            drive(
-                &mut fixture.nav,
-                &mut Overlay::None,
-                &mut None,
-                ScreenSize {
-                    width: 100,
-                    height: 30,
-                },
-            );
+            fixture.drive();
             assert_eq!(fixture.text(), answered(THREE, 0, Some(Answer::Yes)));
             assert!(Arc::ptr_eq(&resource, fixture.nav.app.buffer.resource()));
             assert!(fixture.nav.survey.queued.is_empty());
@@ -1373,24 +1330,18 @@ mod tests {
             run(&mut fixture.nav, command);
         }
         release.send(()).unwrap();
-        let size = ScreenSize {
-            width: 100,
-            height: 30,
-        };
-        let mut overlay = Overlay::None;
-        let mut pending = None;
-        drive(&mut fixture.nav, &mut overlay, &mut pending, size);
-        let prompt = overlay.take_text_prompt().unwrap();
+        fixture.drive();
+        let prompt = fixture.overlay.take_text_prompt().unwrap();
         assert_eq!(tally(&survey_facts(&fixture.text())), (2, 3));
         TextPrompt::close(&mut fixture.nav.app, &mut fixture.nav.source_view);
         prompt_accepted(
             &mut fixture.nav,
             prompt.purpose,
             "maybe",
-            size,
-            &mut pending,
+            fixture.size,
+            &mut fixture.pending,
         );
-        drive(&mut fixture.nav, &mut overlay, &mut pending, size);
+        fixture.drive();
         assert!(fixture.text().contains("three → other: maybe"));
         let Outcome::Prompt(prompt) = run(&mut fixture.nav, Command::SurveyOther) else {
             panic!("other prompt");
@@ -1400,8 +1351,8 @@ mod tests {
             &mut fixture.nav,
             prompt.purpose,
             "wrong",
-            size,
-            &mut pending,
+            fixture.size,
+            &mut fixture.pending,
         );
         assert!(fixture.nav.survey.writing.is_none());
         assert!(!fixture.text().contains("wrong"));
@@ -1413,15 +1364,7 @@ mod tests {
         let release = fixture.block_first(false);
         std::fs::write(&fixture.path, "external edit").unwrap();
         release.send(()).unwrap();
-        drive(
-            &mut fixture.nav,
-            &mut Overlay::None,
-            &mut None,
-            ScreenSize {
-                width: 100,
-                height: 30,
-            },
-        );
+        fixture.drive();
         assert_eq!(fixture.text(), "external edit");
         assert_eq!(fixture.nav.app.buffer.resource().text().unwrap(), THREE);
         assert!(fixture.nav.app.buffer.resource().stale());
@@ -1439,39 +1382,15 @@ mod tests {
         run(&mut fixture.nav, Command::SurveyNo);
         assert!(!request_quit(&mut fixture.nav, Instant::now()));
         release.send(()).unwrap();
-        let size = ScreenSize {
-            width: 100,
-            height: 30,
-        };
-        let mut overlay = Overlay::None;
-        let mut pending = None;
         let until = Instant::now() + Duration::from_secs(5);
         while fixture.nav.survey.landing.is_none() {
-            assert!(
-                !poll(
-                    &mut fixture.nav,
-                    &mut overlay,
-                    size,
-                    &mut pending,
-                    Instant::now()
-                )
-                .1
-            );
+            assert!(!fixture.poll(Instant::now()).1);
             assert!(Instant::now() < until);
             std::thread::yield_now();
         }
         reload_failed(&mut fixture.nav, "injected reload failure");
-        pending = None;
-        assert!(
-            !poll(
-                &mut fixture.nav,
-                &mut overlay,
-                size,
-                &mut pending,
-                Instant::now()
-            )
-            .1
-        );
+        fixture.pending = None;
+        assert!(!fixture.poll(Instant::now()).1);
         assert_eq!(fixture.text(), answered(THREE, 0, Some(Answer::Yes)));
         assert_eq!(fixture.nav.app.buffer.resource().text().unwrap(), THREE);
         assert!(fixture.nav.survey.queued.is_empty());
@@ -1492,24 +1411,18 @@ mod tests {
             run(&mut fixture.nav, command);
         }
         release.send(()).unwrap();
-        let size = ScreenSize {
-            width: 100,
-            height: 30,
-        };
-        let mut overlay = Overlay::None;
-        let mut pending = None;
-        drive(&mut fixture.nav, &mut overlay, &mut pending, size);
-        let prompt = overlay.take_text_prompt().unwrap();
+        fixture.drive();
+        let prompt = fixture.overlay.take_text_prompt().unwrap();
         prompt_cancelled(&mut fixture.nav, prompt.purpose);
         TextPrompt::close(&mut fixture.nav.app, &mut fixture.nav.source_view);
-        drive(&mut fixture.nav, &mut overlay, &mut pending, size);
+        fixture.drive();
         let expected = answered(THREE, 0, Some(Answer::Yes));
         let expected = answered(&expected, 1, Some(Answer::Yes));
         assert_eq!(fixture.text(), expected);
         let first = survey_facts(&expected).questions[0].start;
         land(&mut fixture.nav.app, &expected, first);
         run(&mut fixture.nav, Command::SurveyClear);
-        drive(&mut fixture.nav, &mut overlay, &mut pending, size);
+        fixture.drive();
         assert_eq!(fixture.text(), answered(&expected, 0, None));
     }
 
