@@ -218,3 +218,26 @@ pub(in crate::tui) fn settle_document_search(app: &mut App) {
     }
     app.wait_for_search_work();
 }
+
+/// Exercise named Unicode and shifted insertion through a mode's keymap.
+pub(in crate::tui) fn named_search_insertion(
+    mode: &'static crate::mode::MajorMode,
+    mut insert: impl FnMut(ViewCommand, KeyEvent) -> bool,
+) -> crate::tui::keymap::Keymap {
+    use crate::tui::keymap::{Keymap, Mode, Resolution};
+    let mut map = Keymap::document_defaults();
+    map.set_modes(mode, &[Mode::Minibuffer, Mode::Isearch], &[]);
+    for (ch, modifiers) in [
+        ('é', KeyModifiers::NONE),
+        ('界', KeyModifiers::NONE),
+        ('a', KeyModifiers::SHIFT),
+        ('1', KeyModifiers::SHIFT),
+    ] {
+        let key = KeyEvent::new(KeyCode::Char(ch), modifiers);
+        let Resolution::Command(command) = map.feed(key) else {
+            panic!("insertion must be named");
+        };
+        assert!(insert(command, key));
+    }
+    map
+}

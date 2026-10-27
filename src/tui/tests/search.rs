@@ -1022,27 +1022,12 @@ fn contents_search_printable_events_resolve_shared_insertion() {
 
 #[test]
 fn named_shared_insertion_edits_document_search_with_unicode_and_shift() {
-    use crate::tui::keymap::{Command, Keymap, Mode, Resolution};
+    use crate::tui::keymap::Command;
     let mut app = App::new("* Search\né界A!\n", Path::new("query.org"), 80, 24);
     app.start_search(1);
-    let mut map = Keymap::document_defaults();
-    map.set_modes(
-        &crate::mode::ORG_MODE,
-        &[Mode::Minibuffer, Mode::Isearch],
-        &[],
-    );
-    for (ch, modifiers) in [
-        ('é', KeyModifiers::NONE),
-        ('界', KeyModifiers::NONE),
-        ('a', KeyModifiers::SHIFT),
-        ('1', KeyModifiers::SHIFT),
-    ] {
-        let key = KeyEvent::new(KeyCode::Char(ch), modifiers);
-        let Resolution::Command(command) = map.feed(key) else {
-            panic!("insertion must be named");
-        };
-        assert!(app.search_input_command(Some(command), Some(key), None));
-    }
+    super::support::named_search_insertion(&crate::mode::ORG_MODE, |command, key| {
+        app.search_input_command(Some(command), Some(key), None)
+    });
     assert_eq!(app.search().unwrap().query, "é界A!");
     assert_eq!(app.search().unwrap().input_cursor, "é界A!".len());
     assert!(app.search_input_command(Some(Command::InputSelfInsert), None, None));

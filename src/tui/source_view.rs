@@ -16212,24 +16212,10 @@ mod tests {
             SourceView::from_resource(&link, &crate::mode::RUST_MODE, 80, 24, None, resource)
                 .unwrap();
         view.start_search(false);
-        let mut map = Keymap::document_defaults();
-        map.set_modes(
+        let mut map = super::super::tests::support::named_search_insertion(
             &crate::mode::RUST_MODE,
-            &[Mode::Minibuffer, Mode::Isearch],
-            &[],
+            |command, key| view.search_input_command(Some(command), Some(key), None),
         );
-        for (ch, modifiers) in [
-            ('é', KeyModifiers::NONE),
-            ('界', KeyModifiers::NONE),
-            ('a', KeyModifiers::SHIFT),
-            ('1', KeyModifiers::SHIFT),
-        ] {
-            let key = KeyEvent::new(KeyCode::Char(ch), modifiers);
-            let Resolution::Command(command) = map.feed(key) else {
-                panic!("insertion must be named");
-            };
-            assert!(view.search_input_command(Some(command), Some(key), None));
-        }
         view.wait_for_search_work();
         assert_eq!(view.search().unwrap().query, "é界A!");
         assert_eq!(view.search().unwrap().input_cursor, "é界A!".len());
