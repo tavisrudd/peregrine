@@ -4415,7 +4415,7 @@ pub(super) fn lookup_id(permit: &WorkerPermit, root: &Path, id: &str) -> Result<
 #[cfg(test)]
 mod tests {
     use super::super::mark_picker::spawn_full_mark_view;
-    use crate::test_fixtures::replace_preserving_mtime;
+    use crate::test_fixtures::{poll_until, replace_preserving_mtime};
     fn test_panel_layout(screen: crate::tui::ScreenSize) -> crate::tui::window::FrameLayout {
         use crate::tui::window::{CandidateCapacity, FrameLayout, PanelRequest, ResponsivePolicy};
 
@@ -5886,56 +5886,29 @@ mod tests {
     }
 
     fn wait_for_opened(job: &OpenJob) -> Opened {
-        let deadline = Instant::now() + Duration::from_secs(10);
-        loop {
-            if let Some(result) = job.poll() {
-                return result.unwrap();
-            }
-            assert!(Instant::now() < deadline, "open job did not finish");
-            std::thread::sleep(Duration::from_millis(1));
-        }
+        poll_until(|| job.poll(), "open job").unwrap()
+    }
+
+    fn source_result(opened: Opened) -> Provider<Box<SourceView>> {
+        let Opened::Source(view) = opened else {
+            panic!("source view")
+        };
+        view
     }
 
     fn wait_for_source(job: &SourceJob) -> Provider<Box<SourceView>> {
-        let deadline = Instant::now() + Duration::from_secs(10);
-        loop {
-            if let Some(result) = job.poll() {
-                let Opened::Source(view) = result.unwrap() else {
-                    panic!("source view");
-                };
-                return view;
-            }
-            assert!(Instant::now() < deadline, "source job did not finish");
-            std::thread::sleep(Duration::from_millis(1));
-        }
+        source_result(poll_until(|| job.poll(), "source job").unwrap())
     }
 
     fn wait_for_open(job: &OpenJob) -> Provider<Box<SourceView>> {
-        let deadline = Instant::now() + Duration::from_secs(10);
-        loop {
-            if let Some(result) = job.poll() {
-                let Opened::Source(view) = result.unwrap() else {
-                    panic!("source view");
-                };
-                return view;
-            }
-            assert!(Instant::now() < deadline, "source job did not finish");
-            std::thread::sleep(Duration::from_millis(1));
-        }
+        source_result(wait_for_opened(job))
     }
 
     /// Show a visit that went off the UI thread.
     fn finish_pending_visit(nav: &mut Navigation, visit: Visit) {
         match visit {
             Visit::Pending(pending) => {
-                let deadline = Instant::now() + Duration::from_secs(10);
-                let opened = loop {
-                    if let Some(result) = pending.job.poll() {
-                        break result.unwrap();
-                    }
-                    assert!(Instant::now() < deadline, "visit job did not finish");
-                    std::thread::sleep(Duration::from_millis(1));
-                };
+                let opened = poll_until(|| pending.job.poll(), "visit job").unwrap();
                 match opened {
                     Opened::FreshSource(prepared) => {
                         let view = nav.checked_fresh_source(*prepared).unwrap();
@@ -5963,14 +5936,9 @@ mod tests {
         let Visit::Pending(pending) = visit else {
             panic!("the file is read off the UI thread");
         };
-        let deadline = Instant::now() + Duration::from_secs(10);
-        let error = loop {
-            if let Some(result) = pending.job.poll() {
-                break result.err().expect("the file is gone");
-            }
-            assert!(Instant::now() < deadline, "visit job did not finish");
-            std::thread::sleep(Duration::from_millis(1));
-        };
+        let error = poll_until(|| pending.job.poll(), "visit job")
+            .err()
+            .expect("the file is gone");
         let message = pending.failure_message(&error);
         nav.return_failed(pending.saved, pending.route);
         nav.echo(message);
@@ -8385,14 +8353,9 @@ mod tests {
         let Follow::Open(job) = nav.follow_source_link(link, WIDTH, HEIGHT).unwrap() else {
             panic!("retained validation runs on the source worker")
         };
-        let deadline = Instant::now() + Duration::from_secs(10);
-        let error = loop {
-            if let Some(result) = job.poll() {
-                break result.err().expect("invalid source line fails");
-            }
-            assert!(Instant::now() < deadline);
-            std::thread::yield_now();
-        };
+        let error = poll_until(|| job.poll(), "source validation")
+            .err()
+            .expect("invalid source line fails");
         assert!(error.ends_with("line 99999 is outside the file"), "{error}");
         drop(job);
         assert_eq!(nav.current_path, files.a);
@@ -10086,14 +10049,7 @@ mod tests {
                 54,
                 12,
             );
-            let deadline = Instant::now() + Duration::from_secs(10);
-            let result = loop {
-                if let Some(result) = job.poll() {
-                    break result.unwrap();
-                }
-                assert!(Instant::now() < deadline, "resize worker completed");
-                std::thread::yield_now();
-            };
+            let result = poll_until(|| job.poll(), "resize worker").unwrap();
             assert_eq!(nav.store.validate(runtime), Ok(Availability::CheckedOut));
             let Buffer::Source(peer) = &mut nav.attached_window_mut(reference).unwrap().view else {
                 panic!("source peer")

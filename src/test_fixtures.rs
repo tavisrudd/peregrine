@@ -142,6 +142,21 @@ fn isolated_test_passed(output: &std::process::Output) -> bool {
         && String::from_utf8_lossy(&output.stdout).contains("test result: ok. 1 passed; 0 failed;")
 }
 
+/// Wait only for availability; preserve the polled value, including any error.
+pub(crate) fn poll_until<T>(mut poll: impl FnMut() -> Option<T>, label: &str) -> T {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    loop {
+        if let Some(value) = poll() {
+            return value;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "{label} did not finish"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+}
+
 /// Atomically replace a fixture's inode while retaining its observed mtime.
 /// Call inside the injected race when testing descriptor/path disagreement.
 pub(crate) fn replace_preserving_mtime(path: &Path, bytes: &[u8], modified: std::time::SystemTime) {
