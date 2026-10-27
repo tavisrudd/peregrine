@@ -1,0 +1,66 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C954
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request 2026-10-27: add proper haskell support (outline, xref, etc.)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: cfa308e1-f029-4de4-bc49-ddc96bca1458
+:ID: org:01a17f9b-ab32-71a9-bd37-b4a55fcea42f
+:ADDED: [2026-10-27 Tue 16:04]
+:END:
+#+title: C954 — Haskell source mode: outline, xref and highlighting
+#+date: 2026-10-27
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a17f9b-ab32-71a9-bd37-b4a451fb0a39
+:ADDED: [2026-10-27 Tue 16:04]
+:END:
+
+Tavis asked for proper Haskell support in source views (2026-10-27): the
+outline (tree and imenu-style jumps), xref (definitions and references) and
+tree-sitter highlighting that other source modes already have. Today a =.hs=
+file has no Haskell major mode.
+
+The generic route exists: a grammar mode supplies static grammar and query
+data through =TagsOutline=, and the shared declarations from
+=src/xref/tags.rs= feed both the outline builder in
+=src/source_outline/tags.rs= and xref. Lean and Nushell (vendored grammars)
+and C, Bash, SQL and LaTeX (crates) are the models; see
+[[file-rev:a9d7ebff:docs/context/source-view.org][source-view.org]]. Haskell
+should arrive as data on those interfaces, with no Haskell branch in generic
+code (=AGENTS.md=, major mode and dispatch rules).
+
+Open points for the contract:
+- grammar source: a published =tree-sitter-haskell= crate compatible with
+  =tree-sitter= 0.26, or a vendored copy like Lean and Nushell;
+- declaration kinds to tag: modules, type signatures and function bindings,
+  =data=, =newtype=, =type=, classes and instances, record fields;
+- whether highlighting comes with the grammar's shipped query (C806 covers
+  the remaining shipped-query grammars) or is split out;
+- file type rules for =.hs= and =.lhs= (literate Haskell may be out of
+  scope).
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a17f9b-ab32-71a9-bd37-b4a3e0a73435
+:ADDED: [2026-10-27 Tue 16:04]
+:END:
+
+Define allowed paths and acceptance evidence before implementation.
+
+* TODO Haskell source mode: outline, xref and highlighting
+:PROPERTIES:
+:ID: org:01a17f9b-ab32-71a9-bd37-b4a22d7f5276
+:ADDED: [2026-10-27 Tue 16:04]
+:END:
+
+Refine this headline into a short, concrete outcome or unit of work before
+dispatch. Put dependencies in Context and detailed steps and the stopping
+condition in this task body.
+
+Keep task notes under the relevant TODO heading. Add reports and pinned
+=file-rev:= links here as work proceeds.
