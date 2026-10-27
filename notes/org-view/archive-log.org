@@ -715,6 +715,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-26 Mon 17:50] [[file:../C764/index.org][C764]] — Landed f535aa0a..dcadf201 (reviewed; also fixes pre-existing early Esc expiry on worker wakes)
 - [2026-10-26 Mon 18:00] [[file:../C529/index.org][C529]] — Landed 004920f9 (test-only; supervisor diff check)
 - [2026-10-26 Mon 18:26] [[file:../C452/index.org][C452]] — Landed 5c611364 (reviewed, 0 defects)
+- [2026-10-26 Mon 18:43] [[file:../C158/index.org][C158]] — Landed through bba17525 (reviewed, 0 defects after one fix round)
 * meta
 :PROPERTIES:
 :LANE:     org-view

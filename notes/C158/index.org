@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C158
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C153 report 2026-09-29: the Markdown to Org projection drops [text](url) links in headings; they render as plain text
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,35 @@
 :ID:       org:01a0f008-1209-7efc-9222-f12984478d1a
 :ADDED:    [2026-09-29 Tue 18:57]
 :END:
+:CLOCK:
+CLOCK: [2026-10-26 Mon 16:33]--[2026-10-26 Mon 16:43] => 0:10
+CLOCK: [2026-10-26 Mon 17:38]--[2026-10-26 Mon 18:02] => 0:24
+CLOCK: [2026-10-26 Mon 18:03]--[2026-10-26 Mon 18:07] => 0:04
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-26 Mon 16:32]
+  Agent: opus-5.5-medium
+  Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
+- Clock-in [2026-10-26 Mon 16:33]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a179f0-569b-77a0-9fe1-7e49049c014a
+- Clock-out [2026-10-26 Mon 16:43]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a179f0-569b-77a0-9fe1-7e49049c014a
+- Clock-in [2026-10-26 Mon 17:38]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a179f0-569b-77a0-9fe1-7e49049c014a
+- Clock-out [2026-10-26 Mon 18:02]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a179f0-569b-77a0-9fe1-7e49049c014a
+- Clock-in [2026-10-26 Mon 18:03]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a179f0-569b-77a0-9fe1-7e49049c014a
+- Clock-out [2026-10-26 Mon 18:07]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a179f0-569b-77a0-9fe1-7e49049c014a
+- Card state STARTED → DONE [2026-10-26 Mon 18:43]
+  Note: Landed through bba17525 (reviewed, 0 defects after one fix round)
   Agent: opus-5.5-medium
   Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
 :END:
@@ -37,18 +64,87 @@ face (C139, C153). Found in the C153 report.
 :ADDED:    [2026-09-29 Tue 18:57]
 :END:
 
-- Allowed paths: the heading projection in =src/document.rs=, tests.
+- Allowed paths: the heading projection in =src/document.rs=, tests,
+  =README.md= and =docs/context/render.org= (supervisor approval 2026-10-26).
 - Gate: a Markdown heading's bracket link renders, hovers and opens like
-  a body link; the tree, =M-t= and header show the link text; a test;
-  tmux check.
+  a body link; a projection test; tmux check. Tree and header link
+  interactions are tracked separately in [[file:../C933/index.org][C933]].
 
-* TODO Keep links in heading titles
+Done when:
+- [X] A regression test fails on main for an ATX heading with an inline
+  =[label](target)= link and verifies the projection preserves the label,
+  target and surrounding heading text as an Org link.
+- [X] The projected heading link is recognized by the existing link behavior,
+  so hover and activation use the same target as a body link.
+- [X] At 100 and 54 columns, the heading link has the link face, hover shows
+  the existing hover treatment, and opening it reaches the logging stub.
+- [X] Formatting, warning-free clippy, relevant regression tests, the full
+  workspace test suite and the private-tmux check pass.
+
+Stop and record if the heading projection cannot preserve a bracket link's
+label and target without changing renderer or link-activation code. Ask before
+expanding allowed paths, including =src/render.rs=.
+
+* DONE Keep links in heading titles
 :PROPERTIES:
 :ID:       org:01a0f008-1221-7680-bda9-e60e6b249f35
 :ADDED:    [2026-09-29 Tue 18:57]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-26 Mon 18:06] \\
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a179f0-569b-77a0-9fe1-7e49049c014a
+:END:
 
 Project Markdown heading links to Org links.
+
+Result: =3c315657= preserves Markdown heading link labels and targets in the
+projected title. The projection regression and all 42 =document::tests= pass.
+Formatting and warning-free workspace clippy pass. Private-terminal checks at
+100 and 54 columns show the label in the outline, =M-t= results and breadcrumb
+header; hover shows the target and clicking reaches the =xdg-open= logging stub
+at both widths. The full workspace suite passed: 3,617 main-crate tests, plus
+the integration and leaf-crate suites; 52 tests are ignored.
+
+Review fix round 1 == corrects start and end affinity at adjacent
+heading links. Adjacent code-label and escaped-label regressions pass. Tree
+and header link hover/follow/preview interactions are tracked separately in
+[[file:../C933/index.org][C933]] and are outside this card's gate.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a17adc-49c1-74cc-bd66-a8fbe1d75331
+:ADDED: [2026-10-26 Mon 17:56]
+:END:
+The docs initially omitted links inside Markdown heading titles. The supervisor
+approved adding the behavior to =README.md= and =docs/context/render.org= on
+2026-10-26. The implementation and regression test stay in =src/document.rs=;
+terminal checks cover rendering, hover and activation without changing
+=src/render.rs=.
+
+** Review 2026-10-26 round 1
+:PROPERTIES:
+:ID: org:01a17b06-3572-7216-b0ac-610c4dead0f0
+:ADDED: [2026-10-26 Mon 18:42]
+:END:
+==: land. Finding 1 is resolved; no remaining defects in this
+bounded re-review.
+
+The shared [[file-rev::src/document.rs][heading offset mapper]]
+continues past an equal end boundary for start affinity, allowing the next
+adjacent link's label prefix to map correctly. End affinity remains on the
+preceding label. No second parser, allocation or draw-path work is added.
+
+Both new regressions fail with the old boundary rule restored. With the fix,
+the document tests pass. Code and escaped labels retain their exact literal
+slices with typed and dropped escapes; both targets remain in the projection.
+Temporary source edits were restored.
+
+Independent private-terminal checks at 100 and 54 columns show adjacent
+code labels as =ab= and escaped labels as =a*=, without inserted Org syntax.
+Literals immediately before and after links, and spaced links, also render
+correctly. Hover and six target follows at each width reach the expected
+files. All four screenshots were opened and match the captured text.
 
 * COMMENT grooming
 :PROPERTIES:
@@ -70,3 +166,49 @@ Acceptance:
 - A tmux check at 100 and 54 columns: hover and click on the heading link.
 
 Allowed paths: the heading and link arms of =markdown_projection= in =src/document.rs=, tests, =docs/context/render.org= if it describes Markdown heading projection.
+
+** Review 2026-10-26
+:PROPERTIES:
+:ID: org:01a17af1-5769-737f-9397-395caac9c9b0
+:ADDED: [2026-10-26 Mon 18:19]
+:END:
+Finding 1 superseded by [[id:org:01a17b06-3572-7216-b0ac-610c4dead0f0][the round-1 review]].
+
+=3c315657=: fix first. One new P2 defect; the broader requested tree/header
+interaction gates also meet existing shared limitations described below.
+
+1. P2: Adjacent heading links corrupt literal boundaries in
+   [[file-rev:e9817d04:src/document.rs][map_heading_link_offset, lines 2258–2263]].
+   Input =# [`a`](one)[`b`](two)= gives literal pieces =a= and
+   =[[file:two][b= instead of =a= and =b=. A start at the first link's end
+   returns before inspecting the adjacent second link's label prefix. At
+   100/54, the body shows inserted Org syntax and the outline label is
+   incomplete or contains that syntax. A space between the links works.
+   Continue mapping start-affinity offsets past an equal end boundary;
+   keep end-affinity on the preceding label. Add adjacent code/escaped-label
+   tests asserting literal slices, rendered text and both link targets, with
+   typed/dropped escapes and both widths. The independent boundary test fails
+   on this tip; its temporary source edits are restored.
+
+Existing interaction limitations, separate from the new projection defect:
+- Tree hover and direct embedded-link activation are unavailable: clicking
+  FileTarget in the outline selects its heading. The same native Org control
+  behaves identically. Existing [[file-rev:e9817d04:src/tui/document_outline.rs][LinkHover guards, lines 523–529]]
+  and [[file-rev:e9817d04:src/tui.rs][LineLinks, lines 435–463]] exclude tree focus.
+- Fresh header hover echoes the right target and activation works, but an
+  enabled companion stays empty at 100/54 when point is on an unlinked body
+  row. The shared hovered-preview path only reads body row links. A retained
+  body preview can hide this gap; the fresh-view control exposes it.
+These do not satisfy the latest request's direct tree following/preview and
+header-preview checks. The card currently requires labels in the tree and
+header. Recommend a supervisor scope decision and separate shared-interaction
+work, retaining this card's projection boundary.
+
+The projection uses existing parser link events and the shared target mapper;
+no second link parser or draw loop is added. The original regression fails
+when heading link facts are dropped; restored document tests pass. Plain
+headings and outline labels remain intact. Independent 100/54 checks verify
+ordinary body hover, file preview/follow, logged URL activation, header
+activation, M-t and the spaced-label control. Every screenshot was opened.
+README and render context describe the intended behavior; the worker's full
+workspace and clippy evidence covers the tip, but misses the boundary defect.
