@@ -742,6 +742,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-27 Tue 10:40] [[file:../C947/index.org][C947]] — 5148f00b test -33; observer and perf-decode merges not worth it
 - [2026-10-27 Tue 11:41] [[file:../C946/index.org][C946]] — 13 commits to 7bb0f03c; test code -103; survey directory not merged
 - [2026-10-27 Tue 11:50] [[file:../C949/index.org][C949]] — 56853b94, 1ed196ee; production -8; cell-proof merge dropped (Org +0.16%); CPU facts and label append not worth it
+- [2026-10-27 Tue 11:58] [[file:../C935/index.org][C935]] — d0faf772 test-only; blocking rg fixture forces the timeout
 * meta
 :PROPERTIES:
 :LANE:     org-view

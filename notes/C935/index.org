@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C935
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C934 full run 2026-10-26: a_timed_out_scan_is_a_partial_listing_not_an_error (src/tui/file_picker.rs) failed: a zero-duration scan completed without the expected partial notice
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,28 @@
 :ID: org:01a17bc5-14d9-715d-933e-3fea4faed0b4
 :ADDED: [2026-10-26 Mon 22:11]
 :END:
+:CLOCK:
+CLOCK: [2026-10-27 Tue 11:43]--[2026-10-27 Tue 11:44] => 0:01
+CLOCK: [2026-10-27 Tue 11:44]--[2026-10-27 Tue 11:58] => 0:14
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-27 Tue 11:42]
+  Agent: opus-5.5-medium
+  Session-ID: 5af088f9-b20d-428b-a0bc-2bc332248475
+- Clock-in [2026-10-27 Tue 11:43]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a17eac-7f83-7650-a7ec-c118c8a6656b
+- Clock-out [2026-10-27 Tue 11:44]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a17eac-7f83-7650-a7ec-c118c8a6656b
+- Clock-in [2026-10-27 Tue 11:44]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a17eac-7f83-7650-a7ec-c118c8a6656b
+- Clock-out [2026-10-27 Tue 11:58]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a17eac-7f83-7650-a7ec-c118c8a6656b
+- Card state STARTED → DONE [2026-10-27 Tue 11:58]
+  Note: d0faf772 test-only; blocking rg fixture forces the timeout
   Agent: opus-5.5-medium
   Session-ID: 5af088f9-b20d-428b-a0bc-2bc332248475
 :END:
@@ -46,10 +66,34 @@ small fixture is the likely race.
 - Stop and record if: it does not reproduce in about 30 full parallel runs
   (then park it), or the deadline handling is wrong in production.
 
-* TODO Timed-out file picker scan test flakes without the partial notice
+* DONE Timed-out file picker scan test flakes without the partial notice
 :PROPERTIES:
 :ID: org:01a17bc5-14d8-7001-8a16-d53f93e94096
 :ADDED: [2026-10-26 Mon 22:11]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-27 Tue 11:58] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a17eac-7f83-7650-a7ec-c118c8a6656b
+:END:
 
 Reproduce under parallel load, name the cause, plan the fix and report.
+
+The fixture's zero deadline does not prove a timeout.  The command runner
+starts the child and checks for its exit before checking the deadline; a
+completed =rg= is reported as a normal exit, so the scan has no partial
+notice.  The runner also preserves a normal exit observed during termination.
+This explains the recorded failure without a production change: the runner's
+existing contract treats a completed listing as complete.
+
+Plan: run the scan test in an isolated child test process with a fixture
+=rg= on that child's =PATH=.  The fixture stays alive until killed, ensuring
+that the expired deadline produces a timed-out result.  Assert that the
+scan succeeds and carries the partial notice, then run 200 consecutive
+parallel test runs.  Keep the fixture and changes within the allowed test.
+
+The isolated test uses a blocking executable fixture for =rg= and checks
+that a timed-out scan succeeds with a partial notice.  Removing the notice
+from the result made the assertion fail.  The file-picker test suite passed
+200 consecutive runs with parallel test execution.  Formatting, clippy and
+the full workspace suite passed on the rebased branch.
