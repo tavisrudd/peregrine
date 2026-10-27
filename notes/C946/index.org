@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C946
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C937 week audits 2026-10-27
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,49 @@
 :ID: org:01a17e09-03f4-75a7-8c1d-e28a13b7872e
 :ADDED: [2026-10-27 Tue 08:44]
 :END:
+:CLOCK:
+CLOCK: [2026-10-27 Tue 09:59]--[2026-10-27 Tue 10:00] => 0:01
+CLOCK: [2026-10-27 Tue 10:00]--[2026-10-27 Tue 10:02] => 0:02
+CLOCK: [2026-10-27 Tue 10:02]--[2026-10-27 Tue 10:35] => 0:33
+CLOCK: [2026-10-27 Tue 11:36]--[2026-10-27 Tue 11:39] => 0:03
+CLOCK: [2026-10-27 Tue 11:39]--[2026-10-27 Tue 11:41] => 0:02
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-27 Tue 09:58]
+  Agent: opus-5.5-medium
+  Session-ID: 5af088f9-b20d-428b-a0bc-2bc332248475
+- Clock-in [2026-10-27 Tue 09:59]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a17e4d-5dd9-73c2-8eee-2edb389b3e63
+- Clock-out [2026-10-27 Tue 10:00]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a17e4d-5dd9-73c2-8eee-2edb389b3e63
+- Clock-in [2026-10-27 Tue 10:00]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17dcf-496d-72a2-9d97-97f66fac4542
+- Clock-out [2026-10-27 Tue 10:02]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17dcf-496d-72a2-9d97-97f66fac4542
+- Clock-in [2026-10-27 Tue 10:02]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a17e4d-5dd9-73c2-8eee-2edb389b3e63
+- Clock-out [2026-10-27 Tue 10:35]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a17e4d-5dd9-73c2-8eee-2edb389b3e63
+- Clock-in [2026-10-27 Tue 11:36]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a17e4d-5dd9-73c2-8eee-2edb389b3e63
+- Clock-out [2026-10-27 Tue 11:39]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a17e4d-5dd9-73c2-8eee-2edb389b3e63
+- Clock-in [2026-10-27 Tue 11:39]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17dcf-496d-72a2-9d97-97f66fac4542
+- Clock-out [2026-10-27 Tue 11:41]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17dcf-496d-72a2-9d97-97f66fac4542
+- Card state STARTED → DONE [2026-10-27 Tue 11:41]
+  Note: 13 commits to 7bb0f03c; test code -103; survey directory not merged
   Agent: opus-5.5-medium
   Session-ID: 5af088f9-b20d-428b-a0bc-2bc332248475
 :END:
@@ -41,11 +82,11 @@ drivers, each a candidate for one shared fixture: [[id:org:01a17df8-4cda-72e1-8c
   on); delete useless ones with a recorded reason; one helper per job;
   prefer one =proptest= property over a family of examples.
 - Done when:
-  - [ ] each linked finding is merged, removed, or recorded as not worth
+  - [X] each linked finding is merged, removed, or recorded as not worth
     it, with the reason;
-  - [ ] behaviour is unchanged: existing assertions kept unless the plan
+  - [X] behaviour is unchanged: existing assertions kept unless the plan
     approved their removal with a recorded reason;
-  - [ ] each commit records its net production and test line change, and
+  - [X] each commit records its net production and test line change, and
     the card shrinks code overall;
   - [ ] the review worker reviews the branch before it lands.
 - Stop and record if: a merge would weaken an assertion or needs a branch
@@ -53,10 +94,15 @@ drivers, each a candidate for one shared fixture: [[id:org:01a17df8-4cda-72e1-8c
 
 Work after C940 lands where files overlap.
 
-* TODO Plan
+* DONE Plan
 :PROPERTIES:
 :ID: org:01a17e09-7e2c-73eb-86a6-631dca132aa5
 :ADDED: [2026-10-27 Tue 08:45]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-27 Tue 11:39] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a17e4d-5dd9-73c2-8eee-2edb389b3e63
 :END:
 Write the plan under this heading before changing any code, then report
 =ready= with a message starting =plan:= and wait. The review worker and
@@ -71,10 +117,137 @@ and only the approved items. The plan names:
   reach a hot path;
 - the commit order, one finding per commit, and the risks.
 
-* TODO Shared Rust test fixtures from the week audit
+Proposed order is one commit per finding, in audit rank order, followed by
+the three deferred findings. Estimates are net production/test lines; every
+production estimate is zero. Actual deltas belong with each finding.
+
+1. [[id:org:01a17df8-4cda-72e1-8ce2-e6eecd1f7e04][Included resource]]: share the host/member projection builder in
+   =src/test_fixtures.rs= for =mark_ring.rs= and =preview_point.rs=.
+   Keep recent-file and rejected-click assertions local. Estimate 0/-25–35.
+2. [[id:org:01a17df8-4cda-72e1-8ce2-e6ebf7285f34][Named insertion]]: share the key driver in TUI test support for
+   =source_view.rs= and =tests/search.rs=; retain settlement, rebinding,
+   missing payload, query and cursor checks at their callers. 0/-15–22.
+3. [[id:org:01a17df8-4cd9-743b-81b0-bb48a59b84c4][Tree search]]: use a query builder in existing TUI test support for
+   =tests/tree_search.rs= and =tests/heading_search.rs=. Keep large-tree,
+   label, TODO/tag and double-colon assertions. 0/-10–16.
+4. [[id:org:01a17df8-4cd9-743b-81b0-bb40264567fa][Frame publication]]: extend =tests/frame_present.rs= publication
+   support for an existing draft and caller-owned output; share split setup.
+   Keep draft checks, explicit oracle timing, row counters, retained-frame
+   sequence and output capacity in the allocation case. 0/-65–100.
+5. [[id:org:01a17df8-4cd9-743b-81b0-bb3e36a0d461][Event-loop startup]]: a scoped =tests/navigation_fit.rs= fixture owns
+   document and terminal guard through its callback. Keep resize, pointer,
+   source setup and real loop assertions in their tests. 0/-25–40.
+6. [[id:org:01a17df8-4cd9-743b-81b0-bb3cd6dbee3e][Gated zoxide]]: extend =zoxide.rs= test fixture to own the fitted menu
+   and release its borrowed static gate on drop. Keep grace, validation,
+   projects and late-publication assertions; do not replace gates with sleeps.
+   0/-20–35; static lifetimes and teardown are the risk.
+7. [[id:org:01a17e00-18b1-733b-927a-8c2cdb761638][Isolated launchers]]: use =src/test_fixtures.rs::run_isolated= from
+   =input_listener.rs=, =input_hop_harness.rs= and =frame_state.rs=.
+   Preserve child setup and exact-test verification. 0/-40–90; current
+   copies may differ from the audit.
+8. [[id:org:01a17e00-18b1-733b-927a-8c2b4adf2b26][Private PTY]]: share test-only PTY and child ownership in
+   =src/test_fixtures.rs= for =input_listener.rs= and
+   =tests/navigation_fit.rs=. Keep size, descriptor flags, controlling-terminal
+   configuration, bounded reads, control stream and measurement boundaries.
+   Keep the real-terminal cases. 0/-35–55; ownership and timing are risks.
+9. [[id:org:01a17e00-18b0-7005-8438-f0b6ab5393ab][Controller reply]]: extend =frontend/transport.rs::read_through= with
+   a transaction taking URI and reply and returning the result. Preserve
+   rejection, byte ceiling, alias, eviction and authority assertions. 0/-15–25.
+10. [[id:org:01a17e00-18b0-7005-8438-f0b5fb322233][Idle-pass sampling]]: skip; C745 is changing =preview.rs=. 0/0.
+11. [[id:org:01a17e00-18b0-7005-8438-f0b4458dbe37][Hop configuration]]: share setup in =input_hop_harness.rs= with
+    explicit sample default and minimum. Keep capability checks, affinity
+    timing and configuration outside observation loops. 0/-15–22.
+12. [[id:org:01a17e00-18b0-7005-8438-f0b361a367ac][Viewport preview]]: a =document_view/highlighting.rs= test builder
+    takes app, extent and width; preserve the distinct widths, empty caches,
+    demand, allocation and output checks. 0/-10–15.
+13. [[id:org:01a17dd9-1174-73c3-8d86-e3e9b514d41c][Palette]]: =command_palette.rs= test support owns rebound keys and
+    query/finish drivers for that file and =source_view.rs=. Keep both
+    document and source point/mark, cancellation and acceptance checks.
+    0/-35–55; C939 has landed.
+14. [[id:org:01a17dd9-1174-73c3-8d86-e3e866b8ecd3][Survey pipeline]]: =survey.rs::tests::Fixture= owns screen, overlay
+    and pending visit, with drive and prompt access. Keep delayed-save
+    allocation polling and reload-failure interruption explicit. 0/-35–55.
+15. [[id:org:01a17dd9-1174-73c3-8d86-e3e130b7644e][Survey directory]]: retain =FixtureDir= in the survey fixture and
+    use it to write the survey; retain survey-specific navigation. 0/-15–25.
+
+All existing tests and assertions remain: the affected suites above are the
+behaviour checks. No deletion, replacement property or added test is proposed;
+these findings duplicate setup rather than families of equivalent inputs.
+Test-only code cannot enter production hot paths, so no fast-tier comparison
+is needed. Run focused affected suites, formatting and workspace clippy per
+commit; run full workspace tests on the final rebased tip. Review mutation
+sensitivity for each fixture and stop if sharing weakens an assertion or needs
+a branch on its caller. Stop if the actual total cannot shrink test code.
+
+** Plan review 2026-10-27
+:PROPERTIES:
+:ID: org:01a17e50-4b78-769f-8333-ee7d27f40710
+:ADDED: [2026-10-27 Tue 10:02]
+:END:
+Verdict: approve; 0 defects. Reviewed before implementation at =2efeb1db=.
+All twelve linked week-audit findings and the three deferred C940 findings
+have a disposition. Idle-pass sampling is explicitly skipped because C745
+owns preview.rs. Do not edit src/tui/preview.rs for any approved item.
+
+The plan is grounded in existing owners: included-resource construction in
+mark_ring/preview_point, duplicate navigation-loop bootstrap calls, the
+frame publication helper, zoxide's gated_fixture, controller read_through,
+hop profile setup, and the two ViewportPreview literals still exist. The
+palette drivers and survey Fixture also remain as described. C939 has landed;
+C940's fixture work is on the base, and C942 cancellation frees survey.
+
+Use src/test_fixtures.rs for shared resource/launcher/PTY primitives and
+the existing src/tui/tests.rs support owner for the named-insertion and
+TreeSearch builders. Keep capability/input callbacks explicit rather than
+branching on a caller. The local frame, navigation-fit, zoxide, transport,
+hop, highlighting, palette and survey owners named in the plan are suitable.
+No second preview loader, source interpretation or polling policy is needed.
+
+Important retained boundaries are correctly named: copied-origin ranges
+and caller point mutations; source settlement and rebound/missing payload;
+TODO/tag/label expectations; caller-owned frame output and explicit oracle
+timing; terminal-guard lifetime; borrowed static gate release; child affinity
+and exact-test verification; controlling-terminal/descriptor policy; Result
+errors, cache ceilings and alias authority; distinct sample limits/capability
+checks; empty preview caches and distinct widths; palette point/mark effects;
+survey allocation polling, failure and reload ordering. Moving setup must
+not move assertions past a later mutation, publication or second invocation.
+
+Current input_listener already delegates several launchers to run_isolated.
+The remaining hop wrapper, frame-state wrapper and affinity-configured child
+driver are the useful targets. Count only remaining copies; the proposed
+40–90-line launcher reduction is an optimistic audit-era estimate, not an
+established current delta. Record actual counts and skip a residual merge
+that grows code without useful ownership improvement. Likewise subtract
+shared helper definitions once when tallying PTY and loop-bootstrap savings.
+The aggregate 360–590 estimated test-line reduction has ample other concrete
+copies; production delta remains zero. No line target permits weaker tests.
+
+No proposed deletion needs a replacement proof because the plan deletes no
+tests or assertions. It explicitly considers property replacement and finds
+these linked findings duplicate setup rather than equivalent-input example
+families. That is appropriate: mode adapters, transport lifecycle, frame
+allocation and concurrency cases exercise distinct contracts. The earlier
+audits' separate algorithmic property candidates are outside this card.
+Share the driver while retaining those cases; do not create property tests
+just to replace different owners' behavioral assertions.
+
+One finding per commit, actual production/test deltas, affected suites and
+final workspace checks provide a reviewable execution order. Test-only
+helpers cannot reach shipped hot paths, so no fast-tier or latency comparison
+is needed. The stop conditions cover assertion weakening, caller branches
+and failure to shrink overall. No build, test or measurement was run for
+this review.
+
+* DONE Shared Rust test fixtures from the week audit
 :PROPERTIES:
 :ID: org:01a17e09-03f4-75a7-8c1d-e2879a5bb212
 :ADDED: [2026-10-27 Tue 08:44]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-27 Tue 11:41] \\
+  Agent: opus-5.5-medium
+  Session-ID: 5af088f9-b20d-428b-a0bc-2bc332248475
 :END:
 
 Merge in the audits' rank order. Also take the three findings C940
@@ -82,3 +255,111 @@ deferred: [[id:org:01a17dd9-1174-73c3-8d86-e3e9b514d41c][boundary palette test d
 [[id:org:01a17dd9-1174-73c3-8d86-e3e866b8ecd3][survey pipeline test setup]] and
 [[id:org:01a17dd9-1174-73c3-8d86-e3e130b7644e][survey directory ownership]] (C942 was cancelled, so
 survey is free).
+
+- Included-resource fixture: =d9858cc3=, production 0, test -11 lines.
+- Named insertion driver: =0cc74a6a=, production 0, test -6 lines.
+- Tree-search fixture: =dff49acf=, production 0, test -4 lines.
+- Frame publication driver: =3808775c=, production 0, test -22 lines.
+- Event-loop startup fixture: =c936fe7f=, production 0, test +8 lines.
+  Explicit post-cleanup callback preserves the resize assertion order.
+- Gated zoxide fixture: =41354f87=, production 0, test +17 lines.
+  Gate ownership releases the worker even if a test exits early.
+- Isolated launchers: =390238a7=, production 0, test -23 lines. The
+  recount at main =5c56606e= found the hop and frame wrappers and the
+  affinity child driver; other listener launchers already shared the owner.
+- Private PTY ownership: =d9404369=, production 0, test -11 lines.
+- Controller reply fixture: =b82bff50=, production 0, test +6 lines.
+- Hop profile configuration: =bf55b177=, production 0, test +14 lines.
+  The ignored quiet-host profiles were compiled, not timed.
+- Viewport preview fixture: =503262a5=, production 0, test -9 lines.
+- Boundary palette drivers: =5c464f09=, production 0, test +25 lines.
+- Survey pipeline fixture: =7bb0f03c=, production 0, test -87 lines.
+
+The survey directory finding is not merged: the survey fixture asserts
+that directory removal succeeds, while =FixtureDir= ignores cleanup errors.
+Merging would weaken that assertion. Idle-pass sampling is skipped for C745.
+
+The rebased branch has zero production-line change and a net reduction of
+103 test lines. Formatting, workspace clippy and the full workspace tests
+pass on =7bb0f03c=. Branch review remains outstanding.
+
+** Review 2026-10-27
+:PROPERTIES:
+:ID: org:01a17eaa-d7c3-71be-97ce-8ec8a5c70704
+:ADDED: [2026-10-27 Tue 11:41]
+:END:
+Verdict: land; 0 defects. Reviewed tip =7bb0f03c= against =1c12cce5=,
+including all thirteen commits and their caller diffs.
+
+| Commit   | Finding                 | Verdict |
+|----------+-------------------------+---------|
+| d9858cc3 | Included resource       | Land    |
+| 0cc74a6a | Named insertion         | Land    |
+| dff49acf | Tree search             | Land    |
+| 3808775c | Frame publication       | Land    |
+| c936fe7f | Loop startup            | Land    |
+| 41354f87 | Gated zoxide            | Land    |
+| 390238a7 | Isolated launchers      | Land    |
+| d9404369 | Private PTY             | Land    |
+| b82bff50 | Controller reply        | Land    |
+| bf55b177 | Hop configuration       | Land    |
+| 503262a5 | Viewport preview        | Land    |
+| 5c464f09 | Boundary palette        | Land    |
+| 7bb0f03c | Survey pipeline         | Land    |
+
+The included-document owner preserves member bytes/path, prepared copied
+range and source offset. Recent-file and click-before-mutation assertions
+remain local. Named insertion retains key resolution and per-event success
+assertions in the driver; source settlement, returned keymap/paste handling,
+missing payload, query and cursor checks remain with callers. TreeSearch
+construction is identical; large-tree reference labels, TODO/tag and
+separator expectations remain unchanged.
+
+publish_draft takes caller-owned output and an existing draft. It does not
+prepare a second frame, move the oracle, reset a retained-frame sequence or
+allocate a replacement output in the warm test. Draft/damage/row counters
+remain at their observation points. The startup fixture holds source and
+TerminalGuard through run_core_loop, finishes the guard before the resize
+postconditions, and keeps initialized state alive for those assertions.
+Source setup and allocation measurement stay inside their original scope.
+
+The gated zoxide fixture borrows each test's own static gate and releases
+it on Drop, including early exit. Grace, validation, deferred acceptance,
+project filtering and late-publication assertions remain distinct. Shared
+isolated launchers preserve the child affinity hook and now also verify
+that exactly one selected test passed; Unix process-group setup remains
+platform-gated. PTY helpers only share open/stdio/child ownership. Navigation
+keeps nonblocking/CLOEXEC and control-stream behavior; listener keeps its
+setsid/TIOCSCTTY hook and bounded marker reader. Both real-terminal drivers
+retain their cases, assertions and measurement boundaries.
+
+read_reply returns the actual Result, so oversized rejection is not unwrapped
+inside the fixture. Exact limits, cache charge/eviction, alias pointer
+sharing and authority assertions remain at callers. Hop configuration keeps
+pool defaults/minimum 500/1 versus hop 2000/500, capability checks and the
+same affinity application points; no setup moves into observation loops.
+Viewport construction retains empty code-work/highlight caches, extent and
+the callers' different widths; demand and allocation assertions are intact.
+
+Palette support owns the same rebound keys and actual key events. Document
+and source cancellation, acceptance, point and mark assertions remain;
+no helper supplies a picker-specific policy. Survey Fixture now owns the
+same size/overlay/pending state passed to poll/drive. Delayed-save allocation
+loops, command ordering, prompt acceptance/cancellation, timeout, external
+replacement and reload-failure interruption remain explicit. The failure
+case still clears pending before its final poll; no assertion moves beyond
+a later state transition.
+
+The survey-directory finding is correctly recorded as not merged: its Drop
+asserts successful removal, while FixtureDir ignores removal errors. The
+proposed direct substitution would weaken that assertion. Idle sampling
+is explicitly skipped. src/tui/preview.rs has no branch diff.
+
+Git confirms 594 insertions and 697 deletions: net -103 test/support lines,
+production zero. Individual positive test deltas are recorded and do not
+violate the branch-wide shrink gate. No existing test/assertion deletion
+or caller-identity branch was found. Worker records formatting, workspace
+clippy and full workspace success on this exact tip. This review inspected
+source and checked the diff without builds, test execution or measurements;
+no runtime performance comparison is needed for these test-only changes.
+No separate preexisting defect was established.

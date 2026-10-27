@@ -740,6 +740,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-27 Tue 10:28] [[file:../C950/index.org][C950]] — 2e8bdad5 test-only; 200 pinned passes
 - [2026-10-27 Tue 10:38] [[file:../C948/index.org][C948]] — no change: every property grows test code once past-bug seeds and exhaustive checks are kept
 - [2026-10-27 Tue 10:40] [[file:../C947/index.org][C947]] — 5148f00b test -33; observer and perf-decode merges not worth it
+- [2026-10-27 Tue 11:41] [[file:../C946/index.org][C946]] — 13 commits to 7bb0f03c; test code -103; survey directory not merged
 * meta
 :PROPERTIES:
 :LANE:     org-view
