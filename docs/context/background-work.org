@@ -910,6 +910,12 @@ captured window/runtime, session/revision and entry query/facts/focus authority.
 Collection mutation, query changes, intentional input and teardown revoke the job.
 Failure keeps the collection and repaints its error; no result bytes leave the UI.
 
+Ordinary picker preview workers remain polling work independently of host
+interaction completion. Selection and query publications do not wait for those
+loads; pending Enter still waits for its selected provider. Auxiliary entry and
+link panes share the asynchronous readiness policy, retaining a complete old
+provider through replacement and the frame fence during visible refits.
+
 * Entry selection metadata
 :PROPERTIES:
 :ID: org:01a119a6-d98f-71f8-8187-0f6a69b6218d

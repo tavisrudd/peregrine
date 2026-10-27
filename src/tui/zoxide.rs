@@ -791,6 +791,9 @@ mod tests {
             let snapshot =
                 Snapshot::from_output(root, output.as_bytes(), &WorkerPermit::for_test()).unwrap();
             let mut synchronous = menu(snapshot, &GATED);
+            synchronous.entries.set_preview_readiness_for_test(
+                super::super::preview::PreviewReadiness::Synchronous,
+            );
             let snapshot =
                 Snapshot::from_output(root, output.as_bytes(), &WorkerPermit::for_test()).unwrap();
             let mut asynchronous = menu(snapshot, &GATED);
@@ -803,7 +806,7 @@ mod tests {
                 });
                 assert!(menu.waiting(), "the gated preview is still loading");
             }
-            // The default keeps the preview inside the interaction and the frame hold.
+            // The explicit synchronous control keeps the preview inside both barriers.
             assert!(synchronous.interaction_pending());
             assert!(synchronous.interaction_task_pending());
             assert!(synchronous.entries.holding_preview_frame());

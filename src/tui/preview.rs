@@ -531,10 +531,9 @@ pub(super) enum PreviewReadiness {
     Synchronous,
     /// The host publishes without its provider. Before the host's first
     /// candidate is complete the pane stays empty; loading is follow-up work
-    /// that owns no interaction barrier. After a provider has been shown, a
-    /// cleared pane holds for its next candidate as synchronous hosts do,
-    /// refits of a shown provider hold, and replacement keeps the previous
-    /// complete provider.
+    /// that owns no interaction barrier. Clearing restores that empty-pane
+    /// policy. Refits of a shown provider hold, and replacement keeps the
+    /// previous complete provider.
     Asynchronous,
 }
 
@@ -550,7 +549,7 @@ pub(super) struct AuxiliaryPreview {
     suspended: bool,
     readiness: PreviewReadiness,
     /// Asynchronous hosts only: no provider has been shown since the option
-    /// was set, so the empty pane may publish.
+    /// was set or the pane cleared, so the empty pane may publish.
     first_fill: bool,
     /// Asynchronous hosts only: when the selected candidate's load started.
     load_started: Option<Instant>,
@@ -1102,6 +1101,7 @@ impl AuxiliaryPreview {
         self.engine.error = None;
         self.engine.pending_accept = false;
         self.load_started = None;
+        self.first_fill = self.readiness == PreviewReadiness::Asynchronous;
         if let Placement::Auxiliary { shown, .. } = &mut self.engine.placement {
             *shown = None;
         }
@@ -1512,6 +1512,12 @@ impl Preview {
         self.pending.is_some()
             || self.worker.as_ref().is_some_and(LatestWorker::pending)
             || self.window_search.is_some()
+    }
+
+    /// Window-placement previews load independently of their picker's host.
+    /// Explicit acceptance still owns the selected provider's completion.
+    pub(super) fn interaction_waiting(&self) -> bool {
+        self.pending_accept && self.waiting()
     }
 
     /// The search highlights of what the window shows, for the frame's
@@ -2207,6 +2213,52 @@ pub(in crate::tui) fn profile_idle_pass(label: &str, mut pass: impl FnMut()) {
             (large.instructions.unwrap() - small.instructions.unwrap()) as f64 / 10_000.0,
             large.allocations.saturating_sub(small.allocations) as f64 / 10_000.0);
     }
+}
+
+#[cfg(test)]
+pub(super) fn gated_target_for_test(name: &str) -> (Target, Arc<std::sync::atomic::AtomicBool>) {
+    struct Gate(Arc<std::sync::atomic::AtomicBool>);
+    impl TargetPreparation for Gate {
+        fn identity(&self) -> PreparationIdentity {
+            PreparationIdentity {
+                producer: crate::command_name::Name::core("gated-preview-test"),
+                revision: 0,
+                options: 0,
+            }
+        }
+        fn prepare(
+            &self,
+            permit: &crate::worker::WorkerPermit,
+            request: &Request,
+        ) -> Result<super::navigation::Buffer, String> {
+            while !self.0.load(std::sync::atomic::Ordering::Acquire) {
+                permit.check()?;
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            let mut target = request.target.clone();
+            target.preparation = None;
+            load_preview(
+                permit,
+                &Request {
+                    target,
+                    width: request.width,
+                    height: request.height,
+                    picker: request.picker,
+                },
+            )
+        }
+    }
+    let gate = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let target = Target {
+        key: (format!("{name}.org").into(), None),
+        landing: Landing::Start,
+        text: Some(Arc::new(
+            Projection::plain(format!("* {name}\nComplete preview\n").into()).into(),
+        )),
+        preparation: Some(Arc::new(Gate(gate.clone()))),
+        search: None,
+    };
+    (target, gate)
 }
 
 #[cfg(test)]
@@ -3188,7 +3240,7 @@ mod auxiliary_tests {
     }
 
     #[test]
-    fn asynchronous_readiness_releases_only_the_first_candidate_hold() {
+    fn asynchronous_readiness_releases_loads_and_retains_visible_refit_holds() {
         let mut preview = AuxiliaryPreview::new(PreviewOptions::FIND_FILE);
         assert_eq!(preview.readiness(), PreviewReadiness::Synchronous);
         preview.set_readiness(PreviewReadiness::Asynchronous);
@@ -3225,7 +3277,7 @@ mod auxiliary_tests {
     }
 
     #[test]
-    fn asynchronous_clear_holds_the_next_candidate_like_a_synchronous_host() {
+    fn asynchronous_clear_releases_the_next_candidate_without_a_provider() {
         let mut preview = AuxiliaryPreview::new(PreviewOptions::FIND_FILE);
         preview.set_readiness(PreviewReadiness::Asynchronous);
         let first = target("asynchronous-clear-first");
@@ -3243,12 +3295,12 @@ mod auxiliary_tests {
         assert!(preview.ready_for(&first));
         assert!(preview.load_started.is_none());
         assert!(!preview.in_asynchronous_poll_grace(started));
-        // An error or retry clears the pane; its next candidate must not
-        // publish an empty pane where the last complete frame was shown.
+        // An error or retry clears the pane; reselecting stays asynchronous
+        // even though an earlier provider had completed.
         preview.clear();
         let second = target("asynchronous-clear-second");
         preview.select(second.clone(), 54, 14);
-        assert!(preview.holding_frame());
+        assert!(!preview.holding_frame());
         assert!(!preview.interaction_waiting());
         settle(&mut preview);
         assert!(!preview.holding_frame());

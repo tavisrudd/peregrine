@@ -1191,11 +1191,15 @@ to [[file:../../notes/C365/index.org][the mouse-command migration]].
   120 FPS; startup defaults are 30 at phone width and 60 otherwise), so the previous
   preview stays whole. Completed owner work is polled once more after the frame's
   rate wait, before geometry/readiness admission and composition. Preview state
-  adoption has no separate rate gate. The first auxiliary candidate holds its
-  result frame until ready instead of painting an empty preview; prompt feedback
-  remains independently available. Overlay acceptance waits behind already
-  deferred intent. Projection installation remains a task barrier because it can
-  request the next selection preview. The frame's selected rate applies at every width and
+  adoption has no separate rate gate. Ordinary auxiliary previews load
+  asynchronously: the host publishes its rows and prompt before the first
+  provider exists, including after a clear. Replacement retains the previous
+  complete provider, while refitting a shown provider still holds its frame.
+  Overlay acceptance waits behind already deferred intent. Projection
+  installation remains a host task barrier; the preview load it requests is
+  independent follow-up work. Overlay adapters exclude preview
+  loading from host readiness while retaining their polling and pending-Enter
+  barriers. The frame's selected rate applies at every width and
   during fast input runs. A candidate whose selection the picker moved past is shown
   only when the next selection arrives, if it is ready by then, so the
   preview follows a held key; once input stops, only the landed selection
@@ -2274,14 +2278,13 @@ tree publishes without the selected preview, and =M-z= and its query and
 movement keys complete at that publication. Preview loading is follow-up work:
 its worker task and =Selected preview= publication record appear after command
 completion in interaction details. Before the menu's first preview is
-complete the auxiliary pane is empty inside its usual border; after a preview
-has been shown, a cleared pane holds the last frame for its next candidate as
-other hosts do, and replacement keeps the previous complete preview until the
-new one is ready. The entry window chooses the menu's poll interval: the
-preview's 1 ms interval only within a 50 ms grace after the selected load
+complete the auxiliary pane is empty inside its usual border. Clearing the
+pane retains that asynchronous policy for its next candidate, and replacement
+keeps the previous complete preview until the new one is ready. The entry window
+chooses the menu's poll interval: the preview's 1 ms interval only within a 50 ms grace after the selected load
 starts and while rows, discovery and validation are quiet, otherwise the
-ordinary 16 ms work interval. Attached windows and every other entry host keep
-synchronous readiness. A generic preview option permits
+ordinary 16 ms work interval. Attached windows and other ordinary entry hosts
+share this asynchronous readiness. A generic preview option permits
 a listed cwd to show its preview instead of treating it as a protected root.
 Ranked paths feed the shared =entry_view/path_tree= immutable tree. Children
 retain first-appearance order, so repeated branches coalesce without sorting.

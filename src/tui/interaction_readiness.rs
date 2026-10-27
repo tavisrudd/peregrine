@@ -12,8 +12,8 @@ pub(super) fn pending(runtime: &SessionRuntime) -> bool {
 }
 
 /// Command/query execution is complete before render-only layout and styling.
-/// Existing preview APIs combine loading with styling, so their task boundary
-/// conservatively includes both rather than inventing a second state machine.
+/// Preview loading is independent follow-up work; explicit acceptance still
+/// waits for its selected provider through the existing preview adapter.
 /// The intentional which-key delay is not task work: map activation settles
 /// with its own frame; the deadline starts an independent help-setup event.
 pub(super) fn task_pending(runtime: &SessionRuntime) -> bool {
@@ -42,22 +42,71 @@ pub(super) fn task_pending(runtime: &SessionRuntime) -> bool {
 fn overlay_task_pending(overlay: &Overlay) -> bool {
     match overlay {
         Overlay::Zoxide(menu) => menu.interaction_task_pending(),
-        // These owners expose a combined query/load/preview readiness fact.
+        // These owners share the host-only readiness adapter.
         other => overlay_pending(other),
     }
 }
 
 fn overlay_pending(overlay: &Overlay) -> bool {
     match overlay {
-        Overlay::FilePicker(picker) => picker.waiting(),
+        Overlay::FilePicker(picker) => picker.interaction_pending(),
         Overlay::Zoxide(menu) => menu.interaction_pending(),
-        Overlay::MarkPicker(picker) => picker.label_job.is_some() || picker.preview.waiting(),
-        Overlay::Xref(picker) => picker.waiting() || picker.preview.waiting(),
+        Overlay::MarkPicker(picker) => {
+            picker.label_job.is_some() || picker.preview.interaction_waiting()
+        }
+        Overlay::Xref(picker) => picker.waiting() || picker.preview.interaction_waiting(),
         Overlay::None
         | Overlay::FileInfo(_)
         | Overlay::CommandPalette(_)
         | Overlay::Choice(_)
         | Overlay::Confirm(_)
         | Overlay::TextPrompt(_) => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tui::{file_picker::FilePicker, preview, App};
+
+    #[test]
+    fn picker_host_finishes_before_gated_preview_but_acceptance_still_waits() {
+        let path = std::path::Path::new("picker-host.org");
+        let key = (path.to_owned(), None);
+        let mut nav = crate::tui::navigation::Navigation::new(
+            App::new("* Origin\n", path, 100, 30),
+            None,
+            false,
+            path.to_owned(),
+        );
+        let mut picker = FilePicker::marked_buffers(path, &[], key);
+        let (target, gate) = preview::gated_target_for_test("overlay-gated");
+        picker.preview.select(target, &mut nav);
+        let mut overlay = Overlay::FilePicker(Box::new(picker));
+        let Overlay::FilePicker(picker) = &mut overlay else {
+            unreachable!()
+        };
+        assert!(picker.waiting(), "polling remains armed");
+        assert!(
+            !overlay_pending(&overlay),
+            "host publication excludes preview work"
+        );
+        assert!(!overlay_task_pending(&overlay));
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..64 {
+                assert!(!overlay_pending(&overlay));
+                assert!(!overlay_task_pending(&overlay));
+            }
+        });
+        assert_eq!(allocations, 0);
+        let Overlay::FilePicker(picker) = &mut overlay else {
+            unreachable!()
+        };
+        picker.preview.pending_accept = true;
+        assert!(
+            overlay_pending(&overlay),
+            "Enter waits for its selected result"
+        );
+        gate.store(true, std::sync::atomic::Ordering::Release);
     }
 }

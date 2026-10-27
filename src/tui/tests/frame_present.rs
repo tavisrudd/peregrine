@@ -2010,3 +2010,53 @@ fn pointer_input_admits_a_title_and_hover_end_retires_its_activity() {
     publish_checked(&mut session, "hover restored by a prepared-link completion");
     assert!(session.frame.display.canvas.row_text(29).contains("Activity title"));
 }
+
+#[test]
+fn entry_host_flushes_before_a_gated_preview_and_failed_flush_keeps_it_unproved() {
+    use super::super::{entry_view::{self, EntryPolicy, EntryWindow, OwnedSnapshot}};
+    for width in [100, 54] {
+        let fixture = Fixture::new("gated-entry-publication");
+        let mut session = session(&fixture, width);
+        settle_highlighting(&mut session);
+        std::fs::create_dir_all(fixture.root.join("gated-dir")).unwrap();
+        std::fs::write(fixture.root.join("gated-dir/complete.org"), "* Complete").unwrap();
+        let (source, gate) = entry_view::gated_source_for_test(&crate::directory::DirectorySource);
+        let policy = EntryPolicy::default();
+        let snapshot = source.load(&fixture.root, policy, &crate::worker::WorkerPermit::for_test()).unwrap();
+        let mut entries = EntryWindow::from_snapshot(source,
+            &crate::mode::DIRECTORY_MODE,
+            OwnedSnapshot::new(snapshot), policy, None);
+        let layout = session.frame.place_selected_layout(session.navigation.app.frame_layout());
+        entries.fit(layout);
+        while entries.wait_ready() {}
+        entries.command_text(super::super::keymap::Command::InputSelfInsert, "gated-dir");
+        let deadline = Instant::now() + std::time::Duration::from_secs(10);
+        while !entries.acceptance_ready() {
+            entries.poll();
+            assert!(Instant::now() < deadline);
+            std::thread::yield_now();
+        }
+        assert!(entries.preview_for_test().waiting());
+        session.navigation.app.entries = Some(entries);
+        assert!(!session.navigation.window().geometry_pending());
+        assert!(!super::super::interaction_readiness::pending(&session));
+        let draft = frame_present::prepare_owned(&mut session, false, false).unwrap()
+            .expect("a gated preview cannot prevent the host draft");
+        let mut output = TestOutput::new();
+        output.fail_flush = true;
+        assert!(frame_present::publish(PresentFacets { navigation: &mut session.navigation,
+            frame: &mut session.frame, messages: &mut session.messages }, &mut output, draft, None).is_err());
+        let preview = session.navigation.app.entries.as_mut().unwrap().preview_for_test();
+        assert!(preview.painted_owner().is_none());
+        assert!(preview.frame_layout().is_none());
+        publish_checked(&mut session, "host frame before preview completion");
+        assert!(session.frame.display.canvas.row_text(29).contains("Search: gated-dir"));
+        let preview = session.navigation.app.entries.as_mut().unwrap().preview_for_test();
+        assert!(preview.waiting());
+        assert!(preview.painted_owner().is_none(), "empty pane has no pointer authority");
+        gate.store(true, std::sync::atomic::Ordering::Release);
+        preview.settle_for_test();
+        publish_checked(&mut session, "complete selected preview");
+        assert!(session.navigation.app.entries.as_mut().unwrap().preview_for_test().painted_owner().is_some());
+    }
+}

@@ -1438,7 +1438,11 @@ impl EntryWindow {
             refresh_policy: policy,
             size: (0, 0),
             fitted_layout: None,
-            preview: AuxiliaryPreview::new(PreviewOptions::FIND_FILE),
+            preview: {
+                let mut preview = AuxiliaryPreview::new(PreviewOptions::FIND_FILE);
+                preview.set_readiness(super::preview::PreviewReadiness::Asynchronous);
+                preview
+            },
             preview_above: false,
             preview_rect: Rect {
                 x: 0,
@@ -1529,6 +1533,19 @@ impl EntryWindow {
     pub(super) fn show_root_preview(&mut self) {
         self.show_root_preview = true;
     }
+    #[cfg(test)]
+    pub(super) fn preview_for_test(&mut self) -> &mut AuxiliaryPreview {
+        &mut self.preview
+    }
+
+    #[cfg(test)]
+    pub(super) fn set_preview_readiness_for_test(
+        &mut self,
+        readiness: super::preview::PreviewReadiness,
+    ) {
+        self.preview.set_readiness(readiness);
+    }
+
     /// Publish rows without waiting for the selected preview. Loading the
     /// preview becomes follow-up work outside the interaction; before the
     /// first preview is complete its pane stays empty within the same layout.
@@ -4187,6 +4204,49 @@ impl Opening {
 mod profile_harness;
 
 #[cfg(test)]
+pub(super) fn gated_source_for_test(
+    source: &'static dyn EntrySource,
+) -> (
+    &'static dyn EntrySource,
+    &'static std::sync::atomic::AtomicBool,
+) {
+    struct GatedSource {
+        source: &'static dyn EntrySource,
+        open: std::sync::atomic::AtomicBool,
+    }
+    impl EntrySource for GatedSource {
+        fn load(
+            &self,
+            root: &Path,
+            policy: EntryPolicy,
+            permit: &WorkerPermit,
+        ) -> Result<Arc<dyn EntrySnapshot>, String> {
+            self.source.load(root, policy, permit)
+        }
+        fn load_preview(
+            &self,
+            root: &Path,
+            policy: EntryPolicy,
+            rows: usize,
+            permit: &WorkerPermit,
+        ) -> Result<Arc<dyn EntrySnapshot>, String> {
+            while !self.open.load(std::sync::atomic::Ordering::Acquire) {
+                permit.check()?;
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            self.source.load_preview(root, policy, rows, permit)
+        }
+    }
+    // EntrySource is retained for the buffer lifetime; leak only this tiny
+    // test provider, while its workers and snapshots keep ordinary ownership.
+    let source = Box::leak(Box::new(GatedSource {
+        source,
+        open: std::sync::atomic::AtomicBool::new(false),
+    }));
+    (source, &source.open)
+}
+
+#[cfg(test)]
 mod tests {
     use super::super::window::PanelRequest;
     use super::*;
@@ -4457,18 +4517,86 @@ mod tests {
         drop((discovery_sender, metadata_sender));
     }
     #[test]
-    fn asynchronous_preview_readiness_stays_with_its_own_window() {
+    fn ordinary_entry_host_publishes_while_its_first_preview_is_gated() {
+        use std::sync::atomic::Ordering;
+        let (source, gate) = gated_source_for_test(&SOURCE);
+        let fixture = FileFixture::new("gated-host-readiness");
+        std::fs::create_dir(fixture.0.join("alpha")).unwrap();
+        std::fs::create_dir(fixture.0.join("beta")).unwrap();
+        for width in [100, 54] {
+            let layout =
+                App::new("* Owner\n", &fixture.0.join("owner.org"), width, 30).frame_layout();
+            let mut entries = EntryWindow::new(
+                source,
+                Arc::new(Snapshot {
+                    root: fixture.0.clone(),
+                    hidden: false,
+                }),
+                EntryPolicy::default(),
+            );
+            entries.fit(layout);
+            let deadline = std::time::Instant::now() + Duration::from_secs(10);
+            while !entries.acceptance_ready() || entries.selected_target().is_none() {
+                entries.poll();
+                assert!(std::time::Instant::now() < deadline);
+                std::thread::yield_now();
+            }
+            assert!(entries.preview.waiting(), "the worker gate is closed");
+            assert!(!entries.interaction_pending(), "preview is not host work");
+            assert!(!entries.interaction_task_pending());
+            assert!(!entries.holding_preview_frame());
+            let before = entries.allocations(layout);
+            let mut canvas = Canvas::new(width, 30);
+            entries.draw(&mut canvas, layout).unwrap();
+            let text = (0..30)
+                .map(|row| canvas.row_text(row))
+                .collect::<Vec<_>>()
+                .join("\n");
+            assert!(text.contains("alpha") && text.contains("beta"), "{text}");
+            assert_eq!(entries.minibuffer_prompt().unwrap().label, "Search: ");
+            assert!(entries.preview.frame_layout().is_none());
+            gate.store(true, Ordering::Release);
+            settle(&mut entries);
+            assert!(entries.preview.frame_layout().is_some());
+            let after = entries.allocations(layout);
+            assert_eq!(
+                (before.entries, before.preview),
+                (after.entries, after.preview)
+            );
+            gate.store(false, Ordering::Release);
+            let previous = entries.preview.displayed_target().unwrap().key.clone();
+            entries.named_command(Command::MenuNext);
+            assert!(entries.preview.waiting());
+            assert!(!entries.interaction_pending());
+            assert!(!entries.holding_preview_frame());
+            assert_eq!(entries.preview.displayed_target().unwrap().key, previous);
+            assert_ne!(entries.selected_target().unwrap().0, previous.0);
+            entries.pending_accept = true;
+            assert!(
+                entries.interaction_pending(),
+                "acceptance retains its barrier"
+            );
+            entries.pending_accept = false;
+            gate.store(true, Ordering::Release);
+            settle(&mut entries);
+            assert_ne!(entries.preview.displayed_target().unwrap().key, previous);
+            gate.store(false, Ordering::Release);
+        }
+    }
+
+    #[test]
+    fn asynchronous_preview_readiness_is_shared_by_attached_entry_windows() {
         use super::super::preview::PreviewReadiness;
         let fixture = FileFixture::new("asynchronous-readiness");
         let layout = App::new("* Owner\n", &fixture.0.join("owner.org"), 100, 30).frame_layout();
         let mut entries = fixture.entries();
-        assert_eq!(entries.preview_readiness(), PreviewReadiness::Synchronous);
+        assert_eq!(entries.preview_readiness(), PreviewReadiness::Asynchronous);
         entries.load_preview_asynchronously();
         assert_eq!(entries.preview_readiness(), PreviewReadiness::Asynchronous);
-        // Attached and handed-over windows get the default readiness.
+        // Attached and handed-over windows share the ordinary asynchronous policy.
         assert_eq!(
             entries.attached().preview_readiness(),
-            PreviewReadiness::Synchronous
+            PreviewReadiness::Asynchronous
         );
         entries.fit(layout);
         settle(&mut entries);

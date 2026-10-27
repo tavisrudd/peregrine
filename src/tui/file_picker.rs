@@ -765,6 +765,12 @@ impl FilePicker {
         self.scan_job.is_some() || self.preview.waiting()
     }
 
+    /// Query/listing work and explicit acceptance belong to the host;
+    /// ordinary preview loading remains independently polled.
+    pub(super) fn interaction_pending(&self) -> bool {
+        self.scan_job.is_some() || self.preview.interaction_waiting()
+    }
+
     fn push_candidate(&mut self, path: PathBuf, label: String, rank: CandidateRank) {
         self.labels.push(label);
         self.candidate_ranks.push(rank);

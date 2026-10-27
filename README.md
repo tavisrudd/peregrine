@@ -2468,6 +2468,13 @@ Type [search terms](#searching) to filter paths. These keys work in the picker, 
 
 #### Preview
 
+Preview loading runs in the background without delaying selection or query updates.
+Directory and find-file panes can publish empty space before their first preview,
+including after a query clears the pane. Replacing a target keeps the previous
+complete preview until its replacement is ready, without a loading label.
+Resizing or restyling a displayed preview keeps the last complete frame until
+its visible rows are ready.
+
 The preview follows the selection, also while a key is held or the wheel turns;
 `RET` pressed while a preview is still loading opens the file once it is ready,
 even if the background listing lands in between. The selection is previewed as

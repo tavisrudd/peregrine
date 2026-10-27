@@ -230,7 +230,7 @@ point after private cursor replay, before publishing a new frame. Inspection
 loading is asynchronous: point publishes while details are pending, and the
 link companion wakes the idle UI when its loader publishes a result. The shared
 styled-row fence still protects refits of an already visible preview. Passive
-link previews retain their synchronous readiness. The shared responsive
+link previews share asynchronous readiness. The shared responsive
 phone-width heuristic selects desktop behavior from frame width, independently
 of pane or split width.
 
@@ -2249,11 +2249,14 @@ provider waiting for resized geometry or syntax holds the presented frame throug
 the existing window hold path, including parked visible directory windows. The
 entry controller delegates readiness to the preview engine; it owns no second
 readiness gate. Pending auxiliary loads use the shared preview poll interval.
-=PreviewReadiness::Asynchronous=, set only by the zoxide menu, drops the hold
-for the host's first candidate until a provider has been shown, and removes
-preview loading from its host's interaction barrier. After a clear, the next
-candidate holds as in synchronous hosts, and a shown provider's refit still
-holds. The default synchronous readiness keeps both.
+Entry windows, zoxide and link companions use
+=PreviewReadiness::Asynchronous= through the shared auxiliary preview owner.
+Initial loading and loading after a clear permit an empty reserved pane and
+never hold the host interaction. Replacement retains the previous complete
+provider. A shown provider's geometry and styling refit still holds the last
+complete frame. The synchronous option remains available to explicit hosts.
+Overlay pickers retain their polling readiness independently of host interaction
+readiness; pending acceptance still waits for its selected result.
 
 * Directory window input and modeline
 :PROPERTIES:

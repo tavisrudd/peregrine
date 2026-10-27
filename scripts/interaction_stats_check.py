@@ -1104,14 +1104,180 @@ def check_overlay_insertion_tmux(binary: Path, width: int, root: Path,
             view.close()
 
 
+def selection_frame_sample(binary: Path, root: Path, width: int, surface: str) -> dict:
+    """Application admission-to-first-host-flush, separate from preview completion.
+
+    The observer only drives and waits for functional markers. Application trace
+    timestamps supply the latency; PTY arrival is never the application clock.
+    """
+    root.mkdir(parents=True)
+    files = root / "f"
+    files.mkdir()
+    origin = files / "zz-origin.org"
+    origin.write_text("* Origin\n- [[file:preview-file-alpha.org][ALPHA_LINK]]\n"
+                      "- [[file:preview-file-bravo.org][BRAVO_LINK]]\n")
+    for name in ("alpha", "bravo"):
+        (files / f"preview-file-{name}.org").write_text(
+            f"* {name}\nBODY_{name.upper()}\n" + "Body.\n" * 100)
+    config = root / "config/org-view"
+    config.mkdir(parents=True)
+    (config / "config.toml").write_text("[telemetry]\nspan-capacity = 8192\n")
+    state = root / "state"
+    from core_event_check import Viewer
+
+    class Frames(Viewer):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            self.observed = []
+
+        def _read_frame(self, deadline):
+            ready = super()._read_frame(deadline)
+            if ready:
+                self.observed.append(self.text())
+            return ready
+
+    with Frames(binary, [origin], width, root, cwd=files,
+                 extra_env={"XDG_CONFIG_HOME": str(root / "config"),
+                            "XDG_STATE_HOME": str(state),
+                            "OV_UI_AFFINITY": "off"}) as view:
+        view.wait_text("ALPHA_LINK")
+        if surface == "link":
+            view.execute("org-link-preview-mode")
+            before = view.frames
+            view.wait_for(lambda text: view.frames > before and "M-x" not in text,
+                          "enabled companion")
+        else:
+            if surface == "find-file":
+                view.send(b"\x18\x06")
+            else:
+                view.execute({"directory": "directory-mode", "project": "find-project-file"}[surface])
+            view.wait_text("Search:" if surface != "project" else "Find file")
+            if surface == "project":
+                view.send(b"preview-file")
+            else:
+                view.wait_text("preview-file-bravo.org")
+        first_fill_arrival_us = None
+        if surface != "project":
+            drain(view)
+            assert "BODY_ALPHA" not in view.text(), "first fill starts without a provider"
+            began_ns = time.monotonic_ns()
+            view.send(b"\x1b[B" if surface == "link" else b"\x0e")
+            view.wait_text("BODY_ALPHA")
+            first_fill_arrival_us = (time.monotonic_ns() - began_ns) / 1000
+        else:
+            view.wait_text("BODY_ALPHA")
+        drain(view)
+        first = len(view.observed)
+        sent_ns = time.monotonic_ns()
+        view.send(b"\x1b[B" if surface == "link" else b"\x0e")
+        view.wait_text("BODY_BRAVO")
+        preview_arrival_us = (time.monotonic_ns() - sent_ns) / 1000
+        assert all("BODY_ALPHA" in frame or "BODY_BRAVO" in frame
+                   for frame in view.observed[first:]), "replacement published a blank preview"
+        drain(view)
+        view.execute("interaction-stats-dump")
+        _, report = wait_dump(view, state, set())
+    records = report["trace"]["records"]
+    inputs = [record["event_id"] for record in records
+              if record["type"] == "input_key"
+              and (record["key"], record["modifier_bits"]) ==
+                  (("<down>", 0) if surface == "link" else ("n", 2))]
+    assert inputs, "the measured physical movement key must be retained"
+
+    def metrics(event: int, arrival_us: float) -> dict:
+        own = [record for record in records if record["event_id"] == event]
+        started = next(record["at_ns"] for record in own if record["type"] == "event_started")
+        flushes = [record["at_ns"] for record in own if record["type"] == "milestone"
+                   and record["name"] == "Flushed"]
+        assert flushes, own
+        sample = next(sample for sample in report["recent_samples"] if sample["event_id"] == event)
+        assert sample["outcome"] == "presented", sample
+        previews = [record["at_ns"] for record in own
+                    if record["type"] == "result_publication" and record["stage"] == "preview"]
+        # Window-placement and link companions do not all emit entry publication
+        # records. Their existing preview worker spans give preparation completion;
+        # they are reported as such, never described as a terminal publication.
+        preview_spans = {record["span_id"] for record in own
+                         if record["type"] == "attribute" and record["key"] == "ov.task.name"
+                         and record["value"] == "Preview"}
+        workers = [record["end_ns"] for record in own if record["type"] == "span"
+                   and record["phase"] == "WorkerTask" and record["span_id"] in preview_spans]
+        return {"host_update_to_flush_us": (min(flushes) - started) / 1000,
+                "completed_host_us": sample["completed_result_us"],
+                "preview_observed_pty_us": arrival_us,
+                "preview_publication_us": ((max(previews) - started) / 1000 if previews else None),
+                "preview_worker_us": ((max(workers) - started) / 1000 if workers else None)}
+
+
+    result = metrics(max(inputs), preview_arrival_us) | {"surface": surface, "width": width}
+    if first_fill_arrival_us is not None:
+        assert len(inputs) == 2, inputs
+        result["first_fill"] = metrics(min(inputs), first_fill_arrival_us)
+    return result
+
+
+def selection_frame_comparison(control: Path, candidate: Path, root: Path, rounds: int) -> dict:
+    """Existing rotating three-arm recipe, with one discarded warm-up per case."""
+    import itertools
+    import statistics
+    arms = {"control": control, "candidate": candidate, "control-null": control}
+    orders = list(itertools.permutations(arms))
+    observations = []
+    for width in (100, 54):
+        for surface in ("directory", "find-file", "project", "link"):
+            for arm, binary in arms.items():
+                selection_frame_sample(binary, root / f"warm-{surface}-{width}-{arm}", width, surface)
+            for round_index in range(rounds):
+                for arm in orders[round_index % len(orders)]:
+                    sample = selection_frame_sample(arms[arm], root / f"{surface}-{width}-{round_index}-{arm}",
+                                                    width, surface)
+                    observations.append(sample | {"arm": arm, "round": round_index,
+                                                   "load": os.getloadavg()})
+    summary = []
+    for width in (100, 54):
+        for surface in ("directory", "find-file", "project", "link"):
+            row = {"width": width, "surface": surface}
+            for arm in arms:
+                values = [item["host_update_to_flush_us"] for item in observations
+                          if item["width"] == width and item["surface"] == surface and item["arm"] == arm]
+                fills = [item["first_fill"]["host_update_to_flush_us"] for item in observations
+                         if item["width"] == width and item["surface"] == surface
+                         and item["arm"] == arm and "first_fill" in item]
+                completions = [item["completed_host_us"] for item in observations
+                               if item["width"] == width and item["surface"] == surface and item["arm"] == arm]
+                row[arm] = {"median_us": statistics.median(values), "max_us": max(values),
+                            "completed_host_median_us": statistics.median(completions),
+                            "first_fill_median_us": statistics.median(fills) if fills else None,
+                            "first_fill_max_us": max(fills) if fills else None}
+            summary.append(row)
+    return {"measurement": "selection-frame readiness", "rounds": rounds,
+            "binaries": {arm: str(binary) for arm, binary in arms.items()},
+            "cpu_affinity": sorted(os.sched_getaffinity(0)),
+            "application_clock": "event_started to first Flushed milestone",
+            "observations": observations, "summary": summary}
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, default=Path("target/debug/org-view"))
     parser.add_argument("--width", type=int, action="append")
+    parser.add_argument("--selection-readiness-control", type=Path,
+                        help="retained control for the selection-frame readiness comparison")
+    parser.add_argument("--selection-readiness-root", type=Path,
+                        help="fresh private fixture directory for the comparison")
+    parser.add_argument("--rounds", type=int, default=6,
+                        help="rotating control/candidate/null comparison rounds")
     parser.add_argument("--overlay-tmux-socket", help="private tmux server for overlay insertion checks")
     parser.add_argument("--overlay-root", type=Path, help="fresh fixture directory for the tmux checks")
     parser.add_argument("--overlay-screenshots", type=Path)
     args = parser.parse_args()
+    if args.selection_readiness_control:
+        if args.selection_readiness_root is None or args.rounds < 1:
+            parser.error("selection comparison needs a fresh --selection-readiness-root and positive rounds")
+        report = selection_frame_comparison(args.selection_readiness_control.resolve(),
+                                            args.binary.resolve(), args.selection_readiness_root, args.rounds)
+        print(json.dumps(report, indent=2))
+        return
     if args.overlay_tmux_socket:
         if args.overlay_root is None:
             parser.error("--overlay-root is required with --overlay-tmux-socket")

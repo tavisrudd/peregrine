@@ -1083,6 +1083,27 @@ nix shell --impure --expr \
 python3 -m unittest scripts.bench_ab.PickerTests
 #+end_src
 
+The =selection-frame readiness= comparison uses the existing interaction dump
+in =scripts/interaction_stats_check.py=. =--selection-readiness-control= supplies
+the retained control and =--binary= the retained candidate;
+=--selection-readiness-root= names a fresh private fixture directory. Six rounds
+rotate control, candidate and an identical-control null after one discarded
+warm-up per arm at 100 and 54 columns. Directory mode, ordinary =C-x C-f=,
+the flat project picker and the link companion each select a cold replacement.
+Directory mode, ordinary file opening and the companion also measure the first
+movement from an empty pane. Every observed replacement frame must retain either
+complete preview.
+
+The application interval is the movement event's =event_started= timestamp to
+its first =Flushed= milestone. Entry preview publication is reported separately
+when retained; other surfaces report their preview worker's completion and
+explicitly labeled PTY preview arrival. Worker completion alone does not prove
+terminal publication. PTY arrival includes scheduling and terminal replay and
+never supplies the application's under-one-millisecond assessment. This wall
+time comparison requires a quiet-host slot from the supervisor. Its observations
+are descriptive; the A/A null exposes drift without supplying an equivalence
+or significance claim.
+
 ** Allocation regressions
 :PROPERTIES:
 :ID: org:69cc2044-0b4b-41eb-852a-aea46b8ad01c
