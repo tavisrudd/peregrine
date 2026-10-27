@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C402
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Found in C397 review, 2026-10-06
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,49 @@
 :ID: org:01a1136e-d440-740f-9df2-5ef2a39c625b
 :ADDED: [2026-10-06 Tue 15:56]
 :END:
+:CLOCK:
+CLOCK: [2026-10-27 Tue 11:56]--[2026-10-27 Tue 11:56] => 0:00
+CLOCK: [2026-10-27 Tue 11:57]--[2026-10-27 Tue 11:58] => 0:01
+CLOCK: [2026-10-27 Tue 11:59]--[2026-10-27 Tue 12:21] => 0:22
+CLOCK: [2026-10-27 Tue 12:22]--[2026-10-27 Tue 12:25] => 0:03
+CLOCK: [2026-10-27 Tue 12:26]--[2026-10-27 Tue 12:28] => 0:02
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-27 Tue 11:55]
+  Agent: opus-5.5-medium
+  Session-ID: 5af088f9-b20d-428b-a0bc-2bc332248475
+- Clock-in [2026-10-27 Tue 11:56]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a17eb8-27a2-7da1-987d-de67d6dad8ae
+- Clock-out [2026-10-27 Tue 11:56]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a17eb8-27a2-7da1-987d-de67d6dad8ae
+- Clock-in [2026-10-27 Tue 11:57]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17dcf-496d-72a2-9d97-97f66fac4542
+- Clock-out [2026-10-27 Tue 11:58]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17dcf-496d-72a2-9d97-97f66fac4542
+- Clock-in [2026-10-27 Tue 11:59]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a17eb8-27a2-7da1-987d-de67d6dad8ae
+- Clock-out [2026-10-27 Tue 12:21]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a17eb8-27a2-7da1-987d-de67d6dad8ae
+- Clock-in [2026-10-27 Tue 12:22]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a17eb8-27a2-7da1-987d-de67d6dad8ae
+- Clock-out [2026-10-27 Tue 12:25]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a17eb8-27a2-7da1-987d-de67d6dad8ae
+- Clock-in [2026-10-27 Tue 12:26]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17dcf-496d-72a2-9d97-97f66fac4542
+- Clock-out [2026-10-27 Tue 12:28]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17dcf-496d-72a2-9d97-97f66fac4542
+- Card state STARTED → DONE [2026-10-27 Tue 12:30]
+  Note: 2ae7da38 tables clip below their structural width
   Agent: opus-5.5-medium
   Session-ID: 5af088f9-b20d-428b-a0bc-2bc332248475
 :END:
@@ -40,13 +81,53 @@ in a window dragged to 10 columns. and gate
 
 Allowed paths and gate are set when the card is refined.
 
-* TODO Tables narrower than their minimum width
+* DONE Tables narrower than their minimum width
 :PROPERTIES:
 :ID: org:01a1136e-d440-740f-9df2-5eef76edb191
 :ADDED: [2026-10-06 Tue 15:56]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-27 Tue 12:25] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a17eb8-27a2-7da1-987d-de67d6dad8ae
+:END:
 
-Refine before dispatch.
+Allowed paths: [[file-rev:cfcbce53:src/render/table.rs][the shared table renderer]],
+[[file-rev:cfcbce53:src/render/fused.rs][the fused renderer]],
+[[file-rev:cfcbce53:src/render.rs][renderer integration and tests]], and the affected
+[[file-rev:cfcbce53:docs/context/render.org][renderer context]] and
+[[file-rev:cfcbce53:README.md][user-facing documentation]]. Keep changes to table
+layout and its tests; do not change unrelated rendering or window behavior.
+
+Plan: Detect when table chrome and the positive minimum column widths cannot
+fit the available window width. In the shared table layout, clip at the right
+edge like source lines, rather than wrapping content in columns beyond that
+edge. Apply the same behavior to Org and Markdown, interactive rendering and
+=--print=, including plain and decorated output. Preserve visible cell text,
+borders, styling and valid source correspondence at the clipping boundary.
+Keep the existing layout unchanged when the table minimum fits. Stop for
+review if this requires a separate per-mode implementation or changes outside
+the allowed paths.
+
+Done when:
+- [X] Regression tests demonstrate the defect on main and cover Org and
+  Markdown tables below their minimum, including rule rows, visible content,
+  and the absence of spurious arrow-only continuation rows.
+- [X] Tests cover Unicode display widths and very narrow widths including
+  zero and one, with guarded =usize= subtraction and no partial wide glyphs.
+- [X] Interactive and =--print= output obey the clipping boundary; normal
+  widths retain output parity, including plain and decorated output and
+  source correspondence where applicable.
+- [X] Real-terminal checks exercise both table modes at 100, 54 and 10
+  columns, inspect screen text and open each screenshot, including adjacent
+  behavior around the table.
+- [X] Compare retained release control and candidate print arms with the
+  interleaved A/A null on measurement core 18, checking normal-width output
+  parity and recording meaningful results and limits. If the implementation
+  cannot reach the common print path, explain that instead.
+- [X] Run the required code and documentation checks, including the full
+  workspace gate on the final branch tip, and record the results.
+
 
 Reproduction (2026-10-26). Opened the Org fixture =| a | long header |= at
 100, 54 and 10 columns in private tmux. At 10 the second column was clipped
@@ -58,3 +139,153 @@ minimum in
 related content-proportional narrow-table unit test passed, but it does not
 cover widths below the table minimum. Recommend real bug; clip overwide tables
 at the window edge.
+
+The Org and Markdown reproduction tests failed on the original renderer and
+pass with the fallback. At 10 columns both modes show the visible table cells
+and rule without arrow-only rows; at 54 and 100 the table and adjacent prose
+remain intact. Opened screenshots at each width and checked resizing back to
+100 columns. Plain and decorated print both clip a three-column table at the
+12-column CLI minimum. The hidden-link and source-authority tests cover the
+clipped edge; normal-width output comparison remains pending.
+
+The implementation is committed at =f9ab48a6=. Formatting, clippy, the
+table tests and the full workspace suite pass on that rebased tip. The
+retained print comparison and exact normal-width parity are recorded below.
+
+The retained release print comparison used =b3244a89= and =f9ab48a6=,
+core 18 and the standard six-round A/A and N–2N recipe. Per-round one-minute
+loads were 1.09, 1.07, 1.11, 1.08, 1.27 and 1.25; counters were fully
+enabled. Pretty output matched exactly across the frozen corpus at 100 and
+54 columns. A separate byte comparison of plain output at both widths also
+matched on every corpus file.
+
+The table gives median instruction ratios and their round ranges, candidate
+and A/A null respectively. Several small cases have broad null ranges, so
+those results cannot resolve small changes. The large synthetic case is close
+to the null at both widths; the comparison shows no clear common-path
+regression within these limits.
+
+| Corpus and width | Candidate median [range]   | Null median [range]        |
+|------------------+----------------------------+----------------------------|
+| README 100       | 0.99987 [0.95955, 1.04052] | 1.00075 [0.96025, 1.04061] |
+| README 54        | 0.99967 [0.99917, 1.00275] | 0.99968 [0.99888, 1.00158] |
+| Guide 100        | 1.01103 [0.99753, 1.02221] | 1.00737 [0.99546, 1.01531] |
+| Guide 54         | 1.00119 [0.98942, 1.00429] | 1.00125 [0.99196, 1.00872] |
+| Performance 100  | 1.00154 [0.96590, 1.02178] | 0.99683 [0.98151, 1.00932] |
+| Performance 54   | 0.99801 [0.95835, 1.00988] | 1.00583 [0.98298, 1.03116] |
+| Review 100       | 0.99931 [0.92160, 1.09047] | 0.99877 [0.92601, 1.08701] |
+| Review 54        | 0.99740 [0.99060, 0.99928] | 0.99885 [0.99257, 1.00082] |
+| Window plan 100  | 1.00151 [0.92049, 1.08393] | 1.00348 [0.92219, 1.07951] |
+| Window plan 54   | 0.99804 [0.98861, 1.01025] | 0.99953 [0.98878, 1.01607] |
+| Render ADR 100   | 0.98319 [0.95270, 1.04425] | 1.00362 [0.97431, 1.03522] |
+| Render ADR 54    | 1.02636 [0.97643, 1.04543] | 1.01340 [0.96306, 1.07027] |
+| Synthetic 100    | 0.99968 [0.99874, 1.00064] | 0.99997 [0.99911, 1.00034] |
+| Synthetic 54     | 0.99955 [0.99901, 1.00012] | 1.00016 [0.99895, 1.00078] |
+
+** Plan review 2026-10-27
+:PROPERTIES:
+:ID: org:01a17eba-75a2-711d-9156-5442e333f602
+:ADDED: [2026-10-27 Tue 11:58]
+:END:
+Verdict: approve; 0 defects. Reviewed before implementation at =a031b157=.
+The plan puts the policy in the shared table layout and keeps the existing
+layout when its positive width floor fits. Org and Markdown already share
+that behavior; Markdown's projection supplies structural table rows. Fused
+and reference/print emission must consume the same decision and shared
+clipping operation, without a per-mode or per-UI copy.
+
+Interpret the minimum as chrome plus positive column-width floor after
+placement/indentation, not the longest-word mins used for ordinary fitting.
+Those word minima may be reduced to wrap a table that still has drawable
+columns. Treating every word-minimum shortfall as clipping would alter normal
+wrapping, including the known working 18-column case. Test the exact floor,
+one cell below it, and a wider wrapping case. Keep centered and indented
+placement accounting consistent between fused/reference paths; use checked
+or saturating subtraction when chrome or indentation exceeds the window.
+
+The fallback must stop producing off-edge cell continuations, not merely
+hide the right half of the existing arrow-only rows. Clip the resulting
+visible table rows at the actual window edge with the same cell geometry
+rules as source-line clipping. Never slice a UTF-8 byte arbitrarily or leave
+half a wide glyph; preserve combining/cluster handling, SGR validity and
+visible border/content. Clip correspondence and link authority with the
+visible cells, retaining valid source rows and denying clipped glyphs.
+Plain and decorated --print must obey this too, without relying solely on
+the terminal canvas to mask an overwide serialized line.
+
+The proposed red-first Org/Markdown regressions cover the reported failure,
+rule rows, visible content and absence of arrow-only continuations. Keep
+those tests failing on unchanged main before the fix. The zero/one-width,
+Unicode and below-minimum matrix is appropriate; add boundary/indent cases
+through the existing fixture rather than duplicating table setup. Existing
+normal-width wrapping and fused/reference correspondence assertions must
+remain unchanged. Normal-width print parity must be exact for plain and
+pretty output; declare only the intended below-minimum output differences.
+If new per-row clipping work is introduced, retain or extend the existing
+allocation regression as required by the renderer performance rules.
+
+The named real-terminal checks cover both modes at 100, 54 and 10 columns,
+with screen text and every screenshot opened, including adjacent content
+and resizing back to normal width. Do not substitute the old Org-only
+reproduction for that final two-mode matrix.
+
+This code reaches the common print path, so the retained-release print A/B
+on core 18 is required. Use the established interleaved A/A/N–2N recipe,
+matching retained arms and frozen corpus, with normal-width parity; the
+plan's cannot-reach-print alternative does not apply to the described fix.
+No separate latency/picker study is needed. Source/doc scope and the stop
+rule are appropriate. This plan review ran no builds, tests, terminal
+sessions or measurements.
+
+** Review 2026-10-27
+:PROPERTIES:
+:ID: org:01a17ed5-ea91-7154-9d2d-876cafc32179
+:ADDED: [2026-10-27 Tue 12:28]
+:END:
+Verdict: land; 0 defects. Commit =f9ab48a6= passes review against
+=b3244a89= and the approved plan.
+
+[[file-rev:2ae7da38:src/render/table.rs][The shared layout]]
+uses the structural floor, four cells per column plus the final border,
+after placement indentation. Below it, natural positive column widths avoid
+the invisible-column wrapping; above it, the existing fitter and centering
+remain unchanged. Both emitters consume this decision without branching on
+Org, Markdown or interactive/print mode. Plain output retains its ordinary
+unwrapped policy above the structural floor and clips below it.
+
+The shared clipper uses GlyphColumns, matching canvas geometry. It stops
+before a wide glyph that crosses the edge, retains combining sequences and
+ZWJ glyphs, and removes the entire preceding glyph if a variation selector
+widens it across the boundary. ANSI scanning preserves valid boundaries and
+restores the default face after a cut. Clipped link faces lose their Drawn
+entries; copied correspondence ends at the retained source bytes. Both
+emitters discard the original overwide layout recipe before publishing the
+clipped row. Saturating floor arithmetic and indentation subtraction cover
+zero/one width without unsigned underflow.
+
+The Org and Markdown regressions guard visible content, rule rows and the
+absence of arrow-only continuations; their failure on the original renderer
+is recorded. Additional tests cover the exact structural boundary, Unicode
+clipping, hidden links/source authority, zero/one-width fused/reference
+parity and allocation-free warm clipping. The old plain-width test is
+restricted to widths above the floor, with a separate below/at-floor test
+preserving the newly intended distinction. Existing wrapping/parity cases
+remain. Required full workspace, formatting and clippy results are recorded
+on the reviewed tip; this review did not repeat that suite.
+
+The retained print receipt names the exact clean release arms, core 18,
+six rotating rounds, A/A null, N–2N subtraction and fully enabled counters.
+Every corpus/width pair records pretty-output parity; plain byte parity is
+also recorded in the card. The synthetic instruction ratios are 0.99968
+and 0.99955 at 100/54, against null 0.99997 and 1.00016. Small-document
+ranges are broader, as the card states. These readings support no clear
+common-path regression within the recorded resolution, without a speedup
+claim. No measurement was rerun.
+
+Independent validation: the exact-tip debug build passes. Private tmux
+checks pass for both modes at 100, 54 and 10 columns, then back to 100.
+All six screenshots were opened, including both 10-column images: the
+visible first column, complete wide/combining glyphs and rule row remain;
+the hidden column produces no continuation rows. Adjacent Before/After
+prose stays visible. At 54/100 both columns render normally, and widening
+restores the full table. Private viewers and fixtures were cleaned up.

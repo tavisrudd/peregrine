@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C745
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User 2026-10-21
 :CREATED_BY: opus-5.5-medium
@@ -13,6 +13,16 @@
 :END:
 :CLOCK:
 CLOCK: [2026-10-21 Wed 17:10]--[2026-10-21 Wed 17:12] => 0:02
+CLOCK: [2026-10-27 Tue 09:46]--[2026-10-27 Tue 09:50] => 0:04
+CLOCK: [2026-10-27 Tue 09:50]--[2026-10-27 Tue 09:52] => 0:02
+CLOCK: [2026-10-27 Tue 09:58]--[2026-10-27 Tue 10:01] => 0:03
+CLOCK: [2026-10-27 Tue 10:02]--[2026-10-27 Tue 10:36] => 0:34
+CLOCK: [2026-10-27 Tue 10:37]--[2026-10-27 Tue 10:39] => 0:02
+CLOCK: [2026-10-27 Tue 10:39]--[2026-10-27 Tue 11:37] => 0:58
+CLOCK: [2026-10-27 Tue 11:38]--[2026-10-27 Tue 12:05] => 0:27
+CLOCK: [2026-10-27 Tue 12:06]--[2026-10-27 Tue 12:20] => 0:14
+CLOCK: [2026-10-27 Tue 12:20]--[2026-10-27 Tue 12:22] => 0:02
+CLOCK: [2026-10-27 Tue 12:24]--[2026-10-27 Tue 12:28] => 0:04
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -29,6 +39,70 @@ CLOCK: [2026-10-21 Wed 17:10]--[2026-10-21 Wed 17:12] => 0:02
   Agent: opus-5.5-medium
   Session-ID: 0294c6ad-1d92-4b9b-a5ac-a980672730f8
 - Card state TODO → STARTED [2026-10-27 Tue 09:45]
+  Agent: opus-5.5-medium
+  Session-ID: 5af088f9-b20d-428b-a0bc-2bc332248475
+- Clock-in [2026-10-27 Tue 09:46]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17e41-6fcd-7b03-905d-421e3f770dbf
+- Clock-out [2026-10-27 Tue 09:50]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17e41-6fcd-7b03-905d-421e3f770dbf
+- Clock-in [2026-10-27 Tue 09:50]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17dcf-496d-72a2-9d97-97f66fac4542
+- Clock-out [2026-10-27 Tue 09:52]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17dcf-496d-72a2-9d97-97f66fac4542
+- Clock-in [2026-10-27 Tue 09:58]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17e41-6fcd-7b03-905d-421e3f770dbf
+- Clock-out [2026-10-27 Tue 10:01]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17e41-6fcd-7b03-905d-421e3f770dbf
+- Clock-in [2026-10-27 Tue 10:02]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17e41-6fcd-7b03-905d-421e3f770dbf
+- Clock-out [2026-10-27 Tue 10:36]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17e41-6fcd-7b03-905d-421e3f770dbf
+- Clock-in [2026-10-27 Tue 10:37]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17dcf-496d-72a2-9d97-97f66fac4542
+- Clock-out [2026-10-27 Tue 10:39]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17dcf-496d-72a2-9d97-97f66fac4542
+- Clock-in [2026-10-27 Tue 10:39]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17e41-6fcd-7b03-905d-421e3f770dbf
+- Clock-out [2026-10-27 Tue 11:37]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17e41-6fcd-7b03-905d-421e3f770dbf
+- Clock-in [2026-10-27 Tue 11:38]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17e41-6fcd-7b03-905d-421e3f770dbf
+- Clock-out [2026-10-27 Tue 12:05]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17e41-6fcd-7b03-905d-421e3f770dbf
+- Clock-in [2026-10-27 Tue 12:06]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17dcf-496d-72a2-9d97-97f66fac4542
+- Clock-out [2026-10-27 Tue 12:20]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17dcf-496d-72a2-9d97-97f66fac4542
+- Clock-in [2026-10-27 Tue 12:20]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17e41-6fcd-7b03-905d-421e3f770dbf
+- Clock-out [2026-10-27 Tue 12:22]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17e41-6fcd-7b03-905d-421e3f770dbf
+- Clock-in [2026-10-27 Tue 12:24]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17e41-6fcd-7b03-905d-421e3f770dbf
+- Clock-out [2026-10-27 Tue 12:28]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17e41-6fcd-7b03-905d-421e3f770dbf
+- Card state STARTED → DONE [2026-10-27 Tue 12:30]
+  Note: 3a1192c1..93e77f19 async previews as their own category
   Agent: opus-5.5-medium
   Session-ID: 5af088f9-b20d-428b-a0bc-2bc332248475
 :END:
@@ -99,6 +173,8 @@ Allowed paths: =src/event_trace.rs=; =src/tui/preview.rs=;
 =docs/context/navigation-and-pickers.org=,
 =docs/context/background-work.org=, =docs/context/measurement.org=,
 =docs/window-and-position-plan-2026-09-28.org= and this card.
+Supervisor extension (2026-10-27): =src/wake.rs= for the exhaustive origin
+table only (=ORIGINS= and the =PendingOrigins= index).
 Keep regressions in existing modules. Reassess this list after C751 lands.
 
 Out of scope: Implementing C751's readiness opt-ins, changing visual layout or preview
@@ -107,37 +183,37 @@ collector, a global event registry, per-picker timing implementations, or a
 new latency study. Preserve existing worker spans/publication facts.
 
 Done when:
-- [ ] C751 has landed, or the supervisor has explicitly assigned a combined
+- [X] C751 has landed, or the supervisor has explicitly assigned a combined
   scope. Host command readiness ends at the host update; this card does not
   silently duplicate or override another card's readiness implementation.
-- [ ] A failing-on-main shared-preview regression creates a distinct typed
+- [X] A failing-on-main shared-preview regression creates a distinct typed
   asynchronous-preview event at a changed accepted target request, retaining
   its initiating EventId, command and frame/window owner. Worker time, layout
   and styling belong to that preview event's lifecycle rather than extending
   the triggering input sample.
-- [ ] The preview sample becomes Presented only at a successful flush that
+- [X] The preview sample becomes Presented only at a successful flush that
   paints the exact requested target/generation. A failed flush, old retained
   preview, covered allocation, cancelled selection or superseded result cannot
   complete it. Retry completes once; clear/drop closes an outstanding event
   with an explicit nonpresented outcome. Repeated unchanged selection creates
   no sample. Test cache hits and same-buffer landings as well as worker loads.
-- [ ] Failing-on-main collector/statistics regressions show the preview in its
+- [X] Failing-on-main collector/statistics regressions show the preview in its
   own origin category and exported dump, with its actual initiating command
   retained. Key/mouse populations contain only their host-frame durations;
   cancellation/failure remain excluded from successful-preview distributions.
   Missing cause stays unavailable rather than being inferred from a nearby key.
-- [ ] Shared presentation hooks pass the actual flush timestamp to the one
+- [X] Shared presentation hooks pass the actual flush timestamp to the one
   lifecycle implementation for window previews and auxiliary previews,
   including parked windows. No per-host timers or new per-frame scans appear.
-- [ ] A gated slow-preview acceptance check covers x p, x d, find-file and
+- [X] A gated slow-preview acceptance check covers x p, x d, find-file and
   M-z: host rows become usable before releasing the preview gate, then a
   separate preview sample ends on its matching frame. Include keyboard/query
   changes and mouse selection where supported; extend shared-engine coverage
   to marks, xref and link companions without timing copies.
-- [ ] Private terminal checks at 100 and 54 columns inspect the category,
+- [X] Private terminal checks at 100 and 54 columns inspect the category,
   triggering command and unchanged preview presentation in opened screenshots.
   Stats and dump describe the same sample membership.
-- [ ] Warm lifecycle capture and commit allocate nothing; bounded collector
+- [X] Warm lifecycle capture and commit allocate nothing; bounded collector
   retention remains intact. Standard code/docs checks and decision evidence
   updates pass. One named performance comparison, "picker telemetry A/B", uses
   the existing bench_ab.py --picker-only recipe with its A/A null and output
@@ -152,37 +228,581 @@ preview" complete after only zoxide/entry checks.
 
 Decisions (supervisor, 2026-10-21): a preview sample starts at the accepted changed target request and ends at the matching flush; cached target updates count, repeated selection of the requested target does not. Depends on C751. User answer (2026-10-21): asynchronous previews are separate from interactions; the "All interactions" and command-wide distributions exclude them, and previews show only in their own category with the triggering command in details.
 
-* TODO Category and cause
+* DONE Category and cause
 :PROPERTIES:
 :ID: org:01a15f37-51b6-72a1-a18a-c6cebf54c198
 :ADDED: [2026-10-21 Wed 17:13]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-27 Tue 10:05] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17e41-6fcd-7b03-905d-421e3f770dbf
+:END:
 
 Add typed origin/category mapping and bounded collector regressions, retaining an explicit initiating-command relationship.
 
-* TODO Shared lifecycle
+** Implementation plan
+:PROPERTIES:
+:ID: org:01a17e44-d5ff-70f8-8210-8d9e3845c04b
+:ADDED: [2026-10-27 Tue 09:50]
+:END:
+
+Current base =9f265f5e= equals main; [[file:../C751/index.org][C751]] landed
+through =f704c42b=. [[file:../C940/index.org][C940]] changed shared fixtures.
+The refinement's origin/category absence still holds. Its readiness claim
+is stale: overlay =interaction_pending= and =interaction_waiting= now
+exclude loads while pending acceptance waits. Zoxide retains its opt-in.
+[[file-rev:9f265f5e:src/tui/preview.rs][Preview]] still owns request/readiness/paint;
+its auxiliary =interaction_waiting= excludes asynchronous loads.
+Entry =Evidence::select_preview= and =commit_with= remain publication facts,
+not separate samples. Preserve those facts and C751's host barriers.
+
+1. Category and cause: extend the typed trace origin and statistics Kind
+   with =AsyncPreview=, rendered as Asynchronous previews. Update collector
+   mapping/export and timing mappings in their existing modules.
+   Add a fixed Copy preview-cause record carrying the preview EventId,
+   optional initiating Context and static CommandIdentity, and WindowRef.
+   Retain it in sample-owned EventContext, including late arrival and raw
+   ring eviction; expose it in dumps and details without global lookup.
+   Capture DeferredOwner at the accepted request, before entering the new
+   root. Deferred entry/link requests retain their existing captured owner;
+   absent causes, including unowned hover, remain unavailable.
+   Details name the effective initiating command, such as
+   =core/menu-next= or =core/minibuffer-self-insert=, rather than the
+   picker opener or a later wake. Keep delegation trigger evidence separate.
+   Preview samples enter only their own category: exclude them from All,
+   per-command distributions and rolling interaction percentiles.
+2. Shared lifecycle: put one bounded optional timing value on Preview,
+   using lifecycle record helpers in interaction_timing, outside the host
+   tracker's notification coalescing and generic completion cohorts.
+   Start after =select_inner='s unchanged-target return, before cache,
+   same-buffer landing or worker branches; allocate one new event identity.
+   Supply explicit host WindowRef through shared adapters before selection:
+   Navigation for window placement, fitted host layout for auxiliary use.
+   Retain request generation and selected-target identity in that owner.
+   Enter the preview context around its preparation/adoption work, preserving
+   worker span labels and original initiating/publication relationships.
+   Worker delivery, layout and styling cannot complete the event. Supersede,
+   clear, suspend, restore/accept and Drop close outstanding events explicitly;
+   supersession is Coalesced, cancellation Cancelled, preparation error Failed.
+   A completed preview remains completed; a repeated target creates no sample.
+3. Flush integration: extend shared staged paint with request generation,
+   displayed target and host owner alongside its existing projection stamp.
+   Generalize auxiliary =committed_selection= proof to both placements,
+   including same-buffer landings, ready cache hits and retained old content.
+   Only nonempty, uncovered, ready paint of that exact request can complete.
+   Forward =flushed_at= and serial from frame_present through overlay,
+   entry, link and WindowPaint adapters and the existing parked-window pass.
+   Commit once at the real flush clock; failure preserves pending timing for
+   retry while revoking pointer authority. No new frame scan or host timer.
+4. Regressions and acceptance: first extend existing preview publication and
+   gated fixtures to expect distinct typed starts and matching-flush ends;
+   these assertions fail on main because no preview event exists today.
+   Add collector/statistics cases that first fail for missing category/cause,
+   disjoint key/mouse/All/command membership, and retained dump/details cause.
+   Cover missing cause, reordered records, eviction, bounded wraparound and
+   zero warm capture/commit allocations. Extend TestOutput failure/retry and
+   parked presentation cases; reject old, superseded and covered results.
+   Reuse gated targets/sources in shared runtime fixtures for x p, x d,
+   ordinary find-file and M-z at 100 and 54 columns: publish usable host
+   rows before gate release, then require the exact preview's flushed sample.
+   Exercise query/keyboard changes and supported mouse selection; cover marks,
+   xref and link companions through the same engine, with no timing copies.
+   Extend the existing statistics observer for category, actual command and
+   stats/dump membership parity. Inspect private-tmux screens and opened
+   screenshots at both widths, including preview replacement and cancellation.
+   Update README, affected context and decision evidence; run required code,
+   docs and allocation checks after implementation approval. Retain matching
+   release arms for the single picker telemetry A/B, using --picker-only,
+   its rotating A/A null and output parity, pinned to core 20 after measure/GO.
+
+Stop for any card stop condition, unavailable exact paint proof or additional
+path requirement. No code, builds, tests, measurements or commits in this pass.
+
+** Plan review 2026-10-27
+:PROPERTIES:
+:ID: org:01a17e46-c10a-72b2-95a2-871ea5650763
+:ADDED: [2026-10-27 Tue 09:52]
+:END:
+Verdict: approve; 0 defects. Reviewed the plan at branch base =9f265f5e=
+against the linked user decision, landed C751 and the current shared engine.
+No implementation is present on the assigned branch.
+
+One optional lifecycle on Preview is the correct owner for both window and
+auxiliary placement. Starting after unchanged-target rejection and before
+cache/local/worker branches counts every changed accepted request without
+turning a repeated selection into another sample. The new event retains
+the actual initiating event, command and WindowRef; DeferredOwner must be
+captured before entering the preview root. Deferred entry/link ownership
+must remain authoritative, and missing ownership must clear ambient cause,
+not borrow a later key or worker wake. Existing publication facts and span
+labels remain distinct from this lifecycle.
+
+The planned generation/target/owner proof and actual flushed_at boundary
+are sufficient in principle. Worker completion alone is deliberately not
+completion. Preserve pending timing across failed output while revoking
+pointer authority; only ready, nonempty, uncovered paint of the exact
+requested generation completes once. Retained old content, superseded work
+and covered allocations must not complete it. Cache hits and same-buffer
+landings need the same proof, not an automatic immediate Presented result.
+Clear, suspend, acceptance/restoration and Drop explicitly terminate pending
+samples; successful-preview distributions exclude nonpresented outcomes.
+Stop if exact proof cannot be obtained from the existing staged facts.
+
+Passing owner and flush time through shared adapters and existing parked
+commit passes respects the no-per-picker-timing rule. FrameLayout carries
+frame/window identity; auxiliary allocation geometry alone does not, so the
+explicit host owner must be supplied before selection as the plan states.
+Do not infer it from whichever window is focused at completion. No new
+collector, registry, host timer or per-frame owner scan is needed.
+
+The statistics split matches the user decision: preview samples appear only
+in their own category, excluded from key/mouse, All, command-wide and rolling
+interaction distributions. The initiating command belongs in preview details
+and dumps without adding that sample to command distributions. Preserve
+C751's distinction between host completion, background polling and pending
+acceptance; this card must not reintroduce readiness opt-ins or change holds.
+
+The bounded Copy cause/event context and scalar lifecycle can capture and
+commit without allocation or environment reads. Reuse immutable target facts
+and generations rather than cloning target strings for timing. Existing
+startup settings and trace retention remain the owners of configuration and
+capacity. Warm allocation, reordered-record, eviction and wraparound tests
+are appropriate safeguards; retained sample metadata avoids global lookup.
+
+Red-first shared-engine and collector/statistics tests cover the missing
+category, cause and successful-flush boundary. Gated x p (link companion),
+x d, ordinary find-file and M-z at 100/54 demonstrate usable host rows before
+gate release, then the matching preview sample. Keyboard/query and supported
+mouse changes, marks/xref/link shared-engine cases, failed/retried flush,
+parked owners, cancellation, cache hits and same-buffer changes cover the
+acceptance distinctions. Stats/dump membership and actual command checks,
+plus opened terminal screenshots, complete the proposed UI validation.
+Tests remain in allowed modules; stop before adding any unapproved adapter.
+
+The single picker telemetry A/B uses the card's existing picker-only recipe,
+rotating A/A, matching retained releases and output parity on core 20 after
+state=measure and GO. No second distribution study, new harness or unrelated
+loading optimization is proposed. Required source/docs/decision updates are
+in scope. This plan review ran no builds, tests or measurements.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a17e4f-688b-727f-a838-08d0c2445de9
+:ADDED: [2026-10-27 Tue 10:01]
+:END:
+
+Task 1 is stopped at the allowed-path gate. Adding the approved typed
+=Origin::AsyncPreview= makes the exhaustive origin match in
+[[file-rev:9f265f5e:src/wake.rs][PendingOrigins::replace]] fail at line 157.
+The wake owner indexes a fixed origin table and has no asynchronous-preview
+case. This file is
+outside the card's allowed paths. Please authorize the minimal origin-table
+adapter and its regression in that file, or choose a different scope.
+
+The red-first statistics regression failed on unchanged main because the
+asynchronous-preview category does not exist. Uncommitted task-1 work adds
+the category, separate cause/owner records, retained semantic evidence,
+details/export support and distribution exclusion. No commit was made.
+The first candidate build stopped at the unapproved exhaustive match;
+subsequent tests and clippy have not run. Other candidate edits remain
+unverified. Shared lifecycle and flush integration have not started.
+
+The cause and owner use separate fixed records to preserve the existing
+trace stride. The proposed regressions also cover late cause arrival and
+raw-ring eviction without borrowing a neighboring event's command.
+
+** Scope extension
+:PROPERTIES:
+:ID: org:01a17e4f-d71c-73ef-89a9-bffd77f9b3da
+:ADDED: [2026-10-27 Tue 10:02]
+:END:
+
+Supervisor authorization, 2026-10-27: extend the allowed paths with
+[[file-rev:9f265f5e:src/wake.rs][the wake origin table]] only. Add AsyncPreview
+to ORIGINS and the next PendingOrigins index; change no other wake behavior.
+An assertion in the existing tests may verify that preview origins are absent
+unless explicitly replaced. A preview event is never itself a wake source.
+Continue through tasks 1 and 2, then report midpoint for review before task 3.
+
+** Category result
+
+Implementation: [[file-rev:93e77f19:src/event_trace.rs][typed category and cause]].
+:PROPERTIES:
+:ID: org:01a17e52-7fd8-736c-96b1-e020f8a4f5e6
+:ADDED: [2026-10-27 Tue 10:04]
+:END:
+
+Typed asynchronous-preview samples now retain their own origin, host owner
+and initiating event/command. Fixed cause and owner records preserve trace
+stride and sample-context bounds. Retained cause survives raw-record and
+parent-sample eviction; generic links and missing causes supply no command.
+Preview samples have one category and stay outside combined lifetime latency
+histograms, All interactions, per-command distributions and rolling bands.
+Cancellation and failure retain outcomes without successful-preview membership.
+
+The category regression failed on base =9f265f5e= before production changes.
+Interaction regressions, including reordered completion and allocation-free
+wraparound, pass; formatting and warnings-denied workspace clippy pass.
+The authorized wake-table extension preserves ordinary origin independence;
+preview capture does not publish a wake. Request capture and paint completion
+remain the following tasks; surface and comparison gates remain open.
+
+* DONE Shared lifecycle
 :PROPERTIES:
 :ID: org:01a160f4-45a5-7019-9d46-c6334a214ccc
 :ADDED: [2026-10-21 Wed 17:13]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-27 Tue 10:29] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17e41-6fcd-7b03-905d-421e3f770dbf
+:END:
 
 Attach one bounded timing state to Preview, begin on changed request, and close on exact committed paint or terminal cancellation.
 
-* TODO Flush integration
+** Shared lifecycle result
+
+Implementation: [[file-rev:93e77f19:src/tui/preview.rs][shared lifecycle]].
+:PROPERTIES:
+:ID: org:01a17e64-2d09-76fa-8952-9d9a4b511c84
+:ADDED: [2026-10-27 Tue 10:24]
+:END:
+
+Preview now owns one optional lifecycle for both placements. Changed requests
+capture DeferredOwner before entering their independent root; unchanged
+selection creates no sample. Existing worker spans retain their labels and
+captured initiating-command cause. Missing ownership clears the selection
+adapter's ambient context. Window and auxiliary adapters supply the host before
+selection; entry openings also carry that host through worker assembly.
+
+The shared staged proof checks original host, request generation, selected
+and displayed target, readiness and nonempty allocation. A successful serial
+alone keeps timing pending. The completion helper requires the real flush
+clock, emits its matching preview publication, and completes once. Clear,
+suspend, restoration, acceptance and Drop cancel outstanding events;
+supersession coalesces, and load/search failures fail them.
+
+The red-first shared-engine regression failed before lifecycle capture.
+New checks cover missing cause, derived worker ownership, failed/retried
+output, retained old content, wrong owners, cache hits and same-buffer
+landings at both widths. Warm lifecycle capture and commit allocate nothing.
+Runtime flush adapters remain serial-only by design at this midpoint; task 3
+must forward the actual timestamp before successful preview samples appear.
+Surface screenshots, the four-surface gate and the prescribed comparison
+remain task 4, after the midpoint review.
+
+A broad preview run encountered the existing frame-layout flake tracked on
+[[file:../C950/index.org][C950]]. The midpoint is rebased onto its repair at
+=48af1d86=; this card leaves that test untouched. C745's new lifecycle and
+allocation cases pass. Flush integration must also discard staged proof on
+failed publication, using a failed serial without ending the pending event;
+skipping a callback alone cannot authorize a later covered frame.
+
+Midpoint validation: =5519ccad= is rebased onto =9d7931b6=. Formatting,
+warnings-denied workspace clippy and the full workspace tests pass on that
+exact tip. The branch contains the category/cause commit =1f309a12= and the
+shared lifecycle commit =5519ccad=. Card checks pass. No wall-time study or
+picker comparison ran. Tasks 1 and 2 are ready for review; runtime flush
+forwarding and surface acceptance remain unstarted.
+
+** Midpoint review 2026-10-27
+:PROPERTIES:
+:ID: org:01a17e72-300a-7798-a65e-763d32ebeaea
+:ADDED: [2026-10-27 Tue 10:39]
+:END:
+Verdict: continue to flush integration; 0 defects found in this midpoint.
+Commits 1f309a12 and 5519ccad pass this scoped review against 9d7931b6.
+This is not final card acceptance or a claim that runtime previews already
+produce Presented samples; the flush adapters deliberately remain unfinished.
+
+AsyncPreview is typed in Origin and Kind, with exhaustive mappings and its
+own dump/category. Distribution filtering excludes it from All and command
+groups; rolling timeline bands and aggregate interaction histograms also
+exclude its durations. Key/mouse kinds are unchanged. Cancelled/failed
+previews remain outside successful-preview distributions. The shared
+collector retains typed cause/owner in sample-owned EventContext, including
+late records and raw eviction, and exports those records without a registry.
+Existing worker attribution is extended rather than replaced.
+
+PreviewEvent::begin restores its already captured DeferredOwner before
+reading cause/command and creating the independent root. Its derived owner
+retains only that command and does not borrow an ambient later command.
+The link adapter now enters an explicit empty owner when cause is absent,
+preventing a poll turn from claiming the request. Details can name the
+initiating command without adding the sample to command distributions.
+
+One optional event on Preview serves both placements. select_inner rejects
+unchanged selection first, captures cause and coalesces old timing, then
+starts the new generation before cache, landing or worker branches. The
+request/adoption work enters its preview root, preserving worker labels.
+Window selection supplies its WindowRef; shared auxiliary entry/link
+adapters supply the host rather than looking up focus at completion.
+Owner changes cancel outstanding timing. Supersession is Coalesced;
+clear/suspend/restore/accept cancel; load/search failure fails the matching
+request. Auxiliary acceptance delegates through clear, window click
+acceptance through accept, and PreviewEvent Drop supplies the terminal
+cancellation fallback. Completed/taken events cannot end twice.
+
+Warm capture, enter and completion use fixed/Copy data, existing bounded
+trace storage and no environment reads. New count_allocations cases cover
+lifecycle capture/enter/presentation and staged commit at zero allocation.
+No owned target/string is added for timing. The wake.rs production diff is
+only ORIGINS and PendingOrigins' exhaustive index; its test extension checks
+the same origin table. No scheduling or notification policy changes there.
+No per-picker timer, collector or lifecycle implementation is introduced.
+
+This lifecycle can be completed by the planned exact flush proof. Staging
+checks original host, nonempty allocation, selected/displayed equality and
+readiness, retaining the request generation; window staging also rejects
+pending geometry. commit_paint_observed needs an actual clock, successful
+serial and staged generation matching the outstanding event. Current
+serial-only callers cannot complete timing. Tests exercise wrong host,
+retained old content, cache revisit, same-buffer landing and one completion.
+
+Task 3 must forward the actual successful flush time for every placement,
+including parked providers. Failed output must discard staged authority
+without ending the event; a covered/unstaged later frame must not reuse
+an earlier proof. Preserve that requirement rather than skipping failed
+callbacks. Exact target proof, timing and pointer publication must describe
+the same committed frame. These are remaining integration obligations,
+not permission to complete at worker delivery or from focus alone.
+
+The worker records fmt, clippy and full workspace success on this midpoint.
+This review inspected the commits and tests without builds, test execution
+or measurements. Four-surface gates, stats/dump/terminal acceptance and the
+single named comparison remain for the later task. No additional preexisting
+defect was established.
+
+** Review reductions
+:PROPERTIES:
+:ID: org:01a17ed0-0e71-700c-90f6-9f3a2ef37407
+:ADDED: [2026-10-27 Tue 12:22]
+:END:
+Both optional reductions from fix round 1 are committed in =240edaf9=.
+Completed preview events skip Drop's cancellation clock read. Untimed Preview
+entry returns no guard and leaves ambient ownership untouched; deferred
+request admission keeps its explicit empty-owner guard.
+
+Formatting, warnings-denied workspace clippy, the interaction and preview
+tests, and the full workspace suite pass on exact rebased tip =240edaf9=,
+whose main base is =bfb6e4a7=. The changes only remove work; no new A/B ran.
+The completed measurement above remains the single prescribed comparison.
+
+* DONE Flush integration
 :PROPERTIES:
 :ID: org:01a160f4-45a5-7019-9d46-c6328fcbffd6
 :ADDED: [2026-10-21 Wed 17:13]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-27 Tue 10:58] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17e41-6fcd-7b03-905d-421e3f770dbf
+:END:
 
 Thread the existing successful-flush timestamp through placement adapters, covering failed/retried output and parked owners.
 
-* TODO Surface acceptance
+Implementation:
+[[file-rev:93e77f19:src/tui/frame_present.rs][exact flush forwarding]].
+Preview regressions, formatting and warnings-denied workspace clippy pass.
+
+The shared publication route now forwards the presenter's actual flush clock
+and serial through overlay, entry, link and parked-window adapters. Failure
+runs the same commit route without flush authority, discarding staged pointer,
+timing and entry-publication proofs while retaining pending requests. Covered
+hosts receive no successful serial or clock, so an abandoned stage cannot
+complete on a later covering frame. Hidden companions also clear prior staging.
+No timer, lifecycle copy or additional owner scan was added.
+
+The presentation regression failed before forwarding: the selected preview
+had no Presented outcome. Extended fixtures verify exact flush clocks for
+window previews, selected auxiliary previews and parked owners. Failed output,
+retained old contents and a subsequent covering picker leave the request open;
+a fresh matching paint completes once. Existing publication facts retain their
+initiating cause and now require fresh staging after failed output.
+
+* DONE Surface acceptance
 :PROPERTIES:
 :ID: org:01a160f4-45a5-7019-9d46-c631e0e3383f
 :ADDED: [2026-10-21 Wed 17:13]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-27 Tue 11:40] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17e41-6fcd-7b03-905d-421e3f770dbf
+:END:
 
 After C751, run the gated four-surface check, inspect stats/dump/UI, perform the single prescribed comparison and update docs.
+
+Implementation:
+[[file-rev:93e77f19:scripts/interaction_stats_check.py][surface observer]].
+The measured tip =261e0f32= passed formatting, warnings-denied workspace
+clippy and full workspace tests. Closeout and review rebased the same
+implementation onto the landed helper and card updates at =bfb6e4a7=,
+without conflicts. The four task commits are =cdf23898=, =f82ceb55=,
+=76e1c933= and =7f7dc6dc=, followed by review reduction =240edaf9=.
+Formatting, warnings-denied workspace clippy, interaction and preview tests,
+and full workspace tests pass on that exact tip.
+The completed measurement was not rerun.
+
+The shared runtime fixture covers =x p=, =x d=, ordinary find-file and =M-z=
+at 100 and 54 columns. It gates the ordinary loader without substituting
+selected targets. The usable host publishes and completes while the preview
+is held; release permits the distinct preview's matching serial and flush end.
+Shared same-buffer paint checks also cover marks and xref options.
+
+Private terminal acceptance passes at both widths. Query replacement and
+keyboard movement update the expected preview. Painted native entry rows
+support mouse selection without accepting the picker, followed by keyboard
+movement and cancellation. The exported preview category retains actual cause,
+command and host, and completes on the matching preview publication clock.
+Combined lifetime histograms exclude those samples. Frozen category counts
+agree with the dumped successful-preview membership.
+
+Opened screenshots show the four surfaces, the separate category and an
+individual preview naming =core/next-line=. Desktop side panes and phone top
+panes retain their preview contents, separators and query prompts. No opener
+stub was invoked. README, area context and user-decision evidence describe the
+request-to-exact-flush boundary. The single picker telemetry A/B is complete
+after the supervisor's quiet-host GO. It ran once, with no reruns.
+
+Matching native release applications and test executables are retained for
+control =1c12cce5= and candidate =261e0f32=. The requested
+[[file-rev:93e77f19:scripts/bench_ab.py][picker telemetry A/B]]
+uses =--picker-only --cpu 20= with the default six rotating rounds, its
+identical-control A/A null and output parity at both widths. The comparison
+completed successfully. The worker mailed =state=measurement-finished= before
+recording the results below.
+
+All six measured rounds for every arm completed at both widths; each arm
+observed every scheduled selection. The saved final completed frames have
+identical visible text, cell styles and cursor positions across control,
+candidate and identical-control null. Every final frame shows selection 31
+and preview marker 30. Parity was checked from the existing captures without
+launching another viewer or benchmark.
+
+Nearest-rank percentiles below use the original observations, excluding the
+discarded warm-ups. Times are milliseconds to complete local PTY frame arrival,
+including scheduling and terminal replay; they are not physical display or
+SSH latency. Selection percentiles pool 180 observed key responses per arm
+and width. Final-preview percentiles use six final-key responses per arm;
+with that small population, p90 and p99 are both the maximum.
+
+Selection frame arrival:
+
+| Columns | Arm       |   p50 |   p75 |   p90 |   p99 |
+|---------+-----------+-------+-------+-------+-------|
+|     100 | Control   | 1.539 | 1.789 | 1.962 | 2.347 |
+|     100 | Candidate | 1.648 | 1.880 | 2.058 | 2.390 |
+|     100 | A/A null  | 1.309 | 1.668 | 1.882 | 2.136 |
+|      54 | Control   | 1.371 | 1.614 | 1.768 | 1.920 |
+|      54 | Candidate | 1.335 | 1.565 | 1.720 | 2.372 |
+|      54 | A/A null  | 1.333 | 1.564 | 1.767 | 2.203 |
+
+Final preview arrival after the final key:
+
+| Columns | Arm       |   p50 |   p75 |   p90 |   p99 |
+|---------+-----------+-------+-------+-------+-------|
+|     100 | Control   | 1.830 | 1.935 | 2.347 | 2.347 |
+|     100 | Candidate | 1.617 | 1.715 | 2.022 | 2.022 |
+|     100 | A/A null  | 1.139 | 1.770 | 1.966 | 1.966 |
+|      54 | Control   | 1.299 | 1.695 | 1.716 | 1.716 |
+|      54 | Candidate | 0.930 | 1.360 | 1.742 | 1.742 |
+|      54 | A/A null  | 1.508 | 1.901 | 2.203 | 2.203 |
+
+The desktop candidate's selection median is modestly higher than control;
+its paired-round selection p95 ratio has median 1.079, against null 0.924.
+Phone selection p99 is higher than control and null, while its paired p95
+ratio has median 0.977, against null 1.010. Final-preview medians are lower
+for the candidate, but the null also shifts substantially. These finite
+observations do not establish a general latency improvement or equivalence.
+No selection was lost or coalesced, and each measured run presented 29
+intermediate previews. The separate asynchronous category, exact paint proof
+and functional acceptance are complete; the comparison preserves output parity.
+
+** Review 2026-10-27
+:PROPERTIES:
+:ID: org:01a17ece-025e-73f0-88cd-78af6d902f45
+:ADDED: [2026-10-27 Tue 12:19]
+:END:
+Verdict: land; 0 defects. Commits =8fa03ac1= (category/cause),
+=f2227c41= (shared lifecycle), =8f34828b= (flush forwarding) and
+=3fc4a7e7= (surface acceptance) pass review against =b3244a89=.
+The first two preserve the approved midpoint implementation.
+
+[[file-rev:93e77f19:src/tui/frame_present.rs][The publication adapter]]
+forwards the presenter's actual serial and flush timestamp through overlay,
+entry, link and parked-window owners. Covered hosts receive neither fact.
+The error route commits without authority before returning; entry staging
+and preview staging are discarded, while pending requests survive for retry.
+Hidden companions clear staging too. A later covered success cannot revive
+the failed draft. The existing parked-owner pass is reused; there is no new
+scan, host timer or per-picker lifecycle.
+
+[[file-rev:93e77f19:src/tui/preview.rs][The shared staged proof]]
+requires the captured frame/window, a nonempty body, readiness and the
+displayed selected target. Window staging also rejects pending geometry.
+Commit consumes both paint and request-generation proof, requires an actual
+successful flush clock, and removes the matching event after completion.
+An old retained target, wrong owner, superseded generation, serial-only
+fixture or covered/failed frame cannot complete it. Same-buffer landings and
+ready cache hits use the same proof. Existing acceptance, cancellation,
+failure and restoration outcomes remain explicit.
+
+The extended regressions preserve the C950 empty/retained-provider cases,
+host readiness and exact selected-target assertions. They additionally reject
+failed ready output followed by a covering frame, then require a fresh paint
+with the exact presentation serial and timestamp. Parked-owner coverage uses
+the real prepare/publish pipeline. The four-surface fixture gates ordinary
+loads, proves usable host completion before release, and then proves the
+distinct preview completion at both widths. Test-only barriers add no
+production hook. Shared marks/xref cases, missing cause, cache/landing,
+supersession and zero-allocation capture/commit remain covered. Recorded
+red-first failures and final-tip workspace/fmt/clippy results meet the gate.
+
+With capture enabled, a caused changed request adds three fixed records
+(start, owner, cause), then three at successful paint (publication, milestone,
+end). An unowned request omits the cause record; superseding a pending event
+adds its terminal record. Existing preparation/worker records are separate.
+Admission adds one relaxed event-ID increment, one Instant read and Copy TLS
+owner guards. Presentation reuses flushed_at, but dropping the finished event
+still reads Instant redundantly. Explicit cancellation/coalescing reads it
+once in finish_timing and again in Drop. There is no new CPU-usage sample,
+environment read, heap allocation or mutex acquisition in these lifecycle
+operations; warm allocation checks cover capture and commit. Extra records
+still add copying and collector work through the existing pooled transport,
+whose publication already takes a recycle mutex and uses a channel. This is
+bounded added work, not a claim of a lock-free whole selection path.
+
+Two optional reductions are concrete:
+- [[file-rev:93e77f19:src/tui/interaction_timing.rs][interaction_timing.rs:116]]:
+  test finished before reading Instant in Drop. Explicitly completed events
+  need no second cancellation clock.
+- [[file-rev:93e77f19:src/tui/preview.rs][preview.rs:1335]]:
+  return no guard when timing is absent instead of capturing and reinstalling
+  the same ambient DeferredOwner. Keep the explicit empty-owner guard at
+  deferred request admission; removing that would borrow a later cause.
+
+The prescribed six-round picker-only A/B, rotating null and output parity
+are recorded; this review did not rerun them. Desktop selection p50 rises
+0.109 ms, while identical-control null moves down 0.230 ms. Phone p99 rises
+0.452 ms, with null also rising 0.283 ms, despite candidate median and paired
+p95 improving slightly. These observations leave a possible small real cost;
+they neither prove a regression nor justify calling all differences noise.
+Six rounds also cluster the 180 key observations, and six final-preview
+samples make tail percentiles maxima. The code explains bounded telemetry
+overhead, but does not establish its contribution to those latency deltas.
+The card correctly declines a general improvement/equivalence claim; its
+comparison gate sets no numerical threshold that these results violate.
+
+Independent review validation: the exact-tip debug build passes. The private
+tmux functional observer passes all four surfaces at both widths, including
+query replacement, mouse then keyboard selection, cancellation, cause/export
+checks and statistics/dump membership. Every screenshot was opened: desktop
+side previews and phone top previews show the selected contents; prompts,
+separators and modelines remain intact. Both category views and individual
+details show the separate previews and actual =core/next-line= command.
+No latency comparison or full workspace test run was repeated.
 
 * COMMENT grooming
 :PROPERTIES:
@@ -196,3 +816,4 @@ After C751, run the gated four-surface check, inspect stats/dump/UI, perform the
 :ADDED: [2026-10-21 Wed 17:13]
 :END:
 Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.
+
