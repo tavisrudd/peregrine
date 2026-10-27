@@ -9,6 +9,9 @@ use crate::tui::buffer_store::LiveBuffer;
 use crate::tui::window::WindowRef;
 use std::collections::HashSet;
 
+#[cfg(test)]
+pub(super) use tests::kill_fixture;
+
 /// A borrowed buffer key: the resource's path and revision.
 type KeyRef<'a> = (&'a Path, Option<&'a str>);
 
@@ -319,6 +322,12 @@ mod tests {
         return_to(&mut nav, (files.path("b.org"), None));
         assert!(nav.select_parked(LEFT));
         (nav, left_line, right_line)
+    }
+
+    pub(in crate::tui::navigation) fn kill_fixture(name: &str) -> (impl Drop, Navigation) {
+        let files = Files::new(name);
+        let (nav, _, _) = shared_kill_fixture(&files, false);
+        (files, nav)
     }
 
     fn finish_kill(nav: &mut Navigation, visit: Visit) -> Vec<String> {

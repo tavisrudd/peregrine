@@ -44,6 +44,25 @@ impl Drop for Completion {
     }
 }
 impl Group {
+    fn restore(
+        index: usize,
+        armed: &Arc<AtomicBool>,
+        label: &'static str,
+        prepared: &mut PreparedBuffer,
+        request: (WindowRef, (usize, usize), FileMark),
+    ) -> Self {
+        let (reference, (width, height), mark) = request;
+        let create = prepared.view.capture_return_window();
+        let publish = prepared.publish.clone();
+        Self::new(vec![index], armed, label, move |permit| {
+            let result = create(width, height, reference, mark, permit).map(|mut view| {
+                view.publish = publish;
+                view
+            });
+            Ok(Retired::new(vec![result]))
+        })
+    }
+
     fn new(
         indices: Vec<usize>,
         armed: &Arc<AtomicBool>,
@@ -234,21 +253,12 @@ impl KillVisit {
                         .unwrap()
                         .as_mut()
                         .unwrap();
-                    let publish = prepared.publish.clone();
-                    let create = prepared.view.capture_return_window();
-                    let group = Group::new(
-                        vec![index],
+                    let group = Group::restore(
+                        index,
                         &state.armed,
                         "Window fallback",
-                        move |permit| {
-                            Ok(Retired::new(vec![create(
-                                width, height, reference, mark, permit,
-                            )
-                            .map(|mut view| {
-                                view.publish = publish;
-                                view
-                            })]))
-                        },
+                        prepared,
+                        (reference, (width, height), mark),
                     );
                     state.due = Some(state.due.map_or(group.due, |due| due.min(group.due)));
                     state.jobs.push(group);
@@ -367,24 +377,14 @@ impl Navigation {
                 continue;
             };
             let mark = windows::AttachedWindow::view_location(&ready.view);
-            let create = ready.view.capture_return_window();
-            let publish = ready.publish.clone();
-            let reference = window.reference;
-            drop(Retired::new(ready));
-            jobs.push(Group::new(
-                vec![index],
+            jobs.push(Group::restore(
+                index,
                 &armed,
                 "Window return resize",
-                move |permit| {
-                    Ok(Retired::new(vec![create(
-                        desired.0, desired.1, reference, mark, permit,
-                    )
-                    .map(|mut view| {
-                        view.publish = publish;
-                        view
-                    })]))
-                },
+                &mut ready,
+                (window.reference, desired, mark),
             ));
+            drop(Retired::new(ready));
             retry = true;
         }
         if retry {
@@ -853,5 +853,133 @@ impl Navigation {
                 ready: Mutex::new(None),
             })),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::mpsc;
+    use std::time::{Duration, Instant};
+
+    fn visit(nav: &mut Navigation) -> PendingVisit {
+        let Visit::Pending(pending) = nav.prepare_window_kill(80, 24) else {
+            panic!("shared kill must prepare");
+        };
+        pending
+    }
+
+    fn prepared(job: &KillVisit) -> KillPrepared {
+        job.wait_ready();
+        let Opened::Kill(prepared) = job.poll().unwrap().unwrap() else {
+            panic!("expected prepared window set");
+        };
+        *prepared
+    }
+
+    #[test]
+    fn completion_gap_and_deadline_preserve_one_atomic_publication() {
+        for (case, expired, queued) in [
+            ("gap", false, false),
+            ("queued-deadline", true, true),
+            ("empty-deadline", true, false),
+        ] {
+            let (_files, mut nav) = buffer_list::kill_fixture(case);
+            let origin = nav.selected_id;
+            let mut pending = visit(&mut nav);
+            let SourceJob::Kill(job) = &mut pending.job else {
+                panic!("existing visit owns the batch");
+            };
+            let state: &mut Pending = job.pending.get_mut().unwrap().as_mut().unwrap();
+            // Keep a successful peer queued for the empty-deadline fallback.
+            let peer = state.jobs.iter_mut().find(|g| g.indices == [0]).unwrap();
+            peer.job.as_mut().unwrap().wait_ready();
+            let group = state.jobs.iter_mut().find(|g| g.indices == [1]).unwrap();
+            let previous = group.job.take().unwrap();
+            group.ready = Arc::new(AtomicBool::new(false));
+            let completed = Completion {
+                ready: group.ready.clone(),
+                armed: state.armed.clone(),
+            };
+            let (arrived, gap) = mpsc::channel();
+            let (release, wait) = mpsc::channel();
+            let (cancelled, cancellation) = mpsc::channel();
+            group.job = Some(WorkerJob::spawn_waking(
+                "Kill publication gap",
+                move |permit| {
+                    let result = previous.wait_result();
+                    drop(completed);
+                    arrived.send(()).unwrap();
+                    wait.recv().unwrap();
+                    cancelled.send(permit.cancelled()).unwrap();
+                    result
+                },
+            ));
+            gap.recv_timeout(Duration::from_secs(5)).unwrap();
+            for _ in 0..2 {
+                assert!(job.poll().is_none());
+                assert!(job
+                    .pending
+                    .lock()
+                    .unwrap()
+                    .as_ref()
+                    .unwrap()
+                    .armed
+                    .load(Ordering::Acquire));
+            }
+            assert_eq!(nav.selected_id, origin);
+            if !expired || queued {
+                release.send(()).unwrap();
+                assert!(!cancellation.recv_timeout(Duration::from_secs(5)).unwrap());
+            }
+            let state: &mut Pending = job.pending.get_mut().unwrap().as_mut().unwrap();
+            let group = state.jobs.iter_mut().find(|g| g.indices == [1]).unwrap();
+            if queued {
+                group.job.as_mut().unwrap().wait_ready();
+            }
+            if expired {
+                group.due = Instant::now();
+                state.due = Some(group.due);
+            }
+            if expired && !queued {
+                assert!(job.poll().is_none());
+                let slot = job.pending.lock().unwrap();
+                let state = slot.as_ref().unwrap();
+                assert!(state
+                    .jobs
+                    .iter()
+                    .find(|g| g.indices == [1])
+                    .unwrap()
+                    .job
+                    .is_none());
+                assert!(state.windows[1]
+                    .notice
+                    .as_ref()
+                    .unwrap()
+                    .contains("timed out"));
+                drop(slot);
+                release.send(()).unwrap();
+                assert!(cancellation.recv_timeout(Duration::from_secs(5)).unwrap());
+            }
+            let result = prepared(job);
+            let KillProgress::Done(notices) = nav.settle_window_kill(
+                result,
+                super::super::super::ScreenSize {
+                    width: 80,
+                    height: 24,
+                },
+            ) else {
+                panic!("complete window set must publish");
+            };
+            assert_eq!(notices.len(), usize::from(expired && !queued));
+            assert_ne!(nav.selected_id, origin);
+            let peer = nav.attached_windows.values().next().unwrap();
+            let expected = if expired && !queued { "a.org" } else { "c.org" };
+            assert_eq!(
+                nav.parked_key(peer).unwrap().0.file_name().unwrap(),
+                expected
+            );
+            assert!(job.poll().is_none(), "a late result cannot publish twice");
+        }
     }
 }
