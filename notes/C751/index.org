@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C751
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C744
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :CLOCK:
 CLOCK: [2026-10-21 Wed 17:13]--[2026-10-21 Wed 17:14] => 0:01
+CLOCK: [2026-10-26 Mon 21:49]--[2026-10-26 Mon 22:25] => 0:36
+CLOCK: [2026-10-26 Mon 22:36]--[2026-10-26 Mon 22:37] => 0:01
+CLOCK: [2026-10-26 Mon 23:24]--[2026-10-26 Mon 23:26] => 0:02
+CLOCK: [2026-10-26 Mon 23:27]--[2026-10-26 Mon 23:38] => 0:11
 :END:
 :LOGBOOK:
 - Card state TODO → WAITING [2026-10-21 Wed 09:38]
@@ -33,6 +37,34 @@ CLOCK: [2026-10-21 Wed 17:13]--[2026-10-21 Wed 17:14] => 0:01
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
 - Card state TODO → STARTED [2026-10-26 Mon 21:49]
+  Agent: opus-5.5-medium
+  Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
+- Clock-in [2026-10-26 Mon 21:49]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17bb1-092d-7b11-a093-641796d3a2f4
+- Clock-out [2026-10-26 Mon 22:25]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17bb1-092d-7b11-a093-641796d3a2f4
+- Clock-in [2026-10-26 Mon 22:36]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17bb1-092d-7b11-a093-641796d3a2f4
+- Clock-out [2026-10-26 Mon 22:37]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17bb1-092d-7b11-a093-641796d3a2f4
+- Clock-in [2026-10-26 Mon 23:24]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17bb1-092d-7b11-a093-641796d3a2f4
+- Clock-out [2026-10-26 Mon 23:26]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17bb1-092d-7b11-a093-641796d3a2f4
+- Clock-in [2026-10-26 Mon 23:27]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17bb1-092d-7b11-a093-641796d3a2f4
+- Clock-out [2026-10-26 Mon 23:38]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17bb1-092d-7b11-a093-641796d3a2f4
+- Card state STARTED → DONE [2026-10-26 Mon 23:44]
+  Note: Landed 136f1e6c..f704c42b (reviewed, 0 defects)
   Agent: opus-5.5-medium
   Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
 :END:
@@ -105,27 +137,27 @@ weakening painted-target pointer proof, and dropping styling/geometry holds
 for a provider that is actually being painted. No per-picker loading engine.
 
 Done when:
-- [ ] A failing-on-main gated-load regression proves x d can publish its
+- [X] A failing-on-main gated-load regression proves x d can publish its
   selected row and prompt before the first preview exists. The pane is empty
   within reserved geometry and its completion paints only a complete candidate.
-- [ ] The same shared policy covers x p and ordinary find-file/directory mode;
+- [X] The same shared policy covers x p and ordinary find-file/directory mode;
   flat find-project-file, buffer, mark and xref pickers get host-only readiness
   via their existing adapters, without redefining waiting used for polling.
-- [ ] Replacement preserves the prior complete preview until the new candidate
+- [X] Replacement preserves the prior complete preview until the new candidate
   is ready. Tests cover no-preview target, clear/reselect, cache hit, resize,
   source styling and failed/cancelled load. No false loading label or flash.
-- [ ] Pending acceptance still waits for its selected result; failed flush and
+- [X] Pending acceptance still waits for its selected result; failed flush and
   stale preview rows retain the existing pointer rejection. Selection input
   remains usable while a preview worker is gated.
-- [ ] Private-terminal checks at 100 and 54 columns exercise x d, x p and
+- [X] Private-terminal checks at 100 and 54 columns exercise x d, x p and
   find-file, with opened screenshots; include the separate flat picker and a
   mark/xref smoke check if their readiness adapters change.
-- [ ] One named measurement, "selection-frame readiness", compares control
+- [X] One named measurement, "selection-frame readiness", compares control
   and candidate with the existing interleaved/A-A comparison recipe on those
   host updates. Obtain supervisor quiet-host approval; report application
   host-update-to-flush separately from preview completion and assess the
   card's under-1-ms target without equating PTY receipt with application time.
-- [ ] Warm policy/polling paths allocate nothing; standard code/docs checks
+- [X] Warm policy/polling paths allocate nothing; standard code/docs checks
   pass, and docs state the policy for first fill, clear and replacement.
 
 Stop and record if: A surface bypasses the shared Preview engine; releasing a hold would paint
@@ -137,39 +169,188 @@ question below; extend shared policy options instead of adding mode branches.
 
 Decisions (supervisor, 2026-10-21): automatic chart and action inspection keeps its current coupled frame hold through an explicit shared option; this card covers ordinary x p and picker previews. The under-1-ms target means application host-update-to-flush latency; PTY timing is supporting observation only.
 
-* TODO Host/preview barriers
+* DONE Host/preview barriers
 :PROPERTIES:
 :ID: org:01a15f53-d60f-76fb-b073-72f3f4f2834f
 :ADDED: [2026-10-21 Wed 09:38]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-26 Mon 22:11] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17bb1-092d-7b11-a093-641796d3a2f4
+:END:
+
+Current scope follows C932's shared asynchronous readiness policy. Ordinary
+link companions already satisfy the host-readiness requirement after C932;
+that known baseline is retained, rather than treated as a newly discovered
+bypass. Extend allowed paths to the existing zoxide owner's readiness tests
+in =src/tui/zoxide.rs=, because entry defaults change their synchronous control.
+No new preview owner or loading mechanism is planned.
+Extend the existing measurement documentation owner at
+=docs/context/measurement.org= to describe the comparison flags added to the
+already allowed interaction-statistics checker.
+
+The gated entry-host regression failed on the unchanged control at its host
+readiness assertion. The gated overlay regression also failed because ordinary
+preview loading was counted as host work. Polling remains pending in both
+fixtures; acceptance retains its existing selected-result barrier.
+
+Fermi estimate: remove one worker-completion dependency from each selected-row
+host publication, avoiding roughly the recorded 2--6 ms load interval. The
+policy reads remain bounded scalar checks; provider refit holds remain intact.
+The application under-1-ms target still requires the named quiet-host comparison.
+
 
 Add gated regressions and separate host readiness from polling readiness in the existing shared preview capability/adapters.
 
-* TODO Shared asynchronous policy
+* DONE Shared asynchronous policy
 :PROPERTIES:
 :ID: org:01a160fd-50b1-7448-8d25-5641a5ed5f90
 :ADDED: [2026-10-21 Wed 17:22]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-26 Mon 22:11] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17bb1-092d-7b11-a093-641796d3a2f4
+:END:
 
-Apply it to entry and link companions and overlay previews, covering clear/reselect while preserving complete providers.
+Apply it to entry and link companions and overlay previews, covering
+clear/reselect while preserving complete providers.
 
-* TODO Publication safety
+Entry windows now opt into the same asynchronous policy as ordinary link
+companions. Clearing restores the shared empty-pane permission; replacement
+continues showing the previous complete provider. Overlay host barriers use
+shared preview acceptance readiness while polling retains its existing meaning.
+No loader, geometry, styling or pointer-proof mechanism changes.
+
+* DONE Publication safety
 :PROPERTIES:
 :ID: org:01a160fd-50b1-7448-8d25-56400331a87c
 :ADDED: [2026-10-21 Wed 17:22]
 :END:
-
-Exercise acceptance, styling, resize, failed output and stale-target proof before real-terminal checks and the single comparison.
-
-* COMMENT grooming
-:PROPERTIES:
-:ID: org:01a160f5-ee56-76a1-a228-74c29d60774b
-:ADDED: [2026-10-21 Wed 17:14]
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-26 Mon 23:38] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17bb1-092d-7b11-a093-641796d3a2f4
 :END:
 
-** Codex-ready refinement 2026-10-21
+Host selection and query publication no longer depends on preview loading.
+The shared asynchronous policy retains a complete replacement provider and
+preserves shown-provider geometry, styling, acceptance and pointer barriers.
+Gated regressions failed on the original control and pass with the change.
+Private-terminal checks at 100 and 54 columns cover physical =x d=, =C-x C-f=,
+=x p=, the flat project picker and marks, including acceptance, cancellation
+and resizing both ways. All screenshots were opened and inspected.
+
+The named selection-frame readiness comparison completed successfully after
+quiet-host approval, pinned to core 18. =measurement-finished= was mailed
+immediately. Six rotating control/candidate/null rounds followed one discarded
+warm-up per arm and case. Every replacement frame retained complete content.
+Control =b9f13315= and candidate =9246cd5d= use Rust 1.99.0, native release
+builds retained with test executables. The shared corpus SHA-256 is:
+
+#+begin_example
+9faa2cdd9eb7b6bd85becb8f13fa8cc647bd8be3d66091f3740171bfbdc4b1f3
+#+end_example
+
+Application movement-admission-to-first-flush medians, in milliseconds:
+
+| Surface   | Cols | Control | Candidate | Null  | Candidate max |
+|-----------+------+---------+-----------+-------+---------------|
+| directory |  100 |   0.697 |     0.905 | 0.665 |         1.662 |
+| find-file |  100 |   0.644 |     0.924 | 0.807 |         1.407 |
+| project   |  100 |   0.818 |     0.793 | 0.771 |         1.671 |
+| link      |  100 |   0.846 |     0.537 | 0.487 |         0.675 |
+| directory |   54 |   0.557 |     0.514 | 0.522 |         0.981 |
+| find-file |   54 |   0.518 |     0.612 | 0.882 |         0.748 |
+| project   |   54 |   0.820 |     0.839 | 0.849 |         1.364 |
+| link      |   54 |   0.661 |     0.386 | 0.649 |         0.841 |
+
+First fill from an empty pane, using the same application clock:
+
+| Surface   | Cols | Control | Candidate | Null  | Candidate max |
+|-----------+------+---------+-----------+-------+---------------|
+| directory |  100 |   0.918 |     0.909 | 0.921 |         0.971 |
+| find-file |  100 |   0.686 |     0.735 | 0.767 |         1.043 |
+| link      |  100 |   0.821 |     0.694 | 0.717 |         0.859 |
+| directory |   54 |   0.747 |     0.815 | 0.733 |         1.172 |
+| find-file |   54 |   0.798 |     0.868 | 0.623 |         0.951 |
+| link      |   54 |   0.748 |     0.688 | 0.712 |         0.873 |
+
+All candidate group medians meet the under-1-ms target; individual updates
+do not all meet it. Candidate maxima reach 1.671 ms for replacement and
+1.172 ms for first fill. The identical-control replacement medians vary from
+0.576 to 1.702 times control, so this run supports no speedup, regression or
+equivalence claim. Load average ranged from 1.46 to 1.87. The slower candidate
+frames primarily accumulate Queue and Dispatch time. No unrelated scan or
+render optimization was attempted, and no hard latency guarantee is claimed.
+
+Preview completion uses separate evidence. At 100 columns, ordinary file
+opening publishes its host frame at a 0.924-ms median and its selected preview
+at 1.114 ms. Across candidate groups, preview worker completion medians range
+from 0.394 to 0.981 ms; observed PTY preview arrival medians range from 2.327
+to 4.075 ms. PTY receipt includes scheduling and replay and is not application
+latency. Fast first fills often finish their preview before the first host
+flush; the deterministic gated regressions establish nonblocking publication
+when the worker is delayed.
+
+The runner repair passed its second dry run across both retained binaries,
+all surfaces and both widths. Exported =C-n= labels include modifiers, and the
+flat picker closes before requesting the dump. Worker span identity joins
+hexadecimal attribute IDs to numeric span IDs. That optional postprocessing
+field was validated against all captured movements without another timed run.
+The raw application timestamps and comparison arms were unchanged.
+
+Final tip =f704c42b= is rebased onto =aee0877a=. The functional fix is
+=136f1e6c=; =14c79fe0= shares the comparison corpus, =5969d7d7= repairs key
+labels and overlay teardown, and =f704c42b= joins exported worker span IDs.
+Formatting, warning-free workspace clippy and the full workspace tests pass on
+this exact tip. The rebased debug binary passed the terminal checks again at
+100 and 54 columns, with every screenshot opened. Warm readiness paths retain
+their zero-allocation checks. The branch is clean and contains no card files.
+Card notes remain only in the main checkout.
+
+The private server and viewers are stopped. Temporary fixtures, diagnostic
+captures and screenshots were removed after their useful results were recorded.
+Immutable retained comparison arms remain in the cache. Ready for review with
+the latency limitations above; no unrelated optimization was added.
+
+** Review 2026-10-26
 :PROPERTIES:
-:ID: org:01a160fd-50b1-7448-8d25-563f7a036b6e
-:ADDED: [2026-10-21 Wed 17:22]
+:ID: org:01a17c19-1d20-760d-9773-96e89bcf2df6
+:ADDED: [2026-10-26 Mon 23:43]
 :END:
-Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.
+=136f1e6c=: land. =14c79fe0=: land. =5969d7d7=: land.
+=f704c42b=: land. No defects found.
+
+Directory/find-file entry windows reuse [[file-rev:f704c42b:src/tui/preview.rs][shared asynchronous readiness]],
+as ordinary link companions already do. Clear/reselect restores empty-pane
+permission; replacement retains the complete previous provider. The explicit
+synchronous option and shown-provider geometry/styling holds remain intact.
+No loader, scheduler, UI wait or per-frame allocation mechanism is added.
+
+[[file-rev:f704c42b:src/tui/interaction_readiness.rs][Overlay adapters]] separate host completion from existing polling readiness.
+File, buffer, mark and xref selection excludes preview loading; pending Enter
+retains its selected-result barrier. Failed publication still grants no painted
+pointer authority. This changes neither candidate publication nor stale-row proof.
+
+Independent controls restoring synchronous entry construction, coupled overlay
+readiness and the former clear policy fail their respective regressions.
+Candidate gated-host, failed-flush, shared-preview and asynchronous tests pass,
+including retained replacement, cache reuse, cancellation, styling/refitting,
+explicit synchronous controls and warm allocation assertions. Review mutations
+were restored.
+
+Independent completed-frame checks at 100/54 find no blank replacement between
+two previews in directory mode, ordinary find-file, the flat project picker or
+=x p=. Mark movement and cancellation pass at both widths. Private-tmux =x d=
+checks pass selection, acceptance, return and resizing both ways. All screenshots
+were opened: the tree, prompt and complete preview fit desktop and phone panes.
+Private viewers and the server stopped.
+
+The timing report distinguishes application flush, worker completion and PTY
+arrival. Medians below 1 ms and a 1.671-ms maximum provide no hard bound; unstable
+A/A prevents a speedup, equivalence or regression inference. No timing comparison
+was rerun. Regression risk is low from the shared-policy reuse and functional,
+pointer and allocation coverage. The worker records full workspace, formatting
+and warnings-denied clippy success on this exact tip.
