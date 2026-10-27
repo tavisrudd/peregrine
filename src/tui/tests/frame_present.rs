@@ -2014,7 +2014,7 @@ fn pointer_input_admits_a_title_and_hover_end_retires_its_activity() {
 #[test]
 fn entry_host_flushes_before_a_gated_preview_and_failed_flush_keeps_it_unproved() {
     use super::super::{entry_view::{self, EntryPolicy, EntryWindow, OwnedSnapshot}};
-    for width in [100, 54] {
+    for (width, retained) in [(100, false), (100, true), (54, false), (54, true)] {
         let fixture = Fixture::new("gated-entry-publication");
         let mut session = session(&fixture, width);
         settle_highlighting(&mut session);
@@ -2029,6 +2029,18 @@ fn entry_host_flushes_before_a_gated_preview_and_failed_flush_keeps_it_unproved(
         let layout = session.frame.place_selected_layout(session.navigation.app.frame_layout());
         entries.fit(layout);
         while entries.wait_ready() {}
+        entries.command_text(super::super::keymap::Command::InputSelfInsert, "a.org");
+        let deadline = Instant::now() + std::time::Duration::from_secs(10);
+        while !entries.acceptance_ready() {
+            entries.poll();
+            assert!(Instant::now() < deadline);
+            std::thread::yield_now();
+        }
+        assert_eq!(entries.selected_target().unwrap().0, fixture.path("a.org"));
+        entries.preview_for_test().settle_for_test();
+        assert_eq!(entries.preview_for_test().displayed_target().unwrap().key.0, fixture.path("a.org"));
+        if !retained { entries.preview_for_test().clear(); }
+        entries.named_command(super::super::keymap::Command::InputKillAll);
         entries.command_text(super::super::keymap::Command::InputSelfInsert, "gated-dir");
         let deadline = Instant::now() + std::time::Duration::from_secs(10);
         while !entries.acceptance_ready() {
@@ -2036,7 +2048,11 @@ fn entry_host_flushes_before_a_gated_preview_and_failed_flush_keeps_it_unproved(
             assert!(Instant::now() < deadline);
             std::thread::yield_now();
         }
+        assert_eq!(entries.selected_target().unwrap().0, fixture.path("gated-dir"));
+        assert!(!gate.load(std::sync::atomic::Ordering::Acquire));
         assert!(entries.preview_for_test().waiting());
+        assert_eq!(entries.preview_for_test().displayed_target().map(|target| &target.key.0),
+                   retained.then_some(&fixture.path("a.org")));
         session.navigation.app.entries = Some(entries);
         assert!(!session.navigation.window().geometry_pending());
         assert!(!super::super::interaction_readiness::pending(&session));
@@ -2048,15 +2064,22 @@ fn entry_host_flushes_before_a_gated_preview_and_failed_flush_keeps_it_unproved(
             frame: &mut session.frame, messages: &mut session.messages }, &mut output, draft, None).is_err());
         let preview = session.navigation.app.entries.as_mut().unwrap().preview_for_test();
         assert!(preview.painted_owner().is_none());
-        assert!(preview.frame_layout().is_none());
+        assert_eq!(preview.frame_layout().is_some(), retained);
+        assert!(!preview.committed_selection(None));
         publish_checked(&mut session, "host frame before preview completion");
         assert!(session.frame.display.canvas.row_text(29).contains("Search: gated-dir"));
+        let serial = session.frame.display.presenter.presented_serial();
         let preview = session.navigation.app.entries.as_mut().unwrap().preview_for_test();
         assert!(preview.waiting());
-        assert!(preview.painted_owner().is_none(), "empty pane has no pointer authority");
+        assert_eq!(preview.painted_owner().is_some(), retained);
+        assert!(!preview.committed_selection(serial), "old provider cannot prove the selected directory");
         gate.store(true, std::sync::atomic::Ordering::Release);
         preview.settle_for_test();
         publish_checked(&mut session, "complete selected preview");
-        assert!(session.navigation.app.entries.as_mut().unwrap().preview_for_test().painted_owner().is_some());
+        let serial = session.frame.display.presenter.presented_serial();
+        let preview = session.navigation.app.entries.as_mut().unwrap().preview_for_test();
+        assert_eq!(preview.displayed_target().unwrap().key.0, source.buffer_path(&fixture.path("gated-dir")));
+        assert!(preview.painted_owner().is_some());
+        assert!(preview.committed_selection(serial));
     }
 }
