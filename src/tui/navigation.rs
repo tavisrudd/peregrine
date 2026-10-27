@@ -1340,7 +1340,8 @@ impl Navigation {
         };
         let mut nav = Self {
             optional_dirty: super::frame_state::MODE_UPDATE_DIRTY
-                | super::frame_state::FILE_SUBSCRIPTION_DIRTY,
+                | super::frame_state::FILE_SUBSCRIPTION_DIRTY
+                | super::frame_state::DISK_CONTEXT_DIRTY,
             mode_poll_due: None,
             tmux_pane: None,
             source_layout: super::line_wrap::Defaults::default(),
@@ -1573,8 +1574,9 @@ impl Navigation {
     /// Put another view on screen for a preview, leaving the file on screen
     /// as it is, and return the view it replaces.
     pub(super) fn replace_display(&mut self, parts: DisplayedParts) -> DisplayedParts {
-        self.optional_dirty |=
-            super::frame_state::MODE_UPDATE_DIRTY | super::frame_state::FILE_SUBSCRIPTION_DIRTY;
+        self.optional_dirty |= super::frame_state::MODE_UPDATE_DIRTY
+            | super::frame_state::FILE_SUBSCRIPTION_DIRTY
+            | super::frame_state::DISK_CONTEXT_DIRTY;
         self.mode_poll_due = None;
         let replaced = DisplayedParts {
             identity: self
@@ -1924,8 +1926,9 @@ impl Navigation {
         self.name_selected_window();
         self.mode_runtime_owner().resume_runtime();
         self.displayed_identity = Some(identity);
-        self.optional_dirty |=
-            super::frame_state::MODE_UPDATE_DIRTY | super::frame_state::FILE_SUBSCRIPTION_DIRTY;
+        self.optional_dirty |= super::frame_state::MODE_UPDATE_DIRTY
+            | super::frame_state::FILE_SUBSCRIPTION_DIRTY
+            | super::frame_state::DISK_CONTEXT_DIRTY;
         self.mode_poll_due = None;
         if let Some(ProviderIdentity::Returned(_)) = &self.displayed_identity {
             let ProviderIdentity::Returned(lease) = self.displayed_identity.take().unwrap() else {

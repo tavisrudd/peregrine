@@ -568,6 +568,28 @@ mod tests {
         assert_eq!(text.matches("Disk log stopped").count(), 1, "{text}");
     }
 
+    #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
+    #[test]
+    fn idle_writer_failure_publishes_before_its_notification() {
+        let wake = crate::wake::UiWake::new().unwrap();
+        let dir = FixtureDir::new(&[("file", b"not a directory")]);
+        let mut log = MessageLog::default();
+        log.enable_disk_log(DiskLog::start(dir.path().join("file").join("state")));
+        log.push_error("Wake marker".into());
+        let deadline = std::time::Instant::now() + Duration::from_secs(2);
+        while wake.notifier.worker_bits() & crate::wake::LOG_RESULTS == 0 {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "writer did not notify UI"
+            );
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        assert!(log.poll_disk_log(), "payload must precede the wake");
+        assert!(!log.poll_disk_log());
+        let text = log.org_source().text;
+        assert_eq!(text.matches("Disk log stopped").count(), 1);
+    }
+
     #[test]
     fn forwarding_with_the_setting_off_allocates_nothing() {
         let mut source = MessageLog::default();

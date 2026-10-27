@@ -760,6 +760,13 @@ its streaming parser and hit limits without a runner-wide cumulative cap.
 - The optional disk log (=src/tui/disk_log.rs=) never does I/O on the UI thread: it
   enqueues one JSON line on a bounded channel (dropping and counting when full) to the
   =ov-disk-log= thread, and with the setting off the forward is one =None= test.
+  Displayed resource/mode adoption and terminal surface changes arm context
+  maintenance. Writer failures already publish through =LOG_RESULTS= before
+  waking UI; only that cause or the direct-reader fallback admits the failure
+  channel. A warning reports the failure once without forwarding it to disk.
+  Background panic and detached-program publications similarly arm their existing
+  notice drains. Unrelated input neither maintains disk context nor enters these
+  channel consumers. Startup admits each drain once for pre-listener notices.
 
 - A document stage (the first load, a resize, a large file's fold or drawer
   change) replaces the whole view when it lands. A fold, drawer or

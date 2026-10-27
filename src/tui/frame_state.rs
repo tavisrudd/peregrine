@@ -35,16 +35,33 @@ pub(super) const SOURCE_DEMAND_DIRTY: u32 = 1 << 0;
 pub(super) const SOURCE_RESULTS_DIRTY: u32 = 1 << 1;
 pub(super) const CODE_HIGHLIGHT_DIRTY: u32 = 1 << 2;
 pub(super) const PREVIEW_READY_DIRTY: u32 = 1 << 3;
-pub(super) const MODE_UPDATE_DIRTY: u32 = 1 << 4;
-pub(super) const FILE_SUBSCRIPTION_DIRTY: u32 = 1 << 5;
-pub(super) const FILE_RESULTS_DIRTY: u32 = 1 << 6;
+// Keep new frame-only names above the existing worker word's low owner bits;
+// cold admission reports decode both vocabularies without a separate tag.
+pub(super) const MODE_UPDATE_DIRTY: u32 = 1 << 10;
+pub(super) const FILE_SUBSCRIPTION_DIRTY: u32 = 1 << 11;
+pub(super) const FILE_RESULTS_DIRTY: u32 = 1 << 12;
+pub(super) const BACKGROUND_NOTICES_DIRTY: u32 = 1 << 13;
+pub(super) const DISK_FAILURE_DIRTY: u32 = 1 << 14;
+pub(super) const DISK_CONTEXT_DIRTY: u32 = 1 << 15;
 /// Direct readers have a signal envelope rather than named doorbell bits.
-pub(super) const FALLBACK_RESULTS_DIRTY: u32 =
-    SOURCE_RESULTS_DIRTY | MODE_UPDATE_DIRTY | FILE_RESULTS_DIRTY;
+pub(super) const FALLBACK_RESULTS_DIRTY: u32 = SOURCE_RESULTS_DIRTY
+    | MODE_UPDATE_DIRTY
+    | FILE_RESULTS_DIRTY
+    | BACKGROUND_NOTICES_DIRTY
+    | DISK_FAILURE_DIRTY;
 pub(super) fn publication_work(bits: u64, collection_pending: bool) -> u32 {
+    if bits == 0 && !collection_pending {
+        return 0;
+    }
     let mut dirty = 0;
     if bits & wake::TERMINAL_CAUSE != 0 || (bits == 0 && collection_pending) {
         dirty |= FALLBACK_RESULTS_DIRTY;
+    }
+    if bits & (wake::PANIC_NOTICES | wake::EXTERNAL_NOTICES) != 0 {
+        dirty |= BACKGROUND_NOTICES_DIRTY;
+    }
+    if bits & wake::LOG_RESULTS != 0 {
+        dirty |= DISK_FAILURE_DIRTY;
     }
     if bits & wake::FILE_RESULTS != 0 {
         dirty |= FILE_RESULTS_DIRTY;
@@ -63,6 +80,9 @@ pub(super) const OPTIONAL_WORK_NAMES: &[(u32, &str)] = &[
     (MODE_UPDATE_DIRTY, "mode updates"),
     (FILE_SUBSCRIPTION_DIRTY, "file subscriptions"),
     (FILE_RESULTS_DIRTY, "file observations"),
+    (BACKGROUND_NOTICES_DIRTY, "background notices"),
+    (DISK_FAILURE_DIRTY, "disk log failures"),
+    (DISK_CONTEXT_DIRTY, "disk log context"),
 ];
 pub(super) struct FrameInput {
     pub overlay: Overlay,
@@ -1924,6 +1944,9 @@ impl SessionRuntime {
     pub(super) fn lay_out_windows(&mut self, surface: ScreenSize) -> ScreenSize {
         let panel = self.navigation.window().frame_layout();
         let display = &mut self.frame.display;
+        if display.surface != surface {
+            self.frame.optional_dirty |= DISK_CONTEXT_DIRTY;
+        }
         display.surface = surface;
         display.frame_rate = display.frame_rate.resized(surface.width);
         let selected = self.frame.selection.selected();
@@ -3280,6 +3303,19 @@ mod tests {
 
     #[test]
     fn publication_bits_arm_only_their_existing_collectors() {
+        let adopted = MODE_UPDATE_DIRTY
+            | FILE_SUBSCRIPTION_DIRTY
+            | FILE_RESULTS_DIRTY
+            | BACKGROUND_NOTICES_DIRTY
+            | DISK_FAILURE_DIRTY
+            | DISK_CONTEXT_DIRTY;
+        for &(bit, _) in wake::WORKER_BIT_NAMES {
+            assert_eq!(
+                u64::from(adopted) & bit,
+                0,
+                "admission names must not alias"
+            );
+        }
         assert_eq!(publication_work(0, false), 0);
         assert_eq!(publication_work(wake::SOURCE_RESULTS, true), 0);
         assert_eq!(
@@ -3303,6 +3339,53 @@ mod tests {
             publication_work(wake::TERMINAL_CAUSE, true),
             FALLBACK_RESULTS_DIRTY
         );
+    }
+
+    #[test]
+    fn disk_context_and_notice_collectors_follow_mutations_without_warm_allocations() {
+        let fixture = Fixture::new("disk-context-triggers");
+        let mut session = session(&fixture, 100);
+        let state = fixture.root.join("state");
+        session
+            .messages
+            .enable_disk_log(disk_log::DiskLog::start(state.clone()));
+        super::super::poll_loop_log_and_notices(&mut session);
+        assert_eq!(session.messages.disk_context_updates, 1);
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..100 {
+                super::super::poll_loop_log_and_notices(&mut session);
+            }
+        });
+        assert_eq!(allocations, 0);
+        assert_eq!(session.messages.disk_context_updates, 1);
+        assert_eq!(session.messages.disk_failure_collections, 0);
+        assert_eq!(session.messages.background_notice_collections, 0);
+
+        session.navigation.switch_buffer(
+            (fixture.path("b.org"), None),
+            navigation::Buffer::Document(Box::new(fixture.document("b.org", 100))),
+            navigation::Leave::FORWARD,
+        );
+        super::super::poll_loop_log_and_notices(&mut session);
+        assert_eq!(session.messages.disk_context_updates, 2);
+        session.lay_out_windows(ScreenSize {
+            width: 54,
+            height: 30,
+        });
+        super::super::poll_loop_log_and_notices(&mut session);
+        assert_eq!(session.messages.disk_context_updates, 3);
+        session.frame.optional_dirty |= DISK_FAILURE_DIRTY;
+        super::super::poll_loop_log_and_notices(&mut session);
+        super::super::poll_loop_log_and_notices(&mut session);
+        assert_eq!(session.messages.disk_failure_collections, 1);
+        session.messages.push_error("Context marker".into());
+        drop(session);
+        let output = fs::read_to_string(state.join("org-view.jsonl")).unwrap();
+        let record: serde_json::Value = serde_json::from_str(output.trim()).unwrap();
+        assert_eq!(record["file"], fixture.path("b.org").to_str().unwrap());
+        assert_eq!(record["terminal"]["width"], 54);
+        assert_eq!(record["terminal"]["height"], 30);
+        assert_eq!(record["mode"], "core/org-mode");
     }
 
     #[test]

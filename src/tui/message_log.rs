@@ -194,6 +194,12 @@ impl std::ops::Deref for Echo {
 /// The session's `*log*`, bounded to the most recent [`LOG_LIMIT`] entries.
 #[derive(Default)]
 pub(crate) struct MessageLog {
+    #[cfg(test)]
+    pub(super) disk_context_updates: usize,
+    #[cfg(test)]
+    pub(super) background_notice_collections: usize,
+    #[cfg(test)]
+    pub(super) disk_failure_collections: usize,
     entries: VecDeque<LogEntry>,
     /// Counts every change, so a shown `*log*` knows when to refresh.
     generation: u64,
@@ -359,6 +365,10 @@ impl MessageLog {
         mode: &'static crate::mode::MajorMode,
         size: (usize, usize),
     ) {
+        #[cfg(test)]
+        {
+            self.disk_context_updates += 1;
+        }
         if let Some(disk) = &mut self.disk {
             disk.set_context(file, mode, size);
         }
@@ -367,6 +377,10 @@ impl MessageLog {
     /// Reports a failed disk log once, as a warning (which the disk log
     /// does not record). True when it did.
     pub(super) fn poll_disk_log(&mut self) -> bool {
+        #[cfg(test)]
+        {
+            self.disk_failure_collections += 1;
+        }
         let Some(error) = self.disk.as_ref().and_then(DiskLog::take_failure) else {
             return false;
         };

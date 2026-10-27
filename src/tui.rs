@@ -3106,6 +3106,46 @@ fn poll_loop_file_monitor(runtime: &mut frame_state::SessionRuntime) -> file_mon
     runtime.file_monitor.poll()
 }
 
+fn poll_loop_log_and_notices(runtime: &mut frame_state::SessionRuntime) {
+    take_navigation_work(&mut runtime.navigation, &mut runtime.frame.optional_dirty);
+    let dirty = runtime.frame.optional_dirty
+        & (frame_state::BACKGROUND_NOTICES_DIRTY
+            | frame_state::DISK_CONTEXT_DIRTY
+            | frame_state::DISK_FAILURE_DIRTY);
+    if dirty == 0 {
+        return;
+    }
+    runtime.frame.optional_dirty &= !dirty;
+    if dirty & frame_state::DISK_CONTEXT_DIRTY != 0 && runtime.messages.disk.is_some() {
+        runtime.messages.set_disk_context(
+            &runtime.navigation.current_path,
+            runtime.navigation.major_mode(),
+            (
+                runtime.frame.display.surface.width,
+                runtime.frame.display.surface.height,
+            ),
+        );
+    }
+    if dirty & frame_state::BACKGROUND_NOTICES_DIRTY != 0 {
+        #[cfg(test)]
+        {
+            runtime.messages.background_notice_collections += 1;
+        }
+        for notice in panic_report::take_background_notices()
+            .into_iter()
+            .chain(external::take_notices())
+        {
+            runtime.messages.push_error(notice.clone());
+            runtime.frame.echo.notice =
+                Some((notice, Some(Instant::now() + Duration::from_secs(5))));
+            runtime.frame.display.redraw = true;
+        }
+    }
+    if dirty & frame_state::DISK_FAILURE_DIRTY != 0 {
+        runtime.messages.poll_disk_log();
+    }
+}
+
 // These calls may adopt whole window owners. Their large construction and
 // channel-receive temporaries belong in a transient frame, not in every pass
 // of the resident loop, including passes with no result to collect.
@@ -5464,30 +5504,7 @@ fn run_core_loop(
                 runtime.frame.display.redraw = true;
             }
         }
-        // Background panics and failed detached programs are drained once
-        // per loop pass. Both wake a loop that is waiting for input (see
-        // `wake`), so a notice shows at once without idle polling.
-        for notice in panic_report::take_background_notices()
-            .into_iter()
-            .chain(external::take_notices())
-        {
-            runtime.messages.push_error(notice.clone());
-            runtime.frame.echo.notice =
-                Some((notice, Some(Instant::now() + Duration::from_secs(5))));
-            runtime.frame.display.redraw = true;
-        }
-        if runtime.messages.disk.is_some() {
-            // The disk log's records say where the viewer was.
-            runtime.messages.set_disk_context(
-                &runtime.navigation.current_path,
-                runtime.navigation.major_mode(),
-                (
-                    runtime.frame.display.surface.width,
-                    runtime.frame.display.surface.height,
-                ),
-            );
-            runtime.messages.poll_disk_log();
-        }
+        poll_loop_log_and_notices(runtime);
         // A document the fused render refused is noted in `*log*`, once
         // per file and construct, when its whole text has rendered (not
         // for an earlier stage of a large file, cut mid-element).

@@ -1729,6 +1729,12 @@ Mode-update collection retains its late adoption boundary. Navigation mutations
 and worker publications arm its named frame bit; its cached due deadline joins
 frame readiness. Earlier optional collectors consume only their own admitted
 bits, preserving late work while input pacing or overlays delay it.
+Named file, notice and disk-failure publications arm only their existing
+collectors. Direct-reader wake envelopes and retained unnamed drain retries
+preserve collection without a per-turn channel probe. Navigation records
+resource/mode mutations in its bounded dirty word; the frame consumes those
+bits at each existing adoption boundary. Terminal surface mutation additionally
+arms disk context. Stable point movement does not re-arm these consumers.
 
 * Current implementation and debt
 
