@@ -2269,11 +2269,12 @@ fn map_heading_link_offset(
             return output_start + label_prefix + (offset - start);
         }
         if offset == *end {
-            return if is_start {
-                output_start + replacement_len
-            } else {
-                output_start + label_prefix + (end - start)
-            };
+            if is_start {
+                source_cursor = *end;
+                output_cursor = output_start + replacement_len;
+                continue;
+            }
+            return output_start + label_prefix + (end - start);
         }
         source_cursor = *end;
         output_cursor = output_start + replacement_len;
@@ -3509,6 +3510,48 @@ mod tests {
                 "* Read [[https://example.org/guide][the docs]] and [[*Read the docs and guides][guides]]"
             )
         );
+    }
+
+    #[test]
+    fn adjacent_heading_code_labels_keep_their_literal_boundaries() {
+        for style in [Escapes::Dropped, Escapes::Typed] {
+            let source = "# [`a`](one)[`b`](two)\n";
+            let (text, spans) = super::markdown_projection(source, None, style);
+            assert_eq!(
+                text.lines().next(),
+                Some("* [[file:one][a]][[file:two][b]]")
+            );
+            let literals: Vec<_> = spans
+                .iter()
+                .filter(|span| matches!(span.kind, LiteralKind::Code { .. }))
+                .map(|span| (&text[span.start..span.end], span.kind))
+                .collect();
+            assert_eq!(
+                literals,
+                [
+                    ("a", LiteralKind::Code { open: 0, close: 0 }),
+                    ("b", LiteralKind::Code { open: 0, close: 0 }),
+                ],
+                "{text}"
+            );
+        }
+    }
+
+    #[test]
+    fn adjacent_heading_escaped_labels_keep_their_literal_boundaries() {
+        for style in [Escapes::Dropped, Escapes::Typed] {
+            let source = "# [a](one)[\\*](two)\n";
+            let (text, spans) = super::markdown_projection(source, None, style);
+            let line = text.lines().next().unwrap();
+            let label = if style == Escapes::Typed { "\\*" } else { "*" };
+            let label_start = line.find(&format!("][{label}]]")).unwrap() + 2;
+            let escaped = spans
+                .iter()
+                .find(|span| span.kind == LiteralKind::Escaped)
+                .unwrap();
+            assert_eq!(escaped.start, label_start);
+            assert_eq!(&text[escaped.start..escaped.end], label);
+        }
     }
 
     #[test]
