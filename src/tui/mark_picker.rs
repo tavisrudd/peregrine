@@ -24,7 +24,7 @@ use super::{
     promote_mark,
     search_ui::{
         self, draw_query_prompt, draw_result, first_visible_match, selection_counter,
-        MenuInteraction, SearchSelection, PROMPT_STYLE as SEARCH_PROMPT_STYLE,
+        SearchSelection, PROMPT_STYLE as SEARCH_PROMPT_STYLE,
     },
     source_line_offsets, wheel_direction, zoom_source_section, App, FileLink, FileMark, Orderless,
     ScreenSize,
@@ -156,15 +156,6 @@ impl SearchSelection for MarkPicker {
     }
     fn select_index(&mut self, index: usize) {
         self.selected = index;
-    }
-}
-
-impl MenuInteraction for MarkPicker {
-    fn query_input(&mut self) -> (&mut String, &mut usize) {
-        (&mut self.query, &mut self.input_cursor)
-    }
-    fn refresh_menu(&mut self) {
-        self.refresh();
     }
 }
 
@@ -881,7 +872,7 @@ impl MarkPicker {
                             nav.accept_mark(selected, ordered, fresh, screen.width, screen.height);
                         return Action::Accepted(visit);
                     }
-                    action => refresh_preview = self.apply_menu_action(action, key),
+                    action => refresh_preview = search_ui::menu_action!(self, action, key),
                 }
             }
             Event::Resize(..) => {

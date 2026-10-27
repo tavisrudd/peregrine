@@ -5,7 +5,7 @@ use super::help::CommandBindings;
 use super::keymap::{CommandContext, CommandName, Keymap};
 use super::orderless::Candidate;
 use super::search_ui;
-use super::search_ui::{MenuInteraction, SearchSelection};
+use super::search_ui::SearchSelection;
 use super::window::{FrameLayout, ResponsivePolicy};
 use super::{
     canvas::Canvas,
@@ -117,15 +117,6 @@ impl SearchSelection for CommandPalette {
     }
     fn select_index(&mut self, index: usize) {
         self.selected = index;
-    }
-}
-
-impl MenuInteraction for CommandPalette {
-    fn query_input(&mut self) -> (&mut String, &mut usize) {
-        (&mut self.query, &mut self.input_cursor)
-    }
-    fn refresh_menu(&mut self) {
-        self.refresh();
     }
 }
 
@@ -288,7 +279,7 @@ impl CommandPalette {
                             return Action::Run(command);
                         }
                     }
-                    action => changed = self.apply_menu_action(action, *key),
+                    action => changed = search_ui::menu_action!(self, action, *key),
                 }
             }
             Event::Mouse(mouse) => {

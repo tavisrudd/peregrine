@@ -138,43 +138,25 @@ pub(super) fn interpret_menu_command(
     .unwrap_or(SearchKeyAction::Ignore)
 }
 
-/// Ordinary menu actions. Hosts retain finish, preview and notification effects.
-pub(super) trait MenuInteraction: SearchSelection {
-    fn query_input(&mut self) -> (&mut String, &mut usize);
-    fn refresh_menu(&mut self);
-    /// Record endpoint intent even when the selected index will not change.
-    fn endpoint_intent(&mut self) {}
-
-    /// Whether the host must notify its client or update its preview. Step and
-    /// page attempts notify even at a boundary; cursor-only query edits do not.
-    fn apply_menu_action(&mut self, action: SearchKeyAction, key: KeyEvent) -> bool {
-        match action {
-            SearchKeyAction::Endpoint(last) => {
-                self.endpoint_intent();
-                self.select_endpoint(last)
+// Lend query fields to the shared applicator without per-menu adapter impls.
+macro_rules! menu_action {
+    ($menu:expr, $action:expr, $key:expr) => {
+        $menu.apply_menu_action($action, |menu, command| {
+            use $crate::tui::search_ui::{edit_search_query, QueryEdit};
+            let changed = edit_search_query(
+                &mut menu.query,
+                &mut menu.input_cursor,
+                Some(command),
+                Some($key),
+            ) == QueryEdit::Changed;
+            if changed {
+                menu.refresh();
             }
-            SearchKeyAction::Step { amount, wrap } => {
-                self.step(amount, wrap);
-                true
-            }
-            SearchKeyAction::Page(amount) => {
-                self.step(amount, false);
-                true
-            }
-            SearchKeyAction::EditCommand(command) => {
-                let (query, cursor) = self.query_input();
-                if edit_search_query(query, cursor, Some(command), Some(key)) == QueryEdit::Changed
-                {
-                    self.refresh_menu();
-                    true
-                } else {
-                    false
-                }
-            }
-            _ => false,
-        }
-    }
+            changed
+        })
+    };
 }
+pub(super) use menu_action;
 
 #[cfg(test)]
 pub(super) use tests::menu_test_command;
@@ -1351,6 +1333,29 @@ pub(super) enum SelectionIntent {
 /// picker answers its match count and selection; stepping, wrapping,
 /// paging and the wheel and click are written here once.
 pub(super) trait SearchSelection {
+    /// Endpoint intent precedes selection, including when the endpoint is unchanged.
+    fn endpoint_intent(&mut self) {}
+
+    /// Hosts retain finish/preview effects. Step attempts notify even at a boundary.
+    fn apply_menu_action(
+        &mut self,
+        action: SearchKeyAction,
+        edit: impl FnOnce(&mut Self, super::ViewCommand) -> bool,
+    ) -> bool {
+        let (amount, wrap) = match action {
+            SearchKeyAction::Endpoint(last) => {
+                self.endpoint_intent();
+                return self.select_endpoint(last);
+            }
+            SearchKeyAction::EditCommand(command) => return edit(self, command),
+            SearchKeyAction::Step { amount, wrap } => (amount, wrap),
+            SearchKeyAction::Page(amount) => (amount, false),
+            _ => return false,
+        };
+        self.step(amount, wrap);
+        true
+    }
+
     fn match_count(&self) -> usize;
     fn selected_index(&self) -> usize;
     /// Providers may retain an intent until its candidate rows are current.
@@ -2751,6 +2756,10 @@ mod tests {
             hooks: Cell<usize>,
         }
         impl SearchSelection for Selection {
+            fn endpoint_intent(&mut self) {
+                assert_eq!(self.hooks.get(), 0, "intent must precede selection_key");
+                self.hooks.set(10);
+            }
             fn match_count(&self) -> usize {
                 self.count
             }
@@ -2784,6 +2793,18 @@ mod tests {
         selection.count = 0;
         assert!(!selection.select_endpoint(false));
         assert_eq!(selection.hooks.get(), 1);
+        for (count, selected, changed, hooks) in
+            [(4, 0, true, 11), (4, 3, false, 10), (0, 0, false, 10)]
+        {
+            selection.count = count;
+            selection.selected = selected;
+            selection.hooks.set(0);
+            assert_eq!(
+                selection.apply_menu_action(SearchKeyAction::Endpoint(true), |_, _| unreachable!()),
+                changed
+            );
+            assert_eq!(selection.hooks.get(), hooks);
+        }
     }
 
     #[test]

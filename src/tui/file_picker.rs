@@ -10,9 +10,7 @@ use super::visit_ring::{RingEntry, VisitRing};
 use super::window::{FrameLayout, IconLabelRequest, LocationScope, ResponsivePolicy};
 use super::{
     canvas::Canvas,
-    search_ui::{
-        begin_result, draw_query_prompt, end_result, match_patch, MenuInteraction, SearchSelection,
-    },
+    search_ui::{begin_result, draw_query_prompt, end_result, match_patch, SearchSelection},
     visible_width, Orderless, SEARCH_PROMPT_STYLE,
 };
 use super::{search_ui, source_view, ScreenSize, ViewCommand};
@@ -338,26 +336,17 @@ impl SearchSelection for FilePicker {
     fn select_index(&mut self, index: usize) {
         self.selected = index;
     }
+    fn endpoint_intent(&mut self) {
+        if self.match_count() > 0 {
+            self.selection_explicit = true;
+        }
+    }
     /// A moving selection drops an `Enter` waiting for the preview and the
     /// previous preview's error.
     fn selection_key(&mut self) {
         self.selection_explicit = true;
         self.preview.pending_accept = false;
         self.preview.error = None;
-    }
-}
-
-impl MenuInteraction for FilePicker {
-    fn query_input(&mut self) -> (&mut String, &mut usize) {
-        (&mut self.query, &mut self.input_cursor)
-    }
-    fn refresh_menu(&mut self) {
-        self.refresh();
-    }
-    fn endpoint_intent(&mut self) {
-        if self.match_count() > 0 {
-            self.selection_explicit = true;
-        }
     }
 }
 
@@ -493,7 +482,7 @@ impl FilePicker {
                         // The event loop logs the switch as an open.
                         return Action::Accepted { new_root };
                     }
-                    action => changed = self.apply_menu_action(action, key),
+                    action => changed = search_ui::menu_action!(self, action, key),
                 }
             }
             Event::Mouse(mouse) => {
@@ -4305,30 +4294,6 @@ mod tests {
         picker.input_cursor = query.len();
         picker.refresh();
         picker
-    }
-
-    #[test]
-    fn endpoint_intent_preserves_pending_accept_and_errors_only_for_noops() {
-        use crate::tui::search_ui::{MenuInteraction, SearchKeyAction};
-        for (query, last, explicit, changed) in [
-            ("missing", false, false, false),
-            ("file", false, true, false),
-            ("file", true, true, true),
-        ] {
-            let mut picker = drawing_picker(query);
-            picker.preview.pending_accept = true;
-            picker.preview.error = Some("previous error".into());
-            assert_eq!(
-                picker.apply_menu_action(
-                    SearchKeyAction::Endpoint(last),
-                    KeyEvent::new(KeyCode::Home, KeyModifiers::NONE),
-                ),
-                changed
-            );
-            assert_eq!(picker.selection_explicit, explicit);
-            assert_eq!(picker.preview.pending_accept, !changed);
-            assert_eq!(picker.preview.error.is_some(), !changed);
-        }
     }
 
     #[test]
