@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C932
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Tavis 2026-10-26: hovering or selecting a directory link (for example the worktree path in c's card list) shows 'Preview failed: Directory links have no passive preview'; use the x d directory preview mechanism instead. Screenshot ~/screenshots/2026-10-26-15-30-25.grover.reg.png
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,7 @@
 :END:
 :CLOCK:
 CLOCK: [2026-10-26 Mon 15:33]--[2026-10-26 Mon 15:35] => 0:02
+CLOCK: [2026-10-26 Mon 21:03]--[2026-10-26 Mon 21:17] => 0:14
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-26 Mon 15:33]
@@ -23,6 +24,16 @@ CLOCK: [2026-10-26 Mon 15:33]--[2026-10-26 Mon 15:35] => 0:02
 - Clock-out [2026-10-26 Mon 15:35]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a17a58-bf77-7a03-a6bb-558e7380ff1c
+- Clock-in [2026-10-26 Mon 21:03]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17a58-bf77-7a03-a6bb-558e7380ff1c
+- Clock-out [2026-10-26 Mon 21:17]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17a58-bf77-7a03-a6bb-558e7380ff1c
+- Card state STARTED → DONE [2026-10-26 Mon 21:21]
+  Note: Landed 88e9fdaf (reviewed, 0 defects)
+  Agent: opus-5.5-medium
+  Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
 :END:
 #+title: C932 — Passive preview for directory links
 #+date: 2026-10-26
@@ -59,20 +70,25 @@ Out of scope: changes to =x d= behaviour, new directory rendering, following
 (opening) directory links.
 
 Done when:
-- [ ] Over a directory link, the passive preview shows the same directory
+- [X] Over a directory link, the passive preview shows the same directory
   listing preview =x d= shows for that directory, at the pane size.
-- [ ] The preview is asynchronous and never blocks point movement; large or
+- [X] The preview is asynchronous and never blocks point movement; large or
   unreadable directories show the existing bounded or error notice.
-- [ ] A regression fails on main (the error string) and passes after.
-- [ ] Real-terminal checks at 100 and 54 columns with opened screenshots.
+- [X] A regression fails on main (the error string) and passes after.
+- [X] Real-terminal checks at 100 and 54 columns with opened screenshots.
 
 Stop and record if: the =x d= producer cannot be reused without copying it, or
 it needs a new owner or a user-visible policy choice.
 
-* TODO Shared directory listing previews
+* DONE Shared directory listing previews
 :PROPERTIES:
 :ID: org:01a17a56-baad-77d9-aeb5-c4eb05a85935
 :ADDED: [2026-10-26 Mon 15:31]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-26 Mon 21:17] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17a58-bf77-7a03-a6bb-558e7380ff1c
 :END:
 
 Reuse the existing entry preview producer for directory destinations, through
@@ -80,10 +96,29 @@ the shared auxiliary preview engine. Preserve directory-picker behavior and
 validate passive preview at both required terminal widths. Stop before changing
 link-companion readiness policy without a decision.
 
-Paused for the day. Producer reuse and the readiness-policy boundary have
-been traced; the worker branch is clean with no source changes to commit.
-Next: resolve the question below, then implement shared producer reuse,
-add regression coverage and run the required terminal and code checks.
+Delivered in commit =88e9fdaf= on =codex/codex-2/C932=.
+Local directory links reuse the same bounded entry preview factory as =x d=.
+The [[file-rev:88e9fdaf:src/tui/entry_view.rs][shared entry preview factory]]
+uses the loader-selected mode and its existing entry-source capability.
+Ordinary link companions load asynchronously, preserving point movement while
+the first pane is empty or the previous complete provider remains visible.
+The directory-picker producer and behavior are unchanged.
+
+Validation covers directory listings at desktop and phone widths, resizing,
+large directory folded notices, unreadable directories and the absence of a
+host interaction barrier. The listing regression failed on the original branch
+with the existing directory-preview error before the implementation.
+
+Private-terminal checks at 100 and 54 columns showed the same directory
+contents in passive and =x d= previews, with the existing right-hand box and
+above-content separator respectively. All screenshots were opened and inspected;
+tree alignment, glyphs and clipping were correct. Empty directories, ordinary
+file previews, point movement, preview wheel scrolling and picker return worked.
+The rebased binary was checked again at both widths with opened screenshots.
+The private servers, viewers and temporary directories were cleaned up.
+Formatting, clippy and the full workspace tests pass on the final rebased tip.
+The updated parked-window regression waits for provider readiness explicitly;
+scrolling and focus preservation remain covered without a host input barrier.
 
 ** Question for supervisor
 :PROPERTIES:
@@ -111,5 +146,46 @@ Alternatively, directory-only readiness requires a worker classification handoff
 in the shared preview owner before the directory scan; please confirm that
 larger route if file-link timing must stay unchanged.
 
-No source changes or commits were made. The card's policy-choice stop rule
-applies; implementation and terminal validation await the decision.
+The policy-choice stop rule was satisfied by the decision below.
+
+Decision from Tavis (2026-10-26): all ordinary link previews load in the
+background. Previews never block; this is an existing global decision. Opt
+passive link companions into the existing asynchronous readiness policy. The
+small companion-host change is approved. Proceed with this card only.
+
+Documentation debt outside this card's allowed paths: the auxiliary-preview
+holds section still says asynchronous readiness is used only by zoxide,
+although action inspection already uses it. This card also enables ordinary
+link companions. The navigation context records the current behavior.
+
+** Review 2026-10-26
+:PROPERTIES:
+:ID: org:01a17b96-74f6-7626-bf27-f5ae25128e47
+:ADDED: [2026-10-26 Mon 21:20]
+:END:
+=88e9fdaf=: land. No defects found.
+
+Global link companions reuse [[file-rev:88e9fdaf:src/tui/entry_view.rs][the entry preview producer]] called by =x d=;
+there is no second directory renderer or preview owner. Directory classification
+and bounded loading run on the existing preview worker. The extracted picker
+producer retains its existing options, pane budget and notices.
+
+[[file-rev:88e9fdaf:src/tui/link_preview.rs][Ordinary companions]] opt into the shared asynchronous readiness policy,
+including file targets, as approved. Initial loading permits an empty pane;
+replacement retains the previous complete provider until the candidate is
+ready. Existing geometry holds preserve a complete frame during refitting.
+No UI-thread wait or new per-frame loop is added.
+
+Independent controls restore the former directory rejection and synchronous
+policy separately: the corresponding regressions fail with the old error and
+readiness value. Candidate link-preview tests pass, including bounded and
+unreadable listings, file/source targets and resizing. The shared asynchronous
+retention regression passes. Review mutations were restored.
+
+Independent completed-frame checks at 100 and 54 columns find no blank pane
+between two directory previews or between directory and file previews. Moving
+to an unlinked row retains the file preview. Four private-tmux screenshots were
+opened: directory tree glyphs and file contents fit the right-hand desktop pane
+and above-content phone pane correctly. No external handoff occurred; viewers
+and the private server stopped. The worker records final workspace tests,
+formatting and warning-free clippy on this tip.
