@@ -7090,12 +7090,14 @@ fn render_reference_with_policy<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
     let structure = visible_source_with_rules(source, folded, show_drawers, rules, literals, todo);
     let labels = custom_id_labels(source, &structure);
     let fill_width = layout.width(width);
+    let clip_width = width;
     let width = layout.columns(width);
     let table_widths = table_layouts(
         source,
         &structure,
         &labels,
         width,
+        clip_width,
         width.saturating_mul(8) / 10,
         layout.decorations.is_plain(),
     );
@@ -7354,6 +7356,7 @@ fn render_reference_with_policy<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
             let plain = layout.decorations.is_plain();
             let indent = " ".repeat(if plain { 0 } else { current_level });
             let mut table_written = 0;
+            let first_table_drawn = drawn.len();
             paragraph.local_layout.clear();
             for (index, visual) in table::render_table_row::<MAPPED>(
                 line,
@@ -7424,9 +7427,22 @@ fn render_reference_with_policy<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
                     );
                 table_written += visual.len();
                 out.push_str(&visual);
+                let clipped = group.clipped
+                    && table::clip_table_row::<MAPPED>(
+                        &mut out,
+                        &mut provenance,
+                        (first_run, row_start),
+                        clip_width,
+                        &mut drawn,
+                        first_table_drawn,
+                        color,
+                    );
+                if clipped {
+                    paragraph.layout.rollback(checkpoint);
+                }
                 provenance::decoration_if::<MAPPED>(&mut out, &mut provenance, "\n");
                 if MAPPED {
-                    if admitted {
+                    if admitted && !clipped {
                         paragraph.layout.publish_row::<KEEP_CLASSIFIED>(
                             &out,
                             &mut provenance,
@@ -9511,7 +9527,7 @@ mod tests {
     }
 
     #[test]
-    fn plain_print_ignores_the_width() {
+    fn plain_print_ignores_width_when_tables_fit_the_structural_floor() {
         let markdown = [
             crate::test_fixtures::fixture!("README.md"),
             crate::test_fixtures::fixture!("AGENTS.md"),
@@ -9525,8 +9541,8 @@ mod tests {
             };
             let path_in_project = project.path().join(path);
             assert_eq!(
-                plain_print(source, &path_in_project, 20),
                 plain_print(source, &path_in_project, 300),
+                plain_print(source, &path_in_project, 10_000),
                 "{path}"
             );
         }
@@ -12123,6 +12139,97 @@ mod tests {
         let first = rows[0].split('│').nth(1).unwrap().chars().count();
         let second = rows[0].split('│').nth(2).unwrap().chars().count();
         assert!(second > first, "{rows:#?}");
+    }
+
+    fn assert_table_clipped(output: &str) {
+        let plain = ov_text::strip_ansi(output);
+        let rows: Vec<_> = plain.lines().collect();
+        assert_eq!(rows.len(), 2, "{plain:?}");
+        assert!(rows[0].contains('a'), "{plain:?}");
+        assert!(rows.iter().all(|row| visible_width(row) <= 10), "{plain:?}");
+        assert!(!plain.contains('↪'), "{plain:?}");
+    }
+
+    #[test]
+    fn org_table_below_structural_floor_clips_without_hidden_continuations() {
+        let source = "| a | long header |\n|---+-------------|\n";
+        let output = render_view(source, 10, false, &Folds::new(), false);
+        assert_table_clipped(&output.text);
+    }
+
+    #[test]
+    fn markdown_table_below_structural_floor_clips_without_hidden_continuations() {
+        let source = "| a | long header |\n|---|-------------|\n";
+        assert_table_clipped(&markdown_view(source, 10));
+    }
+
+    #[test]
+    fn plain_narrow_table_clips_but_a_fitting_table_stays_whole() {
+        let source = "| alpha | beta | gamma |\n|-------+------+-------|\n";
+        let render_at = |width| {
+            render_view_with_layout(
+                source,
+                width,
+                false,
+                &Folds::new(),
+                false,
+                ParagraphLayout::for_tree(Decorations::Plain),
+                LiteralView::NONE,
+            )
+            .text
+        };
+        let clipped = render_at(12);
+        assert_eq!(clipped.lines().count(), 2, "{clipped:?}");
+        assert!(clipped.lines().all(|line| visible_width(line) <= 12));
+        let fitting = render_at(13);
+        assert!(fitting.contains("gamma"), "{fitting:?}");
+    }
+
+    #[test]
+    fn clipped_table_never_admits_hidden_links() {
+        let source =
+            "| [[https://example.org/visible][a]] | x | [[https://example.org/hidden][hidden]] |\n";
+        let mut output = render_view(source, 10, true, &Folds::new(), false);
+        output.index_rows();
+        let targets: Vec<_> = output
+            .links()
+            .iter()
+            .map(|link| output.drawn_target_str(link.drawn, source).unwrap())
+            .collect();
+        assert_eq!(
+            targets,
+            ["https://example.org/visible"],
+            "{:?}",
+            output.text
+        );
+    }
+
+    #[test]
+    fn clipped_table_keeps_only_visible_source_authority() {
+        use super::{PositionRenderer, RenderOutput};
+        let source = "| a | x | hidden |\n";
+        let folds = Folds::new();
+        let request = RenderInput {
+            source,
+            width: 10,
+            color: false,
+            folded: &folds,
+            show_drawers: false,
+            highlight_source_blocks: false,
+            layout: ParagraphLayout::for_tree(Decorations::Terminal),
+            literals: LiteralView::NONE,
+            todo: None,
+        };
+        let mut output = RenderOutput::default();
+        PositionRenderer::default().render(&request, &mut output);
+        let visible = source.find('a').unwrap();
+        let hidden = source.find("hidden").unwrap();
+        assert!(output.provenance.iter().any(|run| run.kind.has_source()
+            && run.source.start <= visible
+            && visible < run.source.end));
+        assert!(!output.provenance.iter().any(|run| run.kind.has_source()
+            && run.source.start <= hidden
+            && hidden < run.source.end));
     }
 
     #[test]

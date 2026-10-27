@@ -124,6 +124,121 @@ pub(super) fn fit_table_widths(widths: &mut [usize], mins: &[usize], available: 
     }
 }
 
+/// The structural floor includes every border, padding and positive column.
+pub(super) fn table_needs_clipping(columns: usize, available: usize) -> bool {
+    columns.saturating_mul(4).saturating_add(1) > available
+}
+
+/// Choose one fallback for both table emitters, preserving ordinary fitting.
+pub(super) fn layout_table_widths(
+    widths: &mut [usize],
+    mins: &[usize],
+    available: usize,
+    clip_available: usize,
+    centered: bool,
+) -> bool {
+    let clipped = table_needs_clipping(widths.len(), clip_available);
+    if clipped {
+        for width in widths.iter_mut() {
+            *width = (*width).max(1);
+        }
+    } else {
+        fit_table_widths(widths, mins, available);
+        if centered {
+            expand_centered_table(widths, available);
+        }
+    }
+    clipped
+}
+
+/// Clip a completed table row using the same cell geometry as the canvas.
+/// Return whether the row was cut so callers can discard its layout recipe.
+pub(super) fn clip_table_row<const MAPPED: bool>(
+    text: &mut String,
+    runs: &mut Vec<super::provenance::Run>,
+    row: (usize, usize),
+    width: usize,
+    drawn: &mut Vec<Drawn>,
+    first_drawn: usize,
+    color: bool,
+) -> bool {
+    let (first_run, row_start) = row;
+    let row = &text[row_start..];
+    let bytes = row.as_bytes();
+    let mut geometry = super::GlyphColumns::new(0);
+    let mut at = 0;
+    let mut end = 0;
+    let mut lead = 0;
+    let mut cut = None;
+    while at < row.len() {
+        if bytes[at] == 0x1b {
+            at = ov_text::escape_end(bytes, at);
+            continue;
+        }
+        let ch = row[at..].chars().next().unwrap();
+        let next = at + ch.len_utf8();
+        match geometry.push(ch) {
+            super::GlyphAdvance::Cell { .. } => {
+                if geometry.column() > width {
+                    cut = Some(end);
+                    break;
+                }
+                lead = end;
+            }
+            super::GlyphAdvance::Append { widened: true, .. } if geometry.column() > width => {
+                cut = Some(lead);
+                break;
+            }
+            _ => {}
+        }
+        end = next;
+        at = next;
+    }
+    let Some(cut) = cut else { return false };
+    let absolute = row_start + cut;
+    // A drawn target corresponds to a visible face; discard any faces whose
+    // opening escape was clipped with the cell that carried it.
+    let mut visible_faces = 0;
+    let mut at = row_start;
+    while at < absolute {
+        if text.as_bytes()[at] == 0x1b {
+            let end = ov_text::escape_end(text.as_bytes(), at);
+            let escape = &text[at..end];
+            if escape == faces::LINK.ansi || escape == super::ORG_ANCHOR_STYLE.ansi {
+                visible_faces += 1;
+            }
+            at = end;
+        } else {
+            at += text[at..].chars().next().unwrap().len_utf8();
+        }
+    }
+    drawn.truncate(first_drawn + visible_faces.min(drawn.len() - first_drawn));
+    if MAPPED {
+        let mut keep = first_run;
+        for index in first_run..runs.len() {
+            let run = &runs[index];
+            if run.rendered.start > absolute
+                || (run.rendered.start == absolute && !run.rendered.is_empty())
+            {
+                continue;
+            }
+            let mut retained = run.clone();
+            retained.rendered.end = retained.rendered.end.min(absolute);
+            if retained.kind == super::provenance::Kind::Copied {
+                retained.source.end = retained.source.start + retained.rendered.len();
+            }
+            runs[keep] = retained;
+            keep += 1;
+        }
+        runs.truncate(keep);
+    }
+    text.truncate(absolute);
+    if color {
+        super::provenance::appearance_if::<MAPPED>(text, runs, "\x1b[0m");
+    }
+    true
+}
+
 /// Caps every width to the largest shared value that fits `budget`.
 fn cap_table_widths(widths: &mut [usize], budget: usize) {
     let mut low = 1;
@@ -170,9 +285,8 @@ pub(super) struct TableGroup {
     pub(super) end_row: usize,
     pub(super) width_start: usize,
     pub(super) width_len: usize,
+    pub(super) clipped: bool,
 }
-
-const _: () = assert!(std::mem::size_of::<TableGroup>() == 3 * std::mem::size_of::<usize>());
 
 #[derive(Default)]
 pub(super) struct TableArena {
@@ -186,6 +300,7 @@ pub(super) fn table_layouts(
     structure: &OrgStructure,
     labels: &StableHashMap<String, String>,
     render_width: usize,
+    clip_width: usize,
     center_width: usize,
     plain: bool,
 ) -> TableArena {
@@ -244,10 +359,13 @@ pub(super) fn table_layouts(
                 .map_or(2, |heading| heading.level + 2)
         };
         let available = if centered { center_width } else { render_width };
-        fit_table_widths(widths, mins, available.saturating_sub(indent));
-        if centered {
-            expand_centered_table(widths, available.saturating_sub(indent));
-        }
+        let clipped = layout_table_widths(
+            widths,
+            mins,
+            available.saturating_sub(indent),
+            clip_width.saturating_sub(if plain { 0 } else { indent }),
+            centered,
+        );
         let width_start = layouts.widths.len();
         let width_len = widths.len();
         layouts.widths.extend_from_slice(widths);
@@ -256,6 +374,7 @@ pub(super) fn table_layouts(
             end_row: layouts.rows.len(),
             width_start,
             width_len,
+            clipped,
         });
     };
     for raw in source.split_inclusive('\n') {
@@ -903,6 +1022,55 @@ mod tests {
     use crate::mode::MARKDOWN_MODE;
     use crate::render::{ParagraphLayout, LITERAL_CODE, LITERAL_ESCAPED};
     use std::path::Path;
+
+    #[test]
+    fn structural_floor_and_cell_safe_clip() {
+        assert!(table_needs_clipping(2, 8));
+        assert!(!table_needs_clipping(2, 9));
+        assert!(table_needs_clipping(usize::MAX, 1));
+        for (input, width, expected) in [
+            ("a界z", 0, ""),
+            ("a界z", 1, "a"),
+            ("a界z", 2, "a"),
+            ("a界z", 3, "a界"),
+            ("e\u{301}x", 1, "e\u{301}"),
+            ("a☀\u{fe0f}z", 2, "a"),
+            ("a👩\u{200d}💻z", 3, "a👩\u{200d}💻"),
+        ] {
+            let mut text = input.to_owned();
+            let mut runs = Vec::new();
+            let mut drawn = Vec::new();
+            assert!(clip_table_row::<false>(
+                &mut text,
+                &mut runs,
+                (0, 0),
+                width,
+                &mut drawn,
+                0,
+                false,
+            ));
+            assert_eq!(text, expected, "{input:?} width {width}");
+        }
+        let mut text = String::with_capacity(64);
+        let mut runs = Vec::new();
+        let mut drawn = Vec::new();
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..32 {
+                text.clear();
+                text.push_str("a界z");
+                assert!(clip_table_row::<false>(
+                    &mut text,
+                    &mut runs,
+                    (0, 0),
+                    2,
+                    &mut drawn,
+                    0,
+                    false,
+                ));
+            }
+        });
+        assert_eq!(allocations, 0);
+    }
 
     #[test]
     fn reference_table_recipes_replay_cells_rules_and_empty_anchors() {

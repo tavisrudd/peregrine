@@ -426,7 +426,8 @@ inputs count toward the query byte budget.
   never wrap (=ParagraphLayout::width= and =columns= give =PLAIN_COLUMNS=, and a
   =Paragraph= with =per_line= keeps each source line its own row), have no depth indent
   (=body_indent=; a list keeps its source indent), keep tables whole and uncentred
-  (=table_layouts= takes =plain=), and keep link targets and =<<anchors>>= as typed
+  (=table_layouts= takes =plain=), except that tables below the structural
+  column floor clip at the requested width, and keep link targets and =<<anchors>>= as typed
   (=Markup::plain=; it also forces emphasis, code and verbatim markers and Markdown backtick
   fences on, whatever =hide-emphasis-markers= says, and the fused pass's =Ctx::hide_markers= does
   the same), and list bullets as typed (a bullet glyph is only for a source list
@@ -487,7 +488,10 @@ inputs count toward the query byte budget.
   when rows change. The frame's code-highlight bit schedules idle collection at
   its existing adoption point and re-arms while syntax or search work remains.
   =src/render/table.rs=: table layout
-  and rows. Its shared
+  and rows. Both emitters use the shared structural-floor decision and row
+  clipping. The fallback keeps natural column widths and clips complete
+  displayed cells and their source and link authority at the requested edge;
+  ordinary fitting and wrapping remain in use above the floor. Its shared
   =table_cells= iterator treats pipes inside projected literal spans as cell text
   in both width measurement and row painting; it allocates nothing and searches
   only the current row's markup. It also skips =LiteralKind::Protected= spans (kind

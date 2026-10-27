@@ -572,6 +572,7 @@ struct Ctx<'a> {
     highlight: bool,
     hide_markers: bool,
     width: usize,
+    clip_width: usize,
     fill_width: usize,
     centered: bool,
     folded: &'a Folds,
@@ -1537,6 +1538,7 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
             hide_markers: faces::settings().hides_emphasis_markers()
                 && !layout.decorations.is_plain(),
             width: layout.columns(width),
+            clip_width: width,
             fill_width: layout.width(width),
             centered: false,
             folded,
@@ -3421,17 +3423,18 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
         } else {
             ctx.width
         };
-        super::table::fit_table_widths(
+        let clipped = super::table::layout_table_widths(
             &mut table.widths,
             &table.mins,
             available.saturating_sub(indent),
+            ctx.clip_width
+                .saturating_sub(if ctx.layout.decorations.is_plain() {
+                    0
+                } else {
+                    indent
+                }),
+            ctx.centered && !ctx.layout.decorations.is_plain(),
         );
-        if ctx.centered && !ctx.layout.decorations.is_plain() {
-            super::table::expand_centered_table(
-                &mut table.widths,
-                available.saturating_sub(indent),
-            );
-        }
         if self.last_visible_was_table && !self.text.ends_with("\n\n") {
             super::push_source_free_row::<MAPPED, KEEP_CLASSIFIED>(
                 &mut self.text,
@@ -3462,6 +3465,7 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
                 let row_start = self.text.len();
                 let first_run = self.provenance.len();
                 let checkpoint = self.paragraph.layout.checkpoint();
+                let first_drawn = self.drawn.len();
                 if !plain {
                     super::provenance::decoration_spaces_if::<MAPPED>(
                         &mut self.text,
@@ -3510,6 +3514,19 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
                         &mut self.provenance,
                         "\x1b[0m",
                     );
+                }
+                let was_clipped = clipped
+                    && super::table::clip_table_row::<MAPPED>(
+                        &mut self.text,
+                        &mut self.provenance,
+                        (first_run, row_start),
+                        ctx.clip_width,
+                        &mut self.drawn,
+                        first_drawn,
+                        color,
+                    );
+                if was_clipped {
+                    self.paragraph.layout.rollback(checkpoint);
                 }
                 super::provenance::decoration_if::<MAPPED>(
                     &mut self.text,
@@ -3560,6 +3577,7 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
                 let layout_checkpoint = self.paragraph.layout.checkpoint();
                 let row_start = self.text.len();
                 let first_run = self.provenance.len();
+                let first_drawn = self.drawn.len();
                 if plain {
                     // Table rows start at the margin.
                 } else if visual == 0 {
@@ -3686,6 +3704,19 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
                         " ",
                     );
                     self.push_table_border(color, plain);
+                }
+                let was_clipped = clipped
+                    && super::table::clip_table_row::<MAPPED>(
+                        &mut self.text,
+                        &mut self.provenance,
+                        (first_run, row_start),
+                        ctx.clip_width,
+                        &mut self.drawn,
+                        first_drawn,
+                        color,
+                    );
+                if was_clipped {
+                    self.paragraph.layout.rollback(layout_checkpoint);
                 }
                 super::provenance::decoration_if::<MAPPED>(
                     &mut self.text,
@@ -7103,6 +7134,17 @@ mod tests {
                 .text
                 .contains("Use =code= and ~cmd~ and *bold /it/* _u_ +s+.\n"));
             assert!(fused.text.contains("* H *b*\n"), "{}", fused.text);
+        }
+    }
+
+    #[test]
+    fn clipped_tables_match_reference_at_structural_boundaries() {
+        let source = "* H\n| 界e\u{301} | [[https://example.org][linked]] |\n|---+---|\n";
+        for width in [0, 1, 9, 10, 11, 12, 18, 54, 100] {
+            for color in [false, true] {
+                assert_full_parity(input(source, width, color, &Folds::new()));
+            }
+            assert_full_parity(plain_input(source, width, &Folds::new()));
         }
     }
 

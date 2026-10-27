@@ -208,7 +208,7 @@ A Markdown backslash escape (`\*lit\*`) keeps its backslash as typed, and still 
 source file, each symbol's line number, stars for its depth and its label.
 
 `--plain` never wraps or re-flows: each source line is one output line, however
-long, so `--width` and the fill columns do not change it. Text is not indented to
+long, so the fill columns do not change it. Text is not indented to
 its heading's depth (a list keeps the indent it has in the source, which Org needs
 to nest items), table rows are one line each with their columns padded to the
 widest cell, the text of `#+begin_center` is not centred, and LaTeX math still
@@ -794,7 +794,9 @@ paragraph that wraps under the item's text; in Org, a line indented less than
 the item's text ends the item, and a `\\` line break starts a new row.
 `--fill-column N` changes both modes; `--org-fill-column N` and
 `--markdown-fill-column N` override one mode. Source blocks and tables keep
-their own viewport-based layout.
+their own viewport-based layout. When a table cannot fit even its borders and
+one cell per column, its rows are clipped at the right edge instead of wrapping
+into invisible columns. This also applies to printed tables at `--width`.
 
 Framed Org block content wraps inside its frame. The `↪` continuation sigil
 has one separating space; if a source space falls at the wrap boundary, that
