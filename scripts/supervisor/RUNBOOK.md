@@ -374,7 +374,9 @@ commit card notes only when no worker's fast-forward is pending.
   plan review, then the supervisor) and must shrink the code they may
   change (production, or test code for test-only cards) over the whole
   branch; intermediate commits may grow (Tavis), and each
-  records its net line change. A duplication and volume audit of the past
+  records its net line change. New tests for a shared helper count against
+  the saving: existing caller tests usually prove a merge, so new test lines
+  stay below the lines removed. A duplication and volume audit of the past
   week's landings runs weekly.
 - Terra (2026-10-27): GPT-6.1 Terra (`codex --yolo -m gpt-6.1-terra`) is
   better than Luna for work that needs more judgement and half the cost of
