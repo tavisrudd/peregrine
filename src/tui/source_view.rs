@@ -16250,18 +16250,14 @@ mod tests {
 
     #[test]
     fn boundary_palette_commands_use_source_marks_with_rebound_keys() {
-        use super::super::command_palette::{Action, CommandPalette};
-        use super::super::keymap::{Command, CommandContext, Keymap};
+        use super::super::command_palette::{test_support, Action, CommandPalette};
+        use super::super::keymap::{Command, CommandContext};
         for width in [100, 54] {
             let (path, source) = numbered_source_view(&format!("boundary-palette-{width}"), 80);
             let mut view = Some(source);
             view.as_mut().unwrap().resize(width, 30);
             let mut app = super::super::App::new("* Host\n", Path::new("host.org"), width, 30);
-            let mut map = Keymap::document_defaults();
-            map.bind_kbd("g s", Command::Help).unwrap();
-            map.bind_kbd("g e", Command::Help).unwrap();
-            map.bind_kbd("C-x s", Command::Start).unwrap();
-            map.bind_kbd("C-x e", Command::End).unwrap();
+            let map = test_support::boundary_keymap();
             let context = CommandContext::for_mode(view.as_ref().unwrap().buffer.major_mode);
             let layout = super::super::window::FrameLayout::single(
                 super::super::ScreenSize { width, height: 30 },
@@ -16277,22 +16273,14 @@ mod tests {
             ] {
                 let origin = view.as_ref().unwrap().current_mark();
                 let mut palette = CommandPalette::for_context(&map, &context);
-                for ch in name.chars() {
-                    palette.handle(
-                        Event::Key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE)),
-                        &mut app,
-                        &mut view,
-                        30,
-                        layout,
-                    );
-                }
+                test_support::type_query(&mut palette, name, &mut app, &mut view, layout);
                 assert_eq!(palette.selected_command(), Some(command));
                 assert_eq!(
-                    palette.handle(
-                        Event::Key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE)),
+                    test_support::palette_key(
+                        &mut palette,
+                        KeyCode::Esc,
                         &mut app,
                         &mut view,
-                        30,
                         layout
                     ),
                     Action::Cancel
@@ -16300,21 +16288,13 @@ mod tests {
                 assert_eq!(view.as_ref().unwrap().point, origin.line);
                 assert!(view.as_ref().unwrap().marks.is_empty());
                 let mut palette = CommandPalette::for_context(&map, &context);
-                for ch in name.chars() {
-                    palette.handle(
-                        Event::Key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE)),
-                        &mut app,
-                        &mut view,
-                        30,
-                        layout,
-                    );
-                }
+                test_support::type_query(&mut palette, name, &mut app, &mut view, layout);
                 assert_eq!(
-                    palette.handle(
-                        Event::Key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE)),
+                    test_support::palette_key(
+                        &mut palette,
+                        KeyCode::Enter,
                         &mut app,
                         &mut view,
-                        30,
                         layout
                     ),
                     Action::Run(command)

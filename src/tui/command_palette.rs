@@ -372,6 +372,49 @@ impl CommandPalette {
 }
 
 #[cfg(test)]
+pub(super) mod test_support {
+    use super::*;
+    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+
+    pub(in crate::tui) fn boundary_keymap() -> Keymap {
+        let mut map = Keymap::document_defaults();
+        map.bind_kbd("g s", ViewCommand::Help).unwrap();
+        map.bind_kbd("g e", ViewCommand::Help).unwrap();
+        map.bind_kbd("C-x s", ViewCommand::Start).unwrap();
+        map.bind_kbd("C-x e", ViewCommand::End).unwrap();
+        map
+    }
+
+    pub(in crate::tui) fn palette_key(
+        palette: &mut CommandPalette,
+        code: KeyCode,
+        app: &mut App,
+        view: &mut Option<SourceView>,
+        layout: FrameLayout,
+    ) -> Action {
+        palette.handle(
+            Event::Key(KeyEvent::new(code, KeyModifiers::NONE)),
+            app,
+            view,
+            30,
+            layout,
+        )
+    }
+
+    pub(in crate::tui) fn type_query(
+        palette: &mut CommandPalette,
+        query: &str,
+        app: &mut App,
+        view: &mut Option<SourceView>,
+        layout: FrameLayout,
+    ) {
+        for ch in query.chars() {
+            palette_key(palette, KeyCode::Char(ch), app, view, layout);
+        }
+    }
+}
+
+#[cfg(test)]
 mod tests {
     fn test_layout(height: usize) -> crate::tui::window::FrameLayout {
         use crate::tui::window::{CandidateCapacity, FrameLayout, PanelRequest, ResponsivePolicy};
@@ -587,11 +630,7 @@ mod tests {
 
     #[test]
     fn boundary_palette_acceptance_and_cancellation_preserve_document_marks() {
-        let mut map = Keymap::document_defaults();
-        map.bind_kbd("g s", ViewCommand::Help).unwrap();
-        map.bind_kbd("g e", ViewCommand::Help).unwrap();
-        map.bind_kbd("C-x s", ViewCommand::Start).unwrap();
-        map.bind_kbd("C-x e", ViewCommand::End).unwrap();
+        let map = super::test_support::boundary_keymap();
         for width in [100, 54] {
             let mut app = App::new(
                 "* First\nbody\n* Last\nend\n",
@@ -608,7 +647,13 @@ mod tests {
                 palette.refresh();
                 palette.adjust_viewport(&mut app, &mut view, 30);
                 assert_eq!(
-                    palette.handle(key(KeyCode::Esc), &mut app, &mut view, 30, test_layout(30)),
+                    super::test_support::palette_key(
+                        &mut palette,
+                        KeyCode::Esc,
+                        &mut app,
+                        &mut view,
+                        test_layout(30)
+                    ),
                     Action::Cancel
                 );
                 assert_eq!(app.cursor, origin);
@@ -617,11 +662,11 @@ mod tests {
                 palette.refresh();
                 palette.adjust_viewport(&mut app, &mut view, 30);
                 assert_eq!(
-                    palette.handle(
-                        key(KeyCode::Enter),
+                    super::test_support::palette_key(
+                        &mut palette,
+                        KeyCode::Enter,
                         &mut app,
                         &mut view,
-                        30,
                         test_layout(30)
                     ),
                     Action::Run(command)
