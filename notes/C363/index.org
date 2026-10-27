@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C363
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Agent-discovered 2026-10-05: link descriptions spanning lines fall outside the fused renderer's covered subset (broke parity tests through a live-card fixture)
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,21 @@
 :ID: org:01a10edc-e2d2-7127-916b-5801ae255250
 :ADDED: [2026-10-05 Mon 18:38]
 :END:
+:CLOCK:
+CLOCK: [2026-10-26 Mon 17:04]--[2026-10-26 Mon 17:29] => 0:25
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-26 Mon 17:04]
+  Agent: opus-5.5-medium
+  Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
+- Clock-in [2026-10-26 Mon 17:04]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17a1d-0ec7-74a0-a46e-69b2e4b5ef4a
+- Clock-out [2026-10-26 Mon 17:29]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17a1d-0ec7-74a0-a46e-69b2e4b5ef4a
+- Card state STARTED → DONE [2026-10-26 Mon 17:31]
+  Note: Landed 16edc12a (tests and docs: existing explicit fallback covers multiline descriptions; supervisor diff check)
   Agent: opus-5.5-medium
   Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
 :END:
@@ -25,7 +38,16 @@
 :ADDED: [2026-10-05 Mon 18:38]
 :END:
 
-Link descriptions that span source lines (=[[file:x][the large print\nbenchmark]]=) fall outside the fused renderer's covered subset, so parity with the reference renderer fails on such text. This surfaced when backlog grooming edited a card that two parity tests read as a fixture; the tests now use a frozen copy (commit =daada7bf=).
+Org link descriptions may span source lines. Current main deliberately keeps
+these outside the fused renderer's covered subset: it reports
+=multiline link description= and delegates to the reference converter. The shared conversion
+and fragment source mapping were delivered by
+[[file:../C327/index.org][the multiline-link rendering fix]].
+
+This card originated when backlog grooming changed a mutable card fixture
+and a covered-subset parity test stopped succeeding through the fused path.
+Those tests use a frozen copy from =daada7bf=. The decision here is whether
+to expand fused coverage or retain and verify the existing explicit fallback.
 
 * Scope and gate
 :PROPERTIES:
@@ -33,17 +55,89 @@ Link descriptions that span source lines (=[[file:x][the large print\nbenchmark]
 :ADDED: [2026-10-05 Mon 18:38]
 :END:
 
-Decide whether the fused renderer should cover multiline descriptions or fall back explicitly, then add a parity case. Relates to the parked fused-renderer chain ([[file:../C220/index.org][C220]]); priority follows the survey's answer on that chain.
+Retain and verify the existing shared reference fallback. Expanding the fused
+syntax subset remains with [[file:../C220/index.org][the full Org coverage contract]].
 
-* TODO Multiline link descriptions in the fused renderer
+
+Allowed paths: test code in =src/render/fused.rs= and =src/render.rs=,
+focused fixtures under =tests/fixtures/render/=, renderer context documentation
+and this card. Extend similar existing test owners only after recording them.
+
+Out of scope: a new multiline converter, expanding fused syntax coverage,
+changing link syntax or visible rendering policy, cross-line emphasis/math,
+removing the reference parser, unrelated renderer or cache work. Preserve the
+existing C327 shared-converter decision.
+
+Done when:
+- [X] Record whether current main covers or explicitly rejects multiline
+  descriptions, with the implementing owner and reason for the chosen route.
+- [X] A direct fused regression requires the named refusal at the link opener;
+  the normal renderer then matches reference text, styles, source maps,
+  link hits, heading rows and block extents at 100 and 54 columns.
+- [X] Regressions cover the original split label, indented/styled Unicode
+  labels, neighboring single-line links, paragraph/list use and plain output.
+  Supported single-line links and literal examples remain valid controls.
+- [X] Real-terminal text and opened screenshots verify wrapping and link
+  navigation at 100 and 54 columns, using logging opener stubs.
+- [X] Formatting, focused tests, clippy, final rebased workspace tests and
+  documentation/card checks pass. No instruction comparison is needed for
+  tests/documentation only; runtime changes require the standard fast guard
+  on core 20 and a recorded scope extension first.
+
+Stop and record if:
+- A new owner, copied implementation or user-visible policy is needed; ask
+  before proceeding. Similar existing owners may be extended and recorded.
+- The current shared fallback cannot preserve the required parity without
+  expanding this task into fused syntax coverage or another converter.
+- Two approaches or about two hours fail to meet these gates.
+
+* DONE Verify multiline-link fallback
 :PROPERTIES:
 :ID: org:01a10edc-e2d2-7127-916b-57feb7d088ba
 :ADDED: [2026-10-05 Mon 18:38]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-26 Mon 17:29] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17a1d-0ec7-74a0-a46e-69b2e4b5ef4a
+:END:
 
-Refine this headline into a short, concrete outcome or unit of work before
-dispatch. Put dependencies in Context and detailed steps and the stopping
-condition in this task body.
+Keep the explicit multiline-description refusal introduced by
+[[file:../C327/index.org][the multiline-link rendering fix]]. The existing shared reference
+converter owns description fragments and their physical source lines. Add a
+direct refusal regression and complete normal-renderer/reference parity checks;
+retain the frozen covered-subset fixture for tests that require fused success.
 
-Keep task notes under the relevant TODO heading. Add reports and pinned
-=file-rev:= links here as work proceeds.
+
+Decision: retain C327's explicit fallback. The current fused link scanner
+rejects a complete link whose description contains a source newline, before
+recording that link's span. The normal renderer invokes the shared reference
+converter, retaining description-fragment source identity. The historical
+covered-subset fixture should stay frozen; it deliberately tests fused success.
+
+The full parity test helper now supports a required refusal reason as well as
+fused success, so the new cases reuse one set of semantic assertions. Direct
+fused checks require =multiline link description= at the opener. Public-renderer
+checks cover text, styles, physical source lines, drawn/indexed hits, headings
+and block extents for split, indented, styled Unicode, empty-first-fragment and
+list labels. Single-line links stay fused. Literal block syntax follows its
+separate existing boundary: decorated output uses =link or target in a block=;
+plain output stays fused. No production code or rendering policy changed.
+
+Desktop and phone terminal checks passed, with opened screenshots at 100 and
+54 columns. Split labels join and wrap normally; literal examples retain their
+brackets. File links from both the first and continued label fragments reach
+the intended destination and return. Neighboring web links show distinct URLs;
+the logging opener receives the second URL, and cancel restores the document.
+The private terminal server is stopped.
+
+Verification is implemented in the
+[[file-rev:16edc12a:src/render/fused.rs][fused renderer test module]]. The
+[[file-rev:16edc12a:docs/context/render.org][renderer context]] records the explicit
+boundary and the separate literal-block policy. Production functions and
+loops are unchanged, so no allocation or instruction comparison is required.
+
+Ready commit: =16edc12a=, rebased over landed C112 and current main.
+Formatting, focused regressions, clippy and the full workspace suite pass on
+this exact tip, including live repository corpus checks. Card and documentation
+checks pass. The runtime implementation remains the shared C327 fallback.
