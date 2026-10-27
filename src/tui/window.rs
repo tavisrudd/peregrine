@@ -1408,6 +1408,20 @@ pub(super) trait WindowPaint {
     ) -> Option<(super::cell_map::BodyPaint, Option<usize>)> {
         None
     }
+    #[inline]
+    fn sample_body_paint(
+        &mut self,
+        canvas: &Canvas,
+        layout: &FrameLayout,
+        now: Instant,
+    ) -> Option<(super::cell_map::BodyPaint, Option<usize>)> {
+        let (mut paint, row) = self.body_paint(layout, canvas.positions.buffer, now)?;
+        paint.search = canvas
+            .source_search
+            .clone()
+            .map(super::cell_map::SearchPaint);
+        Some((paint, row))
+    }
 }
 
 pub(super) fn draw_windows(
@@ -1476,15 +1490,7 @@ pub(super) fn draw_windows(
     // point moved; its painter then paints just the planned rows.
     let planned = !layout.tree;
     if planned {
-        let paint =
-            view.body_paint(&layout, canvas.positions.buffer, now)
-                .map(|(mut paint, row)| {
-                    paint.search = canvas
-                        .source_search
-                        .clone()
-                        .map(super::cell_map::SearchPaint);
-                    (paint, row)
-                });
+        let paint = view.sample_body_paint(canvas, &layout, now);
         canvas.plan_body(layout, paint);
     }
     let body_needed = if layout.tree {
@@ -1496,15 +1502,7 @@ pub(super) fn draw_windows(
         view.paint_leaf(canvas, layout, now)?;
     }
     if planned && (body_needed || chrome_needed || companion_needed) {
-        let paint =
-            view.body_paint(&layout, canvas.positions.buffer, now)
-                .map(|(mut paint, row)| {
-                    paint.search = canvas
-                        .source_search
-                        .clone()
-                        .map(super::cell_map::SearchPaint);
-                    (paint, row)
-                });
+        let paint = view.sample_body_paint(canvas, &layout, now);
         canvas.end_body_paint(paint);
     } else if planned {
         canvas.end_kept_body_paint();
