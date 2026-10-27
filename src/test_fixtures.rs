@@ -105,6 +105,31 @@ pub(crate) fn org_files() -> impl Iterator<Item = (&'static str, &'static [u8])>
         .map(|(path, bytes)| (path.as_str(), bytes.as_slice()))
 }
 
+// The worktree regression supplies the two marker sets and invokes this test
+// explicitly on each resulting executable, including the live-corpus case.
+#[test]
+#[ignore = "run by scripts/test_fixture_worktrees.py"]
+fn worktree_fixture_provenance() {
+    let expected = std::env::var("OV_FIXTURE_EXPECTED").expect("fixture arm");
+    let peer = if expected == "a" { "b" } else { "a" };
+    let source = |arm: &str| {
+        SOURCES.iter().any(|(path, text)| {
+            *path == format!("src/render/c323_{arm}.rs")
+                && text.contains(&format!("source marker {arm}"))
+        })
+    };
+    let org = |arm: &str| {
+        org_files().any(|(path, bytes)| {
+            path == format!("c323_{arm}.org")
+                && String::from_utf8_lossy(bytes).contains(&format!("Org marker {arm}"))
+        })
+    };
+    assert_eq!(
+        (source(&expected), source(peer), org(&expected), org(peer)),
+        (true, false, true, false)
+    );
+}
+
 /// Execute a process-global fixture alone. The parent verifies that the
 /// selected test actually ran; the child returns true and executes its body.
 #[cfg(not(target_os = "wasi"))]

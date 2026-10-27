@@ -61,6 +61,34 @@ if [ "$avail_kb" -lt $((min_gb * 1024 * 1024)) ]; then
 fi
 
 export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-$jobs}"
+
+# Cargo can reuse build-script output between checkouts sharing a target.
+# Fingerprint the invoking manifest, including explicit --manifest-path, while
+# leaving the target and compiler flags alone. Never trust an inherited value.
+manifest=""
+expect_manifest=0
+for arg in "$@"; do
+  if ((expect_manifest)); then
+    manifest="$arg"
+    expect_manifest=0
+  elif [[ "$arg" == --manifest-path ]]; then
+    expect_manifest=1
+  elif [[ "$arg" == --manifest-path=* ]]; then
+    manifest="${arg#--manifest-path=}"
+  elif [[ "$arg" == -- ]]; then
+    break
+  fi
+done
+if [[ -n "$manifest" ]]; then
+  fixture_root="$(dirname "$(realpath -m -- "$manifest")")"
+else
+  fixture_root="$(pwd -P)"
+  while [[ ! -f "$fixture_root/Cargo.toml" && "$fixture_root" != / ]]; do
+    fixture_root="$(dirname "$fixture_root")"
+  done
+  [[ -f "$fixture_root/Cargo.toml" ]] || fixture_root="$(pwd -P)"
+fi
+export OV_CARGO_FIXTURE_ROOT="$fixture_root"
 if command -v choom >/dev/null 2>&1; then
   exec choom -n 1000 -- cargo "$@"
 fi

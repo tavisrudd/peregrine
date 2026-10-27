@@ -120,6 +120,7 @@ class RetainBinTests(unittest.TestCase):
 set -euo pipefail
 command_name="$1"
 shift
+printf '%s\tfixture-root\t%s\n' "$TEST_ID" "${OV_CARGO_FIXTURE_ROOT:-unset}" >> "$TEST_CARGO_LOG"
 profile=release
 previous=""
 for argument in "$@"; do
@@ -284,8 +285,25 @@ exec "{REAL_FLOCK}" "$@"
         )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("embedded\ttest-corpus\t1", self.log.read_text().splitlines())
+        self.assertIn(
+            f"embedded\tfixture-root\t{self.cache / 'worktrees' / ('retain-' + self.current[:12])}",
+            self.log.read_text().splitlines(),
+        )
         retained = self.cache / "bin" / f"org-view-tests-{self.current[:12]}-native"
         self.assertEqual(retained.read_text(), f"{self.current}\n")
+
+    def test_guard_derives_explicit_manifest_root(self) -> None:
+        env = self._environment("manifest")
+        env["OV_CARGO_FIXTURE_ROOT"] = "forged"
+        result = subprocess.run(
+            [str(self.repo / "scripts/guarded-cargo"), "metadata",
+             f"--manifest-path={self.repo / 'Cargo.toml'}"],
+            cwd=self.root, env=env, text=True, capture_output=True,
+        )
+        # The cargo stub reads its package list from cwd; the fingerprint is
+        # recorded before that unrelated stub error.
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(f"manifest\tfixture-root\t{self.repo}", self.log.read_text().splitlines())
 
     def test_adding_missing_tests_reuses_the_frozen_application(self) -> None:
         first = self._retain(self.current, "first")

@@ -98,6 +98,9 @@ fn org_corpus(root: &Path, out_dir: &Path) {
 }
 
 fn main() {
+    // Guarded builds identify the invoking manifest so a shared target cannot
+    // retain fixture lists generated for another checkout.
+    println!("cargo:rerun-if-env-changed=OV_CARGO_FIXTURE_ROOT");
     // A directory makes cargo rerun this script when any file below it
     // changes, is added or is removed.
     println!("cargo:rerun-if-changed=src");
