@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C904
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Discovered by the C902 per-turn poll audit (codex-3, vetted by supervisor 2026-10-23)
 :CREATED_BY: opus-5.5-medium
@@ -11,6 +11,16 @@
 :ADDED: [2026-10-23 Fri 15:15]
 :DEPENDS_ON: C903
 :END:
+:CLOCK:
+CLOCK: [2026-10-27 Tue 12:44]--[2026-10-27 Tue 12:44] => 0:00
+CLOCK: [2026-10-27 Tue 12:46]--[2026-10-27 Tue 12:49] => 0:03
+CLOCK: [2026-10-27 Tue 12:50]--[2026-10-27 Tue 12:52] => 0:02
+CLOCK: [2026-10-27 Tue 12:52]--[2026-10-27 Tue 12:53] => 0:01
+CLOCK: [2026-10-27 Tue 12:53]--[2026-10-27 Tue 13:51] => 0:58
+CLOCK: [2026-10-27 Tue 14:06]--[2026-10-27 Tue 14:26] => 0:20
+CLOCK: [2026-10-27 Tue 14:31]--[2026-10-27 Tue 14:36] => 0:05
+CLOCK: [2026-10-27 Tue 14:36]--[2026-10-27 Tue 14:38] => 0:02
+:END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C903 [2026-10-23 Fri 15:24]
   Agent: opus-5.5-medium
@@ -18,6 +28,58 @@
 - Card state TODO → STARTED [2026-10-27 Tue 12:40]
   Agent: opus-5.5-medium
   Session-ID: 5af088f9-b20d-428b-a0bc-2bc332248475
+- Clock-in [2026-10-27 Tue 12:44]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17ee1-a3d4-7192-97f8-e6838f2e0b12
+- Clock-out [2026-10-27 Tue 12:44]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17ee1-a3d4-7192-97f8-e6838f2e0b12
+- Clock-in [2026-10-27 Tue 12:46]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17dcf-496d-72a2-9d97-97f66fac4542
+- Clock-out [2026-10-27 Tue 12:49]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17dcf-496d-72a2-9d97-97f66fac4542
+- Clock-in [2026-10-27 Tue 12:50]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17ee1-a3d4-7192-97f8-e6838f2e0b12
+- Clock-out [2026-10-27 Tue 12:52]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17ee1-a3d4-7192-97f8-e6838f2e0b12
+- Clock-in [2026-10-27 Tue 12:52]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17ee1-a3d4-7192-97f8-e6838f2e0b12
+- Clock-out [2026-10-27 Tue 12:53]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17ee1-a3d4-7192-97f8-e6838f2e0b12
+- Clock-in [2026-10-27 Tue 12:53]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17ee1-a3d4-7192-97f8-e6838f2e0b12
+- Clock-out [2026-10-27 Tue 13:51]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17ee1-a3d4-7192-97f8-e6838f2e0b12
+- Clock-in [2026-10-27 Tue 14:06]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17ee1-a3d4-7192-97f8-e6838f2e0b12
+- Clock-out [2026-10-27 Tue 14:26]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17ee1-a3d4-7192-97f8-e6838f2e0b12
+- Clock-in [2026-10-27 Tue 14:31]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17dcf-496d-72a2-9d97-97f66fac4542
+- Clock-out [2026-10-27 Tue 14:36]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17dcf-496d-72a2-9d97-97f66fac4542
+- Clock-in [2026-10-27 Tue 14:36]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17ee1-a3d4-7192-97f8-e6838f2e0b12
+- Clock-out [2026-10-27 Tue 14:38]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17ee1-a3d4-7192-97f8-e6838f2e0b12
+- Card state STARTED → DONE [2026-10-27 Tue 14:39]
+  Note: landed ab2823e5 0fa68464 f8ae96a4 78212661
+  Agent: opus-5.5-medium
+  Session-ID: cfa308e1-f029-4de4-bc49-ddc96bca1458
 :END:
 #+title: C904 — Entry window owner tracks dirty and delivered state
 #+date: 2026-10-23
@@ -50,6 +112,11 @@ zoxide identity.
 Allowed paths: =src/tui/entry_view.rs=, =src/tui/entry_view/=,
 =src/tui/zoxide.rs=, the entry calls in =src/tui.rs=, their tests,
 =docs/context/navigation-and-pickers.org=.
+Supervisor extension (2026-10-27): =src/tui/navigation.rs=,
+=src/tui/preview.rs= and =src/tui/frame_state.rs=, only to set the entry
+owner's dirty bit at its parked, post-pacing and resize trigger sites.
+Also in =navigation.rs=: move the entry owner's parked layout and fit
+inside its pending guard; other owners' parked work is unchanged.
 
 Approach (Tavis, 2026-10-23): one integer of dirty bits on the frame
 state with named constants; trigger sites set bits with plain =|== on the UI
@@ -66,16 +133,407 @@ Depends on [[file:../C903/index.org][C903]], which adds the dirty word and the
 ordered update function.
 
 Done when:
-- [ ] Unrelated input turns read at most one pending or generation field
+- [X] Unrelated input turns read at most one pending or generation field
   for this owner; a regression proves they do not enter the work.
-- [ ] Zero warm allocations; unchanged full-repaint and input behaviour;
+- [X] Zero warm allocations; unchanged full-repaint and input behaviour;
   results arriving during pacing still adopt.
-- [ ] Quick gate equivalent or better.
+- [X] Quick gate equivalent or better.
 
-* TODO Entry window owner tracks dirty and delivered state
+* DONE Entry window owner tracks dirty and delivered state
 :PROPERTIES:
 :ID: org:01a16ad5-a66e-70dc-930a-f8e3f989ff9b
 :ADDED: [2026-10-23 Fri 15:15]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-27 Tue 14:26] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17ee1-a3d4-7192-97f8-e6838f2e0b12
+:END:
 
 Arm the work from its triggers per the scope above.
+
+** Review 2026-10-27
+:PROPERTIES:
+:ID: org:01a17f4b-4f31-7215-8197-8b38ae54f0de
+:ADDED: [2026-10-27 Tue 14:36]
+:END:
+Commit verdicts against =f48bfb1e=:
+- =ab2823e5=: land; the baseline adapter is test-only.
+- =0fa68464=: fix first; one fixture duplication below.
+- =f8ae96a4=: land after that correction. No production correctness defect
+  found in the final tip.
+
+1. P3, [[file-rev:f8ae96a4:src/tui/frame_state.rs][frame_state.rs:3907-3925]]:
+   entry_idle_pass_profile repeats the session construction, Opening::start
+   and deadline/poll setup already owned by entry_session at lines 3574-3588.
+   This leaves two entry-opening fixtures to maintain and retains a fixed
+   sleep-based settling sequence beside the deterministic shared settler.
+   Reuse entry_session, or extract its opening portion for both callers.
+   Keep the counted early/post-pacing closure, batch sizes and assertions
+   unchanged; the setup is outside the measured section. No case needs to
+   be deleted. The remainder of the roughly 400-line frame-state addition
+   covers distinct assertions over shared fixtures rather than repeated
+   standalone harnesses.
+
+Fix round 1 is addressed by =78212661=: the idle profile now calls
+=entry_session=, including its deterministic shared settler. The counted
+closure, warm-up calls, sample batch sizes and both width cases are
+unchanged. No measurement was rerun because only setup changed.
+Formatting, clippy, focused frame-state/entry tests and the full workspace
+suite pass on =78212661=, rebased onto current main =f48bfb1e=.
+
+The approved scope extensions stay narrow: navigation changes only the
+entry owner's parked pending guard and moves its layout/fit inside it;
+preview adds the two dirty-bit sets; frame-state production changes arm
+parked, pointer and resize work. Other parked companion/highlight work keeps
+its order. The new parked collection pass runs only behind armed frame
+admission. No trait, registry, dispatch table or scheduler was introduced.
+
+The early and post-pacing adapters return on the frame word before layout
+or extraction. Owner poll/collection gates and cached readiness/intervals
+avoid the old settled lock and job probes. Outstanding metadata retains
+admission independently of host readiness, including an input-bearing
+pacing return. Dirty bits raised by adoption survive to their later phase.
+The regressions test clean selected/parked admission, resize, allocations
+and metadata released between those boundaries without a new wake.
+
+Refresh collection retains both its consumed payload and authority across
+try_lock failure; it clears them only after publication or supersession.
+Shared generation is published after mutation. Failed peer locking leaves
+delivery unacknowledged and re-arms the revision bit. Triggered attachment
+visits deliver to settled peers while preserving their independent queries;
+owner installation re-arms initial delivery. The contention and peer-frame
+regressions cover these separate boundaries. Borrowed zoxide applicability
+preserves registered/fallback identity and WindowRef checks without cloning.
+
+The earlier WIP has been folded cleanly into the three named commits.
+The final loop uses the same adapters as the retained probe; no duplicate
+baseline-only implementation or WIP code remains. The recorded 2534 to 34
+instructions measures the entry portion at both actual admission boundaries,
+not the whole loop. Its counted closure is unchanged. The quick-gate receipt
+names native Rust 1.99 arms on core 17 with kernel waits and rotating nulls:
+five cases pass equivalence and desktop statistics improves slightly; output
+checks pass. Control a7c7339a differs from f48bfb1e only in the supervisor
+runbook, so the comparison is applicable. Measurements were not rerun.
+
+Independent exact-tip debug build and private-terminal functional checks
+pass at 100 and 54 columns. Directory/find-file/zoxide query replacement,
+mouse then keyboard selection and cancellation work; shared link previews
+also pass. Every screenshot was opened: desktop side panes, phone top panes,
+tree rows, prompts and modelines remain intact. The worker records full
+workspace/fmt/clippy passing on this tip; that suite was not repeated.
+The already documented origin-notice ownership issue is pre-existing.
+
+** Implementation
+:PROPERTIES:
+:ID: org:01a17f19-9792-72b5-bd60-a8fac03c93c5
+:ADDED: [2026-10-27 Tue 13:42]
+:END:
+Entry work now uses the frame's existing preview-ready bit and one local
+integer per entry owner. Clean selected turns return before layout, while
+the entry-only parked guard excludes layout and fitting without changing
+companion or code-highlighting work. Shared refresh/discovery generations
+retain independent peer queries and acknowledge only successful delivery.
+Consumed refresh payloads survive a failed shared lock.
+
+Outstanding metadata re-arms the frame independently of host readiness,
+including across an input-bearing return from FPS waiting. The owner caches
+the existing retry interval; its exact one-millisecond/ordinary duration
+contract stays intact rather than becoming a decreasing relative timeout.
+The existing frame deadline owner and wait cadence remain authoritative.
+Non-collecting zoxide menus retain no collection obligation, and their
+applicability check borrows the selected resource identity.
+
+The full workspace suite, formatting and clippy pass on the rebased
+implementation tip =f8ae96a4=, based on =f48bfb1e=.
+Regressions cover clean and armed parked admission, zero warm allocations,
+shared peer delivery, lock contention and metadata released during pacing.
+Real-terminal checks at 100 and 54 columns show intact tree, query, modeline
+and preview allocations at 30 FPS. Opened screenshots confirm right/above
+placement, retained-query cancellation and zoxide directory choices.
+Directory acceptance, file opening and return to the origin also work.
+The private viewers and terminal server have stopped.
+
+The prescribed pinned quick instruction gate reports =improved=: five
+cases are equivalent and desktop interaction statistics improves slightly.
+All six output/parity checks pass, with interleaved A/A nulls. Retained
+native control =a7c7339a= and candidate =f8ae96a4= use Rust 1.99.0 on
+core 17. The current main base differs from that control only in supervisor
+documentation. Kernel wait mode excludes variable monitored idle slices;
+this guard makes no hardware-wait or latency claim. Reproduce with
+=scripts/retain-bin.sh= and =scripts/bench_ab.py=, =--motion-quick=, =--cpu 17= and
+=--motion-wait-mode kernel= for those two revisions.
+
+An unrelated existing issue is confirmed on the retained baseline: zoxide
+can show the invoking entry window's match-count notice beside its own
+query. An empty =b/= result displayed =0 matches= in its body while the
+minibuffer retained the origin's =1 matches=. The same fixture and input
+reproduce this before C904. This card does not change notice ownership.
+
+** Idle instruction comparison
+:PROPERTIES:
+:ID: org:01a17efe-5b27-76a4-a7e8-022054c39d05
+:ADDED: [2026-10-27 Tue 13:12]
+:END:
+The retained test-only baseline leaves production behavior unchanged. Its
+early and post-pacing adapters reproduce the current entry calls; the
+implementation will use those same boundaries in the live loop. This
+counts the entry portion of a pass, excluding drawing, waits and workers.
+The deterministic directory fixture is settled at its protected root,
+including discovery and metadata. It does not measure zoxide latency.
+
+Rust 1.99.0 native release tests, core 17, ASLR off, three 10k/20k batch
+differences: 2534.0003 instructions per pass at both 100x30 and 54x30,
+with zero warm allocations. Sample spread is below 0.001 instructions.
+The baseline is based on =9108edac= with only the test adapter and probe
+added; no production source had moved before this measurement.
+
+The same probe on =f8ae96a4= reports 34.0001 instructions per pass in all
+six samples, with zero warm allocations at both widths: a 98.66% reduction
+in the entry portion of the idle pass. Both actual admission boundaries
+are counted. This is neither a whole-loop nor a latency measurement.
+Reproduce with the ignored =entry_idle_pass_profile= test in retained
+native release tests, pinned to core 17 with ASLR disabled.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a17ee4-3acf-7502-b68c-8737427f0a09
+:ADDED: [2026-10-27 Tue 12:44]
+:END:
+The plan is approved subject to the admission correction recorded below.
+The shared controller serves selected, attached and preview entry windows,
+including zoxide. Keep all changes within the card's allowed paths.
+
+Reuse C903's frame =optional_dirty= word and =PREVIEW_READY_DIRTY= bit.
+Keep its initial zero-word return and straight-line adoption function.
+Use an owner-local integer because several entry windows can coexist.
+Named local bits: =GEOMETRY=, =THEME=, =DISCOVERY=, =REFRESH=,
+=BUFFER_REVISION=, =QUERY=, =PROJECTION=, =METADATA=, =PREVIEW= and
+=COLLECTION=. Trigger sites use plain =|==; no trait or dispatch table.
+Construction, attachment and resume arm the initial owner work.
+=fit= arms geometry only for changed layout; selection/root-preview and
+query-placement changes also arm it before the next allocation is resolved.
+Theme admission in the entry calls arms theme and projection work; an idle
+entry poll no longer reads the global face generation.
+=schedule_for= arms query or projection at submission, and refresh,
+discovery, metadata and preview submission arm their respective bits.
+Collection edits, review changes and deferred selection arm collection.
+Preview transfer/return, scrolling and resize arm preview reconciliation.
+
+Keep the existing C894 result-channel publication-before-wake transport.
+At collection entry, take its word once into the existing frame admission;
+generic worker wakes arm only outstanding entry result kinds for collection.
+Non-notifying work retains the existing bounded pending retry, not idle
+channel probing. Retire each bit when its job and delivered result settle.
+Cache the earliest entry retry deadline in one field; expiry re-arms its bit
+through the existing wait boundary, preserving the preview grace interval.
+Publish a shared-buffer generation after discovery/refresh or policy mutation;
+armed collection compares it with each attachment's delivered generation.
+Fan out revision/collection invalidation through existing attachment visits,
+without a subscriber registry. Advance delivery only after successful adoption.
+
+Preserve today's order: discovery, theme, refresh, shared revision, query,
+projection, retained preview restoration, metadata, then auxiliary preview.
+Resolve dirty geometry before submitting requests that depend on pane size;
+projection publication can arm a second fit for changed preview placement.
+Keep collection synchronization and deferred acceptance after row adoption.
+Gate the early entry block before layout computation, menu extraction and
+selection synchronization; preserve the existing post-pacing preview boundary.
+Shared owner methods also skip settled work when called by parked providers.
+Take admitted bits before processing so newly armed bits survive the pass.
+On =try_lock= failure, retain the bit and any consumed refresh payload;
+retry later without acknowledging its generation or dropping the result.
+Keep stale revision/request rejection and the current complete-frame holds.
+Use =nav.shows(&self.origin)= in zoxide applicability with =WindowRef=;
+it borrows the authoritative selected key, including the fallback identity.
+Retain that applicability check before accepting a validated destination.
+
+Extend existing fixtures with settled selected, attached and zoxide owners.
+Repeated unrelated turns must stop at the one frame pending-word read;
+test-only work-entry counters must show no fit, lock, job, preview or
+collection entry, including while the shared mutex is deliberately held.
+Assert zero warm allocations at widths 100 and 54. Exercise every trigger,
+lock contention followed by retry, peer generation delivery, supersession,
+preview return, and a result published during pacing before composition.
+Check full-repaint parity and real-terminal input at both required widths.
+
+Before production edits, retain a test-only idle-pass baseline using the
+existing per-thread sampler and settled deterministic entry/zoxide fixtures.
+Count the actual early entry block plus post-pacing entry admission, excluding
+drawing, waits and worker instructions; label this the entry portion of idle.
+Use core 17, ASLR off, identical native release tests, three 10k/20k batch
+differences and allocation counts; repeat unchanged after implementation.
+Fermi estimate: remove repeated allocation/fit work, two shared locks and
+job-slot probes per settled visit; expect one pending-word check instead.
+Run the prescribed quick instruction gate with its A/A null on core 17.
+Update the navigation context, run formatting, focused tests and clippy,
+then the full workspace gate on the final rebased implementation tip.
+
+** Plan review 2026-10-27
+:PROPERTIES:
+:ID: org:01a17ee9-4bef-7644-b6ef-f2d525193091
+:ADDED: [2026-10-27 Tue 12:49]
+:END:
+Verdict: revise; 1 defect. The integer-bit design and adoption order fit
+Tavis's recorded approach. Complete the admission contract below before code.
+
+1. Medium, Plan lines 106-142: name how every owner-local dirty bit arms
+   PREVIEW_READY_DIRTY before the new frame gate, and how outstanding local
+   work keeps that admission armed through pacing. Saying that fit arms
+   geometry is insufficient when the gate now precedes layout and fit.
+   A settled directory window resized from 100 to 54 has no worker wake to
+   rescue a missing frame trigger. Conversely, retaining the unconditional
+   post-pacing admission still enters layout/fit on unrelated redraws and
+   misses the one-field target. Also do not use today's EntryWindow::waiting
+   as the complete rearm predicate: it omits metadata_job. Metadata published
+   during FPS waiting must still reach the post-pacing collection boundary.
+   Add an explicit trigger-to-owner-bit-to-frame-bit map, including resize,
+   theme, source-layout/frame-interval policy changes, cached preview changes,
+   peer revision/collection delivery and owner replacement. Specify the
+   post-pacing guard and pending-result rearm rule. Extend the proposed tests
+   with clean-frame resize and a metadata result released during pacing;
+   neither may depend on another key or an unrelated worker publication.
+
+[[file-rev:9108edac:src/tui.rs][The current early and post-pacing entry sites]]
+and
+[[file-rev:9108edac:src/tui/preview.rs][the shared frame boundary]]
+show why both sides of that gate matter. Reuse their existing phases and the
+C894 publication-before-wake word; do not introduce a registry, dispatcher,
+trait, scheduler or per-turn owner scan. Keep modifications within the allowed
+paths; stop for scope approval if the chosen propagation needs another owner.
+
+The remaining plan is sound. Named local bits are justified by multiple
+EntryWindow owners. Taking admitted bits before processing preserves bits
+armed by adoption. The stated discovery/theme/refresh/revision/query/projection/
+restoration/metadata/preview order matches today's poll. Geometry must resolve
+before size-dependent submissions; collection synchronization and deferred
+acceptance remain after row adoption. Failed try_lock retains its bit, consumed
+refresh payload and undelivered generation; successful adoption alone advances
+delivery. Peer fan-out must reach otherwise settled attachments. Test those
+paths while the shared mutex is held and after it is released.
+
+[[file-rev:9108edac:src/tui/navigation.rs][Navigation::shows]]
+borrows the selected ResourceKey, with the current-path/revision fallback;
+combined with the existing WindowRef comparison it removes zoxide's key clone
+without weakening destination applicability. The settled-path counters plus
+the zero-word guard should prove no layout, fit, lock, job or collection work
+is entered, rather than merely proving that it reports no change. Warm
+allocation and repaint checks, selected/attached/zoxide fixtures and both
+terminal widths are appropriate.
+
+The one idle-pass before/after comparison uses the same retained native test,
+per-thread instruction sampler, core 17, ASLR policy and three 10k/20k
+differences, excluding drawing/waits/workers. Count both actual admission
+boundaries, including their gates. The separately required quick gate keeps
+its A/A null; no extra wall-time or performance experiment is proposed.
+This plan review ran no builds, tests or measurements.
+
+** Admission correction
+:PROPERTIES:
+:ID: org:01a17eeb-8d77-75c2-a8ae-e424cbdadc9d
+:ADDED: [2026-10-27 Tue 12:52]
+:END:
+The frame's existing =PREVIEW_READY_DIRTY= bit gates entry adoption before
+layout computation. Local bits describe the work for each entry owner;
+the UI adapter that mutates that owner also uses plain =|== to arm the
+frame bit. No later per-turn owner scan discovers those mutations.
+
+- Resize and changed split/panel allocation arm =GEOMETRY= and the frame
+  bit at frame layout mutation, even when the owner was completely clean.
+- Theme admission arms =THEME=, =PROJECTION= and the frame bit before fit.
+- Source-layout or frame-interval changes arm =PREVIEW= and the frame bit
+  where the policy is installed; unchanged values do not re-arm work.
+- Entry query, scope, selection and collection commands arm their local
+  bits and the frame bit at their existing UI command adapters.
+- Cached preview scroll, restoration, transfer and replacement arm
+  =PREVIEW= and the frame bit at the existing preview mutation adapters.
+- Shared revision and collection delivery arm affected owners and the
+  frame bit during their existing attachment visits. Owner installation
+  and replacement arm initial geometry, rows and preview before admission.
+- Worker publication retains C894's publication-before-wake transport.
+  Its UI collection boundary arms the frame bit and outstanding local
+  result kinds, including =METADATA= independently of preview readiness.
+
+At each admitted boundary, take only that boundary's bits before running
+the straight-line updater. Preserve local outstanding work and re-arm the
+frame bit after collection whenever discovery, refresh, query, projection,
+metadata, preview preparation or a retained lock retry remains pending.
+This predicate is explicit and does not reuse =EntryWindow::waiting=,
+which currently omits metadata. A consumed refresh payload remains owned
+until successful shared-state admission or proved supersession.
+
+Post-pacing collection first reads the frame dirty word. A clean word
+returns before layout, fit or menu extraction. Outstanding result work
+keeps the bit armed across the wait, so a metadata result released during
+pacing is collected for composition without another key or worker wake.
+Bits raised by adoption survive the boundary's initial take.
+
+Extend the fixture regression with two controlled cases: settle all work,
+resize from 100 to 54 with no worker wake, and assert new pane geometry;
+then hold only metadata publication until between early collection and
+post-pacing admission, release it without unrelated publication, and assert
+its details reach that frame. Repeat the latter with an intervening
+input-bearing pacing return to prove the bit survives the next turn.
+Unrelated redraws must leave layout/fit/work counters unchanged.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a17eeb-8d77-75c2-a8ae-e42370ac0dd2
+:ADDED: [2026-10-27 Tue 12:52]
+:END:
+Implementation needs narrow scope additions for the corrected admission
+contract. No source changes or measurements have started.
+
+[[file-rev:9108edac:src/tui/navigation.rs][Buffer::poll_background]]
+unconditionally computes the parked document layout, then sets the entry
+interval, fits and polls. Guarding inside =EntryWindow::poll= cannot stop
+that earlier layout/fit work. This path is reached by the frame's existing
+parked-window background visits; it needs an entry admission guard there.
+
+[[file-rev:9108edac:src/tui/preview.rs][The post-pacing preview boundary]]
+unconditionally lays out and fits entry owners after admission, and its
+rearm predicate uses =waiting=. Add the entry guard and metadata-complete
+pending predicate there while preserving other preview behavior.
+
+[[file-rev:9108edac:src/tui/frame_state.rs][Frame layout mutation]]
+owns split/panel allocations and automatic frame-interval changes. Arm the
+existing frame preview bit there, before the entry gate, and use existing
+attachment visits for peer invalidation. No new owner scan is proposed.
+
+May scope include these three files only for the entry call sites above
+and their regressions? The binding review says to stop for scope approval
+when propagation needs another owner. The existing allowed paths name only
+the entry calls in =src/tui.rs=, excluding these actual owners. Adding the
+guards there keeps one implementation and avoids a second wake mechanism.
+
+** Scope conflict
+:PROPERTIES:
+:ID: org:01a17eed-0201-7600-8bb5-5b491a92e26d
+:ADDED: [2026-10-27 Tue 12:53]
+:END:
+The supervisor authorized only plain dirty-bit sets in the three added
+files. That covers resize and publication triggers, but excludes the
+parked admission guard required by the approved review. No source changes,
+builds or measurements have started.
+
+In =Buffer::poll_background=, the document branch computes
+=document.app.frame_layout()= before borrowing the entry owner, then calls
+=set_preview_frame_interval=, =fit= and =poll= unconditionally. The existing
+frame parked-window visit reaches this branch independently of the selected
+owner's optional-work gate. A plain =|== cannot skip those calls; setting
+a dirty bit on each visit would instead force otherwise settled work.
+Returning early inside =EntryWindow::poll= cannot suppress the preceding
+layout and fit. Returning inside =fit= also retains multiple owner checks
+per unrelated parked visit, against the review's one-field/no-fit gate.
+
+The smallest additional authorization is an entry-only pending guard around
+that existing block in =src/tui/navigation.rs=, with layout computed inside
+the guard. Keep companion and code-highlighting polling in their current
+order outside it. Implement the pending query and all adoption behavior in
+=entry_view.rs=. The selected and post-pacing frame guards and metadata
+rearm can live in the already allowed =src/tui.rs=; no additional logic in
+=preview.rs= or =frame_state.rs= is requested.
+
+May the parked entry block receive that guard and move its layout query
+inside it, in addition to plain dirty-bit sets? Otherwise the authorized
+edits cannot satisfy the approved attached-window admission regression.
