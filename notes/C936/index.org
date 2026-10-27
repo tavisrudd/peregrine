@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C936
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: TODO
 :MODE:     CONTRACT
 :ORIGIN:   C934's full runs 2026-10-26: worker_wakes_defer_escape_expiry_for_default_and_custom_windows (C764's regression) failed in 1 of 20 full parallel runs with 'missing worker publication' at src/tui/input_listener.rs:1513 on its custom-window refresh fixture; run 9 also failed tui::key_input::listener::tests::worker_wake_survives_probe_and_blocking_read_while_reader_is_paused (see C934 card)
 :CREATED_BY: opus-5.5-medium
@@ -10,12 +10,26 @@
 :ID: org:01a17bf1-7bfe-7527-9d1e-4e5bef276c8e
 :ADDED: [2026-10-26 Mon 22:59]
 :END:
+:CLOCK:
+CLOCK: [2026-10-27 Tue 10:45]--[2026-10-27 Tue 11:09] => 0:24
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-27 Tue 10:44]
   Agent: opus-5.5-medium
   Session-ID: 5af088f9-b20d-428b-a0bc-2bc332248475
+- Clock-in [2026-10-27 Tue 10:45]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a17e77-b205-7a82-a6fe-06fbba70985b
+- Clock-out [2026-10-27 Tue 11:09]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a17e77-b205-7a82-a6fe-06fbba70985b
+- Card state STARTED → TODO [2026-10-27 Tue 11:09]
+  Note: parked: not reproduced in 30 runs
+  Agent: opus-5.5-medium
+  Session-ID: 5af088f9-b20d-428b-a0bc-2bc332248475
 :END:
 #+title: C936 — Escape wake-deferral test misses its refresh notice under load
+#+filetags: :parked:
 #+date: 2026-10-26
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
 
@@ -56,3 +70,21 @@ current =main=.
 :END:
 
 Reproduce under parallel load, name the cause, plan the fix and report.
+
+At revision =f1bc5301=, neither named test failed in 30 full workspace
+parallel runs. The cause remains unproven; the reproduction stop rule
+applies. C940 replaced the former refresh fixture with an in-memory source
+in [[file-rev:f1bc5301:src/tui/key_input.rs][the Escape test]].
+
+One run failed an unrelated interaction collector snapshot assertion; the
+other 29 workspace runs passed. No code was changed.
+
+** Parked 2026-10-27
+:PROPERTIES:
+:ID: org:01a17e8d-e2ac-7244-9ba0-343a64e790c5
+:ADDED: [2026-10-27 Tue 11:09]
+:END:
+Not reproduced: 30 full parallel workspace runs on =main= passed both named
+tests. C940 has since rewritten the Escape fixtures and C950 removed a
+frame-layout race, either of which may account for it. Resume if either test
+fails again; record the commit and the failure message here.
