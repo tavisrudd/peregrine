@@ -80,6 +80,7 @@ struct Pending {
 }
 pub(in crate::tui) struct KillVisit {
     pending: Mutex<Option<Retired<Pending>>>,
+    #[cfg(test)]
     ready: Mutex<Option<Opened>>,
 }
 pub(in crate::tui) struct KillPrepared {
@@ -142,6 +143,7 @@ impl KillVisit {
     }
 
     pub(in crate::tui) fn poll(&self) -> Option<Result<Opened, String>> {
+        #[cfg(test)]
         if let Some(ready) = self.ready.lock().unwrap().take() {
             return Some(Ok(ready));
         }
@@ -402,6 +404,7 @@ impl Navigation {
                         armed,
                         emergencies: false,
                     }))),
+                    #[cfg(test)]
                     ready: Mutex::new(None),
                 })),
             })));
@@ -846,6 +849,7 @@ impl Navigation {
                     armed,
                     emergencies: false,
                 }))),
+                #[cfg(test)]
                 ready: Mutex::new(None),
             })),
         })
