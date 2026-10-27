@@ -2212,9 +2212,13 @@ mod tests {
             },
             diagnostics: Default::default(),
         };
-        let document =
-            OutlineDocument::from_content(nav.app.buffer.major_mode(), &content, &file.path)
-                .unwrap();
+        let document = OutlineDocument::from_content(
+            nav.app.buffer.major_mode(),
+            &content,
+            &file.path,
+            nav.app.buffer.runtime(),
+        )
+        .unwrap();
         nav.app = App::from_document_with_runtime(
             &document,
             &file.path,

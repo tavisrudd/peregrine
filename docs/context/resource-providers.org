@@ -128,6 +128,11 @@ Explicit =M-x reload-buffer= requests fresh host bytes; =C-l= reloads when a
 stale notice is present and otherwise recenters. Provider change notifications invalidate
 live, unpinned resources. Host replacement uses the existing mode preparation
 and guarded reload publication path, including its window-state transfer.
+Initial loads, explicit reloads and watched replacements share the origin
+requirement of the runtime that prepared them. Built-in projections, including
+Markdown, may differ from the raw resource without explicit origins. An
+originless provider resource retains no physical source authority; an actual
+mode provider transformation still requires explicit validated origins.
 Org's query provider still owns evaluation against the accepted host snapshot;
 resource refresh does not replace it with a second provider or publication loop.
 The mode runtime composes host changes into its existing retained update slot.

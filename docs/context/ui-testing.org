@@ -552,7 +552,10 @@ Markdown and source resources at 100 and 54 columns. Immediate and withheld
 initialization/read replies verify that the internal buffer is never presented.
 It checks busy snapshots, queued minibuffer input, initial read errors, timeout,
 disconnect and shutdown before publication. The shared PTY observer accepts
-explicit CLI arguments and inherited descriptors for socket fixtures.
+explicit CLI arguments and inherited descriptors for socket fixtures. Its
+originless Markdown sequence opens v1, explicitly reloads v2 and accepts a
+watched v3 replacement through ordinary guarded publication at both widths.
+Use =--refresh-only= to run that sequence alone.
 
 #+begin_src sh
 # Use a Python environment containing pyte and the candidate binary.

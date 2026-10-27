@@ -611,7 +611,10 @@ inputs count toward the query byte budget.
   and reverse lookup rejects repeated ambiguous occurrences. Sections retain
   the canonical map rather than becoming new source identities. This is
   preparation metadata; it does not supply the full visible-cell cursor model.
-  Built-in Markdown retains line correspondence with its raw resource. A
+  Initial and watched document admission share the preparing runtime's origin
+  requirement. Built-in Markdown retains line correspondence with its raw
+  resource when that resource has physical authority. Originless provider
+  resources retain no physical source map. A
   provider that changes structure supplies explicit origins; an uncovered
   prepared position has no physical source location. Buffer history can retain
   that position, but editor handoff and source-relative links require a known

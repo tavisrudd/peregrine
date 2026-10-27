@@ -412,9 +412,13 @@ mod tests {
             },
             diagnostics: Default::default(),
         };
-        let document =
-            OutlineDocument::from_content(&crate::mode::ORG_MODE, &content, app.buffer.path())
-                .unwrap();
+        let document = OutlineDocument::from_content(
+            &crate::mode::ORG_MODE,
+            &content,
+            app.buffer.path(),
+            app.buffer.runtime(),
+        )
+        .unwrap();
         projection(app, &document, 100)
     }
     #[test]

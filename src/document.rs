@@ -521,6 +521,7 @@ impl OutlineDocument {
             projection,
             diagnostics,
         } = preparation;
+        Self::validate_projection_origin_requirement(&runtime, &projection, &resource)?;
         let Projection {
             text,
             literals,
@@ -528,14 +529,6 @@ impl OutlineDocument {
             appearance,
             actions,
         } = projection;
-        // Provider transformation is distinct from the viewer's common safety
-        // projection. An identity provider may still contain raw controls.
-        if origins.is_none()
-            && runtime.has_provider()
-            && text.as_ref() != resource.text().unwrap_or("")
-        {
-            return Err("Transformed mode content requires explicit source origins".into());
-        }
         let sanitized = ov_text::sanitize_text(Cow::Borrowed(text.as_ref()));
         if (origins.is_some() || !appearance.is_empty() || !actions.spans.is_empty())
             && sanitized != text
@@ -765,11 +758,34 @@ impl OutlineDocument {
         .prepare_structure()
     }
 
+    /// Provider transformations need origins; built-in mode projections retain
+    /// their existing identity/line mapping contract. Check before sanitization,
+    /// since an identity provider may still contain raw terminal controls.
+    fn validate_projection_origin_requirement(
+        runtime: &crate::mode::runtime::Runtime,
+        projection: &Projection<'_>,
+        resource: &crate::resource::ResourceData,
+    ) -> Result<(), String> {
+        if projection.origins.is_none()
+            && runtime.has_provider()
+            && projection.text.as_ref() != resource.text().unwrap_or("")
+        {
+            return Err("Transformed mode content requires explicit source origins".into());
+        }
+        Ok(())
+    }
+
     pub(crate) fn from_content(
         mode: &'static MajorMode,
         content: &crate::mode::runtime::Content,
         path: &Path,
+        runtime: &crate::mode::runtime::Runtime,
     ) -> Result<Self, String> {
+        Self::validate_projection_origin_requirement(
+            runtime,
+            &content.projection,
+            &content.resource,
+        )?;
         let text = ov_text::sanitize_text(content.projection.text.clone());
         if text != content.projection.text {
             return Err("prepared update contains terminal controls".into());
@@ -777,10 +793,7 @@ impl OutlineDocument {
         let text = crate::resource::SharedText::prepared(text, content.resource.clone());
         let origins = match &content.projection.origins {
             Some(origins) => origins.clone(),
-            None if &*text == content.resource.text().unwrap_or("") => {
-                origins::Origins::identity(&text, path, content.resource.clone())
-            }
-            None => return Err("Transformed mode content requires explicit source origins".into()),
+            None => origins::Origins::identity(&text, path, content.resource.clone()),
         };
         origins.validate(&text)?;
         validate_appearance(&text, &content.projection.appearance)?;
@@ -3496,6 +3509,39 @@ mod tests {
 mod preparation_diagnostic_tests {
     use super::*;
     #[test]
+    fn watched_content_keeps_provider_origin_requirements() {
+        let path = Path::new("provider-update-origins.org");
+        let mode = &crate::mode::runtime::test_provider::DERIVED;
+        let runtime = mode.create_runtime(path);
+        let resource = crate::resource::ResourceData::new(b"* Host\n".to_vec(), None);
+        let mut content = crate::mode::runtime::Content {
+            resource,
+            projection: Projection::plain("* Generated\n".into()),
+            diagnostics: Default::default(),
+        };
+        assert_eq!(
+            OutlineDocument::from_content(mode, &content, path, &runtime)
+                .err()
+                .unwrap(),
+            "Transformed mode content requires explicit source origins"
+        );
+        // An explicit generated gap is valid, but grants no physical origin.
+        content.projection.origins = Some(origins::Origins::default());
+        let document = OutlineDocument::from_content(mode, &content, path, &runtime).unwrap();
+        assert!(document.origins().resolve(0).is_none());
+        // A mapping validated for different bytes is still rejected here.
+        content.projection.origins = Some(origins::Origins::identity(
+            content.resource.text().unwrap(),
+            path,
+            content.resource.clone(),
+        ));
+        assert!(OutlineDocument::from_content(mode, &content, path, &runtime).is_err());
+        content.projection.text = Cow::Borrowed("* Host\n");
+        content.projection.origins = None;
+        assert!(OutlineDocument::from_content(mode, &content, path, &runtime).is_ok());
+    }
+
+    #[test]
     fn canonical_content_diagnostics_survive_sections_and_report_once() {
         let resource = crate::resource::ResourceData::new(b"* One\nBody\n* Two\n".to_vec(), None);
         let content = crate::mode::runtime::Content {
@@ -3513,6 +3559,7 @@ mod preparation_diagnostic_tests {
             &crate::mode::ORG_MODE,
             &content,
             Path::new("/immutable/diagnostics.org"),
+            &crate::mode::ORG_MODE.create_runtime(Path::new("/immutable/diagnostics.org")),
         )
         .unwrap();
         let section = document.section(0..6);

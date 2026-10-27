@@ -403,7 +403,13 @@ fn explicit_origin_gaps_keep_buffer_history_but_reject_physical_resolution() {
         },
         diagnostics: Default::default(),
     };
-    let document = OutlineDocument::from_content(&crate::mode::ORG_MODE, &content, path).unwrap();
+    let document = OutlineDocument::from_content(
+        &crate::mode::ORG_MODE,
+        &content,
+        path,
+        &crate::mode::ORG_MODE.create_runtime(path),
+    )
+    .unwrap();
     let mut app = App::from_document(&document, path, 100, 30);
     app.select_line_for_stage(2);
     let saved = file_location(&app, None, path, None);

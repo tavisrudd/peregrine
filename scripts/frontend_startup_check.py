@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check initial socket-resource publication on every completed terminal frame."""
+"""Check socket-resource startup and refresh on completed terminal frames."""
 import argparse
 import json
 from pathlib import Path
@@ -51,12 +51,13 @@ class Provider:
             else:
                 raise AssertionError(f"unexpected message: {message}")
 
-    def read_result(self, request, mime):
-        text = ("fn startup_marker() {}\n" if mime == "text/x-rust"
-                else "* Startup\nSTARTUP_BODY\n" if mime == "text/org"
-                else "# Startup\nSTARTUP_BODY\n")
+    def read_result(self, request, mime, *, revision="v1", text=None):
+        if text is None:
+            text = ("fn startup_marker() {}\n" if mime == "text/x-rust"
+                    else "* Startup\nSTARTUP_BODY\n" if mime == "text/org"
+                    else "# Startup\nSTARTUP_BODY\n")
         self.send({"id": request["id"], "result": {"uri": self.uri,
-            "canonical_uri": self.uri, "revision": "v1", "text": text,
+            "canonical_uri": self.uri, "revision": revision, "text": text,
             "name": "STARTUP_RESOURCE", "mime": mime}})
 
     def close(self):
@@ -156,15 +157,56 @@ def exercise(binary, root, width, case, mime="text/org"):
         provider.close()
 
 
+def exercise_refresh(binary, root, width):
+    """An originless host keeps working after explicit runtime replacement."""
+    root.mkdir()
+    provider = Provider()
+    try:
+        with StartupViewer(binary, [], width, root,
+                           arguments=["--frontend-fd", str(provider.child.fileno()), provider.uri],
+                           pass_fds=(provider.child.fileno(),)) as view:
+            provider.child.close()
+            provider.initialize()
+            provider.receive(lambda message: message.get("id") == "controller:init")
+            read = provider.receive(lambda message: message.get("method") == "fs.read")
+            provider.read_result(read, "text/markdown")
+            view.wait_text("STARTUP_BODY")
+            view.execute("reload-buffer")
+            read = provider.receive(lambda message: message.get("method") == "fs.read")
+            provider.read_result(read, "text/markdown", revision="v2",
+                                 text="# Reloaded\nEXPLICIT_V2\n")
+            view.wait_text("EXPLICIT_V2")
+            provider.send({"method": "fs.changed", "params": {"uri": provider.uri,
+                                                               "revision": "v3"}})
+            read = provider.receive(lambda message: message.get("method") == "fs.read")
+            provider.read_result(read, "text/markdown", revision="v3",
+                                 text="# Watched\nWATCHED_V3 `literal`\n")
+            view.wait_text("WATCHED_V3")
+            assert "EXPLICIT_V2" not in view.text(), view.text()
+            assert "requires explicit source origins" not in view.text(), view.text()
+            provider.send({"id": "controller:ready", "method": "session.snapshot", "params": {}})
+            ready = provider.receive(lambda message: message.get("id") == "controller:ready")
+            assert ready["result"]["busy"] is False, ready
+            view.send(b"\x1b-")
+            wait_exit(view, True)
+            print(f"frontend refresh {width}: v1/open, v2/reload, v3/watch passed")
+    finally:
+        provider.close()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, default=Path("target/debug/org-view"))
+    parser.add_argument("--refresh-only", action="store_true")
     args = parser.parse_args()
     cache = Path.home() / ".cache/org-view/scratch"
     cache.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="frontend-startup-", dir=cache) as temporary:
         root = Path(temporary)
         for width in (100, 54):
+            exercise_refresh(args.binary.resolve(), root / f"{width}-refresh", width)
+            if args.refresh_only:
+                continue
             for mime in ("text/org", "text/markdown", "text/x-rust"):
                 for case in ("immediate", "delayed"):
                     exercise(args.binary.resolve(), root / f"{width}-{mime.rsplit('/', 1)[1]}-{case}",
@@ -172,6 +214,8 @@ def main():
             for case in ("disconnect-before-init", "quit-before-init", "read-error", "shutdown",
                          "shutdown-before-init", "read-disconnect", "landing-error"):
                 exercise(args.binary.resolve(), root / f"{width}-{case}", width, case)
+        if args.refresh_only:
+            return
         exercise(args.binary.resolve(), root / "timeout", 54, "timeout")
         exercise(args.binary.resolve(), root / "read-timeout", 54, "read-timeout")
 

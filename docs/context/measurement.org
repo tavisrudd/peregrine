@@ -411,7 +411,8 @@ outside the warm compositing claim.
   Failures retain screen, recent terminal bytes and a diagnostic trace after an
   explicitly recorded cancellation. The first sample is retained.
 - =scripts/frontend_startup_check.py=: complete-frame socket startup checks for
-  initial resource admission, busy state, input and terminal-cleanup failures.
+  initial resource admission, busy state, input and terminal-cleanup failures,
+  plus originless Markdown open, explicit reload and watched replacement.
   It uses the shared PTY observer, not another renderer or provider loader.
 - =scripts/directory_mode_check.py=: completed-frame observations of native
   directory-mode discovery, query, preview, cancellation and retained memory on

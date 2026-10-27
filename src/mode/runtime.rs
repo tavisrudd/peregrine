@@ -617,10 +617,13 @@ impl Update {
         if !self.applicable(&self.runtime) {
             return Err("mode activation changed".into());
         }
+        // A host fetch was prepared by its candidate runtime; derived effects
+        // were prepared by the installed runtime. Preserve that origin policy.
         let document = crate::document::OutlineDocument::from_content(
             mode,
             self.content.as_ref().map_err(|error| error.to_string())?,
             path,
+            self.replacement.as_ref().unwrap_or(&self.runtime),
         )?;
         permit.check()?;
         Ok(document)
@@ -884,6 +887,7 @@ mod backend_tests {
         block_first: AtomicBool,
         cancelled_first: AtomicBool,
         path: PathBuf,
+        fresh: &'static str,
     }
     impl SnapshotAuthority for Authority {
         fn path(&self) -> &Path {
@@ -912,12 +916,18 @@ mod backend_tests {
                 return Err(std::io::Error::other("read failed"));
             }
             let mut resource =
-                ResourceData::from_backend(b"Fresh immutable host\n".to_vec(), None, "v2".into());
+                ResourceData::from_backend(self.fresh.as_bytes().to_vec(), None, "v2".into());
             Arc::get_mut(&mut resource).unwrap().authority = Some(self.own.upgrade().unwrap());
             Ok(resource)
         }
     }
     fn fixture() -> (Runtime, Arc<Authority>) {
+        fixture_with_mode(&crate::mode::TEXT_MODE, "Fresh immutable host\n")
+    }
+    fn fixture_with_mode(
+        mode: &'static MajorMode,
+        fresh: &'static str,
+    ) -> (Runtime, Arc<Authority>) {
         let authority = Arc::new_cyclic(|own| Authority {
             own: own.clone(),
             generation: AtomicU64::new(0),
@@ -926,8 +936,9 @@ mod backend_tests {
             block_first: AtomicBool::new(false),
             cancelled_first: AtomicBool::new(false),
             path: PathBuf::from("backend.txt"),
+            fresh,
         });
-        let runtime = crate::mode::TEXT_MODE.create_runtime(&authority.path);
+        let runtime = mode.create_runtime(&authority.path);
         let mut resource = ResourceData::from_backend(b"Old host\n".to_vec(), None, "v1".into());
         Arc::get_mut(&mut resource).unwrap().authority = Some(authority.clone());
         runtime.initialize(&resource);
@@ -948,6 +959,36 @@ mod backend_tests {
             std::thread::yield_now();
         }
     }
+    #[test]
+    fn originless_markdown_host_updates_keep_authority_and_reject_stale_preparation() {
+        let mode = &crate::mode::MARKDOWN_MODE;
+        let (runtime, authority) = fixture_with_mode(mode, "# Fresh host\nBody `literal`\n");
+        authority.generation.store(1, Ordering::Release);
+        let update = delivered(&runtime);
+        let content = update.content.as_ref().unwrap();
+        assert!(content.resource.origin.is_none());
+        assert!(content.projection.origins.is_none());
+        assert_ne!(content.projection.text, content.resource.text().unwrap());
+        let replacement = update.replacement_runtime().unwrap();
+        assert!(!replacement.same(&runtime));
+        let document = update
+            .prepare(mode, &authority.path, &WorkerPermit::for_test())
+            .unwrap();
+        assert!(document.contains("* Fresh host"));
+        assert!(Arc::ptr_eq(document.resource(), &content.resource));
+        assert_eq!(document.resource().version.as_deref(), Some("v2"));
+        assert!(Arc::ptr_eq(
+            document.resource().authority.as_ref().unwrap(),
+            content.resource.authority.as_ref().unwrap()
+        ));
+        assert!(document.origins().resolve(0).is_none());
+        authority.generation.store(2, Ordering::Release);
+        assert!(!update.applicable(&runtime));
+        assert!(update
+            .prepare(mode, &authority.path, &WorkerPermit::for_test())
+            .is_err());
+    }
+
     #[test]
     fn backend_delivery_retains_one_host_and_reports_failure_once_per_change() {
         let (runtime, authority) = fixture();
