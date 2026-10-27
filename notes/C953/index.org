@@ -1,0 +1,54 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C953
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   Tavis 2026-10-27: change the fg colour for 'Asynchronous previews' to something like a dull blue
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 5af088f9-b20d-428b-a0bc-2bc332248475
+:ID: org:01a17ef7-ce43-764e-bb1a-7d30cbebccfa
+:ADDED: [2026-10-27 Tue 13:05]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-27 Tue 13:05]
+  Agent: opus-5.5-medium
+  Session-ID: 5af088f9-b20d-428b-a0bc-2bc332248475
+:END:
+#+title: C953 — Dull blue face for asynchronous previews in stats
+#+date: 2026-10-27
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a17ef7-ce43-764e-bb1a-7d2f73ce1f36
+:ADDED: [2026-10-27 Tue 13:05]
+:END:
+
+The =*interaction-stats*= buffer (=g i=). The "Asynchronous previews"
+category added by C745 reuses the worker face =stats-worker=, a pinkish red
+(=fg(225, 117, 124)=) that Tavis finds makes it look bad. Give it its own
+face, a dull blue: about =fg(108, 126, 168)=, distinct from =stats-socket=
+(saturated blue) and =stats-guide= (slate teal).
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a17ef7-ce43-764e-bb1a-7d2e129906ae
+:ADDED: [2026-10-27 Tue 13:05]
+:END:
+
+- Allowed paths: =src/tui/faces.rs=, the category face mapping in
+  =src/tui/interaction_statistics.rs=, any face listing in =README.md= and
+  =docs/context/drawing-and-input.org=.
+- Done when: a new =stats-async-preview= face exists and the category, its
+  timeline points and its table rows use it; the worker category keeps
+  =stats-worker=; tests pass; one screenshot of =*interaction-stats*= at
+  100 columns after moving a picker selection shows the dull blue.
+
+* TODO Dull blue face for asynchronous previews in stats
+:PROPERTIES:
+:ID: org:01a17ef7-ce43-764e-bb1a-7d2d918cb30f
+:ADDED: [2026-10-27 Tue 13:05]
+:END:
+
+Add the face, map the category to it, update any face docs, check it.
