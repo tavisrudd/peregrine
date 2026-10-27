@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C951
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: TODO
 :MODE:     CONTRACT
 :ORIGIN:   C948 full run 2026-10-27 on 9d7931b6: unchanged_selection_and_companion_paint_allocate_nothing saw draw allocations [0, 2, 0, 0]; passes 8/8 alone
 :CREATED_BY: opus-5.5-medium
@@ -10,12 +10,26 @@
 :ID: org:01a17e6e-c93f-7779-b92a-88eaac704591
 :ADDED: [2026-10-27 Tue 10:35]
 :END:
+:CLOCK:
+CLOCK: [2026-10-27 Tue 10:39]--[2026-10-27 Tue 10:43] => 0:04
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-27 Tue 10:38]
   Agent: opus-5.5-medium
   Session-ID: 5af088f9-b20d-428b-a0bc-2bc332248475
+- Clock-in [2026-10-27 Tue 10:39]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a17e71-a9e5-7a82-bc0a-2d90a28d30d0
+- Clock-out [2026-10-27 Tue 10:43]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a17e71-a9e5-7a82-bc0a-2d90a28d30d0
+- Card state STARTED → TODO [2026-10-27 Tue 10:43]
+  Note: parked: not reproduced in 26 runs
+  Agent: opus-5.5-medium
+  Session-ID: 5af088f9-b20d-428b-a0bc-2bc332248475
 :END:
 #+title: C951 — Link preview paint allocation test flakes in full runs
+#+filetags: :parked:
 #+date: 2026-10-27
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
 
@@ -53,3 +67,18 @@ or a thread-local counter seeing another test's work, are likely causes.
 :END:
 
 Reproduce in parallel runs, name the cause, plan the fix and report.
+
+At =b47d6f7c=, six full parallel workspace runs and 20 parallel
+link-preview test-group runs passed. The latter do not reproduce full-suite
+load. The allocation counter is per-thread; inspection did not establish
+the cause or rule out a real warm-path allocation. The failure remains
+unreproduced, so no fix plan or code change is proposed.
+
+** Parked 2026-10-27
+:PROPERTIES:
+:ID: org:01a17e76-1e22-7451-ae28-7223e76f3935
+:ADDED: [2026-10-27 Tue 10:43]
+:END:
+Not reproduced: six full parallel workspace runs and twenty runs of the
+link-preview test group passed on =main=. Resume if it fails again in a full
+run; record the commit and the failing allocation vector here.
