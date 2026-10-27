@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C954
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-10-27: add proper haskell support (outline, xref, etc.)
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: cfa308e1-f029-4de4-bc49-ddc96bca1458
 :ID: org:01a17f9b-ab32-71a9-bd37-b4a55fcea42f
 :ADDED: [2026-10-27 Tue 16:04]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-27 Tue 16:21]
+  Agent: opus-5.5-medium
+  Session-ID: cfa308e1-f029-4de4-bc49-ddc96bca1458
 :END:
 #+title: C954 — Haskell source mode: outline and xref
 #+date: 2026-10-27

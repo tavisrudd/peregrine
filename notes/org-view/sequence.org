@@ -166,7 +166,6 @@ lowest risk to highest.
 - [[file:../C656/index.org][C656]] — Peregrine loading screen for huge files.
 - [[file:../C637/index.org][C637]] — Tree-sitter colours for the remaining grammar languages.
 - [[file:../C806/index.org][C806]] — Tree-sitter colours for the remaining shipped-query grammars after Python.
-- [[file:../C954/index.org][C954]] — Haskell source mode: outline and xref.
 - [[file:../C957/index.org][C957]] — Haskell tree-sitter colours.
 - [[file:../C649/index.org][C649]] — Startup heading jumps, zoom and reload reuse the one source parse.
 - [[file:../C807/index.org][C807]] — Startup outline fallback reuses the one source parse when a duplicate parse is shown.
