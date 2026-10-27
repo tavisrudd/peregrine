@@ -48,7 +48,6 @@ every other member depends on it.
 :ADDED: [2026-10-05 Mon 19:36]
 :END:
 
-- [[file:../C529/index.org][C529]] — Thread-name guard false positives.
 
 The added defects prioritize unbounded captured output and lost retained source
 state, then wrong link targets or maintenance paths, blocked survey input and

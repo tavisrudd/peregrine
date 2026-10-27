@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C529
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C522 validation: production_threads_are_all_named collects every .name string, including Clap command metadata
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :ID: org:01a13245-2e26-7140-b0e6-7d4a8f9e623f
 :ADDED: [2026-10-12 Mon 15:39]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-26 Mon 17:31]
+  Agent: opus-5.5-medium
+  Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
 :END:
 #+title: C529 — Thread-name guard false positives
 #+date: 2026-10-12
