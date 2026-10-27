@@ -920,6 +920,33 @@ mod tests {
                 .unwrap();
         (fixture, snapshot)
     }
+    struct GateGuard(&'static GatedPreviewSource);
+    impl Drop for GateGuard {
+        fn drop(&mut self) {
+            self.0.open.store(true, std::sync::atomic::Ordering::SeqCst);
+        }
+    }
+    struct FittedGatedFixture {
+        _gate: GateGuard,
+        menu: Menu,
+        files: crate::test_fixtures::FixtureDir,
+    }
+    fn fitted_gated_fixture(
+        files: &[(&str, &[u8])],
+        choices: &[&str],
+        gate: &'static GatedPreviewSource,
+        width: usize,
+    ) -> FittedGatedFixture {
+        let guard = GateGuard(gate);
+        let (files, snapshot) = gated_fixture(files, choices);
+        let mut menu = asynchronous_menu(snapshot, gate);
+        menu.fit(menu.layout(ScreenSize { width, height: 30 }));
+        FittedGatedFixture {
+            _gate: guard,
+            menu,
+            files,
+        }
+    }
     fn settle_preview(menu: &mut Menu) {
         let deadline = std::time::Instant::now() + Duration::from_secs(10);
         while menu.waiting() {
@@ -935,16 +962,14 @@ mod tests {
         static GATED: GatedPreviewSource = GatedPreviewSource {
             open: std::sync::atomic::AtomicBool::new(false),
         };
-        let (fixture, snapshot) = gated_fixture(
+        let mut gated = fitted_gated_fixture(
             &[("one/first.org", b"* One"), ("two/second.org", b"* Two")],
             &["one", "two"],
+            &GATED,
+            100,
         );
-        let mut menu = asynchronous_menu(snapshot, &GATED);
-        menu.fit(menu.layout(ScreenSize {
-            width: 100,
-            height: 30,
-        }));
-        wait_for(&mut menu, |menu| {
+        let (fixture, menu) = (&gated.files, &mut gated.menu);
+        wait_for(menu, |menu| {
             menu.entries.selected_target().is_some() && menu.entries.acceptance_ready()
         });
         assert!(menu.waiting());
@@ -968,7 +993,7 @@ mod tests {
         assert_eq!(menu.entries.asynchronous_poll_interval(started), SHORT);
         // Validation keeps the ordinary work interval.
         menu.command(Command::MenuNext, null_key());
-        wait_for(&mut menu, |menu| menu.entries.acceptance_ready());
+        wait_for(menu, |menu| menu.entries.acceptance_ready());
         assert_eq!(
             menu.entries.selected_target().unwrap().0,
             fixture.path().join("one")
@@ -976,12 +1001,10 @@ mod tests {
         menu.command(Command::MenuAccept, null_key());
         assert!(menu.validation.is_some());
         assert_eq!(menu.poll_interval(), entry_view::ENTRY_WORK_POLL);
-        wait_for(&mut menu, |menu| {
-            matches!(menu.ready, Action::Accept { .. })
-        });
+        wait_for(menu, |menu| matches!(menu.ready, Action::Accept { .. }));
         assert!(menu.waiting(), "acceptance does not wait for the preview");
         GATED.open.store(true, std::sync::atomic::Ordering::SeqCst);
-        settle_preview(&mut menu);
+        settle_preview(menu);
         assert!(menu.entries.preview_load_started_for_test().is_none());
         assert_eq!(
             menu.entries.asynchronous_poll_interval(started),
@@ -995,34 +1018,30 @@ mod tests {
         static GATED: GatedPreviewSource = GatedPreviewSource {
             open: std::sync::atomic::AtomicBool::new(false),
         };
-        let (fixture, snapshot) = gated_fixture(
+        let mut gated = fitted_gated_fixture(
             &[("one/first.org", b"* One"), ("two/second.org", b"* Two")],
             &["one", "two"],
+            &GATED,
+            54,
         );
-        let mut menu = asynchronous_menu(snapshot, &GATED);
-        menu.fit(menu.layout(ScreenSize {
-            width: 54,
-            height: 30,
-        }));
-        wait_for(&mut menu, |menu| menu.entries.acceptance_ready());
+        let (fixture, menu) = (&gated.files, &mut gated.menu);
+        wait_for(menu, |menu| menu.entries.acceptance_ready());
         // A failed validation keeps the menu while the preview still loads.
         menu.command(Command::MenuNext, null_key());
-        wait_for(&mut menu, |menu| menu.entries.acceptance_ready());
+        wait_for(menu, |menu| menu.entries.acceptance_ready());
         let one = fixture.path().join("one");
         assert_eq!(menu.entries.selected_target().unwrap().0, one);
         std::fs::rename(&one, fixture.path().join("moved")).unwrap();
         menu.command(Command::MenuAccept, null_key());
         assert!(menu.interaction_pending(), "validation is foreground work");
-        wait_for(&mut menu, |menu| menu.validation_error.is_some());
+        wait_for(menu, |menu| menu.validation_error.is_some());
         assert!(matches!(menu.take_action(), Action::Keep));
         assert!(menu.waiting(), "the gated preview is still loading");
         assert!(!menu.interaction_pending());
         // Enter before the query's rows exist is deferred, then accepted.
         menu.command_text(Command::InputSelfInsert, "two");
         menu.command(Command::MenuAccept, null_key());
-        wait_for(&mut menu, |menu| {
-            matches!(menu.ready, Action::Accept { .. })
-        });
+        wait_for(menu, |menu| matches!(menu.ready, Action::Accept { .. }));
         let Action::Accept { root: accepted, .. } = menu.take_action() else {
             unreachable!()
         };
@@ -1030,7 +1049,7 @@ mod tests {
         assert!(menu.waiting(), "the gated preview is still loading");
         assert!(!menu.interaction_pending());
         GATED.open.store(true, std::sync::atomic::Ordering::SeqCst);
-        settle_preview(&mut menu);
+        settle_preview(menu);
         assert!(!menu.interaction_pending());
     }
 
@@ -1039,22 +1058,20 @@ mod tests {
         static GATED: GatedPreviewSource = GatedPreviewSource {
             open: std::sync::atomic::AtomicBool::new(false),
         };
-        let (fixture, snapshot) = gated_fixture(
+        let mut gated = fitted_gated_fixture(
             &[
                 ("plain/file.org", b"* Plain"),
                 ("project/.git/config", b""),
                 ("project/file.org", b"* Project"),
             ],
             &["plain", "project"],
+            &GATED,
+            100,
         );
-        let mut menu = asynchronous_menu(snapshot, &GATED);
-        menu.fit(menu.layout(ScreenSize {
-            width: 100,
-            height: 30,
-        }));
-        wait_for(&mut menu, |menu| menu.entries.acceptance_ready());
+        let (fixture, menu) = (&gated.files, &mut gated.menu);
+        wait_for(menu, |menu| menu.entries.acceptance_ready());
         menu.command(Command::ZoxideProjects, null_key());
-        wait_for(&mut menu, |menu| menu.entries.acceptance_ready());
+        wait_for(menu, |menu| menu.entries.acceptance_ready());
         assert!(menu.entries.projects_only());
         assert_eq!(
             menu.entries.selected_target().unwrap().0,
@@ -1065,10 +1082,10 @@ mod tests {
         assert!(!menu.interaction_task_pending());
         assert!(!menu.entries.holding_preview_frame());
         menu.command(Command::ZoxideProjects, null_key());
-        wait_for(&mut menu, |menu| menu.entries.acceptance_ready());
+        wait_for(menu, |menu| menu.entries.acceptance_ready());
         assert!(!menu.entries.projects_only());
         GATED.open.store(true, std::sync::atomic::Ordering::SeqCst);
-        settle_preview(&mut menu);
+        settle_preview(menu);
     }
 
     #[test]
