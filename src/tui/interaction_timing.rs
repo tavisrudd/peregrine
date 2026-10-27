@@ -1319,11 +1319,6 @@ mod lifecycle_tests {
         #[cfg(target_os = "linux")]
         {
             let first = ThreadUsage::read(true).unwrap();
-            let mut spin = 0u64;
-            for value in 0..200_000u64 {
-                spin = spin.wrapping_add(std::hint::black_box(value));
-            }
-            std::hint::black_box(spin);
             let second = ThreadUsage::read(true).unwrap();
             assert!(second.cpu_ns >= first.cpu_ns && second.at >= first.at);
         }
