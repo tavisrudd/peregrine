@@ -72,7 +72,6 @@ lowest risk to highest.
 
 
 - [[file:../C775/index.org][C775]] — Remaining per-use threads in opener, source highlighting and directory search.
-- [[file:../C920/index.org][C920]] — Batch small retirement jobs.
 - [[file:../C793/index.org][C793]] — Shared syntax-session owner for source highlighting threads.
 - [[file:../C760/index.org][C760]] — Scrolls reuse retained rows.
 - [[file:../C792/index.org][C792]] — Terminal scroll regions for retained-row scrolls.
