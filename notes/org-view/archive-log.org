@@ -747,6 +747,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-27 Tue 12:30] [[file:../C745/index.org][C745]] — 3a1192c1..93e77f19 async previews as their own category
 - [2026-10-27 Tue 12:38] [[file:../C952/index.org][C952]] — a99898b6 print gate on instructions:u; kernel kept as a diagnostic
 - [2026-10-27 Tue 13:17] [[file:../C323/index.org][C323]] — c9f0418b fixture root fingerprint; two-worktree regression
+- [2026-10-27 Tue 13:17] [[file:../C953/index.org][C953]] — 35a4fb7c stats-async-preview #6c7ea8
 * meta
 :PROPERTIES:
 :LANE:     org-view

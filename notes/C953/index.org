@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C953
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Tavis 2026-10-27: change the fg colour for 'Asynchronous previews' to something like a dull blue
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,21 @@
 :ID: org:01a17ef7-ce43-764e-bb1a-7d30cbebccfa
 :ADDED: [2026-10-27 Tue 13:05]
 :END:
+:CLOCK:
+CLOCK: [2026-10-27 Tue 13:12]--[2026-10-27 Tue 13:15] => 0:03
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-27 Tue 13:05]
+  Agent: opus-5.5-medium
+  Session-ID: 5af088f9-b20d-428b-a0bc-2bc332248475
+- Clock-in [2026-10-27 Tue 13:12]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a17efe-2df3-7641-9369-ec1fcbe937a0
+- Clock-out [2026-10-27 Tue 13:15]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a17efe-2df3-7641-9369-ec1fcbe937a0
+- Card state STARTED → DONE [2026-10-27 Tue 13:17]
+  Note: 35a4fb7c stats-async-preview #6c7ea8
   Agent: opus-5.5-medium
   Session-ID: 5af088f9-b20d-428b-a0bc-2bc332248475
 :END:
@@ -45,10 +58,15 @@ face, a dull blue: about =fg(108, 126, 168)=, distinct from =stats-socket=
   =stats-worker=; tests pass; one screenshot of =*interaction-stats*= at
   100 columns after moving a picker selection shows the dull blue.
 
-* TODO Dull blue face for asynchronous previews in stats
+* DONE Dull blue face for asynchronous previews in stats
 :PROPERTIES:
 :ID: org:01a17ef7-ce43-764e-bb1a-7d2d918cb30f
 :ADDED: [2026-10-27 Tue 13:05]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-27 Tue 13:15] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a17efe-2df3-7641-9369-ec1fcbe937a0
 :END:
 
 Add the face, map the category to it, update any face docs, check it.
