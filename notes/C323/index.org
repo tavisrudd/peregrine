@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C323
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C306 workspace context-route failure: serialized shared-target builds reused C220 sources.rs with C306 providers
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
 :ID: org:01a100da-69c8-79d0-a640-b5b50c084c60
 :ADDED: [2026-10-03 Sat 01:21]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-27 Tue 12:39]
+  Agent: opus-5.5-medium
+  Session-ID: 5af088f9-b20d-428b-a0bc-2bc332248475
 :END:
 #+title: C323 — Keep generated Cargo fixtures tied to their worktree
 #+date: 2026-10-03
