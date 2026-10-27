@@ -24,10 +24,10 @@ use super::{
     promote_mark,
     search_ui::{
         self, draw_query_prompt, draw_result, first_visible_match, selection_counter,
-        SearchSelection, PROMPT_STYLE as SEARCH_PROMPT_STYLE,
+        MenuInteraction, SearchSelection, PROMPT_STYLE as SEARCH_PROMPT_STYLE,
     },
-    source_line_offsets, source_view, wheel_direction, zoom_source_section, App, FileLink,
-    FileMark, Orderless, ScreenSize,
+    source_line_offsets, wheel_direction, zoom_source_section, App, FileLink, FileMark, Orderless,
+    ScreenSize,
 };
 use crate::navigation_target::{InitialTarget, JumpTarget};
 use crate::{
@@ -156,6 +156,15 @@ impl SearchSelection for MarkPicker {
     }
     fn select_index(&mut self, index: usize) {
         self.selected = index;
+    }
+}
+
+impl MenuInteraction for MarkPicker {
+    fn query_input(&mut self) -> (&mut String, &mut usize) {
+        (&mut self.query, &mut self.input_cursor)
+    }
+    fn refresh_menu(&mut self) {
+        self.refresh();
     }
 }
 
@@ -872,27 +881,7 @@ impl MarkPicker {
                             nav.accept_mark(selected, ordered, fresh, screen.width, screen.height);
                         return Action::Accepted(visit);
                     }
-                    A::Endpoint(last) => refresh_preview = self.select_endpoint(last),
-                    A::Step { amount, wrap } => {
-                        self.step(amount, wrap);
-                        refresh_preview = true;
-                    }
-                    A::Page(amount) => {
-                        self.step(amount, false);
-                        refresh_preview = true;
-                    }
-                    A::EditCommand(command)
-                        if search_ui::edit_search_query(
-                            &mut self.query,
-                            &mut self.input_cursor,
-                            Some(command),
-                            Some(key),
-                        ) == source_view::QueryEdit::Changed =>
-                    {
-                        self.refresh();
-                        refresh_preview = true;
-                    }
-                    _ => {}
+                    action => refresh_preview = self.apply_menu_action(action, key),
                 }
             }
             Event::Resize(..) => {
