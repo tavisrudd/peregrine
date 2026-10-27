@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C904
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Discovered by the C902 per-turn poll audit (codex-3, vetted by supervisor 2026-10-23)
 :CREATED_BY: opus-5.5-medium
@@ -15,6 +15,9 @@
 - DEPENDS_ON (none) → C903 [2026-10-23 Fri 15:24]
   Agent: opus-5.5-medium
   Session-ID: f6e0a83f-f5e6-409f-b018-084de4c1f053
+- Card state TODO → STARTED [2026-10-27 Tue 12:40]
+  Agent: opus-5.5-medium
+  Session-ID: 5af088f9-b20d-428b-a0bc-2bc332248475
 :END:
 #+title: C904 — Entry window owner tracks dirty and delivered state
 #+date: 2026-10-23
