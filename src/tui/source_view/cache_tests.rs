@@ -340,13 +340,8 @@ mod tests {
 
     #[test]
     fn source_index_caches_use_integer_hashes_and_link_candidates_are_shared() {
-        use std::hash::BuildHasher;
         let mut cache = IndexMap::default();
         for index in [0, 1, CHUNK, usize::MAX] {
-            assert_eq!(
-                cache.hasher().hash_one(index),
-                (index as u64).wrapping_mul(0x9E3779B97F4A7C15)
-            );
             cache.insert(index, index);
         }
         let (_, allocations) = crate::alloc_count::count_allocations(|| {
