@@ -1,0 +1,76 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C937
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   Tavis 2026-10-27: 20K LOC gained in 24h; what is duplicated
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 5af088f9-b20d-428b-a0bc-2bc332248475
+:ID: org:01a17dce-a832-734c-88ab-08344dedc030
+:ADDED: [2026-10-27 Tue 07:40]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-27 Tue 07:41]
+  Agent: opus-5.5-medium
+  Session-ID: 5af088f9-b20d-428b-a0bc-2bc332248475
+:END:
+#+title: C937 — Code volume audit of the last day
+#+date: 2026-10-27
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a17dce-a832-734c-88ab-0833f6f6ee70
+:ADDED: [2026-10-27 Tue 07:40]
+:END:
+
+Global, no single screen. Tavis observed about 20K lines gained in one day:
+=git diff --shortstat 4e1488f8 15eba4a9= (main at 2026-10-26 07:30 to main
+at 2026-10-27 07:30) shows 22,340 insertions and 2,558 deletions over 147
+commits; about 11,800 of the insertions are under =src/= and 8,600 under
+=notes/=. The largest source growth is in =src/tui/navigation.rs= and the
+new =src/tui/navigation/kill.rs= and =src/tui/navigation/buffer_list.rs=,
+then =src/tui/survey.rs=, =src/worker.rs=, =src/render.rs=, =src/tui.rs=,
+=src/tui/async_open.rs=, =src/tui/key_input.rs= and =src/document.rs=.
+Tavis asks what is duplicated. =AGENTS.md= requires one implementation per
+behaviour, built as traits over the object model.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a17dce-a832-734c-88ab-083288deffc7
+:ADDED: [2026-10-27 Tue 07:40]
+:END:
+
+Research only: no source edits, no builds, no commits.
+
+- Allowed paths: this card's =index.org= and a
+  =notes/C937/report--code-volume-2026-10-27.org= report.
+- Out of scope: fixing anything; benchmarks; cards older than the range.
+- Done when:
+  - [ ] the report splits the range's source growth into production code,
+    tests and comments/doc strings, per file or module, with the cards
+    that added each large block;
+  - [ ] it lists every duplication found: two or more implementations of
+    one behaviour, copied helpers, parallel per-mode or per-view code,
+    repeated test scaffolding that a shared fixture could hold; each with
+    file and line on both sides and the card that introduced the copy;
+  - [ ] it lists growth that looks unjustified for its feature (dead code,
+    unused generality, oversized tests, verbose comments), with a short
+    reason each;
+  - [ ] each finding has a proposed merge or removal and a rough size of
+    lines saved; findings are ranked by lines saved and risk.
+- Stop and record if: the audit would need a build or a benchmark to
+  decide a finding; record it as an open question instead.
+
+* TODO Code volume audit of the last day
+:PROPERTIES:
+:ID: org:01a17dce-a832-734c-88ab-083154927abb
+:ADDED: [2026-10-27 Tue 07:40]
+:END:
+
+Read the range with =git log --stat 4e1488f8..15eba4a9= and the per-file
+diffs, starting from the largest source files. Search the whole tree (not
+only the diff) for older code each new block duplicates. Write the report,
+then summarize the top findings here in a few lines. Findings become cards
+only after the supervisor vets them; do not run =c new=.
