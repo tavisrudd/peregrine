@@ -872,8 +872,28 @@ struct RetirementDrain {
     armed: bool,
 }
 
+#[cfg(test)]
+thread_local! {
+    static TEST_RETIREMENT_BATCH: std::cell::RefCell<Option<Arc<RetirementBatch>>> = const { std::cell::RefCell::new(None) };
+    static TEST_RETIREMENT_CONTENTION: std::cell::RefCell<Option<std::sync::mpsc::Sender<()>>> = const { std::cell::RefCell::new(None) };
+}
+
 impl RetirementBatch {
     fn enqueue(self: &Arc<Self>, value: impl Send + 'static) {
+        #[cfg(test)]
+        let mut state = if let Some(sender) = TEST_RETIREMENT_CONTENTION.take() {
+            match self.state.try_lock() {
+                Ok(state) => state,
+                Err(std::sync::TryLockError::WouldBlock) => {
+                    sender.send(()).unwrap();
+                    self.state.lock().unwrap_or_else(|e| e.into_inner())
+                }
+                Err(std::sync::TryLockError::Poisoned(error)) => error.into_inner(),
+            }
+        } else {
+            self.state.lock().unwrap_or_else(|e| e.into_inner())
+        };
+        #[cfg(not(test))]
         let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
         state.values.push_back(Box::new(value));
         if state.running {
@@ -937,6 +957,11 @@ fn retire<T: Send + 'static>(value: T) {
         drop(value);
         return;
     }
+    #[cfg(test)]
+    if let Some(batch) = TEST_RETIREMENT_BATCH.with(|batch| batch.borrow().clone()) {
+        batch.enqueue(value);
+        return;
+    }
     static BATCH: OnceLock<Arc<RetirementBatch>> = OnceLock::new();
     BATCH
         .get_or_init(|| Arc::new(RetirementBatch::default()))
@@ -961,19 +986,27 @@ pub(crate) fn retirement_submission_burst(check: impl FnOnce()) {
             self.release.recv_timeout(Duration::from_secs(3)).unwrap();
         }
     }
+    struct BatchOverride;
+    impl Drop for BatchOverride {
+        fn drop(&mut self) {
+            TEST_RETIREMENT_BATCH.take();
+        }
+    }
     let batch = Arc::new(RetirementBatch::default());
+    TEST_RETIREMENT_BATCH.set(Some(batch));
+    let _override = BatchOverride;
     let (entered, started) = std::sync::mpsc::channel();
     let (release, held) = std::sync::mpsc::channel();
-    batch.enqueue(Held {
+    retire(Held {
         entered,
         release: held,
     });
     started.recv_timeout(Duration::from_secs(3)).unwrap();
     let (send, received) = std::sync::mpsc::channel();
     for _ in 0..40 {
-        batch.enqueue(Probe(send.clone()));
+        retire(Probe(send.clone()));
     }
-    batch.enqueue((vec![0_u8; 1024 * 1024], Probe(send)));
+    retire((vec![0_u8; 1024 * 1024], Probe(send)));
     check();
     release.send(()).unwrap();
     for _ in 0..41 {
@@ -6267,13 +6300,13 @@ mod tests {
         batch.enqueue(Probe(send.clone()));
         assert!(received.recv_timeout(Duration::from_secs(3)).unwrap());
         idle.recv_timeout(Duration::from_secs(3)).unwrap();
-        let (attempting, attempted) = std::sync::mpsc::channel();
+        let (contended, observed) = std::sync::mpsc::channel();
         let other = Arc::clone(&batch);
         let thread = std::thread::spawn(move || {
-            attempting.send(()).unwrap();
+            TEST_RETIREMENT_CONTENTION.set(Some(contended));
             other.enqueue(Probe(send));
         });
-        attempted.recv_timeout(Duration::from_secs(3)).unwrap();
+        observed.recv_timeout(Duration::from_secs(3)).unwrap();
         release.send(()).unwrap();
         thread.join().unwrap();
         assert!(received.recv_timeout(Duration::from_secs(3)).unwrap());
