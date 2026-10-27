@@ -544,15 +544,18 @@ mod tests {
         }
     }
 
-    #[test]
-    #[ignore = "quiet-host timing; supervisor GO required"]
-    fn pool_wake_profile() {
-        assert!(rdtscp_available());
-        let samples: usize = std::env::var("OV_HOP_SAMPLES")
-            .unwrap_or_else(|_| "500".into())
-            .parse()
-            .unwrap();
-        assert!((1..=100_000).contains(&samples));
+    struct ProfileConfig {
+        samples: usize,
+        gap: Duration,
+        caller: crate::worker::CpuMask,
+        destination: crate::worker::CpuMask,
+        hz: u64,
+    }
+
+    fn profile_config(default_samples: usize, minimum: usize) -> ProfileConfig {
+        let samples =
+            std::env::var("OV_HOP_SAMPLES").map_or(default_samples, |value| value.parse().unwrap());
+        assert!((minimum..=100_000).contains(&samples));
         let gap = sample_gap(std::env::var("OV_HOP_GAP_US").ok().as_deref()).unwrap();
         let original = pool::current_mask().unwrap();
         let mask = |key| {
@@ -564,6 +567,26 @@ mod tests {
         let caller = mask("OV_HOP_CALLER_CPU");
         let destination = mask("OV_HOP_DEST_CPU");
         let hz = tsc_hz().unwrap();
+        ProfileConfig {
+            samples,
+            gap,
+            caller,
+            destination,
+            hz,
+        }
+    }
+
+    #[test]
+    #[ignore = "quiet-host timing; supervisor GO required"]
+    fn pool_wake_profile() {
+        assert!(rdtscp_available());
+        let ProfileConfig {
+            samples,
+            gap,
+            caller,
+            destination,
+            hz,
+        } = profile_config(500, 1);
         pool::preserve_startup_affinity(destination, |message| panic!("{message}"));
         caller.apply().unwrap();
         let caller_tid = tid();
@@ -581,22 +604,13 @@ mod tests {
     #[ignore = "quiet-host timing; supervisor GO required"]
     fn hop_profile() {
         // Each arm is a fresh process. Capture all diagnostic input before loops.
-        let samples: usize = std::env::var("OV_HOP_SAMPLES")
-            .unwrap_or_else(|_| "2000".into())
-            .parse()
-            .unwrap();
-        assert!((500..=100_000).contains(&samples));
-        let gap = sample_gap(std::env::var("OV_HOP_GAP_US").ok().as_deref()).unwrap();
-        let original = pool::current_mask().unwrap();
-        let mask = |key| {
-            std::env::var(key).ok().map_or_else(
-                || original.clone(),
-                |cpu| pool::single_cpu(cpu.parse().unwrap()),
-            )
-        };
-        let caller = mask("OV_HOP_CALLER_CPU");
-        let destination = mask("OV_HOP_DEST_CPU");
-        let hz = tsc_hz().unwrap();
+        let ProfileConfig {
+            samples,
+            gap,
+            caller,
+            destination,
+            hz,
+        } = profile_config(2000, 500);
         let hardware = MonitoredWait::detect(Some(0)).expect("production MWAITX unavailable; stop");
         pool::preserve_startup_affinity(destination.clone(), |message| panic!("{message}"));
         caller.apply().unwrap();
