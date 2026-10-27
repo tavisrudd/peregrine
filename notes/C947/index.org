@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C947
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C937 week audits 2026-10-27
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,49 @@
 :ID: org:01a17e09-043f-7134-94ec-93f4aec476e1
 :ADDED: [2026-10-27 Tue 08:44]
 :END:
+:CLOCK:
+CLOCK: [2026-10-27 Tue 10:23]--[2026-10-27 Tue 10:24] => 0:01
+CLOCK: [2026-10-27 Tue 10:25]--[2026-10-27 Tue 10:27] => 0:02
+CLOCK: [2026-10-27 Tue 10:27]--[2026-10-27 Tue 10:29] => 0:02
+CLOCK: [2026-10-27 Tue 10:30]--[2026-10-27 Tue 10:34] => 0:04
+CLOCK: [2026-10-27 Tue 10:39]--[2026-10-27 Tue 10:40] => 0:01
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-27 Tue 10:21]
+  Agent: opus-5.5-medium
+  Session-ID: 5af088f9-b20d-428b-a0bc-2bc332248475
+- Clock-in [2026-10-27 Tue 10:23]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a17e62-d2e4-7132-93c3-597850e08c0c
+- Clock-out [2026-10-27 Tue 10:24]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a17e62-d2e4-7132-93c3-597850e08c0c
+- Clock-in [2026-10-27 Tue 10:25]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17dcf-496d-72a2-9d97-97f66fac4542
+- Clock-out [2026-10-27 Tue 10:27]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17dcf-496d-72a2-9d97-97f66fac4542
+- Clock-in [2026-10-27 Tue 10:27]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a17e62-d2e4-7132-93c3-597850e08c0c
+- Clock-out [2026-10-27 Tue 10:29]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a17e62-d2e4-7132-93c3-597850e08c0c
+- Clock-in [2026-10-27 Tue 10:30]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a17e62-d2e4-7132-93c3-597850e08c0c
+- Clock-out [2026-10-27 Tue 10:34]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a17e62-d2e4-7132-93c3-597850e08c0c
+- Clock-in [2026-10-27 Tue 10:39]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17dcf-496d-72a2-9d97-97f66fac4542
+- Clock-out [2026-10-27 Tue 10:40]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17dcf-496d-72a2-9d97-97f66fac4542
+- Card state STARTED → DONE [2026-10-27 Tue 10:40]
+  Note: 5148f00b test -33; observer and perf-decode merges not worth it
   Agent: opus-5.5-medium
   Session-ID: 5af088f9-b20d-428b-a0bc-2bc332248475
 :END:
@@ -53,10 +94,15 @@ measured workload, statistic or receipt field.
 - Stop and record if: a merge would weaken an assertion or needs a branch
   on its caller.
 
-* TODO Plan
+* DONE Plan
 :PROPERTIES:
 :ID: org:01a17e09-7e38-763d-813b-d160ab5a372a
 :ADDED: [2026-10-27 Tue 08:45]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-27 Tue 10:40] \\
+  Agent: opus-5.5-medium
+  Session-ID: 5af088f9-b20d-428b-a0bc-2bc332248475
 :END:
 Write the plan under this heading before changing any code, then report
 =ready= with a message starting =plan:= and wait. The review worker and
@@ -71,10 +117,203 @@ and only the approved items. The plan names:
   reach a hot path;
 - the commit order, one finding per commit, and the risks.
 
-* TODO Python harness dedup from the week audit
+Work in the finding order below, one finding per commit. Estimates are net
+production / test lines and include shared owners; verify the actual totals
+in each commit and stop if the complete branch does not shrink harness code.
+
+1. [[id:org:01a17df8-4cd9-743b-81b0-bb3fc91ea5d2][Terminal observer]]: extract private tmux transport into a new
+   =scripts/tmux_observer.py= for =bench_motion.py= and
+   =interaction_stats_check.py=; estimate -45 to -70 / +30 to +50 lines.
+   Pass session, environment, capture arguments, deadline, polling interval
+   and error policy explicitly. Preserve exact commands, ordering, timeouts,
+   cleanup ownership and messages. Share named-command mechanics only where
+   their key sequences remain identical. Keep the distinct dump polling rules
+   unless a shared primitive preserves all assertions and frame consumption.
+   Keep motion sender, PID/affinity checks, counters and completion parsing in
+   motion; no new subprocess or wait inside its counted interval. Keep zoxide
+   setup and literal entry in attribution. Extend motion's timeout ownership,
+   nonblocking send and counting-boundary tests; add mocked transport tests for
+   command order, failures, cleanup and both capture/poll policies. Exercise
+   the existing attribution observer at both widths in its dry run.
+2. [[id:org:01a17df8-4cd9-743b-81b0-bb3b874f24ad][Nearest-rank summaries]]: put selection in a new
+   =scripts/nearest_rank.py= for =bench_motion.py=, =bench_ab.py= and
+   =interaction_latency_check.py=; estimate -8 to -15 / +20 to +30 lines.
+   Callers retain their existing quantiles, empty shapes, names, counts and
+   maximum; preserve each rounding result, including boundary cohorts. Keep
+   the motion and A/B percentile tests; add empty, singleton, ties and rank
+   boundary checks for all three receipt shapes against their current results.
+3. [[id:org:01a17df8-4cd9-743b-81b0-bb3df115f59b][Browser observer setup]]: extract =browser-demo/observer.cjs= for
+   =check.cjs=, =memory-check.cjs= and =memory-probe-check.cjs=; estimate
+   -25 to -40 / +20 to +35 lines. Preserve executable selection, launch
+   options, viewports, screen row range and join delimiter, wait predicates,
+   timeouts and failure diagnostics. Keep pre-navigation routes and every
+   allocator case's fresh page and guest. Existing browser assertions remain;
+   add mocked page tests for text extraction and lifecycle/route order, then
+   run each existing observer as its dry run. A changed completion condition
+   or warmed guest would invalidate the memory comparison.
+4. [[id:org:01a17e00-18b0-7005-8438-f0b7b8d67e3f][Retained-arm test command]]: add =run_fast= to the existing fixture in
+   =scripts/test_retain_bin.py=; estimate 0 / -30 to -45 lines. Return the
+   process and leave success checks at their call sites, including the expected
+   dirty-worktree failure. The existing fast-arm tests retain root isolation,
+   digest, identity, build-count and no-clean assertions; run that test suite.
+5. [[id:org:01a17e00-18b0-7005-8438-f0b2ed1ed9d0][Saved perf decoding]]: put offline decode beside =parse_perf= in
+   =scripts/pool_wake_profile.py=, used by =key_worker_profile.py=; estimate
+   -5 to -10 / +20 to +30 lines. Inject the existing execution policy and
+   preserve the distinct reuse conditions, deadlines, errors and artifact
+   paths. Keep recovery and trace-loss tests; add tests for reuse, decoder
+   failure and loss before writing or parsing, and both execution policies.
+
+Delete no tests or assertions and replace no test family with a property test:
+these existing cases exercise distinct caller contracts. Run affected unit
+suites and one dry run per script, comparing command/workload, statistics and
+all receipt fields to the control. Request quiet-host clearance before any
+wall-time dry run. These changes affect harnesses, not viewer hot paths; run
+=bench_fast.py= fast-tier guard for the benchmark-script changes as well.
+Stop and record if any merge needs a caller branch, weakens an assertion,
+changes a measured interval or receipt, or cannot retain a shrinking total.
+
+
+** Plan review 2026-10-27
+:PROPERTIES:
+:ID: org:01a17e66-e0b7-735c-a8be-5df9590ea212
+:ADDED: [2026-10-27 Tue 10:27]
+:END:
+Verdict: approve; 0 defects. Reviewed before implementation at =f65ffc57=.
+All five findings name a shared helper/owner and preserve caller policy.
+This does not redo C940's abandoned comparison-arm scheduler or frontend-
+startup context manager: neither comparison.py nor frontend_startup_check.py
+is proposed. Nearest-rank selection is a separate audited primitive from
+arm scheduling and scalar min/median/max summaries.
+
+tmux_observer owns transport/lifetime only. The explicit capture, deadline,
+polling and error policies preserve motion's measured boundary and the
+attribution observer's different frame/dump rules. Keep the persistent
+nonblocking sender, PID/affinity checks and completion parser in motion;
+do not substitute a subprocess per key. The proposed MotionTests extensions,
+mocked command/capture/failure/cleanup checks and attribution dry run at both
+widths cover those boundaries. Run through the existing --selection-readiness-
+dry-run path where applicable, not a new latency study.
+
+nearest_rank owns selection, not the receipt dictionary. Existing callers
+have different quantiles and empty results: bench_ab returns None,
+interaction_latency_check returns an n=0 dictionary, and motion has its
+own quantile set. Preserve keys, insertion order, count/max and each current
+rounding result, including integer versus floating rank arithmetic at
+boundary cohorts. The existing motion/A-B tests and proposed cross-caller
+fixtures must compare exact pre-extraction outputs, not merely call the
+new helper as both oracle and implementation. Do not normalize receipts.
+
+observer.cjs can own browser/page setup and text extraction, with explicit
+screen-versus-scrollback range and route-before-navigation policy. Keep
+functions evaluated in the page self-contained rather than closing over
+Node-only helper bindings. Mocked lifecycle/route tests plus all three
+existing observer runs are needed; each allocator case must retain a fresh
+page/guest, exact completion predicate and original viewport/options.
+
+run_fast belongs in the existing retained-bin test fixture and returns the
+process; success and deliberate dirty-tree failure remain caller assertions.
+The existing fast-arm unit suite exercises the real mock-tool transaction,
+root isolation, digests, identity, counts and no-clean behavior. This is
+distinct from changing the production retention recipe or its workload.
+
+Saved perf decoding belongs beside the existing parse_perf, with execution
+policy injected. Preserve pool's deadline/recovery-only behavior and its
+is_file reuse test versus key-worker's existing exists policy, paths and
+error semantics. Run both existing profile unit modules, the proposed loss/
+failure/reuse tests and offline saved-input dry runs. No collection workload
+is needed merely to exercise analyze/recovery after helper extraction.
+
+The proposed per-script unit suites and dry runs, with control comparison of
+commands/workload, statistics, schema and formatting, are appropriate.
+A successful exit alone is insufficient. Hold any wall-time dry run for
+measure/GO; use existing fixtures/offline modes where possible. The stated
+fast-tier guard covers benchmark-script changes without changing counters
+or adding another measured workload. No receipt field, statistic, workload,
+output policy or measured-interval change is approved.
+
+No test/assertion deletion or property replacement is proposed. These cases
+retain distinct adapter policies rather than duplicate logical assertions.
+The estimates include helper/test costs; their midpoint shrinks overall,
+but their worst combination does not guarantee shrinkage. Enforce the
+actual total gate and record a finding as not worth merging if supporting
+abstraction costs consume its value. Do not claim the audit's gross savings
+as net results. One finding per commit and the stated stop rules preserve
+reviewability. This review ran no builds, tests or measurements.
+
+* DONE Python harness dedup from the week audit
+The terminal and browser observer findings are not worth it: shared observer
+adds code and risks receipt comparability. The nearest-rank merge is also
+out of scope; its added tests exceed its estimated saving. The revised scope
+is the retained-arm command and saved perf decoding, each only if it shrinks
+including tests.
+
+The retained-arm fixture shares invocation setup while retaining the existing
+success and dirty-worktree assertions. Commit =2480a598= changes production
+by 0 lines and tests by -33 lines; its unit suite passes.
+
+The saved perf decoding merge is not worth it under the shrink condition. A
+policy-preserving draft added 5 production lines before adding its required
+failure, loss and reuse tests. The callers retain different file checks,
+execution deadlines and errors, and the draft was removed. Both profile unit
+suites pass with the existing decoder paths. No timing workload was run.
+
+The nearest-rank merge is dropped by the approval conditions: its estimated
+8–15 production lines saved would cost 20–30 test lines. Existing rounding
+and receipt shapes remain unchanged.
+
+The first terminal-observer extraction was not retained: a shared capture,
+poll and command-entry helper added 30 lines while its two callers lost a
+net 9, for a net increase of 21 production lines and no test-line change.
+It did not yet merge lifetime handling. At the most favorable remaining plan
+estimates, browser saves 40 lines, retained-arm tests 45, and perf decoding
+saves 10 but adds 20 test lines. Together with this draft that projects 54
+lines saved, below the required 60. These are estimates, not proof that a
+different extraction cannot meet the target. The draft was not committed.
+The local motion unit run could not complete because its Python lacked pyte;
+no dry run or benchmark was attempted. The draft was removed.
 :PROPERTIES:
 :ID: org:01a17e09-043f-7134-94ec-93f18e6f8f6f
 :ADDED: [2026-10-27 Tue 08:44]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-27 Tue 10:40] \\
+  Agent: opus-5.5-medium
+  Session-ID: 5af088f9-b20d-428b-a0bc-2bc332248475
+:END:
 
 Merge in rank order; run each script's unit tests and one dry run.
+
+** Review 2026-10-27
+:PROPERTIES:
+:ID: org:01a17e72-acd5-76b8-ac45-422ef205786a
+:ADDED: [2026-10-27 Tue 10:40]
+:END:
+Commit =2480a598=: land; 0 defects. Reviewed against =9d7931b6=.
+The sole changed file is
+[[file-rev:5148f00b:scripts/test_retain_bin.py][scripts/test_retain_bin.py]].
+The observer, percentile and perf-decode drafts are absent from the branch;
+no measured harness, receipt, statistic or production script changes.
+
+run_fast receives revision, arm, repository and test id explicitly, retaining
+exact argv, repository-specific executable/cwd, environment construction,
+text capture and 30-second timeout. It returns CompletedProcess without
+check=True or a success assertion, preserving callers that expect failure.
+Every successful invocation retains its call-site return-code assertion,
+including the initial successful setup in the dirty-worktree test.
+
+Both checkout roots still run their own script/cwd and distinct environment
+id; the existing assertions verify private worktree/target roots, unequal
+frozen artifacts, exactly two builds and root-local reuse on the second
+pass. Arm reuse, profile invalidation, digest/artifact identity and no-clean
+checks remain unchanged. Dirty-worktree rejection still expects status 1,
+its diagnostic and the exact unchanged marker bytes. No assertion moves
+past another command or changes its observation point.
+
+Git confirms 13 insertions and 46 deletions: test net -33, production zero.
+The retained-arm suite is recorded passing; unchanged profile suites also
+pass after their draft was dropped. Missing pyte affected only the discarded
+motion draft's validation and is not evidence against this isolated fixture
+commit. No observer dry run, timing run or fast gate is needed for unchanged
+measured scripts. This review inspected the one commit and checked the diff
+without builds, tests or measurements. No separate preexisting defect was
+established.
