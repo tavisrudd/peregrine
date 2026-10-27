@@ -42,12 +42,7 @@ impl FileMonitor {
     where
         I: Iterator<Item = Arc<ResourceData>> + Clone,
     {
-        let mut current = self.resources.iter();
-        if resources
-            .clone()
-            .all(|new| current.next().is_some_and(|old| Arc::ptr_eq(old, &new)))
-            && current.next().is_none()
-        {
+        if same_resource_set(&self.resources, resources.clone()) {
             return;
         }
         self.job = None;
@@ -194,6 +189,29 @@ impl FileMonitor {
         update
     }
 }
+
+/// Resource identity is the subscription key, independent of selected-window
+/// order. The visible frame set is small and bounded, so membership scans avoid
+/// allocating a temporary set on every reconciliation.
+fn same_resource_set<I>(current: &[Arc<ResourceData>], mut incoming: I) -> bool
+where
+    I: Iterator<Item = Arc<ResourceData>> + Clone,
+{
+    let mut ordered = incoming.clone();
+    if current
+        .iter()
+        .all(|old| ordered.next().is_some_and(|new| Arc::ptr_eq(old, &new)))
+        && ordered.next().is_none()
+    {
+        return true;
+    }
+
+    current
+        .iter()
+        .all(|old| incoming.clone().any(|new| Arc::ptr_eq(old, &new)))
+        && incoming.all(|new| current.iter().any(|old| Arc::ptr_eq(old, &new)))
+}
+
 /// The observation payload is already queued before its cause is announced.
 /// Resource identity uses the shared bounded snapshot format, without formatting.
 fn file_changed(path: &std::path::Path) {
@@ -521,6 +539,41 @@ mod tests {
         assert!(monitor.job.is_some());
         monitor.reconcile(std::iter::empty());
         assert!(monitor.job.is_none());
+    }
+
+    #[test]
+    fn focus_only_resource_reorder_keeps_subscription_without_allocating() {
+        let selected = File::new("focus-reorder-selected");
+        let parked = File::new("focus-reorder-parked");
+        let selected_resource = selected.resource();
+        let parked_resource = parked.resource();
+        let (mut monitor, _send) = quiet(selected_resource.clone());
+        monitor.resources.push(parked_resource.clone());
+        monitor.observed = loaded_baselines(&monitor.resources);
+        let subscription = monitor.subscription;
+
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            monitor.reconcile(
+                std::iter::once(parked_resource.clone())
+                    .chain(std::iter::once(selected_resource.clone())),
+            );
+        });
+
+        assert_eq!(allocations, 0);
+        assert_eq!(monitor.subscription, subscription);
+        assert!(monitor.job.is_none(), "focus reorder restarted the monitor");
+        assert!(
+            monitor.receive.is_some(),
+            "focus reorder replaced its receiver"
+        );
+        assert!(monitor
+            .resources
+            .iter()
+            .any(|resource| Arc::ptr_eq(resource, &selected_resource)));
+        assert!(monitor
+            .resources
+            .iter()
+            .any(|resource| Arc::ptr_eq(resource, &parked_resource)));
     }
 
     #[test]

@@ -602,6 +602,9 @@ projection receiver -> provenance check -> compact window capture
   agree. The worker still probes immediately, publishing changes since loading
   and resolving conflicting or unknown stamps. Unchanged baselines and successful
   renewal are maintenance; real changes capture their own bounded target path.
+  Reconciliation compares visible resource identity by membership rather than
+  selected-window order, so focus changes within an unchanged set retain the
+  subscription, baselines and worker without allocating on the UI loop.
 - =src/tui/disk_log.rs=: the optional JSON Lines log of =*log*='s error and =PERF= entries
   (=config.toml= =[log]=), fed from =MessageLog=, written by a named thread.
 - =src/tui/config.rs=: the one reader of =config.toml= at start-up (=[log]=,
