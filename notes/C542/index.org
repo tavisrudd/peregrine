@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C542
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C141 independent review found overlay-specific raw keyboard decoders beyond the native view-handler scope.
 :CREATED_BY: gpt-6.1-sol-medium
@@ -10,8 +10,28 @@
 :ID: org:01a13603-0dd9-72a8-9b5f-e86a70b0f76a
 :ADDED: [2026-10-13 Tue 09:05]
 :END:
+:CLOCK:
+CLOCK: [2026-10-26 Mon 19:23]--[2026-10-26 Mon 19:37] => 0:14
+CLOCK: [2026-10-26 Mon 19:37]--[2026-10-26 Mon 20:10] => 0:33
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-26 Mon 19:23]
+  Agent: opus-5.5-medium
+  Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
+- Clock-in [2026-10-26 Mon 19:23]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17a1d-0ec7-74a0-a46e-69b2e4b5ef4a
+- Clock-out [2026-10-26 Mon 19:37]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17a1d-0ec7-74a0-a46e-69b2e4b5ef4a
+- Clock-in [2026-10-26 Mon 19:37]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17a1d-0ec7-74a0-a46e-69b2e4b5ef4a
+- Clock-out [2026-10-26 Mon 20:10]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17a1d-0ec7-74a0-a46e-69b2e4b5ef4a
+- Card state STARTED → DONE [2026-10-26 Mon 20:21]
+  Note: Landed 182a3b81 (reviewed, 0 defects)
   Agent: opus-5.5-medium
   Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
 :END:
@@ -48,16 +68,105 @@ with unbound control keys inert. Preserve cancellation origins, provider leases,
 preview ownership, command availability and prefix precedence. Validate desktop
 and phone terminals and compare the affected input path with a retained control.
 
-* TODO Resolve overlay menu input through its keymap
+
+Allowed implementation paths: =src/tui/command_palette.rs=,
+=src/tui/choice_list.rs=, =src/tui/theme_picker.rs=,
+=src/tui/mark_picker.rs=, =src/tui/xref.rs=, =src/tui/file_picker.rs=,
+=src/tui/search_ui.rs= and its editor, =src/tui/keymap.rs=,
+=src/tui/help.rs= and the existing admission/execution seam in =src/tui.rs=.
+Their tests, existing terminal checkers, README command documentation,
+drawing/input, navigation/pickers, UI-testing and measurement context docs,
+and this card are included. These are existing menu/input owners.
+
+Out of scope: mouse-command redesign (C365), new executors or query owners,
+changes to matching, provider leases, preview timing/readiness policy,
+ordinary command eligibility or unrelated keymaps. Existing named shared
+menu/minibuffer operations remain the common implementation.
+
+Done when:
+- [X] The palette and confirmed sibling menu handlers interpret resolved
+  commands, with raw events retained only for text/pointer/resize payloads.
+- [X] Palette bindings identify named commands in its minor-mode keymap;
+  generated *help* documents their names, doc strings and bindings. Existing
+  M-x origin/payload eligibility remains unchanged.
+  Default selection, editing, paging, finish and cancellation behavior stays
+  identical, including established modifier aliases and mark-menu Tab keys.
+- [X] Rebinding and unbinding selection, editing and finish keys changes
+  actual execution. Unbound controls are inert; overrides and prefixes retain
+  precedence. Acceptance revalidates the original owner and availability.
+- [X] Existing owners retain cancellation origins, provider leases and
+  preview disposition. Real-terminal checks and opened screenshots pass at
+  100 and 54 columns, including the generated *help* bindings.
+- [X] Formatting, focused tests, warning-free clippy, final rebased workspace
+  tests against the live Org corpus and docs/card checks pass. The standard
+  retained fast instruction guard passes on core 20; new warm loops require
+  allocation coverage. The guard covers warm input, not menu latency.
+
+Stop and record if:
+- A new owner, copied implementation or user-visible policy is needed;
+  ask first. Similar existing menu/input owners may be extended and recorded.
+- Correct command admission requires changing preview readiness, origin
+  restoration or ordinary command eligibility instead of reusing its owner.
+- Two approaches or about two hours fail to meet these gates.
+
+* DONE Resolve overlay menu input through its keymap
 :PROPERTIES:
 :ID: org:01a13603-0dd9-72a8-9b5f-e8679d426ccd
 :ADDED: [2026-10-13 Tue 09:05]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-26 Mon 20:10] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17a1d-0ec7-74a0-a46e-69b2e4b5ef4a
 :END:
 
 Replace physical-key interpretation with resolved command admission while
 retaining genuine text and pointer payload. Extend the common input contract
 only where a menu needs an explicit option. Stop after the affected overlays
 satisfy their ownership and changed-binding gates.
+
+** Current implementation
+:PROPERTIES:
+:ID: org:01a17b4a-d254-70ad-98a0-3475d1706157
+:ADDED: [2026-10-26 Mon 19:57]
+:END:
+The five confirmed menu adapters consume resolved shared commands through
+=interpret_menu_command= and the query editor. Keys supply character payload
+only; unbound controls cannot cancel, accept, select or edit. The runner reuses
+one resolution and retains original-owner acceptance checks. Pointer, resize,
+preview readiness, cancellation and provider-release owners are unchanged.
+
+The same file-picker owner also serves marked buffers, so its existing
+buffer-search map receives the established aliases. Modified Escape, Return
+and Backspace and mark-menu Tab aliases are explicit binding data. The existing
+key-label parser now recognizes =<delete>=, matching its own emitted label.
+No new interactive commands or M-x eligibility rules are introduced.
+
+Per-key work is one shared command interpretation and the existing selection
+or edit operation. Added alias registration is bounded map construction at
+startup; there are no new per-row or per-frame loops. The default fast guard
+covers warm input and drawing, not external-menu latency or map construction.
+
+Focused default-key and changed-command regressions pass. Real-terminal
+checks at 100 and 54 columns pass for all five menus, marked buffers and
+shared native searches. Retained traces prove one named insertion and outcome
+per character, the original mode and the actual menu implementation. Unicode
+editing, selection, cancellation, acceptance and map replacement pass. Opened
+screenshots show a fitted populated palette and readable generated *help*
+bindings and descriptions at both widths. The M-x eligibility checker also
+passes its ordinary Org/source/directory and retained-picker cases.
+
+Ready for review at =182a3b81=. Formatting, warning-free clippy, focused
+regressions and the final rebased workspace suite pass against the live
+repository Org corpus. Docs and card checks pass. No open question remains.
+
+The retained fast instruction guard passes on core 20, comparing =203f7888=
+with =182a3b81=. Median instruction changes are -0.09% to -0.06%; interleaved
+A/A medians are -0.01% to +0.03%. This finds no warm input/drawing regression;
+it does not measure external-menu latency or startup map construction.
+
+[[file-rev:182a3b81:src/tui/search_ui.rs][Shared command interpretation]]
+and [[file-rev:182a3b81:scripts/interaction_stats_check.py][terminal observer]].
 
 ** Reproduction
 :PROPERTIES:
@@ -73,3 +182,75 @@ The finding is confirmed at the code boundary; no binding-change UI replay was
 needed to establish that raw handler.
 
 Evidence: [[file-rev:02b57f37:src/tui/command_palette.rs][command palette raw input handler]] (lines 233-282; mouse branch begins at 284).
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a17b38-6a4e-70b3-92f2-310ed30a27ba
+:ADDED: [2026-10-26 Mon 19:37]
+:END:
+The confirmed raw consumers are the command palette, flat file picker, mark
+picker, shared choice list and xref picker. Their menu/minibuffer bindings
+already name shared commands, so their control paths can reuse the existing
+resolved-command interpreter and query editor without another executor.
+
+The requested M-x listing conflicts with the current explicit eligibility
+contract: the palette's own query is excluded from CommandContext. Menu/edit
+commands are offered only when the original view has a native query, and
+self-insert is always excluded because it needs a real input payload. Palette
+acceptance closes its panel before checking the selected command against that
+original owner. This is an intentional boundary, not another raw-key branch.
+
+Should this card retain those eligibility rules while making the existing
+named bindings authoritative, or add palette-owned controls that M-x lists
+and executes against the still-open palette? The latter needs named accept
+and self-insert behavior defined without reinterpreting ordinary native-search
+commands or inventing text payload. This is the user-visible policy decision
+in the stop rule. No source changes have been made.
+
+Eligibility: [[file-rev:6f342c04:src/tui/keymap.rs][command context and availability]].
+Acceptance: [[file-rev:6f342c04:src/tui/command_palette.rs][palette entries and owner validation]].
+
+** Eligibility decision
+:PROPERTIES:
+:ID: org:01a17b3d-a73b-765b-a2e3-06b37853445c
+:ADDED: [2026-10-26 Mon 19:43]
+:END:
+The user chose existing origin/payload eligibility (2026-10-26). Make shared
+named bindings authoritative in all five confirmed menus. Add no palette-owned
+controls and no M-x entries acting on the open palette. Minibuffer commands
+remain documented in *help* and work only inside their owning minibuffer.
+The earlier M-x-listing requirement is superseded by this decision.
+
+** Review 2026-10-26
+:PROPERTIES:
+:ID: org:01a17b5f-1bd2-73ee-b897-732ad6295c80
+:ADDED: [2026-10-26 Mon 20:19]
+:END:
+=182a3b81=: land. No defects found.
+
+All five menu keyboard adapters use the
+[[file-rev:182a3b81:src/tui/search_ui.rs][shared resolved-command interpreter]]
+and query editor. Physical keys supply text and release filtering, not
+selection, editing or finish authority. Pointer/resize handling stays with
+existing owners. The runner resolves once; acceptance still revalidates the
+original owner and availability. Origin/payload eligibility is unchanged.
+
+Focused changed-command, unbound-control, alias and mark-endpoint tests pass.
+Forcing each adapter back through physical shipped-key lookup makes all five
+adapter regressions fail. Temporary source edits were restored. Modified
+Escape/Return/Backspace and mark Tab aliases are binding data; directory
+commands retain their existing file-picker route. No new per-frame loop or
+query owner is introduced.
+
+Independent private-terminal sweeps pass at 100 and 54 columns for all five
+menus, marked buffers and shared searches. Retained events prove one named
+insertion and completion per character with the original mode and actual
+menu implementation. Unicode editing, selection, cancellation, acceptance
+and map replacement pass. Separate M-x mode/state and retained-picker origin
+checks pass at both widths. Opened screenshots show populated palettes and
+readable generated *help* names, bindings and doc strings.
+
+The exact-tip core-20 fast receipt passes with interleaved A/A; it covers
+warm input/drawing, not menu latency or startup alias registration. It was
+not rerun. The worker records formatting, clippy and final workspace tests
+as passing. Routed context documents match the resolved-command contract.

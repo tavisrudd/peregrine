@@ -1,0 +1,44 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C934
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Full workspace run 2026-10-26 after C542 landed: dropping_link_worker_cancels_and_reaps_the_client panicked at src/tui/external.rs:1018 with 'Text file busy (os error 26)' (ETXTBSY: a stub script executed while another thread still holds it open for writing); the rerun passed
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 537841f5-8286-464c-bc86-e879d28e6ba8
+:ID: org:01a17b60-c913-73ac-ae50-09cea17a6d70
+:ADDED: [2026-10-26 Mon 20:21]
+:END:
+#+title: C934 — Link handoff test flakes with Text file busy
+#+date: 2026-10-26
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a17b60-c913-73ac-ae50-09cd0a62d8a0
+:ADDED: [2026-10-26 Mon 20:21]
+:END:
+
+Link handoff test flakes with Text file busy
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a17b60-c913-73ac-ae50-09cc0d5ee04a
+:ADDED: [2026-10-26 Mon 20:21]
+:END:
+
+Define allowed paths and acceptance evidence before implementation.
+
+* TODO Link handoff test flakes with Text file busy
+:PROPERTIES:
+:ID: org:01a17b60-c913-73ac-ae50-09cbe47f0f6e
+:ADDED: [2026-10-26 Mon 20:21]
+:END:
+
+Refine this headline into a short, concrete outcome or unit of work before
+dispatch. Put dependencies in Context and detailed steps and the stopping
+condition in this task body.
+
+Keep task notes under the relevant TODO heading. Add reports and pinned
+=file-rev:= links here as work proceeds.
