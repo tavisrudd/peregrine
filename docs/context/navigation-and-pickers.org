@@ -636,7 +636,9 @@ retain kernel waiting; this fact does not change polling or adoption.
   Producer-backed resources retain distinct packet and original snapshots;
   automatic and forced updates preserve both. Initial and content preparation
   share immutable =Diagnostics= facts. Document sections and attached source
-  interpretations report them once, through the displayed owner; generic CLI
+  interpretations report them once, through the displayed owner. Settled claims
+  read the shared reported flag before attempting its atomic exchange, so peer
+  and section clones do not write that cache line on subsequent turns; generic CLI
   output writes initial errors to stderr and exits nonzero.
 
   =document::Prepared= carries immutable document data and the runtime into

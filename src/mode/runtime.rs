@@ -20,6 +20,8 @@ pub(crate) struct Diagnostics(Option<Arc<DiagnosticMessages>>);
 struct DiagnosticMessages {
     messages: Vec<String>,
     reported: AtomicBool,
+    #[cfg(test)]
+    report_attempts: AtomicU64,
 }
 impl From<Vec<String>> for Diagnostics {
     fn from(messages: Vec<String>) -> Self {
@@ -32,6 +34,8 @@ impl From<Vec<String>> for Diagnostics {
                 .map(ov_text::sanitize_label_owned)
                 .collect(),
             reported: AtomicBool::new(false),
+            #[cfg(test)]
+            report_attempts: AtomicU64::new(0),
         })))
     }
 }
@@ -44,6 +48,11 @@ impl std::ops::Deref for Diagnostics {
 impl Diagnostics {
     pub(crate) fn claim(&self) -> Option<&[String]> {
         let messages = self.0.as_ref()?;
+        if messages.reported.load(Ordering::Acquire) {
+            return None;
+        }
+        #[cfg(test)]
+        messages.report_attempts.fetch_add(1, Ordering::Relaxed);
         (!messages.reported.swap(true, Ordering::AcqRel)).then_some(&messages.messages)
     }
 }
@@ -869,6 +878,15 @@ mod diagnostic_tests {
         let peer = messages.clone();
         assert!(!messages[0].contains('\u{1b}'));
         assert_eq!(peer.claim().unwrap().len(), 1);
+        assert_eq!(
+            messages
+                .0
+                .as_ref()
+                .unwrap()
+                .report_attempts
+                .load(super::Ordering::Relaxed),
+            1
+        );
         let (_, allocations) = crate::alloc_count::count_allocations(|| {
             for _ in 0..1024 {
                 assert!(messages.claim().is_none());
@@ -877,6 +895,39 @@ mod diagnostic_tests {
             }
         });
         assert_eq!(allocations, 0);
+        assert_eq!(
+            messages
+                .0
+                .as_ref()
+                .unwrap()
+                .report_attempts
+                .load(super::Ordering::Relaxed),
+            1,
+            "settled section and peer claims must not enter the atomic exchange"
+        );
+    }
+
+    #[test]
+    fn racing_diagnostic_claims_keep_one_canonical_winner() {
+        let messages: Diagnostics = vec!["Shared preparation warning".into()].into();
+        let gate = std::sync::Arc::new(std::sync::Barrier::new(2));
+        let jobs: Vec<_> = (0..2)
+            .map(|_| {
+                let messages = messages.clone();
+                let gate = gate.clone();
+                crate::worker::WorkerJob::spawn("Diagnostic claim test", move |_| {
+                    gate.wait();
+                    Ok(messages.claim().is_some())
+                })
+            })
+            .collect();
+        assert_eq!(
+            jobs.into_iter()
+                .filter(|job| job.wait_result().unwrap())
+                .count(),
+            1
+        );
+        assert!(messages.claim().is_none());
     }
 }
 
