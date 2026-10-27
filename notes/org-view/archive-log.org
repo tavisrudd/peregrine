@@ -737,6 +737,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-27 Tue 09:57] [[file:../C944/index.org][C944]] — 8a15c97e landed; round 2 archived (no gain)
 - [2026-10-27 Tue 10:08] [[file:../C941/index.org][C941]] — c6a865f1..31fe1e61; production -13; readiness kept
 - [2026-10-27 Tue 10:20] [[file:../C945/index.org][C945]] — e9767a7b..2562521b; test code -44
+- [2026-10-27 Tue 10:28] [[file:../C950/index.org][C950]] — 2e8bdad5 test-only; 200 pinned passes
 * meta
 :PROPERTIES:
 :LANE:     org-view

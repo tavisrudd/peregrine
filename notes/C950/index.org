@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C950
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C940 full run 2026-10-27: entry_host_flushes_before_a_gated_preview_and_failed_flush_keeps_it_unproved failed once (frame_layout is_none), passed on retry
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,42 @@
 :ID: org:01a17e40-420a-7531-bda3-fc87d772d513
 :ADDED: [2026-10-27 Tue 09:45]
 :END:
+:CLOCK:
+CLOCK: [2026-10-27 Tue 10:16]--[2026-10-27 Tue 10:18] => 0:02
+CLOCK: [2026-10-27 Tue 10:18]--[2026-10-27 Tue 10:19] => 0:01
+CLOCK: [2026-10-27 Tue 10:20]--[2026-10-27 Tue 10:26] => 0:06
+CLOCK: [2026-10-27 Tue 10:27]--[2026-10-27 Tue 10:28] => 0:01
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-27 Tue 10:14]
+  Agent: opus-5.5-medium
+  Session-ID: 5af088f9-b20d-428b-a0bc-2bc332248475
+- Clock-in [2026-10-27 Tue 10:16]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a17e5c-699d-7a22-a138-dd8566b9384c
+- Clock-out [2026-10-27 Tue 10:18]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a17e5c-699d-7a22-a138-dd8566b9384c
+- Clock-in [2026-10-27 Tue 10:18]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17dcf-496d-72a2-9d97-97f66fac4542
+- Clock-out [2026-10-27 Tue 10:19]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17dcf-496d-72a2-9d97-97f66fac4542
+- Clock-in [2026-10-27 Tue 10:20]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a17e5c-699d-7a22-a138-dd8566b9384c
+- Clock-out [2026-10-27 Tue 10:26]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a17e5c-699d-7a22-a138-dd8566b9384c
+- Clock-in [2026-10-27 Tue 10:27]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17dcf-496d-72a2-9d97-97f66fac4542
+- Clock-out [2026-10-27 Tue 10:28]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17dcf-496d-72a2-9d97-97f66fac4542
+- Card state STARTED → DONE [2026-10-27 Tue 10:28]
+  Note: 2e8bdad5 test-only; 200 pinned passes
   Agent: opus-5.5-medium
   Session-ID: 5af088f9-b20d-428b-a0bc-2bc332248475
 :END:
@@ -45,10 +79,136 @@ parallel test.
   cause before the fix and passes 200 consecutive runs after it.
 - Stop and record if: it does not reproduce in 500 runs under load.
 
-* TODO Entry host flush test flakes on frame layout
+* DONE Entry host flush test flakes on frame layout
 :PROPERTIES:
 :ID: org:01a17e40-420a-7531-bda3-fc841bf3752d
 :ADDED: [2026-10-27 Tue 09:45]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-27 Tue 10:26] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a17e5c-699d-7a22-a138-dd8566b9384c
+:END:
 
 Reproduce under load, name the cause, fix the test or report the defect.
+
+Pinned to core 19, the test reproduced the reported assertion on run 50.
+The fixture initially permits file previews without the directory gate. A
+file preview can finish during entry polling before the query selects the
+gated directory; the preview engine retains that provider while its replacement
+loads. =frame_layout= reports the retained provider's layout, not a
+successful terminal flush. The painted-owner assertion checks pointer authority.
+This points to a test ordering assumption, not a demonstrated production
+ordering defect.
+
+Plan: Make the retained-file case deterministic by settling an initial file
+preview before selecting the gated directory. Demonstrate the current layout
+assertion fails on that case, then test failed-flush authority using the
+painted witness instead of provider existence. Preserve coverage of the empty
+pane, host publication and eventual selected preview, and run 200 consecutive
+pinned tests. This is a test-only change; investigate and stop for approval
+if the deterministic case exposes a production ordering defect.
+
+The deterministic retained-file setup selected =a.org= and settled its
+preview, then selected =gated-dir= with the gate closed. It confirmed the
+displayed and selected paths before the unchanged =frame_layout().is_none()=
+assertion failed. This establishes that the assertion mistakes a retained
+provider's layout for flush authority; no production defect was exposed.
+
+The repaired test covers empty and retained panes at both widths. It checks
+failed-flush authority, host publication while the gate is closed, and the
+exact selected directory's committed preview after release. It passed 200
+consecutive runs pinned to core 19. Commit =b0176af9= passed formatting,
+clippy and the full workspace tests on the rebased tip.
+
+** Plan review 2026-10-27
+:PROPERTIES:
+:ID: org:01a17e60-17be-7356-b6f0-865da805a54c
+:ADDED: [2026-10-27 Tue 10:19]
+:END:
+Verdict: approve; 0 defects. This approves the deterministic proof and
+bounded test-only repair, not a claim that the runtime cause is already
+fully demonstrated by run 50.
+
+The static mechanism is grounded in current code: gated_source_for_test
+blocks EntrySource::load_preview, while an ordinary file preview can use
+the ungated file path. Query replacement retains a complete old provider.
+AuxiliaryPreview::frame_layout reads that displayed provider's layout;
+it is not terminal-flush evidence. The intermittent failure is therefore
+consistent with a legitimate retained-file state rather than proof of a
+production ordering defect. The planned first step must settle a known
+file preview, select the gated directory and make the unchanged assertion
+fail deterministically, confirming displayed/selected identities and the
+still-closed gate before removing it. If that proof fails, investigate;
+do not label this explanation established from the intermittent run alone.
+
+Settling the initial preview removes arrival-order uncertainty; inspecting
+the painted witness tests the correct successful-flush boundary. Neither
+timeout widening nor retry-until-pass repairs this race, and neither is
+proposed. Preserve deterministic empty and retained-provider cases at both
+widths as the plan promises. Empty means no provider; retained means the
+old provider may have layout. After a failed flush both must lack newly
+granted painted authority. After successful host publication, a retained
+old provider may legitimately be painted, but it must not prove the gated
+selected target. Keep host prompt/row publication before gate release,
+selected-preview waiting, and exact selected-target proof after release.
+A mere painted_owner.is_some after release must not mistake the old provider
+for the directory result; check selected target/generation or the existing
+committed-selection proof as well.
+
+The test still needs to fail if preview loading blocks host preparation,
+if a failed flush grants pointer authority, or if the selected preview
+cannot publish after release. Preserve those distinct assertions. The
+source must retain C751's old-provider policy; changing it just to restore
+the old layout assertion would hide a regression. Any inconsistent paint
+or ordering exposed by deterministic setup requires the supervisor's
+production-scope approval, as the plan states.
+
+The unchanged-case failure followed by 200 consecutive pinned passes is
+the card's gate. Count all post-fix runs, not only successful retries; a
+failure reopens diagnosis. No new load generator, wider timeout or repeated
+measurement cohort is authorized by this review. No builds, tests or
+measurements were run for the plan review.
+
+** Review 2026-10-27
+:PROPERTIES:
+:ID: org:01a17e67-9e53-7241-88cc-3735f632db94
+:ADDED: [2026-10-27 Tue 10:28]
+:END:
+Commit =b0176af9=: land; 0 defects. Reviewed against =f65ffc57=.
+The only changed file is
+[[file-rev:2e8bdad5:src/tui/tests/frame_present.rs][the frame-present test]].
+No production code, scheduling, gate policy or timeout was changed.
+
+The recorded deterministic pre-fix check selected and settled a.org, then
+selected gated-dir under a closed gate, confirmed displayed/selected paths
+and failed the original frame_layout().is_none assertion. That evidence
+supports the retained-provider cause identified in plan review; it is not
+merely a rerun that happened to pass. frame_layout can legitimately be Some
+without granting flush authority. No production ordering defect is exposed.
+
+The repaired matrix explicitly covers empty and retained panes at 100/54.
+It settles the same known file first, clears it only for empty cases, and
+then selects the gated directory. Query reset and insertion schedule work
+without polling between them; the test checks the exact selected path,
+closed gate, waiting state and expected retained/absent displayed target
+before preparing output. This removes uncontrolled initial-load timing.
+It does not retry the failed assertion or widen the existing waits.
+
+Failed publication must still return an error and leave painted_owner None.
+Layout presence is checked against the intentional retained-provider state,
+and no selected-target commit is accepted. The successful host flush must
+show Search: gated-dir while the preview remains waiting. Empty panes have
+no painted owner; retained panes may paint the old file, but neither proves
+the selected directory. After gate release, the test checks the exact
+source.buffer_path for gated-dir, painted authority and committed_selection
+at the actual presenter serial. Thus an old painted file cannot satisfy the
+final assertion. Host-before-preview and failed-flush regressions remain
+meaningful; selected-target proof is stronger than the original Some check.
+
+The card records 200 consecutive passes pinned to core 19, plus formatting,
+clippy and full workspace success on this rebased tip. The consecutive-run
+gate is recorded as completed, without retry-until-pass acceptance. This
+review inspected the source, scheduling path and recorded evidence; it did
+not repeat the 200 runs, build, test or measure. No separate preexisting
+correctness defect was established.
