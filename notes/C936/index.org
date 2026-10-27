@@ -1,0 +1,44 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C936
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C934's full runs 2026-10-26: worker_wakes_defer_escape_expiry_for_default_and_custom_windows (C764's regression) failed in 1 of 20 full parallel runs with 'missing worker publication' at src/tui/input_listener.rs:1513 on its custom-window refresh fixture; run 9 also failed tui::key_input::listener::tests::worker_wake_survives_probe_and_blocking_read_while_reader_is_paused (see C934 card)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 537841f5-8286-464c-bc86-e879d28e6ba8
+:ID: org:01a17bf1-7bfe-7527-9d1e-4e5bef276c8e
+:ADDED: [2026-10-26 Mon 22:59]
+:END:
+#+title: C936 — Escape wake-deferral test misses its refresh notice under load
+#+date: 2026-10-26
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a17bf1-7bfe-7527-9d1e-4e5af1e6751f
+:ADDED: [2026-10-26 Mon 22:59]
+:END:
+
+Escape wake-deferral test misses its refresh notice under load
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a17bf1-7bfe-7527-9d1e-4e5952a0ac90
+:ADDED: [2026-10-26 Mon 22:59]
+:END:
+
+Define allowed paths and acceptance evidence before implementation.
+
+* TODO Escape wake-deferral test misses its refresh notice under load
+:PROPERTIES:
+:ID: org:01a17bf1-7bfe-7527-9d1e-4e588ce18806
+:ADDED: [2026-10-26 Mon 22:59]
+:END:
+
+Refine this headline into a short, concrete outcome or unit of work before
+dispatch. Put dependencies in Context and detailed steps and the stopping
+condition in this task body.
+
+Keep task notes under the relevant TODO heading. Add reports and pinned
+=file-rev:= links here as work proceeds.
