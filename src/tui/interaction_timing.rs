@@ -889,6 +889,7 @@ impl Tracker {
                     context,
                     key: "ov.event.origin",
                     value: trace::AttributeValue::Text(match value.kind {
+                        Kind::AsyncPreview => "async_preview",
                         Kind::Startup => "startup",
                         Kind::Key => "key",
                         Kind::Mouse => "mouse",
@@ -1046,6 +1047,7 @@ fn event_group(event: &Event, kind: Kind) -> usize {
 }
 fn group(kind: Kind) -> usize {
     match kind {
+        Kind::AsyncPreview => 10,
         Kind::Startup => STARTUP_GROUP,
         Kind::Key | Kind::Mouse | Kind::Wheel | Kind::Paste => 0,
         Kind::Resize => 1,
@@ -1058,6 +1060,7 @@ fn group(kind: Kind) -> usize {
 }
 pub(super) fn origin(kind: Kind) -> trace::Origin {
     match kind {
+        Kind::AsyncPreview => trace::Origin::AsyncPreview,
         Kind::Startup => trace::Origin::Startup,
         Kind::Key => trace::Origin::Key,
         Kind::Mouse => trace::Origin::Mouse,
@@ -1073,6 +1076,7 @@ pub(super) fn origin(kind: Kind) -> trace::Origin {
 }
 pub(super) fn kind(origin: trace::Origin) -> Kind {
     match origin {
+        trace::Origin::AsyncPreview => Kind::AsyncPreview,
         trace::Origin::Startup => Kind::Startup,
         trace::Origin::Key => Kind::Key,
         trace::Origin::Mouse => Kind::Mouse,

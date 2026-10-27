@@ -21,6 +21,7 @@ pub(super) const STOP_MEMORY_SAMPLING: &str = "core/interaction-stats-memory-sam
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum Kind {
+    AsyncPreview,
     Startup,
     Key,
     Mouse,
@@ -35,7 +36,8 @@ pub(crate) enum Kind {
 }
 
 impl Kind {
-    const ALL: [Self; 11] = [
+    const ALL: [Self; 12] = [
+        Self::AsyncPreview,
         Self::Startup,
         Self::Key,
         Self::Mouse,
@@ -49,8 +51,13 @@ impl Kind {
         Self::Worker,
     ];
 
+    fn in_all_interactions(self) -> bool {
+        !matches!(self, Self::Startup | Self::AsyncPreview)
+    }
+
     fn face(self) -> FaceId {
         match self {
+            Self::AsyncPreview => faces::STATS_WORKER,
             Self::Startup => faces::STATS_TABLE_COMMAND,
             Self::Key => faces::STATS_KEY,
             Self::Mouse => faces::STATS_MOUSE,
@@ -67,6 +74,7 @@ impl Kind {
 
     pub(super) fn name(self) -> &'static str {
         match self {
+            Self::AsyncPreview => "Asynchronous previews",
             Self::Startup => "Startup",
             Self::Key => "Key",
             Self::Mouse => "Mouse",
@@ -280,11 +288,11 @@ impl Statistics {
         self.version = self.version.saturating_add(1);
         let count = &mut self.counts[kind as usize][outcome as usize];
         *count = count.saturating_add(1);
-        if outcome == Outcome::Presented {
+        if outcome == Outcome::Presented && kind != Kind::AsyncPreview {
             let count = &mut self.presented[bucket(elapsed_us)];
             *count = count.saturating_add(1);
         }
-        if let Some(us) = first_response_us {
+        if let Some(us) = first_response_us.filter(|_| kind != Kind::AsyncPreview) {
             let count = &mut self.first_response[bucket(us)];
             *count = count.saturating_add(1);
             let count = &mut self.feedback_counts[kind as usize][outcome as usize];
@@ -693,7 +701,7 @@ impl Statistics {
         }
         let mut caveats = OrgNode::new(None, "Details");
         caveats.body.push(OrgBlock::Paragraph(vec![format!(
-            "Frozen snapshot; {} lifetime records. All interactions and rolling percentiles exclude startup; its grey timeline point and separate distributions retain it. Other summaries and distributions use the retained presented results. Coalesced, cancelled, unchanged and failed events remain separate. Command attribution requires retained metadata for that exact event. Unknown denotes unavailable interactive-input command metadata. Independent File, Timer, Focus and Resize events have no UI command; worker publications without a proven cause are Unattributed worker. All named groups appear in the summary. Charts show the twelve slowest named command groups by p99; Other commands retains the remainder. Unnamed categories always remain separate. Hardware keypress, display paint and SSH arrival are excluded. Timeline: x positions are presented events in record order; other outcomes take none; latency is log-scaled from 10 µs to 50 ms, with values outside that range clamped. A mixed-color cell contains tied event types.", self.version
+            "Frozen snapshot; {} lifetime records. Asynchronous previews have their own distribution and initiating command details; All interactions, command distributions and rolling percentiles exclude them. All interactions and rolling percentiles also exclude startup; its grey timeline point and separate distributions retain it. Other summaries and distributions use the retained presented results. Coalesced, cancelled, unchanged and failed events remain separate. Command attribution requires retained metadata for that exact event. Unknown denotes unavailable interactive-input command metadata. Independent File, Timer, Focus and Resize events have no UI command; worker publications without a proven cause are Unattributed worker. All named groups appear in the summary. Charts show the twelve slowest named command groups by p99; Other commands retains the remainder. Unnamed categories always remain separate. Hardware keypress, display paint and SSH arrival are excluded. Timeline: x positions are presented events in record order; other outcomes take none; latency is log-scaled from 10 µs to 50 ms, with values outside that range clamped. A mixed-color cell contains tied event types.", self.version
         ).into()]));
         let mut command_names = OrgNode::new(None, "Command names");
         for (index, group) in groups.iter().filter(|group| group.command).enumerate() {
@@ -861,6 +869,7 @@ impl CommandCategory {
             return Self::Named(command.clone());
         }
         match sample.kind {
+            Kind::AsyncPreview => unreachable!("previews have no command distribution"),
             Kind::Startup => Self::Startup,
             Kind::File => Self::FileEvent,
             Kind::Timer => Self::TimerEvent,
@@ -921,7 +930,7 @@ fn distribution_groups(
         presented
             .iter()
             .copied()
-            .filter(|index| samples[*index].kind != Kind::Startup)
+            .filter(|index| samples[*index].kind.in_all_interactions())
             .collect(),
     )];
     for kind in Kind::ALL {
@@ -935,7 +944,10 @@ fn distribution_groups(
         }
     }
     let mut by_command = BTreeMap::<CommandCategory, Vec<usize>>::new();
-    for index in presented {
+    for index in presented
+        .into_iter()
+        .filter(|index| samples[*index].kind != Kind::AsyncPreview)
+    {
         by_command
             .entry(CommandCategory::for_sample(
                 &samples[index],
@@ -1680,7 +1692,7 @@ impl TimelinePlot {
             cell.count = cell.count.saturating_add(1);
             let origin = &mut cell.origins[sample.kind as usize];
             *origin = origin.saturating_add(1);
-            if sample.kind != Kind::Startup {
+            if sample.kind.in_all_interactions() {
                 column_samples[x / 2].push(sample.elapsed_us);
             }
         }
@@ -2289,6 +2301,60 @@ mod tests {
             let output: serde_json::Value = serde_json::from_str(&stats.dump_json()).unwrap();
             assert_eq!(output["recent_capacity"], capacity);
         }
+    }
+
+    #[test]
+    fn asynchronous_previews_have_only_their_own_distribution() {
+        let preview = Kind::ALL
+            .into_iter()
+            .find(|kind| kind.name() == "Asynchronous previews")
+            .expect("asynchronous previews need their own typed category");
+        let mut stats = Statistics::default();
+        stats.record_event_with_feedback(
+            Some(crate::event_trace::EventId(1)),
+            Kind::Key,
+            Outcome::Presented,
+            Duration::from_micros(100),
+            None,
+        );
+        stats.record_event_with_feedback(
+            Some(crate::event_trace::EventId(2)),
+            preview,
+            Outcome::Presented,
+            Duration::from_millis(120),
+            None,
+        );
+        stats.record(preview, Outcome::Cancelled, Duration::from_millis(150));
+        stats.record(preview, Outcome::Failed, Duration::from_millis(200));
+        let commands = HashMap::from([
+            (crate::event_trace::EventId(1), "core/menu-next".to_owned()),
+            (crate::event_trace::EventId(2), "core/menu-next".to_owned()),
+        ]);
+        let groups = distribution_groups(&stats.recent, &commands);
+        assert_eq!(groups[0].values, [100]);
+        let own = groups
+            .iter()
+            .find(|group| group.kind == Some(preview))
+            .unwrap();
+        assert_eq!(own.values, [120_000]);
+        assert_eq!(own.members, [1]);
+        let command = groups
+            .iter()
+            .find(|group| group.name == "core/menu-next")
+            .unwrap();
+        assert_eq!(command.values, [100]);
+        assert_eq!(command.members, [0]);
+        let plot = TimelinePlot::new(&stats.recent, stats.version, 24);
+        let mut changed = stats.recent.clone();
+        changed[1].elapsed_us = 40;
+        let other = TimelinePlot::new(&changed, stats.version, 24);
+        assert!(plot
+            .cells
+            .iter()
+            .zip(&other.cells)
+            .all(|(a, b)| a.band == b.band));
+        let dump: serde_json::Value = serde_json::from_str(&stats.dump_json()).unwrap();
+        assert_eq!(dump["recent_samples"][1]["kind"], "async_preview");
     }
 
     #[test]
@@ -3268,7 +3334,13 @@ mod tests {
         }
         assert_eq!(stats.version, (Kind::ALL.len() * Outcome::ALL.len()) as u64);
         assert_eq!(stats.counts, [[1; Outcome::ALL.len()]; Kind::ALL.len()]);
-        assert_eq!(stats.presented.iter().sum::<u64>(), Kind::ALL.len() as u64);
+        assert_eq!(
+            stats.presented.iter().sum::<u64>(),
+            Kind::ALL
+                .iter()
+                .filter(|kind| **kind != Kind::AsyncPreview)
+                .count() as u64
+        );
         let snapshot = stats.snapshot(54);
         assert_eq!(
             snapshot.version,

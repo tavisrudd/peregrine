@@ -1257,6 +1257,7 @@ fn collect(
 
 fn kind(origin: Origin) -> Kind {
     match origin {
+        Origin::AsyncPreview => Kind::AsyncPreview,
         Origin::Startup => Kind::Startup,
         Origin::Key => Kind::Key,
         Origin::Mouse => Kind::Mouse,
@@ -1372,6 +1373,19 @@ fn record_json(record: Record, epoch: Instant) -> Value {
             "trace_id": trace_id(context), "span_id": span_id(context),
             "stage": stage, "reason": reason, "generation": generation,
             "frame": frame, "serial": serial, "at_ns": ns(at),
+        }),
+        Record::PreviewOwner { id, frame, window } => json!({
+            "type": "preview_owner", "event_id": id.0, "frame": frame, "window": window,
+        }),
+        Record::PreviewCause {
+            id,
+            initiating,
+            command,
+        } => json!({
+            "type": "preview_cause", "event_id": id.0,
+            "initiating_event_id": initiating.event_id.0,
+            "initiating_trace_id": trace_id(initiating), "initiating_span_id": initiating.span_id.0,
+            "command": command.map(|command| json!({"namespace": command.namespace, "mode": command.mode, "name": command.name})),
         }),
         Record::WorkerCause {
             id,
@@ -1929,93 +1943,160 @@ mod tests {
 
     #[test]
     fn worker_attribution_survives_parent_eviction_without_following_generic_links() {
-        let mut aggregate = Aggregate::with_settings(super::super::config::Telemetry {
-            span_capacity: 16,
-            recent_capacity: 2,
-            ..Default::default()
-        });
-        let at = Instant::now();
-        retained_right(&mut aggregate, 1, at);
-        for id in [2, 3] {
-            aggregate.record(Record::EventStarted {
-                id: EventId(id),
-                origin: Origin::Worker,
-                at,
+        for origin in [Origin::Worker, Origin::AsyncPreview] {
+            let mut aggregate = Aggregate::with_settings(super::super::config::Telemetry {
+                span_capacity: 16,
+                recent_capacity: 2,
+                ..Default::default()
             });
-            aggregate.record(Record::Link {
-                context: Context::root(EventId(id)),
-                target: Context::root(EventId(1)),
-            });
-            aggregate.record(Record::EventEnded {
-                id: EventId(id),
-                class: event_trace::EventClass::Interaction,
-                origin: Origin::Worker,
-                outcome: event_trace::Outcome::Presented,
-                started: at,
-                ended: at + Duration::from_micros(10),
-                first_response: None,
-            });
-        }
-        // This typed cause arrives after completion and after the initiating
-        // command has left both the sample population and raw trace.
-        for _ in 0..16 {
-            aggregate.record(Record::Milestone {
-                id: EventId(999),
-                name: Milestone::Flushed,
-                at,
-            });
-        }
-        aggregate.record(Record::WorkerCause {
-            id: EventId(2),
-            initiating: Context::root(EventId(1)),
-            command: Some(event_trace::CommandIdentity {
+            let at = Instant::now();
+            retained_right(&mut aggregate, 1, at);
+            for id in [2, 3] {
+                aggregate.record(Record::EventStarted {
+                    id: EventId(id),
+                    origin,
+                    at,
+                });
+                aggregate.record(Record::Link {
+                    context: Context::root(EventId(id)),
+                    target: Context::root(EventId(1)),
+                });
+                aggregate.record(Record::EventEnded {
+                    id: EventId(id),
+                    class: event_trace::EventClass::Interaction,
+                    origin,
+                    outcome: event_trace::Outcome::Presented,
+                    started: at,
+                    ended: at + Duration::from_micros(10),
+                    first_response: None,
+                });
+            }
+            // This typed cause arrives after completion and after the initiating
+            // command has left both the sample population and raw trace.
+            for _ in 0..16 {
+                aggregate.record(Record::Milestone {
+                    id: EventId(999),
+                    name: Milestone::Flushed,
+                    at,
+                });
+            }
+            let command = Some(event_trace::CommandIdentity {
                 namespace: &["core"],
                 mode: None,
                 name: "forward-char",
-            }),
-        });
-        let permit = WorkerPermit::for_test();
-        let report = aggregate
-            .statistics
-            .report_trace(&aggregate.trace, &permit)
+            });
+            let initiating = Context::root(EventId(1));
+            aggregate.record(if origin == Origin::AsyncPreview {
+                Record::PreviewCause {
+                    id: EventId(2),
+                    initiating,
+                    command,
+                }
+            } else {
+                Record::WorkerCause {
+                    id: EventId(2),
+                    initiating,
+                    command,
+                }
+            });
+            if origin == Origin::AsyncPreview {
+                aggregate.record(Record::PreviewOwner {
+                    id: EventId(2),
+                    frame: 7,
+                    window: (2, 3),
+                });
+            }
+            // Retained semantic context survives eviction of the cause itself too.
+            for _ in 0..16 {
+                aggregate.record(Record::Milestone {
+                    id: EventId(999),
+                    name: Milestone::Flushed,
+                    at,
+                });
+            }
+            let permit = WorkerPermit::for_test();
+            let report = aggregate
+                .statistics
+                .report_trace(&aggregate.trace, &permit)
+                .unwrap();
+            let names = super::super::interaction_details::command_names(&report, &permit).unwrap();
+            assert_eq!(
+                names.get(&EventId(2)).map(String::as_str),
+                Some("core/forward-char")
+            );
+            assert!(
+                !names.contains_key(&EventId(3)),
+                "a generic link cannot establish a command cause"
+            );
+            assert_eq!(aggregate.statistics.count(Kind::Key, Outcome::Presented), 1);
+            assert_eq!(
+                aggregate.statistics.count(kind(origin), Outcome::Presented),
+                2
+            );
+            let detail = super::super::interaction_details::event_report(
+                &report,
+                aggregate.statistics.recent_events()[0],
+                &permit,
+            )
             .unwrap();
-        let names = super::super::interaction_details::command_names(&report, &permit).unwrap();
-        assert_eq!(
-            names.get(&EventId(2)).map(String::as_str),
-            Some("core/forward-char")
-        );
-        assert!(
-            !names.contains_key(&EventId(3)),
-            "a generic link cannot establish a command cause"
-        );
-        assert_eq!(aggregate.statistics.count(Kind::Key, Outcome::Presented), 1);
-        assert_eq!(
-            aggregate.statistics.count(Kind::Worker, Outcome::Presented),
-            2
-        );
-        let detail = super::super::interaction_details::event_report(
-            &report,
-            aggregate.statistics.recent_events()[0],
-            &permit,
-        )
-        .unwrap();
-        let text =
-            crate::org_node::write_document("", [detail], 4096, crate::org_node::Spacing::Compact)
+            let text = crate::org_node::write_document(
+                "",
+                [detail],
+                4096,
+                crate::org_node::Spacing::Compact,
+            )
+            .text;
+            assert!(text.contains("UI command: core/forward-char"), "{text}");
+            assert!(!text.contains("key unavailable"), "{text}");
+            if origin == Origin::AsyncPreview {
+                assert!(text.contains("Host: frame 7, window 2:3"), "{text}");
+                let missing = super::super::interaction_details::event_report(
+                    &report,
+                    aggregate.statistics.recent_events()[1],
+                    &permit,
+                )
+                .unwrap();
+                let missing = crate::org_node::write_document(
+                    "",
+                    [missing],
+                    4096,
+                    crate::org_node::Spacing::Compact,
+                )
                 .text;
-        assert!(text.contains("UI command: core/forward-char"), "{text}");
-        assert!(!text.contains("key unavailable"), "{text}");
-        aggregate.record(Record::Command {
-            context: Context::root(EventId(2)),
-            namespace: &["core"],
-            mode: None,
-            name: "actual-dispatch",
-        });
-        let report = aggregate
-            .statistics
-            .report_trace(&aggregate.trace, &permit)
-            .unwrap();
-        let names = super::super::interaction_details::command_names(&report, &permit).unwrap();
-        assert_eq!(names[&EventId(2)], "core/actual-dispatch");
+                assert!(
+                    missing.contains("Initiating event: unavailable"),
+                    "{missing}"
+                );
+                let dumped: Value = serde_json::from_str(
+                    &aggregate.dump(at, SystemTime::now(), 0, &permit).unwrap(),
+                )
+                .unwrap();
+                assert!(
+                    dumped["retained_event_contexts"]
+                        .to_string()
+                        .contains("preview_cause"),
+                    "{dumped}"
+                );
+                assert!(
+                    dumped["retained_event_contexts"]
+                        .to_string()
+                        .contains("preview_owner"),
+                    "{dumped}"
+                );
+            }
+            aggregate.record(Record::Command {
+                context: Context::root(EventId(2)),
+                namespace: &["core"],
+                mode: None,
+                name: "actual-dispatch",
+            });
+            let report = aggregate
+                .statistics
+                .report_trace(&aggregate.trace, &permit)
+                .unwrap();
+            let names = super::super::interaction_details::command_names(&report, &permit).unwrap();
+            assert_eq!(names[&EventId(2)], "core/actual-dispatch");
+        }
     }
 
     #[test]
@@ -2225,6 +2306,42 @@ mod tests {
         let ((), allocations) = crate::alloc_count::count_allocations(|| {
             for id in 1..=4096 {
                 retained_right(&mut aggregate, id, at);
+                let preview = EventId(id + 4096);
+                let start = Record::EventStarted {
+                    id: preview,
+                    origin: Origin::AsyncPreview,
+                    at,
+                };
+                let end = Record::EventEnded {
+                    id: preview,
+                    class: event_trace::EventClass::Interaction,
+                    origin: Origin::AsyncPreview,
+                    outcome: event_trace::Outcome::Presented,
+                    started: at,
+                    ended: at + Duration::from_micros(10),
+                    first_response: None,
+                };
+                for record in if id % 2 == 0 {
+                    [end, start]
+                } else {
+                    [start, end]
+                } {
+                    aggregate.record(record);
+                }
+                aggregate.record(Record::PreviewOwner {
+                    id: preview,
+                    frame: 1,
+                    window: (2, 3),
+                });
+                aggregate.record(Record::PreviewCause {
+                    id: preview,
+                    initiating: Context::root(EventId(id)),
+                    command: Some(event_trace::CommandIdentity {
+                        namespace: &["core"],
+                        mode: None,
+                        name: "menu-next",
+                    }),
+                });
             }
         });
         assert_eq!(allocations, 0);

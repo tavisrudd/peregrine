@@ -134,7 +134,7 @@ impl Drop for TaskContext {
     }
 }
 
-const ORIGINS: [Origin; 11] = [
+const ORIGINS: [Origin; 12] = [
     Origin::Startup,
     Origin::Key,
     Origin::Mouse,
@@ -146,6 +146,7 @@ const ORIGINS: [Origin; 11] = [
     Origin::File,
     Origin::Socket,
     Origin::Worker,
+    Origin::AsyncPreview,
 ];
 
 struct PendingOrigins([AtomicU64; ORIGINS.len()]);
@@ -166,6 +167,7 @@ impl PendingOrigins {
             Origin::File => 8,
             Origin::Socket => 9,
             Origin::Worker => 10,
+            Origin::AsyncPreview => 11,
         };
         let previous = self.0[index].swap(id.0, Ordering::AcqRel);
         (previous != 0).then_some(EventId(previous))
@@ -1234,6 +1236,10 @@ mod tests {
     #[test]
     fn typed_origins_coalesce_independently_and_take_without_allocations() {
         let pending = PendingOrigins::new();
+        pending.replace(Origin::Key, EventId(1));
+        assert!(pending
+            .take()
+            .all(|(_, origin)| origin != Origin::AsyncPreview));
         assert_eq!(pending.replace(Origin::File, EventId(11)), None);
         assert_eq!(pending.replace(Origin::Socket, EventId(12)), None);
         assert_eq!(

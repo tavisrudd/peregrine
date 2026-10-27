@@ -188,6 +188,13 @@ first sample; they take no record ordinal or trace record. A regression feeds
 the same records with and without interleaved idle samples and checks
 identical ordinals, counts, histograms, timeline lines and dump records.
 
+The asynchronous-preview category has separate successful-result membership.
+Collector regressions retain late cause/owner facts after initiating-sample and
+raw-ring eviction, without attribution through generic links. Reordered preview
+ends/starts and repeated retention wraparound keep ingestion allocation-free.
+Preview cancellation and failure never enter its successful distribution; All,
+command distributions and rolling bands exclude preview samples.
+
 The =src/event_trace.rs= and =src/tui/interaction_*= regressions cover capture,
 replay provenance, lifetime outcomes, bounded retention and warm allocations.
 Export checks correlate trace/span IDs, parent spans, timestamped events, typed

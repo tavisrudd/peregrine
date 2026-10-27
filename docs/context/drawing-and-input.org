@@ -128,6 +128,15 @@ or prevent new terminal input. Overflow records a dropped input without growing
 the queue. This is a bounded continuation in the current runner, not the planned
 general dispatcher or arena-backed event API.
 
+Statistics retains =Origin::AsyncPreview= as its own category. Fixed
+=PreviewCause= and =PreviewOwner= records keep the initiating context/command
+and explicit host frame/window independently of worker delivery. Separate
+records preserve the 96-byte trace stride. Sample context retains them through
+raw-ring eviction. Preview results stay outside All interactions, command
+histograms and rolling percentiles; details and export retain their cause.
+Missing cause is unavailable rather than reconstructed through correlation links.
+The wake table recognizes the typed origin but preview capture emits no wake.
+
 =src/event_trace.rs= captures typed starts, ends, spans, milestones, attributes and
 links in fixed thread-local batches. UI and worker boundaries flush after event
 handling or presentation through bounded nonblocking transport. Context guards

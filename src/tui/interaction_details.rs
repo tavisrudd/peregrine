@@ -44,6 +44,11 @@ pub(super) fn command_names(
             id,
             command: Some(command),
             ..
+        }
+        | Record::PreviewCause {
+            id,
+            command: Some(command),
+            ..
         } = record
         {
             names
@@ -902,7 +907,9 @@ impl<'a> TraceIndex<'a> {
                 | Record::InputMouse { id, .. }
                 | Record::PointerTarget { id, .. }
                 | Record::ThreadUsage { id, .. }
-                | Record::WorkerCause { id, .. } => id,
+                | Record::WorkerCause { id, .. }
+                | Record::PreviewCause { id, .. }
+                | Record::PreviewOwner { id, .. } => id,
                 Record::Attribute { context, .. }
                 | Record::CommandTrigger { context, .. }
                 | Record::CommandImplementation { context, .. }
@@ -1043,6 +1050,10 @@ fn command(records: &[&Record], permit: &WorkerPermit) -> Result<Option<String>,
         {
             latest = Some((namespace, mode, name));
         } else if let Record::WorkerCause {
+            command: Some(command),
+            ..
+        }
+        | Record::PreviewCause {
             command: Some(command),
             ..
         } = **record
@@ -1321,6 +1332,36 @@ fn event_details(
     }) {
         node.body
             .push(OrgBlock::Paragraph(vec![startup_label(target).into()]));
+    }
+    if sample.kind == Kind::AsyncPreview {
+        let cause = records.iter().find_map(|record| match **record {
+            Record::PreviewCause {
+                initiating,
+                command,
+                ..
+            } => Some((initiating, command)),
+            _ => None,
+        });
+        let owner = records.iter().find_map(|record| match **record {
+            Record::PreviewOwner { frame, window, .. } => Some((frame, window)),
+            _ => None,
+        });
+        node.body.push(OrgBlock::Paragraph(vec![format!(
+            "Asynchronous preview. Initiating event: {}. Initiating UI command: {}. Host: {}.",
+            cause.map_or_else(
+                || "unavailable".to_owned(),
+                |(context, _)| context.event_id.0.to_string()
+            ),
+            cause.and_then(|(_, command)| command).map_or_else(
+                || "unavailable".to_owned(),
+                |command| command_label(command.namespace, command.mode, command.name)
+            ),
+            owner.map_or_else(
+                || "unavailable".to_owned(),
+                |(frame, (slot, generation))| format!("frame {frame}, window {slot}:{generation}")
+            ),
+        )
+        .into()]));
     }
     let context = Context::root(id);
     let mut trace_details = OrgNode::new(None, "Trace details");

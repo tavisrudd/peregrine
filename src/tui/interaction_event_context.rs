@@ -193,6 +193,8 @@ pub(super) struct EventContext {
     resources: [Option<Resource>; 4],
     startup: Option<crate::event_trace::StartupTarget>,
     worker_cause: Option<(Context, Option<crate::event_trace::CommandIdentity>)>,
+    preview_cause: bool,
+    preview_owner: Option<(u64, (u32, u32))>,
     root_task: Option<(crate::event_trace::TraceId, &'static str)>,
     phases: PhaseSpans,
     usage: Option<Usage>,
@@ -240,7 +242,9 @@ pub(super) fn record_event_id(record: Record) -> Option<EventId> {
         | Record::PointerTarget { id, .. }
         | Record::Resource { id, .. }
         | Record::ThreadUsage { id, .. }
-        | Record::WorkerCause { id, .. } => Some(id),
+        | Record::WorkerCause { id, .. }
+        | Record::PreviewCause { id, .. }
+        | Record::PreviewOwner { id, .. } => Some(id),
         Record::Span {
             id, phase, parent, ..
         } if is_ui_phase(phase) && parent == Some(SpanId(id.0)) => Some(id),
@@ -342,6 +346,17 @@ impl EventContext {
                     ended,
                     first_response,
                 });
+            }
+            Record::PreviewOwner { frame, window, .. } => {
+                self.preview_owner = Some((frame, window));
+            }
+            Record::PreviewCause {
+                initiating,
+                command,
+                ..
+            } => {
+                self.preview_cause = true;
+                self.worker_cause = Some((initiating, command));
             }
             Record::WorkerCause {
                 initiating,
@@ -546,11 +561,22 @@ impl EventContext {
                 });
             }
         }
+        if let Some((frame, window)) = self.preview_owner {
+            out.push_back(Record::PreviewOwner { id, frame, window });
+        }
         if let Some((initiating, command)) = self.worker_cause {
-            out.push_back(Record::WorkerCause {
-                id,
-                initiating,
-                command,
+            out.push_back(if self.preview_cause {
+                Record::PreviewCause {
+                    id,
+                    initiating,
+                    command,
+                }
+            } else {
+                Record::WorkerCause {
+                    id,
+                    initiating,
+                    command,
+                }
             });
         }
         if let Some((trace_id, task)) = self.root_task {

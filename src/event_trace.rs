@@ -37,6 +37,7 @@ pub(crate) struct SpanId(pub u64);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum Origin {
+    AsyncPreview,
     Startup,
     Key,
     Mouse,
@@ -489,6 +490,18 @@ pub(crate) enum Record {
         id: EventId,
         initiating: Context,
         command: Option<CommandIdentity>,
+    },
+    /// Accepted preview request cause, distinct from worker delivery or coalescing.
+    /// Absent ownership emits no cause; the request owner is a separate fixed record.
+    PreviewCause {
+        id: EventId,
+        initiating: Context,
+        command: Option<CommandIdentity>,
+    },
+    PreviewOwner {
+        id: EventId,
+        frame: u64,
+        window: (u32, u32),
     },
     Attribute {
         context: Context,

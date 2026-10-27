@@ -2039,6 +2039,12 @@ included. Cancelled, coalesced, unchanged and dropped events
 remain separate from presented results; telemetry loss is separate from dropped
 input.
 
+Typed asynchronous preview samples have an **Asynchronous previews** category.
+Their initiating command and host frame/window appear in details and dumps;
+unavailable cause stays explicit. Preview samples are excluded from All
+interactions, command distributions and rolling percentiles. Cancelled and
+failed previews remain outside the successful-preview distribution.
+
 Timeline colors identify event types: startup, keys, mouse, wheel, resize,
 focus, paste, timers, file changes and socket activity. The legend shows
 observed types. A Braille cell uses its most frequent type; tied leaders use
