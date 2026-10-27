@@ -69,6 +69,40 @@ impl Repo {
     fn ov(&self, args: &[&str]) -> Output {
         self.ov_at(&self.0, args)
     }
+
+    /// Check the common workflow without normalizing its final invocation mode.
+    fn repair_workflow(
+        &self,
+        paths: &[&str],
+        files: &[(&str, &str, &str)],
+        status: i32,
+        final_dry_run: bool,
+    ) -> (Output, Output) {
+        let apply_args = [&["fix-org-links"][..], paths].concat();
+        let dry_args = [&["fix-org-links", "--dry-run"][..], paths].concat();
+        let dry = self.ov(&dry_args);
+        assert_eq!(dry.status.code(), Some(status), "{}", text(&dry));
+        for (path, before, _) in files {
+            assert_eq!(fs::read_to_string(self.0.join(path)).unwrap(), *before);
+        }
+        let applied = self.ov(&apply_args);
+        assert_eq!(applied.status.code(), Some(status), "{}", text(&applied));
+        assert_eq!(text(&dry), text(&applied));
+        for (path, _, expected) in files {
+            assert_eq!(fs::read_to_string(self.0.join(path)).unwrap(), *expected);
+        }
+        let again = self.ov(if final_dry_run {
+            &dry_args
+        } else {
+            &apply_args
+        });
+        assert_eq!(again.status.code(), Some(status), "{}", text(&again));
+        assert!(text(&again).contains("0 repaired"));
+        for (path, _, expected) in files {
+            assert_eq!(fs::read_to_string(self.0.join(path)).unwrap(), *expected);
+        }
+        (applied, again)
+    }
 }
 
 impl Drop for Repo {
@@ -128,22 +162,6 @@ fn repairs_are_dry_run_equivalent_conservative_and_idempotent() {
     repo.write("tests/fixtures/negative.org", &negative);
     repo.commit("link inputs");
     let refs = repo.git(&["show-ref"]);
-    let dry = repo.ov(&["fix-org-links", "--dry-run"]);
-    assert_eq!(
-        dry.status.code(),
-        Some(1),
-        "{}",
-        String::from_utf8_lossy(&dry.stderr)
-    );
-    assert_eq!(fs::read_to_string(repo.0.join("links.org")).unwrap(), links);
-    let applied = repo.ov(&["fix-org-links"]);
-    assert_eq!(
-        applied.status.code(),
-        Some(1),
-        "{}",
-        String::from_utf8_lossy(&applied.stderr)
-    );
-    assert_eq!(text(&dry), text(&applied));
     let expected = links
         .replace(
             &format!("{original}:old.org::anchor"),
@@ -154,10 +172,7 @@ fn repairs_are_dry_run_equivalent_conservative_and_idempotent() {
             &format!("{short_rename}:new.org::anchor"),
         )
         .replace(&format!("{base}:new.org"), &format!("{short_base}:old.org"));
-    assert_eq!(
-        fs::read_to_string(repo.0.join("links.org")).unwrap(),
-        expected
-    );
+    let (applied, _) = repo.repair_workflow(&[], &[("links.org", &links, &expected)], 1, false);
     assert_eq!(
         fs::read_to_string(repo.0.join("tests/fixtures/negative.org")).unwrap(),
         negative
@@ -171,13 +186,6 @@ fn repairs_are_dry_run_equivalent_conservative_and_idempotent() {
     );
     assert_eq!(output.matches("negative.org: skipped:").count(), 1);
     assert!(output.contains("3 repaired"), "{output}");
-    let second = repo.ov(&["fix-org-links"]);
-    assert_eq!(second.status.code(), Some(1));
-    assert!(text(&second).contains("0 repaired"));
-    assert_eq!(
-        fs::read_to_string(repo.0.join("links.org")).unwrap(),
-        expected
-    );
 }
 
 #[test]
@@ -396,39 +404,25 @@ fn inherited_bases_repair_historical_links_without_changing_source_offsets() {
     let dot =
         format!(":PROPERTIES:\n:BASE-DIRECTORY: .\n:END:\n[[file-rev:{pin}:local.org::chosen]]\n");
     let ordinary = format!("[[file-rev:{pin}:plain.org::chosen]]\n");
-    for (path, source) in [
-        ("notes/bases.org", &links),
-        ("notes/dot.org", &dot),
-        ("notes/plain.org", &ordinary),
-    ] {
+    let sources = [
+        ("notes/bases.org", links.as_str()),
+        ("notes/dot.org", dot.as_str()),
+        ("notes/plain.org", ordinary.as_str()),
+    ];
+    for (path, source) in sources {
         repo.write(path, source);
     }
     repo.commit("authored links");
-    let dry = repo.ov(&["fix-org-links", "--dry-run", "notes"]);
-    assert_eq!(dry.status.code(), Some(0), "{}", text(&dry));
-    for (path, source) in [
-        ("notes/bases.org", &links),
-        ("notes/dot.org", &dot),
-        ("notes/plain.org", &ordinary),
-    ] {
-        assert_eq!(fs::read_to_string(repo.0.join(path)).unwrap(), *source);
-    }
-    let applied = repo.ov(&["fix-org-links", "notes"]);
-    assert_eq!(applied.status.code(), Some(0), "{}", text(&applied));
-    assert_eq!(text(&dry), text(&applied));
-    for (path, source) in [
-        ("notes/bases.org", &links),
-        ("notes/dot.org", &dot),
-        ("notes/plain.org", &ordinary),
-    ] {
-        assert_eq!(
-            fs::read_to_string(repo.0.join(path)).unwrap(),
-            source.replace(&pin, &short)
-        );
-    }
-    let again = repo.ov(&["fix-org-links", "--dry-run", "notes"]);
-    assert_eq!(again.status.code(), Some(0), "{}", text(&again));
-    assert!(text(&again).contains("0 repaired"));
+    let expected: Vec<_> = sources
+        .iter()
+        .map(|(_, source)| source.replace(&pin, &short))
+        .collect();
+    let files: Vec<_> = sources
+        .iter()
+        .zip(&expected)
+        .map(|((path, source), expected)| (*path, *source, expected.as_str()))
+        .collect();
+    repo.repair_workflow(&["notes"], &files, 0, true);
 }
 
 #[test]
@@ -448,28 +442,18 @@ fn authored_base_is_authoritative_and_renames_keep_its_relative_spelling() {
     let original = format!("{original}* Invalid declaration\n:PROPERTIES:\n:BASE-DIRECTORY:\n:END:\n[[file-rev:{pin}:only-root.org][invalid base]]\n[[file-rev:{pin}:{}][absolute bypass]]\n** Absolute override\n:PROPERTIES:\n:BASE-DIRECTORY: {}\n:END:\n[[file-rev:{pin}:old.org::chosen][valid override]]\n", absolute.display(), base.display());
     repo.write("links.org", &original);
     repo.commit("links");
-    let dry = repo.ov(&["fix-org-links", "--dry-run", "links.org"]);
-    assert_eq!(dry.status.code(), Some(1), "{}", text(&dry));
-    assert_eq!(
-        fs::read_to_string(repo.0.join("links.org")).unwrap(),
-        original
-    );
-    let applied = repo.ov(&["fix-org-links", "links.org"]);
-    assert_eq!(applied.status.code(), Some(1), "{}", text(&applied));
-    assert_eq!(text(&dry), text(&applied));
     let expected = original
         .replace(&format!("{pin}:old.org"), &format!("{short}:new.org"))
         .replace(
             &format!("{pin}:{}", absolute.display()),
             &format!("{short}:{}", absolute.display()),
         );
-    assert_eq!(
-        fs::read_to_string(repo.0.join("links.org")).unwrap(),
-        expected
+    let (_, again) = repo.repair_workflow(
+        &["links.org"],
+        &[("links.org", &original, &expected)],
+        1,
+        true,
     );
-    let again = repo.ov(&["fix-org-links", "--dry-run", "links.org"]);
-    assert_eq!(again.status.code(), Some(1));
-    assert!(text(&again).contains("0 repaired"));
     assert!(text(&again).contains("2 unresolved"));
     assert!(text(&again).contains("Invalid BASE-DIRECTORY"));
 }
