@@ -138,6 +138,44 @@ pub(super) fn interpret_menu_command(
     .unwrap_or(SearchKeyAction::Ignore)
 }
 
+/// Ordinary menu actions. Hosts retain finish, preview and notification effects.
+pub(super) trait MenuInteraction: SearchSelection {
+    fn query_input(&mut self) -> (&mut String, &mut usize);
+    fn refresh_menu(&mut self);
+    /// Record endpoint intent even when the selected index will not change.
+    fn endpoint_intent(&mut self) {}
+
+    /// Whether the host must notify its client or update its preview. Step and
+    /// page attempts notify even at a boundary; cursor-only query edits do not.
+    fn apply_menu_action(&mut self, action: SearchKeyAction, key: KeyEvent) -> bool {
+        match action {
+            SearchKeyAction::Endpoint(last) => {
+                self.endpoint_intent();
+                self.select_endpoint(last)
+            }
+            SearchKeyAction::Step { amount, wrap } => {
+                self.step(amount, wrap);
+                true
+            }
+            SearchKeyAction::Page(amount) => {
+                self.step(amount, false);
+                true
+            }
+            SearchKeyAction::EditCommand(command) => {
+                let (query, cursor) = self.query_input();
+                if edit_search_query(query, cursor, Some(command), Some(key)) == QueryEdit::Changed
+                {
+                    self.refresh_menu();
+                    true
+                } else {
+                    false
+                }
+            }
+            _ => false,
+        }
+    }
+}
+
 #[cfg(test)]
 pub(super) use tests::menu_test_command;
 

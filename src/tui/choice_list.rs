@@ -15,11 +15,13 @@ use super::frame_rate::FrameRate;
 use super::message_log::MessageLog;
 use super::navigation::Navigation;
 use super::orderless::Candidate;
-use super::search_ui::{self, draw_blank_results, draw_query_prompt, draw_result, SearchSelection};
+use super::search_ui::{
+    self, draw_blank_results, draw_query_prompt, draw_result, MenuInteraction, SearchSelection,
+};
 use super::window::FrameLayout;
 use super::{
-    canvas::Canvas, faces, first_visible_match, selection_counter, source_view, App, Orderless,
-    ScreenSize, SourceView, ViewCommand, SEARCH_PROMPT_STYLE,
+    canvas::Canvas, faces, first_visible_match, selection_counter, App, Orderless, ScreenSize,
+    SourceView, ViewCommand, SEARCH_PROMPT_STYLE,
 };
 use crate::command_name::NameDisplay;
 use crossterm::event::{Event, KeyEventKind};
@@ -93,6 +95,15 @@ impl SearchSelection for ChoiceList {
     }
     fn select_index(&mut self, index: usize) {
         self.selected = index;
+    }
+}
+
+impl MenuInteraction for ChoiceList {
+    fn query_input(&mut self) -> (&mut String, &mut usize) {
+        (&mut self.query, &mut self.input_cursor)
+    }
+    fn refresh_menu(&mut self) {
+        self.refresh();
     }
 }
 
@@ -229,27 +240,7 @@ impl ChoiceList {
                         Self::clear_viewport(app, source_view);
                         return Action::Accept(entry);
                     }
-                    A::Endpoint(last) => changed = self.select_endpoint(last),
-                    A::Step { amount, wrap } => {
-                        self.step(amount, wrap);
-                        changed = true;
-                    }
-                    A::Page(amount) => {
-                        self.step(amount, false);
-                        changed = true;
-                    }
-                    A::EditCommand(command)
-                        if search_ui::edit_search_query(
-                            &mut self.query,
-                            &mut self.input_cursor,
-                            Some(command),
-                            Some(key),
-                        ) == source_view::QueryEdit::Changed =>
-                    {
-                        self.refresh();
-                        changed = true;
-                    }
-                    _ => {}
+                    action => changed = self.apply_menu_action(action, key),
                 }
             }
             Event::Mouse(mouse) => {
@@ -371,7 +362,10 @@ impl ChoiceList {
 #[cfg(test)]
 pub(super) mod tests {
     use super::{Action, Choice, ChoiceClient, ChoiceEffects, ChoiceList};
-    use crate::tui::{App, ViewCommand};
+    use crate::tui::{
+        search_ui::{self, MenuInteraction},
+        App, ViewCommand,
+    };
     use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
     use std::{cell::RefCell, path::Path, rc::Rc};
 
@@ -430,6 +424,86 @@ pub(super) mod tests {
 
     fn app() -> App {
         App::new("* Heading\n", Path::new("x.org"), 80, 24)
+    }
+
+    #[test]
+    fn menu_action_flags_keep_boundary_attempts_distinct_from_endpoint_noops() {
+        use ViewCommand as C;
+        for (count, command, selected, changed) in [
+            (0, C::SelectionEnd, 0, false),
+            (0, C::HalfPageDown, 0, true),
+            (1, C::SelectionStart, 0, false),
+            (1, C::MenuPrevious, 0, true),
+            (2, C::MenuPreviousWrap, 1, true),
+            (2, C::HalfPageDown, 1, true),
+            (2, C::SelectionEnd, 1, true),
+            (2, C::Recenter, 0, false),
+        ] {
+            let (mut list, log) = open_list(&["alpha", "beta"][..count.max(1)], 0);
+            if count == 0 {
+                list.set_query("missing");
+            }
+            log.borrow_mut().clear();
+            let action = search_ui::interpret_menu_command(Some(command), 4);
+            assert_eq!(
+                list.apply_menu_action(action, KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE)),
+                changed
+            );
+            assert_eq!(list.selected, selected);
+            // Applying actions leaves the host responsible for notification.
+            assert!(log.borrow().is_empty());
+        }
+    }
+
+    #[test]
+    fn menu_edits_refresh_only_when_text_changes() {
+        for (command, text, cursor, changed) in [
+            (ViewCommand::InputSelfInsert, "é界é", 7, true),
+            (ViewCommand::InputDeleteBackward, "é", 2, true),
+            (ViewCommand::InputBackwardChar, "é界", 2, false),
+            (ViewCommand::InputEnd, "é界", 5, false),
+        ] {
+            let (mut list, _) = open_list(&["alpha", "beta"], 1);
+            list.query = "é界".into();
+            list.input_cursor = list.query.len();
+            assert_eq!(
+                list.apply_menu_action(
+                    search_ui::SearchKeyAction::EditCommand(command),
+                    KeyEvent::new(KeyCode::Char('é'), KeyModifiers::NONE),
+                ),
+                changed
+            );
+            assert_eq!((&*list.query, list.input_cursor), (text, cursor));
+            assert_eq!(list.selected, if changed { 0 } else { 1 });
+        }
+    }
+
+    #[test]
+    fn boundary_steps_notify_but_endpoint_noops_leave_the_client_alone() {
+        for command in [
+            ViewCommand::MenuPrevious,
+            ViewCommand::HalfPageUp,
+            ViewCommand::SelectionStart,
+        ] {
+            let (mut list, log) = open_list(&["alpha"], 0);
+            list.handle_command(
+                key(KeyCode::Home),
+                Some(command),
+                &mut app(),
+                &mut None,
+                24,
+                test_layout(24),
+            );
+            assert_eq!(
+                log.borrow().len(),
+                if command == ViewCommand::SelectionStart {
+                    1
+                } else {
+                    2
+                }
+            );
+            assert_eq!(log.borrow().last().unwrap(), "selected Some(0)");
+        }
     }
 
     #[test]
