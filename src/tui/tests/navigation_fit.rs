@@ -159,39 +159,17 @@ fn private_loop_terminal_driven(
 ) -> bool {
     if std::env::var_os(child_env).is_none() {
         use std::io::Read;
-        use std::os::fd::{AsRawFd, FromRawFd};
-        use std::process::{Command, Stdio};
+        use std::os::fd::AsRawFd;
+        use std::process::Command;
         use std::time::{Duration, Instant};
 
-        let mut master = -1;
-        let mut slave = -1;
         let size = libc::winsize {
             ws_row: 40,
             ws_col: 124,
             ws_xpixel: 0,
             ws_ypixel: 0,
         };
-        // SAFETY: descriptor outputs and winsize point to valid storage;
-        // null name/termios request the system defaults for this private PTY.
-        assert_eq!(
-            unsafe {
-                libc::openpty(
-                    &mut master,
-                    &mut slave,
-                    std::ptr::null_mut(),
-                    std::ptr::null(),
-                    &size,
-                )
-            },
-            0
-        );
-        // SAFETY: openpty returned fresh descriptors, each owned exactly once.
-        let (mut master, slave) = unsafe {
-            (
-                std::fs::File::from_raw_fd(master),
-                std::fs::File::from_raw_fd(slave),
-            )
-        };
+        let (mut master, slave) = crate::test_fixtures::open_test_pty(size);
         // SAFETY: fcntl only changes this fixture's master descriptor. Reads
         // must not block the deadline, and the child must not inherit it.
         unsafe {
@@ -206,13 +184,6 @@ fn private_loop_terminal_driven(
                 0
             );
         }
-        struct Child(std::process::Child);
-        impl Drop for Child {
-            fn drop(&mut self) {
-                let _ = self.0.kill();
-                let _ = self.0.wait();
-            }
-        }
         let input_probe = slave.try_clone().unwrap();
         let controls = drive.map(|_| std::os::unix::net::UnixStream::pair().unwrap());
         let mut command = Command::new(std::env::current_exe().unwrap());
@@ -222,10 +193,8 @@ fn private_loop_terminal_driven(
             .env("XDG_CONFIG_HOME", "/dev/null/ov-test-config")
             .env("XDG_STATE_HOME", "/dev/null/ov-test-state")
             .env_remove("TMUX")
-            .env_remove("TMUX_PANE")
-            .stdin(Stdio::from(slave.try_clone().unwrap()))
-            .stdout(Stdio::from(slave.try_clone().unwrap()))
-            .stderr(Stdio::from(slave));
+            .env_remove("TMUX_PANE");
+        crate::test_fixtures::test_pty_stdio(&mut command, slave);
         if let Some((_, child_control)) = &controls {
             use std::os::unix::process::CommandExt;
             let fd = child_control.as_raw_fd();
@@ -247,7 +216,7 @@ fn private_loop_terminal_driven(
                 });
             }
         }
-        let mut child = Child(command.spawn().unwrap());
+        let mut child = crate::test_fixtures::TestChild(command.spawn().unwrap());
         drop(command);
         let mut control = controls.map(|(parent, child)| {
             drop(child);

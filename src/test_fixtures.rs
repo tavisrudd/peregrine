@@ -272,6 +272,55 @@ pub(crate) fn included_document(
     .unwrap()
 }
 
+/// A private test PTY with uniquely owned master and slave descriptors.
+#[cfg(unix)]
+pub(crate) fn open_test_pty(size: libc::winsize) -> (std::fs::File, std::fs::File) {
+    use std::os::fd::FromRawFd;
+    let mut master = -1;
+    let mut slave = -1;
+    // SAFETY: descriptor slots and size are valid; null arguments request defaults.
+    assert_eq!(
+        unsafe {
+            libc::openpty(
+                &mut master,
+                &mut slave,
+                std::ptr::null_mut(),
+                std::ptr::null(),
+                &size,
+            )
+        },
+        0
+    );
+    // SAFETY: openpty returned fresh descriptors, each owned exactly once.
+    unsafe {
+        (
+            std::fs::File::from_raw_fd(master),
+            std::fs::File::from_raw_fd(slave),
+        )
+    }
+}
+
+/// Connect all child terminal streams to the owned slave.
+#[cfg(unix)]
+pub(crate) fn test_pty_stdio(command: &mut std::process::Command, slave: std::fs::File) {
+    use std::process::Stdio;
+    command
+        .stdin(Stdio::from(slave.try_clone().unwrap()))
+        .stdout(Stdio::from(slave.try_clone().unwrap()))
+        .stderr(Stdio::from(slave));
+}
+
+/// Reap the fixture child even when an assertion aborts its parent test.
+#[cfg(unix)]
+pub(crate) struct TestChild(pub(crate) std::process::Child);
+#[cfg(unix)]
+impl Drop for TestChild {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::load_org_files;

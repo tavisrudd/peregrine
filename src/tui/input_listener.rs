@@ -1522,19 +1522,9 @@ mod tests {
     fn real_terminal_contracts_hold_with_listener_on_and_off() {
         use std::{
             io::{Read, Write},
-            os::{
-                fd::{AsRawFd, FromRawFd, OwnedFd},
-                unix::process::CommandExt,
-            },
-            process::{Child, Command, Stdio},
+            os::{fd::AsRawFd, unix::process::CommandExt},
+            process::Command,
         };
-        struct Process(Child);
-        impl Drop for Process {
-            fn drop(&mut self) {
-                let _ = self.0.kill();
-                let _ = self.0.wait();
-            }
-        }
         fn expect(master: &mut std::fs::File, received: &mut Vec<u8>, wanted: &[u8]) {
             let until = Instant::now() + Duration::from_secs(5);
             while !received
@@ -1563,30 +1553,13 @@ mod tests {
             }
         }
         for mode in ["off", "on"] {
-            let mut master = -1;
-            let mut slave = -1;
             let size = libc::winsize {
                 ws_row: 30,
                 ws_col: 100,
                 ws_xpixel: 0,
                 ws_ypixel: 0,
             };
-            // SAFETY: writable descriptor slots and a valid initial window size.
-            assert_eq!(
-                unsafe {
-                    libc::openpty(
-                        &mut master,
-                        &mut slave,
-                        std::ptr::null_mut(),
-                        std::ptr::null(),
-                        &size,
-                    )
-                },
-                0
-            );
-            // SAFETY: openpty returns two new, uniquely owned descriptors.
-            let mut master = unsafe { std::fs::File::from_raw_fd(master) };
-            let slave = unsafe { OwnedFd::from_raw_fd(slave) };
+            let (mut master, slave) = crate::test_fixtures::open_test_pty(size);
             let mut command = Command::new(std::env::current_exe().unwrap());
             command
                 .args([
@@ -1594,10 +1567,8 @@ mod tests {
                     "tui::key_input::listener::tests::terminal_contract_probe",
                     "--nocapture",
                 ])
-                .env("OV_TEST_INPUT_LISTENER", mode)
-                .stdin(Stdio::from(slave.try_clone().unwrap()))
-                .stdout(Stdio::from(slave.try_clone().unwrap()))
-                .stderr(Stdio::from(slave));
+                .env("OV_TEST_INPUT_LISTENER", mode);
+            crate::test_fixtures::test_pty_stdio(&mut command, slave);
             // SAFETY: the child only calls async-signal-safe syscalls before exec.
             unsafe {
                 command.pre_exec(|| {
@@ -1607,7 +1578,7 @@ mod tests {
                     Ok(())
                 });
             }
-            let mut process = Process(command.spawn().unwrap());
+            let mut process = crate::test_fixtures::TestChild(command.spawn().unwrap());
             let mut received = Vec::new();
             expect(&mut master, &mut received, b"UTF8_SEND");
             master.write_all(&[0xc3]).unwrap();
