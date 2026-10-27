@@ -1,0 +1,44 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C933
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C158 review 2026-10-26: clicking a heading link in the outline tree selects the heading instead of following it (Org and Markdown alike; LinkHover and LineLinks exclude tree focus), and header-row hover previews stay empty on a fresh view because the shared hovered-preview path reads only body row links
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 537841f5-8286-464c-bc86-e879d28e6ba8
+:ID: org:01a17af1-c73d-7703-b5fd-5565750d3f69
+:ADDED: [2026-10-26 Mon 18:20]
+:END:
+#+title: C933 — Links in the tree and header row: hover, follow and preview
+#+date: 2026-10-26
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a17af1-c73d-7703-b5fd-5564cc839131
+:ADDED: [2026-10-26 Mon 18:20]
+:END:
+
+Links in the tree and header row: hover, follow and preview
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a17af1-c73d-7703-b5fd-5563150af8c9
+:ADDED: [2026-10-26 Mon 18:20]
+:END:
+
+Define allowed paths and acceptance evidence before implementation.
+
+* TODO Links in the tree and header row: hover, follow and preview
+:PROPERTIES:
+:ID: org:01a17af1-c73d-7703-b5fd-55622e9da340
+:ADDED: [2026-10-26 Mon 18:20]
+:END:
+
+Refine this headline into a short, concrete outcome or unit of work before
+dispatch. Put dependencies in Context and detailed steps and the stopping
+condition in this task body.
+
+Keep task notes under the relevant TODO heading. Add reports and pinned
+=file-rev:= links here as work proceeds.

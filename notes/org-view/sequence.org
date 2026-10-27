@@ -167,6 +167,7 @@ One implementer for the group; each card is its own commit.
 :END:
 
 - [[file:../C729/index.org][C729]] — Stable shared header row across wrapped headings.
+- [[file:../C933/index.org][C933]] — Links in the tree and header row: hover, follow and preview.
 - [[file:../C664/index.org][C664]] — Narrow retained directory results and reuse content listings.
 - [[file:../C901/index.org][C901]] — Keyboard selection of each link on rows without source positions.
 - [[file:../C656/index.org][C656]] — Peregrine loading screen for huge files.
