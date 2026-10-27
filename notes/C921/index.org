@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C921
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C918 ranked fixes, item 4 (codex-3, vetted by supervisor 2026-10-24)
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: f28a0f47-dbbb-4a5b-8916-673fcb41dcb4
 :ID: org:01a170a3-a72b-743e-8f0c-6dc3b9acc5ad
 :ADDED: [2026-10-24 Sat 18:18]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-26 Mon 21:49]
+  Agent: opus-5.5-medium
+  Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
 :END:
 #+title: C921 — Pooled job names without heap construction
 #+date: 2026-10-24

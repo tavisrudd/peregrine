@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C934
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Full workspace run 2026-10-26 after C542 landed: dropping_link_worker_cancels_and_reaps_the_client panicked at src/tui/external.rs:1018 with 'Text file busy (os error 26)' (ETXTBSY: a stub script executed while another thread still holds it open for writing); the rerun passed
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 537841f5-8286-464c-bc86-e879d28e6ba8
 :ID: org:01a17b60-c913-73ac-ae50-09cea17a6d70
 :ADDED: [2026-10-26 Mon 20:21]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-26 Mon 21:49]
+  Agent: opus-5.5-medium
+  Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
 :END:
 #+title: C934 — Link handoff test flakes with Text file busy
 #+date: 2026-10-26

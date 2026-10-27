@@ -47,7 +47,6 @@ every other member depends on it.
 :ID: org:01a10f11-a84b-725d-a015-f981ad65b3b4
 :ADDED: [2026-10-05 Mon 19:36]
 :END:
-- [[file:../C934/index.org][C934]] — Link handoff test flakes with Text file busy.
 
 
 The added defects prioritize unbounded captured output and lost retained source
@@ -71,12 +70,9 @@ Cross-checkout fixture contamination follows the viewer-facing defects.
 One implementer for the group; each card is its own commit.
 
 - [[file:../C904/index.org][C904]] — Entry window owner tracks dirty and delivered state.
-- [[file:../C906/index.org][C906]] — Small per-turn polls armed by their triggers.
-- [[file:../C751/index.org][C751]] — Asynchronous preview readiness for x d and other pickers.
 - [[file:../C745/index.org][C745]] — Asynchronous previews as their own interaction category.
 - [[file:../C775/index.org][C775]] — Remaining per-use threads in opener, source highlighting and directory search.
 - [[file:../C920/index.org][C920]] — Batch small retirement jobs.
-- [[file:../C921/index.org][C921]] — Pooled job names without heap construction.
 - [[file:../C793/index.org][C793]] — Shared syntax-session owner for source highlighting threads.
 - [[file:../C760/index.org][C760]] — Scrolls reuse retained rows.
 - [[file:../C792/index.org][C792]] — Terminal scroll regions for retained-row scrolls.

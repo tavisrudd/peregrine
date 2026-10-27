@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C751
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C744
 :CREATED_BY: opus-5.5-medium
@@ -32,6 +32,9 @@ CLOCK: [2026-10-21 Wed 17:13]--[2026-10-21 Wed 17:14] => 0:01
 - Clock-out [2026-10-21 Wed 17:14]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Card state TODO → STARTED [2026-10-26 Mon 21:49]
+  Agent: opus-5.5-medium
+  Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
 :END:
 #+title: C751 — Asynchronous preview readiness for x d and other pickers
 #+date: 2026-10-21
