@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C921
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C918 ranked fixes, item 4 (codex-3, vetted by supervisor 2026-10-24)
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,21 @@
 :ID: org:01a170a3-a72b-743e-8f0c-6dc3b9acc5ad
 :ADDED: [2026-10-24 Sat 18:18]
 :END:
+:CLOCK:
+CLOCK: [2026-10-26 Mon 21:49]--[2026-10-26 Mon 22:05] => 0:16
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-26 Mon 21:49]
+  Agent: opus-5.5-medium
+  Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
+- Clock-in [2026-10-26 Mon 21:49]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a17bb1-08e1-7f13-bc3d-9a25caf94a58
+- Clock-out [2026-10-26 Mon 22:05]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a17bb1-08e1-7f13-bc3d-9a25caf94a58
+- Card state STARTED → DONE [2026-10-26 Mon 22:06]
+  Note: Landed 68e98e94 (narrow; supervisor diff check)
   Agent: opus-5.5-medium
   Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
 :END:
@@ -41,22 +54,41 @@ Prepare the bounded OS label on the stack or in typed retained metadata
 instead of a heap =String=, keeping the useful thread names and panic
 context.
 
-Allowed paths: =src/worker/pool.rs=, its tests, the background-work context
-doc.
+Allowed paths: =src/worker/pool.rs=, =src/worker.rs= for the shared name
+normalizer, its tests, and the background-work context doc. The normalizer may
+change to write into bounded caller-owned storage; its existing allocating
+=thread_name= API and non-pool owners remain unchanged.
+
+Out of scope: names for dedicated and service threads, external opener threads,
+idle pool names, changes to label normalization or OS truncation semantics, and
+new owners or copied normalization implementations.
 
 Done when:
-- [ ] A =count_allocations= test shows no allocation for naming a labelled
+- [X] A =count_allocations= test shows no allocation for naming a labelled
   pooled job; it fails on main.
-- [ ] Thread names and panic context are unchanged (existing tests, or one
+- [X] Thread names and panic context are unchanged (existing tests, or one
   new test asserting the name).
 
 Stop and record if: the OS naming call itself needs an owned buffer that
-cannot live on the stack or in retained metadata.
+cannot live on the stack or in retained metadata, or preserving the shared
+normalization behavior requires changing an excluded owner or user-visible
+thread-name policy.
 
-* TODO Pooled job names without heap construction
+* DONE Pooled job names without heap construction
 :PROPERTIES:
 :ID: org:01a170a3-a72b-743e-8f0c-6dc0f080dda7
 :ADDED: [2026-10-24 Sat 18:18]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-26 Mon 22:05] \\
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a17bb1-08e1-7f13-bc3d-9a25caf94a58
+:END:
 
 One commit: stack or retained job labels, with the allocation test.
+
+Pool labels use the shared normalizer's stack output for OS naming. The
+allocation regression passed at zero and failed with one allocation when the
+previous pool path was restored. Existing thread-name and panic-context
+coverage remains passing. The full workspace suite passed on the rebased tip.
+Commit: [[file-rev:68e98e94:src/worker/pool.rs][pool naming fix]].
