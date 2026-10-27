@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C920
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C918 ranked fixes, item 3 (codex-3, vetted by supervisor 2026-10-24)
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,63 @@
 :ID: org:01a170a3-a6eb-712c-a0a5-1f64bdbd318a
 :ADDED: [2026-10-24 Sat 18:18]
 :END:
+:CLOCK:
+CLOCK: [2026-10-27 Tue 16:15]--[2026-10-27 Tue 16:15] => 0:00
+CLOCK: [2026-10-27 Tue 16:16]--[2026-10-27 Tue 16:17] => 0:01
+CLOCK: [2026-10-27 Tue 16:17]--[2026-10-27 Tue 16:17] => 0:00
+CLOCK: [2026-10-27 Tue 16:18]--[2026-10-27 Tue 16:18] => 0:00
+CLOCK: [2026-10-27 Tue 16:19]--[2026-10-27 Tue 16:28] => 0:09
+CLOCK: [2026-10-27 Tue 16:28]--[2026-10-27 Tue 16:30] => 0:02
+CLOCK: [2026-10-27 Tue 16:31]--[2026-10-27 Tue 16:35] => 0:04
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-27 Tue 16:14]
+  Agent: opus-5.5-medium
+  Session-ID: cfa308e1-f029-4de4-bc49-ddc96bca1458
+- Clock-in [2026-10-27 Tue 16:15]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a17fa5-3b36-74a2-9af4-81d7748227f9
+- Clock-out [2026-10-27 Tue 16:15]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a17fa5-3b36-74a2-9af4-81d7748227f9
+- Clock-in [2026-10-27 Tue 16:16]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17fa6-1de5-7d71-ab0a-8d234eecbc62
+- Clock-out [2026-10-27 Tue 16:17]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17fa6-1de5-7d71-ab0a-8d234eecbc62
+- Clock-in [2026-10-27 Tue 16:17]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a17fa5-3b36-74a2-9af4-81d7748227f9
+- Clock-out [2026-10-27 Tue 16:17]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a17fa5-3b36-74a2-9af4-81d7748227f9
+- Clock-in [2026-10-27 Tue 16:18]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a17fa5-3b36-74a2-9af4-81d7748227f9
+- Clock-out [2026-10-27 Tue 16:18]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a17fa5-3b36-74a2-9af4-81d7748227f9
+- Clock-in [2026-10-27 Tue 16:19]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a17fa5-3b36-74a2-9af4-81d7748227f9
+- Clock-out [2026-10-27 Tue 16:28]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a17fa5-3b36-74a2-9af4-81d7748227f9
+- Clock-in [2026-10-27 Tue 16:28]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17fa5-38b5-7eb1-ac14-e1a7341f7d44
+- Clock-out [2026-10-27 Tue 16:30]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17fa5-38b5-7eb1-ac14-e1a7341f7d44
+- Clock-in [2026-10-27 Tue 16:31]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a17fa5-3b36-74a2-9af4-81d7748227f9
+- Clock-out [2026-10-27 Tue 16:35]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a17fa5-3b36-74a2-9af4-81d7748227f9
+- Card state STARTED → DONE [2026-10-27 Tue 16:36]
+  Note: landed 319c5f87 77947318
   Agent: opus-5.5-medium
   Session-ID: cfa308e1-f029-4de4-bc49-ddc96bca1458
 :END:
@@ -48,20 +103,189 @@ Allowed paths: =src/tui/entry_view.rs=, =src/worker/=, their tests, the
 background-work context doc.
 
 Done when:
-- [ ] Small retirements within a bound share one pool job; a test counts
+- [X] Small retirements within a bound share one pool job; a test counts
   pool submissions for a burst of small retirements.
-- [ ] The existing off-UI disposal tests still pass, including the C840
+- [X] The existing off-UI disposal tests still pass, including the C840
   cancelled-before-poll regression.
-- [ ] The fast-tier benchmark shows no regression.
+- [X] The fast-tier benchmark shows no regression.
 
 Stop and record if: batching needs a timer, a new thread or a change to
 the pool's wait policy.
 
-* TODO Batch small retirement jobs
+* DONE Batch small retirement jobs
 :PROPERTIES:
 :ID: org:01a170a3-a6eb-712c-a0a5-1f61b2ba4f9f
 :ADDED: [2026-10-24 Sat 18:18]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-27 Tue 16:28] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a17fa5-3b36-74a2-9af4-81d7748227f9
+:END:
 
 One commit: batch small retirements behind the existing owner, with the
 submission-count test.
+
+Plan: Use one shared retirement queue and running flag, protected by the
+same lock. Enqueue and the drain's empty-to-idle transition both hold that
+lock; a submitter that changes idle to running schedules the drain. The
+drain detaches groups of at most 16 values under the lock and destroys them
+outside it. A failed submission resets running, detaches queued values under
+the lock and destroys them on the submitting thread, preserving the existing
+failure behavior. All values use this count-bounded drain, including large
+values. No size accounting or wrapper changes are needed. The owner costs a
+lock, running flag, queue storage and one type-erased allocation per value.
+Keep worker-current immediate destruction, the whole rejected-result owner,
+and presentation-fenced service jobs with their shutdown cancellation.
+
+A held-drain burst counts submissions at the actual pool boundary, isolated
+from other jobs, and checks worker-side destruction across multiple groups,
+including a large value. Cover the exit/enqueue race, failed submission and
+the C840 cancelled-before-poll regression. Run the fast-tier equivalence gate
+on core 18. Stop if a timer, new thread or pool wait-policy change is needed.
+
+Result: Commit =319c5f87= shares a pool admission across a held burst,
+with groups bounded to 16. The submission, handoff, rejection and C840
+regressions pass. Formatting, workspace clippy and the full workspace suite
+pass on the rebased tip.
+
+The fast-tier instruction gate passed equivalence in all six cases on core
+18, comparing =fadc49f8= with =9aae5472= before rebase. The largest A/A
+ratio deviation was 0.227%; this is not a latency measurement. The rebase
+added only card and lane changes to the measured base.
+
+Reverting =retire= to individual jobs made the submission-count test fail.
+Separating the empty check from the idle transition made the race test fail.
+Test-only commit =77947318= passes formatting, clippy and the full workspace.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a17fa8-ad7d-73d0-b241-a111a534cb47
+:ADDED: [2026-10-27 Tue 16:18]
+:END:
+The current pool rejection path drops an unrun job closure on the submitting
+thread. The existing retirement helper captures the value in that closure, so
+a failed submission destroys it there. The approved plan's abandonment would
+change that policy; the implementation must preserve the existing behavior.
+
+The requested size measures do not reach the generic =Retired<T>= drop path.
+That wrapper stores only =Option<T>= and accepts arbitrary =Send= values; it
+has no size callback or capacity interface. Source projection constructs
+retired vectors in =src/tui/source_view/projection.rs=, outside the allowed
+paths. Snapshot and query retained-byte methods are available only through
+their concrete owners, not through generic =T=. The existing vector capacities
+inside this card's allowed file classify the two =Vec<usize>= values cleared
+by entry views, but leaving all generic values unknown does not batch the
+source retirements that motivated the card. =size_of_val= cannot measure their
+heap storage, and a vector's outer capacity does not cover nested allocations.
+
+Should this task batch only those known entry-view vectors and leave generic
+source retirements separate, or may the scope and size interface be expanded
+to carry a conservative measure for source values? The latter requires a
+reviewed wrapper or call-site change beyond the approved plan and paths.
+
+Supervisor answer (2026-10-27): neither. Drop size classification: every
+retirement goes through the one count-bounded drain, and a large value
+retires in the next group. Nothing waits on retirement, so that is prompt
+enough, and it needs no size interface or wider paths. A failed submission
+keeps the current behaviour: the unrun closure drops its value on the
+submitting thread.
+
+** Plan review 2026-10-27
+:PROPERTIES:
+:ID: org:01a17fa7-431b-7764-8e67-a27f568899d5
+:ADDED: [2026-10-27 Tue 16:17]
+:END:
+Verdict: revise. Two plan defects; no implementation changes reviewed.
+
+1. P2: The enqueue/exit handoff is a requirement, not yet a protocol.
+   In the existing retirement helper, specify one shared queue/running owner:
+   [[file-rev:fadc49f8:src/tui/entry_view.rs][retire_with_options]].
+   enqueue and the empty-to-idle transition must use the same lock, or an
+   equivalent proved recheck protocol. Destroy detached groups outside that
+   lock. Otherwise enqueue can observe running while the drain has already
+   observed empty, leaving the last value queued forever. Specify failed
+   submission cleanup too: it must not leave running set with no drain or
+   destroy queued bulk values on UI. Add a controlled exit/enqueue race
+   regression; a held burst alone does not exercise this handoff. No timer,
+   dedicated thread or pool wait-policy change is needed for this design.
+2. P2: "Explicit size estimates from the values it owns" leaves the size
+   API and owner growth unspecified. Existing =cache_retained_bytes= on
+   =EntrySnapshot= and =EntryQuery= already measures retained capacity;
+   reuse it where applicable and define conservative handling of unknown
+   sizes. Vector capacity is available without scanning its elements.
+   =size_of_val= alone cannot classify a large heap behind a Vec or Arc.
+   Name the measure and fallback before adding a trait, per-type estimate
+   implementations or size fields to every =Retired= wrapper. Keep one
+   batching implementation and state its owner/layout cost; this small
+   scheduling optimization should not grow a parallel accounting system.
+
+The remaining boundaries are appropriate: keep the worker-current immediate
+Drop path, retain =Retired= around the whole rejected result, and keep
+presentation-fenced =Retirement= service jobs and shutdown semantics intact.
+The existing C840 cancelled-before-poll regression checks bundled-field
+disposal under a worker permit and must remain.
+
+The held-drain burst is a suitable submission regression if its counter is
+incremented at the actual pool submission boundary and isolated from other
+jobs. The existing pool =started= counter counts threads, not submissions;
+reuse would let unbatched code pass. Assert fewer submissions than payloads
+with the original path producing one per payload, plus worker-side disposal
+of every payload. Check a large payload bypasses the held small drain.
+
+Static review only, as requested; no builds or measurements run.
+
+** Review 2026-10-27
+:PROPERTIES:
+:ID: org:01a17fb3-a481-74d8-9f85-96e232810d67
+:ADDED: [2026-10-27 Tue 16:30]
+:END:
+
+Commit =319c5f87=: fix first. Two P2 regression-test defects; no production
+handoff defect found by inspection. The supervisor's no-size-classification
+and drop-on-submitter decisions take precedence over the earlier plan review.
+
+1. P2: The submission regression bypasses production retirement.
+   [[file-rev:319c5f87:src/tui/entry_view.rs][retirement_submission_burst, lines 964-976]]
+   creates a private RetirementBatch and calls enqueue directly. Restoring
+   only =retire= to its original =retire_with_options= call leaves the
+   counting test green, although real Retired values again submit one job
+   each. Verified with guarded workspace tests filtered to
+   =retirement_burst_shares_pool_submission=: one selected test passed with
+   that mutation. Restored the worktree afterward. The pool-boundary counter
+   itself is appropriate; the exercised entry point is wrong. Route the held
+   burst through production =retire= or =Retired::drop=, isolating its shared
+   batch from other tests, and prove the same test fails when that production
+   route is reverted. Keep the worker-side destruction assertions.
+2. P2: The race fixture does not establish enqueue at the exit boundary.
+   [[file-rev:319c5f87:src/tui/entry_view.rs][retirement_enqueue_racing_idle_transition_starts_another_drain, lines 6272-6277]]
+   sends =attempting= before calling enqueue. The sender can be descheduled
+   immediately after that send; the parent then releases the idle hook and
+   the drain exits before enqueue runs. The test passes as an ordinary
+   sequential restart, without exercising contention or the lost-wakeup
+   window. Synchronize on an observed lock attempt/contended lock while the
+   drain is held at empty-to-idle, rather than thread startup alone. A
+   test-only try_lock/contended acknowledgement is one bounded option.
+   Verify the regression rejects a mutation separating the empty observation
+   and running=false transition from their common lock.
+
+Production checks: enqueue and empty-to-idle hold the same mutex; groups
+contain at most 16 values and are destroyed outside it. Armed-drain cleanup
+resets running and detaches values under the lock, then drops outside it,
+including failed submission. Worker-current immediate disposal remains.
+Retired still owns the entire rejected payload; the C840 ready-result
+cancellation regression and presentation-fenced service path are unchanged.
+No timer, thread constructor, pool wait policy, size classification or
+per-Retired field is added. Owner growth is the approved shared queue/flag
+and type-erased allocation per queued value.
+
+Validation: inspected the recorded fast-tier receipt on core 18. All six
+cases pass corrected equivalence with A/A; maximum null deviation is 0.227%.
+The measured candidate =9aae5472= has identical source/build inputs to
+=319c5f87=; intervening changes are card/lane files. This supports the stated
+UI-instruction regression guard, not retirement or key latency improvement.
+The worker records final-tip formatting, clippy and full workspace success;
+this review did not repeat those gates or measurements. No UI-visible
+behavior changed, so no additional terminal acceptance was performed.
+
+Pre-existing bugs: none identified within this review's scope.
