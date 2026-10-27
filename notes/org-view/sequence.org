@@ -49,7 +49,6 @@ every other member depends on it.
 :END:
 
 - [[file:../C378/index.org][C378]] — Mark picker fragments lose custom TODO keywords.
-- [[file:../C363/index.org][C363]] — Multiline link descriptions in the fused renderer.
 - [[file:../C529/index.org][C529]] — Thread-name guard false positives.
 
 The added defects prioritize unbounded captured output and lost retained source
