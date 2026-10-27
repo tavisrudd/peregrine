@@ -107,8 +107,9 @@ pub(crate) fn org_files() -> impl Iterator<Item = (&'static str, &'static [u8])>
 
 /// Execute a process-global fixture alone. The parent verifies that the
 /// selected test actually ran; the child returns true and executes its body.
-#[cfg(unix)]
+#[cfg(not(target_os = "wasi"))]
 pub(crate) fn run_isolated(test: &str, configure: impl FnOnce(&mut std::process::Command)) -> bool {
+    #[cfg(unix)]
     use std::os::unix::process::CommandExt;
     const CASE: &str = "OV_ISOLATED_TEST_CASE";
     if std::env::var_os(CASE).as_deref() == Some(std::ffi::OsStr::new(test)) {
@@ -117,15 +118,16 @@ pub(crate) fn run_isolated(test: &str, configure: impl FnOnce(&mut std::process:
     let mut command = std::process::Command::new(std::env::current_exe().unwrap());
     command
         .args(["--exact", test, "--nocapture"])
-        .env(CASE, test)
-        .process_group(0);
+        .env(CASE, test);
+    #[cfg(unix)]
+    command.process_group(0);
     configure(&mut command);
     let output = command.output().expect("run isolated test");
     assert_isolated_test_passed(test, &output);
     false
 }
 
-#[cfg(unix)]
+#[cfg(not(target_os = "wasi"))]
 fn assert_isolated_test_passed(test: &str, output: &std::process::Output) {
     let stdout = String::from_utf8_lossy(&output.stdout);
     let stderr = String::from_utf8_lossy(&output.stderr);
@@ -136,7 +138,7 @@ fn assert_isolated_test_passed(test: &str, output: &std::process::Output) {
     );
 }
 
-#[cfg(unix)]
+#[cfg(not(target_os = "wasi"))]
 fn isolated_test_passed(output: &std::process::Output) -> bool {
     output.status.success()
         && String::from_utf8_lossy(&output.stdout).contains("test result: ok. 1 passed; 0 failed;")

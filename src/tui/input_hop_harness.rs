@@ -320,22 +320,8 @@ mod tests {
     }
 
     fn isolated(name: &str) -> bool {
-        if std::env::var("OV_HOP_CONTRACT_CHILD").ok().as_deref() != Some(name) {
-            let test = format!("tui::key_input::listener::hop_harness::tests::{name}");
-            let output = std::process::Command::new(std::env::current_exe().unwrap())
-                .args(["--exact", &test, "--nocapture"])
-                .env("OV_HOP_CONTRACT_CHILD", name)
-                .output()
-                .unwrap();
-            assert!(
-                output.status.success(),
-                "{}{}",
-                String::from_utf8_lossy(&output.stdout),
-                String::from_utf8_lossy(&output.stderr)
-            );
-            return false;
-        }
-        true
+        let test = format!("tui::key_input::listener::hop_harness::tests::{name}");
+        crate::test_fixtures::run_isolated(&test, |_| {})
     }
 
     #[test]

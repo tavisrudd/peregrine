@@ -5896,17 +5896,10 @@ mod tests {
     #[cfg(not(target_os = "wasi"))]
     #[test]
     fn row_and_column_splits_keep_monitored_idle_with_same_and_different_buffers() {
-        const CASE: &str = "OV_TEST_SPLIT_DOORBELL";
-        if std::env::var_os(CASE).is_none() {
-            let output = std::process::Command::new(std::env::current_exe().unwrap())
-                .args(["--exact", "tui::frame_state::tests::row_and_column_splits_keep_monitored_idle_with_same_and_different_buffers", "--nocapture"])
-                .env(CASE, "1").output().unwrap();
-            assert!(
-                output.status.success(),
-                "{}{}",
-                String::from_utf8_lossy(&output.stdout),
-                String::from_utf8_lossy(&output.stderr)
-            );
+        if !crate::test_fixtures::run_isolated(
+            "tui::frame_state::tests::row_and_column_splits_keep_monitored_idle_with_same_and_different_buffers",
+            |_| {},
+        ) {
             return;
         }
         for width in [100, 54] {

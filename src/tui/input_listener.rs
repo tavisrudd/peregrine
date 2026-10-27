@@ -916,29 +916,25 @@ mod tests {
         let mut cases = vec![None, inherited.first().copied(), inherited.last().copied()];
         cases.dedup();
         for cpu in cases {
-            let mut child = std::process::Command::new(std::env::current_exe().unwrap());
-            child.args(["--exact", "tui::key_input::listener::tests::startup_preserves_inherited_masks_without_a_placement_requirement", "--nocapture"])
-                .env(CASE, "1");
-            if let Some(cpu) = cpu {
-                // SAFETY: this child-only hook performs just the raw affinity
-                // syscall with a stack mask before exec, without allocating.
-                unsafe {
-                    child.pre_exec(move || {
-                        let mut set = std::mem::zeroed::<libc::cpu_set_t>();
-                        libc::CPU_SET(cpu, &mut set);
-                        if libc::sched_setaffinity(0, std::mem::size_of_val(&set), &set) != 0 {
-                            return Err(io::Error::last_os_error());
+            crate::test_fixtures::run_isolated(
+                "tui::key_input::listener::tests::startup_preserves_inherited_masks_without_a_placement_requirement",
+                |child| {
+                    child.env(CASE, "1");
+                    if let Some(cpu) = cpu {
+                        // SAFETY: the child hook makes only a raw affinity syscall
+                        // with a stack mask before exec, without allocating.
+                        unsafe {
+                            child.pre_exec(move || {
+                                let mut set = std::mem::zeroed::<libc::cpu_set_t>();
+                                libc::CPU_SET(cpu, &mut set);
+                                if libc::sched_setaffinity(0, std::mem::size_of_val(&set), &set) != 0 {
+                                    return Err(io::Error::last_os_error());
+                                }
+                                Ok(())
+                            });
                         }
-                        Ok(())
-                    });
-                }
-            }
-            let output = child.output().unwrap();
-            assert!(
-                output.status.success(),
-                "{cpu:?}: {}{}",
-                String::from_utf8_lossy(&output.stdout),
-                String::from_utf8_lossy(&output.stderr)
+                    }
+                },
             );
         }
     }
