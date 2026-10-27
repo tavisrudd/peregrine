@@ -57,7 +57,7 @@ impl Kind {
 
     fn face(self) -> FaceId {
         match self {
-            Self::AsyncPreview => faces::STATS_WORKER,
+            Self::AsyncPreview => faces::STATS_ASYNC_PREVIEW,
             Self::Startup => faces::STATS_TABLE_COMMAND,
             Self::Key => faces::STATS_KEY,
             Self::Mouse => faces::STATS_MOUSE,

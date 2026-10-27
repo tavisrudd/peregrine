@@ -360,6 +360,8 @@ faces! {
     STATS_SOCKET "stats-socket" = fg(100, 159, 226);
     /// Worker completion events.
     STATS_WORKER "stats-worker" = fg(225, 117, 124);
+    /// Asynchronous preview events.
+    STATS_ASYNC_PREVIEW "stats-async-preview" = fg(108, 126, 168);
     /// Equal dominant event types in one aggregated chart cell.
     STATS_MIXED "stats-mixed" = fg(220, 220, 220);
     /// Statistics labels and the 60fps frame reference.

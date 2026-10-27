@@ -3411,6 +3411,7 @@ keeps its own colour and weight; the selected row's match stays `isearch`.
 | `stats-file`                    | #e7c464                                  | File change events.                                                    |
 | `stats-socket`                  | #649fe2                                  | Socket and controller events.                                          |
 | `stats-worker`                  | #e1757c                                  | Worker completion events.                                              |
+| `stats-async-preview`           | #6c7ea8                                  | Asynchronous preview events.                                           |
 | `stats-mixed`                   | #dcdcdc                                  | Equal dominant event types in one aggregated chart cell.               |
 | `stats-guide`                   | #69919b                                  | Statistics labels and the 60fps frame reference.                       |
 | `stats-120fps`                  | #50e6f0                                  | The 120fps frame reference.                                            |
