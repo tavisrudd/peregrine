@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C945
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C937 week audits 2026-10-27
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,42 @@
 :ID: org:01a17e09-038f-72ab-9cac-fa94abca0747
 :ADDED: [2026-10-27 Tue 08:44]
 :END:
+:CLOCK:
+CLOCK: [2026-10-27 Tue 09:59]--[2026-10-27 Tue 10:01] => 0:02
+CLOCK: [2026-10-27 Tue 10:03]--[2026-10-27 Tue 10:04] => 0:01
+CLOCK: [2026-10-27 Tue 10:04]--[2026-10-27 Tue 10:19] => 0:15
+CLOCK: [2026-10-27 Tue 10:19]--[2026-10-27 Tue 10:20] => 0:01
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-27 Tue 09:00]
+  Agent: opus-5.5-medium
+  Session-ID: 5af088f9-b20d-428b-a0bc-2bc332248475
+- Clock-in [2026-10-27 Tue 09:59]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a17e4d-5721-7a53-9491-c0340c1fc107
+- Clock-out [2026-10-27 Tue 10:01]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a17e4d-5721-7a53-9491-c0340c1fc107
+- Clock-in [2026-10-27 Tue 10:03]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17dcf-496d-72a2-9d97-97f66fac4542
+- Clock-out [2026-10-27 Tue 10:04]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17dcf-496d-72a2-9d97-97f66fac4542
+- Clock-in [2026-10-27 Tue 10:04]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a17e4d-5721-7a53-9491-c0340c1fc107
+- Clock-out [2026-10-27 Tue 10:19]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a17e4d-5721-7a53-9491-c0340c1fc107
+- Clock-in [2026-10-27 Tue 10:19]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17dcf-496d-72a2-9d97-97f66fac4542
+- Clock-out [2026-10-27 Tue 10:20]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17dcf-496d-72a2-9d97-97f66fac4542
+- Card state STARTED → DONE [2026-10-27 Tue 10:20]
+  Note: e9767a7b..2562521b; test code -44
   Agent: opus-5.5-medium
   Session-ID: 5af088f9-b20d-428b-a0bc-2bc332248475
 :END:
@@ -40,20 +74,25 @@ defect would fail, or that restate the implementation: [[id:org:01a17df8-4cd9-74
   on); delete useless ones with a recorded reason; one helper per job;
   prefer one =proptest= property over a family of examples.
 - Done when:
-  - [ ] each linked finding is merged, removed, or recorded as not worth
+  - [X] each linked finding is merged, removed, or recorded as not worth
     it, with the reason;
-  - [ ] behaviour is unchanged: existing assertions kept unless the plan
+  - [X] behaviour is unchanged: existing assertions kept unless the plan
     approved their removal with a recorded reason;
-  - [ ] each commit records its net production and test line change, and
+  - [X] each commit records its net production and test line change, and
     the card shrinks code overall;
   - [ ] the review worker reviews the branch before it lands.
 - Stop and record if: a merge would weaken an assertion or needs a branch
   on its caller.
 
-* TODO Plan
+* DONE Plan
 :PROPERTIES:
 :ID: org:01a17e09-7e1e-7415-8ed7-2b2578aa844f
 :ADDED: [2026-10-27 Tue 08:45]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-27 Tue 10:12] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a17e4d-5721-7a53-9491-c0340c1fc107
 :END:
 Write the plan under this heading before changing any code, then report
 =ready= with a message starting =plan:= and wait. The review worker and
@@ -68,10 +107,167 @@ and only the approved items. The plan names:
   reach a hot path;
 - the commit order, one finding per commit, and the risks.
 
-* TODO Useless test assertions from the week audit
+
+The proposed changes are test-only. No shared helper or property test is
+needed: these findings identify isolated assertions, not example families.
+The estimates below are net production / test lines; verify the final counts
+per commit and that the branch has a net test-code reduction.
+
+1. Startup environment guard: in
+   [[file-rev:72aef6f0:src/tui/interaction_timing.rs][interaction timing tests]], delete
+   =usage_environment_is_read_only_in_tracker_startup= (0 / about -30).
+   Its exact source spelling and call count are implementation details. The
+   shared syntax guard =environment_reads_stay_at_startup_across_all_sources=
+   and its regression in [[file-rev:72aef6f0:src/tui/tests/bootstrap.rs][bootstrap tests]]
+   own runtime environment-read coverage. Keep the default, full and failed
+   capture tests. No new test is proposed.
+
+2. CPU usage: in the same interaction timing tests, remove the Linux spin
+   loop (0 / about -5); it adds no stronger assertion. Keep both consecutive
+   successful real reads and their nondecreasing CPU and wall assertion,
+   which can catch a decreasing counter. This does not establish CPU accuracy
+   or guarantee detection of every boundary error. Retain the deterministic
+   delta assertion and the default, full and failed capture tests. No new
+   boundary integration test is proposed.
+
+3. Hash formula: in [[file-rev:72aef6f0:src/tui/source_view/cache_tests.rs][source cache tests]],
+   remove the =BuildHasher= import and exact multiplication assertion
+   (0 / about -5). A correct alternative hash can fail that assertion. Keep
+   the containing test, insert/get and zero-allocation checks, and link
+   candidate sharing; source drawing and readiness tests retain invalidation
+   and allocation coverage. No new test is proposed.
+
+4. Redundant arithmetic: remove only the =360= assertion from
+   [[file-rev:4e1488f8:scripts/test_hop_profile.py][hop profile tests]] and the =165= assertion
+   from [[file-rev:4e1488f8:scripts/test_pool_wake_profile.py][pool wake profile tests]]
+   (0 / -2). Earlier exact schedule and pending-arm assertions fix their
+   operands, so the arithmetic cannot detect another defect or enforce a
+   runtime deadline. Keep the containing tests and their scheduling, arm,
+   offline resume, process-launch and missing-arm assertions. No test added.
+
+Commit in the order above, one linked finding per commit, with actual net
+production and test line changes in each commit message. Run focused Rust
+checks for the affected tests and both Python unittest modules, plus the
+required format, clippy and final workspace gates. No fast-tier comparison is
+needed: only test code changes, so the shipped hot paths cannot change.
+The main risks are overclaiming the CPU monotonicity check and removing
+useful coverage; retain the listed assertions and stop if any proposed merge
+weakens one or needs a caller-specific branch.
+
+** Plan review 2026-10-27
+:PROPERTIES:
+:ID: org:01a17e52-200f-7226-b208-ee75a64ec36f
+:ADDED: [2026-10-27 Tue 10:04]
+:END:
+Verdict: revise first; 1 defect. Reviewed before implementation at =2efeb1db=.
+
+1. Medium, item 2 removes a distinct monotonicity assertion in
+   [[file-rev:2efeb1db:src/tui/interaction_timing.rs][interaction_timing.rs:1351–1361]].
+   Passing for a constant-zero reader proves that this is not a positive
+   CPU-accounting test; it does not prove the assertion useless. A reader
+   returning a decreasing counter is a distinct defect that this assertion
+   can fail, and callers depend on monotonic cumulative CPU time for deltas.
+   For example, dropping the seconds component in read_full can make the
+   nanosecond counter roll backward across a second boundary. The injected
+   thread_usage_reports_the_delta_since_admission values never enter the
+   real acquisition path and do not retain that check. One successful read
+   tests availability only and therefore weakens the observed contract.
+   Smallest revision: remove the 200,000-iteration spin, keep two consecutive
+   successful reads and their existing nondecreasing CPU/wall assertion.
+   This is still smaller and light. Do not claim those adjacent observations
+   guarantee detection of every boundary error or establish CPU accuracy.
+   Alternatively name an existing real-reader monotonicity test that actually
+   retains this coverage before deleting the assertion; the plan names none.
+
+Item 1 is justified. environment_reads_stay_at_startup_across_all_sources
+checks actual syntax across sources, explicitly allows tracker startup and
+rejects runtime acquisition. environment_guard_finds_transitive_and_post_
+test_module_reads exercises that guard. The old substring test's exact
+signature/comment delimiters and one-call count impose implementation
+spelling without adding the meaningful runtime-read protection. Retain the
+default/full/unavailable capture tests as planned.
+
+Item 3 is justified. The exact multiplication constant is not a cache
+contract and rejects a correct replacement hash. Keep the containing cache/
+link-sharing test, integer-key insertion/retrieval, warm zero allocation,
+candidate sharing and dense candidate-allocation assertions. Only its
+BuildHasher import and exact-value assertion should go; the test name does
+not authorize deleting its other checks.
+
+Item 4 is justified. Hop's preceding prefix and remaining-row assertions
+fix the entire plan length; pool-wake's exact pending list fixes its length.
+Multiplying either fixed result by literals proves no further scheduling or
+runtime-budget behavior. Remove only those two arithmetic assertions, keeping
+the scheduling, offline no-launch and missing-arm checks in their named
+containing tests. No replacement property or shared helper is needed.
+
+The four findings are addressed, one commit each, with zero production
+change and net test shrinkage even after retaining the CPU assertion.
+The linked test modules are in scope. Focused/final checks and actual line
+counts are appropriate; no hot path or performance comparison is involved.
+No builds, tests or measurements were run for this plan review.
+
+* DONE Useless test assertions from the week audit
 :PROPERTIES:
 :ID: org:01a17e09-038f-72ab-9cac-fa91afd545fd
 :ADDED: [2026-10-27 Tue 08:44]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-27 Tue 10:20] \\
+  Agent: opus-5.5-medium
+  Session-ID: 5af088f9-b20d-428b-a0bc-2bc332248475
+:END:
 
 Delete or replace each assertion as its finding proposes.
+
+The approved changes retain the shared environment guard, the real-reader
+monotonicity assertion, cache behavior and profile scheduling coverage.
+The four test-only commits remove 44 lines in total, with no production lines
+changed: =4a837d9c= removes 32, =9e8ce9a9= removes 5, =c80fa8ae= removes 5,
+and =2562521b= removes 2. Format, clippy, focused Rust tests, both Python
+modules and the full workspace suite pass on the rebased branch. The branch
+awaits implementation review.
+
+** Review 2026-10-27
+:PROPERTIES:
+:ID: org:01a17e60-7f43-7271-a22a-094ca0056cf4
+:ADDED: [2026-10-27 Tue 10:20]
+:END:
+Verdict: land; 0 defects. Reviewed tip =2562521b= against =5c56606e=.
+Per commit: 4a837d9c land; 9e8ce9a9 land; c80fa8ae land;
+2562521b land. The plan-review issue is resolved.
+
+4a837d9c removes only the brittle substring/startup-call-count test.
+The unchanged environment_reads_stay_at_startup_across_all_sources syntax
+guard and environment_guard_finds_transitive_and_post_test_module_reads
+retain the meaningful runtime-acquisition prohibition and guard coverage.
+Default/full/unavailable capture tests remain. Removing exact source
+spelling and a one-call count does not remove a behavioral contract.
+
+9e8ce9a9 removes only five spin-loop lines. Both successful real
+ThreadUsage::read(true) calls and the original nondecreasing CPU/wall
+assertion remain in thread_usage_reports_the_delta_since_admission.
+Its deterministic delta assertion is unchanged. This retains the distinct
+real-reader observation requested in plan review without claiming positive
+CPU accuracy or guaranteed boundary-error detection.
+
+c80fa8ae removes only BuildHasher and the exact multiplication assertion.
+The containing test still inserts all boundary keys, retrieves them under
+zero-allocation measurement, and checks link-candidate identity across
+resize/clone and dense candidate allocation. A correct alternative hash
+need not match that private arithmetic constant; no behavioral cache
+assertion is removed.
+
+2562521b removes exactly the two fixed arithmetic assertions. Hop's exact
+warm-up/remaining schedule and pool-wake's pending-arm list already fix
+their lengths. The removed multiplications cannot detect another schedule
+or enforce a runtime budget. Arm membership, other schedule size, offline
+no-launch, reused-arm and missing-arm checks remain unchanged.
+
+Git confirms 0 insertions and 44 deletions: 32, 5, 5 and 2 by commit.
+All edits are within the linked test modules; production is unchanged.
+No remaining test loses the behavior it guards. The worker records
+formatting, clippy, focused Rust tests, both Python modules and full
+workspace success on the rebased branch. This review inspected each
+commit and checked the diff without builds, test execution or measurements.
+No separate preexisting defect was established.
