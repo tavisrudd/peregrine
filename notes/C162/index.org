@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C162
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C159 report 2026-09-29: nav.echo is not drawn while a picker is open, so echo messages such as No match from C136 may be invisible
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,21 @@
 :ID:       org:01a0f014-836b-7b75-8f60-9dda89a3e1a9
 :ADDED:    [2026-09-29 Tue 19:11]
 :END:
+:CLOCK:
+CLOCK: [2026-10-26 Mon 18:07]--[2026-10-26 Mon 19:01] => 0:54
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-26 Mon 18:07]
+  Agent: opus-5.5-medium
+  Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
+- Clock-in [2026-10-26 Mon 18:07]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a179f0-569b-77a0-9fe1-7e49049c014a
+- Clock-out [2026-10-26 Mon 19:01]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a179f0-569b-77a0-9fe1-7e49049c014a
+- Card state STARTED → DONE [2026-10-26 Mon 19:09]
+  Note: Landed 0195176b (reviewed, 0 defects)
   Agent: opus-5.5-medium
   Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
 :END:
@@ -45,17 +58,25 @@ A placement option must not copy message state into every picker.
 :ADDED:    [2026-09-29 Tue 19:11]
 :END:
 
-- Allowed paths: the echo area drawing in =src/tui.rs=, the picker notice
-  line in =src/tui/search_ui.rs= and the pickers, tests.
-- Gate: one place for messages while a picker is open (either the echo
-  area stays visible under the panel, or every =nav.echo= call routes to
-  the picker's notice line), used by every picker; "No match" visible in
-  =x f=, =x b= and =r=; a test; tmux check.
+- Allowed paths: the shared echo compositor and picker routing in
+  =src/tui/frame_echo.rs=, =src/tui/frame_present.rs=, and =src/tui.rs=;
+  shared notice publication in =src/tui/search_ui.rs=; directory entry
+  acceptance in =src/tui/entry_view.rs=; picker handlers in
+  =src/tui/file_picker.rs= and =src/tui/mark_picker.rs=; tests; =README.md=;
+  and routed context docs.
+- Gate: one shared frame echo row below every picker panel, with a shared
+  picker publisher for =No match=; visible in =x f=, =x b= and =r= at both
+  100 and 54 columns; regression tests; private-tmux checks.
 
-* TODO One message line under pickers
+* DONE One message line under pickers
 :PROPERTIES:
 :ID: org:01a179a9-c243-733e-8f9a-6bcd4e7c7a17
 :ADDED: [2026-10-26 Mon 12:22]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-26 Mon 19:01] \\
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a179f0-569b-77a0-9fe1-7e49049c014a
 :END:
 
 
@@ -67,6 +88,59 @@ query showed =No match= on the line below the picker at both widths. Thus the
 notice is visible in two pickers but not presented consistently in the file
 picker. The separate 54-column =load-theme= modeline-placement case was not
 exercised. Recommend small-fix for the shared message contract.
+
+Done when:
+- [X] One frame-owned notice mechanism serves every picker while it is open;
+  it is either a visible echo area beneath the panel or one shared picker
+  notice line. Picker implementations do not copy message state or add their
+  own no-match rendering.
+- [X] Accepting an unmatched query displays =No match= in =x f=, =x b= and
+  =r=, with the notice visible below the candidates at both 100 and 54 columns.
+- [X] A regression test covers the shared notice behavior and these picker
+  entry points.
+- [X] Private-tmux checks at 100 and 54 columns confirm the notice and normal
+  picker layout; open and inspect both screenshots.
+- [X] Formatting, warning-free clippy, the relevant tests, the full workspace
+  suite and =c check= pass.
+
+Stop and record if: keeping messages visible requires separate message state or
+notice rendering in an individual picker, or the shared notice cannot fit in
+the existing picker layout without changing frame-panel placement (C256).
+
+Result: == routes picker messages through one frame-owned echo row and
+shared =No match= publisher. In private tmux, =x f=, =x b= and =r= show the
+notice below the candidates at 100 and 54 columns; both screenshots were opened
+and inspected.
+
+Validation: Formatting, the shared-notice regressions, workspace clippy and
+the full workspace suite pass. =c check= passed.
+
+** Review 2026-10-26
+:PROPERTIES:
+:ID: org:01a17b1c-cfd7-7383-870d-dc1936713c99
+:ADDED: [2026-10-26 Mon 19:07]
+:END:
+==: land. No defects found.
+
+The [[file-rev::src/tui/search_ui.rs][shared no-match publisher]]
+feeds the existing buffer echo owner; the frame echo compositor presents it
+beneath picker panels without copying message state. Picker errors retain
+priority. Entry acceptance emits the notice only for a nonempty unmatched
+query after outstanding work settles. The mark-picker production change is
+only delegation of its existing no-match publication, with an entry-point
+regression; it does not add separate behavior or rendering.
+
+Restoring the old entry acceptance and exclusive overlay echo rules makes
+the corresponding regressions fail. Restored notice and echo tests pass;
+temporary source edits were restored. The change adds no per-row loop or
+UI-thread blocking. README and context docs match the behavior.
+
+Independent private-terminal checks at 100 and 54 columns cover =x f=,
+=x b= and =r=: unmatched Enter stays open with =No match= on the bottom
+row, and editing back to matching candidates removes it. All screenshots
+were opened; candidate rows, modeline and echo placement remain intact.
+The worker records formatting, clippy, full workspace tests and =c check=
+as passing.
 
 * COMMENT grooming
 :PROPERTIES:
