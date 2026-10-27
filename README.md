@@ -2661,7 +2661,9 @@ focuses the contents. The companion layout and cancel keys are the same as
 for the heading tree.
 
 Rust, Python, JavaScript (including `.mjs`), TypeScript/TSX, Go, Emacs Lisp,
-C, Bash, SQL, Lean, Nushell, LaTeX, JSON and TOML have tree-sitter outlines.
+C, Bash, SQL, Haskell, Lean, Nushell, LaTeX, JSON and TOML have tree-sitter outlines.
+Haskell mode covers `.hs` and `.hs-boot`; literate `.lhs` and `.hsc` files
+retain their fallback mode. Haskell colours use the bat/syntect syntax.
 Lean outlines label theorem declarations as `theorem`.
 LaTeX outlines include sections, labels, macros and environments. The new query-based
 outlines support files up to 2 MiB. Other source files still open with bat highlighting.
@@ -2740,8 +2742,10 @@ definitions or mentions. Source modes ask these backends:
   types, fields, variables and modules come from syntax rather than matching
   lines, so declarations inside multiline comments and strings are excluded.
   JavaScript searches include `.js`, `.jsx`, `.cjs` and `.mjs`; TypeScript
-  searches include `.ts`, `.mts`, `.cts` and `.tsx`. C, Bash, SQL, Lean, Nushell
-  and LaTeX use the same search. In LaTeX, `M-.` on `\ref{sec:intro}` finds
+  searches include `.ts`, `.mts`, `.cts` and `.tsx`. C, Bash, SQL, Haskell,
+  Lean, Nushell and LaTeX use the same search. Haskell searches `.hs` and
+  `.hs-boot`; operator and qualified-name resolution are not supported. In
+  LaTeX, `M-.` on `\ref{sec:intro}` finds
   `\label{sec:intro}`, and `\widget` finds its macro definition.
   The text around the name can narrow the definition kind. Files over 2 MiB
   are excluded from declaration search. If no declaration is found, the other

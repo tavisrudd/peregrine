@@ -479,6 +479,135 @@ mod tests {
     }
 
     #[test]
+    fn haskell_grammar_loads_on_locked_runtime() {
+        let language = tree_sitter_haskell::LANGUAGE.into();
+        let mut parser = Parser::new();
+        parser.set_language(&language).unwrap();
+        let tree = parser
+            .parse("module Example where\nidentity x = x\n", None)
+            .unwrap();
+        assert!(
+            !tree.root_node().has_error(),
+            "{}",
+            tree.root_node().to_sexp()
+        );
+        let grammar = TagsGrammar::new(include_str!("tags/haskell.scm"));
+        all_definitions(
+            &grammar,
+            &language,
+            b"module Example where\nidentity x = x\n",
+            &WorkerPermit::for_test(),
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn haskell_declarations_are_scoped_and_named() {
+        let source = "module Example.Core where\nimport Data.List\nfoo, bar :: Int -> Int\nfoo x = x\nfoo y = y\nvalue = foo 1\ndata Thing = One | Rec { left, right :: Int }\nnewtype Wrap = Wrap { unwrap :: Int }\ntype Alias = Int\nclass Showish a where\n  showish :: a -> String\ninstance Showish Thing where\n  showish x = \"foo\"\nuse r = r { left = 1 }\nlocal x = let hidden = x in hidden\n-- phantom = 1\n";
+        let language = tree_sitter_haskell::LANGUAGE.into();
+        let mut parser = Parser::new();
+        parser.set_language(&language).unwrap();
+        let tree = parser.parse(source, None).unwrap();
+        assert!(
+            !tree.root_node().has_error(),
+            "{}",
+            tree.root_node().to_sexp()
+        );
+        let grammar = TagsGrammar::new(include_str!("tags/haskell.scm"));
+        let defs = all_definitions(
+            &grammar,
+            &language,
+            source.as_bytes(),
+            &WorkerPermit::for_test(),
+        )
+        .unwrap();
+        let names: Vec<_> = defs
+            .iter()
+            .map(|d| (&source[d.name.clone()], d.kind))
+            .collect();
+        for expected in [
+            ("Example.Core", DefinitionKind::Module),
+            ("foo", DefinitionKind::Function),
+            ("bar", DefinitionKind::Function),
+            ("value", DefinitionKind::Variable),
+            ("Thing", DefinitionKind::Type),
+            ("One", DefinitionKind::Variant),
+            ("Rec", DefinitionKind::Variant),
+            ("left", DefinitionKind::Field),
+            ("right", DefinitionKind::Field),
+            ("Wrap", DefinitionKind::Type),
+            ("Wrap", DefinitionKind::Variant),
+            ("unwrap", DefinitionKind::Field),
+            ("Alias", DefinitionKind::Type),
+            ("Showish", DefinitionKind::Type),
+            ("showish", DefinitionKind::Function),
+        ] {
+            assert!(
+                names.contains(&expected),
+                "missing {expected:?}: {names:?}; {}",
+                tree.root_node().to_sexp()
+            );
+        }
+        assert!(!names
+            .iter()
+            .any(|(name, _)| ["Data.List", "x", "y", "r", "hidden", "phantom"].contains(name)));
+        assert_eq!(names.iter().filter(|(name, _)| *name == "left").count(), 1);
+        let foo: Vec<_> = defs
+            .iter()
+            .filter(|d| &source[d.name.clone()] == "foo")
+            .collect();
+        assert_eq!(foo.len(), 3);
+        assert_eq!(
+            foo.iter()
+                .map(|d| source[..d.bytes.start].matches('\n').count() + 1)
+                .collect::<Vec<_>>(),
+            [3, 4, 5]
+        );
+    }
+
+    #[test]
+    fn haskell_gadt_and_unicode_names_keep_exact_ranges() {
+        let source = "{-# LANGUAGE GADTs #-}\nmodule G where\ndata Box a where\n  Box :: { unbox :: a } -> Box a\nλ', β :: Int\nλ' = 1\nβ = λ'\n";
+        let language = tree_sitter_haskell::LANGUAGE.into();
+        let mut parser = Parser::new();
+        parser.set_language(&language).unwrap();
+        let tree = parser.parse(source, None).unwrap();
+        assert!(
+            !tree.root_node().has_error(),
+            "{}",
+            tree.root_node().to_sexp()
+        );
+        let grammar = TagsGrammar::new(include_str!("tags/haskell.scm"));
+        let defs = all_definitions(
+            &grammar,
+            &language,
+            source.as_bytes(),
+            &WorkerPermit::for_test(),
+        )
+        .unwrap();
+        let names: Vec<_> = defs
+            .iter()
+            .map(|d| (&source[d.name.clone()], d.kind))
+            .collect();
+        for expected in [
+            ("Box", DefinitionKind::Type),
+            ("Box", DefinitionKind::Variant),
+            ("unbox", DefinitionKind::Field),
+            ("λ'", DefinitionKind::Function),
+            ("β", DefinitionKind::Function),
+        ] {
+            assert!(
+                names.contains(&expected),
+                "missing {expected:?}: {names:?}; {}",
+                tree.root_node().to_sexp()
+            );
+        }
+        assert!(defs
+            .iter()
+            .all(|d| d.bytes.start <= d.name.start && d.name.end <= d.bytes.end));
+    }
+
+    #[test]
     fn repeated_lean_name_fields_select_only_the_terminal_component() {
         let source = "def Foo.bar : Nat := 1\nopaque Foo.hidden : Nat\naxiom Foo.proof : Nat\nnamespace A.B\nend A.B\ndef Foo.«λ» : Nat := 2\n";
         let language = tree_sitter_lean4::LANGUAGE.into();
@@ -547,6 +676,18 @@ mod tests {
             .unwrap_err(),
             "tags source exceeds 2 MiB"
         );
+        let (grammar, language) = mode::HASKELL_MODE.tags().unwrap();
+        assert_eq!(
+            all_definitions(grammar, &language, &source, &WorkerPermit::for_test()).unwrap_err(),
+            "tags source exceeds 2 MiB"
+        );
+        assert!(all_definitions(
+            grammar,
+            &language,
+            b"broken = (\n",
+            &WorkerPermit::for_test()
+        )
+        .is_ok());
     }
 
     #[test]
@@ -560,6 +701,11 @@ mod tests {
         let job = WorkerJob::spawn_service("Cancelled tags fixture", move |permit| {
             ready_tx.send(()).unwrap();
             resume_rx.recv().unwrap();
+            let (grammar, language) = mode::HASKELL_MODE.tags().unwrap();
+            assert_eq!(
+                all_definitions(grammar, &language, b"actual = 1", permit).unwrap_err(),
+                "cancelled"
+            );
             let error = all_definitions(
                 &RUST_TAGS,
                 &tree_sitter_rust::LANGUAGE.into(),

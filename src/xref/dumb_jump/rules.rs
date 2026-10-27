@@ -225,6 +225,15 @@ pub(crate) static SQL: DefinitionRules = DefinitionRules::new(
         char_literal: None,
     },
 );
+pub(crate) static HASKELL: DefinitionRules = DefinitionRules::new(
+    &[],
+    LineSyntax {
+        line_comments: &["--"],
+        block_comments: &[("{-", "-}")],
+        quotes: &['"'],
+        char_literal: Some(CharLiteral::Quoted('\'')),
+    },
+);
 pub(crate) static LEAN: DefinitionRules = DefinitionRules::new(
     &[],
     LineSyntax {

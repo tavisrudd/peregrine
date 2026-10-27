@@ -1561,6 +1561,23 @@ pub(crate) static SQL_MODE: MajorMode = MajorMode {
     ..MajorMode::BASE
 };
 
+static HASKELL_TAGS: TagsGrammar = TagsGrammar::new(include_str!("xref/tags/haskell.scm"));
+pub(crate) static HASKELL_MODE: MajorMode = MajorMode {
+    name: Name::core("haskell-mode"),
+    label: "Haskell",
+    highlight: Some(&SyntaxHighlight("Haskell")),
+    doc: Some("Haskell source with its symbol outline"),
+    symbols: Some(&TagsOutline::new(
+        || tree_sitter_haskell::LANGUAGE.into(),
+        &HASKELL_TAGS,
+    )),
+    tags: Some(&HASKELL_TAGS),
+    definition_rules: Some(&definition_rules::HASKELL),
+    symbol_chars: Some("'"),
+    parent: Some(&PROG_MODE),
+    ..MajorMode::BASE
+};
+
 static LEAN_TAGS: TagsGrammar =
     TagsGrammar::with_name_delimiters(include_str!("xref/tags/lean.scm"), &[("«", "»")]);
 pub(crate) static LEAN_MODE: MajorMode = MajorMode {
@@ -1897,6 +1914,7 @@ pub(crate) static MODES: &[&MajorMode] = &[
     &C_MODE,
     &BASH_MODE,
     &SQL_MODE,
+    &HASKELL_MODE,
     &LEAN_MODE,
     &NUSHELL_MODE,
     &LATEX_MODE,
@@ -2001,6 +2019,8 @@ static RULES: &[(Pattern, &MajorMode)] = &[
     (Pattern::Extension("sh"), &BASH_MODE),
     (Pattern::Extension("bash"), &BASH_MODE),
     (Pattern::Extension("sql"), &SQL_MODE),
+    (Pattern::Extension("hs"), &HASKELL_MODE),
+    (Pattern::Extension("hs-boot"), &HASKELL_MODE),
     (Pattern::Extension("lean"), &LEAN_MODE),
     (Pattern::Extension("nu"), &NUSHELL_MODE),
     (Pattern::Extension("tex"), &LATEX_MODE),
@@ -2481,6 +2501,10 @@ mod tests {
             ("app.cts", &TYPESCRIPT_MODE),
             ("app.tsx", &TSX_MODE),
             ("main.go", &GO_MODE),
+            ("Main.hs", &HASKELL_MODE),
+            ("Main.hs-boot", &HASKELL_MODE),
+            ("Main.lhs", &FUNDAMENTAL_MODE),
+            ("Main.hsc", &FUNDAMENTAL_MODE),
             ("data.json", &JSON_MODE),
             ("data.jsonc", &JSON_MODE),
             ("Cargo.toml", &TOML_MODE),
@@ -2670,6 +2694,8 @@ mod tests {
             ("MD", &MARKDOWN_MODE),
             ("text", &TEXT_MODE),
             ("rust", &RUST_MODE),
+            ("haskell", &HASKELL_MODE),
+            ("hs", &HASKELL_MODE),
             ("rs", &RUST_MODE),
             ("emacs-lisp", &EMACS_LISP_MODE),
         ] {
@@ -2706,6 +2732,7 @@ mod tests {
         assert!(TSX_MODE.definition_rules().is_some());
         assert!(JSON_MODE.definition_rules().is_none());
         assert_eq!(file_globs(&RUST_MODE), ["*.rs"]);
+        assert_eq!(file_globs(&HASKELL_MODE), ["*.hs", "*.hs-boot"]);
         assert_eq!(
             file_globs(&TYPESCRIPT_MODE),
             ["*.ts", "*.mts", "*.cts", "*.tsx"]

@@ -204,8 +204,11 @@ document facade. Resize continues to retain source caches and native owners.
   offset, while an unchanged anchor preserves independent wheel scrolling.
 - =src/tui/source_view.rs=, =src/source_outline.rs=: source view, tree-sitter outlines.
   =src/source_outline/tags.rs= builds generic symbol hierarchy from the shared
-  declarations produced by =src/xref/tags.rs=. C, Bash, SQL, Lean, Nushell and
-  LaTeX supply static grammar/query data through =TagsOutline=. Lean theorem
+  declarations produced by =src/xref/tags.rs=. C, Bash, SQL, Haskell, Lean,
+  Nushell and LaTeX supply static grammar/query data through =TagsOutline=.
+  Haskell uses bat/syntect colours and lexical project xref for =.hs= and
+  =.hs-boot=; literate sources and operator resolution are outside that mode.
+  Lean theorem
   declarations retain their theorem kind in the shared facts and labels. Complete
   declaration extents provide nesting; equal C multi-declarator extents are
   siblings. LaTeX sections contain their subsection ranges, and labels, macros

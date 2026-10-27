@@ -262,6 +262,27 @@ mod tests {
     }
 
     #[test]
+    fn haskell_outline_nests_constructors_fields_and_methods() {
+        let source = b"module Example where\ndata Thing = Rec { field :: Int }\nclass C a where\n  method :: a -> Int\n";
+        let symbols = crate::source_outline::parse(&mode::HASKELL_MODE, source);
+        let facts: Vec<_> = symbols
+            .iter()
+            .map(|s| (s.name.as_str(), s.depth, s.line, s.end_line))
+            .collect();
+        assert_eq!(
+            facts,
+            [
+                ("Example", 0, 1, 1),
+                ("Thing", 0, 2, 2),
+                ("Rec", 1, 2, 2),
+                ("field", 2, 2, 2),
+                ("C", 0, 3, 4),
+                ("method", 1, 4, 4)
+            ]
+        );
+    }
+
+    #[test]
     fn sibling_fact_allocation_growth_is_linear() {
         fn measured(count: usize) -> (Vec<Symbol>, u64) {
             let source = b"item_name\n".repeat(count);
@@ -311,6 +332,12 @@ mod tests {
             (
                 &mode::SQL_MODE,
                 b"-- CREATE TABLE phantom (id INT);\nCREATE TABLE actual (id INT);\n",
+                "actual",
+                "phantom",
+            ),
+            (
+                &mode::HASKELL_MODE,
+                b"-- phantom x = x\nactual x = x\n",
                 "actual",
                 "phantom",
             ),

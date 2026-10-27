@@ -639,6 +639,8 @@ mod tests {
                 "CREATE TABLE needle (id INTEGER);\nSELECT * FROM needle;\n",
                 "needle",
             ),
+            ("hs", &HASKELL_MODE, "needle x = x\n", "needle"),
+            ("hs-boot", &HASKELL_MODE, "needle :: Int -> Int\n", "needle"),
             (
                 "lean",
                 &LEAN_MODE,
@@ -697,6 +699,31 @@ mod tests {
         assert_eq!(
             search(&WorkerPermit::for_test(), &query).unwrap()[0].path,
             target
+        );
+        let origin = directory.join("caller.hs");
+        let target = directory.join("definition.hs-boot");
+        std::fs::write(&origin, "caller = needle 1\n").unwrap();
+        std::fs::write(&target, "needle :: Int -> Int\n").unwrap();
+        let query = XrefQuery {
+            mode: mode_for(&origin),
+            ..rust_query(&directory, &origin, "needle")
+        };
+        assert_eq!(
+            search(&WorkerPermit::for_test(), &query).unwrap()[0].path,
+            target
+        );
+        std::fs::write(
+            &target,
+            "needle :: Int -> Int\nneedle 0 = 0\nneedle x = x\n",
+        )
+        .unwrap();
+        let locations = search(&WorkerPermit::for_test(), &query).unwrap();
+        assert_eq!(
+            locations
+                .iter()
+                .map(|location| (location.line, location.column))
+                .collect::<Vec<_>>(),
+            [(1, Some(1)), (2, Some(1)), (3, Some(1))]
         );
         let origin = directory.join("caller.ts");
         let target = directory.join("jsx.tsx");
@@ -967,6 +994,35 @@ mod tests {
                 ("a.rs".to_owned(), 1, Some(10)),
                 ("b.rs".to_owned(), 2, Some(8)),
                 ("b.rs".to_owned(), 3, Some(10)),
+            ]
+        );
+        let origin = root.join("caller.hs");
+        std::fs::write(
+            &origin,
+            "caller = needle' 1\n-- needle'\ntext = \"needle'\"\n",
+        )
+        .unwrap();
+        std::fs::write(root.join("decl.hs-boot"), "needle' :: Int -> Int\n").unwrap();
+        let query = XrefQuery {
+            mode: crate::mode::mode_for(&origin),
+            ..rust_query(&root, &origin, "needle'")
+        };
+        let found = search_references(&WorkerPermit::for_test(), &query, REFERENCE_LIMIT).unwrap();
+        let places: Vec<_> = found
+            .iter()
+            .map(|at| {
+                (
+                    at.path.file_name().unwrap().to_string_lossy().into_owned(),
+                    at.line,
+                    at.column,
+                )
+            })
+            .collect();
+        assert_eq!(
+            places,
+            [
+                ("caller.hs".to_owned(), 1, Some(10)),
+                ("decl.hs-boot".to_owned(), 1, Some(1))
             ]
         );
         std::fs::remove_dir_all(root).unwrap();
