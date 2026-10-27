@@ -246,7 +246,7 @@ The named selection-frame readiness comparison completed successfully after
 quiet-host approval, pinned to core 18. =measurement-finished= was mailed
 immediately. Six rotating control/candidate/null rounds followed one discarded
 warm-up per arm and case. Every replacement frame retained complete content.
-Control =b9f13315= and candidate =9246cd5d= use Rust 1.99.0, native release
+Control =b9f13315= and candidate =136f1e6c= use Rust 1.99.0, native release
 builds retained with test executables. The shared corpus SHA-256 is:
 
 #+begin_example
