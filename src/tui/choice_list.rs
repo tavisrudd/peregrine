@@ -22,7 +22,7 @@ use super::{
     ScreenSize, SourceView, ViewCommand, SEARCH_PROMPT_STYLE,
 };
 use crate::command_name::NameDisplay;
-use crossterm::event::{Event, KeyCode, KeyEventKind, KeyModifiers};
+use crossterm::event::{Event, KeyEventKind};
 
 /// One entry of the list: what the row shows and the query matches. The
 /// note matches only through an `&` query component.
@@ -183,6 +183,7 @@ impl ChoiceList {
 
     /// Handles one input while the list is open: the query, the selection
     /// (reported to the client at once), and closing.
+    #[cfg(test)]
     pub(super) fn handle(
         &mut self,
         input: Event,
@@ -191,36 +192,64 @@ impl ChoiceList {
         screen_height: usize,
         presented_layout: FrameLayout,
     ) -> Action {
+        let command = search_ui::menu_test_command(super::keymap::Mode::ChoiceList, &input);
+        self.handle_command(
+            input,
+            command,
+            app,
+            source_view,
+            screen_height,
+            presented_layout,
+        )
+    }
+
+    pub(super) fn handle_command(
+        &mut self,
+        input: Event,
+        command: Option<ViewCommand>,
+        app: &mut App,
+        source_view: &mut Option<SourceView>,
+        screen_height: usize,
+        presented_layout: FrameLayout,
+    ) -> Action {
         let mut changed = false;
         match input {
             Event::Key(key) if key.kind != KeyEventKind::Release => {
-                if key.code == KeyCode::Esc
-                    || key.modifiers == KeyModifiers::CONTROL && key.code == KeyCode::Char('g')
-                {
-                    self.client.cancelled();
-                    Self::clear_viewport(app, source_view);
-                    return Action::Cancel;
-                }
-                if key.code == KeyCode::Enter {
-                    let Some(entry) = self.selected_entry() else {
-                        return Action::Keep;
-                    };
-                    Self::clear_viewport(app, source_view);
-                    return Action::Accept(entry);
-                }
-                if let Some(last) = search_ui::selection_key_endpoint(key) {
-                    changed = self.select_endpoint(last);
-                } else if let Some(pages) = search_ui::page_key_direction(key) {
-                    self.page(pages, self.rows(screen_height));
-                    changed = true;
-                } else if let Some(direction) = search_ui::selection_key_direction(key) {
-                    self.step(direction, search_ui::selection_key_wrap(key));
-                    changed = true;
-                } else if source_view::edit_query(&mut self.query, &mut self.input_cursor, key)
-                    == source_view::QueryEdit::Changed
-                {
-                    self.refresh();
-                    changed = true;
+                use search_ui::SearchKeyAction as A;
+                match search_ui::interpret_menu_command(command, self.rows(screen_height)) {
+                    A::Cancel => {
+                        self.client.cancelled();
+                        Self::clear_viewport(app, source_view);
+                        return Action::Cancel;
+                    }
+                    A::Accept => {
+                        let Some(entry) = self.selected_entry() else {
+                            return Action::Keep;
+                        };
+                        Self::clear_viewport(app, source_view);
+                        return Action::Accept(entry);
+                    }
+                    A::Endpoint(last) => changed = self.select_endpoint(last),
+                    A::Step { amount, wrap } => {
+                        self.step(amount, wrap);
+                        changed = true;
+                    }
+                    A::Page(amount) => {
+                        self.step(amount, false);
+                        changed = true;
+                    }
+                    A::EditCommand(command)
+                        if search_ui::edit_search_query(
+                            &mut self.query,
+                            &mut self.input_cursor,
+                            Some(command),
+                            Some(key),
+                        ) == source_view::QueryEdit::Changed =>
+                    {
+                        self.refresh();
+                        changed = true;
+                    }
+                    _ => {}
                 }
             }
             Event::Mouse(mouse) => {
@@ -401,6 +430,62 @@ pub(super) mod tests {
 
     fn app() -> App {
         App::new("* Heading\n", Path::new("x.org"), 80, 24)
+    }
+
+    #[test]
+    fn resolved_commands_own_selection_editing_and_finish() {
+        let (mut list, log) = open_list(&["alpha", "beta", "gamma"], 1);
+        let mut app = app();
+        let mut view = None;
+        assert_eq!(
+            list.handle_command(
+                key(KeyCode::Down),
+                Some(ViewCommand::MenuPrevious),
+                &mut app,
+                &mut view,
+                24,
+                test_layout(24)
+            ),
+            Action::Keep
+        );
+        assert_eq!(list.selected, 0);
+        assert_eq!(
+            list.handle_command(
+                key(KeyCode::Esc),
+                None,
+                &mut app,
+                &mut view,
+                24,
+                test_layout(24)
+            ),
+            Action::Keep
+        );
+        list.query = "a".into();
+        list.input_cursor = 0;
+        assert_eq!(
+            list.handle_command(
+                key(KeyCode::Enter),
+                Some(ViewCommand::InputEnd),
+                &mut app,
+                &mut view,
+                24,
+                test_layout(24)
+            ),
+            Action::Keep
+        );
+        assert_eq!(list.input_cursor, 1);
+        assert_eq!(
+            list.handle_command(
+                key(KeyCode::Char('!')),
+                Some(ViewCommand::MenuCancel),
+                &mut app,
+                &mut view,
+                24,
+                test_layout(24)
+            ),
+            Action::Cancel
+        );
+        assert_eq!(log.borrow().last().unwrap(), "cancelled");
     }
 
     #[test]

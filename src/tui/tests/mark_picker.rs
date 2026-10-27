@@ -623,7 +623,15 @@ fn mark_picker_keys_match_modifiers_exactly() {
     );
     let half = crate::tui::half_page(picker.rows(24)) as isize;
     let step = |code, modifiers| {
-        crate::tui::mark_picker::mark_picker_page_step(key(code, modifiers), &picker, 24)
+        use crate::tui::search_ui::{interpret_menu_command, menu_test_command, SearchKeyAction};
+        let command = menu_test_command(
+            crate::tui::keymap::Mode::MarkSearch,
+            &crossterm::event::Event::Key(key(code, modifiers)),
+        );
+        match interpret_menu_command(command, picker.rows(24)) {
+            SearchKeyAction::Step { amount, .. } | SearchKeyAction::Page(amount) => Some(amount),
+            _ => None,
+        }
     };
     assert_eq!(step(KeyCode::PageDown, KeyModifiers::NONE), Some(half));
     assert_eq!(step(KeyCode::PageUp, KeyModifiers::NONE), Some(-half));

@@ -4195,19 +4195,17 @@ fn admit_overlay_insertion(
     true
 }
 
-/// Early legacy consumers must leave prefix sequences and rebound text keys
-/// to ordinary command dispatch. Only self-insert authorizes a text payload.
+/// A palette consumes only its resolved menu operations. Prefixes, unbound
+/// controls and commands owned elsewhere continue through ordinary dispatch.
 fn early_overlay_consumes(resolution: Option<KeyResolution>, input: Option<&Event>) -> bool {
-    if matches!(
-        resolution,
-        Some(KeyResolution::Prefix | KeyResolution::Undefined)
-    ) {
-        return false;
+    match input {
+        Some(Event::Key(_) | Event::Paste(_)) => matches!(resolution,
+            Some(KeyResolution::Command(command)) if search_ui::interpret_search_command(
+                Some(command), None, 1, search_ui::SearchTabAction::Ignore,
+            ).is_some()),
+        Some(_) => true,
+        None => false,
     }
-    if matches!(input, Some(Event::Key(key)) if keymap::typed_char(*key).is_some()) {
-        return resolution == Some(KeyResolution::Command(ViewCommand::InputSelfInsert));
-    }
-    true
 }
 
 /// Apply menu effects; return true when dismissing the initial menu cancels picking.
@@ -7371,14 +7369,26 @@ fn run_core_loop(
             } else {
                 (None, false)
             };
+        let overlay_command = match overlay_resolution {
+            Some(KeyResolution::Command(command)) => Some(command),
+            _ => None,
+        };
         let palette_command = if early_overlay_consumes(overlay_resolution, event_input.as_ref()) {
             if let Some(mut palette) = runtime.frame.input.overlay.take_command_palette() {
-                interaction_context::legacy_handler(
-                    "command-palette",
-                    runtime.navigation.telemetry_path(),
-                );
-                let action = palette.handle(
+                if let Some(command) = overlay_command {
+                    if !overlay_insertion_admitted {
+                        runtime.admit_owned_command(command);
+                    }
+                    interaction_context::implementation(KeyMode::CommandPalette.name());
+                } else {
+                    interaction_context::legacy_handler(
+                        "command-palette",
+                        runtime.navigation.telemetry_path(),
+                    );
+                }
+                let action = palette.handle_command(
                     event_input.as_ref().expect("palette input is an event"),
+                    overlay_command,
                     &mut runtime.navigation.app,
                     &mut runtime.navigation.source_view,
                     runtime.frame.display.requested.height,
@@ -8592,7 +8602,14 @@ fn run_core_loop(
             }
         }
         if let Some(mut picker) = runtime.frame.input.overlay.take_xref() {
-            interaction_context::legacy_handler("xref-picker", runtime.navigation.telemetry_path());
+            if overlay_command.is_some() {
+                interaction_context::implementation(KeyMode::Xref.name());
+            } else {
+                interaction_context::legacy_handler(
+                    "xref-picker",
+                    runtime.navigation.telemetry_path(),
+                );
+            }
             if let Event::Resize(..) = &input {
                 picker.resize(
                     &mut runtime.navigation,
@@ -8600,7 +8617,7 @@ fn run_core_loop(
                     runtime.frame.display.requested.height,
                 );
             }
-            match picker.handle(input, runtime.frame.display.presented) {
+            match picker.handle_command(input, overlay_command, runtime.frame.display.presented) {
                 XrefAction::Keep => {
                     picker.show_selection(
                         &mut runtime.navigation,
@@ -8885,9 +8902,17 @@ fn run_core_loop(
             }
         }
         if let Some(mut list) = runtime.frame.input.overlay.take_choice_list() {
-            interaction_context::legacy_handler("choice-list", runtime.navigation.telemetry_path());
-            let action = list.handle(
+            if overlay_command.is_some() {
+                interaction_context::implementation(KeyMode::ChoiceList.name());
+            } else {
+                interaction_context::legacy_handler(
+                    "choice-list",
+                    runtime.navigation.telemetry_path(),
+                );
+            }
+            let action = list.handle_command(
                 input,
+                overlay_command,
                 &mut runtime.navigation.app,
                 &mut runtime.navigation.source_view,
                 runtime.frame.display.requested.height,
@@ -8917,12 +8942,15 @@ fn run_core_loop(
             runtime.frame.display.redraw = true;
             continue;
         }
+        let picker_mode = runtime.frame.input.overlay.key_mode();
         if let Some(mut picker) = runtime.frame.input.overlay.take_file_picker() {
-            if picker_command.is_none() {
+            if picker_command.is_none() && overlay_command.is_none() {
                 interaction_context::legacy_handler(
                     "file-picker",
                     runtime.navigation.telemetry_path(),
                 );
+            } else if let Some(mode) = picker_mode {
+                interaction_context::implementation(mode.name());
             }
             let session = session_data(
                 &runtime.messages,
@@ -8935,9 +8963,9 @@ fn run_core_loop(
                 (matches!(input, Event::Paste(_)) && overlay_insertion_admitted)
                     .then_some(ViewCommand::InputSelfInsert)
             });
-            match picker.handle(
+            match picker.handle_command(
                 input,
-                picker_command,
+                picker_command.or(overlay_command),
                 &mut runtime.navigation,
                 &session,
                 runtime.frame.display.requested,
@@ -8960,9 +8988,17 @@ fn run_core_loop(
             continue;
         }
         if let Some(picker) = runtime.frame.input.overlay.take_mark_picker() {
-            interaction_context::legacy_handler("mark-picker", runtime.navigation.telemetry_path());
-            match picker.handle_in(
+            if overlay_command.is_some() {
+                interaction_context::implementation(KeyMode::MarkSearch.name());
+            } else {
+                interaction_context::legacy_handler(
+                    "mark-picker",
+                    runtime.navigation.telemetry_path(),
+                );
+            }
+            match picker.handle_command_in(
                 input,
+                overlay_command,
                 &mut runtime.navigation,
                 runtime.frame.display.requested,
                 runtime.frame.display.presented,

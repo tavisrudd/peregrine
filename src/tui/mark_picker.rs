@@ -40,7 +40,7 @@ use bat::{
     line_range::{LineRange, LineRanges},
     Input, PrettyPrinter,
 };
-use crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
+use crossterm::event::{Event, KeyEventKind};
 use std::{
     borrow::Cow,
     collections::HashMap,
@@ -814,9 +814,23 @@ impl MarkPicker {
         self.handle_in(input, nav, screen, layout, target)
     }
 
+    #[cfg(test)]
     pub(super) fn handle_in(
+        self: Box<Self>,
+        input: Event,
+        nav: &mut Navigation,
+        screen: ScreenSize,
+        presented_layout: FrameLayout,
+        mouse_target: Option<MouseTarget>,
+    ) -> Action {
+        let command = search_ui::menu_test_command(super::keymap::Mode::MarkSearch, &input);
+        self.handle_command_in(input, command, nav, screen, presented_layout, mouse_target)
+    }
+
+    pub(super) fn handle_command_in(
         mut self: Box<Self>,
         input: Event,
+        command: Option<super::ViewCommand>,
         nav: &mut Navigation,
         screen: ScreenSize,
         presented_layout: FrameLayout,
@@ -825,52 +839,60 @@ impl MarkPicker {
         let mut refresh_preview = false;
         match input {
             Event::Key(key) if key.kind != KeyEventKind::Release => {
-                if key.code == KeyCode::Esc
-                    || key.modifiers == KeyModifiers::CONTROL && key.code == KeyCode::Char('g')
-                {
-                    self.preview.restore(nav);
-                    return Action::Closed;
-                }
-                if key.code == KeyCode::Enter {
-                    let Some(&index) = self.matches.get(self.selected) else {
-                        search_ui::report_no_match(nav);
-                        return Action::Keep(self);
-                    };
-                    if !self.preview.shows(&self.target(index)) {
-                        if self.preview.waiting() {
-                            // Accept once the preview is ready.
-                            self.preview.pending_accept = true;
-                        } else {
-                            nav.echo("Selected mark could not be previewed".to_owned());
-                        }
-                        return Action::Keep(self);
+                use search_ui::SearchKeyAction as A;
+                match search_ui::interpret_menu_command(command, self.rows(screen.height)) {
+                    A::Cancel => {
+                        self.preview.restore(nav);
+                        return Action::Closed;
                     }
-                    let mut ordered = std::mem::take(&mut self.candidates);
-                    promote_mark(&mut ordered, index);
-                    let selected = ordered.pop().unwrap();
-                    let key = (selected.path.clone(), selected.revision.clone());
-                    let fresh = self
-                        .preview
-                        .accept(nav)
-                        .filter(|(shown, _)| *shown == key)
-                        .map(|(_, buffer)| buffer);
-                    let visit =
-                        nav.accept_mark(selected, ordered, fresh, screen.width, screen.height);
-                    return Action::Accepted(visit);
-                }
-                if let Some(last) = search_ui::selection_key_endpoint(key) {
-                    refresh_preview = self.select_endpoint(last);
-                } else if let Some(direction) = search_ui::selection_key_direction(key) {
-                    self.step(direction, search_ui::selection_key_wrap(key));
-                    refresh_preview = true;
-                } else if let Some(amount) = mark_picker_page_step(key, &self, screen.height) {
-                    self.step(amount, false);
-                    refresh_preview = true;
-                } else if source_view::edit_query(&mut self.query, &mut self.input_cursor, key)
-                    == source_view::QueryEdit::Changed
-                {
-                    self.refresh();
-                    refresh_preview = true;
+                    A::Accept => {
+                        let Some(&index) = self.matches.get(self.selected) else {
+                            search_ui::report_no_match(nav);
+                            return Action::Keep(self);
+                        };
+                        if !self.preview.shows(&self.target(index)) {
+                            if self.preview.waiting() {
+                                // Accept once the preview is ready.
+                                self.preview.pending_accept = true;
+                            } else {
+                                nav.echo("Selected mark could not be previewed".to_owned());
+                            }
+                            return Action::Keep(self);
+                        }
+                        let mut ordered = std::mem::take(&mut self.candidates);
+                        promote_mark(&mut ordered, index);
+                        let selected = ordered.pop().unwrap();
+                        let key = (selected.path.clone(), selected.revision.clone());
+                        let fresh = self
+                            .preview
+                            .accept(nav)
+                            .filter(|(shown, _)| *shown == key)
+                            .map(|(_, buffer)| buffer);
+                        let visit =
+                            nav.accept_mark(selected, ordered, fresh, screen.width, screen.height);
+                        return Action::Accepted(visit);
+                    }
+                    A::Endpoint(last) => refresh_preview = self.select_endpoint(last),
+                    A::Step { amount, wrap } => {
+                        self.step(amount, wrap);
+                        refresh_preview = true;
+                    }
+                    A::Page(amount) => {
+                        self.step(amount, false);
+                        refresh_preview = true;
+                    }
+                    A::EditCommand(command)
+                        if search_ui::edit_search_query(
+                            &mut self.query,
+                            &mut self.input_cursor,
+                            Some(command),
+                            Some(key),
+                        ) == source_view::QueryEdit::Changed =>
+                    {
+                        self.refresh();
+                        refresh_preview = true;
+                    }
+                    _ => {}
                 }
             }
             Event::Resize(..) => {
@@ -1306,23 +1328,6 @@ impl MarkPicker {
             self.matches.is_empty(),
         );
         Ok(())
-    }
-}
-
-/// Tab and S-Tab step one mark, PageDown and PageUp half the list. Keys
-/// match their modifiers exactly, as in the document view.
-pub(super) fn mark_picker_page_step(
-    key: KeyEvent,
-    picker: &MarkPicker,
-    height: usize,
-) -> Option<isize> {
-    if let Some(pages) = search_ui::page_key_direction(key) {
-        return Some(pages * super::half_page(picker.rows(height)) as isize);
-    }
-    match (key.modifiers, key.code) {
-        (KeyModifiers::NONE, KeyCode::Tab) => Some(1),
-        (KeyModifiers::NONE | KeyModifiers::SHIFT, KeyCode::BackTab) => Some(-1),
-        _ => None,
     }
 }
 
@@ -2332,6 +2337,30 @@ mod tests {
         let mut picker = Box::new(MarkPicker::new(&nav, &document, Ring::Buffer));
         picker.wait_for_labels();
         assert!(picker.match_count() > 2);
+        picker = match picker.handle_command_in(
+            Event::Key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE)),
+            Some(Command::MenuNext),
+            &mut nav,
+            screen,
+            layout,
+            None,
+        ) {
+            Action::Keep(picker) => picker,
+            _ => panic!("resolved selection cancelled the picker"),
+        };
+        assert_eq!(picker.selected, 1);
+        picker = match picker.handle_command_in(
+            Event::Key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE)),
+            None,
+            &mut nav,
+            screen,
+            layout,
+            None,
+        ) {
+            Action::Keep(picker) => picker,
+            _ => panic!("unbound enter accepted a mark"),
+        };
+
         let mut keymap = Keymap::document_defaults();
         keymap.set_modes(
             &crate::mode::ORG_MODE,

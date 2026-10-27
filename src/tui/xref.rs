@@ -19,7 +19,7 @@ use crate::mode::MajorMode;
 use crate::paths::display_home_path;
 use crate::resource::ResourceBytes;
 use crate::xref::{Location, Search, SourceIndex, XrefQuery, SEARCH_DEADLINE};
-use crossterm::event::{Event, KeyCode, KeyEventKind, KeyModifiers};
+use crossterm::event::{Event, KeyEventKind};
 use regex::Regex;
 use std::{
     collections::HashMap,
@@ -548,44 +548,55 @@ impl XrefPicker {
         fixed_panel_rows(height, 10)
     }
 
+    #[cfg(test)]
     pub(super) fn handle(&mut self, event: Event, layout: FrameLayout) -> Action {
+        let command = search_ui::menu_test_command(super::keymap::Mode::Xref, &event);
+        self.handle_command(event, command, layout)
+    }
+
+    pub(super) fn handle_command(
+        &mut self,
+        event: Event,
+        command: Option<super::ViewCommand>,
+        layout: FrameLayout,
+    ) -> Action {
         let panel = layout.frame_panel();
         match event {
             Event::Key(key) if key.kind != KeyEventKind::Release => {
-                if key.code == KeyCode::Esc
-                    || key.modifiers.contains(KeyModifiers::CONTROL)
-                        && key.code == KeyCode::Char('g')
-                {
-                    return Action::Cancel;
-                }
-                if key.code == KeyCode::Enter {
-                    if self.options.editable
-                        && (self.dirty || self.results.is_empty() && !self.waiting())
-                    {
-                        self.submit();
-                    } else if let Some(candidate) = self.results.get(self.selected) {
-                        return Action::Open(candidate.clone());
+                use search_ui::SearchKeyAction as A;
+                match search_ui::interpret_menu_command(command, panel.candidates.height) {
+                    A::Cancel => return Action::Cancel,
+                    A::Accept => {
+                        if self.options.editable
+                            && (self.dirty || self.results.is_empty() && !self.waiting())
+                        {
+                            self.submit();
+                        } else if let Some(candidate) = self.results.get(self.selected) {
+                            return Action::Open(candidate.clone());
+                        }
+                        return Action::Keep;
                     }
-                    return Action::Keep;
-                }
-                if let Some(last) = search_ui::selection_key_endpoint(key) {
-                    self.select_endpoint(last);
-                    return Action::Keep;
-                }
-                if let Some(direction) = search_ui::selection_key_direction(key) {
-                    self.step(direction, search_ui::selection_key_wrap(key));
-                    return Action::Keep;
-                }
-                if let Some(pages) = search_ui::page_key_direction(key) {
-                    self.page(pages, panel.candidates.height);
-                    return Action::Keep;
-                }
-                // The shared minibuffer editing keys, as in every menu.
-                if self.options.editable
-                    && super::source_view::edit_query(&mut self.query, &mut self.cursor, key)
-                        == super::source_view::QueryEdit::Changed
-                {
-                    self.invalidate_query();
+                    A::Endpoint(last) => {
+                        self.select_endpoint(last);
+                    }
+                    A::Step { amount, wrap } => {
+                        self.step(amount, wrap);
+                    }
+                    A::Page(amount) => {
+                        self.step(amount, false);
+                    }
+                    A::EditCommand(command)
+                        if self.options.editable
+                            && search_ui::edit_search_query(
+                                &mut self.query,
+                                &mut self.cursor,
+                                Some(command),
+                                Some(key),
+                            ) == super::source_view::QueryEdit::Changed =>
+                    {
+                        self.invalidate_query();
+                    }
+                    _ => {}
                 }
             }
             Event::Mouse(mouse) => {
@@ -661,6 +672,7 @@ mod tests {
     use super::*;
     use crate::mode::{EMACS_LISP_MODE, ORG_MODE, RUST_MODE};
     use crate::tui::{window::PanelRequest, ScreenSize};
+    use crossterm::event::{KeyCode, KeyModifiers};
     use std::time::{Duration, Instant};
 
     #[test]
@@ -747,6 +759,29 @@ mod tests {
         assert_eq!(press_endpoint(KeyCode::End, Command::SelectionEnd), 2);
         assert_eq!(picker.query, query);
         assert_eq!(picker.cursor, cursor);
+    }
+
+    #[test]
+    fn resolved_commands_own_xref_editing_and_cancellation() {
+        use crate::tui::keymap::Command;
+        use crossterm::event::{Event, KeyEvent};
+        let mut picker = test_picker("needle");
+        let key = |code| Event::Key(KeyEvent::new(code, KeyModifiers::NONE));
+        let layout = picker_layout(&picker, 24);
+        assert!(matches!(
+            picker.handle_command(key(KeyCode::Esc), None, layout),
+            super::Action::Keep
+        ));
+        assert!(matches!(
+            picker.handle_command(key(KeyCode::Enter), Some(Command::InputStart), layout),
+            super::Action::Keep
+        ));
+        assert_eq!(picker.cursor, 0);
+        assert_eq!(picker.query, "needle");
+        assert!(matches!(
+            picker.handle_command(key(KeyCode::Char('!')), Some(Command::MenuCancel), layout),
+            super::Action::Cancel
+        ));
     }
 
     fn test_picker(query: &str) -> XrefPicker {

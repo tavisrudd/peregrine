@@ -1055,20 +1055,10 @@ def check_overlay_insertion_tmux(binary: Path, width: int, root: Path,
                            and record["name"] == ("rust-mode" if kind == "xref" else
                                                   "directory-mode" if kind == "entry" else "org-mode")
                            for record in own), (kind, event_id, "missing original owner mode")
-                handlers = {
-                    "find-file": "file-picker", "buffer": "file-picker",
-                    "marks": "mark-picker", "palette": "command-palette",
-                    "xref": "xref-picker", "choice": "choice-list",
-                }
-                if kind in handlers:
-                    assert any(record["type"] == "input_disposition"
-                               and record.get("handler") == handlers[kind]
-                               for record in own), (kind, "missing real legacy handler")
-                else:
-                    implementation = "directory-mode" if kind in {"entry", "zoxide"} else mode
-                    assert any(record["type"] == "command_implementation"
-                               and record["name"] == implementation for record in own), (
-                                   kind, "missing real shared handler")
+                implementation = "directory-mode" if kind in {"entry", "zoxide"} else mode
+                assert any(record["type"] == "command_implementation"
+                           and record["name"] == implementation for record in own), (
+                               kind, "missing real shared handler")
                 outcomes = [record for record in raw if record["event_id"] == event_id
                             and record["type"] == "event_ended"]
                 assert len(outcomes) == 1, (kind, event_id, outcomes)

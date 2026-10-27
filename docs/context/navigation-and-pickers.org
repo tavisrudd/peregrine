@@ -787,6 +787,14 @@ retain kernel waiting; this fact does not change polling or adoption.
   column widths once when =M-x= opens, and writes candidate rows into one
   retained string, so typing and redrawing allocate nothing per entry or row;
   its compiled matcher, counter prompt and highlight ranges are C172's.
+  External menu keyboard adapters take already-resolved named commands;
+  selection, endpoints, paging and finish use the shared search interpreter,
+  while query operations use its command editor with the actual text payload.
+  Raw control-key decoding cannot override bindings or resurrect an unbound
+  control. This shares input interpretation while preserving each menu's
+  existing acceptance, cancellation, preview and provider-lifetime owner.
+  M-x entries retain origin/payload eligibility; shared minibuffer controls
+  remain documented in *help* without targeting the open palette.
   File, mark, choice-list (theme and frame-rate), command-palette and xref
   panels draw into the current
   resolved =FrameLayout= prompt/candidate regions. Their Mouse handlers

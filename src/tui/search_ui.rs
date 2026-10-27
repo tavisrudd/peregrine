@@ -123,6 +123,24 @@ pub(super) fn interpret_search_command(
     })
 }
 
+/// External menus use named commands exclusively; an absent command cannot
+/// authorize either editing or a control operation from its physical key.
+pub(super) fn interpret_menu_command(
+    command: Option<crate::tui::keymap::Command>,
+    rows: usize,
+) -> SearchKeyAction {
+    interpret_search_command(
+        command,
+        None,
+        super::half_page(rows) as isize,
+        SearchTabAction::Ignore,
+    )
+    .unwrap_or(SearchKeyAction::Ignore)
+}
+
+#[cfg(test)]
+pub(super) use tests::menu_test_command;
+
 fn is_printable_search_key(key: KeyEvent) -> bool {
     matches!(key.code, KeyCode::Char(_))
         && matches!(key.modifiers, KeyModifiers::NONE | KeyModifiers::SHIFT)
@@ -2022,6 +2040,30 @@ pub(super) fn check_resolved_panel_draw(
 
 #[cfg(test)]
 mod tests {
+    /// Existing menu fixtures enter through the shipped map, just as the runner
+    /// does. Tests of unbound/rebound input call the resolved adapter directly.
+    pub(in crate::tui) fn menu_test_command(
+        mode: crate::tui::keymap::Mode,
+        event: &crossterm::event::Event,
+    ) -> Option<crate::tui::keymap::Command> {
+        use crate::tui::keymap::{Keymap, Mode, Resolution};
+        let mut map = Keymap::document_defaults();
+        map.set_modes(&crate::mode::ORG_MODE, &[Mode::Minibuffer, mode], &[]);
+        let resolution = match event {
+            crossterm::event::Event::Key(key)
+                if key.kind != crossterm::event::KeyEventKind::Release =>
+            {
+                map.feed(*key)
+            }
+            crossterm::event::Event::Paste(_) => map.feed_paste(),
+            _ => return None,
+        };
+        match resolution {
+            Resolution::Command(command) => Some(command),
+            _ => None,
+        }
+    }
+
     use super::*;
     use crate::tui::canvas::Canvas;
 

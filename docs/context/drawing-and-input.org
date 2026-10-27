@@ -857,14 +857,20 @@ wake. Tree-only views and viewport previews always answer with point.
   that implementation and retain the winning fallback-map evidence.
   The shared query editor consumes the invoking key as text payload;
   command admission retains each key's own EventId, including burst followers.
-  Overlay insertion resolves before early legacy consumers mutate their query
-  or preview owner. Later dispatch reuses that resolution and admission; the
-  original event still supplies the editing payload. Zoxide paste uses the
-  same admission boundary before its existing entry editor consumes the text.
-  Early palette consumption leaves prefix and undefined sequences to ordinary
-  dispatch. Printable keys bound to another command run through that dispatch
-  instead of editing the query. Zoxide's early paste consumer records bindings
-  other than self-insert as unbound.
+  External palette, file, mark, choice-list and xref menus consume the same
+  resolved commands through =interpret_menu_command= and the shared query
+  editor. Raw key events supply only character payload; absent commands
+  authorize no menu action. Resolution happens once before early palette
+  consumption, and later dispatch reuses both resolution and insertion
+  admission. Prefixes, undefined sequences and commands owned elsewhere remain
+  with ordinary dispatch. Rebound printable menu commands change selection
+  without inserting their physical character. Existing modified Escape,
+  Return and Backspace aliases and mark-menu Tab keys are explicit map data.
+  Menu acceptance retains its original availability and preview owners.
+  The palette's own input state does not expand M-x eligibility; generated
+  *help* documents the shared menu/minibuffer commands and bindings.
+  Zoxide paste uses the same admission boundary before its existing entry
+  editor consumes text. Bindings other than self-insert are recorded unbound.
   Native contents search binds bracketed paste to the named self-insert
   command; its original payload enters the shared =SearchSession= query editor
   and the existing query-change path refilters once. Flat file picking resolves

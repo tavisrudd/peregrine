@@ -847,6 +847,52 @@ impl Keymap {
             map.bind_kbd_in(Scope::Minor(mode), "<backtab>", Command::MenuPrevious)
                 .unwrap();
         }
+        // These external menus accepted modified Escape, Return and Backspace.
+        // Register those aliases as ordinary bindings, instead of recognizing
+        // their physical codes after resolution. Meta normalizes to Alt.
+        for mode in [
+            Mode::CommandPalette,
+            Mode::FindFile,
+            Mode::BufferSearch,
+            Mode::MarkSearch,
+            Mode::ChoiceList,
+            Mode::Xref,
+        ] {
+            let scope = Scope::Minor(mode);
+            for bits in 0..=KeyModifiers::all().bits() {
+                let modifiers = KeyModifiers::from_bits_retain(bits);
+                for (code, command) in [
+                    (KeyCode::Esc, Command::MenuCancel),
+                    (KeyCode::Enter, Command::MenuAccept),
+                    (KeyCode::Backspace, Command::InputDeleteBackward),
+                ] {
+                    map.bind_in(
+                        scope,
+                        &[KeyChord::from(KeyEvent::new(code, modifiers))],
+                        command,
+                    );
+                }
+                // Xref's established C-g cancellation also accepted modifiers.
+                if mode == Mode::Xref && modifiers.contains(KeyModifiers::CONTROL) {
+                    map.bind_in(
+                        scope,
+                        &[KeyChord::from(KeyEvent::new(KeyCode::Char('g'), modifiers))],
+                        Command::MenuCancel,
+                    );
+                }
+            }
+            map.bind_kbd_in(scope, "<delete>", Command::InputDeleteForward)
+                .unwrap();
+        }
+        for key in ["TAB", "<backtab>", "S-<backtab>"] {
+            let command = if key == "TAB" {
+                Command::MenuNext
+            } else {
+                Command::MenuPrevious
+            };
+            map.bind_kbd_in(Scope::Minor(Mode::MarkSearch), key, command)
+                .unwrap();
+        }
         let input = Scope::Minor(Mode::Minibuffer);
         map.bind_kbd_in(input, "M-x", Command::Execute).unwrap();
         for (key, command) in [
@@ -2908,6 +2954,7 @@ fn parse_chord(token: &str) -> Result<KeyChord, String> {
         "backtab" | "iso-lefttab" => KeyCode::BackTab,
         "esc" | "escape" => KeyCode::Esc,
         "del" | "backspace" => KeyCode::Backspace,
+        "delete" => KeyCode::Delete,
         "up" => KeyCode::Up,
         "down" => KeyCode::Down,
         "left" => KeyCode::Left,
@@ -5333,6 +5380,59 @@ mod tests {
 
     /// Every label a map lists is Emacs key notation that reads back as
     /// the same key.
+    #[test]
+    fn menu_control_aliases_are_bindings_that_can_be_removed() {
+        for mode in [
+            Mode::CommandPalette,
+            Mode::FindFile,
+            Mode::BufferSearch,
+            Mode::MarkSearch,
+            Mode::ChoiceList,
+            Mode::Xref,
+        ] {
+            let mut map = Keymap::document_defaults();
+            map.set_modes(&ORG_MODE, &[Mode::Minibuffer, mode], &[]);
+            for modifiers in [
+                KeyModifiers::NONE,
+                KeyModifiers::SHIFT,
+                KeyModifiers::ALT,
+                KeyModifiers::CONTROL | KeyModifiers::ALT,
+            ] {
+                for (code, command) in [
+                    (KeyCode::Esc, Command::MenuCancel),
+                    (KeyCode::Enter, Command::MenuAccept),
+                    (KeyCode::Backspace, Command::InputDeleteBackward),
+                ] {
+                    assert_eq!(
+                        map.feed(KeyEvent::new(code, modifiers)),
+                        Resolution::Command(command),
+                        "{mode:?} {code:?} {modifiers:?}"
+                    );
+                }
+            }
+            let bindings = Arc::get_mut(&mut map.bindings).unwrap();
+            for scope in [
+                Scope::Minor(mode),
+                Scope::Minor(Mode::Minibuffer),
+                Scope::Global,
+            ] {
+                if let Some(root) = bindings.maps.get_mut(&scope) {
+                    for code in [KeyCode::Esc, KeyCode::Enter, KeyCode::Backspace] {
+                        root.children
+                            .remove(&KeyChord::from(KeyEvent::new(code, KeyModifiers::NONE)));
+                    }
+                }
+            }
+            for code in [KeyCode::Esc, KeyCode::Enter, KeyCode::Backspace] {
+                assert_eq!(
+                    map.feed(KeyEvent::new(code, KeyModifiers::NONE)),
+                    Resolution::Unbound,
+                    "{mode:?} {code:?}"
+                );
+            }
+        }
+    }
+
     #[test]
     fn binding_labels_read_back_as_the_same_keys() {
         let map = Keymap::document_defaults();

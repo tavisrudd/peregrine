@@ -15,7 +15,7 @@ use super::{search_ui, source_view};
 use crate::command_name::{NameDisplay, Namespace};
 #[cfg(test)]
 use crate::mode::MajorMode;
-use crossterm::event::{Event, KeyCode, KeyEventKind, KeyModifiers};
+use crossterm::event::{Event, KeyEventKind};
 use std::io;
 
 /// One `M-x` line: everything is read from [`ViewCommand`], its name, its
@@ -234,6 +234,7 @@ impl CommandPalette {
     /// own query and selection and resizes the window under it; commands and
     /// every other effect are left to the caller, which applies the returned
     /// action.
+    #[cfg(test)]
     pub(super) fn handle(
         &mut self,
         input: impl std::borrow::Borrow<Event>,
@@ -242,43 +243,63 @@ impl CommandPalette {
         screen_height: usize,
         presented_layout: FrameLayout,
     ) -> Action {
+        let command =
+            search_ui::menu_test_command(super::keymap::Mode::CommandPalette, input.borrow());
+        self.handle_command(
+            input,
+            command,
+            app,
+            source_view,
+            screen_height,
+            presented_layout,
+        )
+    }
+
+    pub(super) fn handle_command(
+        &mut self,
+        input: impl std::borrow::Borrow<Event>,
+        command: Option<ViewCommand>,
+        app: &mut App,
+        source_view: &mut Option<SourceView>,
+        screen_height: usize,
+        presented_layout: FrameLayout,
+    ) -> Action {
         let mut changed = false;
         match input.borrow() {
             Event::Key(key) if key.kind != KeyEventKind::Release => {
-                if key.code == KeyCode::Esc
-                    || key.modifiers == KeyModifiers::CONTROL && key.code == KeyCode::Char('g')
-                {
-                    Self::clear_viewport(app, source_view);
-                    return Action::Cancel;
-                }
-                if key.code == KeyCode::Enter {
-                    if let Some(command) = self.selected_command() {
+                use search_ui::SearchKeyAction as A;
+                match search_ui::interpret_menu_command(command, self.rows(screen_height)) {
+                    A::Cancel => {
                         Self::clear_viewport(app, source_view);
-                        return Action::Run(command);
+                        return Action::Cancel;
                     }
-                }
-                if let Some(last) = search_ui::selection_key_endpoint(*key) {
-                    changed = self.select_endpoint(last);
-                } else if let Some(pages) = search_ui::page_key_direction(*key) {
-                    self.page(pages, self.rows(screen_height));
-                    changed = true;
-                } else if let Some(direction) = search_ui::selection_key_direction(*key) {
-                    let command = if direction > 0 {
-                        ViewCommand::MenuNext
-                    } else {
-                        ViewCommand::MenuPrevious
-                    };
-                    super::interaction_context::command_at(command, None);
-                    super::interaction_context::implementation(
-                        super::keymap::Mode::CommandPalette.name(),
-                    );
-                    self.step(direction, search_ui::selection_key_wrap(*key));
-                    changed = true;
-                } else if source_view::edit_query(&mut self.query, &mut self.input_cursor, *key)
-                    == source_view::QueryEdit::Changed
-                {
-                    self.refresh();
-                    changed = true;
+                    A::Accept => {
+                        if let Some(command) = self.selected_command() {
+                            Self::clear_viewport(app, source_view);
+                            return Action::Run(command);
+                        }
+                    }
+                    A::Endpoint(last) => changed = self.select_endpoint(last),
+                    A::Step { amount, wrap } => {
+                        self.step(amount, wrap);
+                        changed = true;
+                    }
+                    A::Page(amount) => {
+                        self.step(amount, false);
+                        changed = true;
+                    }
+                    A::EditCommand(command)
+                        if search_ui::edit_search_query(
+                            &mut self.query,
+                            &mut self.input_cursor,
+                            Some(command),
+                            Some(*key),
+                        ) == source_view::QueryEdit::Changed =>
+                    {
+                        self.refresh();
+                        changed = true;
+                    }
+                    _ => {}
                 }
             }
             Event::Mouse(mouse) => {
@@ -402,6 +423,88 @@ mod tests {
 
     fn palette_for(mode: &'static crate::mode::MajorMode) -> CommandPalette {
         CommandPalette::new(&Keymap::document_defaults(), mode)
+    }
+
+    #[test]
+    fn resolved_commands_override_physical_controls() {
+        use crate::tui::keymap::Scope;
+        let mut map = Keymap::document_defaults();
+        map.bind_kbd_in(
+            Scope::Minor(Mode::CommandPalette),
+            "ESC",
+            ViewCommand::MenuNext,
+        )
+        .unwrap();
+        map.bind_kbd_in(
+            Scope::Minor(Mode::CommandPalette),
+            "j",
+            ViewCommand::MenuPrevious,
+        )
+        .unwrap();
+        map.set_modes(&ORG_MODE, &[Mode::Minibuffer, Mode::CommandPalette], &[]);
+        let mut palette = CommandPalette::new(&map, &ORG_MODE);
+        let mut app = App::new("* Root\n", Path::new("x.org"), 100, 30);
+        let mut source = None;
+        for (code, selected) in [(KeyCode::Esc, 1), (KeyCode::Char('j'), 0)] {
+            let event = key(code);
+            let Event::Key(key) = event else {
+                unreachable!()
+            };
+            let Resolution::Command(command) = map.feed(key) else {
+                panic!("missing binding")
+            };
+            assert!(crate::tui::early_overlay_consumes(
+                Some(Resolution::Command(command)),
+                Some(&event)
+            ));
+            assert_eq!(
+                palette.handle_command(
+                    event,
+                    Some(command),
+                    &mut app,
+                    &mut source,
+                    30,
+                    test_layout(30)
+                ),
+                Action::Keep
+            );
+            assert_eq!(palette.selected, selected);
+            assert!(palette.query.is_empty());
+        }
+        palette.query = "e".into();
+        palette.input_cursor = 0;
+        palette.refresh();
+        assert_eq!(
+            palette.handle_command(
+                key(KeyCode::Enter),
+                Some(ViewCommand::InputEnd),
+                &mut app,
+                &mut source,
+                30,
+                test_layout(30)
+            ),
+            Action::Keep
+        );
+        assert_eq!(palette.input_cursor, 1);
+        for code in [KeyCode::Esc, KeyCode::Enter, KeyCode::Backspace] {
+            assert_eq!(
+                palette.handle_command(key(code), None, &mut app, &mut source, 30, test_layout(30)),
+                Action::Keep
+            );
+            assert_eq!(palette.query, "e");
+        }
+        let selected = palette.selected_command().unwrap();
+        assert_eq!(
+            palette.handle_command(
+                key(KeyCode::Char('!')),
+                Some(ViewCommand::MenuAccept),
+                &mut app,
+                &mut source,
+                30,
+                test_layout(30)
+            ),
+            Action::Run(selected)
+        );
     }
 
     #[test]

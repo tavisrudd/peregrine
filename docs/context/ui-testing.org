@@ -772,6 +772,13 @@ at 100 and 180 columns with ten rows, scrolling and resizing to top placement.
 and staging cases. The desktop jump case reproduces on the pre-color control;
 do not treat the broad sweep as green until the owner resolves these reports.
 
+The private-tmux overlay insertion sweep requires named implementation
+attribution for file, buffer, mark, palette, xref and choice-list menus. It
+checks original-owner mode, one command and completion per typed character,
+Unicode cursor editing, cancellation, acceptance and map replacement at 100
+and 54 columns. Rebound and unbound controls use the same production adapters
+in resolver and menu regressions; the shipped terminal maps retain their keys.
+
 The interaction statistics observer also clicks Org and Rust outline nodes at
 desktop and phone widths, checks pre-mutation mode/resource ownership and the
 named command or explicit legacy handler, and verifies that M-x acceptance

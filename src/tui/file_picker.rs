@@ -19,7 +19,7 @@ use crate::file_link::map_path;
 use crate::mode::{mode_for, SessionData};
 use crate::paths::display_home_path;
 use crate::platform::ffi::OsStrExt;
-use crossterm::event::{Event, KeyCode, KeyEventKind, KeyModifiers};
+use crossterm::event::{Event, KeyEventKind};
 use std::{
     cell::RefCell,
     collections::HashSet,
@@ -368,7 +368,22 @@ impl FilePicker {
     /// query and selection edits, previews, and accepting or cancelling.
     /// Previews and an accepted file go through `nav`; the caller keeps the
     /// picker open on `Keep` and applies the other actions.
+    #[cfg(test)]
     pub(super) fn handle(
+        &mut self,
+        input: Event,
+        command: Option<ViewCommand>,
+        nav: &mut Navigation,
+        session: &SessionData,
+        screen: ScreenSize,
+        presented_layout: FrameLayout,
+    ) -> Action {
+        let command =
+            command.or_else(|| search_ui::menu_test_command(super::keymap::Mode::FindFile, &input));
+        self.handle_command(input, command, nav, session, screen, presented_layout)
+    }
+
+    pub(super) fn handle_command(
         &mut self,
         input: Event,
         command: Option<ViewCommand>,
@@ -389,7 +404,18 @@ impl FilePicker {
             }
             return Action::Keep;
         }
-        if let Some(command) = command {
+        if let Some(command) = command.filter(|command| {
+            matches!(
+                command,
+                ViewCommand::FindFileParentDirectory
+                    | ViewCommand::FindFileChildDirectory(_)
+                    | ViewCommand::FindFileAnchorDirectory
+                    | ViewCommand::FindFileToggleRoot
+                    | ViewCommand::FindFileToggleHidden
+                    | ViewCommand::FindFilePreviousRoot
+                    | ViewCommand::FindFileNextRoot
+            )
+        }) {
             let changed = match command {
                 ViewCommand::FindFileParentDirectory => self.parent_directory(),
                 ViewCommand::FindFileChildDirectory(levels) => {
@@ -417,54 +443,66 @@ impl FilePicker {
         let mut changed = false;
         match input {
             Event::Key(key) if key.kind != KeyEventKind::Release => {
-                if key.code == KeyCode::Esc
-                    || key.modifiers == KeyModifiers::CONTROL && key.code == KeyCode::Char('g')
-                {
-                    if nav.shows_transient() {
-                        return Action::Quit;
-                    }
-                    self.preview.restore(nav);
-                    return Action::Closed;
-                }
-                if key.code == KeyCode::Enter {
-                    let Some(path) = self.selected_path().map(Path::to_owned) else {
-                        search_ui::report_no_match(nav);
-                        return Action::Keep;
-                    };
-                    self.selection_explicit = true;
-                    self.show_selection(nav, session, screen.height);
-                    if !self.preview.ready_for(&(path, None)) {
-                        self.preview.pending_accept = true;
-                        return Action::Keep;
-                    }
-                    let new_root = nav
-                        .shows_transient()
-                        .then(|| self.selected_path().map(Path::to_owned))
-                        .flatten();
-                    let Some((key, buffer)) = self.preview.accept(nav) else {
+                use search_ui::SearchKeyAction as A;
+                match search_ui::interpret_menu_command(
+                    command,
+                    self.visible_candidate_rows(screen.height),
+                ) {
+                    A::Cancel => {
+                        if nav.shows_transient() {
+                            return Action::Quit;
+                        }
+                        self.preview.restore(nav);
                         return Action::Closed;
-                    };
-                    nav.accept_picked(key, buffer);
-                    // The event loop logs the switch as an open.
-                    return Action::Accepted { new_root };
-                }
-                if let Some(last) = search_ui::selection_key_endpoint(key) {
-                    if self.match_count() > 0 {
-                        self.selection_explicit = true;
                     }
-                    changed = self.select_endpoint(last);
-                } else if let Some(pages) = search_ui::page_key_direction(key) {
-                    let rows = self.visible_candidate_rows(screen.height);
-                    self.page(pages, rows);
-                    changed = true;
-                } else if let Some(direction) = search_ui::selection_key_direction(key) {
-                    self.step(direction, search_ui::selection_key_wrap(key));
-                    changed = true;
-                } else if source_view::edit_query(&mut self.query, &mut self.input_cursor, key)
-                    == source_view::QueryEdit::Changed
-                {
-                    self.refresh();
-                    changed = true;
+                    A::Accept => {
+                        let Some(path) = self.selected_path().map(Path::to_owned) else {
+                            search_ui::report_no_match(nav);
+                            return Action::Keep;
+                        };
+                        self.selection_explicit = true;
+                        self.show_selection(nav, session, screen.height);
+                        if !self.preview.ready_for(&(path, None)) {
+                            self.preview.pending_accept = true;
+                            return Action::Keep;
+                        }
+                        let new_root = nav
+                            .shows_transient()
+                            .then(|| self.selected_path().map(Path::to_owned))
+                            .flatten();
+                        let Some((key, buffer)) = self.preview.accept(nav) else {
+                            return Action::Closed;
+                        };
+                        nav.accept_picked(key, buffer);
+                        // The event loop logs the switch as an open.
+                        return Action::Accepted { new_root };
+                    }
+                    A::Endpoint(last) => {
+                        if self.match_count() > 0 {
+                            self.selection_explicit = true;
+                        }
+                        changed = self.select_endpoint(last);
+                    }
+                    A::Step { amount, wrap } => {
+                        self.step(amount, wrap);
+                        changed = true;
+                    }
+                    A::Page(amount) => {
+                        self.step(amount, false);
+                        changed = true;
+                    }
+                    A::EditCommand(command)
+                        if search_ui::edit_search_query(
+                            &mut self.query,
+                            &mut self.input_cursor,
+                            Some(command),
+                            Some(key),
+                        ) == source_view::QueryEdit::Changed =>
+                    {
+                        self.refresh();
+                        changed = true;
+                    }
+                    _ => {}
                 }
             }
             Event::Mouse(mouse) => {
@@ -4270,6 +4308,58 @@ mod tests {
         picker.input_cursor = query.len();
         picker.refresh();
         picker
+    }
+
+    #[test]
+    fn resolved_commands_own_file_query_and_cancellation() {
+        use crate::tui::keymap::Command;
+        let mut picker = drawing_picker("file");
+        picker.input_cursor = 0;
+        let screen = ScreenSize {
+            width: 100,
+            height: 30,
+        };
+        let mut nav = window(Path::new("/nonexistent/origin.org"), screen.height);
+        let messages = MessageLog::default();
+        let session = SessionData::with_log(&messages);
+        let key = |code| Event::Key(KeyEvent::new(code, KeyModifiers::NONE));
+        assert_eq!(
+            picker.handle_command(
+                key(KeyCode::Esc),
+                Some(Command::InputEnd),
+                &mut nav,
+                &session,
+                screen,
+                test_layout(screen)
+            ),
+            Action::Keep
+        );
+        assert_eq!(picker.input_cursor, 4);
+        for code in [KeyCode::Enter, KeyCode::Esc, KeyCode::Backspace] {
+            assert_eq!(
+                picker.handle_command(
+                    key(code),
+                    None,
+                    &mut nav,
+                    &session,
+                    screen,
+                    test_layout(screen)
+                ),
+                Action::Keep
+            );
+            assert_eq!(picker.query, "file");
+        }
+        assert_eq!(
+            picker.handle_command(
+                key(KeyCode::Char('!')),
+                Some(Command::MenuCancel),
+                &mut nav,
+                &session,
+                screen,
+                test_layout(screen)
+            ),
+            Action::Closed
+        );
     }
 
     /// A warmed frame allocates only what the matcher costs to build, which
