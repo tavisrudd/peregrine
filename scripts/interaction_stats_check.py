@@ -1104,21 +1104,14 @@ def check_overlay_insertion_tmux(binary: Path, width: int, root: Path,
             view.close()
 
 
-def selection_frame_sample(binary: Path, root: Path, width: int, surface: str) -> dict:
+def selection_frame_sample(binary: Path, root: Path, files: Path, width: int, surface: str) -> dict:
     """Application admission-to-first-host-flush, separate from preview completion.
 
     The observer only drives and waits for functional markers. Application trace
     timestamps supply the latency; PTY arrival is never the application clock.
     """
     root.mkdir(parents=True)
-    files = root / "f"
-    files.mkdir()
     origin = files / "zz-origin.org"
-    origin.write_text("* Origin\n- [[file:preview-file-alpha.org][ALPHA_LINK]]\n"
-                      "- [[file:preview-file-bravo.org][BRAVO_LINK]]\n")
-    for name in ("alpha", "bravo"):
-        (files / f"preview-file-{name}.org").write_text(
-            f"* {name}\nBODY_{name.upper()}\n" + "Body.\n" * 100)
     config = root / "config/org-view"
     config.mkdir(parents=True)
     (config / "config.toml").write_text("[telemetry]\nspan-capacity = 8192\n")
@@ -1220,17 +1213,29 @@ def selection_frame_comparison(control: Path, candidate: Path, root: Path, round
     """Existing rotating three-arm recipe, with one discarded warm-up per case."""
     import itertools
     import statistics
+    root.mkdir(parents=True, exist_ok=True)
+    files = root / "f"
+    files.mkdir()
+    origin = files / "zz-origin.org"
+    origin.write_text("* Origin\n- [[file:preview-file-alpha.org][ALPHA_LINK]]\n"
+                      "- [[file:preview-file-bravo.org][BRAVO_LINK]]\n")
+    for name in ("alpha", "bravo"):
+        (files / f"preview-file-{name}.org").write_text(
+            f"* {name}\nBODY_{name.upper()}\n" + "Body.\n" * 100)
+    import hashlib
+    corpus_hash = hashlib.sha256(b"".join(path.name.encode() + path.read_bytes()
+                                        for path in sorted(files.iterdir()))).hexdigest()
     arms = {"control": control, "candidate": candidate, "control-null": control}
     orders = list(itertools.permutations(arms))
     observations = []
     for width in (100, 54):
         for surface in ("directory", "find-file", "project", "link"):
             for arm, binary in arms.items():
-                selection_frame_sample(binary, root / f"warm-{surface}-{width}-{arm}", width, surface)
+                selection_frame_sample(binary, root / f"warm-{surface}-{width}-{arm}", files, width, surface)
             for round_index in range(rounds):
                 for arm in orders[round_index % len(orders)]:
                     sample = selection_frame_sample(arms[arm], root / f"{surface}-{width}-{round_index}-{arm}",
-                                                    width, surface)
+                                                    files, width, surface)
                     observations.append(sample | {"arm": arm, "round": round_index,
                                                    "load": os.getloadavg()})
     summary = []
@@ -1252,6 +1257,7 @@ def selection_frame_comparison(control: Path, candidate: Path, root: Path, round
             summary.append(row)
     return {"measurement": "selection-frame readiness", "rounds": rounds,
             "binaries": {arm: str(binary) for arm, binary in arms.items()},
+            "corpus_sha256": corpus_hash,
             "cpu_affinity": sorted(os.sched_getaffinity(0)),
             "application_clock": "event_started to first Flushed milestone",
             "observations": observations, "summary": summary}
