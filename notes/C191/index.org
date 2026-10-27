@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C191
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C186 agent 2026-09-29: landing heading above the preview window falls back to moving point in the old layout for one frame; end-of-buffer preview keeps the old offset
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
 :ID:       org:01a0f0e0-5887-7ad7-9d7f-4350c7070011
 :ADDED:    [2026-09-29 Tue 22:53]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-26 Mon 18:19]
+  Agent: opus-5.5-medium
+  Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
 :END:
 #+title: C191 — Staged preview shows one frame of the old layout
 #+date: 2026-09-29
