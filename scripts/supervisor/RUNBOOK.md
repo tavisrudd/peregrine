@@ -345,4 +345,20 @@ commit card notes only when no worker's fast-forward is pending.
 - Pane questions (2026-10-24): Codex can block on an in-pane multiple-choice
   question that never reaches the mailbox; when a worker is IDLE without a
   report, capture its pane before assuming it waits on a build.
+- Conserve the supervisor's quota (Tavis, 2026-10-26): Codex does every
+  token-heavy step: backlog triage, reproductions, card contracts and
+  bookkeeping batches (codex-3, with a per-batch exception to edit named
+  cards and run `c set`). The supervisor reads only summaries and lands.
+  A worker may write a stub card's contract itself, then report `question`
+  only for user-visible policy. It may extend scope to similar existing
+  owners if it records each one; new owners, copies or policy go to the
+  supervisor.
+- Landing guard (2026-10-26): cherry-pick a branch with
+  `git cherry-pick $(git merge-base BR main)..BR`, and stop when it fails
+  (`git cherry-pick --abort`). Never run the close steps after a failed pick.
+  Workers must not commit card files on their branch, because a card commit
+  conflicts with the main checkout's copy.
+- "No more task starts" (2026-10-26) means the workers finish their current
+  cards to `ready` and the supervisor lands them; it does not mean pause or
+  WIP commits.
 
