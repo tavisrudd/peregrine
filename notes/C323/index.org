@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C323
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C306 workspace context-route failure: serialized shared-target builds reused C220 sources.rs with C306 providers
 :CREATED_BY: gpt-6.1-sol-medium
@@ -10,8 +10,42 @@
 :ID: org:01a100da-69c8-79d0-a640-b5b50c084c60
 :ADDED: [2026-10-03 Sat 01:21]
 :END:
+:CLOCK:
+CLOCK: [2026-10-27 Tue 12:40]--[2026-10-27 Tue 12:44] => 0:04
+CLOCK: [2026-10-27 Tue 12:44]--[2026-10-27 Tue 12:46] => 0:02
+CLOCK: [2026-10-27 Tue 12:46]--[2026-10-27 Tue 13:13] => 0:27
+CLOCK: [2026-10-27 Tue 13:13]--[2026-10-27 Tue 13:15] => 0:02
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-27 Tue 12:39]
+  Agent: opus-5.5-medium
+  Session-ID: 5af088f9-b20d-428b-a0bc-2bc332248475
+- Clock-in [2026-10-27 Tue 12:40]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a17ee0-a13e-7931-b1d0-c81435461f75
+- Clock-out [2026-10-27 Tue 12:44]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a17ee0-a13e-7931-b1d0-c81435461f75
+- Clock-in [2026-10-27 Tue 12:44]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17dcf-496d-72a2-9d97-97f66fac4542
+- Clock-out [2026-10-27 Tue 12:46]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17dcf-496d-72a2-9d97-97f66fac4542
+- Clock-in [2026-10-27 Tue 12:46]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a17ee0-a13e-7931-b1d0-c81435461f75
+- Clock-out [2026-10-27 Tue 13:13]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a17ee0-a13e-7931-b1d0-c81435461f75
+- Clock-in [2026-10-27 Tue 13:13]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17dcf-496d-72a2-9d97-97f66fac4542
+- Clock-out [2026-10-27 Tue 13:15]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17dcf-496d-72a2-9d97-97f66fac4542
+- Card state STARTED → DONE [2026-10-27 Tue 13:17]
+  Note: c9f0418b fixture root fingerprint; two-worktree regression
   Agent: opus-5.5-medium
   Session-ID: 5af088f9-b20d-428b-a0bc-2bc332248475
 :END:
@@ -67,12 +101,120 @@ build reuse within one checkout. Reproduce the original failure before selecting
 the fix. Do not infer correctness merely because a mixed build's ordinary tests
 pass.
 
-* TODO Worktree fixture isolation
+* DONE Worktree fixture isolation
 :PROPERTIES:
 :ID: org:01a179a9-c270-71d0-966e-4c50af713025
 :ADDED: [2026-10-26 Mon 12:22]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-27 Tue 13:13] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a17ee0-a13e-7931-b1d0-c81435461f75
+:END:
 
+Guarded builds now fingerprint the invoking manifest root. Switching between
+worktrees sharing a target refreshes the generated fixture lists; repeating a
+build in one root retains reuse. The
+[[file-rev:c9f0418b:scripts/test_fixture_worktrees.py][worktree regression]]
+holds the host lock through each build, generated-list inspection and
+executable checks. It covers
+embedded and live corpora, explicit manifest selection, and the route and
+corpus guards. Standard retention passes the actual build worktree identity.
+
+The same executable regression failed against the pre-fix build script: B
+contained A's source and Org markers and lacked B's. With the fingerprint,
+A, B and A each passed against the shared target, as did the same-root repeat
+and B's live corpus case. Both corpus modes also passed from the peer
+checkout. Implementation: =c9f0418b=.
+
+Plan (2026-10-27): At main =ce301e39=, two real worktrees with distinct
+source and Org markers used one fresh target and =OV_EMBED_TEST_CORPUS=1.
+Guarded =check --tests= builds in A, B, A order all succeeded. After B, the
+generated source list still contained A's absolute include path and marker;
+the embedded Org list contained A's marker and omitted B's. The final A
+check reused the output. This reproduces fixture provenance failure; checks
+alone did not establish executable contents.
+
+Executable reproduction: With both fixtures prepared before the first build,
+A and B built test executables against one target while holding the host lock.
+A passed its fixture probe; B failed because B's source marker was missing and
+A's was present. Inspection of B's executable also found A's source and Org
+contents and neither of B's markers. The unchanged implementation is red.
+
+Use a checkout-root fingerprint for guarded builds: the wrapper supplies a
+canonical manifest-root identity in a dedicated environment variable, and
+=build.rs= declares it with =cargo:rerun-if-env-changed=. Switching roots in
+one target must rerun fixture generation and rebuild consumers; repeated builds
+in the same root retain reuse. Do not salt global Rust flags or replace the
+standard retention target. Ensure retention passes the identity for the actual
+build worktree, and have the wrapper derive the identity rather than trust a
+caller override. Unguarded Cargo builds require isolated targets: a fresh build
+script cannot validate its root if Cargo does not run it. Preserve the existing
+lock, memory checks, toolchain selection and embedded/live corpus modes.
+
+Add a deterministic tooling regression using two real worktrees with different
+source and Org fixture sets and one requested target. Build test executables
+in A, B, A order through the guarded entry point with embedding enabled. At
+each step inspect generated source include roots and Org list and contents;
+run the produced executable to assert its own source and Org markers are
+present and the other worktree's absent. Run the existing route and corpus
+guards against each checkout, and check a same-root repeat remains reusable.
+Include a live-corpus case and exercise standard retention's root handoff.
+Prepare both fixture sets before building, without timestamp sleeps. Hold the
+host lock across the entire alternating sequence, generated output inspection
+and executable runs, passing =OV_BUILD_LOCK_FD= to every guarded Cargo call.
+The regression must fail on the reproduced stale output before the fix. Resolve
+the root from the actual Cargo manifest, including =--manifest-path=, rather
+than the wrapper location or an inherited override.
+
+
+
+** Plan review 2026-10-27
+:PROPERTIES:
+:ID: org:01a17ee6-1136-7621-a61e-5fc803684187
+:ADDED: [2026-10-27 Tue 12:46]
+:END:
+Verdict: revise; 2 defects. The fingerprint strategy is suitable, but the
+executable reproduction and regression lock boundary need to be explicit
+before implementation.
+
+1. Medium, task plan lines 86-92: guarded check --tests and inspection of
+   generated lists demonstrate stale build-script output, not a linked test
+   executable consuming the other checkout's fixtures. The plan correctly
+   acknowledges that limit, but selects the fix before completing the card's
+   reproduction gate. Extend the unchanged-main reproduction to build and
+   run the actual test executable: require its own Rust and embedded Org
+   markers and reject the peer's markers. Record the concrete wrong result
+   from the second checkout, then use that same test as the red baseline.
+   Do not describe successful type checking as executable validation.
+2. Medium, task plan lines 105-114: routing each build through guarded-cargo
+   does not say that inspecting and executing its output remain locked.
+   State one host-lock transaction around the alternating build, generated
+   output inspection and executable checks, using the existing inherited
+   OV_BUILD_LOCK_FD mechanism. Otherwise the guard releases its lock at
+   Cargo exit, before the artifact evidence is consumed. Keep the ordinary
+   guard's memory/job/OOM checks on every nested Cargo invocation. Prepare
+   both distinct fixture sets before the first build, without timestamp
+   sleeps, so the old-code failure is deterministic.
+
+The proposed root environment fingerprint is otherwise correct: build.rs
+declares rerun-if-env-changed, so switching the wrapper-derived canonical
+manifest root invalidates generation, while repeated builds in one root keep
+incremental reuse. Derive it from the actual build manifest/worktree, including
+supported --manifest-path invocation, rather than the wrapper's own location
+or an inherited override. Do not replace CARGO_TARGET_DIR or salt RUSTFLAGS.
+Retain-bin already invokes the wrapper after entering its build directory;
+the identity must name that directory, not the caller checkout. Persistent
+fast-arm targets remain private and reusable. Standard retention's clean,
+copy transaction, host lock, compiler/profile choices and cache placement
+remain intact. Unguarded shared-target Cargo remains unsupported, as stated.
+
+The planned live-corpus case, same-root freshness check, source include-root
+inspection, route/corpus guards and retention handoff cover the remaining
+acceptance. Keep embedded Org snapshots portable and live reads rooted in the
+test executable's own manifest checkout. Changes fit the allowed tooling and
+fixture paths; no runtime behavior or performance study is needed. This
+review ran no builds, tests or measurements.
 
 Reproduction (2026-10-26): Reproduced with a bounded fixture using copies of
 the current =build.rs= and =src/org_corpus.rs=. I made two same-package
@@ -85,6 +227,56 @@ generated fixtures can cross roots; serialization does not invalidate the
 prior output. The current writer emits absolute source paths and corpus
 snapshots at [[file-rev:cfcbce53:build.rs][build.rs]] (=build.rs:126-132=).
 Recommend real bug.
+
+** Review 2026-10-27
+:PROPERTIES:
+:ID: org:01a17f01-2f11-773b-b828-a73e0f0772f7
+:ADDED: [2026-10-27 Tue 13:15]
+:END:
+Verdict: land; 0 defects. Commit =c9f0418b= passes review against
+=50890f2f=. Both plan-review findings are resolved.
+
+The recorded pre-fix executable reproduction is now the required evidence:
+the second checkout's built test executable contains the first checkout's
+Rust and Org markers and lacks its own. The committed ignored probe asserts
+all four presence/absence results against the fixtures actually consumed by
+the executable, rather than relying on Cargo success or generated filenames.
+The same probe is used with the unchanged build script for the red baseline.
+
+[[file-rev:c9f0418b:scripts/guarded-cargo][The guard]]
+derives the canonical selected manifest directory, handling explicit manifest
+arguments in both forms and ignoring test arguments after the separator.
+It overwrites an inherited identity. The new build-script environment
+dependency invalidates generation on a root change without changing target
+directories, Rust flags or the compiler. The same-root repeat requires Cargo
+to report the test executable fresh. Embedded/live corpus selection remains
+independently tracked; build.rs still generates from CARGO_MANIFEST_DIR,
+rather than trusting the fingerprint as a filesystem input.
+
+[[file-rev:c9f0418b:scripts/test_fixture_worktrees.py][The alternating-worktree regression]]
+prepares both marker sets before building, with no timestamp sleeps. Its
+parent holds the configured host lock across A/B/A, same-root reuse, live
+mode, generated-list inspection and executable checks. Every Cargo invocation
+inherits that descriptor through guarded-cargo, retaining memory, job-count
+and OOM safeguards. Executable checks run from the peer checkout, proving
+that live reads use the compiled manifest root. Generated include roots,
+embedded bytes, exact test execution and existing route/corpus guards are
+checked as separate facts.
+
+[[file-rev:c9f0418b:scripts/test_retain_bin.py][Retention coverage]]
+checks the actual detached build root and rejects an inherited forged root.
+The retainer already enters its build directory before invoking the guard;
+no retention-source change is necessary. Existing standard clean/build/copy
+locking, frozen artifact checks and private fast-arm targets remain intact.
+Fast-arm same-root reuse and compiler/profile/cache policies are unchanged.
+Unguarded shared-target Cargo remains explicitly unsupported.
+
+The worker reports full checks passing on the reviewed tip. This review
+inspected the complete source/test/doc diff and recorded red/green results;
+it ran no builds, tests or measurements. The registered-worktree list has
+neither temporary reproduction checkout, their old parent is absent, and
+the scratch inventory records no remaining task artifacts. No runtime or
+UI behavior changes require terminal acceptance.
 
 * COMMENT grooming
 :PROPERTIES:
