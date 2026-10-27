@@ -516,22 +516,14 @@ impl SourceDemand {
     }
     /// Revoke demand immediately; the retirement worker releases ready caches.
     pub(super) fn cancel_for_retirement(&self, epoch: usize) {
-        let mut state = self
-            .service
-            .state
-            .lock()
-            .expect("source service is not poisoned");
-        if let Some(subscriber) = state.subscribers.get_mut(&self.id) {
-            subscriber.epoch = epoch;
-            subscriber.demand = None;
-        }
-        let _ = self
-            .service
-            .requests
-            .send(WorkerInput::Demand(self.service.request(&state)));
+        self.revoke(epoch, true);
     }
 
     pub(super) fn suspend(&self, epoch: usize) {
+        self.revoke(epoch, false);
+    }
+
+    fn revoke(&self, epoch: usize, retain_ready: bool) {
         let mut state = self
             .service
             .state
@@ -541,7 +533,9 @@ impl SourceDemand {
             subscriber.epoch = epoch;
             subscriber.demand = None;
         }
-        self.park_if_idle(&mut state);
+        if !retain_ready {
+            self.park_if_idle(&mut state);
+        }
         let _ = self
             .service
             .requests
