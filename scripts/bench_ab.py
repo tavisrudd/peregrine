@@ -9,15 +9,15 @@ Method (performance.org, "Measurement and acceptance"):
 - one discarded warm-up run per arm and case before the measured rounds;
 - every run is pinned to one core with ``taskset -c CPU``, runs with address
   randomization off (``setarch -R``; ``--aslr`` keeps it), and is counted with
-  ``perf stat -x,`` on a six-event set that fits the PMU without multiplexing;
+  ``perf stat -x,`` on an event set that fits the PMU without multiplexing;
 - every document is measured at size N and at 2N (the same content twice),
   and per-copy figures are the 2N minus N difference, which removes process
   startup;
 - rounds rotate through corpus paths of different lengths (``--layouts``),
   because the input path changes the heap layout and with it the
-  instruction count of the same binary on the same content (by up to 1.6
+  user instruction count of the same binary on the same content (by up to 1.6
   per cent on the synthetic Org file at 54 columns); the control and the
-  null share a path within a round, so the null stays exact, while the
+  null share a path within a round, while the
   candidate ratio's range over rounds shows the layout spread;
 - ``--print`` output is hashed on every run; the arms must agree on every
   corpus path;
@@ -99,7 +99,8 @@ sys.path.insert(0, str(REPO))
 from bench import source_heavy_fixture  # noqa: E402
 
 CACHE = Path(os.environ.get("OV_PERF_CACHE", Path.home() / ".cache/org-view"))
-EVENTS = "instructions,cycles,branches,branch-misses,page-faults,minor-faults"
+EVENTS = "instructions:u,instructions:k,cycles,branches,branch-misses,page-faults,minor-faults"
+PRINT_COUNTER_POLICY = {"comparison": "instructions:u", "kernel_diagnostic": "instructions:k"}
 # AGENTS.md and performance.org are frozen copies (tests/corpus/): the live
 # files shrink as their detail moves to docs/context/, which must not change
 # the corpus hash or the instruction baselines. The copies keep the file names,
@@ -827,7 +828,7 @@ def perf_run(binary: Path, args: list[str], cpu: int, timeout: float, aslr: bool
             fields = line.split(",")
             if len(fields) < 5 or not fields[2]:
                 continue
-            event = fields[2].split(":")[0]
+            event = fields[2]
             if event not in EVENTS.split(","):
                 continue
             if not fields[0] or fields[0].startswith("<"):
@@ -932,6 +933,8 @@ class PrintPolicyTests(unittest.TestCase):
                 self.assertEqual(row["output_bytes"], len(stdout))
                 self.assertEqual(row["output_sgr"], has_sgr)
                 self.assertEqual(row["sha256"], hashlib.sha256(stdout).hexdigest())
+                self.assertEqual(row["instructions:u"], 1)
+                self.assertEqual(row["instructions:k"], 1)
 
     def test_unsupported_pretty_failure_is_not_retried_as_plain(self):
         from unittest.mock import patch
@@ -973,9 +976,9 @@ class EnvironmentTests(unittest.TestCase):
                 self.assertEqual(child_env["OV_FACES"], str((out / "faces.toml").resolve()))
                 for file in recorded["files"]:
                     self.assertEqual(sha256_file(Path(file["path"])), file["sha256"])
-                return {"sha256": "same", "enabled": {"instructions": 100},
+                return {"sha256": "same", "enabled": {"instructions:u": 100},
                         **{metric: 2 if "/x2/" in command[-1] else 1 for metric in
-                           ("instructions", "cycles", "branches", "branch-misses", "page-faults", "wall_ms")}}
+                           ("instructions:u", "instructions:k", "cycles", "branches", "branch-misses", "page-faults", "wall_ms")}}
 
             args = argparse.Namespace(widths=[54], rounds=3, layouts=1, cpu=18,
                                       timeout=120, aslr=False, uncolored=False)
@@ -986,10 +989,13 @@ class EnvironmentTests(unittest.TestCase):
             self.assertTrue(results["0:source.org@54"]["parity"])
             self.assertEqual(len(calls), 24)
             self.assertEqual(env["OV_FACES"], recorded["files"][0]["path"])
+            rows = [json.loads(line) for line in (out / "raw-print.jsonl").read_text().splitlines()]
+            self.assertEqual(rows[0]["order"], list(ORDERS[0]))
+            self.assertEqual({row["copies"] for row in rows}, {1, 2})
 
 
 def run_print(args, arms, corpus, out, environment) -> tuple[dict, list[float], float]:
-    metrics = ["instructions", "cycles", "branches", "branch-misses", "page-faults", "wall_ms"]
+    metrics = ["instructions:u", "instructions:k", "cycles", "branches", "branch-misses", "page-faults", "wall_ms"]
     samples = {}  # (doc index, width, arm, copies) -> list of rows, index = round
     layouts = {}  # round -> corpus path layout
     loads = []
@@ -1022,7 +1028,7 @@ def run_print(args, arms, corpus, out, environment) -> tuple[dict, list[float], 
                             samples.setdefault((entry["index"], width, arm, copies), []).append(row)
                             raw.write(json.dumps({"round": round_index, "doc": entry["index"],
                                                   "source": entry["source"], "width": width,
-                                                  "layout": layout, "arm": arm, "copies": copies,
+                                                  "layout": layout, "order": order, "arm": arm, "copies": copies,
                                                   "command": [str(arms[arm]), *command(entry, width, copies, layout)],
                                                   **row}) + "\n")
             print(f"round {round_index + 1}/{args.rounds} order={','.join(order)} "
@@ -1123,6 +1129,46 @@ def fmt_ratio(stats: dict | None) -> str:
         return "-"
     return f"{stats['median']:.5f} [{stats['min']:.5f}, {stats['max']:.5f}]"
 
+
+
+def print_counter_receipt(picker_only: bool) -> dict:
+    return {"print_counter_policy": None if picker_only else PRINT_COUNTER_POLICY.copy()}
+
+
+def print_counter_report(results: dict) -> list[str]:
+    lines = [
+        "per-copy (2N - N) ratios, median [min, max] over rounds; user instructions drive the comparison.",
+        "Kernel instructions are a separate diagnostic; cycles include user and kernel work.",
+        "Rounds rotate the corpus path; the control's per-copy range shows its layout spread:",
+        f"{'document@width':<52} {'parity':<6} {'user cand/ctl':<30} {'user null':<30} "
+        f"{'kernel cand/ctl':<30} {'cycles cand/ctl':<30} {'Muser/copy':>11}  {'ctl over rounds':<18}",
+    ]
+    for key, result in results.items():
+        control = result["per_copy"]["instructions:u"]["control"]
+        lines.append(
+            f"{key:<52} {'ok' if result['parity'] else 'DIFF':<6} "
+            f"{fmt_ratio(result['ratio']['instructions:u']):<30} {fmt_ratio(result['null']['instructions:u']):<30} "
+            f"{fmt_ratio(result['ratio']['instructions:k']):<30} {fmt_ratio(result['ratio']['cycles']):<30} "
+            + (f"{control['median'] / 1e6:>11.2f}  "
+               f"[{control['min'] / control['median']:.5f}, {control['max'] / control['median']:.5f}]"
+               if control else f"{'-':>11}"))
+    return lines
+
+
+class PrintCounterTests(unittest.TestCase):
+    def test_receipt_policy_and_summary_column(self):
+        self.assertEqual(print_counter_receipt(False)["print_counter_policy"],
+                         {"comparison": "instructions:u", "kernel_diagnostic": "instructions:k"})
+        self.assertIsNone(print_counter_receipt(True)["print_counter_policy"])
+        def stats(n):
+            return {"median": n, "min": n, "max": n}
+        result = {"parity": True,
+                  "ratio": {"instructions:u": stats(1.0), "instructions:k": stats(1.25), "cycles": stats(1.0)},
+                  "null": {"instructions:u": stats(1.0)},
+                  "per_copy": {"instructions:u": {"control": stats(1_000_000)}}}
+        header, row = print_counter_report({"fixture@100": result})[-2:]
+        self.assertIn("kernel cand/ctl", header)
+        self.assertIn("1.25000 [1.25000, 1.25000]", row)
 
 
 class MotionOptionTests(unittest.TestCase):
@@ -1337,6 +1383,7 @@ def main() -> int:
                     "python": sys.version},
         "print_color": None if args.picker_only else not args.uncolored,
         "print_policy": None if args.picker_only else print_policy(args.uncolored, args.tree),
+        **print_counter_receipt(args.picker_only),
         "faces": faces,
         "host": {"node": platform.node(), "kernel": platform.release(),
                  "perf_event_paranoid": Path("/proc/sys/kernel/perf_event_paranoid").read_text().strip(),
@@ -1369,20 +1416,8 @@ def main() -> int:
         f"print policy: {json.dumps(receipt['print_policy'], sort_keys=True)}",
         f"cpu={args.cpu} rounds={args.rounds} layouts={args.layouts} perf_event_paranoid={receipt['host']['perf_event_paranoid']} "
         f"aslr={'on' if args.aslr else 'off'} enabled_min={enabled_min}% load1 per round={' '.join(f'{x:.2f}' for x in loads)}",
-        "per-copy (2N - N) ratios, median [min, max] over rounds. Rounds rotate the corpus path",
-        "length, which moves the heap layout: the null shares each round's path and cannot show",
-        "that spread; the control's own per-copy count over rounds (last column) does:",
-        f"{'document@width':<52} {'parity':<6} {'instr cand/ctl':<30} {'instr null':<30} {'cycles cand/ctl':<30} "
-        f"{'Minstr/copy':>11}  {'ctl over rounds':<18}",
     ]
-    for key, result in print_results.items():
-        lines.append(
-            f"{key:<52} {'ok' if result['parity'] else 'DIFF':<6} "
-            f"{fmt_ratio(result['ratio']['instructions']):<30} {fmt_ratio(result['null']['instructions']):<30} "
-            f"{fmt_ratio(result['ratio']['cycles']):<30} "
-            + (f"{control['median'] / 1e6:>11.2f}  "
-               f"[{control['min'] / control['median']:.5f}, {control['max'] / control['median']:.5f}]"
-               if (control := result['per_copy']['instructions']['control']) else f"{'-':>11}"))
+    lines.extend(print_counter_report(print_results))
     if scroll_results:
         lines.append("source_scroll_harness frame_us medians over rounds, control / candidate / null:")
         for key, result in scroll_results.items():

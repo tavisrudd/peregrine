@@ -646,8 +646,7 @@ per round in the rotating order of rule 4 of =performance.org= after one discard
 to =--cpu= (default 18) with address randomization off. Rounds also rotate
 through corpus paths of =--layouts= different lengths (default 6), per
 [[file-rev:88342f3:performance.org::input-path-layout][the input path rule]]; the control and the null share
-each round's path, so the null stays exact while the candidate's range
-includes the layout spread. It exits nonzero when
+each round's path, while the candidate's range includes the layout spread. It exits nonzero when
 output hashes or scroll parity differ between arms, when an arm has no scroll
 results for a case, or when a scroll run fails; =--allow-diff= reports these
 without failing. With
@@ -700,10 +699,17 @@ choom -n 1000 -- scripts/bench_ab.py $B/org-view-<control> $B/org-view-<candidat
   --candidate-tests $B/org-view-tests-<candidate> --label <task>
 #+end_src
 
+Print instruction comparisons and their A/A null use =instructions:u=. The
+summary also shows the separate =instructions:k= candidate ratio as a kernel
+diagnostic; cycles still include user and kernel work. The receipt's
+=print_counter_policy= names these roles, and raw rows retain both counts at
+N and 2N. Earlier receipts with unqualified =instructions= counted user and
+kernel together and cannot be compared directly to the user-only figures.
+
 The summary lists, per document and width, output parity, the candidate over
-control instruction ratio of the per-copy cost with its range over rounds,
-the null ratio, the cycle ratio, the control's instructions per copy, and the
-control's own per-copy range over rounds (the layout band). Read the
+control user instruction ratio of the per-copy cost with its range over rounds,
+the user null ratio, kernel and cycle ratios, the control's user instructions
+per copy, and its own per-copy range over rounds (the layout band). Read the
 candidate median against the spread of the null, which depends on the
 content, and against the layout band. For the synthetic Org file on
 2026-09-29 (C6 port control 6229172 against candidate 0406e03, which changes
