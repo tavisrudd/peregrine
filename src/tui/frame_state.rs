@@ -1589,6 +1589,7 @@ impl SessionRuntime {
                             .flatten()
                     });
             if let Some(command) = preview_command {
+                self.frame.optional_dirty |= PREVIEW_READY_DIRTY;
                 let serial = self.frame.display.presenter.presented_serial();
                 super::pointer_context::capture(
                     other,
@@ -1623,6 +1624,9 @@ impl SessionRuntime {
                     mouse,
                 );
                 self.frame.display.redraw |= changed;
+                if changed {
+                    self.frame.optional_dirty |= PREVIEW_READY_DIRTY;
+                }
                 return OtherWindowInput::Consumed;
             }
             let direction = burst.wheel_direction().unwrap_or(0);
@@ -1826,6 +1830,11 @@ impl SessionRuntime {
             }
             let reference = self.reference(id);
             if let Some(view) = self.navigation.parked_view_mut(reference) {
+                if self.frame.optional_dirty & PREVIEW_READY_DIRTY != 0 {
+                    if let Some(entries) = view.entry_window() {
+                        entries.dirty |= super::entry_view::ENTRY_DELIVERY;
+                    }
+                }
                 changed |= view.poll_geometry(interval);
             }
         }
@@ -1945,6 +1954,9 @@ impl SessionRuntime {
     /// visible parked window to its columns. Returns the selected window's
     /// allocation, which becomes the size every view sizing reads.
     pub(super) fn lay_out_windows(&mut self, surface: ScreenSize) -> ScreenSize {
+        if self.navigation.app.entries.is_some() {
+            self.frame.optional_dirty |= PREVIEW_READY_DIRTY;
+        }
         let panel = self.navigation.window().frame_layout();
         let display = &mut self.frame.display;
         if display.surface != surface {
@@ -1969,6 +1981,10 @@ impl SessionRuntime {
             let share = self.frame.selection.tree_share(id);
             if let Some(view) = self.navigation.parked_view_mut(reference) {
                 view.companion_view().set_tree_share(share);
+                if let Some(entries) = view.entry_window() {
+                    entries.dirty |= super::entry_view::ENTRY_GEOMETRY;
+                    self.frame.optional_dirty |= PREVIEW_READY_DIRTY;
+                }
                 view.fit_parked(rect.width, rect.height.saturating_add(1));
             }
         }
@@ -3553,6 +3569,324 @@ mod tests {
 
     fn session(fixture: &Fixture, width: usize) -> SessionRuntime {
         session_on(fixture, "a.org", width, TEST_MINIMUM)
+    }
+
+    fn entry_session(fixture: &Fixture, width: usize) -> SessionRuntime {
+        let mut runtime = session(fixture, width);
+        let opening = entry_view::Opening::start(
+            &runtime.navigation,
+            &crate::mode::DIRECTORY_MODE,
+            fixture.root.clone(),
+            runtime.frame.display.requested,
+        )
+        .unwrap();
+        let due = Instant::now() + Duration::from_secs(10);
+        while opening.poll(&mut runtime.navigation).is_none() {
+            assert!(Instant::now() < due);
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        settle_entry_frame(&mut runtime);
+        runtime
+    }
+
+    fn settle_entry_frame(runtime: &mut SessionRuntime) {
+        let due = Instant::now() + Duration::from_secs(10);
+        let mut opening = None;
+        loop {
+            runtime.frame.optional_dirty |= PREVIEW_READY_DIRTY;
+            super::super::poll_entry_early(runtime, &mut opening);
+            super::super::poll_entry_after_pacing(runtime);
+            if runtime.frame.optional_dirty & PREVIEW_READY_DIRTY == 0 {
+                break;
+            }
+            assert!(Instant::now() < due, "entry frame did not settle");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+
+    #[test]
+    fn entry_unrelated_turns_skip_both_admissions_and_allocate_nothing() {
+        let fixture = Fixture::new("entry-dormant-frame");
+        for width in [100, 54] {
+            let mut runtime = entry_session(&fixture, width);
+            let before = runtime
+                .navigation
+                .app
+                .entries
+                .as_ref()
+                .unwrap()
+                .admissions_for_test();
+            let mut opening = None;
+            let (_, allocations) = crate::alloc_count::count_allocations(|| {
+                for _ in 0..100 {
+                    assert!(matches!(
+                        super::super::poll_entry_early(&mut runtime, &mut opening),
+                        super::super::EntryPoll::Keep
+                    ));
+                    assert!(!super::super::poll_entry_after_pacing(&mut runtime));
+                }
+            });
+            assert_eq!(allocations, 0);
+            assert_eq!(
+                runtime
+                    .navigation
+                    .app
+                    .entries
+                    .as_ref()
+                    .unwrap()
+                    .admissions_for_test(),
+                before
+            );
+        }
+    }
+
+    #[test]
+    fn entry_metadata_released_during_pacing_publishes_without_another_turn() {
+        use std::sync::{
+            atomic::{AtomicBool, Ordering},
+            Arc,
+        };
+        let fixture = Fixture::new("entry-paced-metadata");
+        for width in [100, 54] {
+            for input_during_pacing in [false, true] {
+                let mut runtime = entry_session(&fixture, width);
+                let released = Arc::new(AtomicBool::new(false));
+                let gate = released.clone();
+                let job = crate::worker::WorkerJob::spawn("test-paced-metadata", move |permit| {
+                    while !gate.load(Ordering::Acquire) {
+                        permit.check()?;
+                        std::thread::sleep(Duration::from_millis(1));
+                    }
+                    Ok(super::super::file_info::SelectionInfo {
+                        details: "PACED METADATA".into(),
+                    })
+                });
+                runtime
+                    .navigation
+                    .app
+                    .entries
+                    .as_mut()
+                    .unwrap()
+                    .set_metadata_for_test(job);
+                runtime.frame.optional_dirty |= PREVIEW_READY_DIRTY;
+                let mut opening = None;
+                super::super::poll_entry_early(&mut runtime, &mut opening);
+                assert!(
+                    !runtime.navigation.app.entries.as_ref().unwrap().waiting(),
+                    "metadata is delivery work, not a host interaction barrier"
+                );
+                assert_ne!(runtime.frame.optional_dirty & PREVIEW_READY_DIRTY, 0);
+                if input_during_pacing {
+                    // Input returns before paced collection; retain its bit.
+                    super::super::poll_entry_early(&mut runtime, &mut opening);
+                    assert_ne!(runtime.frame.optional_dirty & PREVIEW_READY_DIRTY, 0);
+                }
+                released.store(true, Ordering::Release);
+                runtime
+                    .navigation
+                    .app
+                    .entries
+                    .as_mut()
+                    .unwrap()
+                    .wait_metadata_for_test();
+                // Neither new input nor C894 collection supplies this admission.
+                assert!(super::super::poll_entry_after_pacing(&mut runtime));
+                assert!(runtime
+                    .navigation
+                    .app
+                    .entries
+                    .as_ref()
+                    .unwrap()
+                    .modeline_details()
+                    .contains("PACED METADATA"));
+                assert_eq!(runtime.frame.optional_dirty & PREVIEW_READY_DIRTY, 0);
+                let before = runtime
+                    .navigation
+                    .app
+                    .entries
+                    .as_ref()
+                    .unwrap()
+                    .admissions_for_test();
+                assert!(!super::super::poll_entry_after_pacing(&mut runtime));
+                assert_eq!(
+                    runtime
+                        .navigation
+                        .app
+                        .entries
+                        .as_ref()
+                        .unwrap()
+                        .admissions_for_test(),
+                    before
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn clean_entry_resize_arms_geometry_without_a_worker_wake() {
+        let fixture = Fixture::new("entry-clean-resize");
+        let mut runtime = entry_session(&fixture, 100);
+        let before = runtime
+            .navigation
+            .app
+            .entries
+            .as_ref()
+            .unwrap()
+            .admissions_for_test()
+            .1;
+        runtime.lay_out_windows(ScreenSize {
+            width: 54,
+            height: 30,
+        });
+        refit(&mut runtime);
+        assert_ne!(runtime.frame.optional_dirty & PREVIEW_READY_DIRTY, 0);
+        let mut opening = None;
+        super::super::poll_entry_early(&mut runtime, &mut opening);
+        let entries = runtime.navigation.app.entries.as_ref().unwrap();
+        assert_eq!(entries.admissions_for_test().1, before + 1);
+        assert!(
+            entries
+                .allocations(runtime.navigation.app.frame_layout())
+                .entries
+                .width
+                <= 54
+        );
+        super::super::poll_entry_after_pacing(&mut runtime);
+        assert_eq!(
+            runtime
+                .navigation
+                .app
+                .entries
+                .as_ref()
+                .unwrap()
+                .admissions_for_test()
+                .1,
+            before + 1
+        );
+        settle_entry_frame(&mut runtime);
+    }
+
+    #[test]
+    fn parked_entry_guard_skips_clean_layout_and_delivers_resize_once() {
+        let fixture = Fixture::new("parked-entry-admission");
+        for width in [100, 54] {
+            let mut runtime = entry_session(&fixture, width);
+            let owner = runtime.navigation.selected_window_ref();
+            assert!(runtime.split_window(window::Axis::Rows));
+            let other = runtime
+                .frame
+                .selection
+                .windows()
+                .next(owner.window)
+                .unwrap();
+            assert!(runtime.select_window(other));
+            show(&mut runtime, &fixture, "a.org");
+            refit(&mut runtime);
+            settle_entry_frame(&mut runtime);
+            let interval = runtime.frame.display.frame_rate.interval();
+            let peer = runtime.navigation.attached_window_mut(owner).unwrap();
+            let before = peer.view.entry_window().unwrap().admissions_for_test();
+            let (_, allocations) = crate::alloc_count::count_allocations(|| {
+                for _ in 0..100 {
+                    assert!(!peer.view.poll_background(interval));
+                }
+            });
+            assert_eq!(allocations, 0);
+            assert_eq!(
+                peer.view.entry_window().unwrap().admissions_for_test(),
+                before
+            );
+            runtime.lay_out_windows(ScreenSize { width, height: 36 });
+            let peer = runtime.navigation.attached_window_mut(owner).unwrap();
+            assert!(peer.view.entry_window().unwrap().pending());
+            let before = peer.view.entry_window().unwrap().admissions_for_test();
+            peer.view.poll_background(interval);
+            let after = peer.view.entry_window().unwrap().admissions_for_test();
+            assert_eq!(after.3, before.3 + 1);
+            assert_eq!(after.1, before.1 + 1);
+            settle_entry_frame(&mut runtime);
+            let peer = runtime.navigation.attached_window_mut(owner).unwrap();
+            let before = peer.view.entry_window().unwrap().admissions_for_test();
+            peer.view.entry_window().unwrap().dirty |= entry_view::ENTRY_PREVIEW;
+            runtime.frame.optional_dirty |= PREVIEW_READY_DIRTY;
+            super::super::poll_entry_after_pacing(&mut runtime);
+            let peer = runtime.navigation.attached_window_mut(owner).unwrap();
+            assert_eq!(
+                peer.view.entry_window().unwrap().admissions_for_test().3,
+                before.3 + 1
+            );
+            let (_, allocations) = crate::alloc_count::count_allocations(|| {
+                for _ in 0..100 {
+                    peer.view.poll_background(interval);
+                }
+            });
+            assert_eq!(allocations, 0);
+            // The new triggered parked-entry pass also stays allocation-free.
+            let (_, allocations) = crate::alloc_count::count_allocations(|| {
+                for _ in 0..100 {
+                    runtime.frame.optional_dirty |= PREVIEW_READY_DIRTY;
+                    super::super::poll_entry_after_pacing(&mut runtime);
+                }
+            });
+            assert_eq!(allocations, 0);
+        }
+    }
+
+    #[test]
+    fn shared_entry_refresh_reaches_a_settled_peer_and_keeps_its_query() {
+        let fixture = Fixture::new("entry-shared-frame-delivery");
+        for width in [100, 54] {
+            let mut runtime = entry_session(&fixture, width);
+            let primary = runtime.navigation.selected_window_ref();
+            assert!(runtime.split_window(window::Axis::Rows));
+            let window = runtime
+                .frame
+                .selection
+                .windows()
+                .next(primary.window)
+                .unwrap();
+            let peer = window::WindowRef {
+                frame: primary.frame,
+                window,
+            };
+            runtime
+                .navigation
+                .app
+                .entries
+                .as_mut()
+                .unwrap()
+                .command_text(ViewCommand::InputSelfInsert, "b.org");
+            runtime
+                .navigation
+                .parked_entry_window(peer)
+                .unwrap()
+                .2
+                .command_text(ViewCommand::InputSelfInsert, "a.org");
+            settle_entry_frame(&mut runtime);
+            let before = runtime
+                .navigation
+                .parked_entry_window(peer)
+                .unwrap()
+                .2
+                .pointer_generation();
+            runtime
+                .navigation
+                .app
+                .entries
+                .as_mut()
+                .unwrap()
+                .named_command(ViewCommand::EntryRefresh);
+            // The UI mutation arms the frame. No peer input is admitted.
+            runtime.frame.optional_dirty |= PREVIEW_READY_DIRTY;
+            settle_entry_frame(&mut runtime);
+            let selected = runtime.navigation.app.entries.as_ref().unwrap();
+            assert_eq!(selected.minibuffer_prompt().unwrap().query, "b.org");
+            assert_eq!(selected.selected_target().unwrap().0, fixture.path("b.org"));
+            let parked = runtime.navigation.parked_entry_window(peer).unwrap().2;
+            assert!(parked.pointer_generation() > before);
+            assert_eq!(parked.minibuffer_prompt().unwrap().query, "a.org");
+            assert_eq!(parked.selected_target().unwrap().0, fixture.path("a.org"));
+        }
     }
 
     #[test]

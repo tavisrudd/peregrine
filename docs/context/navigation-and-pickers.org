@@ -2160,6 +2160,40 @@ query or projection work, nor adapt the retained allocation to an obsolete
 selection. Current publication resolves the selected preview geometry. Presented
 click authority remains unchanged. Other search lists keep immediate selection.
 
+* Entry owner readiness
+:PROPERTIES:
+:ID: org:01a17f12-7f3a-75ce-9928-4994bd7fe946
+:ADDED: [2026-10-27 Tue 13:34]
+:END:
+The frame's existing =PREVIEW_READY_DIRTY= word bit admits entry work at
+the early and post-pacing boundaries. An unrelated selected-window turn
+returns before layout or menu extraction. A parked entry owner checks its
+one local dirty word before its host computes layout or fits it; companion
+and code-highlighting work keep their existing parked calls and order.
+
+[[file-rev:9108edac:src/tui/entry_view.rs][EntryWindow]] retains named kinds
+for geometry, theme, discovery, refresh, shared revision, query, projection,
+metadata, preview and collection. UI mutation adapters arm the frame bit;
+worker publications use the existing C894 word. Active collection re-arms
+outstanding kinds, including metadata independently of host readiness.
+Post-pacing collection keeps results that became ready during the FPS wait.
+Cached retry intervals retain the ordinary work interval and the preview's
+short asynchronous grace without repeatedly acquiring discovery's mutex.
+Non-collecting entry hosts retain no collection obligation.
+
+The shared buffer publishes a generation when discovery, refresh or refresh
+policy changes. Existing attachment visits arm revision delivery for peers;
+each window keeps its own query, geometry and delivered generation. Failed
+=try_lock= keeps the obligation and a consumed refresh payload. Successful
+adoption or proved supersession alone releases that payload; contention
+never acknowledges a shared generation. A settled owner enters no job,
+preview, collection or lock work and allocates nothing in regression tests.
+
+[[file-rev:9108edac:src/tui/zoxide.rs][Zoxide applicability]] compares the
+captured WindowRef and borrows =Navigation::shows= for the selected resource
+key, including its existing current-path/revision fallback. Polling does not
+clone the origin identity, and destination acceptance retains the guard.
+
 * Directory window chrome
 All entry hosts share
 [[file-rev:77a6782e:src/tui/entry_view/chrome.rs][EntryChrome]] facts. The first

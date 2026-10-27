@@ -3076,6 +3076,12 @@ fn follow_id_elsewhere(origin: &Path, id: &str) -> OpenJob {
 #[inline(always)]
 fn take_navigation_work(nav: &mut Navigation, dirty: &mut u32) {
     if nav.optional_dirty != 0 {
+        if nav.optional_dirty & frame_state::FILE_SUBSCRIPTION_DIRTY != 0 {
+            if let Some(entries) = nav.app.entries.as_mut() {
+                entries.dirty |= entry_view::ENTRY_GEOMETRY | entry_view::ENTRY_DELIVERY;
+                *dirty |= frame_state::PREVIEW_READY_DIRTY;
+            }
+        }
         *dirty |= nav.optional_dirty;
         nav.optional_dirty = 0;
     }
@@ -3985,6 +3991,8 @@ fn entry_preview_pointer(
         runtime.navigation.app.entries = Some(entries);
         return Ok(false);
     }
+    entries.dirty |= entry_view::ENTRY_PREVIEW;
+    runtime.frame.optional_dirty |= frame_state::PREVIEW_READY_DIRTY;
     runtime.frame.input.admit_command(command);
     interaction_context::command(command, entries.root());
     if command == ViewCommand::PreviewOpenPoint
@@ -4230,6 +4238,7 @@ fn run_major_mode_command(
 }
 
 fn open_zoxide_menu(runtime: &mut frame_state::SessionRuntime, query: String, cancel_pick: bool) {
+    runtime.frame.optional_dirty |= frame_state::PREVIEW_READY_DIRTY;
     if !matches!(
         &runtime.frame.input.overlay,
         Overlay::None | Overlay::Zoxide(_)
@@ -4307,6 +4316,7 @@ fn finish_zoxide_menu(
     runtime: &mut frame_state::SessionRuntime,
     pending_entries: &mut Option<entry_view::Opening>,
 ) -> bool {
+    runtime.frame.optional_dirty |= frame_state::PREVIEW_READY_DIRTY;
     let cancel_pick = menu.cancel_pick && matches!(&action, zoxide::Action::Cancel);
     match action {
         zoxide::Action::Keep => runtime.frame.input.overlay = Overlay::Zoxide(menu),
@@ -4638,18 +4648,27 @@ fn poll_frontend_requests(
     false
 }
 
-// Test-only baseline adapter; the implementation will use these same boundaries.
-#[cfg(test)]
+enum EntryPoll {
+    Keep,
+    Continue,
+    Quit,
+}
+
+// Keep the frame-word return before layout and owner extraction.
 #[inline(always)]
 fn poll_entry_early(
     runtime: &mut frame_state::SessionRuntime,
     pending_entries: &mut Option<entry_view::Opening>,
-) -> bool {
+) -> EntryPoll {
+    if runtime.frame.optional_dirty & frame_state::PREVIEW_READY_DIRTY == 0 {
+        return EntryPoll::Keep;
+    }
     let entry_layout = (runtime.navigation.app.entries.is_some()
         || matches!(runtime.frame.input.overlay, Overlay::Zoxide(_)))
     .then(|| runtime.navigation.app.frame_layout());
     let entry_frame_interval = runtime.frame.display.frame_rate.interval();
     if let Some(mut menu) = runtime.frame.input.overlay.take_zoxide() {
+        menu.entries_mut().dirty |= entry_view::ENTRY_DELIVERY;
         if menu.applicable(&runtime.navigation) {
             menu.entries_mut()
                 .set_preview_frame_interval(entry_frame_interval);
@@ -4659,10 +4678,10 @@ fn poll_entry_early(
             let completed = !matches!(action, zoxide::Action::Keep);
             if finish_zoxide_menu(menu, action, runtime, pending_entries) {
                 if survey::request_quit(&mut runtime.navigation, Instant::now()) {
-                    return true;
+                    return EntryPoll::Quit;
                 }
                 runtime.frame.display.redraw = true;
-                return false;
+                return EntryPoll::Continue;
             }
             runtime.frame.display.redraw |= changed || completed;
         } else {
@@ -4670,6 +4689,7 @@ fn poll_entry_early(
         }
     }
     if let Some(entries) = &mut runtime.navigation.app.entries {
+        entries.dirty |= entry_view::ENTRY_DELIVERY;
         entries.set_preview_frame_interval(entry_frame_interval);
         entries.fit(entry_layout.expect("entry owner or zoxide admission scheduled layout"));
         runtime.frame.display.redraw |= entries.poll();
@@ -4698,18 +4718,12 @@ fn poll_entry_early(
             runtime.frame.display.redraw = true;
         }
     }
-    false
+    EntryPoll::Keep
 }
 
-#[cfg(test)]
 #[inline(always)]
 fn poll_entry_after_pacing(runtime: &mut frame_state::SessionRuntime) -> bool {
-    if runtime.navigation.app.entries.is_some() || !runtime.frame.input.overlay.is_none() {
-        runtime.frame.optional_dirty |= frame_state::PREVIEW_READY_DIRTY;
-        update_optional_work(runtime, frame_state::PREVIEW_READY_DIRTY)
-    } else {
-        false
-    }
+    update_optional_work(runtime, frame_state::PREVIEW_READY_DIRTY)
 }
 
 /// Optional work has one frame-owned word and one straight-line adoption
@@ -4738,8 +4752,45 @@ fn update_optional_work(runtime: &mut frame_state::SessionRuntime, admitted: u32
     let mut changed = false;
     if dirty & frame_state::PREVIEW_READY_DIRTY != 0 {
         changed |= preview::poll_frame_boundary(runtime);
-        if preview::frame_boundary_waiting(runtime) {
+        let entry_pending = runtime
+            .navigation
+            .app
+            .entries
+            .as_ref()
+            .is_some_and(entry_view::EntryWindow::pending);
+        let menu_pending = matches!(&runtime.frame.input.overlay,
+            Overlay::Zoxide(menu) if menu.pending_work());
+        if entry_pending || menu_pending || preview::frame_boundary_waiting(runtime) {
             runtime.frame.optional_dirty |= frame_state::PREVIEW_READY_DIRTY;
+        }
+        // This is triggered collection, never an unrelated-turn owner scan.
+        // Other parked providers keep their existing background work unchanged.
+        let selected = runtime.navigation.selected_window_ref();
+        let interval = runtime.frame.display.frame_rate.interval();
+        for index in 0..runtime.frame.display.leaves.len() {
+            let (window, _) = runtime.frame.display.leaves[index];
+            if window == selected.window {
+                continue;
+            }
+            let owner = window::WindowRef {
+                frame: selected.frame,
+                window,
+            };
+            if let Ok(peer) = runtime.navigation.attached_window_mut(owner) {
+                let has_entries = if let Some(entries) = peer.view.entry_window() {
+                    entries.dirty |= entry_view::ENTRY_DELIVERY;
+                    true
+                } else {
+                    false
+                };
+                if has_entries {
+                    let layout = peer.view.frame_layout();
+                    let entries = peer.view.entry_window().expect("entry owner");
+                    changed |= entries.poll_fitted(layout, interval);
+                    changed |= entries.poll_selection(peer.state.selection_session.as_mut());
+                    runtime.frame.optional_dirty |= entries.frame_work();
+                }
+            }
         }
     }
     if admitted & (frame_state::SOURCE_DEMAND_DIRTY | frame_state::SOURCE_RESULTS_DIRTY) != 0 {
@@ -4782,6 +4833,9 @@ fn dispatch_shared_paste(runtime: &mut frame_state::SessionRuntime, text: &str) 
                 .map_or(entry_view::Action::Pass, |entries| {
                     entries.command_text(command, text)
                 });
+            if let Some(entries) = runtime.navigation.app.entries.as_ref() {
+                runtime.frame.optional_dirty |= entries.frame_work();
+            }
             if matches!(action, entry_view::Action::Pass) {
                 let paste = (command == ViewCommand::InputSelfInsert).then_some(text);
                 let handled = if let Some(view) = runtime.navigation.source_view.as_mut() {
@@ -4868,7 +4922,10 @@ fn run_core_loop(
             if runtime.navigation.source_view.is_none() {
                 runtime.frame.optional_dirty |= frame_state::CODE_HIGHLIGHT_DIRTY;
             }
-            if runtime.navigation.app.entries.is_some() || !runtime.frame.input.overlay.is_none() {
+            if runtime.navigation.app.entries.is_some()
+                || !runtime.frame.input.overlay.is_none()
+                || runtime.frame.display.leaves.len() > 1
+            {
                 runtime.frame.optional_dirty |= frame_state::PREVIEW_READY_DIRTY;
             }
         }
@@ -4880,6 +4937,7 @@ fn run_core_loop(
         if runtime.frame.optional_dirty & frame_state::PREVIEW_READY_DIRTY != 0
             && runtime.navigation.app.entries.is_none()
             && runtime.frame.input.overlay.is_none()
+            && runtime.frame.display.leaves.len() <= 1
         {
             runtime.frame.optional_dirty &= !frame_state::PREVIEW_READY_DIRTY;
         }
@@ -5114,6 +5172,7 @@ fn run_core_loop(
             &mut runtime.navigation,
             !runtime.frame.input.overlay.is_none(),
         ) {
+            runtime.frame.optional_dirty |= frame_state::PREVIEW_READY_DIRTY;
             runtime.frame.display.redraw = true;
         }
         if runtime.navigation.primary.pick_invocation.is_some() {
@@ -5139,58 +5198,10 @@ fn run_core_loop(
         if let Some(preview) = runtime.frame.input.overlay.preview_mut() {
             preview.set_frame_interval(runtime.frame.display.frame_rate.interval());
         }
-        let entry_layout = (runtime.navigation.app.entries.is_some()
-            || matches!(runtime.frame.input.overlay, Overlay::Zoxide(_)))
-        .then(|| runtime.navigation.app.frame_layout());
-        let entry_frame_interval = runtime.frame.display.frame_rate.interval();
-        if let Some(mut menu) = runtime.frame.input.overlay.take_zoxide() {
-            if menu.applicable(&runtime.navigation) {
-                menu.entries_mut()
-                    .set_preview_frame_interval(entry_frame_interval);
-                menu.fit(menu.layout(runtime.frame.display.surface));
-                let changed = menu.poll();
-                let action = menu.take_action();
-                let completed = !matches!(action, zoxide::Action::Keep);
-                if finish_zoxide_menu(menu, action, runtime, &mut pending_entries) {
-                    if survey::request_quit(&mut runtime.navigation, Instant::now()) {
-                        return Ok(crate::pick::Outcome::Cancelled);
-                    }
-                    runtime.frame.display.redraw = true;
-                    continue;
-                }
-                runtime.frame.display.redraw |= changed || completed;
-            } else {
-                runtime.frame.display.redraw = true;
-            }
-        }
-        if let Some(entries) = &mut runtime.navigation.app.entries {
-            entries.set_preview_frame_interval(entry_frame_interval);
-            entries.fit(entry_layout.expect("entry owner or zoxide admission scheduled layout"));
-            runtime.frame.display.redraw |= entries.poll();
-            runtime.frame.display.redraw |=
-                entries.poll_selection(runtime.navigation.primary.selection_session.as_mut());
-            if runtime.frame.input.overlay.is_none()
-                && !runtime.frame.input.has_deferred_input()
-                && entries.take_pending_accept()
-            {
-                runtime.frame.input.deferred_command =
-                    Some(runtime.navigation.primary.pick_invocation.as_mut().map_or(
-                        ViewCommand::MenuAccept,
-                        pick_invocation::Invocation::pending_command,
-                    ));
-                runtime.frame.input.deferred_event = Some(InputEvent::synthetic(Event::Key(
-                    KeyEvent::new(KeyCode::Null, KeyModifiers::NONE),
-                )));
-            }
-            if !runtime.frame.input.overlay.is_none() {
-                entries.cancel_accept();
-            } else if let Some((key, buffer)) = entries.take_accept(
-                runtime.frame.display.requested.width,
-                runtime.frame.display.requested.height,
-            ) {
-                runtime.navigation.accept_picked(key, buffer);
-                runtime.frame.display.redraw = true;
-            }
+        match poll_entry_early(runtime, &mut pending_entries) {
+            EntryPoll::Keep => {}
+            EntryPoll::Continue => continue,
+            EntryPoll::Quit => return Ok(crate::pick::Outcome::Cancelled),
         }
         if runtime
             .navigation
@@ -5739,15 +5750,8 @@ fn run_core_loop(
             if early_event.is_none() && runtime.apply_divider_drag() {
                 continue;
             }
-            if early_event.is_none()
-                && (runtime.navigation.app.entries.is_some()
-                    || !runtime.frame.input.overlay.is_none())
-            {
-                // Fitting and pacing are explicit admission triggers. Workers
-                // that do not wake can have completed during the FPS wait.
-                runtime.frame.optional_dirty |= frame_state::PREVIEW_READY_DIRTY;
-                let preview_changed =
-                    update_optional_work(runtime, frame_state::PREVIEW_READY_DIRTY);
+            if early_event.is_none() {
+                let preview_changed = poll_entry_after_pacing(runtime);
                 runtime.frame.display.redraw |= preview_changed;
             }
             let companion_pending = companion_view(&mut runtime.navigation).tree_focused()
@@ -6809,6 +6813,10 @@ fn run_core_loop(
                     _ => false,
                 };
                 if let Event::Resize(width, height) = input {
+                    runtime.frame.optional_dirty |= frame_state::PREVIEW_READY_DIRTY;
+                    if let Some(entries) = runtime.navigation.app.entries.as_mut() {
+                        entries.dirty |= entry_view::ENTRY_GEOMETRY | entry_view::ENTRY_DELIVERY;
+                    }
                     let size = runtime.lay_out_windows(ScreenSize {
                         width: width as usize,
                         height: height as usize,
@@ -7156,13 +7164,17 @@ fn run_core_loop(
                         && runtime.navigation.app.entries.is_some()
                     {
                         runtime.activate_key_modes();
-                        runtime.frame.display.redraw |= entry_pointer::dispatch(
+                        let changed = entry_pointer::dispatch(
                             &mut runtime.navigation,
                             &mut runtime.frame.input.keymap,
                             runtime.frame.display.presented,
                             runtime.frame.display.presenter.presented_serial(),
                             mouse,
                         );
+                        runtime.frame.display.redraw |= changed;
+                        if changed {
+                            runtime.frame.optional_dirty |= frame_state::PREVIEW_READY_DIRTY;
+                        }
                         continue;
                     }
                     if matches!(routed.target, window::MouseTarget::Companion(_))
@@ -7785,6 +7797,10 @@ fn run_core_loop(
                             continue;
                         }
                         if command == ViewCommand::PickerMode {
+                            if let Some(entries) = runtime.navigation.app.entries.as_mut() {
+                                entries.dirty |= entry_view::ENTRY_COLLECTION;
+                                runtime.frame.optional_dirty |= frame_state::PREVIEW_READY_DIRTY;
+                            }
                             runtime.navigation.toggle_selection();
                             runtime.frame.display.redraw = true;
                             continue;
@@ -7794,6 +7810,7 @@ fn run_core_loop(
                                 command,
                                 runtime.navigation.primary.selection_session.as_mut(),
                             ) {
+                                runtime.frame.optional_dirty |= entries.frame_work();
                                 runtime.frame.display.redraw = true;
                                 continue;
                             }
@@ -7808,6 +7825,9 @@ fn run_core_loop(
                                 None => entries.named_command(command),
                             })
                             .unwrap_or(entry_view::Action::Pass);
+                        if let Some(entries) = runtime.navigation.app.entries.as_ref() {
+                            runtime.frame.optional_dirty |= entries.frame_work();
+                        }
                         let enter_directory =
                             matches!(action, entry_view::Action::EnterDirectory(_));
                         match action {
@@ -9065,6 +9085,10 @@ fn run_core_loop(
                     "choice-list",
                     runtime.navigation.telemetry_path(),
                 );
+            }
+            runtime.frame.optional_dirty |= frame_state::PREVIEW_READY_DIRTY;
+            if let Some(entries) = runtime.navigation.app.entries.as_mut() {
+                entries.dirty |= entry_view::ENTRY_DELIVERY;
             }
             let action = list.handle_command(
                 input,

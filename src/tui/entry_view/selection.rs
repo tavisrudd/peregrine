@@ -69,6 +69,7 @@ impl EntryWindow {
     ) {
         self.cancel_accept();
         self.record_collection_result(session.collect(candidate));
+        self.dirty |= ENTRY_COLLECTION;
         self.poll_selection(Some(session));
     }
 
@@ -107,6 +108,7 @@ impl EntryWindow {
         self.set_pick_options(startup.types, Some(startup.query.clone()));
     }
     fn set_pick_options(&mut self, types: crate::pick::Types, query: Option<String>) {
+        self.dirty |= ENTRY_COLLECTION;
         self.pick_types = Some(types);
         self.search_options.collect = true;
         if let Some(query) = query {
@@ -167,6 +169,17 @@ impl EntryWindow {
         &mut self,
         session: Option<&mut SelectionSession>,
     ) -> bool {
+        if self.dirty & ENTRY_COLLECTION == 0 {
+            return false;
+        }
+        self.dirty &= !ENTRY_COLLECTION;
+        if self.dirty == 0 {
+            self.retry_interval = ENTRY_WORK_POLL;
+        }
+        #[cfg(test)]
+        {
+            self.collection_entries += 1;
+        }
         let Some(session) = session else {
             if self.collection.is_none() {
                 return false;
@@ -188,6 +201,9 @@ impl EntryWindow {
             .try_lock()
             .ok()
             .map(|value| value.refresh_generation);
+        if refresh.is_none() {
+            self.dirty |= ENTRY_COLLECTION;
+        }
         if let Some(refresh) = refresh {
             if refresh != self.validation_revision {
                 self.validation_revision = refresh;
@@ -213,6 +229,9 @@ impl EntryWindow {
             let command = self.pending_selection.take().expect("pending command");
             self.selection_command(command, Some(session));
             changed = true;
+        }
+        if self.pending_selection.is_some() {
+            self.dirty |= ENTRY_COLLECTION;
         }
         changed
     }
@@ -242,6 +261,7 @@ impl EntryWindow {
         let Some(session) = session else {
             return false;
         };
+        self.dirty |= ENTRY_COLLECTION;
         self.poll_selection(Some(session));
         self.cancel_accept();
         self.collection_error = None;
@@ -312,6 +332,7 @@ impl EntryWindow {
             }
             _ => unreachable!(),
         }
+        self.dirty |= ENTRY_COLLECTION;
         self.poll_selection(Some(session));
         true
     }
@@ -493,6 +514,7 @@ mod tests {
         window
     }
     fn settle(window: &mut EntryWindow, session: &mut SelectionSession) {
+        window.dirty |= ENTRY_COLLECTION;
         let deadline = Instant::now() + Duration::from_secs(10);
         loop {
             window.poll();

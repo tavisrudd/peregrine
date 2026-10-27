@@ -355,12 +355,22 @@ impl Buffer {
     pub(super) fn poll_background(&mut self, interval: std::time::Duration) -> bool {
         match self {
             Buffer::Document(document) => {
-                let layout = document.app.frame_layout();
-                let entries_changed = document.app.entries.as_mut().is_some_and(|entries| {
-                    entries.set_preview_frame_interval(interval);
-                    entries.fit(layout);
-                    entries.poll()
-                });
+                let entries_changed = if document
+                    .app
+                    .entries
+                    .as_ref()
+                    .is_some_and(super::entry_view::EntryWindow::pending)
+                {
+                    let layout = document.app.frame_layout();
+                    document
+                        .app
+                        .entries
+                        .as_mut()
+                        .expect("pending entry owner")
+                        .poll_fitted(layout, interval)
+                } else {
+                    false
+                };
                 let companion_changed = document.app.poll_link_preview(false, interval);
                 document.app.poll_code_highlighting() | entries_changed | companion_changed
             }

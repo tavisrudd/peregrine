@@ -41,6 +41,20 @@ use std::{
 /// input while it waits.
 pub(super) const ENTRY_WORK_POLL: Duration = Duration::from_millis(16);
 
+pub(super) const ENTRY_GEOMETRY: u16 = 1 << 0;
+const ENTRY_THEME: u16 = 1 << 1;
+const ENTRY_DISCOVERY: u16 = 1 << 2;
+const ENTRY_REFRESH: u16 = 1 << 3;
+const ENTRY_BUFFER_REVISION: u16 = 1 << 4;
+const ENTRY_QUERY: u16 = 1 << 5;
+const ENTRY_PROJECTION: u16 = 1 << 6;
+const ENTRY_METADATA: u16 = 1 << 7;
+pub(super) const ENTRY_PREVIEW: u16 = 1 << 8;
+pub(super) const ENTRY_COLLECTION: u16 = 1 << 9;
+// Publication and owner replacement reconcile shared facts and retained style.
+// Running job kinds remain armed separately until collection settles them.
+pub(super) const ENTRY_DELIVERY: u16 = ENTRY_BUFFER_REVISION | ENTRY_THEME | ENTRY_PREVIEW;
+
 pub(crate) mod path_tree;
 mod selection;
 use super::selection::{SelectionSession, SelectionSnapshot};
@@ -989,6 +1003,7 @@ pub(super) struct EntryBuffer {
     mode: &'static MajorMode,
     root_policy: Option<super::root_policy::RootPolicy>,
     current: Mutex<SharedEntries>,
+    generation: std::sync::atomic::AtomicU64,
 }
 struct Prepared {
     chrome: Option<Arc<Retired<EntryChrome>>>,
@@ -1223,6 +1238,19 @@ struct EntryProviderOptions {
 }
 
 pub(super) struct EntryWindow {
+    pub(super) dirty: u16,
+    delivered_generation: u64,
+    refresh_ready: Option<OwnedSnapshot>,
+    preview_frame_interval: Duration,
+    retry_interval: Duration,
+    #[cfg(test)]
+    work_entries: usize,
+    #[cfg(test)]
+    geometry_entries: usize,
+    #[cfg(test)]
+    collection_entries: usize,
+    #[cfg(test)]
+    fitted_entries: usize,
     collection: Option<SelectionSnapshot>,
     pending_selection: Option<Command>,
     review_origin: Option<ReviewOrigin>,
@@ -1374,6 +1402,19 @@ impl EntryWindow {
         );
         Self {
             collection: None,
+            dirty: ENTRY_GEOMETRY | ENTRY_DELIVERY | ENTRY_DISCOVERY,
+            delivered_generation: 0,
+            refresh_ready: None,
+            preview_frame_interval: super::frame_rate::FrameRate::Fps60.interval(),
+            retry_interval: ENTRY_WORK_POLL,
+            #[cfg(test)]
+            work_entries: 0,
+            #[cfg(test)]
+            geometry_entries: 0,
+            #[cfg(test)]
+            collection_entries: 0,
+            #[cfg(test)]
+            fitted_entries: 0,
             pending_selection: None,
             review_origin: None,
             collection_status: String::new(),
@@ -1391,6 +1432,7 @@ impl EntryWindow {
                 source,
                 mode,
                 root_policy,
+                generation: std::sync::atomic::AtomicU64::new(0),
                 current: Mutex::new(SharedEntries {
                     revision: 0,
                     revision_context: crate::event_trace::current(),
@@ -1483,7 +1525,61 @@ impl EntryWindow {
         self
     }
     pub(super) fn set_source_layout(&mut self, defaults: super::line_wrap::Defaults) {
+        if self.preview.source_layout() != defaults {
+            self.dirty |= ENTRY_PREVIEW;
+        }
         self.preview.set_source_layout(defaults);
+    }
+
+    /// One field gates all optional entry work, including metadata and retries.
+    pub(super) fn pending(&self) -> bool {
+        self.dirty != 0
+    }
+
+    pub(super) fn frame_work(&self) -> u32 {
+        if self.pending() {
+            super::frame_state::PREVIEW_READY_DIRTY
+        } else {
+            0
+        }
+    }
+
+    /// Selected, parked and paced hosts share this fitting/adoption boundary.
+    pub(super) fn poll_fitted(&mut self, layout: FrameLayout, interval: Duration) -> bool {
+        #[cfg(test)]
+        {
+            self.fitted_entries += 1;
+        }
+        self.set_preview_frame_interval(interval);
+        self.fit(layout);
+        self.poll()
+    }
+
+    #[cfg(test)]
+    pub(super) fn admissions_for_test(&self) -> (usize, usize, usize, usize) {
+        (
+            self.work_entries,
+            self.geometry_entries,
+            self.collection_entries,
+            self.fitted_entries,
+        )
+    }
+
+    #[cfg(test)]
+    pub(super) fn set_metadata_for_test(
+        &mut self,
+        job: WorkerJob<super::file_info::SelectionInfo>,
+    ) {
+        self.metadata_job = Some(job);
+        self.dirty |= ENTRY_METADATA;
+    }
+
+    #[cfg(test)]
+    pub(super) fn wait_metadata_for_test(&mut self) {
+        self.metadata_job
+            .as_mut()
+            .expect("metadata job")
+            .wait_ready();
     }
 
     pub(super) fn attached(&self) -> Self {
@@ -1532,10 +1628,12 @@ impl EntryWindow {
     }
     /// Entry menus may include their own root as an ordinary previewed choice.
     pub(super) fn show_root_preview(&mut self) {
+        self.dirty |= ENTRY_GEOMETRY | ENTRY_PREVIEW;
         self.show_root_preview = true;
     }
     #[cfg(test)]
     pub(super) fn preview_for_test(&mut self) -> &mut AuxiliaryPreview {
+        self.dirty |= ENTRY_PREVIEW;
         &mut self.preview
     }
 
@@ -1551,6 +1649,7 @@ impl EntryWindow {
     /// preview becomes follow-up work outside the interaction; before the
     /// first preview is complete its pane stays empty within the same layout.
     pub(super) fn load_preview_asynchronously(&mut self) {
+        self.dirty |= ENTRY_PREVIEW;
         self.preview
             .set_readiness(super::preview::PreviewReadiness::Asynchronous);
     }
@@ -1564,10 +1663,12 @@ impl EntryWindow {
         let mut shared = self.buffer.current.lock().unwrap();
         if !held {
             shared.discovery = None;
+            self.dirty &= !ENTRY_DISCOVERY;
             return None;
         }
         let (discovery, sender) = WorkerJob::expired_for_test();
         shared.discovery = Some(discovery);
+        self.dirty |= ENTRY_DISCOVERY;
         Some(sender)
     }
     #[cfg(test)]
@@ -1715,6 +1816,7 @@ impl EntryWindow {
         self.pointer_generation = self.pointer_generation.wrapping_add(1);
         self.projection_generation = self.projection_generation.wrapping_add(1);
         self.job = None;
+        self.dirty &= !ENTRY_PROJECTION;
         let changed = self.query_key.as_ref().is_none_or(|key| {
             key.revision != self.revision
                 || key.query != self.query
@@ -1793,6 +1895,7 @@ impl EntryWindow {
                     projection,
                 })
             }));
+            self.dirty |= ENTRY_QUERY;
             return;
         }
         let Some(facts) = self.query_facts.clone() else {
@@ -1802,6 +1905,7 @@ impl EntryWindow {
         self.job = Some(WorkerJob::spawn_waking("entry-projection", move |permit| {
             request.prepare(&facts, permit).map(Retired::new)
         }));
+        self.dirty |= ENTRY_PROJECTION;
     }
     fn preview_target(&self) -> Option<Target> {
         if self.startup_location_pending() {
@@ -1854,6 +1958,7 @@ impl EntryWindow {
         self.select_preview_for(crate::event_trace::current());
     }
     fn select_preview_for(&mut self, context: Option<crate::event_trace::Context>) {
+        self.dirty |= ENTRY_PREVIEW;
         let _cause = self.publication.enter_for(context);
         if let Some(layout) = self.fitted_layout {
             self.preview.set_timing_owner(super::window::WindowRef {
@@ -1920,6 +2025,7 @@ impl EntryWindow {
                     Some(WorkerJob::spawn_waking("entry-metadata", move |permit| {
                         super::file_info::selection_info(&target, permit)
                     }));
+                self.dirty |= ENTRY_METADATA;
             }
         }
         self.metadata_path = path;
@@ -2014,6 +2120,9 @@ impl EntryWindow {
         }
     }
     fn install_projection(&mut self, mut prepared: Prepared) {
+        if self.collection.is_some() || self.pending_selection.is_some() {
+            self.dirty |= ENTRY_COLLECTION;
+        }
         self.selection_work.domain = Some(SelectionDomain {
             options: self.search_options,
             policy: self.refresh_policy,
@@ -2158,6 +2267,11 @@ impl EntryWindow {
     /// Provider assembly uses it before its first projection; live fit owns
     /// invalidation once a prepared provider has entered the UI.
     fn adopt_geometry(&mut self, layout: FrameLayout) -> bool {
+        self.dirty &= !ENTRY_GEOMETRY;
+        #[cfg(test)]
+        {
+            self.geometry_entries += 1;
+        }
         self.fitted_layout = Some(layout);
         if let Some(facts) = &self.query_facts {
             self.preview_placement = facts.preview_placement();
@@ -2173,6 +2287,10 @@ impl EntryWindow {
         changed
     }
     pub(super) fn fit(&mut self, layout: FrameLayout) {
+        if self.fitted_layout == Some(layout) && self.dirty & ENTRY_GEOMETRY == 0 {
+            return;
+        }
+        self.dirty &= !ENTRY_GEOMETRY;
         let changed = self.adopt_geometry(layout);
         if self.load_preview_for_height() {
             // Facts for this height land as a new revision, which schedules
@@ -2235,159 +2353,211 @@ impl EntryWindow {
     /// Store a finished discovery result in the shared buffer state. Separate
     /// from `poll` so a test can observe the state before any rerun job is polled.
     fn land_discovery(&mut self) -> bool {
+        let Ok(mut shared) = self.buffer.current.try_lock() else {
+            self.dirty |= ENTRY_DISCOVERY;
+            return false;
+        };
+        let Some(result) = shared.discovery.as_ref().and_then(WorkerJob::poll) else {
+            if shared.discovery.is_some() {
+                self.dirty |= ENTRY_DISCOVERY;
+            }
+            return false;
+        };
+        shared.revision_context = shared
+            .discovery
+            .as_ref()
+            .and_then(WorkerJob::initiating_context);
+        shared.revision_reason = publication::Reason::Discovery;
+        shared.discovery = None;
+        shared.revision += 1;
+        match result {
+            Ok(snapshot) => shared.snapshot = snapshot,
+            Err(error) => {
+                shared.discovery_error =
+                    Some(format!("Discovery failed: {error}; refresh to retry"));
+            }
+        }
+        self.buffer
+            .generation
+            .fetch_add(1, std::sync::atomic::Ordering::Release);
+        true
+    }
+
+    /// An armed owner observes shared publication once. Contention does not
+    /// acknowledge the generation, so the same delivery is retried.
+    fn adopt_buffer_revision(&mut self) -> bool {
+        let generation = self
+            .buffer
+            .generation
+            .load(std::sync::atomic::Ordering::Acquire);
+        if generation == self.delivered_generation {
+            return false;
+        }
+        let Ok(shared) = self.buffer.current.try_lock() else {
+            self.dirty |= ENTRY_BUFFER_REVISION;
+            return false;
+        };
+        let update = (shared.revision != self.revision).then(|| {
+            (
+                shared.revision,
+                shared.snapshot.clone(),
+                shared.policy,
+                shared.revision_context,
+                shared.revision_reason,
+            )
+        });
+        self.delivered_generation = generation;
+        if self.collection.is_some() {
+            self.dirty |= ENTRY_COLLECTION;
+        }
+        drop(shared);
+        let Some((revision, snapshot, policy, context, reason)) = update else {
+            return false;
+        };
+        self.revision = revision;
+        self.snapshot = snapshot;
+        self.refresh_policy = policy;
+        let (context, reason) = if reason == publication::Reason::Discovery
+            && (self.job.is_some() || self.query_job.is_some() || self.refresh.is_some())
+        {
+            (self.publication.context(), self.publication.reason())
+        } else {
+            (context, reason)
+        };
+        self.schedule_for(context, reason);
+        true
+    }
+
+    pub(super) fn poll(&mut self) -> bool {
+        if self.dirty == 0 {
+            return false;
+        }
+        if self.opening_pending {
+            return false;
+        }
+        #[cfg(test)]
+        {
+            self.work_entries += 1;
+        }
+        let dirty = self.dirty;
+        // Geometry is acknowledged by fit; collection by poll_selection.
+        // Bits raised during this update remain owned by their later phase.
+        self.dirty &= ENTRY_GEOMETRY | ENTRY_COLLECTION;
         let mut changed = false;
-        if let Ok(mut shared) = self.buffer.current.try_lock() {
-            if let Some(result) = shared.discovery.as_ref().and_then(WorkerJob::poll) {
-                shared.revision_context = shared
-                    .discovery
-                    .as_ref()
-                    .and_then(WorkerJob::initiating_context);
-                shared.revision_reason = publication::Reason::Discovery;
-                shared.discovery = None;
-                match result {
-                    Ok(snapshot) => {
-                        shared.revision += 1;
-                        shared.snapshot = snapshot;
+        if dirty & ENTRY_DISCOVERY != 0 {
+            changed |= self.land_discovery();
+        }
+        if dirty & ENTRY_THEME != 0 {
+            let theme = super::faces::generation();
+            if self.theme != theme {
+                self.theme = theme;
+                self.schedule();
+                changed = true;
+            }
+        }
+        if dirty & ENTRY_REFRESH != 0 {
+            if self.refresh_ready.is_none() {
+                if let Some(result) = self.refresh.as_ref().and_then(WorkerJob::poll) {
+                    match result {
+                        Ok(snapshot) => self.refresh_ready = Some(snapshot),
+                        Err(error) => {
+                            self.refresh = None;
+                            self.notice_is_error = true;
+                            self.notice_is_match_count = false;
+                            self.notice = error;
+                            self.cancel_accept();
+                            self.clear_query_results();
+                            changed = true;
+                        }
                     }
-                    Err(error) => {
+                }
+            }
+            if self.refresh_ready.is_some() {
+                if let Ok(mut shared) = self.buffer.current.try_lock() {
+                    if shared.revision == self.refresh_revision
+                        && shared.refresh_generation == self.refresh_generation
+                    {
                         shared.revision += 1;
-                        shared.discovery_error =
-                            Some(format!("Discovery failed: {error}; refresh to retry"));
+                        shared.revision_context = self
+                            .refresh
+                            .as_ref()
+                            .and_then(WorkerJob::initiating_context);
+                        shared.revision_reason = publication::Reason::Refresh;
+                        shared.snapshot = self.refresh_ready.take().expect("retained refresh");
+                        shared.policy = self.refresh_policy;
+                        self.buffer
+                            .generation
+                            .fetch_add(1, std::sync::atomic::Ordering::Release);
+                    } else {
+                        // A newer refresh supersedes both success and its authority.
+                        self.refresh_ready = None;
+                    }
+                    self.refresh = None;
+                    changed = true;
+                } else {
+                    self.dirty |= ENTRY_REFRESH;
+                }
+            }
+        }
+        changed |= self.adopt_buffer_revision();
+        if (dirty | self.dirty) & ENTRY_QUERY != 0 {
+            self.dirty &= !ENTRY_QUERY;
+            if let Some(result) = self.query_job.as_ref().and_then(WorkerJob::poll) {
+                self.query_job = None;
+                match result {
+                    Ok(queried)
+                        if queried.revision == self.revision
+                            && queried.generation == self.query_generation =>
+                    {
+                        self.query_facts = Some(queried.facts);
+                        if queried.projection_generation == self.projection_generation {
+                            self.install_projection_result(queried.projection);
+                        } else {
+                            drop(queried.projection);
+                            self.schedule_for(
+                                self.publication.context(),
+                                self.publication.reason(),
+                            );
+                        }
+                    }
+                    Ok(_) => {}
+                    Err(error) => {
+                        self.notice_is_error = true;
+                        self.notice_is_match_count = false;
+                        self.notice = error;
+                        self.cancel_accept();
+                        self.clear_query_results();
                     }
                 }
                 changed = true;
             }
         }
-        changed
-    }
-    /// Adopt a newer buffer revision and schedule the query it needs.
-    fn adopt_buffer_revision(&mut self) -> bool {
-        let mut changed = false;
-        let update = self.buffer.current.try_lock().ok().and_then(|shared| {
-            (shared.revision != self.revision).then(|| {
-                (
-                    shared.revision,
-                    shared.snapshot.clone(),
-                    shared.policy,
-                    shared.revision_context,
-                    shared.revision_reason,
-                )
-            })
-        });
-        if let Some((revision, snapshot, policy, context, reason)) = update {
-            self.revision = revision;
-            self.snapshot = snapshot;
-            self.refresh_policy = policy;
-            // Discovery may supersede a foreground request whose rows have not
-            // arrived. That request keeps its reason and owner, so its
-            // interaction stays pending until its own rows are installed.
-            let (context, reason) = if reason == publication::Reason::Discovery
-                && (self.job.is_some() || self.query_job.is_some() || self.refresh.is_some())
-            {
-                (self.publication.context(), self.publication.reason())
-            } else {
-                (context, reason)
-            };
-            self.schedule_for(context, reason);
-            changed = true;
-        }
-        changed
-    }
-    pub(super) fn poll(&mut self) -> bool {
-        if self.opening_pending {
-            return false;
-        }
-        let mut changed = self.land_discovery();
-        let theme = super::faces::generation();
-        if self.theme != theme {
-            self.theme = theme;
-            self.schedule();
-            changed = true;
-        }
-        if let Some(result) = self.refresh.as_ref().and_then(WorkerJob::poll) {
-            let context = self
-                .refresh
-                .as_ref()
-                .and_then(WorkerJob::initiating_context);
-            self.refresh = None;
-            match result {
-                Ok(snapshot) => {
-                    if let Ok(mut shared) = self.buffer.current.try_lock() {
-                        if shared.revision == self.refresh_revision
-                            && shared.refresh_generation == self.refresh_generation
-                        {
-                            shared.revision += 1;
-                            shared.revision_context = context;
-                            shared.revision_reason = publication::Reason::Refresh;
-                            shared.snapshot = snapshot;
-                            shared.policy = self.refresh_policy;
-                        }
+        if (dirty | self.dirty) & ENTRY_PROJECTION != 0 {
+            self.dirty &= !ENTRY_PROJECTION;
+            if let Some(result) = self.job.as_ref().and_then(WorkerJob::poll) {
+                self.job = None;
+                match result {
+                    Ok(prepared)
+                        if prepared.revision == self.revision
+                            && prepared.generation == self.projection_generation =>
+                    {
+                        self.install_projection_result(Ok(prepared));
+                    }
+                    Ok(_) => {}
+                    Err(error) => {
+                        self.notice_is_error = true;
+                        self.notice_is_match_count = false;
+                        self.notice = error;
+                        self.cancel_accept();
+                        self.clear_query_results();
                     }
                 }
-                Err(error) => {
-                    self.notice_is_error = true;
-                    self.notice_is_match_count = false;
-                    self.notice = error;
-                    self.cancel_accept();
-                    self.clear_query_results();
-                }
+                changed = true;
             }
-            changed = true;
         }
-        changed |= self.adopt_buffer_revision();
-        if let Some(result) = self.query_job.as_ref().and_then(WorkerJob::poll) {
-            self.query_job = None;
-            match result {
-                Ok(queried)
-                    if queried.revision == self.revision
-                        && queried.generation == self.query_generation =>
-                {
-                    self.query_facts = Some(queried.facts);
-                    if queried.projection_generation == self.projection_generation {
-                        self.install_projection_result(queried.projection);
-                    } else {
-                        // Resize, selection or theme may supersede geometry
-                        // without invalidating these immutable query facts.
-                        drop(queried.projection);
-                        self.schedule_for(self.publication.context(), self.publication.reason());
-                    }
-                }
-                Ok(_) => {}
-                Err(error) => {
-                    self.notice_is_error = true;
-                    self.notice_is_match_count = false;
-                    self.notice = error;
-                    self.cancel_accept();
-                    self.clear_query_results();
-                }
-            }
-            changed = true;
-        }
-        if let Some(result) = self.job.as_ref().and_then(WorkerJob::poll) {
-            self.job = None;
-            match result {
-                Ok(prepared)
-                    if prepared.revision == self.revision
-                        && prepared.generation == self.projection_generation =>
-                {
-                    self.install_projection_result(Ok(prepared));
-                }
-                Ok(_) => {}
-                Err(error) => {
-                    self.notice_is_error = true;
-                    self.notice_is_match_count = false;
-                    self.notice = error;
-                    self.cancel_accept();
-                    self.clear_query_results();
-                }
-            }
-            changed = true;
-        }
-        // Acceptance transfers the auxiliary provider into ordinary navigation.
-        // A retained entry window resumes its target when it is polled again.
-        // The warm path checks scalar state and borrows the selected target;
-        // constructing a new Target happens only when a request is absent.
-        if self.previewing
+        // Return from a transferred preview is an explicit owner trigger.
+        if (dirty | self.dirty) & ENTRY_PREVIEW != 0
+            && self.previewing
             && self.job.is_none()
             && self.query_job.is_none()
             && self.refresh.is_none()
@@ -2400,21 +2570,50 @@ impl EntryWindow {
             self.select_preview();
             changed = true;
         }
-        if let Some(result) = self.metadata_job.as_ref().and_then(WorkerJob::poll) {
-            self.metadata_job = None;
-            if self.metadata_revision == self.revision
-                && self.metadata_path.as_ref() == self.selected_target().map(|(path, _)| path)
-            {
-                self.metadata_details =
-                    result.map_or_else(|_| "metadata unavailable".to_owned(), |info| info.details);
-                changed = true;
+        if (dirty | self.dirty) & ENTRY_METADATA != 0 {
+            self.dirty &= !ENTRY_METADATA;
+            if let Some(result) = self.metadata_job.as_ref().and_then(WorkerJob::poll) {
+                self.metadata_job = None;
+                if self.metadata_revision == self.revision
+                    && self.metadata_path.as_ref() == self.selected_target().map(|(path, _)| path)
+                {
+                    self.metadata_details = result
+                        .map_or_else(|_| "metadata unavailable".to_owned(), |info| info.details);
+                    changed = true;
+                }
             }
         }
-        let preview_changed = self.preview.poll();
-        if self.preview.error().is_some() {
-            self.cancel_accept();
+        if (dirty | self.dirty) & ENTRY_PREVIEW != 0 {
+            self.dirty &= !ENTRY_PREVIEW;
+            changed |= self.preview.poll();
+            if self.preview.error().is_some() {
+                self.cancel_accept();
+            }
         }
-        changed | preview_changed
+        // Include every outstanding kind: waiting() deliberately excludes
+        // metadata from host interaction readiness, but delivery must retain it.
+        if self.refresh.is_some() || self.refresh_ready.is_some() {
+            self.dirty |= ENTRY_REFRESH;
+        }
+        if self.query_job.is_some() {
+            self.dirty |= ENTRY_QUERY;
+        }
+        if self.job.is_some() {
+            self.dirty |= ENTRY_PROJECTION;
+        }
+        if self.metadata_job.is_some() {
+            self.dirty |= ENTRY_METADATA;
+        }
+        if self.preview.waiting() {
+            self.dirty |= ENTRY_PREVIEW;
+        }
+        self.retry_interval = match self.preview.readiness() {
+            super::preview::PreviewReadiness::Synchronous => self.preview.poll_interval(),
+            super::preview::PreviewReadiness::Asynchronous => {
+                self.asynchronous_poll_interval(std::time::Instant::now())
+            }
+        };
+        changed
     }
     fn fail_opening(&mut self, error: String) {
         self.notice_is_error = true;
@@ -2502,6 +2701,7 @@ impl EntryWindow {
         .window_rows()
     }
     pub(super) fn scroll_preview(&mut self, amount: isize) {
+        self.dirty |= ENTRY_PREVIEW;
         TreeWindow {
             tree: &mut self.tree,
             entries: &self.projection,
@@ -2510,6 +2710,7 @@ impl EntryWindow {
         .scroll(amount);
     }
     pub(super) fn restore_preview_rows(&mut self, saved: super::motion::WindowRows) {
+        self.dirty |= ENTRY_PREVIEW;
         let mut view = TreeWindow {
             tree: &mut self.tree,
             entries: &self.projection,
@@ -2572,10 +2773,16 @@ impl EntryWindow {
         }
         let Some((revision, generation)) = self.buffer.current.try_lock().ok().map(|mut shared| {
             shared.refresh_generation += 1;
+            self.buffer
+                .generation
+                .fetch_add(1, std::sync::atomic::Ordering::Release);
             (shared.revision, shared.refresh_generation)
         }) else {
+            self.dirty |= ENTRY_GEOMETRY;
             return false;
         };
+        self.refresh_ready = None;
+        self.dirty |= ENTRY_REFRESH;
         self.refresh_revision = revision;
         self.refresh_generation = generation;
         self.preview_rows_requested = rows;
@@ -2599,11 +2806,20 @@ impl EntryWindow {
             shared.discovery = None;
             shared.discovery_error = None;
             shared.refresh_generation += 1;
+            self.buffer
+                .generation
+                .fetch_add(1, std::sync::atomic::Ordering::Release);
             (shared.revision, shared.refresh_generation)
         }) else {
             self.notice = "Refresh busy; try again".to_owned();
             return;
         };
+        self.refresh_ready = None;
+        self.dirty |= ENTRY_REFRESH | ENTRY_BUFFER_REVISION;
+        if self.collection.is_some() {
+            self.dirty |= ENTRY_COLLECTION;
+        }
+        self.dirty &= !(ENTRY_QUERY | ENTRY_PROJECTION | ENTRY_METADATA | ENTRY_DISCOVERY);
         self.clear_selection_intents();
         self.pointer_generation = self.pointer_generation.wrapping_add(1);
         self.unprepared = false;
@@ -2694,6 +2910,9 @@ impl EntryWindow {
     fn command_with_key(&mut self, command: Command, key: Option<KeyEvent>) -> Action {
         let owner = self.buffer.mode.name;
         let action = self.apply_command_with_key(command, key);
+        if self.accepting || self.pending_accept {
+            self.dirty |= ENTRY_PREVIEW;
+        }
         if !matches!(&action, Action::Pass) {
             super::interaction_context::implementation(owner);
         }
@@ -2916,6 +3135,7 @@ impl EntryWindow {
             return None;
         }
         self.accepting = false;
+        self.dirty |= ENTRY_PREVIEW;
         self.preview.accept(width, height)
     }
     pub(super) fn cancel_accept(&mut self) {
@@ -2939,32 +3159,19 @@ impl EntryWindow {
             || self.refresh.is_some()
             || self.preview.waiting()
             || self.discovery_pending()
+            || self.dirty & (ENTRY_GEOMETRY | ENTRY_BUFFER_REVISION | ENTRY_COLLECTION) != 0
     }
     fn discovery_pending(&self) -> bool {
-        self.buffer
-            .current
-            .try_lock()
-            .map_or(true, |shared| shared.discovery.is_some())
+        self.dirty & ENTRY_DISCOVERY != 0
     }
     pub(super) fn poll_interval(&self) -> Duration {
-        match self.preview.readiness() {
-            super::preview::PreviewReadiness::Synchronous => self.preview.poll_interval(),
-            super::preview::PreviewReadiness::Asynchronous => {
-                self.asynchronous_poll_interval(std::time::Instant::now())
-            }
-        }
+        self.retry_interval
     }
     /// An asynchronous preview is collected at the preview's interval only
     /// during its short grace and only once rows and discovery are quiet;
     /// everything else uses the ordinary 16 ms work interval.
     pub(super) fn asynchronous_poll_interval(&self, now: std::time::Instant) -> Duration {
-        // A contended lock reads as no discovery: within the bounded grace
-        // that costs at most a few extra wakes, never a 16 ms preview delay.
-        let discovery = self
-            .buffer
-            .current
-            .try_lock()
-            .is_ok_and(|shared| shared.discovery.is_some());
+        let discovery = self.discovery_pending();
         let rows = self.job.is_some() || self.query_job.is_some() || self.refresh.is_some();
         if !rows && !discovery && self.preview.in_asynchronous_poll_grace(now) {
             self.preview.poll_interval()
@@ -3087,6 +3294,10 @@ impl EntryWindow {
         Ok(true)
     }
     pub(super) fn set_preview_frame_interval(&mut self, interval: Duration) {
+        if self.preview_frame_interval != interval {
+            self.preview_frame_interval = interval;
+            self.dirty |= ENTRY_PREVIEW;
+        }
         self.preview.set_frame_interval(interval);
     }
     pub(super) fn holding_preview_frame(&self) -> bool {
@@ -3338,6 +3549,7 @@ impl SearchSelection for EntryWindow {
             self.select_metadata();
             return;
         }
+        self.dirty |= ENTRY_GEOMETRY;
         let generation = self.projection_generation;
         if let Some(layout) = self.fitted_layout {
             self.fit(layout);
@@ -3563,6 +3775,7 @@ fn prepare_loaded_entry_provider(
         .lock()
         .map_err(|_| "Entry state unavailable")?
         .discovery = load.discovery;
+    entries.dirty |= ENTRY_DISCOVERY;
     Ok((key, buffer))
 }
 
@@ -3697,6 +3910,7 @@ fn prepare_project_provider(
                 .lock()
                 .map_err(|_| "Entry state unavailable")?
                 .discovery = load.discovery.take();
+            entries.dirty |= ENTRY_DISCOVERY | ENTRY_DELIVERY;
             entries.select_metadata();
             crate::event_trace::attribute(
                 "ov.entry.preparation",
@@ -4417,6 +4631,7 @@ mod tests {
             EntryPolicy::default(),
         );
         window.size = (54, 20);
+        window.dirty &= !ENTRY_GEOMETRY;
         window.schedule();
         settle(&mut window);
         window
@@ -4539,8 +4754,10 @@ mod tests {
         settle(&mut entries);
         let (discovery, discovery_sender) = WorkerJob::expired_for_test();
         entries.buffer.current.lock().unwrap().discovery = Some(discovery);
+        entries.dirty |= ENTRY_DISCOVERY;
         let (metadata, metadata_sender) = WorkerJob::expired_for_test();
         entries.metadata_job = Some(metadata);
+        entries.dirty |= ENTRY_METADATA;
         let (_, allocations) = crate::alloc_count::count_allocations(|| {
             for _ in 0..100 {
                 assert!(!entries.interaction_pending());
@@ -5154,6 +5371,7 @@ mod tests {
         settle(&mut first); // Older completion must not publish its policy.
         assert_eq!(first.buffer.current.lock().unwrap().revision, 0);
         settle(&mut second);
+        first.dirty |= ENTRY_DELIVERY;
         first.poll();
         settle(&mut first);
         let shared = first.buffer.current.lock().unwrap();
@@ -5163,6 +5381,73 @@ mod tests {
         assert!(Arc::ptr_eq(&first.snapshot, &second.snapshot));
         assert_eq!(first.query, "alpha");
         assert_eq!(second.query, "beta");
+    }
+
+    #[test]
+    fn settled_entry_admission_never_enters_work_or_shared_locks() {
+        let fixture = FileFixture::new("entry-dormant-admission");
+        for width in [100, 54] {
+            let mut entries = fixture.entries();
+            let layout =
+                FrameLayout::single(ScreenSize { width, height: 30 }, PanelRequest::default(), 1);
+            entries.fit(layout);
+            settle(&mut entries);
+            entries.poll_selection(None);
+            assert!(!entries.pending());
+            let before = entries.admissions_for_test();
+            let buffer = entries.buffer.clone();
+            let _held = buffer.current.lock().unwrap();
+            let (_, allocations) = count_allocations(|| {
+                for _ in 0..100 {
+                    assert!(!entries.pending());
+                    assert!(!entries.poll());
+                    assert!(!entries.poll_selection(None));
+                }
+            });
+            assert_eq!(entries.admissions_for_test(), before);
+            assert_eq!(allocations, 0);
+        }
+    }
+
+    #[test]
+    fn contended_refresh_retains_its_payload_and_peer_delivery() {
+        let mut first = window();
+        let mut peer = first.attached();
+        peer.size = first.size;
+        peer.schedule();
+        settle(&mut peer);
+        peer.poll_selection(None);
+        first.refresh(EntryPolicy {
+            hidden: true,
+            no_ignore: false,
+        });
+        first.refresh.as_mut().unwrap().wait_ready();
+        let buffer = first.buffer.clone();
+        let old_generation = peer.delivered_generation;
+        {
+            let _held = buffer.current.lock().unwrap();
+            first.poll();
+            assert!(first.refresh_ready.is_some());
+            assert!(first.refresh.is_some());
+            assert_ne!(first.dirty & ENTRY_REFRESH, 0);
+        }
+        first.poll();
+        assert!(first.refresh_ready.is_none());
+        assert!(first.refresh.is_none());
+        assert!(buffer.generation.load(std::sync::atomic::Ordering::Acquire) > old_generation);
+        peer.dirty |= ENTRY_DELIVERY;
+        {
+            let _held = buffer.current.lock().unwrap();
+            peer.poll();
+            assert_eq!(peer.delivered_generation, old_generation);
+            assert_ne!(peer.dirty & ENTRY_BUFFER_REVISION, 0);
+        }
+        peer.poll();
+        settle(&mut first);
+        settle(&mut peer);
+        assert_eq!(peer.revision, first.revision);
+        assert!(Arc::ptr_eq(&first.snapshot, &peer.snapshot));
+        assert!(peer.refresh_policy.hidden);
     }
 
     #[test]
@@ -5382,6 +5667,7 @@ mod tests {
             preparation: None,
             search: None,
         };
+        window.dirty |= ENTRY_PREVIEW;
         window.preview.select(ready.clone(), 80, 20);
         settle(&mut window);
         let missing = Target {
@@ -5391,6 +5677,7 @@ mod tests {
             preparation: None,
             search: None,
         };
+        window.dirty |= ENTRY_PREVIEW;
         window.preview.select(missing, 80, 20);
         window.accepting = true;
         settle(&mut window);
@@ -5418,6 +5705,7 @@ mod tests {
             .contains("missing-entry-replacement"));
         assert!(!window.accepting);
         assert!(window.take_accept(80, 20).is_none());
+        window.dirty |= ENTRY_PREVIEW;
         window.preview.select(ready, 80, 20);
         settle(&mut window);
         canvas.begin_frame(100, 30);
@@ -5540,6 +5828,7 @@ mod tests {
             }))
             .unwrap();
         entries.metadata_job = Some(job);
+        entries.dirty |= ENTRY_METADATA;
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
         entries.refresh(EntryPolicy::default());
         assert!(entries.metadata_job.is_none());
@@ -5572,6 +5861,7 @@ mod tests {
                 }))
                 .unwrap();
             entries.metadata_job = Some(stale);
+            entries.dirty |= ENTRY_METADATA;
             let second = entries
                 .selectable
                 .iter()
@@ -5590,6 +5880,7 @@ mod tests {
             let (replacement, sender) = WorkerJob::expired_for_test();
             sender.send(Err("missing file".to_owned())).unwrap();
             entries.metadata_job = Some(replacement);
+            entries.dirty |= ENTRY_METADATA;
             entries.poll();
             assert_eq!(entries.metadata_details, "metadata unavailable");
 
@@ -5602,6 +5893,7 @@ mod tests {
                 }))
                 .unwrap();
             entries.metadata_job = Some(replacement);
+            entries.dirty |= ENTRY_METADATA;
             entries.poll();
             assert_eq!(entries.metadata_details, "0600 2026-10-10 10:43");
 
@@ -5664,7 +5956,13 @@ mod tests {
             }))
             .unwrap();
         entries.metadata_job = Some(job);
+        entries.dirty |= ENTRY_METADATA;
         entries.buffer.current.lock().unwrap().revision += 1;
+        entries
+            .buffer
+            .generation
+            .fetch_add(1, std::sync::atomic::Ordering::Release);
+        entries.dirty |= ENTRY_DELIVERY;
         entries.poll();
         assert!(!entries.metadata_details.contains("STALE"));
         entries.clear_query_results();
@@ -5911,7 +6209,7 @@ mod tests {
                 dropped: queued_send,
             }))))
             .unwrap();
-        let window = EntryWindow::new(
+        let mut window = EntryWindow::new(
             &SOURCE,
             Arc::new(Probe {
                 source: Snapshot {
@@ -5923,6 +6221,7 @@ mod tests {
             EntryPolicy::default(),
         );
         window.buffer.current.lock().unwrap().discovery = Some(job);
+        window.dirty |= ENTRY_DISCOVERY;
         let ui_thread = std::thread::current().id();
         drop(window);
         assert_ne!(
@@ -6642,7 +6941,7 @@ mod tests {
     #[test]
     fn discovery_completion_preserves_root_and_peer_query_after_origin_closes() {
         let fixture = FileFixture::new("staged-completion");
-        let origin = incomplete_window(&fixture);
+        let mut origin = incomplete_window(&fixture);
         assert!(origin.notice.is_empty());
         assert_eq!(origin.selected_target().unwrap().0, fixture.0);
         let (sender, receiver) = std::sync::mpsc::channel();
@@ -6659,6 +6958,7 @@ mod tests {
             }
         });
         origin.buffer.current.lock().unwrap().discovery = Some(job);
+        origin.dirty |= ENTRY_DISCOVERY;
         assert!(
             origin.waiting(),
             "uncollected discovery needs bounded input waits"
@@ -6738,6 +7038,7 @@ mod tests {
             }
         });
         entries.buffer.current.lock().unwrap().discovery = Some(job);
+        entries.dirty |= ENTRY_DISCOVERY;
         let snapshot = crate::directory::DirectorySource
             .load(
                 &fixture.0,
@@ -6785,6 +7086,7 @@ mod tests {
             }
         });
         entries.buffer.current.lock().unwrap().discovery = Some(job);
+        entries.dirty |= ENTRY_DISCOVERY;
         let snapshot = crate::directory::DirectorySource
             .load(
                 &fixture.0,
@@ -6824,6 +7126,7 @@ mod tests {
         settle(&mut peer);
         let (job, sender) = WorkerJob::expired_for_test();
         entries.buffer.current.lock().unwrap().discovery = Some(job);
+        entries.dirty |= ENTRY_DISCOVERY;
         sender
             .send(Err("test discovery failure".to_owned()))
             .unwrap();
@@ -7947,6 +8250,7 @@ mod tests {
         use super::super::window::{FrameId, WindowId};
         let fixture = FileFixture::new("collection-window-owner");
         let mut nav = directory_navigation(&fixture);
+        nav.app.entries.as_mut().unwrap().dirty |= ENTRY_COLLECTION;
         nav.toggle_selection();
         let candidate = crate::directory::candidate_for(
             fixture.0.join("chosen.org"),
@@ -7967,6 +8271,7 @@ mod tests {
         nav.attach_window(peer, 54, 20).unwrap();
         assert!(nav.select_parked(peer));
         assert!(nav.primary.selection_session.is_none());
+        nav.app.entries.as_mut().unwrap().dirty |= ENTRY_COLLECTION;
         nav.toggle_selection();
         assert_ne!(
             nav.primary.selection_session.as_ref().unwrap().id(),

@@ -494,11 +494,13 @@ pub(super) fn poll_frame_boundary(runtime: &mut super::frame_state::SessionRunti
     let layout = runtime.navigation.app.frame_layout();
     let mut changed = false;
     if let Some(entries) = &mut runtime.navigation.app.entries {
+        entries.dirty |= super::entry_view::ENTRY_PREVIEW;
         entries.set_preview_frame_interval(interval);
         entries.fit(layout);
         changed |= entries.poll();
     }
     if let super::overlay::Overlay::Zoxide(menu) = &mut runtime.frame.input.overlay {
+        menu.entries_mut().dirty |= super::entry_view::ENTRY_PREVIEW;
         menu.entries_mut().set_preview_frame_interval(interval);
         menu.fit(menu.layout(runtime.frame.display.surface));
         // Validation and acceptance remain with the menu owner. This boundary

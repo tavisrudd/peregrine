@@ -240,7 +240,7 @@ impl Menu {
         menu
     }
     pub(super) fn applicable(&self, nav: &Navigation) -> bool {
-        self.owner == nav.selected_window_ref() && self.origin == nav.key()
+        self.owner == nav.selected_window_ref() && nav.shows(&self.origin)
     }
     pub(super) fn layout(&self, size: ScreenSize) -> FrameLayout {
         let mut request = LayoutRequest::for_screen(
@@ -264,6 +264,9 @@ impl Menu {
     }
     pub(super) fn waiting(&self) -> bool {
         self.validation.is_some() || self.entries.waiting()
+    }
+    pub(super) fn pending_work(&self) -> bool {
+        self.validation.is_some() || self.entries.pending()
     }
     /// Selection work, excluding progressive entry discovery and idle metadata.
     pub(super) fn interaction_pending(&self) -> bool {
@@ -490,6 +493,69 @@ mod tests {
                 assert!(start < end && end <= text.chars().count());
             }
         }
+    }
+
+    #[test]
+    fn menu_applicability_borrows_registered_and_fallback_identity() {
+        let path = PathBuf::from("/zoxide-origin-with-a-long-界-name.org");
+        let mut nav = Navigation::new(
+            super::super::App::new("* Host\n", &path, 100, 30),
+            None,
+            false,
+            path.clone(),
+        );
+        let mut menu = menu(Snapshot::empty(path.clone()), &SOURCE);
+        menu.origin = nav.key();
+        menu.owner = nav.selected_window_ref();
+        for fallback in [false, true] {
+            if fallback {
+                let id = nav
+                    .displayed_identity
+                    .as_ref()
+                    .unwrap()
+                    .runtime()
+                    .unwrap()
+                    .buffer;
+                nav.store.kill(id).unwrap();
+            }
+            let (_, allocations) = crate::alloc_count::count_allocations(|| {
+                for _ in 0..100 {
+                    assert!(menu.applicable(&nav));
+                }
+            });
+            assert_eq!(allocations, 0);
+            nav.current_revision = Some("changed".into());
+            if fallback {
+                assert!(!menu.applicable(&nav));
+            } else {
+                assert!(menu.applicable(&nav), "registry remains authoritative");
+            }
+            nav.current_revision = None;
+        }
+        menu.owner.frame = super::super::window::FrameId(menu.owner.frame.0 + 1);
+        assert!(!menu.applicable(&nav));
+        menu.owner = nav.selected_window_ref();
+        menu.origin.0.push("different");
+        assert!(!menu.applicable(&nav));
+    }
+
+    #[test]
+    fn settled_menu_retires_unowned_collection_work() {
+        let mut menu = menu(Snapshot::empty(PathBuf::from("/zoxide-idle")), &SOURCE);
+        menu.fit(menu.layout(ScreenSize {
+            width: 100,
+            height: 30,
+        }));
+        wait_for(&mut menu, |menu| !menu.pending_work());
+        let before = menu.entries.admissions_for_test();
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..100 {
+                assert!(!menu.pending_work());
+                assert!(!menu.poll());
+            }
+        });
+        assert_eq!(allocations, 0);
+        assert_eq!(menu.entries.admissions_for_test(), before);
     }
 
     #[test]
