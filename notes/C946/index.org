@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C946
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C937 week audits 2026-10-27
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 5af088f9-b20d-428b-a0bc-2bc332248475
 :ID: org:01a17e09-03f4-75a7-8c1d-e28a13b7872e
 :ADDED: [2026-10-27 Tue 08:44]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-27 Tue 09:58]
+  Agent: opus-5.5-medium
+  Session-ID: 5af088f9-b20d-428b-a0bc-2bc332248475
 :END:
 #+title: C946 — Shared Rust test fixtures from the week audit
 #+date: 2026-10-27

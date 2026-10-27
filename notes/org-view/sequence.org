@@ -75,7 +75,6 @@ One implementer for the group; each card is its own commit.
 Duplication found by the code volume audit of 2026-10-27 comes first,
 lowest risk to highest.
 
-- [[file:../C946/index.org][C946]] — Shared Rust test fixtures from the week audit.
 - [[file:../C947/index.org][C947]] — Python harness dedup from the week audit.
 - [[file:../C948/index.org][C948]] — Property tests from the week audit.
 - [[file:../C949/index.org][C949]] — Production duplication from the week audit.
