@@ -735,6 +735,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-27 Tue 09:45] [[file:../C940/index.org][C940]] — c4483dcf..2c3a3a05; deferred palette and survey findings moved to C946
 - [2026-10-27 Tue 09:52] [[file:../C939/index.org][C939]] — 7dcdfaeb..f53d61f8; production -37
 - [2026-10-27 Tue 09:57] [[file:../C944/index.org][C944]] — 8a15c97e landed; round 2 archived (no gain)
+- [2026-10-27 Tue 10:08] [[file:../C941/index.org][C941]] — c6a865f1..31fe1e61; production -13; readiness kept
 * meta
 :PROPERTIES:
 :LANE:     org-view

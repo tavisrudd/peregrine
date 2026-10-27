@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C941
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C937 code volume audit 2026-10-27
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,84 @@
 :ID: org:01a17dda-eb11-74d1-ab3a-10f5189bb665
 :ADDED: [2026-10-27 Tue 07:54]
 :END:
+:CLOCK:
+CLOCK: [2026-10-27 Tue 08:44]--[2026-10-27 Tue 08:49] => 0:05
+CLOCK: [2026-10-27 Tue 08:50]--[2026-10-27 Tue 08:51] => 0:01
+CLOCK: [2026-10-27 Tue 08:51]--[2026-10-27 Tue 09:15] => 0:24
+CLOCK: [2026-10-27 Tue 09:16]--[2026-10-27 Tue 09:19] => 0:03
+CLOCK: [2026-10-27 Tue 09:19]--[2026-10-27 Tue 09:44] => 0:25
+CLOCK: [2026-10-27 Tue 09:45]--[2026-10-27 Tue 09:48] => 0:03
+CLOCK: [2026-10-27 Tue 09:48]--[2026-10-27 Tue 10:00] => 0:12
+CLOCK: [2026-10-27 Tue 10:02]--[2026-10-27 Tue 10:03] => 0:01
+CLOCK: [2026-10-27 Tue 10:03]--[2026-10-27 Tue 10:06] => 0:03
+CLOCK: [2026-10-27 Tue 10:06]--[2026-10-27 Tue 10:08] => 0:02
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-27 Tue 08:34]
+  Agent: opus-5.5-medium
+  Session-ID: 5af088f9-b20d-428b-a0bc-2bc332248475
+- Clock-in [2026-10-27 Tue 08:44]
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a17e08-7398-7830-bbb9-02641c4c163a
+- Clock-out [2026-10-27 Tue 08:49]
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a17e08-7398-7830-bbb9-02641c4c163a
+- Clock-in [2026-10-27 Tue 08:50]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17dcf-496d-72a2-9d97-97f66fac4542
+- Clock-out [2026-10-27 Tue 08:51]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17dcf-496d-72a2-9d97-97f66fac4542
+- Clock-in [2026-10-27 Tue 08:51]
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a17e08-7398-7830-bbb9-02641c4c163a
+- Clock-out [2026-10-27 Tue 09:15]
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a17e08-7398-7830-bbb9-02641c4c163a
+- Clock-in [2026-10-27 Tue 09:16]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17dcf-496d-72a2-9d97-97f66fac4542
+- Clock-out [2026-10-27 Tue 09:19]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17dcf-496d-72a2-9d97-97f66fac4542
+- Clock-in [2026-10-27 Tue 09:19]
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a17e08-7398-7830-bbb9-02641c4c163a
+- Clock-out [2026-10-27 Tue 09:44]
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a17e08-7398-7830-bbb9-02641c4c163a
+- Clock-in [2026-10-27 Tue 09:45]
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a17e08-7398-7830-bbb9-02641c4c163a
+- Clock-out [2026-10-27 Tue 09:48]
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a17e08-7398-7830-bbb9-02641c4c163a
+- Clock-in [2026-10-27 Tue 09:48]
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a17e08-7398-7830-bbb9-02641c4c163a
+- Clock-out [2026-10-27 Tue 10:00]
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a17e08-7398-7830-bbb9-02641c4c163a
+- Clock-in [2026-10-27 Tue 10:02]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17dcf-496d-72a2-9d97-97f66fac4542
+- Clock-out [2026-10-27 Tue 10:03]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17dcf-496d-72a2-9d97-97f66fac4542
+- Clock-in [2026-10-27 Tue 10:03]
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a17e08-7398-7830-bbb9-02641c4c163a
+- Clock-out [2026-10-27 Tue 10:06]
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a17e08-7398-7830-bbb9-02641c4c163a
+- Clock-in [2026-10-27 Tue 10:06]
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a17e08-7398-7830-bbb9-02641c4c163a
+- Clock-out [2026-10-27 Tue 10:08]
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a17e08-7398-7830-bbb9-02641c4c163a
+- Card state STARTED → DONE [2026-10-27 Tue 10:08]
+  Note: e9767a7b..31fe1e61; production -13; readiness kept
   Agent: opus-5.5-medium
   Session-ID: 5af088f9-b20d-428b-a0bc-2bc332248475
 :END:
@@ -41,24 +117,29 @@ production state: [[id:org:01a17dd9-1174-73c3-8d86-e3e407c3927b][kill group read
   only), =src/tui/navigation/buffer_list.rs= tests.
 - Out of scope: kill behaviour visible to the user.
 - Done when:
-  - [ ] the kill group uses =WorkerJob='s readiness and deadline, or the
+  - [x] the kill group uses =WorkerJob='s readiness and deadline, or the
     card records why its earlier completion flag must stay;
-  - [ ] the =ready= cache exists only in test builds;
-  - [ ] window reconstruction and origin checks call the shared code;
-  - [ ] concurrency tests for publish, cancel and timeout pass, and a shared
+  - [x] the =ready= cache exists only in test builds;
+  - [x] window reconstruction and origin checks call the shared code;
+  - [x] concurrency tests for publish, cancel and timeout pass, and a shared
     kill is checked in a real terminal with split windows.
-  - [ ] behaviour is unchanged: existing tests pass without edits to their
+  - [x] behaviour is unchanged: existing tests pass without edits to their
     assertions, and no test is deleted unless the card records why;
-  - [ ] the fast-tier instruction gate (=scripts/bench_fast.py BASE HEAD=)
+  - [x] the fast-tier instruction gate (=scripts/bench_fast.py BASE HEAD=)
     passes by equivalence against the card's base;
-  - [ ] the review worker reviews the branch before it lands.
+  - [x] the review worker reviews the branch before it lands.
 - Stop and record if: preserving the current completion semantics needs a
   new primitive in =WorkerJob=; ask first.
 
-* TODO Plan
+* DONE Plan
 :PROPERTIES:
 :ID: org:01a17de1-4264-73fd-82de-9b83698c2e42
 :ADDED: [2026-10-27 Tue 08:01]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-27 Tue 08:49] \\
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a17e08-7398-7830-bbb9-02641c4c163a
 :END:
 Write the plan under this heading before changing any code, then report
 =ready= with a message starting =plan:= and wait. The supervisor reviews
@@ -71,11 +152,330 @@ it; implementation starts only on its approval. The plan names:
   cannot reach a hot path;
 - the commit order, one merge per commit, and the risks.
 
-* TODO Kill module readiness and test-only state
+Plan proposal; base =7c1a6d9c=. No implementation before review-worker
+review, then Tavis's approval. Commit only the approved items below.
+Production estimates exclude test code.
+[[file-rev:7c1a6d9c:src/tui/navigation/kill.rs][Kill module]] changes stay here.
+[[file-rev:7c1a6d9c:src/tui/navigation/buffer_list.rs][Kill tests]].
+
+1. Gate =KillVisit.ready=, its poll branch and both initializers with
+   =cfg(test)=. Keep =wait_ready= and its callers working unchanged.
+   Estimated net production: -6 lines; physical source: about +5 attributes.
+   Reason for the attributes: remove test storage and a mutex probe from
+   production without replacing the test adapter. Risk: missing an initializer.
+2. Share emergency and resize reconstruction in one =Group= constructor
+   in the kill module. It captures the native =WindowRestore= factory and
+   original =PreparedBuffer.publish= once, then runs them through =Group::new=.
+   Estimated net production: -5 to -15 lines, including about 20 helper lines.
+   The helper replaces both worker wrappers and callback restoration bodies;
+   it must add no extra boxed factory, job, view clone or publication boundary.
+   Retire the old resize candidate after capture, as today. Preserve the
+   original callback, including None; never publish shared authority on workers.
+   Risk: changing callback lifetime or adopting provisional fold state early.
+3. Share the selected WindowRef, displayed RuntimeId and resource Arc
+   predicate in =KillPrepared::origin_current= in the kill module.
+   Call it from both =settle_window_kill= and =finish_window_kill=; preserve
+   each caller's rejection result and the empty-window guard.
+   Estimated net production: -8 to -12 lines, including the shared predicate.
+   Its added body replaces two copies; both admission boundaries must remain.
+   Risk: weakening one witness or moving validation after visible effects.
+4. Readiness last: retain =Group.ready=, =Completion= and deadlines.
+   Estimated net production: 0 lines; no worker API change is proposed.
+   [[file-rev:7c1a6d9c:src/worker.rs][WorkerJob]] marks ready after enqueue,
+   but its notifier accepts only =fn()=, not the captured aggregate arming bit.
+   Clearing that bit before enqueue can otherwise miss collection until timeout;
+   scanning all jobs each turn would break the dormant-polling contract.
+   Kill's deadline also precedes the worker UI timeout by its one-second grace.
+   A shared captured publication signal/deadline policy needs a new primitive.
+   Stop here on that removal; request separate approval before designing it.
+
+Keep every existing test and assertion; delete none and replace no families
+with property tests. Existing =shared_kill_= tests cover these cases:
+- =restores_each_window_history_and_point_atomically= and
+  =skips_dead_history_and_repeats_with_empty_peer_history=;
+- =waits_without_warm_allocations_and_failure_uses_emergency= and
+  =source_history_uses_the_same_visit_publication=;
+- =revalidates_window_owners_and_resizes_before_publication= and
+  =reloads_changed_history_and_cancellation_keeps_the_origins=.
+Add deterministic test-only barriers for completion-before-enqueue and a held
+job's expired kill deadline: no partial publication, retry until enqueue,
+then one complete result; timeout uses emergency and rejects a late result.
+Add a finite witness-mismatch table at both admission boundaries; reuse the
+kill fixtures for changed window, runtime and equal-byte/different-Arc resource.
+Test additions have 0 production lines; no sleeps or production test state.
+Commit order: cache, reconstruction, origin predicate; readiness stays recorded.
+Each commit gets fmt, clippy and affected tests; full workspace gate after
+final rebase. Check a shared kill, fallback, focus and resize in private tmux
+at 100 and 54 columns, with opened screenshots. No checks during HOLD.
+Fermi estimate: one production mutex probe removed per kill poll; ordinary
+motion unchanged. Net production estimate: -19 to -33 lines. Require the
+fast-tier equivalence gate against the base on core 19: Org, Rust and Stats,
+170x48 Left/Right and 54x30 Up/Down, with interleaved A/A. This gate does not
+measure kill latency; concurrency regressions and terminal checks cover kill.
+
+** Plan review 2026-10-27
+:PROPERTIES:
+:ID: org:01a17e0e-d5e7-76cc-9d0d-aa760dee39c3
+:ADDED: [2026-10-27 Tue 08:51]
+:END:
+Verdict: approve; 0 defects. Reviewed base =7c1a6d9c= and current main
+=51c6c8c0=; the kill and worker files are unchanged between them.
+
+Retaining readiness is the correct stop-rule outcome. In
+[[file-rev:7c1a6d9c:src/tui/navigation/kill.rs][Group::new and KillVisit::poll]],
+Completion release-stores group readiness and aggregate arming before
+WorkerJob enqueues the result. Poll acquire-loads readiness, tries the
+receiver and rearms if completion preceded enqueue. Removing that rearm
+can defer collection to the deadline. WorkerJob's post-enqueue notifier
+accepts fn(), so it cannot capture this group's aggregate arming bit.
+Scanning dormant jobs instead would violate the pending-work contract.
+The existing worker UI timeout includes DEADLINE_GRACE; kill's independent
+deadline does not. Keeping both flags and the existing deadline policy,
+without designing a new primitive, satisfies the card's explicit exception.
+
+Preserve poll's queued-result-first ordering: even at the kill deadline,
+an already queued result wins; an empty receiver at that deadline cancels
+and retires the job. A late result cannot become a second publication.
+Drop cancellation, failure/unwind completion and all-or-nothing window
+admission remain unchanged. The planned deterministic gap and expired-held-
+job tests exercise the important missing interleavings without sleeps.
+They must keep a successful peer available when checking emergency fallback.
+
+The cache has no production writer. Gating its field, poll branch and both
+initializers removes exactly six non-attribute production source lines and
+the mutex probe; test builds retain wait_ready and identical poll results.
+It adds four cfg attributes if the if-let statement is gated directly;
+the plan's approximately five is a reasonable physical-source estimate.
+The separate pending mutex remains necessary.
+
+The reconstruction merge is local to the existing capability: capture
+WindowRestore and the original optional publication callback once, then
+delegate to Group::new. Preserve None, restore the callback on successful
+construction only, and retire the resize candidate after capture. No extra
+factory box, view clone, job or worker publication is required. Replacing
+the two wrappers with one constructor plausibly saves 5–15 production
+lines after its signature and call sites; this is deliberately below the
+audit's broader initial estimate.
+
+The origin method replaces two roughly ten-line predicates with one body
+and two calls, plausibly saving 8–12 production lines. It must retain exact
+WindowRef, displayed RuntimeId and canonical resource Arc equality, the
+finish path's empty-window rejection and both validation boundaries.
+Caller-specific rejection results and their placement before visible
+effects remain unchanged. Total net production savings of 19–33 lines are
+plausible; readiness contributes zero and tests contribute no production
+lines. Implementation should record actual counts rather than force them.
+
+The six named shared_kill tests exist and cover distinct atomicity,
+history, source publication, failure, resize and cancellation behavior.
+Keep all their assertions; the proposed mismatch table adds identity and
+equal-byte/different-Arc checks at both boundaries. No test deletion or
+property replacement is justified for these controlled interleavings.
+All implementation stays in allowed paths; no worker API change is needed.
+The named fast-tier equivalence case set and split-window terminal checks
+are appropriate. No build, test, terminal run or measurement was started;
+HOLD remains in force.
+
+* DONE Kill module readiness and test-only state
 :PROPERTIES:
 :ID: org:01a17dda-eb11-74d1-ab3a-10f270c043d3
 :ADDED: [2026-10-27 Tue 07:54]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-27 Tue 10:08] \\
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a17e08-7398-7830-bbb9-02641c4c163a
+:END:
 
-Start with the test-only cache, then the reconstruction and origin checks,
-then readiness last.
+Implemented the three approved cleanups; readiness flags, deadlines and
+aggregate arming remain unchanged under the approved stop-rule exception.
+The branch is rebased onto =2efeb1db=; the final tip is =31fe1e61=.
+The fix-round review and supervisor approve landing as is. All required
+checks pass on the final tip.
+
+| Commit     | Change            | Production | Test/support | Physical |
+|------------+-------------------+------------+--------------+----------|
+| =e9767a7b= | Test cache gating |         -6 |            0 |       +4 |
+| =2a27fc33= | Reconstruction    |          0 |         +137 |     +137 |
+| =ccc7000a= | Origin admission  |         -7 |          +59 |      +52 |
+| =31fe1e61= | Test compaction   |          0 |          -31 |      -31 |
+| Total      |                   |        -13 |         +165 |     +162 |
+
+Production counts describe non-test builds. The cache commit adds four
+test-gating attributes. Physical text outside the new test module and fixture
+adapter shrinks by three lines, including the retained gated cache text.
+All other physical growth is test-only.
+
+[[file-rev:2a27fc33:src/tui/navigation/kill.rs][Shared reconstruction]]
+preserves the original optional publication callback, including None, and
+uses the existing native window factory and worker constructor. It adds no
+factory box, view clone or job. The actual line saving is below the plan's
+estimate; sharing both wrappers has zero net production source growth.
+[[file-rev:ccc7000a:src/tui/navigation/kill.rs][Shared origin admission]]
+preserves frame/window identity, displayed runtime, resource Arc identity,
+the empty-set rejection and both guarded publication boundaries.
+
+The new barriers and fixture adapter live entirely under =cfg(test)=;
+no production hook, field or branch supports them. Deterministic coverage
+checks completion before enqueue, queued-result priority at the deadline,
+cancellation and retirement with an empty expired receiver, fallback from a
+successful peer, and one publication. A finite mismatch table checks both
+admission boundaries before navigation effects. Existing assertions and tests
+are unchanged; no tests were deleted or replaced with property tests.
+
+Fmt, warning-free workspace clippy and the full workspace suite pass on
+=31fe1e61=. An earlier workspace attempt failed in the existing entry-host
+flush test at =src/tui/tests/frame_present.rs:2051= on
+=preview.frame_layout().is_none()=, the flake tracked by [[file:../C950/index.org][C950]].
+The supervisor-authorized single full-workspace retry passed, so isolated
+repetitions were not needed. Kill-filtered tests also passed on this tip.
+The requested rebase was a no-op: current main =2efeb1db= is already included.
+No source changed. The warm-poll allocation regression is unchanged. The
+documentation search found no stale current-behaviour descriptions.
+
+Private-terminal checks at 100 and 54 columns restored each window's own
+previous buffer and retained Rust point on =gamma_7=. Column and row splits,
+focus exchange and resizing worked. Replacing the buried source's path with
+a directory made its return fail; the peer's successful Org return supplied
+emergency fallback and the frame reported the affected window. Opened desktop,
+phone and fallback screenshots showed coherent contents, borders, modelines
+and cursor placement. The private server and its viewers are stopped.
+
+The fast-tier instruction gate passes equivalence in every planned case on
+core 19 (2026-10-27, Rust 1.99.0, native bench-fast arms). Paired geometric
+candidate/control ratios range from 0.99978 to 1.00018, with maximum A/A
+pair deviation 0.153%. Corrected equivalence and power checks pass. This is
+unchanged ordinary-motion cost, not a claim about kill latency. Reproduce
+against the approved base and tested tip with the committed harness:
+
+#+begin_src sh
+choom -n 1000 -- python3 scripts/bench_fast.py 7c1a6d9c dfd34196 \
+  --cpu 19 --label C941
+#+end_src
+
+Fix round 1 is committed in =31fe1e61=. New test/support code shrinks from
+196 to 165 physical lines (net -31); production is byte-identical to the
+previous implementation. Pending/group access, a bounded two-channel
+barrier and completion/admission plumbing have shared test-only owners.
+The barrier retains the original completion flags while delaying enqueue;
+the queued-deadline row still waits for enqueue before expiring its deadline.
+Every case and assertion remains. The remaining synchronization and effect
+checks keep the final size above the review's 100–120-line estimate; coverage
+and readable statements take priority over mechanical compression.
+The fix round is approved as is and the final workspace gate passes. Earlier
+terminal and fast-gate evidence remains applicable to the unchanged
+production cleanup.
+
+** Review 2026-10-27
+:PROPERTIES:
+:ID: org:01a17e28-7412-72f8-82f7-208f4bb4fd9b
+:ADDED: [2026-10-27 Tue 09:19]
+:END:
+Verdict: fix first for test compaction; 1 low-severity maintainability
+finding, no production correctness defect found. Per commit: c6a865f1 land;
+e3461c19 keep its production merge, compact tests first; dfd34196 keep its
+origin merge, compact tests first. Reviewed dfd34196 against 3b2b4f7c.
+
+1. Low, test size in
+   [[file-rev:31fe1e61:src/tui/navigation/kill.rs][src/tui/navigation/kill.rs:852–1037]].
+   Keep the new cases, but compact the roughly 200 test/support lines toward
+   roughly 100–120 including helpers, as requested. The suite already uses
+   one interleaving table and the existing buffer-list kill fixture; do not
+   introduce another table or rebuild that fixture. Concrete reductions:
+   - Give test-only pending/group access one owner rather than repeating
+     Mutex/Retired/Option unwrapping and index searches at 945–949,
+     973–980, 987–988 and 998–1006. Borrow state/group once per phase;
+     keep lock guards out of release/wait operations.
+   - Give the three-channel completion barrier one small test-only owner
+     with named arrived/release/cancellation operations. Share job extraction
+     and the bounded receive operation with the existing visit/prepared
+     driver. Count the helper's lines too; moving an unchanged block alone
+     is not a reduction. Do not add a production hook or generic framework.
+   - Reuse one ScreenSize constant and one completion/admission assertion
+     driver across both tests; the repeated size/matches/result plumbing at
+     904–919 and 1016–1025 obscures the assertions it surrounds.
+   - Keep the current three interleaving rows, the two admission boundaries
+     and all five mismatch rows. Put expected cancellation, fallback target
+     and notice count in the existing interleaving rows so repeated boolean
+     combinations do not encode the case policy in several places.
+   Preserve two gap polls/rearming, unchanged origin before admission,
+   retirement before releasing the expired producer, cancellation outcome,
+   successful-peer fallback, peer destination, one final publication and
+   every mismatch's no-visible-effects checks. No case deletion, compressed
+   unreadable statements or weakened assertion is an acceptable reduction.
+   The exact final size needs implementation; preserve coverage over a
+   mechanical line target if the remaining statements are irreducible.
+
+Production ordering is correct and unchanged. The receiver is polled before
+checking the kill deadline, so a queued result wins. An empty receiver at
+that deadline cancels the job, clears the handle and records failure before
+fallback. The completion-before-enqueue gap rearms the aggregate until the
+actual result arrives. Once the complete pending set is taken, late results
+have no live admission path. WorkerJob and its grace policy are unchanged.
+The interleaving test deliberately keeps group [0] successful before expiring
+group [1], so it exercises emergency fallback rather than only total failure.
+The cancellation acknowledgement precedes worker enqueue; it is not itself
+an enqueue acknowledgement. The queued case correctly also calls wait_ready
+before expiring the deadline to establish that stronger condition.
+
+All four cache cfg attributes are present: field, poll branch and both
+initializers. wait_ready remains test-only and sees the same cached result;
+production has neither that cache nor its probe. Barriers, fixture adapter
+and added helpers are entirely cfg(test), with no production hook/state.
+The origin predicate retains exact frame/window, runtime and resource Arc
+checks at both boundaries; the finish path still rejects an empty set.
+
+Keep the middle reconstruction merge despite zero net production saving.
+Group::restore gives native factory invocation and optional callback
+preservation one owner, replacing two worker closures without another box,
+view clone, job or publication boundary. None stays None; callbacks are
+restored only on successful construction. Resize still captures before
+retiring its candidate. Fewer policy owners justify this merge even though
+its signature/calls consume the lines removed from the two bodies.
+
+The recorded fast-gate summary passes with tight nulls and instruction
+ratios consistent with the card. It is ordinary-motion equivalence, not kill
+latency evidence. Worker records full workspace/clippy success on this tip
+and split-window terminal checks at both widths including fallback. This
+review inspected all three commits and the recorded gate without builds,
+new tests, terminal runs or repeated measurements. Existing test assertions
+are unchanged; no separate preexisting defect was established.
+
+Fix-round check, 2026-10-27: =31fe1e61= lands as is; 0 remaining defects.
+The production prefix of kill.rs is byte-identical to the reviewed version.
+The compaction commit changes only cfg(test) support in kill.rs and the
+existing buffer-list fixture adapter. No new production hook was added.
+
+No case or assertion was lost. Both admission boundaries still reject all
+five frame/window/runtime/resource/empty mismatches and check selected id,
+key, resource availability and peer owners. All three interleavings remain:
+completion gap, queued result at the deadline, and empty expired receiver.
+Two gap polls and aggregate rearming, unchanged origin before admission,
+cancellation/retirement before producer release, timeout notice, successful
+peer fallback, final peer target, notice count and no second publication
+are still asserted. The table now states cancellation, destination and
+notice expectations explicitly rather than recomputing them in branches.
+
+The smaller barrier uses the original group's completion/arming flags:
+previous.wait_result establishes that original completion occurred before
+it announces arrival, while the wrapper job's result enqueue is still
+held. This preserves the intended ready-before-replacement-enqueue gap.
+The queued-deadline row still waits for the replacement result to be queued
+before expiring it. Barrier cancellation status is not mistaken for enqueue
+completion. The successful peer is still readied before installing the hold.
+
+Every named compaction was applied: shared pending/group access, one barrier
+owner and bounded receive, fixture-owned visit preparation, shared prepared/
+admit drivers, one ScreenSize and the existing table with expected outcomes.
+There is no remaining item from that list to request in another round.
+Some plumbing remains once in each test because the witness matrix and the
+publication matrix require different state transitions and assertions.
+
+My 100–120-line estimate was too aggressive. Reaching it from 165 would
+require another 45–65 lines beyond the concrete repetitions identified;
+I cannot justify that reduction without dense statements, helpers costing
+as much as their calls, or loss of a case/assertion. The achieved 31-line
+reduction is useful and readable. Keep the reconstruction merge and land
+this revision; no further compaction round is requested. Worker records
+full workspace/fmt/clippy success at this tip. This check ran no builds,
+tests or measurements.
