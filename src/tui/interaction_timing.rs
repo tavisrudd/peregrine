@@ -106,7 +106,9 @@ impl PreviewEvent {
 }
 impl Drop for PreviewEvent {
     fn drop(&mut self) {
-        self.finish(trace::Outcome::Cancelled, Instant::now());
+        if !self.finished {
+            self.finish(trace::Outcome::Cancelled, Instant::now());
+        }
     }
 }
 

@@ -1332,11 +1332,10 @@ impl Preview {
         }
         self.staged_timing = None;
     }
-    fn enter_timing(&self) -> crate::event_trace::OwnerGuard {
-        self.timing.as_ref().map_or_else(
-            || crate::event_trace::DeferredOwner::current().enter(),
-            super::interaction_timing::PreviewEvent::enter,
-        )
+    fn enter_timing(&self) -> Option<crate::event_trace::OwnerGuard> {
+        self.timing
+            .as_ref()
+            .map(super::interaction_timing::PreviewEvent::enter)
     }
     fn stage_timing(&mut self, layout: super::window::FrameLayout) {
         self.staged_timing = None;
