@@ -1168,13 +1168,18 @@ def selection_frame_sample(binary: Path, root: Path, files: Path, width: int, su
         assert all("BODY_ALPHA" in frame or "BODY_BRAVO" in frame
                    for frame in view.observed[first:]), "replacement published a blank preview"
         drain(view)
+        if surface == "project":
+            # The flat picker's minor map does not expose M-x. Cancel only
+            # after the measured preview is complete, retaining its trace.
+            view.send(b"\x07")
+            view.wait_for(lambda text: "Find file" not in text, "closed flat picker")
         view.execute("interaction-stats-dump")
         _, report = wait_dump(view, state, set())
     records = report["trace"]["records"]
     inputs = [record["event_id"] for record in records
               if record["type"] == "input_key"
               and (record["key"], record["modifier_bits"]) ==
-                  (("<down>", 0) if surface == "link" else ("n", 2))]
+                  (("<down>", 0) if surface == "link" else ("C-n", 2))]
     assert inputs, "the measured physical movement key must be retained"
 
     def metrics(event: int, arrival_us: float) -> dict:
@@ -1209,7 +1214,8 @@ def selection_frame_sample(binary: Path, root: Path, files: Path, width: int, su
     return result
 
 
-def selection_frame_comparison(control: Path, candidate: Path, root: Path, rounds: int) -> dict:
+def selection_frame_comparison(control: Path, candidate: Path, root: Path, rounds: int,
+                               *, dry_run: bool = False) -> dict:
     """Existing rotating three-arm recipe, with one discarded warm-up per case."""
     import itertools
     import statistics
@@ -1226,6 +1232,15 @@ def selection_frame_comparison(control: Path, candidate: Path, root: Path, round
     corpus_hash = hashlib.sha256(b"".join(path.name.encode() + path.read_bytes()
                                         for path in sorted(files.iterdir()))).hexdigest()
     arms = {"control": control, "candidate": candidate, "control-null": control}
+    if dry_run:
+        # Exercise every surface and decoder path without a timing comparison.
+        for width in (100, 54):
+            for surface in ("directory", "find-file", "project", "link"):
+                for arm in ("control", "candidate"):
+                    selection_frame_sample(arms[arm], root / f"dry-{surface}-{width}-{arm}",
+                                           files, width, surface)
+                    print(f"PASS dry run {surface}@{width} {arm}", flush=True)
+        return {"validation": "selection-frame readiness dry run", "timing_claim": False}
     orders = list(itertools.permutations(arms))
     observations = []
     for width in (100, 54):
@@ -1269,6 +1284,8 @@ def main() -> None:
     parser.add_argument("--width", type=int, action="append")
     parser.add_argument("--selection-readiness-control", type=Path,
                         help="retained control for the selection-frame readiness comparison")
+    parser.add_argument("--selection-readiness-dry-run", action="store_true",
+                        help="validate all selection cases without a timing comparison")
     parser.add_argument("--selection-readiness-root", type=Path,
                         help="fresh private fixture directory for the comparison")
     parser.add_argument("--rounds", type=int, default=6,
@@ -1281,7 +1298,8 @@ def main() -> None:
         if args.selection_readiness_root is None or args.rounds < 1:
             parser.error("selection comparison needs a fresh --selection-readiness-root and positive rounds")
         report = selection_frame_comparison(args.selection_readiness_control.resolve(),
-                                            args.binary.resolve(), args.selection_readiness_root, args.rounds)
+                                            args.binary.resolve(), args.selection_readiness_root, args.rounds,
+                                            dry_run=args.selection_readiness_dry_run)
         print(json.dumps(report, indent=2))
         return
     if args.overlay_tmux_socket:

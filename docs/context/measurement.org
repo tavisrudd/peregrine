@@ -1094,6 +1094,12 @@ Directory mode, ordinary file opening and the companion also measure the first
 movement from an empty pane. Every observed replacement frame must retain either
 complete preview.
 
+=--selection-readiness-dry-run= validates both binaries across every surface
+and width once, including movement-key extraction and complete-preview retention.
+It discards timings, reports no comparison, and requires no quiet-host slot.
+Movement extraction uses the exported key label, including =C-n='s modifier
+prefix, together with its modifier bits.
+
 The application interval is the movement event's =event_started= timestamp to
 its first =Flushed= milestone. Entry preview publication is reported separately
 when retained; other surfaces report their preview worker's completion and
