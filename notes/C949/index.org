@@ -1,0 +1,75 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C949
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C937 week audits 2026-10-27
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 5af088f9-b20d-428b-a0bc-2bc332248475
+:ID: org:01a17e09-04cc-7617-b2c6-a7b6c1c78300
+:ADDED: [2026-10-27 Tue 08:44]
+:END:
+#+title: C949 — Production duplication from the week audit
+#+date: 2026-10-27
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a17e09-04cb-72f5-ae53-a6f4ced4d4ad
+:ADDED: [2026-10-27 Tue 08:44]
+:END:
+
+Global. The week audits found small production duplicates: [[id:org:01a17df8-4cda-72e1-8ce2-e6ed72d204db][CPU-frequency facts]], [[id:org:01a17df8-4cda-72e1-8ce2-e6ec0238e48f][source-demand revocation]], [[id:org:01a17df8-4cd9-743b-81b0-bb47f77f7051][body-paint sampling]], [[id:org:01a17df8-4cd9-743b-81b0-bb465fe1810a][cell-proof row preparation]], [[id:org:01a17e00-18b1-733b-927a-8c2e7d79cf14][directory label append]].
+C942 showed that a merge can add more code than it removes; each finding
+is dropped if its merge does not shrink production code.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a17e09-04cb-72f5-ae53-a6f34f9cbeea
+:ADDED: [2026-10-27 Tue 08:44]
+:END:
+
+- Allowed paths: The production files each finding names and their tests.
+- Out of scope: findings not linked above; behaviour changes.
+- Keep good tests (fail on a real defect, assert behaviour a caller depends
+  on); delete useless ones with a recorded reason; one helper per job;
+  prefer one =proptest= property over a family of examples.
+- Done when:
+  - [ ] each linked finding is merged, removed, or recorded as not worth
+    it, with the reason;
+  - [ ] the fast-tier instruction gate passes by equivalence where the
+    change can reach a hot path;
+  - [ ] behaviour is unchanged: existing assertions kept unless the plan
+    approved their removal with a recorded reason;
+  - [ ] each commit records its net production and test line change, and
+    the card shrinks code overall;
+  - [ ] the review worker reviews the branch before it lands.
+- Stop and record if: a merge would weaken an assertion or needs a branch
+  on its caller.
+
+* TODO Plan
+:PROPERTIES:
+:ID: org:01a17e09-7e50-72ee-b033-5e2c3b19d8f4
+:ADDED: [2026-10-27 Tue 08:45]
+:END:
+Write the plan under this heading before changing any code, then report
+=ready= with a message starting =plan:= and wait. The review worker and
+then the supervisor review it; implementation starts only on approval,
+and only the approved items. The plan names:
+- each merge or removal, with the files and the shared owner it lands in,
+  and its estimated net production and test line change;
+- every test or assertion to delete, with why it is useless or which test
+  keeps its coverage, and every family to replace with a property test;
+- which existing tests prove behaviour is unchanged, and any test to add;
+- the performance check: the fast-tier gate, or why the change cannot
+  reach a hot path;
+- the commit order, one finding per commit, and the risks.
+
+* TODO Production duplication from the week audit
+:PROPERTIES:
+:ID: org:01a17e09-04cb-72f5-ae53-a6f28f309964
+:ADDED: [2026-10-27 Tue 08:44]
+:END:
+
+One finding per commit; drop any finding whose merge adds code.

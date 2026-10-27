@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C937
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Tavis 2026-10-27: 20K LOC gained in 24h; what is duplicated
 :CREATED_BY: opus-5.5-medium
@@ -51,6 +51,10 @@ CLOCK: [2026-10-27 Tue 08:31]--[2026-10-27 Tue 08:35] => 0:04
 - Clock-out [2026-10-27 Tue 08:35]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a17dcf-496d-72a2-9d97-97f66fac4542
+- Card state STARTED → DONE [2026-10-27 Tue 08:45]
+  Note: three reports; findings on C939-C949
+  Agent: opus-5.5-medium
+  Session-ID: 5af088f9-b20d-428b-a0bc-2bc332248475
 :END:
 #+title: C937 — Code volume audit of the last day
 #+date: 2026-10-27

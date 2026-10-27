@@ -731,6 +731,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-27 Tue 08:07] [[file:../C938/index.org][C938]] — agentic-workflow 94c3d24
 - [2026-10-27 Tue 08:15] [[file:../C943/index.org][C943]] — attributed to C112 a62003c4; fix on C944
 - [2026-10-27 Tue 08:35] [[file:../C942/index.org][C942]] — CANCELLED: merge adds 22 production lines; draft kept on archive/C942-origin-witness
+- [2026-10-27 Tue 08:45] [[file:../C937/index.org][C937]] — three reports; findings on C939-C949
 * meta
 :PROPERTIES:
 :LANE:     org-view
