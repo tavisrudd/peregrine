@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C935
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C934 full run 2026-10-26: a_timed_out_scan_is_a_partial_listing_not_an_error (src/tui/file_picker.rs) failed: a zero-duration scan completed without the expected partial notice
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 537841f5-8286-464c-bc86-e879d28e6ba8
 :ID: org:01a17bc5-14d9-715d-933e-3fea4faed0b4
 :ADDED: [2026-10-26 Mon 22:11]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-27 Tue 11:42]
+  Agent: opus-5.5-medium
+  Session-ID: 5af088f9-b20d-428b-a0bc-2bc332248475
 :END:
 #+title: C935 — Timed-out file picker scan test flakes without the partial notice
 #+date: 2026-10-26
@@ -20,7 +25,12 @@
 :ADDED: [2026-10-26 Mon 22:11]
 :END:
 
-Timed-out file picker scan test flakes without the partial notice
+Global, tests: the =C-x C-f= file picker's scan deadline. In a C934 full run
+on 2026-10-26,
+=a_timed_out_scan_is_a_partial_listing_not_an_error= in
+=src/tui/file_picker.rs= failed: a zero-duration scan completed without the
+expected partial notice. A zero deadline that the scan can still beat on a
+small fixture is the likely race.
 
 * Scope and gate
 :PROPERTIES:
@@ -28,7 +38,13 @@ Timed-out file picker scan test flakes without the partial notice
 :ADDED: [2026-10-26 Mon 22:11]
 :END:
 
-Define allowed paths and acceptance evidence before implementation.
+- Allowed paths: the test and its fixture in =src/tui/file_picker.rs=;
+  production code only with supervisor approval.
+- Done when: the cause is named and shown deterministically; the test still
+  fails if a timed-out scan reports an error or omits the partial notice;
+  200 consecutive passes in parallel runs.
+- Stop and record if: it does not reproduce in about 30 full parallel runs
+  (then park it), or the deadline handling is wrong in production.
 
 * TODO Timed-out file picker scan test flakes without the partial notice
 :PROPERTIES:
@@ -36,9 +52,4 @@ Define allowed paths and acceptance evidence before implementation.
 :ADDED: [2026-10-26 Mon 22:11]
 :END:
 
-Refine this headline into a short, concrete outcome or unit of work before
-dispatch. Put dependencies in Context and detailed steps and the stopping
-condition in this task body.
-
-Keep task notes under the relevant TODO heading. Add reports and pinned
-=file-rev:= links here as work proceeds.
+Reproduce under parallel load, name the cause, plan the fix and report.
