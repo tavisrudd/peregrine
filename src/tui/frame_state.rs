@@ -3905,24 +3905,7 @@ mod tests {
         use std::hint::black_box;
         let fixture = Fixture::new("entry-idle-profile");
         for width in [100, 54] {
-            let mut session = session(&fixture, width);
-            let opening = entry_view::Opening::start(
-                &session.navigation,
-                &crate::mode::DIRECTORY_MODE,
-                fixture.root.clone(),
-                session.frame.display.requested,
-            )
-            .unwrap();
-            let deadline = Instant::now() + Duration::from_secs(10);
-            while opening.poll(&mut session.navigation).is_none() {
-                assert!(Instant::now() < deadline);
-                std::thread::sleep(Duration::from_millis(1));
-            }
-            // Warm all jobs, including metadata which is not part of waiting().
-            for _ in 0..100 {
-                admit_frame_previews(&mut session);
-                std::thread::sleep(Duration::from_millis(1));
-            }
+            let mut session = entry_session(&fixture, width);
             let mut pending_entries = None;
             let mut pass = || {
                 black_box(super::super::poll_entry_early(
