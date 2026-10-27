@@ -378,9 +378,11 @@ commit card notes only when no worker's fast-forward is pending.
   week's landings runs weekly.
 - Terra (2026-10-27): GPT-6.1 Terra (`codex --yolo -m gpt-6.1-terra`) is
   better than Luna for work that needs more judgement and half the cost of
-  Sol. Use it for well-specified cards above Luna's level: test, harness
-  and assertion cleanup, flaky tests, bounded fixes. Sol stays on design,
-  concurrency, production dedup and reviews; Luna on trivial cards.
+  Sol. Terra at high effort (`-c model_reasoning_effort=high`) takes most
+  implementation work Sol at medium did: cleanup cards, bounded fixes and
+  features with an approved plan and clear Done-when items, flaky tests.
+  Sol at medium keeps plan and branch reviews (the quality gate), design
+  cards and concurrency work; Luna takes trivial cards.
 - "No more task starts" (2026-10-26) means the workers finish their current
   cards to `ready` and the supervisor lands them; it does not mean pause or
   WIP commits.
