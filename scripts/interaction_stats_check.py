@@ -1104,6 +1104,17 @@ def check_overlay_insertion_tmux(binary: Path, width: int, root: Path,
             view.close()
 
 
+def selection_preview_worker_end(records: list[dict]) -> int | None:
+    # Attributes export their context span ID as hex; span records retain u64.
+    spans = {int(record["span_id"], 16) for record in records
+             if record["type"] == "attribute" and record["key"] == "ov.task.name"
+             and record["value"] == "Preview"}
+    ends = [record["end_ns"] for record in records if record["type"] == "span"
+            and record["phase"] == "WorkerTask" and record["span_id"] in spans]
+    assert not spans or ends, "retained preview task attributes must join their spans"
+    return max(ends) if ends else None
+
+
 def selection_frame_sample(binary: Path, root: Path, files: Path, width: int, surface: str) -> dict:
     """Application admission-to-first-host-flush, separate from preview completion.
 
@@ -1195,16 +1206,12 @@ def selection_frame_sample(binary: Path, root: Path, files: Path, width: int, su
         # Window-placement and link companions do not all emit entry publication
         # records. Their existing preview worker spans give preparation completion;
         # they are reported as such, never described as a terminal publication.
-        preview_spans = {record["span_id"] for record in own
-                         if record["type"] == "attribute" and record["key"] == "ov.task.name"
-                         and record["value"] == "Preview"}
-        workers = [record["end_ns"] for record in own if record["type"] == "span"
-                   and record["phase"] == "WorkerTask" and record["span_id"] in preview_spans]
+        worker_end = selection_preview_worker_end(own)
         return {"host_update_to_flush_us": (min(flushes) - started) / 1000,
                 "completed_host_us": sample["completed_result_us"],
                 "preview_observed_pty_us": arrival_us,
                 "preview_publication_us": ((max(previews) - started) / 1000 if previews else None),
-                "preview_worker_us": ((max(workers) - started) / 1000 if workers else None)}
+                "preview_worker_us": ((worker_end - started) / 1000 if worker_end is not None else None)}
 
 
     result = metrics(max(inputs), preview_arrival_us) | {"surface": surface, "width": width}
