@@ -77,6 +77,7 @@ impl Repo {
         files: &[(&str, &str, &str)],
         status: i32,
         final_dry_run: bool,
+        after_apply: impl FnOnce(),
     ) -> (Output, Output) {
         let apply_args = [&["fix-org-links"][..], paths].concat();
         let dry_args = [&["fix-org-links", "--dry-run"][..], paths].concat();
@@ -91,6 +92,7 @@ impl Repo {
         for (path, _, expected) in files {
             assert_eq!(fs::read_to_string(self.0.join(path)).unwrap(), *expected);
         }
+        after_apply();
         let again = self.ov(if final_dry_run {
             &dry_args
         } else {
@@ -172,12 +174,16 @@ fn repairs_are_dry_run_equivalent_conservative_and_idempotent() {
             &format!("{short_rename}:new.org::anchor"),
         )
         .replace(&format!("{base}:new.org"), &format!("{short_base}:old.org"));
-    let (applied, _) = repo.repair_workflow(&[], &[("links.org", &links, &expected)], 1, false);
-    assert_eq!(
-        fs::read_to_string(repo.0.join("tests/fixtures/negative.org")).unwrap(),
-        negative
-    );
-    assert_eq!(repo.git(&["show-ref"]), refs);
+    let check_protected = || {
+        assert_eq!(
+            fs::read_to_string(repo.0.join("tests/fixtures/negative.org")).unwrap(),
+            negative
+        );
+        assert_eq!(repo.git(&["show-ref"]), refs);
+    };
+    let files = [("links.org", links.as_str(), expected.as_str())];
+    let (applied, _) = repo.repair_workflow(&[], &files, 1, false, check_protected);
+    check_protected();
     let output = text(&applied);
     assert!(output.contains("2 patch-ID successors"), "{output}");
     assert!(
@@ -422,7 +428,7 @@ fn inherited_bases_repair_historical_links_without_changing_source_offsets() {
         .zip(&expected)
         .map(|((path, source), expected)| (*path, *source, expected.as_str()))
         .collect();
-    repo.repair_workflow(&["notes"], &files, 0, true);
+    repo.repair_workflow(&["notes"], &files, 0, true, || {});
 }
 
 #[test]
@@ -453,6 +459,7 @@ fn authored_base_is_authoritative_and_renames_keep_its_relative_spelling() {
         &[("links.org", &original, &expected)],
         1,
         true,
+        || {},
     );
     assert!(text(&again).contains("2 unresolved"));
     assert!(text(&again).contains("Invalid BASE-DIRECTORY"));
