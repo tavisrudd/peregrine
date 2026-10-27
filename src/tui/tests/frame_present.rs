@@ -1087,6 +1087,11 @@ fn motion_keeps_unchanged_modelines_echo_and_peer_columns() {
 #[test]
 fn picker_preview_retention_matches_a_full_repaint_and_scroll() {
     use super::super::{file_picker::FilePicker, preview::{Landing, Target}};
+    use crate::event_trace::{self as trace, Record};
+    if !crate::test_fixtures::run_isolated(
+        "tui::frame_state::tests::picker_preview_retention_matches_a_full_repaint_and_scroll", |_| {}) { return; }
+    let mut reader = trace::start_session(256, 64, Instant::now()).unwrap();
+    let mut records = Vec::new();
     for source in [false, true] {
         let fixture = Fixture::new("kept-picker-preview");
         let mut session = cursor_test_session(&fixture, 170, source);
@@ -1095,6 +1100,10 @@ fn picker_preview_retention_matches_a_full_repaint_and_scroll() {
         assert_eq!(session.frame.display.leaves.len(), 2);
         publish_checked(&mut session, "origin before picker");
         let key = session.navigation.key();
+        let cause = trace::Context::root(trace::new_event_id());
+        let _cause = trace::context_guard(cause);
+        session.frame.input.interaction_timing.external(cause.event_id,
+            super::super::interaction_statistics::Kind::Key, Instant::now(), false);
         let mut picker = FilePicker::new(&key.0, &[], key.clone());
         let rows = picker.panel_rows(session.frame.display.surface.height);
         picker.preview.set_picker_rows(&mut session.navigation, rows);
@@ -1110,6 +1119,18 @@ fn picker_preview_retention_matches_a_full_repaint_and_scroll() {
         session.frame.input.overlay = Overlay::FilePicker(Box::new(picker));
         settle_highlighting(&mut session);
         for _ in 0..3 { publish_checked(&mut session, "warm picker preview"); }
+        append_trace(&mut reader, &mut records);
+        let preview_id = records.iter().find_map(|record| match record {
+            Record::PreviewCause { id, initiating, .. } if *initiating == cause => Some(*id), _ => None,
+        }).expect("window preview retains its initiating event");
+        let ended = records.iter().find_map(|record| match record {
+            Record::EventEnded { id, outcome: trace::Outcome::Presented, ended, .. }
+                if *id == preview_id => Some(*ended), _ => None,
+        }).expect("window preview completes at its real flush");
+        assert!(records.iter().any(|record| matches!(record,
+            Record::Presentation { id, at, .. } if *id == cause.event_id && *at == ended)));
+        assert_eq!(records.iter().filter(|record| matches!(record,
+            Record::EventEnded { id, .. } if *id == preview_id)).count(), 1);
         let draft = frame_present::prepare_owned(&mut session, false, true).unwrap().unwrap();
         let body = draft.layout.rects.body;
         assert!(session.frame.display.canvas.keeps_body());
@@ -1989,12 +2010,31 @@ fn pointer_input_admits_a_title_and_hover_end_retires_its_activity() {
     assert!(session.frame.display.canvas.row_text(29).contains("Activity title"));
 }
 
+fn append_trace(reader: &mut crate::event_trace::Reader, records: &mut Vec<crate::event_trace::Record>) {
+    crate::event_trace::flush();
+    while let Ok(batch) = reader.try_recv() {
+        records.extend(batch.records[..batch.len].iter().flatten().copied());
+    }
+}
+
 #[test]
 fn entry_host_flushes_before_a_gated_preview_and_failed_flush_keeps_it_unproved() {
     use super::super::{entry_view::{self, EntryPolicy, EntryWindow, OwnedSnapshot}};
+    use crate::event_trace::{self as trace, Record};
+    if !crate::test_fixtures::run_isolated(
+        "tui::frame_state::tests::entry_host_flushes_before_a_gated_preview_and_failed_flush_keeps_it_unproved", |_| {}) { return; }
+    let mut reader = trace::start_session(256, 64, Instant::now()).unwrap();
+    let mut records = Vec::new();
     for (width, retained) in [(100, false), (100, true), (54, false), (54, true)] {
         let fixture = Fixture::new("gated-entry-publication");
         let mut session = session(&fixture, width);
+        let cause = trace::Context::root(trace::new_event_id());
+        let _cause = trace::context_guard(cause);
+        let _command = trace::command_guard(Some(trace::CommandIdentity {
+            namespace: &["core"], mode: None, name: "minibuffer-self-insert",
+        }));
+        session.frame.input.interaction_timing.external(cause.event_id,
+            super::super::interaction_statistics::Kind::Key, Instant::now(), false);
         settle_highlighting(&mut session);
         std::fs::create_dir_all(fixture.root.join("gated-dir")).unwrap();
         std::fs::write(fixture.root.join("gated-dir/complete.org"), "* Complete").unwrap();
@@ -2029,6 +2069,7 @@ fn entry_host_flushes_before_a_gated_preview_and_failed_flush_keeps_it_unproved(
         assert_eq!(entries.selected_target().unwrap().0, fixture.path("gated-dir"));
         assert!(!gate.load(std::sync::atomic::Ordering::Acquire));
         assert!(entries.preview_for_test().waiting());
+        let preview_id = entries.preview_for_test().timing_context_for_test().unwrap().event_id;
         assert_eq!(entries.preview_for_test().displayed_target().map(|target| &target.key.0),
                    retained.then_some(&fixture.path("a.org")));
         session.navigation.app.entries = Some(entries);
@@ -2053,11 +2094,35 @@ fn entry_host_flushes_before_a_gated_preview_and_failed_flush_keeps_it_unproved(
         assert!(!preview.committed_selection(serial), "old provider cannot prove the selected directory");
         gate.store(true, std::sync::atomic::Ordering::Release);
         preview.settle_for_test();
+        // A ready staged body whose output fails must not be credited by a
+        // subsequent successful frame covering its host.
+        let draft = frame_present::prepare_owned(&mut session, false, false).unwrap().unwrap();
+        output.fail_flush = true;
+        assert!(frame_present::publish(PresentFacets { navigation: &mut session.navigation,
+            frame: &mut session.frame, messages: &mut session.messages }, &mut output, draft, None).is_err());
+        assert!(session.navigation.app.entries.as_mut().unwrap().preview_for_test().painted_owner().is_none());
+        let key = session.navigation.key();
+        session.frame.input.overlay = Overlay::FilePicker(Box::new(
+            super::super::file_picker::FilePicker::new(&key.0, &[], key.clone())));
+        publish_checked(&mut session, "covered preview after failed output");
+        append_trace(&mut reader, &mut records);
+        assert!(!records.iter().any(|record| matches!(record,
+            Record::EventEnded { id, .. } if *id == preview_id)),
+            "failed and covered frames cannot complete a ready request");
+        session.frame.input.overlay = Overlay::None;
         publish_checked(&mut session, "complete selected preview");
         let serial = session.frame.display.presenter.presented_serial();
         let preview = session.navigation.app.entries.as_mut().unwrap().preview_for_test();
         assert_eq!(preview.displayed_target().unwrap().key.0, source.buffer_path(&fixture.path("gated-dir")));
         assert!(preview.painted_owner().is_some());
         assert!(preview.committed_selection(serial));
+        append_trace(&mut reader, &mut records);
+        let ended = records.iter().find_map(|record| match record {
+            Record::EventEnded { id, outcome: trace::Outcome::Presented, ended, .. }
+                if *id == preview_id => Some(*ended), _ => None,
+        }).expect("the selected preview completes at the actual flush");
+        assert!(records.iter().any(|record| matches!(record,
+            Record::Presentation { id, serial: actual, at, .. }
+            if *id == cause.event_id && Some(*actual) == serial && *at == ended)));
     }
 }

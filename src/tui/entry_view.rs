@@ -3000,11 +3000,23 @@ impl EntryWindow {
             Self::preview_allocation_for(pair.preview, pair.entries),
         );
     }
+    #[cfg(test)]
     pub(super) fn commit_preview_paint(&mut self, serial: Option<u64>, at: std::time::Instant) {
-        self.preview.commit_paint(serial);
-        let preview_painted =
-            self.publication.preview_pending() && self.preview.committed_selection(serial);
-        self.publication.commit(serial, preview_painted, at);
+        self.commit_preview_paint_at(serial, Some(at));
+    }
+    pub(super) fn commit_preview_paint_at(
+        &mut self,
+        serial: Option<u64>,
+        at: Option<std::time::Instant>,
+    ) {
+        self.preview.commit_paint_at(serial, at);
+        if let Some(at) = at {
+            let preview_painted =
+                self.publication.preview_pending() && self.preview.committed_selection(serial);
+            self.publication.commit(serial, preview_painted, at);
+        } else {
+            self.publication.discard_staged();
+        }
     }
     pub(super) fn preview_pointer(
         &mut self,

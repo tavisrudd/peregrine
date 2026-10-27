@@ -1895,8 +1895,11 @@ impl SessionRuntime {
 
     #[cfg(test)]
     pub(super) fn commit_other_entry_rows(&mut self) {
-        self.frame
-            .commit_other_entry_rows(&mut self.navigation, Instant::now())
+        self.frame.commit_other_entry_rows(
+            &mut self.navigation,
+            self.frame.display.presenter.presented_serial(),
+            Some(Instant::now()),
+        )
     }
 
     #[cfg(test)]
@@ -2377,8 +2380,12 @@ impl FrameRuntime {
         }
     }
 
-    pub(super) fn commit_other_entry_rows(&mut self, navigation: &mut Navigation, at: Instant) {
-        let serial = self.display.presenter.presented_serial();
+    pub(super) fn commit_other_entry_rows(
+        &mut self,
+        navigation: &mut Navigation,
+        serial: Option<u64>,
+        at: Option<Instant>,
+    ) {
         for index in 0..self.display.others.len() {
             let layout = self.display.others[index];
             let reference = self.reference(layout.window);
@@ -2388,11 +2395,11 @@ impl FrameRuntime {
             // A covered companion still has an owner: committing without a
             // staged paint revokes its old hits through the ordinary path.
             if peer.view.view().has_auxiliary_paint() {
-                peer.view.view_mut().commit_auxiliary_paint(serial);
+                peer.view.view_mut().commit_auxiliary_paint(serial, at);
             }
             if let Some(entries) = peer.view.entry_window() {
                 entry_pointer::commit_window(entries, serial);
-                entries.commit_preview_paint(serial, at);
+                entries.commit_preview_paint_at(serial, at);
             }
         }
     }
@@ -7366,7 +7373,18 @@ mod tests {
 
     #[test]
     fn parked_rust_preview_hold_advances_before_frame_draw() {
+        use crate::event_trace::{self as trace, Record};
         use window::ResponsivePolicy;
+        if !crate::test_fixtures::run_isolated(
+            "tui::frame_state::tests::parked_rust_preview_hold_advances_before_frame_draw",
+            |_| {},
+        ) {
+            return;
+        }
+        let mut reader = trace::start_session(256, 64, Instant::now()).unwrap();
+        let mut records = Vec::new();
+        let cause = trace::Context::root(trace::new_event_id());
+        let _cause = trace::context_guard(cause);
         let fixture = Fixture::new("parked-rust-preview-hold");
         fs::write(
             fixture.path("preview-file.rs"),
@@ -7423,34 +7441,80 @@ mod tests {
             assert!(Instant::now() < deadline);
             std::thread::sleep(Duration::from_millis(1));
         }
+        let preview_id = session
+            .navigation
+            .app
+            .entries
+            .as_mut()
+            .unwrap()
+            .preview_for_test()
+            .timing_context_for_test()
+            .unwrap()
+            .event_id;
+        session.frame.input.interaction_timing.external(
+            cause.event_id,
+            super::interaction_statistics::Kind::Key,
+            Instant::now(),
+            false,
+        );
         session.activate_key_modes();
         session.run_window_command(ViewCommand::OtherWindow);
         assert_eq!(session.frame.selection.selected(), origin);
-        let layout = session
-            .navigation
-            .app
-            .frame_layout()
-            .placed(window::Placement {
-                x: 0,
-                frame_width: 160,
-            });
-        session.frame.display.canvas = Canvas::new(160, 30);
-        session.frame.display.canvas.begin_frame(160, 30);
-        session
-            .navigation
-            .app
-            .draw_in(&mut session.frame.display.canvas, layout)
-            .unwrap();
-        session.draw_other_windows(layout).unwrap();
-        session.stage_other_entry_rows();
-        session
-            .frame
-            .display
-            .presenter
-            .present(&mut Vec::new(), &mut session.frame.display.canvas)
-            .unwrap();
-        session.commit_other_entry_rows();
-        session.frame.display.presented = layout;
+        fit_active_view(
+            session.frame.display.requested,
+            &mut session.navigation.app,
+            session.navigation.source_view.as_mut(),
+            &mut session.navigation.stage_rx,
+        );
+        let draft = loop {
+            if let Some(draft) = frame_present::prepare_owned(&mut session, false, false).unwrap() {
+                break draft;
+            }
+            preparation::advance_stage(
+                &mut session.navigation.stage_rx,
+                &mut session.navigation.app,
+            );
+            session.poll_other_window_geometry();
+            session.poll_other_windows();
+            assert!(
+                Instant::now() < deadline,
+                "selected pending={}, parked pending={}, held={}",
+                session.navigation.window().geometry_pending(),
+                session.other_window_geometry_pending(),
+                session.hold_visible_window_frame(Instant::now())
+            );
+            std::thread::yield_now();
+        };
+        frame_present::publish(
+            frame_present::PresentFacets {
+                navigation: &mut session.navigation,
+                frame: &mut session.frame,
+                messages: &mut session.messages,
+            },
+            &mut TestOutput::new(),
+            draft,
+            None,
+        )
+        .unwrap();
+        frame_present::verify_presented(&mut session, "parked preview exact flush").unwrap();
+        let layout = session.frame.display.presented;
+        append_trace(&mut reader, &mut records);
+        let ended = records
+            .iter()
+            .find_map(|record| match record {
+                Record::EventEnded {
+                    id,
+                    outcome: trace::Outcome::Presented,
+                    ended,
+                    ..
+                } if *id == preview_id => Some(*ended),
+                _ => None,
+            })
+            .expect("parked preview completes at its real flush");
+        let serial = session.frame.display.presenter.presented_serial();
+        assert!(records.iter().any(|record| matches!(record,
+            Record::Presentation { id, at, serial: actual, .. }
+            if *id == cause.event_id && *at == ended && Some(*actual) == serial)));
         let other = session
             .frame
             .display

@@ -133,8 +133,10 @@ on Preview outside the host tracker's notification and input cohorts. It owns
 one request generation and explicit WindowRef. The existing staging path
 checks selected/displayed identity, readiness and nonempty host allocation;
 its completion helper requires both staged proof and an actual flush clock.
-The serial-only adapters currently retain pointer publication while leaving
-timing pending; successful-flush forwarding is the remaining integration gate.
+The shared publication path forwards the presenter's successful-flush clock
+and serial through window, auxiliary and parked adapters. Failed output and
+covered hosts consume staged authority without ending the pending request;
+a retry must stage its exact target again.
 Warm lifecycle capture, context entry and completion allocate nothing.
 
 Statistics retains =Origin::AsyncPreview= as its own category. Fixed

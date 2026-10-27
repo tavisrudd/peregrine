@@ -341,6 +341,7 @@ impl Companion {
         owner: super::buffer_store::BufferId,
         layout: FrameLayout,
     ) {
+        self.preview.discard_staged_paint();
         if let Some(rect) = layout
             .link_preview
             .filter(|_| self.visible && self.preview.error().is_none())
@@ -352,8 +353,12 @@ impl Companion {
             );
         }
     }
+    pub(super) fn commit_paint_at(&mut self, serial: Option<u64>, at: Option<std::time::Instant>) {
+        self.preview.commit_paint_at(serial, at);
+    }
+    #[cfg(test)]
     pub(super) fn commit_paint(&mut self, serial: Option<u64>) {
-        self.preview.commit_paint(serial);
+        self.commit_paint_at(serial, None);
     }
     pub(super) fn hover_title(&self) -> Option<super::hover_title::Source<'_>> {
         (self.visible && self.preview.error().is_none())
@@ -2158,7 +2163,11 @@ mod tests {
             .draw(&mut canvas, layout, rect)
             .unwrap();
         super::super::window::WindowPaint::stage_auxiliary_paint(app, owner, layout);
-        super::super::window::WindowPaint::commit_auxiliary_paint(app, Some(1));
+        super::super::window::WindowPaint::commit_auxiliary_paint(
+            app,
+            Some(1),
+            Some(std::time::Instant::now()),
+        );
         let mut phase_allocations = [0; 4];
         for _ in 0..20 {
             let (changed, allocations) = crate::alloc_count::count_allocations(|| {
@@ -2179,7 +2188,11 @@ mod tests {
             });
             phase_allocations[2] += allocations;
             let (_, allocations) = crate::alloc_count::count_allocations(|| {
-                super::super::window::WindowPaint::commit_auxiliary_paint(app, Some(1));
+                super::super::window::WindowPaint::commit_auxiliary_paint(
+                    app,
+                    Some(1),
+                    Some(std::time::Instant::now()),
+                );
             });
             phase_allocations[3] += allocations;
         }
@@ -2215,7 +2228,11 @@ mod tests {
             });
             retained_phase_allocations[2] += allocations;
             let (_, allocations) = crate::alloc_count::count_allocations(|| {
-                super::super::window::WindowPaint::commit_auxiliary_paint(app, Some(1));
+                super::super::window::WindowPaint::commit_auxiliary_paint(
+                    app,
+                    Some(1),
+                    Some(std::time::Instant::now()),
+                );
             });
             retained_phase_allocations[3] += allocations;
         }

@@ -788,8 +788,10 @@ close pending samples, and supersession records Coalesced. Load and search
 failure record Failed. Worker readiness alone never records Presented.
 The shared paint proof retains the request generation only for a ready,
 nonempty allocation of its exact selected target and original host. Completion
-requires a successful serial and the real flush timestamp; serial-only pointer
-commits leave timing pending until the flush adapters supply that clock.
+requires the successful presenter's serial and real flush timestamp, forwarded
+through the shared overlay, entry, companion and parked-window commit path.
+Failed output and covered allocations discard staged timing and pointer proof
+without completing the request. A retry must stage the exact target again.
 
 - =src/tui/preview.rs=: the shared loader and readiness pipeline for auxiliary
   entry previews and every picker (=x f=, =x b=, =*log*=,

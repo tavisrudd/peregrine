@@ -571,9 +571,9 @@ impl window::WindowPaint for App {
             companion.stage_paint(owner, layout);
         }
     }
-    fn commit_auxiliary_paint(&mut self, serial: Option<u64>) {
+    fn commit_auxiliary_paint(&mut self, serial: Option<u64>, at: Option<Instant>) {
         if let Some(companion) = self.link_preview.as_mut() {
-            companion.commit_paint(serial);
+            companion.commit_paint_at(serial, at);
         }
     }
     fn auxiliary_hover(&mut self, mouse: MouseEvent, serial: Option<u64>) -> bool {

@@ -667,6 +667,11 @@ impl AuxiliaryPreview {
         view.assert_preview_syntax_bounds_for_test(height, fresh);
     }
 
+    #[cfg(test)]
+    pub(super) fn timing_context_for_test(&self) -> Option<crate::event_trace::Context> {
+        self.engine.timing.as_ref().map(|timing| timing.context)
+    }
+
     /// The event the latest load request was made under.
     #[cfg(test)]
     pub(super) fn requested_context(&self) -> Option<crate::event_trace::Context> {
@@ -917,14 +922,22 @@ impl AuxiliaryPreview {
         layout: super::window::FrameLayout,
     ) {
         let layout = layout.with_preview_chrome(true);
-        self.engine.pending_paint = None;
+        self.discard_staged_paint();
         if let Some(shown) = self.engine.auxiliary_shown() {
             let witness = shown.buffer.view().preview_witness(owner, layout);
             self.engine.stage_paint(witness, layout);
         }
     }
+    pub(super) fn discard_staged_paint(&mut self) {
+        self.engine.pending_paint = None;
+        self.engine.staged_timing = None;
+    }
+    pub(super) fn commit_paint_at(&mut self, serial: Option<u64>, at: Option<Instant>) {
+        self.engine.commit_paint_at(serial, at);
+    }
+    #[cfg(test)]
     pub(super) fn commit_paint(&mut self, serial: Option<u64>) {
-        self.engine.commit_paint(serial);
+        self.commit_paint_at(serial, None);
     }
     /// A successful image contains the currently selected candidate, rather
     /// than a retained previous preview while its replacement is preparing.
@@ -1377,12 +1390,13 @@ impl Preview {
             }
         }
     }
+    /// Pointer-only fixtures need no lifecycle completion clock.
+    #[cfg(test)]
     pub(super) fn commit_paint(&mut self, serial: Option<u64>) {
-        self.commit_paint_observed(serial, None);
+        self.commit_paint_at(serial, None);
     }
-    /// Successful completion requires the actual flush clock. Placement adapters
-    /// forward it in the flush-integration task; serial-only commits grant no time.
-    fn commit_paint_observed(&mut self, serial: Option<u64>, at: Option<Instant>) {
+    /// A failed/covered publication discards staged proof but keeps the request.
+    pub(super) fn commit_paint_at(&mut self, serial: Option<u64>, at: Option<Instant>) {
         let generation = self.staged_timing.take();
         self.painted = self
             .pending_paint
@@ -2672,34 +2686,30 @@ mod auxiliary_tests {
         preview.commit_paint(Some(1));
         assert!(preview.engine.timing.is_some());
         preview.stage_allocated(owner, layout, allocation);
-        preview
-            .engine
-            .commit_paint_observed(None, Some(Instant::now()));
+        preview.engine.commit_paint_at(None, Some(Instant::now()));
         assert!(preview.engine.timing.is_some());
         // A covered frame stages nothing, and a wrong host supplies no authority.
         preview
             .engine
-            .commit_paint_observed(Some(2), Some(Instant::now()));
+            .commit_paint_at(Some(2), Some(Instant::now()));
         assert!(preview.engine.timing.is_some());
         let mut wrong = layout;
         wrong.window = super::super::window::WindowId::at(9);
         preview.stage_allocated(owner, wrong, allocation);
         preview
             .engine
-            .commit_paint_observed(Some(3), Some(Instant::now()));
+            .commit_paint_at(Some(3), Some(Instant::now()));
         assert!(preview.engine.timing.is_some());
         let flushed_at = Instant::now();
         let ((), allocations) = crate::alloc_count::count_allocations(|| {
             preview.stage_allocated(owner, layout, allocation);
-            preview
-                .engine
-                .commit_paint_observed(Some(4), Some(flushed_at));
+            preview.engine.commit_paint_at(Some(4), Some(flushed_at));
         });
         assert_eq!(allocations, 0);
         assert!(preview.engine.timing.is_none());
         preview
             .engine
-            .commit_paint_observed(Some(4), Some(Instant::now()));
+            .commit_paint_at(Some(4), Some(Instant::now()));
         // Old retained content and a cancelled/superseded stage cannot finish a new request.
         let (gated, gate) = gated_target_for_test("timed-gated");
         preview.select_in(gated, allocation);
@@ -2717,7 +2727,7 @@ mod auxiliary_tests {
         preview.stage_allocated(owner, layout, allocation);
         preview
             .engine
-            .commit_paint_observed(Some(5), Some(Instant::now()));
+            .commit_paint_at(Some(5), Some(Instant::now()));
         assert!(preview.engine.timing.is_some());
         preview.select_in(second, allocation);
         gate.store(true, std::sync::atomic::Ordering::Release);
@@ -2725,14 +2735,14 @@ mod auxiliary_tests {
         preview.stage_allocated(owner, layout, allocation);
         preview
             .engine
-            .commit_paint_observed(Some(6), Some(Instant::now()));
+            .commit_paint_at(Some(6), Some(Instant::now()));
         preview.select_in(first, allocation); // Cached revisit still requires its own proof.
         assert!(preview.engine.timing.is_some());
         preview.settle_for_test();
         preview.stage_allocated(owner, layout, allocation);
         preview
             .engine
-            .commit_paint_observed(Some(7), Some(Instant::now()));
+            .commit_paint_at(Some(7), Some(Instant::now()));
         assert!(preview.engine.timing.is_none());
         let mut missing = target("timing-failure");
         missing.key = (Default::default(), None);
@@ -2757,17 +2767,17 @@ mod auxiliary_tests {
             assert!(local.timing.is_some());
             let layout = nav.window().frame_layout();
             local.stage_window_paint(&nav, layout);
-            local.commit_paint_observed(Some(8), Some(Instant::now()));
+            local.commit_paint_at(Some(8), Some(Instant::now()));
             assert!(local.timing.is_none());
             local.select(second, &mut nav);
             local.settle(&mut nav);
-            local.commit_paint_observed(Some(9), Some(Instant::now()));
+            local.commit_paint_at(Some(9), Some(Instant::now()));
             assert!(
                 local.timing.is_some(),
                 "old landing paint cannot complete a new mark"
             );
             local.stage_window_paint(&nav, layout);
-            local.commit_paint_observed(Some(10), Some(Instant::now()));
+            local.commit_paint_at(Some(10), Some(Instant::now()));
             assert!(local.timing.is_none());
         }
         trace::flush();

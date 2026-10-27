@@ -1305,8 +1305,8 @@ pub(super) trait WindowPaint {
         _layout: FrameLayout,
     ) {
     }
-    /// Commit only successful completed frames; absent staging revokes old hits.
-    fn commit_auxiliary_paint(&mut self, _serial: Option<u64>) {}
+    /// Commit successful flush facts; failure or absent staging revokes old hits.
+    fn commit_auxiliary_paint(&mut self, _serial: Option<u64>, _at: Option<Instant>) {}
     /// Passive hover uses the provider's last accepted paint, without admitting it.
     fn auxiliary_hover(
         &mut self,

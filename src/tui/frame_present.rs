@@ -604,6 +604,34 @@ pub(super) fn verify_presented(
     Ok(())
 }
 
+/// One publication route for the existing selected, overlay and parked owners.
+/// Failure and coverage discard proofs without completing a pending preview.
+fn commit_preview_paints(
+    navigation: &mut Navigation,
+    frame: &mut frame_state::FrameRuntime,
+    serial: Option<u64>,
+    at: Option<Instant>,
+) {
+    if let Some(preview) = frame.input.overlay.preview_mut() {
+        preview.commit_paint_at(serial, at);
+    }
+    let uncovered = frame.input.overlay.is_none();
+    let host_serial = uncovered.then_some(serial).flatten();
+    let host_at = uncovered.then_some(at).flatten();
+    if let Some(entries) = &mut navigation.app.entries {
+        entries.commit_preview_paint_at(host_serial, host_at);
+    }
+    if let Overlay::Zoxide(menu) = &mut frame.input.overlay {
+        entry_pointer::commit_window(menu.entries_mut(), serial);
+        menu.entries_mut().commit_preview_paint_at(serial, at);
+    }
+    entry_pointer::commit(navigation, host_serial);
+    navigation
+        .window_mut()
+        .commit_auxiliary_paint(host_serial, host_at);
+    frame.commit_other_entry_rows(navigation, host_serial, host_at);
+}
+
 // Publication must not inline its cold/error temporaries into the loop.
 #[inline(never)]
 pub(super) fn publish<Storage: AsRef<FrameScratch>>(
@@ -682,6 +710,7 @@ pub(super) fn publish<Storage: AsRef<FrameScratch>>(
     if presented.is_err() {
         key_input::invalidate_terminal_region();
         frame.display.accepted_parked.clear();
+        commit_preview_paints(navigation, frame, None, None);
     }
     presented?;
     let written = frame.display.presenter.last_written();
@@ -701,31 +730,7 @@ pub(super) fn publish<Storage: AsRef<FrameScratch>>(
     key_input::accept_terminal_region(output.origin(), frame.display.canvas.height());
     output.mark_presented(frame.display.canvas.cursor());
     let serial = frame.display.presenter.presented_serial();
-    if let Some(preview) = frame.input.overlay.preview_mut() {
-        preview.commit_paint(serial);
-    }
-    if frame.input.overlay.is_none() {
-        if let Some(entries) = &mut navigation.app.entries {
-            entries.commit_preview_paint(
-                serial,
-                flushed_at.expect("successful presentation flushes output"),
-            );
-        }
-    }
-
-    if let Overlay::Zoxide(menu) = &mut frame.input.overlay {
-        entry_pointer::commit_window(menu.entries_mut(), serial);
-        menu.entries_mut().commit_preview_paint(
-            serial,
-            flushed_at.expect("successful presentation flushes output"),
-        );
-    }
-    entry_pointer::commit(navigation, frame.display.presenter.presented_serial());
-    navigation.window_mut().commit_auxiliary_paint(serial);
-    frame.commit_other_entry_rows(
-        navigation,
-        flushed_at.expect("successful presentation flushes output"),
-    );
+    commit_preview_paints(navigation, frame, serial, flushed_at);
     frame.display.presented = layout;
     if frame.input.deferred_event.is_none()
         && matches!(

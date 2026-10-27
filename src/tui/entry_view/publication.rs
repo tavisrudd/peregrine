@@ -112,7 +112,10 @@ impl Evidence {
             preview: preview_ready.then_some(self.preview).flatten(),
         });
     }
-    /// A failed flush never calls this method; its staged request remains usable.
+    pub(super) fn discard_staged(&mut self) {
+        self.staged = None;
+    }
+    /// Only a matching successful flush publishes. Failure retains the request.
     pub(super) fn commit(&mut self, serial: Option<u64>, preview_painted: bool, at: Instant) {
         self.commit_with(serial, preview_painted, |work, stage, frame, serial| {
             let Some(context) = work.owner.context() else {
@@ -136,6 +139,7 @@ impl Evidence {
         mut emit: impl FnMut(Work, PublicationStage, u64, u64),
     ) {
         let Some(serial) = serial else {
+            self.discard_staged();
             return;
         };
         let Some(staged) = self.staged.take() else {
@@ -208,6 +212,12 @@ mod tests {
         evidence.stage(1, true, false);
         evidence.commit_with(None, false, |_, stage, _, _| labels.push(stage));
         assert!(labels.is_empty());
+        evidence.commit_with(Some(2), false, |_, stage, _, _| labels.push(stage));
+        assert!(
+            labels.is_empty(),
+            "a failed stage cannot publish on a later covered frame"
+        );
+        evidence.stage(1, true, false);
         evidence.commit_with(Some(2), false, |_, stage, _, _| labels.push(stage));
         assert_eq!(labels, [PublicationStage::InitialContent]);
         evidence.stage(1, true, false);
