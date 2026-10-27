@@ -5399,6 +5399,11 @@ fn push_spaces(out: &mut String, count: usize) {
     out.extend(std::iter::repeat_n(' ', count));
 }
 
+/// A wrap at an ordinary source space needs no decorative gap after its sigil.
+pub(super) fn source_space_supplies_wrap_separator(ch: char, tab_spaces: usize) -> bool {
+    ch == ' ' && tab_spaces == 0
+}
+
 #[cfg(test)]
 fn wrap_line(line: &str, width: usize, preserve: bool) -> Vec<String> {
     let mut rows = WrapRows::default();

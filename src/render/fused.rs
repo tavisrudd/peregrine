@@ -4406,6 +4406,9 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
                         first_run = self.provenance.len();
                         rows += 1;
                         self.start_block_row(indent, color);
+                        // The source space that caused this break already
+                        // separates the sigil from the next word.
+                        let source_space = super::source_space_supplies_wrap_separator(ch, spaces);
                         if color {
                             super::provenance::appearance_if::<MAPPED>(
                                 &mut self.text,
@@ -4422,19 +4425,28 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
                                 &mut self.provenance,
                                 "\x1b[39m",
                             );
-                            super::provenance::decoration_if::<MAPPED>(
-                                &mut self.text,
-                                &mut self.provenance,
-                                " ",
-                            );
+                            if !source_space {
+                                super::provenance::decoration_if::<MAPPED>(
+                                    &mut self.text,
+                                    &mut self.provenance,
+                                    " ",
+                                );
+                            }
                         } else {
                             super::provenance::decoration_if::<MAPPED>(
                                 &mut self.text,
                                 &mut self.provenance,
-                                "↪ ",
+                                "↪",
                             );
+                            if !source_space {
+                                super::provenance::decoration_if::<MAPPED>(
+                                    &mut self.text,
+                                    &mut self.provenance,
+                                    " ",
+                                );
+                            }
                         }
-                        columns = 2;
+                        columns = 1 + usize::from(!source_space);
                     }
                     let proof_start = self.provenance.len();
                     let glyph_start = self.text.len();
@@ -6795,6 +6807,28 @@ mod tests {
         for text in [&fused.text, &reference.text] {
             let shown = ov_text::strip_ansi(text);
             assert_eq!(shown, expected);
+        }
+    }
+
+    #[test]
+    fn framed_org_quote_continuations_have_one_space_after_the_sigil() {
+        let source = "#+begin_quote\nThis long quote has enough words to wrap at desktop width and at phone width and at the narrower forty column terminal while every continuation keeps a single separating space before its next word.\n#+end_quote\n";
+        let folds = Folds::new();
+        for width in [100, 54, 40] {
+            for color in [false, true] {
+                let request = input(source, width, color, &folds);
+                assert_full_parity(request);
+                let rendered = render_reference(&request);
+                let text = ov_text::strip_ansi(&rendered.text);
+                let continuation_rows: Vec<_> =
+                    text.lines().filter(|line| line.contains('↪')).collect();
+                assert!(!continuation_rows.is_empty(), "width {width}: {text}");
+                for line in continuation_rows {
+                    let after_sigil = &line[line.find('↪').unwrap() + '↪'.len_utf8()..];
+                    assert_eq!(after_sigil.chars().next(), Some(' '), "{width}: {line:?}");
+                    assert_ne!(after_sigil.chars().nth(1), Some(' '), "{width}: {line:?}");
+                }
+            }
         }
     }
 

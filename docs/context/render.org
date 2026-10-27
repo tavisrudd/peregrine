@@ -414,6 +414,12 @@ inputs count toward the query byte budget.
   are decoration. A quote line is one source line, so each wraps alone; Org lines that start
   with =>= are ordinary prose and keep the marker hang.
 
+- Framed Org block content uses =CodeBlock::content_mapped= in
+  =src/render/code.rs= and =Fused::block_content_with= in =src/render/fused.rs=.
+  Both use =source_space_supplies_wrap_separator= from =src/render.rs=: when a
+  copied source space lands at the wrap boundary, it provides the gap after
+  =↪= and remains mapped to its source byte. The writer adds no second space.
+
 - =src/render.rs=: the Org/Markdown renderer; no terminal or input code. =Decorations=,
   in =ParagraphLayout=, is its one option for =--plain=: heading stars, unframed blocks,
   ASCII tables and no =↪=; the fused pass and the reference both read it. Plain rows also

@@ -796,6 +796,10 @@ the item's text ends the item, and a `\\` line break starts a new row.
 `--markdown-fill-column N` override one mode. Source blocks and tables keep
 their own viewport-based layout.
 
+Framed Org block content wraps inside its frame. The `↪` continuation sigil
+has one separating space; if a source space falls at the wrap boundary, that
+space supplies the gap instead of adding a second one.
+
 Calendar timestamps such as `[2026-09-29 Tue 13:00]` stay together when they
 fit a row, including active dates, repeaters and ranges. A timestamp wider
 than the available row breaks at the edge so all of its text remains visible.

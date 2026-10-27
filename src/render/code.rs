@@ -721,12 +721,18 @@ impl CodeBlock {
                                 "\x1b[39m",
                             );
                         }
-                        super::provenance::decoration_if::<MAPPED>(
-                            &mut content,
-                            &mut self.content_runs,
-                            " ",
-                        );
-                        columns = 2;
+                        // If the row breaks on its separating source space,
+                        // that copied space supplies the gap after the sigil.
+                        // Keeping it as content preserves source correspondence.
+                        let source_space = super::source_space_supplies_wrap_separator(ch, spaces);
+                        if !source_space {
+                            super::provenance::decoration_if::<MAPPED>(
+                                &mut content,
+                                &mut self.content_runs,
+                                " ",
+                            );
+                        }
+                        columns = 1 + usize::from(!source_space);
                         active = None;
                         target_active = false;
                         link_active = false;
