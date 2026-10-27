@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C949
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C937 week audits 2026-10-27
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,56 @@
 :ID: org:01a17e09-04cc-7617-b2c6-a7b6c1c78300
 :ADDED: [2026-10-27 Tue 08:44]
 :END:
+:CLOCK:
+CLOCK: [2026-10-27 Tue 10:45]--[2026-10-27 Tue 10:45] => 0:00
+CLOCK: [2026-10-27 Tue 10:45]--[2026-10-27 Tue 10:47] => 0:02
+CLOCK: [2026-10-27 Tue 10:47]--[2026-10-27 Tue 11:20] => 0:33
+CLOCK: [2026-10-27 Tue 11:21]--[2026-10-27 Tue 11:38] => 0:17
+CLOCK: [2026-10-27 Tue 11:39]--[2026-10-27 Tue 11:49] => 0:10
+CLOCK: [2026-10-27 Tue 11:49]--[2026-10-27 Tue 11:50] => 0:01
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-27 Tue 10:41]
+  Agent: opus-5.5-medium
+  Session-ID: 5af088f9-b20d-428b-a0bc-2bc332248475
+- Clock-in [2026-10-27 Tue 10:45]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17e74-9dc2-7722-9f9e-b4de24caa810
+- Clock-out [2026-10-27 Tue 10:45]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17e74-9dc2-7722-9f9e-b4de24caa810
+- Clock-in [2026-10-27 Tue 10:45]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17dcf-496d-72a2-9d97-97f66fac4542
+- Clock-out [2026-10-27 Tue 10:47]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17dcf-496d-72a2-9d97-97f66fac4542
+- Clock-in [2026-10-27 Tue 10:47]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17e74-9dc2-7722-9f9e-b4de24caa810
+- Clock-out [2026-10-27 Tue 11:20]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17e74-9dc2-7722-9f9e-b4de24caa810
+- Clock-in [2026-10-27 Tue 11:21]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17e74-9dc2-7722-9f9e-b4de24caa810
+- Clock-out [2026-10-27 Tue 11:38]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17e74-9dc2-7722-9f9e-b4de24caa810
+- Clock-in [2026-10-27 Tue 11:39]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17e74-9dc2-7722-9f9e-b4de24caa810
+- Clock-out [2026-10-27 Tue 11:49]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17e74-9dc2-7722-9f9e-b4de24caa810
+- Clock-in [2026-10-27 Tue 11:49]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17dcf-496d-72a2-9d97-97f66fac4542
+- Clock-out [2026-10-27 Tue 11:50]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17dcf-496d-72a2-9d97-97f66fac4542
+- Card state STARTED → DONE [2026-10-27 Tue 11:50]
+  Note: 56853b94, 1ed196ee; production -8; cell-proof merge dropped (Org +0.16%); CPU facts and label append not worth it
   Agent: opus-5.5-medium
   Session-ID: 5af088f9-b20d-428b-a0bc-2bc332248475
 :END:
@@ -41,22 +89,27 @@ is dropped if its merge does not shrink production code.
   on); delete useless ones with a recorded reason; one helper per job;
   prefer one =proptest= property over a family of examples.
 - Done when:
-  - [ ] each linked finding is merged, removed, or recorded as not worth
+  - [X] each linked finding is merged, removed, or recorded as not worth
     it, with the reason;
-  - [ ] the fast-tier instruction gate passes by equivalence where the
+  - [X] the fast-tier instruction gate passes by equivalence where the
     change can reach a hot path;
-  - [ ] behaviour is unchanged: existing assertions kept unless the plan
+  - [X] behaviour is unchanged: existing assertions kept unless the plan
     approved their removal with a recorded reason;
-  - [ ] each commit records its net production and test line change, and
+  - [X] each commit records its net production and test line change, and
     the card shrinks code overall;
   - [ ] the review worker reviews the branch before it lands.
 - Stop and record if: a merge would weaken an assertion or needs a branch
   on its caller.
 
-* TODO Plan
+* DONE Plan
 :PROPERTIES:
 :ID: org:01a17e09-7e50-72ee-b033-5e2c3b19d8f4
 :ADDED: [2026-10-27 Tue 08:45]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-27 Tue 10:45] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17e74-9dc2-7722-9f9e-b4de24caa810
 :END:
 Write the plan under this heading before changing any code, then report
 =ready= with a message starting =plan:= and wait. The review worker and
@@ -71,10 +124,389 @@ and only the approved items. The plan names:
   reach a hot path;
 - the commit order, one finding per commit, and the risks.
 
-* TODO Production duplication from the week audit
+
+Proposed implementation: three merges; drop CPU-frequency facts and directory
+label append. Estimates include formatted signatures and call sites. Keep
+every existing assertion and test; delete none and replace no example family
+with a property. These cases exercise distinct contracts. Drop each merge
+unless it reduces both production lines and total code. Existing caller
+tests already cover these merges. Add tests only for uncovered behavior;
+keep total new test lines strictly below production lines removed.
+
+1. Source-demand revocation: the shared owner is =SourceDemand= in
+   [[file-rev:24eb8888:src/tui/source_view/service.rs][service.rs]].
+   Extract its locked revoke-and-publish transaction with an explicit
+   ready-cache retention option. Suspend parks idle caches before sending;
+   retirement retains them for worker disposal. Both keep epoch mutation,
+   demand clearing and request publication inside the same lock.
+   Estimate: production -4 to -8; tests +0 planned. Retain attached-window
+   shared-demand tests and the whole-file proof retirement assertions in
+   [[file-rev:24eb8888:src/tui/source_view.rs][source_view.rs]].
+   Reuse existing revocation, epoch, peer-demand and retirement coverage.
+   Add assertions only if a contract is uncovered. Risk: destruction
+   on UI or publication outside the transaction. Fast-tier equivalence is
+   required because suspension runs during interactive navigation.
+
+2. Body-paint sampling: add one =WindowPaint= default sampler in
+   [[file-rev:24eb8888:src/tui/window.rs][window.rs]], borrowing Canvas
+   for buffer and source-search identity. It calls =body_paint= and attaches
+   SearchPaint once per sample; generic composition calls it at both current
+   boundaries. Never cache the first sample across painting or sample again
+   for a wholly kept leaf. Estimate: production -5 to -9; tests +0 planned.
+   Keep the retained-window query-count/mutating-painter regression and
+   [[file-rev:24eb8888:src/tui/tests/frame_present.rs][frame-present tests]].
+   Reuse its query counts and post-paint revision assertions.
+   Risk: lost revalidation or an extra query/Arc clone on retained frames.
+   Preserve warm allocation checks; require fast-tier equivalence.
+
+3. Cell-proof rows: add one private =PresentedCells= row-writer operation in
+   [[file-rev:24eb8888:src/tui/cell_map.rs][cell_map.rs]], returning
+   the borrowed owner witness and mutable staged Row. Prepare before owner
+   validation, then split pending borrows and stage exactly as today.
+   Glyph clipping, word flags and boundary occupied-cell policy stay local;
+   capture width before borrowing the returned row. Estimate: production
+   -5 to -9; tests +0 planned. Keep compact-cell ownership, wide/tab keyboard,
+   hidden-boundary, retained-neighbour and zero-allocation regressions.
+   Reuse caller coverage for invalid bounds and occupied cells. Add only
+   missing assertions within the total shrink budget. Risk: initialization
+   or changed clipping. No new traversal; require fast-tier equivalence.
+
+4. Drop directory label append: the proposed owner would be a row-builder
+   operation in
+   [[file-rev:24eb8888:src/directory/summary.rs][summary.rs]].
+   The three copies share append/span arithmetic, but separators and faces
+   still mutate text between calls. A capturing closure would hold those
+   mutable borrows; a free helper needs text, spans, label/query and offset
+   arguments. A builder adds its own type and initialization. Estimate:
+   production 0 to +15 after signatures/call sites, so not worth merging.
+   Always returning character advance also scans the tail where neither
+   existing tail path needs it. Leave production/tests unchanged (0/0),
+   including elision, Unicode, faces and allocation coverage in
+   [[file-rev:24eb8888:src/directory/tests.rs][directory tests]].
+
+5. Drop CPU-frequency facts: the proposed owner would be shared sysfs facts
+   in [[file-rev:24eb8888:src/worker/affinity.rs][affinity.rs]], consumed by
+   [[file-rev:24eb8888:src/tui/interaction_details.rs][interaction_details.rs]].
+   Placement filters offline/missing-topology CPUs; reports must retain
+   frequency-only facts and sparse IDs, with independent capture timing.
+   Shared records/reader plus adapters estimate +5 to +20 production lines.
+   Leave readers/assertions unchanged: delta 0/0, no hot-path change.
+
+Implement after approval, in numbered order, one retained finding per commit.
+Estimate: production -14 to -26; tests +0 planned. Record actual deltas per
+commit and branch; drop non-shrinking merges and require negative production
+and combined code totals. Run fmt, clippy and affected tests per commit, full workspace tests on
+the rebased tip. Run =scripts/bench_fast.py= for committed base/tip on core 17;
+require corrected equivalence in every case, valid A/A and adequate power.
+An improved verdict alone is insufficient. Plan corrections approved by the
+supervisor on 2026-10-27; implementation may proceed.
+
+** Plan review 2026-10-27
+:PROPERTIES:
+:ID: org:01a17e79-8367-75bb-934a-d9d0cb186e48
+:ADDED: [2026-10-27 Tue 10:47]
+:END:
+Verdict: revise first; 2 defects. Reviewed before implementation at branch
+base =24eb8888=; the named production files are unchanged on current main.
+
+1. Medium, total shrink gate: the plan estimates production -14 to -26
+   and tests +30 to +65, so even its most favorable combined result grows
+   by 4 lines; the opposite end grows by 51. The card still says it shrinks
+   code overall. Reuse existing fixtures/assertions and bound necessary test
+   additions so the planned total can shrink, or obtain explicit supervisor
+   resolution that this gate means production only. Do not silently replace
+   the overall gate with negative production net. Keep useful tests; do not
+   remove assertions to make arithmetic fit.
+2. Low, incorrect shared owner: service.rs has SourceDemand, not
+   SourceSubscription. cancel_for_retirement and suspend are methods in
+   impl SourceDemand (lines 518–549 at the plan base). Name that current
+   owner in item 1; no new subscription type or second revocation interface
+   is needed. The file and transaction described are otherwise correct.
+
+The three kept designs fit the architecture. SourceDemand should own one
+locked revoke-and-publish operation with an explicit cache-retention policy,
+not caller identity. Set the subscriber epoch and clear only its demand;
+suspend may park only after checking all peers, while retirement retains
+ready/provisional/complete payloads for worker disposal. Publish the revised
+aggregate request before releasing the same mutex, including the current
+missing-subscriber behavior. The wrappers and a small policy helper can
+plausibly save 4–8 formatted production lines. Do not move destruction or
+publication outside that transaction to achieve the estimate.
+
+WindowPaint is the right generic owner of one bounded paint-state sampler.
+Keep body_paint invocation, the current Canvas buffer identity and exactly
+one source-search clone per sample. The two call sites must remain separate:
+one before planning, another after paint/chrome/companion work when currently
+required, and none on the wholly kept second path. Post-paint revalidation
+cannot reuse the first result. A default method replacing the two closures
+can plausibly save 5–9 production lines. Existing query-count/mutating-painter
+and allocation assertions are important independent coverage.
+
+PresentedCells is the right private row-writer owner. prepare_row must run
+even before an invalid owner is rejected, then owner lookup precedes staged
+row acquisition as today. Split immutable owners from mutable rows/slots/
+used without cloning a witness; capture width before taking the returned
+borrows. Glyph clipping, test-only trailing affinities and word bits stay
+with glyph; boundary must still reject out-of-range and occupied slots.
+Replacing the two repeated borrow/stage blocks plausibly saves 5–9 production
+lines after signatures. No new iteration, row allocation or extra preparation
+is justified. Retained-neighbor and ownership regressions must stay intact.
+
+Both drops are grounded, though estimates are not implementation results.
+Directory append needs several mutable arguments or a new builder while
+faces/separators stay at callers; always counting tail characters would add
+work currently avoided. It is reasonable to leave those tiny copies alone
+under this card's strict per-finding production-shrink rule. CPU reporting
+must keep frequency-only/sparse facts and cold capture timing while topology
+filters online/core-complete entries; sharing the whole topology reader
+would change behavior. A reader/record/adapters expansion can exceed the
+few duplicated parsing lines, so leave both unchanged rather than weakening
+their policies. Neither drop authorizes unrelated bug fixes.
+
+The hot-path risks are identified correctly: destruction/publication on
+navigation, extra sample/search clones on retained frames, and row ownership
+or clipping changes. Preserve existing warm allocation checks and use the
+standard fast-tier Org/Rust/Stats desktop Left/Right and phone Up/Down set
+with valid A/A, corrected equivalence and adequate power. Core 17 and the
+committed base/tip comparison are appropriate. The gate is a regression
+guard, not a substitute for lock, cadence and proof-row assertions. Stop
+on caller branches or weakened assertions. No builds, tests or measurements
+were run for this plan review.
+
+* DONE Production duplication from the week audit
 :PROPERTIES:
 :ID: org:01a17e09-04cb-72f5-ae53-a6f28f309964
 :ADDED: [2026-10-27 Tue 08:44]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-27 Tue 11:48] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17e74-9dc2-7722-9f9e-b4de24caa810
+:END:
 
 One finding per commit; drop any finding whose merge adds code.
+
+Current result: ready for branch review, with two surviving merges.
+Cell-row preparation is rejected by isolated attribution and removed from
+the branch. Keep revocation =56853b94= (production -6) and inline sampling
+=1ed196ee= (production -2). Final production and total code delta is -8;
+test delta is 0. The sampling follow-up is folded into its merge, leaving
+one finding per commit. All original assertions remain unchanged.
+
+Three completed attribution gates compare isolated committed patches with
+=1c12cce5=, pinned to CPU 17 using the same fast tier, kernel waits and
+Org/Rust/Stats desktop/phone cases. The supervisor-interrupted cell attempt
+had no verdict; RELEASE resumed that last comparison with the same frozen
+copies. No additional completed comparison or rounds were added.
+
+| Merge      | Measured | Prod | Org desktop | Org phone | Gate    |
+|------------+----------+------+-------------+-----------+---------|
+| Revocation | e5b17ed6 | -6   | +0.0141%    | -0.0073%  | pass    |
+| Sampling   | a3e8e325 | -2   | +0.0171%    | +0.0107%  | pass    |
+| Cell rows  | ad471116 | -7   | +0.1067%    | +0.1593%  | regress |
+
+Org columns above are paired geometric percentage changes. Below are
+UI instructions/key medians for control -> candidate:
+
+| Merge      | Desktop                | Phone                  |
+|------------+------------------------+------------------------|
+| Revocation | 117338.00 -> 117356.75 | 136942.91 -> 136947.28 |
+| Sampling   | 117324.59 -> 117343.03 | 136930.88 -> 136938.78 |
+| Cell rows  | 117343.31 -> 117480.50 | 136947.25 -> 137178.09 |
+
+Revocation and sampling each pass corrected equivalence in every case,
+with no corrected regression and valid A/A and power checks. Cell rows
+produce corrected regressions in desktop Rust and Stats, and phone Org
+and Rust. Desktop Org alone is not a corrected regression. Its maximum
+A/A deviation is 0.1672% and maximum current MDE is 0.9049%, so noise or
+power failure does not invalidate that rejected result. The cell merge
+carries the measured regression; its unchanged original implementation
+remains in place. No further optimization of that finding is authorized.
+
+The surviving helper files exactly match their isolated measured patches.
+Rebase onto =e9008360= also brings C946 test-fixture cleanup and card
+bookkeeping; inspection found no intervening production behavior changes.
+The three-gate cap permits per-merge attribution, not another combined
+comparison. Final workspace validation passes on the surviving branch tip
+=1ed196ee=: formatting, workspace/all-target clippy and the complete workspace
+test suite with =RUST_TEST_THREADS=1=. The branch is clean and based on current
+main. Reviewer approval before landing remains outstanding.
+
+
+Revocation merge: =SourceDemand::revoke= owns the mutex transaction. Its
+ready-cache retention option preserves suspension's all-peer idle check and
+retirement's deferred destruction. Subscriber mutation and aggregate request
+publication remain under the same lock, including absent subscribers. Commit
+=e5b17ed6=: production -6 lines (+8/-14); tests 0; combined -6. Existing
+source-view caller tests retain peer-demand, suspension/resume and cache-proof
+coverage; no new test behavior is introduced by this extraction.
+
+Body sampling merge: one WindowPaint default method attaches the Canvas search
+identity to each fresh body sample. Both existing call conditions remain
+unchanged; skipped leaves avoid the second sample and painters still
+revalidate. Commit =007f9185=: production -1 line (+17/-18); tests 0; combined
+-1. The formatted signature makes the saving smaller than estimated. Existing
+query count, mutating painter and full-repaint equivalence tests provide
+coverage; no assertions are changed or added.
+
+Cell-row merge: =PresentedCells::write_row= prepares a row, validates its
+owner, then stages that row, lending the existing witness without cloning.
+Glyph clipping and boundary's occupied-cell check remain in their callers.
+Commit =3e8c2b66=: production -7 lines (+16/-23); tests 0; combined -7.
+Existing cell-map coverage includes ownership, kept-neighbour rows, wide/tab
+geometry, boundaries, clipping and allocation ceilings; every assertion is
+retained. The three merges remove 14 production and total code lines; test
+delta is 0. They remove duplicate source sequences, not per-frame work: the
+predicted instruction effect is equivalence, with unchanged query, lock,
+staging and search-clone counts. No new loop or allocation is introduced.
+
+Validation limitation: parallel full-workspace runs exposed intermittent
+listener wake and approximate-source-row assertions. Each passed in other runs
+on the same tip; the affected caller suites otherwise passed. No assertion or
+test is removed, disabled or weakened. Serial full-workspace validation checks
+the same tests without concurrent test interference.
+
+Validation on =cea0a57b=: formatting, workspace/all-target clippy and the
+existing affected caller suites pass. Full workspace tests pass with
+=RUST_TEST_THREADS=1=; the serial run keeps every test and assertion. The
+isolated listener-wake and approximate-row cases pass as well. Parallel
+full-suite runs remain unreliable as described above. No user-visible behavior
+or public interface changes; context-doc contracts remain true.
+
+The =f1bc5301= to =cea0a57b= fast-tier gate rejects the first candidate: five
+cases report corrected regressions of about 0.12--0.19%; desktop Org is
+inconclusive because its A/A deviation reaches 0.504%. All six corrected
+equivalence tests pass, but regression rejection takes precedence; this is not
+acceptance. Rust 1.99.0, core 17, the standard Org/Rust/Stats desktop
+Left/Right and phone Up/Down populations, and kernel waits were used.
+
+Generated code contains separate body-sampling wrapper functions absent from
+the control. A second bounded approach flattens the Option handling and marks
+the sampler inline, preserving exactly the same calls and clones. It removes
+one further production line after formatting, with no test changes. A new
+base/tip gate tests that concrete wrapper-overhead hypothesis; no extra rounds
+or acceptance-bound changes are allowed. If it fails, stop and record the
+finite result for supervisor review.
+
+Sampling follow-up =068a2137=: production -1 (+7/-8), tests 0, combined -1.
+The branch now removes 15 production and total code lines. Rebased onto
+=1c12cce5=; main adds only the supervisor runbook and C936 card bookkeeping
+since the first control. The second control =4869da05= has identical
+production code to this main base. Affected window/frame-state tests,
+including allocation and query cadence assertions, pass before the rebase.
+Final full-suite and instruction checks target this exact rebased tip.
+
+Final =068a2137= validation: workspace/all-target clippy and formatting pass.
+Full workspace tests pass with =RUST_TEST_THREADS=1= on this exact tip,
+including the updated live Org corpus. No test or assertion has changed.
+
+Final fast-tier result: =4869da05= versus =068a2137= is rejected. All six
+corrected equivalence tests pass and all A/A and power checks are valid,
+but Org reports corrected regressions at 170x48 Left/Right (+0.1464%) and
+54x30 Up/Down (+0.1862%). The other four cases pass. The largest A/A
+maximum deviation is 0.2323%; the largest current MDE is 0.9049%.
+Rust 1.99.0, bench-fast profile, CPU 17 and kernel waits are unchanged.
+The adjustment reduced some deltas without achieving acceptance; sampling
+wrapper overhead is not established as the complete cause. Keep the earlier
+rejected comparison as adverse evidence. No further variants or rounds run.
+
+The final comparison uses the standard Org/Rust/Stats workloads from
+=4869da05= and the unchanged gate driver at =068a2137=. The committed recipe
+below rebuilds the same production revisions and uses the same gate settings;
+Python must provide pyte as documented in the measurement context.
+
+#+begin_src sh
+# Fast-tier control/candidate on the assigned instruction counter core.
+choom -n 1000 -- python3 scripts/bench_fast.py 4869da05 068a2137 \
+  --cpu 17 --label C949
+#+end_src
+
+A supervisor decision is needed before any more implementation. Dropping the
+one-line body-sampling merge and its follow-up is a possible next variant,
+but it has not been tested and has no performance acceptance claim.
+
+Workload SHA-256 identities (unchanged from the control):
+- Org: =dcbe30f9af0e93b45ccfb5aa564f365dd225b8969dbab18fd1bfba0bb1b84f5c=
+- Rust: =dfbc8bee2889a79862285747eb7ea42b6ccfdf3eee059be8ae9bacf9706d5499=
+- Driver: =389d1e501ec394117ed7a2336e6bf35973881efc11aabfb66aefff52365027cd=
+Stats is generated by that committed driver rather than read from a file.
+
+Attribution run 1/3: sampling alone =a3e8e325= passes every case against
+=1c12cce5=. Org geometric changes are +0.0171% desktop and +0.0107%
+phone. All corrected equivalence tests pass, no corrected regression is
+present, maximum A/A deviation is 0.1412%, and maximum current MDE is
+0.9049%. Keep the sampling merge pending the other attribution results;
+the earlier wrapper-only causal hypothesis is not supported by this gate.
+
+Attribution run 2/3: revocation alone =e5b17ed6= passes every case against
+=1c12cce5=. Org geometric changes are +0.0141% desktop and -0.0073%
+phone. Every corrected equivalence test passes, with no corrected
+regression; maximum A/A deviation is 0.1325% and maximum current MDE is
+0.9049%. Keep revocation. Both passing findings retain all existing tests
+and assertions; cell-row preparation is the remaining attribution gate.
+
+Supervisor HOLD, subsequently cleared by RELEASE: no new build, test or
+measurement started during the quiet-host window.
+The third attribution gate (cells) had already started and was interrupted
+to clear the quiet-host window. It has no acceptance verdict. Sampling and
+revocation have completed passing gates; the cell candidate is already
+frozen. Resume only on RELEASE; the three-gate attribution scope is
+otherwise unchanged.
+
+** Review 2026-10-27
+:PROPERTIES:
+:ID: org:01a17eb2-e222-704d-8844-da744a9e1096
+:ADDED: [2026-10-27 Tue 11:50]
+:END:
+Verdict: land; 0 defects. Commits 56853b94 and 1ed196ee land.
+Reviewed final tip 1ed196ee against e9008360. The plan issues are resolved:
+the owner is SourceDemand and the final branch shrinks total code.
+
+SourceDemand::revoke retains one mutex acquisition and the exact transaction:
+update the matching subscriber epoch, clear its demand, optionally park,
+then construct/send the aggregate request before releasing the lock. Missing
+subscribers still lead to aggregate publication. cancel_for_retirement
+passes retain_ready=true, preserving deferred cache destruction; suspend
+passes false and retains park_if_idle's all-peer demand check. No caller-
+identity branch or extra locking/publication/destruction boundary is added.
+
+WindowPaint::sample_body_paint owns one fresh body_paint call and attaches
+Canvas's current source-search identity only when that call returns Some.
+The early ? preserves the old map closure's no-clone None path. Both call
+sites retain their exact conditions: one before planning; another after
+body/chrome/companion work when currently required. A wholly kept leaf
+still ends through end_kept_body_paint without the second query/Arc clone.
+No first sample is cached across painting, no allocation or traversal is
+added, and the default method is inline without per-view adapters.
+
+Existing tests are byte-unchanged. The retained-window query-count and
+mutating-painter regression still distinguishes one query on an undrawn
+kept frame from two around painting/revalidation. Existing source-demand,
+retirement and warm allocation assertions remain. The branch touches only
+service.rs and window.rs: 24 added, 32 removed, production net -8, tests 0.
+The cell_map merge is absent; its original implementation is retained.
+
+Reviewed the three recorded attribution receipts without rerunning them.
+Revocation e5b17ed6 and sampling a3e8e325 each pass all six corrected
+Org/Rust/Stats desktop/phone cases, with no corrected regression, valid A/A
+and the recorded power bounds. Org desktop/phone geometric changes agree
+with the card: +0.0141%/-0.0073% for revocation and +0.0171%/+0.0107%
+for sampling. Maximum null deviations are 0.1325% and 0.1412%; maximum
+current MDE is 0.9049%. Both run on core 17 against 1c12cce5.
+
+The retained helper files exactly match their isolated measured blobs, and
+their e9008360 baseline blobs equal the attribution control. These receipts
+establish the authorized per-merge gate, not an independently measured
+combined-branch result. The supervisor's three-gate cap explicitly forbids
+another comparison. The cell-only receipt ad471116 is correctly rejected:
+phone Org +0.1593% is a corrected regression, as are desktop Rust/Stats
+and phone Rust. Desktop Org +0.1067% alone is not corrected-significant.
+Earlier adverse comparisons remain recorded; they are not called passes
+merely because equivalence also passed. No extra attribution is inferred.
+
+CPU-frequency and directory-append drops remain recorded and unchanged.
+Worker records final-tip formatting, clippy and the complete serial workspace
+suite, without disabling assertions; parallel-suite flake limitations are
+retained. This review inspected source, unchanged tests and receipts only:
+no builds, test execution, terminal runs or measurements. No separate
+preexisting correctness defect was established.
