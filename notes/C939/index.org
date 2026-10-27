@@ -2,19 +2,24 @@
 :PROPERTIES:
 :CARD_ID:  C939
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C937 code volume audit 2026-10-27
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 5af088f9-b20d-428b-a0bc-2bc332248475
 :ID: org:01a17dda-ea93-72b8-84d5-0e0bcd44e769
 :ADDED: [2026-10-27 Tue 07:54]
-:CLOCK_SESSION_ID: 01a17def-903c-7843-9a1e-5df9ed3fadf3
 :END:
 :CLOCK:
 CLOCK: [2026-10-27 Tue 08:17]--[2026-10-27 Tue 08:19] => 0:02
 CLOCK: [2026-10-27 Tue 08:20]--[2026-10-27 Tue 08:21] => 0:01
-CLOCK: [2026-10-27 Tue 08:22]
+CLOCK: [2026-10-27 Tue 08:22]--[2026-10-27 Tue 08:49] => 0:27
+CLOCK: [2026-10-27 Tue 08:52]--[2026-10-27 Tue 09:03] => 0:11
+CLOCK: [2026-10-27 Tue 09:08]--[2026-10-27 Tue 09:25] => 0:17
+CLOCK: [2026-10-27 Tue 09:27]--[2026-10-27 Tue 09:35] => 0:08
+CLOCK: [2026-10-27 Tue 09:44]--[2026-10-27 Tue 09:46] => 0:02
+CLOCK: [2026-10-27 Tue 09:46]--[2026-10-27 Tue 09:47] => 0:01
+CLOCK: [2026-10-27 Tue 09:48]--[2026-10-27 Tue 09:52] => 0:04
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-27 Tue 07:58]
@@ -35,6 +40,49 @@ CLOCK: [2026-10-27 Tue 08:22]
 - Clock-in [2026-10-27 Tue 08:22]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a17def-903c-7843-9a1e-5df9ed3fadf3
+- Clock-out [2026-10-27 Tue 08:49]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17def-903c-7843-9a1e-5df9ed3fadf3
+- Clock-in [2026-10-27 Tue 08:52]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17def-903c-7843-9a1e-5df9ed3fadf3
+- Clock-out [2026-10-27 Tue 09:03]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17def-903c-7843-9a1e-5df9ed3fadf3
+- Clock-in [2026-10-27 Tue 09:08]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17def-903c-7843-9a1e-5df9ed3fadf3
+- Clock-out [2026-10-27 Tue 09:25]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17def-903c-7843-9a1e-5df9ed3fadf3
+- Clock-in [2026-10-27 Tue 09:27]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17def-903c-7843-9a1e-5df9ed3fadf3
+- Clock-out [2026-10-27 Tue 09:35]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17def-903c-7843-9a1e-5df9ed3fadf3
+- Clock-in [2026-10-27 Tue 09:44]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17dcf-496d-72a2-9d97-97f66fac4542
+- Clock-out [2026-10-27 Tue 09:46]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17dcf-496d-72a2-9d97-97f66fac4542
+- Clock-in [2026-10-27 Tue 09:46]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17def-903c-7843-9a1e-5df9ed3fadf3
+- Clock-out [2026-10-27 Tue 09:47]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17def-903c-7843-9a1e-5df9ed3fadf3
+- Clock-in [2026-10-27 Tue 09:48]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17def-903c-7843-9a1e-5df9ed3fadf3
+- Clock-out [2026-10-27 Tue 09:52]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17def-903c-7843-9a1e-5df9ed3fadf3
+- Card state STARTED → DONE [2026-10-27 Tue 09:52]
+  Note: 7dcdfaeb..f53d61f8; production -37
+  Agent: opus-5.5-medium
+  Session-ID: 5af088f9-b20d-428b-a0bc-2bc332248475
 :END:
 #+title: C939 — One action applicator for menu pickers
 #+date: 2026-10-27
@@ -63,16 +111,16 @@ Command classification is already shared by =interpret_menu_command=.
   module or trait beside =interpret_menu_command=.
 - Out of scope: accept and cancel effects, preview ownership, keymaps.
 - Done when:
-  - [ ] one default action applicator over a small menu trait (query,
+  - [X] one default action applicator over a small menu trait (query,
     cursor, selection, step, refresh) serves all four pickers;
-  - [ ] the file picker keeps its explicit-selection policy as a hook;
-  - [ ] existing picker routing tests pass unchanged, and each picker's
+  - [X] the file picker keeps its explicit-selection policy as a hook;
+  - [X] existing picker routing tests pass unchanged, and each picker's
     keys are checked in a real terminal at 100 and 54 columns;
-  - [ ] behaviour is unchanged: existing tests pass without edits to their
+  - [X] behaviour is unchanged: existing tests pass without edits to their
     assertions, and no test is deleted unless the card records why;
-  - [ ] the fast-tier instruction gate (=scripts/bench_fast.py BASE HEAD=)
+  - [X] the fast-tier instruction gate (=scripts/bench_fast.py BASE HEAD=)
     passes by equivalence against the card's base;
-  - [ ] the review worker reviews the branch before it lands.
+  - [X] the review worker reviews the branch before it lands.
 - Stop and record if: a picker needs a per-picker branch inside the shared
   applicator.
 
@@ -98,7 +146,8 @@ it; implementation starts only on its approval. The plan names:
 - the commit order, one merge per commit, and the risks.
 
 
-Approved implementation plan. Base: =3e909933115d=.
+Initial approved plan; supervisor fix round 1 refines it below.
+Base: =3e909933115d=.
 
 - Shared owner: add =MenuInteraction: SearchSelection= beside
   [[file-rev:3e909933:src/tui/search_ui.rs][interpret_menu_command]].
@@ -154,7 +203,7 @@ replace no test family with property tests; their owner effects differ.
 - Fast gate: =scripts/bench_fast.py BASE HEAD --cpu 17=, base above; require
   equivalence with its interleaved A/A null for Org/Rust/Stats, 170x48
   Left/Right and 54x30 Up/Down. This guards shared-path/code-layout effects,
-  not picker-specific instruction cost. Add no latency runs or harnesses.
+  not picker-specific instruction cost. The approved picker run is below.
 Risks are endpoint intent, no-op flags, callback order and pending Enter.
 Stop and record any need for a per-picker branch in the applicator; ask
 before any unapproved scope change. Await plan and branch review gates.
@@ -202,10 +251,15 @@ Verdict: approve the plan; 0 defects. No code is present on
   unchanged tests and terminal evidence. It proposes no extra latency run,
   measurement harness or altered gate population.
 
-* TODO One action applicator for menu pickers
+* DONE One action applicator for menu pickers
 :PROPERTIES:
 :ID: org:01a17dda-ea93-72b8-84d5-0e08b63b328f
 :ADDED: [2026-10-27 Tue 07:54]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-27 Tue 09:52] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17def-903c-7843-9a1e-5df9ed3fadf3
 :END:
 
 Write the trait and default applicator, move the pickers onto it one per
@@ -216,51 +270,236 @@ last merge commit: =scripts/bench_ab.py BASE CANDIDATE --picker-only --cpu 17=,
 with defaults. Report =measure= and wait for GO before this wall-time run.
 Keep new shared contract cases small and table-driven; replace no tests.
 
-The choice list delegates ordinary actions to =MenuInteraction=; its
-callbacks and finish effects keep their existing owner. Small table-driven
-cases reuse its recorder fixture to protect boundary notification flags,
-Unicode editing and cursor-only refresh suppression. Existing assertions
-are unchanged. Format, clippy and the choice-list suite pass.
+Fix round 1 delivers one default applicator on =SearchSelection=, with a
+no-op endpoint-intent hook. A private =menu_action!= macro lends the four
+existing query/cursor fields to its edit callback and refreshes only when
+text changes. No per-picker query/refresh implementation remains. The
+macro is a structural adapter; the default method dispatches actions
+without a picker-identity branch. FilePicker alone supplies endpoint
+intent through its existing selection-trait implementation.
 
-Cost expectation: the refactor preserves one action match per key and adds
-no scans, buffers or work on unrelated input. No speedup is claimed.
-
-The palette merge preserves named routing, availability checks and its
-viewport owner. Its unchanged suite, format and clippy pass. The only
-production change is replacing the ordinary action branches with the
-shared default and adding query/refresh capability methods.
+Endpoint intent precedes selection even when an endpoint is unchanged.
+Step/page attempts still notify at boundaries; cursor-only edits mutate
+the cursor without refreshing. Accept/cancel, pointer, resize, paste,
+client callbacks and preview ownership keep their existing owners.
 
 Line changes include blanks, comments and imports from =git diff --numstat=,
-split at the test module. Cumulative columns compare with =3e909933115d=.
+split at the test module for the card's allowed source files. Cumulative
+columns compare those files with =3e909933115d=. Production shrinks by
+37 lines; tests grow by 16 lines. The whole source change shrinks by 21.
+Each picker file loses 20 production lines; the shared owner adds 43.
 
 | Commit   | Production net | Test net | Base production net | Base test net |
 |----------+----------------+----------+---------------------+---------------|
-| 2573fe5f |            +29 |      +83 |                 +29 |           +83 |
-| d6a5f6e9 |            -11 |        0 |                 +18 |           +83 |
-| 3b533c3c |             -9 |      +24 |                  +9 |          +107 |
-| 22426278 |            -11 |        0 |                  -2 |          +107 |
+| 6eaa2501 |            +29 |      +83 |                 +29 |           +83 |
+| 532566cb |            -11 |        0 |                 +18 |           +83 |
+| e3ba2f3f |             -9 |      +24 |                  +9 |          +107 |
+| a2d7e7b6 |            -11 |        0 |                  -2 |          +107 |
+| b87fa5b5 |            -35 |      -91 |                 -37 |           +16 |
 
-The first merge grows production code because it introduces the shared
-trait and default applicator before the remaining clients migrate. The
-following merges remove their ordinary-action copies. Its added cases use
-the existing recorder fixture; boundary flags, host-owned notifications
-and cursor-only refresh suppression are observable contracts that the
-original routing cases do not distinguish.
+The initial shared owner grew before its clients migrated. Fix round 1
+removes those capability adapters and the redundant new parity cases.
+Only a 16-line extension to the existing selection-hook fixture remains:
+it proves endpoint intent precedes selection effects and still runs on
+empty and nonempty no-ops. Existing assertions remain unchanged.
 
-The palette and frame-rate choice list pass the private-terminal key
-sweep at 100 and 54 columns. Opened screenshots show fitted prompts,
-selection markers and candidate rows at both widths; Unicode cursor
-editing, empty Enter, cancellation and choice acceptance behave as before.
+Removed new tests, as requested in fix round 1:
+- =menu_action_flags_keep_boundary_attempts_distinct_from_endpoint_noops=;
+- =menu_edits_refresh_only_when_text_changes=;
+- =boundary_steps_notify_but_endpoint_noops_leave_the_client_alone=;
+- =endpoint_intent_preserves_pending_accept_and_errors_only_for_noops=.
+The existing picker suites retain parity coverage, including resolved
+routing, query editing, callbacks, async ranking and pending Enter. The
+new endpoint-order check is the only added coverage they did not provide.
+Existing allocation regressions remain; no per-row/frame loop is added.
 
-The file-picker suite, format and clippy pass with endpoint intent exposed
-as a capability hook. Its added table protects the empty/nonempty no-op
-policy and the existing pending-accept/error reset on actual movement.
-Async ranking, paste and preview tests keep their original assertions.
+Format, clippy, affected picker/search-UI tests and the full workspace
+suite pass on =2a9eef49=. All four pickers also pass a fresh key/Unicode,
+empty-Enter and cancellation sweep at 100 and 54 columns. Opened
+screenshots show fitted prompts, selected rows and retained previews; the
+private server is stopped. The revised fast gate passes.
 
-All four pickers now share one ordinary-action implementation. The mark
-picker retains its preview and pending-accept owner; its unchanged suite,
-format and clippy pass. The branch rebases cleanly onto =a193abd4=.
-Production shrinks by two physical lines overall: removing the copied
-branches pays for the typed capability adapters and shared default. The
-benefit is one behavior owner; there is no claim of the audit's estimated
-60–90 line saving. Tests grow by 107 lines; none are deleted or weakened.
+The native release base =3e909933115d= and revised candidate
+=2a9eef49801a= are retained for the single approved default comparison:
+=bench_ab.py BASE CANDIDATE --picker-only --cpu 17=.
+The supervisor approved the single run recorded below.
+
+Fix-round fast comparison: =3e909933115d= against =2a9eef49801a=, native
+bench-fast arms with Rust 1.99.0 on core 17. Every prescribed case passes
+corrected equivalence with the interleaved A/A null. Geometric ratios
+range from 0.99975 to 1.00007; the largest null deviation is 0.136% and the
+largest current model-based MDE is 0.905%. This guards shared paths and
+code layout; it does not establish picker latency or a speedup.
+
+Fix round 1 and its approved picker comparison are complete. Branch net:
+production -37, tests +16, combined -21 lines against the card base within
+its allowed source files. Branch review remains before landing.
+
+Picker comparison: one approved run, no reruns, on core 17 with clean
+native release arms and Rust 1.99.0. Control is =3e909933115d=, candidate is
+=2a9eef49801a=; the A/A null runs the control again. Defaults supply six
+rotating arm orders, one discarded warm-up per arm/size, 200 files with
+100 body lines, and 30 Down keys at 12 ms intervals per measured run.
+[[file-rev:f53d61f8:scripts/bench_ab.py][The committed harness]]
+defines these defaults at the candidate revision.
+Corpus SHA-256:
+=5e02b478692b056d16be9b8334dd0ff35db8a741e599391c4b62db0600c519d4=.
+
+Observed key-to-completed-frame latency, in milliseconds. Percentiles use
+nearest rank over 180 observed keys per arm/size, excluding the warm-up.
+No selections coalesced, and all final selections/previews completed.
+These pooled percentiles describe this cohort; keys within a run are not
+independent observations and no latency-equivalence test is implied.
+
+| Size   | Arm       |   p50 |   p75 |   p90 |   p99 |
+|--------+-----------+-------+-------+-------+-------|
+| 100x30 | Control   | 1.581 | 1.814 | 2.024 | 2.617 |
+| 100x30 | Candidate | 1.550 | 1.811 | 2.014 | 2.313 |
+| 100x30 | A/A null  | 1.729 | 1.967 | 2.093 | 2.424 |
+| 54x30  | Control   | 1.327 | 1.559 | 1.717 | 1.885 |
+| 54x30  | Candidate | 1.432 | 1.626 | 1.778 | 2.323 |
+| 54x30  | A/A null  | 1.411 | 1.544 | 1.733 | 2.057 |
+
+Desktop paired per-run p95 ratios have median candidate/control 1.011
+and null/control 1.017. Phone medians are 1.054 and 1.017, respectively;
+phone candidate/control ranges from 0.948 to 1.155 and its A/A null from
+0.877 to 1.151. The phone pooled candidate p99 is 0.437 ms above control
+and 0.266 ms above the null. This increase is retained as a review limit,
+not dismissed as equivalence or attributed to this refactor by this run.
+
+Listing-ready p50 is 16.675/16.717/16.843 ms for desktop control,
+candidate and null, and 9.526/11.790/9.424 ms on phone. Phone paired
+listing ratios have median 1.215 for candidate/control versus 0.986 for
+A/A; their ranges are 0.948–1.352 and 0.916–1.290. The observed phone
+listing increase is another review limit. Final-preview p50 is
+1.576/1.605/1.482 ms on desktop and 1.347/1.295/1.204 ms on phone.
+Readiness has only six samples per arm/size; its tails do not support a
+precise percentile claim. These are local PTY observations, not physical
+display or SSH latency. No speedup is claimed.
+
+The comparison exited successfully with both sizes complete and no
+failures. =measurement-finished= was mailed before this analysis. The
+measured revision is =2a9eef49=. Final tip =8e6c6609= incorporates the
+subsequent C940 test cleanup from main. All five C939 source files are
+identical to the measured revision. Format, clippy and the full workspace
+suite pass on that final tip. The already running workspace check finished
+during supervisor HOLD; no new job was started afterward. The measurement
+was not rerun. Temporary UI fixtures and screenshots are cleaned up;
+retained arms and the approved receipt remain available.
+
+
+Phone-only confirmation: the supervisor approved one additional run with
+exactly the same retained arms and recipe, adding only
+=--picker-sizes 54x30=. It exited successfully with all 180 keys observed
+per arm, no coalesced selections, and every final selection/preview ready.
+=measurement-finished= was mailed immediately after completion.
+
+Both phone cohorts are shown below in milliseconds. Percentiles use
+nearest rank. Listing readiness has only six samples per arm/run, so its
+p90 and p99 are both the observed maximum, not a precise tail estimate.
+
+| Run     | Arm       | Listing p50 |    p75 |    p90 |    p99 |
+|---------+-----------+-------------+--------+--------+--------|
+| First   | Control   |       9.526 | 10.203 | 10.286 | 10.286 |
+| First   | Candidate |      11.790 | 12.344 | 12.845 | 12.845 |
+| First   | A/A null  |       9.424 | 10.251 | 12.288 | 12.288 |
+| Confirm | Control   |      10.150 | 11.795 | 11.956 | 11.956 |
+| Confirm | Candidate |      11.833 | 12.502 | 12.741 | 12.741 |
+| Confirm | A/A null  |      11.741 | 11.803 | 12.332 | 12.332 |
+
+| Run     | Arm       | Key p50 |   p75 |   p90 |   p99 |
+|---------+-----------+---------+-------+-------+-------|
+| First   | Control   |   1.327 | 1.559 | 1.717 | 1.885 |
+| First   | Candidate |   1.432 | 1.626 | 1.778 | 2.323 |
+| First   | A/A null  |   1.411 | 1.544 | 1.733 | 2.057 |
+| Confirm | Control   |   1.399 | 1.610 | 1.774 | 2.440 |
+| Confirm | Candidate |   1.214 | 1.518 | 1.752 | 2.457 |
+| Confirm | A/A null  |   1.259 | 1.515 | 1.716 | 2.390 |
+
+Listing-ready samples occupy roughly 10 ms and 12 ms bands in every arm.
+The confirmation's ordinary medians (mean of the middle two samples) are
+10.959 ms control, 12.140 ms candidate and 11.760 ms null. These differ
+from the table's nearest-rank p50. Paired listing-ready median ratios are
+1.113 candidate/control and 1.039 null/control, versus 1.215 and 0.986 in
+the first run. The broad confirmation ranges are 0.860–1.297 and
+0.838–1.225, respectively. The A/A null also moves into the upper band.
+
+The earlier 0.437 ms candidate/control key-p99 gap is 0.017 ms in the
+confirmation; candidate/control/null p99 are 2.457/2.440/2.390 ms. Paired
+per-run key-p95 median ratios are 1.002 and 0.944 for candidate and null.
+The supervisor accepts the confirmation as clearing the initial phone
+concern: shared bimodal readiness and the confirmation's near-equal key
+tails do not support attributing the first run's increase to C939. This
+acceptance does not turn the small cohort into a latency-equivalence test.
+No fix or further measurement is authorized or attempted.
+
+Final integration: rebase onto main =c6a6dbad= gives tip =b87fa5b5=.
+All five C939 source files remain identical to measured =2a9eef49=.
+Format, clippy and the full workspace suite passed once on the rebased
+tip. The worktree is clean. No additional measurement was run.
+
+** Review 2026-10-27
+Phone interpretation superseded by the supervisor-accepted confirmation above.
+:PROPERTIES:
+:ID: org:01a17e41-3608-76c0-95cf-5a327fe7fbdb
+:ADDED: [2026-10-27 Tue 09:46]
+:END:
+Verdict: land; 0 defects found. Reviewed tip =8e6c6609= against
+=2c3a3a05=. Per commit: 438e3628, 8c016e93, 1eb54ac2, 36319c00 and
+8e6c6609 land as the final revised implementation. Performance acceptance
+must retain the phone limitations below; latency equivalence is not proven.
+
+[[file-rev:f53d61f8:src/tui/search_ui.rs][search_ui.rs:141–160 and 1336–1360]]
+owns one default action applicator and one structural edit adapter. The
+macro lends existing query/cursor fields to the callback; it is not a
+picker-identity switch. The default method branches only on actions.
+The supervisor-approved revision removes per-picker adapter methods and
+leaves the explicit-selection hook in FilePicker's existing trait impl.
+No custom picker branch is hidden in the shared code.
+
+Endpoint intent runs before endpoint selection, including no-op endpoints.
+FilePicker marks only nonempty results explicit; a no-op does not clear
+pending Enter or preview errors. Actual movement still invokes selection_key
+and clears both. Step/page attempts call step and report true even when
+clamped/empty, preserving choice-list notification and viewport effects.
+Endpoints return actual movement. Edits refresh only for QueryEdit::Changed;
+cursor-only edits still mutate the cursor and return false. The actual key
+payload and release filtering remain with each adapter.
+
+Choice-list callbacks, palette acceptance, file root/accept/cancel and mark
+publication remain at their original sites. In particular, mark preview's
+pending acceptance reset and show_selection call still depend on the same
+returned flag: an unchanged endpoint retains pending Enter, while steps
+and changed queries refresh. Mouse, paste, resize, keymaps and preview
+ownership are unchanged. Existing test-module bodies in all four picker
+files are byte-identical to the base. The only final test addition extends
+the existing selection-hook fixture to prove endpoint order and no-ops;
+removed intermediate tests are explicitly authorized and recorded.
+
+Production shrinks by exactly 37 physical lines: each picker loses 20,
+shared search_ui adds 43. Tests grow by 16; branch net is -21. All five
+changed files have identical blobs at measured =2a9eef49= and reviewed
+=8e6c6609=. Worker records final-tip fmt, clippy, full workspace success and
+100/54-column terminal checks; this review ran none of those again.
+
+The recorded fast gate passes all six prescribed Org/Rust/Stats cases,
+with the A/A and equivalence conclusions stated in the card. Its control
+is the approved card base 3e909933, not the later integration base. The
+single retained-release picker receipt uses clean arms, matching Rust,
+core 17, default corpus/orders and both sizes. Both sizes completed with
+no failures or coalesced selections. The card's desktop/phone paired p95
+and readiness figures agree with the receipt.
+
+The evidence supports functional completion and fast-path equivalence,
+not an unqualified picker-latency "no regression" statement. On phone,
+candidate pooled p99 is about 0.437 ms above control and 0.266 ms above
+null; paired per-run p95 median is 1.054 versus null 1.017. Listing-ready
+median ratio is 1.215 versus null 0.986. The broad paired ranges and six
+readiness samples neither establish causation nor exclude regression.
+Desktop results do not remove that phone uncertainty. Keep the card's
+explicit caveats and no-speedup claim; do not describe this receipt as
+latency equivalence. No further comparison is requested by this review.
+
+No separate preexisting defect was established. This review used source,
+test diffs and existing receipts only. No builds, tests, terminal runs or
+measurements were started during HOLD or after RELEASE.
