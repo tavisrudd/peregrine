@@ -56,27 +56,19 @@ fn hidden_views_fit_the_screen_when_they_return() {
     std::fs::remove_file(path).unwrap();
 }
 
-/// Exercise the actual resize arm in an isolated process with a real terminal.
-/// The child queues input so no timing assumption is needed to reach the arm.
 #[cfg(unix)]
-#[test]
-fn startup_same_size_report_keeps_the_event_loop_projection() {
-    use crate::tui::{bootstrap, interaction_input::InputEvent, presenter, run_core_loop};
-    use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
-
-    if !private_loop_terminal(
-        "OV_TEST_SAME_SIZE_RESIZE_CHILD",
-        "tui::tests::navigation_fit::startup_same_size_report_keeps_the_event_loop_projection",
-    ) {
-        return;
-    }
-
-    let path = Path::new("browser-demo/examples/welcome.org");
-    let source = crate::document::OutlineDocument::from_source(
-        &crate::mode::ORG_MODE,
-        include_str!("../../../browser-demo/examples/welcome.org"),
-        path,
-    );
+fn with_loop_fixture<T>(
+    text: &str,
+    path: &Path,
+    run: impl FnOnce(
+        &crate::document::OutlineDocument,
+        &mut crate::tui::presenter::UiOutput,
+        &mut crate::tui::bootstrap::Initialized<'_>,
+    ) -> T,
+    after: impl FnOnce(T, &crate::tui::bootstrap::Initialized<'_>),
+) {
+    use crate::tui::{bootstrap, presenter};
+    let source = crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, text, path);
     let mut output = presenter::UiOutput::stdout();
     let guard = presenter::TerminalGuard::new(&output).unwrap();
     let mut initialized = bootstrap::initialize(
@@ -88,31 +80,60 @@ fn startup_same_size_report_keeps_the_event_loop_projection() {
         &mut output,
     )
     .unwrap();
-    let app = &initialized.runtime.navigation.app;
-    assert_eq!((app.width, app.height), (124, 40));
-    assert_eq!(app.rendered_width, 124);
-    assert_eq!(app.frame_layout().rects.body.width, 124);
-    let projection = app.view.clone();
-    initialized.runtime.frame.input.deferred_event =
-        Some(InputEvent::synthetic(Event::Resize(124, 40)));
-    initialized
-        .runtime
-        .frame
-        .input
-        .typeahead
-        .push_back(InputEvent::synthetic(Event::Key(KeyEvent::new(
-            KeyCode::Char('-'),
-            KeyModifiers::ALT,
-        ))));
-    run_core_loop(&source, None, &mut output, &mut initialized).unwrap();
+    let result = run(&source, &mut output, &mut initialized);
     guard.finish().unwrap();
-    assert!(
-        initialized.runtime.navigation.stage_rx.is_none(),
-        "same-size report started a render job"
-    );
-    assert!(
-        std::sync::Arc::ptr_eq(&projection, &initialized.runtime.navigation.app.view),
-        "same-size report replaced the startup projection"
+    after(result, &initialized);
+}
+
+/// Exercise the actual resize arm in an isolated process with a real terminal.
+/// The child queues input so no timing assumption is needed to reach the arm.
+#[cfg(unix)]
+#[test]
+fn startup_same_size_report_keeps_the_event_loop_projection() {
+    use crate::tui::{interaction_input::InputEvent, run_core_loop};
+    use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
+
+    if !private_loop_terminal(
+        "OV_TEST_SAME_SIZE_RESIZE_CHILD",
+        "tui::tests::navigation_fit::startup_same_size_report_keeps_the_event_loop_projection",
+    ) {
+        return;
+    }
+
+    let path = Path::new("browser-demo/examples/welcome.org");
+    with_loop_fixture(
+        include_str!("../../../browser-demo/examples/welcome.org"),
+        path,
+        |source, output, initialized| {
+            let app = &initialized.runtime.navigation.app;
+            assert_eq!((app.width, app.height), (124, 40));
+            assert_eq!(app.rendered_width, 124);
+            assert_eq!(app.frame_layout().rects.body.width, 124);
+            let projection = app.view.clone();
+            initialized.runtime.frame.input.deferred_event =
+                Some(InputEvent::synthetic(Event::Resize(124, 40)));
+            initialized
+                .runtime
+                .frame
+                .input
+                .typeahead
+                .push_back(InputEvent::synthetic(Event::Key(KeyEvent::new(
+                    KeyCode::Char('-'),
+                    KeyModifiers::ALT,
+                ))));
+            run_core_loop(source, None, output, initialized).unwrap();
+            projection
+        },
+        |projection, initialized| {
+            assert!(
+                initialized.runtime.navigation.stage_rx.is_none(),
+                "same-size report started a render job"
+            );
+            assert!(
+                std::sync::Arc::ptr_eq(&projection, &initialized.runtime.navigation.app.view),
+                "same-size report replaced the startup projection"
+            );
+        },
     );
 }
 
@@ -335,7 +356,6 @@ fn private_loop_terminal_driven(
 #[cfg(unix)]
 #[test]
 fn warmed_left_right_event_loop_does_not_allocate() {
-    use crate::tui::{bootstrap, presenter};
     use crossterm::event::KeyCode;
     if !private_loop_terminal(
         "OV_TEST_MOTION_LOOP_ALLOCATION_CHILD",
@@ -347,41 +367,35 @@ fn warmed_left_right_event_loop_does_not_allocate() {
     let fixture =
         crate::test_fixtures::FixtureDir::new(&[("loop-allocation.org", text.as_bytes())]);
     let path = fixture.path().join("loop-allocation.org");
-    let source = crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, text, &path);
-    let mut output = presenter::UiOutput::stdout();
-    let guard = presenter::TerminalGuard::new(&output).unwrap();
-    let mut initialized = bootstrap::initialize(
-        &source,
+    with_loop_fixture(
+        text,
         &path,
-        None,
-        false,
-        bootstrap::Startup::default(),
-        &mut output,
-    )
-    .unwrap();
-    assert_loop_motion_allocations(
-        &source,
-        &mut output,
-        &mut initialized,
-        &path,
-        &[KeyCode::Right, KeyCode::Left],
-        |nav| {
-            (
-                nav.app
-                    .point
-                    .as_ref()
-                    .map_or(usize::MAX, |point| point.byte()),
-                0,
-            )
+        |source, output, initialized| {
+            assert_loop_motion_allocations(
+                source,
+                output,
+                initialized,
+                &path,
+                &[KeyCode::Right, KeyCode::Left],
+                |nav| {
+                    (
+                        nav.app
+                            .point
+                            .as_ref()
+                            .map_or(usize::MAX, |point| point.byte()),
+                        0,
+                    )
+                },
+            );
         },
+        |(), _| {},
     );
-    guard.finish().unwrap();
 }
 
 #[cfg(unix)]
 #[test]
 fn warmed_source_horizontal_and_vertical_event_loop_does_not_allocate() {
-    use crate::tui::{bootstrap, presenter, FileLink, SourceView};
+    use crate::tui::{FileLink, SourceView};
     use crossterm::event::KeyCode;
     if !private_loop_terminal(
         "OV_TEST_SOURCE_LOOP_ALLOCATION_CHILD",
@@ -399,47 +413,41 @@ fn warmed_source_horizontal_and_vertical_event_loop_does_not_allocate() {
         }
     }
     let _fixture = Fixture(&path);
-    let source = crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, "", &path);
-    let mut output = presenter::UiOutput::stdout();
-    let guard = presenter::TerminalGuard::new(&output).unwrap();
-    let mut initialized = bootstrap::initialize(
-        &source,
+    with_loop_fixture(
+        "",
         &path,
-        None,
-        false,
-        bootstrap::Startup::default(),
-        &mut output,
-    )
-    .unwrap();
-    let mut view = SourceView::open(
-        &FileLink {
-            path: path.clone(),
-            revision: None,
-            line: Some(4),
-            column: Some(9),
-            search: None,
+        |source, output, initialized| {
+            let mut view = SourceView::open(
+                &FileLink {
+                    path: path.clone(),
+                    revision: None,
+                    line: Some(4),
+                    column: Some(9),
+                    search: None,
+                },
+                124,
+                40,
+            )
+            .unwrap();
+            view.wait_for_outline();
+            view.wait_until("source loop fixture readiness", |view| {
+                view.first_viewport_ready() && !view.waiting()
+            });
+            initialized.runtime.navigation.install_initial_source(view);
+            assert_loop_motion_allocations(
+                source,
+                output,
+                initialized,
+                &path,
+                &[KeyCode::Right, KeyCode::Left, KeyCode::Down, KeyCode::Up],
+                |nav| {
+                    let mark = nav.source_view.as_ref().expect("source owner").mark();
+                    (mark.line, mark.column)
+                },
+            );
         },
-        124,
-        40,
-    )
-    .unwrap();
-    view.wait_for_outline();
-    view.wait_until("source loop fixture readiness", |view| {
-        view.first_viewport_ready() && !view.waiting()
-    });
-    initialized.runtime.navigation.install_initial_source(view);
-    assert_loop_motion_allocations(
-        &source,
-        &mut output,
-        &mut initialized,
-        &path,
-        &[KeyCode::Right, KeyCode::Left, KeyCode::Down, KeyCode::Up],
-        |nav| {
-            let mark = nav.source_view.as_ref().expect("source owner").mark();
-            (mark.line, mark.column)
-        },
+        |(), _| {},
     );
-    guard.finish().unwrap();
 }
 
 /// Exercise the actual loop with observed cursor-publication permits. Warm
