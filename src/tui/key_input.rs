@@ -164,7 +164,7 @@ fn lost_or(error: io::Error) -> io::Error {
 
 /// Where events come from: crossterm, or a script in tests.
 pub(super) trait Source {
-    fn poll(&mut self, timeout: Duration) -> io::Result<bool>;
+    fn poll(&mut self, timeout: Duration) -> io::Result<PollResult>;
     fn read(&mut self) -> io::Result<Event>;
     fn read_stamped(&mut self) -> io::Result<(Event, Instant, Instant)> {
         let event = self.read()?;
@@ -175,6 +175,19 @@ pub(super) trait Source {
     fn ended(&mut self) -> Option<InputEnded> {
         None
     }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum PollResult {
+    Ready,
+    Timeout,
+    Worker,
+}
+
+enum Lookahead {
+    Event(ObservedRaw),
+    Expired,
+    Worker,
 }
 
 struct Terminal;
@@ -316,8 +329,14 @@ pub(super) fn watch_for_hangup() {
 }
 
 impl Source for Terminal {
-    fn poll(&mut self, timeout: Duration) -> io::Result<bool> {
-        event::poll(timeout).map_err(lost_or)
+    fn poll(&mut self, timeout: Duration) -> io::Result<PollResult> {
+        if event::poll(timeout).map_err(lost_or)? {
+            Ok(PollResult::Ready)
+        } else if worker_ready() {
+            Ok(PollResult::Worker)
+        } else {
+            Ok(PollResult::Timeout)
+        }
     }
 
     fn read(&mut self) -> io::Result<Event> {
@@ -418,6 +437,7 @@ pub(super) struct Decoder {
     pending: Pending,
     terminal_region: Option<(usize, usize)>,
     escape_window: Duration,
+    deferred_escape_until: Option<Instant>,
 }
 
 impl Default for Decoder {
@@ -426,6 +446,7 @@ impl Default for Decoder {
             pending: Pending::default(),
             terminal_region: None,
             escape_window: ESC_WINDOW,
+            deferred_escape_until: None,
         }
     }
 }
@@ -436,9 +457,10 @@ static DIRECT_DECODER: Mutex<Decoder> = Mutex::new(Decoder {
     pending: Pending::new(),
     terminal_region: None,
     escape_window: ESC_WINDOW,
+    deferred_escape_until: None,
 });
 thread_local! {
-    static STREAM_DECODER: std::cell::RefCell<Decoder> = const { std::cell::RefCell::new(Decoder { pending: Pending::new(), terminal_region: None, escape_window: ESC_WINDOW }) };
+    static STREAM_DECODER: std::cell::RefCell<Decoder> = const { std::cell::RefCell::new(Decoder { pending: Pending::new(), terminal_region: None, escape_window: ESC_WINDOW, deferred_escape_until: None }) };
 }
 fn with_decoder<T>(work: impl FnOnce(&mut Decoder) -> T) -> T {
     if listener_enabled() {
@@ -602,8 +624,9 @@ pub(super) fn readiness(timeout: Duration) -> io::Result<Readiness> {
 /// The UI owns this decoder in both modes, including cursor query retention.
 pub(super) fn read_observed() -> io::Result<InputEvent> {
     with_decoder(|decoder| {
-        let observed = decoder.read_observed(&mut Terminal)?;
-        Ok(local_observed(observed, decoder.terminal_region))
+        decoder
+            .read_observed(&mut Terminal)
+            .map(|observed| local_observed(observed, decoder.terminal_region))
     })
 }
 
@@ -675,7 +698,31 @@ fn arrow(letter: KeyEvent) -> Option<KeyCode> {
 impl Decoder {
     pub(super) fn poll(&mut self, source: &mut impl Source, timeout: Duration) -> io::Result<bool> {
         if !self.pending.is_empty() {
-            return Ok(true);
+            let Some(deadline) = self.deferred_escape_until else {
+                return Ok(true);
+            };
+            let now = Instant::now();
+            if now >= deadline {
+                self.deferred_escape_until = None;
+                return Ok(true);
+            }
+            let wait = timeout.min(deadline.saturating_duration_since(now));
+            let reached_deadline = wait == deadline.saturating_duration_since(now);
+            if let Some(ended) = source.ended() {
+                return Err(ended.into());
+            }
+            let ready = source.poll(wait)?;
+            return match source.ended() {
+                Some(ended) => Err(ended.into()),
+                None => Ok(match ready {
+                    PollResult::Ready => true,
+                    PollResult::Timeout if reached_deadline || Instant::now() >= deadline => {
+                        self.deferred_escape_until = None;
+                        true
+                    }
+                    PollResult::Timeout | PollResult::Worker => false,
+                }),
+            };
         }
         // A hangup or a fatal signal during the wait wakes it (see
         // `watch_for_hangup` and `fatal_signal`), so it checks once on each
@@ -686,7 +733,7 @@ impl Decoder {
         let ready = source.poll(timeout)?;
         match source.ended() {
             Some(ended) => Err(ended.into()),
-            None => Ok(ready),
+            None => Ok(ready == PollResult::Ready),
         }
     }
 
@@ -696,6 +743,7 @@ impl Decoder {
     }
 
     pub(super) fn read_observed(&mut self, source: &mut impl Source) -> io::Result<InputEvent> {
+        self.deferred_escape_until = None;
         let first = match self.pending.pop_front() {
             Some(event) => event,
             None => {
@@ -712,7 +760,16 @@ impl Decoder {
         let mut escape_wait = None;
         let decoded = match press(&first.event) {
             Some(key) if key.code == KeyCode::Esc && key.modifiers.is_empty() => {
-                let decoded = self.fold_alt(first, source)?;
+                let Some(decoded) = self.fold_alt(first, source)? else {
+                    // This call's contract has no wake-only result. A Null
+                    // release is already inert throughout input dispatch;
+                    // the Esc remains queued for the next turn.
+                    return Ok(InputEvent::synthetic(Event::Key(KeyEvent::new_with_kind(
+                        KeyCode::Null,
+                        KeyModifiers::NONE,
+                        KeyEventKind::Release,
+                    ))));
+                };
                 // Still a lone Esc: the window, or the next unrelated event,
                 // decided it, and the time until now is the decoder's wait.
                 if press(&decoded.event).is_some_and(|key| key.code == KeyCode::Esc) {
@@ -786,32 +843,57 @@ impl Decoder {
         &mut self,
         mut esc: ObservedRaw,
         source: &mut impl Source,
-    ) -> io::Result<ObservedRaw> {
-        let Some(second) = self.next_within_window(source, esc.started + self.escape_window)?
-        else {
-            esc.ready_at = esc.started + self.escape_window;
-            return Ok(esc);
+    ) -> io::Result<Option<ObservedRaw>> {
+        let deadline = esc.started + self.escape_window;
+        let second = match self.next_within_window(source, deadline)? {
+            Lookahead::Event(second) => second,
+            Lookahead::Expired => {
+                esc.ready_at = Instant::now();
+                return Ok(Some(esc));
+            }
+            Lookahead::Worker => {
+                if Instant::now() >= deadline {
+                    esc.ready_at = Instant::now();
+                    return Ok(Some(esc));
+                }
+                self.pending.push_front(esc);
+                self.deferred_escape_until = Some(deadline);
+                return Ok(None);
+            }
         };
         let Some(key) = press(&second.event) else {
             esc.ready_at = second.ready_at;
             self.pending.push_front(second);
-            return Ok(esc);
+            return Ok(Some(esc));
         };
         if key.code == KeyCode::Esc || key.modifiers.contains(KeyModifiers::ALT) {
             esc.ready_at = second.ready_at;
             self.pending.push_front(second);
-            return Ok(esc);
+            return Ok(Some(esc));
         }
         if matches!(key.code, KeyCode::Char('[' | 'O')) && key.modifiers.is_empty() {
-            let Some(third) =
-                self.next_within_window(source, second.ready_at + self.escape_window)?
-            else {
-                esc.ready_at = second.ready_at + self.escape_window;
-                self.pending.push_front(second);
-                return Ok(esc);
+            let arrow_deadline = second.ready_at + self.escape_window;
+            let third = match self.next_within_window(source, arrow_deadline)? {
+                Lookahead::Event(third) => third,
+                Lookahead::Expired => {
+                    esc.ready_at = Instant::now();
+                    self.pending.push_front(second);
+                    return Ok(Some(esc));
+                }
+                Lookahead::Worker => {
+                    if Instant::now() >= arrow_deadline {
+                        esc.ready_at = Instant::now();
+                        self.pending.push_front(second);
+                        return Ok(Some(esc));
+                    }
+                    self.pending.push_front(second);
+                    self.pending.push_front(esc);
+                    self.deferred_escape_until = Some(arrow_deadline);
+                    return Ok(None);
+                }
             };
             if let Some(code) = press(&third.event).and_then(arrow) {
-                return Ok(ObservedRaw {
+                return Ok(Some(ObservedRaw {
                     event: Event::Key(KeyEvent::new_with_kind(
                         code,
                         KeyModifiers::ALT,
@@ -819,14 +901,14 @@ impl Decoder {
                     )),
                     started: esc.started.min(second.started).min(third.started),
                     ready_at: third.ready_at,
-                });
+                }));
             }
             esc.ready_at = third.ready_at;
             self.pending.push_front(third);
             self.pending.push_front(second);
-            return Ok(esc);
+            return Ok(Some(esc));
         }
-        Ok(ObservedRaw {
+        Ok(Some(ObservedRaw {
             event: Event::Key(KeyEvent::new_with_kind(
                 key.code,
                 key.modifiers | KeyModifiers::ALT,
@@ -834,29 +916,28 @@ impl Decoder {
             )),
             started: esc.started.min(second.started),
             ready_at: second.ready_at,
-        })
+        }))
     }
 
     fn next_within_window(
         &mut self,
         source: &mut impl Source,
         deadline: Instant,
-    ) -> io::Result<Option<ObservedRaw>> {
+    ) -> io::Result<Lookahead> {
         let event = if let Some(event) = self.pending.pop_front() {
-            Some(event)
-        } else if source.poll(Self::timeout_until(deadline, Instant::now()))? {
-            Some(ObservedRaw::read(source)?)
+            event
         } else {
-            None
+            match source.poll(Self::timeout_until(deadline, Instant::now()))? {
+                PollResult::Ready => ObservedRaw::read(source)?,
+                PollResult::Timeout => return Ok(Lookahead::Expired),
+                PollResult::Worker => return Ok(Lookahead::Worker),
+            }
         };
-        if event
-            .as_ref()
-            .is_some_and(|event| event.ready_at > deadline)
-        {
-            self.pending.push_front(event.unwrap());
-            return Ok(None);
+        if event.ready_at > deadline {
+            self.pending.push_front(event);
+            return Ok(Lookahead::Expired);
         }
-        Ok(event)
+        Ok(Lookahead::Event(event))
     }
 
     fn timeout_until(deadline: Instant, now: Instant) -> Duration {
@@ -1100,6 +1181,123 @@ mod tests {
     }
 
     #[test]
+    fn worker_wakes_defer_escape_expiry_for_default_and_custom_windows() {
+        struct EarlyWorker {
+            bytes: VecDeque<(Event, Instant)>,
+            polls: usize,
+            worker_ready: bool,
+        }
+        impl Source for EarlyWorker {
+            fn poll(&mut self, _: Duration) -> io::Result<PollResult> {
+                self.polls += 1;
+                if self.worker_ready {
+                    Ok(PollResult::Worker)
+                } else if self.bytes.is_empty() {
+                    Ok(PollResult::Timeout)
+                } else {
+                    Ok(PollResult::Ready)
+                }
+            }
+            fn read(&mut self) -> io::Result<Event> {
+                self.bytes
+                    .pop_front()
+                    .map(|(event, _)| event)
+                    .ok_or_else(|| io::Error::other("read without terminal input"))
+            }
+            fn read_stamped(&mut self) -> io::Result<(Event, Instant, Instant)> {
+                self.bytes
+                    .pop_front()
+                    .map(|(event, at)| (event, at, at))
+                    .ok_or_else(|| io::Error::other("read without terminal input"))
+            }
+        }
+
+        for (escape_window, key_delay) in [
+            (ESC_WINDOW, Duration::from_millis(5)),
+            (Duration::from_millis(500), Duration::from_millis(100)),
+        ] {
+            let started = Instant::now() - (escape_window - key_delay / 2);
+            let mut source = EarlyWorker {
+                bytes: VecDeque::from([(esc(), started), (ch('x'), started + key_delay)]),
+                polls: 0,
+                worker_ready: true,
+            };
+            let mut decoder = Decoder {
+                escape_window,
+                ..Decoder::default()
+            };
+
+            let deferred = decoder.read_observed(&mut source).unwrap();
+            assert!(matches!(
+                deferred.event,
+                Event::Key(KeyEvent {
+                    code: KeyCode::Null,
+                    kind: KeyEventKind::Release,
+                    ..
+                })
+            ));
+            assert!(deferred.stamp.is_none());
+            assert_eq!(deferred.escape_wait, None);
+            assert_eq!(
+                decoder.pending.front().map(|event| &event.event),
+                Some(&esc())
+            );
+            assert_eq!(decoder.deferred_escape_until, Some(started + escape_window));
+            assert!(!decoder.poll(&mut source, Duration::from_secs(1)).unwrap());
+            assert_eq!(source.polls, 2, "sticky worker readiness must yield once");
+
+            source.worker_ready = false;
+            assert!(decoder.poll(&mut source, Duration::from_secs(1)).unwrap());
+            let alt = decoder.read_observed(&mut source).unwrap();
+            assert_eq!(alt.event, key(KeyCode::Char('x'), KeyModifiers::ALT));
+            assert_eq!(alt.stamp.unwrap().started, started);
+            assert_eq!(alt.escape_wait, None);
+
+            let started = Instant::now() - escape_window - Duration::from_millis(1);
+            let mut expired_source = EarlyWorker {
+                bytes: VecDeque::from([(esc(), started)]),
+                polls: 0,
+                worker_ready: true,
+            };
+            let mut expired_decoder = Decoder {
+                escape_window,
+                ..Decoder::default()
+            };
+            let escaped = expired_decoder.read_observed(&mut expired_source).unwrap();
+            assert_eq!(escaped.event, esc());
+            assert!(escaped
+                .escape_wait
+                .is_some_and(|until| until >= started && until <= Instant::now()));
+            assert!(expired_decoder.pending.is_empty());
+            assert!(!expired_decoder
+                .poll(&mut expired_source, Duration::from_secs(1))
+                .unwrap());
+            assert_eq!(expired_source.polls, 2, "expired Esc must not spin");
+        }
+    }
+
+    #[test]
+    fn expired_escape_wait_uses_observation_time_not_a_future_deadline() {
+        for escape_window in [ESC_WINDOW, Duration::from_millis(500)] {
+            let started = Instant::now() - escape_window - Duration::from_millis(1);
+            let mut decoder = Decoder {
+                escape_window,
+                ..Decoder::default()
+            };
+            decoder.pending.push_back(ObservedRaw {
+                event: esc(),
+                started,
+                ready_at: started,
+            });
+            let input = decoder.read_observed(&mut Script(VecDeque::new())).unwrap();
+            assert_eq!(input.event, esc());
+            assert!(input
+                .escape_wait
+                .is_some_and(|until| until <= Instant::now()));
+        }
+    }
+
+    #[test]
     fn configured_window_sets_both_escape_prefixed_arrow_deadlines() {
         let at = Instant::now();
         for (delay, expected) in [
@@ -1145,9 +1343,9 @@ mod tests {
     fn zero_escape_window_requests_zero_poll_and_keeps_lone_escape() {
         struct TimeoutSource(Vec<Duration>);
         impl Source for TimeoutSource {
-            fn poll(&mut self, timeout: Duration) -> io::Result<bool> {
+            fn poll(&mut self, timeout: Duration) -> io::Result<PollResult> {
                 self.0.push(timeout);
-                Ok(false)
+                Ok(PollResult::Timeout)
             }
             fn read(&mut self) -> io::Result<Event> {
                 unreachable!("a zero-timeout poll found no input")
@@ -1224,8 +1422,12 @@ mod tests {
     struct Script(VecDeque<Event>);
 
     impl Source for Script {
-        fn poll(&mut self, _: Duration) -> io::Result<bool> {
-            Ok(!self.0.is_empty())
+        fn poll(&mut self, _: Duration) -> io::Result<PollResult> {
+            Ok(if self.0.is_empty() {
+                PollResult::Timeout
+            } else {
+                PollResult::Ready
+            })
         }
 
         fn read(&mut self) -> io::Result<Event> {
@@ -1243,10 +1445,10 @@ mod tests {
     }
 
     impl Source for Waking {
-        fn poll(&mut self, _: Duration) -> io::Result<bool> {
+        fn poll(&mut self, _: Duration) -> io::Result<PollResult> {
             self.waits += 1;
             self.lost = true;
-            Ok(true)
+            Ok(PollResult::Ready)
         }
 
         fn read(&mut self) -> io::Result<Event> {
@@ -1521,8 +1723,8 @@ mod tests {
     fn ordinary_observed_input_adds_no_allocations() {
         struct Repeated;
         impl Source for Repeated {
-            fn poll(&mut self, _: Duration) -> io::Result<bool> {
-                Ok(true)
+            fn poll(&mut self, _: Duration) -> io::Result<PollResult> {
+                Ok(PollResult::Ready)
             }
             fn read(&mut self) -> io::Result<Event> {
                 Ok(ch('x'))

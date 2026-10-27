@@ -1268,7 +1268,11 @@ wake. Tree-only views and viewport previews always answer with point.
   sessions retain that direct path. The same decoder folds an ESC before a key (or =ESC ESC [ C=) into the key with Alt; a lone Esc carries
   the end of its =ESC_WINDOW= wait, which the interaction timer records as an
   =EscapeWait= phase ahead of Queue; every wait in the
-  event loop goes through it, never =crossterm::event= directly. It also ends the
+  event loop goes through it, never =crossterm::event= directly. A worker-only
+  wake leaves an unresolved Esc queued; the event loop services the worker
+  before polling that Esc again, and only the expired deadline releases it.
+  The wake itself is a synthetic Null release with no interaction stamp or
+  =EscapeWait=. It also ends the
   viewer, as a quit, when input ends for good (=InputEnded=: terminal hangup or fatal
   signal). Crossterm's =use-dev-tty= feature selects its level-triggered Unix
   =poll= source. Readable terminal bytes stay ready when a simultaneous SIGWINCH

@@ -718,7 +718,7 @@ pub(super) fn assert_rearmed_wait_for_test() {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers, MouseEvent};
+    use crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseEvent};
     fn key(code: KeyCode) -> Event {
         Event::Key(KeyEvent::new(code, KeyModifiers::NONE))
     }
@@ -1421,9 +1421,22 @@ mod tests {
             loop {
                 wait();
                 let input = super::super::read_observed().unwrap();
-                if !matches!(input.event, Event::Resize(..)) {
-                    return input;
+                if matches!(input.event, Event::Resize(..)) {
+                    continue;
                 }
+                if matches!(
+                    input.event,
+                    Event::Key(KeyEvent {
+                        code: KeyCode::Null,
+                        kind: KeyEventKind::Release,
+                        ..
+                    })
+                ) {
+                    assert!(input.stamp.is_none());
+                    assert_eq!(input.escape_wait, None);
+                    continue;
+                }
+                return input;
             }
         }
         marker("UTF8_SEND");
