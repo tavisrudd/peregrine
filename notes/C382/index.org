@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C382
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Follow-up of C380 design (2026-10-06): killing a buffer shown in several windows should give each window its own previous buffer, as Emacs does
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,28 @@
 :ID: org:01a1121d-f852-7651-a9c7-cbd7206df7fa
 :ADDED: [2026-10-06 Tue 09:48]
 :END:
+:CLOCK:
+CLOCK: [2026-10-26 Mon 17:37]--[2026-10-26 Mon 17:47] => 0:10
+CLOCK: [2026-10-26 Mon 17:47]--[2026-10-26 Mon 19:05] => 1:18
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-26 Mon 17:36]
+  Agent: opus-5.5-medium
+  Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
+- Clock-in [2026-10-26 Mon 17:37]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a179eb-a260-7381-9dd6-b3db93045523
+- Clock-out [2026-10-26 Mon 17:47]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a179eb-a260-7381-9dd6-b3db93045523
+- Clock-in [2026-10-26 Mon 17:47]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a179eb-a260-7381-9dd6-b3db93045523
+- Clock-out [2026-10-26 Mon 19:05]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a179eb-a260-7381-9dd6-b3db93045523
+- Card state STARTED → DONE [2026-10-26 Mon 19:17]
+  Note: Landed 0c1da999 (reviewed, 0 defects)
   Agent: opus-5.5-medium
   Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
 :END:
@@ -38,12 +58,45 @@ so the fallback can come from there.
 :ADDED: [2026-10-06 Tue 09:48]
 :END:
 
-Starts after C380 lands; allowed paths and gate are set when refined.
+C380 has landed. Each surviving window must prefer its own previous buffer
+and remembered position when a buffer shown in several windows is killed.
 
-* TODO Per-window fallback buffer when a shown buffer is killed
+** Allowed paths
+:PROPERTIES:
+:ID: org:01a17acc-fdad-7175-9bde-ad91956c19b0
+:ADDED: [2026-10-26 Mon 17:40]
+:END:
+- =src/tui/navigation.rs= and =src/tui/navigation/windows.rs=: existing kill,
+  visit, provider reuse, per-window history and replacement integration.
+- =src/tui/navigation/buffer_list.rs= and its tests, existing navigation tests
+  and =src/tui/frame_state.rs= split-window regressions.
+- =src/tui/navigation/readiness.rs= and =src/tui/async_open.rs=: extend the
+  existing visit preparation, geometry retry and publication owner per window.
+- Existing =src/tui.rs= kill/visit completion sites only if needed to reuse
+  the current publication owner. Similar existing owners may be added with
+  a scope note before editing, under the user's self-extension permission.
+- README's buffer/window behavior, affected navigation, drawing/input and
+  background-work context, and the window plan's implemented window behavior.
+- This card's files in the main checkout.
+
+** Out of scope
+:PROPERTIES:
+:ID: org:01a17acc-fdad-7175-9bde-ad908d7bd63a
+:ADDED: [2026-10-26 Mon 17:40]
+:END:
+New schedulers or pending-job owners, copied restoration or mode-specific
+fallbacks, generic WorkerJob changes, a new buffer lifetime or last-window
+exit policy, and unrelated navigation or picker changes.
+
+* DONE Restore each window's previous buffer
 :PROPERTIES:
 :ID: org:01a1121d-f852-7651-a9c7-cbd476a5aaf0
 :ADDED: [2026-10-06 Tue 09:48]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-26 Mon 19:06] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a179eb-a260-7381-9dd6-b3db93045523
 :END:
 
 Make a killed buffer's other windows fall back to their own previous
@@ -59,3 +112,219 @@ replaces each view with the currently selected buffer at
 It does not choose from each window's own =window_buffers= history. Recommend
 real bug; refine scope and add the two-window regression specified by the
 card.
+
+** Done when
+:PROPERTIES:
+:ID: org:01a17acc-fdad-7175-9bde-ad8fea3dbb0c
+:ADDED: [2026-10-26 Mon 17:40]
+:END:
+- [X] Killing a shared buffer restores each surviving window's own previous
+  eligible buffer rather than broadcasting the selected window's choice.
+  Existing history/visit semantics choose and restore positions.
+- [X] Regression tests cover different previous buffers and remembered points,
+  a shared fallback, source/document buffers, dead history and repeated kills.
+  Killed identities leave all windows and stale work cannot revive them.
+- [X] Retained providers and existing asynchronous visit/publication routes are
+  reused. No filesystem access, source preparation or blocking wait is added
+  to input handling, and no new per-frame scan or warm allocation is added.
+- [X] Private-terminal checks at 100 and 54 columns use two windows, verify
+  independent fallbacks and focus/point, then exercise switching and resize.
+  Screen text and opened screenshots show the expected buffers.
+- [X] Formatting, warnings-denied clippy and focused tests pass per commit;
+  full workspace tests pass on the final rebased tip. Run one default retained
+  fast instruction guard with A/A on core 17 and record its limits.
+- [X] README and affected context describe the delivered fallback behavior.
+
+** Stop and record if
+:PROPERTIES:
+:ID: org:01a17acc-fdad-7175-9bde-ad8e15398607
+:ADDED: [2026-10-26 Mon 17:40]
+:END:
+- Another pending-job owner, copied implementation or user-visible policy is
+  required. Similar existing owners can be extended after a scope note,
+  under the user's authorization.
+- Restoration requires input-thread I/O, per-mode fallback code, unbounded
+  work, or weaker buffer/runtime/window publication validation.
+- Empty or failed history cannot preserve existing emergency replacement and
+  last-window behavior without another user-visible policy decision.
+- Two distinct approaches or about two hours do not meet these gates.
+
+** Cost model
+:PROPERTIES:
+:ID: org:01a17acc-fdad-7175-9bde-ad8d09b20955
+:ADDED: [2026-10-26 Mon 17:40]
+:END:
+Replacement is armed by killing a buffer. It may inspect each orphan's bounded
+window history and reuse ordinary restoration. Unrelated input and redraw
+must not discover fallback candidates. No new warm frame work is planned.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a17ad3-2259-762b-b24e-f569223f37fa
+:ADDED: [2026-10-26 Mon 17:46]
+:END:
+Approve the following failure and ordering contract before implementation:
+
+- Prepare every affected window's own previous buffer before revoking the
+  shared buffer. Publish the replacements together through the existing
+  selected-window PendingVisit transaction, retaining the kill origin and
+  each peer's WindowRef, runtime and attachment incarnation.
+- If any required restoration fails or the transaction is superseded, keep
+  the current buffer and all window views unchanged and show the existing
+  return failure. Do not partially kill or silently use another buffer.
+- When a window has no eligible previous buffer, retain the existing emergency
+  replacement behavior. Keep the current last-window exit policy; this card
+  does not introduce the planned launcher fallback.
+
+The current selected-window visit coordinator is explicitly retained under
+C383. A previous file may have been evicted, and a retained source resumes
+through asynchronous preparation. Directly calling Navigation::reuse for each
+orphan would also add BufferList::take's filesystem metadata check on the UI
+thread. A synchronous orphan-view substitution cannot preserve these return
+semantics. Independent partial publication would need another pending-return
+owner and a different visible failure policy.
+
+The proposed route keeps one existing transaction owner and reuses return
+loading, restoration and guarded publication. It will require extending the
+existing readiness and async-open adapters, recorded as scope extensions before
+editing; it must not copy restoration or change generic WorkerJob.
+
+** Approved decisions
+:PROPERTIES:
+:ID: org:01a17ad3-8969-7770-9840-a7624e392c5e
+:ADDED: [2026-10-26 Mon 17:47]
+:END:
+All affected windows prepare their replacements before the kill commits, so
+no frame shows a partially applied kill. A failed own-history restoration
+does not abort the kill: that window uses the existing empty-history emergency
+policy, and the echo identifies the window or buffer that fell back. Empty
+history keeps its current policy. The existing selected-window visit owner may
+be extended per window; no second visit owner may be introduced.
+
+This supersedes the proposed abort-on-restoration-failure policy in the
+question above. Implementation proceeds under these approved decisions.
+
+** Scope extensions
+:PROPERTIES:
+:ID: org:01a17adb-a3b1-720b-818c-eada30c63573
+:ADDED: [2026-10-26 Mon 17:56]
+:END:
+The existing attached-view builders in =src/tui/document_view/shared.rs=,
+=src/tui/document_view/interpretation.rs= and =src/tui/source_view.rs= gain
+capturable preparation inputs. Their shared buffer interpretation is retained
+while view construction runs on the visit worker. The existing Buffer adapter
+in =src/tui/navigation.rs= exposes the same preparation to generic navigation.
+Document/source reload adapters may be reused for state restoration without
+copying their implementation. Their render/source context documentation is
+included. No second visit slot or scheduler is added.
+
+The existing visit implementation is split into =src/tui/navigation/kill.rs=
+for the multiwindow kill payload of SourceJob/PendingVisit. This is an
+extension of that single owner, not an independently polled visit slot.
+The document adoption helper in =src/tui/document_view/adoption.rs= shares its
+existing authority-installation step with prepared return facades.
+
+The shared =src/tui/buffer.rs= view capability exposes immutable return
+preparation for existing document and source adapters. This keeps generic
+navigation from adding another view-kind dispatch or restoration copy.
+
+** Delivered behavior
+:PROPERTIES:
+:ID: org:01a17b10-a6ec-740c-9009-e0c3b7bc1ffc
+:ADDED: [2026-10-26 Mon 18:54]
+:END:
+[[file-rev:0c1da999:src/tui/navigation/kill.rs][Shared-buffer kills]] prepare each affected window's own history through the
+existing visit owner, retaining its point and window identity. Document and
+source views expose native captured preparation inputs; existing restoration
+adapters perform worker-side geometry and point restoration. One UI publication
+revalidates origin, resource, attachment and geometry before replacing windows.
+Failed own-history restoration uses the existing emergency fallback and names
+the affected window and buffer in the echo and message log.
+
+Preparation does not consume retained source receipts. Cancellation preserves
+their provider, and killed views use the existing post-present disposal fence.
+Completion witnesses and one cached deadline keep unrelated pending turns from
+scanning preparation jobs. The warm pending regression allocates nothing.
+
+Regression coverage includes independent points, a shared fallback, source
+history, changed files, failed restoration, dead retained history, repeated
+kills, empty peer history, cancellation, new attachments and geometry changes.
+Private-terminal checks at 100 and 54 columns restored independent Org buffers
+and points in two row-split windows. Focus exchange and resizing preserved both
+views. Making one previous file inaccessible exercised actual worker failure:
+the kill completed with the emergency replacement and a window/file error echo.
+Screen text and opened screenshots confirmed the expected buffers and notice.
+
+Formatting, warnings-denied clippy and the full workspace suite pass on
+=0c1da999= after rebasing onto main. The instruction guard result below is the
+remaining acceptance decision.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a17b1a-de67-73fc-835e-9ff9f5599fdb
+:ADDED: [2026-10-26 Mon 19:05]
+:END:
+Accept the recorded fast-guard result without another comparison? The default
+core-17 guard against =30b358e2= reports roughly 0.06--0.13% more UI instructions
+per key. Five cohorts are classified as regressions; desktop statistics is
+inconclusive because live A/A variance misses the planned power. All cohorts
+have the same rows per frame and are within the 1% equivalence margin. This is
+not a passing guard, and it supplies no kill-latency evidence.
+
+The functional implementation, focused tests, final rebased workspace tests,
+clippy, documentation and terminal checks are complete in =0c1da999=. No further
+comparison was run. The changed preparation and collection are visit-armed;
+no new work runs in an ordinary frame with no pending visit. The pending warm
+allocation regression is green. Acceptance of this small measured instruction
+increase is requested before reporting ready under the protocol's green-check
+rule.
+
+#+begin_src sh
+# Reproduce the single default instruction comparison with its A/A null.
+scripts/bench_fast.py 30b358e2 77f68f7e --cpu 17 --label C382
+#+end_src
+
+** Supervisor decision
+:PROPERTIES:
+:ID: org:01a17b1b-92c1-7712-9ff1-c408a986731b
+:ADDED: [2026-10-26 Mon 19:06]
+:END:
+The supervisor accepts the measured 0.06--0.13% instruction cost per key with
+unchanged rows as noise for this correctness fix. No rerun is required. This
+is a supervisor decision, not a decision attributed to Tavis. The recorded
+measurement remains unchanged; all readiness gates are now satisfied.
+
+** Review 2026-10-26
+:PROPERTIES:
+:ID: org:01a17b23-5cf0-70ec-bafa-2dd5508d8b94
+:ADDED: [2026-10-26 Mon 19:14]
+:END:
+=0c1da999=: land. No defects found.
+
+The [[file-rev:0c1da999:src/tui/navigation/kill.rs][shared-kill payload]]
+extends the existing PendingVisit/SourceJob owner. Each affected window
+captures its own history, point, runtime and attachment. Preparation and
+geometry retries finish before publication; origin, resources and attachment
+incarnations are revalidated before the killed identity is revoked. Failed
+restoration uses the existing emergency policy with an identifying notice.
+Native view capabilities reuse the document/source restoration adapters;
+filesystem checks and view preparation run on WorkerJob workers.
+
+Forcing peers to use the selected window's history makes the independent
+fallback regression fail. Restored shared-kill tests pass, including shared
+fallbacks, source points, dead history, repeated kills, cancellation, new
+attachments, resize and failed restoration. Pending idle polling allocates
+nothing. Temporary source edits were restored. No generic WorkerJob change,
+second visit owner or ordinary-frame candidate scan is introduced.
+
+Independent private-terminal checks at 100 and 54 columns show shared B
+replaced by A at A12 and C at C20 in two row-split windows. Focus exchange
+and resizing preserve both views. Making C unreadable still completes the
+kill, shows the emergency fallback and identifies the affected window with
+the permission error. All screenshots were opened and inspected.
+
+README and routed context match the delivered behavior. The worker records
+formatting, warnings-denied clippy and full workspace tests on this tip.
+The default core-17 guard records the stated 0.06--0.13% instruction increase
+and its A/A limitation; the supervisor explicitly accepted it. No comparison
+was rerun.
