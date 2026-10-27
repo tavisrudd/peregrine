@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C385
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Discovered during C380 (two live windows), 2026-10-06
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,28 @@
 :ID: org:01a11262-958e-7746-bbe3-eacc19b277a1
 :ADDED: [2026-10-06 Tue 11:03]
 :END:
+:CLOCK:
+CLOCK: [2026-10-26 Mon 19:49]--[2026-10-26 Mon 20:18] => 0:29
+CLOCK: [2026-10-26 Mon 20:30]--[2026-10-26 Mon 20:50] => 0:20
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-26 Mon 19:49]
+  Agent: opus-5.5-medium
+  Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
+- Clock-in [2026-10-26 Mon 19:49]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a179f0-569b-77a0-9fe1-7e49049c014a
+- Clock-out [2026-10-26 Mon 20:18]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a179f0-569b-77a0-9fe1-7e49049c014a
+- Clock-in [2026-10-26 Mon 20:30]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a179f0-569b-77a0-9fe1-7e49049c014a
+- Clock-out [2026-10-26 Mon 20:50]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a179f0-569b-77a0-9fe1-7e49049c014a
+- Card state STARTED → DONE [2026-10-26 Mon 20:53]
+  Note: Landed 4e1b49aa, 33cd7aa1 (reviewed, 0 defects after one fix round)
   Agent: opus-5.5-medium
   Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
 :END:
@@ -25,7 +45,12 @@
 :ADDED: [2026-10-06 Tue 11:03]
 :END:
 
-A window that is not selected (parked in =attached_windows=) does not reload, change major mode or report file changes until it is selected. Emacs reverts and redisplays every window showing a changed buffer; a visible parked window should too.
+A file-backed resource displayed in a parked split window is not included in
+the current disk-monitor subscription, so it does not become stale or show a
+file-change notice until selected. A visible parked window should receive the
+same freshness notice as the selected window. Reload remains explicit through
+=C-l=; this task does not automatically reread or change a parked buffer's
+major mode.
 
 * Scope and gate
 :PROPERTIES:
@@ -33,15 +58,64 @@ A window that is not selected (parked in =attached_windows=) does not reload, ch
 :ADDED: [2026-10-06 Tue 11:03]
 :END:
 
-Allowed paths and gate are set when the card is refined.
+Allowed paths: =src/tui.rs=, =src/tui/navigation.rs=,
+=src/tui/file_monitor.rs= and their tests; =src/tui/tests/navigation_fit.rs=;
+=README.md=; =docs/context/navigation-and-pickers.org=,
+=docs/context/background-work.org= and =docs/context/drawing-and-input.org=.
 
-* TODO Reload and file-change notices for parked windows
+The existing session-owned =FileMonitor= remains the only monitor owner and
+worker. It watches the selected displayed file resource plus at most one
+file resource for each other currently visible frame window: the parked
+count is bounded by =FrameDisplay::others.len()=. It does not watch buried
+buffers, hidden windows or picker origins. The monitor deduplicates paths
+while retaining every visible resource that must receive freshness updates.
+Unchanged resource-set reconciliation must reuse monitor-owned storage and
+allocate nothing on the UI loop.
+
+A parked window is one of the painted frame's other content windows, not a
+buried buffer. Its displayed file-backed Org, Markdown or source resource
+becomes stale and gets the existing file-change notice when disk changes.
+With two split file windows, changing the parked pane's file must update its
+stale marker and show the existing notice without changing focus.
+
+* DONE Reload and file-change notices for parked windows
 :PROPERTIES:
 :ID: org:01a11262-958e-7746-bbe3-eac967a0eb2e
 :ADDED: [2026-10-06 Tue 11:03]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-26 Mon 20:17] \\
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a179f0-569b-77a0-9fe1-7e49049c014a
+:END:
 
-Refine before dispatch.
+Extend the visible-resource set passed to the existing monitor owner so a
+file displayed in a parked split window receives freshness updates while the
+selected window remains focused. Keep the watcher bounded by the painted
+frame: one selected resource plus at most one resource for each entry in
+=FrameDisplay::others=, with path deduplication inside the existing monitor.
+Do not poll buried buffers, hidden windows or picker origins.
+
+Done when:
+- [X] The existing =FileMonitor= observes all and only file-backed resources
+  currently displayed by the selected and other painted frame windows, with
+  at most one resource per window and deduplicated disk paths.
+- [X] Regressions prove a disk change marks the parked resource stale and
+  publishes the existing notice, including windows sharing a path, while
+  excluding buried and non-file resources.
+- [X] A warm reconciliation regression records zero UI-thread allocations
+  when the visible resource set is unchanged; the default fast-build
+  instruction guard passes with its A/A null.
+- [X] Private-tmux checks at 100 and 54 columns show the parked pane update
+  after its file changes without a focus switch; screenshots are opened and
+  inspected.
+- [X] Formatting, warning-free clippy, relevant tests, full workspace tests
+  and =c check= pass after rebasing onto =main=.
+
+Stop and record if: complete visible-window resource collection would require
+a second monitor owner, monitoring hidden or buried resources, or changing the
+existing notice or reload behavior. Ask before expanding beyond the selected
+and currently painted frame resources.
 
 Reproduction (2026-10-26). Opened alpha.org and beta.org in separate split
 windows at 100 columns, focused Alpha, then changed beta.org on disk. After
@@ -54,3 +128,98 @@ the selected navigation provider at
 [[file-rev:cfcbce53:src/tui/navigation.rs][navigation.rs:2093-2104]].
 Recommend small-fix; subscribe all visible window resources and publish
 freshness per window.
+
+The resource set is bounded by the frame's presented windows: one selected
+resource and no more parked resources than =FrameDisplay::others.len()=. The
+existing monitor owner reconciles this set as one subscription and one worker;
+repeated paths are observed once and freshness is published to every matching
+visible resource.
+
+Implementation: [[file-rev:33cd7aa1:src/tui/file_monitor.rs][The existing monitor subscription]] now receives the selected
+resource and the resource from each other painted frame layout. Path polling
+stays in one cancellable worker; every visible resource sharing a changed path
+receives the observation. Resource eligibility is shared between selected and
+parked windows.
+
+Validation: the parked-resource identity and eligibility regressions and all
+file-monitor tests pass. Formatting, workspace clippy and the full post-rebase
+workspace suite pass. The fast instruction guard against =061223a8= passes all
+six motion cohorts with its A/A null; the largest null deviation is 0.190%.
+The lane check passes. The guard measures instructions, not latency. A private
+terminal shows the parked pane's stale marker and the existing change echo
+while Alpha remains selected; =C-l= reloads Beta. Both panes remain visible at
+54 columns, with Beta's stale marker. The 100- and 54-column screenshots were
+opened.
+
+** Review 2026-10-26
+:PROPERTIES:
+:ID: org:01a17b67-e747-73fa-9ac4-7dadc4f2f2cb
+:ADDED: [2026-10-26 Mon 20:29]
+:END:
+=ac401a04=: fix first. One P2 defect.
+
+1. P2: [[file-rev:33cd7aa1:src/tui/file_monitor.rs][FileMonitor::reconcile, lines 45–63]]
+   treats resource order as subscription identity. The
+   [[file-rev:33cd7aa1:src/tui.rs][selected-first collection, lines 4870–4881]]
+   changes from A,B to B,A when focus changes between two painted windows,
+   although the visible resource set is unchanged. Reconciliation cancels
+   the worker, rebuilds baselines and starts another observer on the UI
+   thread. An independent test reversing the same two resource Arcs changes
+   subscription 7 to 8 and records allocations. This misses the card's
+   unchanged-set zero-allocation gate; the shipped regression checks only
+   identical order. Compare membership without allocation, or supply a stable
+   window order, preserving every distinct resource sharing a disk path.
+   Add a focus-order regression that retains the subscription and allocates
+   nothing. Temporary test edits were restored.
+
+The monitor owner and disk-poll worker are reused. The bound is one selected
+resource plus at most one per painted =FrameDisplay::others= entry; buried,
+hidden, removed or replaced resources leave the next reconciled subscription.
+Paths are deduplicated while observations reach all matching visible resources.
+Disk I/O and reload preparation remain off the UI thread. Membership checking
+still visits the bounded visible set each loop; it is not newly event-armed.
+
+Monitor and parked-resource regressions pass. Independent private-terminal
+checks at 100 and 54 columns show Beta becoming stale while Alpha remains
+focused, with the existing notice. Returning to Beta and pressing =C-l=
+loads its changed bytes and clears stale state. All four screenshots were
+opened. Return alone deliberately retains old content: the card and README
+require explicit =C-l=, rather than automatic reload on focus return.
+
+The pre-fix guard result did not exercise focus-order subscription churn.
+The worker records final workspace tests and clippy as passing. No other
+defects were found.
+
+Fix round 1: [[file-rev:33cd7aa1:src/tui/file_monitor.rs][monitor comparison]]
+now keeps an unchanged visible resource membership across focus reordering.
+The common unchanged-order path remains a single pass; the allocation-free
+membership fallback handles reorderings. Its regression reverses the two
+visible resource identities and confirms zero allocations and an unchanged
+subscription and receiver. All 11 file-monitor tests pass. The fast guard
+against =8908024c= passes all six cohorts with its A/A null; it is
+instruction-only and does not measure latency. Formatting, clippy and the
+full post-rebase workspace suite pass.
+
+** Review 2026-10-26 round 1
+:PROPERTIES:
+:ID: org:01a17b7d-2b6e-74aa-9b17-3d0b4cea5b62
+:ADDED: [2026-10-26 Mon 20:52]
+:END:
+=33cd7aa1=: land. No defects found; finding 1 is resolved.
+
+[[file-rev:33cd7aa1:src/tui/file_monitor.rs][Shared reconciliation]] keeps the subscription, receiver, baselines and worker
+when focus merely reorders visible resource identities. The ordered fast path
+remains linear; the fallback scans the bounded membership without allocating.
+Distinct resource identities sharing a path remain distinct subscription members.
+
+The shipped focus-order regression passes and fails deterministically with the
+parent comparison restored, observing 28 allocations instead of zero. All
+file-monitor tests pass. An independent temporary regression also confirms that
+adding, removing or replacing a resource restarts the subscription, while
+repeated reorderings and duplicate occurrences retain it with zero allocations
+and unchanged baselines. Temporary review changes were restored.
+
+The exact-tip fast-guard receipt passes all cohorts with interleaved A/A against
+=8908024c=. It measures instructions rather than latency. No comparison was
+rerun. This re-review covers finding 1 only; the prior 100/54 presentation
+checks remain applicable because the fix changes subscription identity alone.
