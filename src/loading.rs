@@ -114,6 +114,21 @@ fn read_file_snapshot_after(
     read: impl FnOnce(&mut fs::File, &WorkerPermit) -> io::Result<Vec<u8>>,
     after_read: impl FnOnce(),
 ) -> io::Result<Arc<ResourceData>> {
+    read_file_snapshot_with_origin(path, permit, read, after_read, |file, permit| {
+        read_origin(file, Some(permit))
+    })
+}
+
+fn read_file_snapshot_with_origin(
+    path: &Path,
+    permit: &WorkerPermit,
+    read: impl FnOnce(&mut fs::File, &WorkerPermit) -> io::Result<Vec<u8>>,
+    after_read: impl FnOnce(),
+    origin: impl FnOnce(
+        &fs::File,
+        &WorkerPermit,
+    ) -> io::Result<Option<Arc<crate::resource::OriginDescriptor>>>,
+) -> io::Result<Arc<ResourceData>> {
     permit.check().map_err(io::Error::other)?;
     let mut file = open_candidate(path)?;
     let before = file.metadata()?;
@@ -127,6 +142,12 @@ fn read_file_snapshot_after(
     }
     let bytes = read(&mut file, permit)?;
     after_read();
+    let origin = origin(&file, permit)?;
+    let backing = if origin.is_some() {
+        fs::canonicalize(path)?
+    } else {
+        path.to_owned()
+    };
     let after = file.metadata()?;
     let current = fs::metadata(path)?;
     permit.check().map_err(io::Error::other)?;
@@ -138,7 +159,11 @@ fn read_file_snapshot_after(
             "File changed while loading; try C-l again",
         ));
     }
-    Ok(ResourceData::from_file_snapshot(bytes, path, stamp))
+    let mut resource = ResourceData::from_file_snapshot(bytes, &backing, stamp);
+    Arc::get_mut(&mut resource)
+        .expect("private snapshot")
+        .origin = origin;
+    Ok(resource)
 }
 
 #[cfg(unix)]
@@ -224,6 +249,10 @@ pub(crate) fn load_after_snapshot(
     raw: impl FnOnce(&Path, Option<&str>, &'static MajorMode, usize) -> io::Result<LoadedText>,
 ) -> io::Result<Envelope> {
     let mode = preferred.unwrap_or_else(|| mode::mode_for(path));
+    let disk_snapshot = !crate::frontend::is_virtual(path)
+        && pin.is_none()
+        && !mode.is_special()
+        && !crate::paths::is_stdin_buffer(path);
     let (mut resource, styled) = if crate::frontend::is_virtual(path) {
         let permit =
             permit.ok_or_else(|| io::Error::other("resource loading requires a worker"))?;
@@ -231,7 +260,7 @@ pub(crate) fn load_after_snapshot(
             crate::frontend::read(permit, path, pin, false).expect("registered resource")?,
             None,
         )
-    } else if pin.is_none() && !mode.is_special() && !crate::paths::is_stdin_buffer(path) {
+    } else if disk_snapshot {
         let permit =
             permit.ok_or_else(|| io::Error::other("resource loading requires a worker"))?;
         let resource =
@@ -253,11 +282,18 @@ pub(crate) fn load_after_snapshot(
             loaded.styled,
         )
     };
-    if resource.authority.is_none() && !crate::paths::is_stdin_buffer(path) {
+    if resource.authority.is_none() && !disk_snapshot && !crate::paths::is_stdin_buffer(path) {
         attach_origin(&mut resource, path, permit)?;
     }
     let presented = if resource.origin.is_some() && resource.authority.is_none() {
-        let canonical = std::fs::canonicalize(path)?;
+        let canonical = if disk_snapshot {
+            resource
+                .backing_path
+                .clone()
+                .expect("disk snapshot backing")
+        } else {
+            fs::canonicalize(path)?
+        };
         Arc::get_mut(&mut resource)
             .ok_or_else(|| {
                 io::Error::other("mounted namespace admission requires a private snapshot")
@@ -280,8 +316,8 @@ pub(crate) fn load_after_snapshot(
     })
 }
 
-/// Mounted resources carry the same optional origin descriptor as socket reads.
-/// This runs only on a worker and never turns the origin into physical backing.
+/// Non-disk envelopes keep their existing optional mounted-origin policy.
+/// Ordinary disk snapshots read the origin inside the descriptor transaction.
 pub(crate) fn attach_origin(
     resource: &mut Arc<ResourceData>,
     path: &Path,
@@ -290,15 +326,34 @@ pub(crate) fn attach_origin(
     #[cfg(not(target_os = "linux"))]
     let _ = (resource, path, permit);
     #[cfg(target_os = "linux")]
+    if permit.is_some() {
+        let file = match open_candidate(path) {
+            Ok(file) => file,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+            Err(error) => return Err(error),
+        };
+        Arc::get_mut(resource)
+            .ok_or_else(|| io::Error::other("origin admission requires a private snapshot"))?
+            .origin = read_origin(&file, permit)?;
+    }
+    Ok(())
+}
+
+fn read_origin(
+    file: &fs::File,
+    permit: Option<&WorkerPermit>,
+) -> io::Result<Option<Arc<crate::resource::OriginDescriptor>>> {
+    #[cfg(not(target_os = "linux"))]
+    let _ = (file, permit);
+    #[cfg(target_os = "linux")]
     if let Some(permit) = permit {
-        use std::os::unix::ffi::OsStrExt;
+        use std::os::fd::AsRawFd;
         permit.check().map_err(io::Error::other)?;
-        let path = std::ffi::CString::new(path.as_os_str().as_bytes()).map_err(io::Error::other)?;
         let mut bytes = [0u8; 32768];
-        // SAFETY: both C strings and the writable fixed-size buffer live through this call.
+        // SAFETY: the descriptor and writable fixed-size buffer outlive this call.
         let count = unsafe {
-            libc::getxattr(
-                path.as_ptr(),
+            libc::fgetxattr(
+                file.as_raw_fd(),
                 c"user.ov.origin".as_ptr(),
                 bytes.as_mut_ptr().cast(),
                 bytes.len(),
@@ -310,18 +365,16 @@ pub(crate) fn attach_origin(
                 error.raw_os_error(),
                 Some(libc::ENODATA | libc::EOPNOTSUPP | libc::ENOENT)
             ) {
-                return Ok(());
+                return Ok(None);
             }
             return Err(error);
         }
         permit.check().map_err(io::Error::other)?;
         let value = serde_json::from_slice(&bytes[..count as usize]).map_err(io::Error::other)?;
-        let origin = crate::resource::OriginDescriptor::decode(&value)?;
-        Arc::get_mut(resource)
-            .ok_or_else(|| io::Error::other("origin admission requires a private snapshot"))?
-            .origin = Some(Arc::new(origin));
+        return crate::resource::OriginDescriptor::decode(&value)
+            .map(|origin| Some(Arc::new(origin)));
     }
-    Ok(())
+    Ok(None)
 }
 
 #[cfg(target_os = "linux")]
@@ -330,6 +383,100 @@ mod tests {
     use super::*;
     use std::fs::FileTimes;
     use std::os::unix::{ffi::OsStrExt, fs::symlink};
+
+    fn set_origin(file: &fs::File, physical: &str) {
+        use std::os::fd::AsRawFd;
+        let bytes =
+            serde_json::to_vec(&serde_json::json!({"path":physical,"cwd":"/origin"})).unwrap();
+        // SAFETY: the open descriptor and immutable JSON buffer outlive the call.
+        assert_eq!(
+            unsafe {
+                libc::fsetxattr(
+                    file.as_raw_fd(),
+                    c"user.ov.origin".as_ptr(),
+                    bytes.as_ptr().cast(),
+                    bytes.len(),
+                    0,
+                )
+            },
+            0
+        );
+    }
+
+    #[test]
+    fn origin_and_bytes_share_the_descriptor_and_final_validation() {
+        let fixture = crate::test_fixtures::FixtureDir::new(&[
+            ("file.org", b"* Before\n"),
+            ("next.org", b"* After!\n"),
+        ]);
+        let path = fixture.path().join("file.org");
+        let replacement = fixture.path().join("next.org");
+        let original = fs::File::open(&path).unwrap();
+        set_origin(&original, "/origin/before.org");
+        let next = fs::File::open(&replacement).unwrap();
+        set_origin(&next, "/origin/after.org");
+        let modified = original.metadata().unwrap().modified().unwrap();
+        next.set_times(FileTimes::new().set_modified(modified))
+            .unwrap();
+        let result = read_file_snapshot_with_origin(
+            &path,
+            &WorkerPermit::for_test(),
+            read_raw_checked,
+            || {},
+            |file, permit| {
+                // Replacement at the old pathname-xattr seam, with equal mtime/size.
+                fs::rename(&replacement, &path).unwrap();
+                let origin = read_origin(file, Some(permit))?;
+                assert_eq!(
+                    origin.as_ref().unwrap().path,
+                    Path::new("/origin/before.org")
+                );
+                Ok(origin)
+            },
+        );
+        assert!(result
+            .err()
+            .unwrap()
+            .to_string()
+            .contains("changed while loading"));
+        let accepted = read_file_snapshot(&path, &WorkerPermit::for_test()).unwrap();
+        assert_eq!(accepted.text().unwrap(), "* After!\n");
+        assert_eq!(
+            accepted.origin.as_ref().unwrap().path,
+            Path::new("/origin/after.org")
+        );
+    }
+
+    #[test]
+    fn origin_mutation_before_final_validation_rejects_the_snapshot() {
+        let fixture = crate::test_fixtures::FixtureDir::new(&[("file.org", b"* Content\n")]);
+        let path = fixture.path().join("file.org");
+        let file = fs::File::open(&path).unwrap();
+        set_origin(&file, "/origin/before.org");
+        // Force a known old mtime; the injected metadata mutation has a distinct stamp
+        // without waiting for a clock tick or for another thread to be scheduled.
+        file.set_times(FileTimes::new().set_modified(std::time::SystemTime::UNIX_EPOCH))
+            .unwrap();
+        let result = read_file_snapshot_with_origin(
+            &path,
+            &WorkerPermit::for_test(),
+            read_raw_checked,
+            || {},
+            |file, permit| {
+                let origin = read_origin(file, Some(permit))?;
+                set_origin(file, "/origin/after.org");
+                file.set_times(FileTimes::new().set_modified(
+                    std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1),
+                ))?;
+                Ok(origin)
+            },
+        );
+        assert!(result
+            .err()
+            .unwrap()
+            .to_string()
+            .contains("changed while loading"));
+    }
 
     #[test]
     fn metadata_prefix_bounds_lines_and_bytes_and_reuses_the_stamp() {

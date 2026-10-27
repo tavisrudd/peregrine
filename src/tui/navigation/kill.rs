@@ -388,6 +388,7 @@ impl Navigation {
         if retry {
             let saved = prepared.windows[0].mark.clone().unwrap();
             return KillProgress::Retry(Box::new(Visit::Pending(PendingVisit {
+                origin: None,
                 saved,
                 route: Return::Kill,
                 reload: None,
@@ -785,7 +786,7 @@ impl Navigation {
                                         column: None,
                                     },
                                     resource,
-                                    resource.modified,
+                                    permit,
                                 )
                         });
                     let mut fresh = if target.runtime.is_none() || reload {
@@ -831,6 +832,7 @@ impl Navigation {
             ));
         }
         Visit::Pending(PendingVisit {
+            origin: None,
             saved,
             route: Return::Kill,
             reload: None,

@@ -24,6 +24,14 @@ be selected on any displayed row they cross; clipped modes bound fallback to
 the body width. Ordinary wheel remains unrestricted; only native-picker body
 fallback is bounded.
 
+Source return workers validate the retained full FileStamp before resuming.
+A changed generation loads fresh content through the existing source loader;
+failed loading leaves the displayed origin usable. Complete missing source
+snapshots still resume from memory through the same return receipt. The original
+provider remains in that receipt while a fresh candidate is prepared. Fresh
+completion carries the expected retained runtime, active mode and resource;
+UI admission rejects a killed or replaced target before creating its provider.
+
 Source payloads move through the shared provider lease envelopes when borrowed
 for reopening. The source startup's empty stand-in buffer is never drawn: the
 event loop presents no frame while the initial source job is pending, so the

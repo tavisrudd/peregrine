@@ -18,6 +18,7 @@ pub(super) struct SourceReceipt {
     pub key: super::navigation::BufferKey,
     pub runtime: Option<super::buffer_store::RuntimeId>,
     pub active: Option<super::buffer_store::RuntimeId>,
+    resource: Arc<crate::resource::ResourceData>,
     slot: Mutex<Option<SourceProvider>>,
     ready: AtomicBool,
     wanted: AtomicBool,
@@ -39,6 +40,7 @@ impl SourceReceipt {
             key: view.mark_key(),
             runtime: view.runtime(),
             active,
+            resource: view.resource.clone(),
             slot: Mutex::new(Some(view)),
             ready: AtomicBool::new(true),
             wanted: AtomicBool::new(false),
@@ -82,6 +84,8 @@ impl SourceReceipt {
                 receipt: self.clone(),
                 epoch,
                 ready_signal: AtomicBool::new(false),
+                fresh: Arc::new(Mutex::new(None)),
+                delivered: AtomicBool::new(false),
             },
             send,
         )
@@ -141,6 +145,15 @@ impl Drop for SourceReturn {
     }
 }
 
+/// A changed-file candidate retains the original receipt's publication proofs.
+/// Rejection retires the uninstalled view through the shared disposal helper.
+pub(super) struct FreshSource {
+    pub runtime: Option<super::buffer_store::RuntimeId>,
+    pub active: Option<super::buffer_store::RuntimeId>,
+    pub resource: Arc<crate::resource::ResourceData>,
+    pub view: super::entry_view::Retired<Box<SourceView>>,
+}
+
 /// An ordinary open or a readiness-only owned resume. Dropping the latter
 /// releases the request, while Navigation continues to own its receipt.
 pub(super) enum SourceJob {
@@ -151,6 +164,8 @@ pub(super) enum SourceJob {
         receipt: Arc<SourceReceipt>,
         epoch: u64,
         ready_signal: AtomicBool,
+        fresh: Arc<Mutex<Option<super::entry_view::Retired<Box<SourceView>>>>>,
+        delivered: AtomicBool,
     },
 }
 impl From<WorkerJob<Opened>> for SourceJob {
@@ -171,6 +186,7 @@ impl SourceJob {
             receipt,
             epoch,
             ready_signal,
+            ..
         } = self
         else {
             return Err("Return is not a retained source".to_owned());
@@ -206,12 +222,28 @@ impl SourceJob {
                 signal,
                 receipt,
                 ready_signal,
+                fresh,
+                delivered,
                 ..
             } => {
+                if delivered.load(Ordering::Acquire) {
+                    return None;
+                }
                 if let Err(error) = resume_ready(signal, ready_signal)? {
+                    delivered.store(true, Ordering::Release);
                     return Some(Err(error));
                 }
+                if let Some(view) = fresh.lock().unwrap().take() {
+                    delivered.store(true, Ordering::Release);
+                    return Some(Ok(Opened::FreshSource(Box::new(FreshSource {
+                        runtime: receipt.runtime,
+                        active: receipt.active,
+                        resource: receipt.resource.clone(),
+                        view,
+                    }))));
+                }
                 let view = receipt.take()?;
+                delivered.store(true, Ordering::Release);
                 receipt.consumed.store(true, Ordering::Release);
                 receipt.notify();
                 Some(Ok(Opened::Source(view)))
@@ -262,7 +294,6 @@ impl Drop for SourceJob {
 pub(super) enum ResumeTarget {
     Keep,
     Mark(SourceMark),
-    Link(usize, Option<String>, Option<usize>),
     FileLink(FileLink),
     Resize(SourceMark, usize, usize),
 }
@@ -273,25 +304,9 @@ pub(super) enum ResumeTarget {
 pub(super) fn captured_resource_is_usable(
     link: &FileLink,
     resource: &crate::resource::ResourceData,
-    modified: Option<std::time::SystemTime>,
+    permit: &WorkerPermit,
 ) -> bool {
-    if let Some(authority) = &resource.authority {
-        return authority.matches(&link.path, link.revision.as_deref())
-            && authority.current() != Some(false);
-    }
-    if resource.revision != link.revision
-        || resource.backing_path.as_deref() != Some(link.path.as_path())
-    {
-        return false;
-    }
-    if link.revision.is_some() {
-        return true;
-    }
-    let key = (link.path.clone(), link.revision.clone());
-    match super::navigation::modified_now(&key) {
-        Ok(current) => modified.is_some() && current == modified,
-        Err(error) => error.kind() == std::io::ErrorKind::NotFound,
-    }
+    resource.retained_file_is_usable(&link.path, link.revision.as_deref(), true, permit)
 }
 
 /// A file opening off the UI thread for a followed link: a source view, a
@@ -395,7 +410,7 @@ pub(super) fn prepared_source(
     WorkerJob::spawn_waking("Source preview", move |permit| {
         permit.check()?;
         let resource =
-            resource.filter(|(data, modified)| captured_resource_is_usable(&link, data, *modified));
+            resource.filter(|(data, _)| captured_resource_is_usable(&link, data, permit));
         let mut view = match resource {
             Some((resource, _)) => {
                 SourceView::from_resource(&link, mode, width, height, None, resource)
@@ -440,6 +455,8 @@ pub(super) fn resume_source_with(
     if let Some(view) = &mut returned.view {
         view.prepare_worker_view();
     }
+    let fresh = Arc::new(Mutex::new(None));
+    let fresh_result = fresh.clone();
     let signal = WorkerJob::spawn_waking("Source preview", move |permit| {
         while returned.view.is_none() {
             permit.check()?;
@@ -449,16 +466,42 @@ pub(super) fn resume_source_with(
             }
         }
         permit.check()?;
-        let view = returned.view.as_mut().unwrap();
+        let previous = returned.view.as_mut().unwrap();
+        previous.prepare_worker_view();
+        previous.restore_cancelled_resume(permit)?;
+        let previous = returned.view.as_ref().unwrap();
+        let (path, revision) = previous.mark_key();
+        let link = FileLink {
+            path,
+            revision,
+            line: None,
+            search: None,
+            column: None,
+        };
+        let mut replacement = if !captured_resource_is_usable(&link, &previous.resource, permit) {
+            let (width, height, _, _) = previous.panel_geometry();
+            let mark = previous.mark();
+            let mut view =
+                SourceView::open_in_mode(&link, previous.buffer.major_mode, width, height)
+                    .map_err(|error| error.to_string())?;
+            view.restore_external_mark(mark);
+            Some(view)
+        } else {
+            None
+        };
+        let replacing = replacement.is_some();
+        let view = match replacement.as_mut() {
+            Some(view) => view,
+            None => {
+                let original = returned.view.as_mut().unwrap();
+                original.capture_resume_origin(returned.receipt.active);
+                original.payload_mut()
+            }
+        };
         view.prepare_worker_view();
-        view.restore_cancelled_resume(permit)?;
-        view.capture_resume_origin(returned.receipt.active);
         match target {
             ResumeTarget::Keep => {}
             ResumeTarget::Mark(mark) => view.restore_external_mark(mark),
-            ResumeTarget::Link(line, search, column) => {
-                view.aim_at_link(line, search.as_deref(), column)
-            }
             ResumeTarget::FileLink(link) => {
                 let line = if link.line.is_some() || link.search.is_some() {
                     super::source_view::reload::ready_outline(view, permit)?;
@@ -476,6 +519,12 @@ pub(super) fn resume_source_with(
             }
         }
         prepare(view, permit)?;
+        if replacing {
+            view.wait_for_first_viewport(permit)?;
+        }
+        if let Some(view) = replacement {
+            *fresh_result.lock().unwrap() = Some(super::entry_view::Retired::new(Box::new(view)));
+        }
         drop(returned); // Publish the recoverable payload before readiness.
         Ok(())
     });
@@ -484,6 +533,8 @@ pub(super) fn resume_source_with(
         receipt,
         epoch,
         ready_signal: AtomicBool::new(false),
+        fresh,
+        delivered: AtomicBool::new(false),
     }
 }
 
@@ -574,6 +625,21 @@ pub(super) fn prepare_resized_visit(
                 Box::new(view),
             ))
         })
+    })
+}
+
+/// Resize through the native adapter while retaining the fresh result's guards.
+pub(super) fn prepare_resized_fresh(
+    mut prepared: FreshSource,
+    mark: SourceMark,
+    width: usize,
+    height: usize,
+) -> WorkerJob<Opened> {
+    WorkerJob::spawn_waking("Source preview", move |permit| {
+        let view = *prepared.view.into_inner();
+        let view = resized_source(view, mark, width, height, None, permit)?;
+        prepared.view = super::entry_view::Retired::new(Box::new(view));
+        Ok(Opened::FreshSource(Box::new(prepared)))
     })
 }
 
@@ -760,7 +826,11 @@ mod tests {
             search: None,
             column: None,
         };
-        assert!(captured_resource_is_usable(&link, &resource, modified));
+        assert!(captured_resource_is_usable(
+            &link,
+            &resource,
+            &WorkerPermit::for_test()
+        ));
         let job = prepared_source(
             link,
             crate::mode::mode_for(&path),
@@ -789,7 +859,6 @@ mod tests {
         std::fs::write(&path, "fn retained() {}\n").unwrap();
         let resource =
             crate::resource::ResourceData::from_file(b"fn retained() {}\n".to_vec(), None, &path);
-        let modified = resource.modified;
         std::fs::remove_dir_all(&parent).unwrap();
         std::fs::write(&parent, "not a directory").unwrap();
         let link = FileLink {
@@ -799,7 +868,11 @@ mod tests {
             search: None,
             column: None,
         };
-        assert!(!captured_resource_is_usable(&link, &resource, modified));
+        assert!(!captured_resource_is_usable(
+            &link,
+            &resource,
+            &WorkerPermit::for_test()
+        ));
         std::fs::remove_dir_all(root).unwrap();
     }
 

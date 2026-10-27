@@ -14,7 +14,7 @@ use crate::{
 };
 use std::{io, path::PathBuf, sync::Arc};
 
-struct OriginGuard {
+pub(super) struct OriginGuard {
     window: WindowRef,
     key: BufferKey,
     revision: Option<String>,
@@ -24,7 +24,7 @@ struct OriginGuard {
 }
 
 impl OriginGuard {
-    fn capture(nav: &Navigation) -> Self {
+    pub(super) fn capture(nav: &Navigation) -> Self {
         Self {
             window: nav.selected_window_ref(),
             key: nav.key(),
@@ -38,7 +38,7 @@ impl OriginGuard {
         }
     }
 
-    fn admits(&self, nav: &Navigation) -> bool {
+    pub(super) fn admits(&self, nav: &Navigation) -> bool {
         self.window == nav.selected_window_ref()
             && self.key == nav.key()
             && self.revision == nav.current_revision

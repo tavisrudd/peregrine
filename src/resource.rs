@@ -188,6 +188,39 @@ pub(crate) struct ResourceData {
 }
 
 impl ResourceData {
+    /// Worker-only retained-file admission. A missing complete snapshot remains
+    /// readable; other failures and changed generations require an ordinary open.
+    pub(crate) fn retained_file_is_usable(
+        &self,
+        path: &std::path::Path,
+        revision: Option<&str>,
+        allow_missing: bool,
+        permit: &crate::worker::WorkerPermit,
+    ) -> bool {
+        if permit.check().is_err() {
+            return false;
+        }
+        if let Some(authority) = &self.authority {
+            return authority.matches(path, revision) && authority.current() != Some(false);
+        }
+        if self.revision.as_deref() != revision {
+            return false;
+        }
+        if crate::paths::is_stdin_buffer(path) && self.backing_path.is_none() {
+            return true;
+        }
+        if self.backing_path.as_deref() != Some(path) {
+            return false;
+        }
+        if revision.is_some() {
+            return true;
+        }
+        match std::fs::metadata(path) {
+            Ok(metadata) => self.file_stamp.as_ref() == Some(&FileStamp::from_metadata(&metadata)),
+            Err(error) => allow_missing && error.kind() == std::io::ErrorKind::NotFound,
+        }
+    }
+
     /// Physical coordinates of a validated UTF-8 boundary. EOF after a newline
     /// is the start of the following physical line, even without a display row.
     pub(crate) fn line_column(&self, byte: usize) -> Option<(usize, usize)> {

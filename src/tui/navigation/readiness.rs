@@ -92,6 +92,48 @@ impl Navigation {
     ) -> Option<VisitUpdate> {
         let pending = slot.as_ref()?;
         let result = pending.job.poll()?;
+        if pending
+            .origin
+            .as_ref()
+            .is_some_and(|origin| !origin.admits(self))
+        {
+            drop(super::super::entry_view::Retired::new(result));
+            slot.take();
+            return Some(VisitUpdate::ReturnFailed(
+                "Return superseded before installation".to_owned(),
+            ));
+        }
+        let result = match result {
+            Ok(Opened::FreshSource(prepared)) => {
+                let (width, height, _, _) = prepared.view.panel_geometry();
+                if (width, height) != (size.width, size.height) {
+                    let PendingVisit {
+                        saved,
+                        route,
+                        reload,
+                        origin,
+                        ..
+                    } = slot.take().unwrap();
+                    let mark = saved.source_mark();
+                    *slot = Some(PendingVisit {
+                        saved,
+                        route,
+                        reload,
+                        origin,
+                        job: async_open::prepare_resized_fresh(
+                            *prepared,
+                            mark,
+                            size.width,
+                            size.height,
+                        )
+                        .into(),
+                    });
+                    return Some(VisitUpdate::Retrying { redraw: false });
+                }
+                self.checked_fresh_source(*prepared).map(Opened::Source)
+            }
+            other => other,
+        };
         let failure = result
             .as_ref()
             .err()
@@ -100,6 +142,7 @@ impl Navigation {
             saved,
             route,
             reload,
+            origin,
             ..
         } = slot.take().unwrap();
         if route == Return::Reload {
@@ -114,6 +157,7 @@ impl Navigation {
                     };
                     if resize {
                         *slot = Some(PendingVisit {
+                            origin,
                             saved,
                             route,
                             reload,
@@ -136,6 +180,7 @@ impl Navigation {
                     if (width, height) != (size.width, size.height) {
                         let mark = view.mark();
                         *slot = Some(PendingVisit {
+                            origin,
                             saved,
                             route,
                             reload,
@@ -184,12 +229,27 @@ impl Navigation {
                 _ => VisitUpdate::ReturnFailed("Kill superseded before installation".to_owned()),
             });
         }
+        if let Ok(Opened::RetainedMode(checked)) = result {
+            return Some(
+                match self.finish_retained_mode(*checked, saved, size.width, size.height) {
+                    Visit::Shown => VisitUpdate::Returned {
+                        document: self.source_view.is_none(),
+                    },
+                    Visit::Pending(pending) => {
+                        *slot = Some(pending);
+                        VisitUpdate::Retrying { redraw: false }
+                    }
+                    Visit::Failed(_, message) => VisitUpdate::ReturnFailed(message),
+                },
+            );
+        }
         Some(match result {
             Ok(Opened::Source(view)) => {
                 let (width, height, _, _) = view.panel_geometry();
                 if (width, height) != (size.width, size.height) {
                     let mark = saved.source_mark();
                     *slot = Some(PendingVisit {
+                        origin,
                         saved,
                         route,
                         reload,

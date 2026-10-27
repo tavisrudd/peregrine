@@ -53,9 +53,11 @@ use crate::document::OutlineDocument;
 use crate::folds::Folds;
 use crate::mode::{mode_for, MajorMode, SessionData};
 use crate::paths::{resolve_input_path, DuplicateId, Resolved};
+#[cfg(test)]
+use std::fs;
 use std::{
     collections::{HashMap, HashSet, VecDeque},
-    fs, io,
+    io,
     path::{Path, PathBuf},
     time::SystemTime,
 };
@@ -201,7 +203,6 @@ impl Provider<Buffer> {
 struct Buried {
     key: BufferKey,
     buffer: OwnedBuffer,
-    modified: Option<SystemTime>,
 }
 
 /// Buffers the window has left, least recently left first. The most
@@ -217,17 +218,6 @@ pub(super) struct BufferList {
 
 /// How many left buffers stay loaded.
 pub(super) const MAX_BURIED: usize = 16;
-
-/// The modification time of a working-tree file now. Revisions and the
-/// configured stdin buffer have no disk timestamp.
-pub(super) fn modified_now(key: &BufferKey) -> io::Result<Option<SystemTime>> {
-    if key.1.is_some() || crate::paths::is_stdin_buffer(&key.0) {
-        return Ok(None);
-    }
-    fs::metadata(&key.0)
-        .and_then(|metadata| metadata.modified())
-        .map(Some)
-}
 
 pub(in crate::tui) type WindowPreparation = Box<
     dyn FnOnce(
@@ -555,15 +545,6 @@ impl Buffer {
         }
     }
 
-    /// The file's modification time when the buffer read it, so an edit
-    /// made while the buffer was on screen is noticed on return too.
-    fn loaded_modified(&self) -> Option<SystemTime> {
-        match self {
-            Buffer::Document(document) => document.app.buffer.resource().modified,
-            Buffer::Source(view) => view.modified(),
-        }
-    }
-
     /// Session snapshots have no filesystem fallback, even without a generator.
     fn is_memory_only(&self) -> bool {
         self.resource_data().backing_path.is_none()
@@ -612,39 +593,14 @@ impl BufferList {
         while self.buried.len() >= capacity {
             self.buried.remove(0);
         }
-        let modified = if key.1.is_some() {
-            None
-        } else {
-            buffer.loaded_modified()
-        };
-        self.buried.push(Buried {
-            key,
-            buffer,
-            modified,
-        });
+        self.buried.push(Buried { key, buffer });
     }
 
-    /// The buffer buried for `key`, unless its file changed on disk after
-    /// the buffer read it; a changed file is dropped so the caller reads it
-    /// again.
+    /// Extract retained state without probing the filesystem. The existing
+    /// preparation worker validates its captured resource before publication.
     pub(super) fn take(&mut self, key: &BufferKey) -> Option<OwnedBuffer> {
         let index = self.buried.iter().position(|entry| entry.key == *key)?;
-        let entry = self.buried.remove(index);
-        let resource = entry.buffer.payload().resource_data();
-        let reusable = if let Some(authority) = &resource.authority {
-            authority.matches(&key.0, key.1.as_deref()) && authority.current() != Some(false)
-        } else if entry.buffer.payload().is_memory_only() {
-            entry.buffer.payload().can_restore_missing(key)
-        } else {
-            match modified_now(key) {
-                Ok(modified) => entry.modified == modified,
-                Err(error) if error.kind() == io::ErrorKind::NotFound => {
-                    entry.buffer.payload().can_restore_missing(key)
-                }
-                Err(_) => false,
-            }
-        };
-        reusable.then_some(entry.buffer)
+        Some(self.buried.remove(index).buffer)
     }
 
     pub(super) fn contains(&self, key: &BufferKey) -> bool {
@@ -749,6 +705,7 @@ pub(super) enum Visit {
 }
 
 pub(super) struct PendingVisit {
+    pub(super) origin: Option<Box<super::link_transaction::OriginGuard>>,
     pub(super) saved: FileMark,
     pub(super) route: Return,
     pub(super) job: SourceJob,
@@ -827,6 +784,8 @@ pub(super) enum Opened {
     /// One reload transaction, including independently rebased peer windows.
     Reload(Box<reload::Reloaded>),
     Kill(Box<KillPrepared>),
+    RetainedMode(Box<RetainedMode>),
+    FreshSource(Box<super::async_open::FreshSource>),
     Resolved(Box<ResolvedResource>),
     /// A source view with the rows on screen highlighted.
     Source(Provider<Box<SourceView>>),
@@ -865,6 +824,13 @@ impl Opened {
 pub(super) struct ResolvedResource {
     pub(super) link: FileLink,
     envelope: crate::loading::Envelope,
+}
+
+pub(super) struct RetainedMode {
+    runtime: super::buffer_store::RuntimeId,
+    resource: Arc<crate::resource::ResourceData>,
+    mode: &'static MajorMode,
+    usable: bool,
 }
 
 pub(super) struct OpenedDocument {
@@ -2060,6 +2026,38 @@ impl Navigation {
                 })
             {
                 let saved = self.location();
+                let resource = next.payload().resource_data();
+                if resource.authority.is_none()
+                    && resource.backing_path.is_some()
+                    && resource.revision.is_none()
+                {
+                    let runtime = next.runtime().unwrap();
+                    let allow_missing = next.payload().can_restore_missing(&key);
+                    let origin = super::link_transaction::OriginGuard::capture(self);
+                    self.mode_views.bury(key.clone(), next);
+                    let job = WorkerJob::spawn_waking("Validate retained mode", move |permit| {
+                        let usable = resource.retained_file_is_usable(
+                            &key.0,
+                            key.1.as_deref(),
+                            allow_missing,
+                            permit,
+                        );
+                        permit.check()?;
+                        Ok(Opened::RetainedMode(Box::new(RetainedMode {
+                            runtime,
+                            resource,
+                            mode,
+                            usable,
+                        })))
+                    });
+                    return Visit::Pending(PendingVisit {
+                        origin: Some(Box::new(origin)),
+                        saved,
+                        route: Return::ModeToggle,
+                        reload: None,
+                        job: job.into(),
+                    });
+                }
                 let view = next.view_mut();
                 view.fit(width, height);
                 view.restore_on_mark(&saved);
@@ -2068,6 +2066,36 @@ impl Navigation {
             }
         }
         self.prepare_major_mode(mode, width, height, Return::ModeToggle)
+    }
+
+    pub(super) fn finish_retained_mode(
+        &mut self,
+        checked: RetainedMode,
+        saved: FileMark,
+        width: usize,
+        height: usize,
+    ) -> Visit {
+        let key = self.key();
+        let same = self.mode_views.buried.iter().any(|entry| {
+            entry.key == key
+                && entry.buffer.runtime() == Some(checked.runtime)
+                && Arc::ptr_eq(&entry.buffer.payload().resource_data(), &checked.resource)
+        });
+        if checked.usable
+            && same
+            && self.store.validate(checked.runtime) == Ok(super::buffer_store::Availability::Ui)
+            && self.store.resource_applicable(checked.runtime)
+        {
+            let mut next = self
+                .mode_views
+                .take(&key)
+                .expect("validated retained mode remains owned");
+            next.view_mut().fit(width, height);
+            next.view_mut().restore_on_mark(&saved);
+            self.exchange_mode(next);
+            return Visit::Shown;
+        }
+        self.prepare_major_mode(checked.mode, width, height, Return::ModeToggle)
     }
 
     fn mode_provider(&mut self, next: OwnedBuffer) -> OwnedBuffer {
@@ -2170,16 +2198,33 @@ impl Navigation {
         Some((resource, modified))
     }
 
+    pub(super) fn checked_fresh_source(
+        &self,
+        prepared: super::async_open::FreshSource,
+    ) -> Result<Provider<Box<SourceView>>, String> {
+        if !self.resume_runtime_applicable(prepared.runtime, prepared.active)
+            || !prepared
+                .runtime
+                .and_then(|runtime| self.store.resource_data(runtime.buffer))
+                .is_some_and(|resource| Arc::ptr_eq(&resource, &prepared.resource))
+        {
+            return Err("Retained source changed while preparing its replacement".to_owned());
+        }
+        let view = prepared.view.into_inner();
+        Ok(Provider::provisional(view.mark_key().into(), view))
+    }
+
     /// Resource validation happens on the mode preparation worker.
     fn resource_for_mode_worker(
+        permit: &WorkerPermit,
         link: &FileLink,
         captured: Option<(
             Arc<crate::resource::ResourceData>,
             Option<std::time::SystemTime>,
         )>,
     ) -> Result<Arc<crate::resource::ResourceData>, String> {
-        if let Some((resource, modified)) = captured {
-            if super::async_open::captured_resource_is_usable(link, &resource, modified) {
+        if let Some((resource, _)) = captured {
+            if super::async_open::captured_resource_is_usable(link, &resource, permit) {
                 return Ok(resource);
             }
         }
@@ -2228,6 +2273,9 @@ impl Navigation {
             search: None,
             column: None,
         };
+        let origin = Some(Box::new(super::link_transaction::OriginGuard::capture(
+            self,
+        )));
         if mode.document().is_none() {
             let resource = self.resource_snapshot();
             let job = prepared_source(
@@ -2240,6 +2288,7 @@ impl Navigation {
                 resource,
             );
             return Visit::Pending(PendingVisit {
+                origin,
                 saved,
                 route,
                 job: job.into(),
@@ -2251,7 +2300,7 @@ impl Navigation {
         let landing = saved.clone();
         let job = WorkerJob::spawn_waking("Prepare major mode", move |permit| {
             permit.check()?;
-            let resource = Self::resource_for_mode_worker(&link, captured)?;
+            let resource = Self::resource_for_mode_worker(permit, &link, captured)?;
             let prepared = OutlineDocument::prepare_resource(
                 mode,
                 resource,
@@ -2284,6 +2333,7 @@ impl Navigation {
             })))
         });
         Visit::Pending(PendingVisit {
+            origin,
             saved,
             route,
             job: job.into(),
@@ -2721,6 +2771,9 @@ impl Navigation {
             };
             let job = resume_buried_source(receipt, target);
             return Visit::Pending(PendingVisit {
+                origin: Some(Box::new(super::link_transaction::OriginGuard::capture(
+                    self,
+                ))),
                 saved,
                 route,
                 job,
@@ -2729,6 +2782,7 @@ impl Navigation {
         }
         let mut rebuild_identity = None;
         if let Some(provider) = self.reuse(&key) {
+            let allow_missing = provider.payload().can_restore_missing(&key);
             let (identity, payload) = provider.split();
             match payload {
                 Buffer::Source(view) => {
@@ -2741,6 +2795,9 @@ impl Navigation {
                     };
                     if let Some(job) = self.resume_source(Provider::join(identity, view), target) {
                         return Visit::Pending(PendingVisit {
+                            origin: Some(Box::new(super::link_transaction::OriginGuard::capture(
+                                self,
+                            ))),
                             saved,
                             route,
                             job,
@@ -2749,6 +2806,57 @@ impl Navigation {
                     }
                 }
                 Buffer::Document(mut document) => {
+                    let resource = document.app.buffer.resource().clone();
+                    if resource.authority.is_none()
+                        && resource.backing_path.is_some()
+                        && resource.revision.is_none()
+                    {
+                        let origin = super::link_transaction::OriginGuard::capture(self);
+                        let mut provider = Provider::join(identity, document)
+                            .begin_work()
+                            .unwrap_or_else(|_| panic!("retained document is UI owned"));
+                        let mark = saved.clone();
+                        let job = WorkerJob::spawn_waking("Document return", move |permit| {
+                            if resource.retained_file_is_usable(
+                                &mark.path,
+                                mark.revision.as_deref(),
+                                allow_missing,
+                                permit,
+                            ) {
+                                if !to_mark || land_on_mark(&mut provider.app, mark.mark.clone()) {
+                                    if to_mark {
+                                        provider.app.pulse_current_line();
+                                    }
+                                    return Ok(Opened::Document(Box::new(OpenedDocument {
+                                        key: (mark.path, mark.revision),
+                                        buffer: provider.map(|document| *document),
+                                        duplicate: None,
+                                    })));
+                                }
+                                let (identity, _) = provider.split();
+                                return open_return_document(
+                                    mark,
+                                    Some(identity),
+                                    width,
+                                    height,
+                                    to_mark,
+                                    permit,
+                                );
+                            }
+                            // Keep the old envelope until fresh preparation succeeds or fails.
+                            let result =
+                                open_return_document(mark, None, width, height, to_mark, permit);
+                            drop(provider);
+                            result
+                        });
+                        return Visit::Pending(PendingVisit {
+                            origin: Some(Box::new(origin)),
+                            saved,
+                            route,
+                            reload: None,
+                            job: job.into(),
+                        });
+                    }
                     if !to_mark || land_on_mark(&mut document.app, saved.mark.clone()) {
                         if to_mark {
                             document.app.pulse_current_line();
@@ -2785,6 +2893,7 @@ impl Navigation {
             let mode = mode_for(&link.path);
             let job = prepared_source(link, mode, saved.source_mark(), width, height, None, None);
             return Visit::Pending(PendingVisit {
+                origin: None,
                 saved,
                 route,
                 job: job.into(),
@@ -2802,37 +2911,10 @@ impl Navigation {
                 .0
         });
         let job = WorkerJob::spawn_waking("Document open", move |permit| {
-            let contents = file_mark_source(&mark).map_err(|error| error.to_string())?;
-            permit.check()?;
-            // The buffer the mark was saved in is gone: carry it to this read.
-            let landing = super::document_view::reload::rebase_saved_mark(
-                mark.mark.clone(),
-                &mark.path,
-                &contents.document,
-                permit,
-            )?;
-            let mut app = App::from_prepared(&contents, &mark.path, width, height);
-            let contents = contents.document;
-            permit.check()?;
-            if !land_on_mark(&mut app, landing) && to_mark {
-                return Err(MARK_LOST.to_owned());
-            }
-            if to_mark {
-                app.pulse_current_line();
-            }
-            Ok(Opened::Document(Box::new(OpenedDocument {
-                key: (mark.path.clone(), mark.revision.clone()),
-                buffer: match rebuild_identity {
-                    Some(identity) => Provider::join(identity, DocumentBuffer::new(app, contents)),
-                    None => Provider::provisional(
-                        (mark.path, mark.revision).into(),
-                        DocumentBuffer::new(app, contents),
-                    ),
-                },
-                duplicate: None,
-            })))
+            open_return_document(mark, rebuild_identity, width, height, to_mark, permit)
         });
         Visit::Pending(PendingVisit {
+            origin: None,
             saved,
             route,
             job: job.into(),
@@ -3318,7 +3400,16 @@ impl Navigation {
                     )))
                 }
             }
-            Opened::Reload(_) => Err(io::Error::other("Reload result cannot follow a link")),
+            Opened::Reload(_) | Opened::RetainedMode(_) | Opened::Kill(_) => {
+                Err(io::Error::other("Reload result cannot follow a link"))
+            }
+            Opened::FreshSource(prepared) => {
+                let source = self
+                    .checked_fresh_source(*prepared)
+                    .map_err(io::Error::other)?;
+                self.finish_source_open_at(source, width, height)?;
+                Ok(Finished::Done(None))
+            }
             Opened::Source(view) => {
                 self.finish_source_open_at(view, width, height)?;
                 Ok(Finished::Done(None))
@@ -3446,48 +3537,16 @@ impl Navigation {
             return Ok(Follow::Open(OpenJob::resume(target, job)));
         } else if let Some(buffer) = self.reuse(&key) {
             let (identity, payload) = buffer.split();
-            let Buffer::Source(mut view) = payload else {
+            let Buffer::Source(view) = payload else {
                 self.buffers.bury(key, Provider::join(identity, payload));
                 return Ok(Follow::Open(OpenJob::start(link, width, height)));
             };
-            if view.resume_origin.is_some() {
-                let target = display_home_path(&link.path);
-                if let Some(job) = self.resume_source(
-                    Provider::join(identity, view),
-                    ResumeTarget::FileLink(link.clone()),
-                ) {
-                    return Ok(Follow::Open(OpenJob::resume(target, job)));
-                }
-                return Ok(Follow::Open(OpenJob::start(link, width, height)));
-            }
-            view.poll();
-            let line = if has_target {
-                view.link_line(&link)
-            } else {
-                Some(Ok(view.mark().line))
-            };
-            match line {
-                Some(Ok(line)) => {
-                    // A buried view has no highlighted rows; showing it now
-                    // would paint plain text until its worker catches up.
-                    // Restart the worker off the UI thread instead, and let
-                    // `finish_source_open` land and show it like a new open.
-                    let target = display_home_path(&link.path);
-                    if let Some(job) = self.resume_source(
-                        Provider::join(identity, view),
-                        ResumeTarget::Link(line, link.search.clone(), link.column),
-                    ) {
-                        return Ok(Follow::Open(OpenJob::resume(target, job)));
-                    }
-                }
-                Some(Err(error)) => {
-                    self.buffers
-                        .bury(key, Provider::join(identity, Buffer::Source(view)));
-                    return Err(error);
-                }
-                // The outline a structural target needs is still loading in
-                // the buried view; open the file again instead.
-                None => {}
+            let target = display_home_path(&link.path);
+            if let Some(job) = self.resume_source(
+                Provider::join(identity, view),
+                ResumeTarget::FileLink(link.clone()),
+            ) {
+                return Ok(Follow::Open(OpenJob::resume(target, job)));
             }
         }
         Ok(Follow::Open(OpenJob::start(link, width, height)))
@@ -3990,6 +4049,45 @@ fn land_on_link(
 /// the file, parses it, resolves the target or renders the buffer. A buried
 /// buffer lands on the target without reading the file, unless a search
 /// target needs its text.
+fn open_return_document(
+    mark: FileMark,
+    rebuild_identity: Option<ProviderIdentity>,
+    width: usize,
+    height: usize,
+    to_mark: bool,
+    permit: &WorkerPermit,
+) -> Result<Opened, String> {
+    let contents = file_mark_source(&mark).map_err(|error| error.to_string())?;
+    permit.check()?;
+    // The buffer the mark was saved in is gone: carry it to this read.
+    let landing = super::document_view::reload::rebase_saved_mark(
+        mark.mark.clone(),
+        &mark.path,
+        &contents.document,
+        permit,
+    )?;
+    let mut app = App::from_prepared(&contents, &mark.path, width, height);
+    let contents = contents.document;
+    permit.check()?;
+    if !land_on_mark(&mut app, landing) && to_mark {
+        return Err(MARK_LOST.to_owned());
+    }
+    if to_mark {
+        app.pulse_current_line();
+    }
+    Ok(Opened::Document(Box::new(OpenedDocument {
+        key: (mark.path.clone(), mark.revision.clone()),
+        buffer: match rebuild_identity {
+            Some(identity) => Provider::join(identity, DocumentBuffer::new(app, contents)),
+            None => Provider::provisional(
+                (mark.path, mark.revision).into(),
+                DocumentBuffer::new(app, contents),
+            ),
+        },
+        duplicate: None,
+    })))
+}
+
 fn prepare_document(
     permit: &WorkerPermit,
     link: FileLink,
@@ -4041,6 +4139,21 @@ fn prepare_document(
     };
     let mut rebuild_identity = None;
     if let Some(mut document) = buried {
+        let reusable = document.app.buffer.resource().retained_file_is_usable(
+            &link.path,
+            link.revision.as_deref(),
+            !document.partial_zoom
+                && document.stage_rx.is_none()
+                && document
+                    .source
+                    .as_ref()
+                    .is_none_or(|source| !holds_part(&document.app, source)),
+            permit,
+        ) || (document.app.buffer.resource().backing_path.is_none()
+            && document.app.buffer.major_mode().is_special());
+        if !reusable {
+            return prepare_document(permit, link, id, DocumentFrom::Disk, width, height);
+        }
         match land_buried(&mut document, &link, wanted, &pulse) {
             Ok(true) => {
                 return Ok(Opened::Document(Box::new(OpenedDocument {
@@ -4114,13 +4227,17 @@ fn land_buried(
     let target = match (id, &link.search) {
         (Some(id), _) => Some(InitialTarget::Jump(JumpTarget::Id(id.to_owned()))),
         (None, Some(_)) => {
-            let raw = read_raw(link)?;
+            let raw = app
+                .buffer
+                .resource()
+                .text()
+                .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
             match source {
-                Some(source) => link_target(link, &raw, source)?,
+                Some(source) => link_target(link, raw, source)?,
                 None => {
                     let source =
-                        OutlineDocument::from_source(mode_for(&link.path), &raw, &link.path);
-                    link_target(link, &raw, &source)?
+                        OutlineDocument::from_source(mode_for(&link.path), raw, &link.path);
+                    link_target(link, raw, &source)?
                 }
             }
         }
@@ -4159,11 +4276,6 @@ fn document_goal_from_envelope(
         None => link_target(link, raw, &source)?,
     };
     Ok((source, target))
-}
-
-fn read_raw(link: &FileLink) -> io::Result<String> {
-    String::from_utf8(super::file_link_bytes(link)?)
-        .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
 }
 
 /// Resolve a link's search target in the file `raw` whose document is
@@ -5414,6 +5526,7 @@ mod tests {
             .send(Err("fixture visit failure".to_owned()))
             .unwrap();
         let mut pending = Some(PendingVisit {
+            origin: None,
             saved: origin.clone(),
             route: Return::History,
             job: job.into(),
@@ -5541,10 +5654,8 @@ mod tests {
         assert!(document.app.source.len() < document.source.as_ref().unwrap().len());
         nav.keep_background(&files.b, buffer);
         let saved = nav.window_buffers.get(1).unwrap().clone();
-        assert!(matches!(
-            nav.visit(saved, Return::Step, WIDTH, HEIGHT),
-            Visit::Shown
-        ));
+        let visit = nav.visit(saved, Return::Step, WIDTH, HEIGHT);
+        finish_pending_visit(&mut nav, visit);
         assert_eq!(nav.current_path, files.b);
         assert!(nav.stage_rx.is_some());
     }
@@ -5726,9 +5837,17 @@ mod tests {
                     std::thread::sleep(Duration::from_millis(1));
                 };
                 match opened {
+                    Opened::FreshSource(prepared) => {
+                        let view = nav.checked_fresh_source(*prepared).unwrap();
+                        nav.finish_visit(pending.route, view);
+                    }
                     Opened::Source(view) => nav.finish_visit(pending.route, view),
                     Opened::Document(document) => {
                         nav.finish_visit_document(pending.route, *document)
+                    }
+                    Opened::RetainedMode(checked) => {
+                        let next = nav.finish_retained_mode(*checked, pending.saved, WIDTH, HEIGHT);
+                        finish_pending_visit(nav, next);
                     }
                     _ => panic!("a visit opens a source view or a document"),
                 }
@@ -5844,7 +5963,8 @@ mod tests {
             nav.follow_now(&files.link(&files.b, None)).unwrap();
             fs::remove_file(path).unwrap();
 
-            assert!(matches!(nav.bury_buffer(WIDTH, HEIGHT), Some(Visit::Shown)));
+            let visit = nav.bury_buffer(WIDTH, HEIGHT).unwrap();
+            finish_pending_visit(&mut nav, visit);
             assert_eq!(nav.current_path, *path);
             assert_eq!(document_state(&nav.app), state);
             if open_first {
@@ -6000,6 +6120,95 @@ mod tests {
                 assert_eq!(nav.current_path, files.rust);
             }
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn changed_source_preparation_keeps_the_original_receipt_on_cancel_and_failure() {
+        for failure in [false, true] {
+            let (files, mut nav) = source_recovery_fixture("changed-source-receipt", WIDTH);
+            let key = (files.rust.clone(), None);
+            let saved = nav
+                .file_history
+                .iter()
+                .rev()
+                .find(|mark| mark.path == files.rust)
+                .unwrap()
+                .clone();
+            let receipt = checked_out_receipt(&mut nav, &key);
+            let runtime = receipt.runtime.unwrap();
+            let origin = nav.resource_snapshot().unwrap().0;
+            // The old descriptor is already captured; mutate the path synchronously.
+            let old_text = fs::read_to_string(&files.rust).unwrap();
+            if failure {
+                fs::remove_file(&files.rust).unwrap();
+                fs::create_dir(&files.rust).unwrap();
+            } else {
+                let replacement = files.root.join("replacement.rs");
+                fs::write(&replacement, old_text.replace("first", "fresh")).unwrap();
+                let old_modified = fs::metadata(&files.rust).unwrap().modified().unwrap();
+                fs::File::open(&replacement)
+                    .unwrap()
+                    .set_times(fs::FileTimes::new().set_modified(old_modified))
+                    .unwrap();
+                fs::rename(replacement, &files.rust).unwrap();
+            }
+            let mut job =
+                resume_buried_source(receipt.clone(), ResumeTarget::Mark(saved.source_mark()));
+            job.wait_ready();
+            if failure {
+                assert!(job.poll().unwrap().is_err());
+            }
+            // A completed fresh result has not consumed the original lease either.
+            drop(job);
+            wait_receipt(&receipt);
+            nav.poll_source_returns();
+            assert_eq!(
+                nav.store.validate(runtime),
+                Ok(super::super::buffer_store::Availability::Ui)
+            );
+            assert!(nav
+                .buffers
+                .buried
+                .iter()
+                .any(|entry| entry.buffer.runtime() == Some(runtime)));
+            assert!(Arc::ptr_eq(&origin, &nav.resource_snapshot().unwrap().0));
+            if failure {
+                fs::remove_dir(&files.rust).unwrap();
+                fs::write(&files.rust, old_text.replace("first", "fresh")).unwrap();
+            }
+            let visit = nav.visit(saved, Return::History, WIDTH, HEIGHT);
+            finish_pending_visit(&mut nav, visit);
+            assert!(nav
+                .source_view
+                .as_ref()
+                .unwrap()
+                .resource
+                .text()
+                .unwrap()
+                .contains("fn fresh"));
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_fresh_source_result_cannot_revive_a_killed_retained_runtime() {
+        let (files, mut nav) = source_recovery_fixture("fresh-source-killed", WIDTH);
+        let key = (files.rust.clone(), None);
+        let receipt = checked_out_receipt(&mut nav, &key);
+        let runtime = receipt.runtime.unwrap();
+        let old = fs::read_to_string(&files.rust).unwrap();
+        let replacement = files.root.join("replacement.rs");
+        fs::write(&replacement, old.replace("first", "fresh")).unwrap();
+        fs::rename(replacement, &files.rust).unwrap();
+        let mut job = resume_buried_source(receipt, ResumeTarget::Keep);
+        job.wait_ready();
+        nav.store.kill(runtime.buffer).unwrap();
+        let Opened::FreshSource(prepared) = job.wait_result().unwrap() else {
+            panic!("fresh source candidate")
+        };
+        assert!(nav.checked_fresh_source(*prepared).is_err());
+        assert_eq!(nav.current_path, files.b);
     }
 
     #[test]
@@ -6370,7 +6579,8 @@ mod tests {
             .text()
             .unwrap()
             .contains("fn first"));
-        assert!(matches!(nav.bury_buffer(WIDTH, HEIGHT), Some(Visit::Shown)));
+        let visit = nav.bury_buffer(WIDTH, HEIGHT).unwrap();
+        finish_pending_visit(&mut nav, visit);
         assert_eq!(nav.current_path, files.a);
     }
 
@@ -6429,6 +6639,108 @@ mod tests {
         assert!(nav.app.source.contains("history entry remains available"));
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn cached_mode_return_rejects_equal_mtime_replacement() {
+        let files = Files::new("mode-return-stamp");
+        let mut nav = navigation_at(&files.a);
+        let old = nav.resource_snapshot().unwrap().0;
+        let visit = nav.toggle_fundamental_mode(WIDTH, HEIGHT);
+        finish_pending_visit(&mut nav, visit);
+        let text = old.text().unwrap().replace("Alpha", "Other");
+        let replacement = files.root.join("replacement");
+        fs::write(&replacement, text.as_bytes()).unwrap();
+        fs::File::open(&replacement)
+            .unwrap()
+            .set_times(fs::FileTimes::new().set_modified(old.modified.unwrap()))
+            .unwrap();
+        fs::rename(replacement, &files.a).unwrap();
+        let visit = nav.toggle_fundamental_mode(WIDTH, HEIGHT);
+        assert!(matches!(visit, Visit::Pending(_)));
+        assert_eq!(nav.major_mode(), &crate::mode::FUNDAMENTAL_MODE);
+        finish_pending_visit(&mut nav, visit);
+        assert_eq!(nav.major_mode(), &crate::mode::ORG_MODE);
+        assert_eq!(nav.resource_snapshot().unwrap().0.text().unwrap(), text);
+        assert!(!Arc::ptr_eq(&old, &nav.resource_snapshot().unwrap().0));
+    }
+
+    #[test]
+    fn retained_document_return_rejects_a_superseded_origin() {
+        let files = Files::new("retained-origin");
+        let mut nav = navigation_at(&files.a);
+        nav.follow_now(&files.link(&files.b, None)).unwrap();
+        let visit = nav.bury_buffer(WIDTH, HEIGHT).unwrap();
+        let Visit::Pending(mut pending) = visit else {
+            panic!("disk freshness runs on the worker")
+        };
+        pending.job.wait_ready();
+        let replacement = files.root.join("selected.org");
+        fs::write(&replacement, "* Selected\n").unwrap();
+        nav.follow_now(&files.link(&replacement, None)).unwrap();
+        let before = nav.resource_snapshot().unwrap().0;
+        let mut slot = Some(pending);
+        let update = nav.poll_visit(
+            &mut slot,
+            crate::tui::ScreenSize {
+                width: WIDTH,
+                height: HEIGHT,
+            },
+        );
+        assert!(matches!(update, Some(super::VisitUpdate::ReturnFailed(_))));
+        assert_eq!(nav.current_path, replacement);
+        assert!(Arc::ptr_eq(&before, &nav.resource_snapshot().unwrap().0));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn retained_returns_reject_equal_mtime_replacement_in_every_mode() {
+        for name in ["a.org", "previous.md", "code.rs"] {
+            let files = Files::new(&format!("stamp-return-{name}"));
+            let path = files.root.join(name);
+            if name.ends_with(".md") {
+                fs::write(&path, "# Before\nbody\n").unwrap();
+            }
+            let mut nav = navigation_at(&files.b);
+            nav.follow_now(&files.link(&path, None)).unwrap();
+            let resource = nav.resource_snapshot().unwrap().0;
+            let text = resource.text().unwrap().to_owned();
+            nav.follow_now(&files.link(&files.b, None)).unwrap();
+            let replacement = files.root.join("replacement");
+            let changed = text
+                .replace("Alpha", "Other")
+                .replace("Before", "After!")
+                .replace("first", "fresh");
+            assert_ne!(changed, text);
+            assert_eq!(changed.len(), text.len());
+            fs::write(&replacement, changed.as_bytes()).unwrap();
+            fs::File::open(&replacement)
+                .unwrap()
+                .set_times(fs::FileTimes::new().set_modified(resource.modified.unwrap()))
+                .unwrap();
+            fs::rename(&replacement, &path).unwrap();
+            let metadata = fs::metadata(&path).unwrap();
+            assert_eq!(metadata.modified().unwrap(), resource.modified.unwrap());
+            assert_eq!(metadata.len(), resource.bytes.len() as u64);
+            assert_ne!(
+                Some(crate::resource::FileStamp::from_metadata(&metadata)),
+                resource.file_stamp
+            );
+            assert!(!resource.retained_file_is_usable(
+                &path,
+                None,
+                true,
+                &WorkerPermit::for_test()
+            ));
+            let visit = nav.bury_buffer(WIDTH, HEIGHT).unwrap();
+            assert_eq!(nav.current_path, files.b, "validation is asynchronous");
+            finish_pending_visit(&mut nav, visit);
+            assert_eq!(nav.current_path, path);
+            let accepted = nav.resource_snapshot().unwrap().0;
+            assert_eq!(accepted.text().unwrap(), changed);
+            assert!(!Arc::ptr_eq(&accepted, &resource));
+        }
+    }
+
     #[test]
     fn non_missing_metadata_errors_do_not_reuse_buried_memory() {
         let files = Files::new("metadata-error");
@@ -6442,9 +6754,11 @@ mod tests {
         fs::rename(&files.root, &moved_root).unwrap();
         fs::write(&files.root, "not a directory").unwrap();
 
-        let error = modified_now(&key).unwrap_err();
-        assert_eq!(error.kind(), io::ErrorKind::NotADirectory);
-        assert!(buffers.take(&key).is_none());
+        let retained = buffers
+            .take(&key)
+            .expect("extraction performs no filesystem probe");
+        let resource = retained.payload().resource_data();
+        assert!(!resource.retained_file_is_usable(&key.0, None, true, &WorkerPermit::for_test()));
         fs::remove_file(&files.root).unwrap();
         fs::rename(moved_root, &files.root).unwrap();
     }
@@ -6475,7 +6789,7 @@ mod tests {
     }
 
     #[test]
-    fn a_buried_document_is_reused_without_reading_its_file() {
+    fn changed_permissions_do_not_publish_an_unvalidated_retained_document() {
         use std::os::unix::fs::PermissionsExt;
         let files = Files::new("follow-buried-no-read");
         let mut nav = navigation_at(&files.a);
@@ -6488,8 +6802,13 @@ mod tests {
             // Permissions do not bind this user (root).
             return;
         }
-        nav.follow_now(&files.link(&files.a, None)).unwrap();
+        let accepted = nav.resource_snapshot().unwrap().0;
+        let error = nav.follow_now(&files.link(&files.a, None)).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
+        assert_eq!(nav.current_path, files.b);
+        assert!(Arc::ptr_eq(&accepted, &nav.resource_snapshot().unwrap().0));
         fs::set_permissions(&files.a, fs::Permissions::from_mode(0o644)).unwrap();
+        nav.follow_now(&files.link(&files.a, None)).unwrap();
         assert_eq!(nav.current_path, files.a);
         // b.org left its own buffer behind, point and all.
         assert!(nav.buffers.contains(&(files.b.clone(), None)));
@@ -6557,7 +6876,8 @@ mod tests {
         assert_eq!(window_order(&nav), order);
         assert!(!nav.buffers.contains(&(files.b.clone(), None)));
         // `q` still goes back to the file before.
-        assert!(matches!(nav.bury_buffer(WIDTH, HEIGHT), Some(Visit::Shown)));
+        let visit = nav.bury_buffer(WIDTH, HEIGHT).unwrap();
+        finish_pending_visit(&mut nav, visit);
         assert_eq!(nav.current_path, files.a);
     }
 
@@ -6758,7 +7078,7 @@ mod tests {
         assert!(nav.buffers.contains(&(files.a.clone(), None)));
 
         let visit = nav.bury_buffer(WIDTH, HEIGHT).unwrap();
-        assert!(matches!(visit, Visit::Shown));
+        finish_pending_visit(&mut nav, visit);
         assert_eq!(nav.current_path, files.a);
         assert_eq!(document_state(&nav.app), left);
         assert!(nav.buffers.contains(&(files.b.clone(), None)));
@@ -6827,9 +7147,11 @@ mod tests {
             .unwrap();
         assert_eq!(nav.current_path, files.a);
         // Back at the starting file by a link, `q` goes back to b.org.
-        assert!(matches!(nav.bury_buffer(WIDTH, HEIGHT), Some(Visit::Shown)));
+        let visit = nav.bury_buffer(WIDTH, HEIGHT).unwrap();
+        finish_pending_visit(&mut nav, visit);
         assert_eq!(nav.current_path, files.b);
-        assert!(matches!(nav.bury_buffer(WIDTH, HEIGHT), Some(Visit::Shown)));
+        let visit = nav.bury_buffer(WIDTH, HEIGHT).unwrap();
+        finish_pending_visit(&mut nav, visit);
         assert_eq!(nav.current_path, files.a);
         // With no history left, `q` quits.
         assert!(nav.bury_buffer(WIDTH, HEIGHT).is_none());
@@ -6849,10 +7171,12 @@ mod tests {
         assert_eq!(history, [files.b.clone(), files.a.clone()]);
         assert_eq!(nav.file_history[1].mark, gamma.mark);
         // `q` goes back through each buffer once, newest first.
-        assert!(matches!(nav.bury_buffer(WIDTH, HEIGHT), Some(Visit::Shown)));
+        let visit = nav.bury_buffer(WIDTH, HEIGHT).unwrap();
+        finish_pending_visit(&mut nav, visit);
         assert_eq!(nav.current_path, files.a);
         assert_eq!(nav.app.cursor, heading_row(&nav.app, "Gamma"));
-        assert!(matches!(nav.bury_buffer(WIDTH, HEIGHT), Some(Visit::Shown)));
+        let visit = nav.bury_buffer(WIDTH, HEIGHT).unwrap();
+        finish_pending_visit(&mut nav, visit);
         assert_eq!(nav.current_path, files.b);
         assert!(nav.bury_buffer(WIDTH, HEIGHT).is_none());
     }
@@ -6940,13 +7264,13 @@ mod tests {
 
         // `q` returns to b.org from its retained document, even after deletion.
         let visit = nav.bury_buffer(WIDTH, HEIGHT).unwrap();
-        assert!(matches!(visit, Visit::Shown));
+        finish_pending_visit(&mut nav, visit);
         assert_eq!(nav.current_path, files.b);
         assert!(nav.app.source.contains("B1"));
 
         // The next `q` goes further back, and the one after quits.
         let visit = nav.bury_buffer(WIDTH, HEIGHT).unwrap();
-        assert!(matches!(visit, Visit::Shown));
+        finish_pending_visit(&mut nav, visit);
         assert_eq!(nav.current_path, files.a);
         assert!(nav.bury_buffer(WIDTH, HEIGHT).is_none());
     }
@@ -6961,20 +7285,21 @@ mod tests {
         let view = open_source(&path);
         let parked = view.highlight_worker_token();
         nav.switch_buffer(key.clone(), Buffer::Source(Box::new(view)), Leave::FORWARD);
-        assert!(matches!(nav.bury_buffer(WIDTH, HEIGHT), Some(Visit::Shown)));
+        let visit = nav.bury_buffer(WIDTH, HEIGHT).unwrap();
+        finish_pending_visit(&mut nav, visit);
         assert!(nav.buffers.contains(&key));
         assert_eq!(parked.strong_count(), 2);
         let buffer = nav.reuse(&key).unwrap();
         nav.switch_buffer(key.clone(), buffer, Leave::FORWARD);
         nav.global_marks.push(nav.location());
-        assert!(matches!(
-            nav.kill_buffer(
+        let visit = nav
+            .kill_buffer(
                 &SessionData::with_log(&MessageLog::default()),
                 WIDTH,
-                HEIGHT
-            ),
-            Some(Visit::Shown)
-        ));
+                HEIGHT,
+            )
+            .unwrap();
+        finish_pending_visit(&mut nav, visit);
         assert_eq!(nav.current_path, files.a);
         assert!(!nav.buffers.contains(&key));
         assert!(!nav.buffer_paths().contains(&path));
@@ -7061,14 +7386,14 @@ mod tests {
         started.recv_timeout(Duration::from_secs(3)).unwrap();
         nav.app.tree_width =
             super::super::document_view::TreeWidthRender::Settled { _job: Some(job) };
-        assert!(matches!(
-            nav.kill_buffer(
+        let visit = nav
+            .kill_buffer(
                 &SessionData::with_log(&MessageLog::default()),
                 WIDTH,
-                HEIGHT
-            ),
-            Some(Visit::Shown)
-        ));
+                HEIGHT,
+            )
+            .unwrap();
+        finish_pending_visit(&mut nav, visit);
         stopped.recv_timeout(Duration::from_secs(3)).unwrap();
         assert!(matches!(
             runtime.request_update(),
@@ -7106,10 +7431,8 @@ mod tests {
         }));
         let messages = MessageLog::default();
         let session = SessionData::with_log(&messages);
-        assert!(matches!(
-            nav.kill_buffer(&session, WIDTH, HEIGHT),
-            Some(Visit::Shown)
-        ));
+        let visit = nav.kill_buffer(&session, WIDTH, HEIGHT).unwrap();
+        finish_pending_visit(&mut nav, visit);
         assert_eq!(nav.current_path, files.a);
         assert!(nav.store.resource_data(killed).is_none());
         assert!(!nav.buffers.contains(&(files.b.clone(), None)));
@@ -7167,14 +7490,14 @@ mod tests {
         let mut nav = navigation_at(&files.a);
         nav.follow_now(&files.link(&files.b, None)).unwrap();
         nav.follow_now(&files.link(&files.a, None)).unwrap();
-        assert!(matches!(
-            nav.kill_buffer(
+        let visit = nav
+            .kill_buffer(
                 &SessionData::with_log(&MessageLog::default()),
                 WIDTH,
-                HEIGHT
-            ),
-            Some(Visit::Shown)
-        ));
+                HEIGHT,
+            )
+            .unwrap();
+        finish_pending_visit(&mut nav, visit);
         assert_eq!(nav.current_path, files.b);
         assert_eq!(nav.buffer_paths(), vec![files.b.clone()]);
         assert!(nav
@@ -7206,14 +7529,14 @@ mod tests {
                 .collect::<Vec<_>>()
         };
         assert!(on_a(&nav).iter().any(|saved| saved.mark.exact.is_some()));
-        assert!(matches!(
-            nav.kill_buffer(
+        let visit = nav
+            .kill_buffer(
                 &SessionData::with_log(&MessageLog::default()),
                 WIDTH,
-                HEIGHT
-            ),
-            Some(Visit::Shown)
-        ));
+                HEIGHT,
+            )
+            .unwrap();
+        finish_pending_visit(&mut nav, visit);
         assert_eq!(nav.current_path, files.b);
         // The ring still lists a's marks, as coordinates that hold no snapshot.
         let marks = on_a(&nav);
@@ -7250,7 +7573,7 @@ mod tests {
         let saved = nav.global_marks.take().unwrap();
         assert_eq!(saved.path, files.a);
         let visit = nav.visit(saved, Return::MarkRing, WIDTH, HEIGHT);
-        assert!(matches!(visit, Visit::Shown));
+        finish_pending_visit(&mut nav, visit);
         assert_eq!(nav.current_path, files.a);
         assert_eq!(
             document_state(&nav.app),
@@ -7271,6 +7594,9 @@ mod tests {
         };
         crate::tui::run_pop_mark(&mut nav, &mut pending_visit, screen);
         assert!(nav.pending_source_open.is_none());
+        if let Some(pending) = pending_visit.take() {
+            finish_pending_visit(&mut nav, Visit::Pending(pending));
+        }
         assert!(pending_visit.is_none());
         assert_eq!(nav.current_path, files.a);
 
@@ -7310,7 +7636,7 @@ mod tests {
         )));
         let fresh = fresh.into_owned(&(selected.path.clone(), selected.revision.clone()));
         let visit = nav.accept_mark(selected, ring, Some(fresh), WIDTH, HEIGHT);
-        assert!(matches!(visit, Visit::Shown));
+        finish_pending_visit(&mut nav, visit);
         assert_eq!(nav.current_path, files.a);
         let (now_folded, now_cursor, _, now_drawers, _, _) = document_state(&nav.app);
         assert_eq!(
@@ -7327,7 +7653,7 @@ mod tests {
         let mut nav = navigation_at(&files.a);
         nav.follow_now(&files.link(&files.b, None)).unwrap();
         let visit = nav.bury_buffer(WIDTH, HEIGHT).unwrap();
-        assert!(matches!(visit, Visit::Shown));
+        finish_pending_visit(&mut nav, visit);
         assert!(nav.file_history.is_empty());
 
         // `r` and Enter on the b.org mark.
@@ -7349,20 +7675,20 @@ mod tests {
         )));
         let fresh = fresh.into_owned(&(selected.path.clone(), selected.revision.clone()));
         let visit = nav.accept_mark(selected, ring, Some(fresh), WIDTH, HEIGHT);
-        assert!(matches!(visit, Visit::Shown));
+        finish_pending_visit(&mut nav, visit);
         assert_eq!(nav.current_path, files.b);
 
         // `q` goes back to a.org instead of quitting.
         let visit = nav.bury_buffer(WIDTH, HEIGHT);
-        assert!(matches!(visit, Some(Visit::Shown)));
+        finish_pending_visit(&mut nav, visit.unwrap());
         assert_eq!(nav.current_path, files.a);
 
         // `b` to the b.org mark records a.org the same way.
         let visit = nav.visit(to_b, Return::MarkRing, WIDTH, HEIGHT);
-        assert!(matches!(visit, Visit::Shown));
+        finish_pending_visit(&mut nav, visit);
         assert_eq!(nav.current_path, files.b);
         let visit = nav.bury_buffer(WIDTH, HEIGHT);
-        assert!(matches!(visit, Some(Visit::Shown)));
+        finish_pending_visit(&mut nav, visit.unwrap());
         assert_eq!(nav.current_path, files.a);
         assert!(nav.file_history.is_empty());
     }
@@ -7480,7 +7806,8 @@ mod tests {
             }
         });
         assert_eq!(allocations, 0);
-        assert!(matches!(nav.bury_buffer(WIDTH, HEIGHT), Some(Visit::Shown)));
+        let visit = nav.bury_buffer(WIDTH, HEIGHT).unwrap();
+        finish_pending_visit(&mut nav, visit);
         assert_eq!(nav.current_path, saved.path);
         assert_eq!(nav.major_mode(), &crate::mode::INSPECTION_MODE);
         assert!(!nav
@@ -7503,10 +7830,8 @@ mod tests {
         }
         nav.follow_now(&files.link(&files.b, None)).unwrap();
         assert!(!nav.return_target_live(&expired));
-        assert!(matches!(
-            nav.visit(expired.clone(), Return::History, WIDTH, HEIGHT),
-            Visit::Shown
-        ));
+        let visit = nav.visit(expired.clone(), Return::History, WIDTH, HEIGHT);
+        finish_pending_visit(&mut nav, visit);
         assert_eq!(nav.current_path, files.b);
         nav.file_history = vec![original, expired];
         let visit = nav.bury_buffer(WIDTH, HEIGHT).unwrap();
@@ -7524,10 +7849,8 @@ mod tests {
         show_inspection(&mut nav, "*interaction-contributors*", "* Replacement\n");
         nav.follow_now(&files.link(&files.b, None)).unwrap();
         assert!(!nav.return_target_live(&old));
-        assert!(matches!(
-            nav.visit(old, Return::History, WIDTH, HEIGHT),
-            Visit::Shown
-        ));
+        let visit = nav.visit(old, Return::History, WIDTH, HEIGHT);
+        finish_pending_visit(&mut nav, visit);
         assert_eq!(nav.current_path, files.b);
     }
 
@@ -7550,10 +7873,8 @@ mod tests {
         nav.follow_now(&files.link(&files.b, None)).unwrap();
         nav.buffers.buried.clear();
         assert!(nav.return_target_live(&saved));
-        assert!(matches!(
-            nav.visit(saved.clone(), Return::History, WIDTH, HEIGHT),
-            Visit::Shown
-        ));
+        let visit = nav.visit(saved.clone(), Return::History, WIDTH, HEIGHT);
+        finish_pending_visit(&mut nav, visit);
         assert_eq!(nav.current_path, saved.path);
         assert_eq!(nav.location().target, saved.target);
         assert_eq!(nav.major_mode(), &crate::mode::INSPECTION_MODE);
@@ -7584,10 +7905,8 @@ mod tests {
         // window still holds its earlier same-label interpretation.
         nav.store.set_canonical(id).unwrap();
         assert!(nav.return_target_live(&saved));
-        assert!(matches!(
-            nav.visit(saved.clone(), Return::History, WIDTH, HEIGHT),
-            Visit::Shown
-        ));
+        let visit = nav.visit(saved.clone(), Return::History, WIDTH, HEIGHT);
+        finish_pending_visit(&mut nav, visit);
         assert_eq!(nav.location().target, saved.target);
     }
 
@@ -7654,10 +7973,8 @@ mod tests {
         nav.follow_now(&files.link(&files.b, None)).unwrap();
         nav.forget_killed_buffer(&key);
         assert!(!nav.return_target_live(&old));
-        assert!(matches!(
-            nav.visit(old, Return::MarkRing, WIDTH, HEIGHT),
-            Visit::Shown
-        ));
+        let visit = nav.visit(old, Return::MarkRing, WIDTH, HEIGHT);
+        finish_pending_visit(&mut nav, visit);
         assert_eq!(nav.current_path, files.b);
     }
 
@@ -7687,9 +8004,11 @@ mod tests {
         );
         nav.follow_now(&files.link(&files.b, None)).unwrap();
         assert_eq!(nav.current_path, files.b);
-        assert!(matches!(nav.bury_buffer(WIDTH, HEIGHT), Some(Visit::Shown)));
+        let visit = nav.bury_buffer(WIDTH, HEIGHT).unwrap();
+        finish_pending_visit(&mut nav, visit);
         assert_eq!(nav.current_path, log_path);
-        assert!(matches!(nav.bury_buffer(WIDTH, HEIGHT), Some(Visit::Shown)));
+        let visit = nav.bury_buffer(WIDTH, HEIGHT).unwrap();
+        finish_pending_visit(&mut nav, visit);
         assert_eq!(nav.current_path, files.a);
     }
 
@@ -7749,7 +8068,8 @@ mod tests {
         );
         assert!(nav.buffers.contains(&(files.b.clone(), None)));
         assert_eq!(nav.file_history.last().unwrap().path, files.b);
-        assert!(matches!(nav.bury_buffer(WIDTH, HEIGHT), Some(Visit::Shown)));
+        let visit = nav.bury_buffer(WIDTH, HEIGHT).unwrap();
+        finish_pending_visit(&mut nav, visit);
         assert_eq!(
             nav.current_path, files.b,
             "back returns to the pre-picker buffer"
@@ -7822,7 +8142,8 @@ mod tests {
                 );
             };
             nav.follow_now(&files.link(&files.b, None)).unwrap();
-            assert!(matches!(nav.bury_buffer(width, HEIGHT), Some(Visit::Shown)));
+            let visit = nav.bury_buffer(width, HEIGHT).unwrap();
+            finish_pending_visit(&mut nav, visit);
             check(&mut nav);
             nav.follow_now(&files.link(&files.b, None)).unwrap();
             nav.follow_now(&files.link(&files.a, None)).unwrap();
@@ -7837,10 +8158,8 @@ mod tests {
             check(&mut nav);
             picker.preview.restore(&mut nav);
             assert_eq!(nav.current_path, files.b);
-            assert!(matches!(
-                nav.visit(saved, Return::MarkRing, width, HEIGHT),
-                Visit::Shown
-            ));
+            let visit = nav.visit(saved, Return::MarkRing, width, HEIGHT);
+            finish_pending_visit(&mut nav, visit);
             check(&mut nav);
             let mut view = open_source(&files.rust);
             view.resize(width, HEIGHT);
@@ -7882,9 +8201,8 @@ mod tests {
         );
         nav.echo("source symbol \"no/such\" not found".to_owned());
         // Back to the Org file (`q`): the source buffer is buried.
-        let Some(Visit::Shown) = nav.bury_buffer(WIDTH, HEIGHT) else {
-            panic!("the Org file is buried as a document");
-        };
+        let visit = nav.bury_buffer(WIDTH, HEIGHT).unwrap();
+        finish_pending_visit(&mut nav, visit);
         assert_eq!(nav.app.echo_message, None);
         nav.app.echo_message = Some("Link failed: missing.org".to_owned().into());
 
@@ -7898,9 +8216,8 @@ mod tests {
         assert_eq!(nav.source_view.as_ref().unwrap().echo_message(), None);
 
         // Nor does the Org file the next `q` goes back to.
-        let Some(Visit::Shown) = nav.bury_buffer(WIDTH, HEIGHT) else {
-            panic!("the Org file is buried as a document");
-        };
+        let visit = nav.bury_buffer(WIDTH, HEIGHT).unwrap();
+        finish_pending_visit(&mut nav, visit);
         assert_eq!(nav.app.echo_message, None);
     }
 
@@ -7923,10 +8240,22 @@ mod tests {
         let error = nav.follow_source_link(link, WIDTH, HEIGHT).err().unwrap();
         assert_eq!(error.to_string(), "line 99999 is outside the file");
         assert_eq!(nav.source_view.as_ref().unwrap().mark().line, 1);
-        nav.bury_buffer(WIDTH, HEIGHT).unwrap();
+        let visit = nav.bury_buffer(WIDTH, HEIGHT).unwrap();
+        finish_pending_visit(&mut nav, visit);
         let link = file_link_target(&files.a, &past).unwrap();
-        let error = nav.follow_source_link(link, WIDTH, HEIGHT).err().unwrap();
-        assert_eq!(error.to_string(), "line 99999 is outside the file");
+        let Follow::Open(job) = nav.follow_source_link(link, WIDTH, HEIGHT).unwrap() else {
+            panic!("retained validation runs on the source worker")
+        };
+        let deadline = Instant::now() + Duration::from_secs(10);
+        let error = loop {
+            if let Some(result) = job.poll() {
+                break result.err().expect("invalid source line fails");
+            }
+            assert!(Instant::now() < deadline);
+            std::thread::yield_now();
+        };
+        assert!(error.ends_with("line 99999 is outside the file"), "{error}");
+        drop(job);
         assert_eq!(nav.current_path, files.a);
         // The last line is still a target.
         let last = format!("file:{}::line:83", files.rust.display());
@@ -8375,7 +8704,22 @@ mod tests {
     #[test]
     fn returns_keep_the_revision_of_a_historical_file() {
         let files = Files::new("revision");
-        let document = open_document(&files.a);
+        let resource = crate::resource::ResourceData::from_file(
+            fs::read(&files.a).unwrap(),
+            Some("0123abcd".to_owned()),
+            &files.a,
+        );
+        let prepared = OutlineDocument::prepare_resource(
+            &crate::mode::ORG_MODE,
+            resource,
+            &files.a,
+            crate::document::Escapes::Dropped,
+        )
+        .unwrap();
+        let document = DocumentBuffer::new(
+            App::from_prepared(&prepared, &files.a, WIDTH, HEIGHT),
+            prepared.document,
+        );
         // A file-rev view of a file that also exists in the working tree.
         let mut nav = Navigation::new_resource(
             document.app,
@@ -8392,7 +8736,7 @@ mod tests {
         let saved = nav.global_marks.take().unwrap();
         assert_eq!(saved.revision.as_deref(), Some("0123abcd"));
         let visit = nav.visit(saved, Return::MarkRing, WIDTH, HEIGHT);
-        assert!(matches!(visit, Visit::Shown));
+        finish_pending_visit(&mut nav, visit);
         assert_eq!(nav.key(), (files.a.clone(), Some("0123abcd".to_owned())));
         assert_eq!(nav.location().revision.as_deref(), Some("0123abcd"));
     }
@@ -8543,7 +8887,7 @@ mod tests {
         ) else {
             panic!("Enter on a previewed mark accepts it");
         };
-        assert!(matches!(visit, Visit::Shown));
+        finish_pending_visit(&mut nav, visit);
         assert_eq!(nav.current_path, files.a);
         assert_eq!(nav.app.cursor, heading_row(&nav.app, "Beta"));
         assert!(
@@ -8794,7 +9138,7 @@ mod tests {
         ) else {
             panic!("Enter on a previewed mark accepts it");
         };
-        assert!(matches!(visit, Visit::Shown));
+        finish_pending_visit(&mut nav, visit);
         let view = nav.source_view.as_ref().unwrap();
         assert_eq!(view.mark().line, last);
         assert!(
@@ -9019,7 +9363,7 @@ mod tests {
         else {
             panic!("Enter on a previewed mark accepts it");
         };
-        assert!(matches!(visit, Visit::Shown));
+        finish_pending_visit(&mut nav, visit);
         assert_eq!(nav.current_path, files.rust);
         assert_eq!(nav.source_view.as_ref().unwrap().mark().line, 40);
         assert!(nav.app.source.is_empty());
@@ -9035,6 +9379,7 @@ mod tests {
             Buffer::Source(Box::new(open_source(&files.rust))),
             Leave::FORWARD,
         );
+        let original = nav.resource_snapshot().unwrap().0;
         // M-RET, edit and save in the editor while the files are on screen.
         for path in [&files.rust, &files.b] {
             let file = fs::File::options().append(true).open(path).unwrap();
@@ -9042,7 +9387,9 @@ mod tests {
                 .unwrap();
         }
         nav.follow_now(&files.link(&files.b, None)).unwrap();
-        assert!(nav.reuse(&(files.rust.clone(), None)).is_none());
+        let visit = nav.bury_buffer(WIDTH, HEIGHT).unwrap();
+        finish_pending_visit(&mut nav, visit);
+        assert!(!Arc::ptr_eq(&original, &nav.resource_snapshot().unwrap().0));
         // A document read after the save comes back as buried.
         nav.follow_now(&files.link(&files.a, None)).unwrap();
         assert!(nav.reuse(&(files.b.clone(), None)).is_some());
@@ -9125,7 +9472,19 @@ mod tests {
         let file = fs::File::options().append(true).open(&files.a).unwrap();
         file.set_modified(SystemTime::now() + Duration::from_secs(60))
             .unwrap();
-        assert!(nav.reuse(&(files.a.clone(), None)).is_none());
+        let original = nav
+            .buffers
+            .buried
+            .iter()
+            .find(|entry| entry.key.0 == files.a)
+            .unwrap()
+            .buffer
+            .payload()
+            .resource_data();
+        let visit = nav.bury_buffer(WIDTH, HEIGHT).unwrap();
+        finish_pending_visit(&mut nav, visit);
+        assert_eq!(nav.current_path, files.a);
+        assert!(!Arc::ptr_eq(&original, &nav.resource_snapshot().unwrap().0));
     }
 
     /// Session data with an empty log, for tests that reach no generated
@@ -9255,7 +9614,7 @@ mod tests {
         let visit = nav
             .step_buffer(true, None, &SessionData::with_log(&log), WIDTH, HEIGHT)
             .unwrap();
-        assert!(matches!(visit, Visit::Shown));
+        finish_pending_visit(&mut nav, visit);
         assert_eq!(nav.current_path, log_path);
         assert!(!nav.refresh_generated(&SessionData::with_log(&log)));
         // A new entry rebuilds it once.
@@ -9331,7 +9690,8 @@ mod tests {
         ));
         let state = document_state(&nav.app);
         nav.follow_now(&files.link(&files.b, None)).unwrap();
-        assert!(matches!(nav.bury_buffer(WIDTH, HEIGHT), Some(Visit::Shown)));
+        let visit = nav.bury_buffer(WIDTH, HEIGHT).unwrap();
+        finish_pending_visit(&mut nav, visit);
         assert_eq!(nav.current_path, path);
         assert_eq!(
             nav.app.buffer.prepared_document().revision(),
@@ -9387,7 +9747,8 @@ mod tests {
             nav.filesystem_navigation_context().as_deref(),
         );
         assert_eq!(picker.root(), defaults.directory);
-        assert!(matches!(nav.bury_buffer(WIDTH, HEIGHT), Some(Visit::Shown)));
+        let visit = nav.bury_buffer(WIDTH, HEIGHT).unwrap();
+        finish_pending_visit(&mut nav, visit);
         assert_eq!(nav.current_path, files.a);
         assert!(nav.filesystem_navigation_context().is_none());
     }
@@ -9430,7 +9791,7 @@ mod tests {
         let visit = nav
             .step_buffer(true, None, &SessionData::with_log(&log), WIDTH, HEIGHT)
             .unwrap();
-        assert!(matches!(visit, Visit::Shown));
+        finish_pending_visit(&mut nav, visit);
         assert_eq!(nav.current_path, tally);
         assert!(nav.app.source.contains("2 messages"), "{}", nav.app.source);
         // Generated at the data's version, it waits for the next change.
@@ -9529,14 +9890,13 @@ mod tests {
         let visit = nav
             .step_buffer(false, None, &no_session(), WIDTH, HEIGHT)
             .unwrap();
-        assert!(matches!(visit, Visit::Shown));
+        finish_pending_visit(&mut nav, visit);
         assert_eq!(nav.current_path, files.b);
         assert_eq!(window_order(&nav), vec![files.b.clone(), files.a.clone()]);
-        assert!(matches!(
-            nav.step_buffer(true, None, &no_session(), WIDTH, HEIGHT)
-                .unwrap(),
-            Visit::Shown
-        ));
+        let visit = nav
+            .step_buffer(true, None, &no_session(), WIDTH, HEIGHT)
+            .unwrap();
+        finish_pending_visit(&mut nav, visit);
         assert_eq!(nav.current_path, files.a);
     }
     fn shown_runtime(nav: &Navigation) -> super::super::buffer_store::RuntimeId {
@@ -9869,9 +10229,8 @@ mod tests {
         assert_eq!(alternate.buffer, initial.buffer);
         assert_ne!(alternate, initial);
         assert!(nav.store.validate(initial).is_ok());
-        let Visit::Shown = nav.toggle_fundamental_mode(WIDTH, HEIGHT) else {
-            panic!("retained interpretation is ready")
-        };
+        let visit = nav.toggle_fundamental_mode(WIDTH, HEIGHT);
+        finish_pending_visit(&mut nav, visit);
         assert_eq!(shown_runtime(&nav), initial);
         assert!(std::sync::Arc::ptr_eq(
             nav.app.buffer.resource(),
@@ -10119,7 +10478,8 @@ mod tests {
         nav.follow_now(&files.link(&files.b, None)).unwrap();
         assert!(nav.filesystem_navigation_context().is_none());
         assert_eq!(nav.file_history.last().unwrap().path, address);
-        assert!(matches!(nav.bury_buffer(WIDTH, HEIGHT), Some(Visit::Shown)));
+        let visit = nav.bury_buffer(WIDTH, HEIGHT).unwrap();
+        finish_pending_visit(&mut nav, visit);
         assert_eq!(nav.current_path, address);
         assert_eq!(nav.selected_id, id);
         assert_eq!(

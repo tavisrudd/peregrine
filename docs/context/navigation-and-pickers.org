@@ -976,6 +976,15 @@ retain kernel waiting; this fact does not change polling or adoption.
   VisitUpdate retains resize retry, reload guards and return publication without
   moving the selected-window coordinator slot. That slot remains under C383.
   Polling stays at its previous runner sites; no queue or scheduler is added.
+Retained extraction is an in-memory operation. Existing document-open/return
+and source-resume workers compare the complete immutable FileStamp with disk,
+including same-size, equal-mtime inode replacement. Missing complete snapshots
+retain their existing memory fallback; other metadata errors do not gain it.
+Document return and alternate-mode validation keep the initiating origin guard
+on the existing PendingVisit. Rejected or cancelled publication cannot replace
+a newer selected window or snapshot. Retained document selectors read the
+accepted raw resource rather than independently reopening its pathname.
+
 - =src/tui/navigation.rs=: what the window shows, return history, the global mark ring
   and buried buffers. Every file switch goes through =Navigation::switch_buffer=.
   Moving a document interpretation carries its mark-ring handle so attached
@@ -1135,7 +1144,8 @@ to [[file:../../notes/C365/index.org][the mouse-command migration]].
 - =M-r= (=core/toggle-fundamental-mode=) exchanges the current provider with
   fundamental mode or the standard mode selected by the loader. Navigation
   retains the alternate in a bounded =BufferList=, parking its workers and
-  validating its modification time on reuse. Shared fit and mark restoration
+  validating its full captured file stamp on the existing visit worker before
+  reuse. Shared fit and mark restoration
   preserve position and viewport; each provider keeps its folds, narrowing
   and companion state. Explicit mode commands invalidate the alternate;
   killing a buffer releases both providers. A second toggle cancels a pending

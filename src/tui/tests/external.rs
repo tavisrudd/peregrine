@@ -99,14 +99,13 @@ fn a_stdin_buffer_resolves_relative_links_against_its_directory() {
     assert_eq!(restored.app.cursor, expected_cursor);
     assert_eq!(restored.app.top, expected_top);
     assert!(restored.app.folded.contains(&nested));
-    assert_eq!(crate::tui::navigation::modified_now(&key).unwrap(), None);
+    let permit = crate::worker::WorkerPermit::for_test();
+    assert!(restored
+        .app
+        .buffer
+        .resource()
+        .retained_file_is_usable(&key.0, None, true, &permit));
     let unrelated = (dir.join("missing.md"), None);
-    assert_eq!(
-        crate::tui::navigation::modified_now(&unrelated)
-            .unwrap_err()
-            .kind(),
-        std::io::ErrorKind::NotFound
-    );
     let orphan_resource = crate::resource::ResourceData::new(b"# Orphan\n".to_vec(), None);
     let orphan = crate::document::OutlineDocument::prepare_resource(
         crate::mode::mode_for(&unrelated.0),
@@ -123,7 +122,13 @@ fn a_stdin_buffer_resolves_relative_links_against_its_directory() {
             crate::tui::navigation::DocumentBuffer::new(orphan_app, orphan.document),
         )),
     );
-    assert!(unrelated_buffers.take(&unrelated).is_none());
+    let orphan = unrelated_buffers.take(&unrelated).unwrap();
+    assert!(!orphan.payload().resource_data().retained_file_is_usable(
+        &unrelated.0,
+        None,
+        true,
+        &permit
+    ));
     let mut info = crate::tui::file_info::FileInfo::open(path.clone(), None);
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
     while info.error().is_none() && std::time::Instant::now() < deadline {

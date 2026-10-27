@@ -41,8 +41,8 @@ Linux origin xattrs remain a Linux-only capability.
   navigation and preview consumers. It selects the major mode from explicit mode metadata or the centralized
   bounded content and filename rules at this boundary, using the accepted
   snapshot without another file read. Ordinary disk snapshots are read from one
-  opened descriptor and published only when descriptor-before, descriptor-after
-  and current-path stamps agree; the stamp retains inode and change-time
+  opened descriptor, including optional origin xattrs, and published only when
+  descriptor-before, descriptor-after and current-path stamps agree; the stamp retains inode and change-time
   identity. Initial text loads apply the shared binary and UTF-8 policy during
   that read. Pinned, generated, stdin and controller resources keep their own
   authorities.
@@ -86,7 +86,10 @@ coordinates. Generated views omit these coordinates, and a non-Git source may
 omit its repository. An optional =link_repository= supplies a different
 working-copy namespace for authored links; it never replaces physical editor
 coordinates. Mounted sources expose the same descriptor through
-=user.ov.origin=; metadata loading belongs on a worker. Mounted aliases retain
+=user.ov.origin=. Ordinary snapshots read that xattr with =fgetxattr= on the
+byte descriptor before final stamp validation; pathname replacement cannot
+attach another generation's origin. Canonical alias resolution stays inside
+that validated transaction. Metadata loading belongs on a worker. Mounted aliases retain
 their resolved mount namespace for links and navigation; editor handoff uses
 the physical origin. History keeps a host resource address even when its source
 coordinates refer to another notes repository.

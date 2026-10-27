@@ -586,7 +586,9 @@ inputs count toward the query byte budget.
   backing path and raw line starts. A loaded file stamp and shared freshness
   status tie stale detection to that byte snapshot, not to a window. The shared
   loader validates ordinary disk bytes against the opened descriptor and current
-  path before constructing this snapshot. UTF-8
+  path before constructing this snapshot, including origin xattrs read on that
+  descriptor. =ResourceData::retained_file_is_usable= compares the full captured
+  stamp on preparation workers, including inode/change-time identity. UTF-8
   validity is decided once; text access does not rescan bytes.
   Physical startup coordinates use the same =ResourceData::checked_line_column=
   inverse as literal source startup; rendered rows grant no source authority.

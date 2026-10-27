@@ -3188,9 +3188,9 @@ pub(super) fn directory_link_error(path: &Path) -> io::Error {
     )
 }
 
-/// The text of the buffer `link` names, as its mode loads it.
+/// Raw resource bytes for link-resolution contract tests.
+#[cfg(test)]
 fn file_link_bytes(link: &FileLink) -> io::Result<Vec<u8>> {
-    // The width only lays out a tool's text, such as a commit's stat.
     load_buffer_resource(link, mode_for(&link.path), 120)
         .map(|(resource, _)| resource.bytes.to_vec())
 }

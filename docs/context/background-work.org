@@ -18,7 +18,7 @@ layout resolves the initial preamble boundary. Headerless picker previews
 continue to defer outline work until acceptance.
 
 Source-mode preparation copies a resource/stamp snapshot on UI, then validates
-its mtime and loads changed bytes inside the existing WorkerJob. It does not
+its full FileStamp and loads changed bytes inside the existing WorkerJob. It does not
 read files or revisions before returning Pending. Document render stages share
 raw ResourceData and immutable prepared DocumentFacts while retaining their
 existing worker and publication sequence. Their canonical prepared document
@@ -607,13 +607,20 @@ projection receiver -> provenance check -> compact window capture
   its default. New settings add a table or key there, never a second reader.
 
 Initial disk opens, CLI source output and fresh file-mark previews capture bytes
-and file stamps on their existing worker. The shared loading transaction checks
+and file stamps on their existing worker. Ordinary disk origins are read from
+the same open descriptor before final validation, including during reload.
+The shared loading transaction checks
 the opened descriptor before and after chunked reading, then checks the current
 path, retaining inode and change-time identity so equal-size/equal-mtime atomic
 replacement is rejected. Explicit reload uses the same transaction while
 preserving its raw-byte authority; initial text loading retains binary rejection
 and invalid-UTF-8 replacement. A changed generation leaves the installed
 provider usable.
+Retained extraction performs no filesystem probe. Existing document-return,
+source-resume and alternate-mode visit workers validate the captured complete
+stamp before reuse. Complete missing snapshots retain their memory policy;
+other errors use ordinary fallible loading. Deferred document/mode publication
+reuses the initiating link origin guard on the existing visit owner.
 
 Explicit reload uses the existing pending-visit job and publication path.
 The worker rereads file-backed content in its current mode and restores usable

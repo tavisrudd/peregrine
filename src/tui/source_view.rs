@@ -2236,11 +2236,6 @@ impl SourceView {
         )
     }
 
-    /// The file's modification time when this view read it.
-    pub(super) fn modified(&self) -> Option<std::time::SystemTime> {
-        self.buffer.resource.modified
-    }
-
     /// Park the buffer's worker while buried. Syntect's parser state is
     /// thread-affine, so the worker retains it while waiting for requests.
     /// Drop highlighted rows; dropping the buffer closes the channel and

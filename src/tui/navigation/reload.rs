@@ -159,11 +159,7 @@ fn read_resource(
     path: &Path,
     permit: &WorkerPermit,
 ) -> Result<Arc<crate::resource::ResourceData>, String> {
-    let mut resource =
-        crate::loading::read_file_snapshot(path, permit).map_err(|error| error.to_string())?;
-    crate::loading::attach_origin(&mut resource, path, Some(permit))
-        .map_err(|error| error.to_string())?;
-    Ok(resource)
+    crate::loading::read_file_snapshot(path, permit).map_err(|error| error.to_string())
 }
 
 impl Navigation {
@@ -426,6 +422,7 @@ impl Navigation {
             Ok(Opened::Reload(Box::new(Reloaded { primary, peers })))
         });
         Some(Visit::Pending(PendingVisit {
+            origin: None,
             saved,
             route: Return::Reload,
             job: job.into(),
