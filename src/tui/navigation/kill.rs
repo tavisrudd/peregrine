@@ -852,38 +852,80 @@ impl Navigation {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::resource::ResourceData;
     use crate::tui::window::{FrameId, WindowId};
     use crate::tui::ScreenSize;
     use std::sync::mpsc;
     use std::time::{Duration, Instant};
+    const SIZE: ScreenSize = ScreenSize {
+        width: 80,
+        height: 24,
+    };
 
-    fn visit(nav: &mut Navigation) -> PendingVisit {
-        let Visit::Pending(pending) = nav.prepare_window_kill(80, 24) else {
-            panic!("shared kill must prepare");
-        };
-        pending
-    }
-
-    fn prepared(job: &KillVisit) -> KillPrepared {
+    fn prepared(job: &mut SourceJob) -> KillPrepared {
         job.wait_ready();
-        let Opened::Kill(prepared) = job.poll().unwrap().unwrap() else {
-            panic!("expected prepared window set");
+        let Opened::Kill(result) = job.poll().unwrap().unwrap() else {
+            panic!("expected prepared window set")
         };
-        *prepared
+        *result
+    }
+    fn admit(nav: &mut Navigation, result: KillPrepared, finish: bool) -> Result<Vec<String>, ()> {
+        if finish {
+            return nav.finish_window_kill(result).map_err(|_| ());
+        }
+        match nav.settle_window_kill(result, SIZE) {
+            KillProgress::Done(notices) => Ok(notices),
+            KillProgress::Superseded => Err(()),
+            _ => panic!("expected complete admission or supersession"),
+        }
+    }
+    fn pending(job: &mut KillVisit) -> &mut Pending {
+        job.pending.get_mut().unwrap().as_mut().unwrap()
+    }
+    fn group(state: &mut Pending, index: usize) -> &mut Group {
+        let jobs = &mut state.jobs;
+        jobs.iter_mut().find(|g| g.indices == [index]).unwrap()
+    }
+    fn receive<T>(channel: &mpsc::Receiver<T>) -> T {
+        channel.recv_timeout(Duration::from_secs(5)).unwrap()
+    }
+    struct Barrier {
+        release: mpsc::Sender<()>,
+        status: mpsc::Receiver<bool>,
+    }
+    impl Barrier {
+        fn hold(state: &mut Pending) -> Self {
+            group(state, 0).job.as_mut().unwrap().wait_ready();
+            let group = group(state, 1);
+            let previous = group.job.take().unwrap();
+            let (send, status) = mpsc::channel();
+            let (release, wait) = mpsc::channel();
+            group.job = Some(WorkerJob::spawn_waking("Kill gap", move |permit| {
+                // Preserve the original completion flags, but delay enqueue.
+                let result = previous.wait_result();
+                send.send(false).unwrap();
+                wait.recv().unwrap();
+                send.send(permit.cancelled()).unwrap();
+                result
+            }));
+            Self { release, status }
+        }
+        fn arrived(&self) {
+            assert!(!receive(&self.status));
+        }
+        fn release(&self, cancelled: bool) {
+            self.release.send(()).unwrap();
+            assert_eq!(receive(&self.status), cancelled);
+        }
     }
 
     #[test]
     fn both_admission_boundaries_reject_stale_origin_witnesses() {
         for finish in [false, true] {
             for mismatch in ["frame", "window", "runtime", "resource", "empty"] {
-                let (_files, mut nav) = buffer_list::kill_fixture("origin-witness");
-                let origin = nav.selected_id;
-                let key = nav.key();
-                let pending = visit(&mut nav);
-                let SourceJob::Kill(job) = &pending.job else {
-                    panic!("existing visit owns the batch");
-                };
-                let mut result = prepared(job);
+                let (_files, mut nav, mut work) = buffer_list::kill_fixture("origin-witness");
+                let (origin, key) = (nav.selected_id, nav.key());
+                let mut result = prepared(&mut work);
                 match mismatch {
                     "frame" => result.windows[0].reference.frame = FrameId(1),
                     "window" => result.windows[0].reference.window = WindowId::at(9),
@@ -893,145 +935,67 @@ mod tests {
                         result.resource = target.resource.as_ref().unwrap().clone();
                     }
                     "resource" => {
-                        result.resource = crate::resource::ResourceData::new(
-                            result.resource.bytes.to_vec(),
-                            result.resource.revision.clone(),
-                        );
+                        let resource = &mut result.resource;
+                        *resource =
+                            ResourceData::new(resource.bytes.to_vec(), resource.revision.clone());
                     }
                     "empty" => result.windows.clear(),
                     _ => unreachable!(),
                 }
-                if finish {
-                    assert!(nav.finish_window_kill(result).is_err(), "{mismatch}");
-                } else {
-                    assert!(
-                        matches!(
-                            nav.settle_window_kill(
-                                result,
-                                ScreenSize {
-                                    width: 80,
-                                    height: 24
-                                },
-                            ),
-                            KillProgress::Superseded
-                        ),
-                        "{mismatch}"
-                    );
-                }
-                assert_eq!(nav.selected_id, origin);
-                assert_eq!(nav.key(), key);
+                assert!(admit(&mut nav, result, finish).is_err(), "{mismatch}");
+                assert_eq!((nav.selected_id, nav.key()), (origin, key));
                 assert!(nav.store.resource_snapshot(origin.unwrap()).is_some());
-                assert!(nav
-                    .attached_windows
-                    .values()
-                    .all(|peer| peer.state.selected_id == origin));
+                let mut peers = nav.attached_windows.values();
+                assert!(peers.all(|peer| peer.state.selected_id == origin));
             }
         }
     }
-
     #[test]
     fn completion_gap_and_deadline_preserve_one_atomic_publication() {
-        for (case, expired, queued) in [
-            ("gap", false, false),
-            ("queued-deadline", true, true),
-            ("empty-deadline", true, false),
+        for (case, expired, queued, cancelled, peer_target, notice_count) in [
+            ("gap", false, false, false, "c.org", 0),
+            ("queued-deadline", true, true, false, "c.org", 0),
+            ("empty-deadline", true, false, true, "a.org", 1),
         ] {
-            let (_files, mut nav) = buffer_list::kill_fixture(case);
+            let (_files, mut nav, mut work) = buffer_list::kill_fixture(case);
             let origin = nav.selected_id;
-            let mut pending = visit(&mut nav);
-            let SourceJob::Kill(job) = &mut pending.job else {
-                panic!("existing visit owns the batch");
+            let SourceJob::Kill(job) = &mut work else {
+                panic!("existing visit owns the batch")
             };
-            let state: &mut Pending = job.pending.get_mut().unwrap().as_mut().unwrap();
-            // Keep a successful peer queued for the empty-deadline fallback.
-            let peer = state.jobs.iter_mut().find(|g| g.indices == [0]).unwrap();
-            peer.job.as_mut().unwrap().wait_ready();
-            let group = state.jobs.iter_mut().find(|g| g.indices == [1]).unwrap();
-            let previous = group.job.take().unwrap();
-            group.ready = Arc::new(AtomicBool::new(false));
-            let completed = Completion {
-                ready: group.ready.clone(),
-                armed: state.armed.clone(),
-            };
-            let (arrived, gap) = mpsc::channel();
-            let (release, wait) = mpsc::channel();
-            let (cancelled, cancellation) = mpsc::channel();
-            group.job = Some(WorkerJob::spawn_waking(
-                "Kill publication gap",
-                move |permit| {
-                    let result = previous.wait_result();
-                    drop(completed);
-                    arrived.send(()).unwrap();
-                    wait.recv().unwrap();
-                    cancelled.send(permit.cancelled()).unwrap();
-                    result
-                },
-            ));
-            gap.recv_timeout(Duration::from_secs(5)).unwrap();
+            let barrier = Barrier::hold(pending(job));
+            barrier.arrived();
             for _ in 0..2 {
                 assert!(job.poll().is_none());
-                assert!(job
-                    .pending
-                    .lock()
-                    .unwrap()
-                    .as_ref()
-                    .unwrap()
-                    .armed
-                    .load(Ordering::Acquire));
+                assert!(pending(job).armed.load(Ordering::Acquire));
             }
             assert_eq!(nav.selected_id, origin);
-            if !expired || queued {
-                release.send(()).unwrap();
-                assert!(!cancellation.recv_timeout(Duration::from_secs(5)).unwrap());
+            if !cancelled {
+                barrier.release(cancelled);
             }
-            let state: &mut Pending = job.pending.get_mut().unwrap().as_mut().unwrap();
-            let group = state.jobs.iter_mut().find(|g| g.indices == [1]).unwrap();
+            let state = pending(job);
             if queued {
-                group.job.as_mut().unwrap().wait_ready();
+                group(state, 1).job.as_mut().unwrap().wait_ready();
             }
             if expired {
+                let group = group(state, 1);
                 group.due = Instant::now();
                 state.due = Some(group.due);
             }
-            if expired && !queued {
+            if cancelled {
                 assert!(job.poll().is_none());
-                let slot = job.pending.lock().unwrap();
-                let state = slot.as_ref().unwrap();
-                assert!(state
-                    .jobs
-                    .iter()
-                    .find(|g| g.indices == [1])
-                    .unwrap()
-                    .job
-                    .is_none());
-                assert!(state.windows[1]
-                    .notice
-                    .as_ref()
-                    .unwrap()
-                    .contains("timed out"));
-                drop(slot);
-                release.send(()).unwrap();
-                assert!(cancellation.recv_timeout(Duration::from_secs(5)).unwrap());
+                let state = pending(job);
+                assert!(group(state, 1).job.is_none());
+                let notice = state.windows[1].notice.as_ref().unwrap();
+                assert!(notice.contains("timed out"));
+                barrier.release(cancelled);
             }
-            let result = prepared(job);
-            let KillProgress::Done(notices) = nav.settle_window_kill(
-                result,
-                ScreenSize {
-                    width: 80,
-                    height: 24,
-                },
-            ) else {
-                panic!("complete window set must publish");
-            };
-            assert_eq!(notices.len(), usize::from(expired && !queued));
+            let notices = admit(&mut nav, prepared(&mut work), false).unwrap();
+            assert_eq!(notices.len(), notice_count);
             assert_ne!(nav.selected_id, origin);
             let peer = nav.attached_windows.values().next().unwrap();
-            let expected = if expired && !queued { "a.org" } else { "c.org" };
-            assert_eq!(
-                nav.parked_key(peer).unwrap().0.file_name().unwrap(),
-                expected
-            );
-            assert!(job.poll().is_none(), "a late result cannot publish twice");
+            let key = nav.parked_key(peer).unwrap();
+            assert_eq!(key.0.file_name().unwrap(), peer_target);
+            assert!(work.poll().is_none(), "a late result cannot publish twice");
         }
     }
 }

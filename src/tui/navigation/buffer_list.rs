@@ -324,10 +324,15 @@ mod tests {
         (nav, left_line, right_line)
     }
 
-    pub(in crate::tui::navigation) fn kill_fixture(name: &str) -> (impl Drop, Navigation) {
+    pub(in crate::tui::navigation) fn kill_fixture(
+        name: &str,
+    ) -> (impl Drop, Navigation, SourceJob) {
         let files = Files::new(name);
-        let (nav, _, _) = shared_kill_fixture(&files, false);
-        (files, nav)
+        let (mut nav, _, _) = shared_kill_fixture(&files, false);
+        let Visit::Pending(visit) = nav.prepare_window_kill(WIDTH, HEIGHT) else {
+            panic!("shared kill must prepare")
+        };
+        (files, nav, visit.job)
     }
 
     fn finish_kill(nav: &mut Navigation, visit: Visit) -> Vec<String> {
