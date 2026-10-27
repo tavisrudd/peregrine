@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C452
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C198 in agentic-workflow: unchanged retained ov control rejects fs.changed publication for originless Markdown with Transformed mode content requires explicit source origins
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a11cca-eaad-77f1-8b41-1e340090b964
 :ID: org:01a11d7d-6214-72bd-8b47-1f9d022b9721
 :ADDED: [2026-10-08 Thu 14:48]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-26 Mon 18:00]
+  Agent: opus-5.5-medium
+  Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
 :END:
 #+title: C452 — Repair automatic refresh of originless Markdown resources
 #+date: 2026-10-08

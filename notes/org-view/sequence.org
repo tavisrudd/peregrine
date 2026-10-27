@@ -56,7 +56,6 @@ misleading test oracles and developer guard failures come last.
 
 - [[file:../C345/index.org][C345]] — Validate retained files and origins against coherent snapshots.
 - [[file:../C191/index.org][C191]] — Staged preview shows one frame of the old layout.
-- [[file:../C452/index.org][C452]] — Repair automatic refresh of originless Markdown resources.
 - [[file:../C402/index.org][C402]] — Tables narrower than their minimum width.
 - [[file:../C323/index.org][C323]] — Keep generated Cargo fixtures tied to their worktree.
 
