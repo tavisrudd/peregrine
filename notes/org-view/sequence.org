@@ -48,6 +48,7 @@ every other member depends on it.
 :ADDED: [2026-10-05 Mon 19:36]
 :END:
 
+- [[file:../C935/index.org][C935]] — Timed-out file picker scan test flakes without the partial notice.
 
 The added defects prioritize unbounded captured output and lost retained source
 state, then wrong link targets or maintenance paths, blocked survey input and

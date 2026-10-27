@@ -1,0 +1,44 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C935
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C934 full run 2026-10-26: a_timed_out_scan_is_a_partial_listing_not_an_error (src/tui/file_picker.rs) failed: a zero-duration scan completed without the expected partial notice
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 537841f5-8286-464c-bc86-e879d28e6ba8
+:ID: org:01a17bc5-14d9-715d-933e-3fea4faed0b4
+:ADDED: [2026-10-26 Mon 22:11]
+:END:
+#+title: C935 — Timed-out file picker scan test flakes without the partial notice
+#+date: 2026-10-26
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a17bc5-14d9-715d-933e-3fe98d943c83
+:ADDED: [2026-10-26 Mon 22:11]
+:END:
+
+Timed-out file picker scan test flakes without the partial notice
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a17bc5-14d9-715d-933e-3fe811a2e885
+:ADDED: [2026-10-26 Mon 22:11]
+:END:
+
+Define allowed paths and acceptance evidence before implementation.
+
+* TODO Timed-out file picker scan test flakes without the partial notice
+:PROPERTIES:
+:ID: org:01a17bc5-14d8-7001-8a16-d53f93e94096
+:ADDED: [2026-10-26 Mon 22:11]
+:END:
+
+Refine this headline into a short, concrete outcome or unit of work before
+dispatch. Put dependencies in Context and detailed steps and the stopping
+condition in this task body.
+
+Keep task notes under the relevant TODO heading. Add reports and pinned
+=file-rev:= links here as work proceeds.
