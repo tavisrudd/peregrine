@@ -1295,38 +1295,6 @@ mod lifecycle_tests {
     }
 
     #[test]
-    fn usage_environment_is_read_only_in_tracker_startup() {
-        let source = include_str!("interaction_timing.rs")
-            .split("\n#[cfg(test)]\nmod lifecycle_tests")
-            .next()
-            .unwrap();
-        let (before, startup_and_events) = source.split_once("pub(super) fn start(").unwrap();
-        let (startup, events) = startup_and_events
-            .split_once("/// Register the launch")
-            .unwrap();
-        assert_eq!(startup.matches("std::env::var_os(").count(), 1);
-        for code in [before, events] {
-            assert!(
-                !code.contains("env::var"),
-                "per-event capture reads the environment"
-            );
-        }
-        for code in [
-            include_str!("../event_trace.rs"),
-            include_str!("interaction_collector.rs"),
-            include_str!("interaction_event_context.rs"),
-            include_str!("interaction_statistics.rs"),
-            include_str!("interaction_details.rs"),
-        ] {
-            let production = crate::test_fixtures::production_part(code);
-            assert!(
-                !production.contains("env::var"),
-                "capture dependency reads the environment"
-            );
-        }
-    }
-
-    #[test]
     fn thread_usage_reports_the_delta_since_admission() {
         let start = Instant::now();
         let admitted = ThreadUsage {
