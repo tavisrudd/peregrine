@@ -1161,28 +1161,57 @@ mod tests {
         assert_eq!(resize.stamp.unwrap().started, ready);
     }
 
+    fn timed_alt_fixture(window: Duration, delay: Duration, arrow: bool) -> (Decoder, Script) {
+        let at = Instant::now();
+        let mut decoder = Decoder {
+            escape_window: window,
+            ..Decoder::default()
+        };
+        for (event, ready_at) in std::iter::once((esc(), at))
+            .chain(arrow.then(|| (ch('['), at)))
+            .chain(std::iter::once((
+                ch(if arrow { 'C' } else { 'x' }),
+                at + delay,
+            )))
+        {
+            decoder.pending.push_back(ObservedRaw {
+                event,
+                started: at,
+                ready_at,
+            });
+        }
+        (decoder, Script(VecDeque::new()))
+    }
+
+    proptest::proptest! {
+        #[test]
+        fn configured_escape_window_folds_only_completed_events(
+            window_ms in 1u64..1000,
+            delay_ms in 0u64..2000,
+            arrow in proptest::bool::ANY,
+        ) {
+            let (mut decoder, mut empty) = timed_alt_fixture(
+                Duration::from_millis(window_ms), Duration::from_millis(delay_ms), arrow,
+            );
+            let first = decoder.read(&mut empty).unwrap();
+            let expected = if delay_ms <= window_ms {
+                key(if arrow { KeyCode::Right } else { KeyCode::Char('x') }, KeyModifiers::ALT)
+            } else { esc() };
+            proptest::prop_assert_eq!(first, expected);
+            if delay_ms > window_ms && !arrow {
+                proptest::prop_assert_eq!(decoder.read(&mut empty).unwrap(), ch('x'));
+            }
+        }
+    }
+
     #[test]
     fn configured_escape_window_controls_alt_boundary_without_clock_waits() {
-        let at = Instant::now();
         for (delay, expected) in [
             (Duration::from_millis(17), KeyCode::Char('x')),
             (Duration::from_millis(18), KeyCode::Esc),
         ] {
-            let mut decoder = Decoder {
-                escape_window: Duration::from_millis(17),
-                ..Decoder::default()
-            };
-            decoder.pending.push_back(ObservedRaw {
-                event: esc(),
-                started: at,
-                ready_at: at,
-            });
-            decoder.pending.push_back(ObservedRaw {
-                event: ch('x'),
-                started: at,
-                ready_at: at + delay,
-            });
-            let mut empty = Script(VecDeque::new());
+            let (mut decoder, mut empty) =
+                timed_alt_fixture(Duration::from_millis(17), delay, false);
             let first = decoder.read(&mut empty).unwrap();
             if expected == KeyCode::Char('x') {
                 assert_eq!(first, key(KeyCode::Char('x'), KeyModifiers::ALT));
@@ -1312,31 +1341,12 @@ mod tests {
 
     #[test]
     fn configured_window_sets_both_escape_prefixed_arrow_deadlines() {
-        let at = Instant::now();
         for (delay, expected) in [
             (Duration::from_millis(17), KeyCode::Right),
             (Duration::from_millis(18), KeyCode::Esc),
         ] {
-            let mut decoder = Decoder {
-                escape_window: Duration::from_millis(17),
-                ..Decoder::default()
-            };
-            decoder.pending.push_back(ObservedRaw {
-                event: esc(),
-                started: at,
-                ready_at: at,
-            });
-            decoder.pending.push_back(ObservedRaw {
-                event: ch('['),
-                started: at,
-                ready_at: at,
-            });
-            decoder.pending.push_back(ObservedRaw {
-                event: ch('C'),
-                started: at,
-                ready_at: at + delay,
-            });
-            let mut empty = Script(VecDeque::new());
+            let (mut decoder, mut empty) =
+                timed_alt_fixture(Duration::from_millis(17), delay, true);
             let first = decoder.read(&mut empty).unwrap();
             if expected == KeyCode::Right {
                 assert_eq!(first, key(KeyCode::Right, KeyModifiers::ALT));
