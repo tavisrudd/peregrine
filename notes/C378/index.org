@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C378
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Agent finding from C50
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,28 @@
 :ID: org:01a111cd-b4e3-71de-a0e9-dce69de75205
 :ADDED: [2026-10-06 Tue 08:20]
 :END:
+:CLOCK:
+CLOCK: [2026-10-26 Mon 17:10]--[2026-10-26 Mon 17:36] => 0:26
+CLOCK: [2026-10-26 Mon 17:37]--[2026-10-26 Mon 17:37] => 0:00
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-26 Mon 17:09]
+  Agent: opus-5.5-medium
+  Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
+- Clock-in [2026-10-26 Mon 17:10]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a179eb-a260-7381-9dd6-b3db93045523
+- Clock-out [2026-10-26 Mon 17:36]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a179eb-a260-7381-9dd6-b3db93045523
+- Clock-in [2026-10-26 Mon 17:37]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a179eb-a260-7381-9dd6-b3db93045523
+- Clock-out [2026-10-26 Mon 17:37]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a179eb-a260-7381-9dd6-b3db93045523
+- Card state STARTED → DONE [2026-10-26 Mon 17:41]
+  Note: Landed 4a6fefd7 (reviewed, 0 defects)
   Agent: opus-5.5-medium
   Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
 :END:
@@ -25,7 +45,10 @@
 :ADDED: [2026-10-06 Tue 08:20]
 :END:
 
-Mark picker fragments lose custom TODO keywords
+The global mark picker (=r=) and buffer mark picker (=g m=) render marked
+Org headings as short fragments. Declarations elsewhere in the buffer must
+classify custom TODO and done keywords in those fragments, using the shared
+Org keyword facts rather than a second parser.
 
 * Scope and gate
 :PROPERTIES:
@@ -33,17 +56,173 @@ Mark picker fragments lose custom TODO keywords
 :ADDED: [2026-10-06 Tue 08:20]
 :END:
 
-Define allowed paths and acceptance evidence before implementation.
+Preserve full-source keyword context when rendering mark-picker fragments.
 
-* TODO Mark picker fragments lose custom TODO keywords
+** Allowed paths
+:PROPERTIES:
+:ID: org:01a17ab2-c982-7217-a96c-5110ae5a18ba
+:ADDED: [2026-10-26 Mon 17:11]
+:END:
+- [[file-rev:4a6fefd7:src/tui/mark_picker.rs][Mark source and fragment owner]] and
+  [[file-rev:4a6fefd7:src/tui/tests/mark_picker.rs][Focused mark tests]]: the existing
+  retained/loaded mark source, fragment rendering and focused regressions.
+- Existing shared keyword/render/document owners in =src/render.rs=,
+  =src/document.rs= and =src/document/structure.rs= only if plumbing is needed;
+  reuse the shared grammar and renderer input, with no copied parser.
+- Relevant portions of =docs/context/navigation-and-pickers.org= and
+  =docs/context/render.org=, plus README only if its behavior description
+  needs correction. This card's files live in the main checkout.
+
+** Out of scope
+:PROPERTIES:
+:ID: org:01a17ab2-c982-7217-a96c-510f66eae498
+:ADDED: [2026-10-26 Mon 17:11]
+:END:
+New keyword syntax, faces, commands, picker layout or mark navigation policy;
+new parsers, generic worker changes, unrelated picker performance work and
+other TODO-keyword consumers.
+
+* DONE Preserve mark fragment keyword facts
 :PROPERTIES:
 :ID: org:01a111cd-b4e3-71de-a0e9-dce367fa3287
 :ADDED: [2026-10-06 Tue 08:20]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-26 Mon 17:37] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a179eb-a260-7381-9dd6-b3db93045523
+:END:
 
-Refine this headline into a short, concrete outcome or unit of work before
-dispatch. Put dependencies in Context and detailed steps and the stopping
-condition in this task body.
+Keep the buffer's declarations with the existing mark-source owner. Both
+rings and externally loaded sources use the same fragment render path.
 
-Keep task notes under the relevant TODO heading. Add reports and pinned
-=file-rev:= links here as work proceeds.
+** Done when
+:PROPERTIES:
+:ID: org:01a17ab2-c982-7217-a96c-510ed8067998
+:ADDED: [2026-10-26 Mon 17:11]
+:END:
+- [X] Custom active and done keywords declared outside marked fragments use
+  the shared full-source facts, including TODO/SEQ_TODO/TYP_TODO declarations
+  and fast-access suffixes. Another buffer's declarations never leak in.
+- [X] Focused regressions fail before the fix and compare ANSI-stripped
+  fragment output with full-source rendering at 100 and 54 columns. Existing
+  Org, Markdown and source mark behavior remains covered.
+- [X] Private real-terminal checks at 100 and 54 columns cover both mark
+  rings, query filtering, cancellation, acceptance, preview and resize;
+  screen text and opened screenshots agree with document keyword rendering.
+- [X] Formatting, warnings-denied clippy and relevant tests pass per commit;
+  the final rebased tip passes the full workspace suite. Run the default
+  retained fast instruction guard with interleaved A/A on core 17. The
+  supervisor waived the wall-time picker comparison for this fix.
+- [X] Affected context docs describe retained keyword facts and validation
+  records useful outcomes and measurement limits.
+
+** Stop and record if
+:PROPERTIES:
+:ID: org:01a17ab2-c982-7217-a96c-510da1a27f30
+:ADDED: [2026-10-26 Mon 17:11]
+:END:
+- A new owner, copied implementation, second keyword parser or user-visible
+  policy is required. Similar existing owners may be added with an explicit
+  scope note before editing, per the user's authorization.
+- The fix adds per-frame whole-source scans, filesystem work on the input
+  thread or cannot preserve buffer-local facts through existing loading.
+- Two distinct approaches or about two hours do not meet these gates.
+
+** Cost model
+:PROPERTIES:
+:ID: org:01a17ab2-c982-7217-a96c-510c5409a4c4
+:ADDED: [2026-10-26 Mon 17:11]
+:END:
+Keyword declarations are read once with the mark source, then reused by its
+fragments instead of rescanning each truncated fragment. No new per-frame or
+per-row loop is planned. The existing source owner retains the small table;
+rendering reuses its existing optional keyword input.
+
+** Reproduction and implementation
+:PROPERTIES:
+:ID: org:01a17ab9-6251-73bd-bb12-355b0d0dd6b5
+:ADDED: [2026-10-26 Mon 17:18]
+:END:
+The unfixed focused regression reports =● NEXT Plan= where the complete
+source renders =● ☐ NEXT Plan=. A private-terminal reproduction likewise
+shows ordinary heading color in the mark list while the document uses its
+custom active/done colors and markers.
+
+The existing MarkSource now retains the full Org source's shared TodoKeywords
+facts. Metadata classification borrows that same table, replacing its previous
+internal scan; fragments pass it through the existing RenderInput keyword
+input. This adds no parser, owner, worker or warm draw loop. Declarations are
+not synthesized into fragment text, so physical source line mapping stays put.
+
+Both private-terminal widths passed with a full synthetic mark ring. Opened
+screenshots show active custom keywords in the active face with empty markers
+and done keywords in the done face with checked markers, matching the preview.
+Global and buffer rings both preserve classification after query editing,
+Esc/C-g, acceptance and resize. The focused regressions cover every declaration
+form, fast-access suffixes, isolation, retained text differing from disk and
+external-file loading. Existing Org, Markdown and source mark tests pass.
+Formatting, warnings-denied clippy and the full workspace suite pass on
+final rebased commit =4a6fefd7=. The later main commits add renderer tests and
+documentation, leaving production behavior unchanged from measured commit
+=6b32fd7f=. The default fast instruction guard on core 17 passes all six
+cases with interleaved A/A. Paired geometric ratios stay within 0.03% of one;
+the largest A/A deviation is 0.142%, and the largest current MDE is 0.905%.
+This establishes the ordinary guard's equivalence, not a mark-preparation
+throughput or latency improvement.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a17ac9-898a-708c-a5b2-4f330c46314f
+:ADDED: [2026-10-26 Mon 17:36]
+:END:
+The implementation is complete at =4a6fefd7=, with formatting, clippy, full
+workspace tests, both terminal widths and the default instruction guard green.
+
+Resolved by supervisor decision: the wall-time picker comparison is waived.
+This fix concerns the mark picker's fragment keyword context, and the fast
+A/A guard already passed. No wall-time run was performed. Temporary terminal
+fixtures are cleaned up; the branch is ready for review.
+
+** Supervisor decision
+:PROPERTIES:
+:ID: org:01a17aca-11c8-73ee-9139-b0cf30553baa
+:ADDED: [2026-10-26 Mon 17:37]
+:END:
+The supervisor accepted the completed fast A/A guard and waived the wall-time
+picker comparison for this fragment-keyword fix. This closes the remaining
+validation decision without a timing run or additional source changes.
+
+** Review 2026-10-26
+:PROPERTIES:
+:ID: org:01a17acc-b611-70ff-ba58-dc72df8feed3
+:ADDED: [2026-10-26 Mon 17:39]
+:END:
+=4a6fefd7=: land. No defects found.
+
+The [[file-rev:4a6fefd7:src/tui/mark_picker.rs][existing MarkSource]] retains one full-source table
+from the shared TodoKeywords scanner and borrows it for metadata and fragment
+rendering through RenderInput. Both rings and externally loaded files share
+that path; retained buffer text supplies its own declarations. No second
+parser, synthetic declaration, worker or row loop is introduced. Warm label
+caching is unchanged; existing row and warm-draw allocation ceilings pass.
+
+Removing the supplied keyword table makes the regression fail with plain
+NEXT instead of its active marker. Restored focused mark-picker tests pass,
+covering TODO/SEQ_TODO/TYP_TODO, suffixes, active/done classification,
+buffer isolation, retained text differing from disk and external loading.
+Existing Org, Markdown and source cases pass. The worker's final workspace
+and clippy evidence covers the reviewed tip; scope and context docs agree.
+
+Independent private-terminal checks pass at 100 and 54 columns with the Org
+contents screen and both global and buffer mark-search pickers. A synthetic
+ring larger than the displayed list preserves custom and default active/done
+markers and faces. Query editing, preview, Esc/C-g restoration, acceptance
+and resizing preserve classification and the selected location. Every captured
+screenshot was opened; picker rows agree with their full-document previews.
+
+The recorded core-17 fast guard passes all cases with interleaved A/A; its
+ratios, maximum A/A deviation and MDE support the card's equivalence claim.
+Production code equals the measured source; intervening renderer changes
+are test-only. The supervisor waived the wall-time picker comparison; none
+was run or inferred from the motion guard.
