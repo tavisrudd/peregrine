@@ -610,6 +610,15 @@ and explicit reloads are distinguished, and failures include their cause. The
 existing echo route also forwards these notices into =*log*=.
 
 * Current implementation and debt
+
+Survey saves run as finite workers owned by the existing SurveyState. Their
+actual commit acknowledgement uses the existing UI channel alongside the job;
+collection never uses a synthesized worker-deadline error to forget a write
+whose filesystem call may still run. Worker-only byte validation, permissions,
+sync, replacement and owned-temporary cleanup precede acknowledgement. The
+separate bounded quit wait keeps its deadline on the UI owner and does not
+cancel the admitted write after timeout. No periodic survey scan is added.
+
 The native process allocator is mimalloc (=Allocator= and the global allocator in
 =src/main.rs=; tests count allocations over the same allocator). glibc's
 malloc gave each busy thread its own arena and rarely returned their freed

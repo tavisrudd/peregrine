@@ -1701,6 +1701,17 @@ or pointer dispatch.
 
 * Current implementation and debt
 
+Survey completion collection is armed by its existing session-owned pipeline.
+An idle turn reads only pending state; an active turn probes one result and
+replays at most one queued command. A pending quit contributes its two-second
+deadline to both existing input-wait paths, so blocked file I/O cannot block
+resize, input or the timeout notice. Failed and expired quits keep the viewer
+open; repeated controller closure cannot restart them. Error echoes keep the
+failed-write status and discarded-answer count compact, while the existing
+message log retains the file and full reason. Background completion cannot
+replace that notice before subsequent user input.
+
+
 - Canvas text advancement uses the shared render =GlyphColumns= cursor, also
   consumed by document link indexing. Canvas still owns ANSI decoding,
   clipping, styled cells and character-column records. The copied-cell source

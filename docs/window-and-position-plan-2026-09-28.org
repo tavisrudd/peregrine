@@ -851,7 +851,15 @@ Zoom is per window, including when two windows display the same buffer.
   mode writes answers back to the file being surveyed (user request
   2026-10-05, card C360). The user answers yes, no or other on Org list
   items that carry links to explore, and each answer is written to the file
-  as it is given. No other command edits files.
+  as it is given. No other viewing command edits files.
+  Survey writes use one worker pipeline and FIFO commands, with 32 queued
+  commands and explicit overflow refusal (user decision 2026-10-26, C361).
+  A failed write stops and discards unstarted commands; its echo states
+  failure and the discarded answer count. An admitted write completes against
+  its original file after navigation. Quit waits asynchronously for pending
+  writes for about two seconds while showing a saving echo. Success exits;
+  failure or timeout leaves the viewer open with the error. Timeout does not
+  abandon an admitted write whose result remains pending.
 - <<decision-sticky-header>> The header covers the body's top row when it
   appears and reveals that row when hidden, so the rows below do not move on
   screen (user decision 2026-10-05). The user narrowed visibility on 2026-10-12:

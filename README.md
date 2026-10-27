@@ -3025,8 +3025,8 @@ quits. The echo area reports the outcome.
 
 ### Survey mode
 
-`core/survey-mode` answers a batch of questions in an Org file and writes each
-answer to the file as it is given. A question is a plain list item with a
+`core/survey-mode` answers a batch of questions in an Org file and submits each
+answer for saving as it is given. A question is a plain list item with a
 checkbox, usually carrying links to explore; the questions are grouped under
 headings that may have an `[n/m]` or `[n%]` statistics cookie. A file whose
 preamble has `#+ov_survey: t` starts in the mode; `M-x core/survey-mode`
@@ -3044,18 +3044,38 @@ The keys act on the question at point (the item containing point, else the
 next item on its line). An answer ticks the checkbox, ends the item's own last
 text line (before any nested list) with `→ yes`, `→ no` or `→ other: TEXT`,
 replaces an earlier answer and updates the heading's cookie, which counts the
-checkbox items of that heading's own section. The file is then reloaded and
-point moves to the next unanswered question. Keys typed while that reload runs
-are kept and run after it.
+checkbox items of that heading's own section.
 
-A write is refused, with a message, when the file on disk no longer matches
-the buffer; the buffer is then marked `(stale)`, and `C-l` reloads it first. The new text goes to a temporary file in
-the same directory, with the original's permissions, and replaces the file by
-rename. Only local files whose shown text is the file as written (no
-`#+include`) can be surveyed. Links work as usual, and `q` returns to the
-survey with point and folds kept. These keys shadow the global ones only while
-the mode is on, and not while a search, picker, prompt or the tree has the
-input.
+One worker saves answers in order. After a successful save, the file is
+reloaded and point moves to the next unanswered question. Up to 32 survey
+commands typed during saving or reloading wait in order; a full queue refuses
+the new command with an echo message. Each queued command uses the newly
+reloaded text and point, so rapid `y n y` answers successive questions.
+
+A write is refused when the file on disk no longer matches the buffer; `C-l`
+reloads it first. The new text goes to a temporary file in the same directory,
+with the original's permissions, and replaces the file by rename. A failed
+write stops replay: the echo says the write failed and counts the discarded
+answers, while `g l` shows the full error and file. A saved answer whose reload
+fails remains saved; the viewer keeps its accepted display and offers `C-l`.
+
+Navigation remains available during a save. An admitted write finishes against
+its original file, while unstarted survey commands are discarded with a
+notice if their originating view, resource, mode or survey activation changes.
+No completion moves point in the newly selected view. Returning to a stale
+survey uses `C-l` to show its saved text. Only one survey save pipeline runs
+at a time; answers for another survey are refused as busy until it settles.
+
+Quitting with pending survey saves shows `Saving survey answers…` and waits
+for them for about two seconds. Successful completion exits. A write failure
+or timeout keeps the viewer open with an error; a timed-out admitted write
+continues to a collected result. Quitting again after reviewing the error is
+an explicit new request.
+
+Only local files whose shown text is the file as written (no `#+include`)
+can be surveyed. Links work as usual, and `q` returns to the survey with point
+and folds kept. These keys shadow the global ones only while the mode is on,
+and not while a search, picker, prompt or the tree has input.
 
 | Key | Command                            | Action                                                   |
 |-----|------------------------------------|----------------------------------------------------------|

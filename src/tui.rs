@@ -4827,10 +4827,16 @@ fn run_core_loop(
             std::thread::park_timeout(Duration::from_millis(2));
             continue;
         }
-        // SIGHUP or SIGTERM: return like a quit, which drops every job and
-        // restores the terminal; `run_interactive` then kills the children.
+        // Forced signals retain their existing termination behavior. A normal
+        // controller shutdown shares the survey owner's bounded quit wait.
         if exiting {
-            return Ok(crate::pick::Outcome::Cancelled);
+            let before = survey::quit_deadline(&runtime.navigation);
+            if fatal_signal::received().is_some()
+                || survey::external_quit(&mut runtime.navigation, Instant::now())
+            {
+                return Ok(crate::pick::Outcome::Cancelled);
+            }
+            runtime.frame.display.redraw |= before != survey::quit_deadline(&runtime.navigation);
         }
         runtime
             .frame
@@ -4873,7 +4879,10 @@ fn run_core_loop(
             runtime.frame.display.redraw = true;
         }
         // A survey answer's own write is not news: its reload follows.
-        if freshness.notify && !survey::landing_pending(&runtime.navigation) {
+        if freshness.notify
+            && !survey::landing_pending(&runtime.navigation)
+            && !survey::has_retained_notice(&runtime.navigation)
+        {
             let local_binding = runtime
                 .frame
                 .input
@@ -4898,6 +4907,31 @@ fn run_core_loop(
                 Some((notice, Some(Instant::now() + Duration::from_secs(5))));
             runtime.frame.display.redraw = true;
         }
+        let (survey_redraw, survey_quit) = if survey::pending(&runtime.navigation) {
+            if let Some(detail) = survey::take_diagnostic(&mut runtime.navigation) {
+                runtime.messages.push_error(detail);
+            }
+            let result = survey::poll(
+                &mut runtime.navigation,
+                &mut runtime.frame.input.overlay,
+                runtime.frame.display.requested,
+                &mut pending_visit,
+                Instant::now(),
+            );
+            if let Some(detail) = survey::take_diagnostic(&mut runtime.navigation) {
+                runtime.messages.push_error(detail);
+            }
+            result
+        } else {
+            (false, false)
+        };
+        if survey_redraw {
+            runtime.frame.display.redraw = true;
+            runtime.frame.echo.notice = None;
+        }
+        if survey_quit {
+            return Ok(crate::pick::Outcome::Cancelled);
+        }
         if pending_visit.is_none() && survey::reload_again(&mut runtime.navigation) {
             survey::reload(
                 &mut runtime.navigation,
@@ -4916,7 +4950,11 @@ fn run_core_loop(
         if runtime.navigation.primary.pick_invocation.is_some() {
             pick_invocation::configure(&mut runtime.navigation);
             let Some(entries) = runtime.navigation.app.entries.as_ref() else {
-                return Ok(crate::pick::Outcome::Cancelled);
+                if survey::request_quit(&mut runtime.navigation, Instant::now()) {
+                    return Ok(crate::pick::Outcome::Cancelled);
+                }
+                runtime.frame.display.redraw = true;
+                continue;
             };
             if let Some(error) = entries.pick_initial_error() {
                 return Err(io::Error::other(error));
@@ -4945,7 +4983,11 @@ fn run_core_loop(
                 let action = menu.take_action();
                 let completed = !matches!(action, zoxide::Action::Keep);
                 if finish_zoxide_menu(menu, action, runtime, &mut pending_entries) {
-                    return Ok(crate::pick::Outcome::Cancelled);
+                    if survey::request_quit(&mut runtime.navigation, Instant::now()) {
+                        return Ok(crate::pick::Outcome::Cancelled);
+                    }
+                    runtime.frame.display.redraw = true;
+                    continue;
                 }
                 runtime.frame.display.redraw |= changed || completed;
             } else {
@@ -5724,7 +5766,14 @@ fn run_core_loop(
         crate::event_trace::flush_after_frame();
         runtime.navigation.poll_source_returns();
         if poll_frontend_requests(runtime, &mut pending_visit, &mut frontend_uri) {
-            return Ok(crate::pick::Outcome::Cancelled);
+            let before = survey::quit_deadline(&runtime.navigation);
+            if survey::external_quit(&mut runtime.navigation, Instant::now()) {
+                return Ok(crate::pick::Outcome::Cancelled);
+            }
+            if before != survey::quit_deadline(&runtime.navigation) {
+                runtime.frame.display.redraw = true;
+                continue;
+            }
         }
         let mut mode_updates_allowed = pending_visit.is_none()
             && runtime.frame.input.overlay.is_none()
@@ -5747,11 +5796,23 @@ fn run_core_loop(
         let mut deadline_frame = false;
         if early_event.is_none() && !runtime.frame.input.has_deferred_input() && !controller_backlog
         {
+            let frontend = runtime.frontend.as_ref().filter(|service| {
+                !(service.shutdown_ready() && survey::exit_waiting_or_failed(&runtime.navigation))
+            });
             let mut pulse_due = runtime.frame.readiness_deadline(
                 &mut runtime.navigation,
-                runtime.frontend.as_ref(),
+                frontend,
                 mode_updates_allowed,
             );
+            if let Some(due) = survey::quit_deadline(&runtime.navigation) {
+                if pulse_due.is_none_or(|(current, _, _)| due < current) {
+                    pulse_due = Some((
+                        due,
+                        "survey-save-quit",
+                        crate::event_trace::EventClass::Interaction,
+                    ));
+                }
+            }
             damage_pass.merge_pulse(&runtime.frame.display.presenter, &mut pulse_due);
             // A visible preview still loading must reach result collection
             // before a header hold or pulse deadline can put the loop to sleep.
@@ -5942,24 +6003,26 @@ fn run_core_loop(
                                 &mut runtime.navigation,
                                 runtime.frame.display.requested,
                             );
-                            if let Some(command) = survey::after_reload(&mut runtime.navigation) {
-                                runtime.frame.input.deferred_command = Some(command);
-                                runtime.frame.input.deferred_event = Some(InputEvent::synthetic(
-                                    Event::Key(KeyEvent::new(KeyCode::Null, KeyModifiers::NONE)),
-                                ));
-                            }
+                            survey::after_reload(&mut runtime.navigation);
                             runtime.frame.echo.notice = None;
-                        } else if let Some(service) = &mut runtime.frontend {
-                            service.visit_failed(
-                                "prepared resource was superseded before installation".into(),
+                        } else {
+                            survey::reload_failed(
+                                &mut runtime.navigation,
+                                "prepared resource was superseded before installation",
                             );
+                            if let Some(service) = &mut runtime.frontend {
+                                service.visit_failed(
+                                    "prepared resource was superseded before installation".into(),
+                                );
+                            }
                         }
                     }
                     VisitUpdate::ReloadFailed { guard, message } => {
                         if let Some(service) = &mut runtime.frontend {
                             service.visit_failed(message.clone());
                         }
-                        runtime.navigation.fail_reload(*guard, message);
+                        runtime.navigation.fail_reload(*guard, message.clone());
+                        survey::reload_failed(&mut runtime.navigation, &message);
                         runtime.frame.echo.notice = None;
                     }
                     VisitUpdate::Returned { document } => {
@@ -6262,6 +6325,9 @@ fn run_core_loop(
                         .input(Instant::now(), Trigger::Wake);
                     continue;
                 }
+                if !from_deferred && matches!(event.event, Event::Key(_) | Event::Mouse(_)) {
+                    survey::input_started(&mut runtime.navigation);
+                }
                 let Some(event) = runtime.frame.input.input_after_snapshot(event) else {
                     continue;
                 };
@@ -6305,6 +6371,7 @@ fn run_core_loop(
                         .map(LinkPulse::next_deadline),
                     runtime.navigation.header().due(),
                     runtime.frame.input.overlay.due(),
+                    survey::quit_deadline(&runtime.navigation),
                 ]
                 .into_iter()
                 .flatten()
@@ -6494,7 +6561,11 @@ fn run_core_loop(
                         ViewCommand::Quit,
                         runtime.navigation.telemetry_path(),
                     );
-                    return Ok(crate::pick::Outcome::Cancelled);
+                    if survey::request_quit(&mut runtime.navigation, Instant::now()) {
+                        return Ok(crate::pick::Outcome::Cancelled);
+                    }
+                    runtime.frame.display.redraw = true;
+                    continue;
                 }
                 if let Some(root) = runtime.navigation.take_launcher_accepted_root() {
                     root_path = root;
@@ -6630,7 +6701,11 @@ fn run_core_loop(
                             _ => zoxide::Action::Keep,
                         };
                         if finish_zoxide_menu(menu, action, runtime, &mut pending_entries) {
-                            return Ok(crate::pick::Outcome::Cancelled);
+                            if survey::request_quit(&mut runtime.navigation, Instant::now()) {
+                                return Ok(crate::pick::Outcome::Cancelled);
+                            }
+                            runtime.frame.display.redraw = true;
+                            continue;
                         }
                         runtime.frame.display.redraw = true;
                         continue;
@@ -6660,7 +6735,11 @@ fn run_core_loop(
                     if let Some(command) = bury {
                         runtime.frame.input.admit_command(command);
                         interaction_context::command(command, runtime.navigation.telemetry_path());
-                        return Ok(crate::pick::Outcome::Cancelled);
+                        if survey::request_quit(&mut runtime.navigation, Instant::now()) {
+                            return Ok(crate::pick::Outcome::Cancelled);
+                        }
+                        runtime.frame.display.redraw = true;
+                        continue;
                     }
                     match typeahead_input(&input) {
                         TypeaheadInput::Quit | TypeaheadInput::Queue => {
@@ -6741,7 +6820,11 @@ fn run_core_loop(
                                 "cancel-initial-load",
                                 runtime.navigation.telemetry_path(),
                             );
-                            return Ok(crate::pick::Outcome::Cancelled);
+                            if survey::request_quit(&mut runtime.navigation, Instant::now()) {
+                                return Ok(crate::pick::Outcome::Cancelled);
+                            }
+                            runtime.frame.display.redraw = true;
+                            continue;
                         }
                         TypeaheadInput::Quit | TypeaheadInput::Queue => {
                             if runtime.frame.input.typeahead.len() < MAX_TYPEAHEAD {
@@ -7436,7 +7519,11 @@ fn run_core_loop(
                         _ => zoxide::Action::Keep,
                     };
                     if finish_zoxide_menu(menu, action, runtime, &mut pending_entries) {
-                        return Ok(crate::pick::Outcome::Cancelled);
+                        if survey::request_quit(&mut runtime.navigation, Instant::now()) {
+                            return Ok(crate::pick::Outcome::Cancelled);
+                        }
+                        runtime.frame.display.redraw = true;
+                        continue;
                     }
                     runtime.frame.display.redraw = true;
                     continue;
@@ -7456,7 +7543,11 @@ fn run_core_loop(
                                     | ViewCommand::Quit
                             )
                         {
-                            return Ok(crate::pick::Outcome::Cancelled);
+                            if survey::request_quit(&mut runtime.navigation, Instant::now()) {
+                                return Ok(crate::pick::Outcome::Cancelled);
+                            }
+                            runtime.frame.display.redraw = true;
+                            continue;
                         }
                         if matches!(
                             command,
@@ -7664,7 +7755,11 @@ fn run_core_loop(
                         continue;
                     }
                     KeyResolution::Command(ViewCommand::Quit) => {
-                        return Ok(crate::pick::Outcome::Cancelled)
+                        if survey::request_quit(&mut runtime.navigation, Instant::now()) {
+                            return Ok(crate::pick::Outcome::Cancelled);
+                        }
+                        runtime.frame.display.redraw = true;
+                        continue;
                     }
                     KeyResolution::Command(command) if command.is_window_command() => {
                         if runtime.navigation.pending_source_open.is_some()
@@ -8258,7 +8353,11 @@ fn run_core_loop(
                         };
                         let Some((visit, route)) = visit else {
                             if command == ViewCommand::KillBuffer {
-                                return Ok(crate::pick::Outcome::Cancelled);
+                                if survey::request_quit(&mut runtime.navigation, Instant::now()) {
+                                    return Ok(crate::pick::Outcome::Cancelled);
+                                }
+                                runtime.frame.display.redraw = true;
+                                continue;
                             }
                             runtime.frame.display.redraw = true;
                             continue;
@@ -8698,7 +8797,11 @@ fn run_core_loop(
                     runtime.frame.display.requested.width,
                     runtime.frame.display.requested.height,
                 ) else {
-                    return Ok(crate::pick::Outcome::Cancelled);
+                    if survey::request_quit(&mut runtime.navigation, Instant::now()) {
+                        return Ok(crate::pick::Outcome::Cancelled);
+                    }
+                    runtime.frame.display.redraw = true;
+                    continue;
                 };
                 // A return supersedes a link still opening.
                 runtime.navigation.pending_source_open = None;
@@ -8721,10 +8824,13 @@ fn run_core_loop(
                     TextPromptAction::Keep => {
                         runtime.frame.input.overlay = Overlay::TextPrompt(prompt);
                     }
-                    TextPromptAction::Cancel => TextPrompt::close(
-                        &mut runtime.navigation.app,
-                        &mut runtime.navigation.source_view,
-                    ),
+                    TextPromptAction::Cancel => {
+                        survey::prompt_cancelled(&mut runtime.navigation, prompt.purpose);
+                        TextPrompt::close(
+                            &mut runtime.navigation.app,
+                            &mut runtime.navigation.source_view,
+                        );
+                    }
                     TextPromptAction::Accept(text) => {
                         TextPrompt::close(
                             &mut runtime.navigation.app,
@@ -8808,7 +8914,11 @@ fn run_core_loop(
             ) {
                 FilePickerAction::Keep => runtime.frame.input.overlay = Overlay::FilePicker(picker),
                 FilePickerAction::Closed => {}
-                FilePickerAction::Quit => return Ok(crate::pick::Outcome::Cancelled),
+                FilePickerAction::Quit => {
+                    if survey::request_quit(&mut runtime.navigation, Instant::now()) {
+                        return Ok(crate::pick::Outcome::Cancelled);
+                    }
+                }
                 FilePickerAction::Accepted { new_root } => {
                     if let Some(new_root) = new_root {
                         root_path = new_root;

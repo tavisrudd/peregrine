@@ -849,7 +849,7 @@ retain kernel waiting; this fact does not change polling or adoption.
   result through =SearchSelection=; empty and already-selected endpoints leave
   preview and pending acceptance untouched. =C-a= and =C-e= continue to move
   the query cursor.
-- =src/tui/survey.rs=: =core/survey-mode=, the one place ov writes files
+- =src/tui/survey.rs=: =core/survey-mode=, the shared survey answer writer
   (window plan, =decision-survey-writes=). The mode's =Survey= capability in
   =src/mode.rs= only reports questions, answer markers and heading cookies
   (Org: =org_scan::survey_facts=); the edit (=edit=, pure), the guarded write
@@ -860,18 +860,33 @@ retain kernel waiting; this fact does not change polling or adoption.
   dropped when the buffer is killed (=forget_killed_buffer=); otherwise
   the interpretation's =survey_on_open= (=#+ov_survey: t=) decides.
   =input_orchestration::with_buffer_minor_modes= adds its map only when no
-  overlay, search, picker or tree owns input. After a write the existing reload
-  path (=Navigation::reload=) runs; =after_reload= then lands point on the next
-  unanswered question by line, through the link-target landing
-  (=reveal_link_target=, =apply_initial_target=). Input cancels a reload in
-  flight, so the loop asks for it again (=reload_again=, at most three times)
-  and queues survey keys typed meanwhile, running them after the landing; the
-  file monitor's change notice is suppressed while that landing is pending.
-  Limits: surveyed buffers must show the file as written (no =#+include=,
-  checked by comparing prepared and raw text), local and current-revision only;
-  motion typed while the reload is in flight is overridden by the landing; a
-  refused write's echo can be replaced by the file monitor's change notice; the
-  heading cookie counts every checkbox item in the heading's own section.
+  overlay, search, picker or tree owns input. SurveyState owns one admitted
+  write and the bounded command FIFO. The worker requires a permit for every
+  filesystem operation; it retains the guarded replacement and permission
+  policy. A separate existing UI channel acknowledges the actual commit,
+  because generic worker deadline polling cannot prove that blocked I/O ended.
+  Ordinary input and navigation never dispose the admitted write.
+  After commit, the existing guarded reload runs; =after_reload= validates
+  origin and saved text before landing through =reveal_link_target= and
+  =apply_initial_target=. Only then can queued commands resolve against the
+  new resource. N/P and Other share this order; a prompt pauses replay and
+  acceptance validates its originating resource and window. The queue holds
+  32 commands; overflow explicitly refuses the new command. Origin changes
+  discard unstarted commands with a counted notice. Failure records a full
+  origin/error diagnostic in the existing log and shows a short echo with
+  the discarded answer count, including zero. A successful commit followed by
+  reload failure is reported as saved with a stale display, never retried as
+  another write. Cancelled reload preparation retains its bounded retries.
+  The file monitor's own-write notice remains suppressed during the pipeline.
+  Quit waits asynchronously for the pipeline with a two-second deadline;
+  failure or timeout abandons the quit intent and keeps the viewer open.
+  Timeout retains the write acknowledgement. A subsequent explicit quit is
+  independent; repeated controller shutdown cannot rearm an expired intent.
+  Limits: surveyed buffers must show the file as written (no =#+include=),
+  local and current-revision only. Motion before successful reload can still
+  be replaced by its next-question landing. Heading cookies count every
+  checkbox item in the heading's own section. The final byte comparison and
+  rename are separate filesystem operations, not an external atomic CAS.
 - =src/tui/text_prompt.rs=: =TextPrompt=, a one-line minibuffer read (Emacs
   =read-string=) shown as =Overlay::TextPrompt= with the shared minibuffer map
   and =edit_query=; its =Purpose= says what the text is for (the survey's
