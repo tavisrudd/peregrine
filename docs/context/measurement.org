@@ -1112,10 +1112,12 @@ Retained task attributes without a matching span fail validation.
 
 The application interval is the movement event's =event_started= timestamp to
 its first =Flushed= milestone. Entry preview publication is reported separately
-when retained; other surfaces report their preview worker's completion and
-explicitly labeled PTY preview arrival. Worker completion alone does not prove
-terminal publication. PTY arrival includes scheduling and terminal replay and
-never supplies the application's under-one-millisecond assessment. This wall
+when retained; worker completion is reported only when matching spans remain
+under that host event, alongside explicitly labeled PTY preview arrival.
+Independent preview roots retain their own worker spans and are validated by
+the asynchronous-preview accounting observer below. Worker completion alone
+does not prove terminal publication. PTY arrival includes scheduling and terminal
+replay and never supplies the application's under-one-millisecond assessment. This wall
 time comparison requires a quiet-host slot from the supervisor. Its observations
 are descriptive; the A/A null exposes drift without supplying an equivalence
 or significance claim.
@@ -1621,6 +1623,15 @@ asynchronous directory query and preview, frozen statistics and explicit
 refresh. It verifies that no state files exist before an explicit dump, that
 repeated exports preserve older files, and that histogram outcomes, paired
 feedback, configured rings and OpenTelemetry-style identities agree in JSON.
+The private-tmux =--async-previews-tmux-socket= mode uses a fresh fixture root
+and screenshot directory supplied by =--async-previews-root= and
+=--async-previews-screenshots=. It exercises =x p=, =x d=, ordinary find-file
+and =M-z= at 100 and 54 columns, checks distinct preview causes and owners,
+exact successful-flush ends and exclusion from combined latency histograms.
+Frozen category counts agree with exported successful preview membership.
+The shared runtime fixture gates the ordinary loader for the same surfaces:
+host rows publish before release, then the exact preview ends on its paint.
+These are functional accounting checks; they make no latency-distribution claim.
 Like the other PTY observers, this checks application output and accounting,
 not physical display or SSH latency.
 

@@ -308,18 +308,38 @@ impl Pending {
 
 /// The same cancellable loader serves previews that replace the window and
 /// auxiliary previews drawn beside a host that stays installed.
-fn preview_worker(wake_on_ready: bool) -> LatestWorker<Request, Loaded> {
-    let load = |permit: &crate::worker::WorkerPermit, request: Request| {
-        let buffer = load_preview(permit, &request)?;
-        let key = request.target.preparation.as_ref().map_or_else(
-            || request.target.key.clone(),
-            |producer| producer.loaded_key(&request, &buffer),
-        );
-        let buffer = buffer.into_owned(&key);
-        Ok(Loaded {
-            target: request.target,
-            buffer,
-        })
+fn load_request(permit: &crate::worker::WorkerPermit, request: Request) -> Result<Loaded, String> {
+    let buffer = load_preview(permit, &request)?;
+    let key = request.target.preparation.as_ref().map_or_else(
+        || request.target.key.clone(),
+        |producer| producer.loaded_key(&request, &buffer),
+    );
+    let buffer = buffer.into_owned(&key);
+    Ok(Loaded {
+        target: request.target,
+        buffer,
+    })
+}
+#[cfg(test)]
+type TestLoadGate = (
+    Arc<std::sync::atomic::AtomicBool>,
+    Arc<std::sync::atomic::AtomicBool>,
+);
+
+fn preview_worker(
+    wake_on_ready: bool,
+    #[cfg(test)] gate: Option<TestLoadGate>,
+) -> LatestWorker<Request, Loaded> {
+    let load = move |permit: &crate::worker::WorkerPermit, request| {
+        #[cfg(test)]
+        if let Some((open, entered)) = &gate {
+            entered.store(true, std::sync::atomic::Ordering::Release);
+            while !open.load(std::sync::atomic::Ordering::Acquire) {
+                permit.check()?;
+                std::thread::sleep(Duration::from_millis(1));
+            }
+        }
+        load_request(permit, request)
     };
     if wake_on_ready {
         LatestWorker::spawn_waking("Preview", load)
@@ -668,8 +688,12 @@ impl AuxiliaryPreview {
     }
 
     #[cfg(test)]
+    pub(super) fn gate_requests_for_test(&mut self) -> TestLoadGate {
+        self.engine.gate_requests_for_test()
+    }
+    #[cfg(test)]
     pub(super) fn timing_context_for_test(&self) -> Option<crate::event_trace::Context> {
-        self.engine.timing.as_ref().map(|timing| timing.context)
+        self.engine.timing_context_for_test()
     }
 
     /// The event the latest load request was made under.
@@ -1212,6 +1236,8 @@ pub(super) struct Preview {
     timing: Option<super::interaction_timing::PreviewEvent>,
     request_generation: u64,
     staged_timing: Option<u64>,
+    #[cfg(test)]
+    test_load_gate: Option<TestLoadGate>,
     options: PreviewOptions,
     /// The window's buffer when the picker opened.
     origin_key: BufferKey,
@@ -1248,6 +1274,22 @@ pub(super) struct Preview {
 }
 
 impl Preview {
+    /// Gate the ordinary loader, without replacing targets or host adapters.
+    #[cfg(test)]
+    pub(super) fn gate_requests_for_test(&mut self) -> TestLoadGate {
+        let gate = (
+            Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            Arc::new(std::sync::atomic::AtomicBool::new(false)),
+        );
+        self.test_load_gate = Some(gate.clone());
+        self.worker = None;
+        gate
+    }
+
+    #[cfg(test)]
+    pub(super) fn timing_context_for_test(&self) -> Option<crate::event_trace::Context> {
+        self.timing.as_ref().map(|timing| timing.context)
+    }
     pub(super) fn new(options: PreviewOptions, origin_key: BufferKey) -> Self {
         super::source_view::prefetch_syntax_theme();
         Self {
@@ -1261,6 +1303,8 @@ impl Preview {
             timing: None,
             request_generation: 0,
             staged_timing: None,
+            #[cfg(test)]
+            test_load_gate: None,
             options,
             origin_key,
             origin: None,
@@ -1834,8 +1878,19 @@ impl Preview {
         let (width, height) = self.size(nav);
         let picker = self.picker();
         let wake_on_ready = self.options.wake_on_ready;
+        #[cfg(test)]
+        let gate = self.test_load_gate.clone();
         self.worker
-            .get_or_insert_with(|| preview_worker(wake_on_ready))
+            .get_or_insert_with(|| {
+                #[cfg(test)]
+                {
+                    preview_worker(wake_on_ready, gate)
+                }
+                #[cfg(not(test))]
+                {
+                    preview_worker(wake_on_ready)
+                }
+            })
             .request(Request {
                 target: target.clone(),
                 width,
@@ -2758,9 +2813,14 @@ mod auxiliary_tests {
         preview.clear();
         drop(preview);
         // Window-placement landings share the same proof, even without a load.
-        for width in [100, 54] {
+        for (width, options) in [
+            (100, PreviewOptions::MARKS),
+            (54, PreviewOptions::MARKS),
+            (100, PreviewOptions::XREF),
+            (54, PreviewOptions::XREF),
+        ] {
             let (mut nav, first, second, _, _) = local_mark_fixture(width);
-            let mut local = Preview::new(PreviewOptions::MARKS, first.key.clone());
+            let mut local = Preview::new(options, first.key.clone());
             local.select(first, &mut nav);
             local.settle(&mut nav);
             assert!(local.worker.is_none(), "same-buffer landing uses no loader");

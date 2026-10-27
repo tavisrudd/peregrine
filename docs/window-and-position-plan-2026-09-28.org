@@ -1156,7 +1156,11 @@ and colour follow the source-view wrap sigil under card C895).
   on its own. Preview updates do not count in the key or mouse interaction
   statistics histograms; they roll up into a separate asynchronous previews
   category. They are not interactions: the "All interactions" and per-command
-  distributions exclude them (user answer, 2026-10-21). Work:
+  distributions exclude them (user answer, 2026-10-21). The shared
+  [[file-rev:f4c7952c:src/tui/preview.rs][preview lifecycle]] captures each changed request and completes only at
+  its exact successful paint, using the
+  [[file-rev:f4c7952c:src/tui/frame_present.rs][presenter's actual flush facts]]. Typed cause/owner retention and a
+  separate category keep host input distributions independent. Work:
   [[file:../notes/C745/index.org][C745]].
 
 - <<decision-picker-async-preview>> User direction, 2026-10-21: in =x d=,

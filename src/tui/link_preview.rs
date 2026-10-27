@@ -135,6 +135,10 @@ struct CachedTarget {
     target: Target,
 }
 impl Companion {
+    #[cfg(test)]
+    pub(super) fn preview_for_test(&mut self) -> &mut AuxiliaryPreview {
+        &mut self.preview
+    }
     pub(super) fn action_selection(
         &self,
     ) -> Option<&std::sync::Arc<super::prepared_action::Selection>> {

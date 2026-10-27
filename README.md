@@ -2039,14 +2039,17 @@ included. Cancelled, coalesced, unchanged and dropped events
 remain separate from presented results; telemetry loss is separate from dropped
 input.
 
-Typed asynchronous preview samples have an **Asynchronous previews** category.
+Changed preview requests have an **Asynchronous previews** category. Timing
+runs from the accepted target request to the successful flush showing that
+exact target, including cached revisits. Repeating the selected target adds
+no sample. Host rows can become usable while their preview is still loading.
 Their initiating command and host frame/window appear in details and dumps;
 unavailable cause stays explicit. Preview samples are excluded from All
 interactions, command distributions and rolling percentiles. Cancelled and
 failed previews remain outside the successful-preview distribution.
 
 Timeline colors identify event types: startup, keys, mouse, wheel, resize,
-focus, paste, timers, file changes and socket activity. The legend shows
+focus, paste, timers, file changes, socket activity and asynchronous previews. The legend shows
 observed types. A Braille cell uses its most frequent type; tied leaders use
 Mixed. Height indicates latency on a logarithmic scale from 10 µs to 50 ms;
 values outside that range stay on the nearest edge. Exact timings remain in

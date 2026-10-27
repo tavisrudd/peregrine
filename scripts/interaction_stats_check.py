@@ -101,7 +101,8 @@ def validate_report(report: dict, pid: int) -> None:
             name, count = outcome["outcome"], outcome["count"]
             assert 0 <= outcome["with_first_response"] <= count
             totals[name] = totals.get(name, 0) + count
-            feedback += outcome["with_first_response"]
+            if row["kind"] != "async_preview":
+                feedback += outcome["with_first_response"]
     assert sum(totals.values()) == report["lifetime_records"], totals
     assert totals.get("presented", 0) > 0, totals
     assert totals.get("no_change", 0) > 0, totals
@@ -110,7 +111,9 @@ def validate_report(report: dict, pid: int) -> None:
     first_response = histogram["first_response_counts"]
     assert len(completed) == len(first_response) == 65
     assert all(isinstance(value, int) and value >= 0 for value in completed + first_response)
-    assert sum(completed) == totals["presented"]
+    preview_presented = sum(outcome["count"] for row in rows if row["kind"] == "async_preview"
+                            for outcome in row["outcomes"] if outcome["outcome"] == "presented")
+    assert sum(completed) == totals["presented"] - preview_presented
     assert sum(first_response) == feedback > 0
 
     assert report["recent_capacity"] == RECENT
@@ -857,7 +860,8 @@ def check_startup_population(binary: Path, width: int, root: Path) -> None:
 class TmuxReportObserver:
     """An isolated real terminal for command-attribution checks, without timing."""
 
-    def __init__(self, binary: Path, source: Path, width: int, root: Path, socket: str):
+    def __init__(self, binary: Path, source: Path, width: int, root: Path, socket: str,
+                 zoxide_paths: list[Path] | None = None):
         self.tmux = ["tmux", "-L", socket, "-f", "/dev/null"]
         self.session = f"stats-{os.getpid()}-{root.name}"
         self.state = root / "state"
@@ -867,10 +871,20 @@ class TmuxReportObserver:
             "[telemetry]\nspan-capacity = 32768\nrecent-capacity = 1024\n")
         zoxide = root / "zoxide"
         zoxide.mkdir()
-        (zoxide / "db.txt").write_text(f"0\t1\t{root}\n")
+        (zoxide / "db.txt").write_text("".join(
+            f"0\t1\t{path}\n" for path in zoxide_paths or [root]))
+        stubs = root / "bin"
+        stubs.mkdir()
+        for name in ("xdg-open", "emacsclient"):
+            path = stubs / name
+            path.write_text("#!/bin/sh\nprintf '%s\\n' \"$0 $*\" >> "
+                            + shlex.quote(str(root / "open.log")) + "\n")
+            path.chmod(0o755)
         command = shlex.join([
             "env", f"_ZO_DATA_DIR={zoxide}", f"XDG_CONFIG_HOME={root / 'config'}",
-            f"XDG_STATE_HOME={self.state}", "GIT_CONFIG_GLOBAL=/dev/null",
+            f"XDG_STATE_HOME={self.state}", f"XDG_DATA_HOME={root / 'data'}",
+            f"XDG_CACHE_HOME={root / 'cache'}", f"PATH={stubs}:{os.environ['PATH']}",
+            "GIT_CONFIG_GLOBAL=/dev/null",
             "GIT_CONFIG_NOSYSTEM=1", str(binary), str(source)])
         self.pane = self.call("new-session", "-d", "-s", self.session,
                               "-x", str(width), "-y", "30", "-P", "-F",
@@ -1285,6 +1299,158 @@ def selection_frame_comparison(control: Path, candidate: Path, root: Path, round
             "observations": observations, "summary": summary}
 
 
+def check_async_previews_tmux(binary: Path, width: int, root: Path, socket: str,
+                              screenshots: Path) -> None:
+    """Functional category/cause acceptance; no latency distributions are measured."""
+    for surface in ("link", "directory", "find-file", "zoxide"):
+        case = root / surface
+        files = case / "f"
+        files.mkdir(parents=True)
+        origin = files / "zz-origin.org"
+        origin.write_text("* Origin\n- [[file:preview-file-alpha.org][ALPHA_LINK]]\n"
+                          "- [[file:preview-file-bravo.org][BRAVO_LINK]]\n")
+        for name in ("alpha", "bravo"):
+            (files / f"preview-file-{name}.org").write_text(f"* {name}\nBODY_{name.upper()}\n")
+            choice = files / f"choices-{name}"
+            choice.mkdir()
+            (choice / f"CHILD_{name.upper()}.org").write_text(f"* {name} child\n")
+        view = TmuxReportObserver(binary, origin, width, case, socket,
+                                  [files / "choices-alpha", files / "choices-bravo"])
+        try:
+            view.wait(lambda text: "ALPHA_LINK" in text, "initial origin")
+            if surface == "link":
+                view.keys("x", "p", "Down")
+                view.wait(lambda text: "BODY_ALPHA" in text, "first link preview")
+                view.keys("Down")
+                view.wait(lambda text: "BODY_BRAVO" in text, "changed link preview")
+            else:
+                if surface == "directory":
+                    view.keys("x", "d")
+                elif surface == "find-file":
+                    view.keys("C-x", "C-f")
+                else:
+                    view.keys("M-z")
+                prompt = "Zoxide:" if surface == "zoxide" else "Search:"
+                view.wait(lambda text: prompt in text, "native host prompt")
+                view.type("choices-alpha" if surface == "zoxide" else "preview-file-alpha")
+                view.wait(lambda text: ("CHILD_ALPHA" if surface == "zoxide" else "BODY_ALPHA") in text,
+                          "first preview")
+                view.keys("C-u")
+                view.type("choices-bravo" if surface == "zoxide" else "preview-file-bravo")
+                view.wait(lambda text: ("CHILD_BRAVO" if surface == "zoxide" else "BODY_BRAVO") in text,
+                          "query replacement preview")
+            screenshots.mkdir(parents=True, exist_ok=True)
+            subprocess.run(["scripts/pane-shot", socket, view.pane,
+                            str(screenshots / f"{surface}-{width}.png")], check=True,
+                           stdout=subprocess.DEVNULL)
+            if surface != "link":
+                # Select a painted host row, keeping phone's top preview out
+                # of the hit search. The click changes focus without accepting.
+                view.keys("C-u")
+                alpha = "choices-alpha" if surface == "zoxide" else "preview-file-alpha.org"
+                bravo = "choices-bravo" if surface == "zoxide" else "preview-file-bravo.org"
+                def host_cells(text: str, label: str) -> list[tuple[int, int]]:
+                    lines = text.splitlines()
+                    # An empty root preview gives the phone host the full
+                    # body. A populated top pane has its painted separator.
+                    first = next((row + 1 for row, line in enumerate(lines)
+                                  if re.fullmatch(r"\s*─{10,}\s*", line)), 0)
+                    return [(row, line.index(label) + 1)
+                        for row, line in enumerate(lines)
+                        if label in line and (width > 60 or row >= first)
+                        and (width <= 60 or line.index(label) < width // 2)]
+
+                text = view.wait(lambda text: host_cells(text, alpha) and host_cells(text, bravo),
+                                 "unfiltered painted host rows")
+                row, column = host_cells(text, alpha)[0]
+                view.type(f"\x1b[<0;{column + 1};{row + 1}M\x1b[<0;{column + 1};{row + 1}m")
+                view.wait(lambda text: prompt in text and
+                          ("CHILD_ALPHA" if surface == "zoxide" else "BODY_ALPHA") in text,
+                          "mouse selection preserves the host")
+                bravo_row = host_cells(text, bravo)[0][0]
+                view.keys("C-p" if bravo_row < row else "C-n")
+                view.wait(lambda text: ("CHILD_BRAVO" if surface == "zoxide" else "BODY_BRAVO") in text,
+                          "keyboard selection after the mouse")
+                view.keys("C-g")
+                view.wait(lambda text: "ALPHA_LINK" in text and "Search:" not in text
+                          and "Zoxide:" not in text, "cancel native host")
+            if surface == "link":
+                # Capture before exporting: returning from M-x can resume a
+                # suspended companion and legitimately create a cached preview.
+                view.keys("g", "i")
+                view.wait(lambda text: "Recent interactions" in text, "frozen statistics")
+            report = view.dump()
+            (case / "report.json").write_text(json.dumps(report))
+            samples = [sample for sample in report["recent_samples"]
+                       if sample["kind"] == "async_preview" and sample["outcome"] == "presented"]
+            assert samples, f"{surface}@{width}: distinct successful previews"
+            records = report["trace"]["records"]
+            contexts = report["retained_event_contexts"]["records"]
+            causes = [record for record in contexts if record["type"] == "preview_cause"
+                      and record["event_id"] in {sample["event_id"] for sample in samples}]
+            assert any(cause["command"] is not None for cause in causes), causes
+            for sample in samples:
+                event = sample["event_id"]
+                own = [record for record in records if record["event_id"] == event]
+                ended = next(record for record in own if record["type"] == "event_ended")
+                publication = next(record for record in own if record["type"] == "result_publication")
+                assert publication["at_ns"] == ended["end_ns"], own
+                assert any(record["type"] == "preview_owner" and record["event_id"] == event
+                           and record["frame"] == publication["frame"] for record in contexts)
+                cause = next((record for record in causes if record["event_id"] == event), None)
+                if cause and cause["command"]:
+                    assert any(record["type"] == "command"
+                               and record["event_id"] == cause["initiating_event_id"]
+                               and all(record[field] == cause["command"][field]
+                                       for field in ("namespace", "mode", "name"))
+                               for record in records), cause
+            counts = report["lifetime_counts"]
+            presented = sum(outcome["count"] for row in counts if row["kind"] != "async_preview"
+                            for outcome in row["outcomes"] if outcome["outcome"] == "presented")
+            assert sum(report["histogram"]["completed_result_counts"]) == presented
+            if surface == "link":
+                def find(query: str) -> None:
+                    view.keys("C-s")
+                    view.type(query)
+                    view.wait(lambda text: "Isearch" in text and re.search(r"[1-9]\d*/[1-9]\d*\s+Isearch", text),
+                              f"statistics search {query}")
+                    view.keys("Enter")
+                    view.wait(lambda text: "Isearch" not in text, "accepted statistics search")
+
+                def click_cell(row: int, column: int) -> None:
+                    view.type(f"\x1b[<0;{column + 1};{row + 1}M\x1b[<0;{column + 1};{row + 1}m")
+
+                find("Latency breakdowns")
+                find("Asynchronous previews")
+                view.keys("C-l")
+                text = view.wait(lambda text: "Asynchronous previews" in text and f"cnt:{len(samples)} " in text,
+                                 "category count agrees with dump")
+                subprocess.run(["scripts/pane-shot", socket, view.pane,
+                                str(screenshots / f"category-{width}.png")], check=True,
+                               stdout=subprocess.DEVNULL)
+                rows = text.splitlines()
+                start = next(index for index, line in enumerate(rows) if "Asynchronous previews" in line)
+                bar = next((row, column) for row in range(start + 1, min(start + 9, len(rows)))
+                           for column, cell in enumerate(rows[row]) if "▁" <= cell <= "█")
+                click_cell(*bar)
+                text = view.wait(lambda text: ("Record " in text and "Command: core/" in text)
+                                 or "retained contributors" in text, "preview histogram inspection")
+                if "retained contributors" in text:
+                    row, column = next((row, match.start()) for row, line in enumerate(text.splitlines())
+                                       if (match := re.search(r"#\d+ ·", line)))
+                    click_cell(row, column)
+                    text = view.wait(lambda text: "Record " in text and "Command: core/" in text,
+                                     "individual preview details")
+                assert "Command: core/" in text, text
+                subprocess.run(["scripts/pane-shot", socket, view.pane,
+                                str(screenshots / f"detail-{width}.png")], check=True,
+                               stdout=subprocess.DEVNULL)
+            assert not (case / "open.log").exists(), "selection must not invoke an external opener"
+            print(f"PASS asynchronous preview category/cause/flush {surface}@{width}", flush=True)
+        finally:
+            view.close()
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, default=Path("target/debug/org-view"))
@@ -1300,7 +1466,18 @@ def main() -> None:
     parser.add_argument("--overlay-tmux-socket", help="private tmux server for overlay insertion checks")
     parser.add_argument("--overlay-root", type=Path, help="fresh fixture directory for the tmux checks")
     parser.add_argument("--overlay-screenshots", type=Path)
+    parser.add_argument("--async-previews-tmux-socket", help="private server for preview category acceptance")
+    parser.add_argument("--async-previews-root", type=Path, help="fresh private fixture directory")
+    parser.add_argument("--async-previews-screenshots", type=Path)
     args = parser.parse_args()
+    if args.async_previews_tmux_socket:
+        if args.async_previews_root is None or args.async_previews_screenshots is None:
+            parser.error("asynchronous preview checks need a fresh root and screenshot directory")
+        for width in args.width or [100, 54]:
+            check_async_previews_tmux(args.binary.resolve(), width,
+                args.async_previews_root / str(width), args.async_previews_tmux_socket,
+                args.async_previews_screenshots)
+        return
     if args.selection_readiness_control:
         if args.selection_readiness_root is None or args.rounds < 1:
             parser.error("selection comparison needs a fresh --selection-readiness-root and positive rounds")

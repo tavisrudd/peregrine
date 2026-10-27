@@ -922,6 +922,12 @@ interaction completion. Selection and query publications do not wait for those
 loads; pending Enter still waits for its selected provider. Auxiliary entry and
 link panes share the asynchronous readiness policy, retaining a complete old
 provider through replacement and the frame fence during visible refits.
+The shared Preview lifecycle gives changed requests an independent
+=AsyncPreview= root, retaining the captured initiating command and host.
+Worker delivery cannot finish it: only exact selected-target staging and the
+presenter's successful-flush clock complete the sample. Failed or covered
+output clears staged proof while leaving the request pending for a fresh paint.
+
 
 * Entry selection metadata
 :PROPERTIES:

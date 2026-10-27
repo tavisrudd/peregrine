@@ -2126,3 +2126,144 @@ fn entry_host_flushes_before_a_gated_preview_and_failed_flush_keeps_it_unproved(
             if *id == cause.event_id && Some(*actual) == serial && *at == ended)));
     }
 }
+
+// Every surface lends the same engine; only fixture access differs.
+fn surface_preview<'a>(session: &'a mut SessionRuntime, surface: &str)
+    -> &'a mut super::super::preview::AuxiliaryPreview
+{
+    match surface {
+        "link" => session.navigation.app.link_preview.as_mut().unwrap().preview_for_test(),
+        "zoxide" => match &mut session.frame.input.overlay {
+            Overlay::Zoxide(menu) => menu.entries_mut().preview_for_test(),
+            _ => unreachable!(),
+        },
+        _ => session.navigation.app.entries.as_mut().unwrap().preview_for_test(),
+    }
+}
+
+#[test]
+fn asynchronous_preview_surfaces_publish_hosts_before_the_gated_target() {
+    use crate::event_trace::{self as trace, Record};
+    use super::super::{entry_view, keymap::Command, zoxide};
+    if !crate::test_fixtures::run_isolated(
+        "tui::frame_state::tests::asynchronous_preview_surfaces_publish_hosts_before_the_gated_target",
+        |_| {},
+    ) { return; }
+    let mut reader = trace::start_session(256, 64, Instant::now()).unwrap();
+    let mut records = Vec::new();
+    let fixture = Fixture::new("async-preview-surfaces");
+    fs::write(fixture.path("a.org"), "* Origin\n[[file:b.org][Preview target]]\n").unwrap();
+    fs::create_dir_all(fixture.path("choices-one")).unwrap();
+    fs::create_dir_all(fixture.path("choices-two")).unwrap();
+    fs::write(fixture.path("choices-two/preview-child.org"), "* Preview child").unwrap();
+    fs::create_dir_all(fixture.path("zoxide")).unwrap();
+    fs::write(fixture.path("zoxide/db.txt"), format!("0\t1\t{}\n0\t1\t{}\n",
+        fixture.path("choices-one").display(), fixture.path("choices-two").display())).unwrap();
+    zoxide::capture_startup_settings(std::sync::Arc::new(zoxide::Settings::from_environment(
+        |name| (name == "_ZO_DATA_DIR").then(|| fixture.path("zoxide").into_os_string()),
+        Some(fixture.root.clone()),
+    )));
+    for width in [100, 54] {
+        for surface in ["link", "directory", "find-file", "zoxide"] {
+            let mut session = session(&fixture, width);
+            let cause = trace::Context::root(trace::new_event_id());
+            let _cause = trace::context_guard(cause);
+            let command = trace::CommandIdentity { namespace: &["core"], mode: None,
+                name: if surface == "link" { "org-link-preview-mode" } else { "minibuffer-self-insert" } };
+            let _command = trace::command_guard(Some(command));
+            session.frame.input.interaction_timing.external(cause.event_id,
+                super::super::interaction_statistics::Kind::Key, Instant::now(), false);
+            let deadline = Instant::now() + std::time::Duration::from_secs(10);
+            let (gate, entered) = if surface == "link" {
+                let row = session.navigation.app.link_hits()[0].row;
+                session.navigation.app.set_point_row(row);
+                session.navigation.app.toggle_link_preview();
+                let gate = surface_preview(&mut session, surface).gate_requests_for_test();
+                session.navigation.app.poll_link_preview(false, std::time::Duration::ZERO);
+                gate
+            } else if surface == "zoxide" {
+                let mut menu = zoxide::Menu::new(fixture.root.clone(), session.navigation.key(),
+                    session.navigation.selected_window_ref(), None, session.frame.display.surface, String::new());
+                let gate = menu.entries_mut().preview_for_test().gate_requests_for_test();
+                menu.command_text(Command::InputSelfInsert, "choices-two");
+                while !menu.entries_mut().acceptance_ready() {
+                    menu.poll();
+                    assert!(Instant::now() < deadline);
+                    std::thread::yield_now();
+                }
+                session.frame.input.overlay = Overlay::Zoxide(Box::new(menu));
+                gate
+            } else {
+                // x d and ordinary find-file share this opening and entry mode.
+                let opening = entry_view::Opening::start(&session.navigation, &crate::mode::DIRECTORY_MODE,
+                    fixture.root.clone(), session.frame.display.requested).unwrap();
+                while opening.poll(&mut session.navigation).is_none() {
+                    assert!(Instant::now() < deadline);
+                    std::thread::yield_now();
+                }
+                let layout = session.navigation.app.frame_layout();
+                let entries = session.navigation.app.entries.as_mut().unwrap();
+                entries.fit(layout);
+                let gate = entries.preview_for_test().gate_requests_for_test();
+                entries.command_text(Command::InputSelfInsert, "b.org");
+                while !entries.acceptance_ready() {
+                    entries.poll();
+                    assert!(Instant::now() < deadline);
+                    std::thread::yield_now();
+                }
+                gate
+            };
+            while !entered.load(std::sync::atomic::Ordering::Acquire) {
+                assert!(Instant::now() < deadline, "{surface}@{width}: selected load entered the gate");
+                std::thread::yield_now();
+            }
+            let preview_id = surface_preview(&mut session, surface).timing_context_for_test()
+                .expect("accepted selected target starts a preview event").event_id;
+            assert!(surface_preview(&mut session, surface).waiting());
+            fit_active_view(session.frame.display.requested, &mut session.navigation.app,
+                session.navigation.source_view.as_mut(), &mut session.navigation.stage_rx);
+            while session.navigation.stage_rx.is_some() {
+                preparation::advance_stage(&mut session.navigation.stage_rx, &mut session.navigation.app);
+                assert!(Instant::now() < deadline);
+                std::thread::yield_now();
+            }
+            assert!(!super::super::interaction_readiness::pending(&session), "{surface}@{width}: host is usable");
+            publish_checked(&mut session, "usable host before preview gate");
+            append_trace(&mut reader, &mut records);
+            let host_flushed = records.iter().find_map(|record| match record {
+                Record::Presentation { id, at, .. } if *id == cause.event_id => Some(*at), _ => None,
+            }).expect("the usable host has its own flush");
+            session.frame.input.interaction_timing.complete(host_flushed, true, false);
+            append_trace(&mut reader, &mut records);
+            assert!(records.iter().any(|record| matches!(record,
+                Record::EventEnded { id, outcome: trace::Outcome::Presented, ended, .. }
+                if *id == cause.event_id && *ended == host_flushed)));
+            assert!(!records.iter().any(|record| matches!(record,
+                Record::EventEnded { id, .. } if *id == preview_id)));
+            gate.store(true, std::sync::atomic::Ordering::Release);
+            while surface_preview(&mut session, surface).waiting() {
+                match surface {
+                    "link" => { session.navigation.app.poll_link_preview(false, std::time::Duration::ZERO); },
+                    "zoxide" => if let Overlay::Zoxide(menu) = &mut session.frame.input.overlay { menu.poll(); },
+                    _ => { session.navigation.app.entries.as_mut().unwrap().poll(); },
+                }
+                assert!(Instant::now() < deadline);
+                std::thread::yield_now();
+            }
+            publish_checked(&mut session, "matching preview after gate release");
+            let serial = session.frame.display.presenter.presented_serial().unwrap();
+            append_trace(&mut reader, &mut records);
+            let ended = records.iter().find_map(|record| match record {
+                Record::EventEnded { id, outcome: trace::Outcome::Presented, ended, .. }
+                    if *id == preview_id => Some(*ended), _ => None,
+            }).expect("ready selected target completes at its matching flush");
+            assert!(ended >= host_flushed);
+            assert!(records.iter().any(|record| matches!(record,
+                Record::ResultPublication { context, serial: actual, at, .. }
+                if context.event_id == preview_id && *actual == serial && *at == ended)));
+            assert!(records.iter().any(|record| matches!(record,
+                Record::PreviewCause { id, initiating, command: Some(actual) }
+                if *id == preview_id && *initiating == cause && *actual == command)));
+        }
+    }
+}
