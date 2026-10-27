@@ -423,6 +423,24 @@ mod interaction_tests {
     use crate::tui::buffer::InteractionReadiness;
     use std::path::Path;
 
+    fn viewport_fixture(app: &App, source_end: usize, render_width: usize) -> ViewportPreview {
+        ViewportPreview {
+            lines: app.view.text.lines().map(str::to_owned).collect(),
+            source_lines: app.view.source_lines.clone(),
+            code_blocks: app.view.code_blocks.clone(),
+            code_work: Default::default(),
+            highlighted_code: std::iter::repeat_with(|| None)
+                .take(app.view.code_blocks.len())
+                .collect(),
+            source_start: 0,
+            source_end,
+            render_width,
+            cursor: 0,
+            top: 0,
+            wheel_scrolled: false,
+        }
+    }
+
     #[test]
     #[ignore = "pinned per-thread instruction comparison; run retained native tests"]
     fn c905_document_idle_pass_profile() {
@@ -441,21 +459,7 @@ mod interaction_tests {
             black_box(app.poll_code_highlighting());
             black_box(app.waiting_for_code_highlighting());
         });
-        let mut preview = ViewportPreview {
-            lines: app.view.text.lines().map(str::to_owned).collect(),
-            source_lines: app.view.source_lines.clone(),
-            code_blocks: app.view.code_blocks.clone(),
-            code_work: Default::default(),
-            highlighted_code: std::iter::repeat_with(|| None)
-                .take(app.view.code_blocks.len())
-                .collect(),
-            source_start: 0,
-            source_end: source.len(),
-            render_width: 170,
-            cursor: 0,
-            top: 0,
-            wheel_scrolled: false,
-        };
+        let mut preview = viewport_fixture(&app, source.len(), 170);
         while preview.visible_code_waiting(&source, 0, 48)
             || preview.waiting_for_code_highlighting()
         {
@@ -511,21 +515,8 @@ mod interaction_tests {
     fn settled_viewport_work_does_not_reenter_collection_or_demand() {
         let source = "#+begin_src rust\nfn example() {}\n#+end_src\n\n".repeat(512);
         let app = App::new(&source, Path::new("settled-viewport.org"), 100, 30);
-        let mut preview = ViewportPreview {
-            lines: app.view.text.lines().map(str::to_owned).collect(),
-            source_lines: app.view.source_lines.clone(),
-            code_blocks: app.view.code_blocks.clone(),
-            code_work: Default::default(),
-            highlighted_code: std::iter::repeat_with(|| None)
-                .take(app.view.code_blocks.len())
-                .collect(),
-            source_start: 0,
-            source_end: source.len(),
-            render_width: window::render_width(app.rendered_width),
-            cursor: 0,
-            top: 0,
-            wheel_scrolled: false,
-        };
+        let mut preview =
+            viewport_fixture(&app, source.len(), window::render_width(app.rendered_width));
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
         while preview.admit_visible_code(&source, 0, 30).0
             || preview.waiting_for_code_highlighting()
