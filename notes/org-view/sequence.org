@@ -48,7 +48,6 @@ every other member depends on it.
 :ADDED: [2026-10-05 Mon 19:36]
 :END:
 
-- [[file:../C950/index.org][C950]] — Entry host flush test flakes on frame layout.
 - [[file:../C936/index.org][C936]] — Escape wake-deferral test misses its refresh notice under load.
 - [[file:../C935/index.org][C935]] — Timed-out file picker scan test flakes without the partial notice.
 
