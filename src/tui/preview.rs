@@ -2216,6 +2216,24 @@ pub(in crate::tui) fn profile_idle_pass(label: &str, mut pass: impl FnMut()) {
 }
 
 #[cfg(test)]
+fn load_without_preparation(
+    permit: &crate::worker::WorkerPermit,
+    request: &Request,
+) -> Result<super::navigation::Buffer, String> {
+    let mut target = request.target.clone();
+    target.preparation = None;
+    load_preview(
+        permit,
+        &Request {
+            target,
+            width: request.width,
+            height: request.height,
+            picker: request.picker,
+        },
+    )
+}
+
+#[cfg(test)]
 pub(super) fn gated_target_for_test(name: &str) -> (Target, Arc<std::sync::atomic::AtomicBool>) {
     struct Gate(Arc<std::sync::atomic::AtomicBool>);
     impl TargetPreparation for Gate {
@@ -2235,17 +2253,7 @@ pub(super) fn gated_target_for_test(name: &str) -> (Target, Arc<std::sync::atomi
                 permit.check()?;
                 std::thread::sleep(Duration::from_millis(1));
             }
-            let mut target = request.target.clone();
-            target.preparation = None;
-            load_preview(
-                permit,
-                &Request {
-                    target,
-                    width: request.width,
-                    height: request.height,
-                    picker: request.picker,
-                },
-            )
+            load_without_preparation(permit, request)
         }
     }
     let gate = Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -3473,17 +3481,7 @@ mod auxiliary_tests {
         ) -> Result<super::super::navigation::Buffer, String> {
             self.loads
                 .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-            let mut target = request.target.clone();
-            target.preparation = None;
-            load_preview(
-                permit,
-                &Request {
-                    target,
-                    width: request.width,
-                    height: request.height,
-                    picker: request.picker,
-                },
-            )
+            load_without_preparation(permit, request)
         }
     }
 
