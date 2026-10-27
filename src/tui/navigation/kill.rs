@@ -107,6 +107,22 @@ pub(in crate::tui) struct KillPrepared {
     resource: Arc<crate::resource::ResourceData>,
     windows: Retired<Vec<KillWindow>>,
 }
+impl KillPrepared {
+    fn origin_current(&self, nav: &Navigation) -> bool {
+        self.windows
+            .first()
+            .is_some_and(|window| nav.selected == window.reference)
+            && nav
+                .displayed_identity
+                .as_ref()
+                .and_then(ProviderIdentity::runtime)
+                == Some(self.origin)
+            && nav
+                .store
+                .resource_data(self.origin.buffer)
+                .is_some_and(|resource| Arc::ptr_eq(&resource, &self.resource))
+    }
+}
 
 pub(super) enum KillProgress {
     Retry(Box<Visit>),
@@ -321,17 +337,7 @@ impl Navigation {
         size: super::super::ScreenSize,
     ) -> KillProgress {
         self.poll_source_returns();
-        if self.selected != prepared.windows[0].reference
-            || self
-                .displayed_identity
-                .as_ref()
-                .and_then(ProviderIdentity::runtime)
-                != Some(prepared.origin)
-            || !self
-                .store
-                .resource_data(prepared.origin.buffer)
-                .is_some_and(|resource| Arc::ptr_eq(&resource, &prepared.resource))
-        {
+        if !prepared.origin_current(self) {
             return KillProgress::Superseded;
         }
         // A newly attached incarnation also participates before the kill commits.
@@ -507,20 +513,7 @@ impl Navigation {
         &mut self,
         mut prepared: KillPrepared,
     ) -> Result<Vec<String>, KillPrepared> {
-        let Some(first) = prepared.windows.first() else {
-            return Err(prepared);
-        };
-        if self.selected != first.reference
-            || self
-                .displayed_identity
-                .as_ref()
-                .and_then(ProviderIdentity::runtime)
-                != Some(prepared.origin)
-            || !self
-                .store
-                .resource_data(prepared.origin.buffer)
-                .is_some_and(|resource| Arc::ptr_eq(&resource, &prepared.resource))
-        {
+        if !prepared.origin_current(self) {
             return Err(prepared);
         }
         let old_key = self.key();
@@ -859,6 +852,8 @@ impl Navigation {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::tui::window::{FrameId, WindowId};
+    use crate::tui::ScreenSize;
     use std::sync::mpsc;
     use std::time::{Duration, Instant};
 
@@ -875,6 +870,63 @@ mod tests {
             panic!("expected prepared window set");
         };
         *prepared
+    }
+
+    #[test]
+    fn both_admission_boundaries_reject_stale_origin_witnesses() {
+        for finish in [false, true] {
+            for mismatch in ["frame", "window", "runtime", "resource", "empty"] {
+                let (_files, mut nav) = buffer_list::kill_fixture("origin-witness");
+                let origin = nav.selected_id;
+                let key = nav.key();
+                let pending = visit(&mut nav);
+                let SourceJob::Kill(job) = &pending.job else {
+                    panic!("existing visit owns the batch");
+                };
+                let mut result = prepared(job);
+                match mismatch {
+                    "frame" => result.windows[0].reference.frame = FrameId(1),
+                    "window" => result.windows[0].reference.window = WindowId::at(9),
+                    "runtime" => {
+                        let target = result.windows[1].target.as_ref().unwrap();
+                        result.origin = target.runtime.unwrap();
+                        result.resource = target.resource.as_ref().unwrap().clone();
+                    }
+                    "resource" => {
+                        result.resource = crate::resource::ResourceData::new(
+                            result.resource.bytes.to_vec(),
+                            result.resource.revision.clone(),
+                        );
+                    }
+                    "empty" => result.windows.clear(),
+                    _ => unreachable!(),
+                }
+                if finish {
+                    assert!(nav.finish_window_kill(result).is_err(), "{mismatch}");
+                } else {
+                    assert!(
+                        matches!(
+                            nav.settle_window_kill(
+                                result,
+                                ScreenSize {
+                                    width: 80,
+                                    height: 24
+                                },
+                            ),
+                            KillProgress::Superseded
+                        ),
+                        "{mismatch}"
+                    );
+                }
+                assert_eq!(nav.selected_id, origin);
+                assert_eq!(nav.key(), key);
+                assert!(nav.store.resource_snapshot(origin.unwrap()).is_some());
+                assert!(nav
+                    .attached_windows
+                    .values()
+                    .all(|peer| peer.state.selected_id == origin));
+            }
+        }
     }
 
     #[test]
@@ -964,7 +1016,7 @@ mod tests {
             let result = prepared(job);
             let KillProgress::Done(notices) = nav.settle_window_kill(
                 result,
-                super::super::super::ScreenSize {
+                ScreenSize {
                     width: 80,
                     height: 24,
                 },
