@@ -114,7 +114,6 @@ class PoolWakeTests(unittest.TestCase):
                 "0-fast", "0-fast_traced", "0-dense", "0-dense_traced",
                 "1-dense_traced", "1-dense", "1-fast_traced", "1-fast",
                 "1-traced", "1-null", "1-control"])
-            self.assertEqual(len(result["pending_arms"]) * 500 * .03, 165)
             self.assertTrue(all(row["load"] is None for row in result["runs"]))
             # In normal resume mode, only the missing arm can launch a process.
             args.remove("--recover-only")

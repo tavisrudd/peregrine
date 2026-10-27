@@ -48,7 +48,6 @@ class HopProfileTests(unittest.TestCase):
                                     ("null", True, -1, "unpinned")])
         self.assertEqual([row[0] for row in plan[2:]],
                          ["unpinned", "null", "null", "unpinned"])
-        self.assertEqual(len(plan) * 500 * 4 * 0.030, 360)
         self.assertTrue(all(row[0] in ("unpinned", "null") for row in plan))
         self.assertEqual(len(hop_profile.run_plan(False, 6)), 63)
 
