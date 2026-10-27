@@ -151,3 +151,13 @@ Present the recommendation and a bounded implementation split with future regres
 :ADDED: [2026-10-21 Wed 19:56]
 :END:
 Vetted by the supervisor and merged into the card body.
+
+** C775 source-highlighting scope folded in 2026-10-27
+:PROPERTIES:
+:ID: org:01a17faa-18ab-7424-a3d7-04ef7c744b6d
+:ADDED: [2026-10-27 Tue 16:20]
+:END:
+C775 was split: its source-highlighting thread scope belongs to this design
+card, with no separate card; the opener went to C955 and directory search to
+C956. The one-owner versus fixed-owner decision still goes to Tavis before
+implementation.

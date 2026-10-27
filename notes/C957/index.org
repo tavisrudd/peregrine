@@ -1,0 +1,67 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C957
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Split from C954 (2026-10-27 research)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: cfa308e1-f029-4de4-bc49-ddc96bca1458
+:ID: org:01a17fa9-7d0b-726f-98cb-ee3319653ea9
+:ADDED: [2026-10-27 Tue 16:19]
+:DEPENDS_ON: C806 C954
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C806 C954 [2026-10-27 Tue 16:20]
+  Agent: opus-5.5-medium
+  Session-ID: cfa308e1-f029-4de4-bc49-ddc96bca1458
+:END:
+#+title: C957 — Haskell tree-sitter colours
+#+date: 2026-10-27
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a17fa9-7d0b-726f-98cb-ee32c1f8c081
+:ADDED: [2026-10-27 Tue 16:19]
+:END:
+
+Split from [[file:../C954/index.org][C954]] (2026-10-27). C954 gives Haskell
+source views their mode, outline and lexical xref, with bat/syntect colours.
+This card replaces those colours with tree-sitter colours from the grammar's
+shipped highlight query.
+
+The shipped query uses top-level sibling sequences and capture-to-capture
+=#eq?= predicates. The highlight generator in
+[[file-rev:fadc49f8:src/ts_highlight/generator.rs][generator.rs]] marks
+=TopLevelSequence= and =CaptureEq= as unsupported, so this is not
+descriptor-only today. Tags and colours must also share one parse:
+=TagsOutline= has no =tree_symbols= implementation yet. Both prerequisites
+are generic and belong with the [[file:../C806/index.org][C806]] language
+slices.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a17fa9-7d0b-726f-98cb-ee3190767c76
+:ADDED: [2026-10-27 Tue 16:19]
+:END:
+
+Not ready to dispatch. Refine once C954 lands and the generic generator
+support (sibling sequences, capture equality) and the shared tags/colour
+parse exist, either from C806's slices or a vetted foundation slice. No
+Haskell branch, no second parse, no runtime query painting as a fallback,
+and no deleting query patterns to fit the generator.
+
+Expected gate: generated freshness, capture and decoded-row oracles,
+viewport and whole-run parity, preview, retheme and cancellation, terminal
+checks at 100 and 54 columns, and one source-scroll comparison with its
+A/A null.
+
+* TODO Haskell tree-sitter colours
+:PROPERTIES:
+:ID: org:01a17fa9-7d0b-726f-98cb-ee305c0570ba
+:ADDED: [2026-10-27 Tue 16:19]
+:END:
+
+Register the shipped highlight query and face data for Haskell on the
+shared generator, after its prerequisites land.

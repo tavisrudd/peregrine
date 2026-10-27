@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C775
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: CANCELLED
 :MODE:     CONTRACT
 :ORIGIN:   Discovery in C767, 2026-10-21
 :CREATED_BY: opus-5.5-medium
@@ -24,6 +24,10 @@ CLOCK: [2026-10-21 Wed 17:17]--[2026-10-21 Wed 17:19] => 0:02
 - Clock-out [2026-10-21 Wed 17:19]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Card state TODO → CANCELLED [2026-10-27 Tue 16:20]
+  Note: split: opener C955, directory search C956, syntax folded into C793
+  Agent: opus-5.5-medium
+  Session-ID: cfa308e1-f029-4de4-bc49-ddc96bca1458
 :END:
 #+title: C775 — Remaining per-use threads in opener, source highlighting and directory search
 #+date: 2026-10-21
@@ -200,3 +204,256 @@ Verify preview/search/opener behavior, run the single affected-path comparison a
 :ADDED: [2026-10-21 Wed 17:22]
 :END:
 Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.
+
+** Split proposal 2026-10-27
+:PROPERTIES:
+:ID: org:01a17fa8-d49d-7675-97fa-f4139a5c2360
+:ADDED: [2026-10-27 Tue 16:18]
+:END:
+
+Research baseline: main =fadc49f8=. Recommend two new cards, one for the
+external handoff owner and one for directory-query/process-reader ownership.
+The syntax owner remains [[file:notes/C793/index.org][C793]], design first.
+The supervisor creates IDs, dependencies and queue entries; this proposal
+creates none. After transfer, retire C775's combined acceptance gate rather
+than making either new card prove another owner's work.
+
+The opening Context is historical: production drops the opener JoinHandle,
+attached source windows share an interpretation's syntax thread, and rg
+batches are serial. Do not turn those claims into implementation targets.
+
+*** External opener ownership
+:PROPERTIES:
+:ID: org:01a17fa8-d49d-7675-97fa-f412e8a709ac
+:ADDED: [2026-10-27 Tue 16:18]
+:END:
+
+Suggested title: Pooled external opener with owned completion.
+Owner/surface: session external handoffs, triggered by confirming a web link
+from any buffer. No source-specific or picker-specific launch implementation.
+
+Cause or current behaviour:
+
+[[file-rev:fadc49f8:src/tui/external.rs][open_url and spawn_reaped]]
+spawn the child synchronously, then start =ov-opener= to wait and queue a
+failed-exit notice. Production =open_url= drops the JoinHandle; tests join
+it. Thread-start failure kills/reaps on the caller. The child wait and that
+failure cleanup must move off UI together with process launch.
+[[file-rev:fadc49f8:src/worker.rs][WorkerPermit::run_detached]]
+already has null stdio, bounded permit-owned waiting, process-group cleanup
+on failure/cancellation and successful-launcher descendant detachment.
+Reuse that shared policy; a plain =run= could kill a successfully launched
+browser descendant when its launcher exits.
+[[file-rev:fadc49f8:src/tui/external/editor.rs][External editor controller]]
+already has detached handoff lifecycle logic; extend its shared facts or
+options where applicable rather than copying launch/wait/admission behavior.
+
+Allowed paths:
+
+=src/tui/external.rs=, =src/tui/external/editor.rs= for reuse of existing
+handoff lifecycle, =src/tui/frame_state.rs= for session-owned pending jobs,
+and =src/tui.rs= only for confirmation admission and result routing.
+=src/tui/source_view/wake_tests.rs= for the existing opener wake fixture;
+=src/worker.rs= and =src/worker/pool.rs= for focused tests/test-only
+instrumentation, not pool policy changes. =README.md=,
+=docs/context/file-info-and-external.org= and
+=docs/context/background-work.org= document ownership and launch feedback.
+The supervisor maintains the newly created card's notes.
+
+Out of scope:
+
+Directory batching, syntax sessions, resident-cap changes, new platform
+openers, editor policy changes, terminal-session behavior changes, global
+thread ceilings and arbitrary concurrent-exhaustion no-start guarantees.
+
+Done when:
+- [ ] A typed session owner retains the finite WorkerJob until completion;
+  dropping a temporary handle must not cancel a newly accepted launch.
+  No new process-global job registry or permanently occupied pool job.
+  Cancellation/shutdown drops ownership and reaps on workers, never UI.
+- [ ] Use the existing permit detached-launch policy, with a named bounded
+  launcher deadline (recommend the existing editor detached-launch limit).
+  Successful launchers may leave their detached browser running; failed or
+  cancelled launchers retain owned group cleanup. No output pipe jobs are
+  needed for the opener's null stdio.
+- [ ] Confirmation queues the request immediately. Pending admission and
+  successful launch are distinguished in echo/log; missing executable,
+  scheduling failure, unsuccessful exit and timeout produce one failure
+  notice, retaining target and request identity. Completion is signalled
+  and consumed once; unrelated input does not scan dormant jobs.
+- [ ] An isolated regression prewarms an otherwise idle normal pool, opens
+  repeatedly with a logging stub, and observes zero additional worker
+  starts. Include the old direct ov-opener site in the observation; counting
+  only pooled starts would falsely pass on main. This assertion fails on
+  main. Exercise overlap separately without claiming a zero-start guarantee.
+- [ ] Barrier-controlled fixtures cover launch/exit errors, late completion,
+  cancellation, shutdown, child reaping, successful detached descendants,
+  inherited affinity and notice wake attribution. Extend existing fixtures;
+  do not use sleeps as proof of pool idleness or child cleanup.
+- [ ] At 100 and 54 columns on a private terminal, confirm/cancel web links
+  from document and source hosts using a logging opener. Inspect pending,
+  success and error text and open screenshots. A slow stub must leave point
+  movement responsive. Stop all private viewers and fixture children.
+- [ ] One retained-release comparison named opener-reuse-quick runs the
+  existing bench_ab.py --motion-quick with an interleaved A/A null on the
+  assigned counter core. It guards UI scheduling regressions, not browser
+  startup time. Deterministic start counts establish reuse; no browser or
+  wall-time latency campaign. Idle pending-owner work has the required
+  allocation/dormancy regression if a new hot poll path is introduced.
+- [ ] Standard formatting, clippy, focused tests, docs checks and full
+  workspace tests on the final rebased tip pass. Correct the background
+  doc's claim that the production caller joins the opener waiter.
+
+Stop and record if:
+
+Existing handoff ownership cannot be extended without another launch/wait
+state machine; a new generic worker API is necessary; session cancellation
+would kill a successfully detached browser; or a zero-start guarantee is
+requested while the normal pool is exhausted. Stop after two approaches or
+about two hours without the acceptance result. Report the smallest contract
+change instead of increasing pool capacity or dropping a WorkerJob handle.
+
+Ordered small tasks:
+1. Owned launch — Extend the existing external handoff lifecycle with typed
+   opener input, retained session ownership and notification-driven results.
+2. Regression coverage — Adapt reaping and wake fixtures and add the
+   isolated warm-reuse case, verifying failure on the original implementation.
+3. Acceptance — Check both terminal widths, the one quick comparison and
+   standard code/docs gates; record warm-idle and detached-child limits.
+
+Open questions for Tavis:
+
+None if the supervisor accepts asynchronous launch feedback and the existing
+bounded detached policy. The new owner is explicit approved scope here;
+this replaces C775's earlier stop on unapproved session state.
+
+*** Directory search reader ownership
+:PROPERTIES:
+:ID: org:01a17fa8-d49d-7675-97fa-f41119e7c6c9
+:ADDED: [2026-10-27 Tue 16:18]
+:END:
+
+Suggested title: Directory-query pipe overlap bound or disposition.
+Owner/surface: directory content-query worker, shared worker child-process
+capture and its I/O-lane readers. Test old/new query replacement through
+ordinary directory mode, not a separate search implementation.
+
+Cause or current behaviour:
+
+[[file-rev:fadc49f8:src/directory/content.rs][prefilter and bounded_output]]
+run rg serially, batching at 128 files or 32 KiB of path arguments.
+Current =bounded_output= uses =run_streaming=, not the historical
+=run_bounded= noted earlier in C775. There is no sixteen-process
+simultaneous fan-out in that loop.
+[[file-rev:fadc49f8:src/directory/query.rs][Query preparation]]
+executes the search inside its existing worker.
+[[file-rev:fadc49f8:src/worker.rs][run_command_with_policy and pipe readers]]
+submit stdout/stderr jobs on the I/O lane; consuming EOF or dropping a
+channel does not prove that a thread has completed its retirement and is
+parked for reuse. Cancellation permits old/new query retirement overlap.
+[[file-rev:fadc49f8:src/worker/pool.rs][Pool submit and retirement]]
+retains three resident I/O threads and starts overflow when none is idle.
+Resident capacity bounds retained idle memory, not active jobs or cumulative
+starts. The old seven-thread claim is not revalidated by this research.
+
+Allowed paths:
+
+The new card's notes and =docs/context/background-work.org=,
+=docs/context/navigation-and-pickers.org= first. Deterministic test-only
+fixtures/instrumentation may extend =src/directory/content.rs=,
+=src/directory/query.rs=, =src/worker.rs=, =src/worker/pool.rs= and
+=src/test_fixtures.rs= using existing isolation helpers. Production edits
+are limited to a proven generic pipe-retirement defect in =src/worker.rs=
+whose bounded fix fits the accepted contract; otherwise return the finding
+before code. The supervisor approves any wider implementation split.
+
+Out of scope:
+
+Opener/syntax work, global hard thread caps, raising parked capacity,
+truncating search coverage, reducing result limits, new search backends,
+per-directory process wrappers and timing-driven thread-count assertions.
+No pool policy changes or unbounded joins on pipes or retired jobs.
+
+Done when:
+- [ ] Trace query ownership through replacement, process-group termination,
+  stdout/stderr delivery and pool retirement. Separate total rg launches,
+  simultaneous child groups, active reader jobs, parked threads and
+  cumulative new starts. State which bound is per query, per directory
+  owner or host-wide. Arbitrarily many owners have no fixed global bound.
+- [ ] Extend isolated/barrier fixtures for serial multi-batch search,
+  repeated replacement while old pipes retire, pipe EOF/error and output
+  caps. Observe actual thread creation, including the interval after a
+  reader finishes sending and before the pool advertises it idle.
+  Establish a derived bound with explicit owner/concurrency/retirement
+  assumptions, or record that none follows from current scheduling.
+- [ ] If a real excessive-overlap defect is proved, first demonstrate the
+  failing regression, then repair only its finite generic reader lifecycle.
+  Retain cancellation and deadlines; no waiting forever for an escaped
+  descendant's pipe. If no defect is proved, complete with the documented
+  serial-batching/overflow disposition and passing characterization tests;
+  do not manufacture a production change to satisfy the historical claim.
+- [ ] Preserve all results and their order, raw filenames, search semantics,
+  partial-output reporting, error notices, cancellation and output bounds.
+  Another query/window still progresses when an old query is cancelled.
+- [ ] Private terminal checks at 100 and 54 columns exercise directory
+  content filtering, rapid edits, clear/cancel, closing and reopening the
+  directory and adjacent previews. Inspect screen text and opened
+  screenshots, then clean up private viewers/children.
+- [ ] A documentation/test-only disposition requires no performance run.
+  If production retirement changes, run exactly one retained-release
+  directory-reuse-quick comparison with bench_ab.py --motion-quick and its
+  A/A null on the assigned core. It guards shared UI paths; deterministic
+  overlap fixtures establish the search bound, not that workload. Add no
+  thread-start timing or browser latency study. New hot loops need the
+  required allocation regression.
+- [ ] Standard code/docs checks and final-tip workspace tests pass. Replace
+  obsolete fan-out wording in the owning context with the actual proven
+  assumptions and limitations. Never call a resident cap a starts cap.
+
+Stop and record if:
+
+No overlap defect exists beyond serial process/reader teardown: return the
+finite disposition. Also stop if the desired bound requires serializing
+unrelated queries, changing pool capacity, an unbounded pipe wait, a new
+executor, or a guarantee under arbitrary concurrent owners. Two approaches
+or about two hours without a proved bound/failing case ends the investigation;
+return the evidence and the smallest next design question.
+
+Ordered small tasks:
+1. Ownership trace — Derive the current operation and retirement bounds;
+   identify whether the historical per-query claim describes a defect.
+2. Controlled overlap — Extend isolated fixtures, distinguish process count
+   from reader overlap and choose documented disposition or narrow repair.
+3. Acceptance — Verify result/cancellation parity and both terminal widths;
+   run the one quick guard only if production code changes, plus code/docs
+   gates. Record the finite conclusion and explicit concurrency assumptions.
+
+Open questions for Tavis:
+
+None before evidence. Retaining serial batching and overflow retirement is
+an acceptable outcome when no narrower defect is proved, as C775 already
+allows; a global hard cap would be a separate product/design request.
+
+*** Syntax-session transfer
+:PROPERTIES:
+:ID: org:01a17fa8-d49d-7675-97fa-f410be489c4a
+:ADDED: [2026-10-27 Tue 16:18]
+:END:
+
+Fold all source-highlighting scope into existing C793. Do not create a third
+card or make opener/directory completion depend on implementing syntax reuse.
+Its accepted contract already requires a design choice before implementation:
+one session-owned multi-session thread versus a small fixed set of owners,
+thread-affine parser/checkpoint retention, bounded turns, fairness, memory
+admission, cancellation, retheme, preview disposal, panic and shutdown.
+A permanent inbox loop on a finite-job pool worker is not an alternative.
+
+Codex-ready contract: retain C793's existing notes-only allowed paths and
+ordered inventory, alternatives, transition and review tasks. Its Done when
+is an accepted typed ownership design and proposed implementation slices,
+including future deterministic two-interpretation progress/reuse/stale-epoch
+regressions and terminal checks at 100/54. This design slice has no build,
+runtime or measurement gate. The one-owner versus fixed-owner decision still
+goes to Tavis before implementation. Stop on unsafe lifetime requirements,
+unbounded parser turns or moving parser state to UI; return the design
+obstacle. No edits to C793 are authorized by this research batch.

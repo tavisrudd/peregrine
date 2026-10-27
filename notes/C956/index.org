@@ -1,0 +1,141 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C956
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Split from C775 (2026-10-27 research)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: cfa308e1-f029-4de4-bc49-ddc96bca1458
+:ID: org:01a17fa9-7cd5-7398-a239-88fa2a256613
+:ADDED: [2026-10-27 Tue 16:19]
+:END:
+#+title: C956 — Directory-query pipe overlap bound or disposition
+#+date: 2026-10-27
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a17fa9-7cd5-7398-a239-88f98eb129ac
+:ADDED: [2026-10-27 Tue 16:19]
+:END:
+
+Split from [[file:../C775/index.org][C775]] (2026-10-27): the directory search part.
+The source-highlighting part folded into [[file:../C793/index.org][C793]];
+the opener is [[file:../C955/index.org][C955]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a17fa9-7cd5-7398-a239-88f8454f9d74
+:ADDED: [2026-10-27 Tue 16:19]
+:END:
+
+Refinement (vetted). Current behaviour: [[file-rev:fadc49f8:src/directory/content.rs][prefilter and bounded_output]]
+run rg serially, batching at 128 files or 32 KiB of path arguments.
+Current =bounded_output= uses =run_streaming=, not the historical
+=run_bounded= noted earlier in C775. There is no sixteen-process
+simultaneous fan-out in that loop.
+[[file-rev:fadc49f8:src/directory/query.rs][Query preparation]]
+executes the search inside its existing worker.
+[[file-rev:fadc49f8:src/worker.rs][run_command_with_policy and pipe readers]]
+submit stdout/stderr jobs on the I/O lane; consuming EOF or dropping a
+channel does not prove that a thread has completed its retirement and is
+parked for reuse. Cancellation permits old/new query retirement overlap.
+[[file-rev:fadc49f8:src/worker/pool.rs][Pool submit and retirement]]
+retains three resident I/O threads and starts overflow when none is idle.
+Resident capacity bounds retained idle memory, not active jobs or cumulative
+starts. The old seven-thread claim is not revalidated by this research.
+
+Allowed paths: The new card's notes and =docs/context/background-work.org=,
+=docs/context/navigation-and-pickers.org= first. Deterministic test-only
+fixtures/instrumentation may extend =src/directory/content.rs=,
+=src/directory/query.rs=, =src/worker.rs=, =src/worker/pool.rs= and
+=src/test_fixtures.rs= using existing isolation helpers. Production edits
+are limited to a proven generic pipe-retirement defect in =src/worker.rs=
+whose bounded fix fits the accepted contract; otherwise return the finding
+before code. The supervisor approves any wider implementation split.
+
+Out of scope: Opener/syntax work, global hard thread caps, raising parked capacity,
+truncating search coverage, reducing result limits, new search backends,
+per-directory process wrappers and timing-driven thread-count assertions.
+No pool policy changes or unbounded joins on pipes or retired jobs.
+
+Done when:
+- [ ] Trace query ownership through replacement, process-group termination,
+  stdout/stderr delivery and pool retirement. Separate total rg launches,
+  simultaneous child groups, active reader jobs, parked threads and
+  cumulative new starts. State which bound is per query, per directory
+  owner or host-wide. Arbitrarily many owners have no fixed global bound.
+- [ ] Extend isolated/barrier fixtures for serial multi-batch search,
+  repeated replacement while old pipes retire, pipe EOF/error and output
+  caps. Observe actual thread creation, including the interval after a
+  reader finishes sending and before the pool advertises it idle.
+  Establish a derived bound with explicit owner/concurrency/retirement
+  assumptions, or record that none follows from current scheduling.
+- [ ] If a real excessive-overlap defect is proved, first demonstrate the
+  failing regression, then repair only its finite generic reader lifecycle.
+  Retain cancellation and deadlines; no waiting forever for an escaped
+  descendant's pipe. If no defect is proved, complete with the documented
+  serial-batching/overflow disposition and passing characterization tests;
+  do not manufacture a production change to satisfy the historical claim.
+- [ ] Preserve all results and their order, raw filenames, search semantics,
+  partial-output reporting, error notices, cancellation and output bounds.
+  Another query/window still progresses when an old query is cancelled.
+- [ ] Private terminal checks at 100 and 54 columns exercise directory
+  content filtering, rapid edits, clear/cancel, closing and reopening the
+  directory and adjacent previews. Inspect screen text and opened
+  screenshots, then clean up private viewers/children.
+- [ ] A documentation/test-only disposition requires no performance run.
+  If production retirement changes, run exactly one retained-release
+  directory-reuse-quick comparison with bench_ab.py --motion-quick and its
+  A/A null on the assigned core. It guards shared UI paths; deterministic
+  overlap fixtures establish the search bound, not that workload. Add no
+  thread-start timing or browser latency study. New hot loops need the
+  required allocation regression.
+- [ ] Standard code/docs checks and final-tip workspace tests pass. Replace
+  obsolete fan-out wording in the owning context with the actual proven
+  assumptions and limitations. Never call a resident cap a starts cap.
+
+Stop and record if: No overlap defect exists beyond serial process/reader teardown: return the
+finite disposition. Also stop if the desired bound requires serializing
+unrelated queries, changing pool capacity, an unbounded pipe wait, a new
+executor, or a guarantee under arbitrary concurrent owners. Two approaches
+or about two hours without a proved bound/failing case ends the investigation;
+return the evidence and the smallest next design question.
+
+* TODO Ownership trace
+:PROPERTIES:
+:ID: org:01a17fa9-7cd5-7398-a239-88f7574c7034
+:ADDED: [2026-10-27 Tue 16:19]
+:END:
+
+Derive the current operation and retirement bounds; identify whether the historical per-query claim describes a defect.
+
+* TODO Controlled overlap
+:PROPERTIES:
+:ID: org:01a17faa-28a6-74de-9587-c01b9b3deab3
+:ADDED: [2026-10-27 Tue 16:20]
+:END:
+
+Extend isolated fixtures, distinguish process count from reader overlap and choose documented disposition or narrow repair.
+
+* TODO Acceptance
+:PROPERTIES:
+:ID: org:01a17faa-28a6-74de-9587-c01a88aad699
+:ADDED: [2026-10-27 Tue 16:20]
+:END:
+
+Verify result/cancellation parity and both terminal widths; run the one quick guard only if production code changes, plus code/docs gates. Record the finite conclusion and explicit concurrency assumptions.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a17faa-28a6-74de-9587-c0196c692a45
+:ADDED: [2026-10-27 Tue 16:20]
+:END:
+
+** Codex-ready refinement
+:PROPERTIES:
+:ID: org:01a17faa-28a6-74de-9587-c018b623fcf2
+:ADDED: [2026-10-27 Tue 16:20]
+:END:
+Vetted by the supervisor and merged into the card body.

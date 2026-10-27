@@ -10,7 +10,7 @@
 :ID: org:01a17f9b-ab32-71a9-bd37-b4a55fcea42f
 :ADDED: [2026-10-27 Tue 16:04]
 :END:
-#+title: C954 — Haskell source mode: outline, xref and highlighting
+#+title: C954 — Haskell source mode: outline and xref
 #+date: 2026-10-27
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
 
@@ -50,17 +50,195 @@ Open points for the contract:
 :ADDED: [2026-10-27 Tue 16:04]
 :END:
 
-Define allowed paths and acceptance evidence before implementation.
+Refinement (vetted). Current behaviour: The Haskell request has two deliverables with different prerequisites:
+source-mode registration and declarations, then generated tree-sitter colours.
+Research baseline is main =fadc49f8=. This proposal changes no implementation.
 
-* TODO Haskell source mode: outline, xref and highlighting
+[[file-rev:fadc49f8:src/mode.rs][Mode descriptors and file rules]]
+already connect =TagsOutline= and =TagsGrammar= for C, Bash, SQL, Lean,
+Nushell and LaTeX. Haskell needs another descriptor and query, not a walker.
+[[file-rev:fadc49f8:src/source_outline/tags.rs][TagsOutline]]
+builds hierarchy from declaration containment and uses exact name bytes.
+[[file-rev:fadc49f8:src/xref/dumb_jump.rs][DumbJump]]
+uses those declarations for definitions and lexical mentions for references.
+This is lexical project xref, not HLS name or instance resolution.
+
+Grammar recommendation: pin =tree-sitter-haskell= at version =0.24.1=.
+Its published archive supplies =LANGUAGE= through =tree-sitter-language=
+0.1, generated C parser, external scanner, node types and highlight query;
+it does not supply a tags query. Its parser ABI is 15. The locked runtime
+is tree-sitter 0.26.13, accepting ABI 13 through 15. Its development-only
+runtime dependency on 0.27 does not require upgrading our runtime.
+This establishes interface/ABI compatibility by inspection; the first
+implementation gate must load and parse with the locked runtime.
+No vendored tree, parser generation tool or second runtime is needed.
+
+Published evidence:
+[[https://docs.rs/crate/tree-sitter-haskell/0.24.1/source/Cargo.toml][Crate manifest]]
+[[https://docs.rs/crate/tree-sitter-haskell/0.24.1/source/src/parser.c][Parser ABI]]
+[[https://docs.rs/crate/tree-sitter-haskell/0.24.1/source/src/node-types.json][Declaration nodes]]
+[[https://docs.rs/crate/tree-sitter-haskell/0.24.1/source/queries/highlights.scm][Shipped colours]]
+[[https://docs.rs/tree-sitter/0.26.13/tree_sitter/][Runtime ABI contract]]
+
+Declaration policy for the local tags query:
+- Module header: capture its complete =module= name as =definition.module=,
+  with the =header= as declaration extent. Do not tag imported modules or
+  exports, or pretend the header contains the entire file's declarations.
+- =decl/signature=: tag each declared variable as =definition.function=,
+  including every name in =binding_list=. Capture one name per match.
+- =decl/function=: tag named equations as =definition.function=.
+  =decl/bind= with a declared variable is =definition.variable=.
+  Restrict patterns to declaration contexts; expression signatures, uses,
+  parameters and pattern binders are not definitions for this slice.
+- =data_type=, =newtype= and =type_synonym=: tag the declared name as
+  =definition.type=. Use this version's actual =type_synonym= spelling;
+  0.23.1 used =type_synomym= and is not the query authority.
+- =class=: tag its declared name as =definition.class=, which the existing
+  kind normalizer maps to Type. Its contained method signatures/bindings
+  use the same declaration rules as other functions.
+- Constructors in ordinary data, newtype and GADT declarations are
+  =definition.variant=. Declared record =field= names are
+  =definition.field=; record construction, updates and projections are not.
+- Instances: include named method bindings inside =instance_declarations=.
+  Omit a standalone instance row: its class name is a use, not a new Type
+  definition. Associated type families/instances, deriving clauses and
+  anonymous or destructuring binders are deferred.
+
+Keep signatures and separate equations as separate source declarations;
+no Haskell-only grouping or signature/body coalescing. Existing xref
+location deduplication applies unchanged. Queries must prove name ranges
+inside declaration ranges and avoid predicates outside TagsGrammar's
+supported subset. Identifier xref covers ordinary names, Unicode and
+apostrophe suffixes via descriptor data. Operator-at-point resolution and
+qualified module resolution are outside this slice; do not widen generic
+identifier syntax to include every Haskell punctuation character.
+
+Register =core/haskell-mode= under =PROG_MODE= and filename rules for =.hs=
+and =.hs-boot=, matching the grammar's own file-type list. Both feed the
+loader's existing file-glob derivation. Leave =.lhs= on its existing
+fallback: Bird and LaTeX literate forms require separate interpretation
+and source correspondence. Also leave =.hsc= outside these rules.
+Use =SyntaxHighlight("Haskell")= for current bat/syntect colours, with an
+asset-availability regression; do not claim tree-sitter colours yet.
+
+Recommended split: Keep C954 as the bounded Haskell mode, outline and lexical-xref slice.
+Supervisor creates one dependent Haskell generated-colour card alongside
+[[file:notes/C806/index.org][C806]]'s language slices; do not silently add
+Haskell to that card's existing Go-first implementation package.
+The shipped query has top-level sibling sequences and capture-to-capture
+=#eq?= predicates. The current
+[[file-rev:fadc49f8:src/ts_highlight/generator.rs][Generator]]
+marks =TopLevelSequence= and =CaptureEq= outside its supported subset.
+Consequently a full shipped-query migration is not descriptor-only today.
+
+The colour follow-up first obtains the required generic generator support
+through a separately vetted foundation slice, then registers query/matcher
+and face data. It must also use one parsed tree for tags and colours:
+TagsOutline currently has no =tree_symbols= implementation. Reuse the
+shared solution from the C806 tags-grammar slices if landed; otherwise
+refine that generic capability before dispatch. No second parse or Haskell
+branch is acceptable. Its future gate includes generated freshness,
+capture/Query and decoded-row oracles, viewport/whole-run parity, preview,
+retheme and cancellation, bat/viewer inspection at 100/54, and one named
+source-scroll A/B with A/A null. Do not remove query patterns merely to fit
+the generator or introduce runtime Query painting as a silent fallback.
+
+Allowed paths: =Cargo.toml= and =Cargo.lock= for the single pinned grammar dependency;
+=src/mode.rs= for registration, loader rules, syntax/symbol-character data
+and existing inline tests; new =src/xref/tags/haskell.scm=;
+=src/xref/dumb_jump/rules.rs= for Haskell lexical syntax data only;
+=src/xref/tags.rs=, =src/source_outline/tags.rs= and
+=src/xref/dumb_jump.rs= for extensions of existing test fixtures only.
+=README.md= and =docs/context/source-view.org= describe enabled features
+and limits. The supervisor maintains this card and split dependencies.
+
+Out of scope: Generated colours and generator changes, C793 ownership, HLS/LSP, local
+binding analysis, literate preprocessing, new DefinitionKind variants,
+instance dictionaries, operator xref, semantic qualified-name resolution,
+query-specific generic branches, new walkers and changes to tags limits.
+
+Done when:
+- [ ] The pinned grammar loads on locked tree-sitter 0.26.13 and parses
+  representative valid Haskell without root errors; no runtime upgrade or
+  vendor copy is introduced. The tags query compiles on that grammar.
+- [ ] Existing mode/loader fixtures cover .hs, .hs-boot, explicit mode choice,
+  derived file globs and unchanged .lhs/.hsc fallback. Mode data alone
+  enables tree, M-t and existing xref commands; bat Haskell is available.
+- [ ] Extend existing tags/outline fixtures with modules, signatures,
+  multiple names, separate equations, data/newtype/type, classes/methods,
+  instances' methods, ordinary/GADT constructors and shared record fields.
+  Assert exact name bytes, source lines/extents, hierarchy and kinds.
+  Ordinary Unicode/apostrophe names work. Negative cases include imports,
+  uses, strings/comments, instance heads, record use and local parameters.
+- [ ] Existing xref fixtures prove cross-file definitions and lexical
+  references through normal mode dispatch, including .hs-boot; repeated
+  signatures/equations have the documented source-location behavior.
+  Cancellation, malformed input and the existing 2 MiB tags bound retain
+  their shared behavior. Tests for missing capability fail on the base.
+- [ ] Private terminal checks at 100 and 54 columns exercise tree, M-t,
+  folding, definition/reference lookup, return, preview acceptance and
+  scrolling. Open screenshots and check exact landing/text and retained
+  syntect colours. Use logging opener/editor stubs and clean up viewers.
+- [ ] Run exactly one default fast instruction guard with interleaved A/A:
+  scripts/bench_fast.py BASE HEAD --cpu ASSIGNED --label c954.
+  It guards existing UI paths; it does not measure Haskell parser throughput.
+  No new benchmark or wall-time campaign. No new row/frame loops expected;
+  any approved hot-loop change also needs count_allocations coverage.
+- [ ] Formatting, focused tests, clippy, docs search and full workspace tests
+  on the finished rebased tip pass under the standard guarded-build rules.
+  README distinguishes lexical xref, syntect colours and deferred literate
+  support. Supervisor records the colour follow-up before closing scope.
+
+Stop and record if: Grammar loading fails on the locked runtime; query patterns cannot express
+correct declarations or ranges; a Haskell branch/walker or generic identifier
+change is required; 2 MiB behavior is unacceptable; or tree-sitter colours
+are required before the separate foundation is ready. Two approaches or
+about two hours without a gate result ends the slice with a finite finding.
+Do not vendor, upgrade the runtime or widen syntax semantics unilaterally.
+
+* TODO Grammar and mode data
 :PROPERTIES:
 :ID: org:01a17f9b-ab32-71a9-bd37-b4a22d7f5276
 :ADDED: [2026-10-27 Tue 16:04]
 :END:
 
-Refine this headline into a short, concrete outcome or unit of work before
-dispatch. Put dependencies in Context and detailed steps and the stopping
-condition in this task body.
+Pin the crate, prove locked-runtime loading, add the registered descriptor/file rules and extend loader fixtures.
 
-Keep task notes under the relevant TODO heading. Add reports and pinned
-=file-rev:= links here as work proceeds.
+* TODO Shared declarations
+:PROPERTIES:
+:ID: org:01a17faa-288a-7455-80fa-e12a5e55d907
+:ADDED: [2026-10-27 Tue 16:20]
+:END:
+
+Write query data and lexical rules; extend the tags and outline fixtures with positive and negative declaration facts.
+
+* TODO Project xref
+:PROPERTIES:
+:ID: org:01a17faa-288a-7455-80fa-e129228b9151
+:ADDED: [2026-10-27 Tue 16:20]
+:END:
+
+Extend existing integration fixtures for cross-file definitions, lexical references and exact source landing.
+
+* TODO Acceptance
+:PROPERTIES:
+:ID: org:01a17faa-288a-7455-80fa-e12812a5572b
+:ADDED: [2026-10-27 Tue 16:20]
+:END:
+
+Check terminal behavior at both widths, the single fast guard, standard code/docs gates and the documented split/limitations.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a17fa8-d4b4-718b-b5e8-861d13c03d6f
+:ADDED: [2026-10-27 Tue 16:18]
+:END:
+
+Research proposal, 2026-10-27; supervisor vetting pending.
+
+** Codex-ready refinement
+:PROPERTIES:
+:ID: org:01a17faa-288a-7455-80fa-e127822f36a1
+:ADDED: [2026-10-27 Tue 16:20]
+:END:
+Vetted by the supervisor and merged into the card body.
