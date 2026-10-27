@@ -535,6 +535,14 @@ projection receiver -> provenance check -> compact window capture
   language server client =xref-lsp= keeps for the session: it leads its own
   process group, registered with the job children, so =kill_child_groups=
   ends it with the session, and dropping it kills and reaps it.
+  The test-only thread source guard uses the existing Rust grammar to associate
+  literal names with qualified thread-builder receiver chains and the named
+  worker helpers, including =try_spawn_named=. Constructor and name checks
+  share one authority; unrelated builder names are not thread names. Macro
+  token trees reuse that authority, so they cannot hide a constructor. Bare
+  starts and hidden constructor imports remain rejected, with no CLI or
+  whole-module exemption. Dynamic names retain their existing formatter contract.
+
 - =src/panic_report.rs= and =src/wake.rs=: shared panic notices and input wake
   requests. Providers and workers can report completion without depending on
   the terminal viewer's state. Background panic reports are kept for the
