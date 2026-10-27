@@ -1,0 +1,48 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C950
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C940 full run 2026-10-27: entry_host_flushes_before_a_gated_preview_and_failed_flush_keeps_it_unproved failed once (frame_layout is_none), passed on retry
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 5af088f9-b20d-428b-a0bc-2bc332248475
+:ID: org:01a17e40-420a-7531-bda3-fc87d772d513
+:ADDED: [2026-10-27 Tue 09:45]
+:END:
+#+title: C950 — Entry host flush test flakes on frame layout
+#+date: 2026-10-27
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a17e40-420a-7531-bda3-fc8607403fe8
+:ADDED: [2026-10-27 Tue 09:45]
+:END:
+
+Global, tests: the entry-view preview host's flush ordering. During C940's
+full workspace run on 2026-10-27,
+=entry_host_flushes_before_a_gated_preview_and_failed_flush_keeps_it_unproved=
+failed once because =frame_layout= was =None=, then passed on a focused and a
+full retry. The test likely depends on timing or on state shared with a
+parallel test.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a17e40-420a-7531-bda3-fc8520ae2dcb
+:ADDED: [2026-10-27 Tue 09:45]
+:END:
+
+- Allowed paths: the test and the fixture it uses; production code only if
+  the flake exposes a real ordering defect, which needs supervisor approval.
+- Done when: the cause is named; the test fails deterministically on the
+  cause before the fix and passes 200 consecutive runs after it.
+- Stop and record if: it does not reproduce in 500 runs under load.
+
+* TODO Entry host flush test flakes on frame layout
+:PROPERTIES:
+:ID: org:01a17e40-420a-7531-bda3-fc841bf3752d
+:ADDED: [2026-10-27 Tue 09:45]
+:END:
+
+Reproduce under load, name the cause, fix the test or report the defect.

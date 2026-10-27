@@ -48,6 +48,7 @@ every other member depends on it.
 :ADDED: [2026-10-05 Mon 19:36]
 :END:
 
+- [[file:../C950/index.org][C950]] — Entry host flush test flakes on frame layout.
 - [[file:../C936/index.org][C936]] — Escape wake-deferral test misses its refresh notice under load.
 - [[file:../C935/index.org][C935]] — Timed-out file picker scan test flakes without the partial notice.
 
@@ -80,7 +81,6 @@ lowest risk to highest.
 - [[file:../C949/index.org][C949]] — Production duplication from the week audit.
 
 - [[file:../C904/index.org][C904]] — Entry window owner tracks dirty and delivered state.
-- [[file:../C745/index.org][C745]] — Asynchronous previews as their own interaction category.
 - [[file:../C775/index.org][C775]] — Remaining per-use threads in opener, source highlighting and directory search.
 - [[file:../C920/index.org][C920]] — Batch small retirement jobs.
 - [[file:../C793/index.org][C793]] — Shared syntax-session owner for source highlighting threads.

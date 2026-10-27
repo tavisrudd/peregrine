@@ -2,19 +2,23 @@
 :PROPERTIES:
 :CARD_ID:  C940
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C937 code volume audit 2026-10-27
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 5af088f9-b20d-428b-a0bc-2bc332248475
 :ID: org:01a17dda-ead2-7153-bf5f-4613e109b490
 :ADDED: [2026-10-27 Tue 07:54]
-:CLOCK_SESSION_ID: 01a17def-9017-73e2-9e2d-4650371f6e0e
 :END:
 :CLOCK:
 CLOCK: [2026-10-27 Tue 08:17]--[2026-10-27 Tue 08:21] => 0:04
 CLOCK: [2026-10-27 Tue 08:21]--[2026-10-27 Tue 08:24] => 0:03
-CLOCK: [2026-10-27 Tue 08:24]
+CLOCK: [2026-10-27 Tue 08:24]--[2026-10-27 Tue 08:49] => 0:25
+CLOCK: [2026-10-27 Tue 08:52]--[2026-10-27 Tue 08:54] => 0:02
+CLOCK: [2026-10-27 Tue 08:54]--[2026-10-27 Tue 09:14] => 0:20
+CLOCK: [2026-10-27 Tue 09:14]--[2026-10-27 Tue 09:16] => 0:02
+CLOCK: [2026-10-27 Tue 09:17]--[2026-10-27 Tue 09:28] => 0:11
+CLOCK: [2026-10-27 Tue 09:28]--[2026-10-27 Tue 09:28] => 0:00
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-27 Tue 07:58]
@@ -35,6 +39,43 @@ CLOCK: [2026-10-27 Tue 08:24]
 - Clock-in [2026-10-27 Tue 08:24]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a17def-9017-73e2-9e2d-4650371f6e0e
+- Clock-out [2026-10-27 Tue 08:49]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17def-9017-73e2-9e2d-4650371f6e0e
+- Clock-in [2026-10-27 Tue 08:52]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17def-9017-73e2-9e2d-4650371f6e0e
+- Clock-out [2026-10-27 Tue 08:54]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17def-9017-73e2-9e2d-4650371f6e0e
+- Clock-in [2026-10-27 Tue 08:54]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17def-9017-73e2-9e2d-4650371f6e0e
+- Clock-out [2026-10-27 Tue 09:14]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17def-9017-73e2-9e2d-4650371f6e0e
+- Clock-in [2026-10-27 Tue 09:14]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17dcf-496d-72a2-9d97-97f66fac4542
+- Clock-out [2026-10-27 Tue 09:16]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17dcf-496d-72a2-9d97-97f66fac4542
+- Clock-in [2026-10-27 Tue 09:17]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17def-9017-73e2-9e2d-4650371f6e0e
+- Clock-out [2026-10-27 Tue 09:28]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17def-9017-73e2-9e2d-4650371f6e0e
+- Clock-in [2026-10-27 Tue 09:28]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17dcf-496d-72a2-9d97-97f66fac4542
+- Clock-out [2026-10-27 Tue 09:28]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17dcf-496d-72a2-9d97-97f66fac4542
+- Card state STARTED → DONE [2026-10-27 Tue 09:45]
+  Note: c4483dcf..2c3a3a05; deferred palette and survey findings moved to C946
+  Agent: opus-5.5-medium
+  Session-ID: 5af088f9-b20d-428b-a0bc-2bc332248475
 :END:
 #+title: C940 — Shared test scaffolding from the code volume audit
 #+date: 2026-10-27
@@ -76,10 +117,10 @@ during the last day, each a candidate for one shared fixture: [[id:org:01a17dd9-
 - Done when:
   - [ ] each finding is merged into a shared fixture or helper, or recorded
     under its task as not worth merging, with the reason;
-  - [ ] every touched test still fails on the bug it guards (spot-check one
+  - [X] every touched test still fails on the bug it guards (spot-check one
     per finding by reverting its fix locally);
-  - [ ] the full workspace tests and the script unit tests pass.
-  - [ ] behaviour is unchanged: existing tests pass without edits to their
+  - [X] the full workspace tests and the script unit tests pass.
+  - [X] behaviour is unchanged: existing tests pass without edits to their
     assertions, and no test is deleted unless the card records why;
   - [ ] the review worker reviews the branch before it lands.
 - Stop and record if: a merge would weaken an assertion or hide a distinct
@@ -245,10 +286,15 @@ card's unchanged-assertion and stop rules; if a proposed helper cannot
 carry a distinct policy, record that finding as not worth merging instead
 of removing the policy.
 
-* TODO Shared test scaffolding from the code volume audit
+* DONE Shared test scaffolding from the code volume audit
 :PROPERTIES:
 :ID: org:01a17dda-ead2-7153-bf5f-4610ae7dc45c
 :ADDED: [2026-10-27 Tue 07:54]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-27 Tue 09:45] \\
+  Agent: opus-5.5-medium
+  Session-ID: 5af088f9-b20d-428b-a0bc-2bc332248475
 :END:
 
 Work the findings in the report's rank order, one commit per finding.
@@ -260,17 +306,179 @@ Implementation approval includes the Escape property and the review's
 assertion boundaries. No tests are deleted. Palette and survey merges
 remain gated on their dependencies landing.
 
+The review fix is ready at =2c3a3a05=, rebased onto =3b2b4f7c=. Protected
+negative-file and ref assertions run after the first apply and after the
+final invocation. Formatting, Clippy, affected maintenance tests and the
+full workspace suite pass on that tip. The branch adds 300 and removes
+302 test/harness lines, net -2, with production unchanged. Existing script
+suite results remain applicable; no script changed in this fix.
+
+Palette drivers remain skipped until C939 lands. Survey pipeline setup and
+directory ownership remain skipped because their required C942 landing
+has not occurred; C942 is cancelled. The task remains open for those gates
+and implementation review. No card-state or deployment action is taken.
+
 Production changes remain zero for every finding: production code is
 outside this card's approved scope. Shared Rust helpers compile only for
-tests; Python changes affect measurement/check orchestration. Line changes
+tests. The Python harnesses remain unchanged. Line changes
 below use =git diff --numstat= against each commit's parent; the branch
-base is =a193abd4=. New property and lifecycle coverage may increase test
-lines even where a duplicated fixture shrinks.
+base is =3b2b4f7c=. Individual property commits may grow; the complete
+branch must shrink test/harness code.
+
+The comparison scheduling and frontend startup extractions are not worth
+merging at this scope. The shared Python owners and their new order/schema
+or cleanup checks cost more lines than the two audited copies remove.
+Their original harnesses and tests are retained unchanged; the draft
+extractions are not part of the branch. The remaining Rust fixture merges
+pay for the approved Escape and renderer properties while shrinking the
+branch. No existing test is removed.
 
 | Commit   | Finding           | Production net | Test/harness net |
 |----------+-------------------+----------------+------------------|
-| dabf6a8e | Equal-mtime setup |              0 |               -5 |
+| c4483dcf | Equal-mtime setup | 0              | -5               |
+| 6eb4cbe0 | Completion waits  | 0              | -29              |
+| 44cc1728 | Maintenance       | 0              | -16              |
+| 9c2a7346 | Executable PATH   | 0              | 2                |
+| 26912688 | Disconnect        | 0              | -9               |
+| e55dae77 | Escape property   | 0              | 10               |
+| c20ff89e | Preview fallback  | 0              | -2               |
+| 7b457edd | Renderer property | 0              | 40               |
+| 2c3a3a05 | Assertion timing  | 0              | 7                |
+
+Positive rows retain useful coverage or ownership: executable fixtures
+publish only after closing their writer; both property commits generalize
+invariants while retaining their fixed regression cases. The other merges
+pay for that coverage and keep the branch smaller overall.
 
 Equal-mtime fixtures retain each race injection and admission assertion.
 Loading/navigation suites pass; disabling final snapshot validation still
 fails the atomic-replacement regression. No application hot path changes.
+
+Completion waiting preserves the polled Result and separate settlement;
+all navigation tests pass, including failures and uninstalled results.
+
+The committed merges retain the maintenance invocation modes,
+closed executable publication, both disconnect adapters and capacity tests,
+Escape seeds and saturation checks, and preview gate/counter effects.
+Focused Rust suites and script unit tests pass; optional script integration
+cases retain their existing skips. The preview auxiliary suite also passes.
+Deliberately disabling retained-file freshness, overflow reporting, failed
+publication callback isolation, the inclusive Escape boundary, preview
+preparation identity and corpus COMMENT ancestry makes the corresponding
+regressions fail. Disabling maintenance application also fails its exact
+replacement assertion. All temporary changes are restored.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a17e11-7946-70b9-8117-ee51e6037d2e
+:ADDED: [2026-10-27 Tue 08:53]
+:END:
+Resolved: the shrink gate applies to test/harness code for this test-only
+card, and production delta zero is expected. Continue the approved items.
+
+The original production-shrink requirement conflicted with this card's
+approved test-only scope. Tavis confirmed the gate applies to the code the
+card is allowed to change. No production scope is added.
+
+** Review 2026-10-27
+:PROPERTIES:
+:ID: org:01a17e26-791c-76ef-a686-154e6a448495
+:ADDED: [2026-10-27 Tue 09:16]
+:END:
+Verdict: fix first; 1 defect. Per commit: c4483dcf land; 6eb4cbe0 land;
+44cc1728 fix first; 9c2a7346 land; 26912688 land; e55dae77 land;
+c20ff89e land; 7b457edd land. Reviewed tip 7b457edd against 3b2b4f7c.
+
+1. Medium, assertion timing in
+   [[file-rev:7b457edd:tests/fix_org_links.rs][tests/fix_org_links.rs:94–104 and 175–180]].
+   repair_workflow runs the second apply before returning to the first
+   workflow's negative-fixture and show-ref assertions. Previously those
+   asserted the state immediately after the first apply. A first invocation
+   that changes those protected inputs and a second that restores them now
+   passes that observation. Preserve the intermediate assertion boundary:
+   provide an after-apply assertion callback before the final invocation,
+   or separate idempotence from the shared first pass. Check negative bytes
+   and refs at that point; keep final checks too. Dry/apply equality, exact
+   replacement bytes, statuses and final modes are otherwise preserved:
+   first workflow applies again, the two newer workflows dry-run again.
+
+Replacement remains inside the injected loading race closure; navigation
+replacements keep their timing and equal-size/mtime assertions. poll_until
+preserves Result errors; source extraction and settlement remain explicit.
+Executable publication closes the writer before rename, with PATH changes
+inside isolated children. Both disconnect tests retain payload, callback
+and pending-count checks for distinct adapters; capacity tests remain.
+Preview delegation keeps the cancellation gate and load-count effects.
+
+The Escape property keeps both named 17/18-ms examples on the same driver,
+without relying on random generation to hit those seeds. It generalizes
+positive windows, delays and event shapes and keeps the late ordinary key.
+Both timeout assertions remain: 17 ms before the deadline and zero at it.
+Zero-window, worker-wake and partial-sequence policies remain separate.
+
+The renderer's +40 test lines earn their place under the approved property
+work, rather than the audit's original prose-trimming estimate alone.
+Minimal multiline literals preserve SHA, colon/underscore and PRE/POST
+regressions. The independent valid-object generator varies POST and COMMENT
+ancestor depth; the driver additionally checks renderer visibility after
+the peer, beyond the older corpus check. Keep the commit: literals alone
+would discard approved generalized coverage. No fixed regression or parse-
+shape assertion is removed.
+
+Git confirms 288 added and 297 removed lines: net -9, all test/support code.
+Scripts and shipped code are unchanged. Worker records full workspace,
+clippy and script-suite success on this tip plus mutation spot-checks.
+This review inspected every commit and checked the diff without rebuilding
+or rerunning suites. No runtime performance gate is needed. Palette and
+survey findings remain explicitly gated/unresolved; this review does not
+close them or the card. No separate preexisting defect was established.
+
+Fix-round check, 2026-10-27: commit =2c3a3a05= lands; 0 remaining defects.
+The only change since reviewed tip =7b457edd= is
+[[file-rev:2c3a3a05:tests/fix_org_links.rs][tests/fix_org_links.rs]].
+The helper now invokes after_apply after exact replacement assertions and
+before the final invocation. The first workflow supplies its negative-file
+and show-ref checks there and repeats them after the second apply. Both
+observation points are preserved; other workflows pass no-op callbacks and
+retain their final dry-run modes. The other eight reviewed commits are
+unchanged. The added seven lines leave the branch two lines smaller than
+its base. This check inspected only the fix and branch delta; no tests,
+builds or measurements were rerun.
+
+The recorded retry candidate is
+=entry_host_flushes_before_a_gated_preview_and_failed_flush_keeps_it_unproved=
+in
+[[file-rev:2c3a3a05:src/tui/tests/frame_present.rs][src/tui/tests/frame_present.rs:2015]].
+The first full workspace run failed because
+=preview.frame_layout().is_none()= was false. The focused retry and full
+workspace retry passed on the same revision without code changes. This is
+a possible flake, not an established cause; this fix changes no frame or
+preview code.
+
+** Review fix
+:PROPERTIES:
+:ID: org:01a17e2a-3b39-74e0-9bc2-e8e861edf7bc
+:ADDED: [2026-10-27 Tue 09:20]
+:END:
+The maintenance helper now runs an after-apply assertion callback before
+its final invocation. The first workflow checks negative-fixture bytes and
+refs there and again afterward, using the same assertions. Common byte,
+status, diagnostic and idempotence checks and each final invocation mode
+remain unchanged.
+
+Transient negative-file corruption and a transient extra ref, each restored
+after the second application, both fail the first workflow before that
+second invocation. Temporary validation mutations are restored.
+
+The review fix changes test code by +7 lines (production zero); the
+whole branch adds 300 and removes 302 test/harness lines, net -2.
+
+The first full workspace run at =2c3a3a05= failed in the unchanged
+=entry_host_flushes_before_a_gated_preview_and_failed_flush_keeps_it_unproved=
+test: =preview.frame_layout().is_none()= was false. This revision changes
+only the maintenance integration test. The focused test and a complete workspace retry then passed without code
+changes. The initial failure remains recorded; no frame or preview code is
+changed for this review fix.
+
+The workspace retry was already running when HOLD arrived and completed
+successfully. No further build, test or measurement was started under HOLD.
