@@ -534,44 +534,15 @@ body
 
     #[test]
     fn recent_files_follow_the_member_origin_without_allocating_a_mark() {
-        use crate::document::{
-            origins::{Mapping, Origins, Run, Snapshot},
-            Literals, Projection,
-        };
-        let text = "* Host
-member body
-";
-        let member = Arc::new(Snapshot {
-            path: PathBuf::from("member.org"),
-            resource: crate::resource::ResourceData::new(
-                b"member body
-"
-                .to_vec(),
-                None,
-            ),
-        });
+        let text = "* Host\nmember body\n";
         let start = text.find("member").unwrap();
-        let document = crate::document::OutlineDocument::from_projection(
-            &crate::mode::ORG_MODE,
-            Projection {
-                appearance: Vec::new(),
-                actions: Default::default(),
-                text: std::borrow::Cow::Borrowed(text),
-                literals: Literals::default(),
-                origins: Some(
-                    Origins::new(
-                        text,
-                        vec![Run {
-                            prepared: start..text.len(),
-                            source: member,
-                            mapping: Mapping::Copied { start: 0 },
-                        }],
-                    )
-                    .unwrap(),
-                ),
-            },
-        )
-        .unwrap();
+        let document = crate::test_fixtures::included_document(
+            text,
+            Path::new("member.org"),
+            b"member body\n",
+            start..text.len(),
+            0,
+        );
         let mut app = App::from_document(&document, Path::new("host.org"), 100, 30);
         app.select_line_for_stage(2);
         let mut recent = Vec::with_capacity(2);

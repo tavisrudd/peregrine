@@ -229,6 +229,47 @@ impl Drop for FixtureDir {
     }
 }
 
+/// Build a host projection containing a copied range from a member resource.
+pub(crate) fn included_document(
+    text: &str,
+    member_path: &Path,
+    member_bytes: &[u8],
+    prepared: std::ops::Range<usize>,
+    source_start: usize,
+) -> crate::document::OutlineDocument {
+    use crate::document::{
+        origins::{Mapping, Origins, Run, Snapshot},
+        Literals, Projection,
+    };
+    let member = std::sync::Arc::new(Snapshot {
+        path: member_path.to_owned(),
+        resource: crate::resource::ResourceData::new(member_bytes.to_vec(), None),
+    });
+    crate::document::OutlineDocument::from_projection(
+        &crate::mode::ORG_MODE,
+        Projection {
+            appearance: Vec::new(),
+            actions: Default::default(),
+            text: std::borrow::Cow::Borrowed(text),
+            literals: Literals::default(),
+            origins: Some(
+                Origins::new(
+                    text,
+                    vec![Run {
+                        prepared,
+                        source: member,
+                        mapping: Mapping::Copied {
+                            start: source_start,
+                        },
+                    }],
+                )
+                .unwrap(),
+            ),
+        },
+    )
+    .unwrap()
+}
+
 #[cfg(test)]
 mod tests {
     use super::load_org_files;

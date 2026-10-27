@@ -485,38 +485,15 @@ mod tests {
 
     #[test]
     fn included_resource_click_is_rejected_before_point_mutation() {
-        use crate::document::{
-            origins::{Mapping, Origins, Run, Snapshot},
-            Literals, Projection,
-        };
         let text = "* Host\nmember body\n";
-        let member_text = "member body\n";
-        let member = std::sync::Arc::new(Snapshot {
-            path: Path::new("member.org").to_owned(),
-            resource: crate::resource::ResourceData::new(member_text.as_bytes().to_vec(), None),
-        });
         let offset = text.find("member").unwrap();
-        let document = crate::document::OutlineDocument::from_projection(
-            &crate::mode::ORG_MODE,
-            Projection {
-                appearance: Vec::new(),
-                actions: Default::default(),
-                text: std::borrow::Cow::Borrowed(text),
-                literals: Literals::default(),
-                origins: Some(
-                    Origins::new(
-                        text,
-                        vec![Run {
-                            prepared: offset..text.len(),
-                            source: member,
-                            mapping: Mapping::Copied { start: 0 },
-                        }],
-                    )
-                    .unwrap(),
-                ),
-            },
-        )
-        .unwrap();
+        let document = crate::test_fixtures::included_document(
+            text,
+            Path::new("member.org"),
+            b"member body\n",
+            offset..text.len(),
+            0,
+        );
         let path = Path::new("host.org");
         let app = App::from_document(&document, path, 54, 30);
         let mut nav = Navigation::new(app, None, false, path.to_owned());
