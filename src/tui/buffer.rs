@@ -436,9 +436,15 @@ pub(super) trait InteractionReadiness {
     }
 }
 
+/// Capture a worker-built facade of the same buffer interpretation.
+pub(super) trait WindowRestore {
+    fn capture_return_window(&mut self) -> super::navigation::WindowPreparation;
+}
+
 /// Everything a picker preview asks of a view.
 pub(super) trait PreviewView:
-    LinkHover
+    WindowRestore
+    + LinkHover
     + StyledRows
     + InteractionReadiness
     + super::modeline::ModelineData
@@ -454,7 +460,8 @@ pub(super) trait PreviewView:
 }
 
 impl<
-        T: LinkHover
+        T: WindowRestore
+            + LinkHover
             + StyledRows
             + InteractionReadiness
             + super::modeline::ModelineData

@@ -181,43 +181,102 @@ impl App {
         }
     }
 
+    /// Reuse the geometry restoration adapter without publishing fold edits early.
+    pub(in crate::tui) fn capture_return_window(
+        &mut self,
+    ) -> super::super::navigation::WindowPreparation {
+        let state = reload::State::capture_geometry(self);
+        let parent = self.buffer.clone();
+        let drawers = self.show_drawers;
+        let create = self.capture_attached_view();
+        Box::new(move |width, height, reference, mark, permit| {
+            permit.check()?;
+            let mut app = create(width, height, None);
+            let baseline = state.prepare_geometry(&mut app, None, permit)?;
+            super::super::buffer::LandOnMark::restore_on_mark(&mut app, &mark);
+            app.frame_id = reference.frame;
+            app.window_id = reference.window;
+            let source = app.buffer.prepared_document().clone();
+            Ok(super::super::navigation::PreparedBuffer {
+                view: super::super::navigation::Buffer::Document(Box::new(
+                    super::super::navigation::DocumentBuffer::new(app, source),
+                )),
+                publish: Some(Arc::new(move |view| {
+                    if let super::super::navigation::Buffer::Document(document) = view {
+                        document
+                            .app
+                            .adopt_window_authorities(&parent, baseline.clone(), drawers);
+                    }
+                })),
+            })
+        })
+    }
+
+    pub(super) fn adopt_window_authorities(
+        &mut self,
+        parent: &DocumentInterpretation,
+        baseline: Folds,
+        drawers: bool,
+    ) {
+        self.buffer.share_marks_from(parent);
+        self.buffer.carry_runtime_from(parent);
+        self.buffer.share_state_from(parent);
+        self.buffer.share_renders_from(parent);
+        self.fold_snapshot = baseline;
+        self.drawer_snapshot = drawers;
+        self.fold_generation = u64::MAX;
+        self.synchronize_buffer_state();
+    }
+
     pub(in crate::tui) fn attached_view(
         &self,
         width: usize,
         height: usize,
         range: Option<std::ops::Range<usize>>,
     ) -> App {
-        let document = range.as_ref().map_or_else(
-            || self.buffer.prepared_document().clone(),
-            |range| self.buffer.prepared_document().section(range.clone()),
-        );
-        let mut view = Self::from_document_with_runtime(
-            &document,
-            self.buffer.path(),
-            width,
-            height,
-            self.buffer.runtime().clone(),
-        );
-        if let Some(range) = range {
-            view.source_byte_base = range.start;
-            view.source_line_base = self.buffer.prepared_document()[..range.start]
-                .bytes()
-                .filter(|byte| *byte == b'\n')
-                .count();
-            view.total_source_lines = self.buffer.prepared_document().lines().count();
-        }
-        view.entries = self
+        self.capture_attached_view()(width, height, range)
+    }
+
+    /// Capture shared interpretation facts; constructing rows can run on a worker.
+    pub(in crate::tui) fn capture_attached_view(
+        &self,
+    ) -> impl FnOnce(usize, usize, Option<std::ops::Range<usize>>) -> App + Send + 'static {
+        let buffer = self.buffer.clone();
+        let entries = self
             .entries
             .as_ref()
             .map(super::super::entry_view::EntryWindow::attached);
-        view.configure_source_layout(self.source_layout);
-        view.buffer.share_state_from(&self.buffer);
-        view.buffer.share_marks_from(&self.buffer);
-        view.buffer.share_renders_from(&self.buffer);
-        view.fold_generation = u64::MAX;
-        view.synchronize_buffer_state();
-        view.reflow(width, height);
-        view
+        let source_layout = self.source_layout;
+        move |width, height, range| {
+            let document = range.as_ref().map_or_else(
+                || buffer.prepared_document().clone(),
+                |range| buffer.prepared_document().section(range.clone()),
+            );
+            let mut view = Self::from_document_with_runtime(
+                &document,
+                buffer.path(),
+                width,
+                height,
+                buffer.runtime().clone(),
+            );
+            if let Some(range) = range {
+                view.source_byte_base = range.start;
+                view.source_line_base = buffer.prepared_document()[..range.start]
+                    .bytes()
+                    .filter(|byte| *byte == b'\n')
+                    .count();
+                view.total_source_lines = buffer.prepared_document().lines().count();
+            }
+            view.entries = entries;
+            view.configure_source_layout(source_layout);
+            view.buffer.share_state_from(&buffer);
+            view.buffer.share_marks_from(&buffer);
+            view.buffer.share_renders_from(&buffer);
+            view.fold_generation = u64::MAX;
+            view.synchronize_buffer_state();
+            view.reflow(width, height);
+            view
+        }
     }
 }
 
@@ -230,5 +289,11 @@ impl App {
             .lock()
             .expect("UI fold state is not poisoned");
         (state.folded.clone(), state.show_drawers)
+    }
+}
+
+impl super::super::buffer::WindowRestore for App {
+    fn capture_return_window(&mut self) -> super::super::navigation::WindowPreparation {
+        App::capture_return_window(self)
     }
 }

@@ -2963,31 +2963,67 @@ impl SourceView {
         }
     }
 
+    pub(in crate::tui) fn capture_return_window(&mut self) -> super::navigation::WindowPreparation {
+        let state = reload::State::capture(self);
+        let create = self.capture_attached_view();
+        Box::new(move |width, height, reference, mark, permit| {
+            let mut view = create(width, height);
+            view.prepare_worker_view();
+            reload::ready_outline(&mut view, permit)?;
+            let resource = view.resource.clone();
+            let old = String::from_utf8_lossy(&state.resource.bytes);
+            let new = String::from_utf8_lossy(&resource.bytes);
+            let map = reload::Map::new(&state, &view, &old, &new, permit)?;
+            state.restore_with_map(&mut view, &map, permit, false)?;
+            view.restore_external_mark(mark.source_mark());
+            view.frame_id = reference.frame;
+            view.window_id = reference.window;
+            if let Err(error) = view.wait_for_first_viewport(permit) {
+                if permit.cancelled() {
+                    return Err(error);
+                }
+            }
+            Ok(super::navigation::PreparedBuffer {
+                view: super::navigation::Buffer::Source(Box::new(view)),
+                publish: Some(Arc::new(|view| {
+                    if let super::navigation::Buffer::Source(view) = view {
+                        view.commit_worker_view();
+                    }
+                })),
+            })
+        })
+    }
+
     pub(super) fn attached_view(&self, width: usize, height: usize) -> Self {
+        self.capture_attached_view()(width, height)
+    }
+
+    pub(in crate::tui) fn capture_attached_view(
+        &self,
+    ) -> impl FnOnce(usize, usize) -> Self + Send + 'static {
         let (request_tx, result_rx) = self.buffer.service.attach();
-        let mut view = Self::new_window(
-            SourceWindowStart {
-                buffer: self.buffer.clone(),
-                point: self.point,
-                worker_setup: self.worker_setup.clone(),
-                request_tx,
-                result_rx,
-                notice: None,
-                #[cfg(test)]
-                worker_token: self.worker_token.clone(),
-            },
-            width,
-            height,
-            None,
-            None,
-        );
-        view.outline_ready = self.outline_ready;
-        view.outline_failure = self.outline_failure.clone();
-        view.rebuild_visibility(0);
-        view.project_rows(view.frame_layout().rects.body.width);
-        view.start_outline();
-        view.request_visible();
-        view
+        let start = SourceWindowStart {
+            buffer: self.buffer.clone(),
+            point: self.point,
+            worker_setup: self.worker_setup.clone(),
+            request_tx,
+            result_rx,
+            notice: None,
+            #[cfg(test)]
+            worker_token: self.worker_token.clone(),
+        };
+        let outline_ready = self.outline_ready;
+        let outline_failure = self.outline_failure.clone();
+        move |width, height| {
+            let mut view = Self::new_window(start, width, height, None, None);
+            view.outline_ready = outline_ready;
+            view.outline_failure = outline_failure;
+            view.rebuild_visibility(0);
+            view.project_rows(view.frame_layout().rects.body.width);
+            view.start_outline();
+            view.request_visible();
+            view
+        }
     }
 
     pub(super) fn frame_layout(&self) -> super::window::FrameLayout {
@@ -8785,6 +8821,12 @@ impl buffer::LinkHover for SourceView {
             document: None,
             offset: None,
         })
+    }
+}
+
+impl buffer::WindowRestore for SourceView {
+    fn capture_return_window(&mut self) -> super::navigation::WindowPreparation {
+        SourceView::capture_return_window(self)
     }
 }
 

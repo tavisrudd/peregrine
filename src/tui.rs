@@ -5993,6 +5993,32 @@ fn run_core_loop(
             ) {
                 use navigation::VisitUpdate;
                 match update {
+                    VisitUpdate::Killed { empty, notices } => {
+                        for notice in &notices {
+                            runtime.messages.push_error(notice.clone());
+                        }
+                        if let Some(notice) = notices.first() {
+                            runtime.navigation.echo(notice.clone());
+                            runtime.frame.echo.notice = None;
+                        }
+                        if empty {
+                            if runtime.frame.selection.windows().len() > 1 {
+                                if runtime.quit_window() == frame_state::WindowChange::Refit {
+                                    runtime.frame.input.deferred_event = Some(
+                                        InputEvent::synthetic(runtime.frame.display.refit_event()),
+                                    );
+                                }
+                            } else if survey::request_quit(&mut runtime.navigation, Instant::now())
+                            {
+                                return Ok(crate::pick::Outcome::Cancelled);
+                            }
+                        } else if runtime.navigation.source_view.is_none() {
+                            fit_shown_document(
+                                &mut runtime.navigation,
+                                runtime.frame.display.requested,
+                            );
+                        }
+                    }
                     VisitUpdate::Retrying { redraw } => {
                         runtime.frame.display.redraw |= redraw;
                         continue;

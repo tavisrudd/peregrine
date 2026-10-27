@@ -38,7 +38,9 @@ use super::{
 use crate::command_name::NameDisplay;
 use crate::navigation_target::{InitialTarget, JumpTarget};
 pub(in crate::tui) mod buffer_list;
+mod kill;
 mod readiness;
+pub(super) use kill::{KillPrepared, KillVisit};
 mod windows;
 pub(super) use readiness::VisitUpdate;
 #[cfg(test)]
@@ -227,7 +229,36 @@ pub(super) fn modified_now(key: &BufferKey) -> io::Result<Option<SystemTime>> {
         .map(Some)
 }
 
+pub(in crate::tui) type WindowPreparation = Box<
+    dyn FnOnce(
+            usize,
+            usize,
+            super::window::WindowRef,
+            FileMark,
+            &WorkerPermit,
+        ) -> Result<PreparedBuffer, String>
+        + Send,
+>;
+
+/// A worker-built facade; authority changes publish only at UI installation.
+type WindowPublication = Arc<dyn Fn(&mut Buffer) + Send + Sync>;
+pub(in crate::tui) struct PreparedBuffer {
+    pub(in crate::tui) view: Buffer,
+    pub(in crate::tui) publish: Option<WindowPublication>,
+}
+impl PreparedBuffer {
+    fn publish(mut self) -> Buffer {
+        if let Some(publish) = self.publish.take() {
+            publish(&mut self.view);
+        }
+        self.view
+    }
+}
+
 impl Buffer {
+    fn capture_return_window(&mut self) -> WindowPreparation {
+        self.view_mut().capture_return_window()
+    }
     fn cancel_for_retirement(&mut self) {
         self.mode_runtime_owner().retire_runtime();
         match self {
@@ -795,6 +826,7 @@ impl IntoSourceProvider for Provider<Box<SourceView>> {
 pub(super) enum Opened {
     /// One reload transaction, including independently rebased peer windows.
     Reload(Box<reload::Reloaded>),
+    Kill(Box<KillPrepared>),
     Resolved(Box<ResolvedResource>),
     /// A source view with the rows on screen highlighted.
     Source(Provider<Box<SourceView>>),
@@ -2952,6 +2984,13 @@ impl Navigation {
             std::mem::forget(std::mem::replace(self, empty));
             return None;
         }
+        if self
+            .attached_windows
+            .values()
+            .any(|window| window.state.selected_id == self.selected_id)
+        {
+            return Some(self.prepare_window_kill(width, height));
+        }
         self.step_buffer_return(true, None, session, width, height, Return::Kill)
     }
 
@@ -3317,9 +3356,9 @@ impl Navigation {
                 }
                 Err(error)
             }
-            Opened::LinkDestination(_) | Opened::LinkResolved(_) => Err(io::Error::other(
-                "Link destination classification must be handled by the frame",
-            )),
+            Opened::Kill(_) | Opened::LinkDestination(_) | Opened::LinkResolved(_) => Err(
+                io::Error::other("Link destination classification must be handled by the frame"),
+            ),
         }
     }
 

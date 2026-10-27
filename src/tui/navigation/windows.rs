@@ -23,7 +23,7 @@ pub(in crate::tui) struct AttachedWindow {
     /// The provider of the window's buffer when the selected window does not
     /// show it: one displayed buffer has one provider, held by a window that
     /// shows it (window plan, the C380 design route).
-    owner: Option<ProviderIdentity>,
+    pub(super) owner: Option<ProviderIdentity>,
 }
 struct ParkedView {
     attachment: WindowAttachment,
@@ -61,6 +61,9 @@ impl AttachedWindow {
                 Buffer::Source(Box::new(view))
             }
         }
+    }
+    pub(super) fn take_parked_view(&mut self) -> Option<Buffer> {
+        self.parked.take().map(|parked| parked.view)
     }
     pub(super) fn fitted(&self) -> (usize, usize) {
         match &self.view {

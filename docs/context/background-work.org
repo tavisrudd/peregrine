@@ -326,7 +326,12 @@ Replacement and Navigation closure drop that job. Workers retain their existing
 publication and wake mechanisms.
 The selected-window PendingVisit coordinator stays in the runner under C383;
 Navigation collects it, retries source geometry and applies guarded return or
-reload publication. Frame and controller effects remain at the same runner phase.
+reload publication. Its shared-kill payload prepares all affected windows before
+publication, using native captured view factories and existing reload restoration.
+Completion witnesses and a cached earliest deadline gate result collection.
+Buried source receipt preparation borrows the recoverable provider rather than
+consuming it, so cancelling the visit leaves the original receipt recoverable.
+Frame and controller effects remain at the same runner phase.
 
 Followed file resolution and editor-link evaluation use the existing owned
 OpenJob completion path. Workers retain immutable origins and target intent,

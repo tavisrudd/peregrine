@@ -29,14 +29,7 @@ impl App {
         }
         self.link_preview = previous.link_preview.take();
         previous.carry_window_settings(&mut self);
-        self.buffer.share_marks_from(&previous.buffer);
-        self.buffer.carry_runtime_from(&previous.buffer);
-        self.buffer.share_state_from(&previous.buffer);
-        self.buffer.share_renders_from(&previous.buffer);
-        self.fold_snapshot = baseline;
-        self.drawer_snapshot = previous.show_drawers;
-        self.fold_generation = u64::MAX;
-        self.synchronize_buffer_state();
+        self.adopt_window_authorities(&previous.buffer, baseline, previous.show_drawers);
         // Unchanged companion rows keep their already-rendered cache. The
         // preparation identity and scalar policies establish the same outline;
         // snapshot identity establishes that its fold projection is still current.

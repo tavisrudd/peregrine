@@ -211,6 +211,7 @@ impl Navigation {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::tui::buffer::Fit;
     use crate::tui::buffer_store::Provisional;
     use crate::tui::window::{FrameId, WindowId};
     use crate::tui::MessageLog;
@@ -299,6 +300,397 @@ mod tests {
         files.show(&mut nav, "c.org");
         assert!(nav.select_parked(LEFT));
         nav
+    }
+
+    fn shared_kill_fixture(files: &Files, same_fallback: bool) -> (Navigation, usize, usize) {
+        let mut nav = files.navigation("a.org");
+        nav.app.set_point_row(12);
+        let left_line = nav.location().mark.source_line;
+        files.show(&mut nav, "b.org");
+        assert!(nav.split_window(RIGHT, WIDTH, HEIGHT));
+        assert!(nav.select_parked(RIGHT));
+        if same_fallback {
+            return_to(&mut nav, (files.path("a.org"), None));
+        } else {
+            files.show(&mut nav, "c.org");
+        }
+        nav.app.set_point_row(20);
+        let right_line = nav.location().mark.source_line;
+        return_to(&mut nav, (files.path("b.org"), None));
+        assert!(nav.select_parked(LEFT));
+        (nav, left_line, right_line)
+    }
+
+    fn finish_kill(nav: &mut Navigation, visit: Visit) -> Vec<String> {
+        let mut pending = match visit {
+            Visit::Shown => return Vec::new(),
+            Visit::Pending(pending) => Some(pending),
+            Visit::Failed(_, error) => panic!("{error}"),
+        };
+        let due = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        while pending.is_some() {
+            if let Some(update) = nav.poll_visit(
+                &mut pending,
+                crate::tui::ScreenSize {
+                    width: WIDTH,
+                    height: HEIGHT,
+                },
+            ) {
+                match update {
+                    super::super::VisitUpdate::Killed {
+                        empty: false,
+                        notices,
+                    } => return notices,
+                    super::super::VisitUpdate::Retrying { .. } => {}
+                    _ => panic!("unexpected kill outcome"),
+                }
+            }
+            assert!(std::time::Instant::now() < due, "kill did not finish");
+            std::thread::yield_now();
+        }
+        panic!("kill ended without publication")
+    }
+
+    #[test]
+    fn shared_kill_restores_each_window_history_and_point_atomically() {
+        let files = Files::new("window-kill");
+        for same in [false, true] {
+            let (mut nav, left_line, right_line) = shared_kill_fixture(&files, same);
+            let killed = nav.selected_id.unwrap();
+            let visit = nav
+                .kill_buffer(
+                    &SessionData::with_log(&MessageLog::default()),
+                    WIDTH,
+                    HEIGHT,
+                )
+                .unwrap();
+            assert_eq!(
+                nav.key(),
+                (files.path("b.org"), None),
+                "preparation does not publish"
+            );
+            assert_eq!(nav.attached_windows[&RIGHT].state.selected_id, Some(killed));
+            assert!(finish_kill(&mut nav, visit).is_empty());
+            assert_eq!(nav.key(), (files.path("a.org"), None));
+            assert_eq!(nav.location().mark.source_line, left_line);
+            assert!(nav.store.resource_snapshot(killed).is_none());
+            assert!(nav.select_parked(RIGHT));
+            assert_eq!(
+                nav.key(),
+                (files.path(if same { "a.org" } else { "c.org" }), None)
+            );
+            assert_eq!(nav.location().mark.source_line, right_line);
+            assert_eq!(nav.selected_window_ref(), RIGHT);
+            assert!(!nav.window_buffers.contains(&(files.path("b.org"), None)));
+            if same {
+                assert_eq!(
+                    nav.attached_windows[&LEFT].state.selected_id,
+                    nav.selected_id
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn shared_kill_skips_dead_history_and_repeats_with_empty_peer_history() {
+        let files = Files::new("window-kill-repeat");
+        let (mut nav, _, right_line) = shared_kill_fixture(&files, false);
+        let killed = nav.selected_id.unwrap();
+        let mut dead = nav.location();
+        dead.path = files.path("dead-inspection");
+        dead.target = crate::tui::mark_ring::ReturnTarget::Retained(killed);
+        let dead_key = (dead.path.clone(), None);
+        let ring = &mut nav
+            .attached_windows
+            .get_mut(&RIGHT)
+            .unwrap()
+            .state
+            .window_buffers;
+        ring.record(&dead_key, Some(dead), None, false);
+        let visit = nav
+            .kill_buffer(
+                &SessionData::with_log(&MessageLog::default()),
+                WIDTH,
+                HEIGHT,
+            )
+            .unwrap();
+        assert!(finish_kill(&mut nav, visit).is_empty());
+        assert!(nav.select_parked(RIGHT));
+        assert_eq!(nav.key(), (files.path("c.org"), None));
+        assert_eq!(nav.location().mark.source_line, right_line);
+        // Reopen the killed file: a fresh identity must not revive the old one.
+        files.show(&mut nav, "b.org");
+        let reopened = nav.selected_id.unwrap();
+        assert_ne!(reopened, killed);
+        assert!(nav.select_parked(LEFT));
+        return_to(&mut nav, (files.path("b.org"), None));
+        nav.attached_windows
+            .get_mut(&RIGHT)
+            .unwrap()
+            .state
+            .window_buffers = Default::default();
+        let visit = nav
+            .kill_buffer(
+                &SessionData::with_log(&MessageLog::default()),
+                WIDTH,
+                HEIGHT,
+            )
+            .unwrap();
+        assert!(finish_kill(&mut nav, visit).is_empty());
+        assert!(nav.store.resource_snapshot(reopened).is_none());
+        assert_eq!(nav.key(), (files.path("a.org"), None));
+        assert!(nav.select_parked(RIGHT));
+        assert_eq!(nav.key(), (files.path("a.org"), None));
+    }
+
+    #[test]
+    fn shared_kill_waits_without_warm_allocations_and_failure_uses_emergency() {
+        let files = Files::new("window-kill-failure");
+        let (mut nav, _, _) = shared_kill_fixture(&files, false);
+        let killed = nav.selected_id.unwrap();
+        let mut visit = nav
+            .kill_buffer(
+                &SessionData::with_log(&MessageLog::default()),
+                WIDTH,
+                HEIGHT,
+            )
+            .unwrap();
+        let Visit::Pending(pending) = &mut visit else {
+            panic!("shared kill must prepare");
+        };
+        let SourceJob::Kill(job) = &mut pending.job else {
+            panic!("existing visit owns the batch");
+        };
+        let release = job.hold_for_test(&(files.path("c.org"), None));
+        for _ in 0..8 {
+            assert!(pending.job.poll().is_none());
+        }
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..32 {
+                assert!(pending.job.poll().is_none());
+            }
+        });
+        assert_eq!(allocations, 0);
+        assert_eq!(nav.selected_id, Some(killed));
+        assert_eq!(nav.attached_windows[&RIGHT].state.selected_id, Some(killed));
+        nav.app.reflow(WIDTH, HEIGHT);
+        release.send(()).unwrap();
+        assert!(finish_kill(&mut nav, visit).is_empty());
+
+        let (mut nav, left_line, _) = shared_kill_fixture(&files, false);
+        let killed = nav.selected_id.unwrap();
+        let mut visit = nav
+            .kill_buffer(
+                &SessionData::with_log(&MessageLog::default()),
+                WIDTH,
+                HEIGHT,
+            )
+            .unwrap();
+        let Visit::Pending(pending) = &mut visit else {
+            panic!("shared kill must prepare");
+        };
+        let SourceJob::Kill(job) = &mut pending.job else {
+            unreachable!()
+        };
+        job.fail_for_test(&(files.path("c.org"), None));
+        let notices = finish_kill(&mut nav, visit);
+        assert_eq!(notices.len(), 1);
+        assert!(notices[0].contains("c.org") && notices[0].contains("Window"));
+        assert!(nav.store.resource_snapshot(killed).is_none());
+        assert_eq!(nav.key(), (files.path("a.org"), None));
+        assert!(nav.select_parked(RIGHT));
+        assert_eq!(nav.key(), (files.path("a.org"), None));
+        assert_eq!(nav.location().mark.source_line, left_line);
+    }
+
+    #[test]
+    fn shared_kill_source_history_uses_the_same_visit_publication() {
+        let files = Files::new("window-kill-source");
+        let path = files.path("previous.rs");
+        fs::write(
+            &path,
+            (0..40)
+                .map(|index| format!("fn previous_{index}() {{}}\n"))
+                .collect::<String>(),
+        )
+        .unwrap();
+        let mut nav = files.navigation("a.org");
+        nav.app.set_point_row(12);
+        files.show(&mut nav, "b.org");
+        assert!(nav.split_window(RIGHT, WIDTH, HEIGHT));
+        assert!(nav.select_parked(RIGHT));
+        let link = FileLink {
+            path: path.clone(),
+            revision: None,
+            line: None,
+            search: None,
+            column: None,
+        };
+        let mut source = SourceView::open(&link, WIDTH, HEIGHT).unwrap();
+        source.go_to(14);
+        let expected = source.mark();
+        assert!(nav.switch_buffer(
+            (path.clone(), None),
+            Buffer::Source(Box::new(source)),
+            Leave::BACK
+        ));
+        return_to(&mut nav, (files.path("b.org"), None));
+        assert!(nav.select_parked(LEFT));
+        let killed = nav.selected_id.unwrap();
+        let visit = nav
+            .kill_buffer(
+                &SessionData::with_log(&MessageLog::default()),
+                WIDTH,
+                HEIGHT,
+            )
+            .unwrap();
+        assert!(finish_kill(&mut nav, visit).is_empty());
+        assert!(nav.store.resource_snapshot(killed).is_none());
+        assert!(nav.select_parked(RIGHT));
+        assert_eq!(nav.key(), (path, None));
+        let shown = nav.source_view.as_ref().unwrap();
+        assert_eq!(
+            (shown.mark().line, shown.mark().column),
+            (expected.line, expected.column)
+        );
+    }
+
+    #[test]
+    fn shared_kill_revalidates_window_owners_and_resizes_before_publication() {
+        let files = Files::new("window-kill-owners");
+        let (mut nav, _, _) = shared_kill_fixture(&files, false);
+        let visit = nav
+            .kill_buffer(
+                &SessionData::with_log(&MessageLog::default()),
+                WIDTH,
+                HEIGHT,
+            )
+            .unwrap();
+        let third = WindowRef {
+            frame: LEFT.frame,
+            window: WindowId::at(3),
+        };
+        assert!(nav.split_window(third, WIDTH, HEIGHT));
+        assert!(finish_kill(&mut nav, visit).is_empty());
+        assert_eq!(
+            nav.attached_windows[&third].state.selected_id,
+            nav.selected_id
+        );
+        assert!(nav.select_parked(RIGHT));
+        assert_eq!(nav.key(), (files.path("c.org"), None));
+
+        let (mut nav, _, _) = shared_kill_fixture(&files, false);
+        let killed = nav.selected_id.unwrap();
+        let visit = nav
+            .kill_buffer(
+                &SessionData::with_log(&MessageLog::default()),
+                WIDTH,
+                HEIGHT,
+            )
+            .unwrap();
+        files.show(&mut nav, "c.org");
+        let Visit::Pending(pending) = visit else {
+            unreachable!()
+        };
+        let mut slot = Some(pending);
+        let due = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        loop {
+            if let Some(super::super::VisitUpdate::ReturnFailed(message)) = nav.poll_visit(
+                &mut slot,
+                crate::tui::ScreenSize {
+                    width: WIDTH,
+                    height: HEIGHT,
+                },
+            ) {
+                assert!(message.contains("superseded"));
+                break;
+            }
+            assert!(std::time::Instant::now() < due);
+            std::thread::yield_now();
+        }
+        assert_eq!(nav.key(), (files.path("c.org"), None));
+        assert!(nav.store.resource_snapshot(killed).is_some());
+        assert_eq!(nav.attached_windows[&RIGHT].state.selected_id, Some(killed));
+
+        let (mut nav, left_line, _) = shared_kill_fixture(&files, false);
+        let visit = nav
+            .kill_buffer(
+                &SessionData::with_log(&MessageLog::default()),
+                WIDTH,
+                HEIGHT,
+            )
+            .unwrap();
+        nav.app.record_resize(54, 20);
+        nav.parked_view_mut(RIGHT).unwrap().fit_parked(54, 20);
+        let Visit::Pending(pending) = visit else {
+            unreachable!()
+        };
+        let mut slot = Some(pending);
+        let due = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        loop {
+            if let Some(super::super::VisitUpdate::Killed {
+                empty: false,
+                notices,
+            }) = nav.poll_visit(
+                &mut slot,
+                crate::tui::ScreenSize {
+                    width: 54,
+                    height: 20,
+                },
+            ) {
+                assert!(notices.is_empty());
+                break;
+            }
+            assert!(std::time::Instant::now() < due);
+            std::thread::yield_now();
+        }
+        assert_eq!(nav.app.fitted(), (54, 20));
+        assert_eq!(nav.location().mark.source_line, left_line);
+        assert_eq!(nav.attached_windows[&RIGHT].fitted(), (54, 20));
+    }
+
+    #[test]
+    fn shared_kill_reloads_changed_history_and_cancellation_keeps_the_origins() {
+        let files = Files::new("window-kill-disk");
+        let (mut nav, _, _) = shared_kill_fixture(&files, false);
+        let path = files.path("c.org");
+        let changed = "* Changed previous buffer\nNew contents.\n";
+        fs::write(&path, changed).unwrap();
+        fs::File::open(&path)
+            .unwrap()
+            .set_modified(std::time::SystemTime::now() + std::time::Duration::from_secs(2))
+            .unwrap();
+        let visit = nav
+            .kill_buffer(
+                &SessionData::with_log(&MessageLog::default()),
+                WIDTH,
+                HEIGHT,
+            )
+            .unwrap();
+        assert!(finish_kill(&mut nav, visit).is_empty());
+        assert!(nav.select_parked(RIGHT));
+        assert_eq!(nav.app.buffer.resource().text().unwrap(), changed);
+
+        let (mut nav, _, _) = shared_kill_fixture(&files, false);
+        let killed = nav.selected_id;
+        let mut visit = nav
+            .kill_buffer(
+                &SessionData::with_log(&MessageLog::default()),
+                WIDTH,
+                HEIGHT,
+            )
+            .unwrap();
+        let Visit::Pending(pending) = &mut visit else {
+            unreachable!()
+        };
+        let SourceJob::Kill(job) = &mut pending.job else {
+            unreachable!()
+        };
+        let release = job.hold_for_test(&(files.path("c.org"), None));
+        drop(visit);
+        let _ = release.send(());
+        assert_eq!(nav.selected_id, killed);
+        assert_eq!(nav.attached_windows[&RIGHT].state.selected_id, killed);
     }
 
     #[test]

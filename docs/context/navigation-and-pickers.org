@@ -460,7 +460,15 @@ window owners.
   windows. Burying and returning therefore retain the refreshed in-memory revision.
   DocumentInterpretation and SourceInterpretation group mode/facts/folds/marks;
   window point/search/zoom/projections remain in their view facades. Canonical document fold authority is shared through window-local projections.
-  Kill and previous-buffer share the selected window's buffer-order switch.
+  Kill and previous-buffer choose through each window's own buffer order.
+  Shared kills prepare every affected window through the existing PendingVisit
+  owner before one UI publication. =navigation/kill.rs= carries that owner's
+  per-window payload, runtime/resource proofs and attachment incarnations.
+  Native view factories retain interpretations while workers restore positions,
+  validate file freshness and prepare geometry; resize retries reuse them.
+  Failed own-history returns use the existing emergency replacement and report
+  the affected window. Worker completion witnesses arm collection; unrelated
+  pending turns use one cached deadline without scanning the candidate jobs.
   Kill revokes the old identity and removes its navigation entries synchronously;
   its detached provider and orphaned split facades remain in Navigation's disposal
   queue until the existing post-present callback. The shared entry retirement
@@ -495,7 +503,7 @@ window owners.
   window switches to its buffer (=reuse_attached_buffer=). =split_window= clones
   the selected facade's view and history; =delete_parked= buries a provider it
   held, or kills its buffer for =q= in a split. Windows whose buffer was killed
-  adopt the next buffer shown, at their own remembered place in it. Exchange is
+  restore their own previous buffer and remembered position together. Exchange is
   refused while the selected view waits for a stage; a parked window's reload,
   mode updates and visible-file freshness wait until it is selected again.
   Generic visibility planning refreshes shared folds before depth/cycle/viewport

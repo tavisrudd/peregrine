@@ -4,6 +4,10 @@ use super::*;
 use crate::tui::{async_open, ScreenSize};
 
 pub(in crate::tui) enum VisitUpdate {
+    Killed {
+        empty: bool,
+        notices: Vec<String>,
+    },
     Retrying {
         redraw: bool,
     },
@@ -158,6 +162,26 @@ impl Navigation {
                     guard,
                     message: failure.unwrap_or_default(),
                 },
+            });
+        }
+        if let Ok(Opened::Kill(prepared)) = result {
+            return Some(match self.settle_window_kill(*prepared, size) {
+                super::kill::KillProgress::Retry(next) => {
+                    let Visit::Pending(next) = *next else {
+                        unreachable!("kill retry stays pending");
+                    };
+                    *slot = Some(next);
+                    VisitUpdate::Retrying { redraw: false }
+                }
+                super::kill::KillProgress::Done(notices) => VisitUpdate::Killed {
+                    empty: false,
+                    notices,
+                },
+                super::kill::KillProgress::Empty(notices) => VisitUpdate::Killed {
+                    empty: true,
+                    notices,
+                },
+                _ => VisitUpdate::ReturnFailed("Kill superseded before installation".to_owned()),
             });
         }
         Some(match result {

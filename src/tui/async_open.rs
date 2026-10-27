@@ -145,6 +145,7 @@ impl Drop for SourceReturn {
 /// releases the request, while Navigation continues to own its receipt.
 pub(super) enum SourceJob {
     Open(WorkerJob<Opened>),
+    Kill(Box<super::navigation::KillVisit>),
     Resume {
         signal: WorkerJob<()>,
         receipt: Arc<SourceReceipt>,
@@ -158,20 +159,57 @@ impl From<WorkerJob<Opened>> for SourceJob {
     }
 }
 impl SourceJob {
+    /// Borrow preparation facts from a completed retained return without
+    /// consuming its recoverable provider. Dropping this job still returns it.
+    pub(super) fn capture_return_windows(
+        &self,
+        count: usize,
+        permit: &WorkerPermit,
+    ) -> Result<Vec<super::navigation::WindowPreparation>, String> {
+        let Self::Resume {
+            signal,
+            receipt,
+            epoch,
+            ready_signal,
+        } = self
+        else {
+            return Err("Return is not a retained source".to_owned());
+        };
+        loop {
+            permit.check()?;
+            if receipt.epoch.load(Ordering::Acquire) != *epoch {
+                return Err("Source return was superseded".to_owned());
+            }
+            if let Some(result) = resume_ready(signal, ready_signal) {
+                result?;
+                if receipt.ready.load(Ordering::Acquire) {
+                    let mut slot = receipt
+                        .slot
+                        .lock()
+                        .map_err(|_| "Source return slot poisoned")?;
+                    if let Some(view) = slot.as_mut() {
+                        return Ok((0..count)
+                            .map(|_| view.payload_mut().capture_return_window())
+                            .collect());
+                    }
+                }
+            }
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+    }
+
     pub(super) fn poll(&self) -> Option<Result<Opened, String>> {
         match self {
             Self::Open(job) => job.poll(),
+            Self::Kill(visit) => visit.poll(),
             Self::Resume {
                 signal,
                 receipt,
                 ready_signal,
                 ..
             } => {
-                if !ready_signal.load(Ordering::Acquire) {
-                    match signal.poll()? {
-                        Ok(()) => ready_signal.store(true, Ordering::Release),
-                        Err(error) => return Some(Err(error)),
-                    }
+                if let Err(error) = resume_ready(signal, ready_signal)? {
+                    return Some(Err(error));
                 }
                 let view = receipt.take()?;
                 receipt.consumed.store(true, Ordering::Release);
@@ -185,6 +223,7 @@ impl SourceJob {
     pub(super) fn wait_ready(&mut self) {
         match self {
             Self::Open(job) => job.wait_ready(),
+            Self::Kill(visit) => visit.wait_ready(),
             Self::Resume { signal, .. } => signal.wait_ready(),
         }
     }
@@ -198,6 +237,15 @@ impl SourceJob {
             std::thread::sleep(std::time::Duration::from_millis(1));
         }
     }
+}
+fn resume_ready(signal: &WorkerJob<()>, ready: &AtomicBool) -> Option<Result<(), String>> {
+    if !ready.load(Ordering::Acquire) {
+        match signal.poll()? {
+            Ok(()) => ready.store(true, Ordering::Release),
+            Err(error) => return Some(Err(error)),
+        }
+    }
+    Some(Ok(()))
 }
 impl Drop for SourceJob {
     fn drop(&mut self) {

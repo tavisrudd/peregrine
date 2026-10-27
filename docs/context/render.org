@@ -37,6 +37,10 @@ ranges participate in linked selection without gaining link hover styling.
 Hidden and replaced bytes cannot create action geometry. Hover and inspection
 reuse this single range cache after reflow.
 
+Document attached-view construction exposes capturable native inputs for worker
+return preparation. Reload geometry detaches fold authority during preparation;
+the existing adoption step rejoins shared authorities only at UI publication.
+
 * Modules
 Prepared generated content may also retain immutable action facts. Ordered,
 disjoint UTF-8 ranges identify opaque =ActionId= values and an immutable

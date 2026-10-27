@@ -944,6 +944,9 @@ wake. Tree-only views and viewport previews always answer with point.
   measured fitting and full-frame adapters delegate to its private fitting
   child. =window/input_region.rs= exposes clipped eligibility and original
   mapping origin from the same presented allocation.
+- Shared-buffer kills prepare all affected window facades through the existing
+  visit owner before replacing them in one UI turn. Window histories and points
+  remain independent; geometry changes retry preparation before publication.
 - Live windows: =FrameDisplay::surface= is the terminal and =requested= the
   selected window's allocation, which every view sizing reads; a resize event
   is rewritten to that allocation by =SessionRuntime::lay_out_windows=, which

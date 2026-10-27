@@ -1401,8 +1401,11 @@ The global mark ring keeps file/source locations after full close; following
 one can reopen the file lazily. The one-window prototype exposes
 =core/kill-buffer= through =q= and =M-x=, releasing the buffer and its syntax
 checkpoints, and =core/bury-buffer= through =M-x=, retaining the buffer.
-Killing the last buffer currently exits; the launcher fallback and replacing
-all windows that display a killed buffer remain for the multiwindow model.
+Live windows now restore their own previous buffers and positions when a shared
+buffer is killed, with all replacements prepared before publication. Failed
+restoration uses the existing empty-history emergency policy and names the
+affected window. Killing the last buffer currently exits; the launcher fallback
+remains planned.
 A frame or window close is a separate operation.
 
 Temporary navigation modes additionally declare close-on-departure. Leaving a

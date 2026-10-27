@@ -51,6 +51,10 @@ base; the shared command owns placement and navigation. Local source selectors
 retain the captured revision, while current-file and directory classification
 use the existing worker path. Ctrl-click does not move the origin's source point.
 
+Source attached-view construction exposes capturable native inputs for worker
+return preparation. The existing reload state/map restores each window, and
+worker-view demand is committed only when the visit publishes its replacement.
+
 * Modules
 
 Owned source resume preparation captures its window before applying a target,

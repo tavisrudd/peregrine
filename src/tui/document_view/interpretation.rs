@@ -4,6 +4,7 @@ use crate::mode::MajorMode;
 use crate::tui::Mark;
 use std::{path::PathBuf, sync::Arc};
 
+#[derive(Clone)]
 pub(in crate::tui) struct DocumentInterpretation {
     pub(super) runtime: crate::mode::runtime::Runtime,
     pub(super) document: OutlineDocument,

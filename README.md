@@ -1893,8 +1893,10 @@ reported once in `*log*` and the default applies. It is read at start-up. `C-x 3
 when the selected window cannot fit two children says why it does nothing. In a
 split, `q` on a window's last buffer deletes that window, as Emacs's
 `quit-window` does; it ends
-the viewer only when one window remains. Killing a buffer that the other window
-also shows moves that window to the buffer the killing window shows next.
+the viewer only when one window remains. Killing a buffer shown in several windows restores each window's own previous
+buffer and remembered position. All replacements are prepared before the kill
+applies. A window without usable history uses the existing emergency fallback;
+a failed restoration names the affected window and buffer in the echo area.
 
 ### Frame rate
 
