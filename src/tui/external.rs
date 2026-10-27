@@ -745,7 +745,6 @@ mod tests {
         use crate::worker::{WorkerJob, WorkerPermit};
         use std::{
             fs,
-            os::unix::fs::PermissionsExt,
             sync::{
                 atomic::{AtomicUsize, Ordering},
                 mpsc,
@@ -774,10 +773,22 @@ mod tests {
 
             fn script(&self, name: &str, body: &str) -> PathBuf {
                 let path = self.path(name);
-                fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
-                let mut permissions = fs::metadata(&path).unwrap().permissions();
-                permissions.set_mode(0o700);
-                fs::set_permissions(&path, permissions).unwrap();
+                let staging = self.path(&format!("{name}.pending"));
+                // A parallel fork can inherit even a CLOEXEC writer until its
+                // exec, keeping the script ETXTBSY after fs::write returns.
+                // Open the writer only in a child and await its exit: sibling
+                // test threads cannot inherit that descriptor. Rename also
+                // leaves any readers/writers of a previous publication alone.
+                assert!(Command::new("/bin/sh")
+                    .args(["-c", "printf '%s' \"$1\" > \"$2\"", "ov-script"])
+                    .arg(format!("#!/bin/sh\n{body}\n"))
+                    .arg(&staging)
+                    .status()
+                    .unwrap()
+                    .success());
+                use std::os::unix::fs::PermissionsExt;
+                fs::set_permissions(&staging, fs::Permissions::from_mode(0o700)).unwrap();
+                fs::rename(staging, &path).unwrap();
                 path
             }
         }
@@ -786,6 +797,51 @@ mod tests {
             fn drop(&mut self) {
                 let _ = fs::remove_dir_all(&self.0);
             }
+        }
+
+        #[cfg(target_os = "linux")]
+        #[test]
+        fn script_publication_replaces_an_inode_with_an_inherited_writer() {
+            use std::io::{BufRead, BufReader, Write};
+
+            struct Holder(std::process::Child);
+            impl Drop for Holder {
+                fn drop(&mut self) {
+                    let _ = self.0.kill();
+                    let _ = self.0.wait();
+                }
+            }
+
+            let fixture = Fixture::new("script-publication");
+            let path = fixture.script("client", "exit 17");
+            let writer = fs::OpenOptions::new().write(true).open(&path).unwrap();
+            // Extend the parallel fork-to-exec window deterministically: a
+            // sibling child retains the parent's writer as stderr until released.
+            let mut holder = Holder(
+                Command::new("/bin/sh")
+                    .args(["-c", "printf 'ready\\n'; read -r release"])
+                    .stdin(Stdio::piped())
+                    .stdout(Stdio::piped())
+                    .stderr(Stdio::from(writer.try_clone().unwrap()))
+                    .spawn()
+                    .unwrap(),
+            );
+            let mut ready = String::new();
+            BufReader::new(holder.0.stdout.take().unwrap())
+                .read_line(&mut ready)
+                .unwrap();
+            assert_eq!(ready, "ready\n");
+            drop(writer);
+            // Closing the parent writer is insufficient while its inherited
+            // open-file description remains alive in the sibling child.
+            assert_eq!(
+                Command::new(&path).status().unwrap_err().raw_os_error(),
+                Some(libc::ETXTBSY)
+            );
+            assert_eq!(fixture.script("client", "exit 23"), path);
+            assert_eq!(Command::new(&path).status().unwrap().code(), Some(23));
+            writeln!(holder.0.stdin.take().unwrap(), "release").unwrap();
+            assert!(holder.0.wait().unwrap().success());
         }
 
         fn wait_for(path: &Path) {

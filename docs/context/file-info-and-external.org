@@ -155,6 +155,14 @@ test executable as the long-lived client; the production five-second child
 limit, five-second cancellation completion check and reaping assertions
 remain unchanged.
 
+Link-handoff executable fixtures write their staging scripts in a short-lived
+shell child, wait for its exit, then rename the closed file into place. The test
+process never opens that inode for writing: a parallel fork therefore cannot
+inherit its writer and cause ETXTBSY after the parent closes its own handle.
+The Linux regression retains a writer in a sibling process, verifies the old
+inode cannot execute after the parent closes it, and executes the replacement
+while that inherited writer remains alive.
+
 * Org link maintenance
 :PROPERTIES:
 :ID: org:01a12d98-3902-7296-a333-598841275c42
