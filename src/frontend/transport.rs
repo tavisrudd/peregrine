@@ -1604,18 +1604,15 @@ mod tests {
     fn read_reply_rejects_text_above_snapshot_ceiling() {
         let (connection, mut controller) = connection();
         let mut reader = io::BufReader::new(controller.try_clone().unwrap());
-        let job = read(connection.client.clone(), "vfs://cards/oversized", None);
-        let asked = request(&mut reader);
-        reply(
+        let read_result = read_reply(
+            &connection.client,
             &mut controller,
-            &asked,
+            &mut reader,
+            "vfs://cards/oversized",
             json!({"uri":"vfs://cards/oversized", "revision":"r",
                    "text":"x".repeat(protocol::MAX_SNAPSHOT_TEXT_BYTES + 1)}),
         );
-        let error = job
-            .wait_result()
-            .err()
-            .expect("oversized text was accepted");
+        let error = read_result.err().expect("oversized text was accepted");
         assert!(error.contains("snapshot limit"), "{error}");
         assert!(connection
             .client
@@ -1630,15 +1627,15 @@ mod tests {
     fn alias_snapshot_bytes_are_charged_once_before_another_read() {
         let (connection, mut controller) = connection();
         let mut reader = io::BufReader::new(controller.try_clone().unwrap());
-        let job = read(connection.client.clone(), "vfs://cards/alias", None);
-        let asked = request(&mut reader);
-        reply(
+        let read_result = read_reply(
+            &connection.client,
             &mut controller,
-            &asked,
+            &mut reader,
+            "vfs://cards/alias",
             json!({"uri":"vfs://cards/alias", "canonical_uri":"vfs://cards/canonical",
                    "revision":"r", "text":"x".repeat(MAX_CACHED_BYTES / 2 + 1)}),
         );
-        let held = job.wait_result().unwrap();
+        let held = read_result.unwrap();
         read_through(
             &connection.client,
             &mut controller,
@@ -1671,15 +1668,15 @@ mod tests {
             None,
         )
         .unwrap();
-        let job = read(connection.client.clone(), "vfs://cards/ceiling", None);
-        let asked = request(&mut reader);
-        reply(
+        let read_result = read_reply(
+            &connection.client,
             &mut controller,
-            &asked,
+            &mut reader,
+            "vfs://cards/ceiling",
             json!({"uri":"vfs://cards/ceiling", "revision":"r",
                    "text":"é".repeat(protocol::MAX_SNAPSHOT_TEXT_BYTES / 2)}),
         );
-        let accepted = job.wait_result().unwrap();
+        let accepted = read_result.unwrap();
         assert_eq!(accepted.bytes.len(), protocol::MAX_SNAPSHOT_TEXT_BYTES);
         let resources = connection.client.resources.lock().unwrap();
         assert_eq!(
@@ -2154,6 +2151,18 @@ mod tests {
         assert_eq!(accepted.authority.as_ref().unwrap().current(), Some(false));
         assert_eq!(alias.authority.as_ref().unwrap().current(), Some(false));
     }
+    fn read_reply(
+        client: &Arc<Client>,
+        controller: &mut UnixStream,
+        reader: &mut impl BufRead,
+        uri: &'static str,
+        result: serde_json::Value,
+    ) -> Result<Arc<ResourceData>, String> {
+        let job = read(client.clone(), uri, None);
+        let asked = request(reader);
+        reply(controller, &asked, result);
+        job.wait_result()
+    }
     /// Reads `vfs://cards/{name}` through the fake controller; `canonical`
     /// makes the reply name a different canonical URI.
     fn read_through(
@@ -2164,14 +2173,11 @@ mod tests {
         canonical: Option<&str>,
     ) -> Result<Arc<ResourceData>, String> {
         let uri: &'static str = Box::leak(format!("vfs://cards/{name}").into_boxed_str());
-        let job = read(client.clone(), uri, None);
-        let asked = request(reader);
         let mut result = json!({"uri":uri,"revision":"r","text":"* T\n"});
         if let Some(canonical) = canonical {
             result["canonical_uri"] = json!(format!("vfs://cards/{canonical}"));
         }
-        reply(controller, &asked, result);
-        job.wait_result()
+        read_reply(client, controller, reader, uri, result)
     }
 
     #[test]
