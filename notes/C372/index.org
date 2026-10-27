@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C372
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User-approved in the backlog survey, 2026-10-05; agent-found: two spaces after the wrap sigil on Org quote rows
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,21 @@
 :ID: org:01a10f10-2798-7345-9c99-e5aca8744c74
 :ADDED: [2026-10-05 Mon 19:34]
 :END:
+:CLOCK:
+CLOCK: [2026-10-26 Mon 19:05]--[2026-10-26 Mon 19:43] => 0:38
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-26 Mon 19:02]
+  Agent: opus-5.5-medium
+  Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
+- Clock-in [2026-10-26 Mon 19:05]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a179f0-569b-77a0-9fe1-7e49049c014a
+- Clock-out [2026-10-26 Mon 19:43]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a179f0-569b-77a0-9fe1-7e49049c014a
+- Card state STARTED → DONE [2026-10-26 Mon 19:45]
+  Note: Landed e08d4e27 (narrow render fix; supervisor diff check)
   Agent: opus-5.5-medium
   Session-ID: 537841f5-8286-464c-bc86-e879d28e6ba8
 :END:
@@ -25,7 +38,7 @@
 :ADDED: [2026-10-05 Mon 19:34]
 :END:
 
-An Org =#+begin_quote= block wrapped at 40 columns shows two spaces after the wrap sigil (=↳  to=) on a continuation row.
+An Org =#+begin_quote= block wrapped at 40 columns can show two spaces after the wrap sigil (=↪  to=) on a continuation row.
 
 * Scope and gate
 :PROPERTIES:
@@ -33,26 +46,65 @@ An Org =#+begin_quote= block wrapped at 40 columns shows two spaces after the wr
 :ADDED: [2026-10-05 Mon 19:34]
 :END:
 
-Find the extra space in the quote wrapper and remove it, with a render test at a narrow width. Fold into [[file:../C174/index.org][C174]] if that implementer is already in the wrapper.
+- Allowed paths: framed-block continuation rendering in =src/render/code.rs=
+  and =src/render/fused.rs=; render and parity tests in those files and
+  =src/render.rs=; =README.md=; and =docs/context/render.org=.
+- C174 covers Markdown =Hang::Quote= prefixes. C372 covers wrapped content
+  inside framed Org =#+begin_quote= blocks, which has a separate continuation
+  writer.
+- Gate: each Org quote continuation shows the =↪= sigil followed by exactly
+  one separating space and then source text. Render regressions cover the
+  reference and fused paths at widths 100, 54 and 40.
 
-* TODO Org quote continuation spacing
+* DONE Org quote continuation spacing
 :PROPERTIES:
 :ID: org:01a10f10-2798-7345-9c99-e5a90ab0762c
 :ADDED: [2026-10-05 Mon 19:34]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-26 Mon 19:43] \\
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a179f0-569b-77a0-9fe1-7e49049c014a
+:END:
 
-Refine this headline into a short, concrete outcome or unit of work before
-dispatch. Put dependencies in Context and detailed steps and the stopping
-condition in this task body.
+Remove the duplicate space after the wrap sigil in framed Org quote content.
 
-Keep task notes under the relevant TODO heading. Add reports and pinned
-=file-rev:= links here as work proceeds.
+Scope refinement: =CodeBlock::content_mapped= in =src/render/code.rs= and
+=fused::Fused::block_content_with= are the framed-block writers; shared
+rendering and public parity tests are in =src/render.rs=. C174's Markdown
+quote path is separate.
 
-Reproduction (2026-10-26). Opened a scratch Org quote with a long wrapped
-paragraph. At 40 columns, the source text showed =↪  space= on the final
-continuation row; at 54 columns it showed =↪  continuation=. The terminal
-captures and opened 40- and 54-column screenshots agree. The wrap path still
-uses =Continuation::quote= for =Hang::Quote= at
-[[file-rev:cfcbce53:src/render.rs][render.rs:5453]], with quote marker parsing
-at lines 5301-5338. Recommend small-fix; remove the extra continuation space
-and add the narrow-width render assertion.
+Reproduction (2026-10-26). In a long wrapped =#+begin_quote= paragraph, the
+40-column terminal showed =↪  space= on a continuation row; at 54 columns it
+showed =↪  continuation=. The original terminal captures and opened screenshots
+agree. The Org block continuation writers are =CodeBlock::content_mapped= and
+=fused::Fused::block_content_with=; neither uses C174's Markdown =Hang::Quote=
+path. Tests should prove the rendered quote has one separator at 100, 54 and
+40 columns while preserving the block frame and reference/fused parity.
+
+Done when:
+- [X] The shared Org block-continuation behavior emits one space after =↪=;
+  the reported extra space is gone without changing Markdown quote prefixes.
+- [X] Render regressions assert the one-space continuation at 100, 54 and
+  40 columns in plain and decorated output, and verify reference/fused parity.
+- [X] Private-tmux checks at 100, 54 and 40 columns show a long Org quote
+  wrapping with one space after each continuation sigil; open and inspect all
+  screenshots.
+- [X] The default fast-build instruction guard passes with its A/A null.
+- [X] Formatting, warning-free clippy, relevant render tests, full workspace
+  tests and =c check= pass.
+
+Stop and record if: removing the duplicate space requires changing frame
+placement, general paragraph wrapping, or Markdown quote continuation, or if
+the fix cannot preserve source correspondence within the allowed paths. Ask
+before expanding the task beyond framed Org quote continuation.
+
+Result: [[file-rev:e08d4e27:src/render.rs][The shared wrap-space predicate]] lets a
+copied source separator supply the gap after =↪= in both framed-block writers.
+The 100-, 54- and 40-column tmux screens show intact quote frames and one gap
+on every continuation.
+
+Validation: Formatting, the focused parity regression, all code-block tests,
+workspace clippy, full workspace tests and =c check= pass. The fast guard
+against =117bfe36= passes all six instruction-only motion cases; the largest
+A/A null deviation was 0.169%. It does not measure quote-render throughput.
