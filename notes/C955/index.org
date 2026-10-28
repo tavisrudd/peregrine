@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C955
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Split from C775 (2026-10-27 research)
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,63 @@
 :ID: org:01a17fa9-7c9c-7280-82a5-24d38c917065
 :ADDED: [2026-10-27 Tue 16:19]
 :END:
+:CLOCK:
+CLOCK: [2026-10-27 Tue 16:37]--[2026-10-27 Tue 16:38] => 0:01
+CLOCK: [2026-10-27 Tue 16:39]--[2026-10-27 Tue 16:39] => 0:00
+CLOCK: [2026-10-27 Tue 16:40]--[2026-10-27 Tue 16:40] => 0:00
+CLOCK: [2026-10-27 Tue 16:40]--[2026-10-27 Tue 17:14] => 0:34
+CLOCK: [2026-10-27 Tue 17:14]--[2026-10-27 Tue 17:16] => 0:02
+CLOCK: [2026-10-27 Tue 17:18]--[2026-10-27 Tue 17:20] => 0:02
+CLOCK: [2026-10-27 Tue 17:20]--[2026-10-27 Tue 17:21] => 0:01
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-27 Tue 16:37]
+  Agent: opus-5.5-medium
+  Session-ID: cfa308e1-f029-4de4-bc49-ddc96bca1458
+- Clock-in [2026-10-27 Tue 16:37]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17fb9-98c7-7000-8e67-12105b8bc609
+- Clock-out [2026-10-27 Tue 16:38]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17fb9-98c7-7000-8e67-12105b8bc609
+- Clock-in [2026-10-27 Tue 16:39]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17fa5-38b5-7eb1-ac14-e1a7341f7d44
+- Clock-out [2026-10-27 Tue 16:39]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17fa5-38b5-7eb1-ac14-e1a7341f7d44
+- Clock-in [2026-10-27 Tue 16:40]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17fb9-98c7-7000-8e67-12105b8bc609
+- Clock-out [2026-10-27 Tue 16:40]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17fb9-98c7-7000-8e67-12105b8bc609
+- Clock-in [2026-10-27 Tue 16:40]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17fb9-98c7-7000-8e67-12105b8bc609
+- Clock-out [2026-10-27 Tue 17:14]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17fb9-98c7-7000-8e67-12105b8bc609
+- Clock-in [2026-10-27 Tue 17:14]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17fb9-98c7-7000-8e67-12105b8bc609
+- Clock-out [2026-10-27 Tue 17:16]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17fb9-98c7-7000-8e67-12105b8bc609
+- Clock-in [2026-10-27 Tue 17:18]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17fa5-38b5-7eb1-ac14-e1a7341f7d44
+- Clock-out [2026-10-27 Tue 17:20]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17fa5-38b5-7eb1-ac14-e1a7341f7d44
+- Clock-in [2026-10-27 Tue 17:20]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17fb9-98c7-7000-8e67-12105b8bc609
+- Clock-out [2026-10-27 Tue 17:21]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17fb9-98c7-7000-8e67-12105b8bc609
+- Card state STARTED → DONE [2026-10-27 Tue 17:23]
+  Note: landed 49bcac59 (cherry-pick of 9b362dbc); accepted 0.03-0.08% motion increase
   Agent: opus-5.5-medium
   Session-ID: cfa308e1-f029-4de4-bc49-ddc96bca1458
 :END:
@@ -25,29 +80,49 @@
 :ADDED: [2026-10-27 Tue 16:19]
 :END:
 
-Split from [[file:../C775/index.org][C775]] (2026-10-27): the external opener part.
-The source-highlighting part folded into [[file:../C793/index.org][C793]];
-directory search is [[file:../C956/index.org][C956]].
+Where: global. It applies in every buffer (Org, Markdown, source) when the
+user confirms opening a web link, which hands the URL to the system opener
+(=xdg-open= on Linux).
+
+Today the launch happens on the UI thread. =open_url= in
+[[file-rev:fadc49f8:src/tui/external.rs][external.rs]] starts the opener
+process directly, then starts a brand-new thread named =ov-opener= for that
+one link, which waits for the process to exit and posts a notice if it
+failed. Production code drops that thread's handle, so the session can
+neither cancel nor observe it. If the thread cannot start, the process is
+killed and reaped on the UI thread.
+
+Why it matters:
+- Starting and cleaning up a process on the UI thread can stall input.
+- Every other kind of background work runs on the shared worker pool
+  (=WorkerJob::spawn=); a new thread per link bypasses it. In the browser
+  build each new thread is a new Web Worker, costing about 50 to 100 ms.
+
+Target: the launch and the wait run as an ordinary pool job that the session
+owns until its result is read. Confirming shows a pending message; success
+needs nothing more; each kind of failure (missing opener, failed start,
+unsuccessful exit, timeout) produces exactly one notice.
+
+Pieces to reuse rather than copy:
+- =WorkerPermit::run_detached= in
+  [[file-rev:fadc49f8:src/worker.rs][worker.rs]] already launches with null
+  input and output, waits with a deadline, and cleans up the process group
+  on failure or cancellation. It also lets a browser that launched
+  successfully keep running after its launcher exits; a plain =run= would
+  kill it.
+- The external editor handoff in
+  [[file-rev:fadc49f8:src/tui/external/editor.rs][editor.rs]] already has the
+  launch, wait and result lifecycle. The opener shares it.
+
+Origin: one of three per-use threads that
+[[file:../C775/index.org][C775]] listed. The other two, directory search and
+source highlighting, are separate cards; this card does not depend on them.
 
 * Scope and gate
 :PROPERTIES:
 :ID: org:01a17fa9-7c9c-7280-82a5-24d1164a67d1
 :ADDED: [2026-10-27 Tue 16:19]
 :END:
-
-Refinement (vetted). Current behaviour: [[file-rev:fadc49f8:src/tui/external.rs][open_url and spawn_reaped]]
-spawn the child synchronously, then start =ov-opener= to wait and queue a
-failed-exit notice. Production =open_url= drops the JoinHandle; tests join
-it. Thread-start failure kills/reaps on the caller. The child wait and that
-failure cleanup must move off UI together with process launch.
-[[file-rev:fadc49f8:src/worker.rs][WorkerPermit::run_detached]]
-already has null stdio, bounded permit-owned waiting, process-group cleanup
-on failure/cancellation and successful-launcher descendant detachment.
-Reuse that shared policy; a plain =run= could kill a successfully launched
-browser descendant when its launcher exits.
-[[file-rev:fadc49f8:src/tui/external/editor.rs][External editor controller]]
-already has detached handoff lifecycle logic; extend its shared facts or
-options where applicable rather than copying launch/wait/admission behavior.
 
 Allowed paths: =src/tui/external.rs=, =src/tui/external/editor.rs= for reuse of existing
 handoff lifecycle, =src/tui/frame_state.rs= for session-owned pending jobs,
@@ -64,40 +139,40 @@ openers, editor policy changes, terminal-session behavior changes, global
 thread ceilings and arbitrary concurrent-exhaustion no-start guarantees.
 
 Done when:
-- [ ] A typed session owner retains the finite WorkerJob until completion;
+- [X] A typed session owner retains the finite WorkerJob until completion;
   dropping a temporary handle must not cancel a newly accepted launch.
   No new process-global job registry or permanently occupied pool job.
   Cancellation/shutdown drops ownership and reaps on workers, never UI.
-- [ ] Use the existing permit detached-launch policy, with a named bounded
+- [X] Use the existing permit detached-launch policy, with a named bounded
   launcher deadline (recommend the existing editor detached-launch limit).
   Successful launchers may leave their detached browser running; failed or
   cancelled launchers retain owned group cleanup. No output pipe jobs are
   needed for the opener's null stdio.
-- [ ] Confirmation queues the request immediately. Pending admission and
+- [X] Confirmation queues the request immediately. Pending admission and
   successful launch are distinguished in echo/log; missing executable,
   scheduling failure, unsuccessful exit and timeout produce one failure
   notice, retaining target and request identity. Completion is signalled
   and consumed once; unrelated input does not scan dormant jobs.
-- [ ] An isolated regression prewarms an otherwise idle normal pool, opens
+- [X] An isolated regression prewarms an otherwise idle normal pool, opens
   repeatedly with a logging stub, and observes zero additional worker
   starts. Include the old direct ov-opener site in the observation; counting
   only pooled starts would falsely pass on main. This assertion fails on
   main. Exercise overlap separately without claiming a zero-start guarantee.
-- [ ] Barrier-controlled fixtures cover launch/exit errors, late completion,
+- [X] Barrier-controlled fixtures cover launch/exit errors, late completion,
   cancellation, shutdown, child reaping, successful detached descendants,
   inherited affinity and notice wake attribution. Extend existing fixtures;
   do not use sleeps as proof of pool idleness or child cleanup.
-- [ ] At 100 and 54 columns on a private terminal, confirm/cancel web links
+- [X] At 100 and 54 columns on a private terminal, confirm/cancel web links
   from document and source hosts using a logging opener. Inspect pending,
   success and error text and open screenshots. A slow stub must leave point
   movement responsive. Stop all private viewers and fixture children.
-- [ ] One retained-release comparison named opener-reuse-quick runs the
+- [X] One retained-release comparison named opener-reuse-quick runs the
   existing bench_ab.py --motion-quick with an interleaved A/A null on the
   assigned counter core. It guards UI scheduling regressions, not browser
   startup time. Deterministic start counts establish reuse; no browser or
   wall-time latency campaign. Idle pending-owner work has the required
   allocation/dormancy regression if a new hot poll path is introduced.
-- [ ] Standard formatting, clippy, focused tests, docs checks and full
+- [X] Standard formatting, clippy, focused tests, docs checks and full
   workspace tests on the final rebased tip pass. Correct the background
   doc's claim that the production caller joins the opener waiter.
 
@@ -108,29 +183,352 @@ requested while the normal pool is exhausted. Stop after two approaches or
 about two hours without the acceptance result. Report the smallest contract
 change instead of increasing pool capacity or dropping a WorkerJob handle.
 
-* TODO Owned launch
+* DONE Owned launch
 :PROPERTIES:
 :ID: org:01a17fa9-7c9c-7280-82a5-24d099c26937
 :ADDED: [2026-10-27 Tue 16:19]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-27 Tue 16:55] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17fb9-98c7-7000-8e67-12105b8bc609
+:END:
 
 Extend the existing external handoff lifecycle with typed opener input, retained session ownership and notification-driven results.
 
-* TODO Regression coverage
+Plan for review:
+
+1. Add a typed =OpenerRequests= owner to =SessionRuntime=. Each accepted
+   request retains its monotonic request ID, exact URL, initiating context
+   and finite handoff job until its result is consumed. Confirmation queues
+   directly into that owner; no temporary returned job can cancel admission.
+   Dropping the owner cancels outstanding launches through WorkerJob; child
+   cleanup remains on workers.
+2. Extract the existing editor controller's running handoff into a shared
+   typed lifecycle in =external/editor.rs=. Both controllers use its launch,
+   result collection and cancellation; editor preparation and terminal
+   reclaim stay with the editor controller. An explicit execution option
+   keeps editor service scheduling unchanged and selects normal finite-pool
+   scheduling for openers. The shared detached branch calls
+   =WorkerPermit::run_detached= with the existing named =OPEN_DEADLINE=
+   (15 seconds), null stdio and child affinity restoration. Successful
+   launcher exit releases descendants; cancellation and failure retain owned
+   group cleanup. No new generic worker API or second wait machine.
+3. Queueing echoes and logs a pending request with its ID and URL; only
+   successful launcher completion reports opened. Missing executable,
+   scheduling failure, unsuccessful exit and timeout each produce one
+   terminal failure notice with the same identity. The existing waking-job
+   hook signals =EXTERNAL_NOTICES= after result publication, including start
+   failure. Existing dirty-cause routing admits owner collection; unrelated
+   input does not scan pending jobs. Consumption removes the completed job
+   once, and retains other requests. Add dormant-owner allocation and
+   collection-entry checks alongside the existing notice fixture.
+4. Extend the existing isolated pool, opener, editor and wake fixtures.
+   Prewarm the normal pool, observe parked state under its existing lock,
+   then repeatedly open a logging stub and await completion and return to
+   idle through barriers. Reuse C920's submission counter for admission and
+   the pool's existing start count for reuse. Test-only observation must also
+   count the original direct =ov-opener= start site: run the equivalent
+   regression against main and require its zero-additional-start assertion
+   to fail. Overlap is a separate case with no no-start promise. Barrier
+   cases cover errors, late completion, cancellation/shutdown, reaping,
+   detached descendants, inherited affinity and attributed completion wakes.
+
+Expected scheduling effect: each accepted open removes one direct thread start
+and all process launch/wait work from UI; dormant turns add only the existing
+bounded dirty check. After the first two tasks are reviewed, acceptance uses
+100/54-column private-terminal checks and the single retained-release
+=opener-reuse-quick= comparison with =--motion-quick --cpu 17= and its A/A
+null. Apply the card's stop rules if shared lifecycle reuse cannot hold.
+
+
+** Plan review 2026-10-27
+:PROPERTIES:
+:ID: org:01a17fbb-fcd9-7761-9add-01faaa756ec9
+:ADDED: [2026-10-27 Tue 16:39]
+:END:
+
+Verdict: approve. No plan defects found against main =ae989c8f=. This is a
+plan approval, not implementation acceptance; no builds or runtime checks ran.
+
+The proposed shared running lifecycle extracts the existing editor handoff's
+launch, collection and cancellation instead of creating a browser-specific
+wait machine. Editor preparation and terminal reclaim remain editor-owned;
+explicit scheduling options preserve service jobs for editors and finite
+normal-pool jobs for openers:
+[[file-rev:ae989c8f:src/tui/external/editor.rs][Controller::poll]].
+Keep result interpretation and detached execution shared as the plan states.
+
+A session OpenerRequests owner retains request identity, target, context and
+job through collection. No global request registry or permanent pool job is
+needed. Owner cancellation drops handles without waiting. The existing
+[[file-rev:ae989c8f:src/worker.rs][WorkerPermit::run_detached]]
+checks successful launcher exit before cancellation, unregisters its released
+child group and leaves detached descendants alive. Failure/cancellation
+retain worker-side group cleanup. Reuse that policy and OPEN_DEADLINE;
+do not introduce another child owner or duplicate retained lifecycle fields.
+
+The planned notifier is supported by =spawn_waking_with=, including failed
+submission. Publish the result before signalling EXTERNAL_NOTICES, then
+collect once through the existing BACKGROUND_NOTICES_DIRTY gate:
+[[file-rev:ae989c8f:src/tui.rs][poll_loop_log_and_notices]].
+This avoids copying the editor's unconditional pending-job polling into the
+opener. Keep mandatory worker result transport intact; one terminal notice
+per request does not require suppressing that transport. The dormant-owner
+collection-entry and allocation checks are appropriate acceptance coverage.
+
+The warm-reuse plan explicitly covers both pool starts and the original
+[[file-rev:ae989c8f:src/tui/external.rs][spawn_reaped ov-opener constructor]].
+Counting pool submissions or starts alone is insufficient; the proposed
+main-versus-candidate failure check must exercise ordinary opener admission,
+not a test-only replacement lifecycle. Parked-state/barrier observation and
+separate overlap coverage match the warm-idle scope.
+
+The named files and tests fit the allowed paths. A compact request collection
+and monotonic ID in SessionRuntime are sufficient; no per-window owner,
+second event loop, additional timing machinery or generic worker API is
+justified. The existing terminal checks and single named comparison remain
+implementation gates.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a17fbc-9d85-778f-8aea-056992f43af5
+:ADDED: [2026-10-27 Tue 16:40]
+:END:
+
+The approved typed =OpenerRequests= field on =SessionRuntime= requires
+initialization in =src/tui/bootstrap.rs=, which constructs the production
+session. That file is outside the allowed paths. May the scope include that
+one constructor initialization? No code has changed; placing the new owner
+inside the editor controller would change the approved ownership design.
+
+The existing confirmation outcome regression is in
+=src/tui/tests/startup.rs=, also outside allowed paths. May the scope include
+updating that existing regression for pending admission and asynchronous
+success, rather than keeping its current synchronous-open expectation?
+
+Supervisor answer (2026-10-27): yes to both. Allowed paths gain
+=src/tui/bootstrap.rs= for the one =SessionRuntime= constructor
+initialization, and =src/tui/tests/startup.rs= for updating the existing
+confirmation outcome regression to pending admission and asynchronous
+success. Nothing else in either file.
+
+** Owned handoff results
+:PROPERTIES:
+:ID: org:01a17fca-2d8d-72fb-8fbc-a9d2567baa72
+:ADDED: [2026-10-27 Tue 16:55]
+:END:
+
+Implementation: [[file-rev:49bcac59:src/tui/external.rs][owned opener handoff]].
+
+The session retains finite opener jobs in =OpenerRequests=, with request IDs,
+exact targets and the jobs' initiating trace contexts. The editor and opener
+share =Handoff= for launch, cancellation and result interpretation. Editor
+service scheduling and terminal reclaim remain unchanged. Openers use normal
+finite jobs and the existing 15-second detached-launch deadline.
+
+Confirmation reports pending admission. Notification-driven collection reports
+success or one error with the request ID and target, restoring its initiating
+context before logging. Dropping the owner only cancels handles; workers reap
+pending children. The current background documentation no longer claims that
+production joins a direct opener waiter.
+
+* DONE Regression coverage
 :PROPERTIES:
 :ID: org:01a17faa-2899-74ec-9707-bf8cd31d7345
 :ADDED: [2026-10-27 Tue 16:20]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-27 Tue 16:55] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17fb9-98c7-7000-8e67-12105b8bc609
+:END:
 
 Adapt reaping and wake fixtures and add the isolated warm-reuse case, verifying failure on the original implementation.
 
-* TODO Acceptance
+** Reuse and lifecycle results
+:PROPERTIES:
+:ID: org:01a17fca-2d8d-72fb-8fbc-a9d15c11de9f
+:ADDED: [2026-10-27 Tue 16:55]
+:END:
+
+The isolated warm-idle regression observes both pool start counts and live
+thread IDs while the logging opener is held at an IPC barrier. Four sequential
+ordinary URL admissions make four pool submissions and start no additional
+threads. Parked-state observation precedes each reuse check; no sleep proves
+idleness. The original main implementation at =ae989c8f3c00=, with the same
+start-count fixture and only a test entry adapter, fails on its first open:
+the direct opener thread adds one thread ID. Candidate sources were restored
+before validation.
+
+Separate overlap, owner shutdown, child reaping, inherited affinity after UI
+narrowing and the real launcher deadline pass. The existing detached-child
+fixture now exercises opener ownership and preserves the successful browser
+descendant after collection. Launch/exit and scripted scheduling errors are
+consumed once. The existing source wake fixture checks external-notice delivery
+and retained initiating context, including scheduling failure. The dormant
+collector regression retains zero warm allocations and zero opener collection
+entries on unrelated turns.
+
+Formatting, clippy with warnings denied and focused external/editor, wake,
+confirmation, collection and detached-child checks pass. Reuse is an otherwise
+idle normal-pool guarantee; overlap makes no no-start claim.
+
+* DONE Acceptance
 :PROPERTIES:
 :ID: org:01a17faa-2899-74ec-9707-bf8bd95941db
 :ADDED: [2026-10-27 Tue 16:20]
 :END:
+:LOGBOOK:
+- State "WAITING"       from "TODO" [2026-10-27 Tue 17:14] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17fb9-98c7-7000-8e67-12105b8bc609
+- State "DONE"       from "WAITING" [2026-10-27 Tue 17:16] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17fb9-98c7-7000-8e67-12105b8bc609
+:END:
 
 Check both terminal widths, the one quick comparison and standard code/docs gates; record warm-idle and detached-child limits.
+
+** Terminal results
+:PROPERTIES:
+:ID: org:01a17fca-2d8d-72fb-8fbc-a9d0698dfd3f
+:ADDED: [2026-10-27 Tue 16:55]
+:END:
+
+At 100 and 54 columns, document and source hosts both confirm and cancel web
+links through a logging opener. Pending, success and exit-error echoes and log
+entries carry the request identity. Point moves while the slow launcher is
+held by a FIFO barrier. All pending, success and failure screenshots were
+opened: layout and link highlighting remain intact, and the phone-width error
+keeps the request number and exit status visible through normal shortening.
+The private terminal server and its viewers are stopped; no real browser or
+editor was launched.
+
+The implementation is rebased as =49bcac59= onto =19b1ff5d258a=.
+Formatting, warning-free clippy, documentation checks and the full workspace
+suite pass on that exact tip. The source workspace is clean. The supervisor
+accepted the recorded instruction increase; no second comparison ran.
+
+The only production opener collection call remains inside the existing
+=BACKGROUND_NOTICES_DIRTY= gate. Dormant turns return before that call.
+The existing regression observes zero collector entries and zero warm
+allocations on unrelated turns. No pending-owner poll or scan was added to
+the ordinary input path.
+
+** Instruction guard
+:PROPERTIES:
+:ID: org:01a17fd8-265f-7555-8863-aec377a93152
+:ADDED: [2026-10-27 Tue 17:10]
+:END:
+
+The single =opener-reuse-quick= comparison uses native release arms retained
+with =--tests=, Rust 1.99.0, core 17 and =--motion-quick= with kernel waits.
+Its interleaved A/A null passes the harness validity bound; the largest
+absolute null deviation is 0.070%. The corrected gate nevertheless reports
+regression in these cases:
+
+| Surface | Dimensions | Motion     | Instruction increase |
+|---------+------------+------------+----------------------|
+| Org     | 170 x 48   | Left/Right |               0.059% |
+| Rust    | 54 x 30    | Up/Down    |               0.029% |
+| Stats   | 54 x 30    | Up/Down    |               0.081% |
+
+The other cases pass. All increases are inside the one-percent equivalence
+interval, but corrected regression rejection takes precedence; this is a
+failed guard, not a pass or an improvement. No latency percentiles or browser
+startup times were measured, and no extra rounds or comparisons were added.
+The mechanism of the small instruction increase has not been isolated.
+
+The measured control is =ae989c8f3c00=. The candidate isolates the C955 patch
+on that same base, before rebasing over the later Haskell changes. Reproduce
+that source by applying the final C955 commit =49bcac59= atop the control
+before native release retention. Use the existing comparison harness with
+=--motion-quick --motion-wait-mode kernel --cpu 17= and the label
+=opener-reuse-quick=. The deterministic start-count regression, rather than
+this motion workload, establishes opener reuse.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a17fd8-265e-710f-b0df-b2ae05bf1594
+:ADDED: [2026-10-27 Tue 17:10]
+:END:
+
+May the measured instruction increase be accepted for moving opener launch
+and waiting off UI, or should a bounded follow-up be authorized to remove it?
+The required guard failed and the current card allows one comparison. Any
+further comparison therefore needs a contract amendment; no second run has
+been started. Functional, ownership and terminal acceptance are complete.
+
+Supervisor answer (2026-10-27): accepted. The increases are 0.03 to 0.08
+percent on motion that opens no link, inside the equivalence interval, and
+moving launch and waiting off the UI thread is the card's purpose. No second
+comparison. Acceptance holds on one condition checked in branch review:
+dormant turns must not scan or poll the opener owner (completion stays
+wake-gated); if review finds a per-turn path, that is a fix, not a tradeoff.
+
+** Review 2026-10-27
+:PROPERTIES:
+:ID: org:01a17fe1-1458-760a-bd69-a984eb78a012
+:ADDED: [2026-10-27 Tue 17:20]
+:END:
+
+Commit =49bcac59=: land. Zero defects found. Scope includes the supervisor's
+bootstrap constructor and existing startup-test amendments. The recorded
+instruction increase is accepted under the stated wake-gating condition.
+
+The editor and browser use one
+[[file-rev:49bcac59:src/tui/external/editor.rs][Handoff launch and result lifecycle]].
+Only scheduling and labels differ. Editor preparation/service scheduling and
+terminal reclaim remain unchanged. OpenerRequests retains the request ID,
+exact URL and Handoff until its result is read; trace context comes from the
+job. No global job registry, dedicated opener thread, timer or permanent pool
+job is added. Session growth is one request collection and ID counter.
+
+Cancellation drops handles without joining. The existing run_detached worker
+owns launch, deadline and group cleanup. Successful launcher exit releases
+its group before later cancellation can affect detached descendants. Missing
+executables, failed submission, exit errors and timeout return through one
+result consumer; the old waiter notice publisher is removed. Start failure
+also invokes the completion hook. Collection removes each completed request
+once and logs one terminal status with its target and ID.
+
+Wake-gating condition: satisfied. The only production opener collection call
+is inside BACKGROUND_NOTICES_DIRTY in
+[[file-rev:49bcac59:src/tui.rs][poll_loop_log_and_notices, line 3140]].
+The no-dirty return precedes it. Ordinary input has no opener pending query,
+collection scan, channel poll or timer. Handoff::poll is otherwise called by
+the existing editor controller, on its own owner. The dormant collector test
+checks zero opener entries and warm allocations. Existing legacy transport
+wake fallback is unchanged; it is not a newly added per-turn opener path.
+
+The isolated warm-reuse fixture exercises ordinary URL admission. It checks
+real /proc thread identities while the stub is held, plus pool start and
+submission counts; the former direct ov-opener thread would be counted.
+The card records its failing-on-main run. Barriers establish child startup
+and parked-pool reuse, with separate overlap, reaping, deadline and shutdown
+cases. Existing detached-descendant and wake-context fixtures exercise the
+new owner; test changes remain within the permitted paths.
+
+UI checks: built this branch's debug binary through guarded-cargo. At 100
+and 54 columns, Org and Rust hosts both opened the browser confirmation and
+cancelled without invoking the logging stub. Accepting then showed pending
+request #1; cursor movement completed while the FIFO held the launcher, and
+release produced one success with the same ID. Additional exit-7 cases in
+the desktop document and phone source produced exactly one ERROR entry each
+in *log*, retaining request #2 and URL. All screenshots were opened: dialogs,
+source/link styling, success echoes and wrapped error logs fit both widths.
+No real browser/editor launched. Private viewers and server were stopped.
+
+The recorded release receipt reports corrected regressions of 0.059%, 0.029%
+and 0.081%, with valid A/A, matching the supervisor's accepted tradeoff. This
+is not a passing guard or latency evidence. C955 source matches the measured
+candidate after rebase; no comparison was repeated. The worker records full
+workspace, formatting and warning-free clippy success on the reviewed tip;
+this review built for UI acceptance and did not repeat the full test gate.
+
+Pre-existing bugs: none identified within this review's scope.
+
 
 * COMMENT grooming
 :PROPERTIES:

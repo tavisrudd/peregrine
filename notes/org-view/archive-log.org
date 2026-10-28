@@ -752,6 +752,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-27 Tue 16:20] [[file:../C775/index.org][C775]] — CANCELLED: split: opener C955, directory search C956, syntax folded into C793
 - [2026-10-27 Tue 16:36] [[file:../C920/index.org][C920]] — landed 319c5f87 77947318
 - [2026-10-27 Tue 17:06] [[file:../C954/index.org][C954]] — landed 7c77f450 79b925b9; colours follow on C957
+- [2026-10-27 Tue 17:23] [[file:../C955/index.org][C955]] — landed 49bcac59 (cherry-pick of 9b362dbc); accepted 0.03-0.08% motion increase
 * meta
 :PROPERTIES:
 :LANE:     org-view
