@@ -407,6 +407,30 @@ commit card notes only when no worker's fast-forward is pending.
   included, and a copy is fix-first. Before a batch, the research worker
   pre-scans the queued cards for owners, existing copies, staleness and file
   overlap, and each assignment quotes its findings.
+- Tests live outside their module (Tavis, 2026-10-28, `AGENTS.md`): `foo.rs`
+  declares `#[cfg(test)] mod tests;` and the tests go in `foo/tests.rs`. A
+  module's test files share its allowed paths (`PROTOCOL.md`). Code volume is
+  tracked with `scripts/loc_split.py` (production versus test over time;
+  `--audit` lists inline test code and large fixtures).
+- No loading states, ever (Tavis, 2026-10-28, hard rule; window plan
+  `decision-no-loading-states`): a pane keeps its previous complete content
+  until the replacement is ready; only work past its deadline may say so.
+  Reject any branch that shows "Loading…", a spinner, placeholder or blank
+  flash.
+- Preview staleness (Tavis, 2026-10-28, `decision-preview-staleness`): a
+  retained preview loaded or validated within five seconds is reused as is,
+  no revalidation; older ones validate with one worker stat against
+  `FileStamp`; opening a file always shows current content (C967). An
+  optional checksum of only the previewed byte range is parked as C965.
+- Outside load: when ergodis builds or benchmarks, a quiet-host window is not
+  possible and Tavis is not asked to pause it; switch a card's cost
+  measurement to pinned instruction counts unless it is about latency, and
+  record the substitution on the card.
+- Scope extensions to an existing shared owner (another row producer, a
+  constructor) are fine when they extend that owner; ask the worker for the
+  complete remaining list in one question instead of one file at a time. A
+  constructor change keeps the old signature as a one-line delegation
+  rather than editing every caller.
 - "No more task starts" (2026-10-26) means the workers finish their current
   cards to `ready` and the supervisor lands them; it does not mean pause or
   WIP commits.

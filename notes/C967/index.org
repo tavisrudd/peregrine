@@ -50,7 +50,8 @@ Reuse: =FileMonitor= and its observation path, =ResourceData::retained_file_is_u
 and =FileStamp= in [[file-rev:b3bf364e:src/resource.rs][src/resource.rs]], the
 guarded reload transaction and loader, and the two acceptance regressions
 codex-4 wrote under C761 (=x d= keyboard acceptance and the buffer picker's
-Enter), which fail on main.
+Enter), which fail on main; they are kept as commit =3daacdbc= on the
+=archive/C967-opening-regressions= branch.
 
 Origin: found by C761 on 2026-10-28 while checking whether the monitor already
 made opening current; the gap predates C761.
