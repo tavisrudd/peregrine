@@ -754,6 +754,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-27 Tue 17:06] [[file:../C954/index.org][C954]] — landed 7c77f450 79b925b9; colours follow on C957
 - [2026-10-27 Tue 17:23] [[file:../C955/index.org][C955]] — landed 49bcac59 (cherry-pick of 9b362dbc); accepted 0.03-0.08% motion increase
 - [2026-10-27 Tue 17:29] [[file:../C956/index.org][C956]] — no defect; landed 5cef9dfb (docs + serial-batch test)
+- [2026-10-27 Tue 20:58] [[file:../C757/index.org][C757]] — CANCELLED: stale: C786 link-candidate bits removed the scan
 * meta
 :PROPERTIES:
 :LANE:     org-view

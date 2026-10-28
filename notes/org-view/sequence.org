@@ -73,7 +73,6 @@ lowest risk to highest.
 
 - [[file:../C792/index.org][C792]] — Terminal scroll regions for retained-row scrolls.
 - [[file:../C756/index.org][C756]] — Source-view readiness and styling lookups per frame.
-- [[file:../C757/index.org][C757]] — Comment link scan cached with prepared rows.
 - [[file:../C761/index.org][C761]] — Pickers prefetch neighbouring previews within a budget.
 - [[file:../C762/index.org][C762]] — Views prepare the pages above and below while idle.
 - [[file:../C747/index.org][C747]] — Directory previews prepared at the pane size.
