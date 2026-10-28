@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C763
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User 2026-10-21
 :CREATED_BY: opus-5.5-medium
@@ -18,6 +18,11 @@ CLOCK: [2026-10-27 Tue 20:55]--[2026-10-27 Tue 21:14] => 0:19
 CLOCK: [2026-10-27 Tue 21:14]--[2026-10-27 Tue 21:16] => 0:02
 CLOCK: [2026-10-27 Tue 21:22]--[2026-10-27 Tue 21:23] => 0:01
 CLOCK: [2026-10-27 Tue 21:24]--[2026-10-27 Tue 21:25] => 0:01
+CLOCK: [2026-10-27 Tue 21:27]--[2026-10-27 Tue 21:52] => 0:25
+CLOCK: [2026-10-27 Tue 21:53]--[2026-10-27 Tue 21:55] => 0:02
+CLOCK: [2026-10-27 Tue 21:55]--[2026-10-27 Tue 21:57] => 0:02
+CLOCK: [2026-10-27 Tue 21:58]--[2026-10-27 Tue 22:07] => 0:09
+CLOCK: [2026-10-27 Tue 22:21]--[2026-10-27 Tue 22:22] => 0:01
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -69,6 +74,40 @@ CLOCK: [2026-10-27 Tue 21:24]--[2026-10-27 Tue 21:25] => 0:01
 - Clock-out [2026-10-27 Tue 21:25]
   Agent: gpt-6.1-terra-high
   Session-ID: 01a180a2-fe81-7080-aa12-2313ca9e7be7
+- Clock-in [2026-10-27 Tue 21:27]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180a2-fe81-7080-aa12-2313ca9e7be7
+- Clock-out [2026-10-27 Tue 21:52]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180a2-fe81-7080-aa12-2313ca9e7be7
+- Clock-in [2026-10-27 Tue 21:53]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180a2-fe81-7080-aa12-2313ca9e7be7
+- Clock-out [2026-10-27 Tue 21:55]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180a2-fe81-7080-aa12-2313ca9e7be7
+- Clock-in [2026-10-27 Tue 21:55]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180a2-fe81-7080-aa12-2313ca9e7be7
+- Clock-out [2026-10-27 Tue 21:57]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180a2-fe81-7080-aa12-2313ca9e7be7
+- Clock-in [2026-10-27 Tue 21:58]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180a2-fe81-7080-aa12-2313ca9e7be7
+- Clock-out [2026-10-27 Tue 22:07]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180a2-fe81-7080-aa12-2313ca9e7be7
+- Clock-in [2026-10-27 Tue 22:21]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180a2-fe81-7080-aa12-2313ca9e7be7
+- Clock-out [2026-10-27 Tue 22:22]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180a2-fe81-7080-aa12-2313ca9e7be7
+- Card state STARTED → DONE [2026-10-27 Tue 22:22]
+  Note: landed 69e7ddf9 3a7f68e2 (code), 2309271c..d685121d (reroot observer); reroot ~9% faster, parity
+  Agent: opus-5.5-medium
+  Session-ID: 709ab492-e1e9-4f79-acb0-dff21820886f
 :END:
 #+title: C763 — Directory menus prepare the parent and selected trees
 #+date: 2026-10-21
@@ -139,21 +178,21 @@ a second speculative mechanism, source preview prefetch, and new global caches.
 Do not enable the startup experiment globally as a substitute for reroot support.
 
 Done when:
-- [ ] A failing-on-main test prepares an ordinary directory's parent or selected
+- [X] A failing-on-main test prepares an ordinary directory's parent or selected
   child while idle and consumes the matching ready product on C-l/RET. A pending
   product is cancelled without waiting; ordinary loading remains the fallback.
-- [ ] One typed speculative owner includes target root, origin runtime/window,
+- [X] One typed speculative owner includes target root, origin runtime/window,
   policy, selection generation, dimensions and faces; at most the approved
   parent/child budget is retained and stale/oversized products are retired.
-- [ ] Fresh scan/exact-comparison tests cover directory, ignore/exclude changes,
+- [X] Fresh scan/exact-comparison tests cover directory, ignore/exclude changes,
   symlinks, cancellation and partial discovery. Foreground admission reuses rows
   only after that proof; metadata/discovery obtain fresh ordinary ownership.
-- [ ] A ready hit needs only one final publication after validation, with no
+- [X] A ready hit needs only one final publication after validation, with no
   redundant row preparation. If ingress-to-first-frame is still required,
   stop until an approved invalidation/snapshot policy makes it achievable.
-- [ ] Private-terminal x d parent/child checks at 100 and 54 columns inspect
+- [X] Private-terminal x d parent/child checks at 100 and 54 columns inspect
   query reset, cancellation and changed-directory behavior in opened screenshots.
-- [ ] One named comparison, directory-reroot A/B, follows the retained
+- [X] One named comparison, directory-reroot A/B, follows the retained
   interleaved/A-A recipe on ~/src and ~/src/org-view with output parity,
   explicitly separating validation from saved row preparation. Quiet-host
   approval precedes wall timing. Retained payload and finite idle work obey
@@ -166,10 +205,15 @@ freshness or introduce a second per-view prefetch implementation.
 
 Decisions (supervisor, 2026-10-21): directory-only slice (x d's C-l parent and RET selected directory); M-z is excluded because its C-l restores an in-memory scope. Fresh, policy-aware validation runs before a prepared tree is shown, so "within one frame" includes that check; showing a possibly stale tree would be a new product decision. Budget: one in-flight prefetch job, sharing the existing accounted-capacity limits across parent and child.
 
-* TODO Scope/freshness decision
+* DONE Scope/freshness decision
 :PROPERTIES:
 :ID: org:01a15fa7-b277-76ab-bba4-f727a9be2ad9
 :ADDED: [2026-10-21 Wed 11:09]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-27 Tue 22:21] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180a2-fe81-7080-aa12-2313ca9e7be7
 :END:
 
 Approve the directory-only slice and clarify the publication gate before coding or increasing speculative state.
@@ -229,10 +273,15 @@ Approve. No defects.
    validation cost separated from saved preparation. Terminal checks remain
    at 100 and 54 columns; quiet-host approval precedes wall timing.
 
-* TODO Root-target tickets
+* DONE Root-target tickets
 :PROPERTIES:
 :ID: org:01a16102-b142-74ec-908f-2d3af3ae9372
 :ADDED: [2026-10-21 Wed 17:28]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-27 Tue 22:21] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180a2-fe81-7080-aa12-2313ca9e7be7
 :END:
 
 extend the existing owner to budget parent/child products and consume them through the existing validated loader.
@@ -264,7 +313,7 @@ body-paint adapter.
 :ID: org:01a180b7-73db-71ca-9d76-cf30625d3961
 :ADDED: [2026-10-27 Tue 21:14]
 :END:
-Commit =b527210c= extends the session's existing speculative owner with one
+Commit =69e7ddf9= extends the session's existing speculative owner with one
 job for parent and selected-child products. Their combined retained capacity
 stays within the original budget. Fresh policy-aware scans and exact facts
 comparison gate reuse through the shared loader. Pending tickets cancel without
@@ -279,7 +328,7 @@ parent and child navigation, changed parent listings and cancellation. Opened
 screenshots showed aligned trees and prompts at both widths. The complete
 workspace suite passes on the rebased tip. Freshness validation, ticket
 lifecycle and fixture setup share their existing owners; the borrowed key
-keeps unchanged post-frame checks allocation-free. Commit =4de095ad= shares
+keeps unchanged post-frame checks allocation-free. Commit =3a7f68e2= shares
 the cancellation gate and parameterizes the directory navigation fixture while
 retaining both reroot targets and their allocation and reuse checks.
 
@@ -289,6 +338,7 @@ retaining both reroot targets and their allocation and reuse checks.
 :ADDED: [2026-10-27 Tue 21:22]
 :END:
 Commit =b527210c=: fix first. One defect.
+The later [[id:org:01a180e8-0f27-761b-bf35-9877208bf81a][comparison result]] completes the deferred measurement.
 
 1. P2, [[file-rev:69e7ddf9:src/tui/entry_view/speculative.rs][speculative.rs]], line 461:
    the new directory cancellation test copies the existing pending-project
@@ -343,26 +393,18 @@ wall-time measurement was run; these functional observations do not close
 the card's latency or idle-cost gates. No additional pre-existing defect
 was established.
 
-* TODO Reroot acceptance
+* DONE Reroot acceptance
 :PROPERTIES:
 :ID: org:01a16102-b142-74ec-908f-2d3968272a3f
 :ADDED: [2026-10-21 Wed 17:28]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-27 Tue 22:21] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180a2-fe81-7080-aa12-2313ca9e7be7
+:END:
 
 verify stale facts, cancellation and one final publication, then run the single comparison and record the actual remaining cost.
-
-* COMMENT grooming
-:PROPERTIES:
-:ID: org:01a16100-4cbb-77ee-ae0f-7c6149944057
-:ADDED: [2026-10-21 Wed 17:26]
-:END:
-
-** Codex-ready refinement 2026-10-21
-:PROPERTIES:
-:ID: org:01a16102-b142-74ec-908f-2d386f05146c
-:ADDED: [2026-10-21 Wed 17:28]
-:END:
-Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.
 
 ** Question for supervisor
 :PROPERTIES:
@@ -385,3 +427,107 @@ Supervisor answer: Do not extend =bench_ab.py= or add an observer. C750 is
 reworking =interaction_latency_check.py= for directory selection on real
 roots. After it lands, rerooting can become a step in that same observer under
 a later scope extension. Finish and report the code task now.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a180c3-7067-7600-a6f2-5bb9eb6a5db7
+:ADDED: [2026-10-27 Tue 21:27]
+:END:
+Extend the existing interaction-latency case contract and run loop with
+explicit parent and child reroot targets. Reuse its root preflight, semantic
+frame conditions, trace validation and input inventory; test wrong roots and
+stale or incomplete evidence in the existing Python tests. Report fresh load,
+exact validation and row preparation separately, including whether a ready
+product was reused. Document the case and run the retained interleaved A/B
+and A/A comparison only after quiet-host approval. The real-root contract uses
+the repository and a declared parent that the existing preflight proves.
+
+The planned case opens [[file-rev:3a7f68e2:README.md][the repository README]] at
+=~/src/org-view=; =C-l= proves the declared parent =~/src= and an anchored
+filter selects =org-view/= before =RET=. Six rotating control, candidate and
+A/A rounds use both 100- and 54-column widths, six pairs per arm, 500 ms
+minimum spacing and core 20, after one discarded warmup per arm and width.
+The control is =3054e9a0= and the candidate is =3a7f68e2=. This small cohort supports paired medians and
+parity, not a tail-percentile claim.
+
+The declared selection targets are
+[[file-rev:3a7f68e2:bench_test.py][bench_test.py]] and
+[[file-rev:3a7f68e2:bench_scroll.py][bench_scroll.py]], with preview markers
+=Checks that the benchmark scripts= and =Profile completed TUI frames=.
+The reroot filter is =^org\-view/$= and its child preview marker is
+=AGENTS.md=.
+
+The observer changes are in =2309271c= and =e5b00ac7=. Contract tests and
+strict Clippy pass. An untimed control preflight confirmed the initial
+repository root, parent root, anchored child selection and return. Both
+release arms and test executables were retained for the comparison.
+
+** Comparison limit
+:PROPERTIES:
+:ID: org:01a180dc-931b-73a5-af3a-07ed0828c14b
+:ADDED: [2026-10-27 Tue 21:55]
+:END:
+The first control warmup was stopped during its initial recursive inventory
+of =~/src=, before any viewer or timing sample. That single inventory was still
+running after more than a minute. The planned warmups and six three-arm rounds
+repeat inventories before and after each width, so proceeding projected beyond
+the supervisor's 30-minute ceiling. Cache warming could change the per-pass
+cost; no runtime or speedup conclusion follows from this stopped run.
+
+** Supervisor decision
+:PROPERTIES:
+:ID: org:01a180dc-e225-72a9-b4be-3947fcd4c8bf
+:ADDED: [2026-10-27 Tue 21:55]
+:END:
+Keep the recursive inventory for =~/src/org-view=. Fingerprint =~/src= by
+its immediate entries only: name, type, size and modification time. Document
+that limit in the measurement context. This is the final comparison attempt;
+if it fails, record the result and report =budget-spent=.
+
+Commit =d685121d= applies the bounded parent fingerprint; focused Python
+tests, formatting, strict Clippy and the focused Rust check pass.
+
+** Comparison result
+:PROPERTIES:
+:ID: org:01a180e8-0f27-761b-bf35-9877208bf81a
+:ADDED: [2026-10-27 Tue 22:07]
+:END:
+The final real-root comparison completed within the ceiling. Six rotating
+control, candidate and A/A rounds at each width retained six parent and child
+pairs per arm. The table gives application completed-result milliseconds as
+medians of round medians; ratios are medians of paired round ratios.
+
+| Width | Move   | Control | Candidate | A/A     | Candidate | A/A   |
+|       |        |      ms |        ms |      ms | / control | ratio |
+|-------+--------+---------+-----------+---------+-----------+-------|
+|   100 | Parent |   4.163 |     3.837 |   4.189 |     0.914 | 1.002 |
+|   100 | Child  |   4.454 |     4.120 |   4.432 |     0.918 | 0.991 |
+|    54 | Parent |   4.160 |     3.730 |   4.102 |     0.910 | 0.990 |
+|    54 | Child  |   4.429 |     4.035 |   6.138 |     0.858 | 1.262 |
+
+All captured parent and child screens matched across arms. Every candidate
+operation recorded one matching initial-content publication and explicit
+reuse after a fresh scan. Candidate median fresh scans were 0.215/0.209 ms
+for parent and 0.591/0.568 ms for child, at 100/54 columns; exact comparison
+was about 0.003 ms. The control's projection and installation medians were
+about 0.034–0.045 ms and 0.196–0.271 ms respectively. These worker spans can
+overlap and must not be added as critical-path times.
+
+The phone child A/A median was 6.138 ms versus 4.429 ms for control, showing
+substantial run variation. This small local cohort supports the paired
+medians and parity checks, not a p99, physical display or SSH claim. The parent
+fingerprint covers immediate entries; deeper changes outside the repository
+are not detected.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a16100-4cbb-77ee-ae0f-7c6149944057
+:ADDED: [2026-10-21 Wed 17:26]
+:END:
+
+** Codex-ready refinement 2026-10-21
+:PROPERTIES:
+:ID: org:01a16102-b142-74ec-908f-2d386f05146c
+:ADDED: [2026-10-21 Wed 17:28]
+:END:
+Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.

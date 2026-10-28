@@ -757,6 +757,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-27 Tue 20:58] [[file:../C757/index.org][C757]] — CANCELLED: stale: C786 link-candidate bits removed the scan
 - [2026-10-27 Tue 21:25] [[file:../C750/index.org][C750]] — landed eeb0536c..3054e9a0
 - [2026-10-27 Tue 22:17] [[file:../C747/index.org][C747]] — landed 6e4e89c0; measurement replaced by regression + fast-tier equivalence
+- [2026-10-27 Tue 22:22] [[file:../C763/index.org][C763]] — landed 69e7ddf9 3a7f68e2 (code), 2309271c..d685121d (reroot observer); reroot ~9% faster, parity
 * meta
 :PROPERTIES:
 :LANE:     org-view
