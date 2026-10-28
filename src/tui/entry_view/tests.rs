@@ -5013,6 +5013,7 @@ fn refresh_definition_changes_cancel_intent_without_a_query_key() {
         "narrow",
         "parent",
         "paste",
+        "revision",
     ] {
         let mut entries = EntryWindow::new(
             &SOURCE,
@@ -5025,6 +5026,29 @@ fn refresh_definition_changes_cancel_intent_without_a_query_key() {
         entries.size = (100, 20);
         entries.schedule();
         settle(&mut entries);
+        if change == "revision" {
+            entries.command_text(Command::InputSelfInsert, "a");
+            settle(&mut entries);
+            entries.named_command(Command::EntryNextMatch);
+            assert_eq!(
+                entries.selected_target().unwrap().0,
+                entries.root().join("beta")
+            );
+            entries.revision += 1;
+            entries.schedule();
+            settle(&mut entries);
+            assert_eq!(
+                entries.selected_target().unwrap().0,
+                entries.root().join("beta")
+            );
+            entries.command_text(Command::InputSelfInsert, " ");
+            settle(&mut entries);
+            assert_eq!(
+                entries.selected_target().unwrap().0,
+                entries.root().join("alpha")
+            );
+            continue;
+        }
         if change == "parent" {
             assert!(matches!(entries.narrow_or_accept(), Action::Handled));
             settle(&mut entries);

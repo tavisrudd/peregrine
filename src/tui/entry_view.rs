@@ -1999,7 +1999,9 @@ impl EntryWindow {
         if self.opening_pending || self.unprepared {
             return;
         }
+        let definition_generation = self.selection_work.definition_generation;
         self.set_query_definition();
+        let definition_changed = definition_generation != self.selection_work.definition_generation;
         self.pointer_generation = self.pointer_generation.wrapping_add(1);
         self.projection_generation = self.projection_generation.wrapping_add(1);
         self.job = None;
@@ -2028,7 +2030,7 @@ impl EntryWindow {
                     .is_some_and(|key| key.query == self.query);
             self.query_generation = self.query_generation.wrapping_add(1);
             let retired_query = self.query_facts.take();
-            if self.snapshot.narrows_directories() {
+            if definition_changed && self.snapshot.narrows_directories() {
                 self.reset_tree_focus = true;
             }
             let key = QueryKey {
