@@ -79,6 +79,26 @@ impl Drop for Tree {
     }
 }
 
+fn assert_cancelled(operation: impl FnOnce(&WorkerPermit) -> bool + Send + 'static) {
+    let (started_tx, started_rx) = std::sync::mpsc::channel();
+    let (release_tx, release_rx) = std::sync::mpsc::channel();
+    let (result_tx, result_rx) = std::sync::mpsc::channel();
+    let job = crate::worker::WorkerJob::spawn("directory cancellation test", move |permit| {
+        started_tx.send(()).unwrap();
+        release_rx.recv().unwrap();
+        result_tx.send(operation(permit)).unwrap();
+        Ok(())
+    });
+    started_rx
+        .recv_timeout(std::time::Duration::from_secs(3))
+        .unwrap();
+    drop(job);
+    release_tx.send(()).unwrap();
+    assert!(result_rx
+        .recv_timeout(std::time::Duration::from_secs(3))
+        .unwrap());
+}
+
 #[test]
 fn scanner_clean_name_packing_has_no_per_entry_allocations() {
     use std::ffi::OsStr;
@@ -942,27 +962,14 @@ fn compacted_chain_elision_keeps_the_tail_and_remaps_surviving_matches() {
     // A superseded worker must not replace the retained plan.
     let facts = std::sync::Arc::new(facts);
     let query = std::sync::Arc::new(query);
-    let (started_tx, started_rx) = std::sync::mpsc::channel();
-    let (release_tx, release_rx) = std::sync::mpsc::channel();
-    let (done_tx, done_rx) = std::sync::mpsc::channel();
     let worker_facts = facts.clone();
     let worker_query = query.clone();
     let layouts_before = query.layout_calls();
-    let job = crate::worker::WorkerJob::spawn("directory-plan-cancel-test", move |permit| {
-        started_tx.send(()).unwrap();
-        release_rx.recv().unwrap();
-        let result = worker_query.project_reusing(&worker_facts, 3, 54, None, permit);
-        done_tx.send(result.is_err()).unwrap();
-        Ok(())
+    assert_cancelled(move |permit| {
+        worker_query
+            .project_reusing(&worker_facts, 3, 54, None, permit)
+            .is_err()
     });
-    started_rx
-        .recv_timeout(std::time::Duration::from_secs(3))
-        .unwrap();
-    drop(job);
-    release_tx.send(()).unwrap();
-    assert!(done_rx
-        .recv_timeout(std::time::Duration::from_secs(3))
-        .unwrap());
     assert_eq!(query.layout_calls(), layouts_before);
     let fresh = query.project_reusing(&facts, 3, 54, None, &permit).unwrap();
     assert_eq!(query.layout_calls(), layouts_before + 1);
@@ -1267,23 +1274,10 @@ fn depth_limit_and_worker_cancellation_are_observed() {
     .unwrap();
     assert_eq!(facts.limit, Some(Limit::Depth));
     assert!(!(1..facts.len()).any(|entry| facts.label(entry) == "needle.rs"));
-    let (started_tx, started_rx) = std::sync::mpsc::channel();
-    let (continue_tx, continue_rx) = std::sync::mpsc::channel();
-    let (result_tx, result_rx) = std::sync::mpsc::channel();
     let root = tree.0.clone();
-    let job = crate::worker::WorkerJob::spawn("Directory cancellation test", move |permit| {
-        started_tx.send(()).unwrap();
-        continue_rx.recv().unwrap();
-        let result = Facts::scan(&root, Policy::default(), Limits::default(), permit);
-        result_tx.send(result.is_err()).unwrap();
-        Ok(())
+    assert_cancelled(move |permit| {
+        Facts::scan(&root, Policy::default(), Limits::default(), permit).is_err()
     });
-    started_rx.recv().unwrap();
-    drop(job);
-    continue_tx.send(()).unwrap();
-    assert!(result_rx
-        .recv_timeout(std::time::Duration::from_secs(2))
-        .unwrap());
 }
 
 #[test]
