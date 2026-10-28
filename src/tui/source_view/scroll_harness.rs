@@ -216,6 +216,7 @@ fn run_scroll(
     let mut emitted_bytes = 0;
     let mut eligible_frames = 0;
     let mut shifted_frames = 0;
+    let mut terminal_scroll_frames = 0;
     let mut frame = super::super::Canvas::default();
     let mut painted = Vec::with_capacity(16 * 1024);
     let mut presenter = super::super::ScreenPresenter::new(true);
@@ -262,6 +263,7 @@ fn run_scroll(
             .present(&mut painted, &mut frame)
             .expect("paint source frame");
         emitted_bytes += painted.len();
+        terminal_scroll_frames += usize::from(presenter.last_terminal_scroll());
         presented_layout = Some(view.frame_layout());
         let total = started.elapsed().as_micros();
         if total > worst.0 {
@@ -318,6 +320,10 @@ fn run_scroll(
             eligible_frames > 0 && shifted_frames > 0,
             "settled scroll did not reuse rows"
         );
+        assert!(
+            terminal_scroll_frames > 0,
+            "settled scroll did not move the terminal"
+        );
     }
     if matches!(body_mode, BodyMode::VerifyFull | BodyMode::VerifyRetained) {
         return;
@@ -339,7 +345,7 @@ fn run_scroll(
         "visible syntax never arrived"
     );
     eprintln!(
-        "{} {}{} size={}x{} steps={} lines={}-{} frame_us p50={} p95={} p99={} max={} over_8ms={} output_kib={} output_bytes={} eligible_frames={} shifted_frames={} cache_misses={} warmup_ms={} settle_ms={} full_cache={} worst_step={} worst_handle_us={} worst_poll_us={} worst_draw_us={}",
+        "{} {}{} size={}x{} steps={} lines={}-{} frame_us p50={} p95={} p99={} max={} over_8ms={} output_kib={} output_bytes={} eligible_frames={} shifted_frames={} terminal_scroll_frames={} cache_misses={} warmup_ms={} settle_ms={} full_cache={} worst_step={} worst_handle_us={} worst_poll_us={} worst_draw_us={}",
         input.name(),
         if preparation == Preparation::Cold { "cold" } else if view.full_eligible { "warm" } else { "settled" },
         if sweep { " sweep" } else { "" },
@@ -357,6 +363,7 @@ fn run_scroll(
         emitted_bytes,
         eligible_frames,
         shifted_frames,
+        terminal_scroll_frames,
         misses,
         warmup_ms,
         settle_started.elapsed().as_millis(),

@@ -555,6 +555,8 @@ pub(super) struct ScreenPresenter {
     scroll_regions: bool,
     /// A failed frame may leave the terminal parser or scroll margins unknown.
     recovery_needed: bool,
+    #[cfg(test)]
+    last_terminal_scroll: bool,
     cursor: Option<(usize, usize)>,
     cursor_known: bool,
     /// One complete encoded update, reused across frames.
@@ -807,6 +809,11 @@ impl ScreenPresenter {
     pub(super) fn presented_serial(&self) -> Option<u64> {
         self.accepted_serial
     }
+    #[cfg(test)]
+    pub(super) fn last_terminal_scroll(&self) -> bool {
+        self.last_terminal_scroll
+    }
+
     /// Rows and bytes the last `present` wrote.
     pub(super) fn last_written(&self) -> Written {
         self.written
@@ -1045,6 +1052,10 @@ impl ScreenPresenter {
         }
         self.recovery_needed = false;
         composer.commit();
+        #[cfg(test)]
+        {
+            self.last_terminal_scroll = scroll.is_some();
+        }
         self.pointer_hand = self.pointer_wanted;
         canvas
             .positions

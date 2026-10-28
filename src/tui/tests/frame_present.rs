@@ -12,6 +12,7 @@ struct TestOutput {
     fail_flush: bool,
     fail_flush_once: bool,
     fail_at: Option<usize>,
+    fail_persist: bool,
     region_changed: bool,
     marks: usize,
     first_write: Option<Instant>,
@@ -24,6 +25,7 @@ impl TestOutput {
             fail_flush: false,
             fail_flush_once: false,
             fail_at: None,
+            fail_persist: false,
             region_changed: false,
             marks: 0,
             first_write: None,
@@ -37,7 +39,7 @@ impl Write for TestOutput {
         if let Some(limit) = self.fail_at {
             let count = limit.saturating_sub(self.bytes.len()).min(bytes.len());
             if count == 0 {
-                self.fail_at = None;
+                if !self.fail_persist { self.fail_at = None; }
                 return Err(io::Error::other("injected short write"));
             }
             self.bytes.extend_from_slice(&bytes[..count]);
@@ -1904,18 +1906,31 @@ fn scrolling_one_window_keeps_another_windows_tree_pane() {
     assert!(stable_layouts > 0, "exercise retained trees after the header transition");
 }
 
+fn settled_scroll_session(
+    fixture: &Fixture, source: bool, width: usize, capability: bool, output: &mut TestOutput,
+) -> SessionRuntime {
+    let mut session = cursor_test_session(fixture, width, source);
+    session.frame.display.presenter = super::super::presenter::ScreenPresenter::new(capability);
+    settle_scroll_session(&mut session, output);
+    session
+}
+
+fn settle_scroll_session(session: &mut SessionRuntime, output: &mut TestOutput) {
+    settle_retention_layout(session);
+    session.navigation.window_mut().scroll(10);
+    settle_retention_layout(session);
+    for _ in 0..3 {
+        present(session, output).unwrap();
+        frame_present::verify_presented(session, "settled scroll baseline").unwrap();
+    }
+}
+
 #[test]
 fn scrolling_a_stable_body_repaints_only_exposed_and_effect_rows() {
     let mut counts = Vec::new();
     for (source, width) in [(false, 54), (false, 100), (true, 54), (true, 100)] {
         let fixture = Fixture::new("retained-scroll-body");
-        let mut session = cursor_test_session(&fixture, width, source);
-        settle_retention_layout(&mut session);
-        session.navigation.window_mut().scroll(10);
-        settle_retention_layout(&mut session);
-        for _ in 0..3 {
-            publish_checked(&mut session, "stable body before scroll");
-        }
+        let mut session = settled_scroll_session(&fixture, source, width, false, &mut TestOutput::new());
         for delta in [1, 1, -1] {
             let previous_top = cursor_rows(&session).top;
             session.navigation.window_mut().scroll(delta);
@@ -1946,14 +1961,10 @@ fn scrolling_a_stable_body_repaints_only_exposed_and_effect_rows() {
 fn retained_scroll_emits_bounded_terminal_movement() {
     for width in [100, 54] {
         let fixture = Fixture::new("terminal-scroll-region");
-        let mut sessions = [cursor_test_session(&fixture, width, true), cursor_test_session(&fixture, width, true)];
-        sessions[0].frame.display.presenter = super::super::presenter::ScreenPresenter::new(true);
-        for session in &mut sessions {
-            settle_retention_layout(session);
-            session.navigation.window_mut().scroll(10);
-            settle_retention_layout(session);
-            for _ in 0..3 { publish_checked(session, "terminal scroll baseline"); }
-        }
+        let mut sessions = [
+            settled_scroll_session(&fixture, true, width, true, &mut TestOutput::new()),
+            settled_scroll_session(&fixture, true, width, false, &mut TestOutput::new()),
+        ];
         for delta in [1, -1] {
             let mut sizes = [0; 2];
             for (index, session) in sessions.iter_mut().enumerate() {
@@ -1974,25 +1985,68 @@ fn retained_scroll_emits_bounded_terminal_movement() {
 
 #[test]
 fn terminal_scroll_write_failure_repaints_before_returning() {
-    for fail_at in [Some(0), Some(5), Some(15), Some(30), None] {
-        let fixture = Fixture::new("terminal-scroll-recovery");
-        let mut session = cursor_test_session(&fixture, 100, true);
-        session.frame.display.presenter = super::super::presenter::ScreenPresenter::new(true);
-        settle_retention_layout(&mut session);
-        session.navigation.window_mut().scroll(10);
-        settle_retention_layout(&mut session);
-        for _ in 0..3 { publish_checked(&mut session, "recovery baseline"); }
+    let fixture = Fixture::new("terminal-scroll-recovery");
+    let setup = || {
+        let mut session = settled_scroll_session(&fixture, false, 54, true, &mut TestOutput::new());
         session.navigation.window_mut().scroll(1);
+        session
+    };
+    let mut reference = setup();
+    let mut complete = TestOutput::new();
+    present(&mut reference, &mut complete).unwrap();
+    assert!(complete.bytes.windows(3).any(|bytes| bytes == b"\x1b[M"));
+    for cut in 0..=complete.bytes.len() {
+        let mut session = setup();
         let mut output = TestOutput::new();
-        output.fail_at = fail_at;
-        output.fail_flush_once = fail_at.is_none();
-        assert!(present(&mut session, &mut output).is_err());
+        output.fail_at = (cut < complete.bytes.len()).then_some(cut);
+        output.fail_flush_once = cut == complete.bytes.len();
+        assert!(present(&mut session, &mut output).is_err(), "cut {cut}");
         assert!(session.frame.display.presenter.presented_serial().is_none());
         let reset = b"\x18\x1b\\\x1b[r\x1b[?6l";
-        assert!(output.bytes.windows(reset.len()).any(|part| part == reset));
+        assert!(output.bytes[cut..].starts_with(reset), "cut {cut}");
         assert!(session.frame.display.presenter.last_written().rows >= 30);
         present(&mut session, &mut TestOutput::new()).unwrap();
         frame_present::verify_presented(&mut session, "recovered terminal scroll").unwrap();
+    }
+}
+
+#[test]
+fn failed_scroll_recovery_resets_before_retrying() {
+    let fixture = Fixture::new("failed-scroll-recovery");
+    let mut baseline = TestOutput::new();
+    let mut session = settled_scroll_session(&fixture, false, 54, true, &mut baseline);
+    session.navigation.window_mut().scroll(1);
+    let mut probe = TestOutput::new();
+    let draft = frame_present::prepare_owned(&mut session, false, false).unwrap().unwrap();
+    publish_draft(&mut session, &mut probe, draft);
+    assert!(probe.bytes.windows(3).any(|bytes| bytes == b"\x1b[M"));
+    let margins_end = probe.bytes.windows(1).position(|byte| byte == b"r").unwrap() + 1;
+
+    let mut failed_baseline = TestOutput::new();
+    let mut session = settled_scroll_session(&fixture, false, 54, true, &mut failed_baseline);
+    session.navigation.window_mut().scroll(1);
+    let mut output = TestOutput::new();
+    output.fail_at = Some(margins_end);
+    output.fail_persist = true;
+    assert!(present(&mut session, &mut output).is_err());
+    assert!(session.frame.display.presenter.presented_serial().is_none());
+    let partial = output.bytes.clone();
+    let mut retry = TestOutput::new();
+    retry.fail_at = Some(3);
+    retry.fail_persist = true;
+    assert!(present(&mut session, &mut retry).is_err());
+    assert!(session.frame.display.presenter.presented_serial().is_none());
+    assert_eq!(retry.bytes, b"\x18\x1b\\");
+    output = TestOutput::new();
+    present(&mut session, &mut output).unwrap();
+    assert!(output.bytes.starts_with(b"\x18\x1b\\\x1b[r\x1b[?6l"));
+    frame_present::verify_presented(&mut session, "retry after failed recovery").unwrap();
+    if std::env::var_os("OV_C792_RECOVERY_REPLAY").is_some() {
+        let hex = |bytes: &[u8]| bytes.iter().map(|byte| format!("{byte:02x}")).collect::<String>();
+        let expected = [baseline.bytes.as_slice(), probe.bytes.as_slice()].concat();
+        let actual = [failed_baseline.bytes.as_slice(), partial.as_slice(), retry.bytes.as_slice(),
+            output.bytes.as_slice()].concat();
+        println!("C792_RECOVERY {} {}", hex(&expected), hex(&actual));
     }
 }
 
@@ -2006,10 +2060,7 @@ fn scrolling_retains_source_link_hit_geometry() {
         .collect();
     fs::write(&path, source).unwrap();
     let mut session = rust_session_from_path(&fixture, 100, path);
-    settle_retention_layout(&mut session);
-    session.navigation.window_mut().scroll(10);
-    settle_retention_layout(&mut session);
-    for _ in 0..3 { publish_checked(&mut session, "stable source links"); }
+    settle_scroll_session(&mut session, &mut TestOutput::new());
     let layout = session.frame.display.presented;
     let hits = session.navigation.source_view.as_mut().unwrap()
         .retained_link_hits().unwrap().clone();
