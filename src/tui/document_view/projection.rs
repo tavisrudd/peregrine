@@ -742,6 +742,20 @@ impl App {
         height: usize,
         prepared: Option<SharedRender>,
     ) {
+        self.reflow_with_options(width, height, prepared, false);
+    }
+
+    pub(super) fn reflow_preview(&mut self, width: usize, height: usize) {
+        self.reflow_with_options(width, height, None, true);
+    }
+
+    fn reflow_with_options(
+        &mut self,
+        width: usize,
+        height: usize,
+        prepared: Option<SharedRender>,
+        bounded: bool,
+    ) {
         let hovered = self.capture_link_hover();
         let precise_point = self.source_point().cloned();
         if let Some(point) = precise_point.as_ref() {
@@ -752,11 +766,11 @@ impl App {
                 });
         }
         self.synchronize_buffer_state();
-        let body_width = self
+        let body = self
             .layout_for_size(ScreenSize { width, height })
             .rects
-            .body
-            .width;
+            .body;
+        let body_width = body.width;
         let render_width = window::render_width(body_width);
         self.rendered_width = body_width;
         self.rendered_height = height;
@@ -799,11 +813,13 @@ impl App {
         self.view_key = match prepared {
             Some(prepared) => {
                 self.view = prepared;
+                self.partial_render = false;
                 None
             }
             None => {
-                self.render_rows(render_width);
-                Some(self.render_key(render_width))
+                self.render_rows(render_width, bounded.then_some(body.height));
+                self.partial_render = bounded && self.view.row_count() >= body.height;
+                (!bounded).then(|| self.render_key(render_width))
             }
         };
         self.fallback_unreported = self
@@ -946,7 +962,15 @@ impl App {
     /// Render this window's source at `render_width`, in place: into the
     /// window's own rows and arenas when it alone holds them, otherwise into
     /// fresh rows, leaving the shared render untouched.
-    fn render_rows(&mut self, render_width: usize) {
+    fn render_rows(&mut self, render_width: usize, row_limit: Option<usize>) {
+        let starts = self.source_byte_base == 0;
+        let title = org_title_row(self, starts, render_width);
+        let cards = org_card_link_rows(self, starts, render_width);
+        let row_limit = row_limit.map(|limit| {
+            let mut leading = RenderOutput::default();
+            prepend_org_leading_rows(&mut leading, title.as_deref(), cards.as_ref());
+            limit.saturating_sub(leading.source_lines.len()).max(1)
+        });
         if Arc::get_mut(&mut self.view).is_none() {
             self.view = super::empty_render();
         }
@@ -955,7 +979,7 @@ impl App {
             self.buffer.prepared_document().conversion_facts(),
             self.source_byte_base,
         );
-        self.renderer.render(
+        self.renderer.render_with_budget(
             &crate::render::RenderInput {
                 source: &self.source,
                 width: render_width,
@@ -968,11 +992,9 @@ impl App {
                 todo: Some(self.buffer.prepared_document().todo_keywords()),
             },
             view,
+            row_limit,
         );
         view.bind_positions(self.buffer.prepared_document(), self.source_byte_base);
-        let starts = self.source_byte_base == 0;
-        let title = org_title_row(self, starts, render_width);
-        let cards = org_card_link_rows(self, starts, render_width);
         let view = Arc::get_mut(&mut self.view).expect("unshared rows");
         prepend_org_leading_rows(view, title.as_deref(), cards.as_ref());
         let view = Arc::get_mut(&mut self.view).expect("unshared rows");

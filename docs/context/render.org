@@ -472,11 +472,17 @@ inputs count toward the query byte budget.
   the one entry every render goes through (=render_view*= make a fresh one; a document
   window keeps its own, so its arenas are reused): it runs the fused pass and, when the
   pass refuses the text (=Unsupported=, kept in =RenderOutput::fallback=), the reference renderer (orgize's parse, inline markup, drawers,
-  paragraphs). =src/render/fused.rs=: the fused pass, one forward pass from Org source
-  to rows with no parse tree, whose warm render allocates nothing; it refuses Markdown,
+  paragraphs). A Start preview can supply a displayed-row budget to this same
+  renderer after canonical document preparation. The fused and reference passes
+  carry that limit through paragraph wrapping, table cells and block rows; the
+  ordinary full render remains available. Structure and conversion context may
+  still require work beyond the emitted rows. =src/render/fused.rs=: the fused
+  pass, one forward pass from Org source to rows with no parse tree, whose warm render allocates nothing; it refuses Markdown,
   literal spans, unproved nested fold contexts, highlighted blocks and
   the Org objects it does not cover yet. =src/render/code.rs=: source blocks and
-  =CodeHighlightCache=. Background block results use the shared
+  =CodeHighlightCache=. Block spans retain complete source context while the
+  background highlighter emits only their admitted rows; a different row extent
+  invalidates the cache. Background block results use the shared
   =worker::ui_channel= with =SOURCE_RESULTS=, so completion wakes collection
   even for parked windows and previews. Document windows and viewport stand-ins
   keep a compact pending-cache workset beside the cache vector. Projection

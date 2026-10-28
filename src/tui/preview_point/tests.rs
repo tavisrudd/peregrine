@@ -246,6 +246,22 @@ fn included_resource_click_is_rejected_before_point_mutation() {
 
 #[test]
 fn loaded_org_picker_click_after_wheel_retains_exact_point() {
+    fn scroll_loaded(buffer: &mut super::super::navigation::Buffer) {
+        buffer.view_mut().scroll_preview(1);
+        let deadline = Instant::now() + std::time::Duration::from_secs(10);
+        loop {
+            buffer.poll_geometry(std::time::Duration::ZERO);
+            if matches!(buffer, super::super::navigation::Buffer::Document(document) if !document.app.partial_render)
+            {
+                break;
+            }
+            assert!(Instant::now() < deadline, "full preview stage settled");
+            std::thread::yield_now();
+        }
+        for _ in 0..7 {
+            buffer.view_mut().scroll_preview(1);
+        }
+    }
     let text = (0..100)
         .map(|row| format!("* ROW_{row:03} preview content\n"))
         .collect::<String>();
@@ -271,10 +287,7 @@ fn loaded_org_picker_click_after_wheel_retains_exact_point() {
     };
     let mut buffer = super::super::navigation::load_preview(&permit, &request).unwrap();
     let id = witness(&navigation("* Host\n")).buffer;
-    let view = buffer.view_mut();
-    for _ in 0..8 {
-        view.scroll(1);
-    }
+    scroll_loaded(&mut buffer);
     let layout = buffer.frame_layout();
     let view = buffer.view_mut();
     let committed = view.preview_witness(id, layout);
@@ -305,9 +318,7 @@ fn loaded_org_picker_click_after_wheel_retains_exact_point() {
         ..request
     };
     let mut buffer = super::super::navigation::load_preview(&permit, &auxiliary_request).unwrap();
-    for _ in 0..8 {
-        buffer.view_mut().scroll(1);
-    }
+    scroll_loaded(&mut buffer);
     let owner = super::super::window::WindowRef {
         frame: super::super::window::FrameId(0),
         window: super::super::window::WindowId::FIRST,

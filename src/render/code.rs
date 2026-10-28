@@ -505,8 +505,20 @@ impl CodeBlock {
         source: &str,
         color: bool,
         drawn: Option<(usize, &mut Vec<Drawn>)>,
+        row_limit: Option<usize>,
     ) -> Vec<String> {
-        self.content_mapped::<false>(source, color, drawn, (0, &mut Vec::new()), None)
+        if row_limit.is_none() {
+            self.content_mapped::<false>(source, color, drawn, (0, &mut Vec::new()), None)
+        } else {
+            self.content_mapped_with_budget::<false>(
+                source,
+                color,
+                drawn,
+                (0, &mut Vec::new()),
+                None,
+                row_limit,
+            )
+        }
     }
     pub(super) fn content_mapped<const MAPPED: bool>(
         &mut self,
@@ -519,6 +531,22 @@ impl CodeBlock {
             &mut super::conversion::Layout,
             &mut Vec<super::provenance::Run>,
         )>,
+    ) -> Vec<String> {
+        self.content_mapped_with_budget::<MAPPED>(source, color, drawn, positions, recipe, None)
+    }
+
+    pub(super) fn content_mapped_with_budget<const MAPPED: bool>(
+        &mut self,
+        source: &str,
+        color: bool,
+        drawn: Option<(usize, &mut Vec<Drawn>)>,
+        positions: (usize, &mut Vec<super::provenance::Run>),
+        recipe: Option<(
+            &mut super::conversion::Joined,
+            &mut super::conversion::Layout,
+            &mut Vec<super::provenance::Run>,
+        )>,
+        row_limit: Option<usize>,
     ) -> Vec<String> {
         match recipe {
             Some((joined, layout, copies)) => {
@@ -536,6 +564,7 @@ impl CodeBlock {
                     drawn,
                     positions,
                     &mut recipe,
+                    row_limit,
                 );
                 // Block leases have been captured into layout; paragraph scratch
                 // must not inherit this producer's converted byte domain.
@@ -549,6 +578,7 @@ impl CodeBlock {
                 drawn,
                 positions,
                 &mut NoBlockRecipe,
+                row_limit,
             ),
         }
     }
@@ -560,9 +590,13 @@ impl CodeBlock {
         mut drawn: Option<(usize, &mut Vec<Drawn>)>,
         positions: (usize, &mut Vec<super::provenance::Run>),
         recipe: &mut R,
+        row_limit: Option<usize>,
     ) -> Vec<String> {
         let (base, mapped) = positions;
         mapped.clear();
+        if row_limit == Some(0) {
+            return Vec::new();
+        }
         self.source_runs.clear();
         self.content_runs.clear();
         let original_source = source;
@@ -701,6 +735,9 @@ impl CodeBlock {
                         written += row.len();
                         self.content_runs.clear();
                         rows.push(row);
+                        if row_limit.is_some_and(|limit| rows.len() >= limit) {
+                            return rows;
+                        }
                         content.clear();
                         if color {
                             super::provenance::appearance_if::<MAPPED>(
@@ -1005,6 +1042,7 @@ impl CodeHighlightCache {
         let same = self.span.start_byte == span.start_byte
             && self.span.end_byte == span.end_byte
             && self.span.indent == span.indent
+            && self.span.end_row - self.span.start_row == span.end_row - span.start_row
             && self.render_width == render_width.saturating_sub(span.indent);
         same.then(|| {
             self.span = span;
@@ -1026,6 +1064,7 @@ impl CodeHighlightCache {
             let label = self.label.clone();
             let indent = self.indent.clone();
             let width = self.render_width;
+            let row_limit = self.span.end_row - self.span.start_row;
             let syntax = self.syntax;
             let cancelled = Arc::clone(&self.cancelled);
             let started = crate::worker::try_spawn_named("ov-highlight-block", move || {
@@ -1041,7 +1080,10 @@ impl CodeHighlightCache {
                     let mut rows = vec![format!("{indent}{}", block.border(true, true))];
                     let header_len = raw.find('\n').map_or(raw.len(), |index| index + 1);
                     let mut next_byte = header_len;
-                    while next_byte < raw.len() && !cancelled.load(Ordering::Relaxed) {
+                    while next_byte < raw.len()
+                        && rows.len() < row_limit
+                        && !cancelled.load(Ordering::Relaxed)
+                    {
                         let rest = &raw[next_byte..];
                         let raw_len = rest.find('\n').map_or(rest.len(), |index| index + 1);
                         let line = rest[..raw_len].trim_end_matches(['\r', '\n']);
@@ -1050,7 +1092,7 @@ impl CodeHighlightCache {
                         } else {
                             rows.extend(
                                 block
-                                    .content(line, true, None)
+                                    .content(line, true, None, Some(row_limit - rows.len()))
                                     .into_iter()
                                     .map(|visual| format!("{indent}{visual}")),
                             );

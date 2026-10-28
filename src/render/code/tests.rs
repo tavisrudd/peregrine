@@ -12,7 +12,12 @@ fn foregrounds(row: &str) -> Vec<&str> {
 
 fn content_row(color: bool) -> String {
     CodeBlock::new("src", "rust", Some("rust"), 60, color)
-        .content("fn main() { let answer = \"forty-two\"; }", color, None)
+        .content(
+            "fn main() { let answer = \"forty-two\"; }",
+            color,
+            None,
+            None,
+        )
         .remove(0)
 }
 
@@ -27,12 +32,48 @@ fn cached_row() -> String {
         indent: 0,
     };
     let mut cache = CodeHighlightCache::new(BLOCK, span, 60);
+    wait_for_cached_rows(&mut cache, BLOCK);
+    cache.line(BLOCK, 1).unwrap().to_owned()
+}
+
+fn wait_for_cached_rows(cache: &mut CodeHighlightCache, source: &str) {
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
-    while cache.line(BLOCK, 1).is_none() || cache.waiting() {
+    while cache.line(source, 1).is_none() || cache.waiting() {
         assert!(std::time::Instant::now() < deadline, "no highlighted rows");
         std::thread::yield_now();
     }
-    cache.line(BLOCK, 1).unwrap().to_owned()
+}
+
+#[test]
+fn bounded_rendered_block_cache_keeps_only_admitted_rows() {
+    use crate::document::LiteralView;
+    use crate::folds::Folds;
+    use crate::render::{ParagraphLayout, RenderInput, RenderOutput, Renderer};
+    let source = format!(
+        "#+begin_src rust\n{}#+end_src\n",
+        "fn item() {}\n".repeat(40)
+    );
+    let folds = Folds::new();
+    let request = RenderInput {
+        source: &source,
+        width: 54,
+        color: true,
+        folded: &folds,
+        show_drawers: false,
+        highlight_source_blocks: false,
+        layout: ParagraphLayout::for_mode(crate::mode::mode_for(std::path::Path::new("x.org"))),
+        literals: LiteralView::NONE,
+        todo: None,
+    };
+    let mut output = RenderOutput::default();
+    Renderer::default().render_with_budget(&request, &mut output, Some(5));
+    let span = output.code_blocks[0];
+    let mut cache = CodeHighlightCache::new(&source, span, request.width);
+    wait_for_cached_rows(&mut cache, &source);
+    assert_eq!(cache.rows.len(), span.end_row - span.start_row);
+    let mut full = RenderOutput::default();
+    Renderer::default().render(&request, &mut full);
+    assert!(cache.moved(full.code_blocks[0], request.width).is_none());
 }
 
 #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
@@ -525,9 +566,9 @@ fn fenced_highlighter_belongs_to_the_highlighting_path() {
     // The render on the UI thread draws blocks plain for the worker:
     // it must not build a highlighter for a fence inside one.
     let mut block = CodeBlock::new("src", "markdown", Some("markdown"), 60, false);
-    block.content("```rust", true, None);
+    block.content("```rust", true, None, None);
     assert!(block.fenced_highlighter.is_none());
-    let row = block.content("fn main() {}", true, None).remove(0);
+    let row = block.content("fn main() {}", true, None, None).remove(0);
     // Only the two frame bars are coloured.
     assert_eq!(foregrounds(&row).len(), 2, "{row:?}");
     let plain = fence_row(false);
@@ -558,4 +599,43 @@ fn fenced_highlighter_belongs_to_the_highlighting_path() {
     assert!(foregrounds(coloured).len() > 2, "{coloured:?}");
     // --print highlights in the render itself, through the same code.
     assert_eq!(foregrounds(&fence_row(true)), foregrounds(coloured));
+}
+
+#[test]
+fn bounded_block_content_matches_full_row_prefix() {
+    let source = "Unicode λ and a long source line ".repeat(100);
+    for width in [100, 54] {
+        let mut full = CodeBlock::new("example", "example", None, width, false);
+        let mut full_runs = Vec::new();
+        let expected = full.content_mapped::<true>(&source, true, None, (0, &mut full_runs), None);
+        for limit in [1, 3] {
+            let mut block = CodeBlock::new("example", "example", None, width, false);
+            let mut runs = Vec::new();
+            let actual = block.content_mapped_with_budget::<true>(
+                &source,
+                true,
+                None,
+                (0, &mut runs),
+                None,
+                Some(limit),
+            );
+            assert_eq!(actual.len(), limit);
+            assert_eq!(
+                actual
+                    .iter()
+                    .map(|row| ov_text::strip_ansi(row))
+                    .collect::<Vec<_>>(),
+                expected
+                    .iter()
+                    .take(limit)
+                    .map(|row| ov_text::strip_ansi(row))
+                    .collect::<Vec<_>>(),
+            );
+            let text = actual.concat();
+            assert!(runs
+                .iter()
+                .filter(|run| run.kind == super::super::provenance::Kind::Copied)
+                .all(|run| text.get(run.rendered.clone()) == source.get(run.source.clone())));
+        }
+    }
 }

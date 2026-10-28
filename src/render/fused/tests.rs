@@ -1761,57 +1761,140 @@ fn temporal_boundaries_preserve_raw_scope_and_masking() {
 }
 
 fn assert_full_parity(request: RenderInput<'_>) {
-    assert_renderer_parity(request, None);
+    assert_renderer_parity(request, None, None);
 }
 
 /// Full public-renderer parity also applies when the fused pass refuses.
-fn assert_renderer_parity(request: RenderInput<'_>, refusal: Option<&str>) {
-    let mut expected = render_reference(&request);
-    let mut renderer = Renderer::default();
-    let mut actual = RenderOutput::default();
-    renderer.render(&request, &mut actual);
-    assert_eq!(
-        actual.fallback.as_ref().map(|fallback| fallback.what),
-        refusal,
-        "source {:?}",
-        request.source
-    );
-    assert_eq!(
-        ov_text::strip_ansi(&actual.text),
-        ov_text::strip_ansi(&expected.text),
-        "source {:?}",
-        request.source
-    );
-    let styles = |text: &str| {
-        text.lines()
-            .map(crate::render::tests::drawer_face_chars)
-            .collect::<Vec<_>>()
+fn assert_renderer_parity(
+    request: RenderInput<'_>,
+    refusal: Option<&str>,
+    bounded: Option<(&crate::document::OutlineDocument, usize)>,
+) {
+    use crate::render::PositionRenderer;
+    let mut renderer = PositionRenderer::default();
+    if let Some((document, _)) = bounded {
+        renderer.set_conversion_facts(document.conversion_facts(), 0);
+    }
+    let mut expected = if bounded.is_some() {
+        let mut output = RenderOutput::default();
+        renderer.render(&request, &mut output);
+        output
+    } else {
+        render_reference(&request)
     };
-    assert_eq!(
-        styles(&actual.text),
-        styles(&expected.text),
-        "source {:?}",
-        request.source
-    );
-    assert_eq!(actual.source_first_lines, expected.source_first_lines);
-    assert_eq!(actual.source_lines, expected.source_lines);
-    assert_eq!(actual.drawn, expected.drawn);
+    if bounded.is_some() && refusal.is_some() {
+        assert_eq!(
+            expected.fallback.as_ref().map(|fallback| fallback.what),
+            refusal
+        );
+    }
+    let mut actual = RenderOutput::default();
+    renderer.render_with_budget(&request, &mut actual, bounded.map(|(_, limit)| limit));
+    if bounded.is_none() {
+        assert_eq!(
+            actual.fallback.as_ref().map(|fallback| fallback.what),
+            refusal,
+            "source {:?}",
+            request.source
+        );
+    }
+    if let Some((document, _)) = bounded {
+        actual.bind_positions(document, 0);
+        expected.bind_positions(document, 0);
+    }
     actual.index_rows();
     expected.index_rows();
-    assert_eq!(actual.links(), expected.links());
-    assert_eq!(actual.headings.len(), expected.headings.len());
-    for (a, b) in actual.headings.iter().zip(&expected.headings) {
+    let rows = bounded.map_or(expected.row_count(), |(_, limit)| {
+        limit.min(expected.row_count())
+    });
+    assert_eq!(actual.row_count(), rows, "source {:?}", request.source);
+    assert_eq!(
+        actual.source_first_lines,
+        expected.source_first_lines[..rows]
+    );
+    assert_eq!(actual.source_lines, expected.source_lines[..rows]);
+    if bounded.is_none() {
+        assert_eq!(actual.drawn, expected.drawn);
+    }
+    for row in 0..rows {
+        let text = expected.plain_row(row);
+        assert_eq!(
+            actual.plain_row(row),
+            text,
+            "source {:?} row {row}",
+            request.source
+        );
+        assert_eq!(
+            crate::render::tests::drawer_face_chars(actual.row(row)),
+            crate::render::tests::drawer_face_chars(expected.row(row)),
+            "row {row}"
+        );
+        assert_eq!(actual.links_on(row), expected.links_on(row));
+        if let Some((document, _)) = bounded {
+            for byte in text
+                .char_indices()
+                .map(|(byte, _)| byte)
+                .chain([text.len()])
+            {
+                assert_eq!(
+                    actual.position_at_plain_byte(document, 0, row, byte),
+                    expected.position_at_plain_byte(document, 0, row, byte),
+                    "row {row} byte {byte}"
+                );
+            }
+        }
+    }
+    let headings = expected
+        .headings
+        .iter()
+        .filter(|heading| heading.row < rows)
+        .collect::<Vec<_>>();
+    assert_eq!(actual.headings.len(), headings.len());
+    for (a, b) in actual.headings.iter().zip(headings) {
         assert_eq!(
             (a.row, a.offset, a.level, &a.title),
             (b.row, b.offset, b.level, &b.title)
         );
     }
-    assert_eq!(actual.code_blocks.len(), expected.code_blocks.len());
-    for (a, b) in actual.code_blocks.iter().zip(&expected.code_blocks) {
+    let blocks = expected
+        .code_blocks
+        .iter()
+        .filter(|block| block.start_row < rows)
+        .collect::<Vec<_>>();
+    assert_eq!(actual.code_blocks.len(), blocks.len());
+    for (a, b) in actual.code_blocks.iter().zip(blocks) {
         assert_eq!(
             (a.start_row, a.end_row, a.start_byte, a.end_byte, a.indent),
-            (b.start_row, b.end_row, b.start_byte, b.end_byte, b.indent)
+            (
+                b.start_row,
+                b.end_row.min(rows),
+                b.start_byte,
+                b.end_byte,
+                b.indent
+            )
         );
+        if bounded.is_some() && a.end_row - a.start_row > 1 {
+            let mut actual_cache =
+                crate::render::CodeHighlightCache::new(request.source, *a, request.width);
+            let mut expected_cache =
+                crate::render::CodeHighlightCache::new(request.source, *b, request.width);
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+            for row in 0..a.end_row - a.start_row {
+                loop {
+                    let actual = actual_cache.line(request.source, row).map(str::to_owned);
+                    let expected = expected_cache.line(request.source, row).map(str::to_owned);
+                    if let (Some(actual), Some(expected)) = (actual, expected) {
+                        assert_eq!(actual, expected, "highlight row {row}");
+                        break;
+                    }
+                    assert!(
+                        std::time::Instant::now() < deadline,
+                        "highlight cache settled"
+                    );
+                    std::thread::yield_now();
+                }
+            }
+        }
     }
 }
 
@@ -1836,7 +1919,7 @@ fn multiline_link_descriptions_refuse_explicitly_and_keep_complete_fallback_pari
                 let refused = Fused::default().render(&request).unwrap_err();
                 assert_eq!(refused.what, "multiline link description", "{source}");
                 assert_eq!(refused.offset, Some(opener), "{source}");
-                assert_renderer_parity(request, Some("multiline link description"));
+                assert_renderer_parity(request, Some("multiline link description"), None);
             }
         }
     }
@@ -1857,7 +1940,7 @@ fn single_line_links_and_multiline_literal_examples_keep_their_boundaries() {
                 } else {
                     input(source, width, color, &folds)
                 };
-                assert_renderer_parity(request, if plain { None } else { decorated_refusal });
+                assert_renderer_parity(request, if plain { None } else { decorated_refusal }, None);
             }
         }
     }
@@ -2654,4 +2737,110 @@ fn refused_text_falls_back_to_the_reference_and_says_why() {
         })
         .text
     );
+}
+
+#[test]
+fn bounded_prepared_renderer_keeps_visible_styles_links_and_positions() {
+    use crate::document::OutlineDocument;
+    use crate::mode::{MARKDOWN_MODE, ORG_MODE};
+
+    let paragraph = "A λ paragraph with *bold* and [[file:x][linked words]] ".repeat(80);
+    let table = format!("| {} | second |\n|---+---|\n", "wide λ cell ".repeat(100));
+    let block = format!(
+        "#+begin_example\n{}\n#+end_example\n",
+        "block λ content ".repeat(100)
+    );
+    let refused = format!("Before [[file:x][multi\nline link]] {paragraph}\n");
+    let qualified = format!(
+        "#+begin_src rust\n{}#+end_src\n{}",
+        "fn example() { let n = 1; }\n".repeat(40),
+        "tail prose\n".repeat(80)
+    );
+    let refused_block = format!("[[file:x][multi\nline link]]\n{qualified}");
+    let markdown = format!(
+        "# Heading\n\n{}\n",
+        "Markdown λ with **bold** and [link](target.md) ".repeat(100)
+    );
+    let fixtures = [
+        (
+            &ORG_MODE,
+            "paragraph.org",
+            format!("* Heading\n{paragraph}\n"),
+        ),
+        (&ORG_MODE, "table.org", format!("* Heading\n{table}")),
+        (&ORG_MODE, "block.org", format!("* Heading\n{block}")),
+        (&ORG_MODE, "refused.org", refused),
+        (&ORG_MODE, "qualified.org", qualified),
+        (&ORG_MODE, "refused-block.org", refused_block),
+        (&MARKDOWN_MODE, "markdown.md", markdown),
+    ];
+    for (mode, path, source) in fixtures {
+        let document = OutlineDocument::from_source(mode, &source, Path::new(path));
+        let folds = Folds::new();
+        for width in [100, 54] {
+            let request = RenderInput {
+                source: &document,
+                width,
+                color: true,
+                folded: &folds,
+                show_drawers: false,
+                highlight_source_blocks: false,
+                layout: ParagraphLayout::for_mode(mode),
+                literals: document.literals().view(0..document.len()),
+                todo: Some(document.todo_keywords()),
+            };
+            for limit in [1, 2, 3, 8] {
+                let refusal = path
+                    .starts_with("refused")
+                    .then_some("multiline link description");
+                assert_renderer_parity(request, refusal, Some((&document, limit)));
+            }
+        }
+    }
+}
+
+#[test]
+fn bounded_block_reports_unsupported_syntax_in_its_complete_context() {
+    let source = format!(
+        "* Heading\n#+begin_example\n{}[[file:x][linked]]\n#+end_example\n",
+        "Visible block line.\n".repeat(40),
+    );
+    let folds = Folds::new();
+    let request = input(&source, 54, true, &folds);
+    let mut renderer = Renderer::default();
+    let mut full = RenderOutput::default();
+    renderer.render(&request, &mut full);
+    let mut bounded = RenderOutput::default();
+    renderer.render_with_budget(&request, &mut bounded, Some(8));
+    assert_eq!(
+        full.fallback.map(|refused| refused.what),
+        Some("link or target in a block")
+    );
+    assert_eq!(
+        bounded.fallback.map(|refused| refused.what),
+        full.fallback.map(|refused| refused.what)
+    );
+}
+
+#[test]
+fn warm_bounded_render_and_index_allocate_nothing() {
+    let source = format!(
+        "* Heading\n{}",
+        "Some wrapped body with λ and words.\n\n".repeat(200)
+    );
+    let folds = Folds::new();
+    let request = input(&source, 54, true, &folds);
+    let mut renderer = Renderer::default();
+    let mut output = RenderOutput::default();
+    for _ in 0..4 {
+        renderer.render_with_budget(&request, &mut output, Some(12));
+        output.index_rows();
+    }
+    let ((), allocations) = crate::alloc_count::count_allocations(|| {
+        for _ in 0..4 {
+            renderer.render_with_budget(&request, &mut output, Some(12));
+            output.index_rows();
+        }
+    });
+    assert_eq!(allocations, 0);
 }

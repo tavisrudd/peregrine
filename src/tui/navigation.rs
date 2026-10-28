@@ -103,6 +103,18 @@ pub(super) struct DocumentBuffer {
     pub(super) theme_stage_generation: Option<u64>,
 }
 
+/// Demand the owning window's full projection once, without changing geometry.
+pub(super) fn demand_full_stage(
+    app: &mut App,
+    slot: &mut Option<super::preparation::StageSlot>,
+) -> bool {
+    if !app.partial_render || !app.full_stage_demand || slot.is_some() {
+        return false;
+    }
+    *slot = Some(super::preparation::spawn_view_update(app));
+    true
+}
+
 impl DocumentBuffer {
     pub(super) fn new(app: App, source: OutlineDocument) -> Self {
         Self {
@@ -141,21 +153,7 @@ impl DocumentBuffer {
         width: usize,
         height: usize,
     ) -> Self {
-        let stage_rx = holds_part(&app, &source).then(|| {
-            let loaded = if app.source_byte_base == 0 {
-                app.source.len()
-            } else {
-                0
-            };
-            app.loading = Some((loaded, source.len()));
-            spawn_full_mark_view_with_runtime(
-                source.clone(),
-                path.to_owned(),
-                width,
-                height,
-                app.buffer.runtime().clone(),
-            )
-        });
+        let stage_rx = complete_partial(&mut app, &source, path, width, height);
         Self {
             app,
             source: Some(source),
@@ -168,7 +166,31 @@ impl DocumentBuffer {
 }
 
 fn holds_part(app: &App, source: &str) -> bool {
-    app.source_byte_base != 0 || app.source.len() != source.len()
+    app.partial_render || app.source_byte_base != 0 || app.source.len() != source.len()
+}
+
+fn complete_partial(
+    app: &mut App,
+    source: &OutlineDocument,
+    path: &Path,
+    width: usize,
+    height: usize,
+) -> Option<super::preparation::StageSlot> {
+    holds_part(app, source).then(|| {
+        let loaded = if app.source_byte_base == 0 && !app.partial_render {
+            app.source.len()
+        } else {
+            0
+        };
+        app.loading = Some((loaded, source.len()));
+        spawn_full_mark_view_with_runtime(
+            source.clone(),
+            path.to_owned(),
+            width,
+            height,
+            app.buffer.runtime().clone(),
+        )
+    })
 }
 
 /// Both views are boxed: they are large and of different sizes, and a
@@ -423,6 +445,7 @@ impl Buffer {
         use super::preparation::{advance_stage, release_failed_stage, StageStep};
         match self {
             Buffer::Document(document) => {
+                demand_full_stage(&mut document.app, &mut document.stage_rx);
                 let theme = super::faces::generation();
                 if document.app.theme_generation != theme
                     && document.theme_stage_generation != Some(theme)
@@ -471,7 +494,8 @@ impl Buffer {
     pub(super) fn waiting_background(&self) -> bool {
         match self {
             Buffer::Document(document) => {
-                document.app.waiting_for_code_highlighting()
+                (document.app.partial_render && document.stage_rx.is_some())
+                    || document.app.waiting_for_code_highlighting()
                     || document.app.link_preview_waiting()
                     || document
                         .app
@@ -2023,25 +2047,13 @@ impl Navigation {
             view.commit_worker_view();
             view.resume_highlighting();
         } else if !self.partial_zoom && self.stage_rx.is_none() {
-            if let Some(source) = self
-                .switched_source
-                .as_ref()
-                .filter(|source| holds_part(&self.app, source))
-            {
-                let loaded = if self.app.source_byte_base == 0 {
-                    self.app.source.len()
-                } else {
-                    0
-                };
-                self.app.loading = Some((loaded, source.len()));
-                self.stage_rx = Some(spawn_full_mark_view_with_runtime(
-                    source.clone(),
-                    self.current_path.clone(),
-                    self.app.width,
-                    self.app.height,
-                    self.app.buffer.runtime().clone(),
-                ));
-                self.fold_return = None;
+            if let Some(source) = self.switched_source.as_ref() {
+                let (width, height) = (self.app.width, self.app.height);
+                self.stage_rx =
+                    complete_partial(&mut self.app, source, &self.current_path, width, height);
+                if self.stage_rx.is_some() {
+                    self.fold_return = None;
+                }
             }
         }
         self.rebind_attached_windows();
@@ -4076,14 +4088,25 @@ fn load_buffer_from_input(
                 )
             }
             Landing::Start => {
-                let end = preview_end(&contents);
-                App::from_document_with_runtime(
-                    &contents.section(0..end),
-                    path,
-                    width,
-                    height,
-                    contents.runtime.clone(),
-                )
+                if let Some(picker) = picker {
+                    App::from_document_with_preview(
+                        &contents.document,
+                        path,
+                        width,
+                        height,
+                        contents.runtime.clone(),
+                        Some(picker),
+                    )
+                } else {
+                    let end = preview_end(&contents);
+                    App::from_document_with_runtime(
+                        &contents.section(0..end),
+                        path,
+                        width,
+                        height,
+                        contents.runtime.clone(),
+                    )
+                }
             }
             Landing::End => {
                 let mut app = App::from_prepared(&contents, path, width, height);

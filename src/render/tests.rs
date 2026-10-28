@@ -5150,3 +5150,28 @@ fn a_heading_that_fits_is_not_rewrapped() {
     let (_, rows) = plain_rows("* TODO Short  :t:\n", 54);
     assert_eq!(rows[0], super::with_bullets("{1} TODO Short  :t:"));
 }
+
+#[test]
+fn wrapping_budget_keeps_the_full_prefix_for_words_and_styles() {
+    for text in [
+        "alpha βeta ".repeat(100),
+        "https://example.invalid/".to_owned() + &"長".repeat(200),
+        format!("\x1b[31m{}\x1b[0m", "styled ".repeat(100)),
+    ] {
+        for width in [100, 54] {
+            let mut full = super::WrapArena::<false>::default();
+            full.wrap(&text, width, false, super::Hang::Marker, true);
+            for limit in [1, 2, 4] {
+                let mut bounded = super::WrapArena::<false> {
+                    row_limit: Some(limit),
+                    ..Default::default()
+                };
+                bounded.wrap(&text, width, false, super::Hang::Marker, true);
+                let actual: Vec<_> = bounded.rows().map(ov_text::strip_ansi).collect();
+                let expected: Vec<_> = full.rows().take(limit).map(ov_text::strip_ansi).collect();
+                assert_eq!(actual, expected);
+                assert_eq!(bounded.ranges.len(), limit);
+            }
+        }
+    }
+}

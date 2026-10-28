@@ -539,10 +539,13 @@ fn wrap_table_cell<const MAPPED: bool, R: TableRecipeSink>(
     width: usize,
     sources: &[super::provenance::Run],
     mapped: &mut Vec<super::provenance::Run>,
-    blank: bool,
-    converted_start: usize,
+    (blank, converted_start): (bool, usize),
     recipe: &mut R,
+    row_limit: Option<usize>,
 ) -> Vec<String> {
+    if row_limit == Some(0) {
+        return Vec::new();
+    }
     let link_style = faces::LINK.ansi;
     // Each glyph holds an index into `styles`, which grows only when the
     // active SGR style changes, so no string is copied per character.
@@ -619,9 +622,15 @@ fn wrap_table_cell<const MAPPED: bool, R: TableRecipeSink>(
                 rows.push(std::mem::take(&mut current));
                 columns = 0;
             }
+            if row_limit.is_some_and(|limit| rows.len() >= limit) {
+                break;
+            }
             if columns + char_width > width && !current.is_empty() {
                 rows.push(std::mem::take(&mut current));
                 columns = 0;
+            }
+            if row_limit.is_some_and(|limit| rows.len() >= limit) {
+                break;
             }
         }
         if current.is_empty() && is_space(glyph.0) {
@@ -630,7 +639,8 @@ fn wrap_table_cell<const MAPPED: bool, R: TableRecipeSink>(
         columns += char_width;
         current.push(glyph);
     }
-    if !current.is_empty() || rows.is_empty() {
+    if (!current.is_empty() || rows.is_empty()) && row_limit.is_none_or(|limit| rows.len() < limit)
+    {
         rows.push(current);
     }
     let mut previous_ended_link = false;
@@ -735,6 +745,7 @@ fn wrap_table_cell<const MAPPED: bool, R: TableRecipeSink>(
 
 /// A table line's rows. A coloured render adds the links and anchors they
 /// draw to `drawn`, in the order the rows show them.
+#[cfg(test)]
 #[allow(clippy::too_many_arguments)] // Each is one input of the row.
 pub(super) fn render_table_row<const MAPPED: bool>(
     line: &str,
@@ -751,6 +762,40 @@ pub(super) fn render_table_row<const MAPPED: bool>(
         &mut Vec<super::provenance::Run>,
     )>,
 ) -> Vec<String> {
+    render_table_row_with_budget::<MAPPED>(
+        line,
+        offset,
+        widths,
+        markup,
+        color,
+        decorations,
+        labels,
+        output,
+        recipes,
+        None,
+    )
+}
+
+#[allow(clippy::too_many_arguments)] // Same table emitter with an optional row limit.
+pub(super) fn render_table_row_with_budget<const MAPPED: bool>(
+    line: &str,
+    offset: usize,
+    widths: &[usize],
+    markup: Markup<'_>,
+    color: bool,
+    decorations: Decorations,
+    labels: &StableHashMap<String, String>,
+    output: (&mut Vec<Drawn>, &mut Vec<super::provenance::Run>),
+    recipes: Option<(
+        &mut super::conversion::Joined,
+        &mut super::conversion::Layout,
+        &mut Vec<super::provenance::Run>,
+    )>,
+    row_limit: Option<usize>,
+) -> Vec<String> {
+    if row_limit == Some(0) {
+        return Vec::new();
+    }
     match recipes {
         Some((joined, layout, scratch)) if MAPPED && joined.enabled() => {
             joined.clear();
@@ -765,6 +810,7 @@ pub(super) fn render_table_row<const MAPPED: bool>(
                 labels,
                 output,
                 (&mut *joined, layout, &mut *scratch),
+                row_limit,
             );
             joined.clear();
             scratch.clear();
@@ -780,6 +826,7 @@ pub(super) fn render_table_row<const MAPPED: bool>(
             labels,
             output,
             NoTableRecipes,
+            row_limit,
         ),
     }
 }
@@ -795,6 +842,7 @@ fn render_table_row_with<const MAPPED: bool, R: TableRecipeSink>(
     labels: &StableHashMap<String, String>,
     output: (&mut Vec<Drawn>, &mut Vec<super::provenance::Run>),
     mut recipes: R,
+    row_limit: Option<usize>,
 ) -> Vec<String> {
     let (drawn, mapped) = output;
     mapped.clear();
@@ -893,9 +941,9 @@ fn render_table_row_with<const MAPPED: bool, R: TableRecipeSink>(
             *width,
             &normalized_runs,
             &mut wrapped_runs,
-            blank,
-            converted_start,
+            (blank, converted_start),
             &mut recipes,
+            row_limit,
         );
         let recipe_slices = recipes.cell_window(recipe_start);
         let mut starts = Vec::new();

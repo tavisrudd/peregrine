@@ -2353,3 +2353,129 @@ fn asynchronous_preview_surfaces_publish_hosts_before_the_gated_target() {
         }
     }
 }
+
+#[test]
+fn start_document_preview_bounds_rows_and_matches_full_prefix() {
+    use super::super::{
+        buffer::PickerRows,
+        navigation::{load_preview, Buffer},
+        preview::{Landing, Request, Target},
+    };
+    use crate::worker::WorkerPermit;
+
+    let fixture = Fixture::new("document-preview-row-budget");
+    for (name, heading, link) in [
+        ("large.org", "* Heading", "[[file:other.org][the link]]"),
+        ("large.md", "# Heading", "[the link](other.md)"),
+    ] {
+        let path = fixture.path(name);
+        let mut text = format!("{heading}\n\n");
+        for index in 0..500 {
+            text.push_str(&format!("Paragraph {index} with Unicode λ and {link}.\n\n"));
+        }
+        std::fs::write(&path, &text).unwrap();
+        let prepared = OutlineDocument::prepare_resource(
+            crate::mode::mode_for(&path),
+            crate::resource::ResourceData::from_file(text.as_bytes().to_vec(), None, &path),
+            &path,
+            crate::document::Escapes::Dropped,
+        ).unwrap();
+        for width in [100, 54] {
+            let full = App::from_prepared(&prepared, &path, width, 20);
+            let picker = PickerRows { rows: 8, contents_only: false, current_line: false };
+            let bounded = App::from_document_with_preview(
+                &prepared.document, &path, width, 20, prepared.runtime.clone(), Some(picker),
+            );
+            assert!(bounded.view.row_count() <= 20);
+            for row in 0..8 {
+                let text = full.view.plain_row(row);
+                assert_eq!(bounded.view.plain_row(row), text);
+                for (byte, _) in text.char_indices() {
+                    assert_eq!(
+                        bounded.view.position_at_plain_byte(&prepared.document, 0, row, byte),
+                        full.view.position_at_plain_byte(&prepared.document, 0, row, byte),
+                        "{name} width {width} row {row} byte {byte}",
+                    );
+                }
+            }
+            let request = Request {
+                target: Target {
+                    key: (path.clone(), None),
+                    landing: Landing::Start,
+                    text: None,
+                    preparation: None,
+                    search: None,
+                },
+                width,
+                height: 20,
+                picker,
+            };
+            let Buffer::Document(preview) = load_preview(&WorkerPermit::for_test(), &request).unwrap() else {
+                panic!("document preview");
+            };
+            let rows = preview.app.view.row_count();
+            assert!(rows <= 20, "{name} at {width}: {rows} rows");
+            assert_eq!(
+                preview.app.view.plain_rows().take(8).collect::<Vec<_>>(),
+                full.view.plain_rows().take(8).collect::<Vec<_>>(),
+                "{name} at {width}",
+            );
+            for row in 0..8 {
+                assert_eq!(preview.app.view.source_lines[row], full.view.source_lines[row]);
+                assert_eq!(preview.app.view.links_on(row), full.view.links_on(row));
+            }
+        }
+    }
+}
+
+#[test]
+fn wheel_in_open_document_preview_demands_full_stage() {
+    use super::super::{
+        file_picker::FilePicker,
+        preview::{Landing, Target},
+        preview_point::PreviewPoint,
+    };
+    let fixture = Fixture::new("document-preview-wheel-demand");
+    let path = fixture.path("wheel.org");
+    let mut text = String::from("* Wheel preview\n");
+    for index in 0..300 {
+        text.push_str(&format!("* Row {index}\nBody {index}\n\n"));
+    }
+    text.push_str("* Last wheel row\n");
+    std::fs::write(&path, text).unwrap();
+    for width in [100, 54] {
+        let mut session = session(&fixture, width);
+        let key = (path.clone(), None);
+        let mut picker = FilePicker::new(&key.0, &[], session.navigation.key());
+        let rows = picker.panel_rows(session.frame.display.surface.height);
+        picker.preview.set_picker_rows(&mut session.navigation, rows);
+        picker.preview.select(Target {
+            key, landing: Landing::Start, text: None, preparation: None, search: None,
+        }, &mut session.navigation);
+        picker.preview.wait_loaded();
+        let deadline = Instant::now() + std::time::Duration::from_secs(10);
+        while picker.preview.waiting() {
+            picker.preview.poll(&mut session.navigation);
+            assert!(Instant::now() < deadline, "preview settled");
+            std::thread::yield_now();
+        }
+        assert!(session.navigation.app.partial_render);
+        assert!(session.navigation.stage_rx.is_none(), "selection starts no full stage");
+        let before = session.navigation.app.view.plain_rows().map(str::to_owned).collect::<Vec<_>>();
+        session.navigation.app.scroll_preview(1);
+        fit_active_view(session.frame.display.requested, &mut session.navigation.app, None,
+            &mut session.navigation.stage_rx);
+        assert!(session.navigation.stage_rx.is_some());
+        assert_eq!(before, session.navigation.app.view.plain_rows().map(str::to_owned).collect::<Vec<_>>());
+        while session.navigation.stage_rx.is_some() {
+            preparation::advance_stage(&mut session.navigation.stage_rx, &mut session.navigation.app);
+            assert!(Instant::now() < deadline, "full stage settled");
+            std::thread::yield_now();
+        }
+        assert!(!session.navigation.app.partial_render);
+        assert!(session.navigation.app.view.plain_rows().any(|row| row.contains("Last wheel row")));
+        session.navigation.app.scroll_preview(isize::MAX / 2);
+        let window = session.navigation.app.window_rows();
+        assert!(window.top.max(0) as usize + window.rows() >= window.end);
+    }
+}

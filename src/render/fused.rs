@@ -73,6 +73,7 @@ pub(crate) type Fused = FusedImpl<false>;
 #[derive(Default)]
 pub(crate) struct FusedImpl<const MAPPED: bool, const KEEP_CLASSIFIED: bool = false> {
     pub(super) conversions: Option<(std::sync::Arc<super::conversion::Facts>, usize)>,
+    row_limit: Option<usize>,
     provenance: Vec<super::provenance::Run>,
     line_provenance: Vec<super::provenance::Run>,
     pub(crate) text: String,
@@ -1344,6 +1345,15 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
         self.first_lines.len()
     }
 
+    fn remaining_rows(&self) -> Option<usize> {
+        self.row_limit
+            .map(|limit| limit.saturating_sub(self.rows()))
+    }
+
+    fn row_limit_reached(&self) -> bool {
+        self.remaining_rows() == Some(0)
+    }
+
     /// Hands the rendered rows to `out` by swapping buffers, so `out`'s
     /// old buffers become the next render's and nothing is copied or
     /// allocated; heading titles are copied into `out`'s own strings.
@@ -1397,6 +1407,7 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
     /// blanks own their Copy0 anchor; discarded inline text owns only the
     /// source authority proved before its whitespace was removed.
     fn push_blank_row(&mut self, source: &str, line: usize, width: usize) {
+        self.rows.row_limit = self.remaining_rows();
         let count = push_formatted::<MAPPED, KEEP_CLASSIFIED>(
             &mut self.text,
             &mut self.rows,
@@ -1444,6 +1455,14 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
     /// highlight itself are outside the pass, as are the objects and
     /// elements [`Unsupported`] names.
     pub(super) fn render(&mut self, input: &RenderInput<'_>) -> Result<()> {
+        self.render_with_budget(input, None)
+    }
+
+    pub(super) fn render_with_budget(
+        &mut self,
+        input: &RenderInput<'_>,
+        row_limit: Option<usize>,
+    ) -> Result<()> {
         let (facts, base) = self
             .conversions
             .as_ref()
@@ -1489,6 +1508,8 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
             }
         };
         self.clear();
+        self.row_limit = row_limit;
+        self.paragraph.row_limit = row_limit;
         if layout.markdown {
             return outside("markdown");
         }
@@ -1568,8 +1589,14 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
         let mut pending: Option<(usize, usize)> = None;
         let mut after_heading = false;
         while offset < source.len() {
+            if self.row_limit_reached() {
+                break;
+            }
             if let Some((from, to)) = pending.filter(|(from, _)| *from == offset) {
                 self.flush(fill_width);
+                if self.row_limit_reached() {
+                    break;
+                }
                 line_no += newlines(&source[from..to]);
                 offset = to;
                 pending = None;
@@ -1580,6 +1607,9 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
             line_no += 1;
             if let Some(level) = heading_level(line) {
                 self.flush(fill_width);
+                if self.row_limit_reached() {
+                    break;
+                }
                 self.lists.clear();
                 let heading = self.parse_heading(ctx.todo, offset, line, level);
                 let title = &source[heading.title.0..heading.title.1];
@@ -1641,6 +1671,9 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
             }
             if is_blank(line) {
                 self.flush(fill_width);
+                if self.row_limit_reached() {
+                    break;
+                }
                 self.blank_count += 1;
                 if self.blank_count <= 1 && !self.text.is_empty() {
                     self.line_provenance.clear();
@@ -1670,6 +1703,9 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
                     continue;
                 };
                 self.flush(fill_width);
+                if self.row_limit_reached() {
+                    break;
+                }
                 if show_drawers {
                     line_no = self.render_drawer(&ctx, offset, after, line_no, current_level)?;
                     offset = after;
@@ -1683,6 +1719,9 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
             if trimmed.starts_with("CLOCK:") && clock_line(source, offset, end) {
                 if !show_drawers {
                     self.flush(fill_width);
+                    if self.row_limit_reached() {
+                        break;
+                    }
                     let skip_to = skip_blank_lines(source, next);
                     line_no += newlines(&source[next..skip_to]);
                     offset = skip_to;
@@ -1708,6 +1747,9 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
                     continue;
                 }
                 self.flush(fill_width);
+                if self.row_limit_reached() {
+                    break;
+                }
                 let skip_to = skip_blank_lines(source, next);
                 line_no += newlines(&source[next..skip_to]);
                 offset = skip_to;
@@ -1732,11 +1774,17 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
                 if let Ok((end_line, after)) = closed {
                     if name.eq_ignore_ascii_case("center") {
                         self.flush(fill_width);
+                        if self.row_limit_reached() {
+                            break;
+                        }
                         line_no = self.render_center(&ctx, next, end_line, after, line_no)?;
                         offset = after;
                         continue;
                     }
                     self.flush(fill_width);
+                    if self.row_limit_reached() {
+                        break;
+                    }
                     self.blank_count = 0;
                     self.last_visible_was_table = false;
                     line_no =
@@ -1757,11 +1805,17 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
                     return unsupported(offset, "indented #+ line");
                 }
                 self.flush(fill_width);
+                if self.row_limit_reached() {
+                    break;
+                }
                 offset = next;
                 continue;
             }
             if trimmed.starts_with('|') {
                 self.flush(fill_width);
+                if self.row_limit_reached() {
+                    break;
+                }
                 let (after, lines) = self.render_table(&ctx, offset, line_no, current_level)?;
                 line_no += lines - 1;
                 offset = after;
@@ -1833,6 +1887,9 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
             self.render_text_line(&item_ctx, offset, line, line_no, current_level)?;
             if let Some(hidden) = item_hidden {
                 self.flush(fill_width);
+                if self.row_limit_reached() {
+                    break;
+                }
                 line_no += newlines(&source[next..hidden.end]);
                 offset = hidden.end;
             } else {
@@ -1842,7 +1899,11 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
         self.flush(fill_width);
         // End with exactly one newline; the row count is known, so the
         // text is not scanned again for it.
-        let trailing = self.text.len() - self.text.trim_end_matches('\n').len();
+        let trailing = if self.row_limit_reached() {
+            1.min(self.text.len())
+        } else {
+            self.text.len() - self.text.trim_end_matches('\n').len()
+        };
         let rows = self.rows();
         self.text.truncate(self.text.len() - trailing);
         let lines = if self.text.is_empty() {
@@ -2780,6 +2841,7 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
             level,
             title: heading.title,
         });
+        self.rows.row_limit = self.remaining_rows();
         let count = push_formatted::<MAPPED, KEEP_CLASSIFIED>(
             &mut self.text,
             &mut self.rows,
@@ -2865,6 +2927,10 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
         }
         if text.trim().is_empty() {
             self.flush(fill_width);
+            if self.row_limit_reached() {
+                self.line = text;
+                return Ok(());
+            }
             self.blank_count += 1;
             if self.blank_count <= 1 && !self.text.is_empty() {
                 let proved = !MAPPED
@@ -2935,6 +3001,10 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
                 );
             }
             self.flush(fill_width);
+            if self.row_limit_reached() {
+                self.line = text;
+                return Ok(());
+            }
             self.paragraph.append_mapped(
                 &text,
                 ctx.source,
@@ -2945,6 +3015,10 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
             self.paragraph.list_continuation_indent = Some(continuation);
             if hard_break {
                 self.flush(fill_width);
+                if self.row_limit_reached() {
+                    self.line = text;
+                    return Ok(());
+                }
                 self.paragraph.list_continuation_indent = Some(continuation);
             }
         } else if list_continuation {
@@ -2958,11 +3032,19 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
             );
             if hard_break {
                 self.flush(fill_width);
+                if self.row_limit_reached() {
+                    self.line = text;
+                    return Ok(());
+                }
                 self.paragraph.list_continuation_indent = Some(needed);
             }
         } else if normal_paragraph {
             if self.paragraph.list_continuation_indent.is_some() {
                 self.flush(fill_width);
+                if self.row_limit_reached() {
+                    self.line = text;
+                    return Ok(());
+                }
             }
             self.paragraph.append_mapped(
                 &text,
@@ -2973,9 +3055,17 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
             );
             if hard_break {
                 self.flush(fill_width);
+                if self.row_limit_reached() {
+                    self.line = text;
+                    return Ok(());
+                }
             }
         } else {
             self.flush(fill_width);
+            if self.row_limit_reached() {
+                self.line = text;
+                return Ok(());
+            }
             let mut head = std::mem::take(&mut self.head);
             head.clear();
             let indent = ctx.layout.body_indent(current_level);
@@ -2996,6 +3086,7 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
                 );
             }
             head.push_str(&text);
+            self.rows.row_limit = self.remaining_rows();
             let count = push_formatted::<MAPPED, KEEP_CLASSIFIED>(
                 &mut self.text,
                 &mut self.rows,
@@ -3088,6 +3179,14 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
                 self.line = text;
                 return Err(error);
             }
+            if self.row_limit_reached() {
+                self.line = text;
+                at = next;
+                if at < after {
+                    line_no += 1;
+                }
+                continue;
+            }
             if folded {
                 super::provenance::decoration_if::<MAPPED>(
                     &mut text,
@@ -3114,6 +3213,7 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
                 );
             }
             head.push_str(&text);
+            self.rows.row_limit = self.remaining_rows();
             let count = push_formatted::<MAPPED, KEEP_CLASSIFIED>(
                 &mut self.text,
                 &mut self.rows,
@@ -3224,6 +3324,10 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
                 };
                 link_at = at + 2 + close + 2;
             }
+            if self.row_limit_reached() {
+                offset = next;
+                continue;
+            }
             self.spans.clear();
             self.gaps.clear();
             self.masked.clear();
@@ -3249,6 +3353,7 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
                     ctx.width
                 },
             };
+            self.rows.row_limit = self.remaining_rows();
             let count = push_formatted::<MAPPED, KEEP_CLASSIFIED>(
                 &mut self.text,
                 &mut self.rows,
@@ -3413,6 +3518,9 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
             line_no += 1;
             at = next;
         }
+        if self.row_limit_reached() {
+            return Ok((at, line_no - first_line));
+        }
         let indent = if ctx.centered && !ctx.layout.decorations.is_plain() {
             2
         } else {
@@ -3460,6 +3568,9 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
             current_level
         };
         for index in 0..table.lines.len() {
+            if self.row_limit_reached() {
+                break;
+            }
             let (_, number, first_cell, count, cells) = table.lines[index];
             if !cells {
                 let row_start = self.text.len();
@@ -3570,10 +3681,14 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
                         to,
                         table.widths[column],
                         column,
+                        self.remaining_rows(),
                     ));
                 }
             }
             for visual in 0..height {
+                if self.row_limit_reached() {
+                    break;
+                }
                 let layout_checkpoint = self.paragraph.layout.checkpoint();
                 let row_start = self.text.len();
                 let first_run = self.provenance.len();
@@ -3975,6 +4090,16 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
                 line_no,
             )?
         };
+        if self.row_limit_reached() {
+            let rows = self.rows();
+            if let Some(span) = self.code_blocks.last_mut() {
+                if span.end_row == 0 {
+                    span.end_row = rows;
+                    span.end_byte = after;
+                }
+            }
+            return Ok(line_no);
+        }
         line_no += 1;
         let checkpoint = self.paragraph.layout.checkpoint();
         let row_start = self.text.len();
@@ -4136,8 +4261,13 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
                 at = skip_to;
                 continue;
             }
-            self.plain_row(source, indent, line, at, line_no);
+            if !self.row_limit_reached() {
+                self.plain_row(source, indent, line, at, line_no);
+            }
             at = next;
+        }
+        if self.row_limit_reached() {
+            return Ok(line_no);
         }
         line_no += 1;
         let (end, _) = line_bounds(source, end_line);
@@ -4268,6 +4398,9 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
         let trimmed = line.trim_start();
         if trimmed.starts_with("```") || trimmed.starts_with("~~~") {
             return unsupported(offset, "fence inside a block");
+        }
+        if self.row_limit_reached() {
+            return Ok(());
         }
         // Org's comma quoting: `,* x` shows as `* x`.
         let lead = line.len() - line.trim_start().len();
@@ -4432,6 +4565,16 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
                         self.publish_block_row::<RECIPES>(
                             ctx.source, row_start, first_run, checkpoint,
                         );
+                        if self
+                            .remaining_rows()
+                            .is_some_and(|remaining| rows >= remaining)
+                        {
+                            if RECIPES {
+                                self.paragraph.joined.clear();
+                            }
+                            self.push_rows(line_no, rows);
+                            return Ok(());
+                        }
                         checkpoint = self.paragraph.layout.checkpoint();
                         row_start = self.text.len();
                         first_run = self.provenance.len();
@@ -4707,6 +4850,7 @@ fn wrap_cell<const MAPPED: bool>(
     to: usize,
     width: usize,
     column: usize,
+    row_limit: Option<usize>,
 ) -> usize {
     let TableArena {
         cells,
@@ -4819,9 +4963,15 @@ fn wrap_cell<const MAPPED: bool>(
                     columns = 0;
                 }
             }
+            if row_limit.is_some_and(|limit| row_bounds.len() >= limit) {
+                break;
+            }
             if columns + char_width > width && !current.is_empty() {
                 push_row(wrapped, row_bounds, current);
                 columns = 0;
+            }
+            if row_limit.is_some_and(|limit| row_bounds.len() >= limit) {
+                break;
             }
         }
         if current.is_empty() && is_space(&glyph) {
@@ -4830,7 +4980,9 @@ fn wrap_cell<const MAPPED: bool>(
         columns += char_width;
         current.push(glyph);
     }
-    if !current.is_empty() || row_bounds.is_empty() {
+    if (!current.is_empty() || row_bounds.is_empty())
+        && row_limit.is_none_or(|limit| row_bounds.len() < limit)
+    {
         push_row(wrapped, row_bounds, current);
     }
     let link = faces::LINK.ansi;

@@ -1233,19 +1233,24 @@ to [[file:../../notes/C365/index.org][the mouse-command migration]].
   Cancel or departure to another buffer undoes those changes without replacing
   peer fold edits; accepting keeps the reveal. Selection changes and resize
   landings accumulate in the same record. Other modes retain no-op hooks.
-  Both holds give up after one second. The document render of a load (the
-  first 64 KiB, or a mark's section) is one batch between cancellation
-  checks. Source highlighting uses the interpretation's shared worker and each
+  Both holds give up after one second. A Start document preview prepares the
+  canonical document, then renders and indexes the fitted pane's rows on the
+  existing preview worker. A mark's section remains one render batch between
+  cancellation checks. Source highlighting uses the interpretation's shared worker and each
   window's independent demand; document block workers stop at their next block
   when their view is dropped or buried. Source providers
   emit only visible rows and pause their full-file pass; documents suppress
-  offscreen block prefetch. A document's individual block worker still
-  highlights the whole requested block; visible-first block results remain
+  offscreen block prefetch. A document's individual block worker highlights
+  the rows admitted by its block span, keeping complete source context; for a
+  full span that is the whole block. Visible-first block results remain
   [[id:org:01a0ee4a-ac11-7243-a8f4-8dad1119c75d][the Babel highlighting card]]. The
-  preview renders at most the first 64 KiB of an Org or Markdown file, and
-  a source preview projects only the lines around its viewport (see the
-  partial projections in =docs/context/source-view.org=); the whole file is
-  still read, since accepting the preview keeps it. Candidate
+  Start previews bound document row production after preparation; canonical
+  preparation and structural context can still scale with the file. A source
+  preview projects only the lines around its viewport (see the partial
+  projections in =docs/context/source-view.org=). Accepting a partial document
+  starts its ordinary full stage. A wheel near the end of a shown partial
+  preview requests that same stage once, retaining the completed prefix until
+  publication. Candidate
   labels are computed once per candidate and root, not on every keystroke.
   Project-file scan workers prepare labels, relative directory depth and raw
   path-byte-length order before publication. The UI merges compact candidate

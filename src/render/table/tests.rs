@@ -99,6 +99,34 @@ fn reference_table_recipes_replay_cells_rules_and_empty_anchors() {
                         (&mut expected_links, &mut oracle),
                         None,
                     );
+                    for limit in 1..expected_rows.len() {
+                        let mut bounded_runs = Vec::new();
+                        let mut bounded_links = Vec::new();
+                        let bounded = render_table_row_with_budget::<true>(
+                            line,
+                            0,
+                            &widths,
+                            structure.markup(),
+                            color,
+                            decorations,
+                            &StableHashMap::default(),
+                            (&mut bounded_links, &mut bounded_runs),
+                            None,
+                            Some(limit),
+                        );
+                        assert_eq!(bounded.len(), limit);
+                        assert_eq!(
+                            bounded
+                                .iter()
+                                .map(|row| ov_text::strip_ansi(row))
+                                .collect::<Vec<_>>(),
+                            expected_rows
+                                .iter()
+                                .take(limit)
+                                .map(|row| ov_text::strip_ansi(row))
+                                .collect::<Vec<_>>(),
+                        );
+                    }
                     let mut layout = Layout::default();
                     let mut scratch = Vec::new();
                     let mut emitted = Vec::new();
@@ -364,6 +392,7 @@ fn a_refused_cell_lease_discards_the_entire_local_row_recipe() {
             sink: (&mut joined, &mut layout, &mut scratch),
             admitted: 0,
         },
+        None,
     );
     let text = rows.concat();
     assert!(Conversion::validates(&text, &proof, line, 0));

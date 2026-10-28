@@ -28,8 +28,19 @@ pub(super) trait PreviewPoint:
     fn bind_window(&mut self, owner: WindowRef);
     fn preview_witness(&self, buffer: BufferId, layout: FrameLayout) -> Witness;
     fn preview_location(&self, key: &BufferKey) -> FileMark;
-    fn scroll_preview(&mut self, amount: isize) {
+    /// Request the owning buffer's complete projection when the view can.
+    fn demand_full_stage(&mut self) {}
+    fn scroll_preview_window(&mut self, amount: isize) {
+        let rows = self.window_rows();
+        if amount > 0
+            && (rows.top.max(0) as usize).saturating_add(rows.rows().saturating_mul(2)) >= rows.end
+        {
+            self.demand_full_stage();
+        }
         self.scroll(amount);
+    }
+    fn scroll_preview(&mut self, amount: isize) {
+        self.scroll_preview_window(amount);
     }
     fn preview_checkpoint(&mut self, key: &BufferKey) -> PreviewCheckpoint {
         PreviewCheckpoint::Mark(self.preview_location(key))
@@ -106,11 +117,17 @@ impl PreviewPoint for App {
         super::mark_ring::file_location(self, None, &key.0, key.1.as_deref())
     }
 
+    fn demand_full_stage(&mut self) {
+        if self.partial_render {
+            self.full_stage_demand = true;
+        }
+    }
+
     fn scroll_preview(&mut self, amount: isize) {
         if let Some(entries) = &mut self.entries {
             entries.scroll_preview(amount);
         } else {
-            self.scroll(amount);
+            self.scroll_preview_window(amount);
         }
     }
 

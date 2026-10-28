@@ -127,8 +127,9 @@ pub(super) fn fit_document(
     stage_rx: &mut Option<StageSlot>,
     screen: ScreenSize,
 ) -> bool {
+    let demanded = navigation::demand_full_stage(app, stage_rx);
     if document_fitted(app, screen) {
-        return false;
+        return demanded;
     }
     app.record_resize(screen.width, screen.height);
     if app.loading.is_none() && stage_rx.is_none() && !app.adopt_retained_render() {
@@ -193,6 +194,7 @@ pub(super) fn release_failed_stage(app: &mut App) {
     app.viewport_preview = None;
     app.synchronize_buffer_state();
     app.loading = None;
+    app.full_stage_demand = false;
     app.echo_message = Some("Could not finish loading this file".to_owned().into());
 }
 

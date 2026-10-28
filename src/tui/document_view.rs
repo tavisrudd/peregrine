@@ -125,6 +125,10 @@ pub(super) struct App {
     pub(super) source: crate::resource::SharedText,
     pub(super) literals: crate::document::Literals,
     pub(super) source_byte_base: usize,
+    /// The window currently holds a bounded prefix of the whole document.
+    pub(super) partial_render: bool,
+    /// A view requested the owning buffer's complete projection.
+    pub(super) full_stage_demand: bool,
     pub(super) facts: Arc<crate::document::DocumentFacts>,
     pub(super) outline: Vec<OutlineItem>,
     pub(super) source_line_base: usize,
@@ -253,9 +257,20 @@ impl App {
         height: usize,
         runtime: crate::mode::runtime::Runtime,
     ) -> Self {
+        Self::from_document_with_preview(source, path, width, height, runtime, None)
+    }
+
+    pub(in crate::tui) fn from_document_with_preview(
+        source: &OutlineDocument,
+        path: &Path,
+        width: usize,
+        height: usize,
+        runtime: crate::mode::runtime::Runtime,
+        picker: Option<super::buffer::PickerRows>,
+    ) -> Self {
         runtime.initialize(source.resource());
         let startup = source.mode().startup_visibility(source);
-        let mut app = Self::with_literals(
+        let mut app = Self::with_literals_and_preview(
             source.clone(),
             runtime,
             path,
@@ -263,6 +278,7 @@ impl App {
             height,
             startup.show_drawers,
             startup.folds,
+            picker,
         );
         // The render is already bound to the whole preparation at the
         // section's canonical base (`literal_shell`).
@@ -360,9 +376,37 @@ impl App {
         show_drawers: bool,
         folded: Folds,
     ) -> Self {
+        Self::with_literals_and_preview(
+            document,
+            runtime,
+            path,
+            width,
+            height,
+            show_drawers,
+            folded,
+            None,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)] // The preview option shares the existing construction inputs.
+    fn with_literals_and_preview(
+        document: OutlineDocument,
+        runtime: crate::mode::runtime::Runtime,
+        path: &Path,
+        width: usize,
+        height: usize,
+        show_drawers: bool,
+        folded: Folds,
+        picker: Option<super::buffer::PickerRows>,
+    ) -> Self {
         let mut app =
             Self::literal_shell(document, runtime, path, width, height, show_drawers, folded);
-        app.reflow(width, height);
+        if let Some(picker) = picker {
+            super::buffer::PickerPanel::set_picker(&mut app, Some(picker));
+            app.reflow_preview(width, height);
+        } else {
+            app.reflow(width, height);
+        }
         app.start_below_leading_rows();
         app
     }
@@ -501,6 +545,8 @@ impl App {
             source: source.clone(),
             literals,
             source_byte_base: range.start,
+            partial_render: false,
+            full_stage_demand: false,
             facts,
             outline,
             source_line_base: 0,

@@ -5489,6 +5489,8 @@ type WrapRows = WrapArena<false>;
 
 #[derive(Default)]
 struct WrapArena<const MAPPED: bool> {
+    /// Maximum rows to produce in this wrapping operation, if bounded.
+    row_limit: Option<usize>,
     provenance: Vec<provenance::Run>,
     tab_provenance: Vec<provenance::Run>,
     tab_text: String,
@@ -5550,6 +5552,9 @@ impl<const MAPPED: bool> WrapArena<MAPPED> {
         self.words.clear();
         self.provenance.clear();
         self.active_style.clear();
+        if self.row_limit == Some(0) {
+            return;
+        }
         // Display width never exceeds byte length (wide glyphs take 3 or 4
         // bytes for 2 columns, marks are 0 wide, SGR escapes only add bytes)
         // except for a tab, which counts up to 8 columns: a line no longer
@@ -5603,6 +5608,9 @@ impl<const MAPPED: bool> WrapArena<MAPPED> {
                     && group_width <= width.saturating_sub(prefix)
                 {
                     self.end_row(out, row_start, row_words);
+                    if self.at_row_limit() {
+                        return;
+                    }
                     row_start = out.len();
                     self.start_continuation(out, &continuation);
                     current_width = prefix;
@@ -5618,6 +5626,9 @@ impl<const MAPPED: bool> WrapArena<MAPPED> {
             if let Some(bounds) = row_words {
                 if current_width + word_width + gap > width {
                     self.end_row(out, row_start, Some(bounds));
+                    if self.at_row_limit() {
+                        return;
+                    }
                     row_start = out.len();
                     self.start_continuation(out, &continuation);
                     current_width = prefix;
@@ -5629,14 +5640,16 @@ impl<const MAPPED: bool> WrapArena<MAPPED> {
             }
             if break_words && row_words.is_none() && current_width + word_width > width {
                 // A word wider than a row (a file path) breaks at the edge.
-                self.break_word(
+                if self.break_word(
                     out,
                     word,
                     width,
                     &continuation,
                     &mut row_start,
                     &mut current_width,
-                );
+                ) {
+                    return;
+                }
                 row_words = Some((word.start, word.start));
                 previous = current;
                 current = following;
@@ -5686,6 +5699,11 @@ impl<const MAPPED: bool> WrapArena<MAPPED> {
         } else if self.ranges.is_empty() {
             out.truncate(start);
         }
+    }
+
+    fn at_row_limit(&self) -> bool {
+        self.row_limit
+            .is_some_and(|limit| self.ranges.len() >= limit)
     }
 
     /// `line` as one row, unchanged.
@@ -5753,7 +5771,7 @@ impl<const MAPPED: bool> WrapArena<MAPPED> {
         continuation: &Continuation<'_>,
         row_start: &mut usize,
         current_width: &mut usize,
-    ) {
+    ) -> bool {
         let prefix = continuation.width;
         let bounds = Some((word.start, word.start));
         let mut rest = word.text;
@@ -5776,6 +5794,9 @@ impl<const MAPPED: bool> WrapArena<MAPPED> {
                 for _ in 0..spaces {
                     if *current_width >= width && *current_width > prefix {
                         self.end_row(out, *row_start, bounds);
+                        if self.at_row_limit() {
+                            return true;
+                        }
                         *row_start = out.len();
                         self.start_continuation(out, continuation);
                         *current_width = prefix;
@@ -5794,6 +5815,9 @@ impl<const MAPPED: bool> WrapArena<MAPPED> {
             let columns = UnicodeWidthChar::width(ch).unwrap_or(0);
             if *current_width + columns > width && *current_width > prefix {
                 self.end_row(out, *row_start, bounds);
+                if self.at_row_limit() {
+                    return true;
+                }
                 *row_start = out.len();
                 self.start_continuation(out, continuation);
                 *current_width = prefix;
@@ -5808,6 +5832,7 @@ impl<const MAPPED: bool> WrapArena<MAPPED> {
             *current_width += columns;
             rest = &rest[ch.len_utf8()..];
         }
+        false
     }
 }
 
@@ -6636,6 +6661,8 @@ fn emit_formatted_rows<
 
 #[derive(Default)]
 struct ParagraphArena<const MAPPED: bool> {
+    /// Total row limit for this render, shared with its other emitters.
+    row_limit: Option<usize>,
     layout: conversion::Layout,
     local_layout: conversion::Layout,
     conversion: conversion::Conversion,
@@ -6737,6 +6764,9 @@ impl<const MAPPED: bool> ParagraphArena<MAPPED> {
         output_runs: &mut Vec<provenance::Run>,
         width: usize,
     ) -> usize {
+        self.rows.row_limit = self
+            .row_limit
+            .map(|limit| limit.saturating_sub(source_lines.len()));
         // A list item kept open across a hard line break ends here too, even
         // when the break left no text behind.
         self.list_continuation_indent.take();
@@ -6753,7 +6783,11 @@ impl<const MAPPED: bool> ParagraphArena<MAPPED> {
                 if self.joined.enabled() {
                     let mut rendered = copy.rendered.start;
                     let mut converted = 0;
-                    for row in self.text.split('\n') {
+                    for row in self
+                        .text
+                        .split('\n')
+                        .take(self.rows.row_limit.unwrap_or(usize::MAX))
+                    {
                         let end = rendered + row.len();
                         let row_copy = provenance::Run {
                             kind: provenance::Kind::Copied,
@@ -6778,8 +6812,11 @@ impl<const MAPPED: bool> ParagraphArena<MAPPED> {
                     self.conversion.compose(&[copy], output_runs);
                 }
             }
-            let rows = self.line_starts.len();
-            for (row, (_, line)) in self.text.split('\n').zip(&self.line_starts) {
+            let rows = self
+                .line_starts
+                .len()
+                .min(self.rows.row_limit.unwrap_or(usize::MAX));
+            for (row, (_, line)) in self.text.split('\n').zip(&self.line_starts).take(rows) {
                 out.push_str(row);
                 out.push('\n');
                 source_first_lines.push(Some(*line));
@@ -6904,6 +6941,15 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> RendererImpl<MAPPED, KEEP_
     /// refuses the text, the reference renderer draws it, the refusal is
     /// kept in `out.fallback`.
     pub(crate) fn render(&mut self, input: &RenderInput<'_>, out: &mut RenderOutput) {
+        self.render_with_budget(input, out, None);
+    }
+
+    pub(crate) fn render_with_budget(
+        &mut self,
+        input: &RenderInput<'_>,
+        out: &mut RenderOutput,
+        row_limit: Option<usize>,
+    ) {
         out.map_revision = None;
         out.owned_targets.clear();
         #[cfg(test)]
@@ -6912,13 +6958,24 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> RendererImpl<MAPPED, KEEP_
             out.recipe_source_complete = false;
         }
         self.fused.conversions = self.conversions.clone();
-        match self.fused.render(input) {
+        let result = match row_limit {
+            Some(_) => self.fused.render_with_budget(input, row_limit),
+            None => self.fused.render(input),
+        };
+        match result {
             Ok(()) => self.fused.move_into(input.source, out),
             Err(refused) => {
-                *out = render_reference_with_policy::<MAPPED, KEEP_CLASSIFIED>(
-                    input,
-                    self.conversions.clone(),
-                );
+                *out = match row_limit {
+                    Some(_) => render_reference_with_budget::<MAPPED, KEEP_CLASSIFIED>(
+                        input,
+                        self.conversions.clone(),
+                        row_limit,
+                    ),
+                    None => render_reference_with_policy::<MAPPED, KEEP_CLASSIFIED>(
+                        input,
+                        self.conversions.clone(),
+                    ),
+                };
                 out.fallback = Some(refused);
             }
         }
@@ -7042,6 +7099,14 @@ fn render_reference_with_policy<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
     input: &RenderInput<'_>,
     conversions: Option<(Arc<conversion::Facts>, usize)>,
 ) -> RenderOutput {
+    render_reference_with_budget::<MAPPED, KEEP_CLASSIFIED>(input, conversions, None)
+}
+
+fn render_reference_with_budget<const MAPPED: bool, const KEEP_CLASSIFIED: bool>(
+    input: &RenderInput<'_>,
+    conversions: Option<(Arc<conversion::Facts>, usize)>,
+    row_limit: Option<usize>,
+) -> RenderOutput {
     let RenderInput {
         source,
         width,
@@ -7121,6 +7186,7 @@ fn render_reference_with_policy<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
     // A plain block has no `CodeBlock`: its rows are its own lines.
     let mut plain_block = false;
     let mut paragraph = ParagraphArena::<MAPPED> {
+        row_limit,
         per_line: layout.decorations.is_plain(),
         ..ParagraphArena::<MAPPED>::default()
     };
@@ -7150,7 +7216,17 @@ fn render_reference_with_policy<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
         cursor: 0,
     };
     let mut in_center = false;
-    for (source_index, raw) in source.split_inclusive('\n').enumerate() {
+    let mut stopped_early = false;
+    macro_rules! stop_at_row_limit {
+        ($label:lifetime) => {
+            if row_limit.is_some_and(|limit| source_lines.len() >= limit) {
+                stopped_early = true;
+                break $label;
+            }
+        };
+    }
+    'source: for (source_index, raw) in source.split_inclusive('\n').enumerate() {
+        stop_at_row_limit!('source);
         let source_line = source_index + 1;
         let line = raw.trim_end_matches(['\r', '\n']);
         let line_end = offset + raw.len();
@@ -7170,6 +7246,7 @@ fn render_reference_with_policy<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
                 fill_width,
             );
             row += count;
+            stop_at_row_limit!('source);
             offset = line_end;
             continue;
         }
@@ -7188,6 +7265,7 @@ fn render_reference_with_policy<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
                     &mut provenance,
                     fill_width,
                 );
+                stop_at_row_limit!('source);
                 display_pending = false;
             }
             let tail = &line[skip..];
@@ -7221,6 +7299,7 @@ fn render_reference_with_policy<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
                         &mut provenance,
                         fill_width,
                     );
+                    stop_at_row_limit!('source);
                     display_pending = true;
                 }
                 paragraph.append_mapped(
@@ -7238,6 +7317,7 @@ fn render_reference_with_policy<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
                         &mut provenance,
                         fill_width,
                     );
+                    stop_at_row_limit!('source);
                 }
                 blank_count = 0;
                 last_visible_was_table = false;
@@ -7283,6 +7363,7 @@ fn render_reference_with_policy<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
                 &mut provenance,
                 fill_width,
             );
+            stop_at_row_limit!('source);
             in_center = offset == center.begin;
             in_table = false;
             last_visible_was_table = false;
@@ -7306,6 +7387,7 @@ fn render_reference_with_policy<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
                 fill_width,
             );
             row += count;
+            stop_at_row_limit!('source);
             if !in_table && last_visible_was_table && !out.ends_with("\n\n") {
                 push_source_free_row::<MAPPED, KEEP_CLASSIFIED>(
                     &mut out,
@@ -7316,6 +7398,7 @@ fn render_reference_with_policy<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
                 source_first_lines.push(None);
                 source_lines.push(None);
                 row += 1;
+                stop_at_row_limit!('source);
             }
             in_table = true;
             last_visible_was_table = true;
@@ -7325,7 +7408,7 @@ fn render_reference_with_policy<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
             let mut table_written = 0;
             let first_table_drawn = drawn.len();
             paragraph.local_layout.clear();
-            for (index, visual) in table::render_table_row::<MAPPED>(
+            for (index, visual) in table::render_table_row_with_budget::<MAPPED>(
                 line,
                 offset,
                 widths,
@@ -7339,6 +7422,7 @@ fn render_reference_with_policy<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
                     &mut paragraph.local_layout,
                     &mut paragraph.rows.fragment_provenance,
                 )),
+                row_limit.map(|limit| limit.saturating_sub(source_lines.len())),
             )
             .into_iter()
             .enumerate()
@@ -7453,6 +7537,7 @@ fn render_reference_with_policy<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
                 fill_width,
             );
             row += count;
+            stop_at_row_limit!('source);
             blank_count = 0;
             let indent = " ".repeat(layout.body_indent(current_level));
             let is_end = (code.is_some() || plain_block) && offset == code_end_line;
@@ -7530,7 +7615,7 @@ fn render_reference_with_policy<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
                         )),
                     )]
                 } else {
-                    block.content_mapped::<MAPPED>(
+                    block.content_mapped_with_budget::<MAPPED>(
                         line,
                         color,
                         Some((offset, &mut drawn)),
@@ -7540,6 +7625,7 @@ fn render_reference_with_policy<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
                             &mut paragraph.local_layout,
                             &mut paragraph.rows.fragment_provenance,
                         )),
+                        row_limit.map(|limit| limit.saturating_sub(source_lines.len())),
                     )
                 }
             } else {
@@ -7589,7 +7675,7 @@ fn render_reference_with_policy<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
                         start_row: row,
                         end_row: 0,
                         start_byte: offset,
-                        end_byte: 0,
+                        end_byte: block_start.map_or(source.len(), |block| block.end),
                         indent: indent.len(),
                     });
                 }
@@ -7687,6 +7773,7 @@ fn render_reference_with_policy<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
                 &mut provenance,
                 fill_width,
             );
+            stop_at_row_limit!('source);
             let leading = line.len() - trimmed.len();
             let (text, _) = org_text_with_display_math_mapped::<MAPPED>(
                 trimmed,
@@ -7711,6 +7798,8 @@ fn render_reference_with_policy<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
                     line_offset..line_offset + line.len(),
                 );
             }
+            heading_rows.row_limit =
+                row_limit.map(|limit| limit.saturating_sub(source_lines.len()));
             let count = push_formatted::<MAPPED, KEEP_CLASSIFIED>(
                 &mut out,
                 &mut heading_rows,
@@ -7741,6 +7830,7 @@ fn render_reference_with_policy<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
             source_first_lines.extend(std::iter::repeat_n(Some(source_line), count));
             source_lines.extend(std::iter::repeat_n(Some(source_line), count));
             row += count;
+            stop_at_row_limit!('source);
             offset = line_end;
             continue;
         }
@@ -8167,6 +8257,7 @@ fn render_reference_with_policy<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
                 fill_width,
             );
             row += count;
+            stop_at_row_limit!('source);
             offset = line_end;
             continue;
         } else {
@@ -8194,6 +8285,7 @@ fn render_reference_with_policy<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
                     &mut provenance,
                     fill_width,
                 );
+                stop_at_row_limit!('source);
                 display_pending = true;
             }
             // An escaped Markdown line is literal text: drop the escape and
@@ -8245,6 +8337,7 @@ fn render_reference_with_policy<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
                 fill_width,
             );
             row += count;
+            stop_at_row_limit!('source);
             blank_count += 1;
             if blank_count <= 1 && !out.is_empty() {
                 line_provenance.clear();
@@ -8253,6 +8346,8 @@ fn render_reference_with_policy<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
                     0,
                     offset..offset + line.len(),
                 );
+                heading_rows.row_limit =
+                    row_limit.map(|limit| limit.saturating_sub(source_lines.len()));
                 push_formatted::<MAPPED, KEEP_CLASSIFIED>(
                     &mut out,
                     &mut heading_rows,
@@ -8324,6 +8419,7 @@ fn render_reference_with_policy<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
                     &mut provenance,
                     fill_width,
                 );
+                stop_at_row_limit!('source);
                 if folded_lines.binary_search(&offset).is_ok() {
                     provenance::decoration_if::<MAPPED>(
                         &mut text,
@@ -8347,6 +8443,7 @@ fn render_reference_with_policy<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
                         &mut provenance,
                         fill_width,
                     );
+                    stop_at_row_limit!('source);
                     // The item goes on after a hard break: its next line
                     // starts a row at the item's text column.
                     paragraph.list_continuation_indent = Some(continuation_indent);
@@ -8368,6 +8465,7 @@ fn render_reference_with_policy<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
                         &mut provenance,
                         fill_width,
                     );
+                    stop_at_row_limit!('source);
                     paragraph.list_continuation_indent = Some(needed);
                 }
             } else if normal_paragraph {
@@ -8379,6 +8477,7 @@ fn render_reference_with_policy<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
                         &mut provenance,
                         fill_width,
                     );
+                    stop_at_row_limit!('source);
                 }
                 paragraph.append_mapped(
                     &text,
@@ -8396,6 +8495,7 @@ fn render_reference_with_policy<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
                         fill_width,
                     );
                     row += count;
+                    stop_at_row_limit!('source);
                 }
             } else {
                 let count = paragraph.flush(
@@ -8406,6 +8506,7 @@ fn render_reference_with_policy<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
                     fill_width,
                 );
                 row += count;
+                stop_at_row_limit!('source);
                 if let Some(heading) = heading {
                     rendered_headings.push(HeadingRow {
                         row,
@@ -8459,6 +8560,8 @@ fn render_reference_with_policy<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
                 } else {
                     Hang::Marker
                 };
+                heading_rows.row_limit =
+                    row_limit.map(|limit| limit.saturating_sub(source_lines.len()));
                 let count = push_formatted_hung::<MAPPED, KEEP_CLASSIFIED>(
                     &mut out,
                     &mut heading_rows,
@@ -8487,6 +8590,7 @@ fn render_reference_with_policy<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
                 source_first_lines.extend(std::iter::repeat_n(Some(source_line), count));
                 source_lines.extend(std::iter::repeat_n(Some(source_line), count));
                 row += count;
+                stop_at_row_limit!('source);
             }
         }
         offset = line_end;
@@ -8500,11 +8604,12 @@ fn render_reference_with_policy<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
     );
     if let Some(index) = active_code_span {
         code_blocks[index].end_row = row;
-        code_blocks[index].end_byte = source.len();
     }
     // End with exactly one newline, in place: the text is the whole
     // document, so a copy or a line count per use would scan it again.
-    out.truncate(out.trim_end_matches('\n').len());
+    if !stopped_early {
+        out.truncate(out.trim_end_matches('\n').len());
+    }
     if out.is_empty() && source_lines.is_empty() {
         push_source_free_row::<MAPPED, KEEP_CLASSIFIED>(
             &mut out,
@@ -8512,7 +8617,7 @@ fn render_reference_with_policy<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
             &mut paragraph.layout,
             source,
         );
-    } else {
+    } else if !stopped_early {
         out.push('\n');
     }
     paragraph.layout.trim(out.len());

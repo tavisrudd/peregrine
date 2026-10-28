@@ -88,7 +88,7 @@ pub(super) struct WindowRows {
 }
 
 impl WindowRows {
-    fn rows(&self) -> usize {
+    pub(super) fn rows(&self) -> usize {
         self.height.max(1)
     }
 
