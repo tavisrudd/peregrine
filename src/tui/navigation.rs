@@ -1774,6 +1774,11 @@ impl Navigation {
     /// Preparation starts only after successful presentation, with one job.
     pub(super) fn after_entry_present(&mut self, size: super::ScreenSize) {
         self.disposal.after_present();
+        if let Some(entries) = &mut self.app.entries {
+            if entries.prefetch_preview_after_present() {
+                self.optional_dirty |= super::frame_state::PREVIEW_READY_DIRTY;
+            }
+        }
         if self.app.entries.is_some() {
             let key = self.directory_prefetch_key(size);
             if key

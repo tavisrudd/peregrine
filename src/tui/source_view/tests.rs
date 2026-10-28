@@ -1365,16 +1365,7 @@ fn frame_fixture_fences_syntax_publication_after_demand_is_ready() {
     view.resize(54, 24);
     view.wait_for_frame_fixture();
     let before = view.frame_fixture_state();
-    let late = HighlightResult::Chunk {
-        epoch: view.highlight_epoch,
-        chunk: 0,
-        visible: None,
-        rows: Ok(Arc::clone(&view.cache[&0])),
-        typed: view.typed_cache.get(&0).cloned(),
-        syntax: view.worker_setup.syntax,
-        approximate: false,
-    };
-    let gate = view.request.gate_fixture_publication(late);
+    let gate = view.gate_syntax_publication_for_test();
     // The old fixture's predicate returns with a valid syntax result
     // held on the worker, despite installed outline and final geometry.
     view.wait_until("old highlighting readiness", |view| !view.waiting());

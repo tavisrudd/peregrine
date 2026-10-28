@@ -20,6 +20,7 @@ pub(super) struct PreviewEvent {
     started: Instant,
     cause: trace::DeferredOwner,
     finished: bool,
+    prefetch_hit: Option<bool>,
 }
 impl PreviewEvent {
     pub(super) fn begin(
@@ -60,7 +61,11 @@ impl PreviewEvent {
             started,
             cause,
             finished: false,
+            prefetch_hit: None,
         })
+    }
+    pub(super) fn set_prefetch_hit(&mut self, hit: bool) {
+        self.prefetch_hit = Some(hit);
     }
     pub(super) fn enter(&self) -> trace::OwnerGuard {
         // Retain the initiating UI command in existing worker-cause facts.
@@ -71,6 +76,13 @@ impl PreviewEvent {
     pub(super) fn presented(&mut self, serial: u64, at: Instant) {
         if self.finished {
             return;
+        }
+        if let Some(hit) = self.prefetch_hit {
+            trace::emit(Record::Attribute {
+                context: self.context,
+                key: "ov.preview.prefetch_hit",
+                value: trace::AttributeValue::Bool(hit),
+            });
         }
         trace::emit(Record::ResultPublication {
             context: self.context,

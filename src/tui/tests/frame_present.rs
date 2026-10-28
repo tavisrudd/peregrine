@@ -2213,6 +2213,73 @@ fn entry_host_flushes_before_a_gated_preview_and_failed_flush_keeps_it_unproved(
     }
 }
 
+
+fn entry_with_prefetched_neighbour(name: &str) -> (Fixture, SessionRuntime, std::sync::Arc<std::sync::Mutex<Instant>>) {
+    let fixture = Fixture::new(name);
+    let mut runtime = entry_session(&fixture, 100);
+    let entries = runtime.navigation.app.entries.as_mut().unwrap();
+    let clock = entries.preview_for_test().clock_for_test();
+    entries.named_command(super::super::keymap::Command::MenuNext);
+    while entries.wait_ready() {}
+    entries.preview_for_test().settle_for_test();
+    assert_eq!(entries.selected_target().unwrap().0, fixture.path("a.org"));
+    publish_checked(&mut runtime, "selected entry before neighbour preparation");
+    runtime.navigation.after_entry_present(runtime.frame.display.requested);
+    runtime.navigation.app.entries.as_mut().unwrap().preview_for_test().settle_prefetch_for_test();
+    (fixture, runtime, clock)
+}
+
+#[test]
+fn prefetched_entry_paints_in_its_first_selection_frame_without_validation_or_load() {
+    use super::super::keymap::Command;
+    use std::sync::atomic::Ordering;
+    let (fixture, mut runtime, _clock) = entry_with_prefetched_neighbour("prefetched-entry-first-frame");
+    let entries = runtime.navigation.app.entries.as_mut().unwrap();
+    let load = entries.preview_for_test().gate_requests_for_test();
+    let validation = entries.preview_for_test().gate_validation_for_test();
+    entries.named_command(Command::MenuNext);
+    assert_eq!(entries.selected_target().unwrap().0, fixture.path("b.org"));
+    admit_frame_previews(&mut runtime);
+    assert!(!super::super::interaction_readiness::pending(&runtime));
+    publish_checked(&mut runtime, "first prefetched selection frame");
+    let serial = runtime.frame.display.presenter.presented_serial();
+    let preview = runtime.navigation.app.entries.as_mut().unwrap().preview_for_test();
+    assert!(preview.committed_selection(serial));
+    assert_eq!(preview.displayed_target().unwrap().key.0, fixture.path("b.org"));
+    assert!(!preview.foreground_pending_for_test());
+    assert!(!load.1.load(Ordering::Acquire));
+    assert!(!validation.1.load(Ordering::Acquire));
+    assert!((0..29).any(|row| runtime.frame.display.canvas.row_text(row).contains("Beta")));
+}
+
+#[test]
+fn expired_prefetched_entry_keeps_complete_content_until_worker_validation_and_reload() {
+    use super::super::keymap::Command;
+    use std::sync::atomic::Ordering;
+    let (fixture, mut runtime, clock) = entry_with_prefetched_neighbour("expired-entry-first-frame");
+    *clock.lock().unwrap() += Duration::from_secs(6);
+    fs::write(fixture.path("b.org"), "* Updated neighbour\nCurrent offscreen edit\n").unwrap();
+    let entries = runtime.navigation.app.entries.as_mut().unwrap();
+    let validation = entries.preview_for_test().gate_validation_for_test();
+    entries.named_command(Command::MenuNext);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !validation.1.load(Ordering::Acquire) {
+        assert!(Instant::now() < deadline, "expired neighbour did not enter worker validation");
+        std::thread::yield_now();
+    }
+    admit_frame_previews(&mut runtime);
+    publish_checked(&mut runtime, "old complete preview while expired neighbour validates");
+    let preview = runtime.navigation.app.entries.as_mut().unwrap().preview_for_test();
+    assert_eq!(preview.displayed_target().unwrap().key.0, fixture.path("a.org"));
+    assert!(preview.foreground_pending_for_test());
+    validation.0.store(true, Ordering::Release);
+    preview.settle_for_test();
+    publish_checked(&mut runtime, "changed neighbour after validation and ordinary reload");
+    let serial = runtime.frame.display.presenter.presented_serial();
+    assert!(runtime.navigation.app.entries.as_mut().unwrap().preview_for_test().committed_selection(serial));
+    assert!((0..29).any(|row| runtime.frame.display.canvas.row_text(row).contains("Updated neighbour")));
+}
+
 // Every surface lends the same engine; only fixture access differs.
 fn surface_preview<'a>(session: &'a mut SessionRuntime, surface: &str)
     -> &'a mut super::super::preview::AuxiliaryPreview

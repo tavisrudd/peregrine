@@ -24,6 +24,7 @@
 //! small traits in `buffer.rs`, and only the loader in `navigation.rs`
 //! picks a view for a file.
 
+use super::entry_view::Retired;
 use super::navigation::{IntoOwnedBuffer, OwnedBuffer};
 use super::{
     async_open::{Latest, LatestWorker},
@@ -324,10 +325,80 @@ struct ReadyKey {
 /// selection, fitting, scrolling and resume revoke the settled proof.
 struct Validation {
     target: Target,
-    buffer: OwnedBuffer,
-    kept: Kept,
+    retained: RetainedPreview,
     generation: u64,
     job: crate::worker::WorkerJob<Option<Instant>>,
+}
+
+/// Both ordinary loads and fully prepared neighbours share the same retention.
+enum RetainedPreview {
+    Loaded(Target, OwnedBuffer, Kept),
+    Prepared(Box<Pending>, Option<PrefetchKey>),
+}
+impl RetainedPreview {
+    fn target(&self) -> &Target {
+        match self {
+            Self::Loaded(target, ..) => target,
+            Self::Prepared(candidate, _) => &candidate.target,
+        }
+    }
+    fn buffer(&self) -> &OwnedBuffer {
+        match self {
+            Self::Loaded(_, buffer, _) => buffer,
+            Self::Prepared(candidate, _) => &candidate.buffer,
+        }
+    }
+    fn kept(&self) -> Kept {
+        match self {
+            Self::Loaded(_, _, kept) => *kept,
+            Self::Prepared(candidate, _) => candidate.kept,
+        }
+    }
+    fn validate_at(&mut self, at: Instant) {
+        match self {
+            Self::Loaded(_, _, kept) => *kept = kept.validated(at),
+            Self::Prepared(candidate, _) => candidate.kept = candidate.kept.validated(at),
+        }
+    }
+    fn into_parts(self) -> (Target, OwnedBuffer, Kept) {
+        match self {
+            Self::Loaded(target, buffer, kept) => (target, buffer, kept),
+            Self::Prepared(candidate, _) => (candidate.target, candidate.buffer, candidate.kept),
+        }
+    }
+    fn suspend(&mut self) {
+        match self {
+            Self::Loaded(_, buffer, _) => buffer.view_mut().suspend_preview_work(),
+            Self::Prepared(candidate, _) => candidate.suspend(),
+        }
+    }
+
+    fn prefetched(&self) -> Option<&PrefetchKey> {
+        match self {
+            Self::Prepared(_, key) => key.as_ref(),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone)]
+struct PrefetchKey {
+    selected: Target,
+    owner: Option<super::window::WindowRef>,
+    generation: [u64; 3],
+    ready: ReadyKey,
+}
+struct Prefetch {
+    key: PrefetchKey,
+    remaining: [Option<Target>; 2],
+    loading_target: Option<Target>,
+    job: Option<crate::worker::WorkerJob<Retired<Box<Pending>>>>,
+    preparing: Option<Retired<Box<Pending>>>,
+}
+impl Prefetch {
+    fn reserved(&self) -> usize {
+        usize::from(self.job.is_some() || self.preparing.is_some())
+    }
 }
 
 struct Pending {
@@ -338,14 +409,34 @@ struct Pending {
     search_job: Option<crate::worker::WorkerJob<Arc<super::search_ui::SourceHighlights>>>,
     highlights: Option<Arc<super::search_ui::SourceHighlights>>,
     search_error: Option<String>,
-    configured: Option<((usize, usize), PickerRows)>,
+    configured: Option<ReadyKey>,
     ready_proof: Option<ReadyKey>,
+    clock: PreviewClock,
+    suspended: bool,
     #[cfg(test)]
     readiness_entries: usize,
 }
 impl Pending {
     fn invalidate_readiness(&mut self) {
         self.ready_proof = None;
+    }
+
+    fn suspend(&mut self) {
+        self.suspended = true;
+        self.invalidate_readiness();
+        self.search_job = None;
+        self.buffer.view_mut().suspend_preview_work();
+    }
+
+    fn resume(&mut self) {
+        if !std::mem::take(&mut self.suspended) {
+            return;
+        }
+        self.invalidate_readiness();
+        self.configured = None;
+        self.buffer.view_mut().resume_preview_work();
+        self.search_job = prepare_search(&self.target, &self.buffer);
+        self.since = self.clock.now();
     }
 }
 
@@ -373,6 +464,14 @@ type TestLoadGate = (
     Arc<std::sync::atomic::AtomicBool>,
     Arc<std::sync::atomic::AtomicBool>,
 );
+
+#[cfg(test)]
+fn new_test_gate() -> TestLoadGate {
+    (
+        Arc::new(std::sync::atomic::AtomicBool::new(false)),
+        Arc::new(std::sync::atomic::AtomicBool::new(false)),
+    )
+}
 
 #[cfg(test)]
 fn wait_test_gate(
@@ -470,25 +569,30 @@ fn prepare_candidate(
     buffer: impl IntoOwnedBuffer,
     kept: Kept,
     picker: PickerRows,
-) -> Pending {
+    layout: super::line_wrap::Defaults,
+    clock: &PreviewClock,
+) -> Box<Pending> {
     let mut buffer = buffer.into_owned(&target.key);
+    buffer.payload_mut().configure_source_layout(layout);
     let search_job = prepare_search(&target, &buffer);
     let view = buffer.view_mut();
     view.set_picker(Some(picker));
     view.resume_preview_work();
-    Pending {
+    Box::new(Pending {
         target,
         buffer,
         kept,
-        since: Instant::now(),
+        since: clock.now(),
         search_job,
         highlights: None,
         search_error: None,
         configured: None,
         ready_proof: None,
+        clock: clock.clone(),
+        suspended: false,
         #[cfg(test)]
         readiness_entries: 0,
-    }
+    })
 }
 
 /// Advance one candidate against its host allocation without reloading it.
@@ -510,12 +614,15 @@ fn ready_candidate(
     {
         pending.readiness_entries += 1;
     }
-    if pending.configured != Some((size, picker)) {
+    if pending.configured != Some(key) {
+        if pending.configured.is_some() {
+            pending.since = pending.clock.now();
+        }
         pending.buffer.view_mut().set_picker(Some(picker));
         if pending.buffer.view_mut().fitted() != size {
             pending.buffer.fit_parked(size.0, size.1);
         }
-        pending.configured = Some((size, picker));
+        pending.configured = Some(key);
     }
     let mut changed =
         pending.buffer.poll_geometry(interval) | pending.buffer.poll_background(interval);
@@ -534,7 +641,7 @@ fn ready_candidate(
     let ready = pending.search_job.is_none()
         && !pending.buffer.geometry_pending()
         && (pending.buffer.view_mut().visible_rows_styled()
-            || pending.since.elapsed() >= STYLE_HOLD_LIMIT);
+            || pending.clock.now().saturating_duration_since(pending.since) >= STYLE_HOLD_LIMIT);
     if ready && !pending.buffer.waiting_background() {
         pending.ready_proof = Some(key);
     } else {
@@ -558,6 +665,8 @@ pub(super) fn candidate_for_test(request: Request) -> OwnedBuffer {
         loaded.buffer,
         Kept::Loaded(Some(loaded.checked_at)),
         picker,
+        super::line_wrap::Defaults::default(),
+        &PreviewClock::default(),
     );
     let _ = ready_candidate(&mut pending, size, picker, Duration::ZERO);
     pending.buffer
@@ -677,6 +786,7 @@ impl AuxiliaryPreview {
             self.engine
                 .finish_timing(crate::event_trace::Outcome::Cancelled);
             self.engine.timing_owner = Some(owner);
+            self.engine.reconcile_prefetch();
         }
     }
 
@@ -772,6 +882,41 @@ impl AuxiliaryPreview {
         self.engine.gate_requests_for_test()
     }
     #[cfg(test)]
+    pub(super) fn gate_validation_for_test(&mut self) -> TestLoadGate {
+        let gate = new_test_gate();
+        self.engine.test_validation_gate = Some(gate.clone());
+        gate
+    }
+    #[cfg(test)]
+    pub(super) fn clock_for_test(&mut self) -> Arc<std::sync::Mutex<Instant>> {
+        self.engine.inject_clock()
+    }
+    #[cfg(test)]
+    pub(super) fn settle_prefetch_for_test(&mut self) {
+        if let Some(job) = self
+            .engine
+            .prefetch
+            .as_mut()
+            .and_then(|work| work.job.as_mut())
+        {
+            job.wait_ready();
+        }
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while self.engine.prefetch_pending() {
+            self.poll();
+            assert!(
+                Instant::now() < deadline,
+                "speculative readiness did not settle"
+            );
+            std::thread::yield_now();
+        }
+    }
+    #[cfg(test)]
+    pub(super) fn foreground_pending_for_test(&self) -> bool {
+        self.engine.requested.is_some() || self.engine.validation.is_some()
+    }
+
+    #[cfg(test)]
     pub(super) fn timing_context_for_test(&self) -> Option<crate::event_trace::Context> {
         self.engine.timing_context_for_test()
     }
@@ -799,16 +944,14 @@ impl AuxiliaryPreview {
         self.engine.stop_loading(None);
         self.engine.worker = None;
         self.engine.selected = None;
-        for (_, buffer, _) in &mut self.engine.kept {
-            buffer.view_mut().suspend_preview_work();
+        for retained in &mut self.engine.kept {
+            retained.suspend();
         }
         if let Placement::Auxiliary {
             shown: Some(shown), ..
         } = &mut self.engine.placement
         {
-            shown.invalidate_readiness();
-            shown.search_job = None;
-            shown.buffer.view_mut().suspend_preview_work();
+            shown.suspend();
         }
     }
 
@@ -818,6 +961,23 @@ impl AuxiliaryPreview {
 
     pub(super) fn source_layout(&self) -> super::line_wrap::Defaults {
         self.engine.source_layout
+    }
+
+    pub(super) fn set_prefetch_generation(&mut self, generation: [u64; 3]) {
+        self.engine.prefetch_generation = generation;
+        self.engine.reconcile_prefetch();
+    }
+    pub(super) fn needs_prefetch(&self) -> bool {
+        self.engine.needs_prefetch()
+    }
+    pub(super) fn prefetch_after_present(&mut self, neighbours: [Option<Target>; 2]) {
+        self.engine.prefetch_after_present(neighbours);
+    }
+    pub(super) fn cancel_prefetch(&mut self) {
+        self.engine.cancel_prefetch();
+    }
+    pub(super) fn prefetch_pending(&self) -> bool {
+        self.engine.prefetch_pending()
     }
 
     pub(super) fn select_in(
@@ -871,11 +1031,7 @@ impl AuxiliaryPreview {
                 ..
             } = &mut self.engine.placement
             {
-                shown.invalidate_readiness();
-                shown.configured = None;
-                shown.buffer.view_mut().resume_preview_work();
-                shown.search_job = prepare_search(&shown.target, &shown.buffer);
-                shown.since = Instant::now();
+                shown.resume();
                 *ready = false;
             }
         }
@@ -902,7 +1058,7 @@ impl AuxiliaryPreview {
             if let Some(shown) = shown {
                 shown.invalidate_readiness();
                 shown.configured = None;
-                shown.since = Instant::now();
+                shown.since = shown.clock.now();
                 shown.buffer.fit_parked(width, height);
                 *ready = false;
             }
@@ -1225,6 +1381,7 @@ impl AuxiliaryPreview {
         self.engine.stop_loading(None);
         self.engine.worker = None;
         self.engine.selected = None;
+        self.engine.cancel_prefetch();
         self.engine.kept.clear();
         self.engine.error = None;
         self.engine.pending_accept = false;
@@ -1321,6 +1478,10 @@ pub(super) struct Preview {
     test_load_gate: Option<TestLoadGate>,
     #[cfg(test)]
     test_validation_gate: Option<TestLoadGate>,
+    #[cfg(test)]
+    test_prefetch_gate: Option<TestLoadGate>,
+    #[cfg(test)]
+    prefetch_collections: usize,
     options: PreviewOptions,
     /// The window's buffer when the picker opened.
     origin_key: BufferKey,
@@ -1335,11 +1496,14 @@ pub(super) struct Preview {
     rows: usize,
     shown: Option<Shown>,
     /// The selection's buffer, being readied off screen.
-    pending: Option<Pending>,
+    pending: Option<Box<Pending>>,
     /// A buffer for a selection the picker moved past, still readying. It
     /// is shown only when the next selection comes, if it is ready by then.
-    superseded: Option<Pending>,
-    kept: Vec<(Target, OwnedBuffer, Kept)>,
+    superseded: Option<Box<Pending>>,
+    kept: Vec<Retired<RetainedPreview>>,
+    prefetch: Option<Prefetch>,
+    prefetch_generation: [u64; 3],
+    prefetch_enabled: bool,
     validation: Option<Validation>,
     worker: Option<LatestWorker<Request, Loaded>>,
     /// The latest load asked of the worker, until it lands.
@@ -1358,6 +1522,203 @@ pub(super) struct Preview {
 }
 
 impl Preview {
+    fn prefetch_key_matches(&self, key: &PrefetchKey) -> bool {
+        self.is_selected(&key.selected)
+            && self.timing_owner == key.owner
+            && self.prefetch_generation == key.generation
+            && self.size(None) == key.ready.size
+            && self.picker() == key.ready.picker
+            && super::faces::generation() == key.ready.theme
+    }
+
+    fn reconcile_prefetch(&mut self) {
+        if self
+            .prefetch
+            .as_ref()
+            .is_some_and(|work| !self.prefetch_key_matches(&work.key))
+        {
+            self.prefetch = None;
+        }
+        // Detach before retaining so the predicate borrows only the shared
+        // admission inputs. Dropped wrappers retire their payloads off UI.
+        let mut kept = std::mem::take(&mut self.kept);
+        kept.retain(|retained| {
+            retained
+                .prefetched()
+                .is_none_or(|key| self.prefetch_key_matches(key))
+        });
+        self.kept = kept;
+    }
+
+    fn cancel_prefetch(&mut self) {
+        self.prefetch = None;
+        self.kept.retain(|retained| retained.prefetched().is_none());
+    }
+
+    fn needs_prefetch(&self) -> bool {
+        self.selected.is_some()
+            && self
+                .prefetch
+                .as_ref()
+                .is_none_or(|work| !self.prefetch_key_matches(&work.key))
+    }
+
+    fn prefetch_after_present(&mut self, neighbours: [Option<Target>; 2]) {
+        self.prefetch_enabled = true;
+        self.reconcile_prefetch();
+        if self.needs_prefetch() {
+            self.prefetch = Some(Prefetch {
+                key: PrefetchKey {
+                    selected: self.selected.as_ref().unwrap().clone(),
+                    owner: self.timing_owner,
+                    generation: self.prefetch_generation,
+                    ready: ReadyKey {
+                        size: self.size(None),
+                        picker: self.picker(),
+                        theme: super::faces::generation(),
+                    },
+                },
+                remaining: neighbours,
+                loading_target: None,
+                job: None,
+                preparing: None,
+            });
+        }
+        if self.waiting() {
+            return;
+        }
+        let Some(work) = &mut self.prefetch else {
+            return;
+        };
+        if work.reserved() != 0 {
+            return;
+        }
+        // Each side is consumed once, including failures and already-kept
+        // neighbours. The exhausted key stays installed until invalidation.
+        let target = work
+            .remaining
+            .iter_mut()
+            .filter_map(Option::take)
+            .find(|target| {
+                !target.same(&work.key.selected)
+                    && !self.kept.iter().any(|old| old.target().same(target))
+            });
+        let Some(target) = target else {
+            return;
+        };
+        let size = work.key.ready.size;
+        let picker = self.picker_for(Some(&target));
+        self.make_room(1);
+        let work = self.prefetch.as_mut().unwrap();
+        work.loading_target = Some(target.clone());
+        let defaults = self.source_layout;
+        let interval = self.frame_interval;
+        let clock = self.clock.clone();
+        #[cfg(test)]
+        let gate = self.test_prefetch_gate.clone();
+        let _independent = crate::event_trace::without_context();
+        work.job = Some(crate::worker::WorkerJob::spawn_low_priority(
+            "Preview neighbour",
+            move |permit| {
+                #[cfg(test)]
+                wait_test_gate(&gate, permit)?;
+                let loaded = load_request(
+                    permit,
+                    Request {
+                        target,
+                        width: size.0,
+                        height: size.1,
+                        picker,
+                    },
+                    &clock,
+                )?;
+                let mut candidate = prepare_candidate(
+                    loaded.target,
+                    loaded.buffer,
+                    Kept::Loaded(Some(loaded.checked_at)),
+                    picker,
+                    defaults,
+                    &clock,
+                );
+                // Readiness is the ordinary one-pass primitive. Its background
+                // publications continue through normal owner collection on UI.
+                ready_candidate(&mut candidate, size, picker, interval);
+                permit.check()?;
+                Ok(Retired::new(candidate))
+            },
+        ));
+    }
+
+    fn prefetch_pending(&self) -> bool {
+        self.prefetch
+            .as_ref()
+            .is_some_and(|work| work.reserved() != 0)
+    }
+
+    fn poll_prefetch(&mut self) -> bool {
+        let Some(work) = &self.prefetch else {
+            return false;
+        };
+        // A pending bit/result witness is the only warm-turn probe. Exhausted
+        // speculation and an unready worker enter no channel or provider work.
+        if work.preparing.is_none()
+            && !work
+                .job
+                .as_ref()
+                .is_some_and(crate::worker::WorkerJob::result_ready)
+        {
+            return false;
+        }
+        #[cfg(test)]
+        {
+            self.prefetch_collections += 1;
+        }
+        self.reconcile_prefetch();
+        let Some(work) = &mut self.prefetch else {
+            return false;
+        };
+        let mut changed = false;
+        if work
+            .job
+            .as_ref()
+            .is_some_and(crate::worker::WorkerJob::result_ready)
+        {
+            let job = work.job.take().unwrap();
+            if let Some(Ok(candidate)) = job.poll() {
+                work.preparing = Some(candidate);
+            }
+            changed = true;
+        }
+        let Some(candidate) = &mut work.preparing else {
+            return changed;
+        };
+        let picker = candidate
+            .configured
+            .expect("worker configured neighbour")
+            .picker;
+        ready_candidate(candidate, work.key.ready.size, picker, self.frame_interval);
+        if candidate.search_error.is_some()
+            || (candidate.ready_proof.is_none()
+                && candidate
+                    .clock
+                    .now()
+                    .saturating_duration_since(candidate.since)
+                    >= STYLE_HOLD_LIMIT)
+        {
+            work.preparing = None;
+            work.loading_target = None;
+            return true;
+        }
+        if candidate.ready_proof.is_some() {
+            let candidate = work.preparing.take().unwrap().into_inner();
+            let key = work.key.clone();
+            work.loading_target = None;
+            self.put_away_retained(None, RetainedPreview::Prepared(candidate, Some(key)));
+            return true;
+        }
+        changed
+    }
+
     #[cfg(test)]
     fn inject_clock(&mut self) -> Arc<std::sync::Mutex<Instant>> {
         let now = Arc::new(std::sync::Mutex::new(Instant::now()));
@@ -1368,10 +1729,7 @@ impl Preview {
     /// Gate the ordinary loader, without replacing targets or host adapters.
     #[cfg(test)]
     pub(super) fn gate_requests_for_test(&mut self) -> TestLoadGate {
-        let gate = (
-            Arc::new(std::sync::atomic::AtomicBool::new(false)),
-            Arc::new(std::sync::atomic::AtomicBool::new(false)),
-        );
+        let gate = new_test_gate();
         self.test_load_gate = Some(gate.clone());
         self.worker = None;
         gate
@@ -1399,6 +1757,10 @@ impl Preview {
             test_load_gate: None,
             #[cfg(test)]
             test_validation_gate: None,
+            #[cfg(test)]
+            test_prefetch_gate: None,
+            #[cfg(test)]
+            prefetch_collections: 0,
             options,
             origin_key,
             origin: None,
@@ -1409,7 +1771,10 @@ impl Preview {
             shown: None,
             pending: None,
             superseded: None,
-            kept: Vec::new(),
+            kept: Vec::with_capacity(KEPT_LOADS),
+            prefetch: None,
+            prefetch_generation: [0; 3],
+            prefetch_enabled: false,
             validation: None,
             worker: None,
             requested: None,
@@ -1699,7 +2064,7 @@ impl Preview {
                 *ready = false;
                 if let Some(shown) = shown {
                     shown.invalidate_readiness();
-                    shown.since = Instant::now();
+                    shown.since = shown.clock.now();
                 }
             }
             return Ok(None);
@@ -1725,14 +2090,15 @@ impl Preview {
 
     /// The picker panel below the window, with this picker's knobs.
     fn picker(&self) -> PickerRows {
+        self.picker_for(self.selected.as_ref())
+    }
+
+    fn picker_for(&self, target: Option<&Target>) -> PickerRows {
         PickerRows {
             contents_only: true,
             rows: self.rows,
             current_line: self.options.current_line
-                || self
-                    .selected
-                    .as_ref()
-                    .is_some_and(|target| matches!(target.landing, Landing::Source(_))),
+                || target.is_some_and(|target| matches!(target.landing, Landing::Source(_))),
         }
     }
 
@@ -1818,6 +2184,16 @@ impl Preview {
         if self.is_selected(&target) {
             return;
         }
+        // A selection can consume its own completed neighbour. Other late
+        // products wait for reconciliation and cannot mutate retention here.
+        if self
+            .prefetch
+            .as_ref()
+            .and_then(|work| work.loading_target.as_ref())
+            .is_some_and(|loading| loading.same(&target))
+        {
+            self.poll_prefetch();
+        }
         let returning = self
             .selected
             .as_ref()
@@ -1830,6 +2206,11 @@ impl Preview {
         self.timing = self.timing_owner.and_then(|owner| {
             super::interaction_timing::PreviewEvent::begin(owner, self.request_generation, cause)
         });
+        if self.prefetch_enabled {
+            if let Some(timing) = &mut self.timing {
+                timing.set_prefetch_hit(false);
+            }
+        }
         let _timing = self.enter_timing();
         self.selected = Some(target.clone());
         if let Some(pending) = self.pending.take() {
@@ -1849,9 +2230,9 @@ impl Preview {
                 .is_some_and(|shown| shown.target.same_buffer(&target))
             {
                 if let Placement::Auxiliary { shown, ready, .. } = &mut self.placement {
-                    let outgoing = *shown.take().unwrap();
+                    let outgoing = shown.take().unwrap();
                     *ready = false;
-                    self.put_away(None, outgoing.target, outgoing.buffer, outgoing.kept);
+                    self.put_away_candidate(None, outgoing);
                 }
             }
         }
@@ -1939,7 +2320,7 @@ impl Preview {
                     shown.highlights = None;
                     shown.search_error = None;
                     shown.target = target.clone();
-                    shown.since = Instant::now();
+                    shown.since = shown.clock.now();
                     *ready = false;
                 }
                 landed
@@ -1964,16 +2345,16 @@ impl Preview {
             .is_some_and(|old| old.target.same_buffer(&target))
         {
             let old = self.superseded.take().unwrap();
-            self.put_away(nav.as_deref_mut(), old.target, old.buffer, old.kept);
+            self.put_away_candidate(nav.as_deref_mut(), old);
         }
         self.follow_run(nav.as_deref_mut());
         if let Some(index) = self
             .kept
             .iter()
-            .position(|(kept, _, _)| kept.same_buffer(&target))
+            .position(|kept| kept.target().same_buffer(&target))
         {
-            let (_, buffer, kept) = self.kept.remove(index);
-            self.admit_retained(target, buffer, kept, nav);
+            let retained = self.kept.remove(index).into_inner();
+            self.admit_retained(target, retained, nav);
             return;
         }
         if let Some(nav) = nav.as_deref_mut() {
@@ -1984,9 +2365,12 @@ impl Preview {
                 // as it was left, through the guarded reuse every switch uses.
                 if let Some(retained) = nav.reuse_retained(&target.key) {
                     self.admit_retained(
-                        target,
-                        retained.buffer,
-                        Kept::Buried(retained.content_validated_at),
+                        target.clone(),
+                        RetainedPreview::Loaded(
+                            target,
+                            retained.buffer,
+                            Kept::Buried(retained.content_validated_at),
+                        ),
                         Some(nav),
                     );
                     return;
@@ -1997,6 +2381,7 @@ impl Preview {
     }
 
     fn request_load(&mut self, target: Target, nav: Option<&mut Navigation>) {
+        self.prefetch = None;
         let (width, height) = self.size(nav);
         let picker = self.picker();
         let wake_on_ready = self.options.wake_on_ready;
@@ -2026,25 +2411,24 @@ impl Preview {
     fn admit_retained(
         &mut self,
         target: Target,
-        buffer: OwnedBuffer,
-        kept: Kept,
+        retained: RetainedPreview,
         nav: Option<&mut Navigation>,
     ) {
         self.cancel_worker();
-        if kept.checked_at().is_some_and(|at| {
+        if retained.kept().checked_at().is_some_and(|at| {
             self.clock.now().saturating_duration_since(at) <= RETAINED_PREVIEW_AGE
         }) {
-            self.finish_retained(target, buffer, kept, nav);
+            self.finish_retained(target, retained, nav);
             return;
         }
-        let resource = buffer.payload().resource_data();
+        let resource = retained.buffer().payload().resource_data();
         let key = if target.preparation.is_some() {
-            buffer.payload().resource_key()
+            retained.buffer().payload().resource_key()
         } else {
             target.key.clone()
         };
         let generated = resource.authority.is_none()
-            && (buffer.payload().is_memory_only()
+            && (retained.buffer().payload().is_memory_only()
                 || ((target.text.is_some() || target.preparation.is_some())
                     && resource.backing_path.is_none()));
         #[cfg(test)]
@@ -2059,8 +2443,7 @@ impl Preview {
         });
         self.validation = Some(Validation {
             target,
-            buffer,
-            kept,
+            retained,
             generation: self.request_generation,
             job,
         });
@@ -2069,10 +2452,22 @@ impl Preview {
     fn finish_retained(
         &mut self,
         target: Target,
-        mut buffer: OwnedBuffer,
-        kept: Kept,
+        retained: RetainedPreview,
         mut nav: Option<&mut Navigation>,
     ) {
+        if retained.target().same(&target) {
+            if let RetainedPreview::Prepared(mut candidate, key) = retained {
+                candidate.resume();
+                if key.is_some() {
+                    if let Some(timing) = &mut self.timing {
+                        timing.set_prefetch_hit(true);
+                    }
+                }
+                self.pending = Some(candidate);
+                return;
+            }
+        }
+        let (_, mut buffer, kept) = retained.into_parts();
         let resource = buffer.payload().resource_data();
         match land_retained(&target, &resource, buffer.view_mut()) {
             Ok(true) => self.set_pending(target, buffer, kept),
@@ -2089,7 +2484,7 @@ impl Preview {
 
     fn cancel_validation(&mut self, nav: Option<&mut Navigation>) {
         if let Some(validation) = self.validation.take() {
-            self.put_away(nav, validation.target, validation.buffer, validation.kept);
+            self.put_away_retained(nav, validation.retained);
         }
     }
 
@@ -2150,8 +2545,8 @@ impl Preview {
     }
 
     fn poll_inner(&mut self, mut nav: Option<&mut Navigation>) -> Option<bool> {
+        let mut changed = self.poll_prefetch();
         let _timing = self.enter_timing();
-        let mut changed = false;
         let mut failed = false;
         if let Some(result) = self
             .window_search
@@ -2180,34 +2575,20 @@ impl Preview {
             .as_ref()
             .and_then(|validation| validation.job.poll())
         {
-            let validation = self.validation.take().unwrap();
+            let mut validation = self.validation.take().unwrap();
             let current = validation.generation == self.request_generation
                 && self.is_selected(&validation.target);
             if !current {
-                self.put_away(
-                    nav.as_deref_mut(),
-                    validation.target,
-                    validation.buffer,
-                    validation.kept,
-                );
+                self.put_away_retained(nav.as_deref_mut(), validation.retained);
             } else if let Ok(Some(at)) = result {
-                self.finish_retained(
-                    validation.target,
-                    validation.buffer,
-                    validation.kept.validated(at),
-                    nav.as_deref_mut(),
-                );
+                validation.retained.validate_at(at);
+                self.finish_retained(validation.target, validation.retained, nav.as_deref_mut());
             } else {
-                let target = validation.target.clone();
-                self.put_away(
-                    nav.as_deref_mut(),
-                    validation.target,
-                    validation.buffer,
-                    validation.kept,
-                );
-                self.request_load(target, nav.as_deref_mut());
+                self.put_away_retained(nav.as_deref_mut(), validation.retained);
+                self.request_load(validation.target, nav.as_deref_mut());
             }
         }
+
         let picker = self.picker();
         if let Placement::Auxiliary {
             shown: Some(shown),
@@ -2294,12 +2675,7 @@ impl Preview {
         let pending = self.pending.take().unwrap();
         // Nothing older is shown after the selection's own preview.
         if let Some(superseded) = self.superseded.take() {
-            self.put_away(
-                nav.as_deref_mut(),
-                superseded.target,
-                superseded.buffer,
-                superseded.kept,
-            );
+            self.put_away_candidate(nav.as_deref_mut(), superseded);
         }
         self.install(nav, pending);
         Some(std::mem::take(&mut self.pending_accept))
@@ -2334,18 +2710,31 @@ impl Preview {
         if ready && superseded.buffer.view_mut().visible_rows_styled() {
             let superseded = self.superseded.take().unwrap();
             self.install(nav, superseded);
-        } else if superseded.since.elapsed() >= STYLE_HOLD_LIMIT {
+        } else if superseded
+            .clock
+            .now()
+            .saturating_duration_since(superseded.since)
+            >= STYLE_HOLD_LIMIT
+        {
             let superseded = self.superseded.take().unwrap();
-            self.put_away(nav, superseded.target, superseded.buffer, superseded.kept);
+            self.put_away_candidate(nav, superseded);
         }
     }
 
-    fn pending_for(&self, target: Target, buffer: impl IntoOwnedBuffer, kept: Kept) -> Pending {
-        let mut buffer = buffer.into_owned(&target.key);
-        buffer
-            .payload_mut()
-            .configure_source_layout(self.source_layout);
-        prepare_candidate(target, buffer, kept, self.picker())
+    fn pending_for(
+        &self,
+        target: Target,
+        buffer: impl IntoOwnedBuffer,
+        kept: Kept,
+    ) -> Box<Pending> {
+        prepare_candidate(
+            target,
+            buffer,
+            kept,
+            self.picker(),
+            self.source_layout,
+            &self.clock,
+        )
     }
 
     /// Ready `buffer` for the selection `target` off screen.
@@ -2356,9 +2745,9 @@ impl Preview {
 
     /// Keep `pending`, whose selection the picker moved past, as the one
     /// superseded candidate.
-    fn supersede(&mut self, nav: Option<&mut Navigation>, pending: Pending) {
+    fn supersede(&mut self, nav: Option<&mut Navigation>, pending: Box<Pending>) {
         if let Some(older) = self.superseded.replace(pending) {
-            self.put_away(nav, older.target, older.buffer, older.kept);
+            self.put_away_candidate(nav, older);
         }
     }
 
@@ -2367,42 +2756,57 @@ impl Preview {
         &mut self,
         nav: Option<&mut Navigation>,
         target: Target,
-        mut buffer: OwnedBuffer,
+        buffer: OwnedBuffer,
         kept: Kept,
     ) {
+        self.put_away_retained(nav, RetainedPreview::Loaded(target, buffer, kept));
+    }
+
+    fn put_away_candidate(&mut self, nav: Option<&mut Navigation>, candidate: Box<Pending>) {
+        self.put_away_retained(nav, RetainedPreview::Prepared(candidate, None));
+    }
+
+    fn make_room(&mut self, incoming: usize) {
+        let reserved = self.prefetch.as_ref().map_or(0, Prefetch::reserved);
+        let capacity = KEPT_LOADS.saturating_sub(reserved + incoming);
+        drop(self.kept.drain(..self.kept.len().saturating_sub(capacity)));
+    }
+
+    fn put_away_retained(&mut self, nav: Option<&mut Navigation>, mut retained: RetainedPreview) {
         if !self.options.publish_superseded {
-            buffer.view_mut().suspend_preview_work();
+            retained.suspend();
         }
-        match kept {
-            Kept::Buried(_) => nav.expect("buried preview host").buffers.bury_retained(
-                super::navigation::Buried::new(target.key, buffer, kept.checked_at()),
-            ),
+        match retained.kept() {
+            Kept::Buried(_) => {
+                let (target, buffer, kept) = retained.into_parts();
+                nav.expect("buried preview host").buffers.bury_retained(
+                    super::navigation::Buried::new(target.key, buffer, kept.checked_at()),
+                );
+            }
             Kept::Loaded(_) => {
-                self.kept.retain(|(old, _, _)| {
+                self.kept.retain(|old| {
                     if self.options.publish_superseded {
-                        old.key != target.key
+                        old.target().key != retained.target().key
                     } else {
-                        !old.same_buffer(&target)
+                        !old.target().same_buffer(retained.target())
                     }
                 });
-                if self.kept.len() == KEPT_LOADS {
-                    self.kept.remove(0);
-                }
-                self.kept.push((target, buffer, kept));
+                self.make_room(1);
+                self.kept.push(Retired::new(retained));
             }
         }
     }
 
     /// Show `pending` in the window. The window's own buffer moves to the
     /// origin the first time; a preview shown before is put away.
-    fn install(&mut self, mut nav: Option<&mut Navigation>, pending: Pending) {
+    fn install(&mut self, mut nav: Option<&mut Navigation>, pending: Box<Pending>) {
         self.reset_interaction(nav.as_deref_mut());
         self.painted = None;
         if let Placement::Auxiliary { shown, ready, .. } = &mut self.placement {
             *ready = true;
-            let outgoing = shown.replace(Box::new(pending));
+            let outgoing = shown.replace(pending);
             if let Some(outgoing) = outgoing {
-                self.put_away(nav, outgoing.target, outgoing.buffer, outgoing.kept);
+                self.put_away_candidate(nav, outgoing);
             }
             return;
         }
@@ -2487,18 +2891,14 @@ impl Preview {
 
     /// Stop every load and put the candidates being readied away.
     fn stop_loading(&mut self, mut nav: Option<&mut Navigation>) {
+        self.prefetch = None;
         self.cancel_worker();
         self.cancel_validation(nav.as_deref_mut());
         for pending in [self.pending.take(), self.superseded.take()]
             .into_iter()
             .flatten()
         {
-            self.put_away(
-                nav.as_deref_mut(),
-                pending.target,
-                pending.buffer,
-                pending.kept,
-            );
+            self.put_away_candidate(nav.as_deref_mut(), pending);
         }
     }
 
@@ -3647,6 +4047,7 @@ mod auxiliary_tests {
                 search: None,
             };
             let mut preview = AuxiliaryPreview::new(PreviewOptions::LINK_COMPANION);
+            let clock = preview.engine.inject_clock();
             preview.select(selected.clone(), 80, 20);
             settle(&mut preview);
             let original = preview
@@ -3711,6 +4112,59 @@ mod auxiliary_tests {
                 view.first_viewport_has_syntax_color(),
                 "resumed first frame has syntax"
             );
+            let syntax_gate = view.gate_syntax_publication_for_test();
+            let away = target("source-resume-away");
+            preview.select(away.clone(), 80, 20);
+            settle(&mut preview);
+            assert_eq!(runtime.request_update(), RequestUpdate::Inactive);
+            let retained = preview
+                .engine
+                .kept
+                .iter_mut()
+                .find(|old| old.target().same(&selected))
+                .unwrap();
+            let RetainedPreview::Prepared(candidate, _) = &mut **retained else {
+                panic!("retained source candidate");
+            };
+            candidate.since = candidate.clock.now() - STYLE_HOLD_LIMIT - Duration::from_secs(1);
+            let super::super::navigation::Buffer::Source(view) = candidate.buffer.payload() else {
+                panic!("source fixture");
+            };
+            assert!(!view.first_viewport_ready());
+            assert!(!view.first_viewport_has_syntax_color());
+            preview.select(selected.clone(), 80, 20);
+            assert_ne!(
+                runtime.request_update(),
+                RequestUpdate::Inactive,
+                "the retained A/B/A provider must reactivate before readiness"
+            );
+            assert!(preview.engine.requested.is_none());
+            let renewed = preview.engine.pending.as_ref().unwrap().since;
+            assert_eq!(renewed, *clock.lock().unwrap());
+            *clock.lock().unwrap() += Duration::from_millis(100);
+            for _ in 0..3 {
+                preview.poll();
+                assert!(!preview.ready_for(&selected));
+                assert!(preview.displayed_target().unwrap().same(&away));
+                assert_eq!(preview.engine.pending.as_ref().unwrap().since, renewed);
+            }
+            drop(syntax_gate);
+            settle(&mut preview);
+            assert!(preview.ready_for(&selected));
+            assert_ne!(runtime.request_update(), RequestUpdate::Inactive);
+            let shown = preview.engine.auxiliary_shown().unwrap();
+            assert!(Arc::ptr_eq(
+                &original,
+                &shown.buffer.payload().resource_data()
+            ));
+            let super::super::navigation::Buffer::Source(view) = shown.buffer.payload() else {
+                panic!("source fixture");
+            };
+            assert!(view.first_viewport_ready());
+            assert!(
+                view.first_viewport_has_syntax_color(),
+                "retained A/B/A first frame has syntax"
+            );
             assert_eq!(loads.load(Ordering::Relaxed), usize::from(prepared));
         }
     }
@@ -3745,9 +4199,26 @@ mod auxiliary_tests {
         settle(&mut preview);
         assert!(preview.ready_for(&selected));
         assert_eq!(fixture.resumed.load(Ordering::Relaxed), 1);
-        preview.select(selected, 80, 20);
+        preview.select(selected.clone(), 80, 20);
         settle(&mut preview);
         assert_eq!(fixture.resumed.load(Ordering::Relaxed), 1);
+        preview.select(target("mode-provider-away"), 80, 20);
+        settle(&mut preview);
+        assert_eq!(fixture.suspended.load(Ordering::Relaxed), 2);
+        assert_eq!(fixture.resumed.load(Ordering::Relaxed), 1);
+        assert!(!fixture.dropped.load(Ordering::Acquire));
+        preview.select(selected.clone(), 80, 20);
+        assert_eq!(
+            fixture.resumed.load(Ordering::Relaxed),
+            2,
+            "A/B/A must reactivate the retained provider before restoring it"
+        );
+        settle(&mut preview);
+        assert!(preview.ready_for(&selected));
+        preview.select(selected, 80, 20);
+        settle(&mut preview);
+        assert_eq!(fixture.resumed.load(Ordering::Relaxed), 2);
+        assert!(!fixture.dropped.load(Ordering::Acquire));
     }
 
     #[test]
@@ -3764,7 +4235,7 @@ mod auxiliary_tests {
             let Placement::Auxiliary { shown, ready, .. } = &mut preview.engine.placement else {
                 panic!("auxiliary placement");
             };
-            let superseded = *shown.take().unwrap();
+            let superseded = shown.take().unwrap();
             *ready = false;
             preview.engine.superseded = Some(superseded);
             preview.engine.selected = Some(current);
@@ -3830,6 +4301,264 @@ mod auxiliary_tests {
         preview.clear();
         assert!(preview.frame_layout().is_none());
         assert!(preview.accept(80, 20).is_none());
+    }
+
+    #[test]
+    fn prefetch_uses_shared_admission_and_preserves_prepared_rows() {
+        use crate::event_trace::{self as trace, Origin, Record};
+        if !crate::test_fixtures::run_isolated(
+            "tui::preview::auxiliary_tests::prefetch_uses_shared_admission_and_preserves_prepared_rows", |_| {}) { return; }
+        let mut reader = trace::start_session(256, 64, Instant::now()).unwrap();
+        let nav = pointer_host();
+        let mut preview = AuxiliaryPreview::new(PreviewOptions::FIND_FILE);
+        preview.set_timing_owner(nav.selected_window_ref());
+        preview.clock_for_test();
+        preview.select(target("prefetch-origin"), 80, 20);
+        settle(&mut preview);
+        assert!(!preview.engine.picker().current_line);
+        let file =
+            crate::test_fixtures::FixtureDir::new(&[("neighbour.py", b"def neighbour(): pass\n")]);
+        let path = file.path().join("neighbour.py");
+        let resource =
+            crate::loading::read_file_snapshot(&path, &crate::worker::WorkerPermit::for_test())
+                .unwrap();
+        let mut neighbour = target("prefetch-next");
+        neighbour.key = (path, None);
+        neighbour.text = None;
+        neighbour.landing = Landing::Source(SourceHint {
+            stamp: resource.file_stamp.clone().unwrap(),
+            byte: 0,
+        });
+        preview.prefetch_after_present([None, Some(neighbour.clone())]);
+        preview.settle_prefetch_for_test();
+        assert_eq!(preview.engine.kept.len(), 1);
+        let preparation_entries = match &*preview.engine.kept[0] {
+            RetainedPreview::Prepared(candidate, _) => {
+                assert!(candidate.configured.unwrap().picker.current_line);
+                assert!(
+                    candidate.configured.unwrap().picker
+                        == preview.engine.picker_for(Some(&neighbour))
+                );
+                candidate.readiness_entries
+            }
+            _ => panic!("a speculative result keeps its prepared candidate"),
+        };
+        let load = preview.gate_requests_for_test();
+        let validation = preview.gate_validation_for_test();
+        preview.select(neighbour.clone(), 80, 20);
+        preview.poll();
+        assert!(preview.ready_for(&neighbour));
+        assert!(!preview.foreground_pending_for_test());
+        assert!(!load.1.load(std::sync::atomic::Ordering::Acquire));
+        assert!(!validation.1.load(std::sync::atomic::Ordering::Acquire));
+        assert_eq!(
+            preview.engine.auxiliary_shown().unwrap().readiness_entries,
+            preparation_entries
+        );
+        let owner = nav
+            .displayed_identity
+            .as_ref()
+            .unwrap()
+            .runtime()
+            .unwrap()
+            .buffer;
+        let layout = paint_auxiliary(&mut preview, &nav, 1);
+        preview.stage_paint(owner, layout);
+        preview
+            .engine
+            .commit_paint_at(Some(1), Some(Instant::now()));
+        preview.prefetch_after_present([None, None]);
+        preview.select(target("prefetch-miss"), 80, 20);
+        load.0.store(true, std::sync::atomic::Ordering::Release);
+        settle(&mut preview);
+        let layout = paint_auxiliary(&mut preview, &nav, 2);
+        preview.stage_paint(owner, layout);
+        preview
+            .engine
+            .commit_paint_at(Some(2), Some(Instant::now()));
+        trace::flush();
+        let mut records = Vec::new();
+        while let Ok(batch) = reader.try_recv() {
+            records.extend(batch.records[..batch.len].iter().flatten().copied());
+        }
+        assert_eq!(
+            records
+                .iter()
+                .filter(|record| matches!(
+                    record,
+                    Record::EventStarted {
+                        origin: Origin::AsyncPreview,
+                        ..
+                    }
+                ))
+                .count(),
+            3,
+            "only the three selections create samples; idle work creates none"
+        );
+        let hits: Vec<_> = records
+            .iter()
+            .filter_map(|record| match record {
+                Record::Attribute {
+                    key: "ov.preview.prefetch_hit",
+                    value: trace::AttributeValue::Bool(hit),
+                    ..
+                } => Some(*hit),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(hits, [true, false]);
+    }
+
+    #[test]
+    fn speculative_slots_share_eviction_and_idle_attempts_are_finite() {
+        let mut preview = AuxiliaryPreview::new(PreviewOptions::FIND_FILE);
+        for index in 0..6 {
+            preview.select(target(&format!("kept-{index}")), 80, 20);
+            settle(&mut preview);
+        }
+        assert_eq!(preview.engine.kept.len(), KEPT_LOADS);
+        let neighbours = [Some(target("left")), Some(target("right"))];
+        preview.prefetch_after_present(neighbours);
+        assert_eq!(
+            preview.engine.kept.len() + preview.engine.prefetch.as_ref().unwrap().reserved(),
+            KEPT_LOADS
+        );
+        preview.settle_prefetch_for_test();
+        preview.prefetch_after_present([None, None]);
+        preview.settle_prefetch_for_test();
+        assert!(preview
+            .engine
+            .kept
+            .iter()
+            .any(|old| old.target().same(&target("left"))));
+        assert!(preview
+            .engine
+            .kept
+            .iter()
+            .any(|old| old.target().same(&target("right"))));
+        assert!(!preview
+            .engine
+            .kept
+            .iter()
+            .any(|old| old.target().same(&target("kept-0"))));
+        assert_eq!(preview.engine.kept.len(), KEPT_LOADS);
+        assert!(preview
+            .engine
+            .prefetch
+            .as_ref()
+            .unwrap()
+            .remaining
+            .iter()
+            .all(Option::is_none));
+        let collections = preview.engine.prefetch_collections;
+        let ((), allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..100 {
+                preview.set_prefetch_generation([0; 3]);
+                assert!(!preview.needs_prefetch());
+                preview.prefetch_after_present([None, None]);
+                assert!(!preview.poll());
+            }
+        });
+        assert_eq!(allocations, 0);
+        assert!(!preview.prefetch_pending());
+        assert_eq!(
+            preview.engine.prefetch_collections, collections,
+            "exhausted idle work does not re-enter collection"
+        );
+    }
+
+    #[test]
+    fn revoked_speculation_cannot_adopt_or_evict_current_providers() {
+        use std::sync::atomic::Ordering;
+        for invalidation in [
+            "revision",
+            "query",
+            "folds",
+            "resize",
+            "faces",
+            "owner",
+            "selection",
+        ] {
+            let mut preview = AuxiliaryPreview::new(PreviewOptions::FIND_FILE);
+            preview.select(target("current"), 80, 20);
+            settle(&mut preview);
+            let neighbour = target("obsolete");
+            preview.prefetch_after_present([None, Some(neighbour)]);
+            preview
+                .engine
+                .prefetch
+                .as_mut()
+                .unwrap()
+                .job
+                .as_mut()
+                .unwrap()
+                .wait_ready();
+            match invalidation {
+                "revision" => preview.set_prefetch_generation([1, 0, 0]),
+                "query" => preview.set_prefetch_generation([0, 1, 0]),
+                "folds" => preview.set_prefetch_generation([0, 0, 1]),
+                "resize" => preview.resize(54, 20),
+                // Change the captured face generation, without mutating the
+                // process-wide face table used by parallel tests.
+                "faces" => preview.engine.prefetch.as_mut().unwrap().key.ready.theme = u64::MAX,
+                "owner" => {
+                    let nav = pointer_host();
+                    preview.set_timing_owner(nav.selected_window_ref());
+                }
+                "selection" => preview.select(target("different"), 80, 20),
+                _ => unreachable!(),
+            }
+            // The adapter reconciles on the next presentation, even when
+            // foreground loading already dropped the speculative job.
+            preview.engine.reconcile_prefetch();
+            preview.poll();
+            assert!(preview.engine.prefetch.is_none(), "{invalidation}");
+            assert!(
+                !preview
+                    .engine
+                    .kept
+                    .iter()
+                    .any(|old| old.target().same(&target("obsolete"))),
+                "{invalidation}"
+            );
+        }
+        let mut preview = AuxiliaryPreview::new(PreviewOptions::FIND_FILE);
+        preview.select(target("cancel-origin"), 80, 20);
+        settle(&mut preview);
+        let gate = new_test_gate();
+        preview.engine.test_prefetch_gate = Some(gate.clone());
+        let next = target("foreground");
+        preview.prefetch_after_present([None, Some(next.clone())]);
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while !gate.1.load(Ordering::Acquire) {
+            assert!(Instant::now() < deadline);
+            std::thread::yield_now();
+        }
+        let collections = preview.engine.prefetch_collections;
+        let ((), allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..100 {
+                assert!(!preview.poll());
+            }
+        });
+        assert_eq!(allocations, 0);
+        assert_eq!(
+            preview.engine.prefetch_collections, collections,
+            "unrelated turns cannot enter an unready speculative job"
+        );
+        preview.select(next.clone(), 80, 20);
+        assert!(
+            preview.engine.prefetch.is_none(),
+            "foreground load retires the gated job without joining"
+        );
+        settle(&mut preview);
+        assert!(preview.ready_for(&next));
+        gate.0.store(true, Ordering::Release);
+        preview.poll();
+        assert!(!preview
+            .engine
+            .kept
+            .iter()
+            .any(|old| old.target().same(&next)));
     }
 
     #[test]
@@ -3930,7 +4659,7 @@ mod auxiliary_tests {
 
     #[test]
     fn cancelled_validation_cannot_publish_old_selection() {
-        use std::sync::atomic::{AtomicBool, Ordering};
+        use std::sync::atomic::Ordering;
         let scratch = crate::test_fixtures::FixtureDir::new(&[("a.org", b"* A\noriginal\n")]);
         let mut first = target("file");
         first.key = (scratch.path().join("a.org"), None);
@@ -3941,11 +4670,7 @@ mod auxiliary_tests {
         settle(&mut preview);
         preview.select(target("away"), 80, 20);
         settle(&mut preview);
-        let gate = (
-            Arc::new(AtomicBool::new(false)),
-            Arc::new(AtomicBool::new(false)),
-        );
-        preview.engine.test_validation_gate = Some(gate.clone());
+        let gate = preview.gate_validation_for_test();
         *clock.lock().unwrap() += Duration::from_secs(6);
         preview.select(first.clone(), 80, 20);
         let deadline = Instant::now() + Duration::from_secs(10);
@@ -4317,27 +5042,19 @@ mod auxiliary_tests {
 
     #[test]
     fn source_resize_waits_for_expanded_syntax_before_readiness() {
-        struct Fixture(std::path::PathBuf);
-        impl Drop for Fixture {
-            fn drop(&mut self) {
-                let _ = std::fs::remove_file(&self.0);
-            }
-        }
-        let file = Fixture(
-            std::env::temp_dir().join(format!("ov-aux-source-resize-{}.py", std::process::id())),
-        );
         // Syntect previews colour exact visible rows; a tree-sitter mode's
         // preview colours whole chunks, so the larger viewport is ready.
         let text: String = (0..400).map(|i| format!("def item{i}(): pass\n")).collect();
-        std::fs::write(&file.0, text).unwrap();
+        let file = crate::test_fixtures::FixtureDir::new(&[("source.py", text.as_bytes())]);
         let selected = Target {
-            key: (file.0.clone(), None),
+            key: (file.path().join("source.py"), None),
             landing: Landing::Start,
             text: None,
             preparation: None,
             search: None,
         };
         let mut preview = AuxiliaryPreview::new(PreviewOptions::FIND_FILE);
+        let clock = preview.engine.inject_clock();
         preview.select(selected.clone(), 80, 10);
         settle(&mut preview);
         preview.resize(100, 35);
@@ -4350,6 +5067,64 @@ mod auxiliary_tests {
         assert!(preview.holding_frame());
         assert!(!preview.ready_for(&selected));
         assert!(preview.accept(100, 35).is_none());
+        settle(&mut preview);
+        let super::super::navigation::Buffer::Source(view) =
+            preview.engine.auxiliary_shown().unwrap().buffer.payload()
+        else {
+            panic!("source fixture");
+        };
+        assert!(view.first_viewport_ready());
+        assert!(preview.ready_for(&selected));
+        assert!(!preview.holding_frame());
+
+        let away = target("source-resize-away");
+        preview.select(away.clone(), 100, 35);
+        settle(&mut preview);
+        preview.resize(100, 70);
+        settle(&mut preview);
+        let retained = preview
+            .engine
+            .kept
+            .iter_mut()
+            .find(|old| old.target().same(&selected))
+            .unwrap();
+        let RetainedPreview::Prepared(candidate, _) = &mut **retained else {
+            panic!("retained source candidate");
+        };
+        candidate.since = candidate.clock.now() - STYLE_HOLD_LIMIT - Duration::from_millis(100);
+        assert!(
+            candidate
+                .clock
+                .now()
+                .saturating_duration_since(candidate.since)
+                > STYLE_HOLD_LIMIT
+        );
+        let super::super::navigation::Buffer::Source(view) = candidate.buffer.payload_mut() else {
+            panic!("source fixture");
+        };
+        let syntax_gate = view.gate_syntax_publication_for_test();
+        view.suspend_highlighting();
+        view.resume_highlighting();
+        preview.select(selected.clone(), 100, 70);
+        assert!(preview.engine.validation.is_none());
+        assert!(preview.engine.requested.is_none());
+        preview.poll();
+        assert!(preview.displayed_target().unwrap().same(&away));
+        assert!(!preview.ready_for(&selected));
+        let renewed = preview.engine.pending.as_ref().unwrap().since;
+        assert_eq!(renewed, *clock.lock().unwrap());
+        *clock.lock().unwrap() += Duration::from_millis(100);
+        for _ in 0..3 {
+            preview.poll();
+            assert_eq!(
+                preview.engine.pending.as_ref().unwrap().since,
+                renewed,
+                "the changed readiness key starts one hold, not one per poll"
+            );
+            assert!(!preview.ready_for(&selected));
+            assert!(preview.displayed_target().unwrap().same(&away));
+        }
+        drop(syntax_gate);
         settle(&mut preview);
         let super::super::navigation::Buffer::Source(view) =
             preview.engine.auxiliary_shown().unwrap().buffer.payload()

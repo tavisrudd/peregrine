@@ -2097,10 +2097,17 @@ impl EntryWindow {
         self.dirty |= ENTRY_PROJECTION;
     }
     fn preview_target(&self) -> Option<Target> {
+        self.preview_target_at(self.selected)
+    }
+    fn preview_target_at(&self, selected: usize) -> Option<Target> {
         if self.startup_location_pending() {
             return None;
         }
-        let (path, directory) = self.preview_selection()?;
+        let row = &self.projection.rows[*self.selectable.get(selected)?];
+        let (path, directory) = row.target.as_ref()?;
+        if !self.show_root_preview && *directory && path == self.snapshot.root() {
+            return None;
+        }
         if *directory {
             let policy = self.refresh_policy;
             Some(Target {
@@ -2119,14 +2126,11 @@ impl EntryWindow {
         } else {
             Some(Target {
                 key: (path.clone(), None),
-                landing: self
-                    .active_startup_location()
+                landing: (selected == self.selected)
+                    .then(|| self.active_startup_location())
+                    .flatten()
                     .map(|location| location.hint.clone())
-                    .or_else(|| {
-                        self.selectable
-                            .get(self.selected)
-                            .and_then(|row| self.projection.rows[*row].location.clone())
-                    })
+                    .or_else(|| row.location.clone())
                     .map_or(Landing::Start, Landing::Source),
                 text: None,
                 preparation: None,
@@ -2138,6 +2142,39 @@ impl EntryWindow {
             })
         }
     }
+    /// The adapter supplies candidate identities; Preview owns admission,
+    /// preparation, cancellation and bounded retention.
+    pub(super) fn prefetch_preview_after_present(&mut self) -> bool {
+        self.preview.set_prefetch_generation([
+            self.revision,
+            self.query_generation,
+            self.projection_generation,
+        ]);
+        if !self.previewing
+            || self.presentation == EntryPresentation::Preview
+            || self.pending_rows()
+        {
+            self.preview.cancel_prefetch();
+            return false;
+        }
+        let neighbours = if self.preview.needs_prefetch() {
+            [
+                self.selected
+                    .checked_sub(1)
+                    .and_then(|index| self.preview_target_at(index)),
+                self.selected
+                    .checked_add(1)
+                    .and_then(|index| self.preview_target_at(index)),
+            ]
+        } else {
+            [None, None]
+        };
+        self.preview.prefetch_after_present(neighbours);
+        if self.preview.prefetch_pending() {
+            self.dirty |= ENTRY_PREVIEW;
+        }
+        self.preview.prefetch_pending()
+    }
     fn preview_selection(&self) -> Option<&(PathBuf, bool)> {
         self.selected_target().filter(|(path, directory)| {
             self.show_root_preview || !directory || path != self.snapshot.root()
@@ -2147,6 +2184,11 @@ impl EntryWindow {
         self.select_preview_for(crate::event_trace::current());
     }
     fn select_preview_for(&mut self, context: Option<crate::event_trace::Context>) {
+        self.preview.set_prefetch_generation([
+            self.revision,
+            self.query_generation,
+            self.projection_generation,
+        ]);
         self.dirty |= ENTRY_PREVIEW;
         let _cause = self.publication.enter_for(context);
         if let Some(layout) = self.fitted_layout {
@@ -2795,7 +2837,7 @@ impl EntryWindow {
         if self.metadata_job.is_some() {
             self.dirty |= ENTRY_METADATA;
         }
-        if self.preview.waiting() {
+        if self.preview.waiting() || self.preview.prefetch_pending() {
             self.dirty |= ENTRY_PREVIEW;
         }
         self.retry_interval = match self.preview.readiness() {

@@ -2420,6 +2420,21 @@ impl SourceView {
         self.wait_until("source outline", |view| view.outline_ready);
     }
 
+    /// Hold a valid syntax publication on the existing worker until dropped.
+    #[cfg(test)]
+    pub(super) fn gate_syntax_publication_for_test(&self) -> impl Drop + use<> {
+        self.request
+            .gate_fixture_publication(HighlightResult::Chunk {
+                epoch: self.highlight_epoch,
+                chunk: 0,
+                visible: None,
+                rows: Ok(Arc::clone(&self.cache[&0])),
+                typed: self.typed_cache.get(&0).cloned(),
+                syntax: self.worker_setup.syntax,
+                approximate: false,
+            })
+    }
+
     #[cfg(test)]
     pub(super) fn settle_preview_styling_for_test(&mut self) {
         self.wait_until("preview visible syntax", Self::first_viewport_ready);

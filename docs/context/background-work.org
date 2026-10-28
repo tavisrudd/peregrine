@@ -941,6 +941,15 @@ job; selection and retention do not renew its age. Older and unknown-age
 providers use the same validation worker and one stat against the resource's
 FileStamp. Stamp mismatch uses ordinary preview loading. Tests inject the
 shared load/validation/admission clock; no freshness timer is scheduled.
+The Preview owner admits one low-priority neighbour load after successful
+presentation. Its result uses the existing Retired wrapper and normal candidate
+readiness; unfinished preparation advances through existing entry collection,
+never a worker sleep/retry loop. Pending work reserves one of the retained
+provider slots, and cache eviction and rejection retire through that same
+owner. Selection or applicability changes cancel without joining, and a late
+result cannot enter retention or evict a current provider. The finite pair is
+consumed once per applicable key; no background freshness refresh is armed.
+
 Opening-current-content enforcement belongs to
 [[file:../../notes/C967/index.org][the separate opening-freshness card]].
 

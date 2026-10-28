@@ -1217,6 +1217,23 @@ to [[file:../../notes/C365/index.org][the mouse-command migration]].
   takes the ordinary load. Missing complete snapshots retain the existing
   missing-file policy. Selection generation rejects cancelled validation;
   the candidate remains off screen until validation and readiness complete.
+  Directory-mode neighbour prefetch uses this same engine. After a successful
+  presentation, the entry adapter supplies at most one target on each side
+  through the selected-row target constructor. One low-priority WorkerJob loads
+  one neighbour through the ordinary loader and readiness primitive. Normal
+  owner collection advances unfinished preparation; there is no worker wait
+  loop or periodic freshness refresh. Completed candidates retain their ready
+  proof, search preparation and load time in the same four-provider cache.
+  The in-flight reservation counts against that limit. Evicted, cancelled and
+  rejected products use shared worker retirement; the count does not bound
+  bytes, worker allocations or peak memory. Selection, entry resource/query/
+  projection generations, owner, geometry, picker policy and faces reconcile
+  before speculative results can enter retention. Each neighbour is attempted
+  once per applicable key, including failures. Foreground loading cancels the
+  speculative job without waiting. Selected preview events record
+  =ov.preview.prefetch_hit=; idle speculation creates no interaction sample.
+  Other host adapters, including the zoxide menu, remain deferred.
+
   The generic pipeline configures picker
   geometry before resuming a buried provider's highlighting, asks
   =StyledRows= for readiness, and owns the hold, cancellation and publication.
@@ -2561,14 +2578,19 @@ only their own explanation. Clearing intent cancels and removes stale content;
 hiding cancels mode-runtime, syntax and optional search demand while retaining
 cached content and target intent. Repeated links with the same textual target
 and physical origin reuse request identity; returning to a retained request
-reuses its provider. Different textual aliases can still require another load. Picker
-publication retains its existing ready-superseded-candidate option.
+reuses its provider. Suspended retained providers resume their shared runtime,
+syntax and search demand before readiness, with one fresh styling hold. Active
+prepared neighbours keep their ready proofs. Different textual aliases can
+still require another load. Picker publication retains its existing
+ready-superseded-candidate option.
 
 Each auxiliary candidate retains a ready proof keyed by its size, picker
 geometry and theme. Selection, landing, scroll, resize, resume and checkpoint
 restoration revoke that proof; pending provider or query work prevents it from
 settling. Unchanged candidates skip fitting, geometry collection and styling
-admission. Proofs belong to individual candidates because several preview
+admission. A changed geometry, picker policy or theme starts a fresh styling
+hold once; further polls preserve that hold's start. Retained candidates with
+compatible proofs keep them. Proofs belong to individual candidates because several preview
 owners can coexist. The frame's preview-ready bit enters the existing ordered
 updater after pacing, before frame composition, and re-arms while its owners
 remain pending. Fitting and frame admission still collect results that arrived
