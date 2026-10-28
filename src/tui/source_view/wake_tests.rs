@@ -185,7 +185,6 @@ fn source_service_and_opener_publish_directly_without_sigwinch() {
         super::super::input_orchestration::source_results_dirty(unrelated, false),
         0
     );
-    assert_eq!(wake.notifier.take_worker_bits(), 0);
     demand.poll();
     assert!(results
         .try_iter()
@@ -206,15 +205,21 @@ fn source_service_and_opener_publish_directly_without_sigwinch() {
         0,
         "terminal publication lost the requesting session notifier"
     );
+    // The worker has stopped, so no concurrent source publication can refill it.
+    assert_eq!(wake.notifier.take_worker_bits(), 0);
     let mut command = std::process::Command::new("sh");
     command.args(["-c", "exit 3"]);
     assert!(crate::tui::external::take_notices().is_empty());
     let mut owner = crate::tui::external::OpenerRequests::default();
     crate::tui::external::opener_wake_fixture(&mut owner, command);
-    assert_ne!(
-        wake.notifier.worker_bits() & crate::wake::EXTERNAL_NOTICES,
-        0
-    );
+    let until = std::time::Instant::now() + Duration::from_secs(5);
+    while wake.notifier.worker_bits() & crate::wake::EXTERNAL_NOTICES == 0 {
+        assert!(
+            std::time::Instant::now() < until,
+            "opener did not notify UI"
+        );
+        thread::yield_now();
+    }
     let completed = owner.collect();
     assert_eq!(completed.len(), 1);
     assert_eq!(
