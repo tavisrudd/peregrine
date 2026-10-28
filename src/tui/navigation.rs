@@ -939,6 +939,7 @@ type DeferredDisposal = super::entry_view::Retirement<DetachedBuffers>;
 pub(super) struct Navigation {
     /// Mutations awaiting the frame-owned ordered collectors.
     pub(super) optional_dirty: u32,
+    pub(super) opening_witness: Option<super::file_monitor::Opening>,
     /// Provider deadline captured only after admitted collection.
     pub(super) mode_poll_due: Option<std::time::Instant>,
     /// Startup pane identity, used only for explicit client refresh.
@@ -1376,6 +1377,7 @@ impl Navigation {
             optional_dirty: super::frame_state::MODE_UPDATE_DIRTY
                 | super::frame_state::FILE_SUBSCRIPTION_DIRTY
                 | super::frame_state::DISK_CONTEXT_DIRTY,
+            opening_witness: None,
             mode_poll_due: None,
             tmux_pane: None,
             source_layout: super::line_wrap::Defaults::default(),
@@ -3845,6 +3847,7 @@ impl Navigation {
         if !self.switch_buffer(key, next, Leave::FORWARD) {
             return false;
         }
+        self.record_opening_witness();
         if launcher {
             self.launcher_accepted_root = Some(self.current_path.clone());
         }
@@ -3856,6 +3859,24 @@ impl Navigation {
             }
         }
         true
+    }
+
+    pub(super) fn record_opening_witness(&mut self) {
+        let Some(runtime) = self
+            .displayed_identity
+            .as_ref()
+            .and_then(ProviderIdentity::runtime)
+        else {
+            return;
+        };
+        let Some(resource) = self.visible_file_resource() else {
+            return;
+        };
+        self.opening_witness = Some(super::file_monitor::Opening {
+            window: self.selected_window_ref(),
+            runtime,
+            resource,
+        });
     }
 
     pub(super) fn take_launcher_accepted_root(&mut self) -> Option<PathBuf> {

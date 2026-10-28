@@ -2479,3 +2479,148 @@ fn wheel_in_open_document_preview_demands_full_stage() {
         assert!(window.top.max(0) as usize + window.rows() >= window.end);
     }
 }
+
+// Both ordinary acceptance routes transfer the selected young provider. Keep
+// preparation identical: only the host and its keyboard acceptance differ.
+fn opened_young_preview_after_disk_edit(entry: bool) {
+    use super::super::{
+        entry_view::{EntryPolicy, EntrySource, EntryWindow, OwnedSnapshot},
+        file_picker::{self, FilePicker},
+        keymap::Command,
+    };
+    let fixture = Fixture::new(if entry {
+        "monitor-entry-accept"
+    } else {
+        "monitor-buffer-accept"
+    });
+    let mut session = session(&fixture, 100);
+    let path = fixture.path("b.org");
+    let screen = session.frame.display.requested;
+    let layout = session
+        .frame
+        .place_selected_layout(session.navigation.app.frame_layout());
+    let changed = "* Changed after preview preparation\nCURRENT_OPEN_CONTENT\n";
+    if entry {
+        let source = &crate::directory::DirectorySource;
+        let policy = EntryPolicy::default();
+        let snapshot = source
+            .load(
+                &fixture.root,
+                policy,
+                &crate::worker::WorkerPermit::for_test(),
+            )
+            .unwrap();
+        let mut entries = EntryWindow::from_snapshot(
+            source,
+            &crate::mode::DIRECTORY_MODE,
+            OwnedSnapshot::new(snapshot),
+            policy,
+            None,
+        );
+        entries.fit(layout);
+        while entries.wait_ready() {}
+        entries.command_text(Command::InputSelfInsert, "b.org");
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while !entries.acceptance_ready() {
+            entries.poll();
+            assert!(Instant::now() < deadline);
+            std::thread::yield_now();
+        }
+        entries.preview_for_test().settle_for_test();
+        fs::write(&path, changed).unwrap();
+        entries.named_command(Command::MenuAccept);
+        let (key, buffer) = entries.take_accept(screen.width, screen.height).unwrap();
+        assert!(session.navigation.accept_picked(key, buffer));
+    } else {
+        let origin = session.navigation.key();
+        let mut picker =
+            FilePicker::marked_buffers(&origin.0, std::slice::from_ref(&path), origin.clone());
+        picker.show_selection(
+            &mut session.navigation,
+            &crate::mode::SessionData::with_log(&session.messages),
+            screen.height,
+        );
+        picker.preview.settle(&mut session.navigation);
+        // The preview and accepted provider already share a subscription.
+        super::super::poll_loop_file_monitor(&mut session);
+        fs::write(&path, changed).unwrap();
+        let data = crate::mode::SessionData::with_log(&session.messages);
+        let action = picker.handle_command(
+            Event::Key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE)),
+            Some(Command::MenuAccept),
+            &mut session.navigation,
+            &data,
+            screen,
+            layout,
+        );
+        assert!(matches!(action, file_picker::Action::Accepted { .. }));
+    }
+    assert_eq!(session.navigation.key().0, path);
+    let opened = session.navigation.visible_file_resource().unwrap();
+    assert!(
+        !opened.text().unwrap().contains("CURRENT_OPEN_CONTENT"),
+        "acceptance itself must not reload in this monitor regression"
+    );
+    // Exercise the monitor and the existing pending-visit reload handoff.
+    session.frame.optional_dirty |= FILE_SUBSCRIPTION_DIRTY;
+    super::super::poll_loop_file_monitor(&mut session);
+    let mut pending = None;
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        session.frame.optional_dirty |= FILE_RESULTS_DIRTY;
+        super::super::poll_loop_file_monitor(&mut session);
+        super::super::poll_loop_opening_reload(&mut session, &mut pending);
+        if let Some(update) = session.navigation.poll_visit(&mut pending, screen) {
+            if matches!(
+                update,
+                super::super::navigation::VisitUpdate::Reloaded { installed: true }
+            ) {
+                break;
+            }
+        }
+        assert!(Instant::now() < deadline, "opening reload did not finish");
+        std::thread::yield_now();
+    }
+    let displayed = session.navigation.visible_file_resource().unwrap();
+    assert_eq!(
+        displayed.text().unwrap(),
+        changed,
+        "the opened provider must become current through monitor publication"
+    );
+}
+
+#[test]
+fn monitor_refreshes_young_preview_opened_through_entry_keyboard() {
+    opened_young_preview_after_disk_edit(true);
+}
+
+#[test]
+fn monitor_refreshes_young_preview_opened_through_buffer_picker() {
+    opened_young_preview_after_disk_edit(false);
+}
+
+#[test]
+fn opening_check_matches_and_rejects_replaced_resource() {
+    let fixture = Fixture::new("opening-check-identity");
+    let mut session = session(&fixture, 100);
+    session.navigation.record_opening_witness();
+    super::super::poll_loop_file_monitor(&mut session);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while session.file_monitor.opening_pending() {
+        session.frame.optional_dirty |= FILE_RESULTS_DIRTY;
+        super::super::poll_loop_file_monitor(&mut session);
+        assert!(Instant::now() < deadline);
+        std::thread::yield_now();
+    }
+    assert!(session.file_monitor.take_reload().is_none());
+
+    session.navigation.record_opening_witness();
+    let mut opening = session.navigation.opening_witness.take().unwrap();
+    let path = fixture.path("b.org");
+    opening.resource =
+        crate::resource::ResourceData::from_file(fs::read(&path).unwrap(), None, &path);
+    assert!(session
+        .navigation
+        .reload_opening(super::super::file_monitor::OpeningReload(opening), 100, 30)
+        .is_none());
+}

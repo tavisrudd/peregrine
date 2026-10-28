@@ -3089,6 +3089,9 @@ fn take_navigation_work(nav: &mut Navigation, dirty: &mut u32) {
 
 fn poll_loop_file_monitor(runtime: &mut frame_state::SessionRuntime) -> file_monitor::Update {
     take_navigation_work(&mut runtime.navigation, &mut runtime.frame.optional_dirty);
+    if let Some(opening) = runtime.navigation.opening_witness.take() {
+        runtime.file_monitor.check_opening(opening);
+    }
     if runtime.frame.optional_dirty & frame_state::FILE_SUBSCRIPTION_DIRTY != 0 {
         runtime.frame.optional_dirty &= !frame_state::FILE_SUBSCRIPTION_DIRTY;
         let navigation = &runtime.navigation;
@@ -3110,6 +3113,23 @@ fn poll_loop_file_monitor(runtime: &mut frame_state::SessionRuntime) -> file_mon
     }
     runtime.frame.optional_dirty &= !frame_state::FILE_RESULTS_DIRTY;
     runtime.file_monitor.poll()
+}
+
+fn poll_loop_opening_reload(
+    runtime: &mut frame_state::SessionRuntime,
+    pending: &mut Option<PendingVisit>,
+) {
+    if pending.is_none() {
+        if let Some(opening) = runtime.file_monitor.take_reload() {
+            let size = runtime.frame.display.requested;
+            if let Some(visit) = runtime
+                .navigation
+                .reload_opening(opening, size.width, size.height)
+            {
+                runtime.navigation.settle(visit, Return::Reload, pending);
+            }
+        }
+    }
 }
 
 fn poll_loop_log_and_notices(runtime: &mut frame_state::SessionRuntime) {
@@ -5137,6 +5157,7 @@ fn run_core_loop(
         }
         // Collect early owner readiness before fitting and frame admission.
         let freshness = poll_loop_file_monitor(runtime);
+        poll_loop_opening_reload(runtime, &mut pending_visit);
         runtime.frame.display.redraw |= freshness.redraw;
         if freshness.stopped {
             let notice = "File monitoring stopped; C-l can still reload the file.".to_owned();

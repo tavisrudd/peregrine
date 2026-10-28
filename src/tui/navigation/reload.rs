@@ -210,6 +210,30 @@ impl Navigation {
         let update = self.mode_runtime().poll()?;
         self.prepare_replacement(width, height, Some(update))
     }
+    pub(in crate::tui) fn reload_opening(
+        &mut self,
+        request: super::super::file_monitor::OpeningReload,
+        width: usize,
+        height: usize,
+    ) -> Option<Visit> {
+        let opening = request.0;
+        if self.selected_window_ref() != opening.window
+            || self
+                .displayed_identity
+                .as_ref()
+                .and_then(ProviderIdentity::runtime)
+                != Some(opening.runtime)
+            || self.selected_id != Some(opening.runtime.buffer)
+            || !self.store.is_active(opening.runtime)
+            || !self
+                .resource_snapshot()
+                .is_some_and(|(resource, _)| Arc::ptr_eq(&resource, &opening.resource))
+        {
+            return None;
+        }
+        self.reload(width, height)
+    }
+
     pub(in crate::tui) fn reload(&mut self, width: usize, height: usize) -> Option<Visit> {
         self.prepare_replacement(width, height, None)
     }

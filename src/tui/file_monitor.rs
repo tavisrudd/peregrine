@@ -21,12 +21,22 @@ enum ObservationKind {
     Changed(PathBuf, DiskState),
     Finished(bool),
 }
+pub(super) struct Opening {
+    pub window: super::window::WindowRef,
+    pub runtime: super::buffer_store::RuntimeId,
+    pub resource: Arc<ResourceData>,
+}
+
+pub(super) struct OpeningReload(pub Opening);
+
 #[derive(Default)]
 pub(super) struct FileMonitor {
     #[cfg(test)]
     pub(super) reconciliations: usize,
     #[cfg(test)]
     pub(super) collections: usize,
+    opening: Option<WorkerJob<Option<OpeningReload>>>,
+    reload: Option<OpeningReload>,
     resources: Vec<Arc<ResourceData>>,
     subscription: u64,
     observed: HashMap<PathBuf, DiskState>,
@@ -41,6 +51,36 @@ pub(super) struct Update {
     pub stopped: bool,
 }
 impl FileMonitor {
+    pub(super) fn check_opening(&mut self, opening: Opening) {
+        self.reload = None;
+        let Some(path) = opening.resource.backing_path.clone() else {
+            return;
+        };
+        if opening.resource.revision.is_some() {
+            return;
+        }
+        self.opening = Some(WorkerJob::spawn_waking_with(
+            "Opening file check",
+            || super::wake::result_ready_for(crate::wake::FILE_RESULTS),
+            move |permit| {
+                let changed = !opening
+                    .resource
+                    .retained_file_is_usable(&path, None, false, permit);
+                permit.check()?;
+                Ok(changed.then_some(OpeningReload(opening)))
+            },
+        ));
+    }
+
+    #[cfg(test)]
+    pub(super) fn opening_pending(&self) -> bool {
+        self.opening.is_some()
+    }
+
+    pub(super) fn take_reload(&mut self) -> Option<OpeningReload> {
+        self.reload.take()
+    }
+
     /// Caller supplies displayed resources, not buried picker origins.
     pub(super) fn reconcile<I>(&mut self, resources: I)
     where
@@ -137,6 +177,12 @@ impl FileMonitor {
             self.collections += 1;
         }
         let mut update = Update::default();
+        if let Some(result) = self.opening.as_ref().and_then(WorkerJob::poll) {
+            self.opening = None;
+            if let Ok(reload) = result {
+                self.reload = reload;
+            }
+        }
         let mut finished = None;
         let mut disconnected = false;
         if let Some(receive) = &self.receive {
