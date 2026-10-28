@@ -42,6 +42,8 @@ pilot group (2026-10-21) to follow the cards in flight. C778 comes first:
 every other member depends on it.
 
 
+- [[file:../C966/index.org][C966]] — Typed =M-z= query selects the first match (Tavis, 2026-10-28).
+
 ** 1. Real bugs
 :PROPERTIES:
 :ID: org:01a10f11-a84b-725d-a015-f981ad65b3b4

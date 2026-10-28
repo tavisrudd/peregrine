@@ -85,3 +85,76 @@ fixture used isolated XDG directories and two sibling project roots from its
 own zoxide history. With query =project-=, =C-s= moved selection from
 =project-alpha= to =project-beta= at 100 and 54 columns. Both screenshots were
 opened and inspected.
+
+** Remaining match-step defects 2026-10-28
+:PROPERTIES:
+:ID: org:01a18351-dff6-7330-a9ef-facb67538ec4
+:ADDED: [2026-10-28 Wed 09:22]
+:END:
+First-match focus is the confirmed policy difference, now owned by
+[[file:../C966/index.org][C966]] from the C723 U11 finding. This is a requested
+change to C584's accepted common-directory rule, not a missing key binding.
+
+Reproduction: use sibling history roots =project-alpha=, =project-beta=
+and =project-gamma=, with =project-child-one= and =project-child-two= under
+alpha also in history. Open =M-z= and type =project-= without another key.
+Actual: five matches appear, but the common parent stays selected and its
+preview stays visible. Append =child-=: two matches remain, but alpha, their
+common parent, becomes selected. Expected from =x d= entry search: typing
+=project-= selects the first matching displayed entry, alpha, immediately;
+Tavis now requests that first-match behavior for zoxide as the query grows
+and when late results arrive. The latter timing case was not reproduced.
+
+The rule is in
+[[file-rev:603a6338:src/tui/entry_view/path_tree.rs][PathTree::project]]:
+its selection fallback chooses =common= when that node has a parent,
+otherwise =targets.first()=. It can therefore choose a nonmatching context
+row. The shared
+[[file-rev:603a6338:src/tui/entry_view.rs][EntryWindow query and projection pipeline]]
+handles =InputSelfInsert= through =apply_command_with_key=, clears the
+preferred target for narrowing providers, then =schedule_for= sets
+=reset_tree_focus=. =projection_request= omits the previous selection;
+=Prepared::new= and =install_projection= adopt the producer's selected path.
+This same adoption path handles asynchronous results; no additional =C-s=
+is needed to trigger it, but its chosen policy is the common ancestor.
+
+=x d= uses a different producer fallback in
+[[file-rev:603a6338:src/directory/summary.rs][summary::plan]]:
+it retains an eligible selected entry or selects the first matching entry
+with =(1..count).find(...)=. The same =Prepared::new= and
+=install_projection= publish it. No match-step command selects the initial
+match on a query edit. The existing README initial-focus text and C584
+therefore describe the zoxide behavior accurately; C966 changes that policy.
+
+Other observations at 100 columns:
+- With =project-=, repeated =C-s= visits alpha, its two ranked matching
+  children, gamma and beta. Further =C-s= stays at beta. Repeated =C-r=
+  returns to alpha and stops there. =x d= likewise stops at both ends;
+  neither wraps or adds a boundary echo. Match counts stay visible.
+  Both use
+  [[file-rev:603a6338:src/tui/search_ui.rs][SearchSelection::step_match]]
+  and =EntryWindow::next_matching_index=.
+- After =Down=, =C-s= continues from the new selection in both interfaces.
+  Ranked child directories participate in zoxide stepping; preview-only
+  files and beta's unranked =nested= directory do not. =x d= searches the
+  filesystem entries too, so this fixture has twelve matches there versus
+  five history matches. This is a candidate-domain difference, not a lost
+  step. =PathTree::project= marks ranked matching targets; =Prepared::new=
+  builds the shared match-index list.
+- Selected match text is red in both interfaces, and the preview follows
+  the selected root or child. Unselected zoxide matches are blue; ordinary
+  directory matches use their directory-search face. These are explicit
+  =EntryProjection::match_face= choices, painted by the shared outline tree.
+- After =C-u= clears the query, =C-s= advances one entry in both interfaces;
+  neither starts a second isearch prompt. =C-g= after stepping returns to
+  the original document in both. No additional match-step failure was
+  confirmed in these cases.
+
+Evidence: debug build of =603a633887a9a42586068aa869b2533455b91b6a=,
+a private tmux server, isolated XDG directories and a real private zoxide
+database. Screenshots at 100 columns for initial focus, query growth,
+boundaries, child selection and empty-query stepping were opened and
+inspected. Source and card states were unchanged. Research stopped at the
+supervisor's request: pre-load stepping, late-match arrival, RET acceptance
+and phone-width checks remain unverified. The private server and temporary
+fixture were removed after inspection.

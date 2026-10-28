@@ -1,0 +1,105 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C966
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C723 branch inventory finding U11 (Typed match focus), never filed; Tavis 2026-10-28: when I type M-z term, the first match must be selected
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 0285ec3f-d93a-4d9c-a4e8-7cb300e9ecfd
+:ID: org:01a18350-b1ed-746b-b1f7-7f64754a289f
+:ADDED: [2026-10-28 Wed 09:21]
+:END:
+#+title: C966 — Typed M-z query selects the first match
+#+date: 2026-10-28
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a18350-b1ed-746b-b1f7-7f635a4e6bf2
+:ADDED: [2026-10-28 Wed 09:21]
+:END:
+
+The =M-z= zoxide menu, the path tree beside its directory preview. When you
+type a query, initial focus goes to the deepest directory common to all
+matches, even when that directory does not match the query itself. With two
+projects in separate =rust= subtrees, typing =rust= selects their nonmatching
+shared parent instead of the first =rust= match, and you need an extra key to
+reach a match. On Tavis's machine =M-z= then =org= leaves the selection on
+=~=: the empty query focuses the common directory of all history entries, and
+because =~= is still displayed as an ancestor row, the projection keeps it. The focus rule is in
+[[file-rev:e65ae9b6:src/tui/entry_view/path_tree.rs][the path tree projection]]:
+after keeping a still-displayed previous selection, it falls back to the
+common ancestor of the matches, then to the first target, for any query.
+
+Why it matters: typing a term is the main way to use =M-z=, and the first
+thing it should do is put the selection on a match.
+
+Target: with a nonempty query, the selection is the first displayed match in
+display order (including ranked ancestors and hidden full-path hits, and
+skipping connecting context rows that do not match), as the query grows and
+when the match arrives after the tree finishes loading, with no extra key.
+A query edit always moves the selection to the first match: it does not keep
+the previous selection just because that row is still displayed. Refreshes
+that do not change the query (more rows arriving, resize) keep the current
+selection while it is still a match. With an empty query the
+common-directory focus stays as it is. Enter keeps
+acting on the selected leaf or stem (C597's narrow-then-accept rule for a
+shared stem is unchanged).
+
+Reuse: the path tree projection's selection fallback is the one owner to
+change; the matches it already computes supply the first match. The
+=archive/c723= branch (=e1421105=) implemented this policy ("selects the first
+matched logical row in display order"); port its policy, not its unrelated
+changes. =C-s= and =C-r= stepping between matches landed with C911.
+
+Origin: finding U11, Typed match focus, in
+[[file-rev:af095077:notes/C723/report--branch-inventory.org][the C723 branch inventory]],
+never filed as a card; Tavis on 2026-10-28: "when i type M-z term, the first
+match to term must be selected". This refines C584's initial-focus rule (the
+deepest common directory) to empty queries only.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a18350-b1ed-746b-b1f7-7f6247d6039c
+:ADDED: [2026-10-28 Wed 09:21]
+:END:
+
+Allowed paths: =src/tui/entry_view/path_tree.rs= and its tests, the shared
+entry selection code in =src/tui/entry_view.rs= only if the projection cannot
+carry the policy alone, =README.md= (the =M-z= initial-focus paragraph),
+=docs/context/navigation-and-pickers.org=, and the window plan's C584
+decision text.
+
+Out of scope: =C-s=/=C-r= bindings (done in C911), Enter acceptance rules,
+ranking, the =x d= directory picker's own focus policy unless it shares this
+code.
+
+Done when:
+- [ ] A regression fails on main: two matching projects under a common
+  nonmatching parent, query typed, the selection is the first match, not the
+  parent.
+- [ ] The first match is selected as the query grows and when matches arrive
+  after the tree finishes loading; an empty query keeps common-directory focus;
+  a query edit replaces a still-displayed previous selection (the =~= case),
+  while a refresh with the same query keeps a selected match.
+- [ ] README, the navigation context doc and the window plan describe the
+  rule; help is unchanged unless it names it.
+- [ ] Real-terminal check at 100 and 54 columns with a zoxide fixture.
+- [ ] Tavis's acceptance example: with his zoxide history, =M-z= then =org=
+  selects =~/src/org-view=. The fixture reproduces that shape (=~/src/org-view=
+  ranked first among several =org= matches under a common parent) rather
+  than reading his database.
+
+Stop and record if: the selection policy needs per-host code in the generic
+entry controller.
+
+* TODO First-match focus
+:PROPERTIES:
+:ID: org:01a18350-b1ed-746b-b1f7-7f6131644df2
+:ADDED: [2026-10-28 Wed 09:21]
+:END:
+
+Make a query edit select the first displayed match in the path tree
+projection, replacing both the kept previous selection and the common-ancestor
+fallback for nonempty queries; keep everything else.
