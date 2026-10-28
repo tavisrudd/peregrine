@@ -129,6 +129,38 @@ class KeyWorkerTests(unittest.TestCase):
         finally:
             sys.path.pop(0)
 
+    def test_reroot_preflight_rejects_the_wrong_parent(self):
+        sys.path.insert(0, str(Path(__file__).parent))
+        try:
+            import interaction_latency_check as latency
+            corpus = Path("/example/project")
+            source = corpus / "host.org"
+            class FakeView:
+                def __init__(self, *args, **kwargs):
+                    self.frames = 1
+                    self.lines = ["host.org", "body", "status", "prompt"]
+                def __enter__(self):
+                    return self
+                def __exit__(self, *args):
+                    pass
+                def rows(self):
+                    return self.lines
+                def text(self):
+                    return "\n".join(self.lines)
+                def send(self, data):
+                    root = corpus if data == b"xd" else Path("/example/other")
+                    self.lines = [f"› {root}/", "body", "status", "Search:"]
+                def wait_for(self, predicate, _description, timeout):
+                    if not predicate(self.text()):
+                        raise AssertionError("preflight condition not met")
+            with tempfile.TemporaryDirectory() as directory, patch.object(latency, "TimingViewer", FakeView):
+                args = SimpleNamespace(binary=Path("viewer"), outputdir=Path(directory),
+                                       selection_case_data={"reroot": {"parent": "/example"}})
+                with self.assertRaisesRegex(ValueError, "different or truncated parent"):
+                    latency.verify_directory_root(args, source, corpus)
+        finally:
+            sys.path.pop(0)
+
     def test_directory_observer_rejects_stale_preview_and_requires_exact_publication(self):
         sys.path.insert(0, str(Path(__file__).parent))
         try:

@@ -404,8 +404,9 @@ The opt-in =directory-reroot= group extends that case with a =reroot= object:
 an absolute =parent=, an ASCII =filter= anchored to the child directory as
 =^NAME/$=, and a =preview= name from the root's directory listing. The root
 must be the parent's direct child. Anchoring keeps descendant rows out of the
-filtered parent tree, so the listing marker identifies the preview. The same preflight proves that =x d= initially
-opens the root. Each cycle measures =C-l= to the parent, selects the declared
+filtered parent tree, so the listing marker identifies the preview. The same
+preflight proves that =x d= initially opens the root and that =C-l= opens the
+declared parent. Each cycle measures =C-l= to the parent, selects the declared
 child using the filter outside the measured command population, then measures
 =RET= back to the root. Exact selected roots and an initial-content
 publication tied to a successful frame are required for both commands. Screen

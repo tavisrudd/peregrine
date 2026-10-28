@@ -187,7 +187,6 @@ def manifest(corpus: Path, source: Path, owned: bool, case: dict | None = None) 
               "files": entries, "sha256": hashlib.sha256(json.dumps(entries, sort_keys=True).encode()).hexdigest()}
     if case:
         def inventory_of(root):
-            entries = []
             def fail_walk(error):
                 raise error
             for directory, dirs, files in os.walk(root, followlinks=False, onerror=fail_walk):
@@ -195,9 +194,8 @@ def manifest(corpus: Path, source: Path, owned: bool, case: dict | None = None) 
                 for name in sorted(dirs + files):
                     path = Path(directory) / name
                     stat = path.lstat()
-                    entries.append((str(path.relative_to(root)), stat.st_mode, stat.st_size, stat.st_mtime_ns))
-            return entries
-        inventory = inventory_of(corpus)
+                    yield (str(path.relative_to(root)), stat.st_mode, stat.st_size, stat.st_mtime_ns)
+        inventory = list(inventory_of(corpus))
         for target in case["targets"]:
             matches = [entry for entry in inventory if Path(entry[0]).name == Path(target["path"]).name
                        and not any(part.startswith(".") for part in Path(entry[0]).parts)]
@@ -206,8 +204,11 @@ def manifest(corpus: Path, source: Path, owned: bool, case: dict | None = None) 
         result.update(scope="external root inventory and selected file hashes", root=str(corpus), case=case,
                       inventory_sha256=hashlib.sha256(json.dumps(inventory).encode()).hexdigest())
         if "reroot" in case:
-            parent_entries = inventory_of(Path(case["reroot"]["parent"]))
-            result["parent_inventory_sha256"] = hashlib.sha256(json.dumps(parent_entries).encode()).hexdigest()
+            parent_hash = hashlib.sha256()
+            for entry in inventory_of(Path(case["reroot"]["parent"])):
+                parent_hash.update(json.dumps(entry).encode())
+                parent_hash.update(b"\n")
+            result["parent_inventory_sha256"] = parent_hash.hexdigest()
     return result
 
 
@@ -411,6 +412,15 @@ def verify_directory_root(args, source: Path, corpus: Path) -> None:
             row.strip().startswith("›") for row in view.rows()), "directory root", timeout=20)
         if not root_selected(view, corpus):
             raise ValueError(f"x d opened a different or truncated root; expected {corpus}:\n{view.text()}")
+        case = args.selection_case_data
+        if case and "reroot" in case:
+            parent = Path(case["reroot"]["parent"])
+            view.send(b"\x0c")
+            view.wait_for(lambda text: "Search:" in text and not root_selected(view, corpus)
+                          and any(row.strip().startswith("›") for row in view.rows()),
+                          "directory parent", timeout=20)
+            if not root_selected(view, parent):
+                raise ValueError(f"C-l opened a different or truncated parent; expected {parent}:\n{view.text()}")
 
 
 def run(args, group: str, width: int, source: Path, corpus: Path, owned_fixture: bool,
@@ -517,7 +527,8 @@ def run(args, group: str, width: int, source: Path, corpus: Path, owned_fixture:
             elif group == "directory-reroot":
                 case = selection_spec["reroot"]
                 parent = Path(case["parent"])
-                steps = [(b"\x0c", "parent", open_conditions(None, view, parent))]
+                steps = [(b"\x0c", "parent", open_conditions(None, view, parent)),
+                         (b"\r", "child", open_conditions(None, view, corpus))]
             elif group == "directory-selection":
                 steps = [(DOWN, "next", target_conditions(view, targets[1], targets[0] if selection_spec else None)),
                          (UP, "previous", target_conditions(view, targets[0], targets[1] if selection_spec else None))]
@@ -531,6 +542,9 @@ def run(args, group: str, width: int, source: Path, corpus: Path, owned_fixture:
             else:
                 steps = [(DOWN, "down", {}), (UP, "up", {})] if group == "source-motion" else [(DOWN, "edge", {})]
             for data, case, conditions in steps:
+                if group == "directory-reroot" and case == "child":
+                    reroot = selection_spec["reroot"]
+                    prepare_selection(view, {"filter": reroot["filter"], "targets": [reroot["target"]]}, args.pace_ms)
                 previous = body(view)
                 if group.startswith("source-") and group != "source-fold":
                     conditions = {"point": lambda _text, previous=previous: body(view) != previous}
@@ -564,10 +578,6 @@ def run(args, group: str, width: int, source: Path, corpus: Path, owned_fixture:
                     raise AssertionError(f"{group}/{width}/{cycle}: {result}")
                 if group == "xd-open":
                     observe(view, b"\x07", {"return": lambda text: source.name in text and "Search:" not in text}, args.pace_ms)
-                if group == "directory-reroot" and case == "parent":
-                    reroot = selection_spec["reroot"]
-                    prepare_selection(view, {"filter": reroot["filter"], "targets": [reroot["target"]]}, args.pace_ms)
-                    steps.append((b"\r", "child", open_conditions(None, view, corpus)))
                 if since_dump >= args.dump_every:
                     validate_chunk(dump(view), since_dump)
                     since_dump = 0
