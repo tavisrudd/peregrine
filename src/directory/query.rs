@@ -14,7 +14,7 @@ use std::{
     collections::HashMap,
     ops::Range,
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{Arc, Mutex},
 };
 
 /// One directory identity implementation for projected rows.
@@ -62,7 +62,17 @@ fn make_candidate(
     })
 }
 
+struct CachedPlan {
+    budget: usize,
+    selected: Option<PathBuf>,
+    plan: Arc<super::summary::Plan>,
+}
+
 pub(crate) struct QueryFacts {
+    // Used only by the entry query owner, which binds this query to one snapshot.
+    plan: Mutex<Option<CachedPlan>>,
+    #[cfg(test)]
+    layout_calls: std::sync::atomic::AtomicUsize,
     pub(super) matches: Vec<bool>,
     /// Path highlight spans of every node in compressed rows: node `n`'s
     /// spans, in characters of its label, sorted and without duplicates, are
@@ -83,9 +93,15 @@ impl QueryFacts {
         if !self.content.is_empty() {
             return None;
         }
+        let plan_bytes = self.plan.try_lock().ok()?.as_ref().map_or(0, |cached| {
+            std::mem::size_of::<CachedPlan>()
+                .saturating_add(std::mem::size_of::<super::summary::Plan>())
+                .saturating_add(cached.plan.retained_bytes())
+                .saturating_add(cached.selected.as_ref().map_or(0, |path| path.capacity()))
+        });
         Some(
-            self.matches
-                .capacity()
+            plan_bytes
+                .saturating_add(self.matches.capacity())
                 .saturating_add(self.spans.capacity() * std::mem::size_of::<(u32, u32)>())
                 .saturating_add(self.offsets.capacity() * std::mem::size_of::<u32>())
                 .saturating_add(
@@ -93,6 +109,48 @@ impl QueryFacts {
                 )
                 .saturating_add(self.content.capacity() * std::mem::size_of::<ContentMatch>()),
         )
+    }
+    /// The caller binds this query to one immutable facts snapshot for its lifetime.
+    pub(crate) fn project_reusing(
+        &self,
+        facts: &Facts,
+        budget: usize,
+        columns: usize,
+        selected: Option<&Path>,
+        permit: &WorkerPermit,
+    ) -> Result<Summary, String> {
+        permit.check()?;
+        let plan = {
+            // Only projection workers acquire this lock. A cancelled builder never
+            // installs a partial plan, and format work happens outside the lock.
+            let mut slot = self.plan.lock().map_err(|_| "Directory plan unavailable")?;
+            permit.check()?;
+            if let Some(cached) = slot
+                .as_ref()
+                .filter(|cached| cached.budget == budget && cached.selected.as_deref() == selected)
+            {
+                Arc::clone(&cached.plan)
+            } else {
+                let plan = Arc::new(super::summary::plan(facts, self, budget, selected, permit)?);
+                permit.check()?;
+                *slot = Some(CachedPlan {
+                    budget,
+                    selected: selected.map(Path::to_path_buf),
+                    plan: Arc::clone(&plan),
+                });
+                plan
+            }
+        };
+        super::summary::format(facts, self, budget, columns, &plan, permit)
+    }
+    #[cfg(test)]
+    pub(super) fn count_layout(&self) {
+        self.layout_calls
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    }
+    #[cfg(test)]
+    pub(super) fn layout_calls(&self) -> usize {
+        self.layout_calls.load(std::sync::atomic::Ordering::Relaxed)
     }
     pub(crate) fn partial(&self) -> bool {
         self.partial
@@ -305,6 +363,9 @@ impl Facts {
             ContentQuery::Absent | ContentQuery::Pending => None,
         };
         let mut prepared = QueryFacts {
+            plan: Mutex::new(None),
+            #[cfg(test)]
+            layout_calls: std::sync::atomic::AtomicUsize::new(0),
             matches: vec![false; self.len()],
             spans: Vec::new(),
             offsets: Vec::new(),
@@ -435,6 +496,7 @@ impl Facts {
         Ok(())
     }
 
+    #[cfg(test)]
     pub(crate) fn project(
         &self,
         query: &QueryFacts,

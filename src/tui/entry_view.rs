@@ -645,9 +645,9 @@ impl EntryQuery for DirectoryQueryProjection {
                 permit,
             );
         }
-        let summary = self
-            .snapshot
-            .project(&self.facts, budget, columns, selected, permit)?;
+        let summary =
+            self.facts
+                .project_reusing(&self.snapshot, budget, columns, selected, permit)?;
         project_directory(
             &self.snapshot,
             summary,

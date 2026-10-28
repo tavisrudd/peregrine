@@ -1679,6 +1679,13 @@ cancel only geometry projection and retain prepared query facts. Publication
 checks discovery revision and the window request generation. An attached window
 can reuse completed facts but starts its own request when preparation is pending. Summaries search all accepted facts rather
 than only listed rows, retain ancestors, balance branches and protect selection.
+A directory query retains one width-independent summary plan for its immutable
+facts and query, row budget and selected path. Width changes reformat that plan;
+height or selection changes replace it, and a new query or discovery revision
+owns a new plan. Projection workers synchronize construction and publish only
+completed plans. Bounded first-frame and preview discovery continue to use the
+same summary layout. Cross-revision reuse is reserved for
+[[file:../../notes/C794/index.org][the discovery completion card]].
 A directory none of whose children the summary shows carries =…= after its
 name on its own row (=FOLDED_MARKER= in =src/directory/summary.rs=), in the
 omission face and with no omission row, whether its children are known, depth

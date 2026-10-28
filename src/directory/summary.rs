@@ -55,6 +55,38 @@ pub(super) fn project(
     selected: Option<&Path>,
     permit: &WorkerPermit,
 ) -> Result<Summary, String> {
+    let plan = plan(facts, query, budget, selected, permit)?;
+    format(facts, query, budget, columns, &plan, permit)
+}
+
+/// Width-independent decisions, tied to the facts and query that created them.
+pub(super) struct Plan {
+    visible: Vec<bool>,
+    omitted: Vec<usize>,
+    shown: Vec<usize>,
+    used: usize,
+    joined: Vec<Join>,
+    sibling_after: Vec<bool>,
+    matched: usize,
+    selected: Option<usize>,
+}
+
+impl Plan {
+    pub(super) fn retained_bytes(&self) -> usize {
+        self.visible.capacity()
+            + self.sibling_after.capacity()
+            + (self.omitted.capacity() + self.shown.capacity()) * std::mem::size_of::<usize>()
+            + self.joined.capacity() * std::mem::size_of::<Join>()
+    }
+}
+
+pub(super) fn plan(
+    facts: &Facts,
+    query: &QueryFacts,
+    budget: usize,
+    selected: Option<&Path>,
+    permit: &WorkerPermit,
+) -> Result<Plan, String> {
     permit.check()?;
     // Choosing visible rows and writing their text are the projection's two
     // costs; each stage covers one whole pass, never one row.
@@ -86,6 +118,8 @@ pub(super) fn project(
         .transpose()?
         .flatten()
         .or_else(|| (1..count).find(|entry| matches[*entry]));
+    #[cfg(test)]
+    query.count_layout();
     let Layout {
         visible,
         omitted,
@@ -123,8 +157,40 @@ pub(super) fn project(
         sibling_after[last] = sibling_after[head];
     }
     drop(layout_stage);
+    Ok(Plan {
+        visible,
+        omitted,
+        shown,
+        used,
+        joined,
+        sibling_after,
+        matched,
+        selected,
+    })
+}
+
+pub(super) fn format(
+    facts: &Facts,
+    query: &QueryFacts,
+    budget: usize,
+    columns: usize,
+    plan: &Plan,
+    permit: &WorkerPermit,
+) -> Result<Summary, String> {
+    permit.check()?;
+    let Plan {
+        visible,
+        omitted,
+        shown,
+        used,
+        joined,
+        sibling_after,
+        matched,
+        selected,
+    } = plan;
+    let matches = &query.matches;
     let _rows_stage = crate::event_trace::stage("directory summary rows");
-    let mut rows = Vec::with_capacity(used);
+    let mut rows = Vec::with_capacity(*used);
     // Each item carries the displayed level of its row: a compacted chain
     // shares one row, so its entries below the first take no level. The
     // last item is the entry whose name starts the row: the item itself, or
@@ -147,8 +213,8 @@ pub(super) fn project(
                 let (prefix, _, _) = tree_prefix(
                     facts,
                     entry,
-                    &sibling_after,
-                    &joined,
+                    sibling_after,
+                    joined,
                     Some(unexplored),
                     &mut prefix_chain,
                     &mut prefix_text,
@@ -170,8 +236,8 @@ pub(super) fn project(
                 let (prefix, _, _) = tree_prefix(
                     facts,
                     entry,
-                    &sibling_after,
-                    &joined,
+                    sibling_after,
+                    joined,
                     Some(false),
                     &mut prefix_chain,
                     &mut prefix_text,
@@ -195,8 +261,8 @@ pub(super) fn project(
         let (prefix, prefix_ancestors, prefix_has_branch) = tree_prefix(
             facts,
             entry,
-            &sibling_after,
-            &joined,
+            sibling_after,
+            joined,
             None,
             &mut prefix_chain,
             &mut prefix_text,
@@ -205,7 +271,7 @@ pub(super) fn project(
         // its identity; the chain's names lead to it like a relative path.
         let mut tail = entry;
         while joined[tail] == Join::Compacted {
-            tail = compacted_child(facts, &visible, tail);
+            tail = compacted_child(facts, visible, tail);
         }
         if joined[tail] == Join::Spread {
             // Each retained entry of a spread directory takes a row of its
@@ -227,7 +293,7 @@ pub(super) fn project(
                 if segment == tail {
                     break;
                 }
-                segment = next_segment(facts, &visible, &joined, segment, entry);
+                segment = next_segment(facts, visible, joined, segment, entry);
             }
         }
         use std::os::unix::ffi::OsStrExt;
@@ -252,7 +318,7 @@ pub(super) fn project(
                 if segment == tail {
                     break;
                 }
-                segment = next_segment(facts, &visible, &joined, segment, entry);
+                segment = next_segment(facts, visible, joined, segment, entry);
             }
             let ascii_labels = prefix_chain
                 .iter()
@@ -384,7 +450,7 @@ pub(super) fn project(
                 }
                 text.push('/');
                 offset += label.chars().count() + 1;
-                segment = next_segment(facts, &visible, &joined, segment, entry);
+                segment = next_segment(facts, visible, joined, segment, entry);
             }
         }
         if facts.is_dir(tail) {
@@ -456,8 +522,8 @@ pub(super) fn project(
     Ok(Summary {
         overflow: rows.len() > budget,
         rows,
-        matched,
-        selected,
+        matched: *matched,
+        selected: *selected,
         partial: query.partial,
     })
 }

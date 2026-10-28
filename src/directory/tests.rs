@@ -448,6 +448,42 @@ fn folded_directories_carry_an_inline_marker_instead_of_an_omission_row() {
     assert!(rows[5].ends_with("only.rs"), "{rows:?}");
     assert_eq!(summary.rows[3].kind, RowKind::Unlisted(2));
     assert!(!rows.iter().any(|row| row.ends_with("…")), "{rows:?}");
+    let query = facts
+        .prepare_query(
+            &crate::search_pattern::syntax::DirectoryQuery::parse(""),
+            ContentScope::default(),
+            &permit,
+        )
+        .unwrap();
+    let wide = query
+        .project_reusing(&facts, 8, 100, None, &permit)
+        .unwrap();
+    let narrow = query.project_reusing(&facts, 8, 54, None, &permit).unwrap();
+    assert_eq!(query.layout_calls(), 1);
+    for (columns, reused) in [(100, wide), (54, narrow)] {
+        let full = facts.project(&query, 8, columns, None, &permit).unwrap();
+        assert_eq!(text(&reused), text(&full));
+        assert_eq!(
+            reused
+                .rows
+                .iter()
+                .map(|row| (row.entry, row.kind, row.depth))
+                .collect::<Vec<_>>(),
+            full.rows
+                .iter()
+                .map(|row| (row.entry, row.kind, row.depth))
+                .collect::<Vec<_>>()
+        );
+        assert_eq!(
+            (
+                reused.matched,
+                reused.selected,
+                reused.overflow,
+                reused.partial
+            ),
+            (full.matched, full.selected, full.overflow, full.partial)
+        );
+    }
     // Match highlights on a folded name stay on the name.
     let summary = facts.summary("alp", 2, None, &permit).unwrap();
     let row = &summary.rows[1];
@@ -724,7 +760,58 @@ fn compacted_chain_elision_keeps_the_tail_and_remaps_surviving_matches() {
         .unwrap();
     let project = |columns| facts.project(&query, 1, columns, None, &permit).unwrap();
     let wide = project(100);
+    let layouts_before = query.layout_calls();
+    let reused_wide = query
+        .project_reusing(&facts, 1, 100, None, &permit)
+        .unwrap();
+    let reused_narrow = query.project_reusing(&facts, 1, 54, None, &permit).unwrap();
+    assert_eq!(query.layout_calls(), layouts_before + 1);
+    let assert_same = |a: &Summary, b: &Summary| {
+        assert_eq!(
+            (a.matched, a.selected, a.overflow, a.partial),
+            (b.matched, b.selected, b.overflow, b.partial)
+        );
+        assert_eq!(a.rows.len(), b.rows.len());
+        for (a, b) in a.rows.iter().zip(&b.rows) {
+            assert_eq!(
+                (
+                    a.entry,
+                    a.depth,
+                    a.kind,
+                    ov_text::strip_ansi(&a.text),
+                    &a.highlights
+                ),
+                (
+                    b.entry,
+                    b.depth,
+                    b.kind,
+                    ov_text::strip_ansi(&b.text),
+                    &b.highlights
+                )
+            );
+        }
+    };
+    assert_same(&wide, &reused_wide);
+    assert_same(&project(54), &reused_narrow);
+    let layouts_before = query.layout_calls();
+    let taller = query.project_reusing(&facts, 2, 54, None, &permit).unwrap();
+    assert_eq!(query.layout_calls(), layouts_before + 1);
+    assert_same(
+        &facts.project(&query, 2, 54, None, &permit).unwrap(),
+        &taller,
+    );
     let target = tree.0.join(path);
+    let layouts_before = query.layout_calls();
+    let selected = query
+        .project_reusing(&facts, 2, 54, Some(&target), &permit)
+        .unwrap();
+    assert_eq!(query.layout_calls(), layouts_before + 1);
+    assert_same(
+        &facts
+            .project(&query, 2, 54, Some(&target), &permit)
+            .unwrap(),
+        &selected,
+    );
     fn find_target<'a>(
         summary: &'a Summary,
         facts: &Facts,
@@ -851,6 +938,38 @@ fn compacted_chain_elision_keeps_the_tail_and_remaps_surviving_matches() {
     let long_plain = plain_rows(&long)[1].clone();
     assert!(!long_plain.contains('…'), "{long_plain:?}");
     assert!(long_plain.ends_with("this-basename-is-far-too-wide-for-the-row.org"));
+
+    // A superseded worker must not replace the retained plan.
+    let facts = std::sync::Arc::new(facts);
+    let query = std::sync::Arc::new(query);
+    let (started_tx, started_rx) = std::sync::mpsc::channel();
+    let (release_tx, release_rx) = std::sync::mpsc::channel();
+    let (done_tx, done_rx) = std::sync::mpsc::channel();
+    let worker_facts = facts.clone();
+    let worker_query = query.clone();
+    let layouts_before = query.layout_calls();
+    let job = crate::worker::WorkerJob::spawn("directory-plan-cancel-test", move |permit| {
+        started_tx.send(()).unwrap();
+        release_rx.recv().unwrap();
+        let result = worker_query.project_reusing(&worker_facts, 3, 54, None, permit);
+        done_tx.send(result.is_err()).unwrap();
+        Ok(())
+    });
+    started_rx
+        .recv_timeout(std::time::Duration::from_secs(3))
+        .unwrap();
+    drop(job);
+    release_tx.send(()).unwrap();
+    assert!(done_rx
+        .recv_timeout(std::time::Duration::from_secs(3))
+        .unwrap());
+    assert_eq!(query.layout_calls(), layouts_before);
+    let fresh = query.project_reusing(&facts, 3, 54, None, &permit).unwrap();
+    assert_eq!(query.layout_calls(), layouts_before + 1);
+    assert_same(
+        &facts.project(&query, 3, 54, None, &permit).unwrap(),
+        &fresh,
+    );
 }
 
 #[test]
