@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C962
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C756 baseline 2026-10-27: release source_scroll_harness on src/tui/source_view.rs fails C760's reuse assertion
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,9 @@
 :END:
 :CLOCK:
 CLOCK: [2026-10-27 Tue 23:36]--[2026-10-27 Tue 23:37] => 0:01
+CLOCK: [2026-10-27 Tue 23:41]--[2026-10-27 Tue 23:56] => 0:15
+CLOCK: [2026-10-27 Tue 23:56]--[2026-10-27 Tue 23:56] => 0:00
+CLOCK: [2026-10-28 Wed 00:01]--[2026-10-28 Wed 00:04] => 0:03
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-27 Tue 23:36]
@@ -23,6 +26,28 @@ CLOCK: [2026-10-27 Tue 23:36]--[2026-10-27 Tue 23:37] => 0:01
 - Clock-out [2026-10-27 Tue 23:37]
   Agent: gpt-6.1-terra-high
   Session-ID: 01a1812e-be08-7400-ae89-a77210febcf5
+- Clock-in [2026-10-27 Tue 23:41]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1812e-be08-7400-ae89-a77210febcf5
+- Clock-out [2026-10-27 Tue 23:56]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1812e-be08-7400-ae89-a77210febcf5
+- Clock-in [2026-10-27 Tue 23:56]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1812e-be08-7400-ae89-a77210febcf5
+- Clock-out [2026-10-27 Tue 23:56]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1812e-be08-7400-ae89-a77210febcf5
+- Clock-in [2026-10-28 Wed 00:01]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1812e-be08-7400-ae89-a77210febcf5
+- Clock-out [2026-10-28 Wed 00:04]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1812e-be08-7400-ae89-a77210febcf5
+- Card state STARTED → DONE [2026-10-28 Wed 00:04]
+  Note: landed 81c3cbdb 2f92c51d; pending reflow refusal correct; harness counts admitted reuse; default fixture passes
+  Agent: opus-5.5-medium
+  Session-ID: 709ab492-e1e9-4f79-acb0-dff21820886f
 :END:
 #+title: C962 — Scroll harness default fixture never reuses retained rows
 #+date: 2026-10-27
@@ -77,23 +102,28 @@ paint decision only if the harness needs its eligibility result; do not
 reimplement the overlap proof in the harness.
 
 Done when:
-- [ ] The default release harness passes at 100 and 54 columns for cold and
+- [X] The default release harness passes at 100 and 54 columns for cold and
   settled scrolling, reports eligible and reused frames, and requires reuse
   when eligible overlap frames exist.
-- [ ] A regression covers pending reflow with no eligible frames and a
+- [X] A regression covers pending reflow with no eligible frames and a
   settled overlapping scroll with reuse; full-paint parity remains checked
   for both states at both widths using the existing verification path.
-- [ ] Standard code and docs checks pass; the retained scroll comparison
-  confirms output and source-hit parity and no material instruction regression.
+- [X] Standard code and docs checks pass. The retained A/B comparison is
+  waived by the supervisor because production code is unchanged.
 
 Stop and record if eligibility cannot be obtained from the existing paint
 owner without duplicating its proof, or if the fix requires worker scheduling,
 source projection or user-visible behavior changes.
 
-* TODO Eligible retained scrolling
+* DONE Eligible retained scrolling
 :PROPERTIES:
 :ID: org:01a18139-12f6-743e-94fe-335216630a53
 :ADDED: [2026-10-27 Tue 23:36]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-27 Tue 23:56] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1812e-be08-7400-ae89-a77210febcf5
 :END:
 
 ** Diagnosis
@@ -127,3 +157,116 @@ If the decision is not observable without repeating it, expose its result from
 its current canvas owner; do not copy its conditions. Update the measurement
 context with the reported counts and fallback. Estimate a small net increase,
 about 30–80 lines including regression coverage; confirm before committing.
+
+** Plan review 2026-10-27
+:PROPERTIES:
+:ID: org:01a1813d-7c16-7395-877a-10f14e5b3671
+:ADDED: [2026-10-27 Tue 23:40]
+:END:
+Approve. No defects. Checked code at =cc21e613=; no builds or measurements.
+
+1. Diagnosis: =prepare_complete_projection= starts worker reflow above
+   64 KiB; the default source fixture exceeds that threshold. While its
+   =projection_job= exists, =SourceView::body_paint= returns =None= before
+   canvas admission. Partial projection windows can be replaced as scrolling
+   leaves their coverage; complete adoption replaces row counts/maps and
+   advances paint and projection generations. Refusing reuse without a body
+   record is therefore a correct conservative fallback under the current
+   contract. This does not mean every pending frame has different cells, nor
+   prove that reuse remains unavailable after settling. Do not relax the
+   producer's proof merely to satisfy the benchmark assertion.
+2. Single decision owner: count eligible overlap from the existing canvas
+   admission result, including =PresentedCells::reusable= and =BodyOverlap=;
+   expose that result if needed. Do not rebuild eligibility from reflow,
+   viewport deltas, dimensions or paint fields in the harness. Keep actual
+   shifted-frame counts separate. The settled case must positively require
+   eligible overlap and reuse, so a broken rule cannot pass by reporting zero
+   eligibility. Preserve the ordinary full-paint control and its zero-shift
+   assertion.
+3. Coverage: the planned pending and settled states retain the existing
+   full-image/source-proof oracle at both widths. Hold pending reflow
+   deterministically using existing worker/fixture machinery rather than
+   depending on a slow job winning a race or copying another gated fixture.
+   Settled means projection completion as well as syntax readiness; the
+   current harness's =fully_cached= wait alone does not establish that.
+4. Scope and gate: harness plus an optional result accessor in its existing
+   canvas/cell-map owner and the measurement context are sufficient. No
+   source projection, worker scheduling or user behavior change is proposed;
+   stop if one becomes necessary. The default cold/settled runs at 100 and
+   54 columns, counted eligibility/reuse, parity and retained instruction
+   guard are the relevant gate. Reuse the existing comparison recipe;
+   do not introduce another benchmark or reopen C792's terminal step.
+
+** Results
+:PROPERTIES:
+:ID: org:01a1814b-8a3f-7739-9826-03bf3200019b
+:ADDED: [2026-10-27 Tue 23:56]
+:END:
+Commit =81c3cbdb= keeps production admission unchanged and records the shared
+Canvas overlap decision for the harness. At 100 columns, the cold arrow,
+page and wheel runs each admitted and reused zero frames; the settled runs
+reused 371, 77 and 118 frames respectively. At 54 columns, the cold runs
+again reused zero; the settled runs reused 371, 78 and 118. Every admitted
+overlap was shifted. The held-reflow and settled parity regression passes at
+both widths, including the source proofs. The release default harness, format,
+clippy and full workspace tests pass.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1814b-8a3f-7739-9826-03be60934081
+:ADDED: [2026-10-27 Tue 23:56]
+:END:
+The approved gate calls for a retained A/B scroll comparison, but the old
+default harness fails before it can produce a control result. The change is
+in test-only instrumentation and the harness; production paint admission is
+unchanged. May this comparison gate be waived for this repair, or should a
+specific alternate comparison be run before reporting ready?
+
+The supervisor waived the retained A/B: Canvas additions are test-only and
+production code is unchanged. The release default-fixture counts and
+full-paint parity at both widths supply the required evidence.
+
+** Review 2026-10-28
+:PROPERTIES:
+:ID: org:01a18150-6efd-734e-ad67-0fc90ec27bc2
+:ADDED: [2026-10-28 Wed 00:01]
+:END:
+Fix first =81c3cbdb=. One defect.
+
+1. P2, duplicated held-reflow setup in
+   [[file-rev:81c3cbdb:src/tui/source_view/scroll_harness.rs][scroll_harness.rs:202-209]].
+   The new =HeldReflow= case repeats the channel, injected =projection_job=,
+   =spawn_waking("held reflow")= and release-receiver wait already present in
+   [[file-rev:81c3cbdb:src/tui/source_view.rs][source_view.rs:18144-18154]],
+   in =a_partial_projection_keeps_point_visible_until_reflow_lands=.
+   Share that fixture setup once, allowing the existing test to supply its
+   real projection completion and the harness its held result. Preserve both
+   tests and their distinct assertions. If sharing requires a test-only edit
+   to the parent source-view file, request that narrow scope extension;
+   do not leave a second gate implementation because it lies outside scope.
+
+The requested behavior otherwise checks out. =BodyDamage::overlap_admitted=
+records =overlap.is_some()= only after the existing shared canvas admission
+has accepted identity, overlap, presented-image and proof applicability. It
+resets at frame/planning boundaries. The harness reads that result; it adds
+no eligibility predicate or alternate copy path. Admitted and shifted counts
+must agree, full painting must shift zero frames, and settled arrow/wheel
+runs require positive admission and reuse. All added canvas state, writes
+and accessors are =cfg(test)= and absent from the production release binary.
+
+=Preparation::Settled= uses =wait_for_frame_fixture=; its =waiting()= check
+includes =projection_job=, so syntax readiness cannot masquerade as complete
+reflow. The existing parity regression now covers held and settled states in
+both full/retained modes at 100 and 54 columns using the same complete-image
+and source-proof oracle. Pending reflow must admit zero overlap. No live
+paint policy changed and no new production per-frame loop was added.
+
+The card records default release cold/settled runs at both widths, plus
+formatting, strict clippy and full workspace success on this tip. Its retained
+A/B waiver is explicit and consistent with test-only instrumentation. No
+measurement or full gate was repeated for this review. Consolidate the gate
+fixture before landing; the review does not reopen C792 or source reflow policy.
+
+Fix =2f92c51d= shares the held-reflow gate in the existing source test
+module; each caller supplies its own completion. Both focused tests,
+formatting, strict clippy and the full workspace gate pass on the branch tip.
