@@ -110,7 +110,7 @@ def selected(view: Viewer, name: str) -> bool:
 
 def selection_case(root: Path, specification: dict) -> dict:
     """Validate an explicit pair without discovering or modifying the root."""
-    if (not isinstance(specification, dict) or set(specification) - {"targets", "filter"}
+    if (not isinstance(specification, dict) or set(specification) - {"targets", "filter", "reroot"}
             or not isinstance(specification.get("targets"), list)):
         raise ValueError("selection case requires targets and an optional filter")
     targets = specification["targets"]
@@ -143,8 +143,26 @@ def selection_case(root: Path, specification: dict) -> dict:
     contents = [path.read_text(encoding="utf-8") for path in paths]
     if any(markers[i] not in contents[i] or markers[1-i] in contents[i] for i in range(2)):
         raise ValueError("each preview marker must occur only in its own target")
-    return {"filter": query, "targets": [{"path": str(path.relative_to(root.resolve())), "preview": marker}
+    result = {"filter": query, "targets": [{"path": str(path.relative_to(root.resolve())), "preview": marker}
                                            for path, marker in zip(paths, markers)]}
+    reroot = specification.get("reroot")
+    if reroot is not None:
+        if (not isinstance(reroot, dict) or set(reroot) != {"parent", "filter", "preview"}
+                or not all(isinstance(reroot[field], str) and reroot[field].strip()
+                           for field in ("parent", "filter", "preview"))
+                or any(ord(char) < 32 or ord(char) > 126 for char in reroot["filter"])
+                or any(ord(char) < 32 for char in reroot["preview"])):
+            raise ValueError("reroot requires parent, printable ASCII filter and preview")
+        parent = Path(reroot["parent"])
+        if not parent.is_absolute() or parent != root.resolve().parent or parent.resolve() != parent:
+            raise ValueError("reroot parent must be the declared root's real parent")
+        if (reroot["filter"] != f"^{re.escape(root.name)}/$" or reroot["preview"] in root.name
+                or not any(reroot["preview"] in path.name for path in root.iterdir()
+                           if not path.name.startswith("."))):
+            raise ValueError("reroot filter must anchor the child directory and preview must name its listing")
+        result["reroot"] = {"parent": str(parent), "filter": reroot["filter"],
+                            "target": {"path": root.name, "preview": reroot["preview"]}}
+    return result
 
 
 def validate_groups(groups: list[str], owned: bool, case: dict | None) -> None:
@@ -152,8 +170,10 @@ def validate_groups(groups: list[str], owned: bool, case: dict | None) -> None:
         raise ValueError("directory-query/traverse require the deterministic default corpus")
     if not owned and "directory-selection" in groups and case is None:
         raise ValueError("custom-root directory-selection requires --selection-case")
-    if case is not None and (owned or "directory-selection" not in groups):
-        raise ValueError("--selection-case requires custom-root directory-selection")
+    if "directory-reroot" in groups and (owned or case is None or "reroot" not in case):
+        raise ValueError("directory-reroot requires a custom-root case with reroot targets")
+    if case is not None and (owned or not {"directory-selection", "directory-reroot"}.intersection(groups)):
+        raise ValueError("--selection-case requires custom-root directory-selection or directory-reroot")
 
 
 def manifest(corpus: Path, source: Path, owned: bool, case: dict | None = None) -> dict:
@@ -166,15 +186,18 @@ def manifest(corpus: Path, source: Path, owned: bool, case: dict | None = None) 
     result = {"scope": "complete deterministic corpus" if owned else "source only; project listing is external",
               "files": entries, "sha256": hashlib.sha256(json.dumps(entries, sort_keys=True).encode()).hexdigest()}
     if case:
-        inventory = []
-        def fail_walk(error):
-            raise error
-        for directory, dirs, files in os.walk(corpus, followlinks=False, onerror=fail_walk):
-            dirs.sort()
-            for name in sorted(dirs + files):
-                path = Path(directory) / name
-                stat = path.lstat()
-                inventory.append((str(path.relative_to(corpus)), stat.st_mode, stat.st_size, stat.st_mtime_ns))
+        def inventory_of(root):
+            entries = []
+            def fail_walk(error):
+                raise error
+            for directory, dirs, files in os.walk(root, followlinks=False, onerror=fail_walk):
+                dirs.sort()
+                for name in sorted(dirs + files):
+                    path = Path(directory) / name
+                    stat = path.lstat()
+                    entries.append((str(path.relative_to(root)), stat.st_mode, stat.st_size, stat.st_mtime_ns))
+            return entries
+        inventory = inventory_of(corpus)
         for target in case["targets"]:
             matches = [entry for entry in inventory if Path(entry[0]).name == Path(target["path"]).name
                        and not any(part.startswith(".") for part in Path(entry[0]).parts)]
@@ -182,6 +205,9 @@ def manifest(corpus: Path, source: Path, owned: bool, case: dict | None = None) 
                 raise ValueError(f"target name is ambiguous in visible root: {target['path']}")
         result.update(scope="external root inventory and selected file hashes", root=str(corpus), case=case,
                       inventory_sha256=hashlib.sha256(json.dumps(inventory).encode()).hexdigest())
+        if "reroot" in case:
+            parent_entries = inventory_of(Path(case["reroot"]["parent"]))
+            result["parent_inventory_sha256"] = hashlib.sha256(json.dumps(parent_entries).encode()).hexdigest()
     return result
 
 
@@ -311,7 +337,16 @@ def analyze(reports: list[dict], watermark: int, accepted: set[str]) -> dict:
                         and record["stage"] == "preview"
                         and (record["frame"], record["serial"]) in presentations
                         and presentations[(record["frame"], record["serial"])]["at_ns"] == record["at_ns"]]
+        initial = [record for record in event_records if record["type"] == "result_publication"
+                   and record["stage"] == "initial_content"]
+        matching_initial = [record for record in initial
+                            if (record["frame"], record["serial"]) in presentations
+                            and presentations[(record["frame"], record["serial"])]["at_ns"] == record["at_ns"]]
+        preparation = [record["value"] for record in event_records if record["type"] == "attribute"
+                       and record["key"] == "ov.entry.preparation"]
         evidence.append({"event_id": event, "command": command,
+                         "initial_publications": len(initial), "matching_initial_publications": len(matching_initial),
+                         "entry_preparation": preparation,
                          "preview_publication_ms": ((publications[0]["at_ns"] - starts[0]) / 1e6
                                                     if len(publications) == 1 and len(starts) == 1 else None),
                          "outcome": sample["outcome"], "elapsed_ms": sample["outcome_elapsed_us"] / 1000,
@@ -397,6 +432,7 @@ def run(args, group: str, width: int, source: Path, corpus: Path, owned_fixture:
             "directory-query": {"core/directory-search-self-insert", "core/minibuffer-delete-backward-char"},
             "directory-selection": {"core/menu-next", "core/menu-previous"},
             "directory-traverse": {"core/menu-next"},
+            "directory-reroot": {"core/directory-parent", "core/menu-accept"},
         }[group]
     def dump(view):
         view.execute("interaction-stats-dump")
@@ -423,7 +459,7 @@ def run(args, group: str, width: int, source: Path, corpus: Path, owned_fixture:
                                             "preview": lambda text: targets[0]["preview"] in text}, args.pace_ms)
                 if setup.get("missing_observations"):
                     raise AssertionError(f"directory target setup failed: {setup}")
-            elif selection_spec:
+            elif selection_spec and group != "directory-reroot":
                 prepare_selection(view, selection_spec, args.pace_ms)
         if group == "source-edge":
             for _ in range(45):
@@ -443,10 +479,13 @@ def run(args, group: str, width: int, source: Path, corpus: Path, owned_fixture:
                                                    for value in analysis["commands"].values()),
                         "transport_loss": analysis["transport_dropped_max"],
                         "missing_preview_publications": sum(event["preview_publication_ms"] is None
-                            for event in analysis["events"]) if selection_spec and group == "directory-selection" else 0}
+                            for event in analysis["events"]) if selection_spec and group == "directory-selection" else 0,
+                        "invalid_initial_publications": sum(event["initial_publications"] != 1
+                            or event["matching_initial_publications"] != 1 or event["outcome"] != "presented"
+                            for event in analysis["events"]) if group == "directory-reroot" else 0}
             if (matched != expected or validity["missing_root_evidence"]
                     or validity["missing_completions"] or validity["transport_loss"]
-                    or validity["missing_preview_publications"]):
+                    or validity["missing_preview_publications"] or validity["invalid_initial_publications"]):
                 validity["valid"] = False
                 failure = {"group": group, "width": width, "validity": validity,
                            "reason": "Current chunk evidence incomplete; workload aborted immediately.",
@@ -475,6 +514,10 @@ def run(args, group: str, width: int, source: Path, corpus: Path, owned_fixture:
                           "listing": lambda text: listing(text, "a", FILES_PER_PREFIX * 2)})]
                 if cycle == 0:
                     del steps[0][2]["preview"]  # Initial query already selected this file.
+            elif group == "directory-reroot":
+                case = selection_spec["reroot"]
+                parent = Path(case["parent"])
+                steps = [(b"\x0c", "parent", open_conditions(None, view, parent))]
             elif group == "directory-selection":
                 steps = [(DOWN, "next", target_conditions(view, targets[1], targets[0] if selection_spec else None)),
                          (UP, "previous", target_conditions(view, targets[0], targets[1] if selection_spec else None))]
@@ -493,6 +536,9 @@ def run(args, group: str, width: int, source: Path, corpus: Path, owned_fixture:
                     conditions = {"point": lambda _text, previous=previous: body(view) != previous}
                 result = observe(view, data, conditions, args.pace_ms)
                 result.update({"cycle": cycle, "case": case})
+                if group == "directory-reroot":
+                    result["screen"] = view.text()
+                    result["screen_sha256"] = hashlib.sha256(result["screen"].encode()).hexdigest()
                 if group == "directory-query":
                     result["preview_policy"] = ("preserved selection; no preview replacement requested"
                         if case.startswith("delete") else
@@ -518,6 +564,10 @@ def run(args, group: str, width: int, source: Path, corpus: Path, owned_fixture:
                     raise AssertionError(f"{group}/{width}/{cycle}: {result}")
                 if group == "xd-open":
                     observe(view, b"\x07", {"return": lambda text: source.name in text and "Search:" not in text}, args.pace_ms)
+                if group == "directory-reroot" and case == "parent":
+                    reroot = selection_spec["reroot"]
+                    prepare_selection(view, {"filter": reroot["filter"], "targets": [reroot["target"]]}, args.pace_ms)
+                    steps.append((b"\r", "child", open_conditions(None, view, corpus)))
                 if since_dump >= args.dump_every:
                     validate_chunk(dump(view), since_dump)
                     since_dump = 0
@@ -532,6 +582,20 @@ def run(args, group: str, width: int, source: Path, corpus: Path, owned_fixture:
         observer[case] = {name: percentiles([operation["pty_ms"][name] for operation in relevant
                                           if name in operation["pty_ms"]])
                           for name in sorted({name for operation in relevant for name in operation["pty_ms"]})}
+    if group == "directory-reroot":
+        reroot_summary = {}
+        for command in sorted(accepted):
+            events = [event for event in analysis["events"] if event["command"] == command]
+            names = ("entry-load", "entry-cache-validate", "entry-query-facts", "entry-project", "entry-install")
+            reroot_summary[command] = {
+                "reused_after_fresh_scan": sum("reused-after-fresh-scan" in event["entry_preparation"] for event in events),
+                "not_proved_reused": sum("reused-after-fresh-scan" not in event["entry_preparation"] for event in events),
+                "worker_task_ms": {name: {**percentiles([task["retained_total_ms"] for event in events
+                    for task in event["worker_tasks"] if task["name"] == name]),
+                    "without_retained_task": sum(not any(task["name"] == name for task in event["worker_tasks"])
+                                                   for event in events)} for name in names},
+            }
+        analysis["reroot_preparation"] = reroot_summary
     result = {"group": group, "width": width, "samples_per_case": args.samples,
               "source": str(source), "corpus": str(corpus), "binary": str(args.binary),
               "binary_sha256": hashlib.sha256(args.binary.read_bytes()).hexdigest(),
@@ -576,7 +640,7 @@ def run(args, group: str, width: int, source: Path, corpus: Path, owned_fixture:
 def argument_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, required=True)
-    parser.add_argument("--group", choices=(*GROUPS, "source-fold"), action="append")
+    parser.add_argument("--group", choices=(*GROUPS, "source-fold", "directory-reroot"), action="append")
     parser.add_argument("--samples", type=int, default=200)
     parser.add_argument("--width", type=int, action="append")
     parser.add_argument("--outputdir", type=Path, default=Path.home() / ".cache/org-view/latency" / datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ"))
@@ -585,7 +649,7 @@ def argument_parser() -> argparse.ArgumentParser:
     parser.add_argument("--pace-ms", type=float, default=50)
     parser.add_argument("--dump-every", type=int, default=10,
                         help="Validate and dump each bounded chunk (default: 10 operations).")
-    parser.add_argument("--selection-case", type=Path, help="JSON file declaring two root-relative targets and preview markers")
+    parser.add_argument("--selection-case", type=Path, help="JSON file declaring selection targets and optional reroot case")
     return parser
 
 
@@ -614,6 +678,8 @@ def main() -> None:
         validate_groups(groups, owned, case)
         if case and (not args.root or args.outputdir.is_relative_to(corpus)):
             raise ValueError("selection case requires --root and an output directory outside it")
+        if case and "directory-reroot" in groups and args.outputdir.is_relative_to(Path(case["reroot"]["parent"])):
+            raise ValueError("reroot output directory must be outside the declared parent")
         if case and not args.source.resolve().is_relative_to(corpus):
             raise ValueError("selection case source must be inside the root")
     except (ValueError, OSError, UnicodeError) as error:

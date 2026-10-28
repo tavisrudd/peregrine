@@ -1,6 +1,7 @@
 """Offline census joins and lifecycle guards; no viewer or tracing is started."""
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -66,6 +67,17 @@ class KeyWorkerTests(unittest.TestCase):
                 {"path": "interaction_latency_check.py", "preview": "def selection_case("}]}
             declared = latency.selection_case(root, case)
             latency.validate_groups(["xd-open", "directory-selection"], False, declared)
+            reroot = {**case, "reroot": {"parent": str(root.parent), "filter": f"^{root.name}/$",
+                                        "preview": "interaction_latency_check.py"}}
+            declared_reroot = latency.selection_case(root, reroot)
+            latency.validate_groups(["directory-reroot"], False, declared_reroot)
+            self.assertEqual(declared_reroot["reroot"]["target"]["path"], root.name)
+            for broken_reroot in ({**reroot["reroot"], "parent": str(root)},
+                                  {**reroot["reroot"], "preview": "absent-marker"}):
+                with self.assertRaises(ValueError):
+                    latency.selection_case(root, {**case, "reroot": broken_reroot})
+            with self.assertRaises(ValueError):
+                latency.validate_groups(["directory-reroot"], False, declared)
             before = latency.manifest(root, root / "key_worker_profile.py", False, declared)
             self.assertEqual(before["root"], str(root))
             self.assertEqual(len(before["files"]), 2)
@@ -89,6 +101,31 @@ class KeyWorkerTests(unittest.TestCase):
             ):
                 with self.assertRaises(ValueError):
                     latency.selection_case(root, broken)
+        finally:
+            sys.path.pop(0)
+
+    def test_reroot_manifest_tracks_the_parent_tree(self):
+        sys.path.insert(0, str(Path(__file__).parent))
+        try:
+            import interaction_latency_check as latency
+            with tempfile.TemporaryDirectory() as directory:
+                parent = Path(directory)
+                root = parent / "project"
+                root.mkdir()
+                (root / "a.txt").write_text("ALPHA")
+                (root / "b.txt").write_text("BETA")
+                case = latency.selection_case(root, {
+                    "targets": [{"path": "a.txt", "preview": "ALPHA"},
+                                {"path": "b.txt", "preview": "BETA"}],
+                    "reroot": {"parent": str(parent), "filter": "^project/$", "preview": "a.txt"},
+                })
+                before = latency.manifest(root, root / "a.txt", False, case)
+                sibling = parent / "other"
+                sibling.mkdir()
+                (sibling / "entry").write_text("changed")
+                after = latency.manifest(root, root / "a.txt", False, case)
+                self.assertNotEqual(before["parent_inventory_sha256"], after["parent_inventory_sha256"])
+                self.assertEqual(before["inventory_sha256"], after["inventory_sha256"])
         finally:
             sys.path.pop(0)
 
@@ -147,6 +184,15 @@ class KeyWorkerTests(unittest.TestCase):
             self.assertEqual(analyzed()["preview_publication_ms"], .0001)
             records[-1]["serial"] = 4
             self.assertIsNone(analyzed()["preview_publication_ms"])
+            records.append(dict(type="result_publication", event_id=1, frame=2, serial=3,
+                                at_ns=200, stage="initial_content"))
+            records.append(dict(type="attribute", event_id=1, span_id="0000000000000002",
+                                key="ov.entry.preparation", value="reused-after-fresh-scan"))
+            self.assertEqual(analyzed()["initial_publications"], 1)
+            self.assertEqual(analyzed()["matching_initial_publications"], 1)
+            self.assertEqual(analyzed()["entry_preparation"], ["reused-after-fresh-scan"])
+            records[-2]["serial"] = 4
+            self.assertEqual(analyzed()["matching_initial_publications"], 0)
         finally:
             sys.path.pop(0)
 

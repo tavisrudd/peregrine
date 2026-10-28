@@ -399,6 +399,26 @@ preview-publication records reject the cohort. Selection and preview PTY
 receipts, application preview publication and completed-result timings remain
 separate. Custom-root query and traversal groups are unsupported. The observer
 measures local PTY receipt, not physical display or SSH delivery.
+
+The opt-in =directory-reroot= group extends that case with a =reroot= object:
+an absolute =parent=, an ASCII =filter= anchored to the child directory as
+=^NAME/$=, and a =preview= name from the root's directory listing. The root
+must be the parent's direct child. Anchoring keeps descendant rows out of the
+filtered parent tree, so the listing marker identifies the preview. The same preflight proves that =x d= initially
+opens the root. Each cycle measures =C-l= to the parent, selects the declared
+child using the filter outside the measured command population, then measures
+=RET= back to the root. Exact selected roots and an initial-content
+publication tied to a successful frame are required for both commands. Screen
+text and hashes support parity checks between retained arms. The recursive
+parent and root inventories must remain unchanged during a cohort.
+
+Reroot evidence separates fresh =entry-load=, =entry-cache-validate= and row
+preparation tasks and counts the explicit reuse attribute. Missing retained
+spans are reported as missing, not zero. These task durations can overlap and
+are not additive critical-path or physical display timings. Run the requested
+control, candidate and A/A null in rotating order with the same case, root,
+geometry and pacing; compare the semantic screens before interpreting timing.
+Quiet-host approval precedes these wall-time observations.
 - =scripts/link_interaction_latency_check.py=: real SGR mouse press/release
   episodes from Org and Markdown hosts to local Org, Markdown, source locations
   and directories, at desktop and phone widths. The first click is retained
