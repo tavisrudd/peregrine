@@ -285,6 +285,10 @@ class Frame:
     # The first body row: 1 under a header row, 0 when the frame has none
     # (`place_body` decides).
     top: int = 1
+    cells: tuple = ()
+    cursor: tuple = ()
+    margins: tuple | None = None
+    end: int = 0
 
     @property
     def header(self) -> str:
@@ -314,10 +318,11 @@ class Capture:
     reads: list[tuple[int, float]]
     # when each key was written
     keys: list[float]
+    checkpoints: list[int] = field(default_factory=list)
 
 
 def capture(binary: Path, document: Path, width: int, height: int, runs: list,
-            args: list[str] = ()) -> Capture:
+            args: list[str] = (), env_override: dict[str, str | None] | None = None) -> Capture:
     """Run the viewer through every scroll run and return the bytes it wrote, with times."""
     master, slave = pty.openpty()
     fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", height, width, 0, 0))
@@ -326,18 +331,25 @@ def capture(binary: Path, document: Path, width: int, height: int, runs: list,
         os.setsid()
         fcntl.ioctl(slave, termios.TIOCSCTTY, 0)
 
+    env = {**os.environ, "TERM": "xterm-256color"}
+    for name, value in (env_override or {}).items():
+        if value is None:
+            env.pop(name, None)
+        else:
+            env[name] = value
     process = subprocess.Popen(
         [str(binary), "--tui", *args, str(document)],
         stdin=slave,
         stdout=slave,
         stderr=slave,
-        env={**os.environ, "TERM": "xterm-256color"},
+        env=env,
         preexec_fn=child,
     )
     os.close(slave)
     output = bytearray()
     reads: list[tuple[int, float]] = []
     keys: list[float] = []
+    checkpoints: list[int] = []
 
     def drain(until: float, quiet: float | None = None) -> None:
         last = time.monotonic()
@@ -374,6 +386,7 @@ def capture(binary: Path, document: Path, width: int, height: int, runs: list,
                     write(burst_key)
                 drain(time.monotonic() + interval)
             drain(time.monotonic() + 10, quiet=SETTLE_S)
+            checkpoints.append(len(output))
     finally:
         process.send_signal(signal.SIGTERM)
         try:
@@ -382,10 +395,11 @@ def capture(binary: Path, document: Path, width: int, height: int, runs: list,
             process.kill()
             process.wait()
         os.close(master)
-    return Capture(bytes(output), reads, keys)
+    return Capture(bytes(output), reads, keys, checkpoints)
 
 
-def frames(captured: Capture, width: int, height: int, report: Report) -> list[Frame]:
+def frames(captured: Capture, width: int, height: int, report: Report,
+           snapshot_cells: bool = False) -> list[Frame]:
     """Replay the bytes and snapshot the screen at the end of each synchronized update."""
     raw = captured.raw
     screen = pyte.Screen(width, height)
@@ -410,13 +424,20 @@ def frames(captured: Capture, width: int, height: int, report: Report) -> list[F
             rows=[],
             fg=[],
             bg=[],
+            cursor=(screen.cursor.x, screen.cursor.y, screen.cursor.hidden),
+            margins=tuple(screen.margins) if screen.margins else None,
+            end=end,
         )
+        all_cells = []
         for y in range(height):
             line = screen.buffer[y]
             cells = [line[x] for x in range(width)]
+            if snapshot_cells:
+                all_cells.append(tuple(cells))
             frame.rows.append("".join(cell.data for cell in cells).rstrip())
             frame.fg.append(tuple(cell.fg for cell in cells))
             frame.bg.append(tuple(cell.bg for cell in cells))
+        frame.cells = tuple(all_cells)
         if visible.strip():
             report.add(frame, "drawn outside a synchronized update", repr(visible[:80]))
         result.append(frame)
@@ -1088,6 +1109,16 @@ def check(name: str, binary: Path, document: Path, width: int, height: int, sour
 
 
 class CaptureDumpTests(unittest.TestCase):
+    def test_scroll_snapshot_retains_cell_style_and_cursor(self):
+        raw = (FRAME_BEGIN + b"\x1b[31mA\x1b[0m\x1b[2;3H" + FRAME_END +
+               FRAME_BEGIN + b"\x1b[1;1H\x1b[32mA\x1b[0m\x1b[2;4H" + FRAME_END)
+        captured = Capture(raw, [(len(raw), 0.0)], [])
+        snapshots = frames(captured, 5, 3, Report("snapshot"), snapshot_cells=True)
+        self.assertEqual(len(snapshots), 2)
+        self.assertNotEqual(snapshots[0].cells, snapshots[1].cells)
+        self.assertEqual(snapshots[0].cursor[:2], (2, 1))
+        self.assertEqual(snapshots[1].cursor[:2], (3, 1))
+
     def test_stage_dump_preserves_both_end_states(self):
         from unittest.mock import patch
 
@@ -1198,6 +1229,74 @@ def check_staged_preview(binary: Path, document: Path, width: int, height: int,
     return report
 
 
+def check_terminal_scroll_parity(binary: Path, document: Path, width: int, height: int,
+                                 scratch: Path) -> list[str]:
+    """Compare settled single-key scrolls through the shared terminal decoder."""
+    runs = [("wheel-down", 20, 0.05), ("wheel-up", 10, 0.05),
+            ("wheel-up", 1, 0.05), ("wheel-down", 10, 0.05),
+            ("wheel-down", 1, 0.05)]
+    transport = {"TMUX_PANE": None, "KITTY_WINDOW_ID": None, "TERM_PROGRAM": None,
+                 "XDG_CONFIG_HOME": str(scratch / "config"),
+                 "XDG_STATE_HOME": str(scratch / "state")}
+    captures = [
+        capture(binary, document, width, height, runs,
+                env_override={**transport, "TMUX": tmux})
+        for tmux in (None, "/nonexistent/c792,1,0")
+    ]
+    reports = [Report("row writes"), Report("terminal scroll")]
+    decoded = [frames(c, width, height, report, snapshot_cells=True)
+               for c, report in zip(captures, reports)]
+    findings = [finding for report in reports for finding in report.findings]
+    for index, movement in ((2, b"\x1b[L"), (4, b"\x1b[M")):
+        states = []
+        for capture_result, snapshots in zip(captures, decoded):
+            end = capture_result.checkpoints[index]
+            states.append(next((frame for frame in reversed(snapshots) if frame.end <= end), None))
+        if any(state is None for state in states):
+            findings.append(f"step {index}: missing completed frame")
+            continue
+        if states[0].cells != states[1].cells or states[0].cursor != states[1].cursor:
+            findings.append(f"step {index}: screen cells, styles or cursor differ")
+        start, end = captures[1].checkpoints[index - 1:index + 1]
+        if movement not in captures[1].raw[start:end]:
+            findings.append(f"step {index}: missing terminal movement {movement!r}")
+        start, end = captures[0].checkpoints[index - 1:index + 1]
+        if movement in captures[0].raw[start:end]:
+            findings.append(f"step {index}: row-write policy emitted terminal movement")
+        scroll_start, scroll_end = captures[1].checkpoints[index - 1:index + 1]
+        if scroll_end - scroll_start >= end - start:
+            findings.append(f"step {index}: terminal scroll did not save output bytes")
+    return findings
+
+
+def check_failed_recovery(test_binary: Path) -> list[str]:
+    """Replay the real fixture's interrupted output through the shared decoder."""
+    env = {**os.environ, "OV_C792_RECOVERY_REPLAY": "1"}
+    result = subprocess.run(
+        [str(test_binary), "--exact", "tui::frame_state::tests::failed_scroll_recovery_resets_before_retrying",
+         "--nocapture"], capture_output=True, text=True, env=env, check=True)
+    match = re.search(r"C792_RECOVERY ([0-9a-f]+) ([0-9a-f]+)", result.stdout)
+    if match is None:
+        return ["recovery fixture did not export its terminal output"]
+    snapshots = []
+    findings = []
+    for name, raw_hex in zip(("expected", "recovered"), match.groups()):
+        raw = bytes.fromhex(raw_hex)
+        report = Report(name)
+        decoded = frames(Capture(raw, [(len(raw), 0.0)], []), 54, 30, report,
+                         snapshot_cells=True)
+        findings.extend(report.findings)
+        if not decoded:
+            return findings + [f"{name}: no completed frame"]
+        snapshots.append(decoded[-1])
+    expected, recovered = snapshots
+    if (expected.cells, expected.cursor, expected.margins) != (recovered.cells, recovered.cursor, recovered.margins):
+        findings.append("recovered cells, styles, cursor or margins differ from a complete scroll")
+    if recovered.margins not in (None, (0, 29)):
+        findings.append(f"recovered margins remain bounded: {recovered.margins}")
+    return findings
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--binary", type=Path, default=ROOT / "target/debug/org-view")
@@ -1215,8 +1314,18 @@ def main() -> int:
     parser.add_argument("--only", help="comma-separated subset of rust,org,markdown")
     parser.add_argument("--staged-previews", action="store_true",
                         help="check remote fold landing, EOF clamping and folded-item frames")
+    parser.add_argument("--terminal-scroll-parity", action="store_true",
+                        help="compare decoded row-write and terminal-scroll transactions")
+    parser.add_argument("--recovery-test-binary", type=Path,
+                        help="decode the interrupted scroll recovery fixture from this test executable")
     args = parser.parse_args()
     binary = args.binary.resolve()
+    if args.recovery_test_binary:
+        findings = check_failed_recovery(args.recovery_test_binary.resolve())
+        for finding in findings:
+            print(finding)
+        print(f"failed recovery: {len(findings)} findings")
+        return int(bool(findings))
     if args.write_org:
         org_fixture(args.write_org)
         return 0
@@ -1238,7 +1347,22 @@ def main() -> int:
             org_fixture(org)
         rust = args.rust
         if rust is None:
-            rust = rust_baseline(Path(scratch))
+            if args.terminal_scroll_parity:
+                rust = Path(scratch) / "scroll.rs"
+                rust.write_text("fn stable() {\n" + "".join(
+                    f"    let x{n} = {n};\n" for n in range(600)) + "}\n")
+            else:
+                rust = rust_baseline(Path(scratch))
+        if args.terminal_scroll_parity:
+            failed = False
+            for width in (int(w) for w in args.widths.split(",")):
+                findings = check_terminal_scroll_parity(binary, rust.resolve(), width, args.height,
+                                                        Path(scratch))
+                print(f"terminal scroll @{width}: {len(findings)} findings")
+                for finding in findings:
+                    print(f"  {finding}")
+                failed |= bool(findings)
+            return int(failed)
         documents = {"rust": (rust, True), "org": (org, False), "markdown": (args.markdown, False)}
         if args.only:
             documents = {name: documents[name] for name in args.only.split(",")}

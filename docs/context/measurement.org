@@ -305,6 +305,12 @@ outside the warm compositing claim.
   (search, =g e=, =g s=), toggles drawers and folds, and narrows (=z=) then toggles
   drawers and folds inside the narrowing in a pseudo-terminal, and replays every synchronized update with pyte (run
   it through =nix shell= with a Python that has pyte; the script's docstring has the command).
+  =--terminal-scroll-parity= compares the decoded cells, styles and cursor of
+  matching settled wheel transactions under row writes and tmux capability at
+  each width. It requires both scroll directions and fewer emitted bytes; its
+  generated short-line Rust fixture keeps source layout and styling stable.
+  =--recovery-test-binary= replays the frame fixture's failed recovery and
+  successful retry through that same decoder, comparing cells, cursor and margins.
   Its default Rust document is =src/tui.rs= at =RUST_BASELINE= (the root before its
   inline tests moved out), written from Git into the run's scratch directory.
   Each frame's body origin comes from the frame: a window at the top of the file has
