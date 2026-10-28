@@ -349,6 +349,23 @@ def analyze(reports: list[dict], watermark: int, accepted: set[str]) -> dict:
             "retained_records_evicted_max": max(report["trace"]["old_records_evicted"] for report in reports)}
 
 
+def prepare_selection(view: Viewer, case: dict, pace_ms: float) -> None:
+    first = case["targets"][0]
+    name, marker = Path(first["path"]).name, first["preview"]
+    if case["filter"]:
+        filtered = observe(view, case["filter"].encode("ascii"),
+                           open_conditions(first, query=case["filter"]), pace_ms)
+        if filtered.get("missing_observations"):
+            raise AssertionError(f"directory filter failed: {filtered}")
+    if case["filter"] or selected(view, name):
+        view.wait_for(lambda text: selected(view, name) and marker in text,
+                      "first declared selection and preview", timeout=10)
+    else:
+        setup = observe(view, DOWN, target_conditions(view, first), pace_ms)
+        if setup.get("missing_observations"):
+            raise AssertionError(f"directory target setup failed: {setup}")
+
+
 def verify_directory_root(args, source: Path, corpus: Path) -> None:
     """Prove the viewer's initial root on screen before collecting timings."""
     root = args.outputdir / "root-preflight"
@@ -408,19 +425,10 @@ def run(args, group: str, width: int, source: Path, corpus: Path, owned_fixture:
             if owned_fixture:
                 setup = observe(view, b"a", {"listing": lambda text: listing(text, "a", FILES_PER_PREFIX * 2),
                                             "preview": lambda text: targets[0]["preview"] in text}, args.pace_ms)
+                if setup.get("missing_observations"):
+                    raise AssertionError(f"directory target setup failed: {setup}")
             elif selection_spec:
-                if selection_spec["filter"]:
-                    filtered = observe(view, selection_spec["filter"].encode("ascii"),
-                                       open_conditions(targets[0], query=selection_spec["filter"]), args.pace_ms)
-                    if filtered.get("missing_observations"):
-                        raise AssertionError(f"directory filter failed: {filtered}")
-                setup = ({} if selected(view, Path(targets[0]["path"]).name)
-                         and targets[0]["preview"] in view.text() else
-                         observe(view, DOWN, target_conditions(view, targets[0]), args.pace_ms))
-            else:
-                setup = {}
-            if setup.get("missing_observations"):
-                raise AssertionError(f"directory target setup failed: {setup}")
+                prepare_selection(view, selection_spec, args.pace_ms)
         if group == "source-edge":
             for _ in range(45):
                 previous = body(view)

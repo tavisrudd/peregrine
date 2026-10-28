@@ -114,6 +114,16 @@ class KeyWorkerTests(unittest.TestCase):
             self.assertFalse(latency.root_selected(screen, root))
             first = {"path": "first.org", "preview": "FIRST BODY"}
             second = {"path": "second.org", "preview": "SECOND BODY"}
+            class WaitingScreen:
+                def wait_for(self, predicate, _description, timeout):
+                    self.assertion = predicate("FIRST BODY")
+
+            waiting = WaitingScreen()
+            with patch.object(latency, "selected", return_value=True), \
+                    patch.object(latency, "observe", return_value={}) as observed:
+                latency.prepare_selection(waiting, {"filter": ".org", "targets": [first, second]}, 0)
+                self.assertTrue(waiting.assertion)
+                self.assertEqual([call.args[1] for call in observed.call_args_list], [b".org"])
             with patch.object(latency, "selected", return_value=True):
                 checks = latency.target_conditions(view, second, first)
                 self.assertFalse(checks["preview"]("FIRST BODY SECOND BODY"))
