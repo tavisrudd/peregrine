@@ -73,7 +73,6 @@ lowest risk to highest.
 
 
 - [[file:../C792/index.org][C792]] — Terminal scroll regions for retained-row scrolls.
-- [[file:../C756/index.org][C756]] — Source-view readiness and styling lookups per frame.
 - [[file:../C762/index.org][C762]] — Views prepare the pages above and below while idle.
 - [[file:../C794/index.org][C794]] — Skip the tree layout when discovery finishes without a visible change.
 - [[file:../C958/index.org][C958]] — Shared test decorators and gated-worker helper.
