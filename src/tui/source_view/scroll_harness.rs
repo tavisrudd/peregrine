@@ -8,6 +8,7 @@
 
 use super::*;
 use crate::tui::frame_timing::FRAME_BUDGET;
+use crate::tui::presenter::ScreenPresenter;
 
 #[derive(Clone, Copy)]
 enum ScrollInput {
@@ -83,6 +84,54 @@ struct Screen {
     truncate: bool,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum BodyMode {
+    Full,
+    Retained,
+    VerifyFull,
+    VerifyRetained,
+}
+
+fn begin_full(frame: &mut Canvas, _: &ScreenPresenter, screen: Screen, _: FrameLayout) {
+    frame.begin_frame(screen.width, screen.height);
+}
+
+fn begin_retained(
+    frame: &mut Canvas,
+    presenter: &ScreenPresenter,
+    screen: Screen,
+    layout: FrameLayout,
+) {
+    let presented = presenter.keeps_image(frame);
+    frame.begin_retained_frame(screen.width, screen.height, layout, presented);
+    frame.permit_kept_body(presented);
+}
+
+fn verify_full_image(
+    view: &mut SourceView,
+    frame: &mut Canvas,
+    presenter: &ScreenPresenter,
+    buffer: super::super::buffer_store::BufferId,
+    screen: Screen,
+) {
+    let expected = presenter.presented_image(frame);
+    frame.begin_frame(screen.width, screen.height);
+    frame.positions.buffer = Some(buffer);
+    view.draw(frame).expect("draw full-paint control");
+    super::super::draw_echo_area(frame, None, None, None);
+    frame.assert_image(&expected, "retained scroll versus full paint");
+    frame.verified_surface();
+}
+
+fn skip_full_image(
+    _: &mut SourceView,
+    _: &mut Canvas,
+    _: &ScreenPresenter,
+    _: super::super::buffer_store::BufferId,
+    _: Screen,
+) {
+}
+
 fn run_scroll(
     path: &Path,
     input: ScrollInput,
@@ -90,6 +139,7 @@ fn run_scroll(
     warm: bool,
     sweep_mode: Sweep,
     screen: Screen,
+    body_mode: BodyMode,
 ) {
     let Screen {
         width,
@@ -147,10 +197,19 @@ fn run_scroll(
     let mut samples = Vec::with_capacity(steps);
     let mut misses = 0;
     let mut emitted_bytes = 0;
+    let mut shifted_frames = 0;
     let mut frame = super::super::Canvas::default();
     let mut painted = Vec::with_capacity(16 * 1024);
     let mut presenter = super::super::ScreenPresenter::default();
     let mut presented_layout: Option<FrameLayout> = None;
+    let begin = match body_mode {
+        BodyMode::Full | BodyMode::VerifyFull => begin_full,
+        BodyMode::Retained | BodyMode::VerifyRetained => begin_retained,
+    };
+    let verify = match body_mode {
+        BodyMode::VerifyFull | BodyMode::VerifyRetained => verify_full_image,
+        BodyMode::Full | BodyMode::Retained => skip_full_image,
+    };
     // Slowest frame: total, step, and its handle, poll and draw parts (µs).
     let mut worst = (0, 0, 0, 0, 0);
     for step in 0..steps {
@@ -171,12 +230,16 @@ fn run_scroll(
         let polled = Instant::now();
         lowest_line = lowest_line.min(view.point);
         highest_line = highest_line.max(view.point);
-        frame.begin_frame(width, height);
+        let layout = view.frame_layout();
+        frame.plan_layout(layout, &[(layout.window, layout.rects.total)], &[], &[]);
+        begin(&mut frame, &presenter, screen, layout);
         frame.positions.buffer = Some(runtime.buffer);
         view.draw(&mut frame).expect("draw source frame");
+        shifted_frames += usize::from(frame.body_shifted());
         super::super::draw_echo_area(&mut frame, None, None, None);
         let drawn = Instant::now();
         painted.clear();
+        presenter.keep_presented_body(&mut frame);
         presenter
             .present(&mut painted, &mut frame)
             .expect("paint source frame");
@@ -194,6 +257,7 @@ fn run_scroll(
         }
         samples.push(total);
         misses += missing_visible_chunks(&view);
+        verify(&mut view, &mut frame, &presenter, runtime.buffer, screen);
     }
     let witness = view.position_witness(runtime.buffer, view.frame_layout());
     assert!(
@@ -214,6 +278,14 @@ fn run_scroll(
     if sweep {
         assert!(lowest_line < initial_line, "scroll input did not move up");
     }
+    if matches!(body_mode, BodyMode::Full | BodyMode::VerifyFull) {
+        assert_eq!(shifted_frames, 0, "full paint must not reuse body rows");
+    } else if matches!(input, ScrollInput::Arrow | ScrollInput::Wheel) {
+        assert!(shifted_frames > 0, "the retained scroll did not reuse rows");
+    }
+    if matches!(body_mode, BodyMode::VerifyFull | BodyMode::VerifyRetained) {
+        return;
+    }
     samples.sort_unstable();
     let over_budget = samples
         .iter()
@@ -231,7 +303,7 @@ fn run_scroll(
         "visible syntax never arrived"
     );
     eprintln!(
-        "{} {}{} size={}x{} steps={} lines={}-{} frame_us p50={} p95={} p99={} max={} over_8ms={} output_kib={} cache_misses={} warmup_ms={} settle_ms={} full_cache={} worst_step={} worst_handle_us={} worst_poll_us={} worst_draw_us={}",
+        "{} {}{} size={}x{} steps={} lines={}-{} frame_us p50={} p95={} p99={} max={} over_8ms={} output_kib={} output_bytes={} shifted_frames={} cache_misses={} warmup_ms={} settle_ms={} full_cache={} worst_step={} worst_handle_us={} worst_poll_us={} worst_draw_us={}",
         input.name(),
         if warm { "warm" } else { "cold" },
         if sweep { " sweep" } else { "" },
@@ -246,6 +318,8 @@ fn run_scroll(
         samples[samples.len() - 1],
         over_budget,
         emitted_bytes / 1024,
+        emitted_bytes,
+        shifted_frames,
         misses,
         warmup_ms,
         settle_started.elapsed().as_millis(),
@@ -260,6 +334,28 @@ fn run_scroll(
             over_budget == 0,
             "source scroll frame exceeded the {FRAME_BUDGET:?} budget"
         );
+    }
+}
+
+#[test]
+fn retained_scroll_harness_matches_full_paint() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/tui/pulse.rs");
+    for width in [100, 54] {
+        for mode in [BodyMode::VerifyFull, BodyMode::VerifyRetained] {
+            run_scroll(
+                &path,
+                ScrollInput::Wheel,
+                80,
+                true,
+                Sweep::ReportBudget,
+                Screen {
+                    width,
+                    height: 30,
+                    truncate: false,
+                },
+                mode,
+            );
+        }
     }
 }
 
@@ -289,6 +385,11 @@ fn source_scroll_harness() {
         .unwrap_or(30);
     assert!(width >= 40 && height >= 16);
     let truncate = std::env::var("OV_SCROLL_TRUNCATE").is_ok_and(|value| value == "1");
+    let body_mode = if std::env::var("OV_SCROLL_FULL_PAINT").is_ok_and(|value| value == "1") {
+        BodyMode::Full
+    } else {
+        BodyMode::Retained
+    };
     let screen = Screen {
         width,
         height,
@@ -318,9 +419,9 @@ fn source_scroll_harness() {
             (ScrollInput::Wheel, 120),
         ]
     } {
-        run_scroll(&path, input, steps, false, sweep_mode, screen);
+        run_scroll(&path, input, steps, false, sweep_mode, screen, body_mode);
         if warm_eligible {
-            run_scroll(&path, input, steps, true, sweep_mode, screen);
+            run_scroll(&path, input, steps, true, sweep_mode, screen, body_mode);
         }
     }
 }
