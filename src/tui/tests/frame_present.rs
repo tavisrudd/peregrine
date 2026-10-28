@@ -2547,27 +2547,73 @@ fn wheel_in_open_document_preview_demands_full_stage() {
     }
 }
 
-// Both ordinary acceptance routes transfer the selected young provider. Keep
-// preparation identical: only the host and its keyboard acceptance differ.
-fn opened_young_preview_after_disk_edit(entry: bool) {
+// All acceptance routes share the same monitor and reload continuation.
+// The transferred and same-buffer previews differ only in their acceptance.
+fn opened_young_preview_after_disk_edit(entry: bool, same_buffer: Option<bool>) {
     use super::super::{
         entry_view::{EntryPolicy, EntrySource, EntryWindow, OwnedSnapshot},
         file_picker::{self, FilePicker},
         keymap::Command,
+        preview::{Landing, Preview, PreviewOptions, Target},
     };
-    let fixture = Fixture::new(if entry {
+    let fixture = Fixture::new(if same_buffer == Some(true) {
+        "monitor-local-mark-accept"
+    } else if same_buffer == Some(false) {
+        "monitor-local-buffer-accept"
+    } else if entry {
         "monitor-entry-accept"
     } else {
         "monitor-buffer-accept"
     });
     let mut session = session(&fixture, 100);
-    let path = fixture.path("b.org");
+    let path = fixture.path(if same_buffer.is_some() {
+        "a.org"
+    } else {
+        "b.org"
+    });
     let screen = session.frame.display.requested;
     let layout = session
         .frame
         .place_selected_layout(session.navigation.app.frame_layout());
     let changed = "* Changed after preview preparation\nCURRENT_OPEN_CONTENT\n";
-    if entry {
+    if let Some(mark) = same_buffer {
+        let key = session.navigation.key();
+        let landing = if mark {
+            Landing::Mark(session.navigation.location())
+        } else {
+            Landing::Start
+        };
+        let mut preview = Preview::new(PreviewOptions::FILE_MARKS, key.clone());
+        let target = Target {
+            key: key.clone(),
+            landing,
+            text: None,
+            preparation: None,
+            search: None,
+        };
+        preview.select(target.clone(), &mut session.navigation);
+        preview.restore(&mut session.navigation);
+        assert!(
+            session.navigation.opening_witness.is_none(),
+            "cancellation is not an opening"
+        );
+        preview.select(target.clone(), &mut session.navigation);
+        preview.clear(&mut session.navigation);
+        assert!(preview.accept(&mut session.navigation).is_none());
+        assert!(
+            session.navigation.opening_witness.is_none(),
+            "no selection is not an opening"
+        );
+        preview.select(target, &mut session.navigation);
+        assert!(preview.ready_for(&key));
+        super::super::poll_loop_file_monitor(&mut session);
+        fs::write(&path, changed).unwrap();
+        assert!(preview.accept(&mut session.navigation).is_none());
+        assert!(
+            session.navigation.opening_witness.is_some(),
+            "same-buffer acceptance must request an opening check"
+        );
+    } else if entry {
         let source = &crate::directory::DirectorySource;
         let policy = EntryPolicy::default();
         let snapshot = source
@@ -2658,12 +2704,12 @@ fn opened_young_preview_after_disk_edit(entry: bool) {
 
 #[test]
 fn monitor_refreshes_young_preview_opened_through_entry_keyboard() {
-    opened_young_preview_after_disk_edit(true);
+    opened_young_preview_after_disk_edit(true, None);
 }
 
 #[test]
 fn monitor_refreshes_young_preview_opened_through_buffer_picker() {
-    opened_young_preview_after_disk_edit(false);
+    opened_young_preview_after_disk_edit(false, None);
 }
 
 #[test]
@@ -2690,4 +2736,11 @@ fn opening_check_matches_and_rejects_replaced_resource() {
         .navigation
         .reload_opening(super::super::file_monitor::OpeningReload(opening), 100, 30)
         .is_none());
+}
+
+#[test]
+fn monitor_refreshes_same_buffer_preview_acceptance() {
+    for mark in [false, true] {
+        opened_young_preview_after_disk_edit(false, Some(mark));
+    }
 }

@@ -10,8 +10,8 @@ Picker acceptance publishes a window, runtime and resource witness to the file
 monitor. Its worker checks the retained file stamp once, even when the preview
 already shares the visible subscription. A mismatch enters the existing guarded
 reload transaction; old complete content remains until replacement is ready.
-Subsequent file changes keep the ordinary reload notice. Same-buffer preview
-acceptance is tracked separately in [[file:../../notes/C967/index.org][C967]].
+The same check runs when accepting a preview of the current buffer, including
+a local mark. Subsequent file changes keep the ordinary reload notice.
 
 Picker overlays share the frame echo row beneath their panel. The frame echo compositor
 gives a picker's own error first priority, then a frame notice, then the active buffer's

@@ -2969,6 +2969,10 @@ impl Preview {
         if self.local_target.is_some() {
             self.local_visibility = None;
         }
+        let same_buffer = self
+            .selected
+            .as_ref()
+            .is_some_and(|target| target.key == self.origin_key);
         let shown = self.shown.take();
         let origin = self.origin.take();
         self.kept.clear();
@@ -2983,6 +2987,9 @@ impl Preview {
                 nav.window_mut().set_picker(None);
                 self.restore_local(nav);
                 self.local_origin = None;
+                if same_buffer {
+                    nav.record_opening_witness();
+                }
                 return None;
             }
         };
