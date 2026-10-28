@@ -144,7 +144,8 @@ once, with =x d= as the first adapter; read
 reconciled after presentation and bounded by the existing retained-provider
 count with eviction; reloads, folds, resizes and face changes invalidate
 prepared previews. Acceptance: a selection move onto a prefetched neighbour
-shows its preview in the same frame as the selection; preview interactions
+validated within the last five seconds shows its preview in the same frame as
+the selection (see the supervisor decision of 2026-10-28); preview interactions
 in the statistics show the hit rate; idle work is finite and retained providers stay within
 the count limit; release comparison of selection bursts.
 
@@ -588,6 +589,32 @@ validation on selection would defer the first-frame hit, and an offscreen
 freshness authority is outside the approved paths. The source changes remain
 uncommitted and include the failing regression; they are an experiment, not a
 ready implementation. No wall-time measurement was run.
+
+** Supervisor decision 2026-10-28
+:PROPERTIES:
+:ID: org:01a18348-7dac-7207-8836-bccf2a66f73f
+:ADDED: [2026-10-28 Wed 09:12]
+:END:
+Both stops are resolved by two user decisions in the window plan
+(=decision-preview-staleness= and =decision-no-loading-states=). A retained
+provider, kept or prefetched, whose file was loaded or last validated within
+five seconds is admitted at selection as is: it paints in the selection's
+first frame with no further validation. A retained provider older than five
+seconds keeps C961's validate-first path, with the previous preview on screen
+meanwhile; no loading state is ever shown. Opening the file (visiting the
+selection) never reuses an unvalidated snapshot: the opened buffer is current.
+The five-second window lives in the shared admission (=admit_retained= and the
+time of each provider's last load or validation), once for every retained
+provider, not in the prefetch adapter; there is no timer or polling to refresh
+neighbours. Tests drive the window with an injected clock, never a sleep.
+
+Revised first-frame gate: the gated regression prepares a neighbour, selects
+it within five seconds and sees its complete preview in the first frame
+without a foreground load or a validation job; a second case selects after the
+window has passed and sees validation before admission, so a file changed
+offscreen shows its new content; a third case opens a prefetched neighbour
+whose file changed within the window and gets the current content in the
+opened buffer.
 
 * TODO Entry acceptance
 :PROPERTIES:

@@ -1178,6 +1178,16 @@ and colour follow the source-view wrap sigil under card C895).
   when its result is ready to show. The one exception is a timeout: work that
   runs past its deadline may say so.
 
+- <<decision-preview-staleness>> User direction, 2026-10-28: a preview may show
+  content up to five seconds old. A retained preview (kept, buried or
+  prefetched) whose file was loaded or last validated within five seconds is
+  shown at once, in the selection's first frame, with no further validation.
+  An older retained preview validates first, and the pane keeps its previous
+  content meanwhile (=decision-no-loading-states=). The tolerance is for
+  previews only: opening a file (visiting it from a picker or a link) always
+  shows its current content, validated or freshly loaded. Work:
+  [[file:../notes/C761/index.org][C761]].
+
 - <<decision-shared-syntax-owner>> User direction, 2026-10-21: source
   highlighting moves from one dedicated thread per source buffer or preview to
   a shared owner that runs several syntax sessions in bounded turns, designed
