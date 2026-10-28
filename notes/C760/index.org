@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C760
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User 2026-10-21
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,20 @@
 :END:
 :CLOCK:
 CLOCK: [2026-10-21 Wed 17:19]--[2026-10-21 Wed 17:22] => 0:03
+CLOCK: [2026-10-27 Tue 20:52]--[2026-10-27 Tue 20:53] => 0:01
+CLOCK: [2026-10-27 Tue 20:55]--[2026-10-27 Tue 21:08] => 0:13
+CLOCK: [2026-10-27 Tue 21:11]--[2026-10-27 Tue 21:14] => 0:03
+CLOCK: [2026-10-27 Tue 21:14]--[2026-10-27 Tue 21:17] => 0:03
+CLOCK: [2026-10-27 Tue 21:18]--[2026-10-27 Tue 21:21] => 0:03
+CLOCK: [2026-10-27 Tue 21:21]--[2026-10-27 Tue 21:23] => 0:02
+CLOCK: [2026-10-27 Tue 21:24]--[2026-10-27 Tue 21:52] => 0:28
+CLOCK: [2026-10-27 Tue 21:55]--[2026-10-27 Tue 21:57] => 0:02
+CLOCK: [2026-10-27 Tue 22:07]--[2026-10-27 Tue 22:08] => 0:01
+CLOCK: [2026-10-27 Tue 22:14]--[2026-10-27 Tue 22:27] => 0:13
+CLOCK: [2026-10-27 Tue 22:28]--[2026-10-27 Tue 22:50] => 0:22
+CLOCK: [2026-10-27 Tue 22:52]--[2026-10-27 Tue 22:55] => 0:03
+CLOCK: [2026-10-27 Tue 23:11]--[2026-10-27 Tue 23:13] => 0:02
+CLOCK: [2026-10-27 Tue 23:13]--[2026-10-27 Tue 23:20] => 0:07
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -25,6 +39,94 @@ CLOCK: [2026-10-21 Wed 17:19]--[2026-10-21 Wed 17:22] => 0:03
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
 - Card state TODO → STARTED [2026-10-27 Tue 20:51]
+  Agent: opus-5.5-medium
+  Session-ID: 709ab492-e1e9-4f79-acb0-dff21820886f
+- Clock-in [2026-10-27 Tue 20:52]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180a2-fe82-7ae3-88cf-33294f2cac93
+- Clock-out [2026-10-27 Tue 20:53]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180a2-fe82-7ae3-88cf-33294f2cac93
+- Clock-in [2026-10-27 Tue 20:55]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180a2-fe82-7ae3-88cf-33294f2cac93
+- Clock-out [2026-10-27 Tue 21:08]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180a2-fe82-7ae3-88cf-33294f2cac93
+- Clock-in [2026-10-27 Tue 21:11]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180a2-fe82-7ae3-88cf-33294f2cac93
+- Clock-out [2026-10-27 Tue 21:14]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180a2-fe82-7ae3-88cf-33294f2cac93
+- Clock-in [2026-10-27 Tue 21:14]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180a2-fe82-7ae3-88cf-33294f2cac93
+- Clock-out [2026-10-27 Tue 21:17]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180a2-fe82-7ae3-88cf-33294f2cac93
+- Clock-in [2026-10-27 Tue 21:18]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180a2-fe82-7ae3-88cf-33294f2cac93
+- Clock-out [2026-10-27 Tue 21:21]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180a2-fe82-7ae3-88cf-33294f2cac93
+- Clock-in [2026-10-27 Tue 21:21]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180a2-fe82-7ae3-88cf-33294f2cac93
+- Clock-out [2026-10-27 Tue 21:23]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180a2-fe82-7ae3-88cf-33294f2cac93
+- Clock-in [2026-10-27 Tue 21:24]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180a2-fe82-7ae3-88cf-33294f2cac93
+- Clock-out [2026-10-27 Tue 21:52]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180a2-fe82-7ae3-88cf-33294f2cac93
+- Clock-in [2026-10-27 Tue 21:55]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180a2-fe82-7ae3-88cf-33294f2cac93
+- Clock-out [2026-10-27 Tue 21:57]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180a2-fe82-7ae3-88cf-33294f2cac93
+- Clock-in [2026-10-27 Tue 22:07]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180a2-fe82-7ae3-88cf-33294f2cac93
+- Clock-out [2026-10-27 Tue 22:08]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180a2-fe82-7ae3-88cf-33294f2cac93
+- Clock-in [2026-10-27 Tue 22:14]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180a2-fe82-7ae3-88cf-33294f2cac93
+- Clock-out [2026-10-27 Tue 22:27]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180a2-fe82-7ae3-88cf-33294f2cac93
+- Clock-in [2026-10-27 Tue 22:28]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180a2-fe82-7ae3-88cf-33294f2cac93
+- Clock-out [2026-10-27 Tue 22:50]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180a2-fe82-7ae3-88cf-33294f2cac93
+- Clock-in [2026-10-27 Tue 22:52]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180a2-fe82-7ae3-88cf-33294f2cac93
+- Clock-out [2026-10-27 Tue 22:55]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180a2-fe82-7ae3-88cf-33294f2cac93
+- Clock-in [2026-10-27 Tue 23:11]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180a2-fe82-7ae3-88cf-33294f2cac93
+- Clock-out [2026-10-27 Tue 23:13]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180a2-fe82-7ae3-88cf-33294f2cac93
+- Clock-in [2026-10-27 Tue 23:13]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180a2-fe82-7ae3-88cf-33294f2cac93
+- Clock-out [2026-10-27 Tue 23:20]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180a2-fe82-7ae3-88cf-33294f2cac93
+- Card state STARTED → DONE [2026-10-27 Tue 23:22]
+  Note: landed c74c32bf..a086bdce; warm scroll frame ~47->18.5us, harness instructions -30%; terminal step is C792
   Agent: opus-5.5-medium
   Session-ID: 709ab492-e1e9-4f79-acb0-dff21820886f
 :END:
@@ -98,6 +200,7 @@ Allowed paths: =src/tui/canvas.rs=, =src/tui/cell_map.rs=, =src/tui/presenter.rs
 (small shared row-proof/draw adapters only),
 =crates/ov-render/src/surface.rs=,
 =src/tui/tests/frame_present.rs=, =src/tui/source_view/scroll_harness.rs=,
+=src/tui/source_view/cache_tests.rs= (shared test helper only),
 =browser-demo/check.cjs= (terminal compatibility assertion only),
 =docs/context/drawing-and-input.org=, =docs/context/source-view.org=,
 =docs/context/measurement.org=, =docs/context/browser-demo.org=,
@@ -166,29 +269,385 @@ support from TERM or silently weaken presentation atomicity.
 Decisions (supervisor, 2026-10-21): a selected-window-only canvas slice before C759 is accepted. The terminal scroll-region step (its done-when items above) moved to
 [[file:../C792/index.org][C792]]; this card is done when the canvas step is verified and measured.
 
-* TODO Overlap proof and regression
+* DONE Overlap proof and regression
+:PROPERTIES:
+:ID: org:01a180a3-dc49-7521-8390-ea83de105870
+:ADDED: [2026-10-27 Tue 20:53]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-27 Tue 21:08] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180a2-fe82-7ae3-88cf-33294f2cac93
+:END:
+
+Define the typed old/new viewport mapping and a baseline-failing repaint-count
+and full-image test through shared window APIs.
+
+** Plan
+
+The shared =WindowPaint::body_paint= capability supplies the viewport
+witness; =Canvas::plan_body= and =PresentedCells= own admission and accepted
+cell authority. Extend that single retained-body path with a typed mapping
+between accepted and current body rows, conditioned on matching owner,
+projection, geometry, theme and other paint inputs. Prove that the witness's
+content top denotes stable displayed rows before using its signed delta;
+stop if existing projection facts cannot establish that correspondence.
+
+The concept search found exact same-row retention in =PaintRecord::same_cells=,
+=PresentedCells::reusable= and =keep_region=, with canvas planning and
+presenter commit after flush. =FrameComposer= owns the terminal diff;
+=source_view/line_layout.rs= has a horizontal-layout reuse, not this row
+mapping. Preparation, admission, prefetch, speculative-work and thread-owner
+searches found no other shared scroll-row implementation. Keep the existing
+coverage and invalidation fallbacks; do not add a view-specific path.
+
+Extend the shared window draw fixture to count painted rows for signed small
+scrolls and compare the complete retained image and source proofs with a full
+repaint. Demonstrate the regression fails on the baseline. First define and
+exercise the mapping and regression; stop for review at the task boundary.
+Later tasks implement copying and validate the live admission path and the
+card's retained A/B protocol. A scroll of one row should avoid painting roughly
+body height minus exposed and effect-damaged rows; measurement determines the
+actual cost against its null.
+
 :PROPERTIES:
 :ID: org:01a15f9a-b1fc-75ac-94c8-1e30ebdad91e
 :ADDED: [2026-10-21 Wed 10:55]
 :END:
 
-Define the typed old/new viewport mapping and a baseline-failing repaint-count/full-image test through shared window APIs.
 
-* TODO Canvas row shift
+** Plan review 2026-10-27
+:PROPERTIES:
+:ID: org:01a180a5-e796-754a-b3bd-e4c44ef28493
+:ADDED: [2026-10-27 Tue 20:55]
+:END:
+Approve for the first task boundary. No defects.
+
+1. Shared ownership: independently searched body-paint admission, retained
+   regions, row shifts and layout reuse. =WindowPaint::body_paint=,
+   =Canvas::plan_body= and =PresentedCells= are the existing shared path;
+   extend it with one typed overlap mapping. Horizontal source-layout reuse
+   is a separate preparation cache. Extend the existing draw fixtures and
+   full-repaint oracle; do not duplicate Org/source copying or test setup.
+2. Scope: mapping and inline regressions fit the allowed paths. Proving stable
+   displayed-row correspondence before applying a signed delta respects the
+   stop rule. Preserve current ownership, geometry, coverage and effect
+   fallbacks, and install proofs under the current destination witness.
+   Terminal scrolling remains deferred to C792.
+3. Gate: this plan stops after overlap proof and regression for review, as
+   requested; it does not claim the canvas card complete. Later copying and
+   validation must retain the card's =staged scroll reuse A/B= protocol,
+   retained predecessor, A/A null, parity and source scroll harness at 100
+   and 54 columns. The harness must exercise and assert the live reuse path,
+   retain a full-paint control and separate CPU/draw savings from bytes.
+   Full-repaint, failed-flush, fallback and warm-allocation checks remain
+   required; quiet-host approval precedes frame-time measurements.
+
+** Result
+:PROPERTIES:
+:ID: org:01a180b0-ae30-7519-8e32-5175610029a5
+:ADDED: [2026-10-27 Tue 21:07]
+:END:
+
+The overlap value maps accepted and current frame rows after checking the
+projection witness and paint identity. It does not yet authorize or copy rows.
+The existing frame fixture exercises document and source windows in both
+scroll directions and compares each published image with the full repaint.
+The staged regression is ignored until copying lands: on the unchanged draw
+path each one-row scroll paints all 27 body rows. The oracle agrees with a
+full repaint for those frames. The retained release predecessor is revision
+=204dc7080995=; comparison belongs to the canvas validation task.
+The reviewed branch commit is =af441725=. Formatting, clippy and the full
+workspace tests passed on that rebased tip.
+
+** Review 2026-10-27
+:PROPERTIES:
+:ID: org:01a180b4-a3d1-7098-b619-684d6ccbb4cf
+:ADDED: [2026-10-27 Tue 21:11]
+:END:
+Commit =af441725=: fix first. One defect.
+
+1. P2, [[file-rev:af441725:src/tui/cell_map.rs][cell_map.rs]], line 265:
+   =BodyOverlap::between= repeats the body/record identity checks already
+   owned by =BodyPaint::same_base= and =PaintRecord::same_cells=: witness,
+   layout, theme, canvas generation, revisions and search identity. For
+   records differing only in viewport top, overlap now follows a second
+   hand-maintained eligibility implementation. This violates the wave's
+   no-duplication gate; a new invalidation check in the retained-body owner
+   would not automatically protect overlap. Factor the common identity
+   predicate in the existing owner, with explicit top-comparison policy;
+   call it from exact retention and overlap. Keep overlap's conservative
+   hover restriction explicit. Do not copy =PresentedCells::reusable= or
+   =keep_region= when wiring the next task.
+
+The mapping arithmetic is shared and checked. Independent inspection of
+both producer adapters confirms that =content_top= indexes displayed rows;
+prepared/projection identity, folds, scope and geometry remain fixed when
+only top differs. No per-mode row-copy implementation was added. The helper
+is currently unused, so this commit changes no live drawing behavior.
+
+Baseline check: restored production =cell_map.rs= from =d6c1d92a= while
+retaining the new draw regression, then explicitly ran the ignored test
+through =scripts/guarded-cargo=. It reached all Org/source cases with
+signed deltas 1, 1, -1; every frame passed the full-image/source-proof
+oracle, then the repaint-count assertion failed with 27 rows in every
+case against the four-row ceiling. Restored the reviewed file afterward;
+the review worktree is clean. The ignored regression is staged coverage
+for the copying task, not passing acceptance for the complete card.
+No UI run or measurement was needed for this proof-only task.
+
+** Review fix
+:PROPERTIES:
+:ID: org:01a180b7-23aa-73c1-8207-6ee5b54642b1
+:ADDED: [2026-10-27 Tue 21:14]
+:END:
+
+Exact retention and overlap now share the paint-record identity comparison,
+with an explicit viewport-top policy. Overlap still rejects hover even when
+both records have the same hover. The rebased commits are =8e49934f= and
+=1afe2b4f=. Focused retention and overlap tests, formatting, clippy and the
+full workspace suite passed on the latter tip.
+
+* DONE Canvas row shift
 :PROPERTIES:
 :ID: org:01a160fd-5112-728e-ba3b-a08042b4b47a
 :ADDED: [2026-10-21 Wed 17:22]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-27 Tue 22:08] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180a2-fe82-7ae3-88cf-33294f2cac93
+:END:
 
 Reuse the accepted overlap with current source proofs, repaint exposed/effect rows, and preserve all existing fallback conditions.
 
-* TODO Canvas validation
+** Retained link hits
+:PROPERTIES:
+:ID: org:01a180bb-6507-7273-bac1-6246b990a945
+:ADDED: [2026-10-27 Tue 21:18]
+:END:
+
+Source windows retain a viewport-local link-hit vector when their body rows
+stay in place; document windows query links from the document projection.
+A row shift must carry cached hit geometry with its cells. The shared window
+paint capability will expose any retained hit vector and apply the canvas row
+mapping once; a source adapter supplies its existing vector. Dirty and exposed
+rows continue to rebuild their hits in the existing painter. No per-mode copy
+of the mapping or hit-retention behavior is needed.
+
+** Result
+:PROPERTIES:
+:ID: org:01a180cb-6d62-765f-b8bd-587e8dabdb29
+:ADDED: [2026-10-27 Tue 21:36]
+:END:
+
+Selected contents bodies now shift proved overlap in the persistent canvas,
+repaint exposed and effect-damaged rows, and stage moved source proofs under
+current authority. Shared window painting remaps cached link hits. Unproved or
+covered bodies keep the full-paint fallback, and failed flushes force recovery.
+The staged scroll regression passes for document and source views in both
+directions at 100 and 54 columns, including failed-flush recovery. Warm canvas
+and proof shifts allocate nothing; source link and shared-row cluster tests pass.
+
+Private terminal checks showed continuous rows, cursor markers and modelines
+in Org and source views at both widths. The completed-frame scroll checker
+reported no findings for Org, Markdown and source at either width. Its source
+reference cannot compare offsets or colors for wrapped rows at 54 columns;
+it still checked their current-line markers. The retained A/B and harness
+admission remain the next task and require the supervisor's measurement GO.
+The rebased task commit is =72b590c8=. Exact retention still works when a
+canvas clips the body; shifting requires a fully bounded body. Formatting,
+clippy and the full workspace suite passed on that tip.
+
+** Review 2026-10-27
+:PROPERTIES:
+:ID: org:01a180ee-7fbc-76c9-bea1-56773e3d44ea
+:ADDED: [2026-10-27 Tue 22:14]
+:END:
+Commit =72b590c8=: fix first. Three P2 defects.
+
+1. [[file-rev:72b590c8:src/tui/canvas.rs][canvas.rs]], line 1561:
+   old-point damage mapping repeats the accepted-range test and destination
+   arithmetic in =shifted_body_row=, lines 1760–1767. A scrolled point and
+   a retained link now rely on separate implementations of the same row
+   correspondence. Put the checked row mapping on =BodyOverlap= and use it
+   from both callers; keep effect-row exclusion in the canvas adapter.
+2. [[file-rev:72b590c8:src/tui/cell_map.rs][cell_map.rs]], line 1016:
+   shifted proof copying restates the accepted-epoch/kept-lease admission
+   already represented by =Image::cell= and =KeptProof=. It also resolves
+   the same =ProofRegion::from(old)= hash lookup and witness comparison
+   inside every overlap row. An old retained source row therefore takes a
+   second hand-maintained admission formula and repeats owner-constant work
+   per row. Extract the shared lease/row-validity primitive in the existing
+   image owner; resolve the old region once before the loop, then apply
+   row-specific epoch/coverage checks without another hash lookup. Preserve
+   the current per-cell masking in =copy_owner=.
+3. [[file-rev:72b590c8:src/tui/window.rs][window.rs]], line 1501:
+   the new per-frame retained-link remapping loop has no allocation-counted
+   shifted execution. The source-link regression checks geometry but does
+   not count allocations; the existing warm source-scroll allocation test
+   uses =begin_frame= without retained-body admission, and character-motion
+   tests do not shift. Extend the existing source-link fixture with warmed
+   bidirectional shifts, assert actual reuse and count the shared remapping
+   path. Use a documented ceiling if surrounding linked-row painting still
+   allocates; do not claim the whole path is covered by the separate canvas
+   and proof-helper zero-allocation checks.
+
+The primary ownership route is correct: canvas planning asks the existing
+=PresentedCells::reusable=, calls =keep_region= with the mapping, and copies
+proof spans through the existing =Row::copy_owner=. Moved cells, cluster
+columns and proofs stage together; flush acceptance and failure recovery
+retain the existing presenter transaction. The source-view change is only
+an adapter exposing its existing hit vector, with mapping in generic window
+painting. Most of +360 lines support necessary movement, proof/cluster
+handling and regressions; the duplicated rules above should be consolidated.
+
+The staged draw regression passed on this tip at both widths for Org and
+source, including full-repaint proof equality and failed-flush recovery.
+Removing only scroll-overlap admission made it fail at the assertion that
+the failed frame shifted rows. The source was restored afterward. Private
+terminal Org/source scroll, reversal and resize checks at 100 and 54 columns
+showed continuous Unicode text, syntax colors and aligned modelines; every
+screenshot was opened. The private server/viewers were stopped. No wall-time
+comparison was run. Harness integration and the named retained comparison
+remain the next task, as directed; this review does not close that gate.
+
+** Review fix
+:PROPERTIES:
+:ID: org:01a180fa-17fc-71e8-b753-55a902c4ffaf
+:ADDED: [2026-10-27 Tue 22:27]
+:END:
+
+The overlap owns checked row mapping for both point damage and cached link
+hits. The accepted image owns lease lookup and row validity; shifted proof
+copying resolves the old lease once and retains per-cell masking. Warm linked
+source scrolls reuse rows in both directions. Their full-frame allocation
+ceiling is two per scroll for repainted link-target clones, documented in the
+source-view context. Commit =f334e114= passed focused checks, formatting,
+clippy and the full workspace suite on the rebased tip.
+
+** Re-review 2026-10-27
+:PROPERTIES:
+:ID: org:01a180fa-cef7-7706-95f3-560f5218b380
+:ADDED: [2026-10-27 Tue 22:28]
+:END:
+Commit =f334e114=: land for this fix round. All three findings closed;
+no remaining defects within this re-review's scope.
+
+1. =BodyOverlap::map_row= now owns checked range/offset mapping. Both
+   old-point damage and retained-link row mapping call it; effect exclusion
+   stays in the canvas adapter. Boundary assertions cover outside and inside
+   the overlap.
+2. =Image::lease= and =Image::valid_row= own lease lookup and accepted-row
+   validity. Ordinary cell admission and shifted copying use those helpers;
+   =KeptProof::valid_row= shares epoch-floor/coverage handling. Shifted
+   copying resolves the old region once before its row loop, while
+   =copy_owner= retains per-cell masking. Exact retention also uses the
+   same lease lookup.
+3. The existing linked-source regression now warms alternating -1/+1
+   shifts, asserts =body_shifted= on every frame and counts four further
+   bidirectional shifts through the shared prepare/publish path. Its
+   two-allocation ceiling is documented as repainted link-target cloning,
+   not zero-allocation rendering. The full-image oracle remains after the
+   counted sequence; no new fixture was introduced.
+
+Reviewed only these fixes and their coverage. The worker records focused,
+formatting, strict Clippy and full-workspace checks on this exact tip.
+No build, UI run or measurement was repeated for this bounded re-review.
+The separate canvas-validation/harness/comparison gate remains open.
+
+* DONE Canvas validation
 :PROPERTIES:
 :ID: org:01a160fd-5112-728e-ba3b-a07f1619bafe
 :ADDED: [2026-10-21 Wed 17:22]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-27 Tue 23:20] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180a2-fe82-7ae3-88cf-33294f2cac93
+:END:
+
+** Plan
+:PROPERTIES:
+:ID: org:01a180fb-b5bb-70b7-acc9-5b49c5d35283
+:ADDED: [2026-10-27 Tue 22:29]
+:END:
+
+The source scroll harness currently calls =begin_frame= and presents directly;
+its loop never admits retained bodies. The live frame uses the existing
+canvas retained-frame entry, =permit_kept_body= and the presenter proof
+commit. Extend the harness to call those owners, with the existing full-paint
+path as a control. Count actual shifted frames and compare retained output
+against the existing complete-image oracle, including source proofs.
+
+The existing =bench_ab.py= rotates control, candidate and A/A arms, but its
+scroll-harness option measures frame-time wall percentiles; its instruction
+counters cover print workloads. Inspect whether the requested pinned scroll
+instruction comparison can use the existing harness without adding another
+implementation. Keep wall-time runs behind the supervisor's measurement GO.
+
 
 Integrate harness admission, verify actual reuse and full-image parity, then run the first stage of the one comparison protocol.
+
+** Result
+:PROPERTIES:
+:ID: org:01a1812a-7df3-777e-8779-4ef81bdc494d
+:ADDED: [2026-10-27 Tue 23:20]
+:END:
+The source scroll harness now uses live retained-body admission and proof
+carry, asserts shifted frames, and compares its retained image and source
+proofs with a full-paint control at both widths. A shared test-only canvas
+entry replaces the repeated retained-frame setup in the harness, source cache
+and window fixtures; commit =a086bdce= reduces that setup by two net lines.
+
+The supervisor accepted the [[id:org:01a18123-4851-74f9-b7a2-04dfa81b5ccc][comparison]]: warm frame times and pinned
+whole-harness instruction counts show a reduction beyond the A/A null. The
+54-column cold endpoint variation is tracked by [[file:../C699/index.org][the cold-page harness card]].
+Formatting, strict workspace clippy and full workspace tests passed on the
+rebased tip. Terminal scroll regions remain on [[file:../C792/index.org][their separate card]].
+
+** Review 2026-10-27
+:PROPERTIES:
+:ID: org:01a1812c-7ef2-71b9-b233-eea3695debad
+:ADDED: [2026-10-27 Tue 23:22]
+:END:
+Land =456d93bd= and =a086bdce=. No defects in the remaining commits.
+The previously reviewed overlap, row shift and fixes were not reopened.
+
+1. Harness admission uses the live owners: presenter =keeps_image=, canvas
+   =plan_layout= / =begin_retained_frame= / =permit_kept_body=, then
+   =SourceView::draw_in= through shared =window::draw_windows=. Planning,
+   overlap validation, cell/proof copying and commit remain their existing
+   implementations. The harness adds no private scroll algorithm. Presenter
+   proof carry still occurs before the normal successful presentation.
+2. The full-paint control uses =begin_frame= and asserts zero shifted frames;
+   retained arrow/wheel runs require actual shifted frames. The focused test
+   runs the existing harness at 100 and 54 columns in both verification modes.
+   It compares presented cells, cluster rows, cursor and source proofs against
+   an independent full repaint with the existing canvas image oracle. Oracle
+   verification runs after the timed interval and returns without publishing
+   latency results. Disabling retained admission made this test fail with
+   "the retained scroll did not reuse rows". Restored the source afterward;
+   the review worktree is clean.
+3. =Canvas::begin_retained= is only a test setup wrapper over the three live
+   operations above. Searched all callers: scroll harness, window fixture and
+   source cache fixture now call it; their repeated setup is gone. It adds
+   no eligibility predicate, mapping, copy loop or test-only optimization.
+   The source cache edits stay within the approved fixture-helper scope;
+   moving presenter proof carry into its draw helper also keeps that work
+   inside the existing warm allocation count.
+4. The canvas gate is satisfied by the prior overlap/fallback, full-repaint,
+   failed-flush and warm-allocation coverage plus this harness integration.
+   No new live per-frame loop is introduced by these remaining commits.
+   The exact rebased tip records formatting, strict clippy and full workspace
+   success. Prior 100/54 terminal observations cover the unchanged live path;
+   these test-only commits need no repeated interactive run.
+
+The supervisor's accepted comparison remains as recorded: warm frame and
+whole-harness instruction reductions exceed their A/A null, with the documented
+cold endpoint variation on C699 and no draw-only instruction claim. No
+measurement was repeated. This approves the canvas step only; terminal scroll
+regions and their compatibility/transaction gates remain C792.
 
 * COMMENT grooming
 :PROPERTIES:
@@ -202,3 +661,96 @@ Integrate harness admission, verify actual reuse and full-image parity, then run
 :ADDED: [2026-10-21 Wed 17:22]
 :END:
 Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.
+
+** Measurement request
+:PROPERTIES:
+:ID: org:01a1810e-489e-7167-acb9-29653573d181
+:ADDED: [2026-10-27 Tue 22:49]
+:END:
+
+The source scroll harness now uses live retained-body admission and its
+full-paint image oracle passes at both widths. The existing comparison
+driver collects scroll frame-time percentiles whenever it runs the retained
+test executables. Request a quiet-host GO for the card's staged scroll reuse
+A/B on core 18: retained predecessor =204dc7080995= against candidate
+=1f92f4b0b8f5=, six rotating rounds with A/A null, at 100 and 54 columns.
+Use the same committed =src/tui/window.rs= as the scroll corpus for every
+arm; it is eligible for a warm full source cache. Pinned instruction counts
+will be reported separately from frame-time observations and emitted bytes.
+The existing driver's counter comparison covers print output; it does not
+isolate scroll draw instructions, so whole-harness counts have that limit.
+
+
+** Comparison result
+:PROPERTIES:
+:ID: org:01a18123-4851-74f9-b7a2-04dfa81b5ccc
+:ADDED: [2026-10-27 Tue 23:12]
+:END:
+
+The retained comparison used the predecessor =204dc7080995= and candidate
+=1f92f4b0b8f5=, Rust 1.99.0, core 18, six rotating rounds, and 100 by 30
+and 54 by 30 cells. Print output hashes matched and counters were fully
+enabled. The driver exited nonzero on 54-column cold page endpoint parity:
+the control, candidate and A/A runs each varied between lines 1144 and 1147,
+so the variation is also present within the control. It is tracked on
+[[file:../C699/index.org][the cold-page harness card]]. The warm cases matched
+visited lines and output at the driver's KiB precision. The retained harness
+reused rows in those cases. The separate full-image test passed at both widths.
+
+Warm arrow frame-time medians were 47 versus 18.5 microseconds at 100 columns
+and 38 versus 16 microseconds at 54 columns; the A/A medians were 47 and 38.
+Warm wheel medians were 48 versus 19 and 38 versus 15 microseconds, with
+A/A medians 48 and 38. These are wall observations, not instruction counts.
+Candidate emitted bytes per warm arrow step were about 4377 at 100 columns
+and 3961 at 54; the predecessor reports only total KiB. No terminal scroll
+region was used. The comparison driver counts instructions for print, not
+the scroll harness, so draw instruction cost remains unmeasured.
+
+A separate pinned instruction-only pass ran the existing scroll test on the
+same fixed corpus, with one warm-up and six rotating control, candidate and
+A/A rounds. Whole-harness candidate/control instruction ratios had medians
+0.700 at 100 columns and 0.725 at 54; A/A medians were 1.009 and 1.012, with
+ranges 0.986–1.021 and 0.994–1.028 respectively. These process counts include
+startup, input, background work and all scroll cases, so they show aggregate
+work rather than a draw-only cost. They do not resolve the cold endpoint
+variation in the wall-time comparison.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a18123-4850-7155-b46c-91be4cf080b7
+:ADDED: [2026-10-27 Tue 23:12]
+:END:
+
+The requested shared test helper must replace callers in the scroll harness,
+window tests and source cache tests. The first two files are allowed, but
+[[file-rev:1f92f4b0:src/tui/source_view/cache_tests.rs][the source cache test file]] is outside this card's allowed paths.
+May this card include that test file for the shared-helper change? Without
+that scope change, the third copy must remain. The comparison also needs a
+scroll instruction-count method: the existing driver reports wall-time
+scrolls and print instruction counts, not draw-only scroll instructions.
+
+
+*** Supervisor answer
+:PROPERTIES:
+:ID: org:01a18124-c67f-70d9-91cc-64abae7d0ccd
+:ADDED: [2026-10-27 Tue 23:13]
+:END:
+
+The source cache test file is allowed for the shared retained-frame test
+helper only. The comparison is accepted as recorded; the pinned whole-harness
+instruction ratios and warm frame times are sufficient. The cold endpoint
+variation belongs to [[file:../C699/index.org][the cold-page harness card]]. Do not add a
+draw-only instruction method or fix that separate issue here.
+
+** Shared test helper plan
+:PROPERTIES:
+:ID: org:01a18125-72ee-74ee-bb9d-8fc1a8e3d743
+:ADDED: [2026-10-27 Tue 23:14]
+:END:
+
+The scroll harness, source cache fixtures and window draw fixture each start
+a retained canvas with the same admission calls. The presenter already owns
+proof carry after painting. Extend the existing canvas owner with one test-only
+retained-frame entry that plans the single-window layout and performs those
+admission calls; all three fixtures call it and retain the presenter's existing
+proof-carry operation. Full-paint controls retain their existing behavior.
