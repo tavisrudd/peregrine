@@ -76,8 +76,6 @@ lowest risk to highest.
 - [[file:../C762/index.org][C762]] — Views prepare the pages above and below while idle.
 - [[file:../C959/index.org][C959]] — Retained-bytes capability for preview providers.
 - [[file:../C960/index.org][C960]] — Post-presentation admission reaches overlay entry windows.
-- [[file:../C748/index.org][C748]] — Document previews render only the rows the pane shows.
-- [[file:../C667/index.org][C667]] — Share retained document rows with search, highlights and resize.
 - [[file:../C672/index.org][C672]] — Share the syntax capture colour table across source views.
 - [[file:../C678/index.org][C678]] — Window restore unfolds a folded heading in shared folds.
 - [[file:../C828/index.org][C828]] — Affinity planning on preferred-core hosts and inherited masks.
