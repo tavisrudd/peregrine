@@ -1,0 +1,120 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C969
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Tavis, 2026-10-28: interaction record 201 (down, core/next-line) spent 46.80 ms of 58.99 ms in Queue under host load
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: ae075190-c8d5-4080-8a29-7c58f8dc9ae8
+:ID: org:01a18375-9243-76ec-aa32-cce4ff22f096
+:ADDED: [2026-10-28 Wed 10:01]
+:END:
+#+title: C969 — Input queue delay when other work occupies the cores
+#+date: 2026-10-28
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a18375-9243-76ec-aa32-cce342e0893b
+:ADDED: [2026-10-28 Wed 10:01]
+:END:
+
+Global: the UI thread's input admission in every view, seen here in an Org
+document (=list.org=) on =<down>= (=core/next-line=). Today, when other work
+keeps the host's cores busy, a key can wait tens of milliseconds between the
+input listener reading it and the UI thread admitting it. The interaction
+record that prompted this card took 58.99 ms; 46.80 ms of that was the Queue
+phase (read to admission), while dispatch, task and composite together took
+well under a millisecond. The listener published the key in 691 ns, so the
+delay is after publication. The record also shows:
+
+- no observed idle boundary: the doorbell-to-wake and wake-to-admission
+  splits are unavailable, so the UI thread was not parked when the key
+  arrived; it was either running other work or runnable but not scheduled;
+- a code highlighting worker pending at admission and collected in that pass;
+- UI placement "unpinned" on core 14 (a faster-class core), so the
+  =UiAffinity= plan in [[file-rev:9f916270:src/worker/affinity.rs][src/worker/affinity.rs]] did not narrow the UI mask
+  in that session;
+- Write/flush 11.53 ms, which points at the terminal side (tmux server,
+  terminal emulator) being starved as well;
+- host load about 10 at the time, mostly another project's builds and
+  benchmarks (ergodis), which org-view cannot pause.
+
+Why it matters: the product target is instant response on a phone over SSH
+and on the desktop; a 47 ms queue wait on a one-row move is visible, and it
+appears exactly when the machine is busy with other work.
+
+Target: a recommendation, backed by a reproduction, for keeping input
+admission within a frame when unrelated work occupies every core, and a
+statement of which part of the delay org-view can control and which belongs
+to the host (scheduler class, cgroups, the terminal's priority).
+
+Existing pieces to reuse: the interaction statistics phases and the
+interaction record view that produced the trace above; =UiAffinity= and the
+pool and worker placement rules (=OV_UI_AFFINITY=, =OV_WORKER_AFFINITY=),
+described in [[file-rev:9f916270:docs/context/background-work.org][docs/context/background-work.org]]; low-lane worker threads
+that already lower their nice value (=WorkerJob::spawn_low_priority=); the
+input listener and monitored wait from
+[[file-rev:9f916270:docs/adr-0002-input-listener-and-monitored-wait.org][ADR 0002]]. Related cards: C828 (affinity planning on preferred-core hosts
+and inherited masks) and C572 (SSH movement latency tracing).
+
+Origin: Tavis, 2026-10-28, from interaction record 201.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a18375-9243-76ec-aa32-cce24f8bc8ea
+:ADDED: [2026-10-28 Wed 10:01]
+:END:
+
+Research and spike only. Allowed paths: this card, its =report--*.org= and
+=scratch.org=. A throwaway spike branch may change source to test one option,
+but nothing from it lands under this card; any change worth keeping becomes
+its own implementation card.
+
+Out of scope: landing source changes, changes to ergodis or system-wide
+configuration, and new user-facing behaviour.
+
+Rules: never add system calls to the per-key path by default (Tavis's per-key
+rule; capture only under =OV_INTERACTION_USAGE=full=). CPU load generators
+and wall-time runs need the supervisor's go-ahead (=state=measure=).
+
+Done when:
+- [ ] The 46.80 ms is attributed in a reproduction under synthetic all-core
+  load: runnable-but-not-scheduled wait (per-thread =schedstat= run delay or
+  scheduler tracing), UI thread busy with other work (for example collecting
+  code highlighting), or both, with the share of each.
+- [ ] The reason the UI mask was "unpinned" in that session is found (plan
+  refused by topology, inherited mask, environment, or failure).
+- [ ] Each option is assessed for effect on the reproduction, privilege
+  needed and risk: UI thread nice value or EEVDF latency hints
+  (=sched_setattr= slice or latency nice where the kernel has them),
+  =SCHED_IDLE= or =SCHED_BATCH= for background workers, utilization clamps,
+  cgroup CPU weights (a systemd user scope for the viewer or for other
+  projects' builds), a reserved UI core, real-time priority through rtkit,
+  and anything in the UI loop that delays admission behind collected work.
+- [ ] The terminal side (Write/flush under load) is assessed the same way.
+- [ ] A recommendation names what org-view should do, what the host should
+  do, the expected queue-phase p99 under load, and the follow-up
+  implementation cards, filed with =c new=.
+
+Stop and record if: the reproduction cannot show the delay under synthetic
+load, or every effective option needs root or a kernel feature this host
+lacks. Record the finding and the smallest next question.
+
+* TODO Attribute queue delay under load
+:PROPERTIES:
+:ID: org:01a18375-9243-76ec-aa32-cce1f54379d6
+:ADDED: [2026-10-28 Wed 10:01]
+:END:
+
+Reproduce a queue delay of this size under all-core load and attribute it,
+per the first two "Done when" items.
+
+* TODO Options and recommendation
+:PROPERTIES:
+:ID: org:01a18376-24e7-77c7-8174-4d3e6617aac2
+:ADDED: [2026-10-28 Wed 10:02]
+:END:
+Assess each option against the reproduction and write the recommendation,
+per the remaining "Done when" items.
