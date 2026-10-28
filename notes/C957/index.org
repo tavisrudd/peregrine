@@ -26,19 +26,29 @@
 :ADDED: [2026-10-27 Tue 16:19]
 :END:
 
-Split from [[file:../C954/index.org][C954]] (2026-10-27). C954 gives Haskell
-source views their mode, outline and lexical xref, with bat/syntect colours.
-This card replaces those colours with tree-sitter colours from the grammar's
-shipped highlight query.
+Where: source views of Haskell files (=.hs=, =.hs-boot=).
 
-The shipped query uses top-level sibling sequences and capture-to-capture
-=#eq?= predicates. The highlight generator in
-[[file-rev:fadc49f8:src/ts_highlight/generator.rs][generator.rs]] marks
-=TopLevelSequence= and =CaptureEq= as unsupported, so this is not
-descriptor-only today. Tags and colours must also share one parse:
-=TagsOutline= has no =tree_symbols= implementation yet. Both prerequisites
-are generic and belong with the [[file:../C806/index.org][C806]] language
-slices.
+Haskell source views have an outline, a symbol jump and cross-file xref
+since [[file:../C954/index.org][C954]], but their colours come from the
+older bat/syntect highlighter. Most other source languages are moving to
+tree-sitter colours, which follow the parsed syntax and match what the
+outline sees. This card gives Haskell the same.
+
+The grammar crate already ships a highlight query, so most of the work is
+data. Two generic gaps stop that today:
+- The highlight generator in
+  [[file-rev:fadc49f8:src/ts_highlight/generator.rs][generator.rs]] turns a
+  query into compiled colour rules, and rejects two query features the
+  Haskell query uses: patterns made of several sibling nodes in a row, and
+  =#eq?= tests that compare two captured names.
+- The outline and the colours should come from one parse of the file.
+  Languages whose outline comes from a declarations query (Haskell, Lean,
+  Nushell and others) cannot yet hand that parse to the colour code.
+
+Both gaps are shared with the other languages still waiting for tree-sitter
+colours, so they are fixed once, for all of them, in
+[[file:../C806/index.org][C806]]'s generic work or a foundation card. This
+card then adds Haskell's query and colour data on top.
 
 * Scope and gate
 :PROPERTIES:
