@@ -1169,6 +1169,15 @@ and colour follow the source-view wrap sigil under card C895).
   options are never held back waiting for a preview. Work:
   [[file:../notes/C751/index.org][C751]].
 
+- <<decision-no-loading-states>> User direction, 2026-10-28, a hard rule: the
+  viewer never shows a loading state, in any view. No "Loading…" text, spinner,
+  placeholder row or blank flash stands in for content that is not ready: a
+  pane keeps its previous complete content until the replacement is ready, and
+  a pane with nothing to show yet stays empty, per
+  =decision-picker-async-preview=. Asynchronous work changes the screen only
+  when its result is ready to show. The one exception is a timeout: work that
+  runs past its deadline may say so.
+
 - <<decision-shared-syntax-owner>> User direction, 2026-10-21: source
   highlighting moves from one dedicated thread per source buffer or preview to
   a shared owner that runs several syntax sessions in bounded turns, designed

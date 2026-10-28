@@ -21,6 +21,10 @@ file in the state directory; interaction statistics otherwise stay in process me
 - Folds belong to the buffer (use an indirect buffer for a second fold
   state, as in Emacs); zoom belongs to the window. Links open in the
   current window by default.
+- Never show a loading state (hard rule; window plan,
+  `decision-no-loading-states`): no "Loading…" text, spinner, placeholder or
+  blank flash. A pane keeps its previous complete content until the
+  replacement is ready; only work that runs past its deadline may say so.
 - Window point retains validated source bytes and affinity. A focused-window
   cursor moves by displayed cells, words and rows with a preferred column, where
   producer correspondence proves the displayed boundary. Exact saved marks and
