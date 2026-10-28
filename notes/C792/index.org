@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C792
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Split from C760 refinement (2026-10-21): the terminal step of the user's two-step scroll design
 :CREATED_BY: opus-5.5-medium
@@ -15,6 +15,9 @@
 - DEPENDS_ON (none) → C760 [2026-10-21 Wed 17:23]
   Agent: opus-5.5-medium
   Session-ID: 0294c6ad-1d92-4b9b-a5ac-a980672730f8
+- Card state TODO → STARTED [2026-10-28 Wed 12:03]
+  Agent: opus-5.5-medium
+  Session-ID: ae075190-c8d5-4080-8a29-7c58f8dc9ae8
 :END:
 #+title: C792 — Terminal scroll regions for retained-row scrolls
 #+date: 2026-10-21
