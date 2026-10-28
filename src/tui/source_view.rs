@@ -18130,6 +18130,20 @@ mod tests {
         assert_eq!(frame.row_text(1).chars().last(), Some('↩'));
         std::fs::remove_file(path).unwrap();
     }
+    pub(super) fn hold_reflow(
+        view: &mut SourceView,
+        result: impl FnOnce() -> Result<super::super::entry_view::Retired<projection::Reflow>, String>
+            + Send
+            + 'static,
+    ) -> mpsc::Sender<()> {
+        let (release, held) = mpsc::channel();
+        view.projection_job = Some(WorkerJob::spawn_waking("held reflow", move |_| {
+            held.recv().ok();
+            result()
+        }));
+        release
+    }
+
     #[test]
     fn a_partial_projection_keeps_point_visible_until_reflow_lands() {
         let line = "0123456789 abcdefghij ".repeat(10) + "\n";
@@ -18142,15 +18156,13 @@ mod tests {
         // A new width starts a complete reflow; hold it so the partial
         // projection stays in place for every check below.
         view.resize(54, 30);
-        let (release, held) = mpsc::channel::<()>();
         let source = Arc::clone(&view.buffer.source);
         let raw = view.buffer.resource.bytes.clone();
         let options = view.buffer.line_wrap.options();
-        view.projection_job = Some(WorkerJob::spawn_waking("held reflow", move |_| {
-            held.recv().ok();
+        let release = hold_reflow(&mut view, move || {
             LiteralProjection::prepare(&source, &raw, 54, true, options, None, None)
                 .map(|prepared| Arc::new(prepared).into())
-        }));
+        });
         for target in [3500, 4000] {
             view.go_to(target);
             let mut frame = Canvas::new(54, 30);

@@ -200,13 +200,10 @@ fn run_scroll(
         assert!(view.fully_cached, "full source cache did not arrive");
     }
     let release_reflow = if preparation == Preparation::HeldReflow {
-        let (release, held) = mpsc::channel::<()>();
         view.projection_window = Some(0..view.total);
-        view.projection_job = Some(WorkerJob::spawn_waking("held reflow", move |_| {
-            held.recv().ok();
+        Some(super::tests::hold_reflow(&mut view, || {
             Err("test reflow released".into())
-        }));
-        Some(release)
+        }))
     } else {
         None
     };
