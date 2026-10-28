@@ -1189,7 +1189,8 @@ and colour follow the source-view wrap sigil under card C895).
   cheap timestamp check: one stat compared with the resource's =FileStamp=
   (modification time, length and file identity), run on a worker since key
   handling makes no system calls; a matching stamp reuses the snapshot, a
-  different one reloads. A content checksum may be added later as an option.
+  different one reloads. A checksum of only the previewed portion of the file
+  may be added later as an option.
   Work:
   [[file:../notes/C761/index.org][C761]].
 

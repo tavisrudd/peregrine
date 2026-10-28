@@ -30,9 +30,11 @@ window plan. A file rewritten within the timestamp's resolution, or by a tool
 that restores the modification time, can keep the same stamp with new
 content, so the old snapshot is reused.
 
-Target: an opt-in content checksum, taken when the snapshot is loaded and
-compared on the worker when the stamp matches, for users or file systems where
-the stamp is not enough. The default stays the cheap stamp check.
+Target: an opt-in content checksum of only the previewed portion of the file
+(the bytes the preview shows, not the whole file), taken when the snapshot is
+loaded and compared on the worker by rereading just that byte range when the
+stamp matches, for users or file systems where the stamp is not enough. The
+default stays the cheap stamp check.
 
 Reuse: =FileStamp= and the worker validation C761 extends in
 =Preview::admit_retained=.

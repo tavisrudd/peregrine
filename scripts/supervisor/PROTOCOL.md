@@ -47,7 +47,9 @@ to the supervisor, not to you.
    `clock-out <ID>` whenever you stop, pause for review, or hand back.
 3. Work the open TODO headings in order. The card's "Allowed paths", "Out of
    scope", "Done when" and "Stop and record if" are binding:
-   - Change nothing outside the allowed paths.
+   - Change nothing outside the allowed paths. A module's test files
+     (`foo/tests.rs`, `foo/tests/*.rs` and other `#[cfg(test)]` module files
+     under `foo/`) are inside the allowed paths whenever `foo.rs` is.
    - A task is finished only when its "Done when" items hold; tick each
      checkbox in the card as it becomes true.
    - When a "Stop and record if" condition occurs, write what you found under
