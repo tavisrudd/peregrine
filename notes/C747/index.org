@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C747
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C744
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,11 @@
 :END:
 :CLOCK:
 CLOCK: [2026-10-21 Wed 17:27]--[2026-10-21 Wed 17:28] => 0:01
+CLOCK: [2026-10-27 Tue 21:27]--[2026-10-27 Tue 21:28] => 0:01
+CLOCK: [2026-10-27 Tue 21:29]--[2026-10-27 Tue 21:37] => 0:08
+CLOCK: [2026-10-27 Tue 21:37]--[2026-10-27 Tue 21:52] => 0:15
+CLOCK: [2026-10-27 Tue 21:55]--[2026-10-27 Tue 21:57] => 0:02
+CLOCK: [2026-10-27 Tue 22:07]--[2026-10-27 Tue 22:12] => 0:05
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -27,6 +32,40 @@ CLOCK: [2026-10-21 Wed 17:27]--[2026-10-21 Wed 17:28] => 0:01
 - Card state TODO → STARTED [2026-10-27 Tue 21:27]
   Agent: opus-5.5-medium
   Session-ID: 709ab492-e1e9-4f79-acb0-dff21820886f
+- Clock-in [2026-10-27 Tue 21:27]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180c3-4401-7970-a148-8df96be01417
+- Clock-out [2026-10-27 Tue 21:28]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180c3-4401-7970-a148-8df96be01417
+- Clock-in [2026-10-27 Tue 21:29]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180c3-4401-7970-a148-8df96be01417
+- Clock-out [2026-10-27 Tue 21:37]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180c3-4401-7970-a148-8df96be01417
+- Clock-in [2026-10-27 Tue 21:37]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180c3-4401-7970-a148-8df96be01417
+- Clock-out [2026-10-27 Tue 21:52]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180c3-4401-7970-a148-8df96be01417
+- Clock-in [2026-10-27 Tue 21:55]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180c3-4401-7970-a148-8df96be01417
+- Clock-out [2026-10-27 Tue 21:57]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180c3-4401-7970-a148-8df96be01417
+- Clock-in [2026-10-27 Tue 22:07]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180c3-4401-7970-a148-8df96be01417
+- Clock-out [2026-10-27 Tue 22:12]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180c3-4401-7970-a148-8df96be01417
+- Card state STARTED → DONE [2026-10-27 Tue 22:17]
+  Note: landed 6e4e89c0; measurement replaced by regression + fast-tier equivalence
+  Agent: opus-5.5-medium
+  Session-ID: 709ab492-e1e9-4f79-acb0-dff21820886f
 :END:
 #+title: C747 — Directory previews prepared at the pane size
 #+date: 2026-10-21
@@ -38,9 +77,11 @@ CLOCK: [2026-10-21 Wed 17:27]--[2026-10-21 Wed 17:28] => 0:01
 :ADDED: [2026-10-21 Wed 09:38]
 :END:
 
-A directory preview in =x d= is prepared at the full screen size, then laid out
-again for the pane once shown: an extra worker job and an extra frame per
-selection move. Measured in
+Directory previews in =x d= now apply picker presentation before their first
+projection, so the prepared rows use the final content body allocation. The
+request already carried pane dimensions; the defect was missing picker chrome
+on the first projection. Candidate readiness still validates later geometry.
+The original investigation is in
 [[file-rev:91753ee9:notes/C744/report--x-d-latency.org][the x d latency report]].
 
 * Scope and gate
@@ -49,9 +90,8 @@ selection move. Measured in
 :ADDED: [2026-10-21 Wed 09:38]
 :END:
 
-Allowed paths: the entry preview preparation in =src/tui/entry_view.rs= and
-=src/tui/preview.rs=. Acceptance: one preparation per directory preview, same
-rendered rows, release comparison of selection moves in =x d=.
+Acceptance: one preparation per directory preview, the same rendered rows,
+and the substituted fast instruction guard recorded below.
 
 Refinement (2026-10-21, vetted). Current behaviour: The "full screen size" description is stale in main =d0367de5=, but a
 first-projection chrome mismatch remains supported by the code.
@@ -81,26 +121,26 @@ changing pane allocation/chrome, suppressing legitimate resize preparation,
 and separate directory-specific preview logic outside the shared entry factory.
 
 Done when:
-- [ ] A failing-on-main probe entry source records the first projection's
+- [X] A failing-on-main probe entry source records the first projection's
   dimensions through EntryPreparation and the ordinary preview pipeline;
   they equal the final allocated content body after request.picker is applied.
-- [ ] The entry provider factory accepts the existing preview presentation
+- [X] The entry provider factory accepts the existing preview presentation
   input before its first geometry/query/projection preparation. Navigation
   callers retain their default geometry without a preview-only forked loader.
-- [ ] With unchanged pane geometry, first preparation/adoption produces no
+- [X] With unchanged pane geometry, first preparation/adoption produces no
   redundant entry-projection/query job. A real width/height change still
   prepares the new allocation and retains previous complete rows until ready.
-- [ ] Tests cover beside/above pane placement, reserved prompt/header/modeline
+- [X] Tests cover beside/above pane placement, reserved prompt/header/modeline
   rows, tiny panes, empty directories, cancellation and resize during load.
   Rendered rows and selected-target/source proof match the final-layout oracle.
-- [ ] Private-terminal x d directory selection at 100 and 54 columns includes
+- [X] Private-terminal x d directory selection at 100 and 54 columns includes
   first load, replacement and resize, with opened screenshots and unchanged
   row/pointer behavior. Warm geometry checks allocate nothing new.
-- [ ] One named comparison, x-d selection A/B, uses the retained interleaved
-  control/A-A recipe and output parity, separating first projection from genuine
-  resize work. Obtain quiet-host approval for timing. Standard code/docs checks
-  pass; describe the measured remaining cost without promising an extra frame
-  was removed if the regression does not demonstrate one.
+- [X] The factory regression fails on main and proves one preparation per
+  directory preview with the same rendered rows. The default fast-tier
+  instruction guard passes by equivalence on core 17. This substitutes for
+  the release selection comparison (supervisor, 2026-10-27). Standard code
+  and docs checks pass; do not claim an extra frame was removed without proof.
 
 Stop and record if: The baseline first projection already matches final chrome; extra work comes
 only from genuine resize or height-dependent snapshot growth; fixing it needs
@@ -109,29 +149,158 @@ Do not skip final readiness/geometry validation to force one-job accounting.
 
 Decision (supervisor, 2026-10-21): the pane width and height transfer is already correct; scope is the initial presentation geometry (=Request.picker= before the first entry projection).
 
-* TODO Geometry-order regression
+* DONE Geometry-order regression
 :PROPERTIES:
 :ID: org:01a15f53-a776-751f-a50d-dc1f7a0b1670
 :ADDED: [2026-10-21 Wed 09:38]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-27 Tue 22:12] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180c3-4401-7970-a148-8df96be01417
+:END:
 
 Instrument the existing entry factory fixture and compare initial projection bounds with the final preview allocation.
 
-* TODO Initial presentation input
+** Plan
+:PROPERTIES:
+:ID: org:01a180c3-ee1e-736e-8e2d-a0f580da218c
+:ADDED: [2026-10-27 Tue 21:28]
+:END:
+The shared entry factory assembles the attached provider and prepares query
+facts and projected rows; =EntryWindow::fit= owns subsequent geometry changes
+and retains completed rows while replacement work runs. The preview loader
+owns request preparation, and =prepare_candidate= and =ready_candidate= own
+final chrome and readiness validation. Speculative entry prefetch and launch
+admission reuse the factory and retain their existing default options.
+
+Extend the existing factory geometry fixture with a probe source through
+=EntryPreparation= and the ordinary preview pipeline. Compare the first
+projection with the final content allocation, prove the regression on main,
+and cover unchanged adoption and genuine resize using existing fixtures.
+Extend =EntryProviderOptions= and the shared factory to install the request's
+picker presentation before geometry and projection; keep navigation defaults
+and final readiness validation. Both entry and link preparations already use
+=prepare_entry_preview=. Do not alter frame chrome allocation.
+
+Exercise the card's placement, tiny and empty, cancellation, resize, row and
+source-proof gates; check warm allocations and inspect private terminal views
+at both widths. Run the named retained selection comparison with parity and
+request quiet-host approval before timing. Update the navigation context and
+record findings and limits on this card.
+
+** Plan review 2026-10-27
+:PROPERTIES:
+:ID: org:01a180c4-bf3f-7528-9b54-22898321494a
+:ADDED: [2026-10-27 Tue 21:29]
+:END:
+Approve. No defects. Code checked at =97d9c80f=; no builds.
+
+1. Shared owner: independently traced both =EntryPreparation::prepare= and
+   directory =LinkPreparation::prepare= into =prepare_entry_preview=.
+   Both already pass the same =Request=. That shared helper currently
+   forwards dimensions but omits =request.picker= from provider options.
+   Carry it once in =EntryProviderOptions= and install it in the attached
+   provider before the first geometry/query/projection pass. No separate
+   entry/link fix, loader or allocation rule is needed.
+2. Validation: keep =prepare_candidate= and =ready_candidate= as final
+   chrome/readiness checks. Initial presentation input avoids an unchanged
+   allocation mismatch; it must not bypass legitimate resize, cancellation
+   or height-dependent snapshot growth. Navigation and speculative callers
+   retain default options and their existing factory path.
+3. Regression: extend
+   =prepared_provider_geometry_matches_its_attached_entry_chrome= and its
+   existing fixture through =EntryPreparation= and the real preview engine.
+   Instrument existing source/fixture support rather than introducing a
+   parallel fixture. Compare first-projection dimensions with final content
+   bounds and prove baseline failure; retain no-extra-job assertions for
+   unchanged adoption and replacement checks for actual resize.
+4. Scope and gate: the plan fits entry factory/preview code, inline tests,
+   navigation context and this card. =window.rs= and frame chrome policy
+   stay outside scope. Placement, tiny/empty panes, source/target proof,
+   cancellation, warm allocations and terminal checks at both widths remain
+   required. The named =x-d selection A/B= uses retained arms, A/A null and
+   output parity after quiet-host approval. Do not claim a removed frame
+   without evidence; preserve the card's stop conditions.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a180cc-9758-7726-92fe-0008efd6dc31
+:ADDED: [2026-10-27 Tue 21:37]
+:END:
+The first projection probe fails on the baseline (100×30 with four picker
+rows: 28 projected rows versus 23 in the final body) and passes with picker
+presentation installed before factory geometry. The change remains uncommitted;
+clippy and the focused probe passed, while broader checks waited for the
+host-wide build lock.
+
+Which existing comparison should measure directory preview selection? The
+interleaved selection-readiness comparison selects file previews, and the
+custom-root directory-selection observer requires file targets. Neither
+exercises directory providers. The card requires a directory selection A/B
+and the protocol forbids adding a harness beyond the requested comparison.
+Please identify the intended recipe or approve a scoped change to the observer.
+The wall-time run also requires a quiet-host go-ahead.
+
+Supervisor decision: replace the wall-time release comparison with the
+failing-on-main factory regression proving one directory preview preparation
+and equal rendered rows, plus the default fast-tier instruction guard pinned
+to core 17, passing by equivalence. Do not add or modify an observer.
+
+* DONE Initial presentation input
 :PROPERTIES:
 :ID: org:01a16102-b161-76a9-a60e-0628793b803b
 :ADDED: [2026-10-21 Wed 17:28]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-27 Tue 22:12] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180c3-4401-7970-a148-8df96be01417
+:END:
 
 carry request.picker through the shared entry provider options and apply it before geometry/projecting, preserving defaults.
 
-* TODO Acceptance
+* DONE Acceptance
 :PROPERTIES:
 :ID: org:01a16102-b161-76a9-a60e-06275f095c7f
 :ADDED: [2026-10-21 Wed 17:28]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-27 Tue 22:12] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180c3-4401-7970-a148-8df96be01417
+:END:
 
-check unchanged-size adoption versus true resize, inspect the terminal and run the single comparison, then document the corrected cause.
+Check unchanged-size adoption versus true resize, inspect the terminal and run
+the instruction guard, then document the corrected cause.
+
+** Terminal evidence
+:PROPERTIES:
+:ID: org:01a180ec-368c-7519-8518-e9f0d3204b05
+:ADDED: [2026-10-27 Tue 22:12]
+:END:
+At 100 columns, the directory tree and preview appeared side by side;
+at 54 columns the preview appeared above the tree. In a private terminal,
+initial selection, replacement by pointer and resizing preserved the expected
+rows and target. Both screenshots were opened and inspected. The automated
+pointer observer stopped on its initial empty-query =matches= predicate;
+the screen showed the listing and =Search:= without that count.
+
+** Validation
+:PROPERTIES:
+:ID: org:01a180ec-368b-7654-a301-ece9f9f851fa
+:ADDED: [2026-10-27 Tue 22:12]
+:END:
+The factory regression compares the first projection and the refitted final
+layout, including rendered rows and target mappings. On the baseline ordering,
+the desktop probe projects 28 rows for a 23-row body. The fixed provider makes
+one projection at that final body size; unchanged fitting allocates nothing
+and schedules no query or projection. Existing entry tests cover replacement,
+resize, empty listings and cancellation. The core-17 fast instruction guard
+passed equivalence in all six cases against =97d9c80f=, with an interleaved
+control null. It measures motion instructions, not directory preview latency.
+The full workspace suite, formatting and clippy passed on =263bbce4=.
+No claim is made about an eliminated frame.
 
 * COMMENT grooming
 :PROPERTIES:
@@ -145,3 +314,41 @@ check unchanged-size adoption versus true resize, inspect the terminal and run t
 :ADDED: [2026-10-21 Wed 17:28]
 :END:
 Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.
+
+** Review 2026-10-27
+:PROPERTIES:
+:ID: org:01a180f0-f576-7108-976c-83711560861f
+:ADDED: [2026-10-27 Tue 22:17]
+:END:
+Commit =263bbce4=: land. No defects.
+
+1. Shared ownership and size: six production lines carry =Request::picker=
+   through =EntryProviderOptions= and apply it before attached-provider
+   geometry. Both entry and directory-link preparations already call this
+   helper. Final candidate/readiness validation remains unchanged, and no
+   window/allocation code was added. Of the net +187 lines, 179 are test
+   code and two are documentation. The probe wraps real directory facts and
+   query projection in the existing factory geometry test and FileFixture;
+   it observes dimensions without copying discovery/layout algorithms.
+   The separate final-layout oracle deliberately exercises ordinary carrier
+   preparation and refit. No duplicated fixture behavior was found.
+2. Regression: removing only the new =picker: Some(request.picker)= input
+   reproduces main's ordering and fails the factory test: first projection
+   =(100, 28)= versus final body =(100, 23)=. The reviewed file was restored.
+   Fixed coverage checks one projection, unchanged-fit allocations, final
+   rendered text and row target mappings at desktop, phone and tiny sizes.
+   Existing resize/growth and preview lifecycle tests remain applicable.
+   The worker records full tests, formatting and strict Clippy on this tip.
+3. Terminal: independently checked initial directory preview, replacement
+   through a tree click, resize from 100 to 54 columns and another selected
+   directory at phone width. Expected alpha/beta listings appeared beside
+   or above the host with aligned borders, tree and prompt. Screen text and
+   all four screenshots were inspected; private terminal/viewer cleaned up.
+4. Gate substitution: the card explicitly records supervisor approval for
+   the failing-on-main regression plus fast-tier equivalence instead of the
+   release selection comparison. The retained receipt identifies clean
+   =97d9c80f= and =263bbce4= arms, matching compiler/profile, core 17 and
+   control-null. All six instruction cases pass equivalence; median ratios
+   lie between 0.999829 and 1.000176. This supports the recorded guard
+   conclusion, not a directory-preview latency or removed-frame claim.
+   No measurement was rerun during review.
