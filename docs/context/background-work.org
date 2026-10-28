@@ -935,6 +935,15 @@ captured window/runtime, session/revision and entry query/facts/focus authority.
 Collection mutation, query changes, intentional input and teardown revoke the job.
 Failure keeps the collection and repaints its error; no result bytes leave the UI.
 
+Retained preview admission owns the five-second age tolerance. A recent load
+or successful worker validation admits the retained provider without another
+job; selection and retention do not renew its age. Older and unknown-age
+providers use the same validation worker and one stat against the resource's
+FileStamp. Stamp mismatch uses ordinary preview loading. Tests inject the
+shared load/validation/admission clock; no freshness timer is scheduled.
+Opening-current-content enforcement belongs to
+[[file:../../notes/C967/index.org][the separate opening-freshness card]].
+
 Ordinary picker preview workers remain polling work independently of host
 interaction completion. Selection and query publications do not wait for those
 loads; pending Enter still waits for its selected provider. Auxiliary entry and

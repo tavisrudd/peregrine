@@ -266,6 +266,7 @@ pub(super) struct Request {
 pub(super) struct Loaded {
     target: Target,
     buffer: OwnedBuffer,
+    checked_at: Instant,
 }
 
 /// Where a candidate or a shown preview came from, which decides where it
@@ -273,9 +274,43 @@ pub(super) struct Loaded {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Kept {
     /// Buried: it goes back to the buffer list as it is.
-    Buried,
+    Buried(Option<Instant>),
     /// Loaded for the preview: kept a while in case the selection returns.
-    Loaded,
+    Loaded(Option<Instant>),
+}
+
+/// The age follows the provider, never the selection or cache insertion.
+impl Kept {
+    fn checked_at(self) -> Option<Instant> {
+        match self {
+            Self::Buried(at) | Self::Loaded(at) => at,
+        }
+    }
+    fn validated(self, at: Instant) -> Self {
+        match self {
+            Self::Buried(_) => Self::Buried(Some(at)),
+            Self::Loaded(_) => Self::Loaded(Some(at)),
+        }
+    }
+}
+
+const RETAINED_PREVIEW_AGE: Duration = Duration::from_secs(5);
+
+/// One clock shared by loads, validation and admission. Tests advance time
+/// explicitly; production has no timer or freshness polling.
+#[derive(Clone, Default)]
+struct PreviewClock {
+    #[cfg(test)]
+    injected: Option<Arc<std::sync::Mutex<Instant>>>,
+}
+impl PreviewClock {
+    fn now(&self) -> Instant {
+        #[cfg(test)]
+        if let Some(now) = &self.injected {
+            return *now.lock().unwrap();
+        }
+        Instant::now()
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -292,7 +327,7 @@ struct Validation {
     buffer: OwnedBuffer,
     kept: Kept,
     generation: u64,
-    job: crate::worker::WorkerJob<bool>,
+    job: crate::worker::WorkerJob<Option<Instant>>,
 }
 
 struct Pending {
@@ -316,7 +351,11 @@ impl Pending {
 
 /// The same cancellable loader serves previews that replace the window and
 /// auxiliary previews drawn beside a host that stays installed.
-fn load_request(permit: &crate::worker::WorkerPermit, request: Request) -> Result<Loaded, String> {
+fn load_request(
+    permit: &crate::worker::WorkerPermit,
+    request: Request,
+    clock: &PreviewClock,
+) -> Result<Loaded, String> {
     let buffer = load_preview(permit, &request)?;
     let key = request.target.preparation.as_ref().map_or_else(
         || request.target.key.clone(),
@@ -326,6 +365,7 @@ fn load_request(permit: &crate::worker::WorkerPermit, request: Request) -> Resul
     Ok(Loaded {
         target: request.target,
         buffer,
+        checked_at: clock.now(),
     })
 }
 #[cfg(test)]
@@ -351,12 +391,13 @@ fn wait_test_gate(
 
 fn preview_worker(
     wake_on_ready: bool,
+    clock: PreviewClock,
     #[cfg(test)] gate: Option<TestLoadGate>,
 ) -> LatestWorker<Request, Loaded> {
     let load = move |permit: &crate::worker::WorkerPermit, request| {
         #[cfg(test)]
         wait_test_gate(&gate, permit)?;
-        load_request(permit, request)
+        load_request(permit, request, &clock)
     };
     if wake_on_ready {
         LatestWorker::spawn_waking("Preview", load)
@@ -506,8 +547,18 @@ fn ready_candidate(
 pub(super) fn candidate_for_test(request: Request) -> OwnedBuffer {
     let size = (request.width, request.height);
     let picker = request.picker;
-    let loaded = load_request(&crate::worker::WorkerPermit::for_test(), request).unwrap();
-    let mut pending = prepare_candidate(loaded.target, loaded.buffer, Kept::Loaded, picker);
+    let loaded = load_request(
+        &crate::worker::WorkerPermit::for_test(),
+        request,
+        &PreviewClock::default(),
+    )
+    .unwrap();
+    let mut pending = prepare_candidate(
+        loaded.target,
+        loaded.buffer,
+        Kept::Loaded(Some(loaded.checked_at)),
+        picker,
+    );
     let _ = ready_candidate(&mut pending, size, picker, Duration::ZERO);
     pending.buffer
 }
@@ -748,7 +799,7 @@ impl AuxiliaryPreview {
         self.engine.stop_loading(None);
         self.engine.worker = None;
         self.engine.selected = None;
-        for (_, buffer) in &mut self.engine.kept {
+        for (_, buffer, _) in &mut self.engine.kept {
             buffer.view_mut().suspend_preview_work();
         }
         if let Placement::Auxiliary {
@@ -1256,6 +1307,7 @@ struct Interaction {
 
 pub(super) struct Preview {
     source_layout: super::line_wrap::Defaults,
+    clock: PreviewClock,
     frame_interval: Duration,
     placement: Placement,
     painted: Option<Painted>,
@@ -1287,7 +1339,7 @@ pub(super) struct Preview {
     /// A buffer for a selection the picker moved past, still readying. It
     /// is shown only when the next selection comes, if it is ready by then.
     superseded: Option<Pending>,
-    kept: Vec<(Target, OwnedBuffer)>,
+    kept: Vec<(Target, OwnedBuffer, Kept)>,
     validation: Option<Validation>,
     worker: Option<LatestWorker<Request, Loaded>>,
     /// The latest load asked of the worker, until it lands.
@@ -1306,6 +1358,13 @@ pub(super) struct Preview {
 }
 
 impl Preview {
+    #[cfg(test)]
+    fn inject_clock(&mut self) -> Arc<std::sync::Mutex<Instant>> {
+        let now = Arc::new(std::sync::Mutex::new(Instant::now()));
+        self.clock.injected = Some(now.clone());
+        now
+    }
+
     /// Gate the ordinary loader, without replacing targets or host adapters.
     #[cfg(test)]
     pub(super) fn gate_requests_for_test(&mut self) -> TestLoadGate {
@@ -1326,6 +1385,7 @@ impl Preview {
         super::source_view::prefetch_syntax_theme();
         Self {
             source_layout: super::line_wrap::Defaults::default(),
+            clock: PreviewClock::default(),
             frame_interval: super::frame_rate::FrameRate::Fps60.interval(),
             placement: Placement::Window,
             painted: None,
@@ -1910,10 +1970,10 @@ impl Preview {
         if let Some(index) = self
             .kept
             .iter()
-            .position(|(kept, _)| kept.same_buffer(&target))
+            .position(|(kept, _, _)| kept.same_buffer(&target))
         {
-            let (_, buffer) = self.kept.remove(index);
-            self.admit_retained(target, buffer, Kept::Loaded);
+            let (_, buffer, kept) = self.kept.remove(index);
+            self.admit_retained(target, buffer, kept, nav);
             return;
         }
         if let Some(nav) = nav.as_deref_mut() {
@@ -1922,8 +1982,13 @@ impl Preview {
             } else if target.landing == Landing::Start {
                 // A buried buffer, or one another window shows, comes back
                 // as it was left, through the guarded reuse every switch uses.
-                if let Some(buffer) = nav.reuse(&target.key) {
-                    self.admit_retained(target, buffer, Kept::Buried);
+                if let Some(retained) = nav.reuse_retained(&target.key) {
+                    self.admit_retained(
+                        target,
+                        retained.buffer,
+                        Kept::Buried(retained.content_validated_at),
+                        Some(nav),
+                    );
                     return;
                 }
             }
@@ -1935,17 +2000,18 @@ impl Preview {
         let (width, height) = self.size(nav);
         let picker = self.picker();
         let wake_on_ready = self.options.wake_on_ready;
+        let clock = self.clock.clone();
         #[cfg(test)]
         let gate = self.test_load_gate.clone();
         self.worker
             .get_or_insert_with(|| {
                 #[cfg(test)]
                 {
-                    preview_worker(wake_on_ready, gate)
+                    preview_worker(wake_on_ready, clock, gate)
                 }
                 #[cfg(not(test))]
                 {
-                    preview_worker(wake_on_ready)
+                    preview_worker(wake_on_ready, clock)
                 }
             })
             .request(Request {
@@ -1957,8 +2023,20 @@ impl Preview {
         self.requested = Some(target);
     }
 
-    fn admit_retained(&mut self, target: Target, buffer: OwnedBuffer, kept: Kept) {
+    fn admit_retained(
+        &mut self,
+        target: Target,
+        buffer: OwnedBuffer,
+        kept: Kept,
+        nav: Option<&mut Navigation>,
+    ) {
         self.cancel_worker();
+        if kept.checked_at().is_some_and(|at| {
+            self.clock.now().saturating_duration_since(at) <= RETAINED_PREVIEW_AGE
+        }) {
+            self.finish_retained(target, buffer, kept, nav);
+            return;
+        }
         let resource = buffer.payload().resource_data();
         let key = if target.preparation.is_some() {
             buffer.payload().resource_key()
@@ -1971,11 +2049,13 @@ impl Preview {
                     && resource.backing_path.is_none()));
         #[cfg(test)]
         let gate = self.test_validation_gate.clone();
+        let clock = self.clock.clone();
         let job = crate::worker::WorkerJob::spawn_waking("Validate preview", move |permit| {
             #[cfg(test)]
             wait_test_gate(&gate, permit)?;
-            Ok(generated
+            Ok((generated
                 || resource.retained_file_is_usable(&key.0, key.1.as_deref(), true, permit))
+            .then(|| clock.now()))
         });
         self.validation = Some(Validation {
             target,
@@ -1984,6 +2064,27 @@ impl Preview {
             generation: self.request_generation,
             job,
         });
+    }
+
+    fn finish_retained(
+        &mut self,
+        target: Target,
+        mut buffer: OwnedBuffer,
+        kept: Kept,
+        mut nav: Option<&mut Navigation>,
+    ) {
+        let resource = buffer.payload().resource_data();
+        match land_retained(&target, &resource, buffer.view_mut()) {
+            Ok(true) => self.set_pending(target, buffer, kept),
+            Err(error) => {
+                self.put_away(nav.as_deref_mut(), target, buffer, kept);
+                self.fail_landing(error, nav);
+            }
+            Ok(false) => {
+                self.put_away(nav.as_deref_mut(), target.clone(), buffer, kept);
+                self.request_load(target, nav);
+            }
+        }
     }
 
     fn cancel_validation(&mut self, nav: Option<&mut Navigation>) {
@@ -2079,7 +2180,7 @@ impl Preview {
             .as_ref()
             .and_then(|validation| validation.job.poll())
         {
-            let mut validation = self.validation.take().unwrap();
+            let validation = self.validation.take().unwrap();
             let current = validation.generation == self.request_generation
                 && self.is_selected(&validation.target);
             if !current {
@@ -2089,32 +2190,13 @@ impl Preview {
                     validation.buffer,
                     validation.kept,
                 );
-            } else if matches!(result, Ok(true)) {
-                let resource = validation.buffer.payload().resource_data();
-                match land_retained(&validation.target, &resource, validation.buffer.view_mut()) {
-                    Ok(true) => {
-                        self.set_pending(validation.target, validation.buffer, validation.kept)
-                    }
-                    Err(error) => {
-                        self.put_away(
-                            nav.as_deref_mut(),
-                            validation.target,
-                            validation.buffer,
-                            validation.kept,
-                        );
-                        self.fail_landing(error, nav.as_deref_mut());
-                    }
-                    Ok(false) => {
-                        let target = validation.target.clone();
-                        self.put_away(
-                            nav.as_deref_mut(),
-                            validation.target,
-                            validation.buffer,
-                            validation.kept,
-                        );
-                        self.request_load(target, nav.as_deref_mut());
-                    }
-                }
+            } else if let Ok(Some(at)) = result {
+                self.finish_retained(
+                    validation.target,
+                    validation.buffer,
+                    validation.kept.validated(at),
+                    nav.as_deref_mut(),
+                );
             } else {
                 let target = validation.target.clone();
                 self.put_away(
@@ -2156,12 +2238,20 @@ impl Preview {
             match result {
                 Latest::Current(Ok(loaded)) => {
                     self.requested = None;
-                    self.set_pending(loaded.target, loaded.buffer, Kept::Loaded);
+                    self.set_pending(
+                        loaded.target,
+                        loaded.buffer,
+                        Kept::Loaded(Some(loaded.checked_at)),
+                    );
                 }
                 Latest::Stale(loaded) => {
                     // Finished before its cancel landed: shown only if the
                     // selection moves again while it is ready.
-                    let pending = self.pending_for(loaded.target, loaded.buffer, Kept::Loaded);
+                    let pending = self.pending_for(
+                        loaded.target,
+                        loaded.buffer,
+                        Kept::Loaded(Some(loaded.checked_at)),
+                    );
                     self.supersede(nav.as_deref_mut(), pending);
                 }
                 Latest::Current(Err(error)) => {
@@ -2284,12 +2374,11 @@ impl Preview {
             buffer.view_mut().suspend_preview_work();
         }
         match kept {
-            Kept::Buried => nav
-                .expect("buried preview host")
-                .buffers
-                .bury(target.key, buffer),
-            Kept::Loaded => {
-                self.kept.retain(|(old, _)| {
+            Kept::Buried(_) => nav.expect("buried preview host").buffers.bury_retained(
+                super::navigation::Buried::new(target.key, buffer, kept.checked_at()),
+            ),
+            Kept::Loaded(_) => {
+                self.kept.retain(|(old, _, _)| {
                     if self.options.publish_superseded {
                         old.key != target.key
                     } else {
@@ -2299,7 +2388,7 @@ impl Preview {
                 if self.kept.len() == KEPT_LOADS {
                     self.kept.remove(0);
                 }
-                self.kept.push((target, buffer));
+                self.kept.push((target, buffer, kept));
             }
         }
     }
@@ -2465,7 +2554,7 @@ impl Preview {
         self.local_origin = None;
         let (key, mut buffer) = shown.rest.join(outgoing).ok()?;
         buffer.view_mut().set_picker(None);
-        if shown.kept == Kept::Loaded {
+        if matches!(shown.kept, Kept::Loaded(_)) {
             buffer = buffer.completed(&key.0, width, height);
         }
         Some((key, buffer))
@@ -3750,6 +3839,7 @@ mod auxiliary_tests {
         first.key = (scratch.path().join("a.org"), None);
         first.text = None;
         let mut preview = AuxiliaryPreview::new(PreviewOptions::FIND_FILE);
+        let clock = preview.engine.inject_clock();
         preview.select(first.clone(), 80, 20);
         settle(&mut preview);
         let original = preview
@@ -3773,11 +3863,42 @@ mod auxiliary_tests {
                 .payload()
                 .resource_data()
         ));
+        let loaded_at = preview
+            .engine
+            .auxiliary_shown()
+            .unwrap()
+            .kept
+            .checked_at()
+            .unwrap();
         preview.select(target("away"), 80, 20);
         settle(&mut preview);
         std::fs::write(&first.key.0, "* A\nchanged body\n").unwrap();
+        *clock.lock().unwrap() = loaded_at + RETAINED_PREVIEW_AGE;
+        preview.select(first.clone(), 80, 20);
+        assert!(
+            preview.engine.validation.is_none(),
+            "the inclusive five-second boundary is young"
+        );
+        assert!(preview.engine.requested.is_none());
+        settle(&mut preview);
+        let shown = preview.engine.auxiliary_shown().unwrap();
+        assert_eq!(shown.kept.checked_at(), Some(loaded_at));
+        assert!(shown
+            .buffer
+            .payload()
+            .resource_data()
+            .text()
+            .unwrap()
+            .contains("original"));
+        preview.select(target("away"), 80, 20);
+        settle(&mut preview);
+        *clock.lock().unwrap() += Duration::from_nanos(1);
         let gate = preview.engine.gate_requests_for_test();
         preview.select(first.clone(), 80, 20);
+        assert!(
+            preview.engine.validation.is_some(),
+            "reuse did not extend the window"
+        );
         let deadline = Instant::now() + Duration::from_secs(10);
         while !gate.1.load(std::sync::atomic::Ordering::Acquire) {
             preview.poll();
@@ -3795,6 +3916,16 @@ mod auxiliary_tests {
             .payload()
             .resource_data();
         assert!(resource.text().unwrap().contains("changed body"));
+        assert!(
+            preview
+                .engine
+                .auxiliary_shown()
+                .unwrap()
+                .kept
+                .checked_at()
+                .unwrap()
+                > loaded_at
+        );
     }
 
     #[test]
@@ -3805,6 +3936,7 @@ mod auxiliary_tests {
         first.key = (scratch.path().join("a.org"), None);
         first.text = None;
         let mut preview = AuxiliaryPreview::new(PreviewOptions::FIND_FILE);
+        let clock = preview.engine.inject_clock();
         preview.select(first.clone(), 80, 20);
         settle(&mut preview);
         preview.select(target("away"), 80, 20);
@@ -3814,6 +3946,7 @@ mod auxiliary_tests {
             Arc::new(AtomicBool::new(false)),
         );
         preview.engine.test_validation_gate = Some(gate.clone());
+        *clock.lock().unwrap() += Duration::from_secs(6);
         preview.select(first.clone(), 80, 20);
         let deadline = Instant::now() + Duration::from_secs(10);
         while !gate.1.load(Ordering::Acquire) {
@@ -3840,9 +3973,13 @@ mod auxiliary_tests {
                 current_line: true,
             },
         };
-        load_request(&crate::worker::WorkerPermit::for_test(), request)
-            .unwrap()
-            .buffer
+        load_request(
+            &crate::worker::WorkerPermit::for_test(),
+            request,
+            &PreviewClock::default(),
+        )
+        .unwrap()
+        .buffer
     }
 
     #[test]
@@ -3871,19 +4008,46 @@ mod auxiliary_tests {
         let buffer = buried_fixture(&first);
         nav.buffers.bury(first.key.clone(), buffer);
         let mut preview = Preview::new(PreviewOptions::BUFFERS, nav.key());
+        let clock = preview.inject_clock();
         preview.select(first.clone(), &mut nav);
+        assert!(
+            preview.validation.is_some(),
+            "unknown-age buried content validates first"
+        );
         preview.settle(&mut nav);
+        let validated_at = preview.shown.as_ref().unwrap().kept.checked_at().unwrap();
         let original = displayed_resource(&nav).unwrap();
         preview.select(target("away"), &mut nav);
         preview.settle(&mut nav);
+        *clock.lock().unwrap() = validated_at + RETAINED_PREVIEW_AGE;
+        let validation_gate = new_test_gate();
+        preview.test_validation_gate = Some(validation_gate.clone());
         preview.select(first.clone(), &mut nav);
+        assert!(
+            preview.validation.is_none(),
+            "a returned provider keeps its validation age"
+        );
+        assert!(preview.requested.is_none());
         preview.settle(&mut nav);
+        assert_eq!(
+            preview.shown.as_ref().unwrap().kept.checked_at(),
+            Some(validated_at)
+        );
+        assert!(!validation_gate.1.load(std::sync::atomic::Ordering::Acquire));
+        validation_gate
+            .0
+            .store(true, std::sync::atomic::Ordering::Release);
         assert!(Arc::ptr_eq(&original, &displayed_resource(&nav).unwrap()));
         preview.select(target("away"), &mut nav);
         preview.settle(&mut nav);
         std::fs::write(&first.key.0, "* A\nchanged body\n").unwrap();
+        *clock.lock().unwrap() += Duration::from_nanos(1);
         let gate = preview.gate_requests_for_test();
         preview.select(first, &mut nav);
+        assert!(
+            preview.validation.is_some(),
+            "a round trip must not renew the age"
+        );
         let deadline = Instant::now() + Duration::from_secs(10);
         while !gate.1.load(std::sync::atomic::Ordering::Acquire) {
             preview.poll(&mut nav);

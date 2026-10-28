@@ -222,9 +222,24 @@ impl Provider<Buffer> {
     }
 }
 
-struct Buried {
+pub(super) struct Buried {
     key: BufferKey,
-    buffer: OwnedBuffer,
+    pub(super) buffer: OwnedBuffer,
+    /// When this buffer's content was last loaded or validated against disk.
+    pub(super) content_validated_at: Option<std::time::Instant>,
+}
+impl Buried {
+    pub(super) fn new(
+        key: BufferKey,
+        buffer: impl IntoOwnedBuffer,
+        content_validated_at: Option<std::time::Instant>,
+    ) -> Self {
+        Self {
+            buffer: buffer.into_owned(&key),
+            key,
+            content_validated_at,
+        }
+    }
 }
 
 /// Buffers the window has left, least recently left first. The most
@@ -613,13 +628,17 @@ impl Buffer {
 
 impl BufferList {
     pub(super) fn bury(&mut self, key: BufferKey, buffer: impl IntoOwnedBuffer) {
-        let mut buffer = buffer.into_owned(&key);
+        self.bury_retained(Buried::new(key, buffer, None));
+    }
+
+    pub(super) fn bury_retained(&mut self, mut retained: Buried) {
+        let buffer = &mut retained.buffer;
         // A buried buffer keeps its view state and source syntax checkpoints.
         // Highlighting stops and rendered rows go; returning reuses the parse.
         if !matches!(buffer, Provider::Returned(_)) {
             buffer.view_mut().pause_highlighting();
         }
-        self.buried.retain(|entry| entry.key != key);
+        self.buried.retain(|entry| entry.key != retained.key);
         let capacity = MAX_BURIED.saturating_sub(self.recovering.len());
         if capacity == 0 {
             return;
@@ -627,14 +646,18 @@ impl BufferList {
         while self.buried.len() >= capacity {
             self.buried.remove(0);
         }
-        self.buried.push(Buried { key, buffer });
+        self.buried.push(retained);
     }
 
     /// Extract retained state without probing the filesystem. The existing
     /// preparation worker validates its captured resource before publication.
     pub(super) fn take(&mut self, key: &BufferKey) -> Option<OwnedBuffer> {
+        self.take_retained(key).map(|retained| retained.buffer)
+    }
+
+    fn take_retained(&mut self, key: &BufferKey) -> Option<Buried> {
         let index = self.buried.iter().position(|entry| entry.key == *key)?;
-        Some(self.buried.remove(index).buffer)
+        Some(self.buried.remove(index))
     }
 
     pub(super) fn contains(&self, key: &BufferKey) -> bool {
@@ -2758,18 +2781,24 @@ impl Navigation {
 
     /// The buffer buried for `key`, exactly as it was left.
     pub(super) fn reuse(&mut self, key: &BufferKey) -> Option<OwnedBuffer> {
-        let Some(provider) = self.buffers.take(key) else {
-            return self.reuse_attached_buffer(key);
+        self.reuse_retained(key).map(|retained| retained.buffer)
+    }
+
+    pub(super) fn reuse_retained(&mut self, key: &BufferKey) -> Option<Buried> {
+        let attached = |buffer| Buried::new(key.clone(), buffer, None);
+        let Some(mut retained) = self.buffers.take_retained(key) else {
+            return self.reuse_attached_buffer(key).map(attached);
         };
-        if provider
+        if retained
+            .buffer
             .runtime()
             .is_some_and(|runtime| !self.store.resource_applicable(runtime))
         {
-            drop(provider);
-            return self.reuse_attached_buffer(key);
+            drop(retained);
+            return self.reuse_attached_buffer(key).map(attached);
         }
-        let provider = self.admit_provider(provider);
-        let runtime = provider.runtime().unwrap();
+        retained.buffer = self.admit_provider(retained.buffer);
+        let runtime = retained.buffer.runtime().unwrap();
         let id = runtime.buffer;
         if self
             .attached_windows
@@ -2777,21 +2806,21 @@ impl Navigation {
             .any(|window| window.state.selected_id == Some(id))
             && self.store.active_runtime(id) != Some(runtime)
         {
-            drop(provider);
-            return self.reuse_attached_buffer(key);
+            drop(retained);
+            return self.reuse_attached_buffer(key).map(attached);
         }
         match self.store.canonical(&key.clone().into()) {
             Some(canonical) if canonical != id => {
-                self.buffers.bury(key.clone(), provider);
+                self.buffers.bury_retained(retained);
                 None
             }
             None => {
                 self.store
                     .set_canonical(id)
                     .expect("retained admission is live");
-                Some(provider)
+                Some(retained)
             }
-            Some(_) => Some(provider),
+            Some(_) => Some(retained),
         }
     }
 
