@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C958
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: CANCELLED
 :MODE:     CONTRACT
 :ORIGIN:   C747 review 2026-10-27: entry_view.rs tests hold many one-off wrappers over EntrySource, EntrySnapshot and EntryQuery
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,28 @@
 :ID: org:01a180f1-3ba0-7400-a815-47d1730f584d
 :ADDED: [2026-10-27 Tue 22:17]
 :END:
+:CLOCK:
+CLOCK: [2026-10-27 Tue 23:54]--[2026-10-27 Tue 23:55] => 0:01
+CLOCK: [2026-10-27 Tue 23:57]--[2026-10-28 Wed 00:08] => 0:11
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-27 Tue 23:48]
+  Agent: opus-5.5-medium
+  Session-ID: 709ab492-e1e9-4f79-acb0-dff21820886f
+- Clock-in [2026-10-27 Tue 23:54]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18149-9a44-7e03-b54b-7891222984eb
+- Clock-out [2026-10-27 Tue 23:55]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18149-9a44-7e03-b54b-7891222984eb
+- Clock-in [2026-10-27 Tue 23:57]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18149-9a44-7e03-b54b-7891222984eb
+- Clock-out [2026-10-28 Wed 00:08]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18149-9a44-7e03-b54b-7891222984eb
+- Card state STARTED → CANCELLED [2026-10-28 Wed 00:11]
+  Note: closed without landing: correct sharing grows tests (+11); archive/C958-test-decorators
   Agent: opus-5.5-medium
   Session-ID: 709ab492-e1e9-4f79-acb0-dff21820886f
 :END:
@@ -61,21 +81,155 @@ Origin: the C747 review on 2026-10-27.
 
 * Scope and gate
 :PROPERTIES:
-:ID: org:01a180f1-3ba0-7400-a815-47cf2420ed1c
-:ADDED: [2026-10-27 Tue 22:17]
+:ID: org:01a1814a-8db7-7252-8b2c-ccf10bf7728c
+:ADDED: [2026-10-27 Tue 23:55]
 :END:
+Allowed paths: test-only code in
+[[file-rev:341a1873:src/tui/entry_view.rs][entry_view.rs]],
+[[file-rev:341a1873:src/tui/entry_view/selection.rs][entry_view/selection.rs]],
+[[file-rev:341a1873:src/tui/entry_view/speculative.rs][entry_view/speculative.rs]],
+[[file-rev:341a1873:src/tui/zoxide.rs][zoxide.rs]] and
+[[file-rev:341a1873:src/directory/tests.rs][directory/tests.rs]]; a
+=#[cfg(test)]= helper beside =WorkerJob= in
+[[file-rev:341a1873:src/worker.rs][worker.rs]]. No production behaviour changes.
+The preview and navigation modules are outside scope.
 
-Define allowed paths and acceptance evidence before implementation.
+Done when:
+- [ ] Shared test decorators replace applicable repeated entry trait setup,
+  preserving each useful test and its assertions and delegated capabilities.
+- [ ] A shared gated-worker helper serves directory cancellation and
+  speculative cancellation, preserving their distinct timing assertions.
+- [ ] Total test code shrinks across the branch, including new helper lines;
+  each commit records its net line change. Name and justify any deleted test.
+- [ ] Focused tests, format, clippy, docs check and final rebased workspace
+  tests pass under the supervisor protocol.
+
+Stop and record if the shared design requires production changes, a path
+outside scope, lost coverage, a non-shrinking branch, or a decision about
+whether a test is expendable. Do not expand scope to force consolidation.
 
 * TODO Shared recording decorators for entry trait tests
 :PROPERTIES:
-:ID: org:01a180f1-3ba0-7400-a815-47ce61553fd1
-:ADDED: [2026-10-27 Tue 22:17]
+:ID: org:01a1814a-8db7-7252-8b2c-ccf0f00f1852
+:ADDED: [2026-10-27 Tue 23:55]
 :END:
+** Plan
+:PROPERTIES:
+:ID: org:01a1814a-8db7-7252-8b2c-ccefeb5f790c
+:ADDED: [2026-10-27 Tue 23:55]
+:END:
+The proposed decorators wrap an inner source, snapshot or query and forward
+its capabilities. Optional hooks record projection bounds and preparation
+thread, count query and projection calls, gate selected calls before or after
+delegation, and observe cancellation or final drop. Preserve =None= query
+results and underlying capability semantics; do not substitute trait defaults
+for inner methods. Reuse the existing fake source and snapshot where suitable.
+A test-only worker gate exposes started, release and result observation, plus
+cancellation polling for a job owned by another controller. It must retain the
+bounded waits and the ordering each test currently asserts.
 
-Refine this headline into a short, concrete outcome or unit of work before
-dispatch. Put dependencies in Context and detailed steps and the stopping
-condition in this task body.
+Inventory in [[file-rev:341a1873:src/tui/entry_view.rs][entry_view.rs]]:
+- =GatedSource= gates preview load before delegation.
+- Geometry =ProbeSource=, =ProbeSnapshot= and =ProbeQuery= wrap directory
+  loading and record projection columns and rows.
+- =ReloadSource= and =ReloadGate= gate one preview after loading and signal
+  start; =selection_metadata= delegates.
+- Final-owner =Probe= delegates snapshot preparation and records drop thread.
+- =CountingSnapshot= counts preparations, gates selected queries and counts
+  cancellations; =CountingQuery= counts projections and generates fake rows.
+- Retirement =RecordingSnapshot= records preparation thread and returns no
+  query; =ProbeQuery= records drop thread, name and worker ownership.
+- =NarrowingSnapshot= delegates preparation and enables directory narrowing.
+- =DomainSnapshot= gates project-only preparation; =DomainQuery= generates
+  domain-specific rows. These are behavioural fakes, not mere forwarding.
+- Three discovery-completion workers gate publication on a channel while
+  polling cancellation; assess reuse without altering their completion results.
 
-Keep task notes under the relevant TODO heading. Add reports and pinned
-=file-rev:= links here as work proceeds.
+Other inventory:
+- [[file-rev:341a1873:src/tui/entry_view/selection.rs][selection.rs]] has
+  =Source=, =Snapshot= and =Query= fakes; =Query= delegates review projection
+  then truncates rows. These supply distinct selection behaviour.
+- [[file-rev:341a1873:src/tui/entry_view/speculative.rs][speculative.rs]]
+  has a drop-observing snapshot =Probe=; foreground-miss and changed-origin
+  tests each signal start and observe cancellation. The former polls until
+  cancellation and the latter has a deadline; there is no current shared
+  module-local cancellation fixture in this revision.
+- [[file-rev:341a1873:src/tui/zoxide.rs][zoxide.rs]] has
+  =GatedPreviewSource=, which gates preview loading and delegates metadata;
+  =GateGuard= resets it and =FittedGatedFixture= owns the menu setup.
+  =FailedSource= supplies an error rather than wrapping another source.
+- [[file-rev:341a1873:src/directory/tests.rs][directory/tests.rs]] has
+  =assert_cancelled=: start a worker, hold it, drop its job, release it and
+  assert the operation sees cancellation. Two tests use it.
+
+Start with the source preview gates and geometry wrappers, then evaluate
+snapshot/query hooks against the specialised fakes. Keep specialised fakes
+where a generic option would obscure behaviour or increase code. Share the
+worker gate only where it preserves the different ownership and timeout
+semantics. No tests are currently proposed for deletion. Estimated net change
+is 50–120 fewer lines including helpers; verify by Git diff, and stop if the
+branch cannot shrink without sacrificing coverage.
+
+** Plan review 2026-10-27
+:PROPERTIES:
+:ID: org:01a1814c-e2a1-7332-b96d-aa61554ffa46
+:ADDED: [2026-10-27 Tue 23:57]
+:END:
+Approve. No defects. Sol at medium effort independently reviewed the plan
+and inventory against =341a1873=, per the cleanup runbook. No builds or tests.
+
+1. Inventory: searched the allowed files for every test implementation of
+   =EntrySource=, =EntrySnapshot= and =EntryQuery= and for worker gate and
+   cancellation setup. No omitted applicable wrapper was found. Geometry,
+   preview gates, retirement probes, counting, narrowing and domain wrappers,
+   selection fakes, speculative drop observation and all three discovery
+   publication loops are covered. Domain-specific row generators and selection
+   behavior should remain explicit fakes when generic options add complexity.
+2. Decorators: share forwarding once per trait and add only the observation
+   hooks the migrated cases use. Preserve all delegated capabilities, notably
+   scoped query preparation, equality, source navigation/metadata and query
+   preview capabilities. An inner =None= query result must remain =None=;
+   forwarding through trait defaults would silently alter the fixture.
+   Do not turn these small wrappers into a general test framework.
+3. Worker helper: directory cancellation must still drop the job before
+   releasing the operation. Speculative cancellation must remain owned by
+   its controller, with the helper observing start and cancellation rather
+   than taking ownership. Preserve bounded waits, the changed-origin worker
+   deadline and each existing ordering assertion. The proposed external-permit
+   polling support accommodates this without another cancellation algorithm.
+4. Size and coverage: the proposed reduction is plausible, not yet measured.
+   Count every decorator, worker helper and added test line against the
+   branch-wide saving; each commit reports its delta. Preserve all useful
+   cases and assertions. No tests are currently proposed for deletion, so
+   there is no unnamed deletion to justify. Any later deletion must name
+   the test and its valid reason, with the card's stop rule respected.
+5. Scope: only the named test code and a =cfg(test)= helper in =worker.rs=
+   may change. The preview and navigation modules remain excluded while
+   C961 is in flight. No production behavior or runtime abstraction change
+   is needed. A non-shrinking branch or loss of coverage remains a stop.
+
+** Size gate result
+:PROPERTIES:
+:ID: org:01a18156-40e9-754d-b9d1-584b8b2fef5d
+:ADDED: [2026-10-28 Wed 00:07]
+:END:
+The size gate stopped implementation before completion. The five committed
+changes share the preview gate, cancellation observation, discovery worker,
+snapshot observations and query projection observations. They retain every
+case and assertion and remove 31 lines including helpers. They have passed
+focused tests and clippy before the rebase.
+
+The reviewer requires the directory operation to remain held until after
+=drop(job)= returns, and requires source capabilities to be delegated. The
+uncommitted correction in the worker, directory, speculative and entry test
+code restores explicit release and adds source forwarding. With that correction
+the branch adds 11 lines against the rebased base, before completing the
+remaining review of snapshot forwarding. This invokes the non-shrinking stop
+rule. The correction has not been checked or committed. The full rebased
+workspace test was interrupted before it ran, so this branch is not ready.
+The recorded 50–120 line saving was an estimate, not a measured result.
+
+No test was deleted. The remaining geometry snapshot still needs review for
+scoped-query and other capability forwarding and for preservation of =None=.
+The supervisor can inspect the committed branch and its uncommitted correction
+before choosing the next route.

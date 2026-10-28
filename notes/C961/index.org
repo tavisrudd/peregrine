@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C961
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C761 freshness stop and codex-5 reproduction 2026-10-27
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,49 @@
 :ID: org:01a18121-8e01-74ca-b256-6457c511862e
 :ADDED: [2026-10-27 Tue 23:10]
 :END:
+:CLOCK:
+CLOCK: [2026-10-27 Tue 23:12]--[2026-10-27 Tue 23:13] => 0:01
+CLOCK: [2026-10-27 Tue 23:15]--[2026-10-27 Tue 23:15] => 0:00
+CLOCK: [2026-10-27 Tue 23:16]--[2026-10-27 Tue 23:29] => 0:13
+CLOCK: [2026-10-27 Tue 23:29]--[2026-10-28 Wed 00:00] => 0:31
+CLOCK: [2026-10-28 Wed 00:08]--[2026-10-28 Wed 00:11] => 0:03
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-27 Tue 23:10]
+  Agent: opus-5.5-medium
+  Session-ID: 709ab492-e1e9-4f79-acb0-dff21820886f
+- Clock-in [2026-10-27 Tue 23:12]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18123-843d-7ff1-bb42-0facceb7bd77
+- Clock-out [2026-10-27 Tue 23:13]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18123-843d-7ff1-bb42-0facceb7bd77
+- Clock-in [2026-10-27 Tue 23:15]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18123-843d-7ff1-bb42-0facceb7bd77
+- Clock-out [2026-10-27 Tue 23:15]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18123-843d-7ff1-bb42-0facceb7bd77
+- Clock-in [2026-10-27 Tue 23:16]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18123-843d-7ff1-bb42-0facceb7bd77
+- Clock-out [2026-10-27 Tue 23:29]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18123-843d-7ff1-bb42-0facceb7bd77
+- Clock-in [2026-10-27 Tue 23:29]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18123-843d-7ff1-bb42-0facceb7bd77
+- Clock-out [2026-10-28 Wed 00:00]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18123-843d-7ff1-bb42-0facceb7bd77
+- Clock-in [2026-10-28 Wed 00:08]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18123-843d-7ff1-bb42-0facceb7bd77
+- Clock-out [2026-10-28 Wed 00:11]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18123-843d-7ff1-bb42-0facceb7bd77
+- Card state STARTED → DONE [2026-10-28 Wed 00:11]
+  Note: landed 54b9215c a929fb09; kept and buried previews validated on a worker before reuse
   Agent: opus-5.5-medium
   Session-ID: 709ab492-e1e9-4f79-acb0-dff21820886f
 :END:
@@ -64,17 +105,289 @@ Origin: C761's freshness stop and codex-5's reproduction on main 7eb2b19f,
 :ADDED: [2026-10-27 Tue 23:10]
 :END:
 
-Define allowed paths and acceptance evidence before implementation.
+Allowed paths: =src/tui/preview.rs= and its existing fixtures;
+=src/tui/navigation.rs= only for the approved visibility change;
+=docs/context/navigation-and-pickers.org=,
+=docs/context/background-work.org=, and =README.md= as affected. Card notes
+stay on main under this card. Do not change =Navigation::reuse= semantics,
+the event loop, monitor, frame state, async-open, =src/directory= or
+=entry_view= projection. The existing memory-only predicate is exposed
+without changing its body.
 
-* TODO Kept and buried previews show stale content after the file changes
+Done when:
+- [X] Regressions fail on main and cover changed kept and buried files via
+  the shared preview path used by =x d= and =C-x b=, including immediate
+  reselection and unchanged reuse. Changed files take the ordinary fresh load.
+- [X] One shared freshness admission rule applies to every preview host; no
+  per-key UI filesystem call. Cancellation and stale results cannot publish.
+- [X] Real terminal checks at 100 and 54 columns exercise both reproductions
+  and surrounding picker behavior; screenshots are opened and described.
+- [X] The fast-tier instruction guard compares base and candidate with its
+  interleaved A/A null on core 20. Record conclusions and limits.
+- [X] Required code, documentation and full branch-tip checks pass.
+
+Stop and record if: freshness cannot be proven without UI filesystem I/O or
+blocking; a clean shared owner requires changes outside allowed paths or a
+per-host copy; a regression cannot distinguish the real bug; or two approaches
+fail.
+
+* DONE Kept and buried previews show stale content after the file changes
 :PROPERTIES:
 :ID: org:01a18121-8e01-74ca-b256-64543df7f4b0
 :ADDED: [2026-10-27 Tue 23:10]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-28 Wed 00:00] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18123-843d-7ff1-bb42-0facceb7bd77
+:END:
 
-Refine this headline into a short, concrete outcome or unit of work before
-dispatch. Put dependencies in Context and detailed steps and the stopping
-condition in this task body.
+** Plan
+:PROPERTIES:
+:ID: org:01a18124-46dc-7357-85e0-500a1ce30458
+:ADDED: [2026-10-27 Tue 23:13]
+:END:
+The shared owner is [[file-rev:7eb2b19f:src/tui/preview.rs][Preview]]:
+=put_away= retains providers,
+=select_inner= admits kept and buried candidates, =land_retained= applies
+landing, and =prepare_candidate= / =ready_candidate= gate publication.
+Extend that reuse path once, for all hosts. =Target::same_buffer= compares
+source stamps only for stamped landings; start landings lack that proof.
 
-Keep task notes under the relevant TODO heading. Add reports and pinned
-=file-rev:= links here as work proceeds.
+The existing [[file-rev:7eb2b19f:src/tui/file_monitor.rs][file monitor]]
+polls displayed resources; its interval cannot prove freshness at immediate
+reselection. =Navigation::reuse=
+owns buried and attached provider identity. The ordinary preview loader owns
+fresh loading. Entry directory speculation, source viewport prefetch and
+retained row caches serve separate owners; none is a second preview freshness
+rule. Reuse existing worker and fixture machinery, not another loader or cache.
+
+First add real-file regressions for the actual kept and buried routes, with
+an edit after selecting away and immediate reselection. Prove they fail on
+main, assert new content and ordinary-load admission, and verify unchanged
+reuse. Extend existing real-file and cancellation fixtures.
+
+Both kept providers and =Navigation::reuse='s buried or attached result enter
+one shared admission in =Preview= before =set_pending=. On a worker call
+[[file-rev:8336b38a:src/resource.rs][ResourceData::retained_file_is_usable]],
+as the existing
+[[file-rev:8336b38a:src/tui/async_open.rs][captured_resource_is_usable]]
+does; do not add a stamp predicate or stat on UI. Reuse unchanged providers;
+changed or unverified candidates take
+=load_request=. Preserve generated and revision-pinned authorities and choose
+the existing missing-snapshot policy explicitly through =allow_missing=.
+Do not show a kept candidate while validation is pending.
+
+Bind validation completion to the current selection and request generation;
+cancel or reject an old result before it can reach =set_pending= or publish.
+Ensure =is_selected= and shown shortcuts cannot bypass that applicability
+boundary on a rapid revisit. Gate a validation in a fixture, change selection,
+and prove its late result cannot publish. Preserve provider ownership on
+cancellation; stop if that requires a navigation helper outside this scope.
+
+Run focused checks, the private-terminal reproductions and standard gates;
+commit the fix with its net line change in the message. Run the fast-tier
+instruction comparison on core 20, document results and limitations, then
+rebase and run the full workspace gate before reporting the task ready.
+
+** Result
+:PROPERTIES:
+:ID: org:01a1812d-e9e6-769b-a7f4-6ad0af4d3e61
+:ADDED: [2026-10-27 Tue 23:23]
+:END:
+Kept and buried file providers pass worker freshness admission before
+preview publication; memory-only providers retain their session state.
+Changed or unverified resources use the ordinary
+loader; unchanged resources retain their provider. Selection generation and
+cancellation prevent an old validation from publishing. The existing missing
+snapshot policy remains enabled, and generated and pinned resources retain
+their existing identity rules.
+
+Both real-file regressions failed on the assigned main base and pass on the
+candidate, including unchanged reuse and gated fresh loading. A gated
+validation cancellation case rejects an old selection. The preview suite,
+formatting, strict clippy and the full workspace tests pass on the rebased
+tip =f179efa5=.
+
+Private terminal checks reproduced both =x d= and =C-x b= at 100 and 54
+columns. Each displayed the changed marker on reselection and returned to the
+origin on cancellation. The four opened screenshots showed readable selected
+rows and updated content in the desktop and phone layouts.
+
+** Plan review 2026-10-27
+:PROPERTIES:
+:ID: org:01a18126-02e5-7177-93ff-6fd6daa691a7
+:ADDED: [2026-10-27 Tue 23:15]
+:END:
+Fix first. One defect. Checked main =8336b38a= and the recorded C761
+reproductions; no builds, tests or measurements.
+
+1. P2, unresolved admission route and overbroad allowed paths. The plan
+   leaves monitor expansion versus worker validation undecided, while
+   allowing seven Rust files. The existing monitor probes every 500 ms, so
+   even an expanded subscription cannot prove freshness on immediate
+   reselection. A source stamp in =Target::same_buffer= compares two captured
+   hints, not current disk state. Choose the shared worker-validation route
+   explicitly before implementation and name its publication/cancellation
+   guard. Reuse
+   [[file-rev:8336b38a:src/resource.rs][ResourceData::retained_file_is_usable]]
+   rather than introducing another metadata/stamp predicate. It already
+   handles backing identity, revision pins and resource authorities and is
+   used by document returns and
+   [[file-rev:8336b38a:src/tui/async_open.rs][captured_resource_is_usable]].
+   Start scope with =preview.rs=, existing fixtures and named affected docs;
+   justify any navigation helper needed to preserve provider ownership.
+   Remove speculative event-loop, monitor, frame-state and async-open edits
+   unless a concrete shared-owner boundary requires them. Do not change
+   global =Navigation::reuse= semantics merely to fix preview admission.
+
+The proposed behavior otherwise follows the right owner: =Preview= serves
+both placements and all hosts; =AuxiliaryPreview= delegates to it. Kept reuse
+and =Navigation::reuse='s buried/attached result must enter the same freshness
+admission before =set_pending= and ordinary readiness/publication. Unchanged
+providers remain reusable; changed or unverified file-backed candidates take
+=load_request= and its existing loader. No per-picker adapter should validate
+files, and the UI must neither stat nor invoke the worker-only predicate.
+The existing =is_selected=/shown shortcuts also need an explicit applicability
+boundary so a rapid revisit cannot bypass the chosen freshness proof.
+
+The regressions must exercise the actual kept route used by =x d= and the
+buried route used by =C-x b=, with a real edit after selecting away and before
+immediate reselection. Check the new body and ordinary-load admission, plus
+unchanged reuse; a test that merely toggles an observed-stale flag cannot
+reproduce the monitor gap. Extend the existing preview/navigation real-file
+and cancellation fixtures rather than copying their setup. Gate validation
+results, change selection while blocked and prove the old result cannot
+publish. Preserve generated, revision-pinned and missing-file policies
+explicitly; the existing helper's =allow_missing= option is a policy input.
+
+The named gate is the fast-tier instruction comparison with interleaved A/A
+on core 20, both terminal widths, and full branch-tip checks. This is not
+C761's neighbour-hit or wall-time gate. The plan correctly keeps that separate.
+
+** Plan re-review 2026-10-27
+:PROPERTIES:
+:ID: org:01a18126-c003-73e5-8e28-73602ba312ba
+:ADDED: [2026-10-27 Tue 23:16]
+:END:
+Approve. No remaining defects in the prior finding. No builds or tests.
+
+1. Shared admission: kept and buried/attached providers enter one =Preview=
+   boundary before =set_pending=. The plan explicitly calls the existing
+   worker-only =ResourceData::retained_file_is_usable= predicate; it adds
+   neither per-host validation nor another stamp or polling mechanism.
+   Unchanged providers reuse their state; failed freshness checks take the
+   ordinary =load_request= path. Missing snapshots remain an explicit
+   =allow_missing= policy choice, with authorities and revision pins preserved.
+2. Publication guard: completion must match both current selection and
+   request generation before pending admission or publication. Cancellation,
+   rapid revisits and the =is_selected=/shown shortcuts are included. The
+   retained candidate stays undisplayed while validation is pending, so it
+   cannot appear stale and then be corrected. The gated late-result test
+   must prove the named guard while preserving provider ownership.
+3. Scope: only =preview.rs=, its existing fixtures and named affected docs
+   remain allowed. Global =Navigation::reuse= semantics, monitor, event-loop,
+   frame-state, async-open and entry projection edits are excluded. A required
+   navigation ownership helper triggers a justified scope request rather
+   than an unplanned implementation. This resolves the overbroad path list.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a18132-b73c-70c4-9100-2cdaec040b04
+:ADDED: [2026-10-27 Tue 23:29]
+:END:
+The buffer switcher can select a buried generated or retained-only session
+provider with no =Target::text= or preparation. Its resource has no backing
+path, so the current branch sends it to the file predicate, which rejects it;
+a fresh file load may not exist. Treating every resource without a backing
+path as generated would also admit an unverified file snapshot.
+
+[[file-rev:8336b38a:src/tui/navigation.rs][Buffer::is_memory_only]]
+already owns the distinction using the mode's
+special, generator and entries capabilities. It is private to navigation.
+May the allowed paths include =src/tui/navigation.rs= solely to expose that
+existing method to =Preview=, so the shared admission can preserve session
+providers without copying its rule? No change to =Navigation::reuse= is
+needed. The approved visibility change preserves that boundary.
+
+The real-file focused tests and terminal checks passed; full workspace tests
+passed before rebase. The rebase to main moved the commit to =f83e2ecd=.
+The earlier fast comparison stopped before the candidate build when main
+advanced; the completed comparison is recorded below.
+
+Supervisor decision (2026-10-27): approved. Add =src/tui/navigation.rs= only
+to widen the visibility of =Buffer::is_memory_only= for =Preview=; do not
+change its body or =Navigation::reuse=.
+
+The generated-buffer regression and full workspace tests passed on
+=40a6009e=. The fast-tier instruction guard passed against =cc21e613= on
+core 20 with an interleaved A/A null; it makes no latency claim. The later
+rebase to =341a1873= changes only card and lane files, so this comparison
+covers the same source change. Formatting, strict clippy and the full
+workspace tests pass on the final rebased tip =f179efa5=.
+
+** Review 2026-10-28
+:PROPERTIES:
+:ID: org:01a18156-6d6c-7196-9f01-881ae999ee61
+:ADDED: [2026-10-28 Wed 00:08]
+:END:
+Fix first =f179efa5=. One defect.
+
+1. P2, copied buried-provider fixture setup in
+   [[file-rev:f179efa5:src/tui/preview.rs][preview.rs:3837-3876]].
+   =buried_generated_preview_keeps_its_session_provider= and
+   =changed_buried_preview_reloads_from_disk= repeat the same =Request=
+   construction, dimensions, picker policy and =load_request= setup before
+   burying the result. Factor that setup once in the existing test module,
+   parameterized by target; keep the generated-resource identity assertion,
+   original-resource capture and both distinct test scenarios. Do not delete
+   either regression or introduce another loader/fixture implementation.
+
+The production route follows the approved plan. Kept reuse and
+=Navigation::reuse='s buried/attached result both enter =admit_retained=.
+It calls =ResourceData::retained_file_is_usable= on a =WorkerJob= and falls
+back through the existing =request_load= / =load_request= route. No metadata
+call or new freshness predicate runs on UI. =Buffer::is_memory_only= changes
+visibility only; its body and =Navigation::reuse= are unchanged. Generated,
+authority-backed, revision-pinned and missing-snapshot policy remain explicit.
+
+Validation owns its retained provider while pending. Completion must match
+both =request_generation= and the selected target before =set_pending=;
+selection changes and closure retire the old validation without publishing
+it. The returning-preview handling removes a matching old shown/superseded
+candidate before freshness admission, preventing a rapid revisit from using
+those shortcuts to display it first. Ordinary readiness remains the final
+publication gate. Loader and validation tests share =wait_test_gate= rather
+than copying the worker gate loop. No new per-frame traversal appears.
+
+Baseline proof: transplanted the two added disk-change regressions onto the
+exact base =341a1873= and ran their shared filter. Both fail waiting for the
+ordinary fresh-load gate: baseline kept and buried reuse never starts that
+load. Also verified failure with only validation bypassed. Restored source
+and the reviewed detached tip; the worktree is clean. The worker records the
+passing regressions, cancellation/generated coverage, formatting, strict
+clippy and full workspace checks on the final tip.
+
+Independently repeated the C761 steps in private terminals for =x d= and
+=C-x b= at 100 and 54 columns: preview A, move to B, append a marker to A,
+then reselect A immediately. All four cases display the new marker; screen
+polling observed no old-only A preview during the revisit. Cancellation
+returns to B. Opened all four screenshots: selected rows, original body,
+changed marker and desktop/phone layout are readable. The private server and
+all viewers were stopped; disposable fixtures/screenshots were removed.
+
+Inspected the fast-tier receipt: core 20, interleaved A/A and instruction-only
+motion gate pass. The measured control/candidate source is identical to the
+assigned base/final rebased source respectively; later differences are card
+bookkeeping. This is a regression guard, not a preview-latency claim. No
+measurement was repeated. Consolidate the copied fixture setup before landing.
+
+** Review fix
+:PROPERTIES:
+:ID: org:01a18159-243c-777b-a6ec-22c27740ad93
+:ADDED: [2026-10-28 Wed 00:11]
+:END:
+The two buried-provider regressions share one target-parameterized loading
+fixture; both retain their distinct assertions. The fix is =a929fb09= after
+rebasing the implementation to =54b9215c=. Focused preview tests, formatting,
+strict clippy and the full workspace suite pass on the rebased tip.
