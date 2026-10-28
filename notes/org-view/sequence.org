@@ -73,7 +73,6 @@ Duplication found by the code volume audit of 2026-10-27 comes first,
 lowest risk to highest.
 
 
-- [[file:../C762/index.org][C762]] — Views prepare the pages above and below while idle.
 - [[file:../C959/index.org][C959]] — Retained-bytes capability for preview providers.
 - [[file:../C960/index.org][C960]] — Post-presentation admission reaches overlay entry windows.
 - [[file:../C672/index.org][C672]] — Share the syntax capture colour table across source views.
