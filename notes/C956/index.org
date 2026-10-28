@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C956
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Split from C775 (2026-10-27 research)
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,35 @@
 :ID: org:01a17fa9-7cd5-7398-a239-88fa2a256613
 :ADDED: [2026-10-27 Tue 16:19]
 :END:
+:CLOCK:
+CLOCK: [2026-10-27 Tue 17:14]--[2026-10-27 Tue 17:17] => 0:03
+CLOCK: [2026-10-27 Tue 17:18]--[2026-10-27 Tue 17:22] => 0:04
+CLOCK: [2026-10-27 Tue 17:23]--[2026-10-27 Tue 17:29] => 0:06
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-27 Tue 17:13]
+  Agent: opus-5.5-medium
+  Session-ID: cfa308e1-f029-4de4-bc49-ddc96bca1458
+- Clock-in [2026-10-27 Tue 17:14]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17fdb-2aaa-7193-80fa-b652f997c784
+- Clock-out [2026-10-27 Tue 17:17]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17fdb-2aaa-7193-80fa-b652f997c784
+- Clock-in [2026-10-27 Tue 17:18]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17fdb-2aaa-7193-80fa-b652f997c784
+- Clock-out [2026-10-27 Tue 17:22]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17fdb-2aaa-7193-80fa-b652f997c784
+- Clock-in [2026-10-27 Tue 17:23]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17fdb-2aaa-7193-80fa-b652f997c784
+- Clock-out [2026-10-27 Tue 17:29]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17fdb-2aaa-7193-80fa-b652f997c784
+- Card state STARTED → DONE [2026-10-27 Tue 17:29]
+  Note: no defect; landed 5cef9dfb (docs + serial-batch test)
   Agent: opus-5.5-medium
   Session-ID: cfa308e1-f029-4de4-bc49-ddc96bca1458
 :END:
@@ -25,31 +52,45 @@
 :ADDED: [2026-10-27 Tue 16:19]
 :END:
 
-Split from [[file:../C775/index.org][C775]] (2026-10-27): the directory search part.
-The source-highlighting part folded into [[file:../C793/index.org][C793]];
-the opener is [[file:../C955/index.org][C955]].
+Where: the directory view's content search (typing a query that filters a
+directory's files by their contents), and the shared code that runs child
+processes and reads their output.
+
+The worry being checked: an earlier card claimed that one content query
+starts about sixteen =rg= processes at once, more than the worker pool keeps
+parked, so a first query starts about seven new threads and each edit of the
+query three to seven more. New threads cost memory, and in the browser build
+each one is a new Web Worker costing about 50 to 100 ms.
+
+What the code does today, per research on main =fadc49f8=:
+- The search does not fan out. =prefilter= and =bounded_output= in
+  [[file-rev:fadc49f8:src/directory/content.rs][content.rs]] run =rg= one
+  batch at a time, each batch up to 128 files or 32 KiB of path arguments,
+  inside the query's existing worker job.
+- Each =rg= process gets two reader jobs, for its output and its errors, on
+  the pool's I/O lane
+  ([[file-rev:fadc49f8:src/worker.rs][run_command_with_policy]]).
+- The pool ([[file-rev:fadc49f8:src/worker/pool.rs][pool.rs]]) keeps three
+  idle I/O threads parked and starts a temporary extra thread when none is
+  free. A reader that has finished is not necessarily parked yet, and
+  cancelling a query lets the old query's readers wind down while the new
+  query's readers start. That overlap is the only route left to extra
+  thread starts.
+
+The question this card answers: does that overlap start excess threads in
+practice? If a real defect is proved in how readers retire, fix it narrowly
+in =src/worker.rs=. If not, the result is a written finding with tests that
+pin today's behaviour; no production change is made just to have one.
+
+Origin: one of three per-use threads that
+[[file:../C775/index.org][C775]] listed. The other two, the link opener and
+source highlighting, are separate cards; this card does not depend on them.
 
 * Scope and gate
 :PROPERTIES:
 :ID: org:01a17fa9-7cd5-7398-a239-88f8454f9d74
 :ADDED: [2026-10-27 Tue 16:19]
 :END:
-
-Refinement (vetted). Current behaviour: [[file-rev:fadc49f8:src/directory/content.rs][prefilter and bounded_output]]
-run rg serially, batching at 128 files or 32 KiB of path arguments.
-Current =bounded_output= uses =run_streaming=, not the historical
-=run_bounded= noted earlier in C775. There is no sixteen-process
-simultaneous fan-out in that loop.
-[[file-rev:fadc49f8:src/directory/query.rs][Query preparation]]
-executes the search inside its existing worker.
-[[file-rev:fadc49f8:src/worker.rs][run_command_with_policy and pipe readers]]
-submit stdout/stderr jobs on the I/O lane; consuming EOF or dropping a
-channel does not prove that a thread has completed its retirement and is
-parked for reuse. Cancellation permits old/new query retirement overlap.
-[[file-rev:fadc49f8:src/worker/pool.rs][Pool submit and retirement]]
-retains three resident I/O threads and starts overflow when none is idle.
-Resident capacity bounds retained idle memory, not active jobs or cumulative
-starts. The old seven-thread claim is not revalidated by this research.
 
 Allowed paths: The new card's notes and =docs/context/background-work.org=,
 =docs/context/navigation-and-pickers.org= first. Deterministic test-only
@@ -66,7 +107,7 @@ per-directory process wrappers and timing-driven thread-count assertions.
 No pool policy changes or unbounded joins on pipes or retired jobs.
 
 Done when:
-- [ ] Trace query ownership through replacement, process-group termination,
+- [X] Trace query ownership through replacement, process-group termination,
   stdout/stderr delivery and pool retirement. Separate total rg launches,
   simultaneous child groups, active reader jobs, parked threads and
   cumulative new starts. State which bound is per query, per directory
@@ -77,7 +118,7 @@ Done when:
   reader finishes sending and before the pool advertises it idle.
   Establish a derived bound with explicit owner/concurrency/retirement
   assumptions, or record that none follows from current scheduling.
-- [ ] If a real excessive-overlap defect is proved, first demonstrate the
+- [X] If a real excessive-overlap defect is proved, first demonstrate the
   failing regression, then repair only its finite generic reader lifecycle.
   Retain cancellation and deadlines; no waiting forever for an escaped
   descendant's pipe. If no defect is proved, complete with the documented
@@ -90,14 +131,14 @@ Done when:
   content filtering, rapid edits, clear/cancel, closing and reopening the
   directory and adjacent previews. Inspect screen text and opened
   screenshots, then clean up private viewers/children.
-- [ ] A documentation/test-only disposition requires no performance run.
+- [X] A documentation/test-only disposition requires no performance run.
   If production retirement changes, run exactly one retained-release
   directory-reuse-quick comparison with bench_ab.py --motion-quick and its
   A/A null on the assigned core. It guards shared UI paths; deterministic
   overlap fixtures establish the search bound, not that workload. Add no
   thread-start timing or browser latency study. New hot loops need the
   required allocation regression.
-- [ ] Standard code/docs checks and final-tip workspace tests pass. Replace
+- [X] Standard code/docs checks and final-tip workspace tests pass. Replace
   obsolete fan-out wording in the owning context with the actual proven
   assumptions and limitations. Never call a resident cap a starts cap.
 
@@ -108,29 +149,187 @@ executor, or a guarantee under arbitrary concurrent owners. Two approaches
 or about two hours without a proved bound/failing case ends the investigation;
 return the evidence and the smallest next design question.
 
-* TODO Ownership trace
+* DONE Ownership trace
 :PROPERTIES:
 :ID: org:01a17fa9-7cd5-7398-a239-88f7574c7034
 :ADDED: [2026-10-27 Tue 16:19]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-27 Tue 17:16] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17fdb-2aaa-7193-80fa-b652f997c784
+:END:
 
 Derive the current operation and retirement bounds; identify whether the historical per-query claim describes a defect.
 
-* TODO Controlled overlap
+
+Trace at =19b1ff5d258a=: the historical seven-thread claim does not
+follow from the current lifecycle. No generic retirement defect is proved
+by this ownership trace. The candidate disposition is serial batching with
+scheduling-dependent reader retirement; characterization remains task 2.
+
+Ownership and cancellation:
+- [[file-rev:19b1ff5d258a:src/tui/entry_view.rs][EntryWindow::schedule_for]] starts one finite query job per changed
+  window request. The replacement is spawned before assignment drops the
+  previous handle. Drop sets cancellation; it neither joins the old job nor
+  waits for its child or readers. Attached windows have independent jobs.
+- [[file-rev:19b1ff5d258a:src/directory/query.rs][Facts::prepare_query_view]] calls content search synchronously on that
+  existing query worker. Absent or pending content starts no content rg.
+- [[file-rev:19b1ff5d258a:src/directory/content.rs][search_with_limits and prefilter]] run one listing command, then
+  sequential prefilter batches, then verify snapshots without more rg.
+  Each batch takes at most 128 paths and normally at most 32 KiB of path
+  arguments. A single oversized path is admitted alone, so 32 KiB is not
+  an unconditional argv byte bound. Each batch advances by at least one.
+- [[file-rev:19b1ff5d258a:src/worker.rs][run_command_with_policy and OwnedChild]] give each native child its own
+  process group. Normal exit, callback stop, cancellation and deadline
+  kill that group before reaping its leader and returning. The leader
+  reserves the group ID until cleanup. This covers in-group descendants,
+  not a descendant that deliberately escapes the group.
+- The query permit checks cancellation before search and each batch. Each
+  command has a ten-second deadline capped by the query job's fifteen-second
+  deadline. The runner polls at five milliseconds and drains with explicit
+  200-millisecond grace deadlines; these are cooperative scheduling limits,
+  not bounds on how soon an unscheduled thread executes or retires.
+
+Derived counts, with successful launches no greater than attempted ones:
+- Per query generation, let N be eligible paths after listing and metadata
+  checks, and B be actual prefilter batches. Launches L are at most 1+B,
+  where B is zero without a compiler prefilter and otherwise B <= N.
+  The default N <= 50,000 gives L <= 50,001. With nonempty paths and no
+  early termination, B >= ceil(N/128); path bytes can increase B.
+  A cancelled, failed or capped search may launch fewer commands.
+- Per generation, at most one owned child group is live at once. Each
+  successful run submits two I/O reader jobs and no stdin writer. Thus at
+  most 2L reader submissions belong to one generation; the coarse default
+  ceiling is 100,002. This is a finite operation bound, not a useful warm
+  thread guarantee. Serial commands alone do not imply only two unretired
+  reader jobs, since earlier commands can return before pool retirement.
+- For G query generations whose workers have not settled, simultaneous
+  owned directory-search groups are at most G. One window retains one
+  current query handle but can leave multiple cancelled generations
+  unsettled. There is no fixed G per directory owner under arbitrary
+  replacement scheduling. Arbitrarily many owners have no global bound.
+
+Reader delivery and retirement:
+- Each reader has a four-slot channel, a 64 KiB read buffer and at most one
+  pending chunk. Stdout streams into the directory callback's bounded
+  prefix; stderr retains a 16 KiB diagnostic prefix and discards excess.
+  EOF disconnects the sender, read errors set failure state, and output
+  caps stop the command while preserving the existing partial indicator.
+- Receiver drop unblocks a pending send, and StopReaders sets stop flags.
+  Neither interrupts a currently blocked read from an escaped descendant.
+  The runner's bounded drain can return without reader closure. A reader
+  that disconnects has also not necessarily completed wrapper destruction,
+  thread-name reset and the pool transition to idle or exit.
+- [[file-rev:19b1ff5d258a:src/worker/pool.rs][submit_to, run_thread and next_task]] reuse an advertised idle slot or
+  start another thread immediately. At most three I/O residents are kept;
+  overflow threads execute one job and exit. Residents advertise idle
+  before allocator collection, so collection after that publication is not
+  the missing-idle interval. A job claimed during collection waits for that
+  resident's collection to return before execution.
+- For an explicit workload bound, let C be concurrent command calls and R
+  be returned calls with any reader not yet advertised idle or exited.
+  Directory readers not retired number at most 2(C+R). With J unretired
+  unrelated I/O jobs, live I/O threads are at most 3+2(C+R)+J, including
+  parked residents. These counts include post-send teardown, not just
+  readers currently blocked in read or send. No scheduling-independent
+  constant R follows from EOF, channel drop, process-group cleanup or the
+  three resident slots.
+- Over a finite observation containing L launches, directory readers cause
+  at most 2L new starts, and may reuse threads instead. Including prewarm
+  and unrelated I/O submissions gives at most 3+2L+Jtotal starts from a
+  fresh isolated pool. Repeated replacement and overflow can increase
+  cumulative starts indefinitely across an owner's lifetime, even if each
+  generation completes and only three idle residents remain afterward.
+
+No production change is justified by these counts. A smaller constant
+requires explicit bounds on concurrent generations and retirement backlog,
+or a different admission/retirement guarantee. The supervisor accepted this
+trace and replaced the proposed barrier characterization with the narrower
+serial-batching check recorded under Controlled overlap.
+
+The trace review at =19b1ff5d258a= had no source or worktree documentation
+edits. Formatting, workspace clippy with warnings denied, full workspace
+tests and =c check= passed for that trace-only result.
+
+* DONE Controlled overlap
 :PROPERTIES:
 :ID: org:01a17faa-28a6-74de-9587-c01b9b3deab3
 :ADDED: [2026-10-27 Tue 16:20]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-27 Tue 17:20] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17fdb-2aaa-7193-80fa-b652f997c784
+:END:
 
 Extend isolated fixtures, distinguish process count from reader overlap and choose documented disposition or narrow repair.
 
-* TODO Acceptance
+
+Supervisor decision (2026-10-27) replaces this task's remaining broader
+Done-when fixture requirements: no production change, no new scheduling or
+overlap harness, and at most one focused serial-batching check if existing
+coverage does not already pin it. The accepted disposition is serial batching
+with scheduling-dependent reader retirement, with no defect proved.
+
+[[file-rev:5cef9dfb:src/directory/content/tests.rs][Existing content coverage]] was reviewed first:
+- =bounded_batches_preserve_option_like_and_newline_filenames= exercises
+  multiple prefilter batches and preserves option-like and newline names,
+  but did not check whether previous child groups were gone.
+- =file_predicate_precedes_reads_and_empty_targets_never_search_root= pins
+  early path filtering and empty prefilter input, not serialization.
+- =cancellation_is_checked_before_listing_or_loading= pins cancellation
+  before subprocess admission, not a retirement or starts bound.
+
+The existing multi-batch test now runs in an isolated process and wraps the
+real rg executable. Before each invocation it checks that all recorded prior
+rg process groups are gone; it also requires one listing and two prefilter
+invocations. Its original result and raw-filename assertions remain. No new
+test or production instrumentation was added, and it makes no claim about
+reader-thread retirement. The focused test passes.
+
+* DONE Acceptance
 :PROPERTIES:
 :ID: org:01a17faa-28a6-74de-9587-c01a88aad699
 :ADDED: [2026-10-27 Tue 16:20]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-27 Tue 17:22] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17fdb-2aaa-7193-80fa-b652f997c784
+:END:
 
 Verify result/cancellation parity and both terminal widths; run the one quick guard only if production code changes, plus code/docs gates. Record the finite conclusion and explicit concurrency assumptions.
+
+
+Supervisor decision (2026-10-27) replaces this task's remaining broader
+Done-when requirements with directory content filtering, rapid edits and
+clear at 100 and 54 columns, opened screenshots, documentation/code gates
+and one final-tip workspace run after rebase. No performance run applies to
+this documentation/test-only disposition. The broader overlap, error/cap and
+additional navigation fixture requirements are superseded, not claimed as
+newly verified.
+
+
+At 100 and 54 columns, the private terminal displayed the expected Rust and
+Org results for =# needle=. Rapid replacement through matching and absent
+predicates settled on =# amber= with only the Markdown result and its correct
+preview. =C-u= restored all entries, root focus and blank preview at both
+widths. Screen text was checked and all six screenshots were opened: tree
+connectors, highlights, preview separation and the bottom query row aligned
+without escape residue or stale results. The private server and viewer
+were stopped. No performance run was made.
+
+The owning background-work and navigation contexts now state serial batching,
+two readers per process, three retained I/O residents, exiting overflow and
+the absence of a fixed replacement/retirement bound. A search of current
+README, AGENTS, docs and performance text found no remaining sixteen-process,
+seven-thread or fan-out claim. Historical card evidence remains historical.
+
+- [X] Filtering, rapid edits and clear at both terminal widths.
+- [X] Screen text and opened screenshots at both widths.
+- [X] Private terminal cleanup.
+- [X] Documentation/test-only disposition; no production or pool changes.
 
 * COMMENT grooming
 :PROPERTIES:
@@ -144,3 +343,11 @@ Verify result/cancellation parity and both terminal widths; run the one quick gu
 :ADDED: [2026-10-27 Tue 16:20]
 :END:
 Vetted by the supervisor and merged into the card body.
+
+
+Final revision =5cef9dfb= records the documentation and existing-test update.
+After rebase onto main, formatting, workspace clippy with warnings denied,
+the complete workspace tests and the documentation check pass at this tip.
+The temporary terminal fixture and screenshots were removed after review.
+The original broader fixture and navigation checkboxes stay unticked where
+the supervisor decision superseded them.
