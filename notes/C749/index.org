@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C749
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C744
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,12 @@
 :END:
 :CLOCK:
 CLOCK: [2026-10-21 Wed 17:29]--[2026-10-21 Wed 17:29] => 0:00
+CLOCK: [2026-10-27 Tue 22:13]--[2026-10-27 Tue 22:13] => 0:00
+CLOCK: [2026-10-27 Tue 22:19]--[2026-10-27 Tue 22:51] => 0:32
+CLOCK: [2026-10-27 Tue 22:55]--[2026-10-27 Tue 23:03] => 0:08
+CLOCK: [2026-10-27 Tue 23:07]--[2026-10-27 Tue 23:09] => 0:02
+CLOCK: [2026-10-27 Tue 23:10]--[2026-10-27 Tue 23:11] => 0:01
+CLOCK: [2026-10-27 Tue 23:29]--[2026-10-27 Tue 23:37] => 0:08
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -25,6 +31,46 @@ CLOCK: [2026-10-21 Wed 17:29]--[2026-10-21 Wed 17:29] => 0:00
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
 - Card state TODO → STARTED [2026-10-27 Tue 22:12]
+  Agent: opus-5.5-medium
+  Session-ID: 709ab492-e1e9-4f79-acb0-dff21820886f
+- Clock-in [2026-10-27 Tue 22:13]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180ed-0074-7341-8e2c-9d20c5372935
+- Clock-out [2026-10-27 Tue 22:13]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180ed-0074-7341-8e2c-9d20c5372935
+- Clock-in [2026-10-27 Tue 22:19]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180ed-0074-7341-8e2c-9d20c5372935
+- Clock-out [2026-10-27 Tue 22:51]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180ed-0074-7341-8e2c-9d20c5372935
+- Clock-in [2026-10-27 Tue 22:55]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180ed-0074-7341-8e2c-9d20c5372935
+- Clock-out [2026-10-27 Tue 23:03]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180ed-0074-7341-8e2c-9d20c5372935
+- Clock-in [2026-10-27 Tue 23:07]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180ed-0074-7341-8e2c-9d20c5372935
+- Clock-out [2026-10-27 Tue 23:09]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180ed-0074-7341-8e2c-9d20c5372935
+- Clock-in [2026-10-27 Tue 23:10]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180ed-0074-7341-8e2c-9d20c5372935
+- Clock-out [2026-10-27 Tue 23:11]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180ed-0074-7341-8e2c-9d20c5372935
+- Clock-in [2026-10-27 Tue 23:29]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180ed-0074-7341-8e2c-9d20c5372935
+- Clock-out [2026-10-27 Tue 23:37]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180ed-0074-7341-8e2c-9d20c5372935
+- Card state STARTED → DONE [2026-10-27 Tue 23:38]
+  Note: landed 9f454453 e3f9c07e; width-only resize first frame 9.8->6.5 ms
   Agent: opus-5.5-medium
   Session-ID: 709ab492-e1e9-4f79-acb0-dff21820886f
 :END:
@@ -86,19 +132,19 @@ Out of scope: Cross-snapshot discovery reuse, query narrowing/expansion, compact
 initial pane sizing and a generic mode/type switch in the entry controller.
 
 Done when:
-- [ ] Supervisor accepts the split before implementation.
-- [ ] A failing-on-main counted-layout regression projects the same immutable
+- [X] Supervisor accepts the split before implementation.
+- [X] A failing-on-main counted-layout regression projects the same immutable
   facts/query/selection/row budget at two widths and proves one logical layout
   with separate row formatting; results equal independent full projections.
-- [ ] A small generic projection capability/default lets the directory query
+- [X] A small generic projection capability/default lets the directory query
   retain its logical plan without a directory-specific entry-controller branch.
   Height, selected entry, query, facts revision and layout policy invalidate it.
-- [ ] Narrow/wide labels, joined paths, omission/count rows, Unicode, match
+- [X] Narrow/wide labels, joined paths, omission/count rows, Unicode, match
   spans, initial focus and keyboard/pointer targets remain identical to full
   projection. Changed height/selection and cancelled jobs take the valid path.
-- [ ] Retained plans have explicit owner/lifetime and bounded capacity; warm
+- [X] Retained plans have explicit owner/lifetime and bounded capacity; warm
   drawing/idle polling still do no layout or allocation.
-- [ ] Private-terminal x d checks at 100 and 54 columns exercise first preview
+- [X] Private-terminal x d checks at 100 and 54 columns exercise first preview
   narrowing, selection and resize, with opened screenshots. One named
   comparison, width-only directory A/B on ~/src, uses retained interleaved/A-A
   controls and output parity; obtain quiet-host approval for timing.
@@ -111,29 +157,215 @@ layout pass. Do not skip discovery validation to satisfy the unsplit gate.
 Decision (supervisor, 2026-10-21): split approved. This card is width-only reuse under the same facts and query owner; invisible discovery completion moved to
 [[file:../C794/index.org][C794]].
 
-* TODO Logical-plan regression
+* DONE Logical-plan regression
 :PROPERTIES:
 :ID: org:01a15f53-a836-713b-9062-30a498a36950
 :ADDED: [2026-10-21 Wed 09:38]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-27 Tue 23:37] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180ed-0074-7341-8e2c-9d20c5372935
+:END:
 
 Identify exact plan inputs and compare two-width reuse against the full projection oracle.
 
-* TODO Same-owner reuse
+** Plan
+:PROPERTIES:
+:ID: org:01a180ed-8ac4-74a2-bc5e-a19575d8c3b9
+:ADDED: [2026-10-27 Tue 22:13]
+:END:
+- Existing owners: =summary::project= builds retained and selection-eligible
+  nodes, calls the single =summary::layout=, then builds sibling continuations
+  and formats rows. =FirstFramePlan::admits= and =PreviewPlan::level= also
+  call that layout for bounded discovery; keep those callers on it. The
+  ordered zoxide =path_tree= is a different adapter. Entry speculative open
+  and chrome preparation retain different products, not this logical plan.
+- Split the existing summary projection at the width boundary, retaining its
+  width-independent layout and continuation decisions under the immutable
+  directory facts/query owner. Extend the existing =EntryQuery= projection
+  capability with a generic default as needed; =DirectoryQueryProjection=
+  delegates to that one directory plan, with no controller type branch.
+  Keep one bounded plan per owner, keyed by row budget, selection and layout
+  policy; query and facts revision are implicit in owner identity. Never retain
+  per-width trees. Preserve the existing layout function for discovery callers
+  and expose the logical result so C794 can later prove cross-revision reuse.
+- Account for overlapping cancelled workers: publish only complete plans,
+  check cancellation, and ensure an older request cannot replace a newer valid
+  plan. Worker-owned synchronization and retirement must not add layout or
+  allocation to drawing or idle polling; include retained bytes in accounting.
+- First add a counted-layout regression against independent full projections
+  at two widths, extending existing directory fixtures. Cover invalidation,
+  cancellation, row metadata and targets, Unicode, joins and omissions.
+  Then implement the split and run the card's code and docs gates, terminal
+  checks at both widths, and the named retained A/B with parity and A/A;
+  request quiet-host approval before timing. Document the owner and C794
+  boundary in the navigation context.
+
+** Plan review 2026-10-27
+:PROPERTIES:
+:ID: org:01a180f1-df31-72a5-8e09-284129a82ea1
+:ADDED: [2026-10-27 Tue 22:18]
+:END:
+Approve. No defects. Independently checked code at =ae17b17e=; no builds.
+
+1. Existing algorithm: =Facts::project= in =directory/query.rs= delegates to
+   =summary::project=. That function builds retained/eligible nodes, resolves
+   selection, calls =layout= and computes sibling continuations before
+   formatting row text. Columns affect joined-label elision and content
+   excerpt placement later, not logical visibility/join decisions. Splitting
+   this boundary preserves one layout algorithm and redoes width-dependent
+   text/highlights rather than retaining width-specific trees.
+2. Discovery callers: =FirstFramePlan::admits= calls the same =layout= on
+   depth changes; =PreviewPlan::level= calls it for each permitted height.
+   Preserve those callers and their distinct discovery responsibilities.
+   No second first-frame/preview layout implementation is proposed.
+3. Owner and invalidation: =DirectoryQueryProjection= already owns an
+   immutable facts snapshot and =QueryFacts= and implements the generic
+   =EntryQuery::project= capability. =schedule_for= already reuses those
+   query facts on geometry-only changes. The proposed plan stays under
+   directory facts/query ownership and summary layout; the entry adapter
+   delegates without a directory-kind switch. Row budget, selected path and
+   policy key the bounded plan; query/snapshot owner replacement invalidates
+   it. Cancellation-safe publication and retained-byte accounting remain
+   necessary, including overlapping workers.
+4. C794 boundary: exposing the complete logical result and its inputs lets
+   C794 prove conservative equivalence across discovery revisions later.
+   That proof must include identity/order, hierarchy/child state, eligibility,
+   selection, budget and summary metadata, as its card requires. C749 neither
+   crosses snapshots nor equates plans by painted text. The plan therefore
+   supplies a consumable prerequisite without implementing the follow-up.
+5. Gate: use the existing directory fixtures and independent full-projection
+   oracle to count one layout across two widths. Check joins, omissions,
+   Unicode, highlights and raw targets, plus changed height/selection and
+   cancellation. Warm drawing/idle paths remain allocation-free. The named
+   =width-only directory A/B= on =~/src=, retained interleaved/A-A controls,
+   output parity and 100/54 terminal checks remain this card's acceptance;
+   quiet-host approval precedes timing. The split is already approved.
+
+** Verification
+:PROPERTIES:
+:ID: org:01a180fd-9845-7674-a968-264f7b30beeb
+:ADDED: [2026-10-27 Tue 22:31]
+:END:
+The directory query retains one plan with its immutable snapshot. A new row
+budget or selected path replaces it; width only formats rows again. The
+existing generic entry-query projection carries this capability. The layout
+function remains shared with bounded discovery. The regression compares both
+widths to independent full projections and covers invalidation and cancellation.
+
+The implementation is commit =2d148308= (+254 lines). Formatting,
+workspace clippy and the full workspace tests passed on the rebased tip. Private
+terminal checks at 100 and 54 columns exercised =x d=, preview, selection and
+resize; opened screenshots showed the expected tree connectors and preview.
+The regression also checks omission-row parity at both widths. The retained
+width-only comparison is recorded under acceptance.
+
+
+** Review 2026-10-27
+:PROPERTIES:
+:ID: org:01a1811e-acaa-758f-83a5-c015baac380d
+:ADDED: [2026-10-27 Tue 23:07]
+:END:
+Fix first =87b158ff=. One defect; review is before the wall-time comparison.
+
+1. P2, duplicated cancellation fixture in
+   [[file-rev:9f454453:src/directory/tests.rs][directory/tests.rs:945-965]].
+   The new plan case recreates the existing
+   =depth_limit_and_worker_cancellation_are_observed= setup at lines
+   1270-1286: three channels, a started worker blocked on release, dropping
+   its job, releasing it, and receiving the cancelled operation's error.
+   This is a second implementation of the same gated-cancellation fixture.
+   Extract that setup once in this test module, parameterized by the
+   operation, and use it from both cases. Preserve the plan-count and
+   semantic-oracle assertions and the existing scan/depth coverage.
+
+Ownership and correctness: =QueryFacts= owns one mutex-protected completed
+=summary::Plan= for its immutable facts/query owner. Budget and selected path
+key replacement; columns only enter =summary::format=. New query or revision
+replaces the query owner. Construction and replacement run on projection
+workers; no tree walk or blocking plan lock enters drawing or idle polling.
+There are no per-width tree copies. =FirstFramePlan= and =PreviewPlan= still
+call the one =summary::layout= algorithm. The entry adapter changes only its
+existing generic =EntryQuery::project= implementation. C794 can extend this
+same plan/query owner with its conservative cross-revision proof; this commit
+neither crosses revisions nor substitutes painted-text equality.
+
+The existing fixtures compare reused narrow/wide rows, raw entry identities,
+depths, kinds, selected/matched/partial/overflow metadata and Unicode match
+spans with independent full projections. Height and selection rebuild the
+plan; the cancelled-permit case checks rejection before construction. No new
+per-frame loop appears: the existing worker layout and formatting loops are
+split, and the existing joined-projection allocation ceiling remains covered.
+
+Regression proof: restored the original full-layout projection route inside
+=project_reusing= while retaining test instrumentation. The joined-path test
+fails at line 768: layout count is 3 instead of 2 after two widths, including
+its initial independent oracle. Restored the source afterward. The worker's
+recorded formatting, clippy and full tests cover the exact branch tip.
+
+Private-terminal checks at 100 and 54 columns exercised =x d=, first-preview
+narrowing, keyboard selection and resize back to wide. Opened all three
+screenshots; connectors, Unicode labels, selection and complete file/directory
+previews agree. The private viewer was stopped. No wall-time measurement was
+started; the named retained width-only directory A/B remains an open gate.
+
+** Fix round 1
+:PROPERTIES:
+:ID: org:01a18120-dbe5-7054-92f3-0ed1be1ee842
+:ADDED: [2026-10-27 Tue 23:09]
+:END:
+Commit =d1ed0174= (-6 lines) shares the gated cancellation fixture between
+plan projection and discovery. Both cases retain their behavioral assertions.
+Formatting, workspace clippy, directory tests and the full workspace suite
+passed on the rebased tip. The retained candidate predates this test-only fix; its
+production code is unchanged by the fix.
+
+* DONE Same-owner reuse
 :PROPERTIES:
 :ID: org:01a1610c-90fb-754b-984f-ce63d8cbdebe
 :ADDED: [2026-10-21 Wed 17:39]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-27 Tue 23:37] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180ed-0074-7341-8e2c-9d20c5372935
+:END:
 
 retain the width-independent plan behind the existing generic query capability; leave formatting and publication ordinary.
 
-* TODO Acceptance
+* DONE Acceptance
 :PROPERTIES:
 :ID: org:01a1610c-90fb-754b-984f-ce62178672c5
 :ADDED: [2026-10-21 Wed 17:39]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-27 Tue 23:37] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180ed-0074-7341-8e2c-9d20c5372935
+:END:
 
 verify geometry/target parity, terminal behavior and the single comparison, then document the separate discovery follow-up.
+
+** Width-only comparison
+:PROPERTIES:
+:ID: org:01a18115-42a8-75a6-bd49-55d3e85f59d7
+:ADDED: [2026-10-27 Tue 22:56]
+:END:
+The retained comparison opened =~/src=, waited for its completed limited scan,
+and alternated widths 100 and 90 at fixed height and selection. Six rotating
+control, candidate and control-null rounds included warm-up and checked settled
+screen parity on core 17. Timing ended at the first completed PTY frame after
+resize. The counted-layout regression separately establishes reuse.
+
+The six-round median of each round's four-resize median was 9.785 ms for
+control and 6.534 ms for candidate. The median paired candidate/control ratio
+was 0.669; the paired A/A ratio was 0.998. Settled screens matched for every
+arm and round. The candidate is =87b158ff=; the later review fix changes test
+setup only. The control =0b55ef36= has the same runtime source as the branch
+base. These local PTY first-frame observations include scheduling and terminal
+emulation, and can precede projection-worker completion. They do not measure
+physical display or SSH latency; six rounds do not support tail claims.
 
 * COMMENT grooming
 :PROPERTIES:

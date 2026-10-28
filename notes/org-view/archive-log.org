@@ -760,6 +760,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-27 Tue 22:22] [[file:../C763/index.org][C763]] — landed 69e7ddf9 3a7f68e2 (code), 2309271c..d685121d (reroot observer); reroot ~9% faster, parity
 - [2026-10-27 Tue 23:22] [[file:../C760/index.org][C760]] — landed c74c32bf..a086bdce; warm scroll frame ~47->18.5us, harness instructions -30%; terminal step is C792
 - [2026-10-27 Tue 23:36] [[file:../C756/index.org][C756]] — CANCELLED: remaining probe cost immaterial: whole painter ~1% of instructions; baseline blocked by C962
+- [2026-10-27 Tue 23:38] [[file:../C749/index.org][C749]] — landed 9f454453 e3f9c07e; width-only resize first frame 9.8->6.5 ms
 * meta
 :PROPERTIES:
 :LANE:     org-view
