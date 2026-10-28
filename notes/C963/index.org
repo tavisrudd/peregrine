@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C963
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-10-28: prefer test subfolders to keep test bloat out of modules; audit by scripts/loc_split.py --audit
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 0285ec3f-d93a-4d9c-a4e8-7cb300e9ecfd
 :ID: org:01a18300-5550-77d2-a928-400e2e667287
 :ADDED: [2026-10-28 Wed 07:53]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-28 Wed 08:17]
+  Agent: opus-5.5-medium
+  Session-ID: 0285ec3f-d93a-4d9c-a4e8-7cb300e9ecfd
 :END:
 #+title: C963 — Move inline test modules into tests submodule files
 #+date: 2026-10-28
