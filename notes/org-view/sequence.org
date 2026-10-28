@@ -75,7 +75,6 @@ lowest risk to highest.
 
 - [[file:../C959/index.org][C959]] — Retained-bytes capability for preview providers.
 - [[file:../C960/index.org][C960]] — Post-presentation admission reaches overlay entry windows.
-- [[file:../C672/index.org][C672]] — Share the syntax capture colour table across source views.
 - [[file:../C678/index.org][C678]] — Window restore unfolds a folded heading in shared folds.
 - [[file:../C828/index.org][C828]] — Affinity planning on preferred-core hosts and inherited masks.
 - [[file:../C830/index.org][C830]] — TODO declarations from keyword elements.
