@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C967
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C761 found 2026-10-28 (codex-4): opening a file changed since its preview loaded keeps stale bytes; Tavis 2026-10-28: when we actually open a file it should be fresh
 :CREATED_BY: opus-5.5-medium
@@ -17,6 +17,9 @@ CLOCK: [2026-10-28 Wed 11:46]--[2026-10-28 Wed 11:47] => 0:01
 CLOCK: [2026-10-28 Wed 11:47]--[2026-10-28 Wed 11:59] => 0:12
 CLOCK: [2026-10-28 Wed 11:59]--[2026-10-28 Wed 12:13] => 0:14
 CLOCK: [2026-10-28 Wed 12:17]--[2026-10-28 Wed 12:18] => 0:01
+CLOCK: [2026-10-28 Wed 12:28]--[2026-10-28 Wed 12:28] => 0:00
+CLOCK: [2026-10-28 Wed 12:29]--[2026-10-28 Wed 12:47] => 0:18
+CLOCK: [2026-10-28 Wed 12:48]--[2026-10-28 Wed 12:48] => 0:00
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-28 Wed 11:36]
@@ -58,6 +61,28 @@ CLOCK: [2026-10-28 Wed 12:17]--[2026-10-28 Wed 12:18] => 0:01
 - Clock-out [2026-10-28 Wed 12:18]
   Agent: gpt-6.1-terra-high
   Session-ID: 01a183cc-73ab-7323-8c2d-21645579aa19
+- Clock-in [2026-10-28 Wed 12:28]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a183cc-73ab-7323-8c2d-21645579aa19
+- Clock-out [2026-10-28 Wed 12:28]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a183cc-73ab-7323-8c2d-21645579aa19
+- Clock-in [2026-10-28 Wed 12:29]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a183cc-73ab-7323-8c2d-21645579aa19
+- Clock-out [2026-10-28 Wed 12:47]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a183cc-73ab-7323-8c2d-21645579aa19
+- Clock-in [2026-10-28 Wed 12:48]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a183cc-73ab-7323-8c2d-21645579aa19
+- Clock-out [2026-10-28 Wed 12:48]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a183cc-73ab-7323-8c2d-21645579aa19
+- Card state STARTED → DONE [2026-10-28 Wed 12:48]
+  Note: 624f906c 5b187a23; review, screenshots opened
+  Agent: opus-5.5-medium
+  Session-ID: ae075190-c8d5-4080-8a29-7c58f8dc9ae8
 :END:
 #+title: C967 — Opening a file shows its current content
 #+date: 2026-10-28
@@ -337,12 +362,111 @@ Same-buffer acceptance remains the explicitly deferred second slice.
 No new comparison was run. Slice 1's remaining same-buffer limitation is
 recorded as its own task and is not a defect in this bounded review.
 
-* TODO Same-buffer acceptance witness
+* DONE Same-buffer acceptance witness
 :PROPERTIES:
 :ID: org:01a183d6-73e9-7513-8081-213172a9687f
 :ADDED: [2026-10-28 Wed 11:47]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-28 Wed 12:47] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a183cc-73ab-7323-8c2d-21645579aa19
 :END:
 After C761 lands, call the shared navigation opening witness from the
 same-buffer =None= branch of [[file-rev:a535ed91:src/tui/preview.rs][preview acceptance]]. Add a regression
 that changes the file after its same-buffer preview, accepts it and verifies
 that the current content opens; this path currently bypasses the witness.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a183fc-14a4-7026-84b1-4cf73adcafd6
+:ADDED: [2026-10-28 Wed 12:28]
+:END:
+- The duplication search found =Preview::accept= owns the shared window
+  preview acceptance, including both local mark and ordinary same-buffer
+  selection. It clears the selected target before returning =None=.
+  =accept_picked= already calls =record_opening_witness=; =FileMonitor= owns
+  its worker stat and typed mismatch, and the existing guarded reload owns
+  replacement. C761's retained admission and prefetch prepare previews; they
+  do not own opening freshness. Reuse these owners without a second check,
+  loader, per-picker path or change to the five-second policy.
+- Capture whether the selected target is the window origin before clearing it.
+  In the =None= acceptance branch, after restoring the origin and local view,
+  call =record_opening_witness= only for that same-buffer selection. Keep
+  cancellation, no selection and the transferred-provider path unchanged.
+- Extend the existing shared frame acceptance fixture to select the current
+  buffer, edit its file after the preview is ready, accept, and drive the
+  production monitor and reload handoff. Record its failure on =0683d872=
+  before the fix. Cover both ordinary and local-mark same-buffer selections,
+  and verify cancellation and no-selection do not schedule a check.
+- Run formatting, clippy, focused and full workspace tests on the rebased tip;
+  check the actual terminal at 100 and 54 columns with opened screenshots.
+  Update the navigation context and apply the required performance guard unless
+  the supervisor waives it for this slice.
+
+** Plan review 2026-10-28
+:PROPERTIES:
+:ID: org:01a183fd-4959-7547-8f58-40f8849e4a15
+:ADDED: [2026-10-28 Wed 12:29]
+:END:
+Approve the Same-buffer acceptance witness plan. No defects. Reviewed
+=codex/codex-2/C967= at current main =0683d872= after C761 landed.
+No builds, tests or measurements were run.
+
+1. Duplication first: the shared
+   [[file-rev:0683d872:src/tui/preview.rs][Preview::accept]] owns this same-buffer/local-mark return. Capture whether selection
+   names the origin before it is cleared, then add the one call to
+   [[file-rev:0683d872:src/tui/navigation.rs][record_opening_witness]] after restoring the origin/local view in the None branch.
+   This is the same witness operation already called by =accept_picked=.
+   Keep the transferred-provider branch unchanged so it emits no duplicate
+   witness; no picker-specific acceptance code or second check is needed.
+2. FileMonitor remains the only opening-check owner. Its existing worker
+   stat and typed mismatch use the existing guarded reload/pending visit.
+   Do not change C761's five-second admission, loaders or presentation.
+   The preview edit records intent only: no filesystem call, checksum,
+   direct worker launch or synchronous freshness check belongs there.
+3. Extend the existing shared frame acceptance fixture for ordinary and
+   local-mark same-buffer selections, preserving the production monitor
+   and reload handoff. On this main, the None branch emits no witness,
+   so the changed-file case still has the intended failing path. The planned
+   execution must establish that regression before the fix; this no-build
+   review does not claim it has been run. Reuse existing local-mark setup
+   and monitor settlement rather than copying either harness.
+4. Retain the planned cancel/no-selection negatives and explicitly cover
+   layout, focus, preview display and movement without acceptance. Assert
+   that neither a witness nor an opening check is created by those actions,
+   not merely that no reload finished. Only explicit same-buffer acceptance
+   should arm this check; normal subscription dirtiness retains its meaning.
+5. Previous complete content remains while the existing reload prepares and
+   publishes its replacement. The plan adds no loading state, spinner or
+   blank pane and no per-key system call. Keep both terminal widths, opened
+   screenshots, code checks, navigation-context update and the required
+   guard or recorded supervisor waiver as the implementation's gates.
+
+** Baseline
+:PROPERTIES:
+:ID: org:01a18400-ccad-758f-873c-7ac720e26465
+:ADDED: [2026-10-28 Wed 12:33]
+:END:
+On main =0683d872=, the same-buffer acceptance regression fails because the
+accepted preview publishes no opening witness. The current file remains the
+old resource and never enters the guarded reload handoff.
+
+** Result
+:PROPERTIES:
+:ID: org:01a1840d-e6b6-769b-87fc-4bcff44c05f5
+:ADDED: [2026-10-28 Wed 12:47]
+:END:
+Commit =5b187a23= sends both ordinary and local-mark same-buffer acceptance
+to the existing opening witness. The shared regression covers cancellation and
+empty selection as well as both accepted landings, and drives the monitor and
+guarded reload to current content.
+
+At 100 and 54 columns, accepting the current buffer after an on-disk edit
+replaced its old preview with the current content. Both screenshots showed the
+complete document and modeline. Org scrolling frame checks found no inconsistent
+frames at those widths. The fast instruction comparison passed with its A/A
+null; it measures motion rather than the acceptance itself.
+
+Formatting, clippy and workspace tests pass on the rebased tip. The first full
+run hit an unrelated owned-hover allocation assertion; the full retry passed.
