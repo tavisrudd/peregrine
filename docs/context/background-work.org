@@ -946,7 +946,9 @@ presentation. Its result uses the existing Retired wrapper and normal candidate
 readiness; unfinished preparation advances through existing entry collection,
 never a worker sleep/retry loop. Pending work reserves one of the retained
 provider slots, and cache eviction and rejection retire through that same
-owner. Selection or applicability changes cancel without joining, and a late
+owner. A cache entry's Provider envelope retains its lease outside the
+retired payload, preserving immediate runtime disposal on eviction or close.
+Selection or applicability changes cancel without joining, and a late
 result cannot enter retention or evict a current provider. The finite pair is
 consumed once per applicable key; no background freshness refresh is armed.
 

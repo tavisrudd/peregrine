@@ -1225,7 +1225,10 @@ to [[file:../../notes/C365/index.org][the mouse-command migration]].
   loop or periodic freshness refresh. Completed candidates retain their ready
   proof, search preparation and load time in the same four-provider cache.
   The in-flight reservation counts against that limit. Evicted, cancelled and
-  rejected products use shared worker retirement; the count does not bound
+  rejected products use shared worker retirement. Cache entries keep their
+  provider lease outside the retired payload: removing an entry immediately
+  disposes its registry runtime, while bulk destruction stays on a worker.
+  The count does not bound
   bytes, worker allocations or peak memory. Selection, entry resource/query/
   projection generations, owner, geometry, picker policy and faces reconcile
   before speculative results can enter retention. Each neighbour is attempted

@@ -24,6 +24,7 @@
 //! small traits in `buffer.rs`, and only the loader in `navigation.rs`
 //! picks a view for a file.
 
+use super::buffer_store::Provider;
 use super::entry_view::Retired;
 use super::navigation::{IntoOwnedBuffer, OwnedBuffer};
 use super::{
@@ -336,6 +337,39 @@ enum RetainedPreview {
     Prepared(Box<Pending>, Option<PrefetchKey>),
 }
 impl RetainedPreview {
+    /// The cache keeps the unique lease outside the retired payload. Dropping
+    /// an entry revokes its runtime on UI before worker-side bulk destruction.
+    fn retain(self) -> Provider<Retired<Self>> {
+        let mut identity = None;
+        let retained = self.map_buffer(|buffer| {
+            let (lease, payload) = buffer.split();
+            identity = Some(lease);
+            OwnedBuffer::provisional(payload.resource_key().into(), payload)
+        });
+        Provider::join(
+            identity.expect("one provider per retained preview"),
+            Retired::new(retained),
+        )
+    }
+
+    fn take(provider: Provider<Retired<Self>>) -> Self {
+        let (identity, retained) = provider.split();
+        retained.into_inner().map_buffer(|buffer| {
+            let (_, payload) = buffer.split();
+            OwnedBuffer::join(identity, payload)
+        })
+    }
+
+    fn map_buffer(self, map: impl FnOnce(OwnedBuffer) -> OwnedBuffer) -> Self {
+        match self {
+            Self::Loaded(target, buffer, kept) => Self::Loaded(target, map(buffer), kept),
+            Self::Prepared(mut candidate, key) => {
+                candidate.buffer = map(candidate.buffer);
+                Self::Prepared(candidate, key)
+            }
+        }
+    }
+
     fn target(&self) -> &Target {
         match self {
             Self::Loaded(target, ..) => target,
@@ -945,7 +979,7 @@ impl AuxiliaryPreview {
         self.engine.worker = None;
         self.engine.selected = None;
         for retained in &mut self.engine.kept {
-            retained.suspend();
+            retained.payload_mut().suspend();
         }
         if let Placement::Auxiliary {
             shown: Some(shown), ..
@@ -1500,7 +1534,7 @@ pub(super) struct Preview {
     /// A buffer for a selection the picker moved past, still readying. It
     /// is shown only when the next selection comes, if it is ready by then.
     superseded: Option<Box<Pending>>,
-    kept: Vec<Retired<RetainedPreview>>,
+    kept: Vec<Provider<Retired<RetainedPreview>>>,
     prefetch: Option<Prefetch>,
     prefetch_generation: [u64; 3],
     prefetch_enabled: bool,
@@ -1544,6 +1578,7 @@ impl Preview {
         let mut kept = std::mem::take(&mut self.kept);
         kept.retain(|retained| {
             retained
+                .payload()
                 .prefetched()
                 .is_none_or(|key| self.prefetch_key_matches(key))
         });
@@ -1552,7 +1587,8 @@ impl Preview {
 
     fn cancel_prefetch(&mut self) {
         self.prefetch = None;
-        self.kept.retain(|retained| retained.prefetched().is_none());
+        self.kept
+            .retain(|retained| retained.payload().prefetched().is_none());
     }
 
     fn needs_prefetch(&self) -> bool {
@@ -1601,7 +1637,10 @@ impl Preview {
             .filter_map(Option::take)
             .find(|target| {
                 !target.same(&work.key.selected)
-                    && !self.kept.iter().any(|old| old.target().same(target))
+                    && !self
+                        .kept
+                        .iter()
+                        .any(|old| old.payload().target().same(target))
             });
         let Some(target) = target else {
             return;
@@ -2351,9 +2390,9 @@ impl Preview {
         if let Some(index) = self
             .kept
             .iter()
-            .position(|kept| kept.target().same_buffer(&target))
+            .position(|kept| kept.payload().target().same_buffer(&target))
         {
-            let retained = self.kept.remove(index).into_inner();
+            let retained = RetainedPreview::take(self.kept.remove(index));
             self.admit_retained(target, retained, nav);
             return;
         }
@@ -2786,13 +2825,13 @@ impl Preview {
             Kept::Loaded(_) => {
                 self.kept.retain(|old| {
                     if self.options.publish_superseded {
-                        old.target().key != retained.target().key
+                        old.payload().target().key != retained.target().key
                     } else {
-                        !old.target().same_buffer(retained.target())
+                        !old.payload().target().same_buffer(retained.target())
                     }
                 });
                 self.make_room(1);
-                self.kept.push(Retired::new(retained));
+                self.kept.push(retained.retain());
             }
         }
     }
@@ -4121,9 +4160,9 @@ mod auxiliary_tests {
                 .engine
                 .kept
                 .iter_mut()
-                .find(|old| old.target().same(&selected))
+                .find(|old| old.payload().target().same(&selected))
                 .unwrap();
-            let RetainedPreview::Prepared(candidate, _) = &mut **retained else {
+            let RetainedPreview::Prepared(candidate, _) = &mut **retained.payload_mut() else {
                 panic!("retained source candidate");
             };
             candidate.since = candidate.clock.now() - STYLE_HOLD_LIMIT - Duration::from_secs(1);
@@ -4332,7 +4371,7 @@ mod auxiliary_tests {
         preview.prefetch_after_present([None, Some(neighbour.clone())]);
         preview.settle_prefetch_for_test();
         assert_eq!(preview.engine.kept.len(), 1);
-        let preparation_entries = match &*preview.engine.kept[0] {
+        let preparation_entries = match &**preview.engine.kept[0].payload() {
             RetainedPreview::Prepared(candidate, _) => {
                 assert!(candidate.configured.unwrap().picker.current_line);
                 assert!(
@@ -4430,17 +4469,17 @@ mod auxiliary_tests {
             .engine
             .kept
             .iter()
-            .any(|old| old.target().same(&target("left"))));
+            .any(|old| old.payload().target().same(&target("left"))));
         assert!(preview
             .engine
             .kept
             .iter()
-            .any(|old| old.target().same(&target("right"))));
+            .any(|old| old.payload().target().same(&target("right"))));
         assert!(!preview
             .engine
             .kept
             .iter()
-            .any(|old| old.target().same(&target("kept-0"))));
+            .any(|old| old.payload().target().same(&target("kept-0"))));
         assert_eq!(preview.engine.kept.len(), KEPT_LOADS);
         assert!(preview
             .engine
@@ -4494,9 +4533,16 @@ mod auxiliary_tests {
                 .unwrap()
                 .wait_ready();
             match invalidation {
-                "revision" => preview.set_prefetch_generation([1, 0, 0]),
-                "query" => preview.set_prefetch_generation([0, 1, 0]),
-                "folds" => preview.set_prefetch_generation([0, 0, 1]),
+                "revision" | "query" | "folds" => {
+                    let index = match invalidation {
+                        "revision" => 0,
+                        "query" => 1,
+                        _ => 2,
+                    };
+                    let mut generation = [0; 3];
+                    generation[index] = 1;
+                    preview.set_prefetch_generation(generation);
+                }
                 "resize" => preview.resize(54, 20),
                 // Change the captured face generation, without mutating the
                 // process-wide face table used by parallel tests.
@@ -4518,7 +4564,7 @@ mod auxiliary_tests {
                     .engine
                     .kept
                     .iter()
-                    .any(|old| old.target().same(&target("obsolete"))),
+                    .any(|old| old.payload().target().same(&target("obsolete"))),
                 "{invalidation}"
             );
         }
@@ -4558,7 +4604,7 @@ mod auxiliary_tests {
             .engine
             .kept
             .iter()
-            .any(|old| old.target().same(&next)));
+            .any(|old| old.payload().target().same(&next)));
     }
 
     #[test]
@@ -5086,9 +5132,9 @@ mod auxiliary_tests {
             .engine
             .kept
             .iter_mut()
-            .find(|old| old.target().same(&selected))
+            .find(|old| old.payload().target().same(&selected))
             .unwrap();
-        let RetainedPreview::Prepared(candidate, _) = &mut **retained else {
+        let RetainedPreview::Prepared(candidate, _) = &mut **retained.payload_mut() else {
             panic!("retained source candidate");
         };
         candidate.since = candidate.clock.now() - STYLE_HOLD_LIMIT - Duration::from_millis(100);
