@@ -59,6 +59,7 @@ These reproduction additions prioritize resource validation and wrong window
 or point state, then rejected content updates and lost narrow table cells.
 Cross-checkout fixture contamination follows the viewer-facing defects.
 
+- [[file:../C964/index.org][C964]] — Flaky opener wake assertion in the source wake test.
 
 ** 2. Small fixes
 :PROPERTIES:

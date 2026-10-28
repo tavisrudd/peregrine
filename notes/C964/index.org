@@ -1,0 +1,69 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C964
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Found by C963 on 2026-10-28: fails about 1 in 10 runs on a pre-C963 binary too
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 0285ec3f-d93a-4d9c-a4e8-7cb300e9ecfd
+:ID: org:01a18322-b135-70ae-8a7b-2f1523c6ae4b
+:ADDED: [2026-10-28 Wed 08:30]
+:END:
+#+title: C964 — Flaky opener wake assertion
+#+date: 2026-10-28
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a18322-b135-70ae-8a7b-2f1440465733
+:ADDED: [2026-10-28 Wed 08:30]
+:END:
+
+Global, the test suite. The unit test
+=tui::source_view::wake_tests::source_service_and_opener_publish_directly_without_sigwinch=
+in [[file-rev:0e6e11df:src/tui/source_view/wake_tests.rs][src/tui/source_view/wake_tests.rs]]
+fails intermittently: about one run in ten when run alone, and more often
+under full workspace test load. Its isolated child fails the assertion at the
+end of the test that the external-notices wake bit
+(=crate::wake::EXTERNAL_NOTICES=) is set right after
+=opener_wake_fixture= starts a failing opener (=sh -c "exit 3"=) and
+waits for its job to be ready.
+
+Why it matters: a flaky test makes the full workspace gate unreliable, and
+each spurious failure costs a rerun and a judgement call that the failure is
+unrelated.
+
+Target: the test waits for the condition it means to check, or the opener
+publishes its wake bit before the job reports ready, so the assertion holds
+on every run. Find out which side is wrong before changing either.
+
+Reuse: =opener_wake_fixture= in
+[[file-rev:0e6e11df:src/tui/external.rs][src/tui/external.rs]] starts the
+opener and calls =wait_ready= on its worker job; the wake notifier's
+=worker_bits= is what the test reads.
+
+Origin: Found during C963 on 2026-10-28. A test binary built before C963
+(main at =334b6ad8=) failed 6 of 60 isolated runs, so the flake predates
+C963; the test was last changed by C955.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a18322-b135-70ae-8a7b-2f13a1896e73
+:ADDED: [2026-10-28 Wed 08:30]
+:END:
+
+Allowed paths: =src/tui/source_view/wake_tests.rs=, =src/tui/external.rs=
+and the wake notifier if the publication order is at fault.
+
+Gate: the test passes 200 isolated runs in a row and the full workspace
+tests pass.
+
+* TODO Wake assertion made deterministic
+:PROPERTIES:
+:ID: org:01a18322-b135-70ae-8a7b-2f1287fcfc41
+:ADDED: [2026-10-28 Wed 08:30]
+:END:
+
+Reproduce with the isolated test in a loop, decide whether the test or the
+publication order is wrong, fix that side and add nothing else.
