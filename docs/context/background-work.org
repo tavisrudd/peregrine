@@ -839,7 +839,10 @@ its streaming parser and hit limits without a runner-wide cumulative cap.
   isearch rather than claiming every search or rendering path is worker-only.
 - An Org or Markdown document highlights each code block on a worker
   thread (=CodeHighlightCache=), started when a row of the block is drawn,
-  prefetched or about to be shown. A document frame whose code blocks on
+  prefetched or about to be shown. The cache owns one finite =WorkerJob=;
+  dropping it cancels the job. The producer checks its permit before setup,
+  between source lines and before returning complete rows. A syntax call
+  within one line is not preemptible. Failure or expiry settles to plain text. A document frame whose code blocks on
   screen are still waiting is held: the previous screen stays whole and
   input is still handled, polling every millisecond, until the colour
   arrives, so a block is never drawn plain and then coloured. This covers

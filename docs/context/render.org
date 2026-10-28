@@ -482,8 +482,8 @@ inputs count toward the query byte budget.
   the Org objects it does not cover yet. =src/render/code.rs=: source blocks and
   =CodeHighlightCache=. Block spans retain complete source context while the
   background highlighter emits only their admitted rows; a different row extent
-  invalidates the cache. Background block results use the shared
-  =worker::ui_channel= with =SOURCE_RESULTS=, so completion wakes collection
+  invalidates the cache. Each cache owns a finite =WorkerJob= whose result
+  wakes =SOURCE_RESULTS= collection,
   even for parked windows and previews. Document windows and viewport stand-ins
   keep a compact pending-cache workset beside the cache vector. Projection
   installation resets the workset while transferring in-flight caches; settled

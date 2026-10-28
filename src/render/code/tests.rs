@@ -1,5 +1,6 @@
 use super::*;
 use crate::tui::faces;
+use std::sync::Arc;
 
 const BLOCK: &str = "#+begin_src rust\nfn main() { let answer = \"forty-two\"; }\n#+end_src\n";
 
@@ -24,14 +25,7 @@ fn content_row(color: bool) -> String {
 /// The block's content row from the background cache, which highlights
 /// on a pool thread.
 fn cached_row() -> String {
-    let span = CodeBlockSpan {
-        start_row: 0,
-        end_row: 3,
-        start_byte: 0,
-        end_byte: BLOCK.len(),
-        indent: 0,
-    };
-    let mut cache = CodeHighlightCache::new(BLOCK, span, 60);
+    let mut cache = block_cache();
     wait_for_cached_rows(&mut cache, BLOCK);
     cache.line(BLOCK, 1).unwrap().to_owned()
 }
@@ -42,6 +36,189 @@ fn wait_for_cached_rows(cache: &mut CodeHighlightCache, source: &str) {
         assert!(std::time::Instant::now() < deadline, "no highlighted rows");
         std::thread::yield_now();
     }
+}
+
+enum GateBoundary {
+    Line,
+    Final,
+}
+
+struct BlockGate {
+    entered: std::sync::mpsc::Receiver<()>,
+    release: std::sync::mpsc::Sender<()>,
+    observation: std::sync::mpsc::Receiver<Option<bool>>,
+}
+
+impl BlockGate {
+    fn attach(
+        cache: &mut CodeHighlightCache,
+        boundary: GateBoundary,
+        observe: Option<Box<dyn FnOnce() -> bool + Send>>,
+    ) -> Self {
+        let (entered, arrival) = std::sync::mpsc::channel();
+        let (release, held) = std::sync::mpsc::channel();
+        let (observed, observation) = std::sync::mpsc::channel();
+        let gate = Some(Box::new(move || {
+            entered.send(()).unwrap();
+            held.recv().unwrap();
+            observed.send(observe.map(|observe| observe())).unwrap();
+        }) as Box<dyn FnOnce() + Send>);
+        match boundary {
+            GateBoundary::Line => cache.line_gate = gate,
+            GateBoundary::Final => cache.final_gate = gate,
+        }
+        Self {
+            entered: arrival,
+            release,
+            observation,
+        }
+    }
+
+    fn wait(&self) {
+        self.entered.recv().unwrap();
+    }
+
+    fn release(self) -> Option<bool> {
+        self.release.send(()).unwrap();
+        self.observation.recv().unwrap()
+    }
+}
+
+#[test]
+fn block_producer_has_a_worker_permit_at_line_boundary() {
+    let mut cache = block_cache();
+    let gate = BlockGate::attach(
+        &mut cache,
+        GateBoundary::Line,
+        Some(Box::new(|| {
+            crate::worker::WorkerPermit::current().is_some()
+        })),
+    );
+    cache.line(BLOCK, 1);
+    gate.wait();
+    assert_eq!(
+        gate.release(),
+        Some(true),
+        "block producer has no WorkerPermit"
+    );
+}
+
+fn block_cache() -> CodeHighlightCache {
+    CodeHighlightCache::new(
+        BLOCK,
+        CodeBlockSpan {
+            start_row: 0,
+            end_row: 3,
+            start_byte: 0,
+            end_byte: BLOCK.len(),
+            indent: 0,
+        },
+        60,
+    )
+}
+
+fn settle(cache: &mut CodeHighlightCache) {
+    cache.result.as_mut().unwrap().wait_ready();
+    cache.poll();
+}
+
+#[test]
+fn block_job_cancellation_discards_partial_rows_at_line_and_return() {
+    for final_boundary in [false, true] {
+        let mut cache = block_cache();
+        let boundary = if final_boundary {
+            GateBoundary::Final
+        } else {
+            GateBoundary::Line
+        };
+        let gate = BlockGate::attach(&mut cache, boundary, None);
+        cache.line(BLOCK, 1);
+        gate.wait();
+        cache.result.as_ref().unwrap().cancel();
+        gate.release();
+        settle(&mut cache);
+        assert!(cache.finished && !cache.waiting());
+        assert!(cache.line(BLOCK, 1).is_none());
+        assert_eq!(cache.rows.len(), 1);
+    }
+}
+
+#[test]
+fn dropping_block_job_cancels_its_gated_producer() {
+    for incompatible_move in [false, true] {
+        let mut cache = block_cache();
+        let gate = BlockGate::attach(
+            &mut cache,
+            GateBoundary::Line,
+            Some(Box::new(|| {
+                crate::worker::WorkerPermit::current().unwrap().cancelled()
+            })),
+        );
+        cache.line(BLOCK, 1);
+        gate.wait();
+        if incompatible_move {
+            let mut span = cache.span;
+            span.end_row += 1;
+            assert!(cache.moved(span, 60).is_none());
+        } else {
+            drop(cache);
+        }
+        assert_eq!(gate.release(), Some(true));
+    }
+}
+
+#[test]
+fn block_job_failures_settle_without_coloured_rows() {
+    for failure in 0..3 {
+        let mut cache = block_cache();
+        let reached = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        match failure {
+            0 => {
+                cache.expired = true;
+                let reached = Arc::clone(&reached);
+                cache.line_gate = Some(Box::new(move || {
+                    reached.store(true, std::sync::atomic::Ordering::Relaxed);
+                }));
+            }
+            1 => cache.line_gate = Some(Box::new(|| panic!("scripted highlight failure"))),
+            _ => crate::worker::WorkerJob::<Vec<String>>::fail_next_start_for_test(),
+        }
+        cache.line(BLOCK, 1);
+        if cache.waiting() {
+            settle(&mut cache);
+        }
+        assert!(cache.finished && !cache.waiting());
+        assert!(cache.line(BLOCK, 1).is_none());
+        assert_eq!(cache.rows.len(), 1);
+        if failure == 0 {
+            assert!(!reached.load(std::sync::atomic::Ordering::Relaxed));
+        }
+    }
+}
+
+#[test]
+fn block_job_moves_only_with_compatible_span_and_warm_poll_is_allocation_free() {
+    let mut cache = block_cache();
+    let gate = BlockGate::attach(&mut cache, GateBoundary::Line, None);
+    cache.line(BLOCK, 1);
+    gate.wait();
+    let mut span = cache.span;
+    span.start_row += 2;
+    span.end_row += 2;
+    let mut cache = cache.moved(span, 60).unwrap();
+    gate.release();
+    settle(&mut cache);
+    assert!(cache.line(BLOCK, 1).unwrap().contains("main"));
+    let (_, allocations) = crate::alloc_count::count_allocations(|| {
+        for _ in 0..20 {
+            assert!(!cache.poll());
+            assert!(cache.line(BLOCK, 1).is_some());
+        }
+    });
+    assert_eq!(allocations, 0);
+    let mut incompatible = span;
+    incompatible.end_row += 1;
+    assert!(cache.moved(incompatible, 60).is_none());
 }
 
 #[test]

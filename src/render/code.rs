@@ -8,10 +8,7 @@ use super::{
 };
 use crate::tui::faces::{self, SyntaxTheme};
 use std::borrow::Cow;
-use std::sync::{
-    atomic::{AtomicBool, Ordering},
-    mpsc, Arc, Once, OnceLock,
-};
+use std::sync::{Once, OnceLock};
 use syntect::{
     easy::HighlightLines,
     highlighting::{Color, Theme, ThemeSet},
@@ -985,9 +982,14 @@ pub(crate) struct CodeHighlightCache {
     /// The syntax theme when the cache was made; a theme change makes a new
     /// cache (the view renders again for the new generation).
     syntax: Option<SyntaxTheme>,
-    result: Option<crate::worker::UiReceiver<Result<Vec<String>, String>>>,
-    cancelled: Arc<AtomicBool>,
+    result: Option<crate::worker::WorkerJob<Vec<String>>>,
     finished: bool,
+    #[cfg(test)]
+    line_gate: Option<Box<dyn FnOnce() + Send>>,
+    #[cfg(test)]
+    final_gate: Option<Box<dyn FnOnce() + Send>>,
+    #[cfg(test)]
+    expired: bool,
 }
 
 impl CodeHighlightCache {
@@ -1028,8 +1030,13 @@ impl CodeHighlightCache {
             span,
             syntax: faces::settings().syntax_theme,
             result: None,
-            cancelled: Arc::new(AtomicBool::new(false)),
             finished: false,
+            #[cfg(test)]
+            line_gate: None,
+            #[cfg(test)]
+            final_gate: None,
+            #[cfg(test)]
+            expired: false,
         }
     }
 
@@ -1057,7 +1064,6 @@ impl CodeHighlightCache {
 
     pub(crate) fn line(&mut self, source: &str, row: usize) -> Option<&str> {
         if self.result.is_none() && !self.finished && row >= self.rows.len() {
-            let (tx, rx) = crate::worker::ui_channel(crate::wake::SOURCE_RESULTS);
             let raw = source[self.span.start_byte..self.span.end_byte].to_owned();
             let qualifier = self.qualifier.clone();
             let kind = self.kind.clone();
@@ -1066,9 +1072,13 @@ impl CodeHighlightCache {
             let width = self.render_width;
             let row_limit = self.span.end_row - self.span.start_row;
             let syntax = self.syntax;
-            let cancelled = Arc::clone(&self.cancelled);
-            let started = crate::worker::try_spawn_named("ov-highlight-block", move || {
-                let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            #[cfg(test)]
+            let mut line_gate = self.line_gate.take();
+            #[cfg(test)]
+            let final_gate = self.final_gate.take();
+            let work = move |permit: &crate::worker::WorkerPermit| {
+                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    permit.check()?;
                     let mut block = CodeBlock::with_syntax(
                         &kind,
                         &label,
@@ -1080,10 +1090,12 @@ impl CodeHighlightCache {
                     let mut rows = vec![format!("{indent}{}", block.border(true, true))];
                     let header_len = raw.find('\n').map_or(raw.len(), |index| index + 1);
                     let mut next_byte = header_len;
-                    while next_byte < raw.len()
-                        && rows.len() < row_limit
-                        && !cancelled.load(Ordering::Relaxed)
-                    {
+                    while next_byte < raw.len() && rows.len() < row_limit {
+                        #[cfg(test)]
+                        if let Some(gate) = line_gate.take() {
+                            gate();
+                        }
+                        permit.check()?;
                         let rest = &raw[next_byte..];
                         let raw_len = rest.find('\n').map_or(rest.len(), |index| index + 1);
                         let line = rest[..raw_len].trim_end_matches(['\r', '\n']);
@@ -1099,18 +1111,36 @@ impl CodeHighlightCache {
                         }
                         next_byte += raw_len;
                     }
-                    rows
+                    #[cfg(test)]
+                    if let Some(gate) = final_gate {
+                        gate();
+                    }
+                    permit.check()?;
+                    Ok(rows)
                 }))
-                .map_err(|_| "Syntax highlighting failed; showing plain text".to_owned());
-                if !cancelled.load(Ordering::Relaxed) {
-                    let _ = tx.publish(result);
-                }
-            });
-            if started.is_ok() {
-                self.result = Some(rx);
+                .map_err(|_| "Syntax highlighting failed; showing plain text".to_owned())?
+            };
+            #[cfg(test)]
+            let job = if self.expired {
+                crate::worker::WorkerJob::spawn_with_deadline(
+                    "highlight-block",
+                    std::time::Duration::ZERO,
+                    work,
+                )
             } else {
-                self.finished = true;
-            }
+                crate::worker::WorkerJob::spawn_waking_with(
+                    "highlight-block",
+                    || crate::wake::result_ready_for(crate::wake::SOURCE_RESULTS),
+                    work,
+                )
+            };
+            #[cfg(not(test))]
+            let job = crate::worker::WorkerJob::spawn_waking_with(
+                "highlight-block",
+                || crate::wake::result_ready_for(crate::wake::SOURCE_RESULTS),
+                work,
+            );
+            self.result = Some(job);
         }
         self.poll();
         debug_assert!(self.rows.len() <= self.span.end_row - self.span.start_row);
@@ -1118,38 +1148,25 @@ impl CodeHighlightCache {
     }
 
     pub(crate) fn poll(&mut self) -> bool {
-        let Some(receiver) = &self.result else {
+        let Some(result) = self
+            .result
+            .as_ref()
+            .and_then(crate::worker::WorkerJob::poll)
+        else {
             return false;
         };
-        match receiver.try_recv() {
-            Ok(Ok(rows)) => {
-                self.rows = rows;
-                self.result = None;
-                self.finished = true;
-                true
-            }
-            Ok(Err(_)) => {
-                self.result = None;
-                self.finished = true;
-                false
-            }
-            Err(mpsc::TryRecvError::Disconnected) => {
-                self.result = None;
-                self.finished = true;
-                false
-            }
-            Err(mpsc::TryRecvError::Empty) => false,
+        self.result = None;
+        self.finished = true;
+        if let Ok(rows) = result {
+            self.rows = rows;
+            true
+        } else {
+            false
         }
     }
 
     pub(crate) fn waiting(&self) -> bool {
         self.result.is_some()
-    }
-}
-
-impl Drop for CodeHighlightCache {
-    fn drop(&mut self) {
-        self.cancelled.store(true, Ordering::Relaxed);
     }
 }
 
