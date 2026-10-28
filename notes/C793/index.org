@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C793
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: WAITING
 :MODE:     CONTRACT
 :ORIGIN:   Split from C775 refinement (2026-10-21): agent-proposed architecture, parked until the user promotes it
 :CREATED_BY: opus-5.5-medium
@@ -20,9 +20,27 @@
 - Card state TODO → STARTED [2026-10-27 Tue 20:51]
   Agent: opus-5.5-medium
   Session-ID: 709ab492-e1e9-4f79-acb0-dff21820886f
+- Clock-in [2026-10-27 Tue 20:52]
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a180a2-ff8b-7b90-adad-f37fda5f1d1e
+- Clock-out [2026-10-27 Tue 20:56]
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a180a2-ff8b-7b90-adad-f37fda5f1d1e
+- Clock-in [2026-10-27 Tue 20:56]
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a180a2-ff8b-7b90-adad-f37fda5f1d1e
+- Clock-out [2026-10-27 Tue 21:07]
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a180a2-ff8b-7b90-adad-f37fda5f1d1e
+- Card state STARTED → WAITING [2026-10-27 Tue 21:10]
+  Note: Tavis: owner count and cooperative turns (Decision package)
+  Agent: opus-5.5-medium
+  Session-ID: 709ab492-e1e9-4f79-acb0-dff21820886f
 :END:
 :CLOCK:
 CLOCK: [2026-10-21 Wed 19:45]--[2026-10-21 Wed 19:48] => 0:03
+CLOCK: [2026-10-27 Tue 20:52]--[2026-10-27 Tue 20:56] => 0:04
+CLOCK: [2026-10-27 Tue 20:56]--[2026-10-27 Tue 21:07] => 0:11
 :END:
 #+title: C793 — Shared syntax-session owner for source highlighting threads
 #+date: 2026-10-21
@@ -53,7 +71,8 @@ on 2026-10-21.
 Design first: the owner, how one interpretation's checkpoints and each
 window's demand are preserved, bounds on turns and memory, cancellation.
 Allowed paths when promoted: =src/tui/source_view/service.rs=,
-=src/tui/source_view/highlight.rs=, =src/tui/source_view.rs=,
+=src/tui/source_view/highlight.rs=,
+=src/tui/source_view/highlight/ts_colour.rs=, =src/tui/source_view.rs=,
 =src/worker.rs=, =src/worker/pool.rs=, =docs/context/source-view.org=,
 =docs/context/background-work.org=. No unsafe Send or Sync. No per-mode
 scheduler.
@@ -85,21 +104,21 @@ unsafe Send/Sync, per-mode scheduling, cache eviction changes and benchmark
 work.
 
 Done when:
-- [ ] Compare one session-owned syntax thread with a small fixed set of owners
+- [X] Compare one session-owned syntax thread with a small fixed set of owners
   and recommend one using explicit isolation and fairness tradeoffs.
-- [ ] A typed ownership sketch places interpretation identity, immutable assets,
+- [X] A typed ownership sketch places interpretation identity, immutable assets,
   thread-affine parser/checkpoints, subscriptions, outline/colour delivery and
   per-window epochs on named owners.
-- [ ] Define resumable parsing units, expensive setup and single-line bounds,
+- [X] Define resumable parsing units, expensive setup and single-line bounds,
   scheduling fairness, coalescing and starvation handling.
-- [ ] Account separately for checkpoints, source bytes, ready/provisional chunks
+- [X] Account separately for checkpoints, source bytes, ready/provisional chunks
   and idle sessions; specify admission and teardown limits.
-- [ ] Define cancellation, theme replacement, preview disposal, owner panic and
+- [X] Define cancellation, theme replacement, preview disposal, owner panic and
   shutdown transitions. Dropping one window cannot revoke another's demand.
-- [ ] Specify future deterministic regressions for two interpretations
+- [X] Specify future deterministic regressions for two interpretations
   progressing on one owner, checkpoint reuse, stale epochs and cancellation. The
   reuse assertion must fail on main's dedicated-thread implementation.
-- [ ] Specify future UI acceptance for independent windows and previews at 100
+- [X] Specify future UI acceptance for independent windows and previews at 100
   and 54 columns with opened screenshots. This design task requires no runtime
   test or measurement.
 - [ ] Obtain Tavis's ownership decision before any implementation starts.
@@ -111,37 +130,750 @@ session.
 
 Supervisor decision (2026-10-21): design task only; the one-owner versus fixed-owner choice goes to Tavis with the review package before any implementation.
 
-* TODO Ownership inventory
+Supervisor exception (2026-10-27): design the resumable-highlighting API
+prerequisite in the existing parser owners and compare unchanged-parser
+alternatives. The API-change stop is answered for design only. Unsafe
+ownership, parser migration and implementation remain prohibited.
+
+* DONE Ownership inventory
 :PROPERTIES:
 :ID: org:01a160fc-d0a2-724f-ae7f-62e46d7218f8
 :ADDED: [2026-10-21 Wed 17:22]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-27 Tue 20:57] \\
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a180a2-ff8b-7b90-adad-f37fda5f1d1e
+:END:
 
 Identify movable setup versus thread-affine initialized state and existing result admission.
 
-* TODO Owner alternatives
+** Plan
+:PROPERTIES:
+:ID: org:01a180a6-725b-7493-8a85-701be83cdde6
+:ADDED: [2026-10-27 Tue 20:55]
+:END:
+Extend =SourceService= as the one demand and result-admission authority.
+First inventory its worker, parser and retention lifetimes; compare owner
+counts only after proving resumable turns. Reuse =WorkerJob= for service
+lifetime and finite pool jobs for movable preparation. Preserve the existing
+chunk chooser, publication boundary and window epochs. Stop at a required
+parser API change and return the smaller question before further design or
+implementation.
+
+** Ownership evidence
+:PROPERTIES:
+:ID: org:01a180a6-725b-7493-8a85-701ab3022024
+:ADDED: [2026-10-27 Tue 20:55]
+:END:
+The ownership inventory identifies the resumable-turn prerequisite approved
+for design in the supervisor answer below. No source changed. Evidence
+below refers to committed revision =204dc708=.
+
+- [[file-rev:204dc708:src/tui/source_view/service.rs][SourceService]]
+  already owns aggregate demand, subscriber membership and window epochs,
+  service theme/epoch, exact and provisional chunk merging/replay, outline
+  readiness and the unique result receiver. Extend this owner; do not add
+  another admission path for ordinary windows or previews. =SourceDemand=
+  revokes only its member; a surviving member keeps its demand.
+- [[file-rev:204dc708:src/tui/source_view.rs][highlight_worker_publishing]]
+  owns the persistent =Colourer=, =Inbox=, approximate coverage, chunk queue
+  and full-pass frontier. =Colourer::next= already chooses requested,
+  approximate, context and speculative work. Reuse that chooser rather
+  than introducing another per-mode policy. The raw thread start is in
+  =spawn_highlight_worker_recording=; =SourcePublicationEnd= and
+  =publish_highlight_result_recorded= already publish terminal readiness
+  and generation changes through the shared notification boundary.
+- [[file-rev:204dc708:src/tui/source_view/highlight.rs][ChunkHighlighter]]
+  borrows source bytes and immutable grammar/theme assets. Mutable syntect
+  parse/highlight stacks, embedded parser states, sparse checkpoints and
+  exact/approximate cursors stay on their creating thread. Assets are
+  process-shared through =ASSETS= and =DEFAULT_THEME=; only bat's mapping
+  lookup is locked. =Assets::prefetch= and =prefetch_theme= already use
+  finite jobs, so a second asset loader would duplicate existing work.
+- [[file-rev:204dc708:src/tui/source_view/highlight/ts_colour.rs][TreeColourer]]
+  owns its reused parser, window tree, palette and scratch buffers. Keep
+  that initialized state on the same owner too. =OutlineWork= separately
+  retains a finite =WorkerJob=; =parse_whole= makes outline and colour
+  runs from one tree, sends =WorkerInput::Colours=, then drops that tree.
+  Preserve this one-parse route and =ColourFallback= on failure.
+- [[file-rev:204dc708:src/worker.rs][WorkerJob and LatestWorker]]
+  already provide cancellation, terminal publication, panic handling and
+  finite-job execution. =spawn_service= supplies a dedicated lifetime
+  without the finite-job deadline. =LatestWorker= returns its thread when
+  idle but requires movable work; it cannot carry initialized non-Send
+  parser state between pool threads.
+- [[file-rev:204dc708:src/worker/pool.rs][finite-job pool]]
+  reuses idle threads and starts another immediately when all are occupied.
+  Putting each blocking syntax actor in a pool job would retain one thread
+  per interpretation. Pool policy changes and a replacement scheduler are
+  unnecessary for the candidate below.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a180a6-725b-7493-8a85-70189532c855
+:ADDED: [2026-10-27 Tue 20:55]
+:END:
+The initial inventory reached the stop rule: bounded resumable turns need
+a parser API change, and the tree-sitter helper was outside the future
+paths. The question was whether this card could design that prerequisite
+before Tavis chose the owner count. The supervisor's answer is below.
+
+Concrete obstacles:
+
+- =ChunkHighlighter::state_at= calls =run_rows(at..first)= without yielding.
+  Its sparse checkpoint stride grows with source size, so a backward
+  request can replay far more than one 128-line chunk inside one call.
+  =highlight_visible= and =highlight_approximate= also run their context and
+  output work to completion. No existing public operation returns a saved
+  partial replay or partial output continuation.
+- =ts_colour::partial= calls =Parser::parse= and can retry growing windows
+  inside one call. The 1 MiB window cap bounds input, not a cancellable
+  turn. It has no progress callback, saved continuation or yield result.
+  This helper lives in =src/tui/source_view/highlight/ts_colour.rs=, added
+  to the future paths by the supervisor answer below. Copying it into
+  =highlight.rs= would violate the shared-owner requirement.
+- The 16 KiB syntect line cutoff limits grammar input; it does not interrupt
+  =parse_line= or bound copying/painting the original oversized line.
+  Asset initialization and embedded detection also finish within their
+  current calls. A chunk boundary alone cannot establish isolation or a
+  wall-time bound for one shared owner.
+
+The question requested authority to design that prerequisite, including
+fairness/cancellation and oversized-line behavior. The answer below permits
+that design; the completed alternatives and review package follow. No
+parser API or source change is authorized by that answer. Tavis's ownership
+decision remains required before implementation.
+
+Supervisor answer (2026-10-27): the prerequisite may be designed here,
+with no source changes. The future implementation paths now include
+=src/tui/source_view/highlight/ts_colour.rs=. Resumable operations must extend
+=ChunkHighlighter= and =ts_colour= in place. Cover turns, fairness,
+cancellation, oversized lines and API-change estimates for each owner.
+Compare a no-parser-change alternative with explicit costs. Continue the
+owner alternatives, transition and review-package tasks in that order.
+Tavis decides the owner count and whether to build resumable turns; this
+answer does not authorize implementation.
+
+* DONE Owner alternatives
 :PROPERTIES:
 :ID: org:01a16189-895f-74ff-af8b-997478e8e53c
 :ADDED: [2026-10-21 Wed 19:56]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-27 Tue 21:00] \\
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a180a2-ff8b-7b90-adad-f37fda5f1d1e
+:END:
 
-Recommend one session-scoped owner only if bounded turns are feasible; compare a fixed-owner alternative for isolation.
+Recommend one session-scoped owner only if bounded turns are feasible;
+compare a fixed-owner alternative for isolation.
 
-* TODO Transition review
+** Owner choices
+:PROPERTIES:
+:ID: org:01a180aa-f44d-7342-95e5-a47c09e7d59a
+:ADDED: [2026-10-27 Tue 21:00]
+:END:
+The recommendation is two fixed session-owned threads with cooperative
+turns if Tavis approves the parser work. Two retain partial isolation from
+one slow atomic operation; a single owner shares every such delay with all
+interpretations. Start owners lazily, pin an interpretation to the less
+populated owner at registration, and never rebalance initialized parsers.
+The count is a construction parameter selected by Tavis, not a new runtime
+setting, heuristic scheduler or mode-specific lane.
+
+| Choice             | Threads   | Main tradeoff                |
+|--------------------+-----------+------------------------------|
+| One cooperative    | 1         | Least startup; shared stalls |
+| Two cooperative    | At most 2 | Some isolation; more startup |
+| Two non-resumable  | At most 2 | Less code; whole-call stalls |
+| Per interpretation | N live    | Isolation; no consolidation  |
+
+For a shard with R runnable interpretations and maximum completed-turn
+cost T, round-robin service delays an eligible turn by at most (R - 1) * T
+plus control/publication work. This is conditional on T; no measured or
+hard wall-time T is established here. Two owners reduce each shard's
+population but cannot prevent unlucky placement of two slow sessions.
+A blocked call affects at most its shard's sessions; two blocked owners
+can still stop all syntax. CPU contention and UI scheduling are separate
+from this service-order bound.
+
+With unchanged parser calls, retain one =Colourer::run= call as the turn.
+Round-robin between completed calls is feasible without a parser API
+change. Its T includes sparse checkpoint replay, growing tree windows,
+line emission and retheme; it grows with the input and can be very large.
+Two such owners bound the affected population, never the stall duration.
+This is a valid lower-cost consolidation option only if Tavis accepts that
+loss of isolation. It must not claim the cooperative-turn acceptance gate.
+
+The alternative with the strongest current isolation keeps one actor per
+interpretation but replaces the raw spawn with =WorkerJob::spawn_service=.
+It changes lifecycle supervision, not parser APIs or checkpoint storage.
+Each actor retains its thread while idle; repeated view attachment still
+shares the interpretation's actor. It costs O(live interpretations) native
+threads or Web Workers and does not remove browser startup costs.
+Submitting these actors through ordinary =WorkerJob::spawn= would occupy
+one finite-pool thread each, trigger overflow threads and inherit a finite
+deadline. The existing pool cannot safely reuse a parked actor's thread
+while its non-Send parser survives. Reuse is possible only after that actor
+ends and destroys its parser; a later incarnation then reparses. Therefore
+use =spawn_service= for this fallback and the existing pool only for its
+finite work. No pool residency or submission policy changes are proposed.
+
+** Typed owner boundary
+:PROPERTIES:
+:ID: org:01a180aa-f44d-7342-95e5-a47ba42afa61
+:ADDED: [2026-10-27 Tue 21:00]
+:END:
+Extend =SourceService= and the existing worker loop in place. A proposed
+=SyntaxSessions= session controller owns K =WorkerJob= service handles;
+=SyntaxOwner= names each service's local interpretation table. These are
+lifecycle containers, not another executor. =WorkerJob::spawn_service=
+provides the threads, permit cancellation and terminal status. Existing
+finite =WorkerJob::spawn= calls keep preparation on the existing pool.
+Use the current request interaction/notification context for each turn,
+not the service-start context; full-pass work creates no interaction root.
+Publish through the existing UI channel before committing generation/wake.
+
+#+begin_example
+Session: SyntaxSessions -> K WorkerJob::spawn_service handles
+  owner thread: InterpretationKey -> local Colourer + continuation
+  SourceService: typed endpoint -> shared chunk/outline admission
+    SourceDemand(WindowId, epoch) -> independent window mailbox
+finite WorkerJob: immutable preparation -> existing publication route
+#+end_example
+
+A registration key combines an interpretation nonce with owner ID and
+incarnation. Resource path or mode alone is not an interpretation identity.
+The entry owns an Arc of immutable source/line starts, parser/checkpoints,
+=Colourer::next= progress, one active continuation and one newest aggregate
+demand. Assets/themes remain the existing immutable shared values. Make
+source storage owned in both highlighters so their table entries do not
+borrow siblings; their grammar/theme references can remain static. Do not
+make a self-referential table or mark parser state Send/Sync.
+
+=SourceService= continues to own subscriptions, per-window epochs, the
+service/theme epoch, exact/provisional merging, replay and outline status.
+Owner entries hold its result sender and small lifetime ticket, not a
+strong Arc back to the service. Final service release revokes the ticket
+and removes the entry, avoiding an ownership cycle. Immutable publications
+carry interpretation/incarnation plus service/theme generation; admission
+checks those before existing per-window epoch remapping. Point, geometry,
+folds, marks and width-dependent caches retain their current owners.
+
+** Cooperative turn contract
+:PROPERTIES:
+:ID: org:01a180aa-f44d-7342-95e5-a47afc5efd0a
+:ADDED: [2026-10-27 Tue 21:00]
+:END:
+Use the existing =Colourer::next= policy for each interpretation. Its
+execution becomes a continuation in the current highlighter owner with
+=Yielded=, =Complete=, =Cancelled= and =Failed= outcomes. Returning Yielded
+publishes no partial row as ready. A turn retains work kind, target chunk,
+source/row cursor, parser state, pending row output and captured identity.
+Do not restart the whole operation after every yield.
+
+Proposed starting quotas are 32 completed source lines or 64 KiB of
+inspected/emitted bytes, with a 1 ms cooperative deadline checked between
+units, whichever is reached first. These are reviewable policy values,
+not measurements or hard latency guarantees. A budget-expiring turn must
+finish one bounded atomic unit or return its saved continuation; it cannot
+spin without progress. Existing 128-line publications stay unchanged.
+Replaying a sparse checkpoint gap consumes the same quotas as producing
+visible rows. Approximate context scanning, exact advancement and output
+assembly all charge their work; they do not receive a hidden full-file pass.
+
+=ChunkHighlighter= retains replay/approximate-start/output phases and the
+next line between calls. Each completed line commits its exact parser
+state before yielding, so checkpoint and retheme semantics survive. The
+current =run_rows= loop becomes the one stepping implementation; existing
+whole-chunk callers drive it to completion instead of retaining a second
+copy. Syntect's =parse_line= and one embedded-language parse of that line
+remain atomic. The 16 KiB grammar-input limit bounds input size, not regex
+execution time; this design cannot preempt a pathological grammar call.
+
+=ts_colour= retains window planning/growth, the selected immutable slice,
+its parser and current phase. Switch its current =partial= operation to
+=Parser::parse_with_options= with a budget/cancellation progress callback.
+A budget break is Yielded, not parse failure or plain-text completion.
+Resume with the same parser, bytes, base, range and language; reset only
+when abandoning that parse or starting a different window. After a grown
+window completes, save the growth decision before yielding. Window scans,
+error inspection, paint/run conversion and row writing also need explicit
+progress, rather than moving only the parse call behind a deadline.
+Continuations retain owned trees and numeric line/byte/growth positions;
+never retain a Node or TreeCursor borrowing another field of their entry.
+Reconstruct ephemeral borrowed cursors within a turn and charge that work;
+large cursor reconstruction is another atomic residual, not unsafe lifetime
+extension. If this cannot preserve progress safely, stop at that boundary.
+
+The pinned tree-sitter 0.26.13 =Parser::reset= documentation explicitly
+says a callback-aborted parse resumes on the next parse call unless reset.
+This supports the parser phase without a dependency upgrade or unsafe
+code. The existing whole-parse job already uses that progress callback for
+cancellation; it remains finite pool work and is not moved into the owner.
+
+Generated capture matching is still atomic for one requested row range.
+The current grammar-agnostic matcher has no resumable public cursor:
+[[file-rev:204dc708:src/ts_highlight/runtime.rs][matcher runtime]].
+Do not copy that walk into =ts_colour=. Row-sized calls bound the requested
+range, but matching can examine ancestors and siblings outside that range.
+Together with regex calls, this is an explicit residual atomic cost. A
+strict all-phases time bound would need another approved change in that
+shared runtime; it is excluded from the estimates below and must return
+to Tavis rather than being hidden inside this implementation.
+
+** Fairness and cancellation
+:PROPERTIES:
+:ID: org:01a180aa-f44d-7342-95e5-a4791da48223
+:ADDED: [2026-10-27 Tue 21:00]
+:END:
+Each owner keeps a ring with at most one runnable entry per interpretation.
+Take one turn and append an unfinished entry at the tail. New requests
+replace that entry's latest demand without moving it ahead of its peers.
+There is one pending demand per subscriber in =SourceService= and one
+aggregate per entry; repeated input cannot grow a history queue. Maintain
+one dirty notification per entry and process at most one control snapshot
+per runnable entry per round. Disposal/shutdown flags are checked before
+any parsing and after each atomic unit, so a demand flood cannot postpone
+revocation or starve a turn behind an unbounded inbox drain.
+
+Within an interpretation, use the existing chunk chooser and requested-row
+union. Newest demand keeps its existing priority, but a continuously
+pending older subscriber receives one turn after at most four foreground
+turns; retain the fairness cursor in =SourceService= rather than a window
+or mode. An interpretation with eligible full-pass work receives one
+background turn after four demand turns. No speculative work is created
+while the existing Visible preview policy forbids it. These local counters
+extend the existing chooser/aggregation; no parallel priority queue,
+general scheduler or new pool lane is added.
+
+Check the owner permit and interpretation ticket before/after each unit,
+and check the captured service/theme generation before publication. A
+same-generation viewport replacement can reuse context progress but must
+stop assembling rows no longer wanted. An interpretation/theme replacement
+abandons unpublished output. A pause for fairness retains the continuation;
+a cancellation clears it. Syntect finishes its atomic line before noticing
+cancellation; tree-sitter notices at its next library progress callback.
+Neither cancellation nor the 1 ms target promises immediate preemption.
+
+** Oversized lines and setup
+:PROPERTIES:
+:ID: org:01a180aa-f44d-7342-95e5-a47892f56447
+:ADDED: [2026-10-27 Tue 21:00]
+:END:
+Preserve displayed bytes and the existing 16 KiB syntax cutoff. A longer
+physical line feeds the existing newline surrogate to syntect and remains
+plain; never truncate it or feed artificial pieces as independent lines.
+Inspect its indexed source span before decoding, so owner-side =line()=
+cannot first normalize an arbitrarily large row. Prepare normalized text,
+ANSI/plain output and typed runs on one finite worker using the existing
+=bat_row= and =TypedChunkBuilder= writers. Only immutable bytes and style
+facts go to that job; parser state stays on the owner. Keep its output
+unpublished until the row is complete. Preserve window geometry/clipping,
+BOM treatment and the current invalid-UTF-8 normalization policy.
+
+For tree-sitter, retain the current 1 MiB window cap and 8,192-line maximum
+lookback. A first window exceeding that cap keeps the existing no-window
+fallback; it is not silently clipped into another grammar input. A long
+plain output row must bypass byte-sized paint-arena allocation and use the
+same deferred/plain row preparation as syntect. The existing full parse of
+sources up to 4 MiB remains separate and cancellable on its finite job.
+
+Asset/theme deserialization and path detection must finish on existing
+finite preparation workers before an owner initializes the parser. Extend
+=Assets::prefetch= / =prefetch_theme= to return readiness where needed;
+never wait on an unready OnceLock from a shared owner. Embedded-region
+facts are immutable: call the existing =embedded_regions= detector on the
+finite setup job under its permit, then install its completed plan once on
+the owner before parsing. No second detector or asset cache is introduced.
+Retheme waits for the already prepared theme, retains parser checkpoints,
+and steps through their highlight-stack rebuilds under the turn quota.
+Initial parser/highlighter construction is an atomic setup unit on its
+creating owner; check cancellation before and after it. Deserializing the
+shared assets or discovering a syntax is not part of that unit. Any
+remaining constructor cost belongs in the atomic-residual assessment,
+not in a claim that the 1 ms deadline preempts initialization.
+
+** API-change estimate
+:PROPERTIES:
+:ID: org:01a180aa-f44d-7342-95e5-a4770fcb4dcf
+:ADDED: [2026-10-27 Tue 21:00]
+:END:
+These are planning estimates from the existing code, not measured output
+or implementation authorization. Line ranges count net production growth;
+regressions and documentation are additional. Reuse the current fixtures
+and operations so the old whole-chunk drivers shrink as stepping replaces
+them. Each future commit must record its actual net line change.
+
+- =ChunkHighlighter=: medium change, roughly 150–250 net lines. Own its
+  source backing, introduce replay/context/output continuation state,
+  replace =run_rows= with the budgeted driver, retain exact/approximate
+  cursor commits and make retheme resumable. No syntect dependency change;
+  line parsing remains atomic.
+- =ts_colour=: larger change, roughly 200–350 net lines. Store window
+  planning/growth and parse continuation, add progress-callback admission,
+  step scans and row/paint conversion, and reset only on abandonment.
+  =TreeHighlighter= forwards the same step outcome. Resumable matching
+  inside the generated matcher is a separate scope decision, not copied
+  code included in this estimate.
+- =SourceService= and the existing actor loop: roughly 150–250 net lines
+  for typed registration/removal, sticky owners, bounded control slots,
+  the fairness cursor and existing publication/epoch checks. This replaces
+  the per-interpretation raw spawn and blocking loop; it does not retain a
+  second ordinary-window or preview execution path.
+- Unchanged-parser consolidation still needs the typed table, owned source
+  representation and service lifecycle wiring, but omits the two stepping
+  APIs. The per-interpretation =spawn_service= fallback is much smaller:
+  retain a job handle and adapt the existing loop to its permit, roughly
+  30–70 net lines, with no owner ring or parser representation change.
+
+* DONE Transition review
 :PROPERTIES:
 :ID: org:01a16189-895f-74ff-af8b-99730f553dd2
 :ADDED: [2026-10-21 Wed 19:56]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-27 Tue 21:02] \\
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a180a2-ff8b-7b90-adad-f37fda5f1d1e
+:END:
 
-Specify demand, cancellation, retheme, panic, shutdown, turn bounds and retention bounds.
+Specify demand, cancellation, retheme, panic, shutdown, turn bounds and
+retention bounds.
 
-* TODO Review package
+** State transitions
+:PROPERTIES:
+:ID: org:01a180ac-d42f-7394-bb4c-1f28787ee6f0
+:ADDED: [2026-10-27 Tue 21:02]
+:END:
+Registration starts in Preparing. One finite setup job owns movable setup;
+its completed immutable facts enter the owner's typed slot. The owner then
+creates the parser and moves the entry to Runnable or Parked according to
+aggregate demand. A failed or cancelled setup reports through the existing
+syntax/outline failure path and releases its ticket; no half-initialized
+parser is installed. A ReadySetup message for a removed key is discarded.
+The owner never synchronously waits for a pool job.
+
+#+begin_example
+Preparing --facts admitted--> Parked --demand--> Runnable
+                                ^                   |
+                                +---- no demand ----+
+
+Preparing / Parked / Runnable --remove, shutdown or failure--> Closing
+Closing --parser destroyed on its owner--> Gone
+#+end_example
+
+Parking preserves parser state; closing destroys it. Terminal causes
+bypass the runnable ring and cannot admit new demand.
+
+Demand replacement updates a per-entry slot and its revision. Preserve
+useful exact checkpoints for the immutable interpretation even when the
+viewport changes. Cancel only unpublished row assembly no longer needed;
+keep context progress. The existing requested-row union means two windows
+wanting different rows of one chunk do not cancel or overwrite each other.
+Requeue a yielding interpretation once, at the tail, without losing the
+request revision that its continuation was prepared against.
+
+Suspension increments the invoking window's epoch and removes that demand.
+Dropping a window removes its subscriber. Recompute the aggregate using
+=SourceService=; another window's visible/full-cache demand remains live.
+With no demand, park the entry, stop its full pass and abandon incomplete
+viewport output. Preserve the existing =park_if_idle= cache-release rule
+and service-epoch advance; do not add a second idle cache. The entry stays
+available while the interpretation lease is retained, including burial.
+A preview uses the same membership operations and Visible policy. Preview
+acceptance changes that member's demand policy and starts the existing
+outline job; it neither creates another parser nor changes owners.
+
+Theme replacement first captures the new service/theme generation. Stop
+publishing old-colour rows, clear readiness through the current service
+invalidation path and prepare the immutable theme on a finite worker.
+Keep parse stacks and scope paths. Rebuild highlight stacks/palettes on
+the creating owner; a newer theme replaces the pending target. A partly
+rethemed entry cannot emit rows until all retained checkpoint states use
+the selected theme. Byte-based colour runs and source/outline facts remain
+valid. Per-window epochs still reject rows from an earlier burial or visit.
+
+Interpretation replacement registers a new key for changed resource/mode
+identity. The old key can remain until its last live subscriber leaves;
+its completion cannot enter the replacement's service. Destroy the old
+parser only on its creating owner. A final lease Drop revokes an atomic
+ticket immediately and arms its one removal slot; cancellation does not
+wait for the owner to drain a channel. Removal drops its continuation,
+parser/checkpoints and output sender before terminal readiness is committed.
+Pure immutable bulk values can use the existing retirement owner; non-Send
+parser state must not be handed to a retirement pool job.
+
+An existing recoverable grammar failure reports an interpretation error
+and makes its current rows use the existing plain fallback. Do not resume
+a parser after an unwound mutation. A panic outside that guarded turn ends
+its owner: =WorkerJob= catches/publishes the failure, local entries unwind
+on their thread, and terminal guards close their senders and wake all
+affected services. Their readiness becomes failed rather than pending
+forever. Surviving owners continue. WASIX panic-abort retains the existing
+whole-process limitation; this design does not promise browser recovery.
+
+No automatic restart loop is proposed. If an ordinary future resume/open
+retries a failed owner, it receives a new incarnation and fresh parsers;
+old queued results are ineligible. Checkpoint loss is confined to that
+failure, not normal suspension, fairness or theme changes. Owner start
+failure follows the same terminal path and creates no provisional session.
+
+Shutdown first stops registration and revokes the session's owner permits
+and all entry tickets. Cancel finite setup/outline jobs through their
+existing handles, wake parked owners with a shutdown control notification,
+and destroy their local tables before publishing terminal completion.
+Do not join on the UI thread or wait for a syntect line to return there.
+=WorkerJob= cancellation is cooperative: a library call already running
+may finish later, and parser destruction follows on that owner. No parser
+is moved to make shutdown appear instantaneous.
+
+** Admission and retention bounds
+:PROPERTIES:
+:ID: org:01a180ac-d42f-7394-bb4c-1f27a04cdc6c
+:ADDED: [2026-10-27 Tue 21:02]
+:END:
+Thread consolidation does not bound the number of buffers Tavis elects to
+retain, nor introduce cache eviction. Limits below distinguish existing
+interpretation storage from the extra state added by the owner. All bounds
+are relative to N live interpretation leases and their immutable inputs;
+there is no new process RSS cap or source-byte admission limit.
+
+- Source bytes and line starts: reuse the interpretation's Arc backing;
+  charge each distinct retained snapshot once, even with many windows.
+  Owner entries add handles, not a second text or line-index copy. Source
+  bytes remain retained while the buffer/preview retains its lease.
+- Checkpoints: keep the current maximum of 256 sparse checkpoints per
+  interpretation, plus exact/approximate cursors and one continuation's
+  parser state. This bounds saved-state count, not bytes: syntect stacks
+  and embedded scope paths depend on source nesting. No byte ceiling is
+  invented for them. Sharing owners changes O(N) thread stacks to O(K)
+  thread stacks; it does not eliminate O(N) parser/checkpoint memory.
+- Ready/provisional chunks: remain solely =SourceService=-owned, with
+  existing immutable Arc reuse, partial-row merging and full-cache policy.
+  Preview/nearby retention follows the existing demand-near rule; eligible
+  full-cache interpretations may retain their complete rows. Approximate
+  chunks never establish exact readiness. Windows still retain their own
+  existing presentation caches, which are not multiplied by the owner.
+- Added in-flight storage: at most one continuation, one unpublished chunk
+  and one newest aggregate per interpretation; at most one membership per
+  live window and one runnable/dirty/removal slot per live entry. Result
+  credit allows one uncollected owner chunk per service; acknowledgement
+  follows existing central ingestion. If credit is exhausted, park that
+  producer until collection or revocation, without blocking its owner.
+  Unchanged subscriber mailbox retention stays in its current owner.
+- A large plain row is the explicit size exception to the 64 KiB turn
+  quota. Its finite output job retains one source handle and one result,
+  never one copy per waiting subscriber. The owner resumes the same chunk
+  when that job publishes; it does not hold a pool thread waiting for work.
+- Tree state: retain at most one window tree and an incomplete window parse
+  per interpretation, both under the existing 1 MiB input-window policy.
+  Parse-tree and native parser allocation are grammar-dependent, so the
+  input cap is not a hard heap-byte cap. Whole-source trees remain confined
+  to the existing finite outline jobs, at most one per interpretation,
+  with the existing 4 MiB input limit (historically about 140 MB of tree
+  storage at that limit). Several interpretations may overlap those jobs;
+  the existing pool imposes no concurrency or RSS cap. This design changes
+  neither that policy nor the whole-parse eligibility decision.
+- Idle sessions: exactly the retained live interpretation leases, not an
+  extra LRU or idle actor per view. A parked entry has no runnable slot,
+  unfinished viewport output or in-flight speculative work. Its existing
+  checkpoints and completed immutable outline/colour facts survive. Final
+  release arms removal even when no future viewport request is sent.
+
+Admission accepts one registration per live interpretation nonce, merges
+repeated registration of the same lease, and rejects a revoked session or
+owner incarnation. There is no FIFO of superseded requests or prepared
+copies. Finite work has one pending handle of each existing kind per
+interpretation; replacement cancels that handle before starting its
+successor. Quotas/credit apply before allocating a second partial chunk.
+The count bound does not mean that arbitrary source bytes or grammar state
+fit a fixed memory allowance. A new global byte cap, eviction policy or
+source refusal would need its own user decision and is outside this card.
+
+Teardown removes an entry at the next cooperative boundary and releases
+its source handle, checkpoints and partial output on its owner. In the
+non-resumable alternative that means after its current whole call returns.
+A cancelled finite preparation job may retain immutable inputs until its
+own cancellation boundary; it cannot resurrect a removed entry. After all
+leases and finite jobs terminate, no entry or ticket retains the snapshot.
+K service threads may remain parked until session shutdown; K is fixed,
+not proportional to previews visited. No new timer scans idle sessions.
+
+* DONE Review package
 :PROPERTIES:
 :ID: org:01a16189-895f-74ff-af8b-9972da46822b
 :ADDED: [2026-10-21 Wed 19:56]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-27 Tue 21:04] \\
+  Agent: gpt-6.1-sol-high
+  Session-ID: 01a180a2-ff8b-7b90-adad-f37fda5f1d1e
+:END:
 
-Present the recommendation and a bounded implementation split with future regression gates.
+Present the recommendation and a bounded implementation split with future
+regression gates.
+
+** Decision package
+:PROPERTIES:
+:ID: org:01a180ae-7907-75c9-aa01-d0daabd109c6
+:ADDED: [2026-10-27 Tue 21:04]
+:END:
+The design is ready for review; no implementation is authorized. Recommend
+two sticky owners with cooperative turns, retaining the atomic regex and
+capture-matching limitations stated above. If the prerequisite cost or
+remaining interference is unacceptable, retain per-interpretation isolation
+with =WorkerJob::spawn_service=. Two owners with unchanged parsing are a
+lower-cost consolidation choice, with no bound on a shared stall's duration.
+One owner is the smallest thread/startup footprint and the widest failure
+and stall domain. The initial comparison has no new performance measurement;
+the browser startup figures remain historical motivation.
+
+Tavis must select both the owner count and whether to build cooperative
+turns before any source change. The remaining unchecked ownership gate is
+intentional; review-ready does not close the card or imply that decision.
+A strict hard time bound would also require approval for the shared matcher
+runtime and a strategy for atomic syntect calls, not an optimistic label on
+the cooperative option. Retention remains relative to live buffer leases;
+there is no new global byte ceiling or cache-eviction policy.
+
+** Implementation split
+:PROPERTIES:
+:ID: org:01a180ae-7907-75c9-aa01-d0d926f59a63
+:ADDED: [2026-10-27 Tue 21:04]
+:END:
+If promoted, keep these as separately reviewable bounded slices, with each
+slice's regression and context updates together. Do not start them here.
+
+1. Prove owned source lifetimes and cooperative syntect stepping inside
+   =ChunkHighlighter=. Preserve bat parity, embedded checkpoints, sparse
+   replay, exact/approximate cursors and retheme. Existing synchronous
+   entry points must drive this one implementation, not copy it.
+2. Add resumable window planning/parsing and row production inside
+   =ts_colour=; =TreeHighlighter= forwards it. Verify the pinned parser's
+   pause/resume/reset behavior and oversized-row output. Preserve whole
+   parse sharing and generated matcher parity; no copied matcher walk.
+3. Consolidate the existing service/actor loop into the typed session
+   owner and connect registration, fair turns, cancellation, result credit
+   and terminal publication to =SourceService=. For a non-resumable choice,
+   omit slices 1–2 and keep the explicit whole-call stall contract. For the
+   per-interpretation fallback, adapt the existing loop to =spawn_service=
+   without adding the owner table/ring.
+4. Wire the chosen controller through startup, ordinary source loading,
+   previews and reload, then run the selected future checks below. Remove
+   the replaced raw spawn path. Pool policy and other actor owners remain
+   untouched.
+
+The future allowed paths include =ts_colour.rs= by the supervisor answer.
+A session-owned controller also needs explicit lifetime wiring through
+[[file-rev:204dc708:src/tui/frame_state.rs][SessionRuntime]],
+[[file-rev:204dc708:src/tui/bootstrap.rs][startup]],
+[[file-rev:204dc708:src/tui/async_open.rs][source preparation]] and
+[[file-rev:204dc708:src/tui/navigation.rs][navigation loading]].
+Those paths are not yet implementation-authorized. Promotion must include
+the minimal factory/handle plumbing before slice 3–4; otherwise stop there
+and report question. Startup creates the typed controller before its first
+source load and transfers it into the session, rather than creating a
+process-global registry or one controller per loading worker. No source is
+changed or owner-wiring copy introduced to bypass that scope boundary.
+
+** Deterministic regression gates
+:PROPERTIES:
+:ID: org:01a180ae-7907-75c9-aa01-d0d8642666f2
+:ADDED: [2026-10-27 Tue 21:04]
+:END:
+Extend the current =worker_setup=, service publication fences and attached
+window fixture in
+[[file-rev:204dc708:src/tui/source_view.rs][source service tests]].
+Use injected work quotas/clock and typed gates, not scheduling sleeps or
+wall-time thresholds. These are future tests, not executed validation.
+
+- Force two distinct syntect interpretations onto one owner. Record actual
+  thread IDs at parser creation and each turn; assert both share that one
+  real thread, each retains it across yields, and B publishes a row before
+  A completes its deliberately long replay. Assert one owner service start,
+  not one start per interpretation. Main's dedicated-thread implementation
+  fails the shared actual-thread/start-count assertion; sharing two windows
+  of one interpretation is insufficient evidence.
+- Interleave forward, backward sparse-checkpoint replay and approximation
+  for A with unrelated syntax in B. Compare completed ANSI-stripped content
+  and styles/typed output with the existing complete-path oracles. Retheme
+  and park/resume A; count parsed lines and saved checkpoint identities to
+  prove its accepted exact prefix is reused, not reparsed from the top.
+  A deliberate replay from the nearest sparse checkpoint remains allowed.
+- Give each interpretation one-line turns and continuously replace A's
+  demand. B must receive its next eligible turn within a ring cycle; an
+  older live subscriber and eligible full-pass work must receive the
+  specified one-in-five service opportunity. Visible previews must never
+  acquire speculative work. Assert bounded dirty/runnable slot counts
+  during an arbitrarily long request burst.
+- Pause tree-sitter through its real progress callback, resume unchanged
+  bytes without reset and compare the completed window/rows with the
+  existing oracle. Cancelling or replacing the slice must reset before a
+  new parse. Check growth phases, cold setup, embedded detection and theme
+  replacement, including cancellation while a finite job is preparing.
+- Delay publications across window burial, interpretation replacement,
+  theme replacement and owner reincarnation. Reject each stale identity
+  while admitting a still-live peer's current rows. Dropping/suspending one
+  attached window cannot revoke the peer's request or consume its mailbox.
+- Exercise lines just below/above the 16 KiB grammar cutoff and a much
+  larger plain line, including invalid UTF-8 and embedded regions. Preserve
+  complete displayed bytes and current plain fallback; no incomplete row
+  may establish readiness. A different interpretation must progress while
+  the large-row finite output job is held.
+- Cancel a parked final lease without another viewport request. Observe
+  parser destruction on its creating thread, snapshot release after finite
+  jobs finish and no entry/runnable/result-credit leak. Inject owner start
+  failure, per-entry grammar failure and outer owner panic: every affected
+  waiter reaches terminal readiness, an independent owner continues, and
+  old-incarnation messages cannot revive entries. Shutdown must not join
+  the UI thread.
+- Check warm settled owner bookkeeping, coalescing and unrelated input
+  with =count_allocations=: no owner scan, channel probing or allocation
+  when dormant. New row/turn loops require the existing allocation oracle
+  extended with a measured ceiling where parsing already allocates; do not
+  invent a zero parsing claim or increase a ceiling to pass. Force result
+  credit exhaustion and acknowledgement races to prove progress and the
+  one-uncollected-owner-chunk bound.
+
+A non-resumable choice replaces yield-specific gates with deterministic
+whole-call fencing: a busy entry may delay a peer on its owner, while a
+second owner's interpretation progresses. The per-interpretation fallback
+must retain independent actors, peer-window cancellation and terminal
+lifecycle gates; it cannot satisfy or claim the consolidation reuse test.
+
+** Future terminal acceptance
+:PROPERTIES:
+:ID: org:01a180ae-7907-75c9-aa01-d0d7b16df052
+:ADDED: [2026-10-27 Tue 21:04]
+:END:
+At both 100 and 54 columns, use the existing private-tmux
+[[id:org:01a0f3ca-7dec-76c7-83b3-7f7a140285c6][UI recipe]]
+with isolated state/config and logging opener stubs. Capture screen text
+and open every screenshot. This design requires no viewer run or benchmark.
+
+Exercise two independent source buffers plus two attached windows at
+different points/widths. Scroll and fold them independently, bury and
+restore one, close a peer and change theme while both have pending syntax.
+Verify independent point/viewport, complete styled frames and a surviving
+peer's continued results. Repeat with syntect and tree-sitter sources,
+including a deep first viewport and an oversized plain line.
+
+Step rapidly through picker previews, scroll a preview, cancel, reopen and
+accept it. Check that stale results cannot recolour the selected preview,
+that acceptance restores ordinary demand and outline without a new parser,
+and that a hidden preview starts no speculative pass. Resize between both
+widths during pending work; confirm header/body/modeline alignment, syntax
+colors and no lost keys. Capture/open screenshots of the independent
+windows, pending-to-ready preview and accepted source at each width.
+Kill the private server and any orphaned viewer afterward.
+
+Implementation validation uses the repository's full workspace gate on the
+finished rebased tip and its prescribed affected-path performance guard;
+core 17 remains the assigned counter core. Any latency run still needs the
+supervisor's quiet-host go-ahead. No new measurement workload or benchmark
+acceptance claim is introduced by this design.
 
 * COMMENT grooming
 :PROPERTIES:
@@ -164,3 +896,46 @@ C775 was split: its source-highlighting thread scope belongs to this design
 card, with no separate card; the opener went to C955 and directory search to
 C956. The one-owner versus fixed-owner decision still goes to Tavis before
 implementation.
+
+** Design review 2026-10-27
+:PROPERTIES:
+:ID: org:01a180b3-238c-7482-a81b-e561f6817a93
+:ADDED: [2026-10-27 Tue 21:09]
+:END:
+Approve the design package for Tavis's decision. No defects. Reviewed
+against main =d6c1d92a=; no builds or measurements.
+
+1. Shared ownership: independent searches confirm =SourceService= owns
+   demand aggregation and central admission; =Colourer::next= owns chunk
+   choice. The proposed ring consolidates the existing actor loop through
+   =WorkerJob::spawn_service= without another pool or per-mode scheduler.
+   Stepping replaces =ChunkHighlighter::run_rows= and =ts_colour::partial=
+   in place; whole-call adapters drive that same implementation. Existing
+   asset setup, embedded detection, writers and generated matching remain
+   shared. Ordinary views and previews retain one admission route.
+2. API evidence: sparse replay, approximate context, retheme and output
+   currently complete inside calls; tree window growth uses blocking parse.
+   The pinned tree-sitter binding explicitly supports resuming a
+   callback-aborted parse unless reset. The proposed continuations address
+   those phases without moving initialized parsers or borrowing sibling
+   fields. The estimates are plausible net-growth planning ranges, not
+   verified costs; tests, docs and strict matcher preemption are explicitly
+   excluded. Atomic regex, matching and constructor costs remain visible.
+3. Alternatives: unchanged whole-call turns still need owned source/table
+   wiring and cannot bound shared stalls. Per-interpretation service jobs
+   preserve isolation and retained threads. The finite pool starts threads
+   when none are idle, so parking actors there cannot consolidate them.
+   Result credit retains central ingestion; the current UI channel rings
+   after enqueue and committed metadata, including quiet background rows.
+4. Recommendation: two sticky cooperative owners reasonably trade startup
+   footprint for partial stall/failure isolation. The conditional fairness
+   argument supports this choice without claiming a measured optimum or
+   hard time bound. Two slow owners can still stall all syntax. Retention
+   accounting distinguishes source, checkpoints, chunks and added state;
+   it does not invent a process memory cap.
+5. Decision and gate: Tavis plainly chooses owner count and whether to build
+   cooperative turns before implementation. Strict preemption needs another
+   decision. Future lifetime-plumbing paths require promotion approval;
+   no source change is authorized here. Deterministic shared-thread reuse,
+   stale publication, cancellation and failure gates precede terminal
+   acceptance at both widths. The unchecked ownership decision stays open.
