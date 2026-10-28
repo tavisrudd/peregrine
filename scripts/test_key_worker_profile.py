@@ -104,7 +104,7 @@ class KeyWorkerTests(unittest.TestCase):
         finally:
             sys.path.pop(0)
 
-    def test_reroot_manifest_tracks_the_parent_tree(self):
+    def test_reroot_manifest_tracks_only_immediate_parent_entries(self):
         sys.path.insert(0, str(Path(__file__).parent))
         try:
             import interaction_latency_check as latency
@@ -119,10 +119,15 @@ class KeyWorkerTests(unittest.TestCase):
                                 {"path": "b.txt", "preview": "BETA"}],
                     "reroot": {"parent": str(parent), "filter": "^project/$", "preview": "a.txt"},
                 })
-                before = latency.manifest(root, root / "a.txt", False, case)
                 sibling = parent / "other"
                 sibling.mkdir()
-                (sibling / "entry").write_text("changed")
+                nested = sibling / "entry"
+                nested.write_text("before")
+                before = latency.manifest(root, root / "a.txt", False, case)
+                nested.write_text("after!")
+                nested_change = latency.manifest(root, root / "a.txt", False, case)
+                self.assertEqual(before["parent_inventory_sha256"], nested_change["parent_inventory_sha256"])
+                (parent / "new-sibling").mkdir()
                 after = latency.manifest(root, root / "a.txt", False, case)
                 self.assertNotEqual(before["parent_inventory_sha256"], after["parent_inventory_sha256"])
                 self.assertEqual(before["inventory_sha256"], after["inventory_sha256"])

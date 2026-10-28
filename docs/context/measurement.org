@@ -410,8 +410,9 @@ declared parent. Each cycle measures =C-l= to the parent, selects the declared
 child using the filter outside the measured command population, then measures
 =RET= back to the root. Exact selected roots and an initial-content
 publication tied to a successful frame are required for both commands. Screen
-text and hashes support parity checks between retained arms. The recursive
-parent and root inventories must remain unchanged during a cohort.
+text and hashes support parity checks between retained arms. The root inventory
+is recursive; the parent fingerprint covers only immediate entry names, types,
+sizes and modification times, so deeper changes outside the root are not seen.
 
 Reroot evidence separates fresh =entry-load=, =entry-cache-validate= and row
 preparation tasks and counts the explicit reuse attribute. Missing retained

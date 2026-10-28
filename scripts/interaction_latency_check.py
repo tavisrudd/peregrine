@@ -25,6 +25,7 @@ import json
 import math
 import os
 from pathlib import Path
+from stat import S_IFMT
 import re
 import time
 
@@ -205,7 +206,9 @@ def manifest(corpus: Path, source: Path, owned: bool, case: dict | None = None) 
                       inventory_sha256=hashlib.sha256(json.dumps(inventory).encode()).hexdigest())
         if "reroot" in case:
             parent_hash = hashlib.sha256()
-            for entry in inventory_of(Path(case["reroot"]["parent"])):
+            for path in sorted(Path(case["reroot"]["parent"]).iterdir()):
+                stat = path.lstat()
+                entry = (path.name, S_IFMT(stat.st_mode), stat.st_size, stat.st_mtime_ns)
                 parent_hash.update(json.dumps(entry).encode())
                 parent_hash.update(b"\n")
             result["parent_inventory_sha256"] = parent_hash.hexdigest()
