@@ -5,8 +5,12 @@ A refining worker appends `** Codex-ready refinement <date>` under the card's
 `* COMMENT grooming` heading with the labelled sections listed in LABELS. After
 the supervisor vets it, this script moves it into the body:
 
-- Scope and gate gains the current behaviour, allowed paths, out of scope,
-  done-when and stop rules, plus the supervisor's decision text if given.
+- Context becomes the refinement's Context section: self-contained prose
+  (where, what happens today, why it matters, target, pieces to reuse,
+  origin last). It replaces a placeholder Context and follows real text.
+- Scope and gate gains the allowed paths, out of scope, done-when and stop
+  rules, plus the supervisor's decision text if given.
+- A recommended split stays in the grooming note; the supervisor files it.
 - The card's first TODO heading becomes ordered task 1 (keeping its ID);
   the remaining ordered tasks become new TODO headings.
 - The grooming heading keeps a one-line note that the refinement was merged.
@@ -26,7 +30,7 @@ from pathlib import Path
 
 NOTES = Path(__file__).resolve().parents[2] / "notes"
 LABELS = [
-    "Cause or current behaviour:",
+    "Context:",
     "Recommended split:",
     "Allowed paths:",
     "Out of scope:",
@@ -39,6 +43,7 @@ LABELS = [
 
 def normalise_labels(body):
     """Accept the label variants workers write ("Allowed paths for ...:")."""
+    body = re.sub(r"^Cause or current behaviour:$", "Context:", body, flags=re.M)
     body = re.sub(r"^Allowed paths for [^\n]*:$", "Allowed paths:", body, flags=re.M)
     return re.sub(r"^Done when[ ,][^\n]*:$", "Done when:", body, flags=re.M)
 
@@ -103,14 +108,18 @@ def merge(card, decision, drop):
         "** Codex-ready refinement\n"
         "Vetted by the supervisor and merged into the card body.\n"
     )
+    if "Recommended split:" in parts:
+        note += "\nRecommended split: " + parts["Recommended split:"] + "\n"
     s = s[:head] + note + s[end:]
 
-    cause = parts["Cause or current behaviour:"]
-    if "Recommended split:" in parts:
-        cause += "\n\nRecommended split: " + parts["Recommended split:"]
+    title = re.search(r"^#\+title: C\d+ — (.*)$", s, re.M).group(1).strip()
+    ctx = re.search(r"^\* Context\n(:PROPERTIES:\n.*?:END:\n)?(.*?)(?=^\* )", s, re.M | re.S)
+    old = ctx.group(2).strip()
+    text = parts["Context:"] if old in ("", title) else old + "\n\n" + parts["Context:"]
+    s = s[:ctx.start(2)] + "\n" + text + "\n\n" + s[ctx.end(2):]
+
     scope = (
-        "\nRefinement (vetted). Current behaviour: " + cause
-        + "\n\nAllowed paths: " + parts["Allowed paths:"]
+        "\nAllowed paths: " + parts["Allowed paths:"]
         + "\n\nOut of scope: " + parts["Out of scope:"]
         + "\n\nDone when:\n" + parts["Done when:"]
         + "\n\nStop and record if: " + parts["Stop and record if:"]
@@ -118,6 +127,7 @@ def merge(card, decision, drop):
     )
     if decision:
         scope += "\n" + decision + "\n"
+    s = s.replace("\nDefine allowed paths and acceptance evidence before implementation.\n", "", 1)
     first = re.search(r"^\* TODO ", s, re.M).start()
     s = s[:first].rstrip("\n") + "\n" + scope + "\n" + s[first:]
 

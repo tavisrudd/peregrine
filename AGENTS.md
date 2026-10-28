@@ -238,6 +238,14 @@ evidence; neither supplies another execution queue or overrides live card gates.
   directory picker, a source view, the tree) or says that it is global, and
   spells out its terms: "selection" names whose selection, "paced" names the
   frame-rate pacing. A reader arriving cold must know where to look.
+- A card's `* Context` stands on its own: a reader understands the problem
+  without opening another card. In plain prose, in this order: where (mode,
+  screen or "global"), what happens today, why it matters (the user-visible
+  or performance cost), the target behaviour, the existing pieces to reuse
+  with a phrase on what each does, and the origin last. Explain internal
+  names in words; link code with `file-rev:`. Never leave a placeholder or a
+  bare "split from C<ID>" as the context, and never put this material in
+  `* Scope and gate`.
 - Keep everything for a task in its `index.org`: notes, results and evidence go
   under the task heading they belong to. Create a separate
   `notes/C<ID>/report--<slug>.org` only when the output would bury the card,

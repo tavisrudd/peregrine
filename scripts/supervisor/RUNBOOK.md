@@ -225,7 +225,8 @@ One worker (codex-3 so far) does research only: no builds, no source edits,
 no commits. It refines queued cards into the Codex-ready format in batches of
 about six, in `c next` order. It writes each proposal as
 `** Codex-ready refinement <date>` under the card's `* COMMENT grooming`
-heading, with the labelled sections that `merge-refinement.py` reads, and
+heading, with the labelled sections that `merge-refinement.py` reads
+(`Context:` first, written to the `AGENTS.md` context rule), and
 reports one `ready` mailbox line per card. The assignment grants it, for that
 batch only, an exception to the protocol's own-card-only rule.
 
@@ -394,6 +395,11 @@ commit card notes only when no worker's fast-forward is pending.
   work caused the noisy 100-column nulls; `instructions:k` is a diagnostic.
 - Flaky tests (2026-10-27): reproduce in about 30 full parallel runs; if not
   reproduced, park the card (`:parked:`, TODO) with what to record next time.
+- Card context (2026-10-27): every card's `* Context` must read on its own,
+  per the `AGENTS.md` rule (where, today, why it matters, target, pieces to
+  reuse, origin last). Vet it before merging a refinement or filing a split;
+  `merge-refinement.py` puts the `Context:` section there. C955's rewritten
+  context is the model.
 - "No more task starts" (2026-10-26) means the workers finish their current
   cards to `ready` and the supervisor lands them; it does not mean pause or
   WIP commits.
