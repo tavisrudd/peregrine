@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C747
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C744
 :CREATED_BY: opus-5.5-medium
@@ -24,6 +24,9 @@ CLOCK: [2026-10-21 Wed 17:27]--[2026-10-21 Wed 17:28] => 0:01
 - Clock-out [2026-10-21 Wed 17:28]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Card state TODO → STARTED [2026-10-27 Tue 21:27]
+  Agent: opus-5.5-medium
+  Session-ID: 709ab492-e1e9-4f79-acb0-dff21820886f
 :END:
 #+title: C747 — Directory previews prepared at the pane size
 #+date: 2026-10-21

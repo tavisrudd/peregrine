@@ -75,7 +75,6 @@ lowest risk to highest.
 - [[file:../C756/index.org][C756]] — Source-view readiness and styling lookups per frame.
 - [[file:../C761/index.org][C761]] — Pickers prefetch neighbouring previews within a budget.
 - [[file:../C762/index.org][C762]] — Views prepare the pages above and below while idle.
-- [[file:../C747/index.org][C747]] — Directory previews prepared at the pane size.
 - [[file:../C749/index.org][C749]] — Width-only tree changes reuse the layout.
 - [[file:../C794/index.org][C794]] — Skip the tree layout when discovery finishes without a visible change.
 - [[file:../C748/index.org][C748]] — Document previews render only the rows the pane shows.
