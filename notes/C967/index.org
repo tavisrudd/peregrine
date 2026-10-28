@@ -10,10 +10,54 @@
 :ID: org:01a1835b-d1ff-764a-b827-3d09bedc8b0d
 :ADDED: [2026-10-28 Wed 09:33]
 :END:
+:CLOCK:
+CLOCK: [2026-10-28 Wed 11:36]--[2026-10-28 Wed 11:37] => 0:01
+CLOCK: [2026-10-28 Wed 11:45]--[2026-10-28 Wed 11:46] => 0:01
+CLOCK: [2026-10-28 Wed 11:46]--[2026-10-28 Wed 11:47] => 0:01
+CLOCK: [2026-10-28 Wed 11:47]--[2026-10-28 Wed 11:59] => 0:12
+CLOCK: [2026-10-28 Wed 11:59]--[2026-10-28 Wed 12:13] => 0:14
+CLOCK: [2026-10-28 Wed 12:17]--[2026-10-28 Wed 12:18] => 0:01
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-28 Wed 11:36]
   Agent: opus-5.5-medium
   Session-ID: ae075190-c8d5-4080-8a29-7c58f8dc9ae8
+- Clock-in [2026-10-28 Wed 11:36]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a183cc-73ab-7323-8c2d-21645579aa19
+- Clock-out [2026-10-28 Wed 11:37]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a183cc-73ab-7323-8c2d-21645579aa19
+- Clock-in [2026-10-28 Wed 11:45]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a183cc-73ab-7323-8c2d-21645579aa19
+- Clock-out [2026-10-28 Wed 11:46]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a183cc-73ab-7323-8c2d-21645579aa19
+- Clock-in [2026-10-28 Wed 11:46]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a183cc-73ab-7323-8c2d-21645579aa19
+- Clock-out [2026-10-28 Wed 11:47]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a183cc-73ab-7323-8c2d-21645579aa19
+- Clock-in [2026-10-28 Wed 11:47]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a183cc-73ab-7323-8c2d-21645579aa19
+- Clock-out [2026-10-28 Wed 11:59]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a183cc-73ab-7323-8c2d-21645579aa19
+- Clock-in [2026-10-28 Wed 11:59]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a183cc-73ab-7323-8c2d-21645579aa19
+- Clock-out [2026-10-28 Wed 12:13]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a183cc-73ab-7323-8c2d-21645579aa19
+- Clock-in [2026-10-28 Wed 12:17]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a183cc-73ab-7323-8c2d-21645579aa19
+- Clock-out [2026-10-28 Wed 12:18]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a183cc-73ab-7323-8c2d-21645579aa19
 :END:
 #+title: C967 — Opening a file shows its current content
 #+date: 2026-10-28
@@ -90,11 +134,215 @@ Done when:
 Stop and record if: the check needs per-picker acceptance code, or a second
 content reader beside the existing reload loader.
 
-* TODO Opening check in the file monitor
+* DONE Opening check in the file monitor
 :PROPERTIES:
 :ID: org:01a1835b-d1ff-764a-b827-3d06aa8e5c55
 :ADDED: [2026-10-28 Wed 09:33]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-28 Wed 12:18] \\
+  Agent: opus-5.5-medium
+  Session-ID: ae075190-c8d5-4080-8a29-7c58f8dc9ae8
+:END:
 
 Land the regressions with the fix: a one-shot opening check in the monitor,
 a typed mismatch publication, and its consumption by the guarded reload.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a183cd-3176-70c9-a957-2538f1439482
+:ADDED: [2026-10-28 Wed 11:37]
+:END:
+- Port the two archived acceptance cases without restructuring the shared
+  fixture, run them against the assigned main base, and record their failures.
+- The duplication search found =FileMonitor= owns worker disk observations,
+  subscription baselines and publication; =ResourceData= owns loaded stamps
+  and sticky stale state. =retained_file_is_usable= performs worker-side
+  retained-provider admission in navigation and preview. The shared preview
+  preparation and speculative entry owner prepare providers, while
+  =Navigation::reload= and its guarded completion own replacement and the
+  existing loader. Extend the monitor as the single opening-check owner; do
+  not add a reader, picker-specific check, or preview staleness policy.
+- At the shared monitor reconciliation boundary, identify an accepted opening
+  independently of resource-set equality, capturing window, runtime and resource
+  identity. Schedule one worker stat against the loaded stamp and publish a
+  typed mismatch; validate the captured identities before handing it to the
+  existing guarded reload and pending-visit path. Preserve complete content and
+  keep ordinary subsequent monitor observations as notice-only. Verify the
+  shared boundary distinguishes acceptance from preview and focus changes;
+  stop if it cannot do so within the allowed paths.
+- Cover matching stamps, stale or superseded identities, shared subscriptions,
+  later edits and both acceptance routes. Run the required checks, instruction
+  guard and terminal checks at both widths; update the navigation context.
+
+** Plan review 2026-10-28
+:PROPERTIES:
+:ID: org:01a183d5-2d2d-709f-aaa7-abb788fc9660
+:ADDED: [2026-10-28 Wed 11:45]
+:END:
+Approve the plan, including its shared-boundary stop rule. No defects.
+Reviewed =codex/codex-2/C967= at =a535ed91= and archived =3daacdbc=.
+No builds, tests or measurements were run in this plan review.
+
+1. Duplication first: extend
+   [[file-rev:a535ed91:src/tui/file_monitor.rs][FileMonitor]] as the single opening-check owner. Reuse its worker
+   disk-state/FileStamp facts and the existing resource freshness contract;
+   do not stat twice through independent monitor and admission helpers.
+   Publish one typed mismatch for an accepted opening and feed it to
+   [[file-rev:a535ed91:src/tui/navigation/reload.rs][the existing guarded reload transaction]]. Keep replacement loading and pending-visit delivery there,
+   with no second reader, reload transaction or picker-specific acceptance.
+2. Establish the opening trigger before implementation proceeds. Existing
+   monitor reconciliation compares resource-set identity and ignores focus
+   order, so resource equality cannot identify acceptance. Capture accepted
+   window, runtime and resource identity even when the preview already
+   shares the subscription. A focus change, preview selection, observer
+   renewal or repaint must not masquerade as another opening. The plan
+   correctly stops if the shared boundary cannot distinguish these cases
+   inside the allowed paths; do not work around it in acceptance callers.
+3. Port the two archived cases with their one shared
+   [[file-rev:3daacdbc:src/tui/tests/frame_present.rs][opening regression fixture]]. Current main still publishes only stale state and a reload
+   notice, so its control flow retains the recorded failure. The planned
+   failing-on-assigned-base execution remains required; this no-build
+   review does not claim a new test run. Extend the helper to consume the
+   typed mismatch and drive the real guarded reload continuation. Its
+   archived notify-only loop and immediate content assertion cannot prove
+   asynchronous replacement publication. Preserve both acceptance routes
+   and reuse existing monitor =quiet=/=sample= fixtures for new cases.
+4. Cover matching stamps with no reload, exactly one opening check, unchanged
+   subscriptions, later edits remaining notice-only, and superseded owner
+   identities. A delayed mismatch must not replace a newer pending visit,
+   reload the newly focused file or repeatedly rearm itself. Preserve the
+   existing reload guard and ordinary monitor notification semantics.
+5. Keep C761's five-second policy and all of =preview.rs= untouched. The
+   accepted-opening check has no preview-age exemption. Worker stat and
+   reload preparation stay off UI; reconciliation is armed by the shared
+   mutation, without per-key filesystem calls or full-owner rediscovery.
+   Retain previous complete content until guarded publication, with no
+   spinner, placeholder or blank flash. The planned 100/54 terminal checks
+   and navigation-context update remain acceptance gates.
+
+** Baseline
+:PROPERTIES:
+:ID: org:01a183d5-cad4-73d2-9281-c8fc95b76a30
+:ADDED: [2026-10-28 Wed 11:46]
+:END:
+Both archived acceptance regressions fail on the assigned main base
+=a535ed91=: the monitor reports the changed stamp, but the opened resource
+still holds the preview bytes. The regression additions remain uncommitted in
+the worker branch.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a183d5-cad4-73d2-9281-c8fbeed53f83
+:ADDED: [2026-10-28 Wed 11:46]
+:END:
+The shared reconciliation boundary cannot identify every acceptance from its
+existing inputs. The subscription dirty bit is also set by preview display,
+ordinary buffer installation and window layout. The visible resource may be
+identical before and after acceptance, and a preview provider is already
+registered. The bit and window, runtime and resource identities therefore do
+not prove an opening occurred. Treating each reconciliation as an opening
+would also reload files after ordinary layout or focus changes, violating the
+notice-only rule for later edits.
+
+May the scope include [[file-rev:a535ed91:src/tui/navigation.rs][the shared navigation owner]] to publish an
+explicit opening witness from =accept_picked= to the monitor? This would keep
+picker callers unchanged and preserve the monitor as the sole check owner.
+The same-buffer preview acceptance path also returns without calling that
+owner; its intended treatment needs a decision if it counts as opening.
+
+** Opening witness decision
+:PROPERTIES:
+:ID: org:01a183d6-37c9-71b9-a154-a2a2af283562
+:ADDED: [2026-10-28 Wed 11:46]
+:END:
+The supervisor approved adding an acceptance witness in
+[[file-rev:a535ed91:src/tui/navigation.rs][navigation]], with picker callers unchanged. The monitor owns the check;
+subscription dirtiness retains its existing meaning. Accepting a same-buffer
+preview also counts as opening and must use the same witness.
+
+** First slice validation
+:PROPERTIES:
+:ID: org:01a183da-6154-70fd-8190-79d7397c1357
+:ADDED: [2026-10-28 Wed 11:51]
+:END:
+The two accepted-provider routes now enter the monitor check and the existing
+guarded reload. The buffer-picker regression also keeps the preview subscription
+in place across acceptance. A matching stamp produces no reload; an obsolete
+resource witness is rejected. Existing monitor tests retain notice-only behavior
+for later edits.
+
+At 100 and 54 columns, the terminal showed the old preview before editing and
+the current content after acceptance. Both opened screenshots showed the complete
+new document and modeline. A later edit at desktop width retained the displayed
+content and showed the =C-l= notice. The frame checker found no inconsistent
+frames in Org scrolling at either width; its other scenarios were not completed.
+The first slice is commit =624f906c=. Formatting, clippy, and full workspace
+tests pass on its rebased tip. The fast instruction guard was waived by the
+supervisor for this slice. A full run on an earlier base hit the retained-hover
+allocation failure tracked by [[file:../C816/index.org][C816]]; the retry passed.
+
+** Same-buffer acceptance question
+:PROPERTIES:
+:ID: org:01a183d6-37c8-7760-9ab1-9e6db5b9d54c
+:ADDED: [2026-10-28 Wed 11:46]
+:END:
+The same-buffer path in [[file-rev:a535ed91:src/tui/preview.rs][preview acceptance]] returns =None= after
+restoring the local view. The file picker closes immediately on =None=, and
+point acceptance also calls =accept_picked= only for =Some=. Therefore this
+path cannot reach the witness in =accept_picked= without changing a caller or
+the preview owner. The smallest option is a shared navigation witness method,
+called by =accept_picked= and by the =None= same-buffer acceptance branch in
+=Preview::accept=. This requires a narrowly scoped edit to the C761-owned
+preview file. May that edit be coordinated with C761?
+
+
+** Review 2026-10-28
+:PROPERTIES:
+:ID: org:01a183f1-b1ce-77cf-9930-d6169917eae4
+:ADDED: [2026-10-28 Wed 12:16]
+:END:
+Land =624f906c= against =943b645a= for slice 1. No defects found.
+Same-buffer acceptance remains the explicitly deferred second slice.
+
+1. Ownership: successful =accept_picked= records one window/runtime/resource
+   witness. Subscription dirtiness, preview display, focus and layout do not
+   create that witness. The loop transfers it once to FileMonitor; unrelated
+   turns do no filesystem work. Picker callers and C761's preview policy
+   are unchanged, and no parallel cache, reader or per-picker check appears.
+2. The monitor's finite WorkerJob calls the existing worker-only retained-file
+   check against FileStamp, with no five-second exemption or content read.
+   A matching stamp returns no reload; a mismatch yields typed OpeningReload.
+   Identity validation precedes Navigation::reload, which uses the existing
+   guarded loader and pending-visit completion. A pending visit is not
+   overwritten, and obsolete window/runtime/resource requests are rejected.
+3. The reload handoff introduces no loading painter or row replacement before
+   preparation. Existing guarded publication retains complete content until
+   replacement is ready. Later ordinary monitor changes retain notice-only
+   behavior; successful reload does not record another opening witness.
+4. The archived acceptance cases share one fixture and now drive actual
+   monitor publication and the guarded pending-visit handoff. The buffer
+   case explicitly preserves a preview subscription across acceptance.
+   With only the accept_picked witness emission temporarily removed, both
+   regressions fail because opening reload never finishes, reproducing the
+   base's notice-only behavior. After restoration, both pass. Source edits
+   are restored and the worktree is clean.
+5. The matching-stamp/obsolete-resource test and existing monitor suite pass,
+   including later-edit notice-only behavior, focus-only reconciliation,
+   obsolete subscriptions and warm allocation coverage. Formatting and diff
+   checks pass. The card records exact-tip workspace/clippy and 100/54
+   terminal checks, and the supervisor's fast-guard waiver. Those broad
+   checks and terminal sessions were not repeated in this review.
+
+No new comparison was run. Slice 1's remaining same-buffer limitation is
+recorded as its own task and is not a defect in this bounded review.
+
+* TODO Same-buffer acceptance witness
+:PROPERTIES:
+:ID: org:01a183d6-73e9-7513-8081-213172a9687f
+:ADDED: [2026-10-28 Wed 11:47]
+:END:
+After C761 lands, call the shared navigation opening witness from the
+same-buffer =None= branch of [[file-rev:a535ed91:src/tui/preview.rs][preview acceptance]]. Add a regression
+that changes the file after its same-buffer preview, accepts it and verifies
+that the current content opens; this path currently bypasses the witness.
