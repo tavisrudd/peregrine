@@ -12,6 +12,12 @@
 :END:
 :CLOCK:
 CLOCK: [2026-10-21 Wed 17:25]--[2026-10-21 Wed 17:26] => 0:01
+CLOCK: [2026-10-27 Tue 20:52]--[2026-10-27 Tue 20:53] => 0:01
+CLOCK: [2026-10-27 Tue 20:54]--[2026-10-27 Tue 20:55] => 0:01
+CLOCK: [2026-10-27 Tue 20:55]--[2026-10-27 Tue 21:14] => 0:19
+CLOCK: [2026-10-27 Tue 21:14]--[2026-10-27 Tue 21:16] => 0:02
+CLOCK: [2026-10-27 Tue 21:22]--[2026-10-27 Tue 21:23] => 0:01
+CLOCK: [2026-10-27 Tue 21:24]--[2026-10-27 Tue 21:25] => 0:01
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -27,6 +33,42 @@ CLOCK: [2026-10-21 Wed 17:25]--[2026-10-21 Wed 17:26] => 0:01
 - Card state TODO → STARTED [2026-10-27 Tue 20:51]
   Agent: opus-5.5-medium
   Session-ID: 709ab492-e1e9-4f79-acb0-dff21820886f
+- Clock-in [2026-10-27 Tue 20:52]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180a2-fe81-7080-aa12-2313ca9e7be7
+- Clock-out [2026-10-27 Tue 20:53]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180a2-fe81-7080-aa12-2313ca9e7be7
+- Clock-in [2026-10-27 Tue 20:54]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180a2-fe81-7080-aa12-2313ca9e7be7
+- Clock-out [2026-10-27 Tue 20:55]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180a2-fe81-7080-aa12-2313ca9e7be7
+- Clock-in [2026-10-27 Tue 20:55]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180a2-fe81-7080-aa12-2313ca9e7be7
+- Clock-out [2026-10-27 Tue 21:14]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180a2-fe81-7080-aa12-2313ca9e7be7
+- Clock-in [2026-10-27 Tue 21:14]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180a2-fe81-7080-aa12-2313ca9e7be7
+- Clock-out [2026-10-27 Tue 21:16]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180a2-fe81-7080-aa12-2313ca9e7be7
+- Clock-in [2026-10-27 Tue 21:22]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180a2-fe81-7080-aa12-2313ca9e7be7
+- Clock-out [2026-10-27 Tue 21:23]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180a2-fe81-7080-aa12-2313ca9e7be7
+- Clock-in [2026-10-27 Tue 21:24]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180a2-fe81-7080-aa12-2313ca9e7be7
+- Clock-out [2026-10-27 Tue 21:25]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180a2-fe81-7080-aa12-2313ca9e7be7
 :END:
 #+title: C763 — Directory menus prepare the parent and selected trees
 #+date: 2026-10-21
@@ -132,6 +174,61 @@ Decisions (supervisor, 2026-10-21): directory-only slice (x d's C-l parent and R
 
 Approve the directory-only slice and clarify the publication gate before coding or increasing speculative state.
 
+** Plan
+:PROPERTIES:
+:ID: org:01a180a3-d89e-7547-99b4-6b75a32e92a1
+:ADDED: [2026-10-27 Tue 20:53]
+:END:
+The recorded decision approves ordinary directory rerooting only, with fresh
+policy-aware validation before the final frame. It excludes the in-memory
+=M-z= scope and permits one in-flight job with shared retained-capacity limits.
+
+The existing owner is
+[[file-rev:204dc708:src/tui/entry_view/speculative.rs][SpeculativeOpen]]: it owns a cancellable ticket and retires its product on a
+worker. [[file-rev:204dc708:src/tui/navigation.rs][Navigation]] schedules it after presentation and currently rejects entry
+windows. [[file-rev:204dc708:src/tui/entry_view.rs][The entry loader]] bounds prepared rows and facts, rescans and
+compares exact facts before reuse, and gives discovery and metadata fresh
+ownership. Its separate launcher prefetch reads a startup root; preview and
+source-row prefetch serve different behaviours and are not reroot owners.
+
+Extend that single speculative owner and the existing navigation admission to
+identify parent and selected-child targets by root, runtime, window, policy,
+selection generation, geometry and faces. Schedule finite idle preparation
+under the approved one-job and shared-capacity budget; cancel or retire stale
+and oversized work. Route matching ready products through the existing loader's
+fresh scan and exact comparison, generalizing its validation instead of copying
+it; pending or rejected products take the ordinary reroot path. Preserve a
+single final publication and do not repeat row preparation on a validated hit.
+
+Extend the existing inline fixtures for ready and pending reroots, changed
+facts, ignore and exclude edits, symlinks, partial discovery and cancellation.
+Check desktop and phone terminal behaviour and run the named retained
+comparison with parity and an A/A null, separating validation from saved row
+preparation. Request quiet-host approval before wall timing. Stop at the card's
+stated freshness, scanner-accounting or validation-dominance limits.
+
+** Plan review 2026-10-27
+:PROPERTIES:
+:ID: org:01a180a5-5708-76b6-9740-79bf2c09a0e2
+:ADDED: [2026-10-27 Tue 20:54]
+:END:
+Approve. No defects.
+
+1. Shared ownership: independently searched speculative preparation, loader,
+   reroot and preview call sites. Extend the existing =SpeculativeOpen=,
+   navigation admission and fresh-scan/exact-comparison loader; generalize
+   validation and inline fixtures rather than copying them. Startup-root
+   prefetch and preview loading serve separate purposes.
+2. Scope: the proposed changes fit the allowed entry-loader, speculative and
+   navigation paths. Ordinary directory parent/child reroots only; no scanner,
+   zoxide, freshness-policy or second-cache change is proposed.
+3. Gate: retain the approved one-job/shared-capacity budget, fresh validation,
+   single final publication, cancellation fallback and card stop conditions.
+   The named =directory-reroot A/B= on =~/src= and =~/src/org-view= remains
+   the acceptance comparison, with retained arms, A/A null, output parity and
+   validation cost separated from saved preparation. Terminal checks remain
+   at 100 and 54 columns; quiet-host approval precedes wall timing.
+
 * TODO Root-target tickets
 :PROPERTIES:
 :ID: org:01a16102-b142-74ec-908f-2d3af3ae9372
@@ -139,6 +236,112 @@ Approve the directory-only slice and clarify the publication gate before coding 
 :END:
 
 extend the existing owner to budget parent/child products and consume them through the existing validated loader.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a180a5-ccc4-72e3-9a31-8be402a64fac
+:ADDED: [2026-10-27 Tue 20:55]
+:END:
+The existing speculative owner consumes and cancels tickets through mutable
+navigation state. Ordinary parent and child reroots enter
+[[file-rev:204dc708:src/tui/entry_view.rs][Opening::reroot]] and =Opening::enter_directory= with =&Navigation=; the
+actual command dispatcher supplies an immutable reference in
+[[file-rev:204dc708:src/tui.rs][the main event loop]]. Cleanly taking the ready ticket requires passing mutable
+navigation through those call sites and the related reroot callers. The main
+event loop is outside the allowed paths. Adding interior mutability solely to
+avoid that boundary would change ownership for the restriction rather than
+follow the existing owner API.
+
+May the allowed paths include =src/tui.rs= and any directly affected reroot
+call sites needed to pass mutable navigation? No code changes have been made.
+
+Supervisor answer: Approved =src/tui.rs= and direct reroot call sites only
+to pass mutable navigation. Do not use interior mutability or change the
+body-paint adapter.
+
+** Outcome
+:PROPERTIES:
+:ID: org:01a180b7-73db-71ca-9d76-cf30625d3961
+:ADDED: [2026-10-27 Tue 21:14]
+:END:
+Commit =b527210c= extends the session's existing speculative owner with one
+job for parent and selected-child products. Their combined retained capacity
+stays within the original budget. Fresh policy-aware scans and exact facts
+comparison gate reuse through the shared loader. Pending tickets cancel without
+waiting, and rejected products take ordinary loading.
+
+The focused regressions cover both targets, retained-row reuse, allocation-free
+unchanged admission, cancellation, changed facts, ignore and exclude edits,
+symlinks and partial discovery. Formatting and strict Clippy pass. The fast
+instruction guard passes with an A/A control; it does not measure reroot
+latency. Private-terminal checks at 100 and 54 columns showed query reset,
+parent and child navigation, changed parent listings and cancellation. Opened
+screenshots showed aligned trees and prompts at both widths. The complete
+workspace suite passes on the rebased tip. Freshness validation, ticket
+lifecycle and fixture setup share their existing owners; the borrowed key
+keeps unchanged post-frame checks allocation-free. Commit =4de095ad= shares
+the cancellation gate and parameterizes the directory navigation fixture while
+retaining both reroot targets and their allocation and reuse checks.
+
+** Review 2026-10-27
+:PROPERTIES:
+:ID: org:01a180be-d8bf-77a6-b661-015e76e06f1f
+:ADDED: [2026-10-27 Tue 21:22]
+:END:
+Commit =b527210c=: fix first. One defect.
+
+1. P2, [[file-rev:69e7ddf9:src/tui/entry_view/speculative.rs][speculative.rs]], line 461:
+   the new directory cancellation test copies the existing pending-project
+   test's two channels, worker start/cancellation loop and timeout waits
+   from lines 433–446. The same scenario now has two setup implementations
+   distinguished only by request kind and empty result type. Extend one
+   shared gated-work fixture or parameterize the existing cancellation
+   case, keeping both behavioral assertions. Also reuse/generalize the
+   existing =directory_navigation= fixture instead of repeating its
+   file/App/Navigation/open-and-wait setup in
+   [[file-rev:69e7ddf9:src/tui/entry_view.rs][entry_view.rs]], lines 8329–8347.
+   It needs explicit root/geometry inputs for this case. Preserve parent,
+   child, idle-allocation and snapshot-reuse coverage. These copies fail the
+   wave's fixture-duplication gate even though the current tests work.
+
+Production ownership is shared: project and directory requests use the same
+=start=, =take= and reconciliation owner. Prepared products share retained
+payload accounting and the extracted fresh-scan/exact-comparison admission.
+Each directory gets half the existing payload/row budget. Rejected and
+unused products keep worker retirement; pending extraction cancels without
+waiting. The borrowed key avoids cloning paths on unchanged frames. No
+second speculative cache or per-mode loader validation was found. Most of
+the +417 lines support those two-target inputs and shared factoring; the
+copied test setup above is avoidable growth.
+
+Scope is respected. The =tui.rs= changes only thread mutable navigation and
+capture mode before its mutable borrow. The one-line changes in
+[[file-rev:69e7ddf9:src/tui/frame_state.rs][frame_state.rs]] and
+[[file-rev:69e7ddf9:src/tui/tests/link_resolution.rs][link_resolution.rs]] only update direct reroot/jump test callers to that
+signature, within the approved extension.
+
+Regression check: reverting only the directory admission branch in
+=Navigation::after_entry_present= makes the new reroot regression fail at
+its missing-ticket assertion through =scripts/guarded-cargo=. The reviewed
+source was restored afterward. The worker records formatting, strict Clippy,
+full workspace tests on this tip and a fast instruction guard. Existing
+shared freshness cases cover changed directory facts, ignore/exclude edits,
+symlink refusal and partial discovery with fresh discovery ownership. The
+validated ready path returns its prepared rows directly; no second row
+preparation was introduced there.
+
+Private-terminal checks used the reviewed debug binary at 100 and 54
+columns. Filtered child Enter reset the query, parent movement returned the
+right listing, files added after preparation appeared on parent return,
+and cancellation restored the origin, including rapid Enter/C-g. Screen
+text and every captured screenshot were inspected: trees, prompts and
+modelines aligned at both widths. The private server/viewer were stopped.
+
+The named =directory-reroot A/B=, its validation/preparation split and timing
+acceptance remain deferred until after C750 by supervisor decision. No
+wall-time measurement was run; these functional observations do not close
+the card's latency or idle-cost gates. No additional pre-existing defect
+was established.
 
 * TODO Reroot acceptance
 :PROPERTIES:
@@ -160,3 +363,25 @@ verify stale facts, cancellation and one final publication, then run the single 
 :ADDED: [2026-10-21 Wed 17:28]
 :END:
 Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a180b7-73db-71ca-9d76-cf2f2cee2faf
+:ADDED: [2026-10-27 Tue 21:14]
+:END:
+The required directory-reroot A/B must exercise =C-l= and =RET= on =~/src=
+and =~/src/org-view=, separate validation from saved preparation, and compare
+retained arms with parity and an A/A null. The current =scripts/bench_ab.py=
+interface has picker, startup and motion workloads, but no reroot workload.
+The directory startup observer opens the directory and does not reroot it.
+These scripts are outside the allowed paths, so the required comparison cannot
+be run through the existing interface as specified.
+
+Is there an existing approved reroot observer, or may the existing benchmark
+and observer scripts and their direct tests be extended for this workload?
+The quiet-host request will follow once the concrete comparison is available.
+
+Supervisor answer: Do not extend =bench_ab.py= or add an observer. C750 is
+reworking =interaction_latency_check.py= for directory selection on real
+roots. After it lands, rerooting can become a step in that same observer under
+a later scope extension. Finish and report the code task now.
