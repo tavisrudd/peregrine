@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C966
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C723 branch inventory finding U11 (Typed match focus), never filed; Tavis 2026-10-28: when I type M-z term, the first match must be selected
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,63 @@
 :ID: org:01a18350-b1ed-746b-b1f7-7f64754a289f
 :ADDED: [2026-10-28 Wed 09:21]
 :END:
+:CLOCK:
+CLOCK: [2026-10-28 Wed 10:26]--[2026-10-28 Wed 10:27] => 0:01
+CLOCK: [2026-10-28 Wed 10:29]--[2026-10-28 Wed 10:36] => 0:07
+CLOCK: [2026-10-28 Wed 10:36]--[2026-10-28 Wed 10:39] => 0:03
+CLOCK: [2026-10-28 Wed 10:39]--[2026-10-28 Wed 10:53] => 0:14
+CLOCK: [2026-10-28 Wed 10:53]--[2026-10-28 Wed 11:30] => 0:37
+CLOCK: [2026-10-28 Wed 11:30]--[2026-10-28 Wed 11:33] => 0:03
+CLOCK: [2026-10-28 Wed 11:33]--[2026-10-28 Wed 11:34] => 0:01
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-28 Wed 10:26]
+  Agent: opus-5.5-medium
+  Session-ID: ae075190-c8d5-4080-8a29-7c58f8dc9ae8
+- Clock-in [2026-10-28 Wed 10:26]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1838c-8196-78d1-9355-fad9dfbc075d
+- Clock-out [2026-10-28 Wed 10:27]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1838c-8196-78d1-9355-fad9dfbc075d
+- Clock-in [2026-10-28 Wed 10:29]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1838c-8196-78d1-9355-fad9dfbc075d
+- Clock-out [2026-10-28 Wed 10:36]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1838c-8196-78d1-9355-fad9dfbc075d
+- Clock-in [2026-10-28 Wed 10:36]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1838c-8196-78d1-9355-fad9dfbc075d
+- Clock-out [2026-10-28 Wed 10:39]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1838c-8196-78d1-9355-fad9dfbc075d
+- Clock-in [2026-10-28 Wed 10:39]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1838c-8196-78d1-9355-fad9dfbc075d
+- Clock-out [2026-10-28 Wed 10:53]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1838c-8196-78d1-9355-fad9dfbc075d
+- Clock-in [2026-10-28 Wed 10:53]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1838c-8196-78d1-9355-fad9dfbc075d
+- Clock-out [2026-10-28 Wed 11:30]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1838c-8196-78d1-9355-fad9dfbc075d
+- Clock-in [2026-10-28 Wed 11:30]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1838c-8196-78d1-9355-fad9dfbc075d
+- Clock-out [2026-10-28 Wed 11:33]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1838c-8196-78d1-9355-fad9dfbc075d
+- Clock-in [2026-10-28 Wed 11:33]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1838c-8196-78d1-9355-fad9dfbc075d
+- Clock-out [2026-10-28 Wed 11:34]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1838c-8196-78d1-9355-fad9dfbc075d
+- Card state STARTED → DONE [2026-10-28 Wed 11:34]
+  Note: 5e107c1f d39b9f7d; supervisor diff check, screenshots opened, instruction guard waived (narrow fix, memory)
   Agent: opus-5.5-medium
   Session-ID: ae075190-c8d5-4080-8a29-7c58f8dc9ae8
 :END:
@@ -81,17 +136,17 @@ ranking, the =x d= directory picker's own focus policy unless it shares this
 code.
 
 Done when:
-- [ ] A regression fails on main: two matching projects under a common
+- [X] A regression fails on main: two matching projects under a common
   nonmatching parent, query typed, the selection is the first match, not the
   parent.
-- [ ] The first match is selected as the query grows and when matches arrive
+- [X] The first match is selected as the query grows and when matches arrive
   after the tree finishes loading; an empty query keeps common-directory focus;
   a query edit replaces a still-displayed previous selection (the =~= case),
   while a refresh with the same query keeps a selected match.
-- [ ] README, the navigation context doc and the window plan describe the
+- [X] README, the navigation context doc and the window plan describe the
   rule; help is unchanged unless it names it.
-- [ ] Real-terminal check at 100 and 54 columns with a zoxide fixture.
-- [ ] Tavis's acceptance example: with his zoxide history, =M-z= then =org=
+- [X] Real-terminal check at 100 and 54 columns with a zoxide fixture.
+- [X] Tavis's acceptance example: with his zoxide history, =M-z= then =org=
   selects =~/src/org-view=. The fixture reproduces that shape (=~/src/org-view=
   ranked first among several =org= matches under a common parent) rather
   than reading his database.
@@ -99,12 +154,160 @@ Done when:
 Stop and record if: the selection policy needs per-host code in the generic
 entry controller.
 
-* TODO First-match focus
+* DONE First-match focus
 :PROPERTIES:
 :ID: org:01a18350-b1ed-746b-b1f7-7f6131644df2
 :ADDED: [2026-10-28 Wed 09:21]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-28 Wed 11:33] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1838c-8196-78d1-9355-fad9dfbc075d
 :END:
 
 Make a query edit select the first displayed match in the path tree
 projection, replacing both the kept previous selection and the common-ancestor
 fallback for nonempty queries; keep everything else.
+
+The regression on base =a6d32f1f= failed as expected: the selected path was
+=/src= instead of =/src/first/rust=.
+
+The supervisor approved updating the existing zoxide narrowing test in
+[[file-rev:a6d32f1f:src/tui/zoxide/tests.rs][its test file]] to navigate to the stem explicitly.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a18395-6ecd-721d-9ed7-f97225d5b26d
+:ADDED: [2026-10-28 Wed 10:36]
+:END:
+The existing zoxide narrowing test expects the common context stem after typing
+=b/=, then enters it. The requested first-match behavior instead selects
+=src/b/one/first=, so this test must explicitly navigate back to the stem before
+checking narrowing and restoration. Its file is
+[[file-rev:a6d32f1f:src/tui/zoxide/tests.rs][outside the allowed paths]]. May I update that existing test to preserve its
+narrowing coverage? The projection fix and its tests remain uncommitted; the
+focused post-fix run was waiting for the host build lock and was stopped.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a18397-f4fc-766c-95d9-3027ae28c39c
+:ADDED: [2026-10-28 Wed 10:38]
+:END:
+Same-query snapshot refresh changes the revision, so the shared controller's
+[[file-rev:a6d32f1f:src/tui/entry_view.rs::schedule_for][scheduling path]] sets =reset_tree_focus= before capturing the projection
+request. The request then omits the selected identity for a narrowing provider,
+including zoxide. The path tree receives no prior selection and cannot retain a
+selected match when refreshed rows arrive. Resize alone does carry it.
+
+The same-query refresh gate therefore needs a change in the shared entry
+controller, which is reserved for C761. How should this be coordinated? The
+projection change and the approved test adjustment remain uncommitted; the
+post-fix test was stopped while waiting for the host build lock.
+
+The supervisor approved a small shared scheduling gate change and controller
+regression in a separate commit; C761 does not touch that gate.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a183c7-26e7-73a3-9e79-933a77ec61d2
+:ADDED: [2026-10-28 Wed 11:30]
+:END:
+The requested default workspace gate failed twice on the rebased tip in
+[[file-rev:a6d32f1f:src/tui/link_preview/tests.rs][the unrelated link-preview allocation test]]. The retained hover draw reported
+one allocation on the first run; the ordinary draw reported two on the second.
+The same test passed in isolation. Its files are outside this card's scope.
+How should the workspace gate be handled? The instruction guard remains pending.
+
+At both terminal widths, the fixture selected =~/src/org-view= after typing
+=org=. The phone check retained the second match on resize and returned to the
+first after a query edit; Enter opened the selected leaf. A delayed fixture also
+selected the first match after its rows arrived. Both screenshots showed the
+selected match and its preview. Focused path-tree and controller tests, the
+serial zoxide suite, formatting and clippy passed. The first parallel zoxide
+suite also exposed a cold-allocation test failure; that test passed in the
+serial suite with both base and candidate projection.
+
+** Result
+:PROPERTIES:
+:ID: org:01a183c9-9f8d-7209-aac3-d025260947fe
+:ADDED: [2026-10-28 Wed 11:33]
+:END:
+The path tree selects the first displayed match after a query edit. The shared
+entry scheduler retains a selected match when only the snapshot revision changes.
+The regression failed on the assigned base and passes with the fix. The final
+workspace run, focused checks, formatting and clippy passed. Earlier parallel
+allocation flakes are recorded on [[file:../C816/index.org][their card]].
+
+The 100- and 54-column terminal checks showed the expected first match and
+preview, retained a navigated match through resize, reset it on query edit, and
+opened the leaf. A delayed zoxide response also selected the first match.
+The instruction guard built its control arm but could not build the candidate:
+the host memory guard refused it. No comparison result is available. The
+supervisor waived the guard for this narrow fix after reviewing the diff.
+
+The source commits are =5e107c1f= and =d39b9f7d=.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a1838d-6705-7439-a2af-862d2d384f7b
+:ADDED: [2026-10-28 Wed 10:27]
+:END:
+The shared path tree projection owns ranked targets, displayed rows and their
+match flags. Its current fallback chooses the common ancestor; the archived
+implementation instead finds the first matched row in display order. The shared
+entry controller already resets directory-tree focus on query definition changes
+and carries explicit selection through projection and publication. Choice lists,
+file pickers and document search have their own selection contracts; none owns
+this path-tree fallback. Extend the path tree owner, with no duplicate matcher or
+controller policy. Check whether the existing reset and carried-selection paths
+also satisfy query edits, late arrival and same-query refresh; if they require an
+entry controller change, stop and report the question.
+
+First add a failing projection regression for separate matching branches, then
+cover display order, ranked ancestors, hidden path matches, query growth, retained
+selection and empty-query focus using existing fixtures. Verify late arrival and
+the home-shaped acceptance example through a zoxide fixture at both terminal
+widths, including nearby navigation and Enter behavior. Update the three scoped
+documents, run the required checks and instruction guard, and report the result.
+
+** Plan review 2026-10-28
+:PROPERTIES:
+:ID: org:01a1838e-c2e5-740f-bf5d-f38e16785ef9
+:ADDED: [2026-10-28 Wed 10:28]
+:END:
+Approve the First-match focus plan. No defects. Reviewed
+=codex/codex-2/C966= at its base =a6d32f1f= and the archived =e1421105=
+policy. Plan review only; no builds or measurements.
+
+1. Duplication first: selection policy belongs once in
+   [[file-rev:a6d32f1f:src/tui/entry_view/path_tree.rs][PathTree::project]], using its existing displayed rows and match flags.
+   No matcher, selection fallback or host-specific copy belongs in
+   =entry_view.rs=. The existing query reset, carried identity and
+   publication paths are integration points to verify, not another policy
+   owner. Stop and report if they need controller changes, as planned.
+2. Extend the existing
+   [[file-rev:a6d32f1f:src/tui/entry_view/path_tree/tests.rs][path-tree fixtures]] and their =tree=/=paths= helpers. The regression
+   must include empty-query common-parent selection followed by typed =org=,
+   with that parent still displayed, and select the first matched row.
+   Also cover a previous later match on a query edit; merely changing the
+   no-selection fallback cannot prove either case. Main currently accepts
+   any displayed previous target and otherwise chooses the common ancestor,
+   so these expectations expose the recorded failure without a new harness.
+3. Preserve the distinction between query edits and same-query refresh:
+   edits choose the first displayed match; refresh retains a selected match.
+   Cover query growth, late rows, a context-only ancestor, a ranked matching
+   ancestor before its child and hidden full-path hits. Empty queries keep
+   common-directory focus. Check the existing controller reset and carried
+   selection cannot override these outcomes; do not force every projection
+   to the first match and thereby undo deliberate navigation.
+4. Port only the archived first-matched-logical-row selection policy.
+   Its broader Matches/viewport representation, preview, timeout and overlay
+   changes are unrelated. Keep ranking, Enter's narrow/accept behavior,
+   C-s/C-r and x d's own selection policy unchanged. Current PathTree callers
+   are the zoxide provider; the directory picker has its own projection.
+5. The plan retains the scoped README, navigation-context and C584 decision
+   updates and the 100/54-column zoxide-fixture acceptance. Reproduce the
+   home-shaped ranking with org-view first among several org matches, without
+   reading the user's database. Nearby Enter/navigation checks establish
+   parity and do not authorize acceptance changes. Reuse existing allocation
+   fixtures if selection work adds a row scan; retain the instruction guard.

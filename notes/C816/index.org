@@ -145,6 +145,17 @@ intermittent allocation: no responsible transition was forced, and the
 producer acknowledgement gate remains undone. The cause is uncertain; this is
 a budget-spent result, not a claim that the flake is fixed.
 
+** Failure 2026-10-28 (C966 full run)
+:PROPERTIES:
+:ID: org:01a183c7-9076-70d8-b3a8-d9270771ea60
+:ADDED: [2026-10-28 Wed 11:30]
+:END:
+Two parallel workspace runs at =d39b9f7d= failed
+=tui::link_preview::tests::unchanged_selection_and_companion_paint_allocate_nothing=.
+Both expected =poll/draw/stage/commit= allocations of =[0, 0, 0, 0]=.
+The retained-hover loop reported =[0, 1, 0, 0]= in the first run; the ordinary
+loop reported =[0, 2, 0, 0]= in the second. The test passed in isolation.
+
 * TODO Controlled fixture
 :PROPERTIES:
 :ID: org:01a16196-7996-70e8-b12a-6149289ce7e1
