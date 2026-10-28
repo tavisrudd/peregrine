@@ -253,6 +253,7 @@ fn narrowing_restores_queries_focus_and_rejects_stale_double_enter() {
     assert_eq!(menu.entries.selected_target().unwrap().0, root.join("src"));
     menu.command_text(Command::InputSelfInsert, "b/");
     wait_for(&mut menu, |menu| menu.entries.acceptance_ready());
+    menu.command(Command::SelectionStart, null_key());
     assert_eq!(
         menu.entries.selected_target().unwrap().0,
         root.join("src/b")
@@ -262,6 +263,9 @@ fn narrowing_restores_queries_focus_and_rejects_stale_double_enter() {
     assert!(matches!(menu.take_action(), Action::Keep));
     // Editing and then Enter narrows again; it must not choose the old root.
     menu.command_text(Command::InputSelfInsert, "one");
+    wait_for(&mut menu, |menu| menu.entries.acceptance_ready());
+    menu.command(Command::SelectionStart, null_key());
+    menu.command(Command::MenuNext, null_key());
     menu.command(Command::MenuAccept, null_key());
     wait_for(&mut menu, |menu| menu.entries.acceptance_ready());
     assert_eq!(

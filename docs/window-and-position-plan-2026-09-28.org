@@ -1095,8 +1095,9 @@ and colour follow the source-view wrap sigil under card C895).
   [[file:../notes/C597/index.org][Leaf acceptance]] records that clarification. Editing or navigation resets that sequence. =C-l= restores
   the previous scope, query and focus. =M-p= filters to Git project roots while
   preserving query and scope. Full-path filtering and exact raw destinations
-  survive display clipping. Initial focus is the deepest common matching
-  directory, or the first result for unrelated roots. Existing implemented
+  survive display clipping. Empty-query focus is the deepest common directory,
+  or the first result for unrelated roots. Each query edit selects the first
+  displayed match; same-query refresh retains a selected match. Existing implemented
   directory previews supply the right pane; static mockup colors are
   illustrative only. [[file:../notes/C584/index.org][The ordered tree card]]
   implements this through the shared entry controller and path tree.

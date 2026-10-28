@@ -2380,9 +2380,11 @@ including synthetic ancestors. Editing,
 navigation, clicks and filter toggles revoke that authority. Deferred Enter
 re-enters this same controller path after query preparation. =C-l= restores one
 scope's query, cursor and focus. =M-p= toggles Git roots only, with ordinary
-ancestors retained as unselectable context. Initial focus follows the deepest
-common matching directory, falling back to the first ranked match at unrelated
-filesystem roots. Empty results keep the query and ignore Enter.
+ancestors retained as unselectable context. Empty-query focus follows the deepest
+common directory, falling back to the first ranked target at unrelated filesystem
+roots. Query edits focus the first matched row in display order, including full-path
+hits; same-query refreshes retain a selected match. Empty results keep the query
+and ignore Enter.
 Scope membership follows the same raw-path tree identity as grouping and focus;
 component-normalized aliases such as =/src/./same= and =/src/same= remain separate
 branches, including their match counts.

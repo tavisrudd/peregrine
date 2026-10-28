@@ -2375,9 +2375,11 @@ appearance in the ranking. Git project roots are amber, directories inside
 projects use normal foreground, and ancestors and connectors are muted. Names
 have no folder icons or gutter numbers.
 
-Type to filter full paths, including hidden ancestor prefixes. Initial focus
-is the deepest common directory of the matches, or the first matching target
-when they share only the filesystem root. Ancestor rows are navigation targets.
+Type to filter full paths, including hidden ancestor prefixes. An empty query
+focuses the deepest common directory, or the first target when they share only
+the filesystem root. Each query edit focuses the first displayed match; a
+refresh with the same query keeps the selected match. Ancestor rows are
+navigation targets.
 The focused directory uses the existing directory preview and responsive layout.
 The tree appears as soon as its rows are ready; the preview pane stays empty
 until the focused directory's preview has loaded, and moving focus keeps the

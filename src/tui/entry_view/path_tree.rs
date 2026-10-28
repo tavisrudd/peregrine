@@ -273,12 +273,18 @@ impl PathTree {
             })
             .map(Path::to_owned)
             .or_else(|| {
-                common
-                    .filter(|&id| {
-                        self.nodes[id].parent.is_some() && (!projects_only || matches[id])
-                    })
-                    .or_else(|| targets.first().copied())
-                    .map(|id| self.nodes[id].path.clone())
+                if query.trim().is_empty() {
+                    common
+                        .filter(|&id| {
+                            self.nodes[id].parent.is_some() && (!projects_only || matches[id])
+                        })
+                        .or_else(|| targets.first().copied())
+                        .map(|id| self.nodes[id].path.clone())
+                } else {
+                    rows.iter()
+                        .find(|row| row.matched)
+                        .and_then(|row| row.target.as_ref().map(|(path, _)| path.clone()))
+                }
             });
         Ok(EntryProjection {
             keyboard_start_row: 0,

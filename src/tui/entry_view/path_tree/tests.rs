@@ -13,14 +13,7 @@ fn paths(projection: &EntryProjection) -> Vec<&Path> {
 fn shared_branches_keep_first_occurrence_order_and_common_focus() {
     let tree = tree(&["/src/b/one", "/src/a/two", "/src/b/three"]);
     let view = tree
-        .project(
-            "src",
-            None,
-            false,
-            (30, 54),
-            None,
-            &WorkerPermit::for_test(),
-        )
+        .project("", None, false, (30, 54), None, &WorkerPermit::for_test())
         .unwrap();
     assert_eq!(
         paths(&view),
@@ -43,6 +36,50 @@ fn shared_branches_keep_first_occurrence_order_and_common_focus() {
         .collect();
     assert_eq!(text[0], " /src/");
     assert_eq!(text[3], " │  └─ three/");
+}
+#[test]
+fn typed_query_selects_first_displayed_match_under_nonmatching_parent() {
+    let tree = tree(&["/src/first/rust", "/src/second/rust"]);
+    let view = tree
+        .project(
+            "rust",
+            None,
+            false,
+            (30, 54),
+            None,
+            &WorkerPermit::for_test(),
+        )
+        .unwrap();
+    assert_eq!(view.selected.as_deref(), Some(Path::new("/src/first/rust")));
+}
+#[test]
+fn typed_focus_uses_display_order_and_preserves_selected_match() {
+    let tree = tree(&[
+        "/src/first/rust/child",
+        "/src/second/rust",
+        "/src/first/rust",
+    ]);
+    let permit = WorkerPermit::for_test();
+    for query in ["r", "ru", "rust", "first"] {
+        let view = tree
+            .project(query, None, false, (30, 54), None, &permit)
+            .unwrap();
+        assert_eq!(view.selected.as_deref(), Some(Path::new("/src/first/rust")));
+    }
+    let view = tree
+        .project(
+            "rust",
+            None,
+            false,
+            (30, 54),
+            Some(Path::new("/src/second/rust")),
+            &permit,
+        )
+        .unwrap();
+    assert_eq!(
+        view.selected.as_deref(),
+        Some(Path::new("/src/second/rust"))
+    );
 }
 #[test]
 fn scoped_queries_do_not_leak_siblings_and_keep_scope_context() {
