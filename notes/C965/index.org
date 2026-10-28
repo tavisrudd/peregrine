@@ -1,0 +1,63 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C965
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request 2026-10-28: make revalidation a cheap timestamp check with an optional checksum later
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 0285ec3f-d93a-4d9c-a4e8-7cb300e9ecfd
+:ID: org:01a1834b-b134-73e3-90aa-90bfc8d03d43
+:ADDED: [2026-10-28 Wed 09:15]
+:END:
+#+title: C965 — Optional checksum for preview freshness
+#+filetags: :parked:
+#+date: 2026-10-28
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1834b-b134-73e3-90aa-90be86dab481
+:ADDED: [2026-10-28 Wed 09:15]
+:END:
+
+Global, the shared preview freshness check in =src/tui/preview.rs=, used by
+every picker preview (=x d=, =C-x b=, =M-z= and the others). A retained preview
+older than five seconds, and a file being opened, are validated by comparing
+one stat with the resource's =FileStamp= in =src/resource.rs= (modification
+time, length and file identity), per =decision-preview-staleness= in the
+window plan. A file rewritten within the timestamp's resolution, or by a tool
+that restores the modification time, can keep the same stamp with new
+content, so the old snapshot is reused.
+
+Target: an opt-in content checksum, taken when the snapshot is loaded and
+compared on the worker when the stamp matches, for users or file systems where
+the stamp is not enough. The default stays the cheap stamp check.
+
+Reuse: =FileStamp= and the worker validation C761 extends in
+=Preview::admit_retained=.
+
+Origin: User request on 2026-10-28, while settling C761's freshness rule:
+"make revalidation a cheap timestamp check with an optional checksum later".
+Parked until a stale preview is seen with a matching stamp.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1834b-b134-73e3-90aa-90bd875ba741
+:ADDED: [2026-10-28 Wed 09:15]
+:END:
+
+Define allowed paths and acceptance evidence when the card is promoted.
+
+* TODO Checksum option
+:PROPERTIES:
+:ID: org:01a1834b-b134-73e3-90aa-90bc7ed3447f
+:ADDED: [2026-10-28 Wed 09:15]
+:END:
+
+Refine this headline into a short, concrete outcome or unit of work before
+dispatch. Put dependencies in Context and detailed steps and the stopping
+condition in this task body.
+
+Keep task notes under the relevant TODO heading. Add reports and pinned
+=file-rev:= links here as work proceeds.

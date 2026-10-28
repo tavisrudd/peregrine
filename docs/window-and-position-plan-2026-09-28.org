@@ -1185,7 +1185,12 @@ and colour follow the source-view wrap sigil under card C895).
   An older retained preview validates first, and the pane keeps its previous
   content meanwhile (=decision-no-loading-states=). The tolerance is for
   previews only: opening a file (visiting it from a picker or a link) always
-  shows its current content, validated or freshly loaded. Work:
+  shows its current content, validated or freshly loaded. Validation is a
+  cheap timestamp check: one stat compared with the resource's =FileStamp=
+  (modification time, length and file identity), run on a worker since key
+  handling makes no system calls; a matching stamp reuses the snapshot, a
+  different one reloads. A content checksum may be added later as an option.
+  Work:
   [[file:../notes/C761/index.org][C761]].
 
 - <<decision-shared-syntax-owner>> User direction, 2026-10-21: source

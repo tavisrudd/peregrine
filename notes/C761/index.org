@@ -614,6 +614,9 @@ The five-second window lives in the shared admission (=admit_retained= and the
 time of each provider's last load or validation), once for every retained
 provider, not in the prefetch adapter; there is no timer or polling to refresh
 neighbours. Tests drive the window with an injected clock, never a sleep.
+Validation, for an older provider or an opened file, is the cheap timestamp
+check: one stat on the worker compared with the resource's existing
+=FileStamp= (=src/resource.rs=); no content read or checksum.
 
 Revised first-frame gate: the gated regression prepares a neighbour, selects
 it within five seconds and sees its complete preview in the first frame
