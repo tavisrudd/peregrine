@@ -244,6 +244,55 @@ impl PaintRecord {
     }
 }
 
+/// Corresponding frame rows in two viewports of one unchanged projection.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[allow(dead_code)] // The next C760 task consumes this proof for row copying.
+pub(super) struct BodyOverlap {
+    pub accepted: Range<usize>,
+    pub current: Range<usize>,
+}
+
+impl BodyOverlap {
+    /// Prove correspondence without granting authority to either row range.
+    /// The caller must still check coverage and accepted surface ownership.
+    // The next C760 task consumes this proof when copying retained rows.
+    #[allow(dead_code)]
+    pub fn between(accepted: &PaintRecord, current: &PaintRecord) -> Option<Self> {
+        let old = accepted.body()?;
+        let new = current.body()?;
+        let mut old_witness = old.witness.clone();
+        old_witness.top = new.witness.top;
+        if old_witness != new.witness
+            || accepted.layout != current.layout
+            || accepted.theme != current.theme
+            || accepted.generation != current.generation
+            || old.revisions != new.revisions
+            || old.search != new.search
+            || old.hover.is_some()
+            || new.hover.is_some()
+        {
+            return None;
+        }
+        let body = new.witness.body;
+        let start = old.witness.top.max(new.witness.top);
+        let end = old
+            .witness
+            .top
+            .checked_add(body.height)?
+            .min(new.witness.top.checked_add(body.height)?);
+        if start >= end || old.witness.top == new.witness.top {
+            return None;
+        }
+        let old_start = body.y.checked_add(start - old.witness.top)?;
+        let new_start = body.y.checked_add(start - new.witness.top)?;
+        let len = end - start;
+        Some(Self {
+            accepted: old_start..old_start.checked_add(len)?,
+            current: new_start..new_start.checked_add(len)?,
+        })
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Hit {
     pub byte: usize,
@@ -1373,6 +1422,60 @@ mod tests {
         nav.app.position_witness(id, layout)
     }
     struct Failing;
+    #[test]
+    fn body_overlap_requires_the_same_projection_and_maps_both_directions() {
+        let nav = navigation("* H\nbody\n");
+        let layout = nav.app.frame_layout();
+        let paint = BodyPaint {
+            witness: nav.app.paint_witness(None, layout),
+            decoration: None,
+            search: None,
+            hover: None,
+            revisions: [0; 6],
+        };
+        let mut old = PaintRecord {
+            paint: Paint::Body(paint),
+            layout,
+            theme: 0,
+            generation: 0,
+            point_row: None,
+            chrome_hot: false,
+        };
+        let mut new = old.clone();
+        let Paint::Body(ref mut body) = new.paint else {
+            unreachable!()
+        };
+        body.witness.top += 1;
+        let y = layout.rects.body.y;
+        let h = layout.rects.body.height;
+        let overlap = BodyOverlap::between(&old, &new).unwrap();
+        assert_eq!(overlap.accepted, y + 1..y + h);
+        assert_eq!(overlap.current, y..y + h - 1);
+        let reverse = BodyOverlap::between(&new, &old).unwrap();
+        assert_eq!(reverse.accepted, overlap.current);
+        assert_eq!(reverse.current, overlap.accepted);
+        assert!(BodyOverlap::between(&old, &old).is_none());
+        let mut changed = new.clone();
+        changed.theme += 1;
+        assert!(BodyOverlap::between(&old, &changed).is_none());
+        let mut changed = new.clone();
+        let Paint::Body(ref mut body) = changed.paint else {
+            unreachable!()
+        };
+        body.hover = Some((0, 0, 1));
+        assert!(BodyOverlap::between(&old, &changed).is_none());
+        let mut changed = new.clone();
+        let Paint::Body(ref mut body) = changed.paint else {
+            unreachable!()
+        };
+        body.witness.top += h;
+        assert!(BodyOverlap::between(&old, &changed).is_none());
+        let Paint::Body(ref mut body) = old.paint else {
+            unreachable!()
+        };
+        body.witness.layout += 1;
+        assert!(BodyOverlap::between(&old, &new).is_none());
+    }
     #[test]
     fn ordered_paint_reuse_still_handles_reordering_changed_keys_and_failed_output() {
         let nav = navigation("* H\nbody\n");

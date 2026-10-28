@@ -1889,6 +1889,38 @@ fn scrolling_one_window_keeps_another_windows_tree_pane() {
     assert!(stable_layouts > 0, "exercise retained trees after the header transition");
 }
 
+// Enabled by C760's row-copying task; the current full paint fails the count.
+#[test]
+#[ignore = "C760 overlap copying is not implemented yet"]
+fn scrolling_a_stable_body_repaints_only_exposed_and_effect_rows() {
+    let mut counts = Vec::new();
+    for source in [false, true] {
+        let fixture = Fixture::new("retained-scroll-body");
+        let mut session = cursor_test_session(&fixture, 100, source);
+        settle_retention_layout(&mut session);
+        session.navigation.window_mut().scroll(10);
+        settle_retention_layout(&mut session);
+        for _ in 0..3 {
+            publish_checked(&mut session, "stable body before scroll");
+        }
+        for delta in [1, 1, -1] {
+            let previous_top = cursor_rows(&session).top;
+            session.navigation.window_mut().scroll(delta);
+            assert_eq!(cursor_rows(&session).top, previous_top + delta);
+            let draft = frame_present::prepare_owned(&mut session, false, false)
+                .unwrap().unwrap();
+            let body = draft.layout.rects.body;
+            let painted = session.frame.display.canvas.painted_rows();
+            let count = (body.y..body.y + body.height)
+                .filter(|&row| painted[row]).count();
+            publish_draft(&mut session, &mut TestOutput::new(), draft);
+            frame_present::verify_presented(&mut session, "retained scroll body").unwrap();
+            counts.push((source, delta, count));
+        }
+    }
+    assert!(counts.iter().all(|(_, _, count)| *count <= 4), "{counts:?}");
+}
+
 
 #[test]
 fn hover_title_publication_changes_only_echo_and_matches_a_full_repaint() {
