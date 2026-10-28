@@ -3829,13 +3829,9 @@ mod auxiliary_tests {
         assert!(!preview.ready_for(&first));
     }
 
-    #[test]
-    fn buried_generated_preview_keeps_its_session_provider() {
-        let mut generated = target("generated");
-        generated.key = (crate::mode::LOG_PATH.into(), None);
-        let mut nav = pointer_host();
+    fn buried_fixture(target: &Target) -> OwnedBuffer {
         let request = Request {
-            target: generated.clone(),
+            target: target.clone(),
             width: 80,
             height: 20,
             picker: PickerRows {
@@ -3844,10 +3840,20 @@ mod auxiliary_tests {
                 current_line: true,
             },
         };
-        let loaded = load_request(&crate::worker::WorkerPermit::for_test(), request).unwrap();
-        assert!(loaded.buffer.payload().is_memory_only());
-        let original = loaded.buffer.payload().resource_data();
-        nav.buffers.bury(generated.key.clone(), loaded.buffer);
+        load_request(&crate::worker::WorkerPermit::for_test(), request)
+            .unwrap()
+            .buffer
+    }
+
+    #[test]
+    fn buried_generated_preview_keeps_its_session_provider() {
+        let mut generated = target("generated");
+        generated.key = (crate::mode::LOG_PATH.into(), None);
+        let mut nav = pointer_host();
+        let buffer = buried_fixture(&generated);
+        assert!(buffer.payload().is_memory_only());
+        let original = buffer.payload().resource_data();
+        nav.buffers.bury(generated.key.clone(), buffer);
         generated.text = None;
         let mut preview = Preview::new(PreviewOptions::BUFFERS, nav.key());
         preview.select(generated, &mut nav);
@@ -3862,18 +3868,8 @@ mod auxiliary_tests {
         first.key = (scratch.path().join("a.org"), None);
         first.text = None;
         let mut nav = pointer_host();
-        let request = Request {
-            target: first.clone(),
-            width: 80,
-            height: 20,
-            picker: PickerRows {
-                rows: 0,
-                contents_only: false,
-                current_line: true,
-            },
-        };
-        let loaded = load_request(&crate::worker::WorkerPermit::for_test(), request).unwrap();
-        nav.buffers.bury(first.key.clone(), loaded.buffer);
+        let buffer = buried_fixture(&first);
+        nav.buffers.bury(first.key.clone(), buffer);
         let mut preview = Preview::new(PreviewOptions::BUFFERS, nav.key());
         preview.select(first.clone(), &mut nav);
         preview.settle(&mut nav);
