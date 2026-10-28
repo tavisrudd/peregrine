@@ -185,6 +185,7 @@ lowest risk to highest.
 - [[file:../C552/index.org][C552]] — Completion buffer and temporary window lifecycle.
 - [[file:../C329/index.org][C329]] — Retained file versions and change views.
 - [[file:../C516/index.org][C516]] — Folded point shows on its own heading.
+- [[file:../C963/index.org][C963]] — Move inline test modules into tests submodule files, between landing waves.
 
 ** 4. Remaining fixes
 :PROPERTIES:

@@ -1,0 +1,78 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C963
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request 2026-10-28: prefer test subfolders to keep test bloat out of modules; audit by scripts/loc_split.py --audit
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 0285ec3f-d93a-4d9c-a4e8-7cb300e9ecfd
+:ID: org:01a18300-5550-77d2-a928-400e2e667287
+:ADDED: [2026-10-28 Wed 07:53]
+:END:
+#+title: C963 — Move inline test modules into tests submodule files
+#+date: 2026-10-28
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a18300-5550-77d2-a928-400d4e0e2a85
+:ADDED: [2026-10-28 Wed 07:53]
+:END:
+
+Global, all Rust modules under =src/= and =crates/=. Most test code lives
+inline: a production file such as =src/tui/source_view.rs= ends in a
+=#[cfg(test)] mod tests { ... }= block that is often larger than the module
+it tests. At the time of the audit, about three quarters of all test lines sat
+inline in production files, and the largest blocks ran to several thousand
+lines. That makes the modules slow to read and navigate, buries the
+production code in tree and outline views, and inflates the module's size in
+review and in diffs.
+
+Target: Tavis prefers test subfolders that keep test bloat out of modules.
+A module =foo.rs= declares =#[cfg(test)] mod tests;=, and its tests live in
+=foo/tests.rs=, or in =foo/tests/*.rs= under a =foo/tests.rs= index when
+large. Since the tests module stays a child of =foo=, =use super::*;= and
+access to private items keep working, so the move is mechanical. Small
+test-only helpers inside =impl= blocks (for example a =wait_until= on a
+harness type) may stay where they are.
+
+Reuse: =src/tui.rs= already follows the target layout, with
+=src/tui/tests.rs= indexing =src/tui/tests/*.rs=.
+[[file-rev:b81e5f20:scripts/loc_split.py][scripts/loc_split.py]] =--audit= ranks the
+production files by inline test lines and shows each file's largest test
+regions; its daily or per-commit report shows the production and test split.
+
+Hazard: each move rewrites the tail of a heavily edited file, so it conflicts
+with any in-flight worker branch that touches the same tests. Move a file
+only when no started card's branch touches it, in batches between landing
+waves.
+
+Origin: User request on 2026-10-28, after investigating why =src/= and
+=crates/= grew by thousands of lines a day; most of that growth is test code.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a18300-5550-77d2-a928-400c02aa2f80
+:ADDED: [2026-10-28 Wed 07:53]
+:END:
+
+Allowed paths: Rust files under =src/= and =crates/=, new =tests.rs= and
+=tests/= submodule files beside them, and the module map lines in
+=docs/context/*.org= that name moved test code.
+
+Gate: =scripts/loc_split.py --audit= lists no production file with an inline
+test region of more than about fifty lines; the production line count from
+=scripts/loc_split.py --rev= is unchanged by the moves; the full workspace
+tests, fmt and clippy pass. Pure moves: no test edits beyond paths and
+imports.
+
+* TODO Inline test blocks moved out
+:PROPERTIES:
+:ID: org:01a18300-5550-77d2-a928-400bce717870
+:ADDED: [2026-10-28 Wed 07:53]
+:END:
+
+Work down the =--audit= ranking, largest first, in batches of files that
+no started card's branch touches. One commit per batch. Stop when the
+audit gate holds; record any file left inline, with its reason, here.

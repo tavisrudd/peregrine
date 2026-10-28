@@ -360,6 +360,12 @@ checkout and worktree:
 - Edition 2021: no `if let ... && let` chains.
 - Widths: use `unicode-width`; guard `usize` subtraction for narrow terminals.
 - Tests: assert on ANSI-stripped text, not escape codes; no leftover `eprintln!`.
+- Tests live outside their module (Tavis, 2026-10-28): `foo.rs` declares
+  `#[cfg(test)] mod tests;` and the tests go in `foo/tests.rs`, or
+  `foo/tests/*.rs` when large. Never add a new inline `mod tests { ... }` or
+  grow one; existing inline blocks move out under C963.
+  `scripts/loc_split.py` reports production versus test code over time, and
+  `--audit` lists inline test code.
 
 Checking interactive behaviour: unit tests do not cover `run_core`, so every UI-visible fix is
 checked in a real terminal, by screen text and by an opened screenshot, at desktop and phone
