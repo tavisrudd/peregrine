@@ -96,6 +96,11 @@ impl PartialEq for SearchPaint {
     }
 }
 impl Eq for SearchPaint {}
+#[derive(Clone, Copy)]
+enum ViewportTop {
+    Exact,
+    Ignore,
+}
 /// Everything that decided one window's body cells apart from point, as a
 /// value. A frame keeps the body cells it last presented only when this and
 /// the frame's own inputs equal that frame's record; any difference repaints
@@ -115,8 +120,16 @@ pub(super) struct BodyPaint {
 }
 
 impl BodyPaint {
-    fn same_base(&self, other: &Self) -> bool {
-        self.witness == other.witness
+    fn same_base(&self, other: &Self, top: ViewportTop) -> bool {
+        let same_witness = match top {
+            ViewportTop::Exact => self.witness == other.witness,
+            ViewportTop::Ignore => {
+                let mut witness = self.witness.clone();
+                witness.top = other.witness.top;
+                witness == other.witness
+            }
+        };
+        same_witness
             && self.search == other.search
             && self.hover == other.hover
             && self.revisions == other.revisions
@@ -209,8 +222,12 @@ impl PaintRecord {
     }
     /// Whether `other` paints the same body cells, wherever point is.
     pub(super) fn same_cells(&self, other: &Self) -> bool {
+        self.same_cells_with_top(other, ViewportTop::Exact)
+    }
+
+    fn same_cells_with_top(&self, other: &Self, top: ViewportTop) -> bool {
         (match (&self.paint, &other.paint) {
-            (Paint::Body(left), Paint::Body(right)) => left.same_base(right),
+            (Paint::Body(left), Paint::Body(right)) => left.same_base(right, top),
             _ => self.paint == other.paint,
         }) && (if matches!(
             self.paint,
@@ -260,14 +277,7 @@ impl BodyOverlap {
     pub fn between(accepted: &PaintRecord, current: &PaintRecord) -> Option<Self> {
         let old = accepted.body()?;
         let new = current.body()?;
-        let mut old_witness = old.witness.clone();
-        old_witness.top = new.witness.top;
-        if old_witness != new.witness
-            || accepted.layout != current.layout
-            || accepted.theme != current.theme
-            || accepted.generation != current.generation
-            || old.revisions != new.revisions
-            || old.search != new.search
+        if !accepted.same_cells_with_top(current, ViewportTop::Ignore)
             || old.hover.is_some()
             || new.hover.is_some()
         {
@@ -1446,6 +1456,8 @@ mod tests {
             unreachable!()
         };
         body.witness.top += 1;
+        assert!(!old.same_cells(&new));
+        assert!(old.same_cells_with_top(&new, ViewportTop::Ignore));
         let y = layout.rects.body.y;
         let h = layout.rects.body.height;
         let overlap = BodyOverlap::between(&old, &new).unwrap();
@@ -1464,6 +1476,13 @@ mod tests {
         };
         body.hover = Some((0, 0, 1));
         assert!(BodyOverlap::between(&old, &changed).is_none());
+        let mut hovered_old = old.clone();
+        let Paint::Body(ref mut body) = hovered_old.paint else {
+            unreachable!()
+        };
+        body.hover = Some((0, 0, 1));
+        assert!(hovered_old.same_cells_with_top(&changed, ViewportTop::Ignore));
+        assert!(BodyOverlap::between(&hovered_old, &changed).is_none());
         let mut changed = new.clone();
         let Paint::Body(ref mut body) = changed.paint else {
             unreachable!()
