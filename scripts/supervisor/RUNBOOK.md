@@ -400,6 +400,13 @@ commit card notes only when no worker's fast-forward is pending.
   reuse, origin last). Vet it before merging a refinement or filing a split;
   `merge-refinement.py` puts the `Context:` section there. C955's rewritten
   context is the model.
+- No code duplication (Tavis, 2026-10-27): every assignment carries the
+  duplication rule (`~/.cache/org-view/supervisor/dup-rule.txt`): the plan
+  lists existing implementations found by concept search and names the one
+  owner it extends; the reviewer checks duplication first, copied test setup
+  included, and a copy is fix-first. Before a batch, the research worker
+  pre-scans the queued cards for owners, existing copies, staleness and file
+  overlap, and each assignment quotes its findings.
 - "No more task starts" (2026-10-26) means the workers finish their current
   cards to `ready` and the supervisor lands them; it does not mean pause or
   WIP commits.
