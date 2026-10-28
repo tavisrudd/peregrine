@@ -36,6 +36,8 @@ CACHE_VERSION = 2
 CACHE_DIR = os.path.expanduser("~/.cache/org-view/loc-split")
 DEFAULT_PATHS = ["src", "crates", "tests"]
 FIXTURE_MIN_LINES = 15
+# Directories whose children are crates (<dir>/<name>/src/lib.rs, ...).
+NESTED_CRATE_DIRS = ("crates", "tasks", "packages")
 
 
 # --- tokenizer --------------------------------------------------------------
@@ -412,7 +414,7 @@ def roots(files):
     for f in files:
         parts = f.split("/")
         base = parts[-1]
-        crate_rel = parts[2:] if parts[0] == "crates" else parts
+        crate_rel = parts[2:] if parts[0] in NESTED_CRATE_DIRS else parts
         if crate_rel[:1] == ["src"] and len(crate_rel) == 2 and base in ("main.rs", "lib.rs"):
             out[f] = "prod"
         elif crate_rel[:2] == ["src", "bin"]:
@@ -519,6 +521,11 @@ def snapshot(rev, paths, cache):
 # --- reports ----------------------------------------------------------------
 
 
+def since_start(since):
+    """Midnight for a bare date: git reads YYYY-MM-DD as that day at the current time."""
+    return f"{since} 00:00" if len(since) == 10 else since
+
+
 def first_parent_before(when, ref):
     out = git("rev-list", "-1", "--first-parent", f"--before={when}", ref).strip()
     return out or None
@@ -533,7 +540,9 @@ def series(args, cache):
     if args.rev:
         revs = [(r, r) for r in args.rev]
     elif args.commits:
-        since = args.since or (dt.date.today() - dt.timedelta(days=args.days)).isoformat()
+        since = since_start(
+            args.since or (dt.date.today() - dt.timedelta(days=args.days)).isoformat()
+        )
         log = git(
             "log", "--first-parent", "--reverse", f"--since={since}",
             "--format=%h %cd %s", "--date=format:%m-%d %H:%M", args.ref,
