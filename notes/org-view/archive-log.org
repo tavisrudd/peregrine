@@ -766,6 +766,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-28 Wed 00:11] [[file:../C961/index.org][C961]] — landed 54b9215c a929fb09; kept and buried previews validated on a worker before reuse
 - [2026-10-28 Wed 00:11] [[file:../C958/index.org][C958]] — CANCELLED: closed without landing: correct sharing grows tests (+11); archive/C958-test-decorators
 - [2026-10-28 Wed 09:11] [[file:../C964/index.org][C964]] — 18e217d1 (supervisor diff check, test-only)
+- [2026-10-28 Wed 10:24] [[file:../C667/index.org][C667]] — b5b884ed; review 0 defects
 * meta
 :PROPERTIES:
 :LANE:     org-view
