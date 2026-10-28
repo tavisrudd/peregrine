@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C964
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Found by C963 on 2026-10-28: fails about 1 in 10 runs on a pre-C963 binary too
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,28 @@
 :ID: org:01a18322-b135-70ae-8a7b-2f1523c6ae4b
 :ADDED: [2026-10-28 Wed 08:30]
 :END:
+:CLOCK:
+CLOCK: [2026-10-28 Wed 09:05]--[2026-10-28 Wed 09:07] => 0:02
+CLOCK: [2026-10-28 Wed 09:08]--[2026-10-28 Wed 09:10] => 0:02
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-28 Wed 09:04]
+  Agent: opus-5.5-medium
+  Session-ID: 0285ec3f-d93a-4d9c-a4e8-7cb300e9ecfd
+- Clock-in [2026-10-28 Wed 09:05]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18341-c998-7933-be6f-d36518bd6a49
+- Clock-out [2026-10-28 Wed 09:07]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18341-c998-7933-be6f-d36518bd6a49
+- Clock-in [2026-10-28 Wed 09:08]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18341-c998-7933-be6f-d36518bd6a49
+- Clock-out [2026-10-28 Wed 09:10]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18341-c998-7933-be6f-d36518bd6a49
+- Card state STARTED → DONE [2026-10-28 Wed 09:11]
+  Note: 18e217d1 (supervisor diff check, test-only)
   Agent: opus-5.5-medium
   Session-ID: 0285ec3f-d93a-4d9c-a4e8-7cb300e9ecfd
 :END:
@@ -66,14 +86,14 @@ Out of scope: other flaky tests, changes to the opener's user-visible
 behaviour, new test helpers when an existing fixture can carry the wait.
 
 Done when:
-- [ ] The cause is written under the task in two or three sentences: which
+- [X] The cause is written under the task in two or three sentences: which
   event the assertion races and why.
-- [ ] The fix makes the assertion deterministic; it waits on the event, never
+- [X] The fix makes the assertion deterministic; it waits on the event, never
   on a sleep or a longer deadline alone.
-- [ ] The test passes 200 isolated runs in a row (the debug test binary with
+- [X] The test passes 200 isolated runs in a row (the debug test binary with
   =--exact= on the test name, in a loop), where it failed about one run in
   ten before.
-- [ ] Focused tests, fmt, clippy and the full workspace tests on the rebased
+- [X] Focused tests, fmt, clippy and the full workspace tests on the rebased
   tip pass.
 
 Stop and record if:
@@ -81,11 +101,41 @@ Stop and record if:
   than the opener's wake publication.
 - Two approaches fail to make 200 isolated runs pass.
 
-* TODO Wake assertion made deterministic
+* DONE Wake assertion made deterministic
 :PROPERTIES:
 :ID: org:01a18322-b135-70ae-8a7b-2f1287fcfc41
 :ADDED: [2026-10-28 Wed 08:30]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-28 Wed 09:10] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18341-c998-7933-be6f-d36518bd6a49
+:END:
 
 Reproduce with the isolated test in a loop, decide whether the test or the
 publication order is wrong, fix that side and add nothing else.
+
+The opener result becomes receivable before its completion callback publishes
+the external-notices wake bit, so the assertion raced that callback. The
+source service could publish another result after its wake bits were taken,
+refilling the word before the test checked that it was clear.
+
+Commit =175142f3= passed 200 isolated runs, focused tests, formatting, clippy
+and the full workspace suite on the rebased tip.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a18344-71af-7698-92dc-8c4af0481483
+:ADDED: [2026-10-28 Wed 09:07]
+:END:
+
+The repeated-run gate failed at an earlier source-results assertion, before
+the opener runs: a second source wake bit appeared after the test cleared the
+first one. The card excludes other flaky tests; may this separate assertion in
+the same test be corrected within this card, or should this work be handed
+back with the opener fix uncommitted? The focused test, formatting and clippy
+passed, but the 200-run gate did not.
+
+The supervisor confirmed that this assertion is in scope and asked to preserve
+the clearing and dirty-mask checks; the clearing check now runs after the source
+worker stops.
