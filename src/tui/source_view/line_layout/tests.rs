@@ -1,0 +1,232 @@
+use super::*;
+use crate::tui::{
+    line_wrap::{Defaults, LineWrapOwner, Style},
+    motion::CursorWindow,
+};
+
+fn source(width: usize) -> SourceView {
+    source_text(
+        width,
+        format!(
+            "fn example() {{\n    let value = \"{}end\";\n}}\n",
+            "word ".repeat(50)
+        ),
+    )
+}
+
+fn source_text(width: usize, text: String) -> SourceView {
+    let link = FileLink {
+        path: PathBuf::from("line-layout.rs"),
+        revision: None,
+        line: None,
+        search: None,
+        column: None,
+    };
+    let resource = crate::resource::ResourceData::new(text.into_bytes(), None);
+    let mut view =
+        SourceView::from_resource(&link, &crate::mode::RUST_MODE, width, 30, None, resource)
+            .unwrap();
+    view.wait_for_first_viewport(&WorkerPermit::for_test())
+        .unwrap();
+    view
+}
+
+#[test]
+fn missing_horizontal_line_drops_the_reused_slice() {
+    let mut view = source(54);
+    view.buffer.line_wrap.toggle();
+    view.reconcile_line_wrap();
+    view.size_horizontal_rows(1);
+    view.prepare_horizontal_row(0, 1, 52);
+    assert!(horizontal_row(&view.horizontal_rows, 0, 1).is_some());
+    // A sparse projection can lack a physical line at a reused ring slot.
+    view.literal_lines = projection::ProjectionLines::default();
+    view.prepare_horizontal_row(2, 2, 52);
+    assert!(view.horizontal_rows[0].is_none());
+}
+
+#[test]
+fn shared_style_preserves_exact_point_and_reflows_each_window() {
+    let mut left = source(100);
+    left.put_character_point(180);
+    let saved = left.current_mark().exact;
+    let mut right = left.attached_view(54, 30);
+    right.put_character_point(180);
+    let mut canvas = Canvas::new(100, 30);
+    left.draw(&mut canvas).unwrap();
+    assert!(left.projection_wrapped);
+    assert!(left.literal_lines[1]
+        .rows
+        .iter()
+        .skip(1)
+        .all(|row| row.indent == 6));
+    assert!((0..30).any(|row| canvas.row_text(row).contains('↩')));
+    assert!((0..30).any(|row| canvas.row_text(row).contains('↪')));
+    left.buffer.line_wrap.toggle();
+    left.reconcile_line_wrap();
+    right.poll();
+    assert!(!left.projection_wrapped && !right.projection_wrapped);
+    left.draw(&mut canvas).unwrap();
+    right.draw(&mut Canvas::new(54, 30)).unwrap();
+    assert_eq!(left.current_mark().exact, saved);
+    assert!(left.horizontal_offset > 0);
+    assert!(right.horizontal_offset > left.horizontal_offset);
+    let row = left.frame_layout().rects.body.y + 1;
+    assert_eq!(
+        crate::tui::current_line::cell_background(&canvas, row, 0),
+        faces::LINE_TRUNCATION_GUTTER.bg
+    );
+    left.buffer.line_wrap.reset();
+    left.reconcile_line_wrap();
+    right.poll();
+    assert!(left.projection_wrapped && right.projection_wrapped);
+    assert_eq!(left.current_mark().exact, saved);
+    assert_eq!(left.horizontal_offset, 0);
+}
+
+#[test]
+fn warm_wrapped_and_horizontal_slices_do_not_allocate() {
+    for width in [100, 54] {
+        let mut view = source(width);
+        let mut canvas = Canvas::new(width, 30);
+        for style in [Style::Indented, Style::Character, Style::Off] {
+            view.configure_line_wrap(Defaults { style });
+            view.put_character_point(180);
+            for _ in 0..3 {
+                canvas.begin_frame(width, 30);
+                view.draw(&mut canvas).unwrap();
+            }
+            let (_, allocations) = crate::alloc_count::count_allocations(|| {
+                for _ in 0..16 {
+                    canvas.begin_frame(width, 30);
+                    view.draw(&mut canvas).unwrap();
+                }
+            });
+            assert_eq!(allocations, 0, "{width} {style:?}");
+        }
+        assert_truncated_scroll_steps_do_not_allocate(width);
+    }
+}
+
+/// With wrapping off, a vertical scroll step reuses the horizontal
+/// slices of every line that stays on screen or was shown recently.
+fn assert_truncated_scroll_steps_do_not_allocate(width: usize) {
+    use crate::tui::motion::PointMotion;
+    let text: String = (0..200)
+        .map(|line| format!("    let value_{line} = \"{}end\";\n", "word ".repeat(40)))
+        .collect();
+    let mut view = source_text(width, text);
+    let mut canvas = Canvas::new(width, 30);
+    view.configure_line_wrap(Defaults { style: Style::Off });
+    view.go_to(100);
+    // Settle the full syntax cache first, as a warm window has it: until
+    // then each scroll requests the missing chunks.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while !view.fully_cached && std::time::Instant::now() < deadline {
+        view.poll();
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+    assert!(view.fully_cached);
+    let deltas = [1, 1, 3, 3, -1, -3, -3, -1, -4, 4];
+    let step = |view: &mut SourceView, canvas: &mut Canvas, delta: isize| {
+        view.scroll(delta);
+        canvas.begin_frame(width, 30);
+        view.draw(canvas).unwrap();
+    };
+    // Show every line the measured steps show, then measure each step.
+    for delta in deltas {
+        step(&mut view, &mut canvas, delta);
+    }
+    let top = view.top;
+    for delta in deltas {
+        let (_, allocations) =
+            crate::alloc_count::count_allocations(|| step(&mut view, &mut canvas, delta));
+        assert_eq!(allocations, 0, "{width} scroll by {delta}");
+    }
+    assert_eq!(view.top, top, "the steps return to their start");
+    assert!(!view.projection_wrapped);
+}
+
+#[test]
+fn prepared_line_publication_only_invalidates_visible_paint() {
+    for width in [100, 54] {
+        for moved in [false, true] {
+            let mut view = source_text(width, "// ordinary source row\n".repeat(400));
+            view.wait_for_frame_fixture();
+            view.literal_styled[0] = false;
+            let version = view.literal_versions[0];
+            view.prepare_large_literal_style(1);
+            // Publication is deterministic; the normal adoption consumes it.
+            view.literal_style_job.as_mut().unwrap().wait_ready();
+            if moved {
+                view.top = 200;
+            }
+            let paint = view.paint_revision;
+            assert!(view.first_viewport_ready());
+            let computations = view.viewport_readiness.computations.get();
+            assert!(view.poll_literal_style());
+            assert_eq!(view.paint_revision, paint + u64::from(!moved));
+            assert!(view.literal_styled[0], "offscreen preparation is installed");
+            assert_eq!(view.literal_versions[0], version + 1);
+            assert!(view.literal_style_job.is_none());
+            assert!(view.literal_style_line.is_none());
+            assert!(view.first_viewport_ready());
+            assert_eq!(
+                view.viewport_readiness.computations.get(),
+                computations + 1,
+                "adoption still invalidates cached readiness"
+            );
+        }
+    }
+}
+
+#[test]
+fn large_line_styling_holds_the_frame_until_prepared_rows_are_ready() {
+    let text = format!(
+        "fn example() {{ let text = \"{}\"; }}\n",
+        "word ".repeat(20_000)
+    );
+    assert!(text.len() > 64 * 1024);
+    let link = FileLink {
+        path: PathBuf::from("large-style-readiness.rs"),
+        revision: None,
+        line: None,
+        search: None,
+        column: None,
+    };
+    let resource = crate::resource::ResourceData::new(text.into_bytes(), None);
+    let mut view =
+        SourceView::from_resource(&link, &crate::mode::RUST_MODE, 54, 20, None, resource).unwrap();
+    view.wait_for_first_viewport(&WorkerPermit::for_test())
+        .unwrap();
+    assert!(view.first_viewport_ready());
+    assert!(
+        view.literal_styled[0],
+        "initial readiness requires prepared syntax faces"
+    );
+    assert!(view.literal_style_job.is_none());
+
+    // A syntax change invalidates the prepared faces while the cached
+    // syntax row is already available, as during a theme replacement.
+    view.paint_changed();
+    view.literal_styled[0] = false;
+    assert!(view.row_styled(1), "the syntax cache alone is ready");
+    assert!(!view.first_viewport_ready());
+    view.poll();
+    assert!(
+        view.literal_style_job.is_some(),
+        "poll schedules preparation before painting"
+    );
+    assert_eq!(view.literal_style_line, Some(1));
+    assert!(!view.first_viewport_ready());
+    assert!(
+        buffer::StyledRows::geometry_pending(&view),
+        "the frame hold must survive the styling timeout"
+    );
+    view.wait_for_first_viewport(&WorkerPermit::for_test())
+        .unwrap();
+    assert!(view.literal_styled[0]);
+    assert!(view.first_viewport_ready());
+    assert!(view.literal_style_job.is_none());
+    assert!(!buffer::StyledRows::geometry_pending(&view));
+}

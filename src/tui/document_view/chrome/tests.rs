@@ -1,0 +1,225 @@
+use super::*;
+use crate::tui::canvas::{Canvas, Rect};
+
+fn draw_header(app: &mut App, width: usize) -> Canvas {
+    let row = app
+        .view
+        .plain_rows()
+        .position(|row| row.contains("BODY"))
+        .unwrap();
+    app.set_point_row(row);
+    app.top = row;
+    let mut canvas = Canvas::new(width, 1);
+    app.with_header(|header, app| {
+        header.draw(
+            app,
+            &mut canvas,
+            Rect {
+                x: 0,
+                y: 0,
+                width,
+                height: 1,
+            },
+            Instant::now(),
+        )
+    });
+    canvas
+}
+
+#[test]
+fn plain_generated_headings_need_no_face_preparation_allocation() {
+    let node = crate::org_node::OrgNode::new(None, "Plain generated heading");
+    let projection =
+        crate::org_node::write_document("", [node], 128, crate::org_node::Spacing::Blank);
+    let document =
+        crate::document::OutlineDocument::from_projection(&crate::mode::ORG_MODE, projection)
+            .unwrap();
+    let app = App::from_document(&document, Path::new("*generated*"), 54, 30);
+    let mut label = String::new();
+    app.entry_segment(0, &mut label);
+    let mut faces = Vec::new();
+    let (_, allocations) = crate::alloc_count::count_allocations(|| {
+        app.entry_faces(0, &label, &mut faces);
+    });
+    assert!(faces.is_empty());
+    assert_eq!(
+        allocations, 0,
+        "plain text literals need no renderer or canvas"
+    );
+}
+
+#[test]
+fn prepared_units_keep_their_face_in_a_section_header() {
+    use crate::document::{OutlineDocument, Projection};
+    use crate::mode::SourceFace;
+    let text = format!(
+        "* Before\nintro\n** Record 1 · 8.30 ms\n{}",
+        "BODY\n".repeat(40)
+    );
+    let start = text.find("ms").unwrap();
+    let mut projection = Projection::generated(text.clone(), Vec::new());
+    projection.appearance.push(SourceFace {
+        start,
+        end: start + 2,
+        face: faces::STATS_SUMMARY,
+        background: Some(faces::ORG_BLOCK),
+    });
+    let document = OutlineDocument::from_projection(&crate::mode::ORG_MODE, projection).unwrap();
+    let base = text.find("**").unwrap();
+    for width in [100, 54] {
+        let mut app = App::from_document(
+            &document.section(base..text.len()),
+            Path::new("*stats*"),
+            width,
+            30,
+        );
+        app.source_byte_base = base;
+        app.reflow(width, 30);
+        let canvas = draw_header(&mut app, width);
+        let label = canvas.row_text(0);
+        assert!(label.contains("Record 1 · 8.30 ms"), "{label}");
+        let at = label_width(&label[..label.find("ms").unwrap()]);
+        assert_eq!(
+            canvas.palette.rgb_of(canvas.row(0)[at].fg),
+            faces::STATS_SUMMARY.fg
+        );
+        assert_eq!(
+            canvas.palette.rgb_of(canvas.row(0)[at].bg),
+            faces::ORG_BLOCK.bg
+        );
+        assert_ne!(canvas.row(0)[at].fg, canvas.row(0)[at - 2].fg);
+    }
+}
+
+#[test]
+fn visible_inline_markers_keep_faces_across_a_theme_switch() {
+    let (theme, problems) = faces::parse_faces_file(
+        r##"[themes.changed]
+hide-emphasis-markers = false
+org-verbatim = { fg = "#123456" }
+org-emphasis-marker = { fg = "#6789ab" }
+"##,
+    );
+    assert!(problems.is_empty(), "{problems:?}");
+    for width in [100, 54] {
+        faces::show_emphasis_markers();
+        let text = format!("* Title _under_ =code= pre界\n{}", "BODY\n".repeat(40));
+        let mut app = App::new(&text, Path::new("markers.org"), width, 30);
+        for changed in [false, true] {
+            if changed {
+                faces::activate(&[&theme.themes["changed"]]);
+            }
+            let mut canvas = draw_header(&mut app, width);
+            let label = canvas.row_text(0);
+            assert!(label.contains("Title _under_ =code= pre界"), "{label}");
+            let under = label_width(&label[..label.find("under").unwrap()]);
+            assert_ne!(canvas.row(0)[under].attrs & ov_render::Face::UNDERLINE, 0);
+            for (needle, face) in [
+                ("code", faces::ORG_VERBATIM),
+                ("_under", faces::ORG_EMPHASIS_MARKER),
+                ("_ =", faces::ORG_EMPHASIS_MARKER),
+                ("=code", faces::ORG_EMPHASIS_MARKER),
+                ("= pre", faces::ORG_EMPHASIS_MARKER),
+            ] {
+                let at = label_width(&label[..label.find(needle).unwrap()]);
+                assert_eq!(canvas.palette.rgb_of(canvas.row(0)[at].fg), face.fg);
+            }
+            let rect = Rect {
+                x: 0,
+                y: 0,
+                width,
+                height: 1,
+            };
+            let now = Instant::now();
+            let (_, allocations) = crate::alloc_count::count_allocations(|| {
+                for _ in 0..20 {
+                    app.with_header(|header, app| header.draw(app, &mut canvas, rect, now));
+                }
+            });
+            assert_eq!(allocations, 0, "warm marker-visible header");
+        }
+    }
+    faces::activate(&[]);
+}
+
+#[test]
+fn document_headers_keep_inline_code_emphasis_and_links() {
+    for (path, heading, emphasis, code_face) in [
+        (
+            "faces.org",
+            "* TODO =code= _emphasis_ [[file:a.org][linked]]",
+            ov_render::Face::UNDERLINE,
+            faces::ORG_VERBATIM,
+        ),
+        (
+            "faces.md",
+            "# `code` *emphasis* [linked](a.org)",
+            ov_render::Face::ITALIC,
+            faces::ORG_CODE,
+        ),
+    ] {
+        for width in [100, 54] {
+            let text = format!("{heading}\n{}", "BODY\n".repeat(40));
+            let mut app = App::new(&text, Path::new(path), width, 30);
+            let mut canvas = draw_header(&mut app, width);
+            let label = canvas.row_text(0);
+            for (needle, face) in [("code", code_face), ("linked", faces::LINK)] {
+                let at = label_width(&label[..label.find(needle).unwrap()]);
+                assert_eq!(
+                    canvas.palette.rgb_of(canvas.row(0)[at].fg),
+                    face.fg,
+                    "{path}: {needle}"
+                );
+            }
+            let at = label_width(&label[..label.find("emphasis").unwrap()]);
+            let heading = app.view.headings[0].row;
+            let mut body = Canvas::new(width, 1);
+            body.text(0, 0, app.view.row(heading), width);
+            let plain = app.view.plain_row(heading);
+            let body_at = label_width(&plain[..plain.find("emphasis").unwrap()]);
+            assert_eq!(
+                canvas.row(0)[at].attrs & emphasis,
+                body.row(0)[body_at].attrs & emphasis,
+                "{path}: header preserves the prepared heading's emphasis"
+            );
+            let now = Instant::now();
+            let rect = Rect {
+                x: 0,
+                y: 0,
+                width,
+                height: 1,
+            };
+            let (_, allocations) = crate::alloc_count::count_allocations(|| {
+                for _ in 0..20 {
+                    app.with_header(|header, app| header.draw(app, &mut canvas, rect, now));
+                }
+            });
+            assert_eq!(allocations, 0);
+        }
+    }
+}
+
+fn card_text(properties: &str) -> String {
+    format!(
+        "#+TITLE: Review\n* COMMENT meta\n:PROPERTIES:\n:CARD_ID: C776\n:TODO_STATE: STARTED\n{properties}:END:\n* Section\n{}",
+        "BODY\n".repeat(60)
+    )
+}
+
+#[test]
+fn card_link_rows_stay_out_of_the_sticky_header() {
+    let text = card_text(":GROUPS: C779\n:DEPENDS_ON: C778 C777\n");
+    for width in [100, 54] {
+        let mut app = App::new(&text, Path::new("notes/C776/index.org"), width, 30);
+        let rows = app.plain_rows();
+        assert!(rows[1].starts_with("Groups: C779"), "{rows:?}");
+        assert!(rows[2].starts_with("Depends on: C778, C777"), "{rows:?}");
+        // Scroll so the title rows are above the viewport.
+        let canvas = draw_header(&mut app, width);
+        assert!(app.top > 2);
+        let header = canvas.row_text(0);
+        assert!(!header.contains("Groups:"), "{header}");
+        assert!(!header.contains("Depends on:"), "{header}");
+        assert!(!header.contains("C779"), "{header}");
+    }
+}

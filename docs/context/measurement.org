@@ -253,8 +253,11 @@ outside the warm compositing claim.
   fixtures remain embedded. =SOURCES= holds
   every =src/**/*.rs= and =crates/*/src/**/*.rs=
   file, embedded by =build.rs=, for tests that scan the production source (such as
-  the mode loader's guard), and =is_tui_test_suite= tells those scans which files
-  are the TUI root's test suites. =org_files()= reads the full live Org corpus
+  the mode loader's guard), and =is_test_only_source= tells those scans which files
+  hold only test code: the explicit =TEST_ONLY_SOURCES= list, the TUI root's test
+  suites, and the files of each top-level =#[cfg(test)] mod name;= module, found
+  through the module tree by =test_module_owner=, which also lets the route
+  check cover a test file through the module that declares it. =org_files()= reads the full live Org corpus
   once per ordinary test process, including notes edited since compilation.
   Notes edits need no build-script refresh. Explicit =fixture!= inputs, such as
   the context docs, still trigger compilation when they change.

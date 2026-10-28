@@ -1,0 +1,323 @@
+use super::{Candidate, OccurrenceScratch, Orderless};
+
+#[test]
+fn positive_span_visitor_streams_utf8_multiline_and_zero_width_matches() {
+    let mut spans = Vec::new();
+    assert!(Orderless::new("'é").visit_positive_spans("é x é", |span| {
+        spans.push(span);
+        false
+    }));
+    assert_eq!(spans, [0..2, 5..7]);
+    spans.clear();
+    assert!(
+        Orderless::new("/foo\\nbar/").visit_positive_spans("foo\nbar\n", |span| {
+            spans.push(span);
+            false
+        })
+    );
+    assert_eq!(spans.len(), 1);
+    assert_eq!(spans[0], 0..7);
+    spans.clear();
+    assert!(Orderless::new("/a*/").visit_positive_spans("x", |span| {
+        spans.push(span);
+        false
+    }));
+    assert_eq!(spans, [0..0, 1..1]);
+    spans.clear();
+    assert!(Orderless::new("!bad").visit_positive_spans("good", |span| {
+        spans.push(span);
+        false
+    }));
+    assert!(spans.is_empty());
+    assert!(
+        Orderless::new("foo !bad").visit_positive_spans("foo bad", |span| {
+            spans.push(span);
+            false
+        })
+    );
+    assert!(spans.is_empty());
+}
+
+#[test]
+fn positive_span_visitor_stops_without_allocating_a_dense_result_arena() {
+    let text = "a".repeat(100_000);
+    let query = Orderless::new("/a/ | 'z");
+    query.visit_positive_spans(&text, |_| true);
+    let (_, allocations) = crate::alloc_count::count_allocations(|| {
+        let mut hits = 0;
+        assert!(!query.visit_positive_spans(&text, |_| {
+            hits += 1;
+            hits == 8
+        }));
+        assert_eq!(hits, 8);
+    });
+    assert_eq!(allocations, 0);
+}
+
+fn text(query: &str, text: &str) -> bool {
+    Orderless::new(query).matches(text)
+}
+
+fn annotated(query: &str, text: &str, annotation: &str) -> bool {
+    Orderless::new(query).matches(Candidate {
+        text,
+        annotation: Some(annotation),
+    })
+}
+
+#[test]
+fn components_match_in_any_order_by_literal_regexp_or_word_prefixes() {
+    assert!(text("bar foo", "foo bar"));
+    assert!(!text("zz xx", "xx yy TODO"));
+    assert!(text("fo..b", "foo bar"));
+    assert!(Orderless::with_options(
+        "fo-ba",
+        super::QueryOptions {
+            word_prefixes: true,
+            fuzzy: false
+        }
+    )
+    .matches("foo-bar"));
+    assert!(!text("fo-ba", "foo qux bar"));
+    assert!(text("", "anything"));
+    assert!(!text("FOO", "a foo"));
+}
+
+#[test]
+fn invalid_regexp_still_matches_as_literal() {
+    assert!(text("a(b", "xa(b"));
+    assert!(!text("a(b", "xab"));
+}
+
+#[test]
+fn a_lone_affix_is_ignored() {
+    for affix in ["&", "!", "=", "^", ",", "~"] {
+        assert!(text(affix, "anything"), "{affix}");
+        assert!(text(&format!("foo {affix}"), "foo"), "{affix}");
+        assert!(!text(&format!("bar {affix}"), "foo"), "{affix}");
+    }
+}
+
+#[test]
+fn not_excludes_candidates_matching_the_rest_at_either_end() {
+    assert!(text("!tree", "find file"));
+    assert!(!text("!tree", "tree find"));
+    assert!(text("tree!", "a tree!"));
+    assert!(text("f !tree", "find file"));
+    assert!(!text("f !tree", "find tree"));
+    // The rest is matched by the default styles.
+    assert!(text("!fo..b", "foo bar"));
+    assert!(!text("!/fo..b/", "foo bar"));
+}
+
+#[test]
+fn equals_matches_literally_only() {
+    assert!(text("=fo.b", "a fo.b"));
+    assert!(!text("=fo.b", "foo bar"));
+    assert!(text("fo.b=", "a fo.b="));
+    // No word-prefix style either.
+    assert!(!text("=fo-ba", "foo-bar"));
+}
+
+#[test]
+fn caret_matches_a_prefix_of_the_candidate() {
+    assert!(text("^src", "src/main.rs"));
+    assert!(!text("^main", "src/main.rs"));
+    assert!(text("src^", "src^/main.rs"));
+    // Rows of a document carry a margin.
+    assert!(!text("^src", "  src/main.rs"));
+    assert!(!text("^main", "  src/main.rs"));
+    assert!(text("^src ^src", "src/a"));
+}
+
+#[test]
+fn comma_matches_initials_of_words_in_order() {
+    assert!(text(",ff", "find-file"));
+    assert!(text(",ff", "Find File"));
+    assert!(!text(",fx", "find-file"));
+    assert!(!text(",ii", "find-file"));
+    // Only word starts count: "ile" is inside a word.
+    assert!(!text(",fi", "food"));
+    assert!(text(",fi", "food item"));
+    // In order.
+    assert!(!text(",fo", "objective foo"));
+}
+
+#[test]
+fn tilde_matches_characters_in_order_with_gaps() {
+    assert!(text("~ffl", "find-file"));
+    assert!(text("~ffl", "FIND-FILE"));
+    assert!(!text("~lff", "find-file"));
+    assert!(!text("~fz", "find-file"));
+    // Not a substring style: the default ones would refuse it.
+    assert!(!text("ffl", "find-file"));
+}
+
+#[test]
+fn ampersand_matches_only_the_annotation() {
+    assert!(annotated(
+        "file &project",
+        "find-file",
+        "Open a project file"
+    ));
+    assert!(!annotated("file &project", "find-file", "Open a file"));
+    assert!(annotated("&project", "x", "a project"));
+    assert!(annotated("&project", "x", "a project"));
+    // Text components never look at the annotation.
+    assert!(!annotated("project", "find-file", "Open a project file"));
+    assert!(!annotated("&find", "find-file", "Open a file"));
+    // Annotation components use the same styles and affixes.
+    assert!(annotated("&,opf", "x", "Open project file"));
+    assert!(annotated("&!zzz", "x", "Open a file"));
+    assert!(!annotated("&!open", "x", "Open a file"));
+    assert!(!annotated("!&project", "x", "a project"));
+    assert!(annotated("!&project", "x", "a file"));
+}
+
+#[test]
+fn a_candidate_without_an_annotation_ignores_annotation_components() {
+    assert!(Orderless::new("foo &zzz").matches("foo"));
+}
+
+#[test]
+fn highlights_cover_each_matching_component() {
+    let matcher = Orderless::new("TODO x. yy");
+    assert_eq!(matcher.ranges("xx yy TODO").len(), 3);
+    assert_eq!(Orderless::new("o").ranges("foo"), vec![(1, 3)]);
+    assert_eq!(Orderless::new("o").ranges("fo o"), vec![(1, 2), (3, 4)]);
+    assert_eq!(Orderless::new("^fo").ranges("foo fo"), vec![(0, 2)]);
+    assert_eq!(
+        Orderless::new(",ff").ranges("find-file"),
+        vec![(0, 1), (5, 6)]
+    );
+    assert_eq!(
+        Orderless::new("~ffe").ranges("find-file"),
+        vec![(0, 1), (5, 6), (8, 9)]
+    );
+
+    assert_eq!(
+        Orderless::with_options(
+            "fo-ba",
+            super::QueryOptions {
+                word_prefixes: true,
+                fuzzy: false
+            }
+        )
+        .ranges("foo-bar"),
+        vec![(0, 2), (3, 6)]
+    );
+    // Exclusions and annotations highlight nothing.
+    assert!(Orderless::new("!zz &yy").ranges("foo").is_empty());
+    // A component that matches elsewhere does not hide the others.
+    assert_eq!(Orderless::new("foo zzz").ranges("foo"), vec![(0, 3)]);
+}
+
+#[test]
+fn the_ascii_path_agrees_with_the_character_path() {
+    use super::{Fold, Literal};
+    let texts = [
+        "",
+        "a",
+        "Find-File and find file",
+        "  src/main.rs",
+        "aaaa",
+        "handler_123 Handler_456",
+        "x",
+    ];
+    for needle in ["a", "aa", "find", "FILE", "src", "handler_", "zz", "x"] {
+        for anchored in [false, true] {
+            let literal = Literal::new(needle, Fold::Case, anchored);
+            assert!(literal.ascii.is_some());
+            for text in texts {
+                let (mut fast, mut slow) = (Vec::new(), Vec::new());
+                let found_fast = literal.search(text, Some(&mut fast), true);
+                let found_slow = literal.search_chars(text, Some(&mut slow), true);
+                assert_eq!(found_fast, found_slow, "{needle} in {text:?}");
+                assert_eq!(fast, slow, "{needle} in {text:?}");
+                assert_eq!(literal.search(text, None, true), found_fast);
+            }
+        }
+    }
+}
+
+#[test]
+fn offsets_shift_the_ranges() {
+    assert_eq!(Orderless::new("fo").ranges_from("foo", 4), vec![(4, 6)]);
+}
+
+#[test]
+fn occurrences_keep_adjacent_matches_and_deduplicate_components() {
+    let matcher = Orderless::new("aa");
+    let mut scratch = OccurrenceScratch::default();
+    matcher.occurrences_into("aaaa", &mut scratch);
+    let spans = |scratch: &OccurrenceScratch| {
+        scratch
+            .occurrences
+            .iter()
+            .map(|item| (item.start, item.end))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(spans(&scratch), [(0, 2), (2, 4)]);
+    assert_eq!(matcher.ranges("aaaa"), [(0, 4)]);
+
+    Orderless::new("aa aa").occurrences_into("aaaa", &mut scratch);
+    assert_eq!(spans(&scratch), [(0, 2), (2, 4)]);
+
+    Orderless::new("~ffe").occurrences_into("find-file", &mut scratch);
+    assert_eq!(spans(&scratch), [(0, 9)]);
+    Orderless::new(",ff").occurrences_into("find-file", &mut scratch);
+    assert_eq!(spans(&scratch), [(0, 6)]);
+    Orderless::new("/f(o)o/").occurrences_into("foo foo", &mut scratch);
+    assert_eq!(spans(&scratch), [(0, 3), (4, 7)]);
+    let first = scratch.occurrences[0];
+    assert_eq!(
+        &scratch.paints[first.paint_start..first.paint_end],
+        &[(1, 2)]
+    );
+}
+
+#[test]
+fn disjoint_occurrence_paints_keep_the_selected_component_identity() {
+    let mut scratch = OccurrenceScratch::default();
+    Orderless::new("~fl xyz").occurrences_into("f xyz l", &mut scratch);
+    assert_eq!(scratch.occurrences.len(), 2);
+    let flex = scratch.occurrences[0];
+    assert_eq!((flex.start, flex.end), (0, 7));
+    assert_eq!(
+        &scratch.paints[flex.paint_start..flex.paint_end],
+        &[(0, 1), (6, 7)]
+    );
+    let word = scratch.occurrences[1];
+    assert_eq!((word.start, word.end), (2, 5));
+    assert_eq!(&scratch.paints[word.paint_start..word.paint_end], &[(2, 5)]);
+}
+
+#[test]
+fn regex_occurrences_fallback_for_unmatched_groups_and_keep_empty_capture_stops() {
+    let mut scratch = OccurrenceScratch::default();
+    let optional = Orderless::new("/foo(bar)?/");
+    assert!(optional.occurrences_into("foo foo", &mut scratch));
+    assert_eq!(
+        scratch
+            .occurrences
+            .iter()
+            .map(|item| (item.start, item.end))
+            .collect::<Vec<_>>(),
+        [(0, 3), (4, 7)]
+    );
+    assert_eq!(
+        scratch.paints,
+        [(0, 3), (4, 7)],
+        "no participating capture falls back to the whole regexp match"
+    );
+
+    assert!(Orderless::new("/a()/").occurrences_into("a a", &mut scratch));
+    assert_eq!(scratch.occurrences.len(), 2);
+    assert!(scratch.paints.is_empty());
+}
+
+#[test]
+fn literals_fold_unicode_case() {
+    assert!(Orderless::new("i").ranges("İstanbul").is_empty());
+    assert_eq!(Orderless::new("σ").ranges("ςΣσ"), vec![(0, 3)]);
+}

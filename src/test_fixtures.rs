@@ -68,6 +68,105 @@ pub(crate) fn is_tui_test_suite(path: &str, sources: &[(&str, &str)]) -> bool {
     test_only && (path == "src/tui/tests.rs" || path.starts_with("src/tui/tests/"))
 }
 
+/// Whether `path` holds only test code, so the source scans skip it: a file in
+/// `TEST_ONLY_SOURCES`, a TUI test suite, or a file of a test-only module
+/// (see `test_module_owner`).
+pub(crate) fn is_test_only_source(path: &str) -> bool {
+    TEST_ONLY_SOURCES.contains(&path)
+        || is_tui_test_suite(path, SOURCES)
+        || test_module_owner(path).is_some()
+}
+
+/// The production file that declares the test-only module `path` belongs to,
+/// or `None` when `path` is not part of one. A production file declares a test
+/// module with a top-level `#[cfg(test)] mod name;` (or `#[cfg(all(test, ..))]`,
+/// with any other attributes, `#[path]` included); the module's file and every
+/// file below the module's directory belong to it.
+pub(crate) fn test_module_owner(path: &str) -> Option<&'static str> {
+    static OWNERS: OnceLock<Vec<(&'static str, &'static str)>> = OnceLock::new();
+    OWNERS
+        .get_or_init(|| test_module_owners(SOURCES))
+        .iter()
+        .find(|(file, _)| *file == path)
+        .map(|(_, owner)| *owner)
+}
+
+fn test_module_owners(
+    sources: &[(&'static str, &'static str)],
+) -> Vec<(&'static str, &'static str)> {
+    let mut parents: Vec<_> = sources.iter().collect();
+    // Shallow files first, so a module's outermost test declaration owns it.
+    parents.sort_by_key(|(path, _)| path.matches('/').count());
+    let mut owners: Vec<(&'static str, &'static str)> = Vec::new();
+    for &(parent, text) in parents {
+        if owners.iter().any(|(file, _)| *file == parent) {
+            continue;
+        }
+        for (name, path_attribute) in test_module_declarations(text) {
+            let directory = parent.rsplit_once('/').map_or("", |(dir, _)| dir);
+            let file = match path_attribute {
+                Some(relative) => format!("{directory}/{relative}"),
+                None => format!("{}/{name}.rs", module_directory(parent)),
+            };
+            let below = format!("{}/", file.trim_end_matches(".rs").trim_end_matches("/mod"));
+            for &(candidate, _) in sources {
+                if (candidate == file || candidate.starts_with(&below))
+                    && !owners.iter().any(|(owned, _)| *owned == candidate)
+                {
+                    owners.push((candidate, parent));
+                }
+            }
+        }
+    }
+    owners
+}
+
+/// The directory a file's `mod name;` children live in: beside a crate root
+/// or `mod.rs`, otherwise in the directory named after the file.
+fn module_directory(path: &str) -> String {
+    let (directory, file) = path.rsplit_once('/').unwrap_or(("", path));
+    let crate_root = directory.ends_with("src") && matches!(file, "main.rs" | "lib.rs");
+    if crate_root || file == "mod.rs" {
+        directory.to_owned()
+    } else {
+        path.trim_end_matches(".rs").to_owned()
+    }
+}
+
+/// The top-level `#[cfg(test)] mod name;` declarations of `text`, each with
+/// its `#[path]` attribute.
+fn test_module_declarations(text: &str) -> Vec<(&str, Option<&str>)> {
+    let mut found = Vec::new();
+    let (mut test, mut path) = (false, None);
+    for line in text.lines() {
+        if line.starts_with("#[") {
+            test |= line.starts_with("#[cfg(test)]") || line.starts_with("#[cfg(all(test,");
+            if let Some(rest) = line.strip_prefix("#[path = \"") {
+                path = rest.split('"').next();
+            }
+            continue;
+        }
+        if line.starts_with("///") {
+            continue;
+        }
+        let item = line
+            .strip_prefix("pub(crate) ")
+            .or_else(|| line.strip_prefix("pub(super) "))
+            .or_else(|| line.strip_prefix("pub "))
+            .unwrap_or(line);
+        if test {
+            if let Some(name) = item
+                .strip_prefix("mod ")
+                .and_then(|rest| rest.strip_suffix(';'))
+            {
+                found.push((name, path));
+            }
+        }
+        (test, path) = (false, None);
+    }
+    found
+}
+
 const EMBEDDED_ORG_FILES: Option<&[(&str, &[u8])]> =
     include!(concat!(env!("OUT_DIR"), "/org_corpus.rs"));
 
@@ -348,7 +447,40 @@ impl Drop for TestChild {
 
 #[cfg(test)]
 mod tests {
-    use super::load_org_files;
+    use super::{load_org_files, test_module_owners};
+
+    #[test]
+    fn test_modules_are_owned_by_the_file_that_declares_them() {
+        let sources: &[(&str, &str)] = &[
+            ("src/main.rs", "mod a;\n#[cfg(test)]\nmod tests;\n"),
+            ("src/tests.rs", ""),
+            (
+                "src/a.rs",
+                "/// Doc.\n#[cfg(test)]\n#[path = \"a_suite.rs\"]\npub(crate) mod suite;\nmod b;\n",
+            ),
+            ("src/a_suite.rs", ""),
+            ("src/a/b.rs", "#[cfg(all(test, unix))]\nmod tests;\n"),
+            ("src/a/b/tests.rs", "mod nested;\n"),
+            ("src/a/b/tests/nested.rs", ""),
+            (
+                "src/a/c.rs",
+                "#[cfg(not(test))]\nmod tests;\n    #[cfg(test)]\n    mod inner;\n",
+            ),
+            ("src/a/c/tests.rs", ""),
+            ("src/a/c/inner.rs", ""),
+        ];
+        let mut owners = test_module_owners(sources);
+        owners.sort();
+        assert_eq!(
+            owners,
+            [
+                ("src/a/b/tests.rs", "src/a/b.rs"),
+                ("src/a/b/tests/nested.rs", "src/a/b.rs"),
+                ("src/a_suite.rs", "src/a.rs"),
+                ("src/tests.rs", "src/main.rs"),
+            ]
+        );
+    }
 
     #[cfg(unix)]
     #[test]

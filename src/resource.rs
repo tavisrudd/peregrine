@@ -496,122 +496,13 @@ impl std::fmt::Display for SharedText {
 }
 
 #[cfg(test)]
-mod coordinate_tests {
-    use super::ResourceData;
-    #[test]
-    fn physical_coordinates_validate_unicode_and_trailing_newline_eof() {
-        for (text, byte, expected) in [
-            ("", 0, Some((1, 1))),
-            ("bar", 3, Some((1, 4))),
-            ("bar\n", 4, Some((2, 1))),
-            ("bar\r\n", 5, Some((2, 1))),
-            ("bar\n界needle", 7, Some((2, 2))),
-            ("bar\n界needle", 5, None),
-            ("bar", 4, None),
-        ] {
-            let resource = ResourceData::new(text.as_bytes().to_vec(), None);
-            assert_eq!(resource.line_column(byte), expected);
-        }
-    }
-
-    #[test]
-    fn inverse_coordinates_clamp_unicode_and_crlf_without_entering_terminators() {
-        let resource = ResourceData::new("a界b\r\nnext\n".as_bytes().to_vec(), None);
-        for (line, column, byte) in [
-            (1, 1, 0),
-            (1, 2, 1),
-            (1, 3, 4),
-            (1, 100, 5),
-            (2, 3, 9),
-            (3, 1, 12),
-            (100, 100, 12),
-        ] {
-            assert_eq!(resource.byte_at_line_column(line, column), Some(byte));
-        }
-    }
-
-    #[test]
-    fn long_inverse_coordinate_scan_checks_cancellation() {
-        let resource = ResourceData::new("a".repeat(4096).into_bytes(), None);
-        let mut checks = 0;
-        let result = resource.line_column_at(1, 4097, || {
-            checks += 1;
-            if checks == 3 {
-                Err("cancelled".to_owned())
-            } else {
-                Ok(())
-            }
-        });
-        assert_eq!(result, Err("cancelled".to_owned()));
-        assert_eq!(checks, 3);
-    }
-}
+mod coordinate_tests;
 
 #[cfg(test)]
-mod action_support_tests {
-    use super::*;
-    #[test]
-    fn reload_support_requires_a_retained_target_and_a_current_local_revision() {
-        let memory = ResourceData::new(b"text".to_vec(), None);
-        assert!(!memory.can_reload());
-        let local =
-            ResourceData::from_file(b"text".to_vec(), None, std::path::Path::new("local.org"));
-        assert!(local.can_reload());
-        let historical = ResourceData::from_file(
-            b"text".to_vec(),
-            Some("revision".into()),
-            std::path::Path::new("local.org"),
-        );
-        assert!(!historical.can_reload());
-        let (_, allocations) = crate::alloc_count::count_allocations(|| {
-            assert!(local.can_reload());
-            assert!(local.has_physical_origin());
-        });
-        assert_eq!(allocations, 0);
-    }
-}
+mod action_support_tests;
 
 #[cfg(test)]
-mod navigation_tests {
-    use super::*;
-    use serde_json::json;
-
-    #[test]
-    fn navigation_context_validates_only_bounded_absolute_filesystem_paths() {
-        let context = NavigationContext::decode(&json!({
-            "directory": "/checkout/sub", "project_root": "/checkout"
-        }))
-        .unwrap();
-        assert_eq!(context.search_root(), std::path::Path::new("/checkout"));
-        let directory_only =
-            NavigationContext::decode(&json!({"directory":"/checkout/sub"})).unwrap();
-        assert_eq!(
-            directory_only.search_root(),
-            std::path::Path::new("/checkout/sub")
-        );
-        assert_eq!(
-            directory_only,
-            NavigationContext::decode(&json!({
-                "directory":"/checkout/sub", "project_root":null
-            }))
-            .unwrap()
-        );
-        for invalid in [
-            json!(null),
-            json!({}),
-            json!({"directory":"cards:project"}),
-            json!({"directory":crate::frontend::virtual_path("cards:project/packet.org").unwrap()}),
-            json!({"directory":"relative"}),
-            json!({"directory":12}),
-            json!({"directory":"/checkout", "project_root":"relative"}),
-            json!({"directory":"/checkout", "project_root":12}),
-            json!({"directory":"/bad\u{0000}path"}),
-            json!({"directory":format!("/{}", "a".repeat(8192))}),
-        ] {
-            assert!(NavigationContext::decode(&invalid).is_err(), "{invalid}");
-        }
-    }
-}
+mod navigation_tests;
 
 /// The byte offset of each line's start: zero, then the byte after each
 /// newline that is not the last byte. Empty text has no lines.
@@ -629,13 +520,4 @@ pub(crate) fn line_starts(bytes: &[u8]) -> Vec<usize> {
 }
 
 #[cfg(test)]
-mod tests {
-    #[test]
-    fn line_starts_skip_a_final_newline_and_keep_empty_lines() {
-        assert!(super::line_starts(b"").is_empty());
-        assert_eq!(super::line_starts(b"a"), [0]);
-        assert_eq!(super::line_starts(b"a\n"), [0]);
-        assert_eq!(super::line_starts(b"a\nb"), [0, 2]);
-        assert_eq!(super::line_starts(b"\n\nc\n"), [0, 1, 2]);
-    }
-}
+mod tests;

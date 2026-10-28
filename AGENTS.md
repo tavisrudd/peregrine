@@ -362,8 +362,8 @@ checkout and worktree:
 - Tests: assert on ANSI-stripped text, not escape codes; no leftover `eprintln!`.
 - Tests live outside their module (Tavis, 2026-10-28): `foo.rs` declares
   `#[cfg(test)] mod tests;` and the tests go in `foo/tests.rs`, or
-  `foo/tests/*.rs` when large. Never add a new inline `mod tests { ... }` or
-  grow one; existing inline blocks move out under C963.
+  `foo/tests/*.rs` when large. Never add an inline `mod tests { ... }`. A
+  file loaded through `#[path]` names its tests with `#[path]` too.
   `scripts/loc_split.py` reports production versus test code over time, and
   `--audit` lists inline test code.
 

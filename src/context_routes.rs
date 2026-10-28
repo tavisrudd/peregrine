@@ -6,7 +6,7 @@
 //! `performance.org` route an agent to the doc of the area it changes, so a
 //! source file that no doc claims is a file whose area has no doc to read.
 
-use crate::test_fixtures::{fixture, org_files, SOURCES};
+use crate::test_fixtures::{fixture, org_files, test_module_owner, SOURCES};
 
 /// The live `AGENTS.md`, whose routing table must name every context doc.
 const AGENTS_GUIDE: &[u8] = fixture!("AGENTS.md").1;
@@ -49,6 +49,14 @@ fn unrouted<'a>(paths: impl Iterator<Item = &'a str>, routes: &[&str]) -> Vec<&'
         .collect()
 }
 
+/// Each source file as the path a route must cover: a test module's file is
+/// covered by the route of the production file that declares it.
+fn routed_sources() -> impl Iterator<Item = &'static str> {
+    SOURCES
+        .iter()
+        .map(|(path, _)| test_module_owner(path).unwrap_or(path))
+}
+
 fn all_routes() -> Vec<&'static str> {
     CONTEXT_DOCS
         .iter()
@@ -58,7 +66,7 @@ fn all_routes() -> Vec<&'static str> {
 
 #[test]
 fn every_source_file_matches_a_context_doc_route() {
-    let missing = unrouted(SOURCES.iter().map(|(path, _)| *path), &all_routes());
+    let missing = unrouted(routed_sources(), &all_routes());
     assert!(
         missing.is_empty(),
         "no docs/context/*.org `#+routes:` line covers {missing:#?}; add the path to the doc of its area (and its row to the routing tables)"
@@ -111,7 +119,7 @@ fn workspace_crate_sources_are_embedded_and_routed() {
     for required in ["crates/ov-render/src/lib.rs", "crates/ov-text/src/lib.rs"] {
         assert!(SOURCES.iter().any(|(path, _)| *path == required));
     }
-    assert!(unrouted(SOURCES.iter().map(|(path, _)| *path), &all_routes()).is_empty());
+    assert!(unrouted(routed_sources(), &all_routes()).is_empty());
 }
 
 #[test]

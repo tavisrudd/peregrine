@@ -1,0 +1,1258 @@
+use super::*;
+
+#[test]
+fn named_mode_syntax_tokens_exist_in_the_shipped_assets() {
+    let assets = Assets::load();
+    for mode in crate::mode::commands() {
+        if let Some(token) = mode.highlight().syntax() {
+            assert!(
+                assets
+                    .shared
+                    .syntax_set
+                    .find_syntax_by_token(token)
+                    .is_some(),
+                "{} requests unavailable syntax {token}",
+                mode.name
+                    .render(crate::command_name::NameDisplay::Qualified)
+            );
+        }
+    }
+}
+
+#[test]
+fn content_selected_mode_owns_syntax_even_with_a_conflicting_filename() {
+    let source = b"# -*- python -*-\ndef answer():\n    return True\n";
+    let assets = Assets::load();
+    let reference = assets
+        .highlighter(source, Path::new("reference.py"), Some("Python"), None)
+        .unwrap()
+        .highlight(0, true, false)
+        .unwrap()
+        .unwrap()
+        .rows;
+    for path in [Path::new("script.rs"), Path::new("script")] {
+        let mode = crate::mode::mode_for_content(path, source);
+        assert_eq!(mode, &crate::mode::PYTHON_MODE);
+        let actual = assets
+            .highlighter(source, path, mode.highlight().syntax(), None)
+            .unwrap()
+            .highlight(0, true, false)
+            .unwrap()
+            .unwrap()
+            .rows;
+        assert_eq!(actual, reference);
+    }
+    let filename_only = assets
+        .highlighter(source, Path::new("script.rs"), None, None)
+        .unwrap()
+        .highlight(0, true, false)
+        .unwrap()
+        .unwrap()
+        .rows;
+    assert_ne!(
+        reference, filename_only,
+        "fixture distinguishes Python from filename-selected Rust"
+    );
+}
+
+#[test]
+fn generic_config_fallback_colors_tokens_and_preserves_exact_preview_text() {
+    let source = b"# a comment\nname = \"quoted value\"\ncount = 42\n";
+    let path = Path::new("ordinary.conf");
+    let assets = Assets::load();
+    let mode = crate::mode::mode_for(path);
+    let mut highlighter = assets
+        .highlighter_with_fallback(
+            source,
+            None,
+            path,
+            mode.highlight().syntax(),
+            mode.highlight().fallback_syntax(),
+            None,
+        )
+        .unwrap();
+    let chunk = highlighter.highlight(0, true, true).unwrap().unwrap();
+    let rows: Vec<_> = chunk
+        .rows
+        .iter()
+        .map(|row| ov_text::strip_ansi(row))
+        .collect();
+    assert_eq!(
+        rows,
+        ["# a comment", "name = \"quoted value\"", "count = 42"]
+    );
+    assert!(
+        chunk.typed.as_ref().unwrap().row(1).unwrap().runs.len() > 1,
+        "quoted values have a distinct token style"
+    );
+    let excerpt = highlight_excerpt(
+        "name = \"quoted value\"",
+        path,
+        None,
+        &crate::worker::WorkerPermit::for_test(),
+    )
+    .unwrap();
+    assert_eq!(ov_text::strip_ansi(&excerpt), "name = \"quoted value\"");
+    assert_eq!(excerpt, chunk.rows[1]);
+}
+
+#[test]
+fn config_fallback_preserves_existing_specialized_grammars() {
+    let assets = Assets::load();
+    for (name, text) in [
+        ("example.ini", "[section]\nkey = value\n"),
+        ("example.properties", "key = value\n"),
+        ("example.service", "[Service]\nExecStart=/bin/true\n"),
+        ("nginx.conf", "server {\n    listen 80;\n}\n"),
+        (
+            "/etc/nginx/sites-enabled/test.conf",
+            "server { listen 80; }\n",
+        ),
+        (".gitconfig", "[core]\n    editor = emacs\n"),
+        (".env", "TOKEN=\"quoted value\"\n"),
+    ] {
+        let path = Path::new(name);
+        let expected = assets
+            .highlighter(text.as_bytes(), path, None, None)
+            .unwrap()
+            .highlight(0, true, false)
+            .unwrap()
+            .unwrap()
+            .rows;
+        let actual = assets
+            .highlighter_with_fallback(text.as_bytes(), None, path, None, Some("Conf"), None)
+            .unwrap()
+            .highlight(0, true, false)
+            .unwrap()
+            .unwrap()
+            .rows;
+        assert_eq!(actual, expected, "{name}");
+    }
+}
+use bat::{Input, PrettyPrinter};
+
+#[test]
+fn normalized_excerpt_text_falls_back_without_shifting_match_offsets() {
+    let text = "\u{feff}fn matched() {}";
+    let styled = highlight_excerpt(
+        text,
+        Path::new("example.rs"),
+        None,
+        &crate::worker::WorkerPermit::for_test(),
+    );
+    assert!(styled
+        .as_ref()
+        .is_none_or(|value| ov_text::strip_ansi(value) == text));
+}
+
+#[test]
+fn bounded_excerpts_keep_text_and_use_the_requested_syntax_theme() {
+    let source = "let needle = 123;";
+    let path = Path::new("source.rs");
+    let permit = crate::worker::WorkerPermit::for_test();
+    let default = highlight_excerpt(source, path, None, &permit).unwrap();
+    let (themes, problems) =
+        crate::tui::faces::parse_faces_file("[themes.nord]\nsyntax-theme = \"Nord\"\n");
+    assert!(problems.is_empty());
+    let nord = highlight_excerpt(
+        source,
+        path,
+        themes.themes["nord"].settings.syntax_theme,
+        &permit,
+    )
+    .unwrap();
+    assert_eq!(ov_text::strip_ansi(&default), source);
+    assert_eq!(ov_text::strip_ansi(&nord), source);
+    assert_ne!(default, nord);
+    assert!(highlight_excerpt(&"x".repeat(1025), path, None, &permit).is_none());
+    assert!(highlight_excerpt("first\nsecond", path, None, &permit).is_none());
+}
+
+fn bat_rows(source: &[u8], path: &Path) -> Vec<String> {
+    let mut printer = PrettyPrinter::new();
+    printer
+        .line_numbers(false)
+        .grid(false)
+        .header(false)
+        .snip(false)
+        .input(Input::from_bytes(source).name(path))
+        .term_width(100);
+    let mut rendered = String::new();
+    printer.print_with_writer(Some(&mut rendered)).unwrap();
+    rendered
+        .lines()
+        .map(|line| line.trim_end_matches('\r').to_owned())
+        .collect()
+}
+
+fn chunked_rows(source: &[u8], path: &Path, order: &[usize]) -> Vec<String> {
+    let assets = Assets::load();
+    let mut highlighter = assets.highlighter(source, path, None, None).unwrap();
+    let count = highlighter.chunk_count();
+    let mut chunks = vec![None; count];
+    for &chunk in order.iter().filter(|chunk| **chunk < count) {
+        while highlighter.reachable() <= chunk {
+            let next = highlighter.reachable() - 1;
+            highlighter.highlight(next, false, false).unwrap();
+        }
+        chunks[chunk] = Some(
+            highlighter
+                .highlight(chunk, true, false)
+                .unwrap()
+                .unwrap()
+                .rows,
+        );
+    }
+    for (chunk, rows) in chunks.iter_mut().enumerate() {
+        if rows.is_none() {
+            *rows = Some(
+                highlighter
+                    .highlight(chunk, true, false)
+                    .unwrap()
+                    .unwrap()
+                    .rows,
+            );
+        }
+    }
+    chunks.into_iter().flatten().flatten().collect()
+}
+
+fn embedded_chunked_rows(
+    source: &[u8],
+    path: &Path,
+    regions: Vec<crate::mode::EmbeddedRegion>,
+    order: &[usize],
+) -> Vec<String> {
+    let assets = Assets::load();
+    let mut highlighter = assets.highlighter(source, path, None, None).unwrap();
+    highlighter.set_embedded_regions(regions).unwrap();
+    let mut chunks = vec![None; highlighter.chunk_count()];
+    let count = chunks.len();
+    for &chunk in order.iter().filter(|chunk| **chunk < count) {
+        while highlighter.reachable() <= chunk {
+            let next = highlighter.reachable() - 1;
+            highlighter.highlight(next, false, false).unwrap();
+        }
+        chunks[chunk] = Some(
+            highlighter
+                .highlight(chunk, true, false)
+                .unwrap()
+                .unwrap()
+                .rows,
+        );
+    }
+    for (chunk, rows) in chunks.iter_mut().enumerate() {
+        if rows.is_none() {
+            *rows = Some(
+                highlighter
+                    .highlight(chunk, true, false)
+                    .unwrap()
+                    .unwrap()
+                    .rows,
+            );
+        }
+    }
+    chunks.into_iter().flatten().flatten().collect()
+}
+
+#[test]
+#[ignore = "manual cold source context attribution"]
+fn source_context_profile() {
+    use std::hash::{Hash, Hasher};
+    let path = std::env::var("OV_CONTEXT_FILE").expect("OV_CONTEXT_FILE fixture");
+    let source = std::fs::read(&path).unwrap();
+    let total = source.split_inclusive(|byte| *byte == b'\n').count();
+    let target = total * 2 / 3;
+    let chunk = target / super::super::CHUNK;
+    let start = target % super::super::CHUNK;
+    let offsets: Vec<_> = (start..(start + 30).min(super::super::CHUNK)).collect();
+    let assets = Assets::load();
+    for round in 1..=3 {
+        let wall = std::time::Instant::now();
+        let cpu = crate::alloc_count::thread_cpu_time();
+        let ((highlighted, parsed), allocations) = crate::alloc_count::count_allocations(|| {
+            let mut highlighter = assets
+                .highlighter(&source, Path::new(&path), None, None)
+                .unwrap();
+            let rows = highlighter
+                .highlight_visible(chunk, &offsets, true)
+                .unwrap();
+            (rows, highlighter.parsed_lines)
+        });
+        let cpu = crate::alloc_count::thread_cpu_time() - cpu;
+        let elapsed = wall.elapsed();
+        let mut hash = std::collections::hash_map::DefaultHasher::new();
+        highlighted.rows.hash(&mut hash);
+        println!("context bytes={} lines={total} target={} round={round} parsed={parsed} allocations={allocations} wall_us={} cpu_us={} hash={:x}",source.len(),target+1,elapsed.as_micros(),cpu.as_micros(),hash.finish());
+    }
+}
+
+#[test]
+fn context_advancement_does_not_collect_discarded_row_regions() {
+    let assets = Assets::load();
+    for (path, text) in [
+        ("x.txt", "ordinary contents\n"),
+        ("x.rs", "let value = 42;\n"),
+    ] {
+        for count in [32, 64] {
+            let source = text.repeat(count + 2);
+            let mut counts = [0; 2];
+            for (index, collect) in [false, true].into_iter().enumerate() {
+                let mut highlighter = assets
+                    .highlighter(source.as_bytes(), Path::new(path), None, None)
+                    .unwrap();
+                // Keep checkpoint cloning outside this per-line work count.
+                highlighter.chunk = count + 3;
+                let mut state = highlighter.state_at(0).unwrap();
+                highlighter
+                    .run_rows(0..1, &mut state, collect, true, |_, _, _| {})
+                    .unwrap();
+                let mut visited = 0;
+                let ((), allocations) = crate::alloc_count::count_allocations(|| {
+                    highlighter
+                        .run_rows(
+                            1..count + 1,
+                            &mut state,
+                            collect,
+                            true,
+                            |line, regions, _| {
+                                assert_eq!(line, text);
+                                assert_eq!(regions.is_empty(), !collect);
+                                visited += 1;
+                            },
+                        )
+                        .unwrap();
+                });
+                assert_eq!(visited, count);
+                counts[index] = allocations;
+            }
+            assert!(
+                counts[1] >= counts[0] + count as u64,
+                "{path}: omitted/collected {:?} for {count} lines",
+                counts
+            );
+            if path == "x.txt" {
+                // Syntect still makes five parser-operation allocations per
+                // plain row. This ceiling excludes the removed region
+                // owner.
+                assert!(
+                    counts[0] <= 5 * count as u64,
+                    "legacy plain parser debt: {:?}",
+                    counts
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn partial_context_progress_uses_the_nearest_saved_state() {
+    let source: String = (0..1200).map(|i| format!("fn f{i}() {{}}\n")).collect();
+    let assets = Assets::load();
+    let mut highlighter = assets
+        .highlighter(source.as_bytes(), Path::new("x.rs"), None, None)
+        .unwrap();
+    highlighter.highlight_visible(0, &[0, 1, 2], true).unwrap();
+    highlighter.highlight(0, false, false).unwrap();
+    assert_eq!(highlighter.parsed_lines, super::super::CHUNK);
+    highlighter.highlight_visible(1, &[2, 3], true).unwrap();
+    assert_eq!(highlighter.parsed_lines, super::super::CHUNK + 4);
+    for chunk in 1..7 {
+        highlighter.highlight(chunk, false, false).unwrap();
+    }
+    highlighter.highlight_visible(0, &[0, 1], true).unwrap();
+    let before = highlighter.parsed_lines;
+    highlighter.highlight(6, true, true).unwrap();
+    assert_eq!(
+        highlighter.parsed_lines - before,
+        super::super::CHUNK,
+        "an earlier cursor must not bypass a closer checkpoint"
+    );
+}
+
+#[test]
+fn source_workers_share_assets_but_keep_independent_parser_state() {
+    let assets = Assets::load();
+    let identity = assets.shared as *const SharedAssets as usize;
+    let worker = std::thread::spawn(|| Assets::load().shared as *const SharedAssets as usize);
+    assert_eq!(worker.join().unwrap(), identity);
+    let path = Path::new("x.rs");
+    let mut comment = assets
+        .highlighter(b"/* open\nstill comment\n", path, None, None)
+        .unwrap();
+    comment.highlight_visible(0, &[0, 1], true).unwrap();
+    let source = b"fn fresh() {}\n";
+    let mut fresh = assets.highlighter(source, path, None, None).unwrap();
+    let row = fresh.highlight_visible(0, &[0], true).unwrap();
+    assert_eq!(row.rows[0], bat_rows(source, path)[0]);
+}
+
+#[test]
+fn viewport_rows_stop_at_the_last_visible_line_and_keep_syntax_context() {
+    let source: String = (0..400)
+        .map(|i| match i % 7 {
+            0 => "/* comment\n".to_owned(),
+            1 => "still comment */\n".to_owned(),
+            _ => format!("let v{i} = \"{i}\";\n"),
+        })
+        .collect();
+    let assets = Assets::load();
+    let path = Path::new("viewport.rs");
+    let expected = bat_rows(source.as_bytes(), path);
+    let mut highlighter = assets
+        .highlighter(source.as_bytes(), path, None, None)
+        .unwrap();
+    for offsets in [vec![0, 1, 2, 3, 4], vec![5, 6, 7, 8], vec![12, 13, 20]] {
+        let result = highlighter.highlight_visible(0, &offsets, true).unwrap();
+        assert_eq!(highlighter.parsed_lines, offsets.last().unwrap() + 1);
+        let typed = result.typed.unwrap();
+        for (offset, row) in result.rows.iter().enumerate() {
+            if offsets.contains(&offset) {
+                assert_eq!(row, &expected[offset]);
+                assert!(typed.row(offset).is_some());
+            } else {
+                assert!(row.is_empty(), "offscreen row {offset} was emitted");
+                assert!(typed.row(offset).is_none());
+            }
+        }
+    }
+    let full = highlighter.highlight(0, true, true).unwrap().unwrap();
+    assert_eq!(full.rows, expected[..super::super::CHUNK]);
+    let earlier = highlighter.highlight_visible(0, &[2, 3], true).unwrap();
+    assert_eq!(earlier.rows[2], expected[2]);
+    assert_eq!(earlier.rows[3], expected[3]);
+}
+
+#[test]
+fn chunked_rows_match_bat_in_any_request_order() {
+    use crate::test_fixtures::fixture;
+    // Embedded, so the test does not read the checkout it was built in.
+    let mut cases: Vec<(std::path::PathBuf, Vec<u8>)> = [
+        fixture!("src/tui/source_view.rs"),
+        fixture!("src/source_outline/elisp.rs"),
+        fixture!("Cargo.toml"),
+        fixture!("README.md"),
+        fixture!("tests/corpus/agents-guide.md"),
+    ]
+    .iter()
+    .map(|(name, source)| (name.into(), source.to_vec()))
+    .collect();
+    cases.push((
+        "x.py".into(),
+        b"#!/usr/bin/env python3\nclass A:\n    '''doc\n    string'''\n    def f(self):\n        return 1\n"
+            .to_vec(),
+    ));
+    cases.push((
+        "noext".into(),
+        b"#!/bin/sh\necho \"hi\" # comment\n".to_vec(),
+    ));
+    cases.push((
+        "x.go".into(),
+        b"package main\n\n/* open\ncomment */\nfunc (a A) String() string {\n\treturn \"a\"\r\n}"
+            .to_vec(),
+    ));
+    cases.push(("long.rs".into(), {
+        let mut long = b"// long\nlet s = \"".to_vec();
+        long.extend(std::iter::repeat_n(b'x', LONG_LINE + 10));
+        long.extend_from_slice(b"\";\nfn after() {}\n");
+        long
+    }));
+    cases.push((
+        "bom.rs".into(),
+        "\u{feff}fn main() {}\n".as_bytes().to_vec(),
+    ));
+    for (path, source) in cases {
+        let expected = bat_rows(&source, &path);
+        assert_eq!(
+            chunked_rows(&source, &path, &[]),
+            expected,
+            "{}",
+            path.display()
+        );
+        assert_eq!(
+            chunked_rows(&source, &path, &[9, 3, 0, 20, 1]),
+            expected,
+            "{}",
+            path.display()
+        );
+    }
+}
+
+#[test]
+fn embedded_shell_regions_keep_yaml_and_source_text_intact() {
+    let source =
+        b"run: |\n  # shell comment\n  echo \"$HOME\"\n  printf '%s\\n' done\nafter: true\n";
+    let path = Path::new("block.yaml");
+    let expected = bat_rows(source, path);
+    let embedded = embedded_chunked_rows(
+        source,
+        path,
+        vec![crate::mode::EmbeddedRegion {
+            lines: 1..4,
+            indent: 2,
+            syntax: Some("sh"),
+        }],
+        &[],
+    );
+    assert_eq!(embedded.len(), expected.len());
+    assert_eq!(embedded[0], expected[0], "the YAML header keeps its style");
+    assert_eq!(embedded[4], expected[4], "the YAML body resumes afterward");
+    assert_eq!(
+        embedded
+            .iter()
+            .map(|row| ov_text::strip_ansi(row))
+            .collect::<Vec<_>>(),
+        expected
+            .iter()
+            .map(|row| ov_text::strip_ansi(row))
+            .collect::<Vec<_>>(),
+        "syntax composition preserves every source byte"
+    );
+    assert_ne!(
+        embedded[1], expected[1],
+        "shell comments replace scalar color"
+    );
+    assert_ne!(
+        embedded[2], expected[2],
+        "shell syntax applies to each body row"
+    );
+    assert_eq!(embedded[4], expected[4], "the adjacent scalar stays YAML");
+
+    let assets = Assets::load();
+    let mut typed = assets.highlighter(source, path, None, None).unwrap();
+    typed
+        .set_embedded_regions(vec![crate::mode::EmbeddedRegion {
+            lines: 1..4,
+            indent: 2,
+            syntax: Some("sh"),
+        }])
+        .unwrap();
+    let typed = typed
+        .highlight_visible(0, &[1, 2, 3], true)
+        .unwrap()
+        .typed
+        .unwrap();
+    assert!(!typed.row(1).unwrap().runs.is_empty());
+    assert!(!typed.row(2).unwrap().runs.is_empty());
+    assert!(!typed.row(3).unwrap().runs.is_empty());
+}
+
+#[test]
+fn embedded_state_survives_chunk_boundaries_and_out_of_order_requests() {
+    let mut source = String::new();
+    for index in 0..super::super::CHUNK - 2 {
+        writeln!(source, "before_{index}: value").unwrap();
+    }
+    source.push_str("run: |\n  # shell comment\n  cat <<'EOF'\n  body\n  EOF\nafter: true\n");
+    let path = Path::new("block.yaml");
+    let first = super::super::CHUNK - 1;
+    let regions = vec![crate::mode::EmbeddedRegion {
+        lines: first..first + 4,
+        indent: 2,
+        syntax: Some("sh"),
+    }];
+    let ordered = embedded_chunked_rows(source.as_bytes(), path, regions.clone(), &[]);
+    let sparse = embedded_chunked_rows(source.as_bytes(), path, regions, &[3, 1, 0, 2]);
+    assert_eq!(sparse, ordered);
+    let base = bat_rows(source.as_bytes(), path);
+    assert_eq!(ordered[first - 1], base[first - 1]);
+    assert_eq!(ordered[first + 4], base[first + 4]);
+    assert_ne!(ordered[first], base[first]);
+}
+
+#[test]
+fn embedded_sparse_checkpoints_survive_retheme_and_far_first_access() {
+    let source = format!(
+        "run: |\n{}",
+        (0..super::super::CHUNK * 24)
+            .map(|line| format!("  # shell comment {line}\n"))
+            .collect::<String>()
+    );
+    let path = Path::new("block.yaml");
+    let region = crate::mode::EmbeddedRegion {
+        lines: 1..super::super::CHUNK * 24 + 1,
+        indent: 2,
+        syntax: Some("sh"),
+    };
+    let assets = Assets::load();
+    let (themes, problems) =
+        crate::tui::faces::parse_faces_file("[themes.nord]\nsyntax-theme = \"Nord\"\n");
+    assert!(problems.is_empty());
+    let nord = themes.themes["nord"].settings.syntax_theme;
+    let theme_assets = Assets::load();
+
+    let mut dense = assets
+        .highlighter(source.as_bytes(), path, None, None)
+        .unwrap();
+    dense.set_embedded_regions(vec![region.clone()]).unwrap();
+    dense.retheme(theme_assets.theme(nord));
+    let expected: Vec<_> = (0..dense.chunk_count())
+        .map(|chunk| dense.highlight(chunk, true, false).unwrap().unwrap().rows)
+        .collect();
+
+    let mut sparse = assets
+        .highlighter(source.as_bytes(), path, None, None)
+        .unwrap()
+        .with_max_checkpoints(4);
+    sparse.set_embedded_regions(vec![region]).unwrap();
+    while sparse.reachable() <= 20 {
+        let next = sparse.reachable() - 1;
+        sparse.highlight(next, false, false).unwrap();
+    }
+    sparse.retheme(theme_assets.theme(nord));
+    for chunk in [20, 1, 17, 0, 23, 4] {
+        while sparse.reachable() <= chunk {
+            let next = sparse.reachable() - 1;
+            sparse.highlight(next, false, false).unwrap();
+        }
+        let rows = sparse.highlight(chunk, true, false).unwrap().unwrap().rows;
+        assert_eq!(rows, expected[chunk], "chunk {chunk}");
+    }
+    assert!(sparse.checkpoints.len() <= 4);
+}
+
+#[test]
+fn embedded_unknown_syntax_uses_plain_body_style() {
+    let source = b"run: |\n  ambiguous words\nafter: true\n";
+    let path = Path::new("block.yaml");
+    let base = bat_rows(source, path);
+    let plain = embedded_chunked_rows(
+        source,
+        path,
+        vec![crate::mode::EmbeddedRegion {
+            lines: 1..2,
+            indent: 2,
+            syntax: None,
+        }],
+        &[],
+    );
+    assert_eq!(
+        ov_text::strip_ansi(&plain[1]),
+        ov_text::strip_ansi(&base[1])
+    );
+    assert_ne!(
+        plain[1], base[1],
+        "unknown scalar bodies are not YAML strings"
+    );
+}
+
+#[test]
+fn embedded_python_preserves_tabs_unicode_and_crlf() {
+    let source = "code: |\r\n\tprint(\"café\")\r\n\tvalue = 2\r\nafter: yes\r\n";
+    let path = Path::new("block.yaml");
+    let rows = embedded_chunked_rows(
+        source.as_bytes(),
+        path,
+        vec![crate::mode::EmbeddedRegion {
+            lines: 1..3,
+            indent: 1,
+            syntax: Some("python"),
+        }],
+        &[],
+    );
+    assert_eq!(
+        rows.iter()
+            .map(|row| ov_text::strip_ansi(row))
+            .collect::<Vec<_>>(),
+        bat_rows(source.as_bytes(), path)
+            .iter()
+            .map(|row| ov_text::strip_ansi(row))
+            .collect::<Vec<_>>()
+    );
+    assert_ne!(rows[1], rows[2]);
+}
+
+#[test]
+fn embedded_chunk_styling_has_a_bounded_allocation_delta() {
+    const REGION_ROWS: usize = 6;
+    let source = b"run: |\n  echo first\n  echo second\n  echo third\n  echo fourth\n  echo fifth\n  echo sixth\nafter: true\n";
+    let path = Path::new("block.yaml");
+    let assets = Assets::load();
+    let mut ordinary = assets.highlighter(source, path, None, None).unwrap();
+    let mut embedded = assets.highlighter(source, path, None, None).unwrap();
+    let shell_source =
+        b"echo first\necho second\necho third\necho fourth\necho fifth\necho sixth\n";
+    let mut standalone = assets
+        .highlighter(shell_source, Path::new("body.sh"), Some("sh"), None)
+        .unwrap();
+    embedded
+        .set_embedded_regions(vec![crate::mode::EmbeddedRegion {
+            lines: 1..1 + REGION_ROWS,
+            indent: 2,
+            syntax: Some("sh"),
+        }])
+        .unwrap();
+
+    // The syntax parsers compile their regular expressions lazily on the
+    // first pass. Warm the actual YAML and embedded-language paths before
+    // measuring repeated chunk rebuilds from their initial checkpoints.
+    ordinary.highlight(0, true, false).unwrap();
+    embedded.highlight(0, true, false).unwrap();
+    standalone.highlight(0, true, false).unwrap();
+
+    let (_, ordinary_allocations) = crate::alloc_count::count_allocations(|| {
+        for _ in 0..3 {
+            ordinary.highlight(0, true, false).unwrap();
+        }
+    });
+    let (_, embedded_allocations) = crate::alloc_count::count_allocations(|| {
+        for _ in 0..3 {
+            embedded.highlight(0, true, false).unwrap();
+        }
+    });
+    let (_, standalone_allocations) = crate::alloc_count::count_allocations(|| {
+        for _ in 0..3 {
+            standalone.highlight(0, true, false).unwrap();
+        }
+    });
+    assert!(
+        embedded_allocations
+            <= ordinary_allocations + standalone_allocations + (REGION_ROWS * 2 * 3) as u64,
+        "composed allocations {embedded_allocations}; ordinary YAML {ordinary_allocations}; standalone shell {standalone_allocations}"
+    );
+}
+
+#[test]
+fn earlier_chunks_restart_from_checkpoints_without_reparsing() {
+    let source: String = (0..1200)
+        .map(|i| format!("let v{i} = \"{i}\";\n"))
+        .collect();
+    let assets = Assets::load();
+    let mut highlighter = assets
+        .highlighter(source.as_bytes(), Path::new("x.rs"), None, None)
+        .unwrap();
+    while highlighter.reachable() <= 8 {
+        let next = highlighter.reachable() - 1;
+        assert!(highlighter.highlight(next, false, false).unwrap().is_none());
+    }
+    assert_eq!(highlighter.parsed_lines, 8 * super::super::CHUNK);
+    let late = highlighter.highlight(8, true, true).unwrap().unwrap();
+    let early = highlighter.highlight(2, true, true).unwrap().unwrap();
+    assert_eq!(highlighter.parsed_lines, 10 * super::super::CHUNK);
+    assert!(ov_text::strip_ansi(&late.rows[0]).starts_with("let v1024 "));
+    assert!(ov_text::strip_ansi(&early.rows[0]).starts_with("let v256 "));
+    assert!(late.typed.unwrap().row(0).is_some());
+}
+
+#[test]
+fn approximate_rows_leave_the_exact_parse_untouched() {
+    let source: String = (0..1200)
+        .map(|i| format!("let v{i} = \"{i}\";\n"))
+        .collect();
+    let assets = Assets::load();
+    let mut highlighter = assets
+        .highlighter(source.as_bytes(), Path::new("x.rs"), None, None)
+        .unwrap();
+    let approximate = highlighter.highlight_approximate(8, true).unwrap();
+    assert_eq!(highlighter.reachable(), 1);
+    assert_eq!(highlighter.checkpoints.len(), 1);
+    assert!(highlighter.cursor.is_none());
+    assert!(highlighter.parsed_lines <= APPROXIMATE_CONTEXT + super::super::CHUNK);
+    while highlighter.reachable() <= 8 {
+        let next = highlighter.reachable() - 1;
+        highlighter.highlight(next, false, false).unwrap();
+    }
+    let exact = highlighter.highlight(8, true, true).unwrap().unwrap();
+    // Context-free lines come out the same either way.
+    assert_eq!(approximate.rows, exact.rows);
+    assert!(approximate.typed.unwrap().row(3).is_some());
+}
+
+#[test]
+fn adjacent_approximate_chunks_continue_without_a_fresh_start() {
+    let source: String = (0..1200)
+        .map(|i| format!("let v{i} = \"{i}\";\n"))
+        .collect();
+    let assets = Assets::load();
+    let mut highlighter = assets
+        .highlighter(source.as_bytes(), Path::new("x.rs"), None, None)
+        .unwrap();
+    highlighter.highlight_approximate(6, false).unwrap();
+    let after_first = highlighter.parsed_lines;
+    let below = highlighter.highlight_approximate(7, false).unwrap();
+    assert_eq!(highlighter.parsed_lines - after_first, super::super::CHUNK);
+    assert!(ov_text::strip_ansi(&below.rows[0]).starts_with("let v896 "));
+    // A chunk that does not adjoin the last one starts afresh.
+    let before_far = highlighter.parsed_lines;
+    highlighter.highlight_approximate(5, false).unwrap();
+    assert!(highlighter.parsed_lines - before_far > super::super::CHUNK);
+    assert!(highlighter.cursor.is_none());
+}
+
+#[test]
+fn sparse_checkpoints_stay_bounded_and_keep_rows_exact() {
+    let source: String = (0..3000)
+        .map(|i| {
+            if i % 7 == 0 {
+                "/* a comment\n".to_owned()
+            } else if i % 7 == 1 {
+                "   still comment */\n".to_owned()
+            } else {
+                format!("let v{i} = \"{i}\";\n")
+            }
+        })
+        .collect();
+    let path = Path::new("x.rs");
+    let assets = Assets::load();
+    let mut dense = assets
+        .highlighter(source.as_bytes(), path, None, None)
+        .unwrap();
+    let count = dense.chunk_count();
+    let expected: Vec<_> = (0..count)
+        .map(|chunk| dense.highlight(chunk, true, false).unwrap().unwrap().rows)
+        .collect();
+    let mut sparse = assets
+        .highlighter(source.as_bytes(), path, None, None)
+        .unwrap()
+        .with_max_checkpoints(4);
+    for chunk in [20, 3, 17, 0, 23, 11, 12, 5] {
+        while sparse.reachable() <= chunk {
+            let next = sparse.reachable() - 1;
+            sparse.highlight(next, false, false).unwrap();
+        }
+        let rows = sparse.highlight(chunk, true, false).unwrap().unwrap().rows;
+        assert_eq!(rows, expected[chunk], "chunk {chunk}");
+    }
+    assert!(
+        sparse.checkpoints.len() <= 4,
+        "{}",
+        sparse.checkpoints.len()
+    );
+    assert!(count.div_ceil(MAX_CHECKPOINTS) >= 1);
+}
+
+#[test]
+fn mjs_uses_the_typescript_grammar() {
+    let source = b"export const x = 1;\nfunction hello(name) { return `Hi ${name}`; }\n";
+    let assets = Assets::load();
+    let mut highlighter = assets
+        .highlighter(source, Path::new("x.mjs"), Some("TypeScript"), None)
+        .unwrap();
+    let rows = highlighter.highlight(0, true, false).unwrap().unwrap().rows;
+    assert!(rows[0].contains("\x1b["));
+    assert!(ov_text::strip_ansi(&rows[1]).contains("hello"));
+}
+
+/// Tree-sitter rows for `source` in `path`'s mode, in the default
+/// colours; `whole` says whether a whole parse's runs are coming.
+fn tree_highlighter<'a>(source: &'a [u8], path: &Path, whole: bool) -> TreeHighlighter<'a> {
+    TreeHighlighter::new(
+        source,
+        None,
+        crate::mode::mode_for(path)
+            .highlight()
+            .tree_sitter()
+            .unwrap(),
+        Assets::load().theme(None),
+        SyntaxFaces::default(),
+        whole,
+    )
+}
+
+/// The colour runs of `source`'s whole parse in `path`'s mode.
+fn whole_runs(source: &[u8], path: &Path) -> Arc<ColourRuns> {
+    let mode = crate::mode::mode_for(path);
+    let starts = crate::resource::line_starts(source);
+    let mut runs = None;
+    parse_whole(
+        mode.highlight().tree_sitter().unwrap(),
+        mode,
+        source,
+        &starts,
+        None,
+        &mut |built| runs = built,
+        &crate::worker::WorkerPermit::for_test(),
+    )
+    .unwrap();
+    Arc::new(runs.expect("the source parses"))
+}
+
+fn exact_chunk(assets: &Assets, source: &[u8], path: &Path, chunk: usize) -> Vec<String> {
+    let mut highlighter = assets.highlighter(source, path, None, None).unwrap();
+    while highlighter.reachable() <= chunk {
+        let next = highlighter.reachable() - 1;
+        highlighter.highlight(next, false, false).unwrap();
+    }
+    highlighter
+        .highlight(chunk, true, false)
+        .unwrap()
+        .unwrap()
+        .rows
+}
+
+#[test]
+fn viewport_rows_parse_only_through_the_viewport_and_match_the_chunk() {
+    // Every top-level repository source: a first viewport's rows, from a
+    // window read only through them, are the rows the whole chunk's
+    // window makes, and the window stops well short of the chunk.
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let offsets: Vec<usize> = (0..28).collect();
+    let mut checked = 0;
+    let mut shorter = 0;
+    for entry in std::fs::read_dir(&root).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().is_none_or(|extension| extension != "rs") {
+            continue;
+        }
+        let source = std::fs::read(&path).unwrap();
+        let mut viewport = tree_highlighter(&source, &path, true);
+        let rows = viewport.visible_rows(0, &offsets, true).unwrap();
+        let mut chunk = tree_highlighter(&source, &path, true);
+        let whole = chunk.rows(0, true).unwrap();
+        let count = whole.rows.len();
+        assert_eq!(rows.rows.len(), count);
+        for offset in 0..count {
+            if offset < offsets.len() {
+                assert_eq!(
+                    rows.rows[offset],
+                    whole.rows[offset],
+                    "{} line {}",
+                    path.display(),
+                    offset + 1
+                );
+            } else {
+                assert!(rows.rows[offset].is_empty(), "a row nobody asked for");
+            }
+        }
+        if viewport.window_end() < chunk.window_end() {
+            shorter += 1;
+        }
+        checked += 1;
+    }
+    assert!(checked > 10, "too few sources: {checked}");
+    assert!(
+        shorter * 2 > checked,
+        "viewport windows read as far as chunk windows in {} of {checked} sources",
+        checked - shorter
+    );
+}
+
+#[test]
+fn tree_sitter_approximate_rows_see_a_comment_opened_far_above() {
+    let source = comment_closing_in_chunk();
+    let path = Path::new("deep.rs");
+    let assets = Assets::load();
+    let mut highlighter = tree_highlighter(source.as_bytes(), path, true);
+    assert!(!highlighter.exact(), "rows wait for the whole parse");
+    let approximate = highlighter.rows(22, true).unwrap();
+    assert_eq!(highlighter.window_parses(), 1);
+    let lookback = assets
+        .highlighter(source.as_bytes(), path, None, None)
+        .unwrap()
+        .highlight_approximate(22, false)
+        .unwrap()
+        .rows;
+    let exact = exact_chunk(&assets, source.as_bytes(), path, 22);
+    let lines: Vec<&str> = source.lines().skip(22 * super::super::CHUNK).collect();
+    for (offset, row) in approximate.rows.iter().enumerate() {
+        assert_eq!(ov_text::strip_ansi(row), lines[offset], "row {offset}");
+    }
+    // Lines 2,816 to 2,830 are inside the comment.
+    for offset in 0..15 {
+        assert_eq!(
+            approximate.rows[offset], exact[offset],
+            "comment row {offset}"
+        );
+        assert_ne!(
+            lookback[offset], exact[offset],
+            "syntect's lookback starts inside the comment (row {offset})"
+        );
+    }
+    let typed = approximate.typed.unwrap();
+    assert!((0..super::super::CHUNK).all(|offset| typed.row(offset).is_some()));
+}
+
+#[test]
+fn whole_parse_runs_make_the_exact_rows_without_a_window() {
+    let source = comment_closing_in_chunk();
+    let path = Path::new("deep.rs");
+    let mut window = tree_highlighter(source.as_bytes(), path, true);
+    let approximate = window.rows(22, true).unwrap();
+    let mut whole = tree_highlighter(source.as_bytes(), path, true);
+    whole.install(Some(whole_runs(source.as_bytes(), path)));
+    assert!(whole.exact());
+    let exact = whole.rows(22, true).unwrap();
+    assert_eq!(whole.window_parses(), 0, "exact rows parsed a window");
+    // The window grew past the comment's opening: no colour changes
+    // when the exact rows replace the approximate ones.
+    assert_eq!(approximate.rows, exact.rows);
+    assert!(exact.typed.unwrap().row(20).unwrap().runs.len() > 1);
+}
+
+#[test]
+fn a_failed_or_skipped_whole_parse_colours_from_window_parses() {
+    let source = comment_closing_in_chunk();
+    let path = Path::new("deep.rs");
+    let mut failed = tree_highlighter(source.as_bytes(), path, true);
+    failed.install(None);
+    let mut large = tree_highlighter(source.as_bytes(), path, false);
+    assert!(failed.exact() && large.exact());
+    let rows = large.rows(22, true).unwrap();
+    assert_eq!(failed.rows(22, true).unwrap().rows, rows.rows);
+    assert_eq!(large.window_parses(), 1);
+    let mut whole = tree_highlighter(source.as_bytes(), path, true);
+    whole.install(Some(whole_runs(source.as_bytes(), path)));
+    assert_eq!(whole.rows(22, false).unwrap().rows, rows.rows);
+}
+
+#[test]
+fn a_mode_without_tree_sitter_colouring_keeps_syntect_approximate_rows() {
+    let source = comment_closing_in_chunk();
+    let path = Path::new("deep.c");
+    assert!(crate::mode::mode_for(path)
+        .highlight()
+        .tree_sitter()
+        .is_none());
+    let assets = Assets::load();
+    let mut highlighter = assets
+        .highlighter(source.as_bytes(), path, None, None)
+        .unwrap();
+    highlighter.highlight_approximate(22, false).unwrap();
+    assert!(highlighter.parsed_lines > 0, "syntect's lookback ran");
+}
+
+fn nord() -> &'static Theme {
+    let (themes, problems) =
+        crate::tui::faces::parse_faces_file("[themes.nord]\nsyntax-theme = \"Nord\"\n");
+    assert!(problems.is_empty());
+    Assets::load().theme(themes.themes["nord"].settings.syntax_theme)
+}
+
+#[test]
+fn tree_sitter_retheme_restyles_rows_without_reparsing() {
+    let source = comment_closing_in_chunk();
+    let path = Path::new("deep.rs");
+    for whole in [false, true] {
+        let mut highlighter = tree_highlighter(source.as_bytes(), path, true);
+        if whole {
+            highlighter.install(Some(whole_runs(source.as_bytes(), path)));
+        }
+        let before = highlighter.rows(22, true).unwrap();
+        highlighter.retheme(nord(), SyntaxFaces::default());
+        let after = highlighter.rows(22, true).unwrap();
+        assert_eq!(
+            highlighter.window_parses(),
+            usize::from(!whole),
+            "the covering window was parsed again"
+        );
+        for (old, new) in before.rows.iter().zip(&after.rows) {
+            assert_eq!(ov_text::strip_ansi(old), ov_text::strip_ansi(new));
+        }
+        assert_ne!(before.rows, after.rows, "the new theme changed no colour");
+    }
+}
+
+/// The syntax faces `faces` (a `[faces]` table body) set.
+fn syntax_faces(faces: &str) -> SyntaxFaces {
+    let (file, problems) = crate::tui::faces::parse_faces_file(&format!("[faces]\n{faces}"));
+    assert!(problems.is_empty(), "{problems:?}");
+    crate::tui::faces::activate(&[&file.faces]);
+    let faces = crate::tui::faces::syntax_colours().faces;
+    crate::tui::faces::activate(&[]);
+    faces
+}
+
+#[test]
+fn a_syntax_face_colours_its_captures_over_the_syntax_theme() {
+    let source = b"fn first() {\n    let s = \"text\";\n    if s.is_empty() { return; }\n}\n";
+    let path = Path::new("faces.rs");
+    let runs = whole_runs(source, path);
+    let rows = |faces: SyntaxFaces| {
+        let mut highlighter = tree_highlighter(source, path, true);
+        highlighter.retheme(Assets::load().theme(None), faces);
+        highlighter.install(Some(runs.clone()));
+        highlighter.rows(0, false).unwrap().rows
+    };
+    let red = "\x1b[38;2;255;0;0m";
+    let blue = "\x1b[38;2;0;0;255m";
+    let plain = rows(SyntaxFaces::default());
+    assert!(!plain.concat().contains(red));
+    // `fn` and `let` are storage keywords; `if` and `return` keywords.
+    let storage = rows(syntax_faces(
+        "syntax-keyword-storage = { fg = \"#ff0000\", bold = true }",
+    ));
+    assert!(storage[0].starts_with("\x1b[1;38;2;255;0;0mfn"));
+    assert!(storage[1].contains("1;38;2;255;0;0mlet"));
+    assert!(!storage[2].contains(red), "{:?}", storage[2]);
+    assert_eq!(storage[2], plain[2]);
+    // The family face reaches every keyword; the narrower one wins.
+    let family = rows(syntax_faces(
+        "syntax-keyword = { fg = \"#ff0000\" }\nsyntax-keyword-storage = { fg = \"#0000ff\" }",
+    ));
+    assert!(family[0].starts_with(&format!("{blue}fn")));
+    assert!(family[2].contains(&format!("{red}if")));
+    assert!(family[2].contains(&format!("{red}return")));
+    for (row, plain) in family.iter().zip(&plain) {
+        assert_eq!(ov_text::strip_ansi(row), ov_text::strip_ansi(plain));
+    }
+    // A face that sets only an attribute keeps the theme's colour.
+    let bold = rows(syntax_faces("syntax-string = { bold = true }"));
+    let string_colour = plain[1]
+        .split("\x1b[")
+        .find(|part| part.ends_with("m\"text\""))
+        .unwrap()
+        .to_owned();
+    assert!(bold[1].contains(&format!("\x1b[1;{string_colour}")));
+}
+
+#[test]
+fn tree_sitter_rows_follow_syntect_line_rules() {
+    let mut source = "\u{feff}fn first() {}\r\nlet s = \"".as_bytes().to_vec();
+    source.extend(std::iter::repeat_n(b'x', LONG_LINE + 10));
+    source.extend_from_slice(b"\";\nlet bad = \"\xff\xfe\";\nfn after() -> u8 { 1 }\n");
+    let path = Path::new("rules.rs");
+    let assets = Assets::load();
+    let exact = exact_chunk(&assets, &source, path, 0);
+    let strip = |rows: &[String]| {
+        rows.iter()
+            .map(|row| ov_text::strip_ansi(row))
+            .collect::<Vec<_>>()
+    };
+    let mut window = tree_highlighter(&source, path, true);
+    let mut whole = tree_highlighter(&source, path, true);
+    whole.install(Some(whole_runs(&source, path)));
+    for rows in [window.rows(0, true).unwrap(), whole.rows(0, true).unwrap()] {
+        assert_eq!(strip(&rows.rows), strip(&exact));
+        assert_eq!(ov_text::strip_ansi(&rows.rows[0]), "fn first() {}");
+        assert!(rows.rows[0].contains("\x1b["), "the first row is coloured");
+        assert!(
+            !rows.rows[1].contains("\x1b[0m\x1b["),
+            "a long row is one region"
+        );
+        assert!(ov_text::strip_ansi(&rows.rows[2]).contains('\u{fffd}'));
+        assert!(rows.typed.unwrap().row(3).unwrap().runs.len() > 1);
+    }
+}
+
+#[test]
+fn tree_sitter_rows_allocate_no_more_than_syntect() {
+    let source = comment_closing_in_chunk();
+    let path = Path::new("deep.rs");
+    let assets = Assets::load();
+    let mut window = tree_highlighter(source.as_bytes(), path, true);
+    let mut whole = tree_highlighter(source.as_bytes(), path, true);
+    whole.install(Some(whole_runs(source.as_bytes(), path)));
+    let mut syntect = assets
+        .highlighter(source.as_bytes(), path, None, None)
+        .unwrap();
+    // Warm: the window is parsed and the paint buffer sized.
+    window.rows(22, true).unwrap();
+    whole.rows(22, true).unwrap();
+    syntect.highlight_approximate(22, true).unwrap();
+    let count = |rows: &mut dyn FnMut()| crate::alloc_count::count_allocations(rows).1;
+    let window_allocations = count(&mut || drop(window.rows(22, true).unwrap()));
+    let again = count(&mut || drop(window.rows(22, true).unwrap()));
+    let whole_allocations = count(&mut || drop(whole.rows(22, true).unwrap()));
+    let whole_again = count(&mut || drop(whole.rows(22, true).unwrap()));
+    let syntect_allocations = count(&mut || drop(syntect.highlight_approximate(22, true)));
+    assert_eq!(window.window_parses(), 1);
+    assert_eq!(window_allocations, again, "reused storage grew");
+    assert_eq!(whole_allocations, whole_again, "reused storage grew");
+    // The run → row path allocates the rows, their strings and the
+    // typed chunk only: no more than the window path, which also paints.
+    assert!(
+        whole_allocations <= window_allocations,
+        "whole rows {whole_allocations}, window rows {window_allocations}"
+    );
+    assert!(
+        window_allocations < syntect_allocations,
+        "tree-sitter rows {window_allocations}, syntect rows {syntect_allocations}"
+    );
+}
+
+#[test]
+fn a_cancelled_whole_parse_stops_without_colours_or_outline() {
+    // About 3 MiB of Rust: long enough that the cancel lands mid-parse.
+    let source: String = (0..120_000)
+        .map(|i| format!("fn f{i}(value: u32) -> u32 {{ value + {i} }}\n"))
+        .collect();
+    let (started, wait) = std::sync::mpsc::channel();
+    let (done, finished) = std::sync::mpsc::channel();
+    let job = crate::worker::WorkerJob::spawn("Whole parse test", move |permit| {
+        let mode = &crate::mode::RUST_MODE;
+        let starts = crate::resource::line_starts(source.as_bytes());
+        started.send(()).unwrap();
+        let mut outlined = false;
+        let mut coloured = false;
+        let result = parse_whole(
+            mode.highlight().tree_sitter().unwrap(),
+            mode,
+            source.as_bytes(),
+            &starts,
+            Some(&mut |_| outlined = true),
+            &mut |_| coloured = true,
+            permit,
+        );
+        done.send((result, outlined, coloured)).unwrap();
+        Ok(())
+    });
+    wait.recv().unwrap();
+    drop(job);
+    let (result, outlined, coloured) = finished
+        .recv_timeout(std::time::Duration::from_secs(30))
+        .unwrap();
+    assert_eq!(result, Err("cancelled".to_owned()));
+    assert!(!outlined && !coloured);
+}
+
+/// The outline `parse_whole` walks from its tree, and the one
+/// `source_outline::parse` makes (by pieces above 256 KiB).
+fn outlines(
+    source: &[u8],
+) -> (
+    Vec<crate::source_outline::Symbol>,
+    Vec<crate::source_outline::Symbol>,
+) {
+    let mode = &crate::mode::RUST_MODE;
+    let starts = crate::resource::line_starts(source);
+    let mut shared = None;
+    parse_whole(
+        mode.highlight().tree_sitter().unwrap(),
+        mode,
+        source,
+        &starts,
+        Some(&mut |symbols| shared = Some(symbols)),
+        &mut |_| {},
+        &crate::worker::WorkerPermit::for_test(),
+    )
+    .unwrap();
+    (shared.unwrap(), crate::source_outline::parse(mode, source))
+}
+
+#[test]
+fn the_shared_parse_outline_equals_the_outline_parse() {
+    for file in [
+        "src/tui/source_view.rs",
+        "src/tui.rs",
+        "src/tui/faces.rs",
+        "src/source_outline.rs",
+        "src/mode.rs",
+    ] {
+        let (_, text) = crate::test_fixtures::SOURCES
+            .iter()
+            .find(|(path, _)| *path == file)
+            .expect("source is embedded");
+        let (shared, parsed) = outlines(text.as_bytes());
+        assert!(!shared.is_empty());
+        assert_eq!(shared, parsed, "{file}");
+    }
+}
+
+/// The same over the deep-open fixtures (`OV_ORACLE_DIR`, default
+/// `~/.cache/org-view/deep-open-timing`).
+#[test]
+#[ignore = "large fixtures; run in release"]
+fn the_shared_parse_outline_equals_the_outline_parse_on_fixtures() {
+    let dir = std::env::var("OV_ORACLE_DIR")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|_| {
+            std::path::PathBuf::from(std::env::var("HOME").expect("HOME"))
+                .join(".cache/org-view/deep-open-timing")
+        });
+    for name in ["mode.rs", "big.rs", "huge.rs"] {
+        let source = std::fs::read(dir.join(name)).unwrap();
+        let (shared, parsed) = outlines(&source);
+        assert_eq!(shared, parsed, "{name}");
+        println!("outline file={name} symbols={}", shared.len());
+    }
+}

@@ -163,7 +163,7 @@ fn ui_channel_violations(path: &str, source: &str) -> Vec<String> {
 
 #[test]
 fn ui_results_cannot_bypass_publication_channels() {
-    use crate::test_fixtures::{is_tui_test_suite, SOURCES, TEST_ONLY_SOURCES};
+    use crate::test_fixtures::{is_test_only_source, SOURCES};
     let mut violations = Vec::new();
     for &(path, source) in SOURCES {
         if path == "src/tui/source_view/embedded_tests.rs" {
@@ -175,10 +175,7 @@ fn ui_results_cannot_bypass_publication_channels() {
             assert!(parent.contains("#[cfg(test)]\nmod embedded_tests;"));
             continue;
         }
-        if (path.starts_with("src/") || path.starts_with("crates/"))
-            && !TEST_ONLY_SOURCES.contains(&path)
-            && !is_tui_test_suite(path, SOURCES)
-        {
+        if (path.starts_with("src/") || path.starts_with("crates/")) && !is_test_only_source(path) {
             violations.extend(ui_channel_violations(path, source));
         }
     }
@@ -395,7 +392,7 @@ fn runtime_environment_calls(path: &str, source: &str) -> Vec<String> {
 
 #[test]
 fn environment_reads_stay_at_startup_across_all_sources() {
-    use crate::test_fixtures::{is_tui_test_suite, SOURCES, TEST_ONLY_SOURCES};
+    use crate::test_fixtures::{is_test_only_source, SOURCES};
     const HARNESSES: &[(&str, &str, &str)] = &[
         (
             "src/directory/profile_harness.rs",
@@ -419,9 +416,8 @@ fn environment_reads_stay_at_startup_across_all_sources() {
     let mut violations = Vec::new();
     for &(path, source) in SOURCES {
         if !path.starts_with("src/")
-            || TEST_ONLY_SOURCES.contains(&path)
+            || is_test_only_source(path)
             || HARNESSES.iter().any(|(file, _, _)| *file == path)
-            || is_tui_test_suite(path, SOURCES)
         {
             continue;
         }

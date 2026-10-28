@@ -1,0 +1,123 @@
+use super::super::entry_view::{EntryLaunch, EntryRootStart};
+use super::super::keymap::Command;
+use super::super::{App, ScreenSize};
+use super::*;
+use crate::test_fixtures::{fixture, FixtureDir};
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use std::path::Path;
+use std::time::{Duration, Instant};
+
+fn navigation(root: &Path) -> Navigation {
+    let document = crate::document::OutlineDocument::from_source(
+        &crate::mode::ORG_MODE,
+        "",
+        &root.join("origin.org"),
+    );
+    let app = App::from_document(&document, &root.join("origin.org"), 100, 30);
+    let mut nav = Navigation::new(app, None, false, root.join("origin.org"));
+    let launch = EntryLaunch {
+        mode: crate::mode::launcher_mode(),
+        invocation_directory: root.to_owned(),
+        root: EntryRootStart::Explicit(root.to_owned()),
+        pick_startup: None,
+    };
+    let opening = launch
+        .admit(
+            &mut nav,
+            ScreenSize {
+                width: 100,
+                height: 30,
+            },
+        )
+        .unwrap()
+        .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while opening.poll(&mut nav).is_none() {
+        assert!(Instant::now() < deadline);
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    nav.primary.pick_invocation = Some(Invocation::new(Options {
+        single: false,
+        format: pick::Format::Text,
+        types: pick::Types::DEFAULT,
+        invocation_cwd: root.to_owned(),
+        initial_query: "agents-guide".to_owned(),
+        resume: None,
+    }));
+    configure(&mut nav);
+    loop {
+        let entries = nav.app.entries.as_mut().unwrap();
+        entries.poll();
+        entries.poll_selection(nav.primary.selection_session.as_mut());
+        if entries.pick_ready() {
+            break;
+        }
+        assert!(Instant::now() < deadline);
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    nav
+}
+
+#[test]
+fn ready_validation_is_rejected_after_query_collection_or_runtime_changes() {
+    let fixture = FixtureDir::new(&[fixture!("tests/corpus/agents-guide.md")]);
+    for mutation in 0..3 {
+        let mut nav = navigation(fixture.path());
+        let owner = nav.selected_window_ref();
+        let authority = Invocation::authority(
+            owner,
+            nav.primary.runtime,
+            nav.app.entries.as_ref().unwrap(),
+            nav.primary.selection_session.as_ref(),
+        );
+        let candidate = nav
+            .app
+            .entries
+            .as_ref()
+            .unwrap()
+            .focused_candidate()
+            .unwrap();
+        let options = nav
+            .primary
+            .pick_invocation
+            .as_ref()
+            .unwrap()
+            .options
+            .clone();
+        let (send, receive) = std::sync::mpsc::channel();
+        let job = WorkerJob::spawn_waking("pick-guard-test", move |permit| {
+            let accepted = pick::validate_and_encode(&[candidate], &options, permit)?;
+            send.send(()).unwrap();
+            Ok(accepted)
+        });
+        receive.recv_timeout(Duration::from_secs(10)).unwrap();
+        nav.primary.pick_invocation.as_mut().unwrap().acceptance =
+            Some(Acceptance { authority, job });
+        match mutation {
+            0 => {
+                nav.app.entries.as_mut().unwrap().command(
+                    Command::InputSelfInsert,
+                    KeyEvent::new(KeyCode::Char('z'), KeyModifiers::NONE),
+                );
+            }
+            1 => {
+                let candidate = nav
+                    .app
+                    .entries
+                    .as_ref()
+                    .unwrap()
+                    .focused_candidate()
+                    .unwrap();
+                nav.primary
+                    .selection_session
+                    .as_mut()
+                    .unwrap()
+                    .collect(candidate)
+                    .unwrap();
+            }
+            _ => nav.primary.runtime = None,
+        }
+        assert!(poll(&mut nav, true).is_none());
+        assert!(!nav.primary.pick_invocation.as_ref().unwrap().pending());
+    }
+}

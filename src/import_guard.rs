@@ -10,11 +10,11 @@
 //!
 //! Exempt by name: `src/tui.rs` and everything under `src/tui/` (the TUI
 //! itself), `src/main.rs` and `src/cli.rs` (the application layer that starts
-//! the TUI), and the test-only files in `TEST_ONLY_SOURCES`.
+//! the TUI), and test-only files (`is_test_only_source`).
 
 use std::collections::BTreeSet;
 
-use crate::test_fixtures::{production_part, SOURCES, TEST_ONLY_SOURCES};
+use crate::test_fixtures::{is_test_only_source, production_part, SOURCES};
 
 /// Today's edges as `(file, name)`, where the name is the path after
 /// `crate::tui::` (`self` for the module itself). Sorted; only ever shrinks.
@@ -57,7 +57,7 @@ fn is_scanned(path: &str) -> bool {
     path != "src/tui.rs"
         && !path.starts_with("src/tui/")
         && !APPLICATION_LAYER.contains(&path)
-        && !TEST_ONLY_SOURCES.contains(&path)
+        && !is_test_only_source(path)
 }
 
 /// The `crate::tui` items the production part of `text` names, each as the

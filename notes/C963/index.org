@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C963
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: WAITING
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-10-28: prefer test subfolders to keep test bloat out of modules; audit by scripts/loc_split.py --audit
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-28 Wed 08:17]
+  Agent: opus-5.5-medium
+  Session-ID: 0285ec3f-d93a-4d9c-a4e8-7cb300e9ecfd
+- Card state STARTED → WAITING [2026-10-28 Wed 08:31]
+  Note: src/tui/preview.rs tests wait for C761
   Agent: opus-5.5-medium
   Session-ID: 0285ec3f-d93a-4d9c-a4e8-7cb300e9ecfd
 :END:
@@ -72,12 +76,66 @@ test region of more than about fifty lines; the production line count from
 tests, fmt and clippy pass. Pure moves: no test edits beyond paths and
 imports.
 
-* TODO Inline test blocks moved out
+* DONE Inline test blocks moved out
 :PROPERTIES:
 :ID: org:01a18300-5550-77d2-a928-400bce717870
 :ADDED: [2026-10-28 Wed 07:53]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-28 Wed 08:31] \\
+  Agent: opus-5.5-medium
+  Session-ID: 0285ec3f-d93a-4d9c-a4e8-7cb300e9ecfd
 :END:
 
 Work down the =--audit= ranking, largest first, in batches of files that
 no started card's branch touches. One commit per batch. Stop when the
 audit gate holds; record any file left inline, with its reason, here.
+
+** Outcome
+:PROPERTIES:
+:ID: org:01a18323-6044-71ec-8d74-7d2f424e0fb0
+:ADDED: [2026-10-28 Wed 08:31]
+:END:
+Every top-level inline test module in production files moved to its own file
+in one batch, since no Codex branch was in flight: the module keeps
+=#[cfg(test)] mod name;= and its body lives at =foo/name.rs=. Files loaded
+through =#[path]= (the input listener, ring and ingress, and the code-page
+module) declare their tests with a matching =#[path]=; the nested
+=row_compare= tests in =src/tui/presenter.rs= live at
+=src/tui/presenter/row_compare/tests.rs=. Production code is unchanged in
+size; test code shrank slightly because rustfmt rejoined lines once they were
+no longer indented. Multi-line string contents were left byte-exact, and
+relative =include!= paths inside moved modules gained a =../= prefix.
+
+The source guards used to treat a file as test code only when it was in the
+hand-kept =TEST_ONLY_SOURCES= list or under =src/tui/tests/=, and found a
+file's production part by cutting at its inline =mod tests= block. They now ask
+=is_test_only_source= in =src/test_fixtures.rs=, which also follows each
+top-level =#[cfg(test)] mod name;= declaration through the module tree; the
+context-doc route check covers a test file through the production file that
+declares it (=test_module_owner=). Two tests were tied to the old layout: the
+panic-report test's line offset changed when rustfmt joined a call, and the
+bounded outline test, which lost its nested =tests/fn= path queries, now also
+samples =src/worker.rs= to keep its query floor.
+
+** Left inline
+:PROPERTIES:
+:ID: org:01a18323-6044-71ec-8d74-7d2ef6e29a40
+:ADDED: [2026-10-28 Wed 08:31]
+:END:
+- Test-only helper functions inside production files, which the card lets
+  stay: =App::key_settled_search= in =src/tui.rs=, =outline_items= and
+  =App::tree_key= in =src/tui/document_outline.rs=, and the
+  =check_presented_panel_mouse= and =check_resolved_panel_draw= helpers in
+  =src/tui/search_ui.rs= are each between 60 and 125 lines. Moving them means
+  test-file =impl App= blocks and changed visibility, not a pure move.
+- =src/tui/preview.rs=: its tests wait for C761, whose waiting work edits the
+  same file.
+
+* TODO Preview tests moved out
+:PROPERTIES:
+:ID: org:01a18323-6044-71ec-8d74-7d2d0c2309d0
+:ADDED: [2026-10-28 Wed 08:31]
+:END:
+Move the inline test module of =src/tui/preview.rs= once C761 lands or is
+cancelled, with the same mechanical move.

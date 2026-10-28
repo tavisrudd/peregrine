@@ -1,0 +1,694 @@
+use super::*;
+use crate::test_fixtures::is_tui_test_suite;
+
+#[test]
+fn configuration_names_share_format_detection_and_only_fallback_to_conf() {
+    for name in [
+        "app.conf",
+        "app.CONF",
+        "app.ini",
+        "app.cfg",
+        "app.properties",
+        "app.desktop",
+        "app.service",
+        "app.socket",
+        "app.timer",
+        "app.target",
+        "app.mount",
+        "app.automount",
+        "app.network",
+        "app.netdev",
+        ".env",
+        ".editorconfig",
+        ".gitconfig",
+        ".gitmodules",
+        ".npmrc",
+        ".yarnrc",
+    ] {
+        let mode = mode_for(Path::new(name));
+        assert_eq!(mode, &CONF_MODE, "{name}");
+        assert_eq!(mode.highlight().syntax(), None);
+        assert_eq!(mode.highlight().fallback_syntax(), Some("Conf"));
+        assert!(mode.row_projection().configurable_wrap());
+    }
+    assert_eq!(mode_for(Path::new("unknown.document")), &FUNDAMENTAL_MODE);
+    assert_eq!(mode_for(Path::new("data.toml")), &TOML_MODE);
+    assert_eq!(mode_for(Path::new("data.yaml")), &YAML_MODE);
+}
+
+#[test]
+fn directory_mode_has_entries_without_org_action_capabilities() {
+    assert!(DIRECTORY_MODE.entries().is_some());
+    assert!(DIRECTORY_MODE.document().is_some());
+    assert!(DIRECTORY_MODE.special().is_some());
+    assert!(DIRECTORY_MODE.query_blocks().is_none());
+    assert!(DIRECTORY_MODE.query_entries().is_none());
+    assert!(DIRECTORY_MODE.survey().is_none());
+    assert!(!DIRECTORY_MODE
+        .lineage_names()
+        .any(|name| name == ORG_MODE.name));
+}
+
+#[test]
+fn outline_presentation_inherits_a_mode_label() {
+    struct Preamble;
+    impl OutlinePresentation for Preamble {
+        fn front_matter_label(&self) -> &'static str {
+            "Preamble"
+        }
+    }
+    static PARENT: MajorMode = MajorMode {
+        outline_presentation: Some(&Preamble),
+        ..MajorMode::BASE
+    };
+    static CHILD: MajorMode = MajorMode {
+        parent: Some(&PARENT),
+        ..MajorMode::BASE
+    };
+    assert_eq!(
+        CHILD.outline_presentation().front_matter_label(),
+        "Preamble"
+    );
+    assert_eq!(
+        RUST_MODE.outline_presentation().front_matter_label(),
+        "Front Matter"
+    );
+    assert_eq!(
+        ORG_MODE.outline_presentation().front_matter_label(),
+        "Front Matter"
+    );
+}
+
+#[test]
+fn binary_files_are_hidden_by_extension_or_content() {
+    let root = std::env::temp_dir().join(format!("ov-binary-rule-{}", std::process::id()));
+    std::fs::create_dir_all(&root).unwrap();
+    let write = |name: &str, bytes: &[u8]| {
+        let path = root.join(name);
+        std::fs::write(&path, bytes).unwrap();
+        path
+    };
+    for name in [
+        "a.png", "b.PNG", "c.Gz", "d.tar", "e.PdF", "f.wasm", "g.beam", "h.ELC",
+    ] {
+        assert!(is_binary(&write(name, b"plain text")), "{name}");
+    }
+    for name in ["k.svg", "l.rs", "i.weird", "j.org", "Makefile"] {
+        assert!(!is_binary(&write(name, b"text\n")), "{name}");
+    }
+    assert!(is_binary(&write("blob", b"ab\0cd")));
+    assert!(!is_binary(&write("notes", b"just words\n")));
+    assert!(!is_binary(&root.join("missing")));
+    // A missing file with a binary extension is still hidden by name alone.
+    assert!(is_binary(&root.join("gone.zip")));
+    std::fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn loader_picks_modes_from_file_type_rules() {
+    for (path, mode) in [
+        ("note.org", &ORG_MODE),
+        ("NOTE.ORG", &ORG_MODE),
+        ("old.org_archive", &ORG_MODE),
+        ("README.md", &MARKDOWN_MODE),
+        ("notes.markdown", &MARKDOWN_MODE),
+        ("notes.txt", &TEXT_MODE),
+        ("config.yaml", &YAML_MODE),
+        ("config.YML", &YAML_MODE),
+        ("src/main.rs", &RUST_MODE),
+        ("tool.py", &PYTHON_MODE),
+        ("app.js", &JS_MODE),
+        ("app.cjs", &JS_MODE),
+        ("app.jsx", &JS_MODE),
+        ("app.mjs", &JS_MODULE_MODE),
+        ("app.ts", &TYPESCRIPT_MODE),
+        ("app.mts", &TYPESCRIPT_MODE),
+        ("app.cts", &TYPESCRIPT_MODE),
+        ("app.tsx", &TSX_MODE),
+        ("main.go", &GO_MODE),
+        ("Main.hs", &HASKELL_MODE),
+        ("Main.hs-boot", &HASKELL_MODE),
+        ("Main.lhs", &FUNDAMENTAL_MODE),
+        ("Main.hsc", &FUNDAMENTAL_MODE),
+        ("data.json", &JSON_MODE),
+        ("data.jsonc", &JSON_MODE),
+        ("Cargo.toml", &TOML_MODE),
+        ("init.el", &EMACS_LISP_MODE),
+        ("Makefile", &FUNDAMENTAL_MODE),
+        ("flake.nix", &FUNDAMENTAL_MODE),
+        (LOG_PATH, &LOG_MODE),
+        (HELP_PATH, &HELP_MODE),
+        (INTERACTION_STATS_PATH, &INTERACTION_STATS_MODE),
+        ("/tmp/dir/*files*.org", &FILES_MODE),
+        ("/repo/.git/org-view-commit/abc1234", &GIT_SHOW_MODE),
+    ] {
+        assert_eq!(mode_for(Path::new(path)), mode, "{path}");
+    }
+}
+
+#[test]
+fn borrowed_path_matching_preserves_ordered_rule_semantics() {
+    fn reference(pattern: &Pattern, path: &Path) -> bool {
+        match pattern {
+            Pattern::Path(expected) => path == Path::new(expected),
+            Pattern::Name(expected) => path.file_name().is_some_and(|name| name == *expected),
+            Pattern::Extension(expected) => path
+                .extension()
+                .and_then(|extension| extension.to_str())
+                .is_some_and(|extension| extension.eq_ignore_ascii_case(expected)),
+            Pattern::Commit => (|| {
+                let sha = path.file_name()?.to_str()?;
+                if !(7..=40).contains(&sha.len())
+                    || !sha.bytes().all(|byte| byte.is_ascii_hexdigit())
+                    || path.parent()?.file_name()? != "org-view-commit"
+                    || path.parent()?.parent()?.file_name()? != ".git"
+                {
+                    return None;
+                }
+                path.parent()?.parent()?.parent()?;
+                Some(())
+            })()
+            .is_some(),
+        }
+    }
+
+    let mut paths: Vec<PathBuf> = [
+        "",
+        "/",
+        ".",
+        "..",
+        "/a/..",
+        "/a/../",
+        "a/./",
+        "a.rs/..",
+        ".rs",
+        "a.rs/",
+        "a.rs/.",
+        "a.Rs",
+        "a.rs.",
+        "a.tar.rs",
+        "a.rs/unknown",
+        "a.unknown",
+        "*FILES*.org",
+        "nested/*directory*.org",
+        "nested/*directory*.ORG",
+        "nested/*files*.org/",
+        "/repo/.git/org-view-commit/abcdef0",
+        "/repo/.git/org-view-commit/ABCDEF0",
+        "/repo/.git/org-view-commit/abcdef",
+        "/repo/.git/org-view-commit/abcdefg",
+        "/repo/.git/org-view-commit/abcdef0.rs",
+        "/repo/.GIT/org-view-commit/abcdef0",
+        "/repo/org-view-commit/abcdef0",
+        "/repo/.git/org-view-commit/0123456789012345678901234567890123456789",
+        "/repo/.git/org-view-commit/01234567890123456789012345678901234567890",
+    ]
+    .into_iter()
+    .map(PathBuf::from)
+    .collect();
+    for (pattern, _) in RULES {
+        match pattern {
+            Pattern::Path(path) => paths.push(PathBuf::from(*path)),
+            Pattern::Name(name) => paths.push(Path::new("nested").join(*name)),
+            Pattern::Extension(extension) => {
+                paths.push(PathBuf::from(format!("nested/file.{extension}")));
+                paths.push(PathBuf::from(format!(
+                    "nested/file.{}",
+                    extension.to_uppercase()
+                )));
+            }
+            Pattern::Commit => {}
+        }
+    }
+    #[cfg(unix)]
+    {
+        use std::{ffi::OsStr, os::unix::ffi::OsStrExt};
+        for bytes in [
+            b"nested/\xff.rs".as_slice(),
+            b"nested/file.\xff",
+            b"\xff/.git/org-view-commit/abcdef0",
+        ] {
+            paths.push(PathBuf::from(OsStr::from_bytes(bytes)));
+        }
+    }
+    for path in &paths {
+        let facts = PathMatch::new(path);
+        for (pattern, _) in RULES {
+            assert_eq!(
+                pattern.matches(&facts),
+                reference(pattern, path),
+                "{path:?}"
+            );
+        }
+        let expected = RULES
+            .iter()
+            .find(|(pattern, _)| reference(pattern, path))
+            .map_or(&FUNDAMENTAL_MODE, |(_, mode)| *mode);
+        assert_eq!(mode_for(path), expected, "{path:?}");
+    }
+}
+
+#[test]
+fn borrowed_mode_lookup_allocates_nothing() {
+    let paths = [
+        Path::new(LOG_PATH),
+        Path::new("nested/*directory*.org"),
+        Path::new("nested/file.RS"),
+        Path::new("nested/file.unknown"),
+        Path::new("/repo/.git/org-view-commit/abcdef0"),
+    ];
+    let (_, allocations) = crate::alloc_count::count_allocations(|| {
+        for _ in 0..100 {
+            for path in paths {
+                std::hint::black_box(mode_for(std::hint::black_box(path)));
+            }
+        }
+    });
+    assert_eq!(allocations, 0);
+}
+
+#[test]
+fn comment_link_capability_is_inherited_without_fundamental_processing() {
+    assert!(FUNDAMENTAL_MODE.comment_links().is_none());
+    for mode in [&TEXT_MODE, &PROG_MODE, &RUST_MODE, &PYTHON_MODE, &YAML_MODE] {
+        let syntax = mode
+            .comment_links()
+            .expect("family supplies comment-link syntax");
+        assert_eq!(syntax.comment_start("  // link"), Some(2));
+        assert_eq!(syntax.comment_start("let url = \"https://host\""), None);
+    }
+}
+
+#[test]
+fn yaml_retains_fundamental_wrapping_and_exposes_literal_regions() {
+    assert!(YAML_MODE.derives_from(&FUNDAMENTAL_MODE));
+    assert!(YAML_MODE.row_projection().configurable_wrap());
+    let regions = YAML_MODE
+        .highlight()
+        .embedded_regions(b"run: |\n  echo hello\n", &mut || false)
+        .unwrap();
+    assert_eq!(regions.len(), 1);
+    assert_eq!(regions[0].lines, 1..2);
+    assert_eq!(regions[0].syntax, Some("sh"));
+}
+
+#[test]
+fn mime_types_give_the_mode_a_file_name_would() {
+    let dir = Path::new("/work");
+    for (mime, mode) in MIME_TYPES {
+        let path = stdin_path(dir, mode_for_type(mime).unwrap());
+        assert_eq!(path.parent(), Some(dir), "{mime}");
+        assert_eq!(mode_for(&path), *mode, "{mime}");
+    }
+    let mode = mode_for_type("Text/Markdown; charset=utf-8").unwrap();
+    assert_eq!(mode_for(&stdin_path(dir, mode)), &MARKDOWN_MODE);
+    let error = mode_for_type("image/png").unwrap_err().to_string();
+    assert!(error.contains("image/png"), "{error}");
+    assert!(error.contains("text/markdown") && error.contains("text/x-org"));
+    assert!(error.contains("short names: org, ") && error.contains(" md"));
+}
+
+#[test]
+fn short_names_come_from_the_mode_table() {
+    for (name, mode) in short_names() {
+        assert!(std::ptr::eq(mode_for_type(&name).unwrap(), mode), "{name}");
+    }
+    for (name, mode) in [
+        ("org", &ORG_MODE),
+        ("markdown", &MARKDOWN_MODE),
+        ("MD", &MARKDOWN_MODE),
+        ("text", &TEXT_MODE),
+        ("rust", &RUST_MODE),
+        ("haskell", &HASKELL_MODE),
+        ("hs", &HASKELL_MODE),
+        ("rs", &RUST_MODE),
+        ("emacs-lisp", &EMACS_LISP_MODE),
+    ] {
+        assert!(std::ptr::eq(mode_for_type(name).unwrap(), mode), "{name}");
+    }
+    assert!(mode_for_type("log").is_err());
+}
+
+#[test]
+fn capabilities_are_inherited_along_the_parent_chain() {
+    assert!(LOG_MODE.derives_from(&ORG_MODE));
+    assert!(LOG_MODE.derives_from(&FUNDAMENTAL_MODE));
+    assert!(!ORG_MODE.derives_from(&PROG_MODE));
+    assert!(LOG_MODE.document().is_some());
+    assert!(FILES_MODE.document().is_some());
+    assert!(TEXT_MODE.document().is_none());
+    assert!(RUST_MODE.document().is_none());
+    assert!(GIT_SHOW_MODE.document().is_none());
+    assert!(GIT_SHOW_MODE.symbols().is_some());
+    assert_eq!(&*RUST_MODE.prepare("fn main() {}", None), "fn main() {}");
+    assert_eq!(TSX_MODE.icon().glyph, TYPESCRIPT_MODE.icon().glyph);
+    assert_eq!(JS_MODULE_MODE.icon().glyph, JS_MODE.icon().glyph);
+    assert_eq!(FILES_MODE.icon().glyph, FUNDAMENTAL_MODE.icon().glyph);
+    assert_eq!(GO_MODE.icon().glyph, FUNDAMENTAL_MODE.icon().glyph);
+    assert!(TSX_MODE.symbols().is_some());
+    assert!(JS_MODULE_MODE.symbols().is_some());
+    assert!(PROG_MODE.symbols().is_none());
+    assert!(ORG_MODE.symbols().is_none());
+    assert!(RUST_MODE.highlight().typed_rows());
+    assert!(EMACS_LISP_MODE.highlight().full_pass());
+    assert!(!PYTHON_MODE.highlight().full_pass());
+    assert_eq!(JS_MODULE_MODE.highlight().syntax(), Some("TypeScript"));
+    assert_eq!(JS_MODE.highlight().syntax(), Some("js"));
+    assert!(TSX_MODE.definition_rules().is_some());
+    assert!(JSON_MODE.definition_rules().is_none());
+    assert_eq!(file_globs(&RUST_MODE), ["*.rs"]);
+    assert_eq!(file_globs(&HASKELL_MODE), ["*.hs", "*.hs-boot"]);
+    assert_eq!(
+        file_globs(&TYPESCRIPT_MODE),
+        ["*.ts", "*.mts", "*.cts", "*.tsx"]
+    );
+    assert_eq!(
+        file_globs(&JS_MODULE_MODE),
+        ["*.js", "*.jsx", "*.cjs", "*.mjs"]
+    );
+    assert_eq!(file_globs(&JS_MODE), file_globs(&JS_MODULE_MODE));
+    assert_eq!(file_globs(&TSX_MODE), file_globs(&TYPESCRIPT_MODE));
+    assert_eq!(file_globs(&ORG_MODE), ["*.org", "*.org_archive"]);
+    let anchor = |mode: &'static MajorMode| {
+        mode.document()?
+            .anchor_line("# Remote Heading\n", "#remote-heading")
+    };
+    assert_eq!(anchor(&MARKDOWN_MODE), Some(1));
+    assert_eq!(anchor(&ORG_MODE), None);
+    assert!(LOG_MODE.org_source());
+    assert!(!MARKDOWN_MODE.org_source());
+    assert!(!TEXT_MODE.org_source());
+    assert_eq!(org_source_globs(), ["*.org", "*.org_archive"]);
+    assert!(LOG_MODE.is_generated());
+    assert!(HELP_MODE.is_generated() && HELP_MODE.derives_from(&ORG_MODE));
+    assert!(HELP_MODE.org_source());
+    assert!(LOG_MODE.generator().is_some_and(|log| log.opens_at_end()));
+    assert!(HELP_MODE
+        .generator()
+        .is_some_and(|help| !help.opens_at_end()));
+    assert!(!ORG_MODE.is_generated());
+    assert!(GIT_SHOW_MODE
+        .special()
+        .is_some_and(|special| special.load(Path::new("x"), 80).is_some()));
+    assert!(FILES_MODE.is_transient());
+    assert!(!LOG_MODE.is_transient());
+    assert!(TALLY_MODE.is_generated());
+    assert_eq!(
+        GIT_SHOW_MODE
+            .buffer_name(Path::new("/repo/.git/org-view-commit/abc1234"))
+            .as_deref(),
+        Some("commit abc1234")
+    );
+    assert_eq!(
+        FILES_MODE
+            .buffer_name(Path::new("/a/*files*.org"))
+            .as_deref(),
+        Some("*files*")
+    );
+    assert_eq!(RUST_MODE.buffer_name(Path::new("src/main.rs")), None);
+    assert_eq!(
+        LOG_MODE
+            .lineage_names()
+            .map(|name| name.render(NameDisplay::Qualified))
+            .collect::<Vec<_>>(),
+        [
+            "core/log-mode",
+            "core/org-mode",
+            "core/text-mode",
+            "core/fundamental-mode"
+        ]
+    );
+}
+
+#[test]
+fn interaction_statistics_generator_uses_only_the_captured_snapshot() {
+    use crate::tui::interaction_statistics::{Kind, Outcome, Statistics};
+    let log = crate::tui::message_log::MessageLog::default();
+    let mut session = SessionData::with_log(&log);
+    let generator = INTERACTION_STATS_MODE.generator().unwrap();
+    assert_eq!(generator.version(&session), 0);
+    assert!(generator
+        .generate(&session)
+        .contains("No snapshot captured"));
+    let mut statistics = Statistics::default();
+    statistics.record(
+        Kind::Key,
+        Outcome::Presented,
+        std::time::Duration::from_millis(5),
+    );
+    let snapshot = statistics.snapshot(54);
+    session.interaction_statistics = Some((snapshot.version, &snapshot.projection));
+    let frozen = generator.generate(&session);
+    assert_eq!(generator.version(&session), 1);
+    statistics.record(
+        Kind::Wheel,
+        Outcome::Cancelled,
+        std::time::Duration::from_millis(8),
+    );
+    assert_eq!(generator.version(&session), 1);
+    assert_eq!(&*generator.generate(&session), &*frozen);
+    let refreshed = statistics.snapshot(54);
+    session.interaction_statistics = Some((refreshed.version, &refreshed.projection));
+    assert_eq!(generator.version(&session), 2);
+    assert_ne!(&*generator.generate(&session), &*frozen);
+    assert_eq!(
+        INTERACTION_STATS_MODE
+            .buffer_name(Path::new(INTERACTION_STATS_PATH))
+            .as_deref(),
+        Some("*interaction-stats*")
+    );
+    assert!(INTERACTION_STATS_MODE.derives_from(&ORG_MODE));
+    assert!(!generator.opens_at_end());
+}
+
+#[test]
+fn every_mode_is_registered_once_with_a_unique_name() {
+    for (index, mode) in MODES.iter().enumerate() {
+        assert!(
+            MODES[index + 1..]
+                .iter()
+                .all(|other| other.name != mode.name),
+            "{mode:?}"
+        );
+        assert!(mode.derives_from(&FUNDAMENTAL_MODE), "{mode:?}");
+    }
+    for (_, mode) in RULES {
+        assert!(MODES.contains(mode), "{mode:?}");
+    }
+    // Modes reached by file loading or an entry factory are commands.
+    for mode in MODES {
+        assert!(!mode.label.is_empty(), "{mode:?}");
+        // Ordinary file modes and entry factories are interactive mode
+        // commands; other generated buffers open through their own command.
+        assert_eq!(
+            mode.doc.is_some(),
+            !mode.is_special() || mode.entries().is_some(),
+            "{mode:?}"
+        );
+    }
+    assert!(commands().any(|mode| mode == &ORG_MODE));
+    assert!(commands().any(|mode| mode == &DIRECTORY_MODE));
+    assert!(!commands().any(|mode| mode == &LOG_MODE));
+}
+
+/// Only the loader knows file types. Outside `src/mode.rs` and its
+/// `src/mode/detection.rs` rule registry, no
+/// production code reads a path's extension, names a file-type
+/// extension in a comparison, a match arm or a glob, names a particular
+/// mode, or compares mode names or labels; `ViewKind` stays gone. A
+/// mode's behaviour is asked of its capabilities instead. The exceptions
+/// are exact: the file picker's junk-file filter (a file filter, not a
+/// mode) and the language names of code blocks, which are a block's
+/// language rather than the buffer's mode.
+#[test]
+fn only_the_loader_names_file_types_or_modes() {
+    let sources = crate::test_fixtures::SOURCES;
+    assert!(sources.len() > 10, "found {}", sources.len());
+    assert!(sources
+        .iter()
+        .any(|(path, _)| *path == "crates/ov-render/src/lib.rs"));
+    for (path, text) in sources {
+        // Test-only modules have no production code, and the loader is
+        // the one place that may name file types.
+        if *path == "src/mode.rs"
+            || *path == "src/mode/detection.rs"
+            || crate::test_fixtures::is_test_only_source(path)
+        {
+            continue;
+        }
+        if let Err(violation) = check_production_source(path, text) {
+            panic!("{violation}");
+        }
+    }
+}
+
+#[test]
+fn workspace_crate_sources_cannot_select_file_types_or_modes() {
+    let path = "crates/ov-render/src/lib.rs";
+    assert!(check_production_source(path, "let ext = path.extension();").is_err());
+    assert!(check_production_source(path, "if mode == &ORG_MODE {").is_err());
+}
+
+#[test]
+fn the_loader_guard_skips_only_registered_tui_test_suites() {
+    let registered = "mod canvas;\n\n#[cfg(test)]\nmod tests;\n";
+    let production = "mod canvas;\nmod tests;\n";
+    let sources = |root| [("src/tui.rs", root)];
+    assert!(is_tui_test_suite(
+        "src/tui/tests/frame_focus.rs",
+        &sources(registered)
+    ));
+    assert!(is_tui_test_suite("src/tui/tests.rs", &sources(registered)));
+    // A production sibling of the suites is still scanned and caught.
+    for sibling in [
+        "src/tui/testsuite.rs",
+        "src/tui/window.rs",
+        "src/tests/x.rs",
+    ] {
+        assert!(!is_tui_test_suite(sibling, &sources(registered)));
+        assert!(check_production_source(sibling, "if mode == &ORG_MODE {").is_err());
+    }
+    // Without the test-only registration the suites are production.
+    assert!(!is_tui_test_suite(
+        "src/tui/tests/frame_focus.rs",
+        &sources(production)
+    ));
+    assert!(!is_tui_test_suite("src/tui/tests/frame_focus.rs", &[]));
+}
+
+/// Extensions a file type rule might name, besides the loader's own.
+const COMMON_EXTENSIONS: &[&str] = &[
+    "nix", "yaml", "yml", "sh", "bash", "zsh", "fish", "c", "h", "cc", "cpp", "hpp", "java", "kt",
+    "rb", "lua", "html", "htm", "css", "scss", "xml", "tex", "csv", "tsv", "sql", "zig", "hs",
+    "ml", "clj", "ex", "exs", "erl", "php", "swift", "scala", "dart", "jl", "ini", "cfg", "conf",
+    "lock", "log", "pdf", "png", "svg", "rst", "adoc", "diff", "patch",
+];
+
+/// The one violation of the loader rule in `text`, the production part
+/// of the file at `path`, if any.
+fn check_production_source(path: &str, text: &str) -> Result<(), String> {
+    let production = crate::test_fixtures::production_part(text);
+    let extensions: Vec<_> = RULES
+        .iter()
+        .filter_map(|(pattern, _)| match pattern {
+            Pattern::Extension(extension) => Some(regex::escape(extension)),
+            _ => None,
+        })
+        .chain(COMMON_EXTENSIONS.iter().map(|name| (*name).to_owned()))
+        .collect();
+    let extension = format!(r"(?:{})", extensions.join("|"));
+    // A string that is an extension, with or without its dot: in a
+    // comparison, as a match arm or alternative, or as a suffix test.
+    let bare = format!(r#""\.?{extension}""#);
+    let file_type = regex::Regex::new(&format!(
+        r"(?:==|!=)\s*{bare}|{bare}\)*\s*(?:==|!=|=>|\|)|\|\s*{bare}|matches!\(.*{bare}|(?:ends_with|strip_suffix|eq_ignore_ascii_case)\(\s*{bare}"
+    ))
+    .unwrap();
+    // Any dotted suffix in a suffix test, and any extension glob.
+    let suffix =
+        regex::Regex::new(r#"(?:ends_with|strip_suffix)\(\s*"\.\w+"|"!?\*\.\w+"|--glob=\*\."#)
+            .unwrap();
+    let reads_extension = regex::Regex::new(r"(?:\.|::)extension\b").unwrap();
+    let named_mode = regex::Regex::new(r"\b[A-Z][A-Z_]*_MODE\b").unwrap();
+    // `.name` or `.label` on either side of a comparison, or matched.
+    let field = r"[\w.&*()]*\.(?:name|label)\b";
+    let compares_names = regex::Regex::new(&format!(
+        r"\.(?:name|label)\s*(?:==|!=)|(?:==|!=)\s*{field}|matches!\(\s*{field}"
+    ))
+    .unwrap();
+    // Exact exceptions: (file, function, what it may do there).
+    let in_function = |name: &str| function_lines(production, name);
+    let junk_filter = if path == "src/tui/file_picker.rs" {
+        in_function("known_junk")
+    } else {
+        0..0
+    };
+    let block_languages = if path == "src/render/code.rs" {
+        in_function("syntax_extension")
+    } else {
+        0..0
+    };
+    const MARKDOWN_BLOCK: &str =
+        r#"markdown: syntax_language.is_some_and(|lang| matches!(lang, "md" | "markdown")),"#;
+    for (index, line) in production.lines().enumerate() {
+        let line = line.trim();
+        if line.starts_with("//") {
+            continue;
+        }
+        let at = |what: &str| format!("{what}: {path}:{}: {line}", index + 1);
+        if line.contains("ViewKind") {
+            return Err(at("names ViewKind"));
+        }
+        if named_mode.is_match(line) {
+            return Err(at("names a mode"));
+        }
+        if compares_names.is_match(line) {
+            return Err(at("compares mode names"));
+        }
+        if reads_extension.is_match(line) && !junk_filter.contains(&index) {
+            return Err(at("reads an extension"));
+        }
+        let block_language = block_languages.contains(&index)
+            || path == "src/render/code.rs" && line == MARKDOWN_BLOCK;
+        // A LaTeX command name can coincide with a filename extension.
+        // This exact mathematical symbol mapping does not select a mode.
+        let math_symbol = path == "src/latex.rs" && line == "\"nu\" => \"ν\",";
+        if (file_type.is_match(line) || suffix.is_match(line)) && !block_language && !math_symbol {
+            return Err(at("names a file type"));
+        }
+    }
+    Ok(())
+}
+
+/// The zero-based lines of the function `name` in `source`, from its
+/// signature to the closing brace at the signature's indentation.
+fn function_lines(source: &str, name: &str) -> std::ops::Range<usize> {
+    let lines: Vec<_> = source.lines().collect();
+    let signature = format!("fn {name}(");
+    let Some(start) = lines.iter().position(|line| line.contains(&signature)) else {
+        return 0..0;
+    };
+    let indent = lines[start].len() - lines[start].trim_start().len();
+    let end = lines[start..]
+        .iter()
+        .position(|line| line.len() - line.trim_start().len() == indent && line.trim() == "}")
+        .map_or(lines.len(), |offset| start + offset + 1);
+    start..end
+}
+
+#[test]
+fn the_loader_guard_catches_each_kind_of_violation() {
+    let check = |path: &str, line: &str| check_production_source(path, line).is_err();
+    for line in [
+        "let kind = ViewKind::of(path);",
+        "if mode == &ORG_MODE {",
+        "if mode.name == \"org-mode\" {",
+        "if \"org-mode\" == mode.name {",
+        "if matches!(mode.name, \"org-mode\") {",
+        "if mode.label != \"Org\" {",
+        "let found = path.extension();",
+        "let found = path.to_str().and_then(Path::extension);",
+        "Some(\"nix\") => true,",
+        "\"yaml\" | \"yml\" => true,",
+        "if extension == \"org\" {",
+        "if name.ends_with(\".weird\") {",
+        "let glob = \"*.org\";",
+    ] {
+        assert!(check("src/cli.rs", line), "missed: {line}");
+    }
+    // The exceptions are exact.
+    assert!(check(
+        "src/tui/file_picker.rs",
+        "let found = path.extension();"
+    ));
+    assert!(!check(
+        "src/tui/file_picker.rs",
+        "fn known_junk(path: &Path) -> bool {\n    path.extension().is_some()\n}"
+    ));
+    assert!(check("src/render/code.rs", "\"md\" => true,"));
+    assert!(!check(
+        "src/render/code.rs",
+        "fn syntax_extension(language: &str) -> &str {\n    match language {\n        \"md\" => \"md\",\n    }\n}"
+    ));
+    assert!(!check("src/cli.rs", "let label = format!(\"x\");"));
+}

@@ -1,0 +1,556 @@
+use super::*;
+use crate::mode::SourceFace;
+
+#[test]
+fn final_row_appearance_stays_with_each_window_after_title_and_resize() {
+    let source = "#+title: Chart\n* Plot\n#+begin_example\n⠿界e\u{301}⠇\n#+end_example\n";
+    let start = source.find('⠿').unwrap();
+    let end = start + "⠿界e\u{301}⠇".len();
+    let mut projection = crate::document::Projection::generated(source.into(), Vec::new());
+    projection.appearance.push(SourceFace {
+        background: None,
+        start,
+        end,
+        face: faces::LINK,
+    });
+    let document = OutlineDocument::from_projection(&crate::mode::ORG_MODE, projection).unwrap();
+    for width in [100, 54] {
+        let mut app = App::from_document(&document, Path::new("chart.org"), width, 30);
+        assert!(app.view.plain_row(0).contains("Chart"));
+        assert!(app.view.row_faces(0).is_empty());
+        let painted = |app: &App| {
+            (0..app.view.row_count())
+                .map(|row| {
+                    let plain: Vec<_> = app.view.plain_row(row).chars().collect();
+                    app.view
+                        .row_faces(row)
+                        .iter()
+                        .flat_map(|face| plain[face.start..face.end].to_vec())
+                        .collect::<String>()
+                })
+                .collect::<String>()
+        };
+        assert_eq!(painted(&app), "⠿界e\u{301}⠇");
+        app.reflow(20, 30);
+        assert_eq!(painted(&app), "⠿界e\u{301}⠇");
+        assert!(app.view.row_faces(0).is_empty());
+    }
+}
+
+fn retained_text(markdown: bool) -> String {
+    let paragraph = "A paragraph long enough to wrap differently at each width, \
+            with a [[file:target.org][link]] and *emphasis* in it. "
+        .repeat(3);
+    (0..12)
+        .map(|index| {
+            if markdown {
+                format!("# Heading {index}\n\n{paragraph}\n\n## Child {index}\n\nneedle {index} {paragraph}\n\n")
+            } else {
+                format!(
+                    "* Heading {index}\n{paragraph}\n:PROPERTIES:\n:ID: {index}\n:END:\n\
+                         ** Child {index}\nneedle {index} {paragraph}\n"
+                )
+            }
+        })
+        .collect()
+}
+
+fn retained_source() -> String {
+    retained_text(false)
+}
+
+fn plain(app: &App) -> Vec<String> {
+    app.view.plain_rows().map(str::to_owned).collect()
+}
+
+/// Fit `app` to `width` columns as the event loop does, waiting for a
+/// background render when one starts; whether it adopted retained rows.
+fn fit(app: &mut App, width: usize) -> bool {
+    fit_size(app, width, 30)
+}
+
+fn fit_size(app: &mut App, width: usize, height: usize) -> bool {
+    use crate::tui::preparation::{advance_stage, StageStep};
+    use crate::tui::{fit_active_view, ScreenSize};
+    let mut stage = None;
+    assert!(fit_active_view(
+        ScreenSize { width, height },
+        app,
+        None,
+        &mut stage
+    ));
+    let adopted = stage.is_none();
+    while stage.is_some() {
+        match advance_stage(&mut stage, app) {
+            StageStep::Installed { .. } | StageStep::Pending => std::thread::yield_now(),
+            step => panic!("current stage ended as {step:?}"),
+        }
+    }
+    assert!(!app.reflow_pending());
+    adopted
+}
+
+/// Render at 100 then 54 columns; both renders stay retained.
+fn two_widths(source: &str, path: &Path) -> (App, SharedRender, SharedRender) {
+    let mut app = App::new(source, path, 100, 30);
+    let wide = app.view.clone();
+    assert!(!fit(&mut app, 54));
+    let narrow = app.view.clone();
+    assert!(!Arc::ptr_eq(&wide, &narrow));
+    (app, wide, narrow)
+}
+
+#[test]
+fn returning_to_a_width_adopts_retained_rows_equal_to_a_fresh_render() {
+    for name in ["retained.org", "retained.md"] {
+        let path = Path::new(name);
+        let source = retained_text(name.ends_with(".md"));
+        let mut app = App::new(&source, path, 100, 30);
+        crate::tui::motion::CursorWindow::put_character_point(
+            &mut app,
+            source.find("needle 7").unwrap(),
+        );
+        let point = app.source_point().cloned();
+        assert!(point.is_some());
+        let wide = app.view.clone();
+        assert!(!fit(&mut app, 54), "{name}: 54 columns are new");
+        let narrow = app.view.clone();
+        assert_eq!(app.source_point(), point.as_ref());
+        for (width, retained) in [(100, &wide), (54, &narrow), (100, &wide)] {
+            assert!(fit(&mut app, width), "{name} at {width}");
+            assert!(Arc::ptr_eq(&app.view, retained));
+            assert_eq!(plain(&app), plain(&App::new(&source, path, width, 30)));
+            assert_eq!(app.source_point(), point.as_ref(), "{name} at {width}");
+            let row = app.cursor;
+            assert!(
+                app.view.plain_row(row).contains("needle 7"),
+                "{name} at {width}: {:?}",
+                app.view.plain_row(row)
+            );
+            let shown = app.frame_layout().content_top(app.top);
+            assert!((shown..shown + app.viewport_height()).contains(&row));
+        }
+        assert_eq!(app.buffer.renders.len(), 2);
+        // Three widths keep the two latest.
+        assert!(!fit(&mut app, 80));
+        assert!(fit(&mut app, 100));
+        assert!(!fit(&mut app, 54), "{name}: the oldest width was evicted");
+        assert_eq!(app.buffer.renders.len(), 2);
+    }
+}
+
+#[test]
+fn a_height_only_shrink_keeps_point_on_screen() {
+    for name in ["shrink.org", "shrink.md"] {
+        let path = Path::new(name);
+        let source = retained_text(name.ends_with(".md"));
+        for width in [100, 54] {
+            let mut app = App::new(&source, path, width, 30);
+            crate::tui::motion::PointMotion::move_point(&mut app, 20);
+            let (point, top) = (app.cursor, app.top);
+            // Shown, but below the rows a ten-row window keeps.
+            assert!((app.top + 10..app.top + app.viewport_height()).contains(&point));
+            fit_size(&mut app, width, 10);
+            assert_eq!(app.cursor, point, "{name} at {width}: point moved");
+            assert!(app.top > top, "{name} at {width}: no scroll");
+            // The last drawn row; the header covers the first logical one.
+            assert_eq!(
+                app.frame_layout().content_top(app.top) + app.viewport_height() - 1,
+                point,
+                "{name} at {width}"
+            );
+        }
+    }
+}
+
+#[test]
+fn folds_drawers_theme_and_document_changes_never_reuse_a_stale_render() {
+    let path = Path::new("stale.org");
+    let source = retained_source();
+    // Folds: the rows of the folded window are rendered again.
+    let (mut app, wide, _) = two_widths(&source, path);
+    app.folded.insert(app.outline[0].offset);
+    assert!(!fit(&mut app, 100));
+    assert!(!Arc::ptr_eq(&app.view, &wide));
+    assert_ne!(plain(&app), plain(&App::new(&source, path, 100, 30)));
+    // Drawers.
+    let (mut app, _, _) = two_widths(&source, path);
+    let shown = app.show_drawers;
+    app.stage_show_drawers(!shown);
+    app.record_resize(100, 30);
+    assert!(!app.adopt_retained_render());
+    // Heading display and fill column.
+    let (mut app, _, _) = two_widths(&source, path);
+    app.paragraph_layout = app
+        .paragraph_layout
+        .with_fill_column(app.paragraph_layout.fill_column() + 1);
+    app.record_resize(100, 30);
+    assert!(!app.adopt_retained_render());
+    // Theme.
+    let (mut app, _, _) = two_widths(&source, path);
+    let alternative = faces::Theme {
+        name: "retained-render".to_owned(),
+        faces: vec![(
+            faces::ORG_LEVEL_1,
+            faces::FaceAttributes {
+                fg: Some(Some([1, 2, 3])),
+                ..faces::FaceAttributes::default()
+            },
+        )],
+        ..faces::Theme::default()
+    };
+    faces::activate(&[&alternative]);
+    app.record_resize(100, 30);
+    let adopted = app.adopt_retained_render();
+    faces::activate(&[]);
+    assert!(!adopted);
+    // Title.
+    let (mut app, _, _) = two_widths(&source, path);
+    app.buffer.set_title(Some("Another title".into()));
+    app.record_resize(100, 30);
+    assert!(!app.adopt_retained_render());
+    // Document: a replacement preparation shares neither the retained
+    // renders nor, if handed them, any of their keys.
+    let (app, _, _) = two_widths(&source, path);
+    let mut other = App::new(&source.replace("needle", "thread"), path, 54, 30);
+    other.buffer.share_renders_from(&app.buffer);
+    assert!(!Arc::ptr_eq(&other.buffer.renders, &app.buffer.renders));
+    other.buffer.renders = app.buffer.renders.clone();
+    other.record_resize(100, 30);
+    assert!(!other.adopt_retained_render());
+    // A peer window of the same buffer shares them.
+    let (app, _, _) = two_widths(&source, path);
+    let mut peer = app.attached_view(54, 30, None);
+    assert!(Arc::ptr_eq(&peer.buffer.renders, &app.buffer.renders));
+    assert!(fit(&mut peer, 100));
+}
+
+#[test]
+fn showing_and_hiding_the_tree_adopts_retained_rows_without_a_stage() {
+    use crate::tui::window::{self, CompanionView};
+    use crate::tui::{fit_active_view, ScreenSize};
+    let path = Path::new("tree-retained.org");
+    let source = retained_source();
+    let screen = ScreenSize {
+        width: 160,
+        height: 40,
+    };
+    let mut app = App::new(&source, path, 160, 40);
+    app.buffer.shared_state().set_fill_column(Some(400));
+    app.refresh_buffer_state();
+    crate::tui::motion::CursorWindow::put_character_point(
+        &mut app,
+        source.find("needle 7").unwrap(),
+    );
+    let hidden = app.view.clone();
+    let mut stage = None;
+    assert!(window::companion_command(&mut app, Command::ToggleTree));
+    assert!(app.companion().unwrap().shown);
+    assert!(fit_active_view(screen, &mut app, None, &mut stage));
+    assert!(stage.is_some(), "the first tree width renders on a worker");
+    while stage.is_some() {
+        crate::tui::preparation::advance_stage(&mut stage, &mut app);
+        std::thread::yield_now();
+    }
+    let shown = app.view.clone();
+    assert!(!Arc::ptr_eq(&hidden, &shown));
+    // Each width keeps one placement of point and the top line across
+    // repeated toggles, as the worker geometry stage does.
+    let mut placements = std::collections::HashMap::new();
+    for (command, retained) in [
+        (Command::HideTree, &hidden),
+        (Command::ToggleTree, &shown),
+        (Command::HideTree, &hidden),
+        (Command::ToggleTree, &shown),
+        (Command::SelectAndHideTree, &hidden),
+    ] {
+        let point = app.source_point().cloned();
+        window::companion_command(&mut app, command);
+        assert!(fit_active_view(screen, &mut app, None, &mut stage));
+        assert!(stage.is_none(), "{command:?} waited for a stage");
+        assert!(Arc::ptr_eq(&app.view, retained), "{command:?}");
+        if command != Command::SelectAndHideTree {
+            assert_eq!(app.source_point(), point.as_ref());
+            let placed = placement(&app);
+            assert_eq!(
+                *placements
+                    .entry(Arc::ptr_eq(retained, &hidden))
+                    .or_insert(placed),
+                placed,
+                "{command:?}"
+            );
+        }
+        assert!(!fit_active_view(screen, &mut app, None, &mut stage));
+    }
+}
+
+/// Show the tree at `screen` as the event loop does; whether the fit
+/// adopted retained rows rather than waiting for a worker stage.
+fn show_tree(app: &mut App, screen: ScreenSize) -> bool {
+    use crate::tui::window;
+    let mut stage = None;
+    assert!(window::companion_command(app, Command::ToggleTree));
+    assert!(crate::tui::fit_active_view(screen, app, None, &mut stage));
+    let adopted = stage.is_none();
+    while stage.is_some() {
+        crate::tui::preparation::advance_stage(&mut stage, app);
+        std::thread::yield_now();
+    }
+    adopted
+}
+
+/// Wait for the window's tree-width render; false when none started.
+fn wait_tree_width(app: &mut App) -> bool {
+    match &mut app.tree_width {
+        super::super::TreeWidthRender::Settled { _job: Some(job) } => {
+            job.wait_ready();
+            job.poll().unwrap().unwrap();
+            true
+        }
+        super::super::TreeWidthRender::Settled { _job: None } => false,
+        super::super::TreeWidthRender::Waiting => panic!("the window did not decide"),
+    }
+}
+
+#[test]
+fn a_settled_window_prepares_its_tree_width_and_the_first_show_adopts_it() {
+    let screen = ScreenSize {
+        width: 160,
+        height: 40,
+    };
+    for name in ["prepared-tree.org", "prepared-tree.md"] {
+        let path = Path::new(name);
+        let source = retained_text(name.ends_with(".md"));
+        let open = || {
+            let mut app = App::new(&source, path, screen.width, screen.height);
+            crate::tui::motion::CursorWindow::put_character_point(
+                &mut app,
+                source.find("needle 7").unwrap(),
+            );
+            app
+        };
+        let mut app = open();
+        let full = app.view.clone();
+        app.prepare_tree_width();
+        assert!(wait_tree_width(&mut app), "{name}: no tree-width render");
+        assert!(
+            Arc::ptr_eq(&app.view, &full),
+            "{name}: the window kept its rows"
+        );
+        assert!(show_tree(&mut app, screen), "{name}: the first show waited");
+        // The adopted rows and placement equal a show rendered on demand.
+        let mut fresh = open();
+        assert!(!show_tree(&mut fresh, screen));
+        assert_eq!(plain(&app), plain(&fresh), "{name}");
+        assert_eq!(placement(&app), placement(&fresh), "{name}");
+        assert!(app.view.plain_rows().any(|row| row.contains("needle 7")));
+        // A shown tree prepares nothing, nor does a width already retained.
+        app.record_resize(160, 41);
+        app.prepare_tree_width();
+        assert!(!wait_tree_width(&mut app), "{name}: shown tree");
+        let mut peer = app.attached_view(160, 40, None);
+        peer.prepare_tree_width();
+        assert!(!wait_tree_width(&mut peer), "{name}: retained width");
+    }
+}
+
+#[test]
+fn tree_width_waits_for_a_settled_window_and_skips_phone_width() {
+    let source = retained_source();
+    let path = Path::new("unsettled-tree.org");
+    // Phone width: the summoned tree takes the whole window.
+    let mut phone = App::new(&source, path, 54, 30);
+    phone.prepare_tree_width();
+    assert!(!wait_tree_width(&mut phone));
+    assert_eq!(phone.buffer.renders.len(), 0);
+    // A partial load, a pending stage, a search or a picker waits.
+    let mut app = App::new(&source, path, 160, 40);
+    app.loading = Some((0, source.len()));
+    app.prepare_tree_width();
+    assert!(matches!(
+        app.tree_width,
+        super::super::TreeWidthRender::Waiting
+    ));
+    app.loading = None;
+    app.start_search(1);
+    app.prepare_tree_width();
+    assert!(matches!(
+        app.tree_width,
+        super::super::TreeWidthRender::Waiting
+    ));
+    app.cancel_search();
+    app.picker_rows = Some(4);
+    app.prepare_tree_width();
+    assert!(matches!(
+        app.tree_width,
+        super::super::TreeWidthRender::Waiting
+    ));
+    app.picker_rows = None;
+    app.prepare_tree_width();
+    assert!(wait_tree_width(&mut app));
+    // A resize decides again for the new width.
+    app.record_resize(200, 40);
+    assert!(matches!(
+        app.tree_width,
+        super::super::TreeWidthRender::Waiting
+    ));
+    // A window opened at phone width prepares once it is wide enough.
+    phone.record_resize(160, 40);
+    phone.reflow(160, 40);
+    phone.prepare_tree_width();
+    assert!(wait_tree_width(&mut phone));
+}
+
+/// Point and the viewport where a geometry fit leaves them: the screen
+/// row of point, the source line on the top row and point.
+fn placement(app: &App) -> (usize, Option<usize>, Option<usize>) {
+    (
+        app.cursor - app.top,
+        app.view.source_lines.get(app.top).copied().flatten(),
+        app.source_point().map(|point| point.byte()),
+    )
+}
+
+/// A window at 160 columns with point mid-document, the tree shown once
+/// (rendering the narrower width), optionally wheel-scrolled, then the
+/// tree hidden through a cache hit or through the worker geometry stage.
+fn hide_after_show(stage: bool, wheel: bool) -> (usize, Option<usize>, Option<usize>) {
+    use crate::tui::window;
+    use crate::tui::{fit_active_view, ScreenSize};
+    let source = retained_source();
+    let mut app = App::new(&source, Path::new("placement.org"), 160, 40);
+    // Paragraphs fill to the window, so rows above point change with width.
+    app.buffer.shared_state().set_fill_column(Some(400));
+    app.refresh_buffer_state();
+    crate::tui::motion::CursorWindow::put_character_point(
+        &mut app,
+        source.find("needle 7").unwrap(),
+    );
+    let screen = ScreenSize {
+        width: 160,
+        height: 40,
+    };
+    let mut slot = None;
+    window::companion_command(&mut app, Command::ToggleTree);
+    fit_active_view(screen, &mut app, None, &mut slot);
+    while slot.is_some() {
+        crate::tui::preparation::advance_stage(&mut slot, &mut app);
+        std::thread::yield_now();
+    }
+    if wheel {
+        let body = app.frame_layout().rects.body;
+        for _ in 0..3 {
+            app.mouse(MouseEvent {
+                kind: MouseEventKind::ScrollDown,
+                column: (body.x + 4) as u16,
+                row: (body.y + 4) as u16,
+                modifiers: KeyModifiers::NONE,
+            });
+        }
+    }
+    window::companion_command(&mut app, Command::HideTree);
+    if stage {
+        let mut slot = Some(crate::tui::preparation::spawn_view_update(&app));
+        while slot.is_some() {
+            crate::tui::preparation::advance_stage(&mut slot, &mut app);
+            std::thread::yield_now();
+        }
+    } else {
+        assert!(fit_active_view(screen, &mut app, None, &mut slot));
+        assert!(slot.is_none(), "the hidden-tree width was retained");
+    }
+    assert!(!app.reflow_pending());
+    placement(&app)
+}
+
+#[test]
+fn retained_adoption_places_point_and_viewport_as_the_geometry_stage_does() {
+    for wheel in [true, false] {
+        assert_eq!(
+            hide_after_show(false, wheel),
+            hide_after_show(true, wheel),
+            "wheel scrolled: {wheel}"
+        );
+    }
+}
+
+#[test]
+fn worker_renders_use_the_buffer_fill_column_and_retained_hits_agree() {
+    use crate::tui::window;
+    use crate::tui::{fit_active_view, ScreenSize};
+    let path = Path::new("fill.org");
+    let source = retained_source();
+    let mut app = App::new(&source, path, 160, 40);
+    app.buffer.shared_state().set_fill_column(Some(50));
+    app.refresh_buffer_state();
+    let widest = |app: &App| {
+        app.view
+            .plain_rows()
+            .filter(|row| row.contains("paragraph") || row.contains("wrap"))
+            .map(|row| unicode_width::UnicodeWidthStr::width(row.trim_start()))
+            .max()
+            .unwrap()
+    };
+    assert!(widest(&app) <= 50, "{}", widest(&app));
+    let screen = ScreenSize {
+        width: 160,
+        height: 40,
+    };
+    let mut slot = None;
+    for (command, staged) in [
+        (Command::ToggleTree, true),
+        (Command::HideTree, false),
+        (Command::ToggleTree, false),
+    ] {
+        window::companion_command(&mut app, command);
+        assert!(fit_active_view(screen, &mut app, None, &mut slot));
+        assert_eq!(slot.is_some(), staged, "{command:?}");
+        while slot.is_some() {
+            crate::tui::preparation::advance_stage(&mut slot, &mut app);
+            std::thread::yield_now();
+        }
+        assert!(widest(&app) <= 50, "{command:?}: {}", widest(&app));
+        assert_eq!(app.paragraph_layout.fill_column(), 50);
+    }
+}
+
+#[test]
+fn retained_render_key_and_probe_hit_allocate_nothing() {
+    let (mut app, _, _) = two_widths(&retained_source(), Path::new("probe.org"));
+    app.record_resize(100, 30);
+    let width = window::render_width(app.frame_layout().rects.body.width);
+    let ((), allocations) = crate::alloc_count::count_allocations(|| {
+        for _ in 0..256 {
+            let key = app.render_key(width);
+            assert!(app.buffer.renders.get(&key).is_some());
+        }
+    });
+    assert_eq!(allocations, 0);
+}
+
+/// Attribution only: the heap one retained render holds, measured as the
+/// allocator's in-use bytes of rendering a second copy of the rows.
+#[test]
+#[ignore = "manual retained render size attribution"]
+fn retained_render_bytes() {
+    let path = std::env::var_os("OV_RENDER_FILE")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("README.md"));
+    let source = std::fs::read_to_string(&path).unwrap();
+    for width in [160, 112, 100, 54] {
+        let mut app = App::new(&source, &path, width, 45);
+        app.reflow(width, 45);
+        let held = app.view.clone();
+        // SAFETY: mallinfo2 only reads the allocator's statistics.
+        let before = unsafe { libc::mallinfo2() }.uordblks;
+        app.reflow(width, 45);
+        let after = unsafe { libc::mallinfo2() }.uordblks;
+        assert!(!Arc::ptr_eq(&held, &app.view));
+        println!(
+            "render file={} width={width} rows={} bytes={}",
+            path.display(),
+            app.view.row_count(),
+            after.saturating_sub(before)
+        );
+    }
+}
