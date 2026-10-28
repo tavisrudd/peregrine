@@ -97,6 +97,21 @@ class KeyWorkerTests(unittest.TestCase):
         try:
             import interaction_latency_check as latency
             view = object()
+            class Screen:
+                def __init__(self, rows):
+                    self._rows = rows
+
+                def rows(self):
+                    return self._rows
+
+            root = Path("/example/project")
+            screen = Screen(["› /example/project/", "Search:"])
+            conditions = latency.open_conditions(None, screen, root)
+            self.assertFalse(conditions["usable_listing"]("source screen"))
+            self.assertTrue(conditions["usable_listing"]("Search:"))
+            screen._rows = ["› /example/other/", "Search:"]
+            self.assertFalse(conditions["usable_listing"]("Search:"))
+            self.assertFalse(latency.root_selected(screen, root))
             first = {"path": "first.org", "preview": "FIRST BODY"}
             second = {"path": "second.org", "preview": "SECOND BODY"}
             with patch.object(latency, "selected", return_value=True):

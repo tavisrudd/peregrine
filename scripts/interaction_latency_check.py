@@ -180,8 +180,10 @@ def manifest(corpus: Path, source: Path, owned: bool, case: dict | None = None) 
                 stat = path.lstat()
                 inventory.append((str(path.relative_to(corpus)), stat.st_mode, stat.st_size, stat.st_mtime_ns))
         for target in case["targets"]:
-            if sum(Path(entry[0]).name == Path(target["path"]).name for entry in inventory) != 1:
-                raise ValueError(f"target name is ambiguous in root: {target['path']}")
+            matches = [entry for entry in inventory if Path(entry[0]).name == Path(target["path"]).name
+                       and not any(part.startswith(".") for part in Path(entry[0]).parts)]
+            if len(matches) != 1:
+                raise ValueError(f"target name is ambiguous in visible root: {target['path']}")
         result.update(scope="external root inventory and selected file hashes", root=str(corpus), case=case,
                       inventory_sha256=hashlib.sha256(json.dumps(inventory).encode()).hexdigest())
     return result
@@ -191,12 +193,24 @@ def fixture_target(index: int, prefix: str = "aa") -> dict:
     return {"path": f"{prefix}_{index:04}.org", "preview": f"BODY_{prefix[-1].upper()}{index:04}"}
 
 
-def open_conditions(target: dict | None, view: Viewer | None = None, root: Path | None = None) -> dict:
-    conditions = {"first_response": lambda text: "Search:" in text}
+def root_selected(view: Viewer, root: Path) -> bool:
+    path = str(root.resolve())
+    names = {path.rstrip("/") + "/"}
+    home = str(Path.home())
+    if path == home or path.startswith(home + "/"):
+        names.add("~" + path[len(home):].rstrip("/") + "/")
+    return any(line.strip().startswith("›") and line.strip()[1:].strip() in names
+               for line in view.rows())
+
+
+def open_conditions(target: dict | None, view: Viewer | None = None, root: Path | None = None,
+                    query: str | None = None) -> dict:
+    ready = lambda text: "Search:" in text if query is None else query_visible(text, query)
+    conditions = {"first_response": ready}
     if target:
-        conditions["usable_listing"] = lambda text: Path(target["path"]).name in text
+        conditions["usable_listing"] = lambda text: ready(text) and Path(target["path"]).name in text
     elif view is not None and root is not None:
-        conditions["usable_listing"] = lambda _text: selected(view, root.name)
+        conditions["usable_listing"] = lambda text: ready(text) and root_selected(view, root)
     return conditions
 
 
@@ -335,6 +349,22 @@ def analyze(reports: list[dict], watermark: int, accepted: set[str]) -> dict:
             "retained_records_evicted_max": max(report["trace"]["old_records_evicted"] for report in reports)}
 
 
+def verify_directory_root(args, source: Path, corpus: Path) -> None:
+    """Prove the viewer's initial root on screen before collecting timings."""
+    root = args.outputdir / "root-preflight"
+    root.mkdir(parents=True, exist_ok=True)
+    with TimingViewer(args.binary, [source], 100, root, arguments=["--fps", "auto", str(source)],
+                      cwd=corpus, extra_env={"XDG_STATE_HOME": str(root / "state")}) as view:
+        view.wait_for(lambda text: view.frames > 0 and source.name in text
+                      and any(row.strip() for row in view.rows()[1:-2])
+                      and "Loading source" not in text, "source ready", timeout=20)
+        view.send(b"xd")
+        view.wait_for(lambda text: "Search:" in text and any(
+            row.strip().startswith("›") for row in view.rows()), "directory root", timeout=20)
+        if not root_selected(view, corpus):
+            raise ValueError(f"x d opened a different or truncated root; expected {corpus}:\n{view.text()}")
+
+
 def run(args, group: str, width: int, source: Path, corpus: Path, owned_fixture: bool,
         *, capture_report=False) -> dict:
     source_hash = hashlib.sha256(source.read_bytes()).hexdigest()
@@ -380,7 +410,8 @@ def run(args, group: str, width: int, source: Path, corpus: Path, owned_fixture:
                                             "preview": lambda text: targets[0]["preview"] in text}, args.pace_ms)
             elif selection_spec:
                 if selection_spec["filter"]:
-                    filtered = observe(view, selection_spec["filter"].encode("ascii"), open_conditions(targets[0]), args.pace_ms)
+                    filtered = observe(view, selection_spec["filter"].encode("ascii"),
+                                       open_conditions(targets[0], query=selection_spec["filter"]), args.pace_ms)
                     if filtered.get("missing_observations"):
                         raise AssertionError(f"directory filter failed: {filtered}")
                 setup = ({} if selected(view, Path(targets[0]["path"]).name)
@@ -589,6 +620,11 @@ def main() -> None:
     if "source-fold" in groups and "FOLD_BODY_00000" not in source.read_text():
         parser.error("source-fold requires FOLD_BODY_00000 in the first outlined function")
     args.fixture_manifest = manifest(corpus, source, owned, case)
+    if case:
+        try:
+            verify_directory_root(args, source, corpus)
+        except ValueError as error:
+            parser.error(str(error))
     results = [run(args, group, width, source, corpus, owned)
                for group in groups for width in args.width or [100, 54]]
     (args.outputdir / "summary.json").write_text(json.dumps(results, indent=2))
