@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C794
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: CANCELLED
 :MODE:     CONTRACT
 :ORIGIN:   Split from C749 refinement (2026-10-21): the invisible-discovery half of C749's gate
 :CREATED_BY: opus-5.5-medium
@@ -11,11 +11,31 @@
 :ADDED: [2026-10-21 Wed 17:39]
 :DEPENDS_ON: C749
 :END:
+:CLOCK:
+CLOCK: [2026-10-27 Tue 23:40]--[2026-10-27 Tue 23:41] => 0:01
+CLOCK: [2026-10-27 Tue 23:42]--[2026-10-27 Tue 23:47] => 0:05
+:END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C749 [2026-10-21 Wed 17:39]
   Agent: opus-5.5-medium
   Session-ID: 0294c6ad-1d92-4b9b-a5ac-a980672730f8
 - Card state TODO → STARTED [2026-10-27 Tue 23:39]
+  Agent: opus-5.5-medium
+  Session-ID: 709ab492-e1e9-4f79-acb0-dff21820886f
+- Clock-in [2026-10-27 Tue 23:40]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180ed-0074-7341-8e2c-9d20c5372935
+- Clock-out [2026-10-27 Tue 23:41]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180ed-0074-7341-8e2c-9d20c5372935
+- Clock-in [2026-10-27 Tue 23:42]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180ed-0074-7341-8e2c-9d20c5372935
+- Clock-out [2026-10-27 Tue 23:47]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180ed-0074-7341-8e2c-9d20c5372935
+- Card state STARTED → CANCELLED [2026-10-27 Tue 23:48]
+  Note: no real completion keeps unchanged child state or counts; proof never admits; findings under Proof result
   Agent: opus-5.5-medium
   Session-ID: 709ab492-e1e9-4f79-acb0-dff21820886f
 :END:
@@ -117,6 +137,121 @@ Decision (supervisor, 2026-10-21): conservative equivalence for this slice, even
 
 Read the landed C749 plan inputs and identify a concrete equivalent completion
 plus invalidating neighbours.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a1813d-8594-76b2-b877-d1a6c0999f17
+:ADDED: [2026-10-27 Tue 23:40]
+:END:
+- Existing owners: =EntryWindow::land_discovery= publishes a new shared
+  revision; =adopt_buffer_revision= and =schedule_for= request each window's
+  new query and projection. =EntrySnapshot::same_entries= delegates directory
+  equality to =Facts::same_discovery= and is used by speculative admission.
+  C749's =QueryFacts= owns the one bounded =summary::Plan= and =layout=;
+  first-frame and preview admission also call that layout. Speculative open,
+  its prefetch ticket and the zoxide path tree own different products.
+- First establish a real gated continuation whose accepted facts meet the
+  conservative proof, plus invalidating neighbours. The prefix may finish
+  inline when no work remains; queued directories begin pending and completion
+  normally changes their child state. If no actual continuation satisfies the
+  card's unchanged-state/count contract, record the stop result instead of
+  using a synthetic completion or weakening the proof.
+- Extend the existing snapshot/query capability with a conservative default;
+  run proof and fresh query preparation on the existing cancellable query
+  worker. Reuse the existing facts comparator for common equality, with an
+  explicit completion policy rather than a second fact walk, preserving strict
+  speculative validation. Prove raw index
+  identity/order, hierarchy, child states, policy, counts, query eligibility
+  and highlights, summary metadata, selection and budget before transferring
+  only C749's existing plan to the new query owner. Reject limited, unreadable,
+  content or other cases whose eligibility or readiness cannot be proved;
+  unknown falls back.
+- Keep the new shared snapshot and revision authoritative for every peer.
+  Ordinary query/projection publication and generation guards remain in force;
+  cancellation, errors, changed query or geometry, initial query and pending
+  acceptance must take their valid existing paths. No UI-thread fact walk,
+  painted-text witness, scanner change or second plan cache.
+- Extend existing gated discovery fixtures to count actual logical layouts and
+  compare every row, target and summary field with a fresh projection. Cover
+  changed children, hidden matches, limits, selection, stale jobs and peers.
+  Run code/docs gates, private terminal checks at 100 and 54 columns and the
+  named retained discovery comparison with parity and A/A; obtain quiet-host
+  approval before wall timing. Update the navigation context.
+
+** Plan review 2026-10-27
+:PROPERTIES:
+:ID: org:01a1813e-a343-71d9-9470-965f646984eb
+:ADDED: [2026-10-27 Tue 23:42]
+:END:
+Approve for the proof-boundary task. No defects. Independently checked code
+at =cc21e613=; no builds or measurements.
+
+1. Retained ownership: C749 is present. =QueryFacts::plan= holds the one
+   bounded =CachedPlan= with an =Arc<summary::Plan>=, keyed by budget and
+   selected path within its immutable facts/query owner. Transfer only that
+   proven plan into freshly prepared query facts. No parallel plan cache or
+   separate layout is proposed; formatting and discovery continue through
+   the existing summary algorithm.
+2. Equality: =EntrySnapshot::same_entries= delegates to
+   =Facts::same_discovery=. That comparator already checks root, policy,
+   completion, limits, row coverage, unreadable state, indexed raw names,
+   labels, parent/child ranges, kind, state and depth with cancellation.
+   Factor its common comparison once if completion policy must differ;
+   preserve the strict default used by speculative admission. Query
+   eligibility, highlights, selection, budget and summary metadata still
+   need the separate query/plan proof; exact fact equality alone is
+   insufficient when completion differs.
+3. Generic boundary: the existing query worker prepares the new query and
+   first projection, while revision/query/projection generations guard
+   publication. Put the optional reuse capability there with a conservative
+   default; directory proof belongs in =query.rs= and =summary.rs=. The plan
+   keeps new snapshots authoritative for peers, preserves readiness and
+   pending acceptance, and falls back to fresh query/projection preparation
+   whenever equality, applicability or capability is unknown. No UI fact
+   walk, directory-kind branch or relabelled stale completion is proposed.
+4. First gate: an exhausted navigation prefix sets completion inline and
+   returns no discovery job. A real queued/suspended traversal normally
+   changes accepted nodes or child state before finishing. Establishing an
+   actual qualifying continuation before implementation is therefore a
+   necessary stop gate. A synthetic completion that merely changes a flag
+   cannot justify the optimization. If none satisfies the conservative
+   contract, record that result and stop; do not relax child/count/partial
+   requirements or add scanner changes to manufacture a passing case.
+5. Existing gated discovery fixtures and C749's counted-layout/full-projection
+   oracle supply the regression route if that first gate succeeds. Extend
+   their shared setup, preserve invalidating neighbours and stale/peer cases,
+   and retain the named discovery A/B with parity and A/A. Later acceptance
+   and any quiet-host timing remain separate from this initial proof task.
+
+** Proof result
+:PROPERTIES:
+:ID: org:01a18143-c993-761e-9a01-726b5226da82
+:ADDED: [2026-10-27 Tue 23:47]
+:END:
+No real completion qualified under the approved unchanged-state proof. A
+functional probe at =cc21e613= used the ordinary navigation scanner and
+compared its immutable prefix with the completed snapshot at a 27-row budget.
+On =~/src=, both the empty query and a no-match query retained the same shown
+rows. The prefix had 39 nodes and the completion reached the 50,000-node limit;
+38 existing node child states and ranges changed, and partial changed from
+false to true. The empty-query match count changed from 38 to 49,999.
+
+On =~/src/org-view=, a no-match query retained both shown rows and summary
+metadata without a scan limit. The prefix had 27 nodes and completion had
+3,018; 11 existing node child states and ranges changed. The empty query kept
+its shown rows but its match count changed from 26 to 3,017. These are
+observations of the actual roots, not claims about all directory contents.
+
+The [[file-rev:cc21e613:src/directory/scan.rs][navigation scanner]] explains the boundary: an exhausted prefix marks
+completion inline and creates no continuation. A continuation owns a queued
+pending directory or a suspended enumeration. Finishing it changes a child
+state or publishes children; a limit or unreadable outcome changes the limit,
+partial or error evidence instead. Those changes fail this card's approved
+proof even when a no-match query paints the same root row. The
+[[file-rev:cc21e613:src/directory.rs][shared comparator]] therefore cannot admit an actual successful continuation
+by ignoring the completion flag alone. The temporary probe was removed; no
+source change or second cache was introduced. This task stops at the recorded
+budget boundary rather than weakening the proof or changing the scanner.
 
 * TODO Regression
 :PROPERTIES:

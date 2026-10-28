@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C958
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C747 review 2026-10-27: entry_view.rs tests hold many one-off wrappers over EntrySource, EntrySnapshot and EntryQuery
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 709ab492-e1e9-4f79-acb0-dff21820886f
 :ID: org:01a180f1-3ba0-7400-a815-47d1730f584d
 :ADDED: [2026-10-27 Tue 22:17]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-27 Tue 23:48]
+  Agent: opus-5.5-medium
+  Session-ID: 709ab492-e1e9-4f79-acb0-dff21820886f
 :END:
 #+title: C958 — Shared test decorators and gated-worker helper
 #+date: 2026-10-27
