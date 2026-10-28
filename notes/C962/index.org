@@ -1,0 +1,129 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C962
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   C756 baseline 2026-10-27: release source_scroll_harness on src/tui/source_view.rs fails C760's reuse assertion
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 709ab492-e1e9-4f79-acb0-dff21820886f
+:ID: org:01a18139-12f6-743e-94fe-33551eb71ff4
+:ADDED: [2026-10-27 Tue 23:36]
+:END:
+:CLOCK:
+CLOCK: [2026-10-27 Tue 23:36]--[2026-10-27 Tue 23:37] => 0:01
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-27 Tue 23:36]
+  Agent: opus-5.5-medium
+  Session-ID: 709ab492-e1e9-4f79-acb0-dff21820886f
+- Clock-in [2026-10-27 Tue 23:36]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1812e-be08-7400-ae89-a77210febcf5
+- Clock-out [2026-10-27 Tue 23:37]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1812e-be08-7400-ae89-a77210febcf5
+:END:
+#+title: C962 — Scroll harness default fixture never reuses retained rows
+#+date: 2026-10-27
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a18139-12f6-743e-94fe-335447cf0e6a
+:ADDED: [2026-10-27 Tue 23:36]
+:END:
+
+Where: source views (a Rust or other tree-sitter file opened in the viewer),
+and the manual benchmark =source_scroll_harness= in
+=src/tui/source_view/scroll_harness.rs=.
+
+Today C760 made scrolling copy the rows that stay on screen instead of
+repainting them, and added an assertion that a retained arrow or wheel scroll
+reuses rows at least once. A release run of the harness on its default file,
+=src/tui/source_view.rs=, fails that assertion at main =32f4bd21=, with and
+without instruction sampling; the smaller =src/tui/pulse.rs= fixture passes
+at 100 and 54 columns.
+
+Why it matters: either the row reuse never engages when scrolling a large
+real source file, which is the case it was built for, or the assertion
+rejects a legitimate fallback (for example styling still landing from the
+background highlighter, which changes the cells). In both cases the standard
+scroll benchmark is unusable for every later draw-path card.
+
+Target: find which paint input differs between frames on the default file.
+If reuse is wrongly refused, fix the proof or identity rule in its existing
+owner (=BodyOverlap=, =PaintRecord::same_cells_with_top=); if the fallback is
+correct, make the assertion count reuse only on frames whose inputs allow it
+and report how many frames reused rows, without weakening the full-paint
+parity check.
+
+Reuse: C760's overlap proof and shared identity rule in
+=src/tui/cell_map.rs=, the harness's =BodyMode= verify modes and shared
+begin-retained helper, and =retained_scroll_harness_matches_full_paint=.
+
+Origin: C756's baseline on 2026-10-27, after C760 landed.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a18139-12f6-743e-94fe-3353da7dd9c5
+:ADDED: [2026-10-27 Tue 23:36]
+:END:
+
+Allowed paths: =src/tui/source_view/scroll_harness.rs=,
+=src/tui/canvas.rs=, =src/tui/cell_map.rs=,
+=docs/context/measurement.org= and this card. Extend the existing shared
+paint decision only if the harness needs its eligibility result; do not
+reimplement the overlap proof in the harness.
+
+Done when:
+- [ ] The default release harness passes at 100 and 54 columns for cold and
+  settled scrolling, reports eligible and reused frames, and requires reuse
+  when eligible overlap frames exist.
+- [ ] A regression covers pending reflow with no eligible frames and a
+  settled overlapping scroll with reuse; full-paint parity remains checked
+  for both states at both widths using the existing verification path.
+- [ ] Standard code and docs checks pass; the retained scroll comparison
+  confirms output and source-hit parity and no material instruction regression.
+
+Stop and record if eligibility cannot be obtained from the existing paint
+owner without duplicating its proof, or if the fix requires worker scheduling,
+source projection or user-visible behavior changes.
+
+* TODO Eligible retained scrolling
+:PROPERTIES:
+:ID: org:01a18139-12f6-743e-94fe-335216630a53
+:ADDED: [2026-10-27 Tue 23:36]
+:END:
+
+** Diagnosis
+:PROPERTIES:
+:ID: org:01a1813a-a609-73eb-a162-2b71e544e57d
+:ADDED: [2026-10-27 Tue 23:37]
+:END:
+At =32f4bd21=, the default fixture exceeds the 64 KiB threshold for a
+worker-prepared complete source projection. The cold harness starts scrolling
+immediately. On core 18 at both widths, a thread trace shows the source reflow
+worker still executing when the cold arrow run fails its reuse assertion.
+
+[[file-rev:32f4bd21:src/tui/source_view.rs][SourceView body paint]] deliberately returns no body record while that
+projection job exists. Thus these frames are ineligible before
+[[file-rev:32f4bd21:src/tui/cell_map.rs][the shared overlap proof]] is called; no witness, revision, search,
+hover or geometry comparison explains this failure. The conservative fallback
+prevents retaining cells while the projection can change. The result does not
+establish whether other inputs might prevent reuse after the job finishes.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a1813a-a608-7229-be3b-657670809698
+:ADDED: [2026-10-27 Tue 23:37]
+:END:
+Keep the shared paint decision as the sole eligibility owner. Have the
+existing harness count eligible overlapping frames and shifted frames, and
+assert reuse only when the shared decision proves eligibility. Add a settled
+case that requires reuse, so zero eligible frames cannot hide a broken proof.
+Use the existing full-paint verification path for pending and settled cases.
+If the decision is not observable without repeating it, expose its result from
+its current canvas owner; do not copy its conditions. Update the measurement
+context with the reported counts and fallback. Estimate a small net increase,
+about 30–80 lines including regression coverage; confirm before committing.

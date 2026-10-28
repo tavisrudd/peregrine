@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C756
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: CANCELLED
 :MODE:     CONTRACT
 :ORIGIN:   C753
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,8 @@
 :END:
 :CLOCK:
 CLOCK: [2026-10-21 Wed 17:23]--[2026-10-21 Wed 17:24] => 0:01
+CLOCK: [2026-10-27 Tue 23:25]--[2026-10-27 Tue 23:25] => 0:00
+CLOCK: [2026-10-27 Tue 23:25]--[2026-10-27 Tue 23:35] => 0:10
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -25,6 +27,22 @@ CLOCK: [2026-10-21 Wed 17:23]--[2026-10-21 Wed 17:24] => 0:01
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
 - Card state TODO → STARTED [2026-10-27 Tue 23:24]
+  Agent: opus-5.5-medium
+  Session-ID: 709ab492-e1e9-4f79-acb0-dff21820886f
+- Clock-in [2026-10-27 Tue 23:25]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1812e-be08-7400-ae89-a77210febcf5
+- Clock-out [2026-10-27 Tue 23:25]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1812e-be08-7400-ae89-a77210febcf5
+- Clock-in [2026-10-27 Tue 23:25]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1812e-be08-7400-ae89-a77210febcf5
+- Clock-out [2026-10-27 Tue 23:35]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1812e-be08-7400-ae89-a77210febcf5
+- Card state STARTED → CANCELLED [2026-10-27 Tue 23:36]
+  Note: remaining probe cost immaterial: whole painter ~1% of instructions; baseline blocked by C962
   Agent: opus-5.5-medium
   Session-ID: 709ab492-e1e9-4f79-acb0-dff21820886f
 :END:
@@ -108,6 +126,64 @@ Decision (supervisor, 2026-10-21): one bounded viewport lookup improvement only;
 :END:
 
 isolate repeated visible-line/chunk lookups with a bounded regression and state the facts that invalidate reuse.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a1812f-3165-705a-9b94-2a6c6fe7f5fa
+:ADDED: [2026-10-27 Tue 23:25]
+:END:
+First rebaseline current main on core 18 with pinned instruction counts from
+the existing source scroll harness at both widths. Compare the remaining
+readiness and painting probe cost with the measurement null; stop if it is
+not material.
+
+The existing =ViewportReadiness= owns keyed readiness and invalidation;
+=SourceView::first_viewport_ready= computes its answer. =row_styled= and
+=literal_style_ready= repeat cache probes within that computation. The source
+painter skips retained rows before preparation, then probes ANSI, partial,
+typed and fold facts for painted rows. =IndexMap= already uses integer hashing.
+=submit_visible_demand= owns exact demand and prefetch semantics; preparation
+polling and the shared worker service own admission and publications.
+
+If the baseline supports a change, add a counted regression for repeated
+physical lines or chunks, then extend the existing SourceView readiness and
+paint operations with bounded reusable facts. Preserve the existing readiness
+key and invalidation, exact versus approximate demand, and independent window
+state. Do not add a second readiness flag or duplicate preparation, admission,
+prefetch or worker ownership. If the shared owner needs changes outside the
+allowed paths, ask before editing it. Verify output and source proofs, warm
+allocation, terminal behavior and the card's retained A/B comparison.
+
+** Baseline limitation
+:PROPERTIES:
+:ID: org:01a18138-b8f8-743e-8fcf-a7fe8fddb544
+:ADDED: [2026-10-27 Tue 23:35]
+:END:
+At =32f4bd21=, the release source scroll harness on core 18 fails its
+retained-row reuse assertion on the default source-view fixture, both with
+and without instruction sampling. No default-fixture comparison is valid.
+
+The committed smaller [[file-rev:32f4bd21:src/tui/source_view/line_layout.rs][source fixture]] passes the
+bidirectional scroll harness at both widths. Whole-process user instruction
+counts were 1,375,876,165 at 100 columns and 1,321,747,849 at 54 columns;
+these include startup, cold and warm work and worker threads. Instruction
+sampling attributed 0.91% and 1.01%, respectively, to the painter's own
+symbol, but the compiler inlines the relevant probes. The 54-column sample
+lost 5.39% of samples. These numbers do not isolate probe cost or establish
+whether it is material.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a18138-b8f8-743e-8fcf-a7fd09f25890
+:ADDED: [2026-10-27 Tue 23:35]
+:END:
+The approved no-code baseline cannot establish the probe cost with the
+existing default harness failure and inlined lookup attribution. Should the
+harness failure be investigated under this card, or should this task stop
+with the baseline inconclusive?
+
+Supervisor decision: Cancelled as immaterial; the painter is about 1% of
+whole-process instructions, and its probes are a fraction of that.
 
 * TODO Viewport reuse
 :PROPERTIES:
