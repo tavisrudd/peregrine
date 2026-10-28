@@ -428,51 +428,49 @@ mod tests {
 
     #[test]
     fn pending_foreground_miss_cancels_without_waiting_or_retrying() {
-        let key = key();
-        let mut cache = SpeculativeOpen::new(true);
-        let (started, start) = mpsc::channel();
-        let (cancelled, cancellation) = mpsc::channel();
-        cache.prepare(key, move |permit| {
-            started.send(()).unwrap();
-            while !permit.cancelled() {
-                std::thread::sleep(Duration::from_millis(1));
+        for directory in [false, true] {
+            let origin = key();
+            let key = DirectoryKey {
+                origin,
+                parent: Some("/parent".into()),
+                child: Some("/child".into()),
+                policy: super::super::EntryPolicy::default(),
+                root_policy: None,
+                selection: (0, 0, 1),
+                invocation: super::super::EntryInvocation::Buffer,
+            };
+            let mut cache = SpeculativeOpen::new(!directory);
+            let (started, start) = mpsc::channel();
+            let (cancelled, cancellation) = mpsc::channel();
+            let wait = move |permit: &WorkerPermit| {
+                started.send(()).unwrap();
+                while !permit.cancelled() {
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+                cancelled.send(()).unwrap();
+            };
+            if directory {
+                cache.prepare_directories(key.clone(), move |permit| {
+                    wait(permit);
+                    Ok(Vec::new())
+                });
+            } else {
+                cache.prepare(origin, move |permit| {
+                    wait(permit);
+                    Ok(None)
+                });
             }
-            cancelled.send(()).unwrap();
-            Ok(None)
-        });
-        start.recv_timeout(Duration::from_secs(3)).unwrap();
-        assert!(cache.take_ready(key).is_none());
-        assert!(!cache.should_prepare(key));
-        cancellation.recv_timeout(Duration::from_secs(3)).unwrap();
-    }
-
-    #[test]
-    fn pending_directory_request_cancels_without_waiting() {
-        let mut cache = SpeculativeOpen::new(false);
-        let key = DirectoryKey {
-            origin: key(),
-            parent: Some("/parent".into()),
-            child: Some("/child".into()),
-            policy: super::super::EntryPolicy::default(),
-            root_policy: None,
-            selection: (0, 0, 1),
-            invocation: super::super::EntryInvocation::Buffer,
-        };
-        let (started, start) = mpsc::channel();
-        let (cancelled, cancellation) = mpsc::channel();
-        cache.prepare_directories(key.clone(), move |permit| {
-            started.send(()).unwrap();
-            while !permit.cancelled() {
-                std::thread::sleep(Duration::from_millis(1));
+            start.recv_timeout(Duration::from_secs(3)).unwrap();
+            if directory {
+                assert!(cache
+                    .take_directory(key, std::path::Path::new("/parent"))
+                    .is_none());
+            } else {
+                assert!(cache.take_ready(origin).is_none());
+                assert!(!cache.should_prepare(origin));
             }
-            cancelled.send(()).unwrap();
-            Ok(Vec::new())
-        });
-        start.recv_timeout(Duration::from_secs(3)).unwrap();
-        assert!(cache
-            .take_directory(key, std::path::Path::new("/parent"))
-            .is_none());
-        cancellation.recv_timeout(Duration::from_secs(3)).unwrap();
+            cancellation.recv_timeout(Duration::from_secs(3)).unwrap();
+        }
     }
 
     #[test]

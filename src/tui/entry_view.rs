@@ -8326,25 +8326,11 @@ mod tests {
             let child = root.join("child");
             std::fs::create_dir_all(&child).unwrap();
             std::fs::write(child.join("member.org"), "* Member\n").unwrap();
-            let start = root.join("start.org");
-            std::fs::write(&start, "* Start\n").unwrap();
             let size = ScreenSize {
                 width: 100,
                 height: 30,
             };
-            let mut nav = Navigation::new(
-                App::new("* Start\n", &start, size.width, size.height),
-                None,
-                false,
-                start,
-            );
-            let open =
-                Opening::start(&nav, &crate::mode::DIRECTORY_MODE, root.clone(), size).unwrap();
-            let due = Instant::now() + Duration::from_secs(3);
-            while open.poll(&mut nav).is_none() {
-                assert!(Instant::now() < due);
-                std::thread::sleep(Duration::from_millis(1));
-            }
+            let mut nav = directory_navigation(&root, size);
             let entries = nav.app.entries.as_mut().unwrap();
             settle(entries);
             let index = entries
@@ -8533,20 +8519,22 @@ mod tests {
         );
     }
 
-    fn directory_navigation(fixture: &FileFixture) -> Navigation {
-        let start = fixture.0.join("start.org");
+    const DIRECTORY_TEST_SIZE: ScreenSize = ScreenSize {
+        width: 120,
+        height: 30,
+    };
+
+    fn directory_navigation(root: &Path, size: ScreenSize) -> Navigation {
+        let start = root.join("start.org");
         std::fs::write(&start, "* Start\n").unwrap();
-        let mut nav = Navigation::new(App::new("* Start\n", &start, 120, 30), None, false, start);
-        let opening = Opening::start(
-            &nav,
-            &crate::mode::DIRECTORY_MODE,
-            fixture.0.clone(),
-            ScreenSize {
-                width: 120,
-                height: 30,
-            },
-        )
-        .unwrap();
+        let mut nav = Navigation::new(
+            App::new("* Start\n", &start, size.width, size.height),
+            None,
+            false,
+            start,
+        );
+        let opening =
+            Opening::start(&nav, &crate::mode::DIRECTORY_MODE, root.to_owned(), size).unwrap();
         let due = Instant::now() + Duration::from_secs(3);
         while opening.poll(&mut nav).is_none() {
             assert!(Instant::now() < due);
@@ -8690,7 +8678,7 @@ mod tests {
     fn collection_belongs_to_window_and_survives_entry_reroot() {
         use super::super::window::{FrameId, WindowId};
         let fixture = FileFixture::new("collection-window-owner");
-        let mut nav = directory_navigation(&fixture);
+        let mut nav = directory_navigation(&fixture.0, DIRECTORY_TEST_SIZE);
         nav.app.entries.as_mut().unwrap().dirty |= ENTRY_COLLECTION;
         nav.toggle_selection();
         let candidate = crate::directory::candidate_for(
@@ -8765,7 +8753,7 @@ mod tests {
     fn attached_directory_keeps_its_provider_until_last_window_closes() {
         use super::super::window::{FrameId, WindowId, WindowRef};
         let fixture = FileFixture::new("directory-peer-lifetime");
-        let mut nav = directory_navigation(&fixture);
+        let mut nav = directory_navigation(&fixture.0, DIRECTORY_TEST_SIZE);
         let directory = nav.key();
         let runtime = nav.displayed_identity.as_ref().unwrap().runtime().unwrap();
         let peer = WindowRef {
@@ -8830,7 +8818,7 @@ mod tests {
     fn overlay_cancel_preserves_directory_and_failed_replacement_keeps_it_live() {
         use super::super::navigation::{Buffer, DocumentBuffer};
         let fixture = FileFixture::new("directory-overlay-lifetime");
-        let mut nav = directory_navigation(&fixture);
+        let mut nav = directory_navigation(&fixture.0, DIRECTORY_TEST_SIZE);
         let directory = nav.key();
         let runtime = nav.displayed_identity.as_ref().unwrap().runtime().unwrap();
         nav.app.entries.as_mut().unwrap().query = "kept-query".to_owned();
