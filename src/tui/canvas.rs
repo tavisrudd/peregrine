@@ -11,6 +11,8 @@
 //! style patches over cell ranges, applied after the text is written.
 
 use super::faces::FaceSpec;
+#[cfg(test)]
+use super::window::FrameLayout;
 use ov_render::{Face, GlyphArenaId, StyledCell, WindowSurface};
 use ov_text::escape_end;
 use std::collections::HashMap;
@@ -977,6 +979,13 @@ impl Canvas {
             self.row_mut(rect.y)[rect.x..rect.x + rect.width].fill(BLANK);
             self.clear_cluster_columns(rect.y, rect.x..rect.x + rect.width);
         }
+    }
+
+    #[cfg(test)]
+    pub(super) fn begin_retained(&mut self, size: (usize, usize), layout: FrameLayout, kept: bool) {
+        self.plan_layout(layout, &[(layout.window, layout.rects.total)], &[], &[]);
+        self.begin_retained_frame(size.0, size.1, layout, kept);
+        self.permit_kept_body(kept);
     }
 
     /// Retire only regions whose owning allocation changed. The whole-frame

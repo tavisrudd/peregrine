@@ -2361,8 +2361,7 @@ mod tests {
         };
         let mut canvas = Canvas::new(54, 30);
         let draw = |canvas: &mut Canvas, view: &mut View, retained| {
-            canvas.begin_retained_frame(54, 30, layout, retained);
-            canvas.permit_kept_body(retained);
+            canvas.begin_retained((54, 30), layout, retained);
             draw_windows(view, canvas, layout, Instant::now()).unwrap();
             assert!(!canvas.finish_body_plan());
         };

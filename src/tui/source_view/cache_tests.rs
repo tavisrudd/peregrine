@@ -45,17 +45,13 @@ mod tests {
         (view, registered.lease.runtime().buffer)
     }
 
-    fn draw(view: &mut SourceView, id: BufferId, canvas: &mut Canvas, retained: bool) {
+    fn draw(view: &mut SourceView, id: BufferId, ctx: (&mut Canvas, &ScreenPresenter), keep: bool) {
+        let (canvas, presenter) = ctx;
         let layout = view.frame_layout();
-        if retained {
-            canvas.begin_retained_frame(layout.rects.total.width, 30, layout, true);
-            canvas.permit_kept_body(true);
-        } else {
-            canvas.begin_frame(layout.rects.total.width, 30);
-            canvas.permit_kept_body(false);
-        }
+        canvas.begin_retained((layout.rects.total.width, 30), layout, keep);
         canvas.positions.buffer = Some(id);
         view.draw_in(canvas, layout, Instant::now()).unwrap();
+        presenter.keep_presented_body(canvas);
     }
 
     #[test]
@@ -64,12 +60,11 @@ mod tests {
             let (mut view, id) = fixture(width);
             let mut canvas = Canvas::new(width, 30);
             let mut presenter = ScreenPresenter::default();
-            draw(&mut view, id, &mut canvas, false);
+            draw(&mut view, id, (&mut canvas, &presenter), false);
             presenter.present(&mut io::sink(), &mut canvas).unwrap();
             // Warm both proof images and the presenter's alternate frame storage.
             for _ in 0..2 {
-                draw(&mut view, id, &mut canvas, true);
-                presenter.keep_presented_body(&mut canvas);
+                draw(&mut view, id, (&mut canvas, &presenter), true);
                 presenter.present(&mut io::sink(), &mut canvas).unwrap();
             }
             let layout = view.frame_layout();
@@ -117,7 +112,7 @@ mod tests {
                     count.set(0);
                 }
                 let (_, allocations) = crate::alloc_count::count_allocations(|| {
-                    draw(&mut view, id, &mut canvas, true);
+                    draw(&mut view, id, (&mut canvas, &presenter), true);
                 });
                 assert_eq!(allocations, 0, "warm retained source draw");
                 assert!(canvas.keeps_body());
@@ -141,11 +136,10 @@ mod tests {
                         (previous.row, previous.start, previous.end, &previous.target),
                     );
                 }
-                presenter.keep_presented_body(&mut canvas);
                 presenter.present(&mut io::sink(), &mut canvas).unwrap();
             }
             let presented = presenter.presented_image(&canvas);
-            draw(&mut view, id, &mut canvas, false);
+            draw(&mut view, id, (&mut canvas, &presenter), false);
             canvas.assert_image(&presented, "kept source motion matches full repaint");
         }
     }
@@ -158,7 +152,7 @@ mod tests {
         let mut presenter = ScreenPresenter::default();
         // Keep the prompt allocation fixed while its results arrive.
         view.start_search(false);
-        draw(&mut view, id, &mut canvas, false);
+        draw(&mut view, id, (&mut canvas, &presenter), false);
         presenter.present(&mut io::sink(), &mut canvas).unwrap();
         view.search_mut().unwrap().session.query.push_str("cursor");
         view.refresh_search();
@@ -168,11 +162,11 @@ mod tests {
         assert_eq!(view.paint_revision, before);
         let layout = view.frame_layout();
         assert!(view.body_paint(&layout, Some(id), Instant::now()).is_none());
-        draw(&mut view, id, &mut canvas, true);
+        draw(&mut view, id, (&mut canvas, &presenter), true);
         assert!(!canvas.keeps_body(), "search results are painted normally");
         presenter.present(&mut io::sink(), &mut canvas).unwrap();
         let image = presenter.presented_image(&canvas);
-        draw(&mut view, id, &mut canvas, false);
+        draw(&mut view, id, (&mut canvas, &presenter), false);
         canvas.assert_image(&image, "search publication matches full repaint");
     }
 
@@ -182,7 +176,7 @@ mod tests {
             let (mut view, id) = fixture_lines(width, 400);
             let mut canvas = Canvas::new(width, 30);
             let mut presenter = ScreenPresenter::default();
-            draw(&mut view, id, &mut canvas, false);
+            draw(&mut view, id, (&mut canvas, &presenter), false);
             presenter.present(&mut io::sink(), &mut canvas).unwrap();
             let before = view.paint_revision;
             let chunk = 2;
@@ -232,12 +226,11 @@ mod tests {
                 },
                 true,
             );
-            draw(&mut view, id, &mut canvas, true);
+            draw(&mut view, id, (&mut canvas, &presenter), true);
             assert!(canvas.keeps_body(), "motion after an offscreen publication");
-            presenter.keep_presented_body(&mut canvas);
             presenter.present(&mut io::sink(), &mut canvas).unwrap();
             let image = presenter.presented_image(&canvas);
-            draw(&mut view, id, &mut canvas, false);
+            draw(&mut view, id, (&mut canvas, &presenter), false);
             canvas.assert_image(&image, "offscreen publication motion matches full repaint");
         }
     }
@@ -247,11 +240,10 @@ mod tests {
         let (mut view, id) = fixture(100);
         let mut canvas = Canvas::new(100, 30);
         let mut presenter = ScreenPresenter::default();
-        draw(&mut view, id, &mut canvas, false);
+        draw(&mut view, id, (&mut canvas, &presenter), false);
         presenter.present(&mut io::sink(), &mut canvas).unwrap();
-        draw(&mut view, id, &mut canvas, true);
+        draw(&mut view, id, (&mut canvas, &presenter), true);
         assert!(canvas.keeps_body());
-        presenter.keep_presented_body(&mut canvas);
         presenter.present(&mut io::sink(), &mut canvas).unwrap();
         let row = view.frame_layout().rects.body.y;
         let foreground = canvas.row(row)[3].fg;
@@ -269,7 +261,7 @@ mod tests {
             approximate: false,
         });
         assert!(view.poll());
-        draw(&mut view, id, &mut canvas, true);
+        draw(&mut view, id, (&mut canvas, &presenter), true);
         assert!(
             !canvas.keeps_body(),
             "visible style arrival invalidates reuse"
@@ -277,7 +269,7 @@ mod tests {
         assert_ne!(canvas.row(row)[3].fg, foreground);
         presenter.present(&mut io::sink(), &mut canvas).unwrap();
         let presented = presenter.presented_image(&canvas);
-        draw(&mut view, id, &mut canvas, false);
+        draw(&mut view, id, (&mut canvas, &presenter), false);
         canvas.assert_image(&presented, "arriving source style matches full repaint");
     }
 
@@ -289,12 +281,12 @@ mod tests {
         assert!(view.frame_layout().companion.is_some());
         let mut canvas = Canvas::new(170, 30);
         let mut presenter = ScreenPresenter::default();
-        draw(&mut view, id, &mut canvas, false);
+        draw(&mut view, id, (&mut canvas, &presenter), false);
         presenter.present(&mut io::sink(), &mut canvas).unwrap();
         let hits = view.visible_links.clone();
         assert!(!hits.is_empty());
         for _ in 0..3 {
-            draw(&mut view, id, &mut canvas, true);
+            draw(&mut view, id, (&mut canvas, &presenter), true);
             assert!(canvas.keeps_body());
             assert_eq!(view.visible_links.len(), hits.len());
             for (actual, expected) in view.visible_links.iter().zip(&hits) {
@@ -303,11 +295,10 @@ mod tests {
                 assert_eq!(actual.end, expected.end);
                 assert_eq!(actual.target, expected.target);
             }
-            presenter.keep_presented_body(&mut canvas);
             presenter.present(&mut io::sink(), &mut canvas).unwrap();
         }
         let presented = presenter.presented_image(&canvas);
-        draw(&mut view, id, &mut canvas, false);
+        draw(&mut view, id, (&mut canvas, &presenter), false);
         canvas.assert_image(&presented, "companion tree preserves retained body");
     }
 

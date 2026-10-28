@@ -92,7 +92,8 @@ enum BodyMode {
     VerifyRetained,
 }
 
-fn begin_full(frame: &mut Canvas, _: &ScreenPresenter, screen: Screen, _: FrameLayout) {
+fn begin_full(frame: &mut Canvas, _: &ScreenPresenter, screen: Screen, layout: FrameLayout) {
+    frame.plan_layout(layout, &[(layout.window, layout.rects.total)], &[], &[]);
     frame.begin_frame(screen.width, screen.height);
 }
 
@@ -103,8 +104,7 @@ fn begin_retained(
     layout: FrameLayout,
 ) {
     let presented = presenter.keeps_image(frame);
-    frame.begin_retained_frame(screen.width, screen.height, layout, presented);
-    frame.permit_kept_body(presented);
+    frame.begin_retained((screen.width, screen.height), layout, presented);
 }
 
 fn verify_full_image(
@@ -231,7 +231,6 @@ fn run_scroll(
         lowest_line = lowest_line.min(view.point);
         highest_line = highest_line.max(view.point);
         let layout = view.frame_layout();
-        frame.plan_layout(layout, &[(layout.window, layout.rects.total)], &[], &[]);
         begin(&mut frame, &presenter, screen, layout);
         frame.positions.buffer = Some(runtime.buffer);
         view.draw(&mut frame).expect("draw source frame");
