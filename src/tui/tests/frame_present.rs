@@ -14,6 +14,7 @@ struct TestOutput {
     fail_at: Option<usize>,
     fail_persist: bool,
     region_changed: bool,
+    inline: bool,
     marks: usize,
     first_write: Option<Instant>,
 }
@@ -27,6 +28,7 @@ impl TestOutput {
             fail_at: None,
             fail_persist: false,
             region_changed: false,
+            inline: false,
             marks: 0,
             first_write: None,
         }
@@ -64,7 +66,7 @@ impl FrameOutput for TestOutput {
     }
 
     fn inline(&self) -> bool {
-        false
+        self.inline
     }
 
     fn region_changed(&self) -> bool {
@@ -1980,6 +1982,33 @@ fn retained_scroll_emits_bounded_terminal_movement() {
             }
             assert!(sizes[0] < sizes[1], "width {width}, delta {delta}: {sizes:?}");
         }
+    }
+}
+
+#[test]
+fn ineligible_terminal_scrolls_use_row_writes() {
+    for change in ["inline", "resize", "cover", "stale witness"] {
+        let fixture = Fixture::new("ineligible-terminal-scroll");
+        let mut output = TestOutput::new();
+        output.inline = change == "inline";
+        let mut session = settled_scroll_session(&fixture, false, 54, true, &mut output);
+        session.navigation.window_mut().scroll(1);
+        match change {
+            "inline" => {},
+            "resize" => {
+                session.lay_out_windows(ScreenSize { width: 100, height: 30 });
+                settle_retention_layout(&mut session);
+            }
+            "cover" => session.frame.input.overlay = Overlay::FileInfo(
+                file_info::FileInfo::open(fixture.path("a.org"), None)),
+            "stale witness" => session.frame.display.canvas.positions.failed(),
+            _ => unreachable!(),
+        }
+        output.bytes.clear();
+        present(&mut session, &mut output).unwrap();
+        if change == "inline" { assert!(session.frame.display.canvas.body_shifted()); }
+        assert!(!output.bytes.windows(3).any(|bytes| bytes == b"\x1b[M" || bytes == b"\x1b[L"), "{change}");
+        frame_present::verify_presented(&mut session, change).unwrap();
     }
 }
 
