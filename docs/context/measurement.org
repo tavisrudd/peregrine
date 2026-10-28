@@ -382,6 +382,23 @@ outside the warm compositing claim.
   The marker contract is fixture-specific, not an outline implementation. Standard
   bounded dump/root-completion/loss checks apply. It runs only when explicitly
   selected and does not change the default directory/source corpus.
+
+For a real-root directory selection, pass =--root ROOT --source ROOT/FILE=
+and =--selection-case CASE.json= with =--group xd-open= and
+=--group directory-selection=. The JSON object has an optional ASCII =filter=
+and a =targets= array of two objects, each with a root-relative =path= and a
+unique single-line =preview= substring. The filter must leave the targets
+adjacent, with the first selected. An untimed preflight checks the root shown
+by =x d=; a mismatch or truncated root fails before timing. The manifest
+records the root, case, source and target hashes and a recursive metadata
+inventory before and after each cohort. The target names must be unambiguous
+among non-hidden entries. A move requires both the selected row and its own
+preview without the previous preview; missing observations, changed inputs,
+transport loss, incomplete command roots or missing matching application
+preview-publication records reject the cohort. Selection and preview PTY
+receipts, application preview publication and completed-result timings remain
+separate. Custom-root query and traversal groups are unsupported. The observer
+measures local PTY receipt, not physical display or SSH delivery.
 - =scripts/link_interaction_latency_check.py=: real SGR mouse press/release
   episodes from Org and Markdown hosts to local Org, Markdown, source locations
   and directories, at desktop and phone widths. The first click is retained
