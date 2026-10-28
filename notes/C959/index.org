@@ -1,0 +1,67 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C959
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C761 question 2026-10-27: no generic capacity API for document and source providers held by Preview
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 709ab492-e1e9-4f79-acb0-dff21820886f
+:ID: org:01a180fa-cd69-751a-aa16-a722172733f0
+:ADDED: [2026-10-27 Tue 22:28]
+:END:
+#+title: C959 — Retained-bytes capability for preview providers
+#+date: 2026-10-27
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a180fa-cd69-751a-aa16-a7212ccd95d2
+:ADDED: [2026-10-27 Tue 22:28]
+:END:
+
+Where: global, through the picker previews (the preview pane of =x d=, =C-x
+b=, marks, xref and link pickers) owned by =Preview= in =src/tui/preview.rs=.
+
+Today =Preview::kept= keeps previously loaded preview providers bounded only
+by count. Nothing reports how many bytes a held provider retains: document
+providers keep renderer, shared render and interpretation state; source
+providers keep row, syntax and projection caches. Only the directory entry
+snapshots answer =cache_retained_bytes=, and that covers directory facts,
+not those provider allocations.
+
+Why it matters: a few kept or prefetched previews of large files can hold an
+unbounded amount of memory, and C761's neighbour prefetch had to drop its
+planned 16 MB budget for lack of a measure.
+
+Target: one generic capability on buffers, answered by each major mode's
+owners (document, source, render, resource), returning retained bytes or
+unknown; =Preview= then applies a byte budget to kept and prefetched
+providers, treating unknown as not eligible for speculation.
+
+Reuse: the =cache_retained_bytes= capability on entry snapshots in
+=src/tui/entry_view.rs= and =Facts::retained_bytes= in =src/directory.rs=
+as the shape to generalize; =Preview::kept= as the one retention owner.
+
+Origin: the C761 scope question on 2026-10-27.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a180fa-cd69-751a-aa16-a720a6a3a654
+:ADDED: [2026-10-27 Tue 22:28]
+:END:
+
+Define allowed paths and acceptance evidence before implementation.
+
+* TODO Retained-bytes capability for preview providers
+:PROPERTIES:
+:ID: org:01a180fa-cd69-751a-aa16-a71f04b2475a
+:ADDED: [2026-10-27 Tue 22:28]
+:END:
+
+Refine this headline into a short, concrete outcome or unit of work before
+dispatch. Put dependencies in Context and detailed steps and the stopping
+condition in this task body.
+
+Keep task notes under the relevant TODO heading. Add reports and pinned
+=file-rev:= links here as work proceeds.
