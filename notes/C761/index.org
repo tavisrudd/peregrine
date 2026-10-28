@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C761
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: WAITING
 :MODE:     CONTRACT
 :ORIGIN:   User 2026-10-21
 :CREATED_BY: opus-5.5-medium
@@ -20,6 +20,8 @@ CLOCK: [2026-10-27 Tue 22:52]--[2026-10-27 Tue 22:55] => 0:03
 CLOCK: [2026-10-27 Tue 22:56]--[2026-10-27 Tue 22:57] => 0:01
 CLOCK: [2026-10-27 Tue 22:57]--[2026-10-27 Tue 23:05] => 0:08
 CLOCK: [2026-10-27 Tue 23:06]--[2026-10-27 Tue 23:09] => 0:03
+CLOCK: [2026-10-28 Wed 00:12]--[2026-10-28 Wed 00:13] => 0:01
+CLOCK: [2026-10-28 Wed 00:15]--[2026-10-28 Wed 00:18] => 0:03
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -89,6 +91,22 @@ CLOCK: [2026-10-27 Tue 23:06]--[2026-10-27 Tue 23:09] => 0:03
   Agent: opus-5.5-medium
   Session-ID: 709ab492-e1e9-4f79-acb0-dff21820886f
 - Card state NEXT → STARTED [2026-10-28 Wed 00:12]
+  Agent: opus-5.5-medium
+  Session-ID: 709ab492-e1e9-4f79-acb0-dff21820886f
+- Clock-in [2026-10-28 Wed 00:12]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18123-843d-7ff1-bb42-0facceb7bd77
+- Clock-out [2026-10-28 Wed 00:13]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18123-843d-7ff1-bb42-0facceb7bd77
+- Clock-in [2026-10-28 Wed 00:15]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18123-843d-7ff1-bb42-0facceb7bd77
+- Clock-out [2026-10-28 Wed 00:18]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18123-843d-7ff1-bb42-0facceb7bd77
+- Card state STARTED → WAITING [2026-10-28 Wed 00:18]
+  Note: Tavis: first-frame gate conflicts with post-selection freshness check; revise acceptance or park
   Agent: opus-5.5-medium
   Session-ID: 709ab492-e1e9-4f79-acb0-dff21820886f
 :END:
@@ -377,6 +395,131 @@ Land =dcc59d09= for the contract task only. No defects.
 :END:
 
 admit one idle neighbour job through Preview and reuse its ready candidate through ordinary selected-target publication.
+
+** Updated plan
+:PROPERTIES:
+:ID: org:01a1815b-6c5b-74ab-94dc-131592f9f900
+:ADDED: [2026-10-28 Wed 00:13]
+:END:
+The contract fixtures from =dcc59d09= are cherry-picked as =a443863e=.
+Rebuild the experiment against C961 rather than transplanting its stale
+admission. First extend the existing gated preview and frame-present fixtures
+with a real-file neighbour: prepare it while idle, select it, and check both
+first-selection-frame publication and the absence of a foreground load. Edit
+the file before selection in a separate case and require the fresh loader.
+Gate validation, change selection, and prove an old result cannot publish.
+
+The shared owner is [[file-rev:057a4d78:src/tui/preview.rs][Preview]]: =load_request= loads,
+=prepare_candidate= and =ready_candidate= prepare and prove visible rows,
+=kept= and =put_away= own bounded retention and eviction, and C961's
+=admit_retained= and selection-generation guard own worker freshness and
+publication. Prefetched providers enter that same admission; they never gain
+a second stamp check or bypass validation. Reuse its worker and existing
+fixture gates, with no filesystem calls on UI.
+
+The code search found =SpeculativeOpen= and =cache_retained_bytes= for
+provisional directory opening, source viewport prefetch, retained drawing
+rows, and =PreviewEvent= for selected preview telemetry. They have separate
+owners and purposes; no second preview cache, preparation or event lifecycle
+is needed. Inspect the archived experiment for applicable ideas only; its
+unvalidated publication path is not a freshness authority.
+
+Admit one low-priority job beside =entry_prefetch= at the approved
+=Navigation::after_entry_present= call. The entry adapter supplies at most
+one neighbour each side for =x d=; =M-z= remains on C960. Reconcile on the
+next presentation against selection, exact target, owner and resource
+revision, folds, geometry, picker policy and faces. Reserve speculative work
+inside the existing four-provider count, reuse eviction and retirement, cancel
+without joining, and track finite attempts. Foreground loading for that target
+retires its speculative job. Reuse the selected =PreviewEvent= for hit/miss;
+idle work creates no interaction sample.
+
+C961 validates on a worker after selection, while the entry host normally
+publishes selection independently. Test this timing boundary explicitly: if
+the first selection frame cannot await the shared validation without changing
+the approved host/readiness boundary, stop and request a decision rather than
+weakening freshness, blocking input, or claiming the first-frame gate. Also
+stop on the existing scope, cancellation and unbounded-preparation rules.
+
+After the shared task gate, await direction before the entry-acceptance task.
+That later gate includes 100/54 terminal checks and the named retained
+neighbour-selection burst comparison; request quiet-host authorization before
+wall timing. Record the count bound and peak-memory limits, not a byte cap.
+
+** First-frame stop
+:PROPERTIES:
+:ID: org:01a1815f-93e6-72ab-b0d7-0a6efb749eac
+:ADDED: [2026-10-28 Wed 00:18]
+:END:
+The first-frame hit cannot be guaranteed under the approved boundaries. In
+[[file-rev:ac8099a4:src/tui/tests/frame_present.rs][the gated frame regression]], a real file is loaded and retained,
+then selected again after another file. While C961's validation worker is
+held, the entry host publishes the selection frame and the retained preview
+is not committed. Releasing validation permits a later preview frame. The
+focused regression, formatting and strict clippy pass.
+
+This tests an ordinarily retained provider, not an implemented prefetch hit.
+It isolates the common admission and host boundary that a prefetched file
+must use. Preparation before selection cannot prove the file stayed unchanged;
+the archived freshness regression demonstrated that gap. A shared validation
+started after selection can finish after the first frame, and the existing
+asynchronous host does not hold that frame for it. The approved scope excludes
+changing that readiness boundary, blocking input and bypassing validation.
+
+The branch retains the contract fixtures and the test-only boundary evidence;
+no prefetch implementation or wall-time run was started. The archived changed
+neighbour regression is not claimed to pass. The first-frame stop ends this
+task as budget-spent; a revised acceptance or host-readiness decision is
+needed before further implementation.
+
+** Plan review 2026-10-28
+:PROPERTIES:
+:ID: org:01a1815c-c1c3-71b7-8288-de1b6fdee700
+:ADDED: [2026-10-28 Wed 00:15]
+:END:
+Approve for the resumed shared task, starting with the freshness/first-frame
+regression and its stop gate. No defects. Checked =a443863e= and its C961
+base =057a4d78=; no builds or measurements.
+
+1. Shared freshness: prefetched providers enter C961's =admit_retained=,
+   which uses =ResourceData::retained_file_is_usable= on a worker and checks
+   selection/request generation before pending admission. The plan adds no
+   stamp predicate, monitor, cached freshness exemption or UI filesystem
+   check. A changed neighbour takes ordinary =load_request=; an old validation
+   cannot publish. =prepare_candidate= and =ready_candidate= remain the one
+   visible-row preparation/publication path.
+2. Retention and adapter: only =x d= supplies neighbours in this slice, at
+   most one each side through the existing entry-target adapter. M-z stays
+   deferred to C960. Completed providers and the one in-flight speculative
+   reservation share =Preview::kept='s four-slot count and eviction/retirement
+   path. No second provider cache or copy of =SpeculativeOpen= is proposed;
+   the bound is not a byte or peak-memory guarantee.
+3. Admission and cancellation: =Navigation::after_entry_present= is called
+   after successful presentation and already owns directory speculation.
+   Put the shared neighbour reconciliation beside that owner, where its
+   existing early returns cannot skip reconciliation. Selection/key changes
+   cancel or retire work on the next presentation; foreground loading for
+   the same target drops it. This is the approved reconcile-on-present
+   contract, with finite attempts and one low-priority job, not a new input
+   hook, idle loop or scheduler. Preserve owner/resource/fold/geometry/picker/
+   face applicability and nonblocking cancellation.
+4. First-frame meaning: a successful hit shows the prefetched provider only
+   after shared freshness validation and ordinary readiness, without starting
+   a fresh load. Prefetch completion alone does not qualify. The gated real-
+   file test must check the selection's first completed frame as well as
+   loader counts; a later validated preview with zero loads cannot silently
+   replace that first-frame assertion. Current C961 validation starts after
+   selection and x d uses asynchronous preview readiness, so this timing
+   boundary is a real feasibility check. The plan correctly stops for a
+   decision if satisfying it requires changing the approved host/readiness
+   boundary; do not bypass validation, block input or redefine the gate.
+5. Telemetry and later acceptance: extend the selected =PreviewEvent= with
+   the agreed hit/miss fact; idle work creates no interaction sample. Reuse
+   existing loader/validation and frame-present fixtures rather than copying
+   gates. The shared-task boundary precedes entry acceptance, 100/54 terminal
+   checks and the named retained burst comparison. Wall timing still needs
+   quiet-host authorization. The stale archived experiment supplies no
+   publication authority.
 
 ** Question for supervisor
 :PROPERTIES:
