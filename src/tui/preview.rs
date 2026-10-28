@@ -287,6 +287,14 @@ struct ReadyKey {
 
 /// A buffer being readied off screen. Its unique lease owns every mutation;
 /// selection, fitting, scrolling and resume revoke the settled proof.
+struct Validation {
+    target: Target,
+    buffer: OwnedBuffer,
+    kept: Kept,
+    generation: u64,
+    job: crate::worker::WorkerJob<bool>,
+}
+
 struct Pending {
     target: Target,
     buffer: OwnedBuffer,
@@ -326,19 +334,28 @@ type TestLoadGate = (
     Arc<std::sync::atomic::AtomicBool>,
 );
 
+#[cfg(test)]
+fn wait_test_gate(
+    gate: &Option<TestLoadGate>,
+    permit: &crate::worker::WorkerPermit,
+) -> Result<(), String> {
+    if let Some((open, entered)) = gate {
+        entered.store(true, std::sync::atomic::Ordering::Release);
+        while !open.load(std::sync::atomic::Ordering::Acquire) {
+            permit.check()?;
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+    Ok(())
+}
+
 fn preview_worker(
     wake_on_ready: bool,
     #[cfg(test)] gate: Option<TestLoadGate>,
 ) -> LatestWorker<Request, Loaded> {
     let load = move |permit: &crate::worker::WorkerPermit, request| {
         #[cfg(test)]
-        if let Some((open, entered)) = &gate {
-            entered.store(true, std::sync::atomic::Ordering::Release);
-            while !open.load(std::sync::atomic::Ordering::Acquire) {
-                permit.check()?;
-                std::thread::sleep(Duration::from_millis(1));
-            }
-        }
+        wait_test_gate(&gate, permit)?;
         load_request(permit, request)
     };
     if wake_on_ready {
@@ -1250,6 +1267,8 @@ pub(super) struct Preview {
     staged_timing: Option<u64>,
     #[cfg(test)]
     test_load_gate: Option<TestLoadGate>,
+    #[cfg(test)]
+    test_validation_gate: Option<TestLoadGate>,
     options: PreviewOptions,
     /// The window's buffer when the picker opened.
     origin_key: BufferKey,
@@ -1269,6 +1288,7 @@ pub(super) struct Preview {
     /// is shown only when the next selection comes, if it is ready by then.
     superseded: Option<Pending>,
     kept: Vec<(Target, OwnedBuffer)>,
+    validation: Option<Validation>,
     worker: Option<LatestWorker<Request, Loaded>>,
     /// The latest load asked of the worker, until it lands.
     requested: Option<Target>,
@@ -1317,6 +1337,8 @@ impl Preview {
             staged_timing: None,
             #[cfg(test)]
             test_load_gate: None,
+            #[cfg(test)]
+            test_validation_gate: None,
             options,
             origin_key,
             origin: None,
@@ -1328,6 +1350,7 @@ impl Preview {
             pending: None,
             superseded: None,
             kept: Vec::new(),
+            validation: None,
             worker: None,
             requested: None,
             selected: None,
@@ -1665,6 +1688,7 @@ impl Preview {
     /// Something is being loaded or readied for the selection.
     pub(super) fn waiting(&self) -> bool {
         self.pending.is_some()
+            || self.validation.is_some()
             || self.worker.as_ref().is_some_and(LatestWorker::pending)
             || self.window_search.is_some()
     }
@@ -1734,6 +1758,11 @@ impl Preview {
         if self.is_selected(&target) {
             return;
         }
+        let returning = self
+            .selected
+            .as_ref()
+            .is_some_and(|old| !old.same_buffer(&target));
+        self.cancel_validation(nav.as_deref_mut());
         // Capture before entering the new root, including explicit unowned causes.
         let cause = crate::event_trace::DeferredOwner::current();
         self.finish_timing(crate::event_trace::Outcome::Coalesced);
@@ -1745,6 +1774,26 @@ impl Preview {
         self.selected = Some(target.clone());
         if let Some(pending) = self.pending.take() {
             self.supersede(nav.as_deref_mut(), pending);
+        }
+        if returning {
+            if matches!(self.placement, Placement::Window) {
+                if self
+                    .shown
+                    .as_ref()
+                    .is_some_and(|shown| shown.target.same_buffer(&target))
+                {
+                    self.show_origin(nav.as_deref_mut().expect("window preview host"));
+                }
+            } else if self
+                .auxiliary_shown()
+                .is_some_and(|shown| shown.target.same_buffer(&target))
+            {
+                if let Placement::Auxiliary { shown, ready, .. } = &mut self.placement {
+                    let outgoing = *shown.take().unwrap();
+                    *ready = false;
+                    self.put_away(None, outgoing.target, outgoing.buffer, outgoing.kept);
+                }
+            }
         }
         if matches!(self.placement, Placement::Window) {
             let nav = nav.as_deref_mut().expect("window preview host");
@@ -1849,29 +1898,23 @@ impl Preview {
                 Ok(false) => {}
             }
         }
+        if self
+            .superseded
+            .as_ref()
+            .is_some_and(|old| old.target.same_buffer(&target))
+        {
+            let old = self.superseded.take().unwrap();
+            self.put_away(nav.as_deref_mut(), old.target, old.buffer, old.kept);
+        }
         self.follow_run(nav.as_deref_mut());
         if let Some(index) = self
             .kept
             .iter()
             .position(|(kept, _)| kept.same_buffer(&target))
         {
-            let (kept, mut buffer) = self.kept.remove(index);
-            let resource = buffer.payload().resource_data();
-            match land_retained(&target, &resource, buffer.view_mut()) {
-                Ok(true) => {
-                    self.cancel_worker();
-                    self.set_pending(target, buffer, Kept::Loaded);
-                    return;
-                }
-                Err(error) => {
-                    self.put_away(nav.as_deref_mut(), kept, buffer, Kept::Loaded);
-                    self.fail_landing(error, nav.as_deref_mut());
-                    return;
-                }
-                Ok(false) => {
-                    self.put_away(nav.as_deref_mut(), kept, buffer, Kept::Loaded);
-                }
-            }
+            let (_, buffer) = self.kept.remove(index);
+            self.admit_retained(target, buffer, Kept::Loaded);
+            return;
         }
         if let Some(nav) = nav.as_deref_mut() {
             if target.text.is_some() || target.preparation.is_some() {
@@ -1880,12 +1923,15 @@ impl Preview {
                 // A buried buffer, or one another window shows, comes back
                 // as it was left, through the guarded reuse every switch uses.
                 if let Some(buffer) = nav.reuse(&target.key) {
-                    self.cancel_worker();
-                    self.set_pending(target, buffer, Kept::Buried);
+                    self.admit_retained(target, buffer, Kept::Buried);
                     return;
                 }
             }
         }
+        self.request_load(target, nav);
+    }
+
+    fn request_load(&mut self, target: Target, nav: Option<&mut Navigation>) {
         let (width, height) = self.size(nav);
         let picker = self.picker();
         let wake_on_ready = self.options.wake_on_ready;
@@ -1909,6 +1955,41 @@ impl Preview {
                 picker,
             });
         self.requested = Some(target);
+    }
+
+    fn admit_retained(&mut self, target: Target, buffer: OwnedBuffer, kept: Kept) {
+        self.cancel_worker();
+        let resource = buffer.payload().resource_data();
+        let key = if target.preparation.is_some() {
+            buffer.payload().resource_key()
+        } else {
+            target.key.clone()
+        };
+        let generated = resource.authority.is_none()
+            && (buffer.payload().is_memory_only()
+                || ((target.text.is_some() || target.preparation.is_some())
+                    && resource.backing_path.is_none()));
+        #[cfg(test)]
+        let gate = self.test_validation_gate.clone();
+        let job = crate::worker::WorkerJob::spawn_waking("Validate preview", move |permit| {
+            #[cfg(test)]
+            wait_test_gate(&gate, permit)?;
+            Ok(generated
+                || resource.retained_file_is_usable(&key.0, key.1.as_deref(), true, permit))
+        });
+        self.validation = Some(Validation {
+            target,
+            buffer,
+            kept,
+            generation: self.request_generation,
+            job,
+        });
+    }
+
+    fn cancel_validation(&mut self, nav: Option<&mut Navigation>) {
+        if let Some(validation) = self.validation.take() {
+            self.put_away(nav, validation.target, validation.buffer, validation.kept);
+        }
     }
 
     fn fail_landing(&mut self, error: String, nav: Option<&mut Navigation>) {
@@ -1992,6 +2073,58 @@ impl Preview {
                 }
             }
             changed = true;
+        }
+        if let Some(result) = self
+            .validation
+            .as_ref()
+            .and_then(|validation| validation.job.poll())
+        {
+            let mut validation = self.validation.take().unwrap();
+            let current = validation.generation == self.request_generation
+                && self.is_selected(&validation.target);
+            if !current {
+                self.put_away(
+                    nav.as_deref_mut(),
+                    validation.target,
+                    validation.buffer,
+                    validation.kept,
+                );
+            } else if matches!(result, Ok(true)) {
+                let resource = validation.buffer.payload().resource_data();
+                match land_retained(&validation.target, &resource, validation.buffer.view_mut()) {
+                    Ok(true) => {
+                        self.set_pending(validation.target, validation.buffer, validation.kept)
+                    }
+                    Err(error) => {
+                        self.put_away(
+                            nav.as_deref_mut(),
+                            validation.target,
+                            validation.buffer,
+                            validation.kept,
+                        );
+                        self.fail_landing(error, nav.as_deref_mut());
+                    }
+                    Ok(false) => {
+                        let target = validation.target.clone();
+                        self.put_away(
+                            nav.as_deref_mut(),
+                            validation.target,
+                            validation.buffer,
+                            validation.kept,
+                        );
+                        self.request_load(target, nav.as_deref_mut());
+                    }
+                }
+            } else {
+                let target = validation.target.clone();
+                self.put_away(
+                    nav.as_deref_mut(),
+                    validation.target,
+                    validation.buffer,
+                    validation.kept,
+                );
+                self.request_load(target, nav.as_deref_mut());
+            }
         }
         let picker = self.picker();
         if let Placement::Auxiliary {
@@ -2266,6 +2399,7 @@ impl Preview {
     /// Stop every load and put the candidates being readied away.
     fn stop_loading(&mut self, mut nav: Option<&mut Navigation>) {
         self.cancel_worker();
+        self.cancel_validation(nav.as_deref_mut());
         for pending in [self.pending.take(), self.superseded.take()]
             .into_iter()
             .flatten()
@@ -3610,6 +3744,166 @@ mod auxiliary_tests {
     }
 
     #[test]
+    fn changed_kept_preview_reloads_from_disk() {
+        let scratch = crate::test_fixtures::FixtureDir::new(&[("a.org", b"* A\noriginal\n")]);
+        let mut first = target("file");
+        first.key = (scratch.path().join("a.org"), None);
+        first.text = None;
+        let mut preview = AuxiliaryPreview::new(PreviewOptions::FIND_FILE);
+        preview.select(first.clone(), 80, 20);
+        settle(&mut preview);
+        let original = preview
+            .engine
+            .auxiliary_shown()
+            .unwrap()
+            .buffer
+            .payload()
+            .resource_data();
+        preview.select(target("away"), 80, 20);
+        settle(&mut preview);
+        preview.select(first.clone(), 80, 20);
+        settle(&mut preview);
+        assert!(Arc::ptr_eq(
+            &original,
+            &preview
+                .engine
+                .auxiliary_shown()
+                .unwrap()
+                .buffer
+                .payload()
+                .resource_data()
+        ));
+        preview.select(target("away"), 80, 20);
+        settle(&mut preview);
+        std::fs::write(&first.key.0, "* A\nchanged body\n").unwrap();
+        let gate = preview.engine.gate_requests_for_test();
+        preview.select(first.clone(), 80, 20);
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while !gate.1.load(std::sync::atomic::Ordering::Acquire) {
+            preview.poll();
+            assert!(Instant::now() < deadline);
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        assert!(!preview.ready_for(&first));
+        gate.0.store(true, std::sync::atomic::Ordering::Release);
+        settle(&mut preview);
+        let resource = preview
+            .engine
+            .auxiliary_shown()
+            .unwrap()
+            .buffer
+            .payload()
+            .resource_data();
+        assert!(resource.text().unwrap().contains("changed body"));
+    }
+
+    #[test]
+    fn cancelled_validation_cannot_publish_old_selection() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let scratch = crate::test_fixtures::FixtureDir::new(&[("a.org", b"* A\noriginal\n")]);
+        let mut first = target("file");
+        first.key = (scratch.path().join("a.org"), None);
+        first.text = None;
+        let mut preview = AuxiliaryPreview::new(PreviewOptions::FIND_FILE);
+        preview.select(first.clone(), 80, 20);
+        settle(&mut preview);
+        preview.select(target("away"), 80, 20);
+        settle(&mut preview);
+        let gate = (
+            Arc::new(AtomicBool::new(false)),
+            Arc::new(AtomicBool::new(false)),
+        );
+        preview.engine.test_validation_gate = Some(gate.clone());
+        preview.select(first.clone(), 80, 20);
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while !gate.1.load(Ordering::Acquire) {
+            assert!(Instant::now() < deadline);
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        assert!(!preview.ready_for(&first));
+        let next = target("next");
+        preview.select(next.clone(), 80, 20);
+        gate.0.store(true, Ordering::Release);
+        settle(&mut preview);
+        assert!(preview.ready_for(&next));
+        assert!(!preview.ready_for(&first));
+    }
+
+    #[test]
+    fn buried_generated_preview_keeps_its_session_provider() {
+        let mut generated = target("generated");
+        generated.key = (crate::mode::LOG_PATH.into(), None);
+        let mut nav = pointer_host();
+        let request = Request {
+            target: generated.clone(),
+            width: 80,
+            height: 20,
+            picker: PickerRows {
+                rows: 0,
+                contents_only: false,
+                current_line: true,
+            },
+        };
+        let loaded = load_request(&crate::worker::WorkerPermit::for_test(), request).unwrap();
+        assert!(loaded.buffer.payload().is_memory_only());
+        let original = loaded.buffer.payload().resource_data();
+        nav.buffers.bury(generated.key.clone(), loaded.buffer);
+        generated.text = None;
+        let mut preview = Preview::new(PreviewOptions::BUFFERS, nav.key());
+        preview.select(generated, &mut nav);
+        preview.settle(&mut nav);
+        assert!(Arc::ptr_eq(&original, &displayed_resource(&nav).unwrap()));
+    }
+
+    #[test]
+    fn changed_buried_preview_reloads_from_disk() {
+        let scratch = crate::test_fixtures::FixtureDir::new(&[("a.org", b"* A\noriginal\n")]);
+        let mut first = target("file");
+        first.key = (scratch.path().join("a.org"), None);
+        first.text = None;
+        let mut nav = pointer_host();
+        let request = Request {
+            target: first.clone(),
+            width: 80,
+            height: 20,
+            picker: PickerRows {
+                rows: 0,
+                contents_only: false,
+                current_line: true,
+            },
+        };
+        let loaded = load_request(&crate::worker::WorkerPermit::for_test(), request).unwrap();
+        nav.buffers.bury(first.key.clone(), loaded.buffer);
+        let mut preview = Preview::new(PreviewOptions::BUFFERS, nav.key());
+        preview.select(first.clone(), &mut nav);
+        preview.settle(&mut nav);
+        let original = displayed_resource(&nav).unwrap();
+        preview.select(target("away"), &mut nav);
+        preview.settle(&mut nav);
+        preview.select(first.clone(), &mut nav);
+        preview.settle(&mut nav);
+        assert!(Arc::ptr_eq(&original, &displayed_resource(&nav).unwrap()));
+        preview.select(target("away"), &mut nav);
+        preview.settle(&mut nav);
+        std::fs::write(&first.key.0, "* A\nchanged body\n").unwrap();
+        let gate = preview.gate_requests_for_test();
+        preview.select(first, &mut nav);
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while !gate.1.load(std::sync::atomic::Ordering::Acquire) {
+            preview.poll(&mut nav);
+            assert!(Instant::now() < deadline);
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        gate.0.store(true, std::sync::atomic::Ordering::Release);
+        preview.settle(&mut nav);
+        assert!(displayed_resource(&nav)
+            .unwrap()
+            .text()
+            .unwrap()
+            .contains("changed body"));
+    }
+
+    #[test]
     fn changing_selection_retains_the_displayed_provider_and_reuses_its_load() {
         let mut preview = AuxiliaryPreview::new(PreviewOptions::FIND_FILE);
         let first = target("retained-first");
@@ -4241,6 +4535,12 @@ mod auxiliary_tests {
         preview.select(target("invalid-cache-away"), 80, 20);
         settle(&mut preview);
         preview.select(invalid.clone(), 80, 20);
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while preview.waiting() {
+            preview.poll();
+            assert!(Instant::now() < deadline);
+            std::thread::sleep(Duration::from_millis(1));
+        }
         assert!(preview.error().unwrap().contains("outside the loaded text"));
         assert!(preview.accept(80, 20).is_none());
         preview.select(first.clone(), 80, 20);

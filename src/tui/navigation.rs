@@ -556,7 +556,7 @@ impl Buffer {
     }
 
     /// Session snapshots have no filesystem fallback, even without a generator.
-    fn is_memory_only(&self) -> bool {
+    pub(super) fn is_memory_only(&self) -> bool {
         self.resource_data().backing_path.is_none()
             && (self.major_mode().is_special()
                 || self.major_mode().generator().is_some()

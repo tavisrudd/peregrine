@@ -1197,7 +1197,13 @@ to [[file:../../notes/C365/index.org][the mouse-command migration]].
   (point moves in place), a load the preview kept (up to four), a buried
   buffer as it was left (its highlighting resumed) or else a load on one
   =LatestWorker=. All loaders return providers directly; the source loader
-  has no private readiness wait. The generic pipeline configures picker
+  has no private readiness wait. Before a kept or buried file provider is
+  admitted, the shared preview validates its captured resource on a worker.
+  An unchanged resource keeps its provider; a changed or unverified resource
+  takes the ordinary load. Missing complete snapshots retain the existing
+  missing-file policy. Selection generation rejects cancelled validation;
+  the candidate remains off screen until validation and readiness complete.
+  The generic pipeline configures picker
   geometry before resuming a buried provider's highlighting, asks
   =StyledRows= for readiness, and owns the hold, cancellation and publication.
   The candidate is readied off screen and adopted only once its visible rows are
