@@ -1236,6 +1236,10 @@ to [[file:../../notes/C365/index.org][the mouse-command migration]].
   speculative job without waiting. Selected preview events record
   =ov.preview.prefetch_hit=; idle speculation creates no interaction sample.
   Other host adapters, including the zoxide menu, remain deferred.
+  Entry frame regressions exercise each neighbouring direction at desktop and
+  phone widths, holding the ordinary loader so a previous selection cannot
+  masquerade as a speculative hit. Repeated post-presentation admission after
+  exhausting the pair starts no job and allocates nothing on the warm UI path.
 
   The generic pipeline configures picker
   geometry before resuming a buried provider's highlighting, asks

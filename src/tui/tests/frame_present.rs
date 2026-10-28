@@ -2214,18 +2214,28 @@ fn entry_host_flushes_before_a_gated_preview_and_failed_flush_keeps_it_unproved(
 }
 
 
-fn entry_with_prefetched_neighbour(name: &str) -> (Fixture, SessionRuntime, std::sync::Arc<std::sync::Mutex<Instant>>) {
+fn entry_with_prefetched_neighbour(name: &str, width: usize, selected: &str) -> (Fixture, SessionRuntime, std::sync::Arc<std::sync::Mutex<Instant>>) {
     let fixture = Fixture::new(name);
-    let mut runtime = entry_session(&fixture, 100);
+    fs::write(fixture.path("c.org"), "* Gamma\nGamma neighbour body\n").unwrap();
+    let mut runtime = entry_session(&fixture, width);
     let entries = runtime.navigation.app.entries.as_mut().unwrap();
     let clock = entries.preview_for_test().clock_for_test();
-    entries.named_command(super::super::keymap::Command::MenuNext);
+    // Cross the left neighbour with the ordinary loader held, so a later
+    // left-side hit must come from speculation, not a previous selection.
+    let initial_load = entries.preview_for_test().gate_requests_for_test();
+    for _ in 0..if selected == "b.org" { 2 } else { 1 } {
+        entries.named_command(super::super::keymap::Command::MenuNext);
+    }
+    initial_load.0.store(true, std::sync::atomic::Ordering::Release);
     while entries.wait_ready() {}
     entries.preview_for_test().settle_for_test();
-    assert_eq!(entries.selected_target().unwrap().0, fixture.path("a.org"));
+    assert_eq!(entries.selected_target().unwrap().0, fixture.path(selected));
     publish_checked(&mut runtime, "selected entry before neighbour preparation");
-    runtime.navigation.after_entry_present(runtime.frame.display.requested);
-    runtime.navigation.app.entries.as_mut().unwrap().preview_for_test().settle_prefetch_for_test();
+    // Each successful host presentation admits at most one side.
+    for _ in 0..2 {
+        runtime.navigation.after_entry_present(runtime.frame.display.requested);
+        runtime.navigation.app.entries.as_mut().unwrap().preview_for_test().settle_prefetch_for_test();
+    }
     (fixture, runtime, clock)
 }
 
@@ -2233,30 +2243,59 @@ fn entry_with_prefetched_neighbour(name: &str) -> (Fixture, SessionRuntime, std:
 fn prefetched_entry_paints_in_its_first_selection_frame_without_validation_or_load() {
     use super::super::keymap::Command;
     use std::sync::atomic::Ordering;
-    let (fixture, mut runtime, _clock) = entry_with_prefetched_neighbour("prefetched-entry-first-frame");
-    let entries = runtime.navigation.app.entries.as_mut().unwrap();
-    let load = entries.preview_for_test().gate_requests_for_test();
-    let validation = entries.preview_for_test().gate_validation_for_test();
-    entries.named_command(Command::MenuNext);
-    assert_eq!(entries.selected_target().unwrap().0, fixture.path("b.org"));
-    admit_frame_previews(&mut runtime);
-    assert!(!super::super::interaction_readiness::pending(&runtime));
-    publish_checked(&mut runtime, "first prefetched selection frame");
-    let serial = runtime.frame.display.presenter.presented_serial();
-    let preview = runtime.navigation.app.entries.as_mut().unwrap().preview_for_test();
-    assert!(preview.committed_selection(serial));
-    assert_eq!(preview.displayed_target().unwrap().key.0, fixture.path("b.org"));
-    assert!(!preview.foreground_pending_for_test());
-    assert!(!load.1.load(Ordering::Acquire));
-    assert!(!validation.1.load(Ordering::Acquire));
-    assert!((0..29).any(|row| runtime.frame.display.canvas.row_text(row).contains("Beta")));
+    for width in [100, 54] {
+        for (selected, destination, movement, marker) in [
+            ("a.org", "b.org", Command::MenuNext, "Beta"),
+            ("b.org", "a.org", Command::MenuPrevious, "Alpha"),
+            ("b.org", "c.org", Command::MenuNext, "Gamma"),
+        ] {
+            let (fixture, mut runtime, _clock) = entry_with_prefetched_neighbour(
+                &format!("prefetched-entry-first-frame-{width}-{destination}"), width, selected);
+            let entries = runtime.navigation.app.entries.as_mut().unwrap();
+            let load = entries.preview_for_test().gate_requests_for_test();
+            let validation = entries.preview_for_test().gate_validation_for_test();
+            entries.named_command(movement);
+            assert_eq!(entries.selected_target().unwrap().0, fixture.path(destination));
+            admit_frame_previews(&mut runtime);
+            assert!(!super::super::interaction_readiness::pending(&runtime));
+            publish_checked(&mut runtime, "first prefetched selection frame");
+            let serial = runtime.frame.display.presenter.presented_serial();
+            let preview = runtime.navigation.app.entries.as_mut().unwrap().preview_for_test();
+            assert!(preview.committed_selection(serial));
+            assert_eq!(preview.displayed_target().unwrap().key.0, fixture.path(destination));
+            assert!(!preview.foreground_pending_for_test());
+            assert!(!load.1.load(Ordering::Acquire));
+            assert!(!validation.1.load(Ordering::Acquire));
+            assert!((0..29).any(|row| runtime.frame.display.canvas.row_text(row).contains(marker)));
+        }
+    }
+}
+
+#[test]
+fn entry_presentations_exhaust_neighbours_without_restarting_idle_work() {
+    for width in [100, 54] {
+        let (_fixture, mut runtime, _clock) = entry_with_prefetched_neighbour(
+            &format!("prefetched-entry-idle-{width}"), width, "b.org");
+        let size = runtime.frame.display.requested;
+        let mut present_idle = || {
+            runtime.navigation.after_entry_present(size);
+            let preview = runtime.navigation.app.entries.as_mut().unwrap().preview_for_test();
+            assert!(!preview.needs_prefetch(), "the exhausted applicability key remains installed");
+            assert!(!preview.prefetch_pending(), "no new neighbour job or preparation is admitted");
+        };
+        present_idle();
+        let ((), allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..100 { present_idle(); }
+        });
+        assert_eq!(allocations, 0, "warm post-presentation neighbour bookkeeping");
+    }
 }
 
 #[test]
 fn expired_prefetched_entry_keeps_complete_content_until_worker_validation_and_reload() {
     use super::super::keymap::Command;
     use std::sync::atomic::Ordering;
-    let (fixture, mut runtime, clock) = entry_with_prefetched_neighbour("expired-entry-first-frame");
+    let (fixture, mut runtime, clock) = entry_with_prefetched_neighbour("expired-entry-first-frame", 100, "a.org");
     *clock.lock().unwrap() += Duration::from_secs(6);
     fs::write(fixture.path("b.org"), "* Updated neighbour\nCurrent offscreen edit\n").unwrap();
     let entries = runtime.navigation.app.entries.as_mut().unwrap();
