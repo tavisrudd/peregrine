@@ -105,11 +105,7 @@ def listing(text: str, query: str, count: int) -> bool:
 
 
 def selected(view: Viewer, name: str) -> bool:
-    for row, line in enumerate(view.rows()):
-        at = line.find(name)
-        if at >= 0 and view.screen.buffer[row][at].bg != "default":
-            return True
-    return False
+    return any(line.lstrip().startswith("›") and name in line for line in view.rows())
 
 
 def selection_case(root: Path, specification: dict) -> dict:

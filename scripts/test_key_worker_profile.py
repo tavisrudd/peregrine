@@ -104,6 +104,9 @@ class KeyWorkerTests(unittest.TestCase):
                 def rows(self):
                     return self._rows
 
+            rows = Screen([" ├─ first.org", "›├─ second.org", "Search: .org"])
+            self.assertFalse(latency.selected(rows, "first.org"))
+            self.assertTrue(latency.selected(rows, "second.org"))
             root = Path("/example/project")
             screen = Screen(["› /example/project/", "Search:"])
             conditions = latency.open_conditions(None, screen, root)
