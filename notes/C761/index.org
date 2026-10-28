@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C761
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User 2026-10-21
 :CREATED_BY: opus-5.5-medium
@@ -28,6 +28,9 @@ CLOCK: [2026-10-21 Wed 17:24]--[2026-10-21 Wed 17:25] => 0:01
 - DEPENDS_ON (none) → C751 [2026-10-21 Wed 17:28]
   Agent: opus-5.5-medium
   Session-ID: 0294c6ad-1d92-4b9b-a5ac-a980672730f8
+- Card state TODO → STARTED [2026-10-27 Tue 22:24]
+  Agent: opus-5.5-medium
+  Session-ID: 709ab492-e1e9-4f79-acb0-dff21820886f
 :END:
 #+title: C761 — Pickers prefetch neighbouring previews within a budget
 #+date: 2026-10-21
