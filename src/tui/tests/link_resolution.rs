@@ -723,7 +723,7 @@ fn stale_directory_results_leave_overlays_and_other_windows_alone() {
     let newer_root = root.join("newer");
     std::fs::create_dir(&newer_root).unwrap();
     pending = crate::tui::entry_view::Opening::reroot(
-        &nav,
+        &mut nav,
         crate::mode::launcher_mode(),
         newer_root.clone(),
         None,

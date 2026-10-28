@@ -1750,13 +1750,17 @@ Appending the separator may grow a worker-prepared matching string; the cold
 allocation and query CPU cost is recorded on [[file:../../notes/C461/index.org][the separator-matching card]].
 The existing summary worker allocation ceiling remains unchanged.
 
-The optional =OV_DIRECTORY_PREFETCH=1= startup experiment retains one provisional
-entry-provider preparation after a successful screen flush. Its session owner
-keys the ticket by buffer runtime, frame/window identity, provider, screen size
-and theme generation. Unchanged post-frame checks allocate nothing; disabled
-checks return immediately. Completion is quiet because it changes no visible
-state. A foreground opening consumes a ready ticket once, or cancels a pending
-ticket and follows the normal path without waiting on the UI thread.
+After a successful screen flush, the session's speculative entry owner prepares
+the parent and selected child of an ordinary directory view in one job. Its
+ticket includes the target roots, buffer runtime, frame/window, provider,
+policy, selection, screen size and theme generation. Unchanged post-frame
+checks allocate nothing. Each target has half the shared accounted-capacity
+budget. The optional =OV_DIRECTORY_PREFETCH=1= startup experiment uses the same
+owner for one project preparation outside an entry view. Completion is quiet
+because it changes no visible state. A foreground opening consumes a ready
+ticket once, or cancels a pending ticket and follows the normal path without
+waiting on the UI thread. In-memory directory narrowing does not prepare
+filesystem parents.
 
 Reuse still requires a fresh policy-aware load and exact comparison of accepted
 facts, including raw names, kind, ancestry, discovery state and limits. Root

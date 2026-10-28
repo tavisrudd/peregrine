@@ -4371,7 +4371,7 @@ fn finish_zoxide_menu(
                 runtime.frame.input.overlay = Overlay::FilePicker(picker);
             } else {
                 *pending_entries = entry_view::Opening::jump(
-                    &runtime.navigation,
+                    &mut runtime.navigation,
                     root,
                     policy,
                     runtime.frame.display.requested,
@@ -7892,14 +7892,15 @@ fn run_core_loop(
                                     .entries
                                     .as_ref()
                                     .and_then(|entries| entries.root_policy().cloned());
+                                let mode = runtime.navigation.major_mode();
                                 let open = if enter_directory {
                                     entry_view::Opening::enter_directory
                                 } else {
                                     entry_view::Opening::reroot
                                 };
                                 pending_entries = open(
-                                    &runtime.navigation,
-                                    runtime.navigation.major_mode(),
+                                    &mut runtime.navigation,
+                                    mode,
                                     root,
                                     root_policy,
                                     runtime.frame.display.requested,
@@ -7920,7 +7921,7 @@ fn run_core_loop(
                             entry_view::Action::ToggleRoot => {
                                 runtime.cancel_entry_acceptance();
                                 match entry_view::Opening::toggle_root(
-                                    &runtime.navigation,
+                                    &mut runtime.navigation,
                                     pending_entries.as_ref(),
                                     runtime.frame.display.requested,
                                 ) {

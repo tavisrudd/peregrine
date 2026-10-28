@@ -4424,7 +4424,7 @@ mod tests {
             }
         };
         let opening = entry_view::Opening::jump(
-            &runtime.navigation,
+            &mut runtime.navigation,
             fixture.root.clone(),
             policy(fixture.root.clone()),
             size,

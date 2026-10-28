@@ -1679,11 +1679,12 @@ impl Navigation {
         super::mark_ring::ReturnTarget::Resource
     }
 
-    pub(super) fn entry_prefetch_key(
+    fn entry_origin_key(
         &self,
         size: super::ScreenSize,
+        provider: &'static crate::mode::MajorMode,
     ) -> Option<super::entry_view::speculative::Key> {
-        if self.pending_initial_source.is_some() || self.app.entries.is_some() {
+        if self.pending_initial_source.is_some() {
             return None;
         }
         let runtime = self
@@ -1695,18 +1696,55 @@ impl Navigation {
         }
         Some(super::entry_view::speculative::Key {
             runtime,
-            provider: crate::mode::launcher_mode(),
+            provider,
             window: self.selected_window_ref(),
             size,
             theme: super::faces::generation(),
         })
     }
 
-    /// Successful presentation is the only speculative startup admission point.
-    /// Repeated frames compare copy-only owner keys before capturing inputs.
+    pub(super) fn entry_prefetch_key(
+        &self,
+        size: super::ScreenSize,
+    ) -> Option<super::entry_view::speculative::Key> {
+        if self.app.entries.is_some() {
+            return None;
+        }
+        self.entry_origin_key(size, crate::mode::launcher_mode())
+    }
+
+    pub(super) fn directory_prefetch_key(
+        &self,
+        size: super::ScreenSize,
+    ) -> Option<super::entry_view::speculative::DirectoryRef<'_>> {
+        let entries = self.app.entries.as_ref()?;
+        let key = self.entry_origin_key(size, self.major_mode())?;
+        entries.directory_speculation(key)
+    }
+
+    /// Preparation starts only after successful presentation, with one job.
     pub(super) fn after_entry_present(&mut self, size: super::ScreenSize) {
         self.disposal.after_present();
+        if self.app.entries.is_some() {
+            let key = self.directory_prefetch_key(size);
+            if key
+                .as_ref()
+                .is_some_and(|key| self.entry_prefetch.directory_matches(key))
+            {
+                return;
+            }
+            let Some(key) = key.map(|key| key.owned()) else {
+                self.entry_prefetch.reconcile(None);
+                return;
+            };
+            let work_key = key.clone();
+            self.entry_prefetch.prepare_directories(key, move |permit| {
+                super::entry_view::prepare_speculative_directories(work_key, permit)
+            });
+            return;
+        }
         if !self.entry_prefetch.enabled() {
+            self.entry_prefetch.reconcile(None);
             return;
         }
         let key = self.entry_prefetch_key(size);

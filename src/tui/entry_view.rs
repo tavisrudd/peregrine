@@ -1536,7 +1536,7 @@ struct EntryScope {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-enum EntryInvocation {
+pub(super) enum EntryInvocation {
     #[default]
     Buffer,
     Launcher,
@@ -1858,6 +1858,34 @@ impl EntryWindow {
         self.selectable
             .get(self.selected)
             .and_then(|row| self.projection.rows[*row].target.as_ref())
+    }
+    pub(super) fn directory_speculation(
+        &self,
+        origin: speculative::Key,
+    ) -> Option<speculative::DirectoryRef<'_>> {
+        if self.snapshot.narrows_directories()
+            || self.unprepared
+            || self.pending_rows()
+            || self.refresh.is_some()
+        {
+            return None;
+        }
+        let parent = self.root().parent();
+        let child = self.selected_target().and_then(|(path, directory)| {
+            (*directory && path != self.root()).then_some(path.as_path())
+        });
+        if parent.is_none() && child.is_none() {
+            return None;
+        }
+        Some(speculative::DirectoryRef {
+            origin,
+            parent,
+            child,
+            policy: EntryPolicy::default(),
+            root_policy: self.root_policy(),
+            selection: (self.revision, self.projection_generation, self.selected),
+            invocation: self.invocation,
+        })
     }
     fn active_startup_location(&self) -> Option<&StartupLocation> {
         let location = self.startup_location.as_ref()?;
@@ -3979,20 +4007,11 @@ pub(super) fn prepare_speculative_project(
     size: ScreenSize,
     permit: &WorkerPermit,
 ) -> Result<Option<(BufferKey, Buffer)>, String> {
-    const MAX_FACT_BYTES: usize = 2 * 1024 * 1024;
-    const MAX_PREPARED_BYTES: usize = 4 * 1024 * 1024;
-    const MAX_ROWS: usize = 4096;
     let mode = crate::mode::launcher_mode();
     let source = mode.entries().expect("directory mode has an entry source");
     let (root_policy, load) =
         load_project_entries(source, file_location, navigation, size, permit)?;
-    let Some(fact_bytes) = load.snapshot.cache_retained_bytes() else {
-        return Ok(None);
-    };
-    if fact_bytes > MAX_FACT_BYTES {
-        return Ok(None);
-    }
-    let (key, mut buffer) = prepare_loaded_entry_provider(
+    prepare_speculative_load(
         source,
         mode,
         load,
@@ -4002,10 +4021,35 @@ pub(super) fn prepare_speculative_project(
             ..EntryProviderOptions::default()
         },
         size,
+        1,
         permit,
-    )?;
+    )
+}
+
+#[allow(clippy::too_many_arguments)] // Shared accounting covers project and reroot products.
+fn prepare_speculative_load(
+    source: &'static dyn EntrySource,
+    mode: &'static MajorMode,
+    load: EntryLoad,
+    policy: EntryPolicy,
+    options: EntryProviderOptions,
+    size: ScreenSize,
+    budget_divisor: usize,
+    permit: &WorkerPermit,
+) -> Result<Option<(BufferKey, Buffer)>, String> {
+    let max_fact_bytes = 2 * 1024 * 1024 / budget_divisor;
+    let max_prepared_bytes = 4 * 1024 * 1024 / budget_divisor;
+    let max_rows = 4096 / budget_divisor;
+    let Some(fact_bytes) = load.snapshot.cache_retained_bytes() else {
+        return Ok(None);
+    };
+    if fact_bytes > max_fact_bytes {
+        return Ok(None);
+    }
+    let (key, mut buffer) =
+        prepare_loaded_entry_provider(source, mode, load, policy, options, size, permit)?;
     let entries = buffer.entry_window().expect("prepared entry window");
-    if entries.projection.rows.len() > MAX_ROWS {
+    if entries.projection.rows.len() > max_rows {
         return Ok(None);
     }
     let mut retained = fact_bytes
@@ -4026,7 +4070,7 @@ pub(super) fn prepare_speculative_project(
     else {
         return Ok(None);
     };
-    if retained.saturating_add(query_bytes) > MAX_PREPARED_BYTES {
+    if retained.saturating_add(query_bytes) > max_prepared_bytes {
         return Ok(None);
     }
     entries.metadata_job = None;
@@ -4041,6 +4085,54 @@ pub(super) fn prepare_speculative_project(
     Ok(Some((key, buffer)))
 }
 
+pub(super) fn prepare_speculative_directories(
+    key: speculative::DirectoryKey,
+    permit: &WorkerPermit,
+) -> Result<speculative::RawProducts, String> {
+    let mode = key.origin.provider;
+    let source = mode.entries().expect("entry mode has an entry source");
+    let mut products = Vec::new();
+    for root in [key.parent.as_ref(), key.child.as_ref()]
+        .into_iter()
+        .flatten()
+    {
+        if products
+            .iter()
+            .any(|(existing, _): &(Option<PathBuf>, _)| existing.as_ref() == Some(root))
+        {
+            continue;
+        }
+        permit.check()?;
+        let load =
+            match source.load_navigation(root, key.policy, key.origin.size.height.max(1), permit) {
+                Ok(load) => load,
+                Err(_) => {
+                    permit.check()?;
+                    continue;
+                }
+            };
+        let options = EntryProviderOptions {
+            root_policy: key.root_policy.clone(),
+            invocation: key.invocation,
+            ..EntryProviderOptions::default()
+        };
+        if let Ok(Some(product)) = prepare_speculative_load(
+            source,
+            mode,
+            load,
+            key.policy,
+            options,
+            key.origin.size,
+            2,
+            permit,
+        ) {
+            products.push((Some(root.clone()), product));
+        }
+    }
+    permit.check()?;
+    Ok(products)
+}
+
 fn prepare_project_provider(
     mode: &'static MajorMode,
     file_location: &Path,
@@ -4053,8 +4145,36 @@ fn prepare_project_provider(
     let source = mode.entries().expect("entry mode has an entry source");
     // Always rescan with the current ignore policy. Root timestamps alone do
     // not witness edits to ignore files or an external Git excludes file.
-    let (root_policy, mut load) =
+    let (root_policy, load) =
         load_project_entries(source, file_location, navigation, size, permit)?;
+    prepare_validated_entry_provider(
+        source,
+        mode,
+        load,
+        EntryPolicy::default(),
+        EntryProviderOptions {
+            host: Some(host),
+            root_policy,
+            ..EntryProviderOptions::default()
+        },
+        size,
+        warmed,
+        permit,
+    )
+}
+
+#[allow(clippy::too_many_arguments)] // Both opening paths share the same freshness proof.
+fn prepare_validated_entry_provider(
+    source: &'static dyn EntrySource,
+    mode: &'static MajorMode,
+    mut load: EntryLoad,
+    policy: EntryPolicy,
+    options: EntryProviderOptions,
+    size: ScreenSize,
+    warmed: Option<speculative::Prepared>,
+    permit: &WorkerPermit,
+) -> Result<(BufferKey, Buffer), String> {
+    let host = options.host.unwrap_or(WindowRef::PRIMARY);
     if let Some(warmed) = warmed {
         let (key, mut buffer) = warmed.into_inner(permit);
         if let Buffer::Document(document) = &mut buffer {
@@ -4063,8 +4183,11 @@ fn prepare_project_provider(
         }
         let entries = buffer.entry_window().expect("speculative entry window");
         let same_owner = entries.buffer.mode == mode
-            && entries.buffer.root_policy == root_policy
-            && entries.theme == super::faces::generation();
+            && entries.buffer.root_policy == options.root_policy
+            && entries.snapshot.root() == load.snapshot.root()
+            && entries.invocation == options.invocation
+            && entries.theme == super::faces::generation()
+            && entries.refresh_policy == policy;
         let same_facts = same_owner
             && permit.trace_task("entry-cache-validate", || {
                 entries
@@ -4092,19 +4215,7 @@ fn prepare_project_provider(
         // The rejected provisional product is released on this worker.
         drop(buffer);
     }
-    prepare_loaded_entry_provider(
-        source,
-        mode,
-        load,
-        EntryPolicy::default(),
-        EntryProviderOptions {
-            host: Some(host),
-            root_policy,
-            ..EntryProviderOptions::default()
-        },
-        size,
-        permit,
-    )
+    prepare_loaded_entry_provider(source, mode, load, policy, options, size, permit)
 }
 
 fn resolve_startup_location(
@@ -4330,6 +4441,7 @@ impl Opening {
     ) -> Option<Self> {
         Self::start_with_invocation(nav, mode, root, size, EntryInvocation::Buffer)
     }
+    #[cfg(test)]
     fn start_with_invocation(
         nav: &Navigation,
         mode: &'static MajorMode,
@@ -4400,7 +4512,7 @@ impl Opening {
         })
     }
     pub(super) fn reroot(
-        nav: &Navigation,
+        nav: &mut Navigation,
         mode: &'static MajorMode,
         root: PathBuf,
         root_policy: Option<super::root_policy::RootPolicy>,
@@ -4411,19 +4523,32 @@ impl Opening {
             .entries
             .as_ref()
             .map_or(EntryInvocation::Buffer, |entries| entries.invocation);
-        if root_policy.is_none() {
-            return Self::start_with_invocation(nav, mode, root, size, invocation);
-        }
         let source = mode.entries()?;
+        let request = nav.directory_prefetch_key(size).and_then(|key| {
+            if key.origin.provider == mode
+                && (key.parent == Some(root.as_path()) || key.child == Some(root.as_path()))
+            {
+                Some(key.owned())
+            } else {
+                None
+            }
+        });
+        let warmed = if let Some(key) = request {
+            nav.entry_prefetch.take_directory(key, &root)
+        } else {
+            nav.entry_prefetch.reconcile(None);
+            None
+        };
         let origin = nav.key();
         let window = nav.selected_window_ref();
         let requested_root = root.clone();
         let job_policy = root_policy.clone();
-        let root_zoomed = nav
-            .app
-            .entries
-            .as_ref()
-            .is_some_and(|entries| entries.root_zoomed)
+        let root_zoomed = root_policy.is_some()
+            && nav
+                .app
+                .entries
+                .as_ref()
+                .is_some_and(|entries| entries.root_zoomed)
             && root_policy
                 .as_ref()
                 .and_then(|policy| policy.project_root.as_ref())
@@ -4436,27 +4561,30 @@ impl Opening {
             requested_root,
             root_policy,
             job: WorkerJob::spawn_waking("entry-open", move |permit| {
-                let (key, buffer) = prepare_entry_provider(
+                let policy = EntryPolicy::default();
+                let load = permit.trace_task("entry-load", || {
+                    source.load_navigation(&root, policy, size.height.max(1), permit)
+                })?;
+                prepare_validated_entry_provider(
                     source,
                     mode,
-                    &root,
-                    EntryPolicy::default(),
+                    load,
+                    policy,
                     EntryProviderOptions {
                         host: Some(window),
                         root_policy: job_policy,
                         invocation,
-
                         ..EntryProviderOptions::default()
                     },
                     size,
+                    warmed,
                     permit,
-                )?;
-                Ok((key, buffer))
+                )
             }),
         })
     }
     pub(super) fn enter_directory(
-        nav: &Navigation,
+        nav: &mut Navigation,
         mode: &'static MajorMode,
         root: PathBuf,
         root_policy: Option<super::root_policy::RootPolicy>,
@@ -4473,7 +4601,7 @@ impl Opening {
 
     /// A chosen external directory starts fresh invocation/project endpoints.
     pub(super) fn jump(
-        nav: &Navigation,
+        nav: &mut Navigation,
         root: PathBuf,
         policy: super::root_policy::RootPolicy,
         size: ScreenSize,
@@ -4485,7 +4613,7 @@ impl Opening {
     }
 
     pub(super) fn toggle_root(
-        nav: &Navigation,
+        nav: &mut Navigation,
         pending: Option<&Self>,
         size: ScreenSize,
     ) -> Result<Option<Self>, &'static str> {
@@ -4502,13 +4630,9 @@ impl Opening {
             })
         });
         let Some(root) = target else { return Ok(None) };
-        let mut opening = Self::reroot(
-            nav,
-            nav.major_mode(),
-            root?,
-            entries.root_policy().cloned(),
-            size,
-        );
+        let policy = entries.root_policy().cloned();
+        let mode = nav.major_mode();
+        let mut opening = Self::reroot(nav, mode, root?, policy, size);
         if let Some(opening) = opening.as_mut() {
             opening.preserve_query = zoomed;
             opening.root_zoomed = false;
@@ -6485,9 +6609,13 @@ mod tests {
 
     #[test]
     fn speculative_open_reuses_only_after_fresh_facts_and_observes_ignore_edits() {
-        for change in ["unchanged", "ignore", "added", "removed", "kind"] {
+        for change in ["unchanged", "ignore", "exclude", "added", "removed", "kind"] {
             let fixture = FileFixture::new(&format!("speculative-fresh-{change}"));
             std::fs::write(fixture.0.join(".ignore"), "").unwrap();
+            if change == "exclude" {
+                std::fs::create_dir_all(fixture.0.join(".git/info")).unwrap();
+                std::fs::write(fixture.0.join(".git/info/exclude"), "").unwrap();
+            }
             let size = ScreenSize {
                 width: 100,
                 height: 30,
@@ -6502,6 +6630,9 @@ mod tests {
                         root_modified,
                         "root timestamps do not witness ignore-file content edits"
                     );
+                }
+                "exclude" => {
+                    std::fs::write(fixture.0.join(".git/info/exclude"), "chosen.org\n").unwrap()
                 }
                 "added" => std::fs::write(fixture.0.join("added.org"), "* Added\n").unwrap(),
                 "removed" => std::fs::remove_file(fixture.0.join("chosen.org")).unwrap(),
@@ -6536,7 +6667,10 @@ mod tests {
                     .as_ref()
                     .filter(|(path, _)| path.ends_with("chosen.org"))
             });
-            assert_eq!(chosen.is_some(), !matches!(change, "ignore" | "removed"));
+            assert_eq!(
+                chosen.is_some(),
+                !matches!(change, "ignore" | "exclude" | "removed")
+            );
             if change == "kind" {
                 assert!(chosen.unwrap().1);
             }
@@ -8185,6 +8319,89 @@ mod tests {
     }
 
     #[test]
+    fn directory_reroot_consumes_idle_parent_and_child_preparations() {
+        for target_child in [false, true] {
+            let fixture = FileFixture::new("speculative-reroot");
+            let root = fixture.0.join("nested");
+            let child = root.join("child");
+            std::fs::create_dir_all(&child).unwrap();
+            std::fs::write(child.join("member.org"), "* Member\n").unwrap();
+            let start = root.join("start.org");
+            std::fs::write(&start, "* Start\n").unwrap();
+            let size = ScreenSize {
+                width: 100,
+                height: 30,
+            };
+            let mut nav = Navigation::new(
+                App::new("* Start\n", &start, size.width, size.height),
+                None,
+                false,
+                start,
+            );
+            let open =
+                Opening::start(&nav, &crate::mode::DIRECTORY_MODE, root.clone(), size).unwrap();
+            let due = Instant::now() + Duration::from_secs(3);
+            while open.poll(&mut nav).is_none() {
+                assert!(Instant::now() < due);
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            let entries = nav.app.entries.as_mut().unwrap();
+            settle(entries);
+            let index = entries
+                .selectable
+                .iter()
+                .position(|row| {
+                    entries.projection.rows[*row]
+                        .target
+                        .as_ref()
+                        .is_some_and(|(path, _)| path == &child)
+                })
+                .unwrap();
+            entries.select_index(index);
+            settle(entries);
+            nav.after_entry_present(size);
+            assert!(nav.entry_prefetch.has_ticket_for_test());
+            nav.entry_prefetch.wait_ready_for_test();
+            let (_, allocations) = crate::alloc_count::count_allocations(|| {
+                for _ in 0..128 {
+                    nav.after_entry_present(size);
+                }
+            });
+            assert_eq!(
+                allocations, 0,
+                "unchanged directory admission must not allocate"
+            );
+            let target = if target_child {
+                child
+            } else {
+                fixture.0.clone()
+            };
+            let snapshot = nav.entry_prefetch.snapshot_for_test(&target);
+            let opening = Opening::reroot(
+                &mut nav,
+                &crate::mode::DIRECTORY_MODE,
+                target.clone(),
+                None,
+                size,
+            )
+            .unwrap();
+            assert!(!nav.entry_prefetch.has_ticket_for_test());
+            let due = Instant::now() + Duration::from_secs(3);
+            while opening.poll(&mut nav).is_none() {
+                assert!(Instant::now() < due);
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            let entries = nav.app.entries.as_ref().unwrap();
+            assert_eq!(entries.root(), target);
+            assert!(entries.query.is_empty());
+            assert!(
+                Arc::ptr_eq(&snapshot, &entries.snapshot),
+                "fresh identical facts reuse prepared rows"
+            );
+        }
+    }
+
+    #[test]
     fn project_opening_retains_root_endpoints_across_pending_toggle_and_enter_reroot() {
         let fixture = FileFixture::new("project-root-policy");
         std::fs::create_dir(fixture.0.join(".git")).unwrap();
@@ -8235,7 +8452,7 @@ mod tests {
         // A second toggle while the first root scan is pending starts from
         // that request, so it returns to the project's root endpoint.
         let first = Opening::reroot(
-            &nav,
+            &mut nav,
             &crate::mode::DIRECTORY_MODE,
             invocation.clone(),
             Some(policy.clone()),
@@ -8244,7 +8461,7 @@ mod tests {
         .unwrap();
         assert_eq!(first.requested_toggle_root(), Some(Ok(fixture.0.clone())));
         let second = Opening::reroot(
-            &nav,
+            &mut nav,
             &crate::mode::DIRECTORY_MODE,
             fixture.0.clone(),
             Some(policy.clone()),
@@ -8277,7 +8494,7 @@ mod tests {
             Action::EnterDirectory(ref path) if path == &child
         ));
         let opening = Opening::reroot(
-            &nav,
+            &mut nav,
             &crate::mode::DIRECTORY_MODE,
             child.clone(),
             Some(policy.clone()),
@@ -8297,7 +8514,7 @@ mod tests {
         );
 
         let opening = Opening::reroot(
-            &nav,
+            &mut nav,
             &crate::mode::DIRECTORY_MODE,
             invocation.clone(),
             Some(policy.clone()),
@@ -8408,7 +8625,7 @@ mod tests {
             open(opening, &mut nav);
             let policy = nav.app.entries.as_ref().unwrap().root_policy().cloned();
             let entered = Opening::enter_directory(
-                &nav,
+                &mut nav,
                 &crate::mode::DIRECTORY_MODE,
                 child.clone(),
                 policy,
@@ -8419,11 +8636,12 @@ mod tests {
             open(entered, &mut nav);
             assert!(nav.app.entries.as_ref().unwrap().root_zoomed);
             assert!(nav.app.entries.as_ref().unwrap().attached().root_zoomed);
+            let policy = nav.app.entries.as_ref().unwrap().root_policy().cloned();
             let parent = Opening::reroot(
-                &nav,
+                &mut nav,
                 &crate::mode::DIRECTORY_MODE,
                 child.parent().unwrap().to_owned(),
-                nav.app.entries.as_ref().unwrap().root_policy().cloned(),
+                policy,
                 size,
             )
             .unwrap();
@@ -8434,7 +8652,7 @@ mod tests {
             entries.query = "missing".into();
             entries.input_cursor = 3;
             entries.schedule();
-            let returned = Opening::toggle_root(&nav, None, size).unwrap().unwrap();
+            let returned = Opening::toggle_root(&mut nav, None, size).unwrap().unwrap();
             // Edits arriving before publication belong to the same window.
             let entries = nav.app.entries.as_mut().unwrap();
             entries.query = "missing-new".into();
@@ -8514,7 +8732,7 @@ mod tests {
         );
         std::fs::create_dir_all(fixture.0.join("child")).unwrap();
         let opening = Opening::reroot(
-            &nav,
+            &mut nav,
             &crate::mode::DIRECTORY_MODE,
             fixture.0.join("child"),
             None,
