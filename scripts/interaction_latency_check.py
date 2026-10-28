@@ -112,6 +112,48 @@ def selected(view: Viewer, name: str) -> bool:
     return False
 
 
+def selection_case(root: Path, specification: dict) -> dict:
+    """Validate an explicit pair without discovering or modifying the root."""
+    if set(specification) - {"targets", "filter"} or not isinstance(specification.get("targets"), list):
+        raise ValueError("selection case requires targets and an optional filter")
+    targets = specification["targets"]
+    query = specification.get("filter", "")
+    if not isinstance(query, str) or any(ord(char) < 32 or ord(char) > 126 for char in query):
+        raise ValueError("selection filter must contain printable ASCII")
+    if len(targets) != 2 or any(not isinstance(target, dict) or set(target) != {"path", "preview"}
+                                for target in targets):
+        raise ValueError("selection case requires exactly two path/preview targets")
+    paths, markers = [], []
+    for target in targets:
+        name, marker = target["path"], target["preview"]
+        if not isinstance(name, str) or not name or not isinstance(marker, str) or not marker.strip():
+            raise ValueError("target path and preview must be nonempty strings")
+        relative = Path(name)
+        path = (root / relative).resolve()
+        if relative.is_absolute() or not path.is_relative_to(root.resolve()) or not path.is_file():
+            raise ValueError(f"target must be an existing file under the root: {name}")
+        paths.append(path)
+        markers.append(marker)
+    if paths[0] == paths[1] or paths[0].name == paths[1].name:
+        raise ValueError("selection targets must have distinct paths and names")
+    if any(a in b for a, b in ((markers[0], markers[1]), (markers[1], markers[0]))):
+        raise ValueError("preview markers must be distinct and nonoverlapping")
+    contents = [path.read_text(encoding="utf-8") for path in paths]
+    if any(markers[i] not in contents[i] or markers[1-i] in contents[i] for i in range(2)):
+        raise ValueError("each preview marker must occur only in its own target")
+    return {"filter": query, "targets": [{"path": str(path.relative_to(root.resolve())), "preview": marker}
+                                           for path, marker in zip(paths, markers)]}
+
+
+def validate_groups(groups: list[str], owned: bool, case: dict | None) -> None:
+    if not owned and any(group in groups for group in ("directory-query", "directory-traverse")):
+        raise ValueError("directory-query/traverse require the deterministic default corpus")
+    if not owned and "directory-selection" in groups and case is None:
+        raise ValueError("custom-root directory-selection requires --selection-case")
+    if case is not None and (owned or "directory-selection" not in groups):
+        raise ValueError("--selection-case requires custom-root directory-selection")
+
+
 def manifest(corpus: Path, source: Path, owned: bool) -> dict:
     paths = sorted(corpus.iterdir()) if owned else [source]
     entries = [{"path": str(path.relative_to(corpus)),
@@ -433,7 +475,7 @@ def run(args, group: str, width: int, source: Path, corpus: Path, owned_fixture:
     return result
 
 
-def main() -> None:
+def argument_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, required=True)
     parser.add_argument("--group", choices=(*GROUPS, "source-fold"), action="append")
@@ -445,6 +487,12 @@ def main() -> None:
     parser.add_argument("--pace-ms", type=float, default=50)
     parser.add_argument("--dump-every", type=int, default=10,
                         help="Validate and dump each bounded chunk (default: 10 operations).")
+    parser.add_argument("--selection-case", type=Path, help="JSON file declaring two root-relative targets and preview markers")
+    return parser
+
+
+def main() -> None:
+    parser = argument_parser()
     args = parser.parse_args()
     if args.samples < 1 or args.pace_ms < 0:
         parser.error("samples must be positive and pace-ms nonnegative")

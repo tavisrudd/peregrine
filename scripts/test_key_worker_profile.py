@@ -1,5 +1,6 @@
 """Offline census joins and lifecycle guards; no viewer or tracing is started."""
 import subprocess
+import sys
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -54,6 +55,34 @@ def payload():
 
 
 class KeyWorkerTests(unittest.TestCase):
+    def test_explicit_directory_case_contract_and_existing_importers(self):
+        sys.path.insert(0, str(Path(__file__).parent))
+        try:
+            import interaction_latency_check as latency
+            import link_interaction_latency_check as link
+            root = Path(__file__).resolve().parent
+            case = {"filter": "", "targets": [
+                {"path": "key_worker_profile.py", "preview": "def collect(args):"},
+                {"path": "interaction_latency_check.py", "preview": "def selection_case("}]}
+            declared = latency.selection_case(root, case)
+            latency.validate_groups(["xd-open", "directory-selection"], False, declared)
+            self.assertIs(link.TimingViewer, latency.TimingViewer)
+            self.assertEqual(latency.argument_parser().parse_args(
+                ["--binary", "viewer", "--selection-case", "case.json"]).selection_case,
+                Path("case.json"))
+            for groups in (["directory-query"], ["directory-traverse"], ["directory-selection"]):
+                with self.assertRaises(ValueError):
+                    latency.validate_groups(groups, False, None)
+            for broken in (
+                {"targets": [case["targets"][0], case["targets"][0]]},
+                {"targets": [case["targets"][0], {"path": "missing", "preview": "missing"}]},
+                {"targets": [case["targets"][0], {**case["targets"][1], "preview": "def"}]},
+            ):
+                with self.assertRaises(ValueError):
+                    latency.selection_case(root, broken)
+        finally:
+            sys.path.pop(0)
+
     def test_request_spans_do_not_double_count_one_pool_submission(self):
         result = census.analyze_case(payload(), census.KernelTrace(kernel_events()))
         summary, = result["event_summaries"]
