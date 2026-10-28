@@ -1819,8 +1819,13 @@ Content matching defaults to one physical line, with CRLF terminators removed.
 The named =core/directory-search-content-scope= command (=M-s=) switches that
 window between line and whole-file predicates. Both use the same compiled
 language. The backend lists raw NUL-delimited paths through the shared rg policy,
-filters them with the path predicate, and runs bounded argument batches with a
-compiler-owned conservative positive prefilter. Final matching uses coherent,
+filters them with the path predicate, and runs serial argument batches of at
+most 128 paths with a compiler-owned conservative positive prefilter. Batches
+target 32 KiB of path arguments, allowing one oversized path alone. Each query
+generation owns at most one child group at once and submits two readers per
+process. Cancelled generations and unretired readers can overlap without a
+fixed bound across replacements; the pool's three resident I/O threads bound
+retention, while overflow threads exit after their job. Final matching uses coherent,
 bounded resource snapshots. A file appears once at its first matching location.
 Verification bounds do not bound rg's file reads or process RSS; child processes
 have deadlines and cancellation, and preexisting oversized files are excluded

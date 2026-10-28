@@ -757,6 +757,15 @@ Dropping receivers releases blocked sends; cancellation and process-group
 teardown close owned pipes, and a reader stop token also ends discard loops.
 Exit drains have explicit deadlines even when their queue stays nonempty.
 
+Directory content queries run their rg listing and prefilter batches serially,
+with at most one owned child group per query generation and two I/O readers
+per process. The pool retains three resident I/O threads; overflow threads
+exit after their job, so this resident capacity is not a thread-start cap.
+Cancelled generations may overlap, and command return or pipe disconnection
+does not prove that a reader has advertised idle or exited. Without explicit
+limits on concurrent generations and reader retirement backlog, there is no
+fixed bound across replacements or arbitrarily many directory owners.
+
 Approved complete stdout budgets are 256 MiB for Git blob, commit and delta
 output, 64 MiB for project/ID path lists and link-repair Git output, and 1 MiB
 for file-info Git summaries and LSP status. Existing directory, zoxide and
