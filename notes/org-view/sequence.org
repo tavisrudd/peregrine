@@ -151,6 +151,7 @@ lowest risk to highest.
 :ADDED: [2026-10-05 Mon 19:36]
 :END:
 
+- [[file:../C793/index.org][C793]] — Per-interpretation syntax threads through =spawn_service= (Tavis decision, 2026-10-28).
 - [[file:../C729/index.org][C729]] — Stable shared header row across wrapped headings.
 - [[file:../C933/index.org][C933]] — Links in the tree and header row: hover, follow and preview.
 - [[file:../C664/index.org][C664]] — Narrow retained directory results and reuse content listings.

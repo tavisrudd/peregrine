@@ -1198,6 +1198,10 @@ and colour follow the source-view wrap sigil under card C895).
   highlighting moves from one dedicated thread per source buffer or preview to
   a shared owner that runs several syntax sessions in bounded turns, designed
   first for review. Work: [[file:../notes/C793/index.org][C793]].
+  User decision on C793's design, 2026-10-28: keep one syntax thread per
+  source interpretation, started through =WorkerJob::spawn_service= instead
+  of the raw spawn path; the shared cooperative owner (sticky owners with
+  bounded turns) is parked.
 
 
 ** Compiled startup image

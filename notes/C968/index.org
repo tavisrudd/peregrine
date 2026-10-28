@@ -1,0 +1,61 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C968
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C793 decision 2026-10-28: per-interpretation spawn_service threads now; the cooperative two-owner rewrite (500-850 lines) is parked
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 0285ec3f-d93a-4d9c-a4e8-7cb300e9ecfd
+:ID: org:01a18371-f0ed-7293-b519-6a3b99826ea3
+:ADDED: [2026-10-28 Wed 09:57]
+:END:
+#+title: C968 — Cooperative shared syntax owner
+#+filetags: :parked:
+#+date: 2026-10-28
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a18371-f0ed-7293-b519-6a3afbda5c34
+:ADDED: [2026-10-28 Wed 09:57]
+:END:
+
+Global, source highlighting in source views and source previews. After
+C793, each source interpretation runs its syntax highlighting on its own
+thread, started through =WorkerJob::spawn_service=. Many open sources or
+previews therefore mean many threads and their startup cost.
+
+Target: the shared owner C793 designed: two sticky owners that run several
+syntax sessions in bounded cooperative turns, with resumable syntect stepping
+in =ChunkHighlighter= and resumable tree-sitter window parsing in
+=ts_colour=. The design, its fairness, cancellation and retention contracts,
+the implementation split and the regression gates are in C793's
+=Owner alternatives=, =Transition review= and =Review package= tasks. The
+estimate is 500 to 850 lines.
+
+Origin: Tavis's C793 decision on 2026-10-28 chose per-interpretation service
+threads now and parked this rewrite. Promote it only if thread count or
+startup cost of the per-interpretation threads becomes a measured problem.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a18371-f0ed-7293-b519-6a39a2829da4
+:ADDED: [2026-10-28 Wed 09:57]
+:END:
+
+Define allowed paths and acceptance evidence when the card is promoted, from
+C793's implementation split.
+
+* TODO Shared owner implementation
+:PROPERTIES:
+:ID: org:01a18371-f0ec-76ed-9729-82f932c0eccc
+:ADDED: [2026-10-28 Wed 09:57]
+:END:
+
+Refine this headline into a short, concrete outcome or unit of work before
+dispatch. Put dependencies in Context and detailed steps and the stopping
+condition in this task body.
+
+Keep task notes under the relevant TODO heading. Add reports and pinned
+=file-rev:= links here as work proceeds.

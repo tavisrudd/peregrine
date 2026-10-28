@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C793
 :LANE:     org-view
-:TODO_STATE: WAITING
+:TODO_STATE: NEXT
 :MODE:     CONTRACT
 :ORIGIN:   Split from C775 refinement (2026-10-21): agent-proposed architecture, parked until the user promotes it
 :CREATED_BY: opus-5.5-medium
@@ -36,6 +36,10 @@
   Note: Tavis: owner count and cooperative turns (Decision package)
   Agent: opus-5.5-medium
   Session-ID: 709ab492-e1e9-4f79-acb0-dff21820886f
+- Card state WAITING → NEXT [2026-10-28 Wed 09:57]
+  Note: Tavis 2026-10-28: per-interpretation spawn_service threads; cooperative owner parked as C968
+  Agent: opus-5.5-medium
+  Session-ID: 0285ec3f-d93a-4d9c-a4e8-7cb300e9ecfd
 :END:
 :CLOCK:
 CLOCK: [2026-10-21 Wed 19:45]--[2026-10-21 Wed 19:48] => 0:03
@@ -874,6 +878,20 @@ finished rebased tip and its prescribed affected-path performance guard;
 core 17 remains the assigned counter core. Any latency run still needs the
 supervisor's quiet-host go-ahead. No new measurement workload or benchmark
 acceptance claim is introduced by this design.
+
+* TODO Per-interpretation service threads
+:PROPERTIES:
+:ID: org:01a18372-0dc1-76a1-9ae2-756260ba43ff
+:ADDED: [2026-10-28 Wed 09:57]
+:END:
+User decision (Tavis, 2026-10-28): take the per-interpretation fallback from
+the decision package. Each source interpretation keeps its own syntax thread,
+now started and owned through =WorkerJob::spawn_service= rather than the raw
+spawn path; no owner table, ring or cooperative turns. Slices 1 and 2 of the
+implementation split are not done; slice 3 adapts the existing service loop
+to =spawn_service=, and slice 4 removes the replaced raw spawn path. The
+design estimate is 30 to 70 lines. The cooperative shared owner is parked
+(see the follow-up card).
 
 * COMMENT grooming
 :PROPERTIES:
