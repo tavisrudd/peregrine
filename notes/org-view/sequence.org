@@ -59,6 +59,7 @@ These reproduction additions prioritize resource validation and wrong window
 or point state, then rejected content updates and lost narrow table cells.
 Cross-checkout fixture contamination follows the viewer-facing defects.
 
+
 ** 2. Small fixes
 :PROPERTIES:
 :ID: org:01a10f11-a84b-725d-a015-f98055193332
@@ -75,8 +76,9 @@ lowest risk to highest.
 - [[file:../C756/index.org][C756]] — Source-view readiness and styling lookups per frame.
 - [[file:../C762/index.org][C762]] — Views prepare the pages above and below while idle.
 - [[file:../C794/index.org][C794]] — Skip the tree layout when discovery finishes without a visible change.
-- [[file:../C958/index.org][C958]] — Shared recording decorators for entry trait tests.
+- [[file:../C958/index.org][C958]] — Shared test decorators and gated-worker helper.
 - [[file:../C959/index.org][C959]] — Retained-bytes capability for preview providers.
+- [[file:../C960/index.org][C960]] — Post-presentation admission reaches overlay entry windows.
 - [[file:../C748/index.org][C748]] — Document previews render only the rows the pane shows.
 - [[file:../C667/index.org][C667]] — Share retained document rows with search, highlights and resize.
 - [[file:../C672/index.org][C672]] — Share the syntax capture colour table across source views.

@@ -1,0 +1,80 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C961
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   C761 freshness stop and codex-5 reproduction 2026-10-27
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 709ab492-e1e9-4f79-acb0-dff21820886f
+:ID: org:01a18121-8e01-74ca-b256-6457c511862e
+:ADDED: [2026-10-27 Tue 23:10]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-27 Tue 23:10]
+  Agent: opus-5.5-medium
+  Session-ID: 709ab492-e1e9-4f79-acb0-dff21820886f
+:END:
+#+title: C961 — Kept and buried previews show stale content after the file changes
+#+date: 2026-10-27
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a18121-8e01-74ca-b256-6456215bb907
+:ADDED: [2026-10-27 Tue 23:10]
+:END:
+
+Where: picker previews, global through the shared =Preview= owner in
+=src/tui/preview.rs=; reproduced in the =x d= directory picker and the
+=C-x b= buffer switcher.
+
+Today, when a file whose preview was shown earlier changes on disk while
+another candidate is selected, selecting it again shows the old content.
+In =x d=, =put_away= keeps the loaded provider in =Preview::kept=; on the
+revisit =select_inner= matches it with =Target::same_buffer= (path, revision
+and producer identity, plus a source stamp only when one is present), calls
+=land_retained= and returns without a new load. An ordinary start landing has
+no stamp, and =ready_candidate= checks geometry and styling, not disk state.
+=C-x b= takes the same path through buried buffers. The file monitor in
+=src/tui/file_monitor.rs= subscribes only to displayed resources, so nothing
+invalidates a kept or buried provider. Reopening the picker shows the new
+content, which proves it renders.
+
+Why it matters: the preview silently shows wrong file contents, and C761's
+neighbour prefetch cannot land until reuse is proven current.
+
+Target: a kept or buried provider is never shown after its file changed.
+One shared freshness rule in the =Preview= reuse path covers every host;
+no stat or other system call on the UI thread per key; a changed file takes
+the ordinary fresh load. Prefer extending the existing file monitor to cover
+retained preview resources, or the existing source stamp comparison, over a
+new mechanism.
+
+Reuse: =Preview::kept=, =Target::same_buffer=, =land_retained=, the file
+monitor's subscription and change events, and the reproduction steps
+recorded under the last task of [[file:../C761/index.org][C761]].
+
+Origin: C761's freshness stop and codex-5's reproduction on main 7eb2b19f,
+2026-10-27.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a18121-8e01-74ca-b256-6455f740dd60
+:ADDED: [2026-10-27 Tue 23:10]
+:END:
+
+Define allowed paths and acceptance evidence before implementation.
+
+* TODO Kept and buried previews show stale content after the file changes
+:PROPERTIES:
+:ID: org:01a18121-8e01-74ca-b256-64543df7f4b0
+:ADDED: [2026-10-27 Tue 23:10]
+:END:
+
+Refine this headline into a short, concrete outcome or unit of work before
+dispatch. Put dependencies in Context and detailed steps and the stopping
+condition in this task body.
+
+Keep task notes under the relevant TODO heading. Add reports and pinned
+=file-rev:= links here as work proceeds.

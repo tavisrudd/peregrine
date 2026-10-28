@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C761
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: WAITING
 :MODE:     CONTRACT
 :ORIGIN:   User 2026-10-21
 :CREATED_BY: opus-5.5-medium
@@ -13,6 +13,13 @@
 :END:
 :CLOCK:
 CLOCK: [2026-10-21 Wed 17:24]--[2026-10-21 Wed 17:25] => 0:01
+CLOCK: [2026-10-27 Tue 22:24]--[2026-10-27 Tue 22:25] => 0:01
+CLOCK: [2026-10-27 Tue 22:27]--[2026-10-27 Tue 22:27] => 0:00
+CLOCK: [2026-10-27 Tue 22:28]--[2026-10-27 Tue 22:41] => 0:13
+CLOCK: [2026-10-27 Tue 22:52]--[2026-10-27 Tue 22:55] => 0:03
+CLOCK: [2026-10-27 Tue 22:56]--[2026-10-27 Tue 22:57] => 0:01
+CLOCK: [2026-10-27 Tue 22:57]--[2026-10-27 Tue 23:05] => 0:08
+CLOCK: [2026-10-27 Tue 23:06]--[2026-10-27 Tue 23:09] => 0:03
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -31,6 +38,52 @@ CLOCK: [2026-10-21 Wed 17:24]--[2026-10-21 Wed 17:25] => 0:01
 - Card state TODO → STARTED [2026-10-27 Tue 22:24]
   Agent: opus-5.5-medium
   Session-ID: 709ab492-e1e9-4f79-acb0-dff21820886f
+- Clock-in [2026-10-27 Tue 22:24]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180f7-8a39-7540-926d-71b6df72683b
+- Clock-out [2026-10-27 Tue 22:25]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180f7-8a39-7540-926d-71b6df72683b
+- Clock-in [2026-10-27 Tue 22:27]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180f7-8a39-7540-926d-71b6df72683b
+- Clock-out [2026-10-27 Tue 22:27]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180f7-8a39-7540-926d-71b6df72683b
+- Clock-in [2026-10-27 Tue 22:28]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180f7-8a39-7540-926d-71b6df72683b
+- Clock-out [2026-10-27 Tue 22:41]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180f7-8a39-7540-926d-71b6df72683b
+- Clock-in [2026-10-27 Tue 22:52]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180f7-8a39-7540-926d-71b6df72683b
+- Clock-out [2026-10-27 Tue 22:55]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180f7-8a39-7540-926d-71b6df72683b
+- Clock-in [2026-10-27 Tue 22:56]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180f7-8a39-7540-926d-71b6df72683b
+- Clock-out [2026-10-27 Tue 22:57]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180f7-8a39-7540-926d-71b6df72683b
+- Clock-in [2026-10-27 Tue 22:57]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180f7-8a39-7540-926d-71b6df72683b
+- Clock-out [2026-10-27 Tue 23:05]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180f7-8a39-7540-926d-71b6df72683b
+- Clock-in [2026-10-27 Tue 23:06]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a180a4-0fbe-74e2-8af1-90974efe9c85
+- Clock-out [2026-10-27 Tue 23:09]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a180a4-0fbe-74e2-8af1-90974efe9c85
+- Card state STARTED → WAITING [2026-10-27 Tue 23:10]
+  Note: needs C961 preview freshness; WIP experiment on branch codex/codex-4/C761
+  Agent: opus-5.5-medium
+  Session-ID: 709ab492-e1e9-4f79-acb0-dff21820886f
 :END:
 #+title: C761 — Pickers prefetch neighbouring previews within a budget
 #+date: 2026-10-21
@@ -42,11 +95,11 @@ CLOCK: [2026-10-21 Wed 17:24]--[2026-10-21 Wed 17:25] => 0:01
 :ADDED: [2026-10-21 Wed 11:08]
 :END:
 
-User decision (2026-10-21): prefetch previews with a bounded budget. A
+User decision: prefetch previews with bounded retention. A
 selection move in a picker loads its preview after the key (2 to 6 ms on the
 worker in the C744 x d report, more for large documents). While the user is
-idle, the picker prepares the previews of the neighbouring candidates (one or
-two above and below the selection), so the next move swaps in a ready preview.
+idle, the picker prepares one neighbouring candidate on each side of the
+selection, so the next move swaps in a ready preview.
 Entry views already retain snapshots speculatively (=cache_retained_bytes=),
 and the zoxide menu reuses kept previews within one menu (C739). Builds on the
 asynchronous preview path of
@@ -60,15 +113,15 @@ category of [[file:../C745/index.org][C745]].
 :END:
 
 Shared preview code (=src/tui/preview.rs=, the entry and picker windows), written
-once for =x d=, =x p=, find-file, =M-z= and the buffer switcher; read
+once, with =x d= as the first adapter; read
 =docs/context/navigation-and-pickers.org=, =docs/context/background-work.org= and
 =performance.org=. Prefetch runs at low priority through =WorkerJob=, is
-cancelled the moment real input needs the worker, and is bounded by a byte
-budget with eviction; reloads, folds, resizes and face changes invalidate
+reconciled after presentation and bounded by the existing retained-provider
+count with eviction; reloads, folds, resizes and face changes invalidate
 prepared previews. Acceptance: a selection move onto a prefetched neighbour
 shows its preview in the same frame as the selection; preview interactions
-in the statistics show the hit rate; idle CPU and resident memory stay within
-the budget; release comparison of selection bursts.
+in the statistics show the hit rate; idle work is finite and retained providers stay within
+the count limit; release comparison of selection bursts.
 
 Refinement (2026-10-21, vetted). Current behaviour: At main =d0367de5=,
 [[file-rev:d0367de5:src/tui/preview.rs][Preview::select_inner and put_away, lines 1552–1600 and 1801–1829]] reuse up to =KEPT_LOADS= (four, line 1012)
@@ -85,12 +138,13 @@ picker candidate sequence. Its neighbour-discovery policy is a separate job.
 
 Recommended split:
 Keep this card as the shared bounded prefetch engine with one entry-window
-integration proving x d/M-z reuse. Put remaining picker adapters and x p link
+integration proving x d reuse; =M-z= is deferred. Put remaining picker adapters and x p link
 neighbour discovery into a follow-up after that contract exists. Do not dispatch
 one implementation covering new accounting, all host discovery and telemetry.
 The existing all-surface gate needs supervisor revision before the split lands.
 
-Allowed paths: =src/tui/preview.rs=, =src/tui/buffer.rs= (generic optional retention accounting),
+Allowed paths: =src/tui/preview.rs=, =src/tui/interaction_timing.rs=
+(existing preview event fact), =src/tui/navigation.rs= (post-presentation call), =src/tui/buffer.rs= (generic optional retention accounting),
 =src/tui/entry_view.rs= (neighbour-target adapter),
 =src/tui/frame_state.rs= (existing idle/admission boundary only),
 =src/tui/tests/frame_present.rs=,
@@ -103,45 +157,211 @@ loading/readiness, a second loader or preview cache, global speculative workers,
 and treating retained-byte accounting as total RSS or peak worker memory.
 
 Done when:
-- [ ] Approved dependencies and split are recorded, including an explicit
-  byte cap and candidate radius. Unsupported size accounting declines prefetch.
+- [ ] Approved dependencies and split are recorded, including the existing
+  retained-provider count limit and one neighbour on either side.
 - [ ] A failing-on-main gated test prepares an entry neighbour during idle,
   then selects it and paints its complete preview in the selection's first
   frame without starting another foreground load.
 - [ ] One shared low-priority WorkerJob at a time uses the existing preview
-  loading/preparation path. Real input revokes speculative work immediately
-  without waiting for it; late results cannot adopt or evict active providers.
-- [ ] Generic accounting covers retained provider capacity and eviction;
-  pending and ready speculation are bounded. Reload/resource, folds, dimensions,
-  faces and owner generations invalidate admission. Oversized results are
-  rejected and retired through existing ownership paths.
+  loading/preparation path. The next presentation reconciles changed selection
+  or key and cancels or retires stale work; foreground loading of its target
+  drops the speculative job. Late results cannot adopt or evict active providers.
+- [ ] Pending and ready speculation are count-bounded within the existing
+  =Preview::kept= limit and use its eviction and retirement paths. Reload,
+  resource, folds, dimensions, faces and owner generations invalidate admission.
 - [ ] No more idle work is admitted after the finite neighbour set is exhausted.
-  Tests cover cancellation, stale result, eviction, oversize/unknown cost,
-  resize/retheme and cache hit/miss without unbounded retry or polling loops.
+  Tests cover cancellation, stale result, eviction, resize/retheme and cache
+  hit/miss without unbounded retry or polling loops.
 - [ ] Hit/miss facts connect to C745's agreed preview event without creating
   input samples for idle speculation; defer that integration if C745 is absent.
-- [ ] Private-terminal x d/M-z checks at 100 and 54 columns show unchanged
+- [ ] Private-terminal x d checks at 100 and 54 columns show unchanged
   input and complete previews, with opened screenshots. Warm bookkeeping
-  allocates nothing outside explicitly budgeted preparation.
+  allocates nothing outside explicitly bounded preparation.
 - [ ] One named comparison, neighbour-selection bursts A/B, uses the retained
   interleaved/A-A recipe, output parity and approved quiet-host wall timing.
-  Record accounted retained bytes, peak-memory limitations and finite idle-work
-  counts. Standard code/docs checks pass.
+  Record the count bound, peak-memory limitations and finite idle-work counts.
+  Standard code/docs checks pass.
 
-Stop and record if: The preview budget cannot be accounted generically; cancellation needs blocking
-UI; a hit still needs fresh unbounded preparation; cache freshness requires
+Stop and record if: Cancellation needs blocking UI; a hit still needs fresh unbounded preparation; cache freshness requires
 file I/O on UI; dependencies are absent; or the requested all-surface gate
 cannot be narrowed. Do not implement per-host caches or duplicate loaders.
 
-Decisions (supervisor, 2026-10-21): the split is approved: the shared engine plus the entry-view adapter first; other hosts and the definition of x p's neighbouring links come later. One candidate on each side of the selection. Budget: 16 MB of accounted retained preview bytes as a named constant, with eviction; it is a retention budget, not an RSS guarantee. Depends on C751; the statistics hit rate waits on C745.
+Historical decisions (supervisor, 2026-10-21; byte budget superseded below): the split is approved: the shared engine plus the entry-view adapter first; other hosts and the definition of x p's neighbouring links come later. One candidate on each side of the selection. Budget: 16 MB of accounted retained preview bytes as a named constant, with eviction; it is a retention budget, not an RSS guarantee. Depends on C751; the statistics hit rate waits on C745.
 
-* TODO Contract and budget
+* DONE Contract and budget
 :PROPERTIES:
 :ID: org:01a15fa6-256c-7654-ac90-b68b65bccb26
 :ADDED: [2026-10-21 Wed 11:08]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-27 Tue 22:41] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180f7-8a39-7540-926d-71b6df72683b
+:END:
 
-Approve the split, dependencies, accounting and invalidation key; add bounded cancellation/eviction regression fixtures.
+Record the split, dependencies, count bound and invalidation key; add bounded
+cancellation and eviction regression fixtures.
+
+The speculative admission key must bind the exact target (including producer
+identity, landing and search), owner window and generation, resource revision,
+fold state, geometry and picker policy, and face generation. The next presentation reconciles selection, reload, folds, resize, retheme
+and owner changes and revokes mismatched in-flight work. Foreground loading
+for its target drops the speculative job. A result may enter =kept= only if its captured key remains current;
+selection takes a ready candidate through ordinary readiness and publication.
+The total retained and in-flight speculative slots share the four-provider
+=kept= limit, with no more than one neighbour on each side. Reserve a slot
+before starting the one in-flight job; cancellation never joins it. Completed
+speculative candidates share the existing eviction order. This is
+a count bound, not a bound on bytes, peak memory or worker allocations.
+
+** Contract result
+:PROPERTIES:
+:ID: org:01a18107-271e-70ed-9b43-b15ee4f060fb
+:ADDED: [2026-10-27 Tue 22:41]
+:END:
+The count and invalidation contract above governs the shared engine. C751
+readiness and C745 preview events are present; the preview event has no hit/miss
+field yet, so the shared prefetch task must add that fact to the existing event.
+The baseline fixtures in =dcc59d09= cover oldest-provider count eviction and
+nonblocking cancellation of a gated foreground load followed by a new selection.
+Speculative cancellation and admission remain for the shared prefetch task.
+The focused preview suite, formatting, clippy and full workspace tests pass.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a180f8-2ad7-75c3-97e7-30f855f47a9a
+:ADDED: [2026-10-27 Tue 22:25]
+:END:
+The approved scope is the shared engine and entry adapter, with one neighbour
+on either side within the existing retained-provider count limit. C751 readiness and C745
+preview events exist on the assigned main tip; verify whether the event has a
+hit/miss fact before connecting it, without changing the collector.
+
+The existing shared owner is =Preview= in
+[[file-rev:d0367de5:src/tui/preview.rs][preview.rs]]: =load_request= delegates to the single navigation loader,
+=prepare_candidate= and =ready_candidate= own readiness, and =kept= and
+=put_away= own reuse and eviction. Extend that owner and its existing retention,
+not a second loader or cache. =AuxiliaryPreview= already wraps it. Entry target
+discovery belongs only at the existing =preview_target= adapter boundary.
+
+The scan also found entry =cache_retained_bytes= and =SpeculativeOpen= for
+directory opening, selection-session byte accounting, source viewport prefetch,
+and =WorkerJob::spawn_low_priority=. These serve different owners or purposes;
+reuse the worker without merging their separate retention policies.
+
+First establish the count bound and a key covering target/resource and owner
+generations, folds, geometry and faces. Add focused cancellation and eviction
+fixtures. Stop if cancellation requires blocking or freshness requires UI I/O.
+
+Then admit at most one low-priority job at the existing idle boundary, reconcile
+it after presentation and reuse the ordinary preparation and publication path.
+Track attempted neighbours per valid key so exhausted or rejected candidates
+do not retry indefinitely. Finally add the entry adapter and a gated first-frame
+test in its own frame-present section, plus hit/miss and allocation coverage.
+Check both terminal widths and run the card's single retained comparison after
+quiet-host authorization; document its retention and peak-memory limits.
+
+** Plan review 2026-10-27
+:PROPERTIES:
+:ID: org:01a180fa-14ff-77fc-9bd3-dae19a60809d
+:ADDED: [2026-10-27 Tue 22:27]
+:END:
+The later supervisor decision supersedes this review's byte-budget terms.
+Approve for the contract task. No defects. Independently checked code at
+=0b55ef36=; no builds.
+
+1. Shared retention: =Preview= owns =kept=, =put_away=, selected/pending
+   candidates and the ordinary =load_request= route. Extend that same cache
+   with byte accounting/eviction, including the new pending job and ready
+   products. =AuxiliaryPreview= wraps this engine; it is not another cache.
+   The plan introduces no host-specific loader or copy of =SpeculativeOpen=,
+   whose provisional directory-opening products have a different owner.
+2. Readiness and publication: =prepare_candidate= and =ready_candidate=
+   remain the one preparation/admission path. C751's asynchronous host
+   policy and complete-old-preview/refit holds exist on this tip. A
+   speculative hit must preserve those checks and prove complete readiness
+   in the first selected frame, without weakening freshness or treating
+   mere worker completion as publication. Reuse existing gated preview and
+   frame-present fixtures rather than creating duplicate gate machinery.
+3. Telemetry: C745's =PreviewEvent= exists and begins in =select_inner=
+   before local/cache/worker branches; exact selected-generation flush ends
+   it. Its current fields/API contain no dedicated hit/miss fact. The plan
+   explicitly calls for verifying that contract before connecting telemetry.
+   Use the same selected-request event for any agreed fact; idle speculation
+   must create no input/preview sample. If hit-rate reporting needs an
+   unapproved collector/event change, record that boundary and defer/report
+   it rather than silently extending scope or claiming the gate complete.
+4. Budget and lifecycle: =WorkerJob::spawn_low_priority= exists. Generic
+   provider-capacity accounting does not exist yet, so establishing the
+   optional contract is necessary first work, not an existing capability.
+   Unknown/oversized costs must decline speculation. The approved 16 MiB
+   accounted retention cap, one neighbour each side, one job, finite attempted
+   set, nonblocking input cancellation and stale-result retirement remain
+   explicit. No new RSS guarantee or budget merger is proposed.
+5. Adapter and gate: entry target construction already lives at
+   =preview_target=; only neighbour-target discovery belongs there. Keep
+   preparation, cancellation, accounting and hit handling in =Preview= so
+   future hosts use the same engine. The approved first slice wires entries
+   for x d/M-z; remaining host adapters and x p discovery remain deferred.
+   Frame-state edits stay at existing idle/input admission. The named
+   =neighbour-selection bursts A/B=, first-frame gated hit, bounded idle
+   work/accounting, allocation checks and 100/54 terminal acceptance remain
+   this card's gate, with quiet-host approval before wall timing.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a180fa-7cfd-7693-9c6c-584c53ef0422
+:ADDED: [2026-10-27 Tue 22:27]
+:END:
+The generic retained-provider budget cannot be established within the allowed
+paths. The preview owner holds =Provider<Buffer>=; document providers retain
+renderer, shared render and interpretation state, while source providers retain
+private row, syntax and projection caches. The existing entry snapshot
+=cache_retained_bytes= covers directory facts, not those provider allocations.
+No generic capacity API for these provider-owned structures was found. Counting
+only resource bytes or =size_of= would undercount; returning unknown for both
+providers safely declines speculation but cannot satisfy the first-frame hit.
+
+May the scope be expanded to add capacity accounting at the actual document,
+source, render and resource owners, with unknown for any unaccountable state?
+The exact affected paths need investigation, and the change may warrant its
+own bounded card. The C761 stop rule forbids working around this limit.
+
+Supervisor decision (2026-10-27): no scope expansion. Defer generic retained
+bytes capability to [[file:../C959/index.org][C959]]. C761 uses the existing =Preview::kept=
+count bound, including at most one prefetched neighbour on either side; they
+evict like other kept providers. Cancel speculation when selection moves on.
+
+** Review 2026-10-27
+:PROPERTIES:
+:ID: org:01a1810c-275e-7034-af0d-4324cf7377f6
+:ADDED: [2026-10-27 Tue 22:46]
+:END:
+Land =dcc59d09= for the contract task only. No defects.
+
+1. Ownership and scope: the commit adds only tests in
+   [[file-rev:dcc59d09:src/tui/preview.rs][the existing preview owner]].
+   =Preview::kept= and =put_away= remain the sole provider-retention path;
+   no second cache, loader, admission path or per-host behavior appears.
+   The contract follows the revised count-only decision: four shared slots,
+   at most one neighbour each side, with byte accounting deferred to C959.
+2. Fixture reuse: both cases extend =auxiliary_tests= using its existing
+   =target= and =settle= helpers. Cancellation uses the existing
+   =gate_requests_for_test= and ordinary loader gate; it does not recreate
+   C763's gated cancellation worker. The eviction case checks the limit and
+   oldest-provider retirement, while cancellation checks that a later
+   selection becomes ready without retaining the cancelled target.
+3. Readiness and telemetry: the ordinary =prepare_candidate= and
+   =ready_candidate= path and C745's =PreviewEvent= remain unchanged. This
+   commit establishes baseline coverage, not speculative reuse or hit/miss
+   reporting. The next task must extend those existing owners.
+4. Validation: transplanted both added tests onto the assigned main base,
+   =7eb2b19f=, and ran each through =scripts/guarded-cargo=: both pass.
+   Neither is a failing-on-main prefetch regression; production code is
+   identical to the assigned base. The card correctly leaves its gated
+   idle-neighbour/first-selection-frame test, speculative cancellation and
+   admission, telemetry, terminal checks and comparison open for later tasks.
+   No UI behavior changes in this test-only commit.
 
 * TODO Shared prefetch
 :PROPERTIES:
@@ -151,6 +371,74 @@ Approve the split, dependencies, accounting and invalidation key; add bounded ca
 
 admit one idle neighbour job through Preview and reuse its ready candidate through ordinary selected-target publication.
 
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a18114-17dc-759d-a326-be7b8135013c
+:ADDED: [2026-10-27 Tue 22:55]
+:END:
+The immediate real-input cancellation gate has no shared owner boundary in the
+allowed paths. =Preview= owns the proposed =WorkerJob=, while both terminal
+input paths in [[file-rev:0b55ef36:src/tui.rs][the event loop]] call =FrameInput::admit_input= without access
+to navigation or the overlay preview. The existing =WorkerJob= cancellation
+handle is private to the job, and the post-presentation boundary calls
+=Navigation::after_entry_present= outside the allowed paths. Selection-only
+cancellation would miss unrelated keys, mouse and paste; starting from a
+regular frame poll would not establish that input is idle.
+
+May this task extend the event-loop input and idle admission boundaries in
+=src/tui.rs= (and, if needed, =navigation.rs=), keeping the job and retained
+providers in =Preview=? Alternatively, please identify an existing boundary
+that supplies both the preview owner and the real-input/idle proof. No
+implementation or build was started for this task.
+
+Supervisor decision (2026-10-27): call the shared prefetch beside directory
+speculation at =Navigation::after_entry_present=. Only that call is allowed
+in =navigation.rs=; do not change the event loop or input admission. Reconcile
+the finite job at the next presentation and drop it when foreground loading
+for the same target starts, as the revised gate states.
+
+** Question on zoxide ownership
+:PROPERTIES:
+:ID: org:01a18115-e8b1-726b-af98-0126ebf1c776
+:ADDED: [2026-10-27 Tue 22:57]
+:END:
+The approved =Navigation::after_entry_present= boundary can reach the entry
+window owned by navigation, but =M-z= owns its entry window inside the frame
+overlay. The existing =poll_frame_boundary= in
+[[file-rev:0b55ef36:src/tui/preview.rs][preview.rs]] can reach that overlay, but runs before presentation and is not
+the approved post-presentation boundary. The current card gate explicitly
+requires both =x d= and =M-z=; a navigation-only call cannot admit =M-z=
+neighbours. The same issue applies to reconciling that overlay on presentation.
+
+Should the current task cover =x d= only and defer the =M-z= adapter, or may
+the existing frame presentation boundary pass the overlay to the shared
+admission? The requested gate cannot otherwise be met within the approved
+paths. No partial source changes remain.
+
+Supervisor decision (2026-10-27): cover =x d= only and defer the =M-z=
+adapter. A follow-up will share post-presentation admission for navigation and
+frame-overlay entry windows, including directory and preview speculation.
+
+** Freshness stop
+:PROPERTIES:
+:ID: org:01a1811d-5a7c-7331-952c-0cc64e95ee12
+:ADDED: [2026-10-27 Tue 23:05]
+:END:
+The shared prefetch experiment reaches a ready neighbour without a foreground
+load, but cannot prove an offscreen file is still current at selection. A
+regression prepares a real Org file, changes it, and selects it; the experiment
+admits the old snapshot instead of starting a fresh load. The focused preview
+suite fails that regression. The visible-file monitor subscribes only to
+displayed resources, and ordinary =land_retained= does not check a start
+landing's file stamp. Entry revision and presentation generations do not prove
+the neighbour's disk state.
+
+A UI metadata check would violate the card's freshness stop rule; a worker
+validation on selection would defer the first-frame hit, and an offscreen
+freshness authority is outside the approved paths. The source changes remain
+uncommitted and include the failing regression; they are an experiment, not a
+ready implementation. No wall-time measurement was run.
+
 * TODO Entry acceptance
 :PROPERTIES:
 :ID: org:01a16102-b133-73c1-889c-a0700ef7f802
@@ -158,6 +446,81 @@ admit one idle neighbour job through Preview and reuse its ready candidate throu
 :END:
 
 supply adjacent entry targets, verify the first-frame hit and finite idle behavior, then run the single comparison and document it.
+
+** Kept preview freshness 2026-10-27
+:PROPERTIES:
+:ID: org:01a18120-a603-70d8-becc-dfb6736bdfa1
+:ADDED: [2026-10-27 Tue 23:09]
+:END:
+Reproduced on unmodified main =7eb2b19f= with a fresh debug build through
+=scripts/guarded-cargo build=. No source changes or commits. Checks used a
+private =tmux -L ov-codex-5 -f /dev/null= server at 100 columns and 30 rows,
+private XDG config/state directories, and two small local Org files. This is
+functional reproduction, not a latency comparison.
+
+Directory-mode reproduction:
+1. Write =A.org= with a heading and =A_ORIGINAL_BODY=; write =B.org= with
+   a heading and =B_ORIGINAL_BODY=. Start =org-view B.org= from their directory.
+2. Press =x d=, then =C-n= to select A. Wait for =A_ORIGINAL_BODY= in the
+   auxiliary preview. Press =C-n= and wait for =B_ORIGINAL_BODY=.
+3. Append =A_CHANGED_WHILE_KEPT_XD_20261027= plus a newline to A on disk,
+   while B remains selected. Verify the marker exists in the disk file.
+4. Press =C-p= to select A again. Its preview shows the old original body;
+   the appended marker is absent, including after three seconds of screen
+   polling. The selected path is A, and its file-information timestamp updates.
+5. Control: cancel with =C-g=, reopen =x d= and select A with =C-n=.
+   The fresh preview shows the appended marker. Thus the marker is renderable
+   in the same pane and was not hidden by folding or clipping.
+
+Buffer-switcher reproduction:
+1. Start a separate viewer as =org-view B.org A.org=, keeping both files in
+   its buffer list. A initially includes the directory-test marker above.
+2. Press =C-x b=, then =C-n= to preview A; wait for its original body.
+   Press =C-p= and wait for B's body.
+3. Append =A_CHANGED_OFFSCREEN_BUFFERS_20261027= plus a newline to A on
+   disk. Press =C-n= to preview A again. Its original body and earlier
+   directory-test marker remain visible, but the new buffer-test marker is
+   absent after three seconds of screen polling.
+4. Control: a fresh viewer opening A directly shows both appended markers.
+
+The two cases share selection and publication code but have distinct retained
+provider branches. In the
+[[file-rev:7eb2b19f:src/tui/preview.rs][preview owner]],
+=put_away= retains loaded providers in =Preview::kept=. On the directory
+revisit, =select_inner= finds =Target::same_buffer=, removes that provider,
+calls =land_retained=, then =set_pending(..., Kept::Loaded)= and returns
+before submitting another load. =same_buffer= checks path/revision and producer
+identity, plus a source hint stamp when present; an ordinary =Landing::Start=
+has no stamp comparison. =Landing::resolve= returns that start landing
+unchanged, and =land_retained= returns true without disk validation.
+=ready_candidate= checks geometry/styling, not current disk bytes.
+
+The buffer switcher uses this same Preview engine through
+[[file-rev:7eb2b19f:src/tui/file_picker.rs][FilePicker::marked_buffers_with_navigation]].
+=show_selection= supplies =Landing::Start=. For an already-open A, its
+provider is normally returned by
+[[file-rev:7eb2b19f:src/tui/navigation.rs][Navigation::reuse]],
+then admitted as =Kept::Buried=; moving away buries it in the navigation
+buffer list rather than proving a =Preview::kept= hit. Runtime/canonical
+applicability in =reuse= does not validate a new disk stamp. Therefore the
+buffer-switcher screen reproduces stale retained content, but is not separate
+runtime proof of the loaded-provider kept branch exercised by =x d=.
+
+The
+[[file-rev:7eb2b19f:src/tui.rs][poll_loop_file_monitor]]
+reconciles only the displayed and displayed parked-window resources, through
+[[file-rev:7eb2b19f:src/tui/file_monitor.rs][FileMonitor::reconcile]].
+Neither offscreen kept previews nor buried providers join that subscription.
+This matches the freshness stop: existing foreground retained reuse already
+admits stale content, independently of the proposed neighbour prefetch.
+
+Five 100-column screenshots were taken and opened: directory A before edit,
+stale A after the kept revisit, fresh directory A after reopening, stale A in
+=C-x b=, and fresh direct A with both markers. The selected rows, preview
+bodies and controls were visible and readable. Screenshots and fixtures are
+disposable; their paths are not required to reproduce the result.
+The private server and its three viewers are stopped; the temporary
+directory, fixtures and screenshots have been removed.
 
 * COMMENT grooming
 :PROPERTIES:

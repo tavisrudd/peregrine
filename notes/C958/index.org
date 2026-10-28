@@ -10,7 +10,7 @@
 :ID: org:01a180f1-3ba0-7400-a815-47d1730f584d
 :ADDED: [2026-10-27 Tue 22:17]
 :END:
-#+title: C958 — Shared recording decorators for entry trait tests
+#+title: C958 — Shared test decorators and gated-worker helper
 #+date: 2026-10-27
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
 
@@ -36,10 +36,18 @@ three of them to record projection bounds.
 Why it matters: every new picker test repeats roughly a hundred lines of
 forwarding code, and the duplicated wrappers hide what each test checks.
 
+The same class recurs beyond the entry traits: a gated-cancellation setup
+(channels, a worker blocked until released, dropping its job, then receiving
+the cancelled error) was copied within =src/tui/entry_view/speculative.rs=
+(merged in C763) and again within =src/directory/tests.rs= (merged in C749),
+each time into a module-local fixture.
+
 Target: one shared test decorator per trait (or one generic recorder) in the
 test module, with options for recording arguments, counting calls and
-gating, wrapping a real or fake inner implementation. Existing tests move
-onto it with their assertions unchanged; test code shrinks overall.
+gating, wrapping a real or fake inner implementation; and one crate-wide
+gated-worker test helper beside =WorkerJob= in =src/worker.rs= that both
+module-local cancellation fixtures move onto. Existing tests move onto them
+with their assertions unchanged; test code shrinks overall.
 
 Reuse: the existing =Snapshot= and =Source= fakes and =counting_window= in
 the =entry_view.rs= tests, and =count_allocations= for allocation checks.
