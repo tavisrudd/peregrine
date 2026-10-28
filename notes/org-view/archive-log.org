@@ -771,6 +771,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-28 Wed 12:01] [[file:../C748/index.org][C748]] — 89dd47a4; review and re-review, screenshots opened
 - [2026-10-28 Wed 12:48] [[file:../C967/index.org][C967]] — 624f906c 5b187a23; review, screenshots opened
 - [2026-10-28 Wed 16:38] [[file:../C761/index.org][C761]] — Shared prefetch 4f762196 fe5bc7a3 6e12f059; Entry acceptance 6af0fc59 (tests only)
+- [2026-10-28 Wed 16:54] [[file:../C963/index.org][C963]] — 64b77d04, bd9a18a9 (preview.rs); supervisor diff check
 * meta
 :PROPERTIES:
 :LANE:     org-view
