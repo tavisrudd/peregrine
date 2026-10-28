@@ -270,6 +270,13 @@ pub(super) struct BodyOverlap {
 }
 
 impl BodyOverlap {
+    pub fn map_row(self, row: usize) -> Option<usize> {
+        let offset = row.checked_sub(self.accepted)?;
+        (offset < self.len)
+            .then(|| self.current.checked_add(offset))
+            .flatten()
+    }
+
     /// Prove correspondence without granting authority to either row range.
     /// The caller must still check coverage and accepted surface ownership.
     pub fn between(accepted: &PaintRecord, current: &PaintRecord) -> Option<Self> {
@@ -604,6 +611,7 @@ impl From<&Witness> for ProofRegion {
     }
 }
 /// A kept producer region admits old proofs without visiting its rows.
+#[derive(Clone)]
 struct KeptProof {
     rect: Rect,
     witness: Witness,
@@ -613,14 +621,13 @@ struct KeptProof {
 }
 impl KeptProof {
     fn admits(&self, row: usize, column: usize, cell: &DecodedCell<'_>, epoch: u64) -> bool {
-        let body = self.rect;
-        epoch >= self.since
-            && cell.owner == &self.witness
-            && row >= body.y
-            && row < body.y.saturating_add(body.height)
-            && column >= body.x
-            && column < body.x.saturating_add(body.width)
-            && !self.painted.contains(&Some(row))
+        self.valid_row(row, epoch) && cell.owner == &self.witness && self.contains_column(column)
+    }
+    fn contains_column(&self, column: usize) -> bool {
+        column >= self.rect.x && column < self.rect.x.saturating_add(self.rect.width)
+    }
+    fn valid_row(&self, row: usize, epoch: u64) -> bool {
+        epoch >= self.since && self.row(row)
     }
     fn row(&self, row: usize) -> bool {
         row >= self.rect.y
@@ -641,15 +648,25 @@ struct Image {
     paint: Vec<PaintRecord>,
 }
 impl Image {
+    fn lease(&self, witness: &Witness) -> Option<&KeptProof> {
+        self.kept_index
+            .get(&ProofRegion::from(witness))
+            .and_then(|index| self.kept.get(*index))
+            .filter(|kept| kept.witness == *witness)
+    }
+    fn valid_row(&self, row: usize, epoch: u64, lease: Option<&KeptProof>) -> bool {
+        epoch == self.epoch || lease.is_some_and(|kept| kept.valid_row(row, epoch))
+    }
     fn cell(&self, row: usize, column: usize) -> Option<DecodedCell<'_>> {
         let source = self.rows.get(row)?;
         let cell = source.cell(column)?;
-        (source.epoch == self.epoch
-            || self
-                .kept_index
-                .get(&ProofRegion::from(cell.owner))
-                .and_then(|index| self.kept.get(*index))
-                .is_some_and(|kept| kept.admits(row, column, &cell, source.epoch)))
+        let lease = if source.epoch == self.epoch {
+            None
+        } else {
+            self.lease(cell.owner)
+        };
+        (self.valid_row(row, source.epoch, lease)
+            && lease.is_none_or(|kept| kept.contains_column(column)))
         .then_some(cell)
     }
 }
@@ -1003,6 +1020,7 @@ impl PresentedCells {
     ) {
         if let Some((old, overlap)) = shifted {
             let handle = self.owner(witness);
+            let lease = self.accepted.lease(old).cloned();
             for offset in 0..overlap.len {
                 let source = overlap.accepted + offset;
                 let destination = overlap.current + offset;
@@ -1013,16 +1031,7 @@ impl PresentedCells {
                 let Some(from) = self.accepted.rows.get(source) else {
                     continue;
                 };
-                let valid = from.epoch == self.accepted.epoch
-                    || self
-                        .accepted
-                        .kept_index
-                        .get(&ProofRegion::from(old))
-                        .and_then(|index| self.accepted.kept.get(*index))
-                        .is_some_and(|kept| {
-                            kept.witness == *old && kept.row(source) && from.epoch >= kept.since
-                        });
-                if !valid {
+                if !self.accepted.valid_row(source, from.epoch, lease.as_ref()) {
                     continue;
                 }
                 if let Some(to) = Draft::stage_row(
@@ -1046,10 +1055,7 @@ impl PresentedCells {
         let handle = self.owner(witness);
         let since = self
             .accepted
-            .kept_index
-            .get(&ProofRegion::from(witness))
-            .and_then(|index| self.accepted.kept.get(*index))
-            .filter(|kept| kept.witness == *witness)
+            .lease(witness)
             .map_or(self.accepted.epoch, |kept| kept.since);
         let kept = KeptProof {
             rect,
@@ -1518,6 +1524,9 @@ mod tests {
         assert_eq!(overlap.accepted, y + 1);
         assert_eq!(overlap.current, y);
         assert_eq!(overlap.len, h - 1);
+        assert_eq!(overlap.map_row(y), None);
+        assert_eq!(overlap.map_row(y + 1), Some(y));
+        assert_eq!(overlap.map_row(y + h), None);
         let reverse = BodyOverlap::between(&new, &old).unwrap();
         assert_eq!(reverse.accepted, overlap.current);
         assert_eq!(reverse.current, overlap.accepted);

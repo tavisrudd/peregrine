@@ -639,7 +639,9 @@ separate allocation cost. Source-worker lifecycle regressions live in
   and typed viewport continuations
   ([[file:../../notes/C307/index.org][source-position card]]); confirming the per-frame bound and
   retiring the old whole-text harness is [[file:../../notes/C358/index.org][the word-motion card]]. Cold geometry and syntax slicing allocate; active search
-  and linked-row hit collection retain the existing allocation debt.
+  and linked-row hit collection retain the existing allocation debt. A warm
+  retained scroll over linked source rows has a two-allocation ceiling per
+  scroll in the shared-frame regression: repainted link hits clone targets.
 - Each source interpretation has one highlight worker shared by its windows.
   Syntect workers share one immutable
   syntax set, initialized off the UI thread for the process; every worker

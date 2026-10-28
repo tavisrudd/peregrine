@@ -1951,6 +1951,28 @@ fn scrolling_retains_source_link_hit_geometry() {
         && hit.start == original.start && hit.end == original.end));
     publish_draft(&mut session, &mut TestOutput::new(), draft);
     frame_present::verify_presented(&mut session, "scrolled source links").unwrap();
+    let mut scratch = Box::<frame_present::FrameScratch>::default();
+    let mut output = TestOutput::new();
+    let mut step = |session: &mut SessionRuntime, delta| {
+        session.navigation.window_mut().scroll(delta);
+        let draft = frame_present::prepare(session, false, false, scratch.as_mut())
+            .unwrap().expect("the linked scroll publishes");
+        assert!(session.frame.display.canvas.body_shifted(), "the linked scroll reuses rows");
+        frame_present::publish(
+            PresentFacets { navigation: &mut session.navigation, frame: &mut session.frame,
+                messages: &mut session.messages },
+            &mut output, draft, None,
+        ).unwrap();
+        output.bytes.clear();
+    };
+    for delta in [-1, 1, -1, 1, -1, 1] { step(&mut session, delta); }
+    let mut allocations = [0; 4];
+    for (count, delta) in allocations.iter_mut().zip([-1, 1, -1, 1]) {
+        *count = crate::alloc_count::count_allocations(|| step(&mut session, delta)).1;
+    }
+    assert!(allocations.iter().all(|&count| count <= 2),
+        "warm linked scroll target-clone ceiling: {allocations:?}");
+    frame_present::verify_presented(&mut session, "warm bidirectional linked scroll").unwrap();
 }
 
 

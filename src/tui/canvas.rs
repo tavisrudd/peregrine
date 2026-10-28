@@ -1559,10 +1559,7 @@ impl Canvas {
             });
         if let Some((old_point, old_decoration, old_witness, new_witness, overlap)) = accepted {
             let old_point = overlap.map_or(old_point, |overlap| {
-                old_point.and_then(|row| {
-                    (row >= overlap.accepted && row < overlap.accepted + overlap.len)
-                        .then(|| overlap.current + row - overlap.accepted)
-                })
+                old_point.and_then(|row| overlap.map_row(row))
             });
             self.body.kept = Some(KeptBody {
                 body,
@@ -1760,10 +1757,7 @@ impl Canvas {
     pub(super) fn shifted_body_row(&self, row: usize) -> Option<usize> {
         let kept = self.body.kept?;
         let overlap = kept.overlap?;
-        if row < overlap.accepted || row >= overlap.accepted + overlap.len {
-            return None;
-        }
-        let destination = overlap.current + row - overlap.accepted;
+        let destination = overlap.map_row(row)?;
         (!kept.paints(destination)).then_some(destination)
     }
 
