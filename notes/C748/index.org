@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C748
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C744
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,19 @@
 :END:
 :CLOCK:
 CLOCK: [2026-10-21 Wed 17:30]--[2026-10-21 Wed 17:31] => 0:01
+CLOCK: [2026-10-28 Wed 09:16]--[2026-10-28 Wed 09:16] => 0:00
+CLOCK: [2026-10-28 Wed 09:19]--[2026-10-28 Wed 09:20] => 0:01
+CLOCK: [2026-10-28 Wed 09:20]--[2026-10-28 Wed 09:21] => 0:01
+CLOCK: [2026-10-28 Wed 09:22]--[2026-10-28 Wed 09:28] => 0:06
+CLOCK: [2026-10-28 Wed 09:36]--[2026-10-28 Wed 09:38] => 0:02
+CLOCK: [2026-10-28 Wed 09:38]--[2026-10-28 Wed 10:00] => 0:22
+CLOCK: [2026-10-28 Wed 10:00]--[2026-10-28 Wed 10:02] => 0:02
+CLOCK: [2026-10-28 Wed 10:02]--[2026-10-28 Wed 10:24] => 0:22
+CLOCK: [2026-10-28 Wed 10:26]--[2026-10-28 Wed 10:55] => 0:29
+CLOCK: [2026-10-28 Wed 10:55]--[2026-10-28 Wed 11:22] => 0:27
+CLOCK: [2026-10-28 Wed 11:22]--[2026-10-28 Wed 11:30] => 0:08
+CLOCK: [2026-10-28 Wed 11:44]--[2026-10-28 Wed 11:52] => 0:08
+CLOCK: [2026-10-28 Wed 11:56]--[2026-10-28 Wed 12:01] => 0:05
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -27,6 +40,88 @@ CLOCK: [2026-10-21 Wed 17:30]--[2026-10-21 Wed 17:31] => 0:01
 - Card state TODO → STARTED [2026-10-28 Wed 09:14]
   Agent: opus-5.5-medium
   Session-ID: 0285ec3f-d93a-4d9c-a4e8-7cb300e9ecfd
+- Clock-in [2026-10-28 Wed 09:16]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1834c-1c51-7583-979f-22b9da74f93b
+- Clock-out [2026-10-28 Wed 09:16]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1834c-1c51-7583-979f-22b9da74f93b
+- Clock-in [2026-10-28 Wed 09:19]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1834c-1c51-7583-979f-22b9da74f93b
+- Clock-out [2026-10-28 Wed 09:20]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1834c-1c51-7583-979f-22b9da74f93b
+- Clock-in [2026-10-28 Wed 09:20]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1834c-1c51-7583-979f-22b9da74f93b
+- Clock-out [2026-10-28 Wed 09:21]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1834c-1c51-7583-979f-22b9da74f93b
+- Clock-in [2026-10-28 Wed 09:22]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1834c-1c51-7583-979f-22b9da74f93b
+- Clock-out [2026-10-28 Wed 09:28]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1834c-1c51-7583-979f-22b9da74f93b
+- Clock-in [2026-10-28 Wed 09:36]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1834c-1c51-7583-979f-22b9da74f93b
+- Clock-out [2026-10-28 Wed 09:38]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1834c-1c51-7583-979f-22b9da74f93b
+- Clock-in [2026-10-28 Wed 09:38]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1834c-1c51-7583-979f-22b9da74f93b
+- Clock-out [2026-10-28 Wed 10:00]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1834c-1c51-7583-979f-22b9da74f93b
+- Clock-in [2026-10-28 Wed 10:00]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1834c-1c51-7583-979f-22b9da74f93b
+- Clock-out [2026-10-28 Wed 10:02]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1834c-1c51-7583-979f-22b9da74f93b
+- Clock-in [2026-10-28 Wed 10:02]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1834c-1c51-7583-979f-22b9da74f93b
+- Clock-out [2026-10-28 Wed 10:24]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1834c-1c51-7583-979f-22b9da74f93b
+- Clock-in [2026-10-28 Wed 10:26]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1834c-1c51-7583-979f-22b9da74f93b
+- Clock-out [2026-10-28 Wed 10:55]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1834c-1c51-7583-979f-22b9da74f93b
+- Clock-in [2026-10-28 Wed 10:55]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1834c-1c51-7583-979f-22b9da74f93b
+- Clock-out [2026-10-28 Wed 11:22]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1834c-1c51-7583-979f-22b9da74f93b
+- Clock-in [2026-10-28 Wed 11:22]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1834c-1c51-7583-979f-22b9da74f93b
+- Clock-out [2026-10-28 Wed 11:30]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1834c-1c51-7583-979f-22b9da74f93b
+- Clock-in [2026-10-28 Wed 11:44]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1834c-1c51-7583-979f-22b9da74f93b
+- Clock-out [2026-10-28 Wed 11:52]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1834c-1c51-7583-979f-22b9da74f93b
+- Clock-in [2026-10-28 Wed 11:56]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1834c-1c51-7583-979f-22b9da74f93b
+- Clock-out [2026-10-28 Wed 12:01]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1834c-1c51-7583-979f-22b9da74f93b
+- Card state STARTED → DONE [2026-10-28 Wed 12:01]
+  Note: 89dd47a4; review and re-review, screenshots opened
+  Agent: opus-5.5-medium
+  Session-ID: ae075190-c8d5-4080-8a29-7c58f8dc9ae8
 :END:
 #+title: C748 — Document previews render only the rows the pane shows
 #+date: 2026-10-21
@@ -92,22 +187,22 @@ changing canonical preparation/origins, mark-context policy, query execution,
 and source-preview work. Do not add a separate preview parser.
 
 Done when:
-- [ ] Supervisor approves the split and names the first-slice cost boundary.
-- [ ] A failing-on-main regression prepares a document once, requests a small
+- [X] Supervisor approves the split and names the first-slice cost boundary.
+- [X] A failing-on-main regression prepares a document once, requests a small
   pane and proves bounded produced/indexed rows with equality to the visible
   prefix of the ordinary full render at 100 and 54 columns.
-- [ ] One shared render budget/sink serves Org and Markdown's prepared
+- [X] One shared render budget/sink serves Org and Markdown's prepared
   projection, preserves complete-element context, title/fold rules, drawn link
   hits and canonical source correspondence, and reports unsupported cases
   rather than silently truncating malformed syntax.
-- [ ] Long paragraphs, tables, blocks, links and Unicode cross the proposed
+- [X] Long paragraphs, tables, blocks, links and Unicode cross the proposed
   boundary without changing visible text/style or granting unproved pointer
   positions. Acceptance/scroll beyond the prepared range uses normal loading.
-- [ ] Superseding selection cancels at the existing worker boundary; the full
+- [X] Superseding selection cancels at the existing worker boundary; the full
   path remains available and canonical metadata/structure is unchanged.
-- [ ] Private-terminal previews at both widths include opened screenshots,
+- [X] Private-terminal previews at both widths include opened screenshots,
   clicking/accepting and cancellation, with logging external-tool stubs.
-- [ ] One named comparison, document-preview A/B, uses retained interleaved/A-A
+- [X] One named comparison, document-preview A/B, uses retained interleaved/A-A
   controls on large Org/Markdown files, output parity and separately attributed
   preparation versus render/index cost. Obtain quiet-host approval before timing.
   Standard code/docs checks pass; no whole-worker proportional claim is made
@@ -122,29 +217,452 @@ prefix cut or a mode-specific fallback renderer.
 Decision (supervisor, 2026-10-21): split approved. This card bounds row rendering and indexing over an already prepared document and states plainly that it does not meet a total-cost-proportional-to-rows gate; cold mode preparation and structure moved to the parked
 [[file:../C795/index.org][C795]].
 
-* TODO Boundary regression
+* DONE Boundary regression
 :PROPERTIES:
 :ID: org:01a15f53-a7d5-76f8-a2d3-4f5c4b593604
 :ADDED: [2026-10-21 Wed 09:38]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-28 Wed 11:30] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1834c-1c51-7583-979f-22b9da74f93b
+:END:
 
 Isolate prepared-document render/index work from canonical preparation and pin visible-output/source-proof parity.
 
-* TODO Shared row budget
+** Plan
+:PROPERTIES:
+:ID: org:01a1834c-d42e-73d7-a2a1-46aef89ea4cf
+:ADDED: [2026-10-28 Wed 09:16]
+:END:
+The shared =RendererImpl= in =src/render.rs= owns ordinary rendering and
+fallback; its fused pass in =src/render/fused.rs= refuses unsupported input,
+while the reference pass supplies Markdown and refused Org. Both currently
+produce complete output before =RenderOutput::index_rows= indexes it. Extend
+this shared owner with one optional row budget and explicit refusal, retaining
+complete-element context and the full-render path. Check whether the reference
+pass can honor that budget without new parser or block state; stop under the
+card's rule if it cannot.
+
+The start-preview loader in =src/tui/navigation.rs= currently prepares the
+canonical document, then cuts at a 64 KiB source-line boundary. The existing
+viewport preview in =src/tui/document_view/projection.rs= handles a different
+anchored, bounded structural window; reuse its safety and refusal contracts,
+not its algorithm. The shared preview worker owns cancellation and publication;
+its selection, retention, admission and speculative work stay unchanged.
+
+First extend the existing renderer parity fixtures to prepare once and compare
+the budgeted result with a full render at 100 and 54 columns, including rows,
+styles, link hits and source proof; assert produced and indexed row bounds.
+Exercise long elements, folds, titles and unsupported syntax. The separate test
+module paths introduced by C963 are not listed explicitly in the allowed paths;
+review should confirm that extending those existing fixtures is in scope.
+Then connect the budget to Start preview and preserve normal loading on
+acceptance or movement beyond the range. Attribute canonical preparation apart
+from render/index work in the named retained A/B comparison; retain the control
+before source edits. Run the specified code, docs and real-terminal checks, and
+request quiet-host approval before wall-time measurement.
+
+
+** Plan review 2026-10-28
+:PROPERTIES:
+:ID: org:01a1834f-4702-76a3-a2c4-28531bbb0c7f
+:ADDED: [2026-10-28 Wed 09:19]
+:END:
+Approve the first-slice plan, starting with Boundary regression. No defects.
+Reviewed =codex/codex-1/C748= at =e65ae9b6= against main. Plan review only;
+no builds or measurements.
+
+1. Duplication first: the one shared owner is
+   [[file-rev:e65ae9b6:src/render.rs][RendererImpl]], with its fused and reference passes. Add one optional
+   budget there; do not create a preview renderer, parser or copy of the
+   anchored viewport algorithm. The existing reference fallback must honor
+   the same budget or explicitly refuse. The plan correctly stops if that
+   needs new parser or block-state architecture; a full render followed by
+   truncation cannot establish bounded production/indexing.
+2. Extend the existing parity helpers in
+   [[file-rev:e65ae9b6:src/render/fused/tests.rs][fused tests]] and
+   [[file-rev:e65ae9b6:src/render/tests.rs][renderer tests]], including their input preparation and style/source-proof
+   assertions. Add budgeted-versus-full prefix checks and produced/indexed
+   bounds at 100 and 54 columns, including refused Org and Markdown paths,
+   long elements, titles, folds, links and Unicode. Preserve complete
+   element context; clipping output cannot grant unproved source positions.
+   The current PROTOCOL explicitly includes these module test files whenever
+   their owning module is allowed, resolving the plan's scope question.
+3. The loader currently prepares the canonical document before its 64 KiB
+   Start crop. Replace that row-work boundary through the shared renderer,
+   preserving preparation, origin and metadata contracts. Acceptance and
+   movement beyond the prepared range retain normal loading; End and mark
+   policies are outside this slice. Cancellation stays at the existing
+   worker boundary. No second preparation or publication path is proposed.
+4. The cost claim is limited to rendering/indexing an already prepared
+   document. Reference structure/global metadata work must remain separately
+   attributed; a row-output bound alone proves no total-worker bound. The
+   named comparison, parity, terminal and code gates remain required before
+   completion. Stop on the card's feasibility or immaterial-benefit rules;
+   cold preparation remains the separate design scope.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1834f-f6d4-7605-9646-fe1a0eff9608
+:ADDED: [2026-10-28 Wed 09:20]
+:END:
+The reference renderer's shared table writer in
+[[file-rev:e65ae9b6:src/render/table.rs][render::table]] wraps every cell and returns all visual rows in a vector
+before [[file-rev:e65ae9b6:src/render.rs][the renderer]] receives them. A long table cell can therefore produce
+arbitrarily many rows across the pane boundary before a caller budget sees
+any. The card requires bounded production for tables crossing that boundary,
+including Markdown and refused Org, so truncating the returned vector or
+refusing all such tables would not meet the gate. The fused table writer also
+has its own existing table path; a budget must preserve both paths' parity.
+
+May the allowed paths include =src/render/table.rs= and its existing test
+module so the shared table writer can accept the same row budget? The clean
+change needs that existing owner; duplicating its wrapping or adding a preview
+parser is outside the approved plan. No source changes have been made.
+
+Supervisor approved the shared table writer and tests, with parity unchanged.
+
+The construction boundary also needs a scope decision. The existing
+[[file-rev:e65ae9b6:src/tui/document_view.rs][App constructor]] calls =with_literals=, which runs a full reflow before the
+loader can provide a budget. The unrendered shell exists, but reconstructing
+startup visibility, canonical shared state and initial point in another
+constructor would duplicate the existing construction behaviour. May the
+allowed paths also include =src/tui/document_view.rs= and its existing tests,
+so the existing constructor can accept a prepared bounded projection? The
+loader must also preserve its existing partial-view completion contract.
+
+Supervisor approved the shared App constructor and its existing tests.
+
+** Constructor caller scope
+:PROPERTIES:
+:ID: org:01a18357-a8f7-73c4-b14f-0f00f0c7242e
+:ADDED: [2026-10-28 Wed 09:28]
+:END:
+The approved single constructor takes an explicit optional bounded projection.
+Changing its signature also requires updating all existing callers outside the
+allowed paths. The complete caller list found by searching =src/= is:
+
+- =src/tui.rs= and =src/tui/bootstrap.rs=.
+- =src/tui/document_view/shared.rs= and the existing tests under
+  =src/tui/document_view/adoption/= and =src/tui/document_view/reload/=.
+- =src/tui/link_activation.rs= and =src/tui/mark_picker.rs=.
+- =src/tui/navigation/reload.rs= and its existing tests.
+- =src/tui/preparation/geometry.rs= and its existing tests.
+- =src/tui/prepared_action/tests.rs= and =src/tui/tests/companion.rs=.
+
+May these files be included for the mechanical unbounded-call updates? An
+adapter retaining the old signature would avoid those edits but add a second
+constructor interface, contrary to the approved condition. An uncommitted
+preview regression is in =src/tui/tests/frame_present.rs=; its baseline run
+was queued behind the host build lock and has not yet run.
+
+Supervisor approved a one-line unbounded delegation to the shared constructor.
+
+** Block writer scope
+:PROPERTIES:
+:ID: org:01a18360-a61c-7629-855b-966d38915978
+:ADDED: [2026-10-28 Wed 09:38]
+:END:
+The remaining out-of-scope row producer found in the renderer audit is
+[[file-rev:e65ae9b6:src/render/code.rs][the shared code-block writer]] and its existing tests. Its
+=content_mapped= builds a vector of every wrapped visual row for one source
+line before the reference renderer receives it. A long block line can cross
+an arbitrarily small pane boundary, including on Markdown and refused Org,
+so limiting the caller would leave produced rows unbounded. The fused block
+writer is already within the allowed paths. The table writer is already
+approved; the other renderer modules do not expose a corresponding row-vector
+producer in this audit.
+
+May =src/render/code.rs= and its existing tests accept the same optional row
+budget? Use the existing block writer and retain unbounded caller behaviour.
+The baseline preview regression fails at 1,001 indexed rows for a 20-row
+pane. Uncommitted work adds that regression and a bounded shared word-wrap
+primitive; the focused word-wrap test passes. No full preview implementation
+or commit is ready.
+
+Supervisor approved the block writer and tests; the row-producer audit is complete.
+
+** Preview scroll demand
+:PROPERTIES:
+:ID: org:01a18374-86ab-75d6-9278-055ca2db76d7
+:ADDED: [2026-10-28 Wed 10:00]
+:END:
+The Start preview now retains only the pane's rows. The shared preview wheel
+calls =PreviewPoint::scroll_preview= on the displayed view; ordinary window
+motion clamps at its last indexed row. The full-document stage belongs to the
+owning =DocumentBuffer= and starts on acceptance, so scrolling a still-open
+preview has no demand signal to start that stage. This affects both window and
+auxiliary previews. The existing worker cancellation and publication owners
+must remain in charge.
+
+The interaction paths outside the approved scope are
+[[file-rev:e65ae9b6:src/tui/preview_point.rs][preview point]], [[file-rev:e65ae9b6:src/tui/motion.rs][shared motion]],
+[[file-rev:e65ae9b6:src/tui/document_view/position.rs][document motion]] and
+[[file-rev:e65ae9b6:src/tui/document_view/adoption.rs][projection adoption]]. =src/tui/navigation.rs= already owns the buffer
+stage and is allowed. The exact shared demand and replay interface needs
+review: starting a full render on every selection would add speculative work,
+while clamping silently would fail the card's scroll gate. Changing
+=src/tui/preview.rs= remains explicitly prohibited during C761.
+
+Please confirm whether the scroll gate includes wheel movement while the
+picker remains open, and, if so, approve a shared demand/replay design and
+the interaction paths it needs. The bounded renderer and loader remain
+uncommitted. The focused prepared-renderer parity, preview-loader, block and
+table tests pass; terminal checks, full checks and the comparison remain.
+
+** Active stage admission
+:PROPERTIES:
+:ID: org:01a18376-2a2e-7596-86c2-fcaf3e7990ff
+:ADDED: [2026-10-28 Wed 10:02]
+:END:
+The approved demand cannot reach the active window's existing stage owner
+through =PreviewPoint=: that trait receives only the view. The active event
+loop calls =fit_active_view= in
+[[file-rev:e65ae9b6:src/tui/preparation.rs][shared preparation]], whose =fit_document= returns immediately when geometry
+already fits. The auxiliary provider instead reaches =Buffer::poll_geometry=
+in the already allowed navigation owner. Both can consume one idempotent
+demand on the same owning stage, without changing the preview controller.
+
+May =src/tui/preparation.rs= and its existing tests be included to admit that
+demand through =fit_document=? The demand remains separate from geometry so
+its pending full render does not hold or blank the already complete preview.
+No other new interaction path is needed for this design. The renderer and
+loader changes remain uncommitted, and no scroll-demand code has been written.
+
+Supervisor approved shared preparation admission for the same stage demand.
+
+[[file-rev:e65ae9b6:src/tui/preview_point.rs][Preview point]] records wheel demand at the shared preview entry point;
+[[file-rev:e65ae9b6:src/tui/preparation.rs][preparation]] admits it for the active window. The navigation owner admits
+the same demand for auxiliary buffers. [[file-rev:e65ae9b6:src/tui/motion.rs][Motion]] exposes its existing
+window-height rule to that shared threshold. Position and adoption remain
+unchanged.
+
+** Current result
+:PROPERTIES:
+:ID: org:01a1838a-8904-769e-afab-d2765c986c54
+:ADDED: [2026-10-28 Wed 10:24]
+:END:
+[[file-rev:89dd47a4:src/render.rs][The shared renderer]] limits row production and indexing after canonical
+preparation. Org and Markdown fixtures compare visible styles, links and
+source positions with full rendering at both widths. The baseline preview
+regression indexed 1,001 rows for a 20-row pane; the bounded case passes.
+An unsupported construct later in a visible block still causes refusal.
+
+At 100 and 54 columns, the private terminal showed complete Org and Markdown
+previews. Opened screenshots showed aligned text and expected styling. Click
+acceptance, selection cancellation and wheel movement past the initial rows
+worked; the private server was stopped. Canonical preparation remains outside
+the row bound. The workspace tests, formatting and clippy pass on the committed
+branch. The retained comparison is recorded below.
+
+Supervisor substituted pinned instruction counts on core 17 for a wall-time
+window; the comparison retains interleaved arms, the A/A null, output parity
+and separate preparation and render/index attribution.
+
+The document-preview A/B used retained native builds of =a6d32f1f173f=
+and =e4b36dbf570e=, six interleaved rounds plus an A/A control, with 40
+large files and 30 picker movements at both widths. Final complete terminal
+frames matched across the arms; the renderer fixtures also check styles,
+links and source proofs. The instruction sampler ran on core 17 with address
+randomization disabled. It counted user-instruction sample periods in the
+preview worker, not wall time.
+
+| Format   | Columns | Worker candidate/control | A/A range | Render | Index |
+|----------+---------+--------------------------+-----------+--------+-------|
+| Org      |     100 |                     0.23 | 0.62–1.09 |  0.006 | 0.002 |
+| Org      |      54 |                     0.26 | 0.80–1.14 |  0.005 | 0.001 |
+| Markdown |     100 |                     0.47 | 0.75–1.18 |  0.121 | 0.002 |
+| Markdown |      54 |                     0.49 | 0.90–1.06 |  0.141 | 0.003 |
+
+Ratios are medians of paired rounds. Render and index columns count only
+identifiable renderer and indexing symbols; they show a clear bounded-row
+benefit despite the wider A/A spread. Identifiable document-preparation and
+Markdown-conversion symbols had candidate/control medians of 0.97 and 1.06
+for Org, and 0.96 and 0.94 for Markdown, at 100 and 54 columns respectively.
+These are partial phase estimates: shared helpers and missing stack frames
+are unclassified, and the sampler lost events under host load. The worker
+figures include all sampled preview-worker work and may also reflect
+cancellation during selection. They do not establish that cold preparation or
+total worker cost is proportional to displayed rows; that remains with C795.
+
+* DONE Shared row budget
 :PROPERTIES:
 :ID: org:01a1610c-9112-77bf-a21d-2740be8e3ad9
 :ADDED: [2026-10-21 Wed 17:39]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-28 Wed 11:30] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1834c-1c51-7583-979f-22b9da74f93b
+:END:
 
 implement only the accepted sink/renderer bound, with complete-element safety and explicit fallback.
 
-* TODO Acceptance
+* DONE Acceptance
 :PROPERTIES:
 :ID: org:01a1610c-9112-77bf-a21d-273fe05c097e
 :ADDED: [2026-10-21 Wed 17:39]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-28 Wed 11:30] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1834c-1c51-7583-979f-22b9da74f93b
+:END:
 
 verify UI/parity/cancellation and the one comparison, documenting the unresolved cold-preparation design separately.
+
+
+** Review 2026-10-28
+:PROPERTIES:
+:ID: org:01a183cd-73ce-716f-94b6-27505693f563
+:ADDED: [2026-10-28 Wed 11:37]
+:END:
+Fix first =2b263b29=: four defects below. The =e4b36dbf= test-publication
+correction is sound; land it with the corrected implementation. Reviewed
+Shared row budget and Acceptance against =a6d32f1f=.
+
+1. P2, duplicated completion setup in
+   [[file-rev:e4b36dbf:src/tui/navigation.rs][navigation.rs]], lines 156-170 and 2040-2057. Both touched paths
+   compute the same partial-prefix loaded count, set =App::loading= and
+   spawn =spawn_full_mark_view_with_runtime=. The new =partial_render=
+   condition is copied into both. Merge that operation into one helper used
+   by buffer completion and selected-window installation; leave their
+   distinct envelope/fold bookkeeping outside. Otherwise the two acceptance
+   paths need parallel edits. The new wheel demand itself correctly has
+   one idempotent admission helper for active and auxiliary windows.
+2. P2, copied parity assertions in
+   [[file-rev:e4b36dbf:src/render/fused/tests.rs][fused tests]], lines 2660-2773, alongside =assert_renderer_parity=
+   at 1768. The new comparisons repeat text, styles, source rows and link
+   checks instead of extending the existing parity owner; unlike that
+   owner, they omit CodeBlockSpan checks. Share the comparator and prepared
+   setup with a bounded-prefix option, retaining the meaningful cases.
+   Include qualified source blocks and their highlight consumer, rather
+   than only the unqualified example-block fixture. Table tests correctly
+   extend their existing fixture; bounded wrapping extends WrapArena.
+3. P1, bounded block spans violate the highlight consumer's invariant:
+   [[file-rev:e4b36dbf:src/render/fused.rs][fused.rs]], lines 4093-4101, and
+   [[file-rev:e4b36dbf:src/render/code.rs][code.rs]], lines 1048-1099. Put a Rust source block longer than the
+   preview pane near the start of an Org file. The bounded renderer gives
+   it a clipped =end_row= but complete source bytes. CodeHighlightCache
+   still renders the whole block and installs every row; its next =line=
+   call violates the assertion that cached rows fit the span. Debug viewing
+   can panic; release retains the oversized result. Thread admitted rows
+   through the existing highlight/block writer, or explicitly distinguish
+   complete source context from displayed rows in the shared span/cache
+   contract. Keep full callers unchanged. Extend the existing cached-block
+   fixture with a bounded renderer-produced span and collect its highlight
+   result before checking parity.
+4. P2, fallback gives a bounded closed block the rest of the file:
+   [[file-rev:e4b36dbf:src/render.rs][render.rs]], lines 8605-8607. If the budget stops inside a qualified
+   block, the old EOF finalizer assigns =source.len()= to its end byte,
+   although parsed structure knows the actual terminator. Reproduce with
+   refused Org forcing fallback, a visible source block and substantial
+   prose or another block afterward. The highlight worker copies and
+   processes that unrelated tail as code. Finalize bounded spans with the
+   parsed closing boundary; reserve EOF for genuinely unclosed blocks.
+   Extend the shared parity fixture to compare code-span source extents.
+
+The implementation threads one optional budget through the existing fused,
+reference, paragraph, table and block emitters. It adds no second parser
+or preview cache. The broad plumbing and regression coverage explain much
+of the size; the copies above still need merging. Full callers delegate
+without a budget. Qualified-block parity remains unproved until findings
+3 and 4 are fixed.
+
+Partial views retain completed rows and wheel movement clamps while one
+full stage is pending. Both stage consumers call the same demand helper.
+Demand adds no loading placeholder or view-kind dispatch; acceptance uses
+the existing completion owner. No new blank/loading painter was found.
+The worker recorded terminal checks; this review did not repeat them.
+
+Inspected the retained-build manifest and existing raw profiles without
+rerunning the comparison. Each format has one corpus hash, a discarded
+warm-up and all six control/candidate/null orders at both widths. Final
+frame hashes agree. Recomputed worker median ratios are Org 0.2327/0.2608
+and Markdown 0.4732/0.4875 at 100/54 columns, matching the card. Null
+medians are 0.9871/0.9644 and 1.0761/1.0069, with the recorded wide ranges.
+Profiles sample user instructions and report lost events. This supports a
+coarse bounded-row benefit alongside deterministic row tests, not precise
+speedup estimates or cold-total proportionality. Symbol-phase figures
+remain partial attribution. The pinned-count substitution is recorded.
+
+Formatting passes. No builds or new measurements were run. The block
+findings follow from the producer/consumer contracts and were not runtime-
+reproduced here. No separate pre-existing bug is reported.
+
+
+** Review fixes
+:PROPERTIES:
+:ID: org:01a183da-e605-7660-99d5-adae6735286d
+:ADDED: [2026-10-28 Wed 11:52]
+:END:
+The shared completion helper now starts both partial-prefix completion paths.
+The renderer parity owner covers bounded prefixes, qualified source blocks,
+source extents and the background highlight consumer without copied
+comparators. A cache regression reproduced the former debug assertion before
+the fix. The block highlighter now admits only the span's displayed rows while
+retaining complete block source context; a changed extent invalidates its
+cache. A bounded fallback span ends at the parsed closing boundary.
+
+At 100 and 54 columns, private-terminal previews of a long Rust source block
+showed complete highlighted rows, and accepting the preview opened the full
+block. Both screenshots were opened; scrolling continued after acceptance.
+The instruction comparison was not repeated: these corrections change the
+background highlighter for qualified blocks, not the prepared preview-render
+path, and the recorded comparison corpus contained no source blocks.
+
+
+** Re-review 2026-10-28
+:PROPERTIES:
+:ID: org:01a183de-437d-7709-9e28-1bffbad628f1
+:ADDED: [2026-10-28 Wed 11:55]
+:END:
+Land =89dd47a4= against current main =a535ed91=. All four prior findings
+are fixed as requested. No new defects found.
+
+1. Completion now lives once in
+   [[file-rev:89dd47a4:src/tui/navigation.rs][complete_partial]]. Both owning paths delegate their loaded-count,
+   loading-state and full-stage construction to it; their distinct envelope
+   and fold bookkeeping remains outside. The shared idempotent wheel-demand
+   owner is unchanged, with complete prefix rows retained during preparation.
+2. The existing
+   [[file-rev:89dd47a4:src/render/fused/tests.rs][assert_renderer_parity]] now handles full output and bounded prefixes, including CodeBlockSpan
+   extents, styles, links and source proof. Qualified Rust and forced-fallback
+   block fixtures exercise complete source context and the asynchronous
+   highlight consumer. The copied bounded comparators are removed. The
+   code-cache fixture shares its existing wait helper rather than duplicating
+   worker settlement setup.
+3. The existing
+   [[file-rev:89dd47a4:src/render/code.rs][CodeHighlightCache]] admits only the span's displayed rows through the shared block writer.
+   Changed row extents invalidate cache reuse, so completing a prefix cannot
+   adopt an undersized highlighted result. I temporarily restored the old
+   unbounded highlight-worker method, keeping the new regression and adapting
+   only the existing content-call signature. The focused
+   =bounded_rendered_block_cache_keeps_only_admitted_rows= test fails at
+   the original cache-row/span debug assertion. Restored the fixed branch
+   source afterward; the worktree is clean.
+4. The reference renderer initializes a qualified span's source end from
+   the parsed block closing boundary and no longer overwrites it at bounded
+   finalization. The shared parity fixture includes a forced-fallback block
+   followed by tail prose and compares its source extent with the full span.
+   Ordinary complete block callers retain their existing behavior.
+
+No repeat of the named comparison is required for these corrections. The
+recorded cohort has no qualified source blocks, so the new background-cache
+row bound is outside its measured path. The completion extraction preserves
+its existing operation, while parity changes are tests only. The existing
+numbers remain historical evidence for =e4b36dbf='s prepared-row change,
+not measurements of the new qualified-block highlighting behavior. Preserve
+its wide-null, lost-event and partial-attribution limits; no new precision or
+whole-worker proportionality claim follows from this fix round.
+
+Formatting and diff checks pass. The reverted-code regression ran through
+=guarded-cargo= and failed as expected. A subsequent fixed-code bounded-test
+build was refused by the host memory guard after waiting for the build lock;
+no threshold override or retry was used. This review therefore does not claim
+an independent fixed-tip test pass or repeat of the worker's terminal/full
+workspace checks. No new comparison was run.
 
 * COMMENT grooming
 :PROPERTIES:
