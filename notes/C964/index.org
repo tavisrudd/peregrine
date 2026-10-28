@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C964
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Found by C963 on 2026-10-28: fails about 1 in 10 runs on a pre-C963 binary too
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 0285ec3f-d93a-4d9c-a4e8-7cb300e9ecfd
 :ID: org:01a18322-b135-70ae-8a7b-2f1523c6ae4b
 :ADDED: [2026-10-28 Wed 08:30]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-28 Wed 09:04]
+  Agent: opus-5.5-medium
+  Session-ID: 0285ec3f-d93a-4d9c-a4e8-7cb300e9ecfd
 :END:
 #+title: C964 — Flaky opener wake assertion
 #+date: 2026-10-28
@@ -53,11 +58,28 @@ C963; the test was last changed by C955.
 :ADDED: [2026-10-28 Wed 08:30]
 :END:
 
-Allowed paths: =src/tui/source_view/wake_tests.rs=, =src/tui/external.rs=
-and the wake notifier if the publication order is at fault.
+Allowed paths: =src/tui/source_view/wake_tests.rs=, =src/tui/external.rs=,
+=src/tui/external/tests.rs= and =src/wake.rs= (only if the publication
+order is at fault).
 
-Gate: the test passes 200 isolated runs in a row and the full workspace
-tests pass.
+Out of scope: other flaky tests, changes to the opener's user-visible
+behaviour, new test helpers when an existing fixture can carry the wait.
+
+Done when:
+- [ ] The cause is written under the task in two or three sentences: which
+  event the assertion races and why.
+- [ ] The fix makes the assertion deterministic; it waits on the event, never
+  on a sleep or a longer deadline alone.
+- [ ] The test passes 200 isolated runs in a row (the debug test binary with
+  =--exact= on the test name, in a loop), where it failed about one run in
+  ten before.
+- [ ] Focused tests, fmt, clippy and the full workspace tests on the rebased
+  tip pass.
+
+Stop and record if:
+- The race is in production publication order and fixing it changes more
+  than the opener's wake publication.
+- Two approaches fail to make 200 isolated runs pass.
 
 * TODO Wake assertion made deterministic
 :PROPERTIES:
