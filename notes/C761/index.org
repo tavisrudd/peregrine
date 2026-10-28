@@ -10,7 +10,6 @@
 :ID: org:01a15fa6-256c-7654-ac90-b68e2d38e544
 :ADDED: [2026-10-21 Wed 11:08]
 :DEPENDS_ON: C751
-:CLOCK_SESSION_ID: 01a1834a-6036-7780-85c1-493af5f7f2b8
 :END:
 :CLOCK:
 CLOCK: [2026-10-21 Wed 17:24]--[2026-10-21 Wed 17:25] => 0:01
@@ -25,7 +24,13 @@ CLOCK: [2026-10-28 Wed 00:12]--[2026-10-28 Wed 00:13] => 0:01
 CLOCK: [2026-10-28 Wed 00:15]--[2026-10-28 Wed 00:18] => 0:03
 CLOCK: [2026-10-28 Wed 09:19]--[2026-10-28 Wed 09:21] => 0:02
 CLOCK: [2026-10-28 Wed 09:22]--[2026-10-28 Wed 09:32] => 0:10
-CLOCK: [2026-10-28 Wed 09:34]
+CLOCK: [2026-10-28 Wed 09:34]--[2026-10-28 Wed 10:06] => 0:32
+CLOCK: [2026-10-28 Wed 10:12]--[2026-10-28 Wed 11:10] => 0:58
+CLOCK: [2026-10-28 Wed 11:16]--[2026-10-28 Wed 11:19] => 0:03
+CLOCK: [2026-10-28 Wed 11:20]--[2026-10-28 Wed 11:32] => 0:12
+CLOCK: [2026-10-28 Wed 11:32]--[2026-10-28 Wed 11:48] => 0:16
+CLOCK: [2026-10-28 Wed 11:52]--[2026-10-28 Wed 12:13] => 0:21
+CLOCK: [2026-10-28 Wed 12:22]--[2026-10-28 Wed 12:25] => 0:03
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -135,6 +140,45 @@ CLOCK: [2026-10-28 Wed 09:34]
 - Clock-in [2026-10-28 Wed 09:34]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a1834a-6036-7780-85c1-493af5f7f2b8
+- Clock-out [2026-10-28 Wed 10:06]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1834a-6036-7780-85c1-493af5f7f2b8
+- Clock-in [2026-10-28 Wed 10:12]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1834a-6036-7780-85c1-493af5f7f2b8
+- Clock-out [2026-10-28 Wed 11:10]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1834a-6036-7780-85c1-493af5f7f2b8
+- Clock-in [2026-10-28 Wed 11:16]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1834a-6036-7780-85c1-493af5f7f2b8
+- Clock-out [2026-10-28 Wed 11:19]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1834a-6036-7780-85c1-493af5f7f2b8
+- Clock-in [2026-10-28 Wed 11:20]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1834a-6036-7780-85c1-493af5f7f2b8
+- Clock-out [2026-10-28 Wed 11:32]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1834a-6036-7780-85c1-493af5f7f2b8
+- Clock-in [2026-10-28 Wed 11:32]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1834a-6036-7780-85c1-493af5f7f2b8
+- Clock-out [2026-10-28 Wed 11:48]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1834a-6036-7780-85c1-493af5f7f2b8
+- Clock-in [2026-10-28 Wed 11:52]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1834a-6036-7780-85c1-493af5f7f2b8
+- Clock-out [2026-10-28 Wed 12:13]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1834a-6036-7780-85c1-493af5f7f2b8
+- Clock-in [2026-10-28 Wed 12:22]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1834a-6036-7780-85c1-493af5f7f2b8
+- Clock-out [2026-10-28 Wed 12:25]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1834a-6036-7780-85c1-493af5f7f2b8
 :END:
 #+title: C761 — Pickers prefetch neighbouring previews within a budget
 #+date: 2026-10-21
@@ -209,24 +253,24 @@ loading/readiness, a second loader or preview cache, global speculative workers,
 and treating retained-byte accounting as total RSS or peak worker memory.
 
 Done when:
-- [ ] Approved dependencies and split are recorded, including the existing
+- [X] Approved dependencies and split are recorded, including the existing
   retained-provider count limit and one neighbour on either side.
-- [ ] A failing-on-main gated test prepares an entry neighbour during idle,
+- [X] A failing-on-main gated test prepares an entry neighbour during idle,
   then selects it and paints its complete preview in the selection's first
   frame without starting another foreground load.
-- [ ] One shared low-priority WorkerJob at a time uses the existing preview
+- [X] One shared low-priority WorkerJob at a time uses the existing preview
   loading/preparation path. The next presentation reconciles changed selection
   or key and cancels or retires stale work; foreground loading of its target
   drops the speculative job. Late results cannot adopt or evict active providers.
-- [ ] Pending and ready speculation are count-bounded within the existing
+- [X] Pending and ready speculation are count-bounded within the existing
   =Preview::kept= limit and use its eviction and retirement paths. Reload,
   resource, folds, dimensions, faces and owner generations invalidate admission.
-- [ ] No more idle work is admitted after the finite neighbour set is exhausted.
+- [X] No more idle work is admitted after the finite neighbour set is exhausted.
   Tests cover cancellation, stale result, eviction, resize/retheme and cache
   hit/miss without unbounded retry or polling loops.
-- [ ] Hit/miss facts connect to C745's agreed preview event without creating
+- [X] Hit/miss facts connect to C745's agreed preview event without creating
   input samples for idle speculation; defer that integration if C745 is absent.
-- [ ] Private-terminal x d checks at 100 and 54 columns show unchanged
+- [X] Private-terminal x d checks at 100 and 54 columns show unchanged
   input and complete previews, with opened screenshots. Warm bookkeeping
   allocates nothing outside explicitly bounded preparation.
 - [ ] One named comparison, neighbour-selection bursts A/B, uses the retained
@@ -415,10 +459,15 @@ Land =dcc59d09= for the contract task only. No defects.
    admission, telemetry, terminal checks and comparison open for later tasks.
    No UI behavior changes in this test-only commit.
 
-* TODO Shared prefetch
+* DONE Shared prefetch
 :PROPERTIES:
 :ID: org:01a16102-b133-73c1-889c-a071a03b8f8e
 :ADDED: [2026-10-21 Wed 17:28]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-28 Wed 11:10] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1834a-6036-7780-85c1-493af5f7f2b8
 :END:
 
 admit one idle neighbour job through Preview and reuse its ready candidate through ordinary selected-target publication.
@@ -828,6 +877,453 @@ there are no production edits or commits. The queued test command finished
 before its status was collected during HOLD. No further build, test or
 measurement will start before RELEASE.
 
+** Retained preview age
+:PROPERTIES:
+:ID: org:01a18362-f19f-739e-90bb-d40d33eec14b
+:ADDED: [2026-10-28 Wed 09:41]
+:END:
+The shared admission now preserves each provider's load or validation time
+through pending, shown and kept states. A selection within five seconds
+skips the validation job; reuse never renews its age. Older and unknown-age
+providers keep the existing one-stat worker validation, selection-generation
+guard and ordinary reload on mismatch. The injected-clock regression covers
+the inclusive boundary, an offscreen edit tolerated inside the window and
+reload after expiry. Existing cancellation and changed-file coverage pass
+with explicit clock advancement. Focused preview tests, formatting and strict
+workspace clippy pass; the full branch gate remains due after shared prefetch.
+Opening freshness is excluded and belongs to C967.
+
+** Shared engine result
+:PROPERTIES:
+:ID: org:01a18379-9ab5-7212-a211-8f6b2e7eb182
+:ADDED: [2026-10-28 Wed 10:05]
+:END:
+The entry adapter now supplies one neighbour on each side through the shared
+target constructor. Post-presentation admission starts one low-priority job
+through the ordinary loader. Its prepared candidate, visible-row proof and
+load time enter the existing retention owner; the in-flight reservation
+shares the four-provider limit. Cached and queued products use worker
+retirement. Selection and applicability reconciliation rejects stale products
+before admission, and foreground loading cancels speculation without joining.
+The exhausted key retains its finite attempted set. Unready jobs and exhausted
+speculation enter no channel or provider collection on unrelated turns.
+
+The gated frame regression paints a real prefetched file in the selection's
+first complete frame without a foreground load or validation. The expired
+case enters worker validation, retains the previous complete preview, then
+shows the offscreen edit through ordinary loading. The shared fixture checks
+prepared-row reuse, selected-event hit/miss attributes, no idle preview sample,
+count eviction, stale keys, owner/geometry/faces changes and cancellation.
+Warm exhausted and unready bookkeeping allocate nothing. Focused preview,
+entry and frame tests and strict workspace clippy pass; the separate C967
+opening regressions are excluded from this focused run.
+
+Fermi estimate: a young cache selection replaces one validation job and one
+worker stat with a monotonic-clock age comparison and prepared-candidate
+transfer. New idle work is at most two neighbour attempts per applicable key,
+with only one live reservation at a time. This is a provider-count limit,
+not a retained-byte, worker-allocation or peak-memory bound. No latency or
+instruction-count improvement is claimed by these correctness checks.
+The archived C967 WIP commit has been removed from this branch. The complete
+workspace gate passes on the corrected rebased tip =6e12f059=. Entry acceptance
+and its named retained burst comparison remain deferred; the supervisor has
+requested the 100/54-column terminal check for this shared-task closeout.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1837a-28ce-76e6-8835-ba6e30cee356
+:ADDED: [2026-10-28 Wed 10:06]
+:END:
+Resolved: the supervisor removed =3daacdbc= from the branch and preserved
+it on =archive/C967-opening-regressions=. The rebased shared implementation
+commits are =140a3184= (retained age) and =29fedcfb= (bounded prefetch).
+The worker did not reset, revert or drop the archived commit. Shared prefetch
+is complete on =f476b467=: the complete workspace gate, strict clippy,
+formatting and requested terminal checks pass. Entry acceptance has not been
+started.
+
+** Full-gate correction
+:PROPERTIES:
+:ID: org:01a1838b-4f96-7065-9694-50a6e523a325
+:ADDED: [2026-10-28 Wed 10:25]
+:END:
+The first full gate on =0f17c072= found two failures. The colour guard treats
+three-number array literals in the inline preview tests as RGB colours; the
+generation fixture now changes one indexed element instead. The identity
+regression requires closing a fresh window preview to dispose its registry
+runtime immediately. Retiring the whole cache entry delayed that lease drop.
+
+The correction keeps the unique identity lease in the existing Provider
+envelope outside its retired payload. Cache removal therefore disposes the
+runtime immediately, while the shared Retired owner still destroys bulk data
+on a worker. Both directions reuse Provider split/join; no registry or
+retirement API is copied or extended. The correction is confined to the
+preview owner and its area docs. The correction passes strict workspace
+clippy, formatting and the focused identity, colour-guard and preview checks.
+The corrected full gate and terminal checks pass on =6e12f059=. The final
+strict clippy check after rebase passes on the same tip.
+
+** Terminal result
+:PROPERTIES:
+:ID: org:01a183a6-296a-7000-bfc4-c9400e414448
+:ADDED: [2026-10-28 Wed 10:54]
+:END:
+The private-terminal check passes at 100 and 54 columns on =6e12f059=.
+Opened screenshots show complete Org neighbours, syntax-coloured Rust and
+Markdown previews. Wide previews sit beside the tree; phone previews sit
+above it with the shared separator. Selection, match highlighting, prompt
+cursor and file metadata remain aligned. Neighbour movement retains a
+complete old or replacement preview, with no observed blank transition or
+loading text. Query edits, active-preview resize in both directions,
+acceptance, return and cancellation work at both widths. No external handoff
+occurred; logging opener stubs and private XDG state were used. The private
+server and viewer are stopped.
+
+The complete workspace gate, strict clippy and formatting pass on
+=6e12f059=. Current implementation commits are =4f762196= (age),
+=fe5bc7a3= (prefetch) and =6e12f059= (lease disposal). The worktree is clean;
+UI scratch artifacts have been removed. Entry acceptance and the retained
+burst comparison remain untouched.
+
+
+** Review 2026-10-28
+:PROPERTIES:
+:ID: org:01a183ba-0c08-777d-bf1a-55cefc1d8aa4
+:ADDED: [2026-10-28 Wed 11:16]
+:END:
+Fix first: =140a3184= (findings 4 and 5) and =29fedcfb= (findings
+1-3 and 6). The =f476b467= lease-disposal correction is sound; land it
+with the corrected predecessors. Six defects in Shared prefetch, reviewed
+against =a6d32f1f=. Entry acceptance and C967 are excluded.
+
+1. P2, duplicated candidate construction, =preview.rs:1657-1664= and
+   =2731-2741= in
+   [[file-rev:f476b467:src/tui/preview.rs][the preview owner]]. The speculative worker repeats =pending_for='s
+   source-layout configuration and candidate construction instead of using
+   that owner. A preparation-policy change now needs two edits or ordinary
+   and prefetched providers receive different setup. Move the complete
+   construction into one worker-callable primitive with explicit layout
+   and picker inputs; make both paths call it.
+2. P2, copied target-dependent picker policy, =preview.rs:1632-1635=,
+   =1717-1721= and =2110-2119=. All three independently compute whether
+   =Landing::Source= enables the current-line highlight. Merge this into
+   one target-aware picker constructor, with ordinary =picker= delegating
+   to it. Capture that result for the speculative request and its readiness
+   checks. A source-hint neighbour must prepare with exactly the policy it
+   receives when selected, without three policy implementations.
+3. P2, copied capacity eviction, =preview.rs:1627-1629= and =2795-2798=.
+   Reservation admission has a second oldest-provider eviction loop beside
+   retained insertion's reservation-aware loop. The count currently fits,
+   but changing its bound or retirement policy requires edits in both.
+   Extract one shared capacity/eviction operation taking the incoming slot
+   count; use it for reservation and insertion. Preserve the four-slot
+   bound across queued, preparing and retained candidates and immediate
+   lease disposal before payload retirement.
+4. P2, copied real-file test setup, =preview.rs:4485-4503= and
+   =4553-4570=. The new age test repeats the existing changed-kept-file
+   fixture's directory, target adaptation, preview/clock creation, initial
+   load and departure. Share that setup or extend the existing fixture;
+   keep both the boundary/nonrenewal assertions and changed-file reload
+   assertions. The frame tests correctly extend =entry_session= and share
+   their new neighbour-preparation helper; that setup needs no second copy.
+5. P2, buried age is discarded, =preview.rs:2781-2785= and =2383-2386=.
+   Preview an already-open A, let its worker validation succeed, select B,
+   then select A again within five injected seconds. Returning A to the
+   buffer list throws away =Kept::Buried(Some(at))=; reuse constructs
+   =Kept::Buried(None)= and starts another validation job. Thus a provider
+   just validated cannot use the shared first-frame/no-validation allowance.
+   Carry its age through the existing buried provider return/reuse envelope,
+   without a parallel timestamp cache. Extend the existing window-placement
+   fixture for this round trip; stop for scope approval if its shared owner
+   needs paths beyond the card.
+6. P2, reused candidates retain an expired styling hold,
+   =preview.rs:2472-2479= and =625-649=. A prepared source preview retained
+   for over the production one-second style bound can return after the
+   pane grows or the theme changes. =finish_retained= reinstalls its old
+   =since= unchanged. When its ready key no longer matches and new visible
+   syntax is pending, =ready_candidate= can immediately accept plain rows
+   using the previous hold's elapsed time instead of retaining the complete
+   previous preview for the new hold. Start a new hold once when geometry,
+   picker or theme invalidates cached readiness; preserve compatible proofs.
+   Extend the existing source-resize fixture with a retained round trip,
+   an explicitly aged candidate and gated syntax, without timer sleeps.
+
+The engine does reuse =load_request=, =admit_retained=, =ready_candidate=,
+=Preview::kept= and WorkerJob; there is no separate host cache or global
+scheduler. AuxiliaryPreview's new production methods delegate to Preview.
+The five-second predicate exists once with an injected clock; expired loaded
+providers use the existing one-stat FileStamp check on a worker. No new
+opening-freshness path or loading text was added. The lease correction uses
+Provider split/join, whose lease field drops before the Retired payload.
+
+Existing tests cover first-frame hits, expiry/reload, finite attempts,
+reservation count, stale keys, cancellation and zero-allocation exhausted/
+unready bookkeeping. They miss the two retained lifecycle cases above.
+Static review only: no build, terminal run or measurement repeated on the
+tight-memory host. No separate pre-existing defect is reported.
+
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a183bd-5a50-7244-bb14-e640c5f810e5
+:ADDED: [2026-10-28 Wed 11:19]
+:END:
+Finding 5 needs the shared buried-provider owner beyond the allowed
+post-presentation call in
+[[file-rev:f476b467:src/tui/navigation.rs][navigation.rs]].
+=Buried= stores only the key and =OwnedBuffer=; =BufferList::bury= and
+=take= accept and return that provider without validation age.
+=Navigation::reuse= performs guarded admission and can bury the provider
+again. In the preview owner, =put_away_retained= discards the age at that
+boundary, and =select_inner= reconstructs =Kept::Buried(None)=.
+
+May this round extend =Buried= and its existing return/reuse envelope in
+=navigation.rs= to carry the optional validation time, including its
+ordinary callers and tests as needed? The preview owner would pass the
+validated age into that envelope and recover it on reuse; it would keep
+=admit_retained= as the sole five-second policy owner. No parallel timestamp
+cache or buffer-list implementation is proposed. The current allowance for
+=navigation.rs= is only the post-presentation call; finding 5 explicitly
+requires stopping for scope approval here.
+
+Supervisor scope extension (2026-10-28): approved. Extend =Buried= and
+its existing bury/take/reuse envelope, including ordinary callers and
+existing tests, to carry when the buried buffer's content was last validated.
+Keep the change confined to that envelope, away from C748's stage owner.
+=admit_retained= remains the sole five-second policy owner; no parallel cache.
+
+No source edits, builds, tests or measurements were started in this round.
+Findings 1-4 and 6 remain pending with finding 5; the branch remains at
+=f476b467= with a clean worktree.
+
+
+** Review fixes
+:PROPERTIES:
+:ID: org:01a183c1-1d9b-70ac-8562-245ab886c5c2
+:ADDED: [2026-10-28 Wed 11:23]
+:END:
+The ownership search found candidate preparation in =prepare_candidate= and
+=pending_for=, target-dependent picker policy in three preview paths, capacity
+loops in reservation and insertion, and readiness admission in
+=ready_candidate=. These shared preview owners will absorb findings 1-3 and
+6. The changed-kept-file regression will absorb the age boundary assertions
+instead of repeating its real-file setup. For finding 5, =Buried= and the
+existing =BufferList= and =Navigation::reuse= envelope carry the buffer's
+optional content-validation time; ordinary APIs delegate to that envelope.
+The scope extension is approved above. No stage-owner edit is needed.
+
+Findings 4 and 5 pass the preview and navigation focused suites. The window
+fixture proves unknown age validates, a return within five seconds starts no
+validation or load, and expiry uses the original validation time. The kept-file
+fixture preserves identity, inclusive boundary, nonrenewal and changed-file
+reload assertions. Strict clippy and formatting pass; these fixes are folded into =db4ef048=.
+
+
+All six accepted findings are implemented. =prepare_candidate= owns complete
+candidate setup, =picker_for= owns source-target current-line policy, and
+=make_room= owns reservation-aware eviction. The configured readiness key
+captures geometry, picker and theme; changing it starts one fresh styling
+hold using the existing injected clock. Compatible ready proofs survive.
+The source regression gates the existing syntax worker, keeps the previous
+complete preview while expanded syntax is unavailable, and proves repeated
+polls do not renew the hold. The existing source fixture shares its adapter.
+The source-hint neighbour regression proves request and selected picker policy
+agree without another readiness pass. Capacity and idle-allocation coverage
+continues to pass; lease disposal remains before payload retirement.
+
+The corrections are folded into their original commits on current main:
+- =db4ef048=: retained admission and buried validation age, net +208.
+- =b36115af=: shared neighbour preparation and styling holds, net +851.
+- =d6c3376b=: immediate provider-lease disposal, net +55.
+
+Focused preview, navigation, source-fence and frame regressions pass, as do
+formatting and strict workspace clippy. The full workspace gate passes
+on the finished =d6c3376b= tip after touching the build script. It ran once
+on this revision, including the integrations, leaf crates and documentation tests.
+Entry acceptance, opening freshness and wall-time comparison remain outside
+this Shared prefetch review round.
+
+Private-terminal checks at 100 and 54 columns pass on the finished tip.
+All eight screenshots were opened: Org and Markdown previews are complete,
+Python visible rows are styled, desktop placement is beside the picker and
+phone placement is above its separator. Neighbour round trips retain complete
+content, and retained source previews survive width and height changes.
+Acceptance, return and cancellation work at both widths. No loading state or
+blank replacement was observed; no external handoff occurred. The private
+server and its viewers are stopped. Source worktree is clean.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a183c8-e17b-73b5-8610-4c270bb6b764
+:ADDED: [2026-10-28 Wed 11:32]
+:END:
+Finding 6 needs access to the existing syntax publication gate. The source
+resize fixture is in the allowed preview module, but the deterministic gate
+is =SourceDemand::gate_fixture_publication= behind private source-view fields.
+The existing source fixture
+=frame_fixture_fences_syntax_publication_after_demand_is_ready= already uses
+that gate. Suspending syntax through the public source API is unsuitable:
+=StyledRows::visible_rows_styled= deliberately accepts plain suspended rows.
+The extended preview regression exposes this distinction and currently fails;
+no failing change has been committed.
+
+May this round add a test-only adapter in
+[[file-rev:f476b467:src/tui/source_view.rs][source_view.rs]]
+and share its existing fixture setup with
+[[file-rev:f476b467:src/tui/source_view/tests.rs][the source-view tests]]?
+The adapter would use the existing publication gate, holding the syntax worker
+while the preview fixture suspends and resumes its ordinary demand. Releasing
+the guard lets that same worker finish the newly exposed rows. The source
+fixture would use the adapter too, avoiding a second copy of its controlled
+publication setup. No production source policy or new gate owner is proposed.
+
+Supervisor scope extension (2026-10-28): approved. Add a =#[cfg(test)]=
+source-view adapter over the existing publication gate and move the existing
+source fixture onto it. Both source-view files are in scope for this adapter;
+production source-view behavior stays unchanged.
+
+Findings 4 and 5 are folded into =db4ef048=.
+Findings 1-3 are implemented in the worktree through the shared candidate,
+picker and capacity owners; their consolidation removes production code.
+Finding 6's configured-key renewal and injected clock are implemented there,
+but its regression needs the source-owned gate above. Other preview tests,
+including the source-hint neighbour policy check, pass in the focused run.
+No full workspace run, measurement or terminal check has started this round.
+
+
+** Re-review 2026-10-28
+:PROPERTIES:
+:ID: org:01a183db-579f-73e3-a9c4-0b6420d0bbd1
+:ADDED: [2026-10-28 Wed 11:52]
+:END:
+Land =db4ef048= and the lease correction =d6c3376b=. Fix first
+=b36115af=: one additional lifecycle defect below. Reviewed the finished
+=d6c3376b= tip against =a535ed91= for Shared prefetch only.
+
+All six previous findings have their requested corrections:
+- Candidate construction is solely =prepare_candidate=, including layout,
+  search preparation, picker setup and runtime/highlight resumption. Ordinary
+  =pending_for= delegates and the speculative worker calls that same owner.
+- =picker_for= is the one target-dependent picker constructor. Speculative
+  collection uses the captured configured picker; the source-hint fixture
+  checks equality with selected-target policy and prepared-row reuse.
+- =make_room= is the one reservation-aware capacity/eviction operation for
+  starting speculation and inserting retained providers. Provider leases
+  still dispose before worker retirement of their payloads.
+- Inclusive-age, nonrenewal, identity and changed-file reload assertions now
+  extend the existing real-file fixture instead of copying its setup.
+- =Buried::content_validated_at= travels with the existing provider envelope
+  through =bury_retained=/=reuse_retained=. Ordinary APIs delegate. This is
+  a buffer property, not another cache; the existing window fixture covers
+  unknown age, a young round trip and expiry without age renewal.
+- The configured ReadyKey includes geometry, picker and theme. A changed
+  key starts one hold with the injected clock; later polls retain its start.
+  The existing source-resize fixture adds a gated retained round trip. Its
+  syntax gate is test-only and shared with the existing source fence test;
+  no production source-view behavior changed.
+
+1. P2, a suspended retained candidate is readmitted without resumption in
+   [[file-rev:d6c3376b:src/tui/preview.rs][preview.rs]], lines 2486-2494 and 2802-2807. With
+   =PreviewOptions::LINK_COMPANION=, show A, select B until it is ready,
+   then select the exact A target again. Putting A away calls the shared
+   =suspend_preview_work= hook and invalidates its proof. The exact-target
+   Prepared branch restores that candidate directly, bypassing the resume
+   hook in candidate construction. Its mode runtime remains suspended;
+   a source provider also retains disabled highlighting and cleared caches.
+   VisibleRows treats disabled highlighting as styled, so plain rows may
+   publish instead of waiting for resumed syntax. The previous full-load
+   re-preparation path resumed these providers.
+
+   Resume only suspended candidates through the shared PreviewDemand owner
+   before restoring them, invalidating readiness and starting one fresh hold.
+   Factor that transition with AuxiliaryPreview's existing resume logic;
+   preserve genuinely ready speculative candidates. Extend the existing
+   =suspended_preview_revokes_and_restores_mode_provider_lifecycle= fixture
+   with an A/B/A retained-target round trip and the existing source fixture
+   with its syntax gate. Keep both lifecycle and styled-row assertions.
+
+No remaining construction, picker, capacity or fixture copy was found in
+this fix round. The additional finding is on the shared retained-candidate
+path, not a request to change C967 opening freshness or Entry acceptance.
+The card records full workspace/clippy and desktop/phone checks on the exact
+tip. Formatting and diff checks pass here; this re-review made no builds,
+terminal runs or measurements. The additional lifecycle failure is established
+by control-flow inspection and was not runtime-reproduced here.
+
+** Re-review fix
+:PROPERTIES:
+:ID: org:01a183dc-e78c-74cf-a91c-d0efe85e6aae
+:ADDED: [2026-10-28 Wed 11:54]
+:END:
+The ownership search found the shared =PreviewDemand= suspend/resume hooks,
+=Pending= readiness and search preparation, AuxiliaryPreview's shown-provider
+resume transition, and the exact-target =finish_retained= fast path. Extend
+=Pending= with that one transition and explicit suspended demand state;
+retained and auxiliary restoration both call it. Existing candidate setup
+continues to activate new providers. Ready speculative candidates retain their
+proof and preparation. The lifecycle and source-resume fixtures will add A/B/A
+round trips; the latter uses the existing syntax publication gate and injected
+clock. No owner outside the approved paths is needed.
+
+
+** Re-review 2 2026-10-28
+:PROPERTIES:
+:ID: org:01a183f6-24d1-73c4-b5e5-764306d0889d
+:ADDED: [2026-10-28 Wed 12:21]
+:END:
+Land =46c85b5c=, =caa482ae= and =f049b708= for the requested fix-round
+scope against =943b645a=. The prior re-review's lifecycle finding is fixed.
+No new defects found.
+
+1. One =Pending::resume= transition owns suspended-candidate runtime,
+   syntax/search demand, readiness invalidation and the fresh injected-clock
+   hold. Exact retained-target admission and AuxiliaryPreview restoration
+   both call it. The corresponding shared suspend operation records demand
+   state and cancels old search work. The PreviewDemand capability remains
+   the sole runtime/highlight activation owner. No host-specific resume
+   implementation or copied fixture was added.
+2. The explicit suspended bit makes resume a no-op for active candidates.
+   Ready speculative providers keep their proof, search preparation and
+   hold; a genuinely suspended provider gets one renewed hold before
+   readiness and retains complete previous content while syntax is gated.
+3. Temporarily removing only the exact-target =candidate.resume= call
+   makes both extended A/B/A regressions fail: the mode-provider resume
+   count remains one instead of two and the source runtime remains inactive.
+   Restored the fix and rebuilt through =guarded-cargo=; both pass. The
+   source fixture also proves styled rows, original resource identity and
+   load count survive the return, without sleep-based timing.
+4. The navigation rebase preserves the Buried envelope and its validation
+   age APIs. C748's =demand_full_stage=, =complete_partial= and =holds_part=
+   are byte-for-byte unchanged from the requested main base; both active
+   fitting and auxiliary collection still consume the same full-stage
+   demand. The buried-age round trip, ready-speculative reuse and full-stage
+   wheel-demand regressions pass on this tip.
+
+Formatting and diff checks pass; the worktree is clean. The card records
+exact-tip workspace/clippy and desktop/phone companion checks. This review
+ran the targeted regression and rebase checks above, not another full gate,
+terminal session or comparison. Entry acceptance, C967 and unrelated branch
+behavior remain outside this round.
+
+** Main integration
+:PROPERTIES:
+:ID: org:01a183f9-76a7-7403-8082-eb0f5a977de6
+:ADDED: [2026-10-28 Wed 12:25]
+:END:
+Rebase onto =b4baed35=, including C967 slice 1 (=624f906c=), completed
+without conflicts. The retained-admission, shared-prefetch and lease commits
+are now =4f762196=, =fe5bc7a3= and =6e12f059= respectively; their net line
+changes remain +208, +938 and +51. The full workspace suite passes once on
+the exact =6e12f059= tip after refreshing the build script's Org corpus.
+No source changes were needed for integration.
+
+The requested picker captures at 100 and 54 columns use that tip's debug
+binary. Each shows the third matching entry selected after two downward
+moves, with its complete neighbouring preview and no loading state.
+Both images were opened for inspection and retained at the supervisor's
+requested destinations. The private server and viewers are stopped.
+Entry acceptance remains untouched.
+
 * TODO Entry acceptance
 :PROPERTIES:
 :ID: org:01a16102-b133-73c1-889c-a0700ef7f802
@@ -835,6 +1331,34 @@ measurement will start before RELEASE.
 :END:
 
 supply adjacent entry targets, verify the first-frame hit and finite idle behavior, then run the single comparison and document it.
+
+Both extended regressions failed before the production change: the mode
+provider's resume count stayed at one instead of two, and the source runtime
+remained inactive on the A/B/A return. =Pending::suspend= records revoked
+demand; =Pending::resume= is now the one readiness, runtime, syntax, search
+and hold transition used by auxiliary restoration and exact retained-target
+admission. Active speculative candidates bypass that transition unchanged.
+The source regression holds the existing syntax worker, preserves the complete
+B preview, and admits styled A rows only after release. Its injected clock
+proves one renewed hold across repeated polls, with the original snapshot and
+producer load count preserved. Existing lifecycle assertions remain intact.
+
+The fix is folded into =caa482ae= (net +938); its retained-admission
+predecessor is =46c85b5c= (net +208) and lease correction is =f049b708=
+(net +51). Rebase includes C748's code and current main bookkeeping.
+The focused preview and frame suites pass, including unchanged ready
+speculative reuse. Formatting, strict workspace clippy and the documentation
+check pass. The full workspace gate passes on =f049b708= after refreshing the build
+script's Org corpus snapshot; this final revision was tested once. No Entry acceptance,
+opening-freshness or wall-time measurement work was added.
+
+The private-terminal link companion check passes at 100 and 54 columns.
+All six screenshots were opened: the initial and returned Python previews
+have styled visible rows, the Org B preview is complete, and A/B/A changes
+retain complete content. Width and height changes preserve preview operation;
+the phone companion also returns after cancelling its covering M-x prompt.
+No loading state, blank replacement or external handoff was observed. The
+private server and its viewers are stopped. Source worktree is clean.
 
 ** Kept preview freshness 2026-10-27
 :PROPERTIES:
