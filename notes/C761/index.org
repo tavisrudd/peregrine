@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C761
 :LANE:     org-view
-:TODO_STATE: WAITING
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User 2026-10-21
 :CREATED_BY: opus-5.5-medium
@@ -109,6 +109,13 @@ CLOCK: [2026-10-28 Wed 00:15]--[2026-10-28 Wed 00:18] => 0:03
   Note: Tavis: first-frame gate conflicts with post-selection freshness check; revise acceptance or park
   Agent: opus-5.5-medium
   Session-ID: 709ab492-e1e9-4f79-acb0-dff21820886f
+- Card state WAITING → NEXT [2026-10-28 Wed 09:13]
+  Note: Hold released: five-second preview staleness (Tavis 2026-10-28)
+  Agent: opus-5.5-medium
+  Session-ID: 0285ec3f-d93a-4d9c-a4e8-7cb300e9ecfd
+- Card state NEXT → STARTED [2026-10-28 Wed 09:13]
+  Agent: opus-5.5-medium
+  Session-ID: 0285ec3f-d93a-4d9c-a4e8-7cb300e9ecfd
 :END:
 #+title: C761 — Pickers prefetch neighbouring previews within a budget
 #+date: 2026-10-21
