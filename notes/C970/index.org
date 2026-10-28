@@ -1,0 +1,68 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C970
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C761 Entry acceptance comparison 2026-10-28: perf as process-group leader is SIGTERMed by Viewer.close in scripts/core_event_check.py, leaving an empty CSV
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: ae075190-c8d5-4080-8a29-7c58f8dc9ae8
+:ID: org:01a184e1-6f23-7687-abc9-c5fe2e345b94
+:ADDED: [2026-10-28 Wed 16:38]
+:END:
+#+title: C970 — Inherited whole-viewer perf counter loses its counts at observer teardown
+#+date: 2026-10-28
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a184e1-6f23-7687-abc9-c5fd34ad2433
+:ADDED: [2026-10-28 Wed 16:38]
+:END:
+
+Global, measurement scripts only (no viewer behaviour). Today a comparison
+that prefixes the whole viewer with =perf stat= (an inherited counter over every
+viewer thread) through the shared observer in
+[[file-rev:85e9d1c5:scripts/core_event_check.py][scripts/core_event_check.py]]
+ends with an empty counter file: =Viewer.close= sends SIGTERM to the process
+group, waits for the group leader, then kills the survivors. With =perf= as the
+leader, it never writes its counts. C761's Entry acceptance comparison stopped
+on this after its first control warm-up.
+
+Why it matters: any card whose named comparison counts instructions over the
+whole viewer through this observer cannot run, so workers either stall or are
+tempted to copy a second teardown.
+
+Target: the shared observer finalizes an inherited counter before ending the
+viewer (stop the viewer cleanly, then let =perf= exit and flush), in one
+place, so every observer-driven comparison gets valid counts.
+
+Pieces to reuse: =Counter.finish= in
+[[file-rev:85e9d1c5:scripts/bench_motion.py][scripts/bench_motion.py]]
+already owns acknowledged disable, SIGINT and collection for its UI-thread
+counter; the directory-startup observer quits the viewer with normal input
+before waiting for =perf=. Merge toward one finalization path rather than a
+third copy.
+
+Origin: C761 Entry acceptance comparison, 2026-10-28.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a184e1-6f23-7687-abc9-c5fca7df78e0
+:ADDED: [2026-10-28 Wed 16:38]
+:END:
+
+Define allowed paths and acceptance evidence before implementation.
+
+* TODO Inherited whole-viewer perf counter loses its counts at observer teardown
+:PROPERTIES:
+:ID: org:01a184e1-6f23-7687-abc9-c5fbca864f6f
+:ADDED: [2026-10-28 Wed 16:38]
+:END:
+
+Refine this headline into a short, concrete outcome or unit of work before
+dispatch. Put dependencies in Context and detailed steps and the stopping
+condition in this task body.
+
+Keep task notes under the relevant TODO heading. Add reports and pinned
+=file-rev:= links here as work proceeds.

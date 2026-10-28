@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C761
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User 2026-10-21
 :CREATED_BY: opus-5.5-medium
@@ -31,6 +31,12 @@ CLOCK: [2026-10-28 Wed 11:20]--[2026-10-28 Wed 11:32] => 0:12
 CLOCK: [2026-10-28 Wed 11:32]--[2026-10-28 Wed 11:48] => 0:16
 CLOCK: [2026-10-28 Wed 11:52]--[2026-10-28 Wed 12:13] => 0:21
 CLOCK: [2026-10-28 Wed 12:22]--[2026-10-28 Wed 12:25] => 0:03
+CLOCK: [2026-10-28 Wed 12:28]--[2026-10-28 Wed 12:30] => 0:02
+CLOCK: [2026-10-28 Wed 12:34]--[2026-10-28 Wed 12:41] => 0:07
+CLOCK: [2026-10-28 Wed 12:42]--[2026-10-28 Wed 13:14] => 0:32
+CLOCK: [2026-10-28 Wed 13:15]--[2026-10-28 Wed 13:32] => 0:17
+CLOCK: [2026-10-28 Wed 16:11]--[2026-10-28 Wed 16:11] => 0:00
+CLOCK: [2026-10-28 Wed 16:12]--[2026-10-28 Wed 16:38] => 0:26
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -179,6 +185,46 @@ CLOCK: [2026-10-28 Wed 12:22]--[2026-10-28 Wed 12:25] => 0:03
 - Clock-out [2026-10-28 Wed 12:25]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a1834a-6036-7780-85c1-493af5f7f2b8
+- Clock-in [2026-10-28 Wed 12:28]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a183fb-9ef4-73a0-b8f9-62f9fe09b2d7
+- Clock-out [2026-10-28 Wed 12:30]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a183fb-9ef4-73a0-b8f9-62f9fe09b2d7
+- Clock-in [2026-10-28 Wed 12:34]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a183fb-9ef4-73a0-b8f9-62f9fe09b2d7
+- Clock-out [2026-10-28 Wed 12:41]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a183fb-9ef4-73a0-b8f9-62f9fe09b2d7
+- Clock-in [2026-10-28 Wed 12:42]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a183fb-9ef4-73a0-b8f9-62f9fe09b2d7
+- Clock-out [2026-10-28 Wed 13:14]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a183fb-9ef4-73a0-b8f9-62f9fe09b2d7
+- Clock-in [2026-10-28 Wed 13:15]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a183fb-9ef4-73a0-b8f9-62f9fe09b2d7
+- Clock-out [2026-10-28 Wed 13:32]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a183fb-9ef4-73a0-b8f9-62f9fe09b2d7
+- Clock-in [2026-10-28 Wed 16:11]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a184c7-8dca-7e02-8828-bf3be083d11e
+- Clock-out [2026-10-28 Wed 16:11]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a184c7-8dca-7e02-8828-bf3be083d11e
+- Clock-in [2026-10-28 Wed 16:12]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a184c7-8dca-7e02-8828-bf3be083d11e
+- Clock-out [2026-10-28 Wed 16:38]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a184c7-8dca-7e02-8828-bf3be083d11e
+- Card state STARTED → DONE [2026-10-28 Wed 16:38]
+  Note: Shared prefetch 4f762196 fe5bc7a3 6e12f059; Entry acceptance 6af0fc59 (tests only)
+  Agent: opus-5.5-medium
+  Session-ID: ae075190-c8d5-4080-8a29-7c58f8dc9ae8
 :END:
 #+title: C761 — Pickers prefetch neighbouring previews within a budget
 #+date: 2026-10-21
@@ -217,7 +263,8 @@ prepared previews. Acceptance: a selection move onto a prefetched neighbour
 validated within the last five seconds shows its preview in the same frame as
 the selection (see the supervisor decision of 2026-10-28); preview interactions
 in the statistics show the hit rate; idle work is finite and retained providers stay within
-the count limit; release comparison of selection bursts.
+the count limit; the amended release instruction comparison of directory
+traversal.
 
 Refinement (2026-10-21, vetted). Current behaviour: At main =d0367de5=,
 [[file-rev:d0367de5:src/tui/preview.rs][Preview::select_inner and put_away, lines 1552–1600 and 1801–1829]] reuse up to =KEPT_LOADS= (four, line 1012)
@@ -273,8 +320,9 @@ Done when:
 - [X] Private-terminal x d checks at 100 and 54 columns show unchanged
   input and complete previews, with opened screenshots. Warm bookkeeping
   allocates nothing outside explicitly bounded preparation.
-- [ ] One named comparison, neighbour-selection bursts A/B, uses the retained
-  interleaved/A-A recipe, output parity and approved quiet-host wall timing.
+- [ ] The amended directory-traverse comparison counts inherited viewer and
+  worker user instructions on core 20 against the Entry acceptance main base,
+  with retained arms, six interleaved orders, an A/A null and semantic parity.
   Record the count bound, peak-memory limitations and finite idle-work counts.
   Standard code/docs checks pass.
 
@@ -1324,10 +1372,15 @@ Both images were opened for inspection and retained at the supervisor's
 requested destinations. The private server and viewers are stopped.
 Entry acceptance remains untouched.
 
-* TODO Entry acceptance
+* DONE Entry acceptance
 :PROPERTIES:
 :ID: org:01a16102-b133-73c1-889c-a0700ef7f802
 :ADDED: [2026-10-21 Wed 17:28]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-28 Wed 16:38] \\
+  Agent: opus-5.5-medium
+  Session-ID: ae075190-c8d5-4080-8a29-7c58f8dc9ae8
 :END:
 
 supply adjacent entry targets, verify the first-frame hit and finite idle behavior, then run the single comparison and document it.
@@ -1359,6 +1412,358 @@ retain complete content. Width and height changes preserve preview operation;
 the phone companion also returns after cancelling its covering M-x prompt.
 No loading state, blank replacement or external handoff was observed. The
 private server and its viewers are stopped. Source worktree is clean.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a184c8-d9ea-740e-9cf8-4672d697dafc
+:ADDED: [2026-10-28 Wed 16:11]
+:END:
+Resume Entry acceptance after the reboot; the earlier plan and its review
+remain applicable with the supervisor's amended comparison and control.
+The verified =9a364213= source and documentation changes survive unchanged
+in =16407dff=; their difference contains only intervening main card changes.
+No production change is currently needed, and C967 has landed.
+
+The renewed concept search found =Preview= as the shared owner of retained
+providers, preparation, admission and speculative work: =prepare_candidate=,
+=ready_candidate=, =admit_retained=, =make_room= and =Pending::resume=.
+Entry discovery and idle admission remain =preview_target_at= and
+=Navigation::after_entry_present=. Directory =SpeculativeOpen=, source row
+prefetch and worker scheduling have different lifetimes; do not copy them.
+Reuse =entry_with_prefetched_neighbour= and the existing gates and observers.
+
+After review, clean the WIP message into a C761 commit with its net line
+change, rebase onto current main, and refresh =build.rs= before tests.
+Run formatting, strict workspace clippy, focused acceptance coverage and
+one full workspace run on the finished tip. Repeat private x d checks at
+100 and 54 columns, opening every screenshot and checking adjacent previews,
+query, resize, acceptance, return and cancellation.
+
+Retain standard release application/test arms for the current branch base
+and finished candidate. Run only the approved existing directory-traverse
+observer with inherited user instructions pinned to core 20, thirty targets,
+50 ms minimum spacing, discarded warm-ups, six rotating arm orders, A/A null,
+raw prefetch-hit facts and semantic parity. Reuse the existing disposable
+counter envelope after inspecting it; add no selection driver or scripts.
+Production work is identical between arms, so predicted added work is zero.
+Record finite idle work, the four-slot/one-job bound and memory limitations;
+preserve the historical =4f762196= test-compilation finding. Clean only owned
+disposable artifacts, clock out and report ready through the mailbox.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a183fe-4ea2-76e8-bd00-a791ff007ffc
+:ADDED: [2026-10-28 Wed 12:30]
+:END:
+Work only Entry acceptance against the landed shared engine. Wait for plan
+review before code, and for the supervisor's C967 slice 2 landing notice
+before editing the preview module. Opening freshness stays with C967.
+
+The ownership search found the adapter already implemented:
+[[file-rev:0683d872:src/tui/entry_view.rs][EntryWindow::preview_target_at]]
+constructs selected and adjacent targets, and
+=Navigation::after_entry_present= invokes its finite neighbour admission.
+The shared owner remains
+[[file-rev:0683d872:src/tui/preview.rs][Preview]]:
+=prepare_candidate= constructs candidates, =picker_for= chooses target policy,
+=ready_candidate= proves complete rows, =admit_retained= owns the five-second
+age rule, =make_room= owns reservation-aware eviction, and =Pending::resume=
+owns suspended runtime, syntax, search and readiness restoration. Extend
+these owners only if acceptance exposes a defect; do not add entry-specific
+preparation, admission, retention or resume logic.
+
+The search also found directory-opening =SpeculativeOpen= and
+=cache_retained_bytes=, source viewport prefetch and retained row caches,
+and the worker pool's =WorkerJob::spawn_low_priority=. Their payloads and
+lifetimes differ from preview-provider retention. Keep the landed one-job
+prefetch and shared retirement owners; add no cache, worker or retry loop.
+
+1. Reuse the existing =entry_with_prefetched_neighbour= frame fixture and
+   its ordinary load/validation gates. Extend that setup only for missing
+   entry coverage: both adjacent directions and 100/54-column first-frame
+   publication, with injected age and neither foreground load nor validation
+   for a young hit. Preserve its expiry/reload case. Extend the existing
+   finite-attempt and allocation fixture if host integration lacks coverage;
+   prove repeated presentations exhaust the pair without new jobs or
+   collection. Keep four shared retained/reserved slots and one live job.
+2. Inspect real x d selection, query replacement, resize, acceptance, return
+   and cancellation at both widths on a private tmux server, with private
+   state and opener stubs. Open every screenshot. Verify complete old or new
+   previews, styled source rows and selected-event hit/miss facts; idle
+   speculation must create no interaction sample. Reuse existing fixtures
+   and observers rather than copying their setup or gates.
+3. Retain release application/test arms through =retain-bin.sh --tests=:
+   control =4f762196=, which has shared age admission before neighbour
+   prefetch, and the finished candidate including C967 slice 2. Record
+   intervening changes as comparison limitations. Fermi estimate: a young
+   prepared hit removes a foreground load and candidate preparation;
+   speculation adds at most two attempts per applicable key, one at a time.
+   Run only the named neighbour-selection bursts A/B comparison, pinned to
+   core 20, after a separate =measure= report and quiet-host authorization.
+   Use discarded arm warm-ups, six rotating control/candidate/control-null
+   orders, identical corpus and 100/54 geometry, and output parity.
+
+Measurement discovery found that =bench_ab.py --picker= explicitly opens
+the flat =find-project-file= overlay, whose neighbour adapter is deferred.
+That workload alone cannot establish x d prefetch acceptance. Reuse the
+existing =interaction_latency_check.py= directory-selection observer for
+adjacent x d targets and its exact selected-row/preview predicates, under
+the retained interleaving recipe. Confirm its paced sequence satisfies the
+named burst gate during plan review; if response-independent bursts require
+an observer change, stop for scripts-path approval rather than write a
+second driver or silently substitute the flat picker workload.
+
+Record meaningful comparison results, finite idle-work counts and the
+provider-count bound, explicitly excluding byte/RSS and peak-worker-memory
+guarantees. Update only affected allowed area docs. Run formatting, focused
+coverage, strict workspace clippy and the final rebased full workspace gate;
+refresh the build-script corpus first. Any fix commit names C761 and its net
+line change. Stop at the card's scope, cancellation, freshness and unbounded
+preparation rules. No source edits, builds or measurements precede approval.
+
+
+** Plan review 2026-10-28
+:PROPERTIES:
+:ID: org:01a18401-b22b-7113-a687-01c121901e3c
+:ADDED: [2026-10-28 Wed 12:34]
+:END:
+Approve the Entry acceptance correctness plan. No defects in its ownership
+or test approach. Reviewed =codex/codex-4/C761-r4= at =0683d872=.
+The measurement question needs the gate amendment recommended below before
+execution. No builds, tests or measurements were run.
+
+1. Duplication first: the entry neighbour adapter is already landed. Reuse
+   =preview_target_at= and =after_entry_present=, with candidate construction,
+   picker policy, admission, capacity and resumed demand owned solely by
+   =prepare_candidate=, =picker_for=, =admit_retained=, =make_room= and
+   =Pending::resume=. No entry-specific cache, preparation, resume operation
+   or view-kind branch is proposed. Preserve the one-job/four-slot contract.
+   Coordinate preview-module edits after C967 slice 2 as planned.
+2. Extend =entry_with_prefetched_neighbour=, its ordinary gates and existing
+   finite-attempt/allocation fixture. Both adjacent directions at 100/54
+   columns must publish a young hit in the selection's first complete frame
+   with neither foreground load nor validation. Preserve injected-age
+   expiry/reload coverage and prove repeated host presentations start no
+   additional work after the neighbour pair is exhausted. Do not duplicate
+   setup or use sleeps as freshness authority.
+3. The terminal plan covers actual x d query replacement, resize, acceptance,
+   return and cancellation, complete old/replacement content, styled source
+   rows and selected-event hit/miss facts. Idle speculation creates no input
+   sample. No loading state or blank replacement is permitted; the provider
+   count remains separate from byte, RSS and peak-worker-memory claims.
+4. The named response-independent neighbour-selection bursts comparison
+   cannot run through the proposed existing workloads as written.
+   [[file-rev:0683d872:scripts/bench_ab.py][bench_ab --picker]] opens the deferred flat find-project-file overlay. The
+   [[file-rev:0683d872:scripts/interaction_latency_check.py][directory-selection observer]] alternates two warm providers, and =observe= waits for the required
+   selection/preview response before proceeding. Its pace is a minimum
+   spacing, not an independent input schedule. Neither establishes the
+   named x d burst gate. The worker correctly raised this boundary instead
+   of silently measuring the wrong adapter or writing another driver.
+5. Smallest valid substitute: retain the single comparison but amend it to
+   pinned user-instruction counts for that existing observer's
+   =--group directory-traverse= at =--width 100 --width 54=. Its built-in
+   deterministic corpus visits distinct adjacent x d targets; use a fixed
+   sample count below its corpus limit and one declared minimum pace.
+   This is response-paced traversal, not burst or latency evidence. Count
+   the viewer process and its workers, including idle speculative work;
+   a UI-thread-only/no-inherit counter or a Python-driver count would miss
+   or obscure the relevant cost. Reuse the existing observer and retained
+   counter/interleaving envelope, without a second selection driver.
+6. Keep control =4f762196=, finished candidate, discarded warm-ups, six arm
+   orders, A/A null, ASLR policy, core 20 and identical corpus/geometry.
+   Compare completed selected paths and preview markers, with source-proof
+   parity from the existing fixtures. Require raw selected-event hit facts
+   and bounded speculative jobs to prove the candidate exercises prefetch.
+   Record the intervening C967 changes and count total work, even if it
+   increases; moving work earlier does not guarantee fewer instructions.
+   Do not use the observer's wall-time fields as latency evidence. The
+   supervisor should replace the card's burst/wall-time gate explicitly
+   before this substitute runs. If that amendment is declined, drop the
+   comparison with the stated harness/scope limitation and make no burst
+   performance claim; do not expand scripts scope to invent a benchmark.
+
+** Supervisor amendment 2026-10-28
+:PROPERTIES:
+:ID: org:01a18402-3689-7767-988c-7f6471d97615
+:ADDED: [2026-10-28 Wed 12:34]
+:END:
+The approved Entry acceptance plan replaces the unavailable neighbour-selection
+burst comparison with pinned instruction counts on the existing
+=directory-traverse= harness, core 20, including its A/A null. The existing
+=bench_ab.py --picker= workload opens the flat project-file overlay, whose
+neighbour adapter is deferred, so it cannot measure x d prefetch. Reuse the
+existing directory harness without adding a driver or changing scripts.
+No wall-time or latency-distribution comparison is required by this gate.
+
+Regression work outside the preview module may proceed now. The preview
+module remains held until the supervisor confirms C967 slice 2 has landed.
+
+** Entry regression result
+:PROPERTIES:
+:ID: org:01a1840f-af60-7059-b734-b8defddd5006
+:ADDED: [2026-10-28 Wed 12:49]
+:END:
+The shared entry frame fixture now proves young hits in both adjacent
+directions at desktop and phone widths. Its ordinary loader is held while
+crossing the left neighbour during setup, so a prior selection cannot supply
+a false speculative hit. The same fixture retains the expired-file validation
+and reload case. Repeated post-presentation calls exhaust the finite pair,
+start no further job or preparation and allocate nothing on the warm UI path.
+
+Disabling only the navigation post-presentation prefetch call makes the
+first-frame regression fail at its selected-preview publication assertion.
+Restoring the call passes the strengthened cases and the broader frame suite.
+Strict workspace clippy, formatting and diff checks pass. The changes are
+saved in =7190080b= (net +43), rebased without conflicts as =9a364213=
+on main =a41c85c3= including C967 slice 2. The complete workspace gate
+passes once on =9a364213= after refreshing the Org corpus. Final clippy and
+retention remain queued behind host memory pressure. The preview module
+required no changes.
+
+** Entry terminal result
+:PROPERTIES:
+:ID: org:01a1841b-9413-7200-9dec-0374c9486720
+:ADDED: [2026-10-28 Wed 13:02]
+:END:
+Private-terminal x d checks pass on the rebased =9a364213= debug binary at
+100 and 54 columns. All screenshots were opened. Markdown and Org neighbours
+show complete bodies; Python visible rows retain syntax styling. Desktop
+previews sit beside the tree and phone previews sit above its separator.
+Neighbour reversal, query replacement, width and height changes, acceptance,
+return and cancellation retain complete content. No loading state, blank
+replacement or external handoff was observed. Private state and logging
+opener stubs were used; the private server and viewer are stopped.
+
+** Intermediate test-build finding
+:PROPERTIES:
+:ID: org:01a18427-d872-713d-8553-31ddd655ff02
+:ADDED: [2026-10-28 Wed 13:16]
+:END:
+The intermediate landed commit =4f762196= builds its application in the
+standard native release profile, but its test executable does not compile.
+The buried preview-age fixture calls =new_test_gate= before the subsequent
+prefetch commit supplies that shared definition. Captured compiler JSON
+reports E0425 in the preview module. No historical source was edited.
+This commit is not the Entry acceptance comparison control.
+
+** Supervisor clarification 2026-10-28
+:PROPERTIES:
+:ID: org:01a18427-d872-713d-8553-31dc5919a4ba
+:ADDED: [2026-10-28 Wed 13:16]
+:END:
+The Entry acceptance comparison measures what this task adds over landed
+main, rather than the already-landed prefetch implementation. After rebasing,
+use the branch base =85e9d1c5= as control and =16407dff= as candidate. The
+candidate adds frame regressions and an area-doc coverage note; production
+preview behavior is identical. The predicted additional runtime work is zero.
+Keep the approved core-20 directory-traverse instruction workload, its A/A
+null and semantic parity checks. Both arms already include shared prefetch
+and C967. Retain both with their standard release test executables.
+
+Guarded retries continue every few minutes while memory and the shared build
+lock remain constrained. If the comparison remains blocked at 14:00 local
+time, report budget-spent with it as the sole open item; preserve the committed
+correctness work for the supervisor to finish the comparison later.
+
+** Comparison recipe
+:PROPERTIES:
+:ID: org:01a18430-02fa-77f0-ac53-e487541a0b09
+:ADDED: [2026-10-28 Wed 13:25]
+:END:
+Use the existing
+[[file-rev:85e9d1c5:scripts/interaction_latency_check.py][directory-traverse observer]]
+with its generated deterministic corpus: 30 distinct adjacent selections,
+50 ms minimum input spacing, dumps every 10 operations, automatic frame
+pacing, and widths 100 and 54 at height 30. Selection and completion remain
+entirely in that observer. Every arm uses the same corpus and private built-in
+faces from =bench_ab.benchmark_environment=.
+
+Supply a counter prefix through the existing =TimingViewer= constructor's
+=command_prefix= option. With ordinary perf inheritance enabled, count the
+viewer, all its worker threads and child processes; exclude the Python
+observer. Use the shared kernel-wait measurement environment from
+=bench_motion.input_wait_environment= on both arms so variable monitored idle
+slices do not dominate instruction counts. Idle speculative work still counts.
+The prefix is:
+
+#+begin_src sh
+# Prefix the retained viewer invocation; COUNTERS is this arm's output file.
+setarch -R taskset -c 20 perf stat -x, -e instructions:u -o COUNTERS --
+#+end_src
+
+Discard one warm-up for each arm and width. Reuse =bench_ab.ARMS= and
+=bench_ab.ORDERS= for six rotating control/candidate/control-null orders.
+Require fully enabled counters, complete observed selections and previews,
+unchanged source facts, raw selected-event prefetch-hit attributes and final
+semantic screen parity. Exclude the explicit dump's path-bearing echo row
+from screen hashes. The existing gated fixtures independently prove source
+and first-frame correspondence and the shared slot/job bounds.
+
+These are total viewer-process instructions from execution through shutdown,
+including startup, discovery, query setup, explicit dumps and idle work. They
+are not isolated per-key costs. Record the A/A spread and load, and make no
+burst, wall-time, latency or memory-bound claim from this comparison.
+
+** Recovery verification
+:PROPERTIES:
+:ID: org:01a184d3-10cd-7585-bcbc-cb658832c5df
+:ADDED: [2026-10-28 Wed 16:23]
+:END:
+The Entry acceptance source and area-doc changes from =9a364213= survive
+unchanged in =16407dff=. Only intervening main card bookkeeping differs.
+The branch is based on =85e9d1c5= and needs no production preview change.
+The WIP is cleaned into =6af0fc59532a= (net +43) on the same main base.
+Formatting, strict workspace clippy, young-hit, expiry and finite host-idle
+coverage pass. The full workspace gate passes once on that exact finished
+tip after refreshing the build-script corpus. The branch is clean.
+Both native release application/test arms are retained. Inherited core-20
+user counters pass their permission preflight; the shared teardown question
+below prevents the amended comparison from completing.
+
+The repeated private-terminal x d checks pass at 100 and 54 columns.
+All eight new screenshots were opened. Markdown previews show complete
+bodies, Python previews and accepted contents have styled visible rows,
+and the selected filename agrees with the displayed preview. Adjacent
+motion and reversal, query replacement, width and height changes, acceptance,
+return to the origin and cancellation preserve complete content. No loading
+state or external handoff appeared. The private server and viewer are stopped.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a184e0-da41-73d9-8ba2-d6f5f66f2f2a
+:ADDED: [2026-10-28 Wed 16:38]
+:END:
+The correctness branch is complete at =6af0fc59532a= (net +43), based on
+=85e9d1c5=. Formatting, strict workspace clippy and focused coverage pass;
+the full workspace suite passes once on that exact tip. The repeated 100/54
+terminal checks pass with all eight screenshots opened. Both standard native
+release application/test arms are retained with Rust 1.99.0. Production code
+is identical between them.
+
+The comparison stopped after its first discarded control warm-up because
+its perf CSV was empty. The observer completed all thirty selected paths and
+previews with valid trace evidence, including 29 selected-event hits and one
+miss; no measured round or A/A result exists.
+The inherited core-20 =instructions:u= permission preflight succeeds with a
+fully enabled counter, so this is not a perf-permission refusal.
+
+The approved prefix exposes the existing
+[[file-rev:6af0fc59:scripts/core_event_check.py][Viewer.close]]
+teardown: it sends SIGTERM to the process group, waits for its leader and
+then kills surviving group members. With perf as the prefixed leader, no
+counter result survives that teardown. The existing
+[[file-rev:6af0fc59:scripts/bench_motion.py][Counter.finish]]
+owns acknowledged disable, SIGINT and collection for its UI-thread counter;
+it is not an inherited whole-viewer counter. The directory-startup observer
+instead sends normal quit input before waiting for perf, which would add
+new input-driving behavior here. No script or counter lifecycle was copied.
+
+May the allowed paths include a small shared observer/counter finalization
+hook so the existing directory-traverse observer can flush its inherited
+counter before ordinary process-group cleanup? The current scripts exclusion
+prevents that shared fix. No second selection driver, counter bypass or
+performance claim is proposed. This is the sole remaining acceptance gate.
+The private terminal server, viewer and counter processes are stopped.
 
 ** Kept preview freshness 2026-10-27
 :PROPERTIES:
@@ -1434,6 +1839,22 @@ bodies and controls were visible and readable. Screenshots and fixtures are
 disposable; their paths are not required to reproduce the result.
 The private server and its three viewers are stopped; the temporary
 directory, fixtures and screenshots have been removed.
+
+
+** Supervisor closeout 2026-10-28
+:PROPERTIES:
+:ID: org:01a184e1-5f9a-7419-9f57-8c6eb3e1afd2
+:ADDED: [2026-10-28 Wed 16:38]
+:END:
+Entry acceptance needed no production change: the landed shared prefetch
+already serves entry pickers, and =6af0fc59= adds regressions only (both
+neighbour directions at 100 and 54 columns, loader held, and a zero-allocation
+idle check). The named comparison is dropped: control and candidate have
+identical production code, so an instruction count cannot differ. The counter
+teardown issue in =scripts/core_event_check.py= (perf as the process-group
+leader loses its counts on SIGTERM) is recorded for a future comparison.
+Intermediate commit =4f762196= on main does not compile its tests; the tip
+does.
 
 * COMMENT grooming
 :PROPERTIES:
