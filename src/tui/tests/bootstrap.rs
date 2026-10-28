@@ -1,6 +1,6 @@
 //! Deferred startup admission is a one-shot token, not a runtime owner.
 
-use super::DeferredExtras;
+use super::{supports_scroll_regions, DeferredExtras};
 use std::path::PathBuf;
 
 /// No result receiver can be made from a bare channel. Publication methods
@@ -284,7 +284,7 @@ fn captured_settings_preserve_empty_absent_and_explicit_values() {
         "OV_EDITOR" => Some("my-editor --wait".into()),
         _ => None,
     });
-    assert!(settings.tmux && settings.directory_prefetch && settings.pool_affinity);
+    assert!(settings.terminal.tmux && settings.directory_prefetch && settings.pool_affinity);
     assert_eq!(
         settings.tmux_pane.as_deref(),
         Some(std::ffi::OsStr::new("%7"))
@@ -297,7 +297,7 @@ fn captured_settings_preserve_empty_absent_and_explicit_values() {
     );
     let settings =
         Environment::from_environment(absent, |name| (name == "TMUX_PANE").then(|| "%8".into()));
-    assert!(!settings.tmux && !settings.directory_prefetch && !settings.pool_affinity);
+    assert!(!settings.terminal.tmux && !settings.directory_prefetch && !settings.pool_affinity);
     assert!(settings.tmux_pane.is_none());
 }
 
@@ -498,4 +498,62 @@ fn wait_hint_is_captured_separately_from_the_whole_feature_switch() {
         assert!(!environment.ui_active_wait);
         assert_eq!(environment.ui_wait_hint, expected);
     }
+}
+
+#[test]
+fn scroll_capability_rejects_unknown_transports_and_browser() {
+    use super::{Environment, StartupPaths};
+    let captured =
+        Environment::from_environment(StartupPaths::capture(|_| None), |name| match name {
+            "TERM" => Some("xterm-kitty".into()),
+            "KITTY_WINDOW_ID" => Some("1".into()),
+            _ => None,
+        });
+    assert_eq!(
+        captured.terminal.scroll_regions,
+        !cfg!(all(target_os = "wasi", target_vendor = "wasmer"))
+    );
+    assert!(supports_scroll_regions(false, true, None, false, None));
+    assert!(supports_scroll_regions(
+        false,
+        false,
+        Some("xterm-kitty"),
+        true,
+        None
+    ));
+    assert!(supports_scroll_regions(
+        false,
+        false,
+        Some("xterm-256color"),
+        false,
+        Some("WezTerm")
+    ));
+    assert!(!supports_scroll_regions(
+        false,
+        false,
+        Some("xterm-kitty"),
+        false,
+        None
+    ));
+    assert!(!supports_scroll_regions(
+        false,
+        false,
+        Some("screen"),
+        true,
+        Some("WezTerm")
+    ));
+    assert!(!supports_scroll_regions(
+        false,
+        false,
+        Some("dumb"),
+        false,
+        Some("WezTerm")
+    ));
+    assert!(!supports_scroll_regions(
+        true,
+        true,
+        Some("xterm-256color"),
+        true,
+        Some("WezTerm")
+    ));
 }

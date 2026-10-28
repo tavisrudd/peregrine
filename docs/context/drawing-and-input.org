@@ -1947,7 +1947,8 @@ the background pass's attachment. No authority is cached across passes.
   hit geometry. Covered bodies, hover, changed identity or unproved overlap
   repaint normally. On supported native transports a full-width body uses
   bounded terminal margins and line insertion or deletion. Terminal setup
-  captures support for tmux, direct kitty and direct WezTerm once; unknown
+  snapshots terminal facts and resolves support for tmux, direct kitty and
+  direct WezTerm once; unknown
   transports and the browser keep ordinary row writes. The presenter
   compares damaged rows against the mapped accepted image, then resets margins
   and restores point before flushing. Inline output and the active damage

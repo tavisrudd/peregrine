@@ -83,7 +83,7 @@ pub(super) fn startup_paths() -> &'static StartupPaths {
 /// this never replaces or filters the environment inherited by child commands.
 struct Environment {
     paths: StartupPaths,
-    tmux: bool,
+    terminal: super::presenter::TerminalCapabilities,
     tmux_pane: Option<std::ffi::OsString>,
     directory_prefetch: bool,
     editor: [Option<String>; 4],
@@ -98,6 +98,20 @@ const EDITOR_ENVIRONMENT: [&str; 4] = [
     "EDITOR",
     "FZFX_EDITOR_HANDLE_POS_ARGS_LIKE",
 ];
+fn supports_scroll_regions(
+    wasix: bool,
+    tmux: bool,
+    term: Option<&str>,
+    kitty: bool,
+    program: Option<&str>,
+) -> bool {
+    if wasix {
+        return false;
+    }
+    tmux || (term == Some("xterm-kitty") && kitty)
+        || (program == Some("WezTerm") && matches!(term, Some("xterm-256color" | "wezterm")))
+}
+
 impl Environment {
     fn capture() -> &'static Self {
         static ENVIRONMENT: std::sync::OnceLock<Environment> = std::sync::OnceLock::new();
@@ -115,6 +129,19 @@ impl Environment {
         mut var: impl FnMut(&str) -> Option<std::ffi::OsString>,
     ) -> Self {
         let tmux = var("TMUX").is_some();
+        let term = var("TERM");
+        let program = var("TERM_PROGRAM");
+        let kitty = var("KITTY_WINDOW_ID").is_some();
+        let terminal = super::presenter::TerminalCapabilities {
+            tmux,
+            scroll_regions: supports_scroll_regions(
+                cfg!(all(target_os = "wasi", target_vendor = "wasmer")),
+                tmux,
+                term.as_deref().and_then(std::ffi::OsStr::to_str),
+                kitty,
+                program.as_deref().and_then(std::ffi::OsStr::to_str),
+            ),
+        };
         let tmux_pane = var("TMUX_PANE").filter(|_| tmux);
         let directory_prefetch =
             var("OV_DIRECTORY_PREFETCH").as_deref() == Some(std::ffi::OsStr::new("1"));
@@ -138,7 +165,7 @@ impl Environment {
             var("OV_WORKER_AFFINITY").as_deref() == Some(std::ffi::OsStr::new("pool"));
         Self {
             paths,
-            tmux,
+            terminal,
             tmux_pane,
             directory_prefetch,
             editor,
@@ -353,12 +380,12 @@ fn run_session(
     let escape_window = config::resolve_escape_time(
         startup.escape_time,
         telemetry.config.escape_time,
-        telemetry.environment.tmux,
+        telemetry.environment.terminal.tmux,
     );
     startup.escape_window = Some(escape_window);
     startup.telemetry = Some(telemetry);
     // Cleanup guards clone the transport before initialize constructs the session.
-    output.tmux = Environment::capture().tmux;
+    output.tmux = Environment::capture().terminal.tmux;
     // Initialize the WASIX event descriptor before a fatal-signal callback
     // can publish a wake; initialization may allocate and acquire a lock.
     #[cfg(all(target_os = "wasi", target_vendor = "wasmer"))]
@@ -635,8 +662,9 @@ pub(super) fn initialize<'a>(
         escape_window: resolved_escape_window,
         initial_zoxide_query,
     } = startup;
-    let escape_window = resolved_escape_window
-        .unwrap_or_else(|| config::resolve_escape_time(None, config.escape_time, environment.tmux));
+    let escape_window = resolved_escape_window.unwrap_or_else(|| {
+        config::resolve_escape_time(None, config.escape_time, environment.terminal.tmux)
+    });
     let startup_request =
         startup_request.unwrap_or_else(|| super::startup_timing::Request::new(target, zoom));
     interaction_timing.startup(
@@ -647,7 +675,7 @@ pub(super) fn initialize<'a>(
     let _startup_context = crate::event_trace::context_guard(startup_request.context);
     let provider_setup = crate::event_trace::stage("startup provider/input setup");
     let editor_provider = environment.editor_provider(config.editor);
-    let tmux = environment.tmux;
+    let tmux = environment.terminal.tmux;
     let tmux_pane = environment.tmux_pane.clone();
     let directory_prefetch = environment.directory_prefetch;
     let state_dir = environment.paths.state_dir.clone();
@@ -775,7 +803,7 @@ pub(super) fn initialize<'a>(
     let redraw = true;
     let input_burst = 0;
     let frame = Canvas::default();
-    let presenter = ScreenPresenter::new(tmux);
+    let presenter = ScreenPresenter::with_capabilities(environment.terminal);
     // When the last successfully presented frame started; cadence includes its work.
     let last_frame: Option<Instant> = None;
     let wheel_ramp = WheelRamp::default();

@@ -518,19 +518,11 @@ impl Drop for TerminalGuard {
     }
 }
 
-fn supports_scroll_regions(
-    wasix: bool,
-    tmux: bool,
-    term: Option<&str>,
-    kitty: bool,
-    program: Option<&str>,
-) -> bool {
-    if wasix {
-        return false;
-    }
-    tmux || (term == Some("xterm-kitty") && kitty)
-        || (program == Some("WezTerm")
-            && term.is_some_and(|term| !term.starts_with("screen") && !term.starts_with("tmux")))
+/// Startup-resolved terminal behavior, shared with the presenter.
+#[derive(Clone, Copy, Default)]
+pub(super) struct TerminalCapabilities {
+    pub(super) tmux: bool,
+    pub(super) scroll_regions: bool,
 }
 
 #[derive(Default)]
@@ -780,21 +772,20 @@ impl ScreenPresenter {
         }
     }
     /// A presenter with the startup-captured transport policy.
-    pub(super) fn new(tmux: bool) -> Self {
-        let term = std::env::var("TERM").ok();
-        let program = std::env::var("TERM_PROGRAM").ok();
-        let supported = supports_scroll_regions(
-            cfg!(all(target_os = "wasi", target_vendor = "wasmer")),
-            tmux,
-            term.as_deref(),
-            std::env::var_os("KITTY_WINDOW_ID").is_some(),
-            program.as_deref(),
-        );
+    pub(super) fn with_capabilities(capabilities: TerminalCapabilities) -> Self {
         Self {
-            tmux,
-            scroll_regions: supported,
+            tmux: capabilities.tmux,
+            scroll_regions: capabilities.scroll_regions,
             ..Self::default()
         }
+    }
+
+    #[cfg(test)]
+    pub(super) fn new(tmux: bool) -> Self {
+        Self::with_capabilities(TerminalCapabilities {
+            tmux,
+            scroll_regions: tmux,
+        })
     }
 
     #[cfg(test)]
