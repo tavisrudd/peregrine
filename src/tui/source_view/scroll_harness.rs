@@ -85,6 +85,13 @@ struct Screen {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
+enum Preparation {
+    Cold,
+    Settled,
+    HeldReflow,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum BodyMode {
     Full,
     Retained,
@@ -136,7 +143,7 @@ fn run_scroll(
     path: &Path,
     input: ScrollInput,
     steps: usize,
-    warm: bool,
+    preparation: Preparation,
     sweep_mode: Sweep,
     screen: Screen,
     body_mode: BodyMode,
@@ -181,8 +188,10 @@ fn run_scroll(
         view.go_to(middle);
     }
     let warmup_started = Instant::now();
-    if warm {
-        assert!(view.full_eligible, "file is not eligible for a full cache");
+    if preparation != Preparation::Cold {
+        view.wait_for_frame_fixture();
+    }
+    if preparation == Preparation::Settled && view.full_eligible {
         let deadline = Instant::now() + Duration::from_secs(10);
         while !view.fully_cached && Instant::now() < deadline {
             view.poll();
@@ -190,6 +199,17 @@ fn run_scroll(
         }
         assert!(view.fully_cached, "full source cache did not arrive");
     }
+    let release_reflow = if preparation == Preparation::HeldReflow {
+        let (release, held) = mpsc::channel::<()>();
+        view.projection_window = Some(0..view.total);
+        view.projection_job = Some(WorkerJob::spawn_waking("held reflow", move |_| {
+            held.recv().ok();
+            Err("test reflow released".into())
+        }));
+        Some(release)
+    } else {
+        None
+    };
     let warmup_ms = warmup_started.elapsed().as_millis();
     let initial_line = view.point;
     let mut lowest_line = initial_line;
@@ -197,6 +217,7 @@ fn run_scroll(
     let mut samples = Vec::with_capacity(steps);
     let mut misses = 0;
     let mut emitted_bytes = 0;
+    let mut eligible_frames = 0;
     let mut shifted_frames = 0;
     let mut frame = super::super::Canvas::default();
     let mut painted = Vec::with_capacity(16 * 1024);
@@ -234,6 +255,7 @@ fn run_scroll(
         begin(&mut frame, &presenter, screen, layout);
         frame.positions.buffer = Some(runtime.buffer);
         view.draw(&mut frame).expect("draw source frame");
+        eligible_frames += usize::from(frame.body_overlap_admitted());
         shifted_frames += usize::from(frame.body_shifted());
         super::super::draw_echo_area(&mut frame, None, None, None);
         let drawn = Instant::now();
@@ -277,10 +299,28 @@ fn run_scroll(
     if sweep {
         assert!(lowest_line < initial_line, "scroll input did not move up");
     }
+    if let Some(release) = release_reflow {
+        release.send(()).unwrap();
+    }
+    if preparation == Preparation::HeldReflow && body_mode == BodyMode::VerifyRetained {
+        assert_eq!(
+            eligible_frames, 0,
+            "pending reflow cannot admit body overlap"
+        );
+    }
+    assert_eq!(
+        eligible_frames, shifted_frames,
+        "admitted overlap must be reused"
+    );
     if matches!(body_mode, BodyMode::Full | BodyMode::VerifyFull) {
         assert_eq!(shifted_frames, 0, "full paint must not reuse body rows");
-    } else if matches!(input, ScrollInput::Arrow | ScrollInput::Wheel) {
-        assert!(shifted_frames > 0, "the retained scroll did not reuse rows");
+    } else if preparation == Preparation::Settled
+        && matches!(input, ScrollInput::Arrow | ScrollInput::Wheel)
+    {
+        assert!(
+            eligible_frames > 0 && shifted_frames > 0,
+            "settled scroll did not reuse rows"
+        );
     }
     if matches!(body_mode, BodyMode::VerifyFull | BodyMode::VerifyRetained) {
         return;
@@ -302,9 +342,9 @@ fn run_scroll(
         "visible syntax never arrived"
     );
     eprintln!(
-        "{} {}{} size={}x{} steps={} lines={}-{} frame_us p50={} p95={} p99={} max={} over_8ms={} output_kib={} output_bytes={} shifted_frames={} cache_misses={} warmup_ms={} settle_ms={} full_cache={} worst_step={} worst_handle_us={} worst_poll_us={} worst_draw_us={}",
+        "{} {}{} size={}x{} steps={} lines={}-{} frame_us p50={} p95={} p99={} max={} over_8ms={} output_kib={} output_bytes={} eligible_frames={} shifted_frames={} cache_misses={} warmup_ms={} settle_ms={} full_cache={} worst_step={} worst_handle_us={} worst_poll_us={} worst_draw_us={}",
         input.name(),
-        if warm { "warm" } else { "cold" },
+        if preparation == Preparation::Cold { "cold" } else if view.full_eligible { "warm" } else { "settled" },
         if sweep { " sweep" } else { "" },
         width,
         height,
@@ -318,6 +358,7 @@ fn run_scroll(
         over_budget,
         emitted_bytes / 1024,
         emitted_bytes,
+        eligible_frames,
         shifted_frames,
         misses,
         warmup_ms,
@@ -340,20 +381,22 @@ fn run_scroll(
 fn retained_scroll_harness_matches_full_paint() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/tui/pulse.rs");
     for width in [100, 54] {
-        for mode in [BodyMode::VerifyFull, BodyMode::VerifyRetained] {
-            run_scroll(
-                &path,
-                ScrollInput::Wheel,
-                80,
-                true,
-                Sweep::ReportBudget,
-                Screen {
-                    width,
-                    height: 30,
-                    truncate: false,
-                },
-                mode,
-            );
+        for preparation in [Preparation::HeldReflow, Preparation::Settled] {
+            for mode in [BodyMode::VerifyFull, BodyMode::VerifyRetained] {
+                run_scroll(
+                    &path,
+                    ScrollInput::Wheel,
+                    80,
+                    preparation,
+                    Sweep::ReportBudget,
+                    Screen {
+                        width,
+                        height: 30,
+                        truncate: false,
+                    },
+                    mode,
+                );
+            }
         }
     }
 }
@@ -399,12 +442,6 @@ fn source_scroll_harness() {
         path.display(),
         std::fs::metadata(&path).unwrap().len()
     );
-    // The view's own rule, counting lines the way the view does. Opening a
-    // view here would start a background outline parse during the first run.
-    let bytes = std::fs::read(&path).expect("read source file");
-    let lines = bytes.iter().filter(|byte| **byte == b'\n').count()
-        + usize::from(bytes.last().is_some_and(|byte| *byte != b'\n'));
-    let warm_eligible = full_cache_eligible(crate::mode::mode_for(&path), bytes.len(), lines);
     for (input, steps) in if sweep {
         [
             (ScrollInput::Arrow, 800),
@@ -418,9 +455,23 @@ fn source_scroll_harness() {
             (ScrollInput::Wheel, 120),
         ]
     } {
-        run_scroll(&path, input, steps, false, sweep_mode, screen, body_mode);
-        if warm_eligible {
-            run_scroll(&path, input, steps, true, sweep_mode, screen, body_mode);
-        }
+        run_scroll(
+            &path,
+            input,
+            steps,
+            Preparation::Cold,
+            sweep_mode,
+            screen,
+            body_mode,
+        );
+        run_scroll(
+            &path,
+            input,
+            steps,
+            Preparation::Settled,
+            sweep_mode,
+            screen,
+            body_mode,
+        );
     }
 }

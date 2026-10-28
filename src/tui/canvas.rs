@@ -339,6 +339,8 @@ struct BodyDamage {
     /// two states; the frame must be composed again in full.
     broken: bool,
     record_index: Option<usize>,
+    #[cfg(test)]
+    overlap_admitted: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -1504,6 +1506,10 @@ impl Canvas {
         self.body.kept = None;
         self.body.painting = false;
         self.body.record_index = None;
+        #[cfg(test)]
+        {
+            self.body.overlap_admitted = false;
+        }
         // A frame whose other layers may cover the body leaves no record.
         let Some((paint, point_row)) = paint.filter(|_| self.body.permitted) else {
             return;
@@ -1567,6 +1573,10 @@ impl Canvas {
                 ))
             });
         if let Some((old_point, old_decoration, old_witness, new_witness, overlap)) = accepted {
+            #[cfg(test)]
+            {
+                self.body.overlap_admitted = overlap.is_some();
+            }
             let old_point = overlap.map_or(old_point, |overlap| {
                 old_point.and_then(|row| overlap.map_row(row))
             });
@@ -1756,6 +1766,12 @@ impl Canvas {
             .iter()
             .find(|(kept, _)| kept.body == rect)
             .is_none_or(|(kept, _)| kept.paints(y))
+    }
+
+    /// Whether the shared paint admission approved an overlapping body.
+    #[cfg(test)]
+    pub(super) fn body_overlap_admitted(&self) -> bool {
+        self.body.overlap_admitted
     }
 
     pub(super) fn body_shifted(&self) -> bool {
