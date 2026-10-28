@@ -34,6 +34,46 @@ fn terminal_pair(width: u16, height: u16) -> (File, UiOutput) {
 }
 
 #[test]
+fn scroll_capability_rejects_unknown_transports_and_browser() {
+    assert!(supports_scroll_regions(false, true, None, false, None));
+    assert!(supports_scroll_regions(
+        false,
+        false,
+        Some("xterm-kitty"),
+        true,
+        None
+    ));
+    assert!(supports_scroll_regions(
+        false,
+        false,
+        Some("xterm-256color"),
+        false,
+        Some("WezTerm")
+    ));
+    assert!(!supports_scroll_regions(
+        false,
+        false,
+        Some("xterm-kitty"),
+        false,
+        None
+    ));
+    assert!(!supports_scroll_regions(
+        false,
+        false,
+        Some("screen"),
+        true,
+        Some("WezTerm")
+    ));
+    assert!(!supports_scroll_regions(
+        true,
+        true,
+        Some("xterm-256color"),
+        true,
+        Some("WezTerm")
+    ));
+}
+
+#[test]
 fn ui_transport_uses_its_terminal_for_size_and_cloned_writes() {
     use std::io::Read;
     for (width, height) in [(100, 30), (54, 24)] {

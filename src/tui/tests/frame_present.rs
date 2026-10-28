@@ -10,6 +10,8 @@ use std::{
 struct TestOutput {
     bytes: Vec<u8>,
     fail_flush: bool,
+    fail_flush_once: bool,
+    fail_at: Option<usize>,
     region_changed: bool,
     marks: usize,
     first_write: Option<Instant>,
@@ -20,6 +22,8 @@ impl TestOutput {
         Self {
             bytes: Vec::new(),
             fail_flush: false,
+            fail_flush_once: false,
+            fail_at: None,
             region_changed: false,
             marks: 0,
             first_write: None,
@@ -30,12 +34,21 @@ impl TestOutput {
 impl Write for TestOutput {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
         self.first_write.get_or_insert_with(Instant::now);
+        if let Some(limit) = self.fail_at {
+            let count = limit.saturating_sub(self.bytes.len()).min(bytes.len());
+            if count == 0 {
+                self.fail_at = None;
+                return Err(io::Error::other("injected short write"));
+            }
+            self.bytes.extend_from_slice(&bytes[..count]);
+            return Ok(count);
+        }
         self.bytes.extend_from_slice(bytes);
         Ok(bytes.len())
     }
 
     fn flush(&mut self) -> io::Result<()> {
-        if self.fail_flush {
+        if self.fail_flush || std::mem::take(&mut self.fail_flush_once) {
             Err(io::Error::other("injected frame flush failure"))
         } else {
             Ok(())
@@ -532,6 +545,7 @@ fn warm_arrow_key_dispatch_and_scrolling_presentation_allocate_nothing() {
     for source in [false, true] {
         for width in [100, 54] {
             let mut session = cursor_test_session(&fixture, width, source);
+            session.frame.display.presenter = super::super::presenter::ScreenPresenter::new(true);
             if let Some(view) = session.navigation.source_view.as_mut() {
                 // Highlighting has finished, as it soon does in a session.
                 view.wait_until("full source cache", |view| view.is_fully_cached());
@@ -1858,6 +1872,7 @@ fn split_link_hover_enter_and_leave_match_a_full_repaint() {
 fn scrolling_one_window_keeps_another_windows_tree_pane() {
     let fixture = Fixture::new("tree-and-peer-scroll");
     let mut session = cursor_test_session(&fixture, 270, false);
+    session.frame.display.presenter = super::super::presenter::ScreenPresenter::new(true);
     session.run_window_command(ViewCommand::SplitWindowRight);
     settle_retention_layout(&mut session);
     window::companion_command(companion_view(&mut session.navigation), ViewCommand::ToggleTree);
@@ -1881,7 +1896,9 @@ fn scrolling_one_window_keeps_another_windows_tree_pane() {
                 && span.y >= tree.body.y && span.y < tree.body.y + tree.body.height),
                 "stable tree allocation: {tree:?}");
         }
-        publish_draft(&mut session, &mut TestOutput::new(), draft);
+        let mut output = TestOutput::new();
+        publish_draft(&mut session, &mut output, draft);
+        assert!(!output.bytes.windows(3).any(|bytes| bytes == b"\x1b[M" || bytes == b"\x1b[L"));
         frame_present::verify_presented(&mut session, "scroll beside a kept tree pane").unwrap();
     }
     assert!(stable_layouts > 0, "exercise retained trees after the header transition");
@@ -1923,6 +1940,60 @@ fn scrolling_a_stable_body_repaints_only_exposed_and_effect_rows() {
         frame_present::verify_presented(&mut session, "recovered shifted scroll").unwrap();
     }
     assert!(counts.iter().all(|(_, _, _, count)| *count <= 4), "{counts:?}");
+}
+
+#[test]
+fn retained_scroll_emits_bounded_terminal_movement() {
+    for width in [100, 54] {
+        let fixture = Fixture::new("terminal-scroll-region");
+        let mut sessions = [cursor_test_session(&fixture, width, true), cursor_test_session(&fixture, width, true)];
+        sessions[0].frame.display.presenter = super::super::presenter::ScreenPresenter::new(true);
+        for session in &mut sessions {
+            settle_retention_layout(session);
+            session.navigation.window_mut().scroll(10);
+            settle_retention_layout(session);
+            for _ in 0..3 { publish_checked(session, "terminal scroll baseline"); }
+        }
+        for delta in [1, -1] {
+            let mut sizes = [0; 2];
+            for (index, session) in sessions.iter_mut().enumerate() {
+                session.navigation.window_mut().scroll(delta);
+                let draft = frame_present::prepare_owned(session, false, false).unwrap().unwrap();
+                assert!(session.frame.display.canvas.body_shifted());
+                let mut output = TestOutput::new();
+                publish_draft(session, &mut output, draft);
+                frame_present::verify_presented(session, "terminal scroll").unwrap();
+                let movement = if delta > 0 { b"\x1b[M" } else { b"\x1b[L" };
+                assert_eq!(output.bytes.windows(3).any(|bytes| bytes == movement), index == 0);
+                sizes[index] = output.bytes.len();
+            }
+            assert!(sizes[0] < sizes[1], "width {width}, delta {delta}: {sizes:?}");
+        }
+    }
+}
+
+#[test]
+fn terminal_scroll_write_failure_repaints_before_returning() {
+    for fail_at in [Some(0), Some(5), Some(15), Some(30), None] {
+        let fixture = Fixture::new("terminal-scroll-recovery");
+        let mut session = cursor_test_session(&fixture, 100, true);
+        session.frame.display.presenter = super::super::presenter::ScreenPresenter::new(true);
+        settle_retention_layout(&mut session);
+        session.navigation.window_mut().scroll(10);
+        settle_retention_layout(&mut session);
+        for _ in 0..3 { publish_checked(&mut session, "recovery baseline"); }
+        session.navigation.window_mut().scroll(1);
+        let mut output = TestOutput::new();
+        output.fail_at = fail_at;
+        output.fail_flush_once = fail_at.is_none();
+        assert!(present(&mut session, &mut output).is_err());
+        assert!(session.frame.display.presenter.presented_serial().is_none());
+        let reset = b"\x18\x1b\\\x1b[r\x1b[?6l";
+        assert!(output.bytes.windows(reset.len()).any(|part| part == reset));
+        assert!(session.frame.display.presenter.last_written().rows >= 30);
+        present(&mut session, &mut TestOutput::new()).unwrap();
+        frame_present::verify_presented(&mut session, "recovered terminal scroll").unwrap();
+    }
 }
 
 #[test]

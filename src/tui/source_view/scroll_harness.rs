@@ -218,7 +218,7 @@ fn run_scroll(
     let mut shifted_frames = 0;
     let mut frame = super::super::Canvas::default();
     let mut painted = Vec::with_capacity(16 * 1024);
-    let mut presenter = super::super::ScreenPresenter::default();
+    let mut presenter = super::super::ScreenPresenter::new(true);
     let mut presented_layout: Option<FrameLayout> = None;
     let begin = match body_mode {
         BodyMode::Full | BodyMode::VerifyFull => begin_full,

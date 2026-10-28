@@ -36,6 +36,9 @@ npm dependencies are pinned; generated files remain outside the repository.
 The dependency preparation helper applies explicit browser-only patches to
 clircle, same-file and walkdir, and retains upstream cc for C grammar compilation.
 
+The browser xterm transport has no explicit capability signal for terminal
+scroll regions and retains ordinary row writes.
+
 The browser host connects xterm input and dimensions to the sandbox command and
 streams stdout and stderr back to the terminal. Viewer readiness waits for xterm
 to parse the first synchronized guest frame. The host then refits, reports current

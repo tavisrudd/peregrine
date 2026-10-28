@@ -1945,8 +1945,16 @@ the background pass's attachment. No authority is cached across passes.
   exposed and point or cursor rows. The presented-cell owner stages moved proofs
   under the new witness; the generic window painter remaps any retained link
   hit geometry. Covered bodies, hover, changed identity or unproved overlap
-  repaint normally. A failed flush never accepts the staged proofs. This does
-  not use terminal scroll regions, so shifted rows still go through row diffs.
+  repaint normally. On supported native transports a full-width body uses
+  bounded terminal margins and line insertion or deletion. Terminal setup
+  captures support for tmux, direct kitty and direct WezTerm once; unknown
+  transports and the browser keep ordinary row writes. The presenter
+  compares damaged rows against the mapped accepted image, then resets margins
+  and restores point before flushing. Inline output and the active damage
+  overlay also retain ordinary row writes. The accepted image and proofs advance only after flush.
+  A failed write revokes authority and attempts a full repaint after cancelling
+  incomplete terminal controls and resetting margins. If that recovery fails,
+  every later attempt repeats the reset and full repaint before authority returns.
 - Global Left/Right and C-b/C-f step viewport cells, skipping concealed syntax
   and unproved decoration. Ctrl-Left/Right traverse displayed Unicode words.
   A frame examines at most about one viewport of cells; a word or separator run

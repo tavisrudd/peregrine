@@ -1289,8 +1289,8 @@ and native hit-tested actions require a real allocation. Each existing timed
 successful presentation advances that snapshot. The harness registers the actual
 source resource and enables the frame cell map for each measured draw. Its
 default path admits retained bodies through the same canvas and presenter
-operations as the live frame; =OV_SCROLL_FULL_PAINT=1= selects the ordinary
-full-paint control. It counts overlapping frames admitted by Canvas and shifted frames
+operations as the live frame, with the tmux scroll capability enabled;
+=OV_SCROLL_FULL_PAINT=1= selects the ordinary full-paint control. It counts overlapping frames admitted by Canvas and shifted frames
 separately. Cold frames may be ineligible while source reflow
 is pending; settled arrow and wheel runs must reuse rows. A focused check
 compares the complete presented image and source proofs with a full repaint

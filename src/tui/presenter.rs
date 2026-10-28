@@ -518,6 +518,21 @@ impl Drop for TerminalGuard {
     }
 }
 
+fn supports_scroll_regions(
+    wasix: bool,
+    tmux: bool,
+    term: Option<&str>,
+    kitty: bool,
+    program: Option<&str>,
+) -> bool {
+    if wasix {
+        return false;
+    }
+    tmux || (term == Some("xterm-kitty") && kitty)
+        || (program == Some("WezTerm")
+            && term.is_some_and(|term| !term.starts_with("screen") && !term.starts_with("tmux")))
+}
+
 #[derive(Default)]
 pub(super) struct ScreenPresenter {
     /// Presentation-only diagnostic storage, absent while disabled.
@@ -537,6 +552,9 @@ pub(super) struct ScreenPresenter {
     /// Whether the viewer runs inside tmux, resolved once at construction;
     /// it selects the passthrough form of the pointer sequence.
     tmux: bool,
+    scroll_regions: bool,
+    /// A failed frame may leave the terminal parser or scroll margins unknown.
+    recovery_needed: bool,
     cursor: Option<(usize, usize)>,
     cursor_known: bool,
     /// One complete encoded update, reused across frames.
@@ -761,9 +779,23 @@ impl ScreenPresenter {
     }
     /// A presenter with the startup-captured transport policy.
     pub(super) fn new(tmux: bool) -> Self {
-        Self::with_tmux(tmux)
+        let term = std::env::var("TERM").ok();
+        let program = std::env::var("TERM_PROGRAM").ok();
+        let supported = supports_scroll_regions(
+            cfg!(all(target_os = "wasi", target_vendor = "wasmer")),
+            tmux,
+            term.as_deref(),
+            std::env::var_os("KITTY_WINDOW_ID").is_some(),
+            program.as_deref(),
+        );
+        Self {
+            tmux,
+            scroll_regions: supported,
+            ..Self::default()
+        }
     }
 
+    #[cfg(test)]
     fn with_tmux(tmux: bool) -> Self {
         Self {
             tmux,
@@ -921,7 +953,18 @@ impl ScreenPresenter {
             .stage_spans(canvas.surface(), canvas.damage())
             .map_err(|_| io::Error::other("canvas does not fit the frame"))?;
         self.written = Written::default();
+        let scroll = if self.scroll_regions
+            && !self.inline
+            && self.damage.is_none()
+            && !composer.requires_full_output()
+        {
+            canvas.terminal_scroll()
+        } else {
+            None
+        };
         let controls = FrameControls {
+            scroll,
+            recovery: self.recovery_needed,
             comparison: self.comparison,
             clear: !self.initialized,
             origin: self.origin,
@@ -960,12 +1003,47 @@ impl ScreenPresenter {
             )
         };
         if written.is_err() {
+            self.recovery_needed = true;
             canvas.positions.failed();
             composer.discard_pending();
             composer.terminal_state_unknown();
             self.cursor_known = false;
+            // The live caller exits on error, so make the recovery attempt here.
+            // It never grants source or composer authority to the failed frame.
+            if composer
+                .stage_spans(canvas.surface(), canvas.damage())
+                .is_ok()
+            {
+                let recovery = FrameControls {
+                    scroll: None,
+                    recovery: true,
+                    comparison: self.comparison,
+                    clear: false,
+                    origin: self.origin,
+                    inline: self.inline,
+                    cursor_changed: true,
+                    cursor_visible: true,
+                    pointer: None,
+                    observe: |_| {},
+                };
+                let recovered = write_frame(
+                    output,
+                    composer,
+                    canvas,
+                    &self.front_clusters,
+                    recovery,
+                    (&mut self.bytes, &mut self.written),
+                    &mut (),
+                )
+                .is_ok();
+                composer.discard_pending();
+                if recovered {
+                    self.recovery_needed = false;
+                }
+            }
             return written;
         }
+        self.recovery_needed = false;
         composer.commit();
         self.pointer_hand = self.pointer_wanted;
         canvas
@@ -991,6 +1069,8 @@ impl ScreenPresenter {
 /// and only a whole-row write keeps the rest of that row where it was.
 /// Trailing default blanks at the row end become one erase in line.
 struct FrameControls<F> {
+    scroll: Option<(super::canvas::Rect, super::cell_map::BodyOverlap)>,
+    recovery: bool,
     comparison: row_compare::RowComparator,
     clear: bool,
     origin: usize,
@@ -1042,6 +1122,10 @@ fn write_frame(
     // draws wider than the canvas counts it (some emoji sequences) then
     // cannot push text onto the next row.
     bytes.clear();
+    if controls.recovery {
+        // Cancel any incomplete control string before restoring full margins.
+        bytes.extend_from_slice(b"\x18\x1b\\\x1b[r\x1b[?6l");
+    }
     bytes.extend_from_slice(b"\x1b[?2026h\x1b[?7l");
     if controls.clear {
         // Inline clearing moves the cursor too. Hide before its first CUP,
@@ -1054,10 +1138,50 @@ fn write_frame(
         }
     }
     let width = canvas.width();
-    let mut last_row = None;
     let mut hide_before_paint = !controls.clear && controls.cursor_visible;
+    if let Some((body, overlap)) = controls.scroll {
+        if hide_before_paint {
+            bytes.extend_from_slice(b"\x1b[?25l");
+            hide_before_paint = false;
+        }
+        let start = bytes.len();
+        bytes.extend_from_slice(b"\x1b[0m");
+        write!(bytes, "\x1b[{};{}r", body.y + 1, body.y + body.height)?;
+        push_move(bytes, body.y, 0);
+        let distance = overlap.accepted.abs_diff(overlap.current);
+        if distance == 1 {
+            bytes.extend_from_slice(if overlap.accepted > overlap.current {
+                b"\x1b[M"
+            } else {
+                b"\x1b[L"
+            });
+        } else {
+            write!(
+                bytes,
+                "\x1b[{}{}",
+                distance,
+                if overlap.accepted > overlap.current {
+                    'M'
+                } else {
+                    'L'
+                }
+            )?;
+        }
+        written.bytes += bytes.len() - start;
+    }
+    let baseline = |row: usize| match controls.scroll {
+        Some((body, overlap)) if row >= body.y && row < body.y + body.height => {
+            overlap.source_row(row)
+        }
+        _ => Some(row),
+    };
+    let mut last_row = None;
     let mut flush = |row: usize, from: usize, to: usize| {
-        let whole = canvas.has_cluster(row) || front_clusters.get(row).copied().unwrap_or(false);
+        let whole = canvas.has_cluster(row)
+            || baseline(row)
+                .and_then(|row| front_clusters.get(row))
+                .copied()
+                .unwrap_or(false);
         if whole && last_row == Some(row) {
             return;
         }
@@ -1103,7 +1227,9 @@ fn write_frame(
     let mut span_index = 0;
     let mut pending: Option<(usize, usize, usize, Option<usize>)> = None;
     let trim = |a: &[StyledCell], b: &[StyledCell]| controls.comparison.changed(a, b);
-    for run in composer.diff_with(&trim) {
+    for run in
+        composer.diff_with_baseline(&trim, controls.scroll.is_some().then_some(&baseline as _))
+    {
         let end = run.x + run.cells.len();
         while spans
             .get(span_index)
@@ -1133,15 +1259,19 @@ fn write_frame(
         flush(row, from, to);
     }
     let decorated = decoration.encode(canvas, controls.origin, bytes);
+    if controls.scroll.is_some() {
+        bytes.extend_from_slice(b"\x1b[r");
+        written.bytes += 3;
+    }
     // Row encoding moves the terminal cursor too. Restore the frame's point
     // after all cells, inside the same synchronized update, even when point
     // itself did not move. An unchanged warm frame needs no cursor output.
-    if controls.cursor_changed || written.rows != 0 || decorated {
+    if controls.cursor_changed || written.rows != 0 || decorated || controls.scroll.is_some() {
         let start = bytes.len();
         restore_cursor(bytes, canvas.cursor(), controls.origin);
         // Diagnostic bytes, including their own cursor restoration, are
         // excluded from the real frame's write accounting.
-        if controls.cursor_changed || written.rows != 0 {
+        if controls.cursor_changed || written.rows != 0 || controls.scroll.is_some() {
             written.bytes += bytes.len() - start;
         }
     }
@@ -1157,7 +1287,10 @@ fn write_frame(
     output.flush()?;
     decoration.finish_flush();
     (controls.observe)(PresentationEvent::Flushed {
-        changed: controls.clear || controls.cursor_changed || written.rows != 0,
+        changed: controls.clear
+            || controls.cursor_changed
+            || written.rows != 0
+            || controls.scroll.is_some(),
     });
     Ok(())
 }

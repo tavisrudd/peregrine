@@ -1786,6 +1786,19 @@ impl Canvas {
         (!kept.paints(destination)).then_some(destination)
     }
 
+    /// A single fully bounded, full-width retained body eligible for terminal movement.
+    pub(super) fn terminal_scroll(&self) -> Option<(Rect, super::cell_map::BodyOverlap)> {
+        let mut eligible = self.kept_bodies.iter().filter_map(|(kept, _)| {
+            let overlap = kept.overlap?;
+            (kept.body.x == 0
+                && kept.body.width == self.width()
+                && kept.body.y.checked_add(kept.body.height)? <= self.height())
+            .then_some((kept.body, overlap))
+        });
+        let scroll = eligible.next()?;
+        eligible.next().is_none().then_some(scroll)
+    }
+
     /// Keep row-owned proofs by reference. Only a physical row painted by
     /// another window needs a merge with its newly staged proof columns.
     pub(super) fn keep_presented_body(&mut self) {

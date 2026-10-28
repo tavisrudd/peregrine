@@ -277,6 +277,15 @@ impl BodyOverlap {
             .flatten()
     }
 
+    pub fn source_row(self, row: usize) -> Option<usize> {
+        Self {
+            accepted: self.current,
+            current: self.accepted,
+            len: self.len,
+        }
+        .map_row(row)
+    }
+
     /// Prove correspondence without granting authority to either row range.
     /// The caller must still check coverage and accepted surface ownership.
     pub fn between(accepted: &PaintRecord, current: &PaintRecord) -> Option<Self> {

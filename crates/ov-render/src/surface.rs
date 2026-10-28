@@ -563,6 +563,7 @@ impl FrameComposer {
     pub fn diff(&self) -> DiffRuns<'_> {
         DiffRuns {
             frame: self,
+            baseline: None,
             rect: 0,
             // A full repaint emits every row; otherwise start at the first
             // dirty row.
@@ -612,7 +613,18 @@ impl FrameComposer {
         &'a self,
         trim: &'a RowTrim<'a>,
     ) -> impl Iterator<Item = DiffRun<'a>> + 'a {
+        self.diff_with_baseline(trim, None)
+    }
+
+    /// Compare damaged rows with a caller-supplied accepted-row correspondence.
+    /// A missing row is exposed by the terminal operation and must be written.
+    pub fn diff_with_baseline<'a>(
+        &'a self,
+        trim: &'a RowTrim<'a>,
+        baseline: Option<&'a dyn Fn(usize) -> Option<usize>>,
+    ) -> impl Iterator<Item = DiffRun<'a>> + 'a {
         let mut runs = self.diff();
+        runs.baseline = baseline;
         std::iter::from_fn(move || runs.next_trimmed(Some(trim)))
     }
 
@@ -674,6 +686,7 @@ impl FrameComposer {
 
 pub struct DiffRuns<'a> {
     frame: &'a FrameComposer,
+    baseline: Option<&'a dyn Fn(usize) -> Option<usize>>,
     rect: usize,
     y: usize,
     x: usize,
@@ -741,8 +754,19 @@ impl<'a> DiffRuns<'a> {
             }
             let row_start = self.y * self.frame.width;
             let right = rect.right();
-            let front = &self.frame.front[row_start..row_start + self.frame.width];
             let back = &self.frame.back[row_start..row_start + self.frame.width];
+            let baseline_row = self.baseline.map_or(Some(self.y), |map| map(self.y));
+            let Some(baseline_row) = baseline_row else {
+                self.rect += 1;
+                self.x = 0;
+                return Some(DiffRun {
+                    x: rect.x,
+                    y: self.y,
+                    cells: &back[rect.x..right],
+                });
+            };
+            let baseline_start = baseline_row * self.frame.width;
+            let front = &self.frame.front[baseline_start..baseline_start + self.frame.width];
             if let Some(trim) = trim {
                 self.rect += 1;
                 self.x = 0;
