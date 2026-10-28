@@ -1970,8 +1970,10 @@ preview worker. The reusable target identity includes its qualified producer,
 entry revision and listing policy. Ordinary mark previews still reuse a provider
 across different landing points. The shared entry provider factory prepares both
 opened directory buffers and directory previews; preview presentation uses the
-whole body, with no query, selection marker or nested preview. Directory preview
-scans stay within 5,000 nodes, 8 MiB of logical facts and depth three;
+whole body, with no query, selection marker or nested preview. The factory
+installs the request's picker presentation before resolving geometry and
+preparing its first projection. Candidate readiness still validates the final
+allocation and prepares again if it changes. Directory preview scans stay within 5,000 nodes, 8 MiB of logical facts and depth three;
 directories at the depth boundary fold with the same =…= marker.
 
 A directory preview reads only what its rows show (=Facts::scan_preview= in

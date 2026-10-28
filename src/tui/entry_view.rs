@@ -1390,6 +1390,7 @@ enum EntryPresentation {
 struct EntryProviderOptions {
     host: Option<WindowRef>,
     presentation: EntryPresentation,
+    picker: Option<super::buffer::PickerRows>,
     root_policy: Option<super::root_policy::RootPolicy>,
     invocation: EntryInvocation,
     pick_startup: Option<PickStartup>,
@@ -3813,6 +3814,7 @@ pub(super) fn prepare_entry_preview(
         policy,
         EntryProviderOptions {
             presentation: EntryPresentation::Preview,
+            picker: Some(request.picker),
             ..EntryProviderOptions::default()
         },
         ScreenSize {
@@ -4258,6 +4260,7 @@ fn assemble_entry_provider(
 ) -> Result<(BufferKey, Buffer), String> {
     let EntryProviderOptions {
         presentation,
+        picker,
         root_policy,
         invocation,
         pick_startup,
@@ -4290,6 +4293,9 @@ fn assemble_entry_provider(
         entries.configure_pick_startup(startup);
     }
     app.entries = Some(entries);
+    if let Some(picker) = picker {
+        super::buffer::PickerPanel::set_picker(&mut app, Some(picker));
+    }
     // Attaching the entry capability changes the carrier's header policy.
     // Resolve geometry from that final object, never the temporary plain carrier.
     let layout = app.frame_layout();
@@ -9008,6 +9014,175 @@ mod tests {
     #[test]
     fn prepared_provider_geometry_matches_its_attached_entry_chrome() {
         let fixture = FileFixture::new("prepared-provider-geometry");
+        struct ProbeSource(Arc<Mutex<Vec<(usize, usize)>>>);
+        struct ProbeSnapshot {
+            inner: Arc<dyn EntrySnapshot>,
+            bounds: Arc<Mutex<Vec<(usize, usize)>>>,
+        }
+        struct ProbeQuery {
+            inner: Arc<dyn EntryQuery>,
+            bounds: Arc<Mutex<Vec<(usize, usize)>>>,
+        }
+        impl EntrySource for ProbeSource {
+            fn load(
+                &self,
+                root: &Path,
+                policy: EntryPolicy,
+                permit: &WorkerPermit,
+            ) -> Result<Arc<dyn EntrySnapshot>, String> {
+                Ok(Arc::new(ProbeSnapshot {
+                    inner: crate::directory::DirectorySource.load(root, policy, permit)?,
+                    bounds: self.0.clone(),
+                }))
+            }
+            fn load_preview(
+                &self,
+                root: &Path,
+                policy: EntryPolicy,
+                rows: usize,
+                permit: &WorkerPermit,
+            ) -> Result<Arc<dyn EntrySnapshot>, String> {
+                Ok(Arc::new(ProbeSnapshot {
+                    inner: crate::directory::DirectorySource
+                        .load_preview(root, policy, rows, permit)?,
+                    bounds: self.0.clone(),
+                }))
+            }
+        }
+        impl EntrySnapshot for ProbeSnapshot {
+            fn root(&self) -> &Path {
+                self.inner.root()
+            }
+            fn prepare(
+                &self,
+                query: &str,
+                budget: usize,
+                selected: Option<&Path>,
+                permit: &WorkerPermit,
+            ) -> Result<EntryProjection, String> {
+                self.inner.prepare(query, budget, selected, permit)
+            }
+            fn prepare_query(
+                self: Arc<Self>,
+                query: &str,
+                options: EntrySearchOptions,
+                permit: &WorkerPermit,
+            ) -> Result<Option<Arc<dyn EntryQuery>>, String> {
+                let inner = self
+                    .inner
+                    .clone()
+                    .prepare_query(query, options, permit)?
+                    .unwrap();
+                Ok(Some(Arc::new(ProbeQuery {
+                    inner,
+                    bounds: self.bounds.clone(),
+                })))
+            }
+        }
+        impl EntryQuery for ProbeQuery {
+            fn project(
+                &self,
+                rows: usize,
+                columns: usize,
+                selected: Option<&Path>,
+                permit: &WorkerPermit,
+            ) -> Result<EntryProjection, String> {
+                self.bounds.lock().unwrap().push((columns, rows));
+                self.inner.project(rows, columns, selected, permit)
+            }
+        }
+        let bounds = Arc::new(Mutex::new(Vec::new()));
+        let source = Box::leak(Box::new(ProbeSource(bounds.clone())));
+        for (width, height, rows) in [(100, 30, 4), (54, 30, 3), (12, 3, 1)] {
+            bounds.lock().unwrap().clear();
+            let root = fixture.0.clone();
+            let picker = super::super::buffer::PickerRows {
+                rows,
+                contents_only: true,
+                current_line: false,
+            };
+            let target = Target {
+                key: (source.buffer_path(&root), None),
+                landing: Landing::Start,
+                text: None,
+                search: None,
+                preparation: Some(Arc::new(EntryPreparation {
+                    source,
+                    mode: &crate::mode::DIRECTORY_MODE,
+                    root,
+                    policy: EntryPolicy::default(),
+                    revision: 0,
+                })),
+            };
+            let mut buffer = super::super::preview::candidate_for_test(Request {
+                target,
+                width,
+                height,
+                picker,
+            });
+            let Buffer::Document(document) = buffer.payload_mut() else {
+                panic!("entry provider")
+            };
+            let layout = document.app.frame_layout();
+            let entries = document.app.entries.as_mut().unwrap();
+            let body = entries.allocations(layout).entries;
+            assert_eq!(
+                bounds.lock().unwrap().as_slice(),
+                &[(body.width, body.height.max(1))]
+            );
+            assert!(entries.query_job.is_none() && entries.job.is_none());
+            let (_, allocations) = count_allocations(|| entries.fit(layout));
+            assert_eq!(allocations, 0);
+            assert!(entries.query_job.is_none() && entries.job.is_none());
+            let mut actual = Canvas::new(width, height);
+            entries.draw(&mut actual, layout).unwrap();
+            let target = entries.selected_target().cloned();
+            let row_targets: Vec<_> = entries
+                .projection
+                .rows
+                .iter()
+                .map(|row| (row.text.clone(), row.target.clone()))
+                .collect();
+
+            // Refit the same directory from its ordinary carrier to establish
+            // the independently applied final-layout oracle.
+            let (_, mut oracle) = prepare_entry_provider(
+                &crate::directory::DirectorySource,
+                &crate::mode::DIRECTORY_MODE,
+                &fixture.0,
+                EntryPolicy::default(),
+                EntryProviderOptions {
+                    presentation: EntryPresentation::Preview,
+                    ..EntryProviderOptions::default()
+                },
+                ScreenSize { width, height },
+                &WorkerPermit::for_test(),
+            )
+            .unwrap();
+            let Buffer::Document(document) = &mut oracle else {
+                panic!("entry provider")
+            };
+            super::super::buffer::PickerPanel::set_picker(&mut document.app, Some(picker));
+            let oracle_layout = document.app.frame_layout();
+            let oracle_entries = document.app.entries.as_mut().unwrap();
+            oracle_entries.fit(oracle_layout);
+            settle(oracle_entries);
+            let mut expected = Canvas::new(width, height);
+            oracle_entries.draw(&mut expected, oracle_layout).unwrap();
+            assert_eq!(target, oracle_entries.selected_target().cloned());
+            assert_eq!(
+                row_targets,
+                oracle_entries
+                    .projection
+                    .rows
+                    .iter()
+                    .map(|row| (row.text.clone(), row.target.clone()))
+                    .collect::<Vec<_>>()
+            );
+            for row in 0..height {
+                assert_eq!(actual.row_text(row), expected.row_text(row));
+            }
+        }
         for width in [100, 54] {
             for presentation in [EntryPresentation::Navigation, EntryPresentation::Preview] {
                 let host = WindowRef {

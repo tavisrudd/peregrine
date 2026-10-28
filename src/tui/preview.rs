@@ -485,6 +485,16 @@ fn ready_candidate(
     (ready, changed)
 }
 
+#[cfg(test)]
+pub(super) fn candidate_for_test(request: Request) -> OwnedBuffer {
+    let size = (request.width, request.height);
+    let picker = request.picker;
+    let loaded = load_request(&crate::worker::WorkerPermit::for_test(), request).unwrap();
+    let mut pending = prepare_candidate(loaded.target, loaded.buffer, Kept::Loaded, picker);
+    let _ = ready_candidate(&mut pending, size, picker, Duration::ZERO);
+    pending.buffer
+}
+
 /// Collect completed preview work once more after frame pacing, before the
 /// canvas is composed. Non-waking workers can finish during the FPS wait;
 /// their already-ready result belongs to this frame rather than the next one.
