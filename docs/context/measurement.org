@@ -28,6 +28,16 @@ SIGWINCH from other tests is a legitimate resize, outside that fixture's
 data-only assumption. Its IPC peer sends SIGWINCH to the parent process;
 removing isolation makes the unchanged unexpected-status assertion fail.
 
+=scripts/loc_split.py= reports production versus test Rust code lines over the
+first-parent history of =main= (daily snapshots, or one row per commit with
+=--commits=), and =--audit= lists production files that carry inline test code
+and the large literal fixtures in test code. It classifies by the module tree:
+a file reached through a test-gated =mod= or =include!= is test, and a
+test-gated item inside a production file is test from its first attribute
+line to its end. Its code-line rule matches tokei's; totals differ from tokei
+by well under one percent, because tokei mis-reads char literals such as
+='"'= and counts the comments after them as code. Results per blob are
+cached under =~/.cache/org-view/loc-split/=.
 
 =scripts/memory_soak.py= places fixtures, configuration, state and opener stubs
 in one unique run directory under =~/.cache/org-view/tmp/=. The directory is
