@@ -45,23 +45,159 @@ as the shape to generalize; =Preview::kept= as the one retention owner.
 
 Origin: the C761 scope question on 2026-10-27.
 
+Global picker previews retain document and source providers in the shared
+[[file-rev:bd9a18a9:src/tui/preview.rs][Preview engine]].
+Today C761 already loads and prepares neighbours through =prepare_candidate=,
+chooses their picker policy through =picker_for=, resumes suspended candidates
+through =Pending::resume=, and reserves their slots through =make_room=.
+Completed speculative and ordinary retained previews share =kept= and its
+four-provider limit. That count permits large providers to retain large
+amounts of memory; it is not a retained-byte or peak-memory bound.
+
+The target is one optional retained-capacity capability delegated to actual
+buffer owners, and a 16 MiB accounted budget shared by ordinary kept and
+completed speculative previews. Keep the existing count bound as well.
+Unknown or over-budget providers must not enter speculative retention;
+foreground selection must still work and show complete content. This budget
+covers retained products, not process RSS or transient worker allocations.
+
+Reuse =Preview::make_room= and =put_away_retained= for all eviction, and keep
+provider-lease disposal outside worker-retired payloads. Extend the small
+[[file-rev:01117fdf:src/tui/buffer.rs][buffer capability traits]]
+with a default unknown answer. Document and source owners supply their own
+capacity facts; generic policy must not branch on mode or filename.
+The entry snapshot =cache_retained_bytes= and directory =Facts::retained_bytes=
+are existing capacity-accounting examples, not provider totals.
+Origin: the C761 scope question of 2026-10-27, now checked against its landed
+shared prefetch and extracted preview tests on 2026-10-28.
+
 * Scope and gate
 :PROPERTIES:
 :ID: org:01a180fa-cd69-751a-aa16-a720a6a3a654
 :ADDED: [2026-10-27 Tue 22:28]
 :END:
 
-Define allowed paths and acceptance evidence before implementation.
+Allowed paths: - =src/tui/buffer.rs=, =src/tui/navigation.rs=, =src/tui/preview.rs=.
+- =src/tui/document_view.rs= and its =interpretation.rs=, =shared.rs= and
+  =projection.rs=; =src/document.rs= and =src/document/structure.rs=;
+  =src/render.rs=, =src/resource.rs=, =src/folds.rs=.
+- =src/tui/source_view.rs= and its =interpretation.rs=, =service.rs=,
+  =projection.rs=, =index_cache.rs= and =typed_syntax.rs=.
+- External test modules of those owners, including
+  =src/tui/preview/tests.rs= and =src/tui/tests/frame_present.rs=.
+- =README.md= and the render, source-view, navigation-and-pickers and
+  measurement context docs, only for the new capability and budget contract.
 
-* TODO Retained-bytes capability for preview providers
+Out of scope: No second preview cache, loader, readiness proof, eviction queue or provider
+registry. No per-picker accounting policy, telemetry project, configuration
+option, allocator/RSS profiler, worker peak-memory guarantee or global cache
+budget merger. Do not change C761's five-second reuse/FileStamp policy,
+C967's file-opening check, or C960's overlay routing. Do not modify source
+highlight worker scheduling or colour semantics.
+
+Done when:
+- [ ] The approved plan lists concept-search findings and the one policy
+  owner: Preview. Existing copies found: entry snapshot/fact accounting is
+  local to directory speculation; source viewport and document render caches
+  retain different products. Delegate their capacity facts; do not copy their
+  schedulers or reuse fact-only accounting as a provider total. Publish the
+  plan under the first task, stamp it, report =plan:= and await plan review.
+- [ ] The capability defines capacity rather than text length, includes
+  nested owned allocations, and states how shared Arc storage is charged.
+  Conservative repeated charging across providers is acceptable; counting
+  only Arc handles, file length or size_of is not. Checked arithmetic yields
+  unknown on overflow. Opaque or concurrently growing unaccountable state
+  yields unknown, never a guessed small number. Actual document and source
+  providers have meaningful supported known cases, not only test doubles.
+- [ ] One Preview policy enforces both the existing slot limit and 16 MiB
+  across retained ordinary and speculative products. Reconcile costs after
+  preparation/cache growth before retaining products. Unknown/oversized
+  outgoing products retire instead of entering kept; selected foreground
+  content remains usable. Loading to discover cost does not imply a claim
+  that speculative peak allocation is bounded before the cost is known.
+- [ ] Extend existing preview fixtures with a behavioural regression that
+  fails on current main: retain several known-cost providers that fit four
+  slots but exceed 16 MiB, and require oldest-provider eviction. Demonstrate
+  its failure before the fix. Also cover unknown, oversized, exact-boundary,
+  overflow and changed-capacity outcomes, mixed ordinary/speculative use,
+  and provider-lease disposal with worker retirement. Preserve C761's
+  cancellation, freshness and first-selection-frame assertions.
+- [ ] Reuse document/source fixtures to prove nested capacity and shared
+  storage treatment, including a warm cache growing after preparation.
+  New per-frame/retained-entry loops have count_allocations coverage;
+  exhausted idle admission remains allocation-free. Tests live outside
+  production modules and reuse setup rather than copying harnesses.
+- [ ] Check real terminal previews at 100 and 54 columns using the private
+  server recipe: document and source neighbours, eviction/revisit, rapid
+  selection, cancellation and acceptance. Inspect screen text and open each
+  screenshot. Previous complete content remains until replacement is ready;
+  no loading text, spinner, placeholder or blank flash appears.
+- [ ] Run exactly the default fast-tier BASE/tip pinned user-instruction
+  comparison via scripts/bench_fast.py, with its interleaved A/A null on the
+  assigned core. Record equivalence/regression/inconclusive and limits;
+  no extra retained-release or wall-time campaign. Tests establish the byte
+  invariant; instruction counts do not establish a memory bound.
+- [ ] Required fmt, strict clippy, focused tests and final rebased workspace
+  tests pass. Update affected docs and record each commit's net line change.
+
+Stop and record if: The accounting graph needs another owner outside these paths, a new blocking
+UI lock/heap scan, or a copied implementation; report the complete missing
+owner list in one question. Stop if meaningful known provider totals cannot
+be supplied without guessed costs, if the requirement is a pre-load peak/RSS
+bound, or if shared mutable caches cannot preserve the stated retained
+invariant. Record the finite result rather than silently disabling all
+prefetch. Stop after two approaches or about two hours without the task gate.
+
+* TODO Accounting contract and plan
 :PROPERTIES:
 :ID: org:01a180fa-cd69-751a-aa16-a71f04b2475a
 :ADDED: [2026-10-27 Tue 22:28]
 :END:
 
-Refine this headline into a short, concrete outcome or unit of work before
-dispatch. Put dependencies in Context and detailed steps and the stopping
-condition in this task body.
+Inventory document renderer/render cache, prepared document/resource, source row/syntax/projection/service ownership and existing fact accounting. Name all unknown cases, shared charging and the cost refresh boundary. Write the short Plan and wait for review; demonstrate the over-budget regression on main before implementation.
 
-Keep task notes under the relevant TODO heading. Add reports and pinned
-=file-rev:= links here as work proceeds.
+* TODO Provider capacity facts
+:PROPERTIES:
+:ID: org:01a184f3-59f1-71a0-8012-0c83b7f6eb0d
+:ADDED: [2026-10-28 Wed 16:58]
+:END:
+
+Add the optional small capability and owner implementations with meaningful known document/source cases. Extend owner fixtures for nested capacities, sharing, unknown and overflow.
+
+* TODO Shared retention budget
+:PROPERTIES:
+:ID: org:01a184f3-59f1-71a0-8012-0c82f4e4f357
+:ADDED: [2026-10-28 Wed 16:58]
+:END:
+
+Extend make_room/put_away_retained and the existing prefetch completion path; preserve preparation, lease retirement, foreground selection and count reservation. Add mixed-budget regressions and allocation coverage without another cache or loading pipeline.
+
+* TODO Acceptance evidence
+:PROPERTIES:
+:ID: org:01a184f3-59f1-71a0-8012-0c819a7ca7f1
+:ADDED: [2026-10-28 Wed 16:58]
+:END:
+
+Complete terminal checks, the one fast instruction guard, required checks and docs. Record coverage and any unaccounted memory explicitly before reporting ready.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a184f2-ee45-77ac-a151-cc2b1545e043
+:ADDED: [2026-10-28 Wed 16:57]
+:END:
+Refinement research, 2026-10-28.
+
+** Codex-ready refinement
+:PROPERTIES:
+:ID: org:01a184f3-59f1-71a0-8012-0c80c51ce00e
+:ADDED: [2026-10-28 Wed 16:58]
+:END:
+Vetted by the supervisor and merged into the card body.
+
+Recommended split: Neither stale nor implemented by C761: only preparation and count retention
+landed there. If opaque provider-owned memory defeats the capability contract,
+stop for a bounded follow-up rather than expanding into syntax-engine memory
+instrumentation. C959 and C960 overlap Preview/navigation and their frame
+fixtures; serialize implementation. Current C672 touches source-view ownership;
+avoid dispatch overlap there. C792 touches the event-loop/frame tests; check
+live assignments again before dispatch.

@@ -52,23 +52,164 @@ Reuse: =Navigation::after_entry_present= and its reconcile logic, the
 
 Origin: the C761 scope question on 2026-10-27.
 
+The =M-z= zoxide picker holds its EntryWindow inside the frame overlay;
+=x d= holds its EntryWindow in navigation. Today the successful presentation
+boundary in
+[[file-rev:01117fdf:src/tui.rs][the event loop]]
+calls =Navigation::after_entry_present=, which sees only navigation's entries.
+C761 already implements shared neighbour loading, prepared-candidate reuse,
+count reservation and stale-work reconciliation, but admits that work only
+for =x d=. The pre-composition =poll_frame_boundary= collects overlay results;
+it is not a post-presentation admission boundary. Thus M-z misses neighbour
+preparation, and a covered x d can still be offered speculative work.
+
+The target is one post-presentation route to the applicable focused entry
+host, whether held by navigation or the overlay. Reuse the same entry adapter
+and Preview engine, with stale-work reconciliation when ownership changes.
+Preserve directory-speculation eligibility: zoxide's Snapshot answers true to
+=narrows_directories=, so =EntryWindow::directory_speculation= returns none.
+Its ranked history is not a normal parent/child directory listing. The old
+claim that M-z should get parent/selected reroot preparation is stale; this
+card must not change that policy or invent a warmed zoxide-acceptance path.
+
+Reuse
+[[file-rev:01117fdf:src/tui/navigation.rs][after_entry_present]]
+for navigation's disposal and SpeculativeOpen lifecycle. Reuse the entry
+adapter =prefetch_preview_after_present= for target discovery, =Preview= for
+loading and retention, and =Menu::applicable=/=entries_mut= for the existing
+zoxide host witness and adapter. The frame selects the host; capabilities
+answer eligibility and the common controller owns admission.
+Origin: the C761 scope question of 2026-10-27, rechecked after C761's shared
+prefetch and entry acceptance landed on 2026-10-28.
+
 * Scope and gate
 :PROPERTIES:
 :ID: org:01a18116-2267-7365-bdcf-8740199823e5
 :ADDED: [2026-10-27 Tue 22:57]
 :END:
 
-Define allowed paths and acceptance evidence before implementation.
+Allowed paths: - =src/tui.rs=, =src/tui/frame_state.rs=, =src/tui/frame_present.rs=,
+  =src/tui/navigation.rs=, =src/tui/overlay.rs=, =src/tui/zoxide.rs=.
+- =src/tui/entry_view.rs=, =src/tui/entry_view/speculative.rs=,
+  =src/tui/preview.rs=, only to expose or extend existing shared admission,
+  host applicability, reconciliation and cancellation interfaces.
+- External tests of those owners, including =src/tui/tests/frame_present.rs=,
+  =src/tui/entry_view/tests.rs=, =src/tui/zoxide/tests.rs= and
+  =src/tui/preview/tests.rs=; reuse their fixtures and test gates.
+- =README.md= and the navigation-and-pickers, drawing-and-input and
+  background-work context docs, only for this routing contract.
 
-* TODO Post-presentation admission reaches overlay entry windows
+Out of scope: No new overlay/picker, zoxide ranking/root policy, directory-eligibility change,
+warmed zoxide acceptance or new speculation owner. No second scheduler,
+loader, cache, freshness validation, target constructor or M-z-specific copy
+of directory admission. Do not move admission before presentation, change
+selected-preview readiness or delay foreground input. No C959 accounting,
+C967 opening-freshness or unrelated frame-presentation refactor.
+
+Done when:
+- [ ] Before coding, write/stamp the Plan under the first task and report
+  =plan:= for review. Quote the concept-search findings: Navigation owns
+  after-present directory admission; EntryWindow already discovers preview
+  neighbours; Preview's prepare_candidate/picker_for/make_room/Pending::resume
+  already own preparation and retention; poll_frame_boundary only collects.
+  Extend those owners instead of adding a second overlay implementation.
+- [ ] One successful-frame post-presentation entry point selects at most one
+  applicable host. With M-z visible, use its originating WindowRef/runtime
+  witness and actual menu allocation, never a covered navigation entry's
+  geometry or selection. Ordinary non-entry overlays suppress covered entry
+  admission. Navigation disposal still runs after presentation even when no
+  entry host is eligible; existing project-launcher speculation still works.
+- [ ] Both speculation clients share that host decision. SpeculativeOpen
+  keeps its directory_matches/reconcile/finite-attempt path; Preview keeps
+  its ordinary entry adapter, generation checks and shared admission. M-z's
+  narrowed snapshot correctly declines directory preparation while its
+  neighbour previews can run. Hidden, closed or inapplicable hosts retire
+  stale work without a synchronous join; covered results cannot publish.
+- [ ] Extend the existing frame-present and zoxide fixtures with a regression
+  that fails on main: present M-z, admit/poll an idle neighbour, gate its
+  foreground loader, then select that neighbour and prove the shared
+  prefetched provider is painted. Prove failure on main before the fix;
+  merely calling Preview directly is not an overlay-routing regression.
+- [ ] Cover no work before successful presentation, a covered x d, menu
+  cancel/accept/reopen, changed origin/focus/closed window, selection/query,
+  resize and theme invalidation, and no admission behind another overlay.
+  Assert zoxide never starts ineligible parent/child directory preparation.
+  Preserve existing x d and launcher directory-preparation/consumption tests
+  and C761's first-frame, freshness, one-job, count and retirement assertions.
+- [ ] Add count_allocations coverage for any new per-frame routing loop;
+  repeated exhausted admission remains allocation-free and starts no job.
+  Reuse existing fixtures/gates and keep tests outside production modules.
+- [ ] At 100 and 54 columns, check M-z neighbour selection, search, resize,
+  cancellation and acceptance, then x d reroot/neighbour behaviour and an
+  overlay covering x d. Use the private tmux and stubbed external-tool
+  recipe; check text and open screenshots. Previous complete content stays
+  visible until replacement is ready, with no loading state or blank flash.
+- [ ] Run exactly scripts/bench_fast.py for committed BASE/tip with its
+  interleaved A/A null, pinned user-instruction quick gate and assigned core.
+  Record equivalence/regression/inconclusive and its limits. Correctness
+  tests prove M-z admission; this guard checks frame/input overhead, not a
+  claimed preview-latency improvement. No additional wall-time campaign.
+- [ ] Required fmt, strict clippy, focused tests and final rebased workspace
+  tests pass; docs describe the current host boundary and each commit records
+  its net line change.
+
+Stop and record if: The host witness cannot distinguish overlay lifetime from a still-live
+underlying window, or sharing needs a new scheduler/copy or paths outside the
+allowed set. Stop if the design would permit background admission behind an
+unrelated overlay, weaken freshness/readiness, block input, or add loading
+content. A request for zoxide parent/child preparation is a separate policy
+question, not permission to change narrows_directories. Record the finite
+result after two approaches or about two hours without meeting the task gate.
+
+* TODO Host route and plan
 :PROPERTIES:
 :ID: org:01a18116-2267-7365-bdcf-873fd2f68698
 :ADDED: [2026-10-27 Tue 22:57]
 :END:
 
-Refine this headline into a short, concrete outcome or unit of work before
-dispatch. Put dependencies in Context and detailed steps and the stopping
-condition in this task body.
+Map successful presentation, overlay applicability, deferred input, navigation disposal and both speculation clients. Propose one shared host/admission route and lifecycle invalidation, report Plan for review, then demonstrate the M-z routing regression on main.
 
-Keep task notes under the relevant TODO heading. Add reports and pinned
-=file-rev:= links here as work proceeds.
+* TODO Shared admission
+:PROPERTIES:
+:ID: org:01a184f3-5a29-710b-8a10-4c23972db0e5
+:ADDED: [2026-10-28 Wed 16:58]
+:END:
+
+Pass the applicable host from the frame boundary into the common controller. Reuse EntryWindow/Preview and SpeculativeOpen, reconcile inactive owners before early returns, and preserve launcher preparation and zoxide's directory ineligibility.
+
+* TODO Lifecycle regressions
+:PROPERTIES:
+:ID: org:01a184f3-5a29-710b-8a10-4c220be8fdd2
+:ADDED: [2026-10-28 Wed 16:58]
+:END:
+
+Extend frame/entry/zoxide fixtures for hidden hosts, cancellation, stale identity, geometry and exhausted idle admission; retain x d acceptance and source/document preview assertions.
+
+* TODO Acceptance evidence
+:PROPERTIES:
+:ID: org:01a184f3-5a29-710b-8a10-4c2152748063
+:ADDED: [2026-10-28 Wed 16:58]
+:END:
+
+Complete 100/54 terminal checks, the single fast instruction comparison, required checks and doc updates; record outcomes and limits before reporting ready.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a184f2-ee57-70a8-931e-90ea382fbe65
+:ADDED: [2026-10-28 Wed 16:57]
+:END:
+Refinement research, 2026-10-28.
+
+** Codex-ready refinement
+:PROPERTIES:
+:ID: org:01a184f3-5a29-710b-8a10-4c20b4fad96a
+:ADDED: [2026-10-28 Wed 16:58]
+:END:
+Vetted by the supervisor and merged into the card body.
+
+Recommended split: The card is still needed for M-z neighbour admission. Its generic preview
+machinery is already delivered by C761 and must not be rewritten. The
+parent/child M-z premise is stale; preserve current ineligibility rather than
+adding another task. C959 overlaps preview/navigation and frame fixtures;
+serialize implementation. C792 currently touches src/tui.rs/frame tests;
+recheck its landing and live assignments before dispatch.
