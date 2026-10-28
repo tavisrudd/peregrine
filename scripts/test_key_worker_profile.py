@@ -66,6 +66,14 @@ class KeyWorkerTests(unittest.TestCase):
                 {"path": "interaction_latency_check.py", "preview": "def selection_case("}]}
             declared = latency.selection_case(root, case)
             latency.validate_groups(["xd-open", "directory-selection"], False, declared)
+            before = latency.manifest(root, root / "key_worker_profile.py", False, declared)
+            self.assertEqual(before["root"], str(root))
+            self.assertEqual(len(before["files"]), 2)
+            read_bytes = Path.read_bytes
+            with patch.object(Path, "read_bytes", lambda path: read_bytes(path) +
+                              (b"changed" if path.name == "key_worker_profile.py" else b"")):
+                self.assertNotEqual(before["sha256"],
+                                    latency.manifest(root, root / "key_worker_profile.py", False, declared)["sha256"])
             self.assertIs(link.TimingViewer, latency.TimingViewer)
             self.assertEqual(latency.argument_parser().parse_args(
                 ["--binary", "viewer", "--selection-case", "case.json"]).selection_case,
@@ -74,12 +82,43 @@ class KeyWorkerTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     latency.validate_groups(groups, False, None)
             for broken in (
+                [],
                 {"targets": [case["targets"][0], case["targets"][0]]},
                 {"targets": [case["targets"][0], {"path": "missing", "preview": "missing"}]},
                 {"targets": [case["targets"][0], {**case["targets"][1], "preview": "def"}]},
             ):
                 with self.assertRaises(ValueError):
                     latency.selection_case(root, broken)
+        finally:
+            sys.path.pop(0)
+
+    def test_directory_observer_rejects_stale_preview_and_requires_exact_publication(self):
+        sys.path.insert(0, str(Path(__file__).parent))
+        try:
+            import interaction_latency_check as latency
+            view = object()
+            first = {"path": "first.org", "preview": "FIRST BODY"}
+            second = {"path": "second.org", "preview": "SECOND BODY"}
+            with patch.object(latency, "selected", return_value=True):
+                checks = latency.target_conditions(view, second, first)
+                self.assertFalse(checks["preview"]("FIRST BODY SECOND BODY"))
+                self.assertTrue(checks["preview"]("SECOND BODY"))
+            records = [
+                dict(type="command", event_id=1, namespace=["core"], mode="menu", name="next"),
+                dict(type="event_started", event_id=1, at_ns=100),
+                dict(type="event_ended", event_id=1, start_ns=100, end_ns=300),
+                dict(type="presentation", event_id=1, frame=2, serial=3, at_ns=200, changed=True),
+                dict(type="result_publication", event_id=1, frame=2, serial=3, at_ns=200, stage="preview"),
+            ]
+            sample = dict(event_id=1, outcome="presented", outcome_elapsed_us=1,
+                          completed_result_us=1, first_response_us=None)
+            report = dict(trace=dict(records=records, transport_records_dropped=0, old_records_evicted=0),
+                          recent_samples=[sample])
+            def analyzed():
+                return latency.analyze([report], 0, {"core/menu-next"})["events"][0]
+            self.assertEqual(analyzed()["preview_publication_ms"], .0001)
+            records[-1]["serial"] = 4
+            self.assertIsNone(analyzed()["preview_publication_ms"])
         finally:
             sys.path.pop(0)
 

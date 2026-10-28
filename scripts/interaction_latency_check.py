@@ -114,7 +114,8 @@ def selected(view: Viewer, name: str) -> bool:
 
 def selection_case(root: Path, specification: dict) -> dict:
     """Validate an explicit pair without discovering or modifying the root."""
-    if set(specification) - {"targets", "filter"} or not isinstance(specification.get("targets"), list):
+    if (not isinstance(specification, dict) or set(specification) - {"targets", "filter"}
+            or not isinstance(specification.get("targets"), list)):
         raise ValueError("selection case requires targets and an optional filter")
     targets = specification["targets"]
     query = specification.get("filter", "")
@@ -126,18 +127,23 @@ def selection_case(root: Path, specification: dict) -> dict:
     paths, markers = [], []
     for target in targets:
         name, marker = target["path"], target["preview"]
-        if not isinstance(name, str) or not name or not isinstance(marker, str) or not marker.strip():
+        if (not isinstance(name, str) or not name or not isinstance(marker, str)
+                or not marker.strip() or any(ord(char) < 32 for char in marker)):
             raise ValueError("target path and preview must be nonempty strings")
         relative = Path(name)
         path = (root / relative).resolve()
-        if relative.is_absolute() or not path.is_relative_to(root.resolve()) or not path.is_file():
+        if (relative.is_absolute() or not path.is_relative_to(root.resolve()) or not path.is_file()
+                or path != (root / relative).absolute()):
             raise ValueError(f"target must be an existing file under the root: {name}")
         paths.append(path)
         markers.append(marker)
-    if paths[0] == paths[1] or paths[0].name == paths[1].name:
+    if paths[0] == paths[1] or any(a in b for a, b in ((paths[0].name, paths[1].name),
+                                                        (paths[1].name, paths[0].name))):
         raise ValueError("selection targets must have distinct paths and names")
     if any(a in b for a, b in ((markers[0], markers[1]), (markers[1], markers[0]))):
         raise ValueError("preview markers must be distinct and nonoverlapping")
+    if any(marker in name for marker in markers for name in [query, *(path.name for path in paths)]):
+        raise ValueError("preview markers must not occur in target names or the filter")
     contents = [path.read_text(encoding="utf-8") for path in paths]
     if any(markers[i] not in contents[i] or markers[1-i] in contents[i] for i in range(2)):
         raise ValueError("each preview marker must occur only in its own target")
@@ -154,14 +160,51 @@ def validate_groups(groups: list[str], owned: bool, case: dict | None) -> None:
         raise ValueError("--selection-case requires custom-root directory-selection")
 
 
-def manifest(corpus: Path, source: Path, owned: bool) -> dict:
+def manifest(corpus: Path, source: Path, owned: bool, case: dict | None = None) -> dict:
     paths = sorted(corpus.iterdir()) if owned else [source]
+    if case:
+        paths = sorted(set(paths + [corpus / target["path"] for target in case["targets"]]))
     entries = [{"path": str(path.relative_to(corpus)),
                 "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
                for path in paths if path.is_file()]
-    return {"scope": "complete deterministic corpus" if owned else "source only; project listing is external",
-            "files": entries,
-            "sha256": hashlib.sha256(json.dumps(entries, sort_keys=True).encode()).hexdigest()}
+    result = {"scope": "complete deterministic corpus" if owned else "source only; project listing is external",
+              "files": entries, "sha256": hashlib.sha256(json.dumps(entries, sort_keys=True).encode()).hexdigest()}
+    if case:
+        inventory = []
+        def fail_walk(error):
+            raise error
+        for directory, dirs, files in os.walk(corpus, followlinks=False, onerror=fail_walk):
+            dirs.sort()
+            for name in sorted(dirs + files):
+                path = Path(directory) / name
+                stat = path.lstat()
+                inventory.append((str(path.relative_to(corpus)), stat.st_mode, stat.st_size, stat.st_mtime_ns))
+        for target in case["targets"]:
+            if sum(Path(entry[0]).name == Path(target["path"]).name for entry in inventory) != 1:
+                raise ValueError(f"target name is ambiguous in root: {target['path']}")
+        result.update(scope="external root inventory and selected file hashes", root=str(corpus), case=case,
+                      inventory_sha256=hashlib.sha256(json.dumps(inventory).encode()).hexdigest())
+    return result
+
+
+def fixture_target(index: int, prefix: str = "aa") -> dict:
+    return {"path": f"{prefix}_{index:04}.org", "preview": f"BODY_{prefix[-1].upper()}{index:04}"}
+
+
+def open_conditions(target: dict | None, view: Viewer | None = None, root: Path | None = None) -> dict:
+    conditions = {"first_response": lambda text: "Search:" in text}
+    if target:
+        conditions["usable_listing"] = lambda text: Path(target["path"]).name in text
+    elif view is not None and root is not None:
+        conditions["usable_listing"] = lambda _text: selected(view, root.name)
+    return conditions
+
+
+def target_conditions(view: Viewer, target: dict, previous: dict | None = None) -> dict:
+    name, marker = Path(target["path"]).name, target["preview"]
+    return {"selection": lambda _text: selected(view, name),
+            "preview": lambda text: marker in text and (previous is None or
+                (selected(view, name) and previous["preview"] not in text))}
 
 
 def observe(view: Viewer, data: bytes, conditions: dict, pace_ms: float) -> dict:
@@ -253,7 +296,14 @@ def analyze(reports: list[dict], watermark: int, accepted: set[str]) -> dict:
                                   "within_interaction_ms": max(0, right - left) / 1e6})
         presentations = {(record["frame"], record["serial"]): record
                          for record in event_records if record["type"] == "presentation"}
+        starts = [record["at_ns"] for record in event_records if record["type"] == "event_started"]
+        publications = [record for record in event_records if record["type"] == "result_publication"
+                        and record["stage"] == "preview"
+                        and (record["frame"], record["serial"]) in presentations
+                        and presentations[(record["frame"], record["serial"])]["at_ns"] == record["at_ns"]]
         evidence.append({"event_id": event, "command": command,
+                         "preview_publication_ms": ((publications[0]["at_ns"] - starts[0]) / 1e6
+                                                    if len(publications) == 1 and len(starts) == 1 else None),
                          "outcome": sample["outcome"], "elapsed_ms": sample["outcome_elapsed_us"] / 1000,
                          "first_response_ms": None if sample["first_response_us"] is None else sample["first_response_us"] / 1000,
                          "phases_ms": {name: union(intervals) / 1e6 for name, intervals in phases.items()},
@@ -288,6 +338,8 @@ def analyze(reports: list[dict], watermark: int, accepted: set[str]) -> dict:
 def run(args, group: str, width: int, source: Path, corpus: Path, owned_fixture: bool,
         *, capture_report=False) -> dict:
     source_hash = hashlib.sha256(source.read_bytes()).hexdigest()
+    selection_spec = getattr(args, "selection_case_data", None)
+    targets = selection_spec["targets"] if selection_spec else [fixture_target(0), fixture_target(1)]
     root = args.outputdir / f"{group}-{width}"
     root.mkdir(parents=True, exist_ok=True)
     state = root / "state"
@@ -320,13 +372,24 @@ def run(args, group: str, width: int, source: Path, corpus: Path, owned_fixture:
         drain_until(view, time.monotonic() + .15)
         initial_directory = None
         if group.startswith("directory-"):
-            initial_directory = observe(view, b"xd", {
-                "first_response": lambda text: "Search:" in text,
-                **({"usable_listing": lambda text: "aa_0000.org" in text} if owned_fixture else {}),
-            }, args.pace_ms)
+            initial_directory = observe(view, b"xd", open_conditions(targets[0] if owned_fixture else None, view if selection_spec else None, corpus), args.pace_ms)
+            if initial_directory.get("missing_observations"):
+                raise AssertionError(f"directory setup failed: {initial_directory}")
             if owned_fixture:
-                observe(view, b"a", {"listing": lambda text: listing(text, "a", FILES_PER_PREFIX * 2),
-                                     "preview": lambda text: "BODY_A0000" in text}, args.pace_ms)
+                setup = observe(view, b"a", {"listing": lambda text: listing(text, "a", FILES_PER_PREFIX * 2),
+                                            "preview": lambda text: targets[0]["preview"] in text}, args.pace_ms)
+            elif selection_spec:
+                if selection_spec["filter"]:
+                    filtered = observe(view, selection_spec["filter"].encode("ascii"), open_conditions(targets[0]), args.pace_ms)
+                    if filtered.get("missing_observations"):
+                        raise AssertionError(f"directory filter failed: {filtered}")
+                setup = ({} if selected(view, Path(targets[0]["path"]).name)
+                         and targets[0]["preview"] in view.text() else
+                         observe(view, DOWN, target_conditions(view, targets[0]), args.pace_ms))
+            else:
+                setup = {}
+            if setup.get("missing_observations"):
+                raise AssertionError(f"directory target setup failed: {setup}")
         if group == "source-edge":
             for _ in range(45):
                 previous = body(view)
@@ -343,9 +406,12 @@ def run(args, group: str, width: int, source: Path, corpus: Path, owned_fixture:
                         "missing_root_evidence": sum(not event["has_root_end"] for event in analysis["events"]),
                         "missing_completions": sum(value["outcomes"].get("missing_completion", 0)
                                                    for value in analysis["commands"].values()),
-                        "transport_loss": analysis["transport_dropped_max"]}
+                        "transport_loss": analysis["transport_dropped_max"],
+                        "missing_preview_publications": sum(event["preview_publication_ms"] is None
+                            for event in analysis["events"]) if selection_spec and group == "directory-selection" else 0}
             if (matched != expected or validity["missing_root_evidence"]
-                    or validity["missing_completions"] or validity["transport_loss"]):
+                    or validity["missing_completions"] or validity["transport_loss"]
+                    or validity["missing_preview_publications"]):
                 validity["valid"] = False
                 failure = {"group": group, "width": width, "validity": validity,
                            "reason": "Current chunk evidence incomplete; workload aborted immediately.",
@@ -360,36 +426,30 @@ def run(args, group: str, width: int, source: Path, corpus: Path, owned_fixture:
             chunk_watermark = max(record["event_id"] for record in report["trace"]["records"])
         for cycle in range(args.samples):
             if group == "xd-open":
-                steps = [(b"xd", "open", {"first_response": lambda text: "Search:" in text,
-                          **({"usable_listing": lambda text: "aa_0000.org" in text} if owned_fixture else {})})]
+                steps = [(b"xd", "open", open_conditions(targets[0] if owned_fixture else None, view if selection_spec else None, corpus))]
             elif group == "directory-query":
                 steps = [(b"a", "insert-aa", {"first_response": lambda text: query_visible(text, "aa"),
                           "listing": lambda text: listing(text, "aa", FILES_PER_PREFIX),
-                          "preview": lambda text: "BODY_A0000" in text}),
+                          "preview": lambda text: fixture_target(0)["preview"] in text}),
                          (BACK, "delete-aa", {"first_response": lambda text: query_visible(text, "a"),
                           "listing": lambda text: listing(text, "a", FILES_PER_PREFIX * 2)}),
                          (b"b", "insert-ab", {"first_response": lambda text: query_visible(text, "ab"),
                           "listing": lambda text: listing(text, "ab", FILES_PER_PREFIX),
-                          "preview": lambda text: "BODY_B0000" in text}),
+                          "preview": lambda text: fixture_target(0, "ab")["preview"] in text}),
                          (BACK, "delete-ab", {"first_response": lambda text: query_visible(text, "a"),
                           "listing": lambda text: listing(text, "a", FILES_PER_PREFIX * 2)})]
                 if cycle == 0:
                     del steps[0][2]["preview"]  # Initial query already selected this file.
             elif group == "directory-selection":
-                steps = [(DOWN, "next", {"selection": lambda _text: selected(view, "aa_0001.org"),
-                          "preview": lambda text: "BODY_A0001" in text}),
-                         (UP, "previous", {"selection": lambda _text: selected(view, "aa_0000.org"),
-                          "preview": lambda text: "BODY_A0000" in text})]
+                steps = [(DOWN, "next", target_conditions(view, targets[1], targets[0] if selection_spec else None)),
+                         (UP, "previous", target_conditions(view, targets[0], targets[1] if selection_spec else None))]
             elif group == "source-fold":
                 steps = [(b"\x1bxoutline-hide-entry\r", "hide", {
                     "folded": lambda text: "M-x:" not in text and "FOLD_BODY_00000" not in text}),
                          (b"\x1bxoutline-show-entry\r", "show", {
                     "unfolded": lambda text: "M-x:" not in text and "FOLD_BODY_00000" in text})]
             elif group == "directory-traverse":
-                name, marker = f"aa_{cycle + 1:04}.org", f"BODY_A{cycle + 1:04}"
-                steps = [(DOWN, "next-distinct", {
-                    "selection": lambda _text, name=name: selected(view, name),
-                    "preview": lambda text, marker=marker: marker in text})]
+                steps = [(DOWN, "next-distinct", target_conditions(view, fixture_target(cycle + 1)))]
             else:
                 steps = [(DOWN, "down", {}), (UP, "up", {})] if group == "source-motion" else [(DOWN, "edge", {})]
             for data, case, conditions in steps:
@@ -430,6 +490,7 @@ def run(args, group: str, width: int, source: Path, corpus: Path, owned_fixture:
             validate_chunk(dump(view), since_dump)
         (root / "final-screen.txt").write_text(view.text())
     analysis = analyze(reports[1:], watermark, accepted)
+    final_manifest = manifest(corpus, source, owned_fixture, selection_spec) if selection_spec else args.fixture_manifest
     observer = {}
     for case in sorted({operation["case"] for operation in operations}):
         relevant = [operation for operation in operations if operation["case"] == case]
@@ -441,7 +502,7 @@ def run(args, group: str, width: int, source: Path, corpus: Path, owned_fixture:
               "binary_sha256": hashlib.sha256(args.binary.read_bytes()).hexdigest(),
               "harness_sha256": HARNESS_SHA256,
               "harness_sha256_after": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
-              "fixture_manifest": args.fixture_manifest,
+              "fixture_manifest": args.fixture_manifest, "fixture_manifest_after": final_manifest,
               "source_sha256": source_hash,
               "source_sha256_after": hashlib.sha256(source.read_bytes()).hexdigest(),
               "fps_policy": "auto", "pace_ms": args.pace_ms, "dump_every": args.dump_every,
@@ -456,6 +517,7 @@ def run(args, group: str, width: int, source: Path, corpus: Path, owned_fixture:
         "missing_root_evidence": sum(not event["has_root_end"] for event in analysis["events"]),
         "transport_loss": analysis["transport_dropped_max"],
         "source_unchanged": result["source_sha256"] == result["source_sha256_after"],
+        "root_unchanged": args.fixture_manifest == final_manifest,
         "harness_unchanged": result["harness_sha256"] == result["harness_sha256_after"],
     }
     result["validity"]["valid"] = (
@@ -463,6 +525,7 @@ def run(args, group: str, width: int, source: Path, corpus: Path, owned_fixture:
         and result["validity"]["missing_root_evidence"] == 0
         and result["validity"]["transport_loss"] == 0
         and result["validity"]["source_unchanged"]
+        and result["validity"]["root_unchanged"]
         and result["validity"]["harness_unchanged"]
         and all("missing_completion" not in value["outcomes"] for value in analysis["commands"].values()))
     (root / "summary.json").write_text(json.dumps(result, indent=2))
@@ -483,7 +546,7 @@ def argument_parser() -> argparse.ArgumentParser:
     parser.add_argument("--width", type=int, action="append")
     parser.add_argument("--outputdir", type=Path, default=Path.home() / ".cache/org-view/latency" / datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ"))
     parser.add_argument("--source", type=Path)
-    parser.add_argument("--root", type=Path, help="Existing source/project root; custom roots support source and xd-open groups.")
+    parser.add_argument("--root", type=Path, help="Existing source/project root; selection requires --selection-case.")
     parser.add_argument("--pace-ms", type=float, default=50)
     parser.add_argument("--dump-every", type=int, default=10,
                         help="Validate and dump each bounded chunk (default: 10 operations).")
@@ -500,7 +563,6 @@ def main() -> None:
         parser.error("dump-every must be between 1 and 50")
     args.binary = args.binary.resolve()
     args.outputdir = args.outputdir.resolve()
-    args.outputdir.mkdir(parents=True, exist_ok=True)
     groups = args.group or list(GROUPS)
     if "source-fold" in groups and args.source is None:
         parser.error("source-fold requires --source with a foldable symbol at its beginning")
@@ -511,13 +573,22 @@ def main() -> None:
     if args.root and not args.source:
         parser.error("--root requires --source; existing project roots are never populated with fixtures")
     owned = args.root is None and args.source is None
-    if not owned and any(group.startswith("directory-") for group in groups):
-        parser.error("directory-query/selection require the deterministic default corpus; select source groups or xd-open with custom paths")
     corpus = args.root.resolve() if args.root else (args.source.resolve().parent if args.source else args.outputdir / "corpus")
+    try:
+        case = selection_case(corpus, json.loads(args.selection_case.read_text())) if args.selection_case else None
+        validate_groups(groups, owned, case)
+        if case and (not args.root or args.outputdir.is_relative_to(corpus)):
+            raise ValueError("selection case requires --root and an output directory outside it")
+        if case and not args.source.resolve().is_relative_to(corpus):
+            raise ValueError("selection case source must be inside the root")
+    except (ValueError, OSError, UnicodeError) as error:
+        parser.error(str(error))
+    args.selection_case_data = case
+    args.outputdir.mkdir(parents=True, exist_ok=True)
     source = args.source.resolve() if args.source else fixture(corpus)
     if "source-fold" in groups and "FOLD_BODY_00000" not in source.read_text():
         parser.error("source-fold requires FOLD_BODY_00000 in the first outlined function")
-    args.fixture_manifest = manifest(corpus, source, owned)
+    args.fixture_manifest = manifest(corpus, source, owned, case)
     results = [run(args, group, width, source, corpus, owned)
                for group in groups for width in args.width or [100, 54]]
     (args.outputdir / "summary.json").write_text(json.dumps(results, indent=2))
