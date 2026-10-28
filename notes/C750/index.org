@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C750
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C744
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,13 @@
 :END:
 :CLOCK:
 CLOCK: [2026-10-21 Wed 17:29]--[2026-10-21 Wed 17:30] => 0:01
+CLOCK: [2026-10-27 Tue 21:11]--[2026-10-27 Tue 21:12] => 0:01
+CLOCK: [2026-10-27 Tue 21:13]--[2026-10-27 Tue 21:13] => 0:00
+CLOCK: [2026-10-27 Tue 21:13]--[2026-10-27 Tue 21:16] => 0:03
+CLOCK: [2026-10-27 Tue 21:17]--[2026-10-27 Tue 21:19] => 0:02
+CLOCK: [2026-10-27 Tue 21:19]--[2026-10-27 Tue 21:21] => 0:02
+CLOCK: [2026-10-27 Tue 21:21]--[2026-10-27 Tue 21:23] => 0:02
+CLOCK: [2026-10-27 Tue 21:24]--[2026-10-27 Tue 21:25] => 0:01
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -25,6 +32,52 @@ CLOCK: [2026-10-21 Wed 17:29]--[2026-10-21 Wed 17:30] => 0:01
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
 - Card state TODO → STARTED [2026-10-27 Tue 21:11]
+  Agent: opus-5.5-medium
+  Session-ID: 709ab492-e1e9-4f79-acb0-dff21820886f
+- Clock-in [2026-10-27 Tue 21:11]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180b4-baad-7c10-b108-7a18fc3ea60b
+- Clock-out [2026-10-27 Tue 21:12]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180b4-baad-7c10-b108-7a18fc3ea60b
+- Clock-in [2026-10-27 Tue 21:13]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180b4-baad-7c10-b108-7a18fc3ea60b
+- Clock-out [2026-10-27 Tue 21:13]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180b4-baad-7c10-b108-7a18fc3ea60b
+- Clock-in [2026-10-27 Tue 21:13]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180b4-baad-7c10-b108-7a18fc3ea60b
+- Clock-out [2026-10-27 Tue 21:16]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180b4-baad-7c10-b108-7a18fc3ea60b
+- Clock-in [2026-10-27 Tue 21:17]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180b4-baad-7c10-b108-7a18fc3ea60b
+- Clock-out [2026-10-27 Tue 21:19]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180b4-baad-7c10-b108-7a18fc3ea60b
+- Clock-in [2026-10-27 Tue 21:19]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180b4-baad-7c10-b108-7a18fc3ea60b
+- Clock-out [2026-10-27 Tue 21:21]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180b4-baad-7c10-b108-7a18fc3ea60b
+- Clock-in [2026-10-27 Tue 21:21]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180b4-baad-7c10-b108-7a18fc3ea60b
+- Clock-out [2026-10-27 Tue 21:23]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180b4-baad-7c10-b108-7a18fc3ea60b
+- Clock-in [2026-10-27 Tue 21:24]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180b4-baad-7c10-b108-7a18fc3ea60b
+- Clock-out [2026-10-27 Tue 21:25]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180b4-baad-7c10-b108-7a18fc3ea60b
+- Card state STARTED → DONE [2026-10-27 Tue 21:25]
+  Note: landed eeb0536c..3054e9a0
   Agent: opus-5.5-medium
   Session-ID: 709ab492-e1e9-4f79-acb0-dff21820886f
 :END:
@@ -72,25 +125,25 @@ query/traverse cohorts, fixture creation inside existing roots, and replacing
 deterministic default-corpus predicates with loose text matches.
 
 Done when:
-- [ ] A failing-on-main CLI/helper regression accepts an explicit real-root
+- [X] A failing-on-main CLI/helper regression accepts an explicit real-root
   directory-selection case while preserving rejection of unsupported groups.
   The case declares two known selectable files, a setup filter if needed,
   and distinct preview predicates; ambiguous/missing cases fail clearly.
-- [ ] xd-open and the declared next/previous moves use the named existing
+- [X] xd-open and the declared next/previous moves use the named existing
   root without writing fixtures there. Each selected path and expected preview
   is verified; stale body text cannot count as the next preview's publication.
-- [ ] Host-selection frame, preview receipt and application completed-result
+- [X] Host-selection frame, preview receipt and application completed-result
   evidence are reported separately, with exact command roots and existing
   loss/missing-completion checks. Neither PTY receipt nor generic redraw is
   relabeled as application preview completion.
-- [ ] The manifest records the supplied root, case, selected-file hashes and
+- [X] The manifest records the supplied root, case, selected-file hashes and
   source before/after checks. Default fixture groups remain unchanged.
-- [ ] One named validation run, real-root selection acceptance, exercises
+- [X] One named validation run, real-root selection acceptance, exercises
   xd-open and the declared pair at 100 and 54 columns with bounded samples;
   obtain supervisor quiet-host approval before wall-time collection. Private
   terminal screenshots verify the chosen selection and preview. This validates
   the observer, not a product speedup or a new broad latency study.
-- [ ] Focused Python checks and docs checks pass; no Rust build is required
+- [X] Focused Python checks and docs checks pass; no Rust build is required
   for this script-only implementation.
 
 Stop and record if: Real-root ordering cannot make the declared pair adjacent, the expected preview
@@ -100,26 +153,117 @@ silently selecting other files or dropping inconvenient samples.
 
 Decision (supervisor, 2026-10-21): explicit declared targets and predicates per real-root case; automatic real-root discovery is a separate observer feature and out of scope.
 
-* TODO Explicit case contract
+* DONE Explicit case contract
 :PROPERTIES:
 :ID: org:01a15f53-a892-7609-a54a-3aafc445383a
 :ADDED: [2026-10-21 Wed 09:38]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-27 Tue 21:14] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180b4-baad-7c10-b108-7a18fc3ea60b
+:END:
 
 Factor parser/case validation into testable helpers and add the baseline-failing custom-root selection regression.
 
-* TODO Reused observation path
+** Plan
+:PROPERTIES:
+:ID: org:01a180b5-8a98-77fc-b03e-98ae199373c7
+:ADDED: [2026-10-27 Tue 21:12]
+:END:
+The existing owner is =scripts/interaction_latency_check.py=: =main= rejects
+custom directory groups, =run= duplicates open predicates and constructs fixed
+fixture names and markers, and =manifest= hashes only the external source.
+=TimingViewer=, =selected=, =observe= and =analyze= already own the frame,
+selection, receipt and command-evidence pipeline; the link observer imports
+those functions and =key_worker_profile.py= calls =run= and =manifest=.
+Other directory observers exercise different correctness workloads, not this
+latency case contract.
+
+Extract the parser and case validation in this shared script. Declare two
+root-relative files, an optional setup filter and distinct preview text;
+reject missing, ambiguous or unsupported cases before running. Add focused
+regressions for custom selection acceptance and unsupported groups, preserving
+existing imports and default fixture behavior. The following task will factor
+the duplicated directory case and step predicates in this same owner and feed
+the declared pair through the existing observer and manifest, with adjacency,
+stale-preview and root-change checks. The final task documents and validates
+the bounded desktop and phone run after quiet-host approval.
+
+** Plan review 2026-10-27
+:PROPERTIES:
+:ID: org:01a180b6-61df-73bd-8c0b-cb5b0f447fd6
+:ADDED: [2026-10-27 Tue 21:13]
+:END:
+Approve for the first task boundary. No defects. Code checked at
+=411f933f=; no builds or timing runs.
+
+1. Shared ownership: independent searches confirm =TimingViewer=,
+   =selected=, =observe= and =analyze= provide the existing pipeline.
+   Opening predicates repeat between directory setup and =xd-open=;
+   selection/query/traversal construct fixed target names and body markers
+   inline. The plan factors these once in the same script and feeds one
+   explicit two-target case through the existing =run= loop. No second
+   observer loop, driver or application change is proposed.
+2. Scope and contract: parser/helper regressions precede runtime wiring.
+   Declared root-relative files, optional setup filter and distinct preview
+   predicates fit the card. Missing/ambiguous targets, nonadjacency, stale
+   preview evidence and root changes must fail rather than substitute
+   targets. Custom query/traverse groups remain rejected; deterministic
+   default predicates remain exact. Selected-file hashes and case/root
+   identity extend the existing manifest and before/after checks.
+3. Caller preservation: the link observer imports =TimingViewer=,
+   =command_name=, =drain_until=, =observe= and =percentiles=, and subclasses
+   the viewer. Preserve those contracts. =key_worker_profile.py= calls
+   =run= and =manifest= directly with its own argument namespace; the new
+   explicit case must be optional for those existing calls. Add focused
+   caller/import checks within the allowed script rather than another
+   driver or changes outside the card.
+4. Evidence and gate: retain distinct host-selection, PTY preview and
+   application completed-result evidence, exact command roots and current
+   loss/missing-completion failure checks. The named =real-root selection
+   acceptance= run remains bounded at 100 and 54 columns, after quiet-host
+   approval, with screenshots verifying the declared selection and preview.
+   This validates the observer, not a product speedup. Python/docs checks
+   apply; no Rust build is required.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a180b6-acb5-7500-9bf9-2a0b4c6cd78e
+:ADDED: [2026-10-27 Tue 21:13]
+:END:
+The allowed script has no existing test class or test entry point. Existing
+Python test modules are outside the allowed paths. May the existing
+=scripts/test_key_worker_profile.py= test module be added to the allowed paths
+for the case-contract and caller regressions? Alternatively, please identify
+an existing test location within the allowed paths.
+
+Tavis approved adding =scripts/test_key_worker_profile.py= to the allowed
+paths for case-contract and caller regressions. Extend its existing classes
+and fixtures; do not create another test file. Record the net line change.
+
+* DONE Reused observation path
 :PROPERTIES:
 :ID: org:01a1610c-9108-7372-86bb-6bda78f5fc9f
 :ADDED: [2026-10-21 Wed 17:39]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-27 Tue 21:25] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180b4-baad-7c10-b108-7a18fc3ea60b
+:END:
 
 supply case-specific targets/predicates to the existing open/selection flow, retaining root accounting and manifest checks.
 
-* TODO Observer acceptance
+* DONE Observer acceptance
 :PROPERTIES:
 :ID: org:01a1610c-9108-7372-86bb-6bd9a486c971
 :ADDED: [2026-10-21 Wed 17:39]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-27 Tue 21:25] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a180b4-baad-7c10-b108-7a18fc3ea60b
 :END:
 
 run the one approved bounded real-root check and document invocation, evidence boundaries and unsupported groups.
@@ -136,3 +280,77 @@ run the one approved bounded real-root check and document invocation, evidence b
 :ADDED: [2026-10-21 Wed 17:39]
 :END:
 Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.
+
+** Real-root selection acceptance
+:PROPERTIES:
+:ID: org:01a180b9-8cdf-7161-9ab4-66e92dfbff3c
+:ADDED: [2026-10-27 Tue 21:16]
+:END:
+The bounded validation will use the existing =docs/context/= directory in
+=~/src/agentic-workflow=, with =cards.org= and =cli.org= as the declared pair
+and =c= as the setup filter. It will run two samples per direction at widths
+100 and 54, pinned to core 17, using the existing debug binary. Matching
+private-terminal screenshots will check the selected file and preview. The
+run stops if the observed ordering, preview or publication evidence fails.
+
+The run stopped at the first selection setup: the filtered listing never
+showed the first declared target, so neither adjacency nor preview publication
+was verified. The =x d= open samples are invalid too: the new usable-listing
+predicate accepted a highlighted label before the search screen appeared.
+The viewer resolves a project root from the source file, so this source opens
+at the enclosing Git project rather than the supplied context subdirectory.
+The manifest therefore covered a different root from the viewer. No selection
+result or screenshot is claimed. The case must fail instead of substituting a
+different pair or reporting a misleading open observation.
+
+The replacement acceptance case declares =~/src/org-view= as the root,
+=README.md= as the starting document, and =AGENTS.md= followed by
+=browser-demo/examples/guide.md= with the =.md= filter. A private terminal
+inspection showed these adjacent in the filtered listing. The revised observer
+verifies the rendered root before timing and requires the search screen for
+its usable-listing predicate. Focused Python checks passed. The planned
+cohort remains two samples per direction at 100 and 54 columns on core 17.
+
+The replacement run verified the root and completed the open cohorts, then
+stopped in selection setup before collecting moves. The observer had inferred
+selection from the first filename cell's background, but the =.md= filter
+colours only the matched suffix. The shared predicate now reads the painted
+selection marker, and setup waits for the first preview before moving. The
+focused Python checks pass. Private-terminal screenshots at both widths show
+the declared adjacent files and their matching previews. A fresh run is needed
+for selection and application publication evidence.
+
+The final real-root selection acceptance passed at 100 and 54 columns, with
+two opens and two next/previous pairs per width. It retained the exact
+=core/directory-mode=, =core/menu-next= and =core/menu-previous= roots, separate
+selection and preview receipts, and matching application preview-publication
+records. Root and source checks held and no transport loss was observed. The
+default-corpus selection cohort also passed one pair at 100 columns. The
+private screenshots showed both declared selections and their matching
+previews at both widths. This is an observer check, not a speedup claim.
+
+The checks used core 17, automatic frame pacing and the existing debug viewer
+with this SHA-256:
+=cd043e562f197826ac8e2688dbb2d096d472e78f727faefbcb21746f7d0aa4f7=.
+Its build revision was not established; the result is limited to validating
+this observer. The case declared the root and files above with the =.md=
+filter and used =--samples 2 --dump-every 4= for the real-root run.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a180bb-88ac-734f-959c-53a8ce08a909
+:ADDED: [2026-10-27 Tue 21:18]
+:END:
+The approved subdirectory case does not open on its declared root because
+=core/directory-mode= selects the enclosing project root. Should this case
+contract require the supplied root to be the actual initial directory root,
+verified from the rendered directory screen, and reject a mismatch? A new
+quiet-host GO and a declared pair on that actual root would then be needed
+for the acceptance run. The open predicate also needs to require the search
+screen before accepting its selected root.
+
+The supervisor confirmed that the supplied root must be the root =x d=
+actually opens, verified from the rendered directory screen before timing.
+Reject a mismatch clearly, and require the search screen in the shared open
+predicate. Declare the next pair on =~/src/org-view= and request a new
+quiet-host GO after committing and testing the fix.
