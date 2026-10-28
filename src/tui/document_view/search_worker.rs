@@ -37,7 +37,7 @@ pub(in crate::tui) struct Corpus {
     full_view: RenderOutput,
     full_plain_lines: Vec<String>,
     full_matches: Option<MatchedRows>,
-    projection: Option<(Folds, RenderOutput)>,
+    projection: Option<(Folds, SharedRender)>,
 }
 
 impl SearchCorpus for Corpus {
@@ -201,9 +201,7 @@ impl SearchSource for Source {
             .projection
             .as_ref()
             .filter(|(folded, _)| *folded == app.folded)
-            .map(|(_, view)| view.copy_prepared(permit))
-            .transpose()?
-            .map(|view| Arc::new(super::super::entry_view::Retired::new(view)));
+            .map(|(_, view)| view.clone());
         // The one shared projection installer handles both cold render and
         // immutable reuse. Native matching belongs only to SearchCache below.
         let search = app.take_search();
@@ -215,7 +213,7 @@ impl SearchSource for Source {
             .as_ref()
             .is_some_and(|(folded, _)| *folded == app.folded)
         {
-            corpus.projection = Some((app.folded.clone(), app.view.copy_prepared(permit)?));
+            corpus.projection = Some((app.folded.clone(), app.view.clone()));
         }
         // A failed nonempty query keeps the last displayed point and viewport.
         // A selected result below may replace them; empty input restores origin.

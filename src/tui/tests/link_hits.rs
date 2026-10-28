@@ -201,14 +201,25 @@ fn unicode_link_geometry_and_drawing_reuse_warm_storage() {
         let mut app = App::new(source, Path::new("clusters.org"), width, 30);
         let mut canvas = Canvas::new(width, 30);
         app.draw(&mut canvas).unwrap();
-        let mut indexed = app
-            .view
-            .copy_prepared(&crate::worker::WorkerPermit::for_test())
-            .unwrap();
+        app.start_search(1);
+        app.search_mut().unwrap().query = "Root".into();
+        app.refresh_search();
+        super::support::settle_document_search(&mut app);
+        let shared = app.view.clone();
+        app.search_mut().unwrap().query = "Roo".into();
+        app.refresh_search();
+        super::support::settle_document_search(&mut app);
+        assert!(std::sync::Arc::ptr_eq(&shared, &app.view));
+        app.cancel_search();
+        super::support::settle_document_search(&mut app);
+        app.draw(&mut canvas).unwrap();
+        let mut scratch = App::new(source, Path::new("clusters.org"), width, 30);
+        let indexed = std::sync::Arc::get_mut(&mut scratch.view).expect("sole render owner");
         indexed.index_rows();
         let (_, allocations) = crate::alloc_count::count_allocations(|| {
             for _ in 0..32 {
                 indexed.index_rows();
+                std::hint::black_box(shared.links_on(1));
                 canvas.begin_frame(width, 30);
                 app.draw(&mut canvas).unwrap();
             }

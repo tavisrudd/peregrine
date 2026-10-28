@@ -43,6 +43,18 @@ fn a_narrowing_isearch_key_on_a_folded_document_does_not_reflow() {
     nav.app.wait_for_search_work();
     assert_ne!(nav.app.folded, shown);
     assert_eq!(nav.app.search().unwrap().matches.len(), 11);
+    let revealed = nav.app.view.clone();
+    type_query(&mut nav, "0");
+    nav.app.wait_for_search_work();
+    assert_eq!(nav.app.search().unwrap().matches.len(), 1);
+    assert!(!std::sync::Arc::ptr_eq(&revealed, &nav.app.view));
+    for _ in 0..9 {
+        nav.app
+            .edit_search(KeyEvent::new(KeyCode::Backspace, KeyModifiers::NONE));
+    }
+    nav.app.wait_for_search_work();
+    assert_eq!(nav.app.folded, shown);
+    assert!(!std::sync::Arc::ptr_eq(&revealed, &nav.app.view));
 }
 
 #[test]

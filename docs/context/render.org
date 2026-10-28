@@ -583,9 +583,9 @@ inputs count toward the query byte budget.
   Document search workers retain the complete prepared projection alongside
   its fold snapshot. Initial preparation uses a lightweight App shell and
   installs the worker-rendered rows through the shared projection installer.
-  Reused search projections copy their immutable rows and correspondence on a
-  worker; UI adoption moves the result. A cached search corpus cannot retain a
-  selected occurrence from a previous search session.
+  Reused search projections share their immutable rows and correspondence;
+  UI adoption retains the same worker-retired allocation. A cached search
+  corpus cannot retain a selected occurrence from a previous search session.
 - =src/resource.rs=: immutable loaded bytes, revision, modification stamp, disk
   backing path and raw line starts. A loaded file stamp and shared freshness
   status tie stale detection to that byte snapshot, not to a window. The shared
@@ -998,10 +998,10 @@ bases or absolute/home-relative links retain their existing target behavior.
   once. The worker retains one immutable final projection beside its unfolded
   search corpus. Equal final folds under the prepared revision, section, width,
   paragraph, drawer and theme key reuse those rows and their existing position
-  indexes. =RenderOutput::copy_prepared= requires a worker permit and copies all
-  correspondence metadata; UI adoption moves the prepared result. Native search
-  state is carried separately, so query preparation does not rebuild occurrences
-  before the shared search engine does so. Different folds render and index a
+  indexes. The corpus and published window share the same worker-retired
+  render allocation. Native search state is carried separately, so query
+  preparation does not rebuild occurrences before the shared search engine
+  does so. Different folds render and index a
   replacement normally; window geometry and selection bookkeeping use the same
   reflow implementation for both paths.
 - Document hover survives reflow and prepared-stage adoption only when the same

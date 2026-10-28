@@ -19,13 +19,15 @@ fn drawer_reveals_drop_the_search_cache_rendered_without_drawers() {
             app.key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
         }
         let found = app.search().unwrap().matches.len();
+        let projection = app.view.clone();
         app.cancel_search();
         super::support::settle_document_search(app);
-        found
+        (found, projection)
     };
     // Fold A, then fill the whole-document cache with a search.
     app.set_fold(Some(true));
-    assert_eq!(search(&mut app, "body"), 1);
+    let (found, hidden_drawers) = search(&mut app, "body");
+    assert_eq!(found, 1);
     assert!(
         app.full_plain_lines.is_empty(),
         "unfolded corpus stays on the worker"
@@ -37,18 +39,20 @@ fn drawer_reveals_drop_the_search_cache_rendered_without_drawers() {
     let a = app.outline[0].offset;
     app.select_heading(a);
     app.set_fold(Some(true));
-    assert_eq!(search(&mut app, "drawerword"), 1);
+    let (found, shown_drawers) = search(&mut app, "drawerword");
+    assert_eq!(found, 1);
+    assert!(!std::sync::Arc::ptr_eq(&hidden_drawers, &shown_drawers));
     // A mark in the drawer does the same through pop_mark.
     let mut app = App::new(source, Path::new("d.org"), 80, 24);
     app.set_fold(Some(true));
-    assert_eq!(search(&mut app, "body"), 1);
+    assert_eq!(search(&mut app, "body").0, 1);
     let mark = app.mark_for_line(3, 0, 0).unwrap();
     app.buffer.marks().push(mark);
     assert!(app.pop_mark());
     let a = app.outline[0].offset;
     app.select_heading(a);
     app.set_fold(Some(true));
-    assert_eq!(search(&mut app, "drawerword"), 1);
+    assert_eq!(search(&mut app, "drawerword").0, 1);
 }
 
 #[test]
@@ -469,6 +473,7 @@ fn isearch_line_faces_keep_origin_through_repeat_wrap_resize_and_direction() {
             app.search_mut().unwrap().query = "needle".into();
             app.refresh_search();
             super::support::settle_document_search(&mut app);
+            let projection = app.view.clone();
             let original = app.search().unwrap().origin_mark.clone();
             let check = |app: &mut App, reverse: bool| {
                 let mut canvas = Canvas::new(app.width, app.height);
@@ -496,11 +501,14 @@ fn isearch_line_faces_keep_origin_through_repeat_wrap_resize_and_direction() {
             app.refresh_search();
             super::support::settle_document_search(&mut app);
             check(&mut app, direction < 0);
+            assert!(std::sync::Arc::ptr_eq(&projection, &app.view));
             app.search_mut().unwrap().query = "needle".into();
             app.refresh_search();
             super::support::settle_document_search(&mut app);
+            assert!(std::sync::Arc::ptr_eq(&projection, &app.view));
             let old_rows = app.view.row_count();
             app.reflow(if width == 100 { 54 } else { 100 }, 30);
+            assert!(!std::sync::Arc::ptr_eq(&projection, &app.view));
             super::support::settle_document_search(&mut app);
             assert_ne!(
                 app.view.row_count(),
@@ -529,6 +537,13 @@ fn isearch_line_faces_keep_origin_through_repeat_wrap_resize_and_direction() {
                 crate::tui::search_ui::result_line_faces(&canvas, rect.y..rect.y + rect.height),
                 vec![(2, true), (4, true), (4, true), (6, false)]
             );
+            let old_theme_rows = app.view.clone();
+            crate::tui::faces::show_emphasis_markers();
+            app.search_mut().unwrap().query = "needl".into();
+            app.refresh_search();
+            super::support::settle_document_search(&mut app);
+            assert!(!std::sync::Arc::ptr_eq(&old_theme_rows, &app.view));
+            crate::tui::faces::activate(&[]);
         }
     }
 }
@@ -543,6 +558,12 @@ fn isearch_origin_line_uses_section_base_and_explicit_missing_proof_policy() {
         &full,
         Path::new("section.org"),
     );
+    let mut whole = App::from_document(&document, Path::new("section.org"), 54, 30);
+    whole.start_search(1);
+    whole.search_mut().unwrap().query = "needle".into();
+    whole.refresh_search();
+    super::support::settle_document_search(&mut whole);
+    let whole_rows = whole.view.clone();
     let mut app = App::from_document(
         &document.section(earlier.len()..full.len()),
         Path::new("section.org"),
@@ -553,10 +574,12 @@ fn isearch_origin_line_uses_section_base_and_explicit_missing_proof_policy() {
     app.source_line_base = 17;
     app.reflow(54, 30);
     app.set_point_row(app.view.row_for_line(4).unwrap());
+    app.search_work = whole.search_work.take();
     app.start_search(1);
     app.search_mut().unwrap().query = "needle".into();
     app.refresh_search();
     super::support::settle_document_search(&mut app);
+    assert!(!std::sync::Arc::ptr_eq(&whole_rows, &app.view));
     let painted = |app: &mut App| {
         let mut canvas = Canvas::new(app.width, app.height);
         app.draw(&mut canvas).unwrap();
@@ -1047,4 +1070,39 @@ fn named_shared_insertion_edits_document_search_with_unicode_and_shift() {
     assert_eq!(pasted.search().unwrap().query, "alphaz");
     super::support::settle_document_search(&mut pasted);
     assert_eq!(pasted.search().unwrap().matches.len(), 1);
+}
+
+#[test]
+#[ignore = "pinned document-search projection sharing attribution"]
+fn document_search_projection_profile() {
+    use std::hash::{Hash, Hasher};
+
+    let iterations: usize = std::env::var("OV_SEARCH_PROFILE_ITERATIONS")
+        .unwrap_or_else(|_| "20".to_owned())
+        .parse()
+        .unwrap();
+    let text = format!(
+        "* Hidden\n{}needle body\n* Other\nother\n",
+        "body text\n".repeat(2000)
+    );
+    let mut app = App::new(&text, Path::new("search-profile.org"), 54, 24);
+    app.folded.insert(0);
+    app.reflow(54, 24);
+    app.start_search(1);
+    app.search_mut().unwrap().session.query = "needle".into();
+    app.refresh_search();
+    super::support::settle_document_search(&mut app);
+    let mut digest = std::collections::hash_map::DefaultHasher::new();
+    for index in 0..iterations {
+        app.search_mut().unwrap().session.query =
+            if index % 2 == 0 { "needl" } else { "needle" }.into();
+        app.refresh_search();
+        super::support::settle_document_search(&mut app);
+    }
+    app.view.text.hash(&mut digest);
+    app.view.position_layout().hash(&mut digest);
+    app.source_point()
+        .map(|point| point.byte())
+        .hash(&mut digest);
+    println!("document-search projection digest={}", digest.finish());
 }

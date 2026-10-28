@@ -797,39 +797,6 @@ enum RecipeQuery<T> {
 }
 
 impl RenderOutput {
-    /// Copy immutable prepared rows and their correspondence on a worker.
-    /// UI adoption moves the result; it never clones this bulk payload.
-    pub(crate) fn copy_prepared(
-        &self,
-        permit: &crate::worker::WorkerPermit,
-    ) -> Result<Self, String> {
-        permit.check()?;
-        let copied = Self {
-            conversion_layout: self.conversion_layout.clone(),
-            provenance: self.provenance.clone(),
-            map_revision: self.map_revision.clone(),
-            map_layout: self.map_layout,
-            text: self.text.clone(),
-            headings: self.headings.clone(),
-            source_first_lines: self.source_first_lines.clone(),
-            source_lines: self.source_lines.clone(),
-            code_blocks: self.code_blocks.clone(),
-            fallback: self.fallback,
-            drawn: self.drawn.clone(),
-            owned_targets: self.owned_targets.clone(),
-            index: self.index.clone(),
-            row_face_spans: self.row_face_spans.clone(),
-            row_face_rows: self.row_face_rows.clone(),
-            row_action_spans: self.row_action_spans.clone(),
-            row_action_rows: self.row_action_rows.clone(),
-            #[cfg(test)]
-            recipe_index_layout: self.recipe_index_layout,
-            #[cfg(test)]
-            recipe_source_complete: self.recipe_source_complete,
-        };
-        permit.check()?;
-        Ok(copied)
-    }
     /// The borrowed text of a drawn link's target, without an anchor's `#`.
     pub(crate) fn drawn_target_str<'a>(&'a self, drawn: Drawn, source: &'a str) -> Option<&'a str> {
         match drawn.owned {

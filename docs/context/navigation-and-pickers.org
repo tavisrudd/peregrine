@@ -357,8 +357,9 @@ window owners.
   Contents-query rebuilds require worker authority. The shared
   =src/tui/search_worker.rs= owns the latest-request runner, derived corpus and
   narrowing cache; the existing document/source window owners retain query,
-  request lifetime, cancellation and guarded publication. Pending queries show
-  zero matches until their matching result is admitted. This does not introduce
+  request lifetime, cancellation and guarded publication. Document searches
+  share immutable rows with the corpus when final folds and its key agree.
+  Pending queries show zero matches until their matching result is admitted. This does not introduce
   a second input dispatcher or complete the planned central command boundary.
   The major mode's inherited document and row-projection capabilities prepare
   those facts. Modes supply text interpretation, while the shared engine owns
