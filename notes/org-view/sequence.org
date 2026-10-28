@@ -43,6 +43,7 @@ every other member depends on it.
 
 
 - [[file:../C966/index.org][C966]] — Typed =M-z= query selects the first match (Tavis, 2026-10-28).
+- [[file:../C967/index.org][C967]] — Opening a file shows its current content (Tavis rule, 2026-10-28).
 
 ** 1. Real bugs
 :PROPERTIES:

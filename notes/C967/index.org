@@ -1,0 +1,94 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C967
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C761 found 2026-10-28 (codex-4): opening a file changed since its preview loaded keeps stale bytes; Tavis 2026-10-28: when we actually open a file it should be fresh
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 0285ec3f-d93a-4d9c-a4e8-7cb300e9ecfd
+:ID: org:01a1835b-d1ff-764a-b827-3d09bedc8b0d
+:ADDED: [2026-10-28 Wed 09:33]
+:END:
+#+title: C967 — Opening a file shows its current content
+#+date: 2026-10-28
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1835b-d1ff-764a-b827-3d08f84dc5ee
+:ADDED: [2026-10-28 Wed 09:33]
+:END:
+
+Global, every picker that opens a file from its preview (=x d=, =C-x b=, the
+file picker and the others). Opening the selected candidate adopts the
+preview's already loaded provider. If the file changed on disk after that
+preview loaded, the opened buffer keeps the old bytes: the visible-file
+monitor's first observation in
+[[file-rev:b3bf364e:src/tui/file_monitor.rs][FileMonitor::poll]] sees the new
+=FileStamp=, calls =ResourceData::observe_disk=, which only marks the resource
+stale, and the event loop shows the =C-l= reload notice. Nothing reloads. For
+a buffer that was already on screen when the file changed, that notice is the
+intended behaviour and existing monitor tests expect it.
+
+Why it matters: a file you have just opened shows content that is no longer
+on disk, with only a notice to say so. Tavis's rule (window plan,
+=decision-preview-staleness=): a preview may be up to five seconds old, but
+opening a file always shows its current content.
+
+Target: accepting a file from a preview runs one check owned by the file
+monitor: one stat on the worker against the provider's =FileStamp=, keyed to
+the accepted window, runtime and resource identity, so it runs even when the
+preview and the opened window share the same resource and subscription. A
+mismatch publishes a typed reload request that the existing guarded reload
+transaction consumes, with the existing reload loader. The previous complete
+content stays on screen until the reload is ready, with no loading state.
+Later edits to an open file keep today's notice-and-=C-l= behaviour. The
+acceptance callers do not change.
+
+Reuse: =FileMonitor= and its observation path, =ResourceData::retained_file_is_usable=
+and =FileStamp= in [[file-rev:b3bf364e:src/resource.rs][src/resource.rs]], the
+guarded reload transaction and loader, and the two acceptance regressions
+codex-4 wrote under C761 (=x d= keyboard acceptance and the buffer picker's
+Enter), which fail on main.
+
+Origin: found by C761 on 2026-10-28 while checking whether the monitor already
+made opening current; the gap predates C761.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1835b-d1ff-764a-b827-3d07223ac480
+:ADDED: [2026-10-28 Wed 09:33]
+:END:
+
+Allowed paths: =src/tui/file_monitor.rs=, =src/resource.rs= (read-only use
+expected), the event loop's monitor publication and reload handoff in
+=src/tui.rs= and =src/tui/navigation/reload.rs=, their tests,
+=src/tui/tests/frame_present.rs=, =docs/context/navigation-and-pickers.org=.
+
+Out of scope: auto-reloading files that change while already open; the
+five-second preview window (C761); checksums (C965); per-picker acceptance
+code.
+
+Done when:
+- [ ] The two acceptance regressions fail on main and pass: a file changed
+  after its preview loaded opens with its current content, through =x d=
+  keyboard acceptance and through =C-x b= Enter.
+- [ ] A file changed after it was opened still shows the =C-l= notice and is
+  not reloaded automatically.
+- [ ] No UI-thread system call; one worker stat per opening; a matching
+  stamp starts no reload.
+- [ ] Real-terminal check at 100 and 54 columns: edit a file while its preview
+  shows, open it, see the new content and no loading state.
+
+Stop and record if: the check needs per-picker acceptance code, or a second
+content reader beside the existing reload loader.
+
+* TODO Opening check in the file monitor
+:PROPERTIES:
+:ID: org:01a1835b-d1ff-764a-b827-3d06aa8e5c55
+:ADDED: [2026-10-28 Wed 09:33]
+:END:
+
+Land the regressions with the fix: a one-shot opening check in the monitor,
+a typed mismatch publication, and its consumption by the guarded reload.

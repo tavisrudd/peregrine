@@ -10,6 +10,7 @@
 :ID: org:01a15fa6-256c-7654-ac90-b68e2d38e544
 :ADDED: [2026-10-21 Wed 11:08]
 :DEPENDS_ON: C751
+:CLOCK_SESSION_ID: 01a1834a-6036-7780-85c1-493af5f7f2b8
 :END:
 :CLOCK:
 CLOCK: [2026-10-21 Wed 17:24]--[2026-10-21 Wed 17:25] => 0:01
@@ -22,6 +23,9 @@ CLOCK: [2026-10-27 Tue 22:57]--[2026-10-27 Tue 23:05] => 0:08
 CLOCK: [2026-10-27 Tue 23:06]--[2026-10-27 Tue 23:09] => 0:03
 CLOCK: [2026-10-28 Wed 00:12]--[2026-10-28 Wed 00:13] => 0:01
 CLOCK: [2026-10-28 Wed 00:15]--[2026-10-28 Wed 00:18] => 0:03
+CLOCK: [2026-10-28 Wed 09:19]--[2026-10-28 Wed 09:21] => 0:02
+CLOCK: [2026-10-28 Wed 09:22]--[2026-10-28 Wed 09:32] => 0:10
+CLOCK: [2026-10-28 Wed 09:34]
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -116,6 +120,21 @@ CLOCK: [2026-10-28 Wed 00:15]--[2026-10-28 Wed 00:18] => 0:03
 - Card state NEXT → STARTED [2026-10-28 Wed 09:13]
   Agent: opus-5.5-medium
   Session-ID: 0285ec3f-d93a-4d9c-a4e8-7cb300e9ecfd
+- Clock-in [2026-10-28 Wed 09:19]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1834a-6036-7780-85c1-493af5f7f2b8
+- Clock-out [2026-10-28 Wed 09:21]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1834a-6036-7780-85c1-493af5f7f2b8
+- Clock-in [2026-10-28 Wed 09:22]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1834a-6036-7780-85c1-493af5f7f2b8
+- Clock-out [2026-10-28 Wed 09:32]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1834a-6036-7780-85c1-493af5f7f2b8
+- Clock-in [2026-10-28 Wed 09:34]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1834a-6036-7780-85c1-493af5f7f2b8
 :END:
 #+title: C761 — Pickers prefetch neighbouring previews within a budget
 #+date: 2026-10-21
@@ -608,8 +627,9 @@ provider, kept or prefetched, whose file was loaded or last validated within
 five seconds is admitted at selection as is: it paints in the selection's
 first frame with no further validation. A retained provider older than five
 seconds keeps C961's validate-first path, with the previous preview on screen
-meanwhile; no loading state is ever shown. Opening the file (visiting the
-selection) never reuses an unvalidated snapshot: the opened buffer is current.
+meanwhile; no loading state is ever shown. Opening the file must show its
+current content; that check belongs to the file monitor and is C967's work,
+not this task's.
 The five-second window lives in the shared admission (=admit_retained= and the
 time of each provider's last load or validation), once for every retained
 provider, not in the prefetch adapter; there is no timer or polling to refresh
@@ -622,9 +642,191 @@ Revised first-frame gate: the gated regression prepares a neighbour, selects
 it within five seconds and sees its complete preview in the first frame
 without a foreground load or a validation job; a second case selects after the
 window has passed and sees validation before admission, so a file changed
-offscreen shows its new content; a third case opens a prefetched neighbour
-whose file changed within the window and gets the current content in the
-opened buffer.
+offscreen shows its new content; opening a changed file is C967's gate.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a1834d-2ede-70b3-a0f3-42d627f858fc
+:ADDED: [2026-10-28 Wed 09:17]
+:END:
+The 2026-10-28 decisions supersede the earlier freshness stops. Work only
+Shared prefetch, with =x d= as adapter; Entry acceptance remains untouched.
+
+The concept search found one shared owner:
+[[file-rev:b3bf364e:src/tui/preview.rs][Preview]]. Its =load_request= delegates to the navigation loader;
+=prepare_candidate= and =ready_candidate= own complete visible readiness;
+=admit_retained= owns retained freshness; =kept= and =put_away= own eviction.
+=AuxiliaryPreview= is its placement adapter. Extend these owners together,
+retaining ready candidates and their preparation rather than rebuilding them.
+No provider load/validation timestamp exists yet: carry it with each retained
+provider through loading, readiness, display and retention, using an injected
+clock. Unknown-age buried providers validate before acquiring a timestamp.
+
+The search also found directory-opening =SpeculativeOpen= and
+=cache_retained_bytes=, source viewport prefetch, and width-keyed retained
+projections. These have different payloads and lifetimes; do not copy or merge
+their policies. Reuse =WorkerJob::spawn_low_priority= and worker retirement.
+The archived experiment supplies candidate/key and adapter ideas only; port
+its useful pieces rather than its stale admission or readiness polling loop.
+
+1. Port the contract fixtures and gated frame case from
+   [[file-rev:ac8099a4:src/tui/tests/frame_present.rs][the earlier boundary regression]]. Extend existing fixtures with a real
+   idle neighbour and injected time. In =admit_retained=, admit a provider
+   loaded or validated within five seconds without another job; older ones
+   retain C961's guarded validation. Reuse
+   =ResourceData::retained_file_is_usable=: validation is one worker stat
+   compared with the existing =FileStamp=, with no content read or checksum.
+   Changed stamps use =load_request=; never refresh the age merely on reuse.
+2. Add one low-priority speculative job and finite neighbour attempts to
+   =Preview=. Reserve pending and ready slots within the four-provider
+   =kept= limit and use its eviction/retirement path. Reconcile exact target,
+   selection, owner, resource/fold generations, geometry, picker policy and
+   faces after presentation; reject stale results before retention or eviction.
+   Foreground loading cancels speculation without joining. No periodic refresh.
+3. Factor target construction at =EntryWindow::preview_target= so selected
+   and adjacent rows share it. Supply at most one neighbour each side at
+   =Navigation::after_entry_present= before its existing early returns.
+   Extend the existing selected =PreviewEvent= with a hit/miss attribute;
+   idle speculation creates no sample and changes no collector.
+4. Keep opening outside the five-second exemption. Extend the same preview
+   admission/acceptance owner to require the worker stat before transferring
+   a file provider, reusing ordinary loading on mismatch and preserving the
+   previous complete pane. Test a file changed inside the window opening
+   with current content. Stop if this needs a second loader or paths beyond
+   the approved scope.
+
+Cover first-frame publication with neither load nor validation, expiry and
+changed-file reload, stale/cancelled results, count eviction, resize/retheme,
+finite idle work, telemetry and warm zero-allocation bookkeeping. Preserve
+existing test layout, including the inline preview tests. Update both area
+docs and run focused tests, formatting, strict clippy and the full workspace
+gate on the final rebased tip; each commit records its net line change.
+Terminal acceptance and the retained burst comparison stay in Entry acceptance.
+
+
+** Plan review 2026-10-28
+:PROPERTIES:
+:ID: org:01a1834f-467a-71cb-bb7a-66053587bf05
+:ADDED: [2026-10-28 Wed 09:19]
+:END:
+Approve the latest Plan for Shared prefetch only. No defects. Reviewed
+=codex/codex-4/C761-r3= at =b3bf364e= against main and the supervisor's
+2026-10-28 decision. Plan review only; no builds or measurements.
+
+1. Duplication first: extend the existing
+   [[file-rev:b3bf364e:src/tui/preview.rs][Preview owner]], including =admit_retained=, loading, readiness and
+   =kept=/=put_away=. Factor selected and neighbouring entry target creation
+   together. Reuse the gates and frame fixture from
+   [[file-rev:ac8099a4:src/tui/tests/frame_present.rs][the boundary regression]], including its shared test-gate helper;
+   extend those cases rather than copying their setup. The directory-opening
+   and source-viewport speculative owners need no duplicate preview policy.
+2. Freshness: one injected clock and provider load/validation age feed the
+   five-second rule in =admit_retained= for kept, buried and prefetched
+   providers. Unknown ages validate; reuse must not renew age. A young hit
+   must retain complete preparation and paint in the first selection frame
+   with neither a validation job nor a foreground load. No timer, sleep,
+   refresh poll or adapter-local freshness rule is proposed.
+3. Validation and opening: older providers and file acceptance use one
+   worker stat against the existing =FileStamp= through
+   [[file-rev:b3bf364e:src/resource.rs][ResourceData::retained_file_is_usable]]. Stamp mismatch takes ordinary loading; the validation
+   itself performs no content read, checksum or UI syscall. Acceptance must
+   validate even a young displayed provider. Extend the same fixtures for
+   expiry, offscreen edits and opening after an edit inside the window.
+   Keep previous complete content while waiting; no loading state appears.
+4. Lifecycle: one low-priority =WorkerJob= and finite neighbour attempts,
+   with pending reservations and ready providers inside the existing four
+   =kept= slots. Check selection, target, owner, resource, folds, geometry,
+   policy and faces before a result can enter retention or trigger eviction.
+   Cancellation never joins; foreground demand retires speculation. The
+   =after_entry_present= adapter runs before existing early returns and
+   supplies only one neighbour each side for x d. Selected-event hit/miss
+   reporting creates no idle interaction sample. Entry acceptance and its
+   terminal/comparison gate remain separate work.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a18350-cf3e-7739-81ef-a94f20d54467
+:ADDED: [2026-10-28 Wed 09:21]
+:END:
+The required shared file-opening validation needs an acceptance continuation
+outside the allowed paths. No source changes or builds have been made.
+
+The shared
+[[file-rev:b3bf364e:src/tui/preview.rs][Preview::accept and AuxiliaryPreview::pointer]]
+return an immediate optional provider, without a pending outcome. In
+[[file-rev:b3bf364e:src/tui/file_picker.rs][FilePicker::handle_command_in]],
+=Preview::accept= returning =None= closes the picker. A worker validation
+started there cannot preserve the open intent by merely returning =None=.
+The mark picker also consumes its candidates and closes after that call.
+Auxiliary pointer acceptance returns through
+[[file-rev:b3bf364e:src/tui/link_preview.rs][the link companion's pointer caller]]
+and the frame's entry-preview pointer caller; neither retains a pending
+opening. =Navigation::accept_picked= switches synchronously and has no worker
+continuation. Its allowed change is only the post-presentation call.
+
+The =x d= keyboard caller does retry =AuxiliaryPreview::accept= through
+=EntryWindow::take_accept=, but implementing validation only there would leave
+other shared acceptance paths admitting young, unvalidated snapshots. Moving
+the check into a separate directory-specific opener would duplicate admission.
+The approved plan explicitly requires shared acceptance, including opening a
+file changed inside the five-second preview window.
+
+May this task extend the existing acceptance callers and pending-visit
+continuation in =src/tui/file_picker.rs=, =src/tui/mark_picker.rs=,
+=src/tui/link_preview.rs=, =src/tui.rs= and =src/tui/navigation.rs= beyond
+its post-presentation call? The shared preview owner would still perform the
+single worker stat and use its existing loader on mismatch; callers would
+retain and resume intent through an explicit pending outcome. Alternatively,
+please explicitly narrow this slice's opening guarantee to =x d= keyboard
+acceptance and assign the remaining shared acceptance routes separately.
+No UI I/O, second stamp predicate or duplicate loading path is proposed.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1835b-52ca-7076-8a94-c72c47f22b4d
+:ADDED: [2026-10-28 Wed 09:32]
+:END:
+C967 regression-only WIP commit: =3daacdbc= (+73 lines; do not land).
+
+The visible-file monitor does not make an opened young provider current.
+Both new acceptance regressions fail on =b3bf364e= with only test changes:
+one opens through =x d= keyboard acceptance, the other through the buffer
+picker's normal Enter handler. Both load the file, change it immediately
+after preview preparation, accept the unchanged selected provider, and collect
+the real monitor's first observation through =poll_loop_file_monitor=.
+Acceptance succeeds; the monitor publishes the changed stamp and marks the
+opened resource stale; its contents remain the original bytes. The two
+cases complete in 0.02 seconds without timer sleeps. The five-second
+preview admission shortcut is not implemented or involved in this result.
+
+The exact missing publication is replacement content or a guarded reload
+request. In
+[[file-rev:b3bf364e:src/tui/file_monitor.rs][FileMonitor::poll]],
+=ObservationKind::Changed= calls =ResourceData::observe_disk= and returns
+only =redraw=, =notify= and =stopped=. The resource method sets stale state
+without replacing immutable bytes. In
+[[file-rev:b3bf364e:src/tui.rs][the event loop's freshness notification handling]],
+=notify= produces the C-l reload notice; it does not schedule a reload.
+Existing monitor coverage explicitly expects visible content to stay stale
+until an explicit reload. A successful stat publication therefore cannot
+satisfy the opening-current-content requirement.
+
+Proposed boundary: extend the monitor owner with a one-shot opening check
+keyed to accepted window/runtime/resource identity, and a typed mismatch
+publication consumed by the existing guarded reload transaction. Keep ordinary
+later file-edit notifications unchanged and use the existing reload loader,
+not another content reader. Resource membership alone is insufficient:
+opening a window preview can retain the same resource Arc and therefore the
+same subscription, whose current equality check would skip a new probe.
+The opening check needs accepted-owner identity as well as resource identity.
+
+May the scope include that monitor-owned opening check and its existing
+frame collection/reload handoff, or should a separate prerequisite card
+supply it? The five acceptance callers remain unchanged. The two failing
+regressions are retained uncommitted in the allowed frame-present test file;
+there are no production edits or commits. The queued test command finished
+before its status was collected during HOLD. No further build, test or
+measurement will start before RELEASE.
 
 * TODO Entry acceptance
 :PROPERTIES:
