@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C954
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-10-27: add proper haskell support (outline, xref, etc.)
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,35 @@
 :ID: org:01a17f9b-ab32-71a9-bd37-b4a55fcea42f
 :ADDED: [2026-10-27 Tue 16:04]
 :END:
+:CLOCK:
+CLOCK: [2026-10-27 Tue 16:21]--[2026-10-27 Tue 16:50] => 0:29
+CLOCK: [2026-10-27 Tue 16:50]--[2026-10-27 Tue 16:54] => 0:04
+CLOCK: [2026-10-27 Tue 16:54]--[2026-10-27 Tue 17:05] => 0:11
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-27 Tue 16:21]
+  Agent: opus-5.5-medium
+  Session-ID: cfa308e1-f029-4de4-bc49-ddc96bca1458
+- Clock-in [2026-10-27 Tue 16:21]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a17fab-2e06-74d2-b6e3-bc72cc9c55f6
+- Clock-out [2026-10-27 Tue 16:50]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a17fab-2e06-74d2-b6e3-bc72cc9c55f6
+- Clock-in [2026-10-27 Tue 16:50]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17fa5-38b5-7eb1-ac14-e1a7341f7d44
+- Clock-out [2026-10-27 Tue 16:54]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a17fa5-38b5-7eb1-ac14-e1a7341f7d44
+- Clock-in [2026-10-27 Tue 16:54]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a17fab-2e06-74d2-b6e3-bc72cc9c55f6
+- Clock-out [2026-10-27 Tue 17:05]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a17fab-2e06-74d2-b6e3-bc72cc9c55f6
+- Card state STARTED → DONE [2026-10-27 Tue 17:06]
+  Note: landed 7c77f450 79b925b9; colours follow on C957
   Agent: opus-5.5-medium
   Session-ID: cfa308e1-f029-4de4-bc49-ddc96bca1458
 :END:
@@ -163,33 +190,33 @@ instance dictionaries, operator xref, semantic qualified-name resolution,
 query-specific generic branches, new walkers and changes to tags limits.
 
 Done when:
-- [ ] The pinned grammar loads on locked tree-sitter 0.26.13 and parses
+- [X] The pinned grammar loads on locked tree-sitter 0.26.13 and parses
   representative valid Haskell without root errors; no runtime upgrade or
   vendor copy is introduced. The tags query compiles on that grammar.
-- [ ] Existing mode/loader fixtures cover .hs, .hs-boot, explicit mode choice,
+- [X] Existing mode/loader fixtures cover .hs, .hs-boot, explicit mode choice,
   derived file globs and unchanged .lhs/.hsc fallback. Mode data alone
   enables tree, M-t and existing xref commands; bat Haskell is available.
-- [ ] Extend existing tags/outline fixtures with modules, signatures,
+- [X] Extend existing tags/outline fixtures with modules, signatures,
   multiple names, separate equations, data/newtype/type, classes/methods,
   instances' methods, ordinary/GADT constructors and shared record fields.
   Assert exact name bytes, source lines/extents, hierarchy and kinds.
   Ordinary Unicode/apostrophe names work. Negative cases include imports,
   uses, strings/comments, instance heads, record use and local parameters.
-- [ ] Existing xref fixtures prove cross-file definitions and lexical
+- [X] Existing xref fixtures prove cross-file definitions and lexical
   references through normal mode dispatch, including .hs-boot; repeated
   signatures/equations have the documented source-location behavior.
   Cancellation, malformed input and the existing 2 MiB tags bound retain
   their shared behavior. Tests for missing capability fail on the base.
-- [ ] Private terminal checks at 100 and 54 columns exercise tree, M-t,
+- [X] Private terminal checks at 100 and 54 columns exercise tree, M-t,
   folding, definition/reference lookup, return, preview acceptance and
   scrolling. Open screenshots and check exact landing/text and retained
   syntect colours. Use logging opener/editor stubs and clean up viewers.
-- [ ] Run exactly one default fast instruction guard with interleaved A/A:
+- [X] Run exactly one default fast instruction guard with interleaved A/A:
   scripts/bench_fast.py BASE HEAD --cpu ASSIGNED --label c954.
   It guards existing UI paths; it does not measure Haskell parser throughput.
   No new benchmark or wall-time campaign. No new row/frame loops expected;
   any approved hot-loop change also needs count_allocations coverage.
-- [ ] Formatting, focused tests, clippy, docs search and full workspace tests
+- [X] Formatting, focused tests, clippy, docs search and full workspace tests
   on the finished rebased tip pass under the standard guarded-build rules.
   README distinguishes lexical xref, syntect colours and deferred literate
   support. Supervisor records the colour follow-up before closing scope.
@@ -201,37 +228,124 @@ are required before the separate foundation is ready. Two approaches or
 about two hours without a gate result ends the slice with a finite finding.
 Do not vendor, upgrade the runtime or widen syntax semantics unilaterally.
 
-* TODO Grammar and mode data
+* DONE Grammar and mode data
 :PROPERTIES:
 :ID: org:01a17f9b-ab32-71a9-bd37-b4a22d7f5276
 :ADDED: [2026-10-27 Tue 16:04]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-27 Tue 16:26] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a17fab-2e06-74d2-b6e3-bc72cc9c55f6
+:END:
 
 Pin the crate, prove locked-runtime loading, add the registered descriptor/file rules and extend loader fixtures.
 
-* TODO Shared declarations
+* DONE Shared declarations
 :PROPERTIES:
 :ID: org:01a17faa-288a-7455-80fa-e12a5e55d907
 :ADDED: [2026-10-27 Tue 16:20]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-27 Tue 16:29] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a17fab-2e06-74d2-b6e3-bc72cc9c55f6
+:END:
 
 Write query data and lexical rules; extend the tags and outline fixtures with positive and negative declaration facts.
 
-* TODO Project xref
+* DONE Project xref
 :PROPERTIES:
 :ID: org:01a17faa-288a-7455-80fa-e129228b9151
 :ADDED: [2026-10-27 Tue 16:20]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-27 Tue 16:29] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a17fab-2e06-74d2-b6e3-bc72cc9c55f6
+:END:
 
 Extend existing integration fixtures for cross-file definitions, lexical references and exact source landing.
 
-* TODO Acceptance
+* DONE Acceptance
 :PROPERTIES:
 :ID: org:01a17faa-288a-7455-80fa-e12812a5572b
 :ADDED: [2026-10-27 Tue 16:20]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-27 Tue 16:37] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a17fab-2e06-74d2-b6e3-bc72cc9c55f6
+:END:
 
 Check terminal behavior at both widths, the single fast guard, standard code/docs gates and the documented split/limitations.
+
+Private terminal checks at both widths showed the outline, imenu, exact
+definition previews and reference locations, return, folding and scrolling.
+Opened screenshots showed aligned outlines and Haskell syntax colours.
+The full workspace suite passed on the rebased commit =7c77f450=.
+The fast instruction guard passed with interleaved A/A on =3abc15e7=; it
+covers existing UI paths, not Haskell parser throughput.
+
+The review fix in =79b925b9= tags backticked infix declarations and
+keeps expression uses out of the outline and confirmed definitions. Focused
+tests, clippy and the full workspace suite passed. A 100-column terminal
+check showed the constructor and function at their source lines.
+
+** Review 2026-10-27
+:PROPERTIES:
+:ID: org:01a17fc9-2a99-7390-9995-93ead8580773
+:ADDED: [2026-10-27 Tue 16:54]
+:END:
+
+Commit =7c77f450=: fix first. One P2 declaration-query defect.
+
+1. P2: Backticked ordinary identifiers disappear when declared infix.
+   [[file-rev:7c77f450:src/xref/tags/haskell.scm][Function and constructor patterns, lines 10 and 19-20]]
+   require a direct =name: variable= or prefix/record constructor. Valid
+   declarations such as =data Pair a = a `MkPair` a= and
+   =left `combine` right = left + right= instead contain an =infix= head.
+   Running the reviewed debug binary with =--tree= on those declarations
+   lists the module and type Pair but neither variant MkPair nor function
+   combine. The same missing facts prevent syntax-confirmed project xref
+   from finding these definitions; it falls back to mentions. These are
+   ordinary alphanumeric names, usable in prefix calls, so the explicit
+   exclusion of symbolic operator-at-point resolution does not cover them.
+   Add scoped query alternatives capturing the identifier inside the infix
+   head for ordinary data constructors and top-level/class/instance function
+   equations. Extend existing declaration/outline and xref fixtures with
+   exact name/range checks and negative infix-use cases. No generic syntax
+   change, walker or new DefinitionKind is needed.
+
+Architecture and scope: production changes are static mode/file-rule/query
+and lexical-rule data. The grammar is pinned to =0.24.1=, while the runtime
+remains =0.26.13=; no vendor copy or generic identifier change. Imports,
+instance heads, record updates and local parameters are not tagged by the
+inspected patterns. The existing fixtures cover ordinary declarations,
+negative contexts, Unicode/apostrophes, limits and cancellation. Filename
+rules cover only .hs/.hs-boot; .lhs/.hsc remain fundamental. README describes
+lexical lookup, bat/syntect colours and deferred literate support.
+
+UI acceptance: built this branch's debug binary through guarded-cargo.
+A private tmux server at 100 and 54 columns exercised tree, filtered M-t
+selection, cross-file M-. definition previews/acceptance, M-k references,
+cancellation and q return. Definitions showed both signature and equation
+at Model.hs lines 5/6; references also showed the caller at Main.hs line 5.
+Opened every screenshot: the desktop tree/content split and phone tree-only
+layout were aligned, imenu and xref menus fit, selected names were highlighted,
+and Haskell syntect colours remained after return. No unintended external
+handoff occurred. Private viewers/server were stopped.
+
+Performance evidence: the recorded fast-tier receipt for =3abc15e7= passes
+all six corrected equivalence cases with A/A on core 19; maximum null
+deviation is 0.163%. The Haskell patch matches the reviewed rebased tip;
+the rebase also brought in C920's separate retirement changes. This is the
+existing UI-instruction guard, not Haskell parser-throughput evidence. No
+measurement was rerun. The worker records full-workspace success on the
+reviewed tip; this review did not repeat that full gate.
+
+Pre-existing bugs: none identified within this review's scope.
+
 
 * COMMENT grooming
 :PROPERTIES:
