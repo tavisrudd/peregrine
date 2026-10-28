@@ -192,7 +192,6 @@ lowest risk to highest.
 :END:
 
 - [[file:../C54/index.org][C54]] — Org list reflow gaps.
-- [[file:../C366/index.org][C366]] — Code highlight worker on WorkerJob.
 - [[file:../C82/index.org][C82]] — Visible-first Babel highlighting.
 - [[file:../C92/index.org][C92]] — Buried symbol link disagrees.
 - [[file:../C34/index.org][C34]] — Large print benchmark and residual cost.
