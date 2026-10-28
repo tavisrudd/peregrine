@@ -1234,8 +1234,8 @@ impl ScreenPresenter {
         })
     }
 
-    /// Carry accepted cell proofs for the body rows the canvas keeps. The
-    /// surface cells and cluster facts already remain in place.
+    /// Carry accepted proofs for same-row retained bodies. Shifted body
+    /// proofs and surface cells are staged during canvas planning.
     pub(super) fn keep_presented_body(&self, canvas: &mut Canvas) {
         if self.keeps_image(canvas) {
             canvas.keep_presented_body();

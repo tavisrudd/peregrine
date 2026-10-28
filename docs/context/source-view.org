@@ -385,8 +385,8 @@ separate allocation cost. Source-worker lifecycle regressions live in
   that clock to verify boundary inclusion, late exclusion, priority and owned
   cancellation without scheduling-dependent sleeps.
 - Source body painting checks the retained-row mask before literal styling,
-  link preparation or horizontal slicing. Kept rows retain their existing link
-  hit boxes with their cells and proofs; repainted rows rebuild their hits.
+  link preparation or horizontal slicing. The shared window painter moves
+  retained link hit boxes with scrolled rows; repainted rows rebuild their hits.
   Visible syntax publication, theme changes and prepared large-line styles
   invalidate the body paint before that mask is planned, so later styling forces
   a repaint instead of remaining hidden behind retained cells.

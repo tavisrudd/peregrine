@@ -1938,6 +1938,15 @@ the background pass's attachment. No authority is cached across passes.
   once it holds more than 30,000 colours. There is no separate output
   backstop: nothing but decoded glyphs and SGR the presenter generates
   reaches the terminal.
+- A selected contents body can reuse overlapping rows on a small scroll when
+  its accepted and current paint records prove the same projection, geometry,
+  owner, theme and other body inputs. The canvas shifts only the body columns,
+  marks their destinations as damaged for the normal presenter diff, and paints
+  exposed and point or cursor rows. The presented-cell owner stages moved proofs
+  under the new witness; the generic window painter remaps any retained link
+  hit geometry. Covered bodies, hover, changed identity or unproved overlap
+  repaint normally. A failed flush never accepts the staged proofs. This does
+  not use terminal scroll regions, so shifted rows still go through row diffs.
 - Global Left/Right and C-b/C-f step viewport cells, skipping concealed syntax
   and unproved decoration. Ctrl-Left/Right traverse displayed Unicode words.
   A frame examines at most about one viewport of cells; a word or separator run
@@ -2014,8 +2023,9 @@ the background pass's attachment. No authority is cached across passes.
   remain in one image with transactional painted-row scratch. Entirely
   kept regions admit row proofs through bounded epoch leases without
   visiting their rows. Epoch floors prevent cleared proofs from reviving;
-  multiple kept windows can share one row. Only a physical row painted in
-  another pane merges retained owners' spans. Parked windows now capture
+  multiple kept windows can share one row. A shifted body stages its moved
+  proofs under the new witness; a physical row painted in another pane merges
+  retained owners' spans. Parked windows now capture
   cell proofs with their own buffer and window authority. Those accepted
   proofs own hit authority for the parked window's kept body, including
   shared physical rows; authority is admitted only after successful output.

@@ -655,8 +655,8 @@ pub(super) fn publish<Storage: AsRef<FrameScratch>>(
         cause: _cause,
         stage: _,
     } = draft;
-    // Kept surface cells remain in place; carry their accepted proofs once
-    // every layer is drawn (the proof-map representation belongs to C782).
+    // Carry same-row accepted proofs once every layer is drawn. Shifted body
+    // proofs were staged with their new witness when the body was planned.
     frame
         .display
         .presenter

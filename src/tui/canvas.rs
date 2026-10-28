@@ -344,11 +344,15 @@ struct KeptBody {
     body: Rect,
     /// Frame rows painted again: point's old and new rows and the cursor's.
     painted: [Option<usize>; 3],
+    overlap: Option<super::cell_map::BodyOverlap>,
 }
 
 impl KeptBody {
     fn paints(&self, y: usize) -> bool {
         self.painted.contains(&Some(y))
+            || self
+                .overlap
+                .is_some_and(|overlap| y < overlap.current || y >= overlap.current + overlap.len)
     }
 }
 
@@ -1198,8 +1202,9 @@ impl Canvas {
     /// the window's [`super::cell_map::BodyPaint`] and point's body row, or
     /// `None` when the window cannot vouch for its rows. When the record
     /// equals the accepted frame's, rows other than point's old and new rows
-    /// and the cursor's row keep their presented cells; anything else paints
-    /// every row. The record is accepted with this frame's cells.
+    /// and the cursor's row keep their presented cells. A proved viewport
+    /// overlap shifts those cells and repaints exposed or effect-damaged rows;
+    /// other changes paint every row. Acceptance follows the frame's flush.
     pub(super) fn plan_body(
         &mut self,
         layout: super::window::FrameLayout,
@@ -1370,9 +1375,11 @@ impl Canvas {
                 .revoked_regions
                 .iter()
                 .any(|revoked| revoked.intersects(rect))
-            && record
-                .as_ref()
-                .is_some_and(|record| self.positions.reusable(record).is_some());
+            && record.as_ref().is_some_and(|record| {
+                self.positions
+                    .reusable(record, super::cell_map::ViewportTop::Exact)
+                    .is_some()
+            });
         if let Some(record) = record {
             self.positions.record_paint(record);
         }
@@ -1411,6 +1418,14 @@ impl Canvas {
         self.body_clear_pending = self.protected_bodies.iter().any(|(_, planned)| !planned);
         let end = body.y.saturating_add(body.height).min(self.height());
         if let Some(kept) = self.body.kept {
+            if kept.overlap.is_some() {
+                for y in body.y..end {
+                    if kept.paints(y) {
+                        self.clear_body_row(body, y);
+                    }
+                }
+                return;
+            }
             // Cursor-only changes name at most three rows. Entirely kept
             // peers need no row walk, regardless of their height.
             let mut rows = kept.painted;
@@ -1434,6 +1449,42 @@ impl Canvas {
         self.damage_span(y, columns.start, columns.end);
         self.row_mut(y)[columns.clone()].fill(BLANK);
         self.clear_cluster_columns(y, columns);
+    }
+
+    fn shift_body(&mut self, body: Rect, overlap: super::cell_map::BodyOverlap) {
+        if overlap.current < overlap.accepted {
+            for offset in 0..overlap.len {
+                self.shift_body_row(body, overlap.accepted + offset, overlap.current + offset);
+            }
+        } else {
+            for offset in (0..overlap.len).rev() {
+                self.shift_body_row(body, overlap.accepted + offset, overlap.current + offset);
+            }
+        }
+    }
+
+    fn shift_body_row(&mut self, body: Rect, source: usize, destination: usize) {
+        let width = self.width();
+        let first = source * width + body.x;
+        let target = destination * width + body.x;
+        self.surface
+            .cells_mut()
+            .copy_within(first..first + body.width, target);
+        let words = width.div_ceil(64);
+        let end = body.x + body.width;
+        for word in body.x / 64..end.div_ceil(64) {
+            let from = body.x.max(word * 64) % 64;
+            let to = end.min((word + 1) * 64) - word * 64;
+            let mask = (u64::MAX << from) & (u64::MAX >> (64 - to));
+            let source_bits = self.cluster_columns[source * words + word] & mask;
+            let destination_bits = &mut self.cluster_columns[destination * words + word];
+            *destination_bits = (*destination_bits & !mask) | source_bits;
+        }
+        self.cluster_rows[destination] = self.cluster_columns
+            [destination * words..(destination + 1) * words]
+            .iter()
+            .any(|word| *word != 0);
+        self.damage_span(destination, body.x, end);
     }
 
     fn plan_body_record(
@@ -1462,24 +1513,69 @@ impl Canvas {
         if Self::frame_covers(&layout, body, true) || body.width == 0 {
             return;
         }
-        if let Some(accepted) = self.positions.reusable(&record).filter(|_| {
-            self.body.presented
-                && !self
-                    .revoked_regions
-                    .iter()
-                    .any(|rect| rect.intersects(body))
-        }) {
+        let accepted = self
+            .positions
+            .reusable(&record, super::cell_map::ViewportTop::Exact)
+            .map(|accepted| (accepted, None))
+            .or_else(|| {
+                self.positions
+                    .reusable(&record, super::cell_map::ViewportTop::Ignore)
+                    .and_then(|accepted| {
+                        super::cell_map::BodyOverlap::between(accepted, &record)
+                            .map(|overlap| (accepted, Some(overlap)))
+                    })
+            })
+            .filter(|_| {
+                self.body.presented
+                    && !self
+                        .revoked_regions
+                        .iter()
+                        .any(|rect| rect.intersects(body))
+            })
+            .and_then(|(accepted, overlap)| {
+                let old = accepted.body()?.witness.proven();
+                let new = record.body()?.witness.proven();
+                if overlap.is_some()
+                    && (old.is_none()
+                        || new.is_none()
+                        || body
+                            .x
+                            .checked_add(body.width)
+                            .is_none_or(|end| end > self.width())
+                        || body
+                            .y
+                            .checked_add(body.height)
+                            .is_none_or(|end| end > self.height()))
+                {
+                    return None;
+                }
+                Some((
+                    accepted.point_row,
+                    accepted.body()?.decoration,
+                    old,
+                    new,
+                    overlap,
+                ))
+            });
+        if let Some((old_point, old_decoration, old_witness, new_witness, overlap)) = accepted {
+            let old_point = overlap.map_or(old_point, |overlap| {
+                old_point.and_then(|row| {
+                    (row >= overlap.accepted && row < overlap.accepted + overlap.len)
+                        .then(|| overlap.current + row - overlap.accepted)
+                })
+            });
             self.body.kept = Some(KeptBody {
                 body,
-                painted: if (!layout.active || !layout.input_active || self.cursor.is_some())
-                    && accepted.point_row == record.point_row
-                    && accepted.body().map(|paint| paint.decoration)
-                        == record.body().map(|paint| paint.decoration)
+                overlap,
+                painted: if overlap.is_none()
+                    && (!layout.active || !layout.input_active || self.cursor.is_some())
+                    && old_point == record.point_row
+                    && Some(old_decoration) == record.body().map(|paint| paint.decoration)
                 {
                     [None; 3]
                 } else {
                     [
-                        accepted.point_row,
+                        old_point,
                         record.point_row,
                         self.cursor_request
                             .as_ref()
@@ -1492,6 +1588,14 @@ impl Canvas {
                 },
             });
             self.body.painting = true;
+            if let (Some(overlap), Some(old), Some(new)) = (overlap, old_witness, new_witness) {
+                self.positions.keep_region(
+                    &new,
+                    self.body.kept.expect("planned").painted,
+                    Some((&old, overlap)),
+                );
+                self.shift_body(body, overlap);
+            }
         }
         self.body.record_index = Some(self.positions.record_paint(record));
     }
@@ -1499,7 +1603,7 @@ impl Canvas {
     pub(super) fn body_needs_paint(&self) -> bool {
         self.body
             .kept
-            .is_none_or(|kept| kept.painted.iter().any(Option::is_some))
+            .is_none_or(|kept| kept.overlap.is_some() || kept.painted.iter().any(Option::is_some))
     }
 
     /// The selected window's painter finished; `paint` is its body paint
@@ -1648,12 +1752,29 @@ impl Canvas {
             .is_none_or(|(kept, _)| kept.paints(y))
     }
 
+    pub(super) fn body_shifted(&self) -> bool {
+        self.body.kept.is_some_and(|kept| kept.overlap.is_some())
+    }
+
+    /// Map a retained body row from the accepted frame to this frame.
+    pub(super) fn shifted_body_row(&self, row: usize) -> Option<usize> {
+        let kept = self.body.kept?;
+        let overlap = kept.overlap?;
+        if row < overlap.accepted || row >= overlap.accepted + overlap.len {
+            return None;
+        }
+        let destination = overlap.current + row - overlap.accepted;
+        (!kept.paints(destination)).then_some(destination)
+    }
+
     /// Keep row-owned proofs by reference. Only a physical row painted by
     /// another window needs a merge with its newly staged proof columns.
     pub(super) fn keep_presented_body(&mut self) {
         for (kept, witness) in &self.kept_bodies {
             if let Some(witness) = witness {
-                self.positions.keep_region(witness, kept.painted);
+                if kept.overlap.is_none() {
+                    self.positions.keep_region(witness, kept.painted, None);
+                }
             }
         }
     }
@@ -3377,6 +3498,7 @@ mod tests {
         canvas.body.kept = Some(KeptBody {
             body,
             painted: [None; 3],
+            overlap: None,
         });
         let (_, allocations) =
             crate::alloc_count::count_allocations(|| canvas.clear_planned_body());
@@ -3388,6 +3510,7 @@ mod tests {
         canvas.body.kept = Some(KeptBody {
             body,
             painted: [Some(80), Some(4), Some(4)],
+            overlap: None,
         });
         let (_, allocations) =
             crate::alloc_count::count_allocations(|| canvas.clear_planned_body());
@@ -3402,6 +3525,56 @@ mod tests {
         assert_eq!(canvas.row_text(4), "x        xxx");
         assert_eq!(canvas.row_text(80), "x        xxx");
         assert_eq!(canvas.row_text(50), "xxxxxxxxxxxx");
+        let down = super::super::cell_map::BodyOverlap {
+            accepted: body.y + 1,
+            current: body.y,
+            len: body.height - 1,
+        };
+        let up = super::super::cell_map::BodyOverlap {
+            accepted: body.y,
+            current: body.y + 1,
+            len: body.height - 1,
+        };
+        canvas.damage.reserve(body.height * 2);
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            canvas.shift_body(body, down);
+            canvas.protected_body = Some(body);
+            canvas.body.kept = Some(KeptBody {
+                body,
+                painted: [Some(body.y + 2), None, None],
+                overlap: Some(down),
+            });
+            canvas.clear_planned_body();
+            canvas.shift_body(body, up);
+        });
+        assert_eq!(allocations, 0, "warm shifted canvas rows");
+    }
+
+    #[test]
+    fn shifted_body_preserves_neighbor_cluster_columns() {
+        let mut canvas = Canvas::new(80, 4);
+        let body = rect(30, 1, 40, 2);
+        canvas.text(1, 0, &"a".repeat(80), 80);
+        canvas.text(2, 0, &"b".repeat(80), 80);
+        canvas.cluster_columns[2] = (1 << 4) | (1 << 35);
+        canvas.cluster_columns[5] = 1 << 1;
+        canvas.cluster_rows[1] = true;
+        canvas.cluster_rows[2] = true;
+        canvas.shift_body(
+            body,
+            super::super::cell_map::BodyOverlap {
+                accepted: 2,
+                current: 1,
+                len: 1,
+            },
+        );
+        assert_eq!(canvas.cluster_columns[2], 1 << 4);
+        assert_eq!(canvas.cluster_columns[3], 1 << 1);
+        assert!(canvas.has_cluster(1));
+        assert_eq!(
+            canvas.row_text(1),
+            format!("{}{}{}", "a".repeat(30), "b".repeat(40), "a".repeat(10))
+        );
     }
 
     #[test]

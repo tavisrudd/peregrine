@@ -1302,9 +1302,7 @@ fn persistent_canvas_rejects_resize_theme_resume_failure_and_unpublished_drafts(
     }
 }
 
-/// C755: anything besides point that changes what the body shows paints
-/// every row: scrolling, a hovered link, an overlay over the window and the
-/// first frame after it closes.
+/// Changes to geometry or covering effects repaint the affected body.
 #[test]
 fn frames_that_change_more_than_point_paint_every_row() {
     for width in [100, 54] {
@@ -1316,14 +1314,14 @@ fn frames_that_change_more_than_point_paint_every_row() {
             publish_checked(&mut session, &context);
             assert!(publish_checked(&mut session, &context).0);
 
-            // Scrolling moves every row.
+            // The first scroll changes header geometry and repaints the body.
             let mut scrolled = false;
             for _ in 0..40 {
                 let top = window_top(&session);
                 run_cursor_fixture(&mut session, ViewCommand::LineDown, None);
                 let (kept, _) = publish_checked(&mut session, &context);
                 if window_top(&session) != top {
-                    assert!(!kept, "{context}: a scrolled frame paints every row");
+                    assert!(!kept, "{context}: the changed header repaints the body");
                     scrolled = true;
                     break;
                 }
@@ -1889,14 +1887,12 @@ fn scrolling_one_window_keeps_another_windows_tree_pane() {
     assert!(stable_layouts > 0, "exercise retained trees after the header transition");
 }
 
-// Enabled by C760's row-copying task; the current full paint fails the count.
 #[test]
-#[ignore = "C760 overlap copying is not implemented yet"]
 fn scrolling_a_stable_body_repaints_only_exposed_and_effect_rows() {
     let mut counts = Vec::new();
-    for source in [false, true] {
+    for (source, width) in [(false, 54), (false, 100), (true, 54), (true, 100)] {
         let fixture = Fixture::new("retained-scroll-body");
-        let mut session = cursor_test_session(&fixture, 100, source);
+        let mut session = cursor_test_session(&fixture, width, source);
         settle_retention_layout(&mut session);
         session.navigation.window_mut().scroll(10);
         settle_retention_layout(&mut session);
@@ -1915,10 +1911,46 @@ fn scrolling_a_stable_body_repaints_only_exposed_and_effect_rows() {
                 .filter(|&row| painted[row]).count();
             publish_draft(&mut session, &mut TestOutput::new(), draft);
             frame_present::verify_presented(&mut session, "retained scroll body").unwrap();
-            counts.push((source, delta, count));
+            counts.push((source, width, delta, count));
         }
+        session.navigation.window_mut().scroll(1);
+        let mut failed = TestOutput::new();
+        failed.fail_flush = true;
+        assert!(present(&mut session, &mut failed).is_err());
+        assert!(session.frame.display.canvas.keeps_body(), "the failed frame shifted rows");
+        present(&mut session, &mut TestOutput::new()).unwrap();
+        assert!(!session.frame.display.canvas.keeps_body(), "failure forces a full repaint");
+        frame_present::verify_presented(&mut session, "recovered shifted scroll").unwrap();
     }
-    assert!(counts.iter().all(|(_, _, count)| *count <= 4), "{counts:?}");
+    assert!(counts.iter().all(|(_, _, _, count)| *count <= 4), "{counts:?}");
+}
+
+#[test]
+fn scrolling_retains_source_link_hit_geometry() {
+    use super::super::window::WindowPaint;
+    let fixture = Fixture::new("shifted-source-links");
+    let path = fixture.path("links.rs");
+    let source: String = (0..80)
+        .map(|row| format!("// [[https://example.test/{row}][link {row}]]\n"))
+        .collect();
+    fs::write(&path, source).unwrap();
+    let mut session = rust_session_from_path(&fixture, 100, path);
+    settle_retention_layout(&mut session);
+    session.navigation.window_mut().scroll(10);
+    settle_retention_layout(&mut session);
+    for _ in 0..3 { publish_checked(&mut session, "stable source links"); }
+    let layout = session.frame.display.presented;
+    let hits = session.navigation.source_view.as_mut().unwrap()
+        .retained_link_hits().unwrap().clone();
+    let original = hits.iter().find(|hit| hit.row == layout.rects.body.y + 8)
+        .expect("a retained interior link").clone();
+    session.navigation.window_mut().scroll(1);
+    let draft = frame_present::prepare_owned(&mut session, false, false).unwrap().unwrap();
+    let hits = session.navigation.source_view.as_mut().unwrap().retained_link_hits().unwrap();
+    assert!(hits.iter().any(|hit| hit.target == original.target && hit.row + 1 == original.row
+        && hit.start == original.start && hit.end == original.end));
+    publish_draft(&mut session, &mut TestOutput::new(), draft);
+    frame_present::verify_presented(&mut session, "scrolled source links").unwrap();
 }
 
 

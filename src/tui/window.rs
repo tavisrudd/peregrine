@@ -1294,6 +1294,10 @@ impl FrameLayout {
 /// A projection painter supplies rows and effects; the frame composes the
 /// same companion and contents leaves for every major mode.
 pub(super) trait WindowPaint {
+    /// View-local cached link geometry, if the producer keeps it between paints.
+    fn retained_link_hits(&mut self) -> Option<&mut Vec<super::LinkHit>> {
+        None
+    }
     /// Whether this owner has auxiliary hit authority to stage and commit.
     fn has_auxiliary_paint(&self) -> bool {
         false
@@ -1486,12 +1490,28 @@ pub(super) fn draw_windows(
     }
     let band = super::canvas::Patch::face(&faces::MODELINE_BAR);
     canvas.region(modeline).patch(0, 0, modeline.width, band);
-    // The selected contents leaf may keep its presented body rows when only
-    // point moved; its painter then paints just the planned rows.
+    // The selected contents leaf may keep or shift presented body rows; its
+    // painter then paints only the planned rows.
     let planned = !layout.tree;
     if planned {
         let paint = view.sample_body_paint(canvas, &layout, now);
         canvas.plan_body(layout, paint);
+        if canvas.body_shifted() {
+            if let Some(hits) = view.retained_link_hits() {
+                hits.retain_mut(|hit| {
+                    let Some(row) = hit
+                        .row
+                        .checked_add(layout.rects.total.y)
+                        .and_then(|row| canvas.shifted_body_row(row))
+                        .and_then(|row| row.checked_sub(layout.rects.total.y))
+                    else {
+                        return false;
+                    };
+                    hit.row = row;
+                    true
+                });
+            }
+        }
     }
     let body_needed = if layout.tree {
         canvas.plan_tree(layout, view.tree_paint(&layout, canvas.positions.buffer))

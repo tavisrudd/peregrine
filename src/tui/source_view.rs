@@ -8524,6 +8524,9 @@ impl super::motion::CursorWindow for SourceView {
 impl super::window::WindowInput for SourceView {}
 
 impl super::window::WindowPaint for SourceView {
+    fn retained_link_hits(&mut self) -> Option<&mut Vec<LinkHit>> {
+        Some(&mut self.visible_links)
+    }
     fn reconcile_cursor(
         &mut self,
         layout: FrameLayout,

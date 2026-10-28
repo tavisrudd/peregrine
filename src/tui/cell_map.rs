@@ -97,7 +97,7 @@ impl PartialEq for SearchPaint {
 }
 impl Eq for SearchPaint {}
 #[derive(Clone, Copy)]
-enum ViewportTop {
+pub(super) enum ViewportTop {
     Exact,
     Ignore,
 }
@@ -262,18 +262,16 @@ impl PaintRecord {
 }
 
 /// Corresponding frame rows in two viewports of one unchanged projection.
-#[derive(Clone, Debug, PartialEq, Eq)]
-#[allow(dead_code)] // The next C760 task consumes this proof for row copying.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct BodyOverlap {
-    pub accepted: Range<usize>,
-    pub current: Range<usize>,
+    pub accepted: usize,
+    pub current: usize,
+    pub len: usize,
 }
 
 impl BodyOverlap {
     /// Prove correspondence without granting authority to either row range.
     /// The caller must still check coverage and accepted surface ownership.
-    // The next C760 task consumes this proof when copying retained rows.
-    #[allow(dead_code)]
     pub fn between(accepted: &PaintRecord, current: &PaintRecord) -> Option<Self> {
         let old = accepted.body()?;
         let new = current.body()?;
@@ -296,9 +294,12 @@ impl BodyOverlap {
         let old_start = body.y.checked_add(start - old.witness.top)?;
         let new_start = body.y.checked_add(start - new.witness.top)?;
         let len = end - start;
+        old_start.checked_add(len)?;
+        new_start.checked_add(len)?;
         Some(Self {
-            accepted: old_start..old_start.checked_add(len)?,
-            current: new_start..new_start.checked_add(len)?,
+            accepted: old_start,
+            current: new_start,
+            len,
         })
     }
 }
@@ -497,10 +498,17 @@ impl Row {
             }
         }
     }
-    fn copy_owner(&mut self, from: &Row, witness: &Witness, handle: usize, width: usize) {
+    fn copy_owner(
+        &mut self,
+        from: &Row,
+        old: &Witness,
+        witness: &Witness,
+        handle: usize,
+        width: usize,
+    ) {
         let width = width.min(from.cells.len()).min(self.cells.len());
         for (index, owner) in from.owners.iter().enumerate() {
-            if owner.handle == usize::MAX || owner.witness != *witness {
+            if owner.handle == usize::MAX || owner.witness != *old {
                 continue;
             }
             let later = &from.owners[index + 1..];
@@ -775,7 +783,13 @@ impl PresentedCells {
         ) {
             for kept in &self.pending.kept {
                 if kept.row(row) && from.epoch >= kept.since {
-                    to.copy_owner(from, &kept.witness, kept.handle, self.pending.width);
+                    to.copy_owner(
+                        from,
+                        &kept.witness,
+                        &kept.witness,
+                        kept.handle,
+                        self.pending.width,
+                    );
                 }
             }
         }
@@ -954,25 +968,24 @@ impl PresentedCells {
 
     /// The accepted record, when it paints the same body cells as `record`
     /// and the accepted cells still prove its window.
-    pub fn reusable(&self, record: &PaintRecord) -> Option<&PaintRecord> {
+    pub fn reusable(&self, record: &PaintRecord, top: ViewportTop) -> Option<&PaintRecord> {
         if !self.known || self.accepted.width != self.pending.width {
             return None;
         }
         // Stable frames visit the same bounded producer list in order.
         // Geometry, unsupported producers and reordered windows can change
         // that order; the fallback retains the same exact matching rule.
+        let matches = |accepted: &&PaintRecord| match top {
+            ViewportTop::Exact => accepted.same_cells(record),
+            ViewportTop::Ignore => accepted.same_cells_with_top(record, top),
+        };
         self.accepted
             .paint
             .get(self.pending.paint.len())
-            .filter(|accepted| accepted.same_cells(record))
-            .or_else(|| {
-                self.accepted
-                    .paint
-                    .iter()
-                    .find(|accepted| accepted.same_cells(record))
-            })
-            .filter(|_| {
-                record.body().is_none_or(|paint| {
+            .filter(matches)
+            .or_else(|| self.accepted.paint.iter().find(matches))
+            .filter(|accepted| {
+                accepted.body().is_none_or(|paint| {
                     paint.witness.proven().is_none_or(|witness| {
                         self.accepted.owners.iter().any(|owner| owner == &witness)
                     })
@@ -982,7 +995,48 @@ impl PresentedCells {
 
     /// Admit a whole kept body once. Only already painted physical rows
     /// need proof merging; untouched rows stay in the accepted image.
-    pub fn keep_region(&mut self, witness: &Witness, painted: [Option<usize>; 3]) {
+    pub fn keep_region(
+        &mut self,
+        witness: &Witness,
+        painted: [Option<usize>; 3],
+        shifted: Option<(&Witness, BodyOverlap)>,
+    ) {
+        if let Some((old, overlap)) = shifted {
+            let handle = self.owner(witness);
+            for offset in 0..overlap.len {
+                let source = overlap.accepted + offset;
+                let destination = overlap.current + offset;
+                if painted.contains(&Some(destination)) {
+                    continue;
+                }
+                self.prepare_row(destination);
+                let Some(from) = self.accepted.rows.get(source) else {
+                    continue;
+                };
+                let valid = from.epoch == self.accepted.epoch
+                    || self
+                        .accepted
+                        .kept_index
+                        .get(&ProofRegion::from(old))
+                        .and_then(|index| self.accepted.kept.get(*index))
+                        .is_some_and(|kept| {
+                            kept.witness == *old && kept.row(source) && from.epoch >= kept.since
+                        });
+                if !valid {
+                    continue;
+                }
+                if let Some(to) = Draft::stage_row(
+                    &mut self.pending.rows,
+                    &mut self.pending.slots,
+                    &mut self.pending.used,
+                    self.pending.width,
+                    destination,
+                ) {
+                    to.copy_owner(from, old, witness, handle, self.pending.width);
+                }
+            }
+            return;
+        }
         self.keep_rect(witness, witness.body, painted);
     }
     fn keep_rect(&mut self, witness: &Witness, rect: Rect, painted: [Option<usize>; 3]) {
@@ -1013,7 +1067,7 @@ impl PresentedCells {
                     .get(row)
                     .filter(|from| from.epoch >= since)
                 {
-                    to.copy_owner(from, witness, handle, self.pending.width);
+                    to.copy_owner(from, witness, witness, handle, self.pending.width);
                 }
             }
         }
@@ -1461,8 +1515,9 @@ mod tests {
         let y = layout.rects.body.y;
         let h = layout.rects.body.height;
         let overlap = BodyOverlap::between(&old, &new).unwrap();
-        assert_eq!(overlap.accepted, y + 1..y + h);
-        assert_eq!(overlap.current, y..y + h - 1);
+        assert_eq!(overlap.accepted, y + 1);
+        assert_eq!(overlap.current, y);
+        assert_eq!(overlap.len, h - 1);
         let reverse = BodyOverlap::between(&new, &old).unwrap();
         assert_eq!(reverse.accepted, overlap.current);
         assert_eq!(reverse.current, overlap.accepted);
@@ -1528,12 +1583,12 @@ mod tests {
         cells.begin(54, 30);
         for index in [0, 3, 1, 2] {
             let record = &records[index];
-            assert!(cells.reusable(record).is_some());
+            assert!(cells.reusable(record, ViewportTop::Exact).is_some());
             cells.record_paint(record.clone());
         }
         let mut changed = records[0].clone();
         changed.theme += 1;
-        assert!(cells.reusable(&changed).is_none());
+        assert!(cells.reusable(&changed, ViewportTop::Exact).is_none());
         changed = records[0].clone();
         changed.paint = Paint::Chrome {
             owner: PaintScope::Frame(layout.frame),
@@ -1541,9 +1596,9 @@ mod tests {
             rect: records[0].rect(),
             identity: ChromePaint::Revision(99),
         };
-        assert!(cells.reusable(&changed).is_none());
+        assert!(cells.reusable(&changed, ViewportTop::Exact).is_none());
         cells.failed();
-        assert!(cells.reusable(&records[0]).is_none());
+        assert!(cells.reusable(&records[0], ViewportTop::Exact).is_none());
     }
 
     #[test]
@@ -1623,7 +1678,7 @@ mod tests {
         cells.completed();
         for _ in 0..3 {
             cells.begin(54, 30);
-            cells.keep_region(&witness, [None; 3]);
+            cells.keep_region(&witness, [None; 3], None);
             assert_eq!(cells.pending.used, 0);
             cells.completed();
             assert!(cells.cell_at(&witness, witness.body.y, 1).is_some());
@@ -1634,9 +1689,76 @@ mod tests {
         cells.completed();
         assert!(cells.cell_at(&witness, witness.body.y, 1).is_none());
         cells.begin(54, 30);
-        cells.keep_region(&witness, [None; 3]);
+        cells.keep_region(&witness, [None; 3], None);
         cells.completed();
         assert!(cells.cell_at(&witness, witness.body.y, 1).is_none());
+    }
+
+    #[test]
+    fn shifted_region_rebinds_retained_proofs_and_preserves_a_neighbor() {
+        let nav = navigation("* H\nbody\n");
+        let old = nav
+            .app
+            .position_witness(buffer(&nav), nav.app.frame_layout());
+        let mut current = old.clone();
+        current.top += 1;
+        let mut neighbor = old.clone();
+        neighbor.window.window = super::super::window::WindowId::at(2);
+        neighbor.body.x = 20;
+        neighbor.body.width = 10;
+        let y = old.body.y;
+        let mut cells = PresentedCells::default();
+        cells.begin(54, 30);
+        let first = cells.owner(&old);
+        let second = cells.owner(&neighbor);
+        for row in y..y + 4 {
+            cells.glyph(first, row, 1..2, row + 10, row + 11, true);
+            cells.glyph(second, row, 21..22, row + 20, row + 21, false);
+        }
+        cells.completed();
+        cells.begin(54, 30);
+        cells.keep_region(&old, [None; 3], None);
+        cells.keep_region(&neighbor, [None; 3], None);
+        cells.completed();
+        cells.begin(54, 30);
+        let overlap = BodyOverlap {
+            accepted: y + 1,
+            current: y,
+            len: 3,
+        };
+        cells.keep_region(&current, [None; 3], Some((&old, overlap)));
+        cells.keep_region(&neighbor, [None; 3], None);
+        cells.completed();
+        for row in y..y + 3 {
+            assert_eq!(cells.cell_at(&current, row, 1).unwrap().hit.byte, row + 11);
+            assert_eq!(
+                cells.cell_at(&neighbor, row, 21).unwrap().hit.byte,
+                row + 20
+            );
+            assert!(cells.cell_at(&old, row, 1).is_none());
+        }
+        let step = |cells: &mut PresentedCells, from: &Witness, to: &Witness, overlap| {
+            cells.begin(54, 30);
+            cells.keep_region(to, [None; 3], Some((from, overlap)));
+            cells.keep_region(&neighbor, [None; 3], None);
+            cells.completed();
+        };
+        let up = BodyOverlap {
+            accepted: y,
+            current: y + 1,
+            len: 3,
+        };
+        for _ in 0..4 {
+            step(&mut cells, &current, &old, up);
+            step(&mut cells, &old, &current, overlap);
+        }
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..4 {
+                step(&mut cells, &current, &old, up);
+                step(&mut cells, &old, &current, overlap);
+            }
+        });
+        assert_eq!(allocations, 0, "warm shifted proof admission");
     }
 
     #[test]
@@ -1671,7 +1793,7 @@ mod tests {
         for _ in 0..4 {
             cells.begin(54, 30);
             for witness in witnesses.iter().rev() {
-                cells.keep_region(witness, [None; 3]);
+                cells.keep_region(witness, [None; 3], None);
             }
             cells.completed();
             assert_eq!(cells.accepted.kept_index.len(), 4);
@@ -1756,7 +1878,7 @@ mod tests {
                 let owner = cells.owner(&witness);
                 cells.erase(painted, 0..54);
                 cells.glyph(owner, painted, x..x + 2, 100 + turn, 101 + turn, true);
-                cells.keep_region(&witness, [Some(painted), None, None]);
+                cells.keep_region(&witness, [Some(painted), None, None], None);
                 assert_eq!(cells.pending.used, 1);
                 cells.completed();
                 assert_eq!(
@@ -1884,7 +2006,7 @@ mod tests {
                 None,
             );
         }
-        to.copy_owner(&from, &left, 3, 16);
+        to.copy_owner(&from, &left, &left, 3, 16);
         for column in 0..16 {
             let cell = to.cell(column).unwrap();
             if column < 12 && !(4..6).contains(&column) && column != 8 {
@@ -1913,7 +2035,7 @@ mod tests {
                         None,
                     );
                 }
-                to.copy_owner(&from, &left, 3, 16);
+                to.copy_owner(&from, &left, &left, 3, 16);
             }
         });
         assert_eq!(allocations, 0, "warm span merges allocate nothing");
@@ -1929,7 +2051,7 @@ mod tests {
             false,
             None,
         );
-        to.copy_owner(&from, &left, 3, 16);
+        to.copy_owner(&from, &left, &left, 3, 16);
         assert!(to.cell(0).unwrap().owner == &right);
         assert_eq!(to.cell(0).unwrap().motion_hit.byte, 100);
     }
