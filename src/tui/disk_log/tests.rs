@@ -420,10 +420,10 @@ fn shared_peer_skips_rotation_until_next_write() {
 fn hard_bound_uses_the_existing_queue_drop_accounting() {
     let dir = FixtureDir::new(&[]);
     std::fs::create_dir_all(dir.path()).unwrap();
-    std::fs::write(dir.path().join(FILE_NAME), vec![b'x'; 990]).unwrap();
+    std::fs::write(dir.path().join(FILE_NAME), vec![b'x'; 3990]).unwrap();
     let lock = open_regular(&dir.path().join("org-view.jsonl.lock")).unwrap();
     let guard = LogLock::try_acquire(&lock, false).unwrap().unwrap();
-    let disk = DiskLog::start_with(dir.path().to_owned(), 500, 1);
+    let disk = DiskLog::start_with(dir.path().to_owned(), 2000, 1);
     let entry = LogEntry {
         at: chrono::Local::now(),
         level: Level::Error,
@@ -434,26 +434,28 @@ fn hard_bound_uses_the_existing_queue_drop_accounting() {
     for _ in 0..4 {
         disk.log(&entry);
     }
-    assert!(disk.dropped.load(Ordering::Relaxed) >= 2);
-    assert_eq!(
-        std::fs::metadata(dir.path().join(FILE_NAME)).unwrap().len(),
-        990
-    );
+    let size_before_release = std::fs::metadata(dir.path().join(FILE_NAME)).map(|m| m.len());
     drop(guard);
+    assert_eq!(size_before_release.unwrap(), 3990);
     assert_eq!(
         disk.shutdown(Duration::from_secs(2)),
         ShutdownReport::default()
     );
-    let notices = [FILE_NAME, "org-view.jsonl.1"].iter().any(|name| {
-        std::fs::read_to_string(dir.path().join(name))
-            .unwrap_or_default()
-            .lines()
-            .filter_map(|line| serde_json::from_str::<Value>(line).ok())
-            .any(|record| record["kind"] == "dropped")
-    });
-    assert!(notices);
+    let dropped: u64 = [FILE_NAME, "org-view.jsonl.1"]
+        .iter()
+        .flat_map(|name| {
+            std::fs::read_to_string(dir.path().join(name))
+                .unwrap_or_default()
+                .lines()
+                .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+                .filter(|record| record["kind"] == "dropped")
+                .filter_map(|record| record["figures"]["count"].as_u64())
+                .collect::<Vec<_>>()
+        })
+        .sum();
+    assert!(dropped >= 2, "reported {dropped} dropped records");
     for name in [FILE_NAME, "org-view.jsonl.1"] {
-        assert!(std::fs::metadata(dir.path().join(name)).unwrap().len() <= 1000);
+        assert!(std::fs::metadata(dir.path().join(name)).unwrap().len() <= 4000);
     }
 }
 
