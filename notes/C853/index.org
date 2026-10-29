@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C853
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C364 bug hunt finding (2026-10-21)
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,35 @@
 :ID: org:01a16202-3035-757f-a2cb-3e3ed7b284f2
 :ADDED: [2026-10-21 Wed 22:07]
 :END:
+:CLOCK:
+CLOCK: [2026-10-29 Thu 12:59]--[2026-10-29 Thu 13:00] => 0:01
+CLOCK: [2026-10-29 Thu 13:01]--[2026-10-29 Thu 13:02] => 0:01
+CLOCK: [2026-10-29 Thu 13:02]--[2026-10-29 Thu 13:05] => 0:03
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-29 Thu 12:59]
+  Agent: opus-5.5-medium
+  Session-ID: 247d8ca2-7c8d-4f47-b1f9-8e789f939a22
+- Clock-in [2026-10-29 Thu 12:59]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1893f-2c51-7912-abfd-cc6a6842ce3d
+- Clock-out [2026-10-29 Thu 13:00]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1893f-2c51-7912-abfd-cc6a6842ce3d
+- Clock-in [2026-10-29 Thu 13:01]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Clock-out [2026-10-29 Thu 13:02]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Clock-in [2026-10-29 Thu 13:02]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1893f-2c51-7912-abfd-cc6a6842ce3d
+- Clock-out [2026-10-29 Thu 13:05]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1893f-2c51-7912-abfd-cc6a6842ce3d
+- Card state STARTED → DONE [2026-10-29 Thu 13:06]
+  Note: efb0b0bb
   Agent: opus-5.5-medium
   Session-ID: 247d8ca2-7c8d-4f47-b1f9-8e789f939a22
 :END:
@@ -52,20 +79,87 @@ Out of scope: the allocator choice, the 16 MiB tolerance, other browser
 checks.
 
 Done when:
-- [ ] The reuse predicate is a function with a test where growing peaks
+- [X] The reuse predicate is a function with a test where growing peaks
   fail at every accepted round count, and a round without memory samples
   fails.
-- [ ] =--require-reuse= refuses fewer than three rounds with a clear
+- [X] =--require-reuse= refuses fewer than three rounds with a clear
   message.
 
 Stop and record if: the warm-up round count needs to change for the
 recorded figures; ask before changing the documented invocation.
 
-* TODO Reuse check over distinct rounds
+* DONE Reuse check over distinct rounds
 :PROPERTIES:
 :ID: org:01a16202-789e-73a5-b57d-f4b1a437a83b
 :ADDED: [2026-10-21 Wed 22:08]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-29 Thu 13:05] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1893f-2c51-7912-abfd-cc6a6842ce3d
+:END:
 
 Require at least three rounds with =--require-reuse= and reject rounds with
 no finite peak before comparing.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a1893f-a77c-77de-b91b-ea6e98853d20
+:ADDED: [2026-10-29 Thu 13:00]
+:END:
+The [[file-rev:0a332020:browser-demo/memory-check.cjs][memory observer]] owns round grouping and the only reuse comparison.
+A concept search found its =memory_kib= peak calculation and comparison,
+the separate allocator probe, and sample-presence checks in the browser
+acceptance check; neither implements this reuse predicate. The existing
+=clock.test.cjs= tests a different helper; no memory observer helper test
+exists. Keep the shared reuse predicate in the memory observer itself.
+
+Reject fewer than three rounds when reuse is required, before launching the
+browser. Extract the existing comparison into a predicate that requires
+finite peaks for every round and compares the final peak with round two
+using the unchanged tolerance. Exercise the predicate in the allowed observer
+file with Node's test runner: all accepted round counts with growing peaks,
+missing samples, and passing bounded reuse. Check the CLI rejection and
+retain the documented ten-round invocation and warm-up baseline. Update
+the browser documentation if needed, run the relevant Node checks and the
+protocol's required Rust and documentation gates, then report the result.
+
+** Plan review 2026-10-29
+:PROPERTIES:
+:ID: org:01a18941-9337-7545-93ac-4cd2f3488d30
+:ADDED: [2026-10-29 Thu 13:02]
+:END:
+Accepted at =23f57889=; no defects found. No builds or browser runs.
+
+The plan extracts the existing comparison in
+[[file-rev:23f57889:browser-demo/memory-check.cjs][the memory observer]]
+into one reuse predicate instead of introducing another observer or harness.
+No existing memory-predicate helper test was found; =clock.test.cjs= covers a
+different owner. Testing the predicate in the permitted observer file keeps
+this change within scope. Keep the pure Node checks separate from executing
+the browser body so the function can be exercised without a live viewer.
+
+The CLI rejects fewer than three rounds only when reuse is required, before
+browser launch. Tests should cover accepted counts three through twenty-five
+with a final-minus-round-two increase exceeding the unchanged 16 MiB tolerance,
+missing/nonfinite peaks in each round position, and bounded reuse that passes.
+The predicate must reject invalid peaks before comparison, including an invalid
+warm-up round; a same-entry or missing-sample comparison cannot pass vacuously.
+Ordinary two-round observation can remain available without the reuse claim.
+
+Round two remains the baseline and the documented ten-round invocation stays
+unchanged. This preserves the recorded figures and avoids the warm-up-policy
+stop condition. No allocator change, tolerance change or second check harness
+is proposed. The planned Node checks and documentation updates cover the gate.
+
+** Result
+:PROPERTIES:
+:ID: org:01a18944-67b1-711e-8af5-665a315c1b8d
+:ADDED: [2026-10-29 Thu 13:05]
+:END:
+The observer rejects fewer than three reuse rounds and any round without a
+finite peak. It retains round two as the warm-up baseline and the 16 MiB
+tolerance. The focused Node tests cover every accepted round count, missing
+peaks and the early command-line rejection. The Node checks, formatting,
+clippy and full workspace tests passed on =efb0b0bb=. No browser workload
+was run; the change is covered by the observer's focused checks.
