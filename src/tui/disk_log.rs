@@ -145,9 +145,7 @@ impl DiskLog {
     pub(super) fn shutdown(mut self, deadline: Duration) -> u64 {
         self.sender.take();
         if self.finished.recv_timeout(deadline).is_ok() {
-            if let Some(writer) = self.writer.take() {
-                let _ = writer.join();
-            }
+            self.writer.take();
             0
         } else {
             self.writer.take();

@@ -468,34 +468,47 @@ fn fifo_is_rejected_and_failure_is_reported_once() {
 
 #[test]
 fn quit_deadline_counts_in_flight_and_queued_records() {
-    let (sender, receiver) = sync_channel(2);
-    let (finished_tx, finished) = crate::worker::ui_channel(crate::wake::LOG_RESULTS);
-    let (release, held) = channel();
-    let (started_tx, started) = channel();
-    let pending = Arc::new(AtomicU64::new(2));
-    let writer = std::thread::spawn(move || {
-        let _in_flight = receiver.recv().unwrap();
-        started_tx.send(()).unwrap();
-        held.recv().unwrap();
-        let _ = finished_tx.publish(());
-    });
-    sender.send("in flight".to_owned()).unwrap();
-    sender.send("queued".to_owned()).unwrap();
-    started.recv_timeout(Duration::from_secs(2)).unwrap();
-    let (_, failure) = crate::worker::ui_channel(crate::wake::LOG_RESULTS);
-    let disk = DiskLog {
-        sender: Some(sender),
-        dropped: Arc::new(AtomicU64::new(0)),
-        failure,
-        writer: Some(writer),
-        finished,
-        pending,
-        context: Context::default(),
-    };
-    let start = std::time::Instant::now();
-    assert_eq!(disk.shutdown(Duration::from_millis(20)), 2);
-    assert!(start.elapsed() < Duration::from_secs(1));
-    release.send(()).unwrap();
+    for acknowledge_before_exit in [false, true] {
+        let (sender, receiver) = sync_channel(2);
+        let (finished_tx, finished) = crate::worker::ui_channel(crate::wake::LOG_RESULTS);
+        let (release, held) = channel();
+        let (started_tx, started) = channel();
+        let pending = Arc::new(AtomicU64::new(2));
+        let writer_pending = pending.clone();
+        let writer = std::thread::spawn(move || {
+            let _in_flight = receiver.recv().unwrap();
+            if acknowledge_before_exit {
+                writer_pending.store(0, Ordering::Release);
+                let _ = finished_tx.publish(());
+            }
+            started_tx.send(()).unwrap();
+            held.recv().unwrap();
+        });
+        sender.send("in flight".to_owned()).unwrap();
+        sender.send("queued".to_owned()).unwrap();
+        started.recv_timeout(Duration::from_secs(2)).unwrap();
+        let (_, failure) = crate::worker::ui_channel(crate::wake::LOG_RESULTS);
+        let disk = DiskLog {
+            sender: Some(sender),
+            dropped: Arc::new(AtomicU64::new(0)),
+            failure,
+            writer: Some(writer),
+            finished,
+            pending,
+            context: Context::default(),
+        };
+        let (result_tx, result_rx) = channel();
+        let shutdown = std::thread::spawn(move || {
+            result_tx
+                .send(disk.shutdown(Duration::from_millis(20)))
+                .unwrap();
+        });
+        let result = result_rx.recv_timeout(Duration::from_millis(100));
+        release.send(()).unwrap();
+        shutdown.join().unwrap();
+        let expected = if acknowledge_before_exit { 0 } else { 2 };
+        assert_eq!(result.unwrap(), expected);
+    }
 }
 
 #[cfg(unix)]
