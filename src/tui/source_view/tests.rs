@@ -7694,11 +7694,38 @@ fn comment_link_bare_search_visits_linearly() {
                 &raw,
                 0,
                 Some(&crate::mode::CommonCommentLinks),
-                |bytes| visited += bytes,
+                |search, bytes| {
+                    if search == super::CommentSearch::BareUrl {
+                        visited += bytes;
+                    }
+                },
             );
             assert_eq!(links.links.len(), count + usize::from(!suffix.is_empty()));
             assert!(visited <= 2 * raw.len(), "{count}, {suffix:?}: {visited}");
         }
+    }
+}
+
+#[test]
+fn comment_link_absent_bracket_search_visits_linearly() {
+    for count in [128, 512, 2048] {
+        let raw = format!("// {}", "https://x.org ".repeat(count));
+        let mut opener_searches = 0;
+        let mut opener_bytes = 0;
+        let links = CommentLinks::parse_with_work(
+            &raw,
+            0,
+            Some(&crate::mode::CommonCommentLinks),
+            |search, bytes| {
+                if search == super::CommentSearch::BracketOpener {
+                    opener_searches += 1;
+                    opener_bytes += bytes;
+                }
+            },
+        );
+        assert_eq!(links.links.len(), count);
+        assert_eq!(opener_searches, 1, "{count}");
+        assert!(opener_bytes <= raw.len(), "{count}: {opener_bytes}");
     }
 }
 

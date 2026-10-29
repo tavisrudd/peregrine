@@ -577,6 +577,12 @@ struct CommentLinks {
     hidden: Vec<Range<usize>>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum CommentSearch {
+    BracketOpener,
+    BareUrl,
+}
+
 struct StyledSourceRow {
     text: String,
     links: CommentLinks,
@@ -624,14 +630,14 @@ impl CommentLinks {
         origin: usize,
         syntax: Option<&dyn crate::mode::CommentLinks>,
     ) -> Self {
-        Self::parse_with_work(raw, origin, syntax, |_| {})
+        Self::parse_with_work(raw, origin, syntax, |_, _| {})
     }
 
     fn parse_with_work(
         raw: &str,
         origin: usize,
         syntax: Option<&dyn crate::mode::CommentLinks>,
-        mut visited: impl FnMut(usize),
+        mut visited: impl FnMut(CommentSearch, usize),
     ) -> Self {
         let raw = raw.trim_end_matches(['\r', '\n']);
         let mut found = Self::default();
@@ -642,17 +648,28 @@ impl CommentLinks {
         let mut column = origin;
         let mut column_at = 0;
         let mut brackets = true;
-        // Outer None means unsearched; inner None retains a failed search.
+        // Outer None means unsearched; inner None retains a failed opener search.
+        let mut bracket_candidate = None;
+        // Outer None means unsearched; inner None retains a failed URL search.
         let mut bare = None;
         loop {
-            let bracket = brackets.then(|| raw[cursor..].find("[[")).flatten();
+            if brackets
+                && bracket_candidate.is_none_or(|candidate: Option<usize>| {
+                    candidate.is_some_and(|open| open < cursor)
+                })
+            {
+                visited(CommentSearch::BracketOpener, raw.len() - cursor);
+                bracket_candidate = Some(raw[cursor..].find("[[").map(|at| cursor + at));
+            }
             if bare.is_none_or(|candidate: Option<(usize, usize)>| {
                 candidate.is_some_and(|(start, _)| start < cursor)
             }) {
-                bare = Some(next_bare_url(raw, cursor, &mut visited));
+                bare = Some(next_bare_url(raw, cursor, &mut |bytes| {
+                    visited(CommentSearch::BareUrl, bytes)
+                }));
             }
-            let (start, end, shown, target) = match (bracket.map(|at| cursor + at), bare.flatten())
-            {
+            let bracket = brackets.then(|| bracket_candidate.flatten()).flatten();
+            let (start, end, shown, target) = match (bracket, bare.flatten()) {
                 (Some(open), bare) if bare.is_none_or(|(url, _)| open < url) => {
                     let Some(close) = crate::render::org_link_close(&raw[open + 2..]) else {
                         brackets = false;
