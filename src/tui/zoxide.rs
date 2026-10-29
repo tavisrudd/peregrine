@@ -197,6 +197,7 @@ pub(super) struct Menu {
     pub(super) cancel_pick: bool,
     origin: BufferKey,
     owner: WindowRef,
+    origin_witness: Option<super::buffer_store::IdentityWitness>,
     entries: EntryWindow,
     validation: Option<WorkerJob<Destination>>,
     ready: Action,
@@ -230,6 +231,7 @@ impl Menu {
             cancel_pick: false,
             origin,
             owner: window,
+            origin_witness: None,
             entries,
             validation: None,
             ready: Action::Keep,
@@ -241,6 +243,20 @@ impl Menu {
     }
     pub(super) fn applicable(&self, nav: &Navigation) -> bool {
         self.owner == nav.selected_window_ref() && nav.shows(&self.origin)
+    }
+    pub(super) fn capture_origin(&mut self, nav: &Navigation) {
+        self.origin_witness = nav
+            .displayed_identity
+            .as_ref()
+            .map(|identity| identity.witness());
+    }
+    pub(super) fn admission_applicable(&self, nav: &Navigation) -> bool {
+        self.applicable(nav)
+            && self.origin_witness.as_ref().is_some_and(|witness| {
+                nav.displayed_identity
+                    .as_ref()
+                    .is_some_and(|identity| witness.matches(identity))
+            })
     }
     pub(super) fn layout(&self, size: ScreenSize) -> FrameLayout {
         let mut request = LayoutRequest::for_screen(

@@ -2144,6 +2144,10 @@ impl EntryWindow {
     }
     /// The adapter supplies candidate identities; Preview owns admission,
     /// preparation, cancellation and bounded retention.
+    pub(super) fn cancel_preview_prefetch(&mut self) {
+        self.preview.cancel_prefetch();
+    }
+
     pub(super) fn prefetch_preview_after_present(&mut self) -> bool {
         self.preview.set_prefetch_generation([
             self.revision,

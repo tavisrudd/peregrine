@@ -1771,23 +1771,58 @@ impl Navigation {
         entries.directory_speculation(key)
     }
 
+    pub(super) fn entry_host_applicable(&self, size: super::ScreenSize) -> bool {
+        self.entry_origin_key(size, self.major_mode()).is_some()
+    }
+
     /// Preparation starts only after successful presentation, with one job.
+    #[cfg(test)]
     pub(super) fn after_entry_present(&mut self, size: super::ScreenSize) {
+        self.after_entry_present_host(size, None, true);
+    }
+
+    pub(super) fn after_entry_present_host(
+        &mut self,
+        size: super::ScreenSize,
+        overlay_entries: Option<&mut super::entry_view::EntryWindow>,
+        navigation_visible: bool,
+    ) {
         self.disposal.after_present();
-        if let Some(entries) = &mut self.app.entries {
+        let origin = self.entry_origin_key(size, self.major_mode());
+        let directory = if let Some(entries) = overlay_entries.as_deref() {
+            origin.and_then(|key| entries.directory_speculation(key))
+        } else if navigation_visible {
+            self.directory_prefetch_key(size)
+        } else {
+            None
+        };
+        let matches = directory
+            .as_ref()
+            .is_some_and(|key| self.entry_prefetch.directory_matches(key));
+        let directory = if matches {
+            None
+        } else {
+            directory.map(|key| key.owned())
+        };
+        let has_entries =
+            overlay_entries.is_some() || (navigation_visible && self.app.entries.is_some());
+        let entries = overlay_entries.or({
+            if navigation_visible {
+                self.app.entries.as_mut()
+            } else {
+                None
+            }
+        });
+        if let Some(entries) = entries {
             if entries.prefetch_preview_after_present() {
                 self.optional_dirty |= super::frame_state::PREVIEW_READY_DIRTY;
             }
         }
-        if self.app.entries.is_some() {
-            let key = self.directory_prefetch_key(size);
-            if key
-                .as_ref()
-                .is_some_and(|key| self.entry_prefetch.directory_matches(key))
-            {
+        if has_entries {
+            if matches {
                 return;
             }
-            let Some(key) = key.map(|key| key.owned()) else {
+            let Some(key) = directory else {
                 self.entry_prefetch.reconcile(None);
                 return;
             };
@@ -1795,6 +1830,10 @@ impl Navigation {
             self.entry_prefetch.prepare_directories(key, move |permit| {
                 super::entry_view::prepare_speculative_directories(work_key, permit)
             });
+            return;
+        }
+        if !navigation_visible {
+            self.entry_prefetch.reconcile(None);
             return;
         }
         if !self.entry_prefetch.enabled() {

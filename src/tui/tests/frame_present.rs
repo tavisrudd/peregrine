@@ -2391,6 +2391,74 @@ fn entry_with_prefetched_neighbour(name: &str, width: usize, selected: &str) -> 
 }
 
 #[test]
+fn presented_zoxide_admits_and_paints_a_prefetched_neighbour() {
+    use super::super::{keymap::Command, zoxide};
+    use std::sync::atomic::Ordering;
+    if !crate::test_fixtures::run_isolated(
+        "tui::frame_state::tests::presented_zoxide_admits_and_paints_a_prefetched_neighbour",
+        |_| {},
+    ) { return; }
+    let fixture = Fixture::new("zoxide-prefetched-frame");
+    for name in ["choice-one", "choice-two"] {
+        fs::create_dir_all(fixture.path(name)).unwrap();
+        fs::write(fixture.path(&format!("{name}/{name}-marker.org")), "* Marker\n").unwrap();
+    }
+    fs::create_dir_all(fixture.path("zoxide")).unwrap();
+    fs::write(fixture.path("zoxide/db.txt"), format!("0\t1\t{}\n0\t1\t{}\n",
+        fixture.path("choice-one").display(), fixture.path("choice-two").display())).unwrap();
+    zoxide::capture_startup_settings(std::sync::Arc::new(zoxide::Settings::from_environment(
+        |name| (name == "_ZO_DATA_DIR").then(|| fixture.path("zoxide").into_os_string()),
+        Some(fixture.root.clone()),
+    )));
+    for width in [100, 54] {
+        let mut session = session(&fixture, width);
+        session.navigation.entry_prefetch = super::super::entry_view::speculative::SpeculativeOpen::new(true);
+        let mut menu = zoxide::Menu::new(fixture.root.clone(), session.navigation.key(),
+            session.navigation.selected_window_ref(), None, session.frame.display.surface, String::new());
+        menu.capture_origin(&session.navigation);
+        let deadline = Instant::now() + std::time::Duration::from_secs(10);
+        while !menu.entries_mut().acceptance_ready() {
+            menu.poll();
+            assert!(Instant::now() < deadline);
+            std::thread::yield_now();
+        }
+        menu.entries_mut().preview_for_test().settle_for_test();
+        session.frame.input.overlay = Overlay::Zoxide(Box::new(menu));
+        let Overlay::Zoxide(menu) = &mut session.frame.input.overlay else { unreachable!() };
+        assert!(!menu.entries_mut().preview_for_test().prefetch_pending());
+        let draft = frame_present::prepare_owned(&mut session, false, true).unwrap().unwrap();
+        let mut failed = TestOutput::new();
+        failed.fail_flush = true;
+        assert!(frame_present::publish(PresentFacets { navigation: &mut session.navigation,
+            frame: &mut session.frame, messages: &mut session.messages }, &mut failed, draft, None).is_err());
+        let Overlay::Zoxide(menu) = &mut session.frame.input.overlay else { unreachable!() };
+        assert!(!menu.entries_mut().preview_for_test().prefetch_pending());
+        publish_checked(&mut session, "zoxide host before neighbour admission");
+        super::super::after_entry_present(&mut session);
+        assert!(!session.navigation.entry_prefetch.has_ticket_for_test(), "zoxide directory preparation is ineligible");
+        let Overlay::Zoxide(menu) = &mut session.frame.input.overlay else { unreachable!() };
+        assert!(menu.entries_mut().preview_for_test().prefetch_pending(), "presented menu admits neighbour");
+        menu.entries_mut().preview_for_test().settle_prefetch_for_test();
+        super::super::after_entry_present(&mut session);
+        let Overlay::Zoxide(menu) = &mut session.frame.input.overlay else { unreachable!() };
+        menu.entries_mut().preview_for_test().settle_prefetch_for_test();
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..100 { super::super::after_entry_present(&mut session); }
+        });
+        assert_eq!(allocations, 0, "exhausted overlay admission");
+        let Overlay::Zoxide(menu) = &mut session.frame.input.overlay else { unreachable!() };
+        assert!(!menu.entries_mut().preview_for_test().prefetch_pending());
+        let gate = menu.entries_mut().preview_for_test().gate_requests_for_test();
+        menu.entries_mut().named_command(Command::MenuNext);
+        assert!(!gate.1.load(Ordering::Acquire), "neighbour uses the prepared provider");
+        publish_checked(&mut session, "prefetched zoxide selection");
+        let Overlay::Zoxide(menu) = &mut session.frame.input.overlay else { unreachable!() };
+        assert!(!menu.entries_mut().preview_for_test().foreground_pending_for_test());
+        assert!((0..29).any(|row| session.frame.display.canvas.row_text(row).contains("choice-two-marker")));
+    }
+}
+
+#[test]
 fn prefetched_entry_paints_in_its_first_selection_frame_without_validation_or_load() {
     use super::super::keymap::Command;
     use std::sync::atomic::Ordering;
@@ -2890,6 +2958,25 @@ fn opened_young_preview_after_disk_edit(entry: bool, same_buffer: Option<bool>) 
         changed,
         "the opened provider must become current through monitor publication"
     );
+}
+
+#[test]
+fn covered_entry_retires_speculation_and_does_not_restart_it() {
+    let (_fixture, mut runtime, _) = entry_with_prefetched_neighbour("covered-entry-prefetch", 100, "b.org");
+    let key = runtime.navigation.key();
+    runtime.frame.input.overlay = Overlay::FilePicker(Box::new(
+        super::super::file_picker::FilePicker::new(&key.0, &[], key.clone()),
+    ));
+    super::super::preview::poll_frame_boundary(&mut runtime);
+    super::super::after_entry_present(&mut runtime);
+    let preview = runtime.navigation.app.entries.as_mut().unwrap().preview_for_test();
+    assert!(!preview.prefetch_pending());
+    assert!(preview.needs_prefetch());
+    let (_, allocations) = crate::alloc_count::count_allocations(|| {
+        for _ in 0..100 { super::super::after_entry_present(&mut runtime); }
+    });
+    assert_eq!(allocations, 0);
+    assert!(!runtime.navigation.entry_prefetch.has_ticket_for_test());
 }
 
 #[test]

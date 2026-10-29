@@ -4328,6 +4328,7 @@ fn open_zoxide_menu(runtime: &mut frame_state::SessionRuntime, query: String, ca
         runtime.frame.display.surface,
         query,
     );
+    menu.capture_origin(&runtime.navigation);
     menu.cancel_pick = cancel_pick;
     runtime.frame.input.overlay = Overlay::Zoxide(Box::new(menu));
     runtime.frame.display.redraw = true;
@@ -4755,6 +4756,38 @@ enum EntryPoll {
     Quit,
 }
 
+fn reconcile_entry_hosts(runtime: &mut frame_state::SessionRuntime) {
+    let live = runtime
+        .navigation
+        .entry_host_applicable(runtime.frame.display.surface);
+    if !runtime.frame.input.overlay.is_none() || !live {
+        if let Some(entries) = &mut runtime.navigation.app.entries {
+            entries.cancel_preview_prefetch();
+        }
+    }
+    if let Overlay::Zoxide(menu) = &mut runtime.frame.input.overlay {
+        if !live || !menu.admission_applicable(&runtime.navigation) {
+            menu.entries_mut().cancel_preview_prefetch();
+        }
+    }
+}
+
+fn after_entry_present(runtime: &mut frame_state::SessionRuntime) {
+    reconcile_entry_hosts(runtime);
+    let size = runtime.frame.display.surface;
+    let live = runtime.navigation.entry_host_applicable(size);
+    let visible = runtime.frame.input.overlay.is_none() && live;
+    let entries = match &mut runtime.frame.input.overlay {
+        Overlay::Zoxide(menu) if live && menu.admission_applicable(&runtime.navigation) => {
+            Some(menu.entries_mut())
+        }
+        _ => None,
+    };
+    runtime
+        .navigation
+        .after_entry_present_host(size, entries, visible);
+}
+
 // Keep the frame-word return before layout and owner extraction.
 #[inline(always)]
 fn poll_entry_early(
@@ -4764,6 +4797,7 @@ fn poll_entry_early(
     if runtime.frame.optional_dirty & frame_state::PREVIEW_READY_DIRTY == 0 {
         return EntryPoll::Keep;
     }
+    reconcile_entry_hosts(runtime);
     runtime.frame.optional_dirty &= !frame_state::PREVIEW_READY_DIRTY;
     let entry_layout = (runtime.navigation.app.entries.is_some()
         || matches!(runtime.frame.input.overlay, Overlay::Zoxide(_)))
@@ -5911,9 +5945,7 @@ fn run_core_loop(
                     if let Some(loading) = presented.startup_buffers {
                         runtime.navigation.startup_buffers = Some(loading);
                     }
-                    runtime
-                        .navigation
-                        .after_entry_present(runtime.frame.display.surface);
+                    after_entry_present(runtime);
                     if let Some(link) = presented.link {
                         let activation = LinkActivation {
                             link: link.target,

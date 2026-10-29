@@ -1222,8 +1222,9 @@ to [[file:../../notes/C365/index.org][the mouse-command migration]].
   takes the ordinary load. Missing complete snapshots retain the existing
   missing-file policy. Selection generation rejects cancelled validation;
   the candidate remains off screen until validation and readiness complete.
-  Directory-mode neighbour prefetch uses this same engine. After a successful
-  presentation, the entry adapter supplies at most one target on each side
+  Entry neighbour prefetch uses this same engine. After a successful
+  presentation, the frame selects the applicable focused entry host, including
+  an applicable zoxide overlay, and its adapter supplies at most one target on each side
   through the selected-row target constructor. One low-priority WorkerJob loads
   one neighbour through the ordinary loader and readiness primitive. Normal
   owner collection advances unfinished preparation; there is no worker wait
@@ -1240,7 +1241,8 @@ to [[file:../../notes/C365/index.org][the mouse-command migration]].
   once per applicable key, including failures. Foreground loading cancels the
   speculative job without waiting. Selected preview events record
   =ov.preview.prefetch_hit=; idle speculation creates no interaction sample.
-  Other host adapters, including the zoxide menu, remain deferred.
+  A covering overlay cancels the underlying entry's speculative work before
+  collection; an inapplicable zoxide origin cancels its own speculation.
   Entry frame regressions exercise each neighbouring direction at desktop and
   phone widths, holding the ordinary loader so a previous selection cannot
   masquerade as a speculative hit. Repeated post-presentation admission after
@@ -1811,7 +1813,8 @@ Appending the separator may grow a worker-prepared matching string; the cold
 allocation and query CPU cost is recorded on [[file:../../notes/C461/index.org][the separator-matching card]].
 The existing summary worker allocation ceiling remains unchanged.
 
-After a successful screen flush, the session's speculative entry owner prepares
+After a successful screen flush, the frame selects one applicable entry host and
+the session's speculative entry owner prepares
 the parent and selected child of an ordinary directory view in one job. Its
 ticket includes the target roots, buffer runtime, frame/window, provider,
 policy, selection, screen size and theme generation. Unchanged post-frame

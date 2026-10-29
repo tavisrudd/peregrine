@@ -711,6 +711,7 @@ pub(super) fn candidate_for_test(request: Request) -> OwnedBuffer {
 /// their already-ready result belongs to this frame rather than the next one.
 /// Each owner is polled once, without waiting or draining until completion.
 pub(super) fn poll_frame_boundary(runtime: &mut super::frame_state::SessionRuntime) -> bool {
+    super::reconcile_entry_hosts(runtime);
     let interval = runtime.frame.display.frame_rate.interval();
     let layout = runtime.navigation.app.frame_layout();
     let mut changed = false;

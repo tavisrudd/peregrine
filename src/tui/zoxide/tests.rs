@@ -88,6 +88,17 @@ fn menu_applicability_borrows_registered_and_fallback_identity() {
     let mut menu = menu(Snapshot::empty(path.clone()), &SOURCE);
     menu.origin = nav.key();
     menu.owner = nav.selected_window_ref();
+    menu.capture_origin(&nav);
+    assert!(menu.admission_applicable(&nav));
+    let original = nav.displayed_identity.take().unwrap();
+    nav.displayed_identity = Some(super::super::buffer_store::ProviderIdentity::provisional(
+        nav.key().into(),
+    ));
+    assert!(
+        !menu.admission_applicable(&nav),
+        "a replacement runtime cannot inherit admission"
+    );
+    nav.displayed_identity = Some(original);
     for fallback in [false, true] {
         if fallback {
             let id = nav
@@ -98,6 +109,10 @@ fn menu_applicability_borrows_registered_and_fallback_identity() {
                 .unwrap()
                 .buffer;
             nav.store.kill(id).unwrap();
+            assert!(!nav.entry_host_applicable(ScreenSize {
+                width: 100,
+                height: 30
+            }));
         }
         let (_, allocations) = crate::alloc_count::count_allocations(|| {
             for _ in 0..100 {
@@ -185,6 +200,7 @@ fn menu(snapshot: Snapshot, source: &'static dyn EntrySource) -> Menu {
             frame: super::super::window::FrameId(0),
             window: super::super::window::WindowId::FIRST,
         },
+        origin_witness: None,
         entries,
         validation: None,
         ready: Action::Keep,
