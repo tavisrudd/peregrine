@@ -389,7 +389,7 @@ mod tests {
         assert_eq!(view.viewport_readiness.computations.get(), 3);
 
         let complete = Arc::clone(&view.cache[&0]);
-        view.store_chunk_rows(0, Some(vec![0]), Arc::clone(&complete), None, true);
+        view.store_chunk_rows(0, Some(vec![0]), Arc::clone(&complete), None);
         assert!(
             !view.first_viewport_ready(),
             "new partial coverage invalidates true"
@@ -397,7 +397,7 @@ mod tests {
         assert_eq!(view.viewport_readiness.computations.get(), 4);
         assert!(!view.first_viewport_ready());
         assert_eq!(view.viewport_readiness.computations.get(), 4);
-        view.store_chunk_rows(0, None, complete, None, false);
+        view.store_chunk_rows(0, None, complete, None);
         assert!(
             view.first_viewport_ready(),
             "new complete coverage invalidates false"

@@ -67,19 +67,19 @@ struct ServiceState {
     epoch: usize,
     subscribers: HashMap<u64, Subscriber>,
     ready: HashMap<usize, HighlightResult>,
-    /// Approximate rows of chunks with no exact rows yet, by chunk: never
-    /// readiness, but replayed to a window that asks for the chunk later, so
+    /// Approximate rows by chunk: never readiness, but replayed to a window
+    /// that asks for the chunk when its exact rows do not cover the demand, so
     /// a second window need not wait for exact rows the first one drew
     /// without.
     provisional: HashMap<usize, HighlightResult>,
     complete: Option<HighlightResult>,
     theme: SyntaxColours,
-    results: crate::worker::UiReceiver<SourcePublication>,
     disconnected: bool,
     outline: OutlineWork,
 }
 pub(super) struct SourceService {
     requests: mpsc::Sender<WorkerInput>,
+    results: Mutex<crate::worker::UiReceiver<SourcePublication>>,
     state: Mutex<ServiceState>,
     publications: Arc<AtomicU64>,
     collected: AtomicU64,
@@ -124,15 +124,9 @@ impl SourceService {
             worker: requests.clone(),
         });
         let publications = Arc::new(AtomicU64::new(0));
-        spawn_highlight_worker_recording(
-            setup,
-            input,
-            output,
-            token.clone(),
-            Some(publications.clone()),
-        )?;
         let service = Arc::new(Self {
             requests,
+            results: Mutex::new(results),
             publications,
             collected: AtomicU64::new(0),
             state: Mutex::new(ServiceState {
@@ -145,11 +139,18 @@ impl SourceService {
                 provisional: HashMap::new(),
                 complete: None,
                 theme,
-                results,
                 disconnected: false,
                 outline,
             }),
         });
+        spawn_highlight_worker_recording(
+            setup,
+            input,
+            output,
+            token,
+            Some(service.publications.clone()),
+            Arc::downgrade(&service),
+        )?;
         Ok(service.attach())
     }
     pub(super) fn attach(
@@ -308,6 +309,49 @@ impl SourceService {
             approximate: *approximate,
         })
     }
+    /// Merge before publication on the syntax actor. The state lock is held
+    /// only to snapshot and install references; row copying stays off the UI.
+    pub(super) fn prepare_publication(&self, result: HighlightResult) -> Option<HighlightResult> {
+        let (epoch, theme) = result.identity();
+        let previous = {
+            let state = self.state.lock().expect("source service is not poisoned");
+            if epoch != state.epoch || theme != state.theme {
+                return None;
+            }
+            match &result {
+                HighlightResult::Chunk {
+                    chunk,
+                    approximate: true,
+                    ..
+                } => state.provisional.get(chunk).cloned(),
+                HighlightResult::Chunk { chunk, .. } => state.ready.get(chunk).cloned(),
+                _ => None,
+            }
+        };
+        let merged = previous
+            .as_ref()
+            .and_then(|old| Self::merge(old, &result))
+            .unwrap_or(result);
+        let mut state = self.state.lock().expect("source service is not poisoned");
+        if epoch != state.epoch || theme != state.theme {
+            return None;
+        }
+        let (old_ready, old_provisional) = match &merged {
+            HighlightResult::Chunk {
+                chunk,
+                approximate: true,
+                ..
+            } => (None, state.provisional.insert(*chunk, merged.clone())),
+            HighlightResult::Chunk { chunk, .. } => (
+                state.ready.insert(*chunk, merged.clone()),
+                state.provisional.remove(chunk),
+            ),
+            HighlightResult::FullComplete(..) => (state.complete.replace(merged.clone()), None),
+        };
+        drop(state);
+        drop((old_ready, old_provisional));
+        Some(merged)
+    }
     fn ingest(state: &mut ServiceState, result: HighlightResult) {
         let (epoch, theme) = result.identity();
         if epoch != state.epoch || theme != state.theme {
@@ -322,32 +366,10 @@ impl SourceService {
                 ..
             }
         );
-        match &result {
-            HighlightResult::Chunk { chunk, .. } if approximate => {
-                if !state.ready.contains_key(chunk) {
-                    // Rows of a partial approximation join the chunk's
-                    // earlier approximate rows.
-                    let merged = state
-                        .provisional
-                        .get(chunk)
-                        .and_then(|previous| Self::merge(previous, &result))
-                        .unwrap_or_else(|| result.clone());
-                    state.provisional.insert(*chunk, merged);
-                }
-            }
-            HighlightResult::Chunk { chunk, .. } => {
-                state.provisional.remove(chunk);
-                let ready = state
-                    .ready
-                    .get(chunk)
-                    .and_then(|previous| Self::merge(previous, &result))
-                    .unwrap_or_else(|| result.clone());
-                state.ready.insert(*chunk, ready);
-            }
-            HighlightResult::FullComplete(..) => state.complete = Some(result.clone()),
-        }
         let delivered = match &result {
-            HighlightResult::Chunk { chunk, .. } if !approximate => state.ready.get(chunk).unwrap(),
+            HighlightResult::Chunk { chunk, .. } if !approximate => {
+                state.ready.get(chunk).unwrap_or(&result)
+            }
             HighlightResult::Chunk { chunk, .. } => state.provisional.get(chunk).unwrap_or(&result),
             _ => &result,
         };
@@ -563,7 +585,7 @@ impl SourceDemand {
             .lock()
             .expect("source service is not poisoned");
         for _ in 0..MAX_RESULTS_PER_POLL {
-            let receipt = state.results.try_recv();
+            let receipt = self.service.results.lock().unwrap().try_recv();
             match self.service.consume(&mut state, receipt) {
                 Ok(()) => {}
                 Err(mpsc::TryRecvError::Empty) => {
@@ -729,7 +751,7 @@ impl SourceDemand {
             .lock()
             .expect("source service is not poisoned");
         loop {
-            let receipt = state.results.try_recv();
+            let receipt = self.service.results.lock().unwrap().try_recv();
             if self.service.consume(&mut state, receipt).is_err() {
                 break;
             }
@@ -777,12 +799,13 @@ impl SourceDemand {
 
     #[cfg(test)]
     pub(super) fn wait(&self) {
+        let receipt = self.service.results.lock().unwrap().recv();
         let mut state = self
             .service
             .state
             .lock()
             .expect("source service is not poisoned");
-        match state.results.recv() {
+        match receipt {
             Ok(publication) => {
                 let _ = self.service.consume(&mut state, Ok(publication));
             }

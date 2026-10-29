@@ -251,3 +251,56 @@ fn source_service_and_opener_publish_directly_without_sigwinch() {
     };
     assert_eq!(pending, 0, "ordinary producers sent SIGWINCH");
 }
+
+#[test]
+fn provisional_partial_rows_remain_available_beside_exact_peer_rows() {
+    let (_outline_output, outline_results) = crate::worker::ui_channel(crate::wake::SOURCE_RESULTS);
+    let (demand, _results) = service::SourceService::start(
+        setup(4),
+        Arc::new(()),
+        service::OutlineWork::new(outline_results, None),
+    )
+    .unwrap();
+    let service = demand.service();
+    let result = |offset, approximate| {
+        let mut rows = vec![String::new(); 4];
+        rows[offset] = format!("row {offset}");
+        HighlightResult::Chunk {
+            epoch: 0,
+            chunk: 0,
+            visible: Some(vec![offset]),
+            rows: Ok(Arc::new(rows)),
+            typed: None,
+            syntax: SyntaxColours::default(),
+            approximate,
+        }
+    };
+    service.prepare_publication(result(0, false)).unwrap();
+    service.prepare_publication(result(1, true)).unwrap();
+    let HighlightResult::Chunk {
+        visible,
+        rows: Ok(rows),
+        ..
+    } = service.prepare_publication(result(2, true)).unwrap()
+    else {
+        panic!("partial provisional rows");
+    };
+    assert_eq!(visible, Some(vec![1, 2]));
+    assert_eq!(
+        (&rows[1], &rows[2]),
+        (&"row 1".to_owned(), &"row 2".to_owned())
+    );
+    let HighlightResult::Chunk {
+        visible,
+        rows: Ok(rows),
+        ..
+    } = service.prepare_publication(result(3, false)).unwrap()
+    else {
+        panic!("partial exact rows");
+    };
+    assert_eq!(visible, Some(vec![0, 3]));
+    assert_eq!(
+        (&rows[0], &rows[3]),
+        (&"row 0".to_owned(), &"row 3".to_owned())
+    );
+}

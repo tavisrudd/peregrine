@@ -983,6 +983,7 @@ fn spawn_highlight_worker_recording(
     results: crate::worker::UiSender<service::SourcePublication>,
     token: Arc<()>,
     publications: Option<Arc<AtomicU64>>,
+    service: std::sync::Weak<service::SourceService>,
 ) -> io::Result<()> {
     let context = crate::event_trace::current();
     let notification =
@@ -1002,6 +1003,12 @@ fn spawn_highlight_worker_recording(
                 context,
                 &mut notification,
                 move |result, requested| {
+                    let Some(service) = service.upgrade() else {
+                        return false;
+                    };
+                    let Some(result) = service.prepare_publication(result) else {
+                        return true;
+                    };
                     publish_highlight_result_recorded(
                         &results,
                         result,
@@ -6118,16 +6125,13 @@ impl SourceView {
         }
     }
 
-    /// Install highlighted rows for `chunk`: only the `visible` offsets, or
-    /// every row. With `reset`, rows outside `visible` stop counting as
-    /// ready, because they were approximate.
+    /// Adopt the actor's complete snapshot of the ready rows of a chunk.
     fn store_chunk_rows(
         &mut self,
         chunk: usize,
         visible: Option<Vec<usize>>,
         rows: Arc<Vec<String>>,
         typed: Option<Arc<SyntaxChunk>>,
-        reset: bool,
     ) {
         self.viewport_readiness.invalidate();
         // Rows offscreen are painted afresh when they scroll into view.
@@ -6141,26 +6145,17 @@ impl SourceView {
             self.paint_changed();
         }
         if let Some(offsets) = visible {
-            let complete = self.cache.contains_key(&chunk) && !self.partial.contains_key(&chunk);
-            let ready = self.partial.entry(chunk).or_insert([complete; CHUNK]);
-            if reset {
-                *ready = [false; CHUNK];
-            }
-            let cached = self
-                .cache
-                .entry(chunk)
-                .or_insert_with(|| Arc::new(vec![String::new(); rows.len()]));
-            let cached = Arc::make_mut(cached);
-            for (index, row) in rows.iter().enumerate() {
-                if offsets.binary_search(&index).is_ok() {
-                    cached[index] = row.clone();
-                    ready[index] = true;
+            let mut ready = [false; CHUNK];
+            for offset in offsets {
+                if let Some(row) = ready.get_mut(offset) {
+                    *row = true;
                 }
             }
+            self.partial.insert(chunk, ready);
         } else {
-            self.cache.insert(chunk, rows);
             self.partial.remove(&chunk);
         }
+        self.cache.insert(chunk, rows);
         if !self.literal_styled.is_empty() {
             let end = ((chunk + 1) * CHUNK).min(self.buffer.total);
             self.literal_styled[chunk * CHUNK..end].fill(false);
@@ -6369,7 +6364,7 @@ impl SourceView {
                         self.approximate.insert(chunk);
                         // Some rows only, when the worker parsed only
                         // through the rows a viewport asked for.
-                        self.store_chunk_rows(chunk, visible, rows, typed, false);
+                        self.store_chunk_rows(chunk, visible, rows, typed);
                         changed = true;
                         continue;
                     }
@@ -6394,7 +6389,7 @@ impl SourceView {
                             Arc::new((first..last).map(|line| self.source_line(line)).collect())
                         }
                     };
-                    self.store_chunk_rows(chunk, visible, rows, typed, was_approximate);
+                    self.store_chunk_rows(chunk, visible, rows, typed);
                     // A result for an older viewport can share this chunk.
                     // Keep waiting until the current row demand is covered.
                     let covered = self.pending_visible.get(&chunk).is_none_or(|wanted| {

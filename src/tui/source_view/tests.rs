@@ -2940,38 +2940,83 @@ fn partial_peer_demand_keeps_typed_rows_for_both_source_windows() {
         rows: 0,
         contents_only: true,
     });
-    let mut first =
-        SourceView::open_in_window(&link, &crate::mode::RUST_MODE, 80, 8, picker).unwrap();
-    first.wait_until("first partial syntax", |view| view.first_viewport_ready());
-    assert!(first.typed_cache[&0].row(0).is_some());
-    let (request_tx, result_rx) = first.buffer.service.attach();
-    let mut second = SourceView::new_window(
-        SourceWindowStart {
-            buffer: first.buffer.clone(),
-            point: 70,
-            worker_setup: first.worker_setup.clone(),
-            request_tx,
-            result_rx,
-            notice: None,
-            worker_token: first.worker_token.clone(),
-        },
-        54,
-        8,
-        picker,
-        None,
-    );
-    second.project_rows(second.frame_layout().rects.body.width);
-    second.place_source_jump();
-    second.request_visible();
-    second.wait_until("second partial syntax", |view| view.first_viewport_ready());
-    first.poll();
-    assert!(!first.fully_cached && !second.fully_cached);
-    for view in [&first, &second] {
-        assert!(view.typed_cache[&0].row(0).is_some());
-        assert!(view.typed_cache[&0].row(69).is_some());
+    for (previous_rows, new_rows) in [(8, 5), (60, 5), (8, 12), (60, 12)] {
+        let mut first =
+            SourceView::open_in_window(&link, &crate::mode::RUST_MODE, 80, previous_rows, picker)
+                .unwrap();
+        first.wait_until("first partial syntax", |view| view.first_viewport_ready());
+        assert!(first.typed_cache[&0].row(0).is_some());
+        let gate = first
+            .request
+            .gate_fixture_publication(HighlightResult::FullComplete(
+                Ok(()),
+                first.worker_setup.syntax,
+                first.highlight_epoch,
+            ));
+        let (request_tx, result_rx) = first.buffer.service.attach();
+        let mut second = SourceView::new_window(
+            SourceWindowStart {
+                buffer: first.buffer.clone(),
+                point: 70,
+                worker_setup: first.worker_setup.clone(),
+                request_tx,
+                result_rx,
+                notice: None,
+                worker_token: first.worker_token.clone(),
+            },
+            54,
+            new_rows,
+            picker,
+            None,
+        );
+        second.project_rows(second.frame_layout().rects.body.width);
+        second.place_source_jump();
+        second.request_visible();
+        second.poll();
+        let mut generation = second.request.publication_generation();
+        drop(gate);
+        let mut allocations = 0;
+        let deadline = std::time::Instant::now() + Duration::from_secs(10);
+        loop {
+            while second.request.publication_generation() == generation {
+                assert!(
+                    std::time::Instant::now() < deadline,
+                    "partial syntax did not arrive"
+                );
+                thread::yield_now();
+            }
+            generation = second.request.publication_generation();
+            let (_, count) = crate::alloc_count::count_allocations(|| {
+                first.poll();
+                second.poll();
+            });
+            allocations += count;
+            if second.first_viewport_ready() {
+                let (_, count) = crate::alloc_count::count_allocations(|| first.poll());
+                allocations += count;
+                break;
+            }
+        }
+        assert!(
+            allocations < 100,
+            "partial adoption allocated {allocations} times"
+        );
+        assert!(
+            Arc::ptr_eq(&first.cache[&0], &second.cache[&0]),
+            "both windows must adopt the same ANSI rows without copying bytes"
+        );
+        assert!(
+            Arc::ptr_eq(&first.typed_cache[&0], &second.typed_cache[&0]),
+            "both windows must adopt the same typed runs"
+        );
+        assert!(!first.fully_cached && !second.fully_cached);
+        for view in [&first, &second] {
+            assert!(view.typed_cache[&0].row(0).is_some());
+            assert!(view.typed_cache[&0].row(69).is_some());
+        }
+        drop(first);
+        drop(second);
     }
-    drop(first);
-    drop(second);
     fs::remove_file(path).unwrap();
 }
 

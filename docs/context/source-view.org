@@ -243,8 +243,9 @@ document facade. Resize continues to retain source caches and native owners.
   its own consumed generation through bounded subscriber draining.
   Approximate rows are kept apart from readiness and replayed to a window that
   asks for their chunk later, until its exact rows arrive.
-  Partial chunk merging preserves both ANSI coverage and typed row palettes, so
-  another window's demand cannot discard previously prepared typed rows.
+  The syntax actor merges partial chunks before publication, preserving ANSI
+  coverage and typed palettes. The service and attached windows adopt the same
+  immutable chunk; merging and copying row bytes never run on the UI thread.
   Replay satisfies the subscriber's requested rows; full-pass replay delivers all
   complete chunks before cached completion. Window-local outline generation tracks
   its projection, separately from immutable shared outline facts.
@@ -862,8 +863,8 @@ which rows it has approximated (=Approximated=), so a repeated request parses
 nothing and a scrolled preview parses again from the top through its new
 rows; the rest of the chunk is never parsed for a preview that is not
 scrolled (approximating it after the viewport doubled a stepping preview's
-syntax CPU for rows nobody saw). SourceService merges partial approximate
-rows as it merges partial exact rows. Deeper rows keep chunk windows: a
+syntax CPU for rows nobody saw). The syntax actor merges partial approximate
+rows as it merges partial exact rows for SourceService. Deeper rows keep chunk windows: a
 window below the top must read to the chunk's end to see the error that
 shows it opened inside a construct
 (=tree_sitter_far_rows_arrive_from_the_window_parse_then_exact=).
