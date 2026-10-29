@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C854
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C849 perf sweep finding (2026-10-21)
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,98 @@
 :ID: org:01a1620c-63fb-7119-b0f5-f785eee850ef
 :ADDED: [2026-10-21 Wed 22:19]
 :END:
+:CLOCK:
+CLOCK: [2026-10-29 Thu 13:36]--[2026-10-29 Thu 13:37] => 0:01
+CLOCK: [2026-10-29 Thu 13:37]--[2026-10-29 Thu 13:39] => 0:02
+CLOCK: [2026-10-29 Thu 13:40]--[2026-10-29 Thu 13:40] => 0:00
+CLOCK: [2026-10-29 Thu 13:40]--[2026-10-29 Thu 13:41] => 0:01
+CLOCK: [2026-10-29 Thu 13:47]--[2026-10-29 Thu 13:48] => 0:01
+CLOCK: [2026-10-29 Thu 13:48]--[2026-10-29 Thu 13:52] => 0:04
+CLOCK: [2026-10-29 Thu 13:53]--[2026-10-29 Thu 13:55] => 0:02
+CLOCK: [2026-10-29 Thu 13:55]--[2026-10-29 Thu 13:57] => 0:02
+CLOCK: [2026-10-29 Thu 13:57]--[2026-10-29 Thu 14:41] => 0:44
+CLOCK: [2026-10-29 Thu 14:41]--[2026-10-29 Thu 14:54] => 0:13
+CLOCK: [2026-10-29 Thu 14:54]--[2026-10-29 Thu 15:10] => 0:16
+CLOCK: [2026-10-29 Thu 15:10]--[2026-10-29 Thu 15:13] => 0:03
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-29 Thu 13:36]
+  Agent: opus-5.5-medium
+  Session-ID: 247d8ca2-7c8d-4f47-b1f9-8e789f939a22
+- Clock-in [2026-10-29 Thu 13:36]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18960-dcee-7300-bc91-371dffb3857c
+- Clock-out [2026-10-29 Thu 13:37]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18960-dcee-7300-bc91-371dffb3857c
+- Clock-in [2026-10-29 Thu 13:37]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Clock-out [2026-10-29 Thu 13:39]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Clock-in [2026-10-29 Thu 13:40]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18960-dcee-7300-bc91-371dffb3857c
+- Clock-out [2026-10-29 Thu 13:40]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18960-dcee-7300-bc91-371dffb3857c
+- Clock-in [2026-10-29 Thu 13:40]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18960-dcee-7300-bc91-371dffb3857c
+- Clock-out [2026-10-29 Thu 13:41]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18960-dcee-7300-bc91-371dffb3857c
+- Clock-in [2026-10-29 Thu 13:47]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1896a-784b-7230-a893-fa3e274085ca
+- Clock-out [2026-10-29 Thu 13:48]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1896a-784b-7230-a893-fa3e274085ca
+- Clock-in [2026-10-29 Thu 13:48]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Clock-out [2026-10-29 Thu 13:52]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Clock-in [2026-10-29 Thu 13:53]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1896a-784b-7230-a893-fa3e274085ca
+- Clock-out [2026-10-29 Thu 13:55]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1896a-784b-7230-a893-fa3e274085ca
+- Clock-in [2026-10-29 Thu 13:55]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1896a-784b-7230-a893-fa3e274085ca
+- Clock-out [2026-10-29 Thu 13:57]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1896a-784b-7230-a893-fa3e274085ca
+- Clock-in [2026-10-29 Thu 13:57]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1896a-784b-7230-a893-fa3e274085ca
+- Clock-out [2026-10-29 Thu 14:41]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1896a-784b-7230-a893-fa3e274085ca
+- Clock-in [2026-10-29 Thu 14:41]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Clock-out [2026-10-29 Thu 14:54]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Clock-in [2026-10-29 Thu 14:54]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1896a-784b-7230-a893-fa3e274085ca
+- Clock-out [2026-10-29 Thu 15:10]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1896a-784b-7230-a893-fa3e274085ca
+- Clock-in [2026-10-29 Thu 15:10]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Clock-out [2026-10-29 Thu 15:13]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Card state STARTED → DONE [2026-10-29 Thu 15:15]
+  Note: f4a189b7..eacf489f
   Agent: opus-5.5-medium
   Session-ID: 247d8ca2-7c8d-4f47-b1f9-8e789f939a22
 :END:
@@ -71,26 +161,453 @@ Out of scope: source-view folds (C569), the staged rendering itself, a new
 scheduler.
 
 Done when:
-- [ ] A scaling test that fails on main holds the viewport and point fixed,
+- [X] A scaling test that fails on main holds the viewport and point fixed,
   doubles the hidden subtree under the heading at point, and requires the
   UI-side source bytes visited by TAB planning to stay constant (or within
   a stated bound) rather than double.
-- [ ] TAB on a list item late in a long section visits a bounded number of
+- [X] TAB on a list item late in a long section visits a bounded number of
   lines before the item.
-- [ ] Element kind and section-body visibility come from facts prepared
+- [X] Element kind and section-body visibility come from facts prepared
   with the document, answered through the mode's =Elements= capability.
-- [ ] Fold results are unchanged: the existing cycle, item and depth tests
+- [X] Fold results are unchanged apart from the authorized generic-drawer
+  correction: the existing cycle, item and depth tests
   pass, and a UI check at 100 and 54 columns cycles a large subtree.
 
 Stop and record if: preparing body-visibility facts per section costs more
 than the warm preparation budget on the large corpus; record the figures.
 
-* TODO Prepared fold facts
+* DONE Prepared fold facts
 :PROPERTIES:
 :ID: org:01a1620d-0e5b-747f-a6d2-05df1108ccdf
 :ADDED: [2026-10-21 Wed 22:19]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-29 Thu 14:41] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1896a-784b-7230-a893-fa3e274085ca
 :END:
 
 Record each section's body-visibility fact and the element kind of each
 line start during document preparation, and have cycle planning read those
 indices instead of rescanning text.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a18964-5afc-7035-ac80-9e060e35bf2a
+:ADDED: [2026-10-29 Thu 13:40]
+:END:
+[[file-rev:74553608:src/document/structure.rs][SourceFacts]] is the canonical full-document structural owner, populated
+before interactive publication and shared by sections. Extend its existing
+preparation pass with element, section visibility and list-item extent facts;
+query them through [[file-rev:74553608:src/mode.rs][Elements]] using section coordinates. Reuse the rules in
+[[file-rev:74553608:src/org_scan.rs][org_scan]], whose =structure=, =element_at=, =entry_shows_text= and
+=ListItemArena= currently own the classifications and scans. Retained rows,
+geometry admission and prefetch own presentation rather than these facts.
+
+UI source-byte visits stay bounded as hidden content grows. Fold planning
+continues to traverse outline and item entries and copy fold sets; its cost
+is proportional to those entries.
+
+Keep scanner parity, section publication and existing cycle, item and depth
+coverage; count UI-side source visits and item, outline and fold planning
+work as each grows. Check complete-content presentation and private-terminal
+cycles at both widths. Run the default fast-tier instruction guard pinned to core 17; request
+permission before wall time.
+
+** Plan review 2026-10-29
+:PROPERTIES:
+:ID: org:01a18963-feb2-708b-afe2-ffd2f7b51b34
+:ADDED: [2026-10-29 Thu 13:39]
+:END:
+Revise at =74553608=; two P2 findings. No builds or measurements.
+
+1. P2: The plan names =DocumentFacts= as the structural fact owner, but
+   [[file-rev:74553608:src/document/structure.rs][SourceFacts]]
+   already owns the canonical structural scan, and
+   [[file-rev:74553608:src/document.rs][prepare_structure]]
+   populates it before interactive publication. Whole and section documents
+   share that cell. =DocumentFacts= is a separate lazy, section-local line
+   index; sections replace its OnceLock. Adding structural fold facts there
+   risks a second scan/cache for facts about the same immutable document.
+   Extend the existing canonical structural preparation pass with the fold
+   facts, expose queries through =Elements=, and use existing section/range
+   projections rather than rebuilding those facts per section. Name that
+   shared owner explicitly in the revised plan; keep generic commands free of
+   Org-specific branches and synchronous scan fallbacks.
+2. P2: The plan does not establish the requested bound on remaining UI work.
+   [[file-rev:74553608:src/org_scan.rs][ListItemArena::scan]]
+   already starts at the selected item's byte offset (lines 906-910), but
+   still scans its entire extent. Keeping that scan on TAB leaves parsing
+   proportional to a large item's descendants. The plan also leaves the
+   whole-fold-set clones and whole-outline vectors in
+   [[file-rev:74553608:src/tui.rs][cycle_at_point, cycle_entries and narrowed_levels]]
+   and the extra fold clone before staging in
+   [[file-rev:74553608:src/tui/visibility_dispatch.rs][fold dispatch]].
+   Constant source-byte visits for heading lookup alone can pass while this
+   work remains unbounded by the viewport. Specify the UI work left and its
+   bound, prepare item extent/entry facts with the same existing owner, and
+   cover a growing item plus outline/fold planning work with counters. If
+   bounding the remaining planning cannot fit the allowed paths or requires
+   changing staged rendering, stop for a scope decision rather than claiming
+   this plan makes the UI path bounded.
+
+The proposed use of =Elements= for both Org and projected Markdown is correct,
+and the existing cycle/item/depth regressions, scanner-parity cases and section
+publication checks should remain. Preserve the existing complete-content
+presentation while preparation runs: no loading text or blank replacement,
+and no second scheduler. Before comparing preparation cost, record the agreed
+large-corpus baseline and warm preparation budget needed to apply the card's
+stop rule; none is quantified in the current plan.
+
+** Scope decision
+:PROPERTIES:
+:ID: org:01a18964-eb19-74eb-b6ea-debaa03cdb19
+:ADDED: [2026-10-29 Thu 13:40]
+:END:
+TAB, global and depth planning use canonical prepared facts; fold-set and
+outline work remains proportional to entries. The gate is byte-visit scaling,
+the item test and the fast-tier instruction guard, with no wall-time budget.
+
+** Implementation status
+:PROPERTIES:
+:ID: org:01a18965-515a-70d1-bcff-491e24afe393
+:ADDED: [2026-10-29 Thu 13:41]
+:END:
+Canonical fold-fact preparation and Elements queries are implemented in the
+worker branch. Generic drawer classification follows renderer authority.
+Focused scanner, document, cycle, depth and renderer checks pass, including
+warm allocation checks. Private-terminal checks pass at 100 and 54 columns.
+The review-fix tip =eacf489f= is rebased onto =cc1c5162=. Formatting,
+warning-free clippy, focused tests and the full workspace suite pass on that
+tip. The base change's fast guard passed with its interleaved null; the
+worker-only review correction leaves draw and fold-planning paths unchanged.
+
+** Fact design
+:PROPERTIES:
+:ID: org:01a1896c-0677-7364-a579-eb4defc0a9a1
+:ADDED: [2026-10-29 Thu 13:48]
+:END:
+The shared owner remains
+[[file-rev:74553608:src/document/structure.rs][SourceFacts]], populated by
+[[file-rev:74553608:src/document.rs][prepare_structure]] before publication.
+Its existing checked scanner loop will collect immutable fold facts in
+canonical byte coordinates. Sections borrow and rebase those records; they
+never prepare a second index. Both Org and projected Markdown use the same
+[[file-rev:74553608:src/mode.rs][Elements]] implementation, accepting the
+prepared document and section range instead of source slices.
+
+The duplication search found these existing owners in
+[[file-rev:74553608:src/org_scan.rs][org_scan]]: =OrgLines= owns structural
+classification; =ListItemArena::scan= owns item indentation, blank-run,
+block-continuation, extent and own-body rules; =opens_drawer= owns generic
+drawer recognition; =element_at= and =entry_shows_text= consume them.
+=fold_hides=, the fused renderer and survey preparation already consume
+these scanner services. Retained projections, geometry admission and code
+prefetch in the document-view modules own presentation, not grammar facts.
+Extend these scanner owners rather than adding classification in the
+mode, document provider or UI.
+
+Factor the item arena's loop into one incremental reducer, fed by scanner
+line events with physical line ends. Keep its open-item stack, last
+nonblank end and blank-run state. Dedent closes items; headings, two blank
+lines and EOF finish the open stack. Store preorder item records with
+absolute depth, own-body flag, end and descendant-index end. Starting TAB
+at an item borrows its indexed subtree and subtracts the root depth.
+The existing standalone arena scan drives this same reducer, preserving
+renderer and survey consumers. Scanner state must retain slice-start
+semantics: restarting at an item permits property drawers before its first
+heading, even where the canonical scan does not. Factor that state through
+the scanner's existing transitions; do not silently substitute canonical
+line kinds or implement another property-drawer recognizer.
+
+Split =opens_drawer= into its shared opener predicate and closure query.
+During the existing forward scan, retain unresolved opener indices per
+heading section. A raw =:END:= resolves earlier candidates; the next
+heading or EOF discards unresolved candidates. Keep raw closure evidence
+separate from structural drawer ends: the current opener query accepts an
+=:END:= inside a block, while body visibility only leaves a generic drawer
+on a Text-kind end. Record both boundaries. Finalize deferred element and
+body facts from these records, without revisiting source bytes. Preserve
+property-drawer events, nested opener classification, malformed drawers,
+keyword exceptions and both drawer-visibility settings. Move the current
+body-visibility decisions into the shared scanner reducer, so the legacy
+query and preparation cannot acquire different grammars.
+
+Cancellation checks cover line consumption and deferred record completion.
+No facts publish partially. Existing reference-parser heading selection
+continues unchanged; fold facts retain the scanner semantics used by TAB
+today, including projected literal text. No UI scan fallback is introduced.
+Lookup is logarithmic in indexed line/item starts; item enumeration and
+heading/fold planning remain proportional to entries under the scope
+decision. There is no claim of constant total planning time.
+
+Before replacement, extend scanner parity fixtures for every item start,
+including property-looking drawers inside items, blocks, CRLF, trailing
+blanks, nested drawers and unmatched delimiters. Compare old and prepared
+element, item and body answers. If shared slice-start handling cannot fit
+these owners and allowed paths, report question before copying logic.
+Then add the agreed byte-visit scaling and entry-work counters, section
+publication coverage, existing cycle/depth checks, terminal checks at both
+widths and the fast instruction guard on core 17. No wall-time comparison
+is planned. The accepted design's restart and drawer details are superseded by
+[[id:org:01a18975-1636-73e2-a397-9456f39c2261][renderer authority]].
+
+** Design review 2026-10-29
+:PROPERTIES:
+:ID: org:01a1896f-f17c-769f-a261-e7a85d52f9f8
+:ADDED: [2026-10-29 Thu 13:52]
+:END:
+Accepted at =74553608=; no defects found in the fact design. The canonical
+owner finding is addressed, and the scope decision resolves the remaining
+planning-work bound. No builds or measurements.
+
+=SourceFacts= remains the one canonical owner, populated on the existing
+preparation worker and shared by sections. Its checked scanner loop emits the
+new records; section queries rebase coordinates rather than prepare another
+cache. =Elements= serves Org and projected Markdown with no generic-command
+mode branch or synchronous source-scan fallback.
+
+Factoring the existing item arena into an incremental reducer keeps item
+indentation, own-body, blank-run and extent rules in one implementation.
+The explicit slice-start requirement is essential: an outer item's fresh
+property-drawer state can hide an item-looking line that is independently
+selectable under section scanning. Include a property-looking drawer with
+such an inner item and a later child after its end; compare the old answer
+at each selectable start independently. Do not assume canonical nesting alone
+supplies every indexed subtree. The design's shared-transition and stop-before-
+copying requirements cover this case.
+
+The shared opener predicate and closure query preserve generic drawer grammar.
+Keeping raw closure evidence separate from structural/Text-kind ends handles
+ends inside blocks and the existing body-visibility behavior. Moving the body
+decisions into the scanner reducer avoids a second classification owner.
+Deferred completion must operate on records, poll cancellation and publish
+only complete facts, as proposed. Reference-provider heading selection stays
+unchanged while fold queries retain their existing scanner semantics.
+
+Under the recorded scope decision, lookup and UI source-byte visits are
+bounded independently of hidden text; item enumeration, outline traversal and
+fold-set work may scale with entries. The scaling regression must force the
+old rescans, fail on main and keep viewport/point fixed; the late-item and
+entry-work counters distinguish source scanning from the permitted entry work.
+Parity fixtures, section publication, existing fold results, both terminal
+widths and the fast guard remain required. Existing complete-content
+presentation stays in place, with no loading state or second scheduler.
+
+** Canonical-context decision
+:PROPERTIES:
+:ID: org:01a18973-1da6-76b1-8e28-8c3d45871254
+:ADDED: [2026-10-29 Thu 13:56]
+:END:
+Use the renderer's canonical item structure, accepting changed TAB behaviour.
+Feed canonical line kinds to one preorder index; no restart compatibility.
+
+** Renderer authority
+:PROPERTIES:
+:ID: org:01a18975-1636-73e2-a397-9456f39c2261
+:ADDED: [2026-10-29 Thu 13:58]
+:END:
+The renderer wins: generic drawers anywhere define the canonical item stream.
+
+** Outcome
+:PROPERTIES:
+:ID: org:01a18993-6421-77a7-a0ca-56a1b0a26e3f
+:ADDED: [2026-10-29 Thu 14:31]
+:END:
+TAB planning reads canonical element, heading-body and item-subtree facts
+through Elements for Org and projected Markdown. SourceFacts prepares them
+in its existing checked scanner pass. No section cache or UI scan fallback
+was added. The shared item reducer retains extents, own-body flags and
+preorder descendant boundaries. The scanner supplies generic drawer kinds
+and ranges; its buffering option gives canonical preparation one physical
+pass while existing keyword/render callers retain allocation-free probes.
+Both policies share scanner transitions and pass the same parity fixtures.
+
+The scaling regression holds the heading point and viewport fixed, doubles
+hidden metadata text, and observes zero UI planning source bytes. Its
+negative control calls the old source-query owner and observes nearly
+proportional source visits. Late-item lookup and growing item subtrees also
+visit zero source bytes. Entry counters retain the scoped linear outline,
+item and input-fold work. Fact queries allocate nothing; the warm list TAB
+fixture retains a four-allocation ceiling for cycle vectors and fold state.
+These bounds concern planning, not the existing rendering stage.
+
+The renderer-authority regression gives one item structure: outer and
+after, with inner and more inside a generic drawer. Correctly positioned
+property drawers still own metadata. Org and projected Markdown sections
+share the canonical facts. Cancellation covers deferred drawer events and
+item-stack completion. Existing scanner, document, cycle, item, depth,
+renderer parity and warm-allocation checks pass.
+
+Private-terminal checks cycled a large subtree through FOLDED, CHILDREN and
+SUBTREE at 100 and 54 columns, then exercised depth, global and item folds.
+Both opened screenshots show aligned headings and fold marks, readable
+modelines and complete content. The drawer interior stays hidden while the
+outer item folds and reopens its visible child. The private server and its
+viewer have been stopped.
+
+** Verification
+:PROPERTIES:
+:ID: org:01a18995-673c-72ea-a501-75633457f052
+:ADDED: [2026-10-29 Thu 14:33]
+:END:
+Commit =9126779f= contains the implementation, regressions and render-context
+update, with net +576 lines. It is rebased onto =d1332290=. Formatting,
+clippy with warnings denied and the full workspace suite pass on that tip,
+including renderer corpus parity. The known link-preview allocation flake
+did not occur. Terminal checks and their visual findings are recorded above.
+The fast guard compares this tip with its rebased parent on core 17.
+
+The fast instruction guard passes all cases at 170x48 and 54x30 on core 17,
+using kernel waits and interleaved control/candidate/null arms. Both retained
+arms are clean native bench-fast builds with Rust 1.99.0
+=(b940084d7 2026-09-28)=. Geometric candidate/control ratios range from
+=0.99947= to =1.00020=; the largest null deviation is
+=0.152%=. One-minute load averages range from =5.75= to
+=12.14=. This is a motion regression guard, not a folding-latency or
+preparation wall-time measurement. No motion speedup is claimed.
+
+The committed corpus inputs are
+[[file-rev:f4a189b7:docs/context/render.org][the render context]], SHA-256
+=b671ce21ab7192b0ba9c0ee5ef9891fe455a13a0045cf2bdce02bca3bb1e43af=,
+and [[file-rev:f4a189b7:src/tui.rs][the viewer source]], SHA-256
+=0c94698f7240ab790b0f5e09abe582a1cb6dd659238579e7c787eb9e04aceb50=.
+The generated interaction-statistics workload is the committed quick recipe.
+Reproduce from =9126779f= with the documented pyte-capable interpreter:
+
+#+begin_src sh
+# Build frozen fast arms and run the instruction-only guard with its null.
+choom -n 1000 -- nix shell --impure \
+  --expr 'with import <nixpkgs> {}; python3.withPackages (p: [p.pyte])' \
+  -c python3 scripts/bench_fast.py d1332290 9126779f --cpu 17 --label C854
+#+end_src
+
+** Review 2026-10-29
+:PROPERTIES:
+:ID: org:01a189a8-221e-7103-a3c4-8ae50088e46d
+:ADDED: [2026-10-29 Thu 14:54]
+:END:
+Fix first: =9126779f=; two P2 defects.
+
+1. P2: The renderer-authority input is duplicated at
+   [[file-rev:f4a189b7:src/org_scan/tests.rs][scanner tests]], line 393, and
+   [[file-rev:f4a189b7:src/tui/tests/element_cycle.rs][element-cycle tests]], line 641.
+   Both construct the identical outer/property-looking drawer/inner/after
+   fixture independently. Share that fixture through the existing test
+   support and retain both sets of assertions: scanner/reference agreement
+   and actual TAB transitions. This is the same cross-layer counterexample,
+   so the tests should not acquire separate copies of its setup.
+2. P2: [[file-rev:f4a189b7:src/org_scan.rs][FoldFacts::push_checked]], lines 1182-1186,
+   starts a new body record for every scanner heading before
+   [[file-rev:f4a189b7:src/document/structure.rs][SourceFacts preparation]], lines 551 and 577-615,
+   applies reference/literal heading selection. For a projection with a real
+   Root heading followed only by a literal-protected line spelling a heading,
+   the published outline correctly contains just Root, but its fold body is
+   false. A targeted check with Root followed by a protected literal heading
+   reproduces this: the source-query body answer is true, the canonical
+   heading count is one, and the new prepared body answer is false. TAB
+   consequently reports EMPTY ENTRY rather than folding the visible body.
+   Finalize body visibility against the published heading boundaries, merging
+   scanner segments excluded as headings and accounting for their literal
+   text, within the canonical worker-owned facts. Do not add a UI rescan.
+   Extend the existing literal/protected-syntax fixture and its TAB coverage.
+
+The scope and follow-up decisions were applied: canonical item context and
+renderer-authoritative generic drawers are the intended behavior change.
+Scanner transitions and the shared item reducer own classification and
+extents; buffered preparation stores them in SourceFacts, and Elements serves
+Org and projected Markdown. No second mode grammar, section cache or UI scan
+fallback found. Entry/fold work remains the documented scoped cost. Render
+context documents the generic-drawer change and existing block lookahead.
+
+Restoring the original UI body-query path makes the scaling regression fail
+with 2,728 source bytes instead of zero. The restored candidate passes the
+focused scanner, document, cycle and depth checks; formatting and diff checks
+pass. A separate protected-heading check reproduces finding 2. The recorded
+motion instruction guard passes with its null; it is not a preparation or
+folding-latency measurement and was not rerun.
+
+Private terminal checks at 100 and 54 columns cycled the large subtree through
+FOLDED, CHILDREN and SUBTREE, then exercised depth/global and item folds.
+The drawer interior stayed hidden while outer folded and reopened after;
+headings, fold marks and modelines stayed aligned with complete content.
+All screenshots were opened. Temporary source/test edits and reviewer UI
+artifacts were removed. No measurements.
+
+** Review fixes
+:PROPERTIES:
+:ID: org:01a189b5-339c-7651-963a-1678359e8171
+:ADDED: [2026-10-29 Thu 15:08]
+:END:
+Both P2 findings are addressed by =ac53656e= (net +4 lines) and
+=eacf489f= (net +87 lines). The drawer counterexample now lives in
+[[file-rev:ac53656e:src/test_fixtures.rs][shared test support]], with every
+original scanner/reference and TAB assertion retained. The existing protected-syntax setup is also shared between the
+structural and TAB regressions; its property assertions remain intact.
+
+[[file-rev:eacf489f:src/org_scan.rs][Body-fact finalization]] merges scanner
+segments according to the headings selected for publication.
+A rejected scanner heading contributes its literal text to the containing
+body instead of terminating that body's visibility fact. Finalization runs
+inside canonical preparation, polls cancellation and reads metadata only;
+there is no source rescan or new UI query path. The regression's Root entry
+has one published heading and a visible body under both drawer policies.
+Before the fix the new checks reproduced false body visibility and
+=EMPTY ENTRY=; afterward TAB folds and reopens the projected literal body
+with zero planning source-byte visits.
+
+Formatting, warning-free clippy and focused scanner, document, cycle and
+depth tests and the full workspace suite pass on =eacf489f=, rebased onto
+=cc1c5162=. The known link-preview allocation flake did not occur. Private-terminal checks at 100 and 54
+columns fold and restore an escaped Markdown heading-looking body line.
+Both opened screenshots show Root as a heading and the starred line as
+body text, with aligned, readable modelines and complete content. The
+private server and viewer have been stopped.
+
+The visibility correction changes worker-side finalization only. Draw and
+fold-planning code, including their cached query methods, are unchanged.
+The fast guard is not rerun under the supervisor's conditional instruction;
+its previous motion result remains historical evidence for the base change.
+
+Native Org projection rendering remains unchanged: its existing reference
+fold-range parser treats a protected leading star as a heading boundary.
+The full TAB render regression uses projected Markdown, where literal
+markers are structurally masked. SourceFacts visibility assertions cover
+the shared protected-syntax fixture independently of rendering mode. This
+separate native-renderer limitation is outside the requested review fixes.
+
+** Re-review 2026-10-29
+:PROPERTIES:
+:ID: org:01a189b9-5fb1-70c7-b292-b83d5351c39c
+:ADDED: [2026-10-29 Thu 15:13]
+:END:
+Land =ac53656e= and =eacf489f=. Both findings are fixed; no new defects found
+in this narrow review. No measurements.
+
+The scanner/reference and TAB tests now consume one drawer counterexample in
+[[file-rev:eacf489f:src/test_fixtures.rs][shared test support]].
+Their distinct assertions are retained. The existing protected-syntax fixture
+is also shared, with its property assertions preserved.
+
+[[file-rev:eacf489f:src/org_scan.rs][Body finalization]]
+merges scanner segments at the published heading boundaries, treating rejected
+heading lines as visible body text. SourceFacts invokes it after heading
+selection on the preparation worker. It polls cancellation and consumes
+metadata, with no source rescan, UI fallback or second body-query owner.
+
+Restoring the production scanner and SourceFacts files from reviewed tip
+=f4a189b7= while keeping the new regressions makes both fail: the structural
+body assertion is false and TAB returns EMPTY ENTRY instead of FOLDED.
+Restoring =eacf489f= makes the focused literal checks pass, including the
+projected TAB regression at both widths with zero planning source-byte visits.
+The shared drawer fixture checks also pass. Formatting and diff checks pass;
+all temporary reviewer edits were removed and the worktree is clean.
+
+Pre-existing limitation confirmed: build an ORG_MODE document from the shared
+protected-syntax projection, force a subtree fold at Root, and Literal body
+remains visible because its protected leading star ends Root's parsed range.
+A direct reference-parser check reproduces the missing exclusion independently
+of prepared fold facts; the responsible parser and fold-range code in
+[[file-rev:eacf489f:src/render.rs][the renderer]]
+is byte-identical to the pre-C854 parent. This is a real separate defect,
+not introduced by either review fix.

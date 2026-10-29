@@ -1,0 +1,70 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C973
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C854 re-review (codex-3, 2026-10-29)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 247d8ca2-7c8d-4f47-b1f9-8e789f939a22
+:ID: org:01a189b9-8508-74d7-b6dd-a673664e1adb
+:ADDED: [2026-10-29 Thu 15:13]
+:END:
+#+title: C973 — Native Org fold ranges end at a protected leading star
+#+date: 2026-10-29
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a189b9-8508-74d7-b6dd-a67239347e34
+:ADDED: [2026-10-29 Thu 15:13]
+:END:
+
+Org documents in the viewer (native Org rendering; projected Markdown is not
+affected). When a body line starts with a literal, protected leading star
+(an escaped or verbatim =*= that is not a heading), the renderer's reference
+fold-range parser in =src/render.rs= still treats it as a heading boundary.
+Folding the heading above therefore ends at that line: the protected line and
+the body after it stay visible while the subtree is folded. Users see part of
+a folded section, and TAB's prepared fold facts (C854), which handle this
+case correctly, disagree with what the renderer hides.
+
+Target: the renderer's fold ranges use the same canonical heading facts as
+C854's SourceFacts (the =org_scan= single pass), so a protected star is never
+a boundary. Reuse the shared protected-syntax fixture and the projected TAB
+regression from C854; do not add a second heading grammar to the renderer.
+
+Origin: confirmed as pre-existing in the re-review of
+[[file:../C854/index.org][C854]] (2026-10-29): build an ORG_MODE document from
+the shared protected-syntax projection, fold the Root subtree, and the Literal
+body stays visible.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a189b9-8508-74d7-b6dd-a67104abcd27
+:ADDED: [2026-10-29 Thu 15:13]
+:END:
+
+Allowed paths: the fold-range code in =src/render.rs=, its consumers of
+heading facts, =src/org_scan.rs= only to expose existing facts, their tests,
+=docs/context/render.org= and this card.
+
+Done when:
+- [ ] A regression folds Root in the native Org protected-syntax document and
+  fails on main because the Literal body is visible; it passes after the fix.
+- [ ] Renderer fold ranges and C854's prepared fold facts agree on that
+  fixture; no second heading classifier is added.
+- [ ] Checked in a real terminal at 100 and 54 columns.
+- [ ] The default fast-tier instruction guard passes.
+
+Stop and record if: sharing the facts requires the renderer to wait for worker
+preparation (no loading states), or the fix needs changes outside the paths.
+
+* TODO Canonical heading boundaries for fold ranges
+:PROPERTIES:
+:ID: org:01a189b9-8508-74d7-b6dd-a670b6eb8c74
+:ADDED: [2026-10-29 Thu 15:13]
+:END:
+
+Plan first: find where the renderer's reference parser decides heading
+boundaries for fold ranges and route it through the canonical heading facts.
