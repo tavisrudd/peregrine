@@ -1,0 +1,96 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C971
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   C762 baseline 2026-10-28: previous-page styling wait reproduced; whole-block highlighter output has no enforceable byte bound
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: ae075190-c8d5-4080-8a29-7c58f8dc9ae8
+:ID: org:01a184fc-4c92-71fa-8893-c9e575b67a9d
+:ADDED: [2026-10-28 Wed 17:08]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-28 Wed 17:08]
+  Agent: opus-5.5-medium
+  Session-ID: ae075190-c8d5-4080-8a29-7c58f8dc9ae8
+:END:
+#+title: C971 — Code block highlighting exposes and enforces a retained-byte bound
+#+date: 2026-10-28
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a184fc-4c92-71fa-8893-c9e4d878d338
+:ADDED: [2026-10-28 Wed 17:08]
+:END:
+
+Global: Org and Markdown document views and previews that contain source
+code blocks (Babel =#+begin_src= blocks and fenced code). Today the background
+job that colours a code block, =CodeHighlightCache= in
+[[file-rev:901835c0:src/render/code.rs][src/render/code.rs]], copies the
+entire block before it starts and builds one styled =String= per row. Since
+C366 it runs as one =WorkerJob= that checks cancellation between source lines,
+but nothing bounds or reports the bytes it copies or retains: the row limit
+caps how many rows it builds, not their size or style expansion. It also runs
+on the normal worker lane.
+
+Why it matters: C762 (views prepare the pages above and below while idle)
+reproduced a real wait. Paging back over a long code block shows it
+uncoloured until its job finishes, because idle preparation never started
+it. C762 cannot start that job speculatively, because its 8 MiB per-window
+budget needs a cost it can check before admission and enforce during the
+job. Without one, a single large block could exceed the budget.
+
+Target: the highlighter answers, before starting, an upper bound on the bytes
+it will copy and retain for a block (from the block's byte length, width and
+row cap), stops and falls back to plain text if a running job exceeds that
+bound, and can run on the low-priority lane when the request is speculative.
+Foreground requests keep today's behaviour and priority.
+
+Pieces to reuse: the C366 =WorkerJob= ownership and permit checks in the same
+file; C748's bounded block span (cached rows must fit the span); the
+low-priority lane (=WorkerJob::spawn_low_priority=, nice 10); the capacity
+accounting examples named in C959 (entry snapshot =cache_retained_bytes=,
+directory =Facts::retained_bytes=).
+
+Origin: C762 baseline result, 2026-10-28.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a184fc-4c92-71fa-8893-c9e3e83287e5
+:ADDED: [2026-10-28 Wed 17:08]
+:END:
+
+Allowed paths: =src/render/code.rs= and its tests,
+=src/tui/document_view/highlighting.rs= only to pass the speculative/foreground
+choice through the existing request, =docs/context/render.org= and
+=docs/context/background-work.org=.
+
+Out of scope: C762's page admission and budget policy, chunked or
+visible-first highlighting (C82), syntax assets, cache identity changes.
+
+Done when:
+- [ ] A regression fails on main: a block whose styled output would exceed its
+  declared bound is stopped by the job and leaves the plain fallback.
+- [ ] The cache exposes the bound before spawning; the bound is a true upper
+  limit for copied source plus retained rows (tested against measured
+  capacities on wide, long and multi-byte blocks).
+- [ ] Speculative requests run on the low-priority lane; foreground requests
+  are unchanged. Cancellation and plain fallback behave as after C366.
+- [ ] Rows, colours and C748's bounded-span invariant are unchanged for blocks
+  within their bound; existing highlight tests pass.
+- [ ] The default fast-tier instruction guard passes (pinned counts).
+
+Stop and record if: a true upper bound needs syntax-library changes, or
+enforcing it costs a per-row allocation on the warm path.
+
+* TODO Declared byte bound and enforcement
+:PROPERTIES:
+:ID: org:01a184fc-4c92-71fa-8893-c9e2d82a7806
+:ADDED: [2026-10-28 Wed 17:08]
+:END:
+
+Plan first (review), then: regression failing on main; the bound computed
+before spawn; enforcement inside the job with plain fallback; low-priority
+lane for speculative requests; docs.
