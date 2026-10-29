@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C959
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: WAITING
 :MODE:     CONTRACT
 :ORIGIN:   C761 question 2026-10-27: no generic capacity API for document and source providers held by Preview
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,28 @@
 :ID: org:01a180fa-cd69-751a-aa16-a722172733f0
 :ADDED: [2026-10-27 Tue 22:28]
 :END:
+:CLOCK:
+CLOCK: [2026-10-28 Wed 17:23]--[2026-10-28 Wed 17:23] => 0:00
+CLOCK: [2026-10-28 Wed 17:25]--[2026-10-28 Wed 17:25] => 0:00
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-28 Wed 17:22]
+  Agent: opus-5.5-medium
+  Session-ID: ae075190-c8d5-4080-8a29-7c58f8dc9ae8
+- Clock-in [2026-10-28 Wed 17:23]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18509-f592-7590-93c4-74e2dd7d4221
+- Clock-out [2026-10-28 Wed 17:23]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18509-f592-7590-93c4-74e2dd7d4221
+- Clock-in [2026-10-28 Wed 17:25]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18509-f592-7590-93c4-74e2dd7d4221
+- Clock-out [2026-10-28 Wed 17:25]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18509-f592-7590-93c4-74e2dd7d4221
+- Card state STARTED → WAITING [2026-10-28 Wed 17:25]
+  Note: decision: full retained-byte accounting needs ~15 owners outside scope; Tavis to choose park vs size-threshold rule
   Agent: opus-5.5-medium
   Session-ID: ae075190-c8d5-4080-8a29-7c58f8dc9ae8
 :END:
@@ -160,6 +180,133 @@ prefetch. Stop after two approaches or about two hours without the task gate.
 :END:
 
 Inventory document renderer/render cache, prepared document/resource, source row/syntax/projection/service ownership and existing fact accounting. Name all unknown cases, shared charging and the cost refresh boundary. Write the short Plan and wait for review; demonstrate the over-budget regression on main before implementation.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a1850a-9e3d-701f-a45f-183bbe2bc395
+:ADDED: [2026-10-28 Wed 17:23]
+:END:
+- Concept search found one provider retention policy: =Preview::kept=,
+  =make_room= and =put_away_retained=; =prepare_candidate=, =Pending::resume=
+  and the prefetch completion path already share preparation and admission.
+  Extend Preview as the only policy owner. Preserve its reservation, freshness,
+  cancellation and provider-lease/worker-retirement boundaries.
+- Directory =EntrySnapshot::cache_retained_bytes= and =Facts::retained_bytes=
+  account for entry facts and projection admission, not whole providers. The
+  document render cache and source viewport/projection caches retain different
+  products. Delegate capacity facts to their owners; copy neither scheduler nor
+  directory accounting as a provider total.
+- Inventory nested allocations through document interpretation, shared folds,
+  prepared document, resource, render output and retained renders; source
+  interpretation, row and typed syntax caches, projection and source service.
+  Charge shared =Arc= storage in full for each provider, including nested
+  capacity, using checked arithmetic. Opaque authorities, producer/runtime or
+  conversion state, active jobs and concurrently growing caches are unknown
+  unless their owners can prove a stable complete charge without a blocking UI
+  lock or heap scan. Identify every missing owner together and stop if the
+  allowed paths cannot provide meaningful known document and source cases.
+- Query the optional buffer capability after preparation and suspension and
+  refresh retained costs before each admission, evicting oldest providers to
+  satisfy both four slots and 16 MiB. Unknown, overflow and oversized products
+  retire; foreground content remains usable. This is a retained-product bound,
+  not a bound on allocations while speculative loading is in progress.
+- First extend the existing preview fixture and demonstrate over-budget
+  eviction fails on main. Then cover mixed ordinary/speculative retention,
+  boundary, unknown, overflow, growth and lease disposal, plus nested/shared
+  owner capacity and allocation regressions. Preserve existing preview tests.
+  Finish with the prescribed terminal checks, docs, checks and one fast-tier
+  instruction comparison on core 17.
+
+** Plan review 2026-10-28
+:PROPERTIES:
+:ID: org:01a1850b-cd0c-70e9-93d4-c5d95d279569
+:ADDED: [2026-10-28 Wed 17:25]
+:END:
+Approve the Accounting contract and plan, starting with its owner inventory
+and failing-main regression. No defects. Reviewed =codex/codex-1/C959=
+at base =bd674bb0=. No builds, tests or measurements were run.
+
+1. Duplication first: add one small optional retained-capacity capability to
+   the buffer traits, with unknown as its default. Document and source owners
+   supply their own facts; generic Preview code calls the capability without
+   mode, filename or extension branches. Directory snapshot/fact accounting
+   remains a local example, not a provider total or another retention policy.
+2. Inventory every nested owned allocation before claiming known totals.
+   Charge Vec/String capacities and nested shared Arc storage in full per
+   provider, with checked arithmetic and unknown on overflow. Handle shared
+   folds, marks, prepared/resource/render storage and source service/projection/
+   syntax ownership explicitly. Opaque state, active work or mutable shared
+   growth without a stable complete charge stays unknown. The plan correctly
+   stops with one complete missing-owner list if allowed paths cannot produce
+   meaningful known document and source cases; neither handle-only counting
+   nor making all providers unknown satisfies the gate.
+3. Preview remains the only budget owner. Extend make_room and
+   put_away_retained to enforce the shared 16 MiB alongside four slots for
+   ordinary kept and completed speculative providers, using the existing
+   oldest-first eviction path. Do not add an independent byte-eviction loop
+   or cache. Refresh charges after preparation/suspension and before admission;
+   stable accounting must remain valid while retained. If shared caches can
+   grow outside that boundary without a safe charge, use unknown or stop.
+4. Unknown, overflowing and oversized outgoing products retire instead of
+   entering kept; speculative completion must pass the same admission.
+   Foreground selection still loads and shows complete content through ordinary
+   readiness, even when its product cannot be retained. Preserve C761 freshness,
+   cancellation and finite attempts, C967 opening checks and C960 routing.
+   The bound covers retained products, not speculative allocation peaks, RSS,
+   selected content or another owner's buried-buffer budget.
+5. Preserve RetainedPreview::retain/take's lease split: registered identity
+   disposal stays on UI, outside the worker-retired bulk payload. Eviction and
+   rejection must not move a live lease into Retired merely to avoid a slow
+   drop. Extend existing preview and provider-lifecycle fixtures to verify this,
+   including rejected speculative products and ordinary outgoing previews.
+6. Demonstrate the over-budget oldest-provider eviction regression on main
+   before implementation, using known costs that fit the count limit. Extend
+   the existing preview fixtures for mixed retention, exact boundary, unknown,
+   overflow, oversize and growth, plus owner fixtures for nested/shared capacity.
+   Preserve first-selection-frame and source/cursor proofs; add allocation
+   coverage for new retained-entry loops and exhausted idle admission.
+7. Keep the specified 100/54 terminal checks and opened screenshots, previous
+   complete-frame behavior, standard checks and the single default fast-tier
+   base/tip instruction comparison with its A/A null on core 17. The tests
+   establish the byte invariant; the instruction comparison does not establish
+   a memory bound. No additional measurement campaign is proposed.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1850c-4a87-70d9-814f-682d28325a39
+:ADDED: [2026-10-28 Wed 17:25]
+:END:
+The retained-product inventory found owners outside the allowed paths that
+prevent a complete capacity answer for ordinary prepared providers. May the
+scope be expanded for the owners below, subject to a reviewed accounting and
+concurrency design? The card requires stopping when another owner is needed.
+
+- [[file-rev:bd674bb0:src/tui/preparation/retained.rs][RetainedCache]] privately owns both document renders and source projections,
+  including in-flight slots. Its shared mutable entries may grow after a cost
+  query; admission needs a stable charge or an invalidation mechanism.
+- [[file-rev:bd674bb0:src/render/conversion.rs][Conversion facts and layout]] own mutable interned conversions and nested
+  render-layout arenas; [[file-rev:bd674bb0:src/render/fused.rs][the fused renderer]] owns reusable renderer arenas.
+  [[file-rev:bd674bb0:src/render/code.rs][Code highlighting]] owns nested rows and worker results.
+- [[file-rev:bd674bb0:src/document/origins.rs][Document origins]] retain nested snapshot resources and paths;
+  [[file-rev:bd674bb0:src/document/actions.rs][prepared actions]] may retain an opaque provider. The
+  [[file-rev:bd674bb0:src/mode/runtime.rs][mode runtime]] owns shared mutable state and optional opaque providers.
+- [[file-rev:bd674bb0:src/tui/mark_ring.rs][Mark rings]] and [[file-rev:bd674bb0:src/tui/source_view/visibility.rs][source visibility]] retain shared mutable allocations.
+  Window-owned [[file-rev:bd674bb0:src/tui/outline_tree.rs][outline tree]], [[file-rev:bd674bb0:src/tui/header_line.rs][header]],
+  [[file-rev:bd674bb0:src/tui/window.rs][layout cache]], [[file-rev:bd674bb0:src/tui/modeline.rs][modeline]] and
+  [[file-rev:bd674bb0:src/tui/line_layout.rs][line layout]] also hold nested allocations. Their owner APIs do not
+  expose complete capacity facts.
+- Source service owns subscriber queues, syntax results and thread-affine
+  parser state; active publication can grow independently of the retained
+  view. [[file-rev:bd674bb0:src/worker.rs][Worker channels and jobs]] can retain queued payloads. A
+  nonblocking snapshot alone does not prevent subsequent growth.
+
+Returning unknown for every ordinary document or source provider would violate
+this card's meaningful-known-cases gate. Traversing private storage or guessing
+would violate the capacity and no-copy rules; a blocking lock or UI heap scan
+is also a stop condition. No source changes or regression were made before
+this stop. Further nested owner dependencies may be exposed by an approved
+accounting design; opaque providers and live work still need explicit unknown
+or bounded-publication treatment.
 
 * TODO Provider capacity facts
 :PROPERTIES:
