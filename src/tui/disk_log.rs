@@ -22,7 +22,7 @@ use serde_json::{json, Map, Value};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::mpsc::{channel, sync_channel, Receiver, SyncSender, TrySendError};
+use std::sync::mpsc::{sync_channel, Receiver, SyncSender, TrySendError};
 use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::Duration;
@@ -59,7 +59,7 @@ pub(super) struct DiskLog {
     dropped: Arc<AtomicU64>,
     failure: crate::worker::UiReceiver<String>,
     writer: Option<JoinHandle<()>>,
-    finished: Receiver<()>,
+    finished: crate::worker::UiReceiver<()>,
     pending: Arc<AtomicU64>,
     context: Context,
 }
@@ -74,7 +74,7 @@ impl DiskLog {
     fn start_with(dir: PathBuf, cap: u64, queue: usize) -> Self {
         let (sender, receiver) = sync_channel(queue);
         let dropped = Arc::new(AtomicU64::new(0));
-        let (finished_tx, finished) = channel();
+        let (finished_tx, finished) = crate::worker::ui_channel(crate::wake::LOG_RESULTS);
         let pending = Arc::new(AtomicU64::new(0));
         let (failed, failure) = crate::worker::ui_channel(crate::wake::LOG_RESULTS);
         let writer = {
@@ -89,7 +89,7 @@ impl DiskLog {
                             crate::paths::display_home_path(&dir)
                         ));
                     }
-                    let _ = finished_tx.send(());
+                    let _ = finished_tx.publish(());
                 })
                 .ok()
         };

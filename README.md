@@ -3218,7 +3218,8 @@ reference renderer, a failed link opener, any error message) is appended as one
 JSON record per line to `org-view.jsonl` in `$XDG_STATE_HOME/org-view` or
 `~/.local/state/org-view`, created on the first record. The file is moved to
 `org-view.jsonl.1`, replacing the older one, when it would pass 4 MiB. Viewers
-share these files and coordinate appends and rotations. A busy peer can delay
+share these files and coordinate appends and rotations using the sidecars
+`org-view.jsonl.lock` and `org-view.jsonl.append.lock`. A busy peer can delay
 rotation, letting either file reach at most 8 MiB; a later write retries rotation
 and replaces the older file whole. At that hard bound records wait in the bounded
 queue. A background thread writes, so no frame waits on the disk; a full queue

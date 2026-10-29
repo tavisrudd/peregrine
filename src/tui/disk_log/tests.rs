@@ -2,6 +2,7 @@ use super::super::frame_timing::{FrameContext, FrameReport, Phases, Trigger};
 use super::super::message_log::{LinkEvent, MessageLog};
 use super::*;
 use crate::test_fixtures::FixtureDir;
+use std::sync::mpsc::channel;
 use std::time::Duration;
 
 #[test]
@@ -414,9 +415,14 @@ fn hard_bound_uses_the_existing_queue_drop_accounting() {
     );
     drop(guard);
     assert_eq!(disk.shutdown(Duration::from_secs(2)), 0);
-    assert!(records(dir.path())
-        .iter()
-        .any(|record| record["kind"] == "dropped"));
+    let notices = [FILE_NAME, "org-view.jsonl.1"].iter().any(|name| {
+        std::fs::read_to_string(dir.path().join(name))
+            .unwrap_or_default()
+            .lines()
+            .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+            .any(|record| record["kind"] == "dropped")
+    });
+    assert!(notices);
     for name in [FILE_NAME, "org-view.jsonl.1"] {
         assert!(std::fs::metadata(dir.path().join(name)).unwrap().len() <= 1000);
     }
@@ -463,7 +469,7 @@ fn fifo_is_rejected_and_failure_is_reported_once() {
 #[test]
 fn quit_deadline_counts_in_flight_and_queued_records() {
     let (sender, receiver) = sync_channel(2);
-    let (finished_tx, finished) = channel();
+    let (finished_tx, finished) = crate::worker::ui_channel(crate::wake::LOG_RESULTS);
     let (release, held) = channel();
     let (started_tx, started) = channel();
     let pending = Arc::new(AtomicU64::new(2));
@@ -471,7 +477,7 @@ fn quit_deadline_counts_in_flight_and_queued_records() {
         let _in_flight = receiver.recv().unwrap();
         started_tx.send(()).unwrap();
         held.recv().unwrap();
-        let _ = finished_tx.send(());
+        let _ = finished_tx.publish(());
     });
     sender.send("in flight".to_owned()).unwrap();
     sender.send("queued".to_owned()).unwrap();
