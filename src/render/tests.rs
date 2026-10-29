@@ -1791,18 +1791,30 @@ fn paragraph_edges_keep_hidden_source_whitespace() {
 
 #[test]
 fn canonical_recipes_replay_joined_paragraphs_and_reordered_tables() {
-    let source = "First *marked* words and [[file:target][a long label]] across\na joined source line with 漢字 and more words.\n";
     let folds = Folds::new();
     let facts = std::sync::Arc::new(super::conversion::Facts::default());
-    for source in [
-        source,
-        "| one long cell with *markup* and links | 42 |\n| another cell 漢字 and words | 7 |\n",
-    ] {
-        for width in [18, 54] {
+    let mut cases = vec![
+        ("First *marked* words and [[file:target][a long label]] across\na joined source line with 漢字 and more words.\n".to_owned(), None),
+        ("| one long cell with *markup* and links | 42 |\n| another cell 漢字 and words | 7 |\n".to_owned(), None),
+    ];
+    cases.extend(HEADER_GLYPHS.into_iter().map(|glyph| {
+        let label = glyph.repeat(12);
+        (
+            format!("#+begin_src {label}\nx\n#+end_src\n"),
+            Some((glyph, label)),
+        )
+    }));
+    for (source, label_case) in cases {
+        let widths: &[usize] = if label_case.is_some() {
+            &[8]
+        } else {
+            &[18, 54]
+        };
+        for &width in widths {
             let input = super::RenderInput {
-                source,
+                source: &source,
                 width,
-                color: true,
+                color: label_case.is_none(),
                 folded: &folds,
                 show_drawers: false,
                 highlight_source_blocks: false,
@@ -1817,6 +1829,35 @@ fn canonical_recipes_replay_joined_paragraphs_and_reordered_tables() {
             let expected = super::render_reference_impl::<true>(&input);
             assert_eq!(actual.text, expected.text);
             assert_eq!(actual.provenance, expected.provenance);
+            if let Some((glyph, label)) = &label_case {
+                assert!(actual.fallback.is_none());
+                for output in [&actual, &expected] {
+                    let header = output.text.lines().find(|row| row.contains('╭')).unwrap();
+                    let shown = assert_glyph_header(header, glyph, label);
+                    assert!(!shown.is_empty());
+                    let rendered_start = output.text.find(shown).unwrap();
+                    let source_start = source.find(label).unwrap();
+                    for offset in 0..shown.len() {
+                        assert!(
+                            output.provenance.iter().any(|run| run.kind
+                                == super::provenance::Kind::Copied
+                                && run.rendered.contains(&(rendered_start + offset))
+                                && run.source_slice(
+                                    rendered_start + offset..rendered_start + offset + 1
+                                ) == (source_start + offset..source_start + offset + 1)),
+                            "missing proof for {glyph:?} at {offset}"
+                        );
+                    }
+                    let clipped = source_start + shown.len()..source_start + label.len();
+                    assert!(
+                        output.provenance.iter().all(|run| !run.kind.has_source()
+                            || run.source.end <= clipped.start
+                            || run.source.start >= clipped.end),
+                        "clipped label has proof: {:?}",
+                        output.provenance
+                    );
+                }
+            }
             let mut at = 0;
             for row in actual.text.split_inclusive('\n') {
                 let mut replay = Vec::new();
@@ -2870,23 +2911,18 @@ fn warm_glyph_word_wrapping_allocates_nothing() {
     assert_eq!(allocations, 0);
 }
 
-#[test]
-fn block_labels_fit_and_keep_whole_glyphs_in_both_renderers() {
-    for glyph in ["界", "e\u{301}", "👨‍👩‍👧"] {
-        let label = glyph.repeat(12);
-        let source = format!("#+begin_src {label}\nx\n#+end_src\n");
-        for output in [render(&source, 8, false), reference_text(&source, 8)] {
-            let header = output.lines().find(|row| row.contains('╭')).unwrap();
-            assert!(visible_width(header) <= 8, "{header:?}");
-            let shown = header
-                .trim_start_matches('╭')
-                .trim_start_matches('─')
-                .trim_start();
-            let shown = shown.trim_end_matches('╮').trim_end_matches('─').trim_end();
-            assert_eq!(shown.len() % glyph.len(), 0, "{header:?}");
-            assert!(label.starts_with(shown), "{header:?}");
-        }
-    }
+pub(super) const HEADER_GLYPHS: [&str; 3] = ["界", "e\u{301}", "👨‍👩‍👧"];
+
+pub(super) fn assert_glyph_header<'a>(header: &'a str, glyph: &str, label: &str) -> &'a str {
+    assert!(visible_width(header) <= 8, "{header:?}");
+    let shown = header
+        .trim_start_matches('╭')
+        .trim_start_matches('─')
+        .trim_start();
+    let shown = shown.trim_end_matches('╮').trim_end_matches('─').trim_end();
+    assert_eq!(shown.len() % glyph.len(), 0, "{header:?}");
+    assert!(label.starts_with(shown), "{header:?}");
+    shown
 }
 
 #[test]

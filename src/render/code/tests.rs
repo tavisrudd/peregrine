@@ -535,24 +535,29 @@ fn rejected_block_row_cannot_republish_its_placements() {
 }
 
 #[test]
-fn glyph_cut_cached_headers_keep_source_proof() {
+fn truncated_header_requires_complete_label_authority() {
     use crate::render::conversion::{Facts, Joined, Layout, Policy};
-    for glyph in ["界", "e\u{301}", "👨‍👩‍👧"] {
-        let label = glyph.repeat(12);
-        let opener = format!("#+begin_src {label}");
-        let source = format!("{opener}\nx\n#+end_src\n");
-        let (mut cache, _) = rendered_block_cache(&source, 8, None);
-        wait_for_cached_rows(&mut cache, &source);
-        let header = ov_text::strip_ansi(cache.line(&source, 0).unwrap());
-        assert!(visible_width(&header) <= 8, "{header:?}");
-        let shown = header
-            .trim_start_matches('╭')
-            .trim_start_matches('─')
-            .trim_start();
-        let shown = shown.trim_end_matches('╮').trim_end_matches('─').trim_end();
-        assert_eq!(shown.len() % glyph.len(), 0, "{header:?}");
-        assert!(label.starts_with(shown), "{header:?}");
-
+    use crate::render::tests::{assert_glyph_header, HEADER_GLYPHS};
+    let mut cases: Vec<_> = HEADER_GLYPHS
+        .into_iter()
+        .map(|glyph| {
+            let label = glyph.repeat(12);
+            (format!("#+begin_src {label}"), label, Some(glyph))
+        })
+        .collect();
+    cases.push((
+        "#+begin_src rust".to_owned(),
+        "rust unknown".to_owned(),
+        None,
+    ));
+    for (opener, label, glyph) in cases {
+        if let Some(glyph) = glyph {
+            let source = format!("{opener}\nx\n#+end_src\n");
+            let (mut cache, _) = rendered_block_cache(&source, 8, None);
+            wait_for_cached_rows(&mut cache, &source);
+            let header = ov_text::strip_ansi(cache.line(&source, 0).unwrap());
+            assert_glyph_header(&header, glyph, &label);
+        }
         let mut joined = Joined::default();
         joined.configure(
             Some(Arc::new(Facts::default())),
@@ -579,49 +584,21 @@ fn glyph_cut_cached_headers_keep_source_proof() {
             &text, &runs, &opener, 0
         ));
         let mut replay = Vec::new();
-        layout.positions_window(0..text.len(), &mut replay);
-        assert_eq!(
-            replay,
-            runs.into_iter()
-                .filter(|run| run.kind.has_source())
-                .collect::<Vec<_>>()
-        );
+        if glyph.is_some() {
+            layout.positions_window(0..text.len(), &mut replay);
+            assert_eq!(
+                replay,
+                runs.into_iter()
+                    .filter(|run| run.kind.has_source())
+                    .collect::<Vec<_>>()
+            );
+        } else {
+            assert!(!layout.replay_window(0..text.len(), &mut replay));
+            assert!(replay.is_empty());
+            layout.positions_window(0..text.len(), &mut replay);
+            assert!(replay.is_empty());
+        }
     }
-}
-
-#[test]
-fn truncated_header_requires_complete_label_authority() {
-    use crate::render::conversion::{Facts, Joined, Layout, Policy};
-    let source = "#+begin_src rust";
-    let mut joined = Joined::default();
-    joined.configure(
-        Some(Arc::new(Facts::default())),
-        0,
-        Policy {
-            theme: 0,
-            plain: false,
-            color: false,
-            markers: false,
-        },
-    );
-    let block = CodeBlock::new("src", "rust unknown", None, 8, false);
-    let mut layout = Layout::default();
-    let mut recipe_runs = Vec::new();
-    let mut runs = Vec::new();
-    let text = block.border_mapped::<true>(
-        true,
-        false,
-        Some((source, 0)),
-        &mut runs,
-        Some((&mut joined, &mut layout, &mut recipe_runs)),
-    );
-    assert!(crate::render::conversion::Conversion::validates(
-        &text, &runs, source, 0
-    ));
-    let mut replay = Vec::new();
-    assert!(!layout.replay_window(0..text.len(), &mut replay));
-    layout.positions_window(0..text.len(), &mut replay);
-    assert!(replay.is_empty());
 }
 
 #[test]
