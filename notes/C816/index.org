@@ -156,6 +156,16 @@ Both expected =poll/draw/stage/commit= allocations of =[0, 0, 0, 0]=.
 The retained-hover loop reported =[0, 1, 0, 0]= in the first run; the ordinary
 loop reported =[0, 2, 0, 0]= in the second. The test passed in isolation.
 
+** Failure 2026-10-29 (C971 full runs)
+:PROPERTIES:
+:ID: org:01a1887a-bb04-704c-aca4-f8beb6b58cab
+:ADDED: [2026-10-29 Thu 09:25]
+:END:
+Two parallel workspace runs on the C971 branch over =50aa118a= failed the same
+test, again with one allocation in the draw phase: first in the unchanged
+selection loop, then in the retained-hover loop. It passed in isolation. Every
+recorded failure so far allocates in draw only.
+
 * TODO Controlled fixture
 :PROPERTIES:
 :ID: org:01a16196-7996-70e8-b12a-6149289ce7e1
