@@ -657,6 +657,11 @@ impl OutlineDocument {
             .folds
     }
 
+    /// Published structure, without starting or waiting for preparation.
+    pub(crate) fn published_structure(&self) -> Option<&structure::SourceFacts> {
+        self.prepared.structure.get().map(Arc::as_ref)
+    }
+
     pub(crate) fn structure(&self) -> &structure::SourceFacts {
         self.prepared.structure.get_or_init(|| {
             Arc::new(

@@ -2759,6 +2759,18 @@ pub(crate) fn visible_source_with_rules(
     literals: LiteralView<'_>,
     todo: Option<&TodoKeywords>,
 ) -> OrgStructure {
+    visible_source_with_headings(source, folded, show_drawers, rules, literals, todo, None)
+}
+
+fn visible_source_with_headings(
+    source: &str,
+    folded: &Folds,
+    show_drawers: bool,
+    rules: MarkupRules,
+    literals: LiteralView<'_>,
+    todo: Option<&TodoKeywords>,
+    headings: Option<(&[crate::document::structure::Heading], usize)>,
+) -> OrgStructure {
     let org_rules = rules == MarkupRules::Org;
     let mut config = ParseConfig {
         todo_keywords: todo.map_or_else(
@@ -2786,6 +2798,7 @@ pub(crate) fn visible_source_with_rules(
         show_drawers,
         rules,
         literals,
+        headings,
         org_rules.then_some((&mut mask, parse_text)),
     );
     match mask {
@@ -2797,6 +2810,7 @@ pub(crate) fn visible_source_with_rules(
                 show_drawers,
                 rules,
                 literals,
+                headings,
                 None,
             ),
             Err(_) => structure,
@@ -2811,6 +2825,7 @@ pub(crate) fn visible_source_with_rules(
 /// that text in which the slashes of italic spans hiding other markup are
 /// letters (see `italic_hides_markup`); the caller parses that copy and
 /// scans it again.
+#[allow(clippy::too_many_arguments)] // The parse and its optional published boundary view are distinct inputs.
 fn scan_org(
     org: &orgize::Org,
     source: &str,
@@ -2818,6 +2833,7 @@ fn scan_org(
     show_drawers: bool,
     rules: MarkupRules,
     literals: LiteralView<'_>,
+    canonical: Option<(&[crate::document::structure::Heading], usize)>,
     mut mask: Option<(&mut Option<Vec<u8>>, &str)>,
 ) -> OrgStructure {
     let org_rules = rules == MarkupRules::Org;
@@ -2861,7 +2877,16 @@ fn scan_org(
         }
         if let Some(headline) = Headline::cast(node.clone()) {
             let start: usize = headline.syntax().text_range().start().into();
-            let end: usize = headline.syntax().text_range().end().into();
+            let parsed_end: usize = headline.syntax().text_range().end().into();
+            let canonical_heading = canonical.and_then(|(headings, base)| {
+                headings
+                    .binary_search_by_key(&(base + start), |heading| heading.offset)
+                    .ok()
+                    .map(|index| (headings, base, index))
+            });
+            let end = canonical_heading.map_or(parsed_end, |(headings, base, index)| {
+                headings[index].end.saturating_sub(base).min(source.len())
+            });
             // One pass over the headline's own children, reading text as
             // source slices; the section and child headlines come after.
             let mut title = "";
@@ -2910,11 +2935,20 @@ fn scan_org(
                     Some(fold @ (Fold::Body | Fold::Children)) => {
                         // The body runs to the first child heading; a body
                         // fold hides it, a children fold what follows it.
-                        let body_end = headline
-                            .syntax()
-                            .children()
-                            .find(|child| child.kind() == SyntaxKind::HEADLINE)
-                            .map_or(end, |child| child.text_range().start().into());
+                        let body_end = canonical_heading.map_or_else(
+                            || {
+                                headline
+                                    .syntax()
+                                    .children()
+                                    .find(|child| child.kind() == SyntaxKind::HEADLINE)
+                                    .map_or(end, |child| child.text_range().start().into())
+                            },
+                            |(headings, base, index)| {
+                                headings
+                                    .get(index + 1)
+                                    .map_or(end, |next| next.offset.saturating_sub(base).min(end))
+                            },
+                        );
                         let body = body_start().min(body_end);
                         let hidden = if fold == Fold::Body {
                             body..body_end
@@ -6979,6 +7013,16 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> RendererImpl<MAPPED, KEEP_
         out: &mut RenderOutput,
         row_limit: Option<usize>,
     ) {
+        self.render_with_budget_and_headings(input, out, row_limit, None);
+    }
+
+    pub(crate) fn render_with_budget_and_headings(
+        &mut self,
+        input: &RenderInput<'_>,
+        out: &mut RenderOutput,
+        row_limit: Option<usize>,
+        headings: Option<(&[crate::document::structure::Heading], usize)>,
+    ) {
         out.map_revision = None;
         out.owned_targets.clear();
         #[cfg(test)]
@@ -6999,10 +7043,13 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> RendererImpl<MAPPED, KEEP_
                         input,
                         self.conversions.clone(),
                         row_limit,
+                        headings,
                     ),
-                    None => render_reference_with_policy::<MAPPED, KEEP_CLASSIFIED>(
+                    None => render_reference_with_budget::<MAPPED, KEEP_CLASSIFIED>(
                         input,
                         self.conversions.clone(),
+                        None,
+                        headings,
                     ),
                 };
                 out.fallback = Some(refused);
@@ -7124,17 +7171,19 @@ fn render_reference_with_conversions<const MAPPED: bool>(
     render_reference_with_policy::<MAPPED, false>(input, conversions)
 }
 
+#[cfg(test)]
 fn render_reference_with_policy<const MAPPED: bool, const KEEP_CLASSIFIED: bool>(
     input: &RenderInput<'_>,
     conversions: Option<(Arc<conversion::Facts>, usize)>,
 ) -> RenderOutput {
-    render_reference_with_budget::<MAPPED, KEEP_CLASSIFIED>(input, conversions, None)
+    render_reference_with_budget::<MAPPED, KEEP_CLASSIFIED>(input, conversions, None, None)
 }
 
 fn render_reference_with_budget<const MAPPED: bool, const KEEP_CLASSIFIED: bool>(
     input: &RenderInput<'_>,
     conversions: Option<(Arc<conversion::Facts>, usize)>,
     row_limit: Option<usize>,
+    headings: Option<(&[crate::document::structure::Heading], usize)>,
 ) -> RenderOutput {
     let RenderInput {
         source,
@@ -7148,7 +7197,15 @@ fn render_reference_with_budget<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
         todo,
     } = *input;
     let rules = layout.markup_rules();
-    let structure = visible_source_with_rules(source, folded, show_drawers, rules, literals, todo);
+    let structure = visible_source_with_headings(
+        source,
+        folded,
+        show_drawers,
+        rules,
+        literals,
+        todo,
+        headings,
+    );
     let labels = custom_id_labels(source, &structure);
     let fill_width = layout.width(width);
     let clip_width = width;

@@ -135,7 +135,11 @@ canonical indices and rebase coordinates; TAB does not parse section text or
 scan item extents on the UI thread. Worker preparation finalizes body visibility
 against the published heading boundaries after literal/reference selection.
 Rejected scanner headings become body text in their containing entry, so a
-protected heading-looking line cannot turn its parent into an empty entry. Generic drawers anywhere in a section,
+protected heading-looking line cannot turn its parent into an empty entry.
+The reference renderer borrows published canonical heading boundaries for
+heading fold ranges, rebased to the rendered section. If facts are not yet
+published, it retains the existing parse behavior without waiting or scanning.
+Generic drawers anywhere in a section,
 including misplaced =:PROPERTIES:= drawers, suppress interior item-looking
 lines consistently with the renderer. TAB therefore uses one document item
 structure instead of changing its answer when an item scan restarts inside a

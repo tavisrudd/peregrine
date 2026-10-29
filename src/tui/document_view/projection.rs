@@ -979,7 +979,7 @@ impl App {
             self.buffer.prepared_document().conversion_facts(),
             self.source_byte_base,
         );
-        self.renderer.render_with_budget(
+        self.renderer.render_with_budget_and_headings(
             &crate::render::RenderInput {
                 source: &self.source,
                 width: render_width,
@@ -993,6 +993,10 @@ impl App {
             },
             view,
             row_limit,
+            self.buffer
+                .prepared_document()
+                .published_structure()
+                .map(|facts| (facts.headings.as_slice(), self.source_byte_base)),
         );
         view.bind_positions(self.buffer.prepared_document(), self.source_byte_base);
         let view = Arc::get_mut(&mut self.view).expect("unshared rows");

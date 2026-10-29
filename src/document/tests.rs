@@ -83,7 +83,7 @@ fn unprepared_link_context_never_scans_source_during_lookup() {
         false,
     )
     .unwrap();
-    assert!(prepared.document.prepared.structure.get().is_none());
+    assert!(prepared.document.published_structure().is_none());
     assert!(prepared
         .document
         .link_target(
@@ -92,7 +92,13 @@ fn unprepared_link_context_never_scans_source_during_lookup() {
         )
         .unwrap_err()
         .contains("not prepared"));
-    assert!(prepared.document.prepared.structure.get().is_none());
+    assert!(prepared.document.published_structure().is_none());
+    let published = super::OutlineDocument::from_projection(
+        &crate::mode::ORG_MODE,
+        crate::test_fixtures::protected_syntax_projection(),
+    )
+    .unwrap();
+    assert!(published.published_structure().is_some());
 }
 
 #[test]
