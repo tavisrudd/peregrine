@@ -2296,6 +2296,14 @@ impl SourceView {
         }
     }
 
+    fn retire_uncached_styles(&mut self) {
+        self.literal_lines.retain_chunks(
+            &self.cache,
+            &mut self.literal_styled,
+            &mut self.literal_versions,
+        );
+    }
+
     pub(super) fn suspend_highlighting(&mut self) {
         self.paint_changed();
         self.literal_style_job = None;
@@ -2308,6 +2316,7 @@ impl SourceView {
         // pass at the next chunk boundary, then the worker blocks on recv.
         self.request.suspend(self.highlight_epoch);
         self.cache = IndexMap::default();
+        self.retire_uncached_styles();
         self.literal_styled.fill(false);
         self.partial.clear();
         self.typed_cache = IndexMap::default();
@@ -2361,6 +2370,7 @@ impl SourceView {
             return false;
         }
         self.cache.clear();
+        self.retire_uncached_styles();
         self.literal_styled.fill(false);
         self.partial.clear();
         self.typed_cache.clear();
@@ -6439,11 +6449,7 @@ impl SourceView {
             self.approximate
                 .retain(|chunk| self.cache.contains_key(chunk));
             if self.cache.len() != cached_chunks {
-                self.literal_lines.retain_chunks(
-                    &self.cache,
-                    &mut self.literal_styled,
-                    &mut self.literal_versions,
-                );
+                self.retire_uncached_styles();
                 self.viewport_readiness.invalidate();
                 self.source_dirty |= SOURCE_DEMAND_DIRTY;
                 crate::event_trace::record_work(

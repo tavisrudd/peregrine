@@ -1102,7 +1102,8 @@ syntax chunks remain cached. The syntax cache's pruning policy retains its
 nearby, visible and marked chunks; retiring a chunk also retires its styled
 lines, clears their styling flags and invalidates horizontal slices. A late
 large-line styling result is discarded if its syntax chunk has retired.
-Full-cache syntax retains its existing lifetime. Returning to a retired line
+Suspension and syntax-theme changes also retire overlays when they clear the
+syntax cache. Full-cache syntax retains its existing lifetime. Returning to a retired line
 prepares its styling again when syntax arrives.
 
 Complete typed ASCII syntax rows paint directly over accepted literal geometry.

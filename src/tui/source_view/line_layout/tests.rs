@@ -150,7 +150,7 @@ fn assert_truncated_scroll_steps_do_not_allocate(width: usize) {
 #[test]
 fn prepared_line_publication_only_invalidates_visible_paint() {
     for width in [100, 54] {
-        for moved in [false, true] {
+        for (moved, retired) in [(false, false), (true, false), (true, true)] {
             let mut view = source_text(width, "// ordinary source row\n".repeat(400));
             view.wait_for_frame_fixture();
             view.literal_styled[0] = false;
@@ -160,6 +160,15 @@ fn prepared_line_publication_only_invalidates_visible_paint() {
             view.literal_style_job.as_mut().unwrap().wait_ready();
             if moved {
                 view.top = 200;
+            }
+            if retired {
+                view.cache.remove(&0);
+                assert!(!view.poll_literal_style());
+                assert!(!view.literal_styled[0]);
+                assert_eq!(view.literal_versions[0], version);
+                assert!(view.literal_style_job.is_none());
+                assert!(view.literal_style_line.is_none());
+                continue;
             }
             let paint = view.paint_revision;
             assert!(view.first_viewport_ready());
@@ -233,10 +242,13 @@ fn large_line_styling_holds_the_frame_until_prepared_rows_are_ready() {
 
 #[test]
 fn pruned_syntax_retires_styled_lines_and_restyles_on_return() {
-    for wrap in [Style::Indented, Style::Off] {
-        let text = "// λ wide 界 styled source line with words
-"
-        .repeat(CHUNK * 40);
+    for (wrap, suspend) in [
+        (Style::Indented, false),
+        (Style::Off, false),
+        (Style::Indented, true),
+        (Style::Off, true),
+    ] {
+        let text = "// λ wide 界 styled source line with words\n".repeat(CHUNK * 40);
         let mut view = source_text(54, text);
         view.configure_line_wrap(Defaults { style: wrap });
         view.wait_for_frame_fixture();
@@ -273,9 +285,18 @@ fn pruned_syntax_retires_styled_lines_and_restyles_on_return() {
         };
         let mut before = None;
         for chunk in 0..40 {
-            view.cache.insert(chunk, Arc::clone(&styled));
             let line = chunk * CHUNK + 1;
-            view.go_to(line);
+            if suspend && chunk > 0 {
+                view.suspend_highlighting();
+                view.go_to(line);
+                view.resume_highlighting();
+                view.wait_for_frame_fixture();
+                view.fully_cached = false;
+                view.full_pending = false;
+            } else {
+                view.go_to(line);
+            }
+            view.cache.insert(chunk, Arc::clone(&styled));
             view.prepare_literal_line(line);
             if chunk == 0 {
                 before = Some(capture(&mut view));
@@ -301,18 +322,4 @@ fn pruned_syntax_retires_styled_lines_and_restyles_on_return() {
         view.prepare_literal_line(1);
         assert_eq!(capture(&mut view), before.unwrap());
     }
-}
-
-#[test]
-fn retired_chunk_rejects_late_large_line_styling() {
-    let mut view = source_text(54, "// λ source row\n".repeat(400));
-    view.wait_for_frame_fixture();
-    view.literal_styled[0] = false;
-    view.prepare_large_literal_style(1);
-    view.literal_style_job.as_mut().unwrap().wait_ready();
-    view.cache.remove(&0);
-    let version = view.literal_versions[0];
-    assert!(!view.poll_literal_style());
-    assert!(!view.literal_styled[0]);
-    assert_eq!(view.literal_versions[0], version);
 }

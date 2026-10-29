@@ -3520,7 +3520,8 @@ fn a_change_of_syntax_theme_highlights_the_source_again() {
     let path = std::env::temp_dir()
         .join(format!("ov-source-syntax-theme-{}", std::process::id()))
         .with_extension("rs");
-    std::fs::write(&path, "fn main() { let answer = \"forty-two\"; }\n").unwrap();
+    let source = "fn main() { let answer = \"λ forty-two\"; }\n";
+    std::fs::write(&path, source).unwrap();
     let link = FileLink {
         path: path.clone(),
         revision: None,
@@ -3533,6 +3534,9 @@ fn a_change_of_syntax_theme_highlights_the_source_again() {
     let mut view = SourceView::open(&link, 80, 12).unwrap();
     wait_until_styled(&mut view);
     let default_row = view.cache[&0][0].clone();
+    view.prepare_literal_line(1);
+    assert_eq!(view.literal_lines.styled_len(), 1);
+    let version = view.literal_versions[0];
     assert!(!view.restyle(), "nothing changed");
 
     // Faces alone: the highlighted rows stand.
@@ -3544,6 +3548,8 @@ fn a_change_of_syntax_theme_highlights_the_source_again() {
     // frame until they come back in the new colours.
     faces::activate(&[&themes.themes["nord"]]);
     assert!(view.restyle());
+    assert_eq!(view.literal_lines.styled_len(), 0);
+    assert_eq!(view.literal_versions[0], version + 1);
     assert!(!view.first_viewport_ready());
     wait_until_styled(&mut view);
     let nord_row = view.cache[&0][0].clone();
@@ -3553,9 +3559,8 @@ fn a_change_of_syntax_theme_highlights_the_source_again() {
     );
     assert_ne!(nord_row, default_row);
     let nord = themes.themes["nord"].settings.syntax_theme;
-    let source = b"fn main() { let answer = \"forty-two\"; }\n";
     let mut expected = highlight::TreeHighlighter::new(
-        source,
+        source.as_bytes(),
         None,
         &crate::mode::RUST_COLOUR,
         SyntaxColours {
