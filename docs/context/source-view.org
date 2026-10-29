@@ -1107,8 +1107,9 @@ Every production source literal projection goes through =LiteralProjector=:
 initial projection, reflow, line styling and both search paths. Producers that
 start from undrawn display text call =CommentLinks::project_line=, which parses
 comment links, draws them and projects the line, so drawn links, hidden bytes
-and source proof come from one place. The search worker keeps one projector for
-its pass. Initial projection and reflow share one projector workspace per job.
+and source proof come from one place. The comment parser retains its next bare
+URL candidate or failed search across bracket links, avoiding repeated suffix
+searches. The search worker keeps one projector for its pass. Initial projection and reflow share one projector workspace per job.
 Fixed wrapping policy is resolved before the line loop;
 measured glyphs, break opportunities and producer-position scratch are reused.
 Published rows remain independently owned and preserve their existing source

@@ -14,6 +14,7 @@ fn linked_line_projection_matches_drawing_links_then_projecting() {
     let options = crate::tui::line_layout::WrapOptions::default();
     for display in [
         "let x = 1; // see [[https://a.org/x][docs]] and https://b.org/y",
+        "// [[file:a][表]] https://b.org [[https://c.org][c]] https://d.org",
         "\tfn 表() {} // [[file:a.rs::7][日本]] tail",
         "no links here\u{7} at all",
     ] {
@@ -7669,10 +7670,36 @@ fn bare_urls_in_source_comments_are_links() {
         mixed.iter().map(|hit| hit.2.as_str()).collect::<Vec<_>>(),
         ["https://a.org", "https://b.org", "file:c.org"]
     );
+    // Candidates inside consumed brackets are discarded; later URLs remain.
+    assert_eq!(
+        targets("// [[https://a.org][a]] [[file:b][https://label.org]] https://c.org")
+            .iter()
+            .map(|hit| hit.2.as_str())
+            .collect::<Vec<_>>(),
+        ["https://a.org", "file:b", "https://c.org"]
+    );
     // An unclosed bracket does not hide a URL after it.
     assert_eq!(targets("// [[ open https://x.org")[0].2, "https://x.org");
     // Tabs move the link to the canvas's tab stop.
     assert_eq!(targets("\t// https://x.org")[0].0, 11);
+}
+
+#[test]
+fn comment_link_bare_search_visits_linearly() {
+    for count in [128, 512, 2048] {
+        for suffix in ["", " https://example.org"] {
+            let raw = format!("// {}{suffix}", "[[a]] ".repeat(count));
+            let mut visited = 0;
+            let links = CommentLinks::parse_with_work(
+                &raw,
+                0,
+                Some(&crate::mode::CommonCommentLinks),
+                |bytes| visited += bytes,
+            );
+            assert_eq!(links.links.len(), count + usize::from(!suffix.is_empty()));
+            assert!(visited <= 2 * raw.len(), "{count}, {suffix:?}: {visited}");
+        }
+    }
 }
 
 #[test]
@@ -8195,6 +8222,20 @@ fn comment_links_hide_brackets_and_described_targets() {
                 ("https://b.org".to_owned(), "https://b.org".to_owned()),
             ]
         )
+    );
+    let mixed = "// [[file:a][A]] https://b.org [[file:c][C]]";
+    let links = CommentLinks::parse(mixed, 0);
+    assert_eq!(links.hidden, [3..13, 14..16, 31..41, 42..44]);
+    assert_eq!(
+        links
+            .hits(0, 0)
+            .map(|hit| (hit.start, hit.end, hit.target))
+            .collect::<Vec<_>>(),
+        [
+            (3, 4, "file:a".into()),
+            (5, 18, "https://b.org".into()),
+            (19, 20, "file:c".into())
+        ]
     );
     // Wide characters in a label keep display columns and source bytes apart.
     let links = CommentLinks::parse("# 表 [[https://a.org/x][日本]] end", 0);

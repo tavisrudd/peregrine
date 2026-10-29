@@ -528,9 +528,16 @@ fn char_column_at(line: &str, hidden: &[Range<usize>], screen: usize) -> usize {
 
 /// The first bare URL of `raw` at or after byte `from`, as a byte range.
 /// A scheme glued to a word (`xhttp://`) is not a URL.
-fn next_bare_url(raw: &str, from: usize) -> Option<(usize, usize)> {
+fn next_bare_url(
+    raw: &str,
+    from: usize,
+    visited: &mut impl FnMut(usize),
+) -> Option<(usize, usize)> {
     let mut at = from;
-    while let Some(relative) = raw[at..].find("http") {
+    loop {
+        let relative = raw[at..].find("http");
+        visited(relative.map_or(raw.len() - at, |offset| offset + 4));
+        let relative = relative?;
         let start = at + relative;
         let glued = raw[..start]
             .chars()
@@ -543,7 +550,6 @@ fn next_bare_url(raw: &str, from: usize) -> Option<(usize, usize)> {
         }
         at = start + 4;
     }
-    None
 }
 
 /// One link in a source comment: the source bytes the row shows for it
@@ -618,6 +624,15 @@ impl CommentLinks {
         origin: usize,
         syntax: Option<&dyn crate::mode::CommentLinks>,
     ) -> Self {
+        Self::parse_with_work(raw, origin, syntax, |_| {})
+    }
+
+    fn parse_with_work(
+        raw: &str,
+        origin: usize,
+        syntax: Option<&dyn crate::mode::CommentLinks>,
+        mut visited: impl FnMut(usize),
+    ) -> Self {
         let raw = raw.trim_end_matches(['\r', '\n']);
         let mut found = Self::default();
         let Some(comment) = syntax.and_then(|syntax| syntax.comment_start(raw)) else {
@@ -627,10 +642,17 @@ impl CommentLinks {
         let mut column = origin;
         let mut column_at = 0;
         let mut brackets = true;
+        // Outer None means unsearched; inner None retains a failed search.
+        let mut bare = None;
         loop {
             let bracket = brackets.then(|| raw[cursor..].find("[[")).flatten();
-            let bare = next_bare_url(raw, cursor);
-            let (start, end, shown, target) = match (bracket.map(|at| cursor + at), bare) {
+            if bare.is_none_or(|candidate: Option<(usize, usize)>| {
+                candidate.is_some_and(|(start, _)| start < cursor)
+            }) {
+                bare = Some(next_bare_url(raw, cursor, &mut visited));
+            }
+            let (start, end, shown, target) = match (bracket.map(|at| cursor + at), bare.flatten())
+            {
                 (Some(open), bare) if bare.is_none_or(|(url, _)| open < url) => {
                     let Some(close) = crate::render::org_link_close(&raw[open + 2..]) else {
                         brackets = false;
