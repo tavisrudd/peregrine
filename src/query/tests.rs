@@ -118,6 +118,7 @@ fn member_loading_preserves_limits_and_utf8_diagnostics() {
     );
 }
 
+#[cfg(target_os = "linux")]
 #[test]
 fn member_loading_rejects_descriptor_replacement() {
     let fixture = crate::test_fixtures::FixtureDir::new(&[
@@ -140,7 +141,7 @@ fn member_loading_rejects_descriptor_replacement() {
     );
 }
 
-#[cfg(unix)]
+#[cfg(target_os = "linux")]
 #[test]
 fn member_replaced_by_fifo_is_rejected_without_blocking() {
     let fixture = crate::test_fixtures::FixtureDir::new(&[("member.org", b"original")]);

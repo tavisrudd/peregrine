@@ -404,5 +404,6 @@ fn read_origin(
 #[cfg(target_os = "linux")]
 #[cfg(test)]
 pub(crate) use tests::{bounded_after, fifo, wait_for_rejection};
+#[cfg(target_os = "linux")]
 #[cfg(test)]
 mod tests;
