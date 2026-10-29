@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C857
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C849 perf sweep finding (2026-10-21)
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,56 @@
 :ID: org:01a16211-d449-7151-8124-db48a44ca6e8
 :ADDED: [2026-10-21 Wed 22:24]
 :END:
+:CLOCK:
+CLOCK: [2026-10-29 Thu 14:52]--[2026-10-29 Thu 14:52] => 0:00
+CLOCK: [2026-10-29 Thu 14:54]--[2026-10-29 Thu 14:57] => 0:03
+CLOCK: [2026-10-29 Thu 14:57]--[2026-10-29 Thu 14:57] => 0:00
+CLOCK: [2026-10-29 Thu 14:57]--[2026-10-29 Thu 15:46] => 0:49
+CLOCK: [2026-10-29 Thu 15:46]--[2026-10-29 Thu 15:52] => 0:06
+CLOCK: [2026-10-29 Thu 15:52]--[2026-10-29 Thu 15:54] => 0:02
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-29 Thu 14:51]
+  Agent: opus-5.5-medium
+  Session-ID: 247d8ca2-7c8d-4f47-b1f9-8e789f939a22
+- Clock-in [2026-10-29 Thu 14:52]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a189a6-09bd-7cb3-a2b0-2ca0f20e9160
+- Clock-out [2026-10-29 Thu 14:52]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a189a6-09bd-7cb3-a2b0-2ca0f20e9160
+- Clock-in [2026-10-29 Thu 14:54]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Clock-out [2026-10-29 Thu 14:57]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Clock-in [2026-10-29 Thu 14:57]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a189a6-09bd-7cb3-a2b0-2ca0f20e9160
+- Clock-out [2026-10-29 Thu 14:57]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a189a6-09bd-7cb3-a2b0-2ca0f20e9160
+- Clock-in [2026-10-29 Thu 14:57]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a189a6-09bd-7cb3-a2b0-2ca0f20e9160
+- Clock-out [2026-10-29 Thu 15:46]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a189a6-09bd-7cb3-a2b0-2ca0f20e9160
+- Clock-in [2026-10-29 Thu 15:46]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Clock-out [2026-10-29 Thu 15:52]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Clock-in [2026-10-29 Thu 15:52]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a189a6-09bd-7cb3-a2b0-2ca0f20e9160
+- Clock-out [2026-10-29 Thu 15:54]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a189a6-09bd-7cb3-a2b0-2ca0f20e9160
+- Card state STARTED → DONE [2026-10-29 Thu 15:55]
+  Note: aeae6283..82115796
   Agent: opus-5.5-medium
   Session-ID: 247d8ca2-7c8d-4f47-b1f9-8e789f939a22
 :END:
@@ -61,21 +109,165 @@ Out of scope: the syntax owner design (C793), readiness lookups per frame
 (C756), the highlight worker's chunking.
 
 Done when:
-- [ ] A =count_allocations= regression that fails on main polls successive
+- [X] A =count_allocations= regression that fails on main polls successive
   partial results for one chunk through the service and installs them in
   two attached windows, and requires allocations and copied row bytes to
   scale with the new rows only, not the chunk.
-- [ ] The merge happens on the worker, or the UI side only swaps shared
+- [X] The merge happens on the worker, or the UI side only swaps shared
   immutable rows; the existing partial-readiness tests still pass.
 
 Stop and record if: moving the merge to the worker needs the C793 owner
 first; record the dependency and stop.
 
-* TODO Merge partial rows off the UI thread
+* DONE Merge partial rows off the UI thread
 :PROPERTIES:
 :ID: org:01a16212-71c5-77df-84d1-252fd7f16dc1
 :ADDED: [2026-10-21 Wed 22:25]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-29 Thu 15:14] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a189a6-09bd-7cb3-a2b0-2ca0f20e9160
+:END:
 
 Have the worker publish the merged chunk, or share rows individually so
 the UI adopts them by reference.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a189a6-ad37-77e7-b96f-d2a2d207835f
+:ADDED: [2026-10-29 Thu 14:52]
+:END:
+Extend =SourceService= as the single owner of shared exact and provisional
+syntax readiness. Its =merge= and =ingest= currently merge on the UI thread;
+=SourceDemand= handles admission, replay, epochs and peer demand. The existing
+syntax actor owns parsing, requested and speculative chunk selection, and
+publication; =SyntaxChunk::merge_rows= owns typed-row assembly. Window
+=store_chunk_rows= currently copies partial ANSI rows into each window. The
+preview lifecycle has its own prefetch and admission for whole providers; it
+does not own syntax chunks and needs no second syntax path.
+
+- Extend the existing service publication and chunk ownership, preserving
+  exact versus approximate readiness, theme epochs, eviction and replay.
+  Investigate whether worker-side merging fits the allowed paths; otherwise
+  use shared immutable rows through the existing service and window installation.
+  Do not introduce another merge, parser, prefetch or admission owner. If
+  the clean route needs changes outside scope, stop and report the question;
+  if worker merging needs C793 first, record that dependency and stop.
+- Extend the existing partial peer-demand fixture to poll successive partial
+  results through the service into two attached windows. Measure allocations
+  and copied row bytes against new-row volume, and retain exact, provisional,
+  typed, epoch and partial-readiness coverage.
+- Update the source-view context, run the required focused and workspace
+  checks and the instruction-count comparison pinned to core 18. Check the
+  relevant source and preview interactions at 100 and 54 columns on the
+  private tmux server and open each screenshot. Request measurement approval
+  before any wall-time run.
+
+** Plan review 2026-10-29
+:PROPERTIES:
+:ID: org:01a189aa-dc16-755f-a2e5-37b958377d18
+:ADDED: [2026-10-29 Thu 14:57]
+:END:
+Verdict: accept the plan. No defects found. No builds or measurements run.
+
+The plan extends the existing =SourceService= publication and readiness owner,
+retains =SyntaxChunk= as the typed-row assembly owner, and removes copying at
+window installation. It adds no second merge, parser or admission path. The
+shared immutable-row alternative is explicitly permitted by the card; this
+review does not authorize the C793 owner design or worker chunking changes.
+Changes outside the allowed installation boundary still require a scope
+decision, and a dependency on C793 remains a stop condition.
+
+Extending the existing partial peer-demand fixture preserves the two-window
+setup and its typed-row assertions. The new regression must cover successive
+partial publications through service ingestion and both installations, counting
+ANSI and typed-row work. Hold the newly delivered rows fixed while increasing
+previously ready row volume to expose whole-chunk copies, and also vary new-row
+volume. Require the regression to fail on main; allocation counts alone must
+not hide copying into reused storage. Keep the existing readiness, epoch,
+replay and provisional-result cases.
+
+The supervisor approved the syntax actor publication boundary for this merge.
+
+** Result
+:PROPERTIES:
+:ID: org:01a189b8-c534-767d-a57b-308666e325a2
+:ADDED: [2026-10-29 Thu 15:12]
+:END:
+The syntax actor merges partial exact and provisional chunks before publishing
+them; the service retains readiness and each window adopts the shared ANSI
+rows and typed runs. Merge copying happens outside the service lock. Epoch
+checks, demand-based eviction and replay remain in the service. Provisional
+rows can coexist with partial exact coverage for a different window.
+
+The two-window allocation regression varies old and new row counts and
+requires shared row and typed-run storage. It fails on the base revision
+because each window copies the ANSI rows. The source-view tests, clippy,
+format check and full workspace tests passed. One workspace run encountered a
+broken pipe in the stdin MIME integration test; that test passed in isolation
+and in the full rerun. A private terminal check at
+100 and 54 columns showed colored rows in both split windows and in the
+scrolling directory preview; all screenshots were inspected.
+
+The core 18 fast instruction guard reported an improved overall verdict
+against the base, with its interleaved A/A null. It exercises ordinary cursor
+motion, not a direct partial-merge workload; the allocation regression covers
+the latter. No latency distribution was measured.
+
+Implemented in =aeae6283=.
+
+** Review 2026-10-29
+:PROPERTIES:
+:ID: org:01a189dd-182b-73e6-ba4d-8f8af0929547
+:ADDED: [2026-10-29 Thu 15:52]
+:END:
+Fix first: =aeae6283=; one P2 defect.
+
+1. P2: The extended partial peer-demand test adds a private ten-second
+   deadline and yield loop at
+   [[file-rev:aeae6283:src/tui/source_view/tests.rs][source-view tests]], lines 2979-2998,
+   duplicating the polling/deadline owner in
+   [[file-rev:aeae6283:src/test_fixtures.rs][test_fixtures::poll_until]], line 304.
+   This creates another wait harness and spins while the actor is unavailable.
+   Reuse =poll_until= for generation availability and readiness completion;
+   keep the allocation-counted poll callback, all four old/new-row cases,
+   both window assertions and typed coverage. Do not add another settle helper.
+
+The production change follows the approved scope extension. The existing
+syntax actor publication closure calls the one merge owner; row copying and
+typed assembly run outside the service lock. Service ingestion delivers
+snapshots and window installation adopts their shared ANSI and typed storage.
+No relay worker, second row cache or representation change was added. Identity
+checks bracket preparation, and the existing epoch, replay, eviction and
+exact/provisional readiness paths remain in the shared service. No production
+defect found in those changes.
+
+The extended regression fails with main's production files because the windows
+copy ANSI rows. A separate negative control restores service-side UI merging
+while retaining shared window installation; it fails at 158 allocations.
+The restored candidate passes the source-view checks, including partial,
+provisional, theme, epoch and eviction cases. Formatting and diff checks pass;
+all temporary source edits were removed.
+
+The recorded fast guard uses clean =03c3e6a7= and =aeae6283= arms, kernel waits,
+core 18 and an interleaved control null. Its case ratios and pass/improved
+verdicts support the reported non-regression conclusion. This is ordinary
+motion coverage, not a measurement of partial merging; no measurements were
+rerun.
+
+Private-terminal checks at 100 and 54 columns show colored source rows in
+both split windows at distinct positions and in a scrolling directory preview.
+Headers, modelines and preview borders remain readable, with complete content.
+All four screenshots were opened; the private viewer and server are stopped.
+
+** Review fix
+:PROPERTIES:
+:ID: org:01a189df-72fb-714c-a33f-e60fe23d546b
+:ADDED: [2026-10-29 Thu 15:54]
+:END:
+The partial peer-demand regression uses the shared =poll_until= fixture for
+publication availability and completion. All allocation, shared-storage and
+typed-row assertions remain, across the four old/new-row cases. Formatting,
+clippy, the focused regression and the full workspace suite pass on the
+rebased tip. The review fix is =82115796=.

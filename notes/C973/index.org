@@ -10,10 +10,54 @@
 :ID: org:01a189b9-8508-74d7-b6dd-a673664e1adb
 :ADDED: [2026-10-29 Thu 15:13]
 :END:
+:CLOCK:
+CLOCK: [2026-10-29 Thu 15:15]--[2026-10-29 Thu 15:16] => 0:01
+CLOCK: [2026-10-29 Thu 15:16]--[2026-10-29 Thu 15:16] => 0:00
+CLOCK: [2026-10-29 Thu 15:17]--[2026-10-29 Thu 15:18] => 0:01
+CLOCK: [2026-10-29 Thu 15:19]--[2026-10-29 Thu 15:19] => 0:00
+CLOCK: [2026-10-29 Thu 15:19]--[2026-10-29 Thu 15:49] => 0:30
+CLOCK: [2026-10-29 Thu 15:52]--[2026-10-29 Thu 15:55] => 0:03
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-29 Thu 15:15]
   Agent: opus-5.5-medium
   Session-ID: 247d8ca2-7c8d-4f47-b1f9-8e789f939a22
+- Clock-in [2026-10-29 Thu 15:15]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a189bb-8ae2-79d2-b938-bc09eb65bb84
+- Clock-out [2026-10-29 Thu 15:16]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a189bb-8ae2-79d2-b938-bc09eb65bb84
+- Clock-in [2026-10-29 Thu 15:16]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Clock-out [2026-10-29 Thu 15:16]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Clock-in [2026-10-29 Thu 15:17]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a189bb-8ae2-79d2-b938-bc09eb65bb84
+- Clock-out [2026-10-29 Thu 15:18]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a189bb-8ae2-79d2-b938-bc09eb65bb84
+- Clock-in [2026-10-29 Thu 15:19]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a189bb-8ae2-79d2-b938-bc09eb65bb84
+- Clock-out [2026-10-29 Thu 15:19]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a189bb-8ae2-79d2-b938-bc09eb65bb84
+- Clock-in [2026-10-29 Thu 15:19]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a189bb-8ae2-79d2-b938-bc09eb65bb84
+- Clock-out [2026-10-29 Thu 15:49]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a189bb-8ae2-79d2-b938-bc09eb65bb84
+- Clock-in [2026-10-29 Thu 15:52]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Clock-out [2026-10-29 Thu 15:55]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
 :END:
 #+title: C973 — Native Org fold ranges end at a protected leading star
 #+date: 2026-10-29
@@ -55,21 +99,168 @@ heading facts, =src/org_scan.rs= only to expose existing facts, their tests,
 =docs/context/render.org= and this card.
 
 Done when:
-- [ ] A regression folds Root in the native Org protected-syntax document and
+- [X] A regression folds Root in the native Org protected-syntax document and
   fails on main because the Literal body is visible; it passes after the fix.
-- [ ] Renderer fold ranges and C854's prepared fold facts agree on that
+- [X] Renderer fold ranges and C854's prepared fold facts agree on that
   fixture; no second heading classifier is added.
-- [ ] Checked in a real terminal at 100 and 54 columns.
-- [ ] The default fast-tier instruction guard passes.
+- [X] Checked in a real terminal at 100 and 54 columns.
+- [X] The default fast-tier instruction guard passes.
 
 Stop and record if: sharing the facts requires the renderer to wait for worker
 preparation (no loading states), or the fix needs changes outside the paths.
 
-* TODO Canonical heading boundaries for fold ranges
+* DONE Canonical heading boundaries for fold ranges
 :PROPERTIES:
 :ID: org:01a189b9-8508-74d7-b6dd-a670b6eb8c74
 :ADDED: [2026-10-29 Thu 15:13]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-29 Thu 15:48] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a189bb-8ae2-79d2-b938-bc09eb65bb84
+:END:
 
 Plan first: find where the renderer's reference parser decides heading
 boundaries for fold ranges and route it through the canonical heading facts.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a189bc-1e54-71c2-b513-fb72ed0d0d0d
+:ADDED: [2026-10-29 Thu 15:16]
+:END:
+The duplication search found =org_scan::OrgLines= and =FoldFacts= owning
+scanner classification and fold-body facts; =SourceFacts= owns the published
+heading records and their subtree ends, including literal filtering and the
+reference-parser fallback. =scan_org= in the reference renderer currently
+uses orgize headline extents for subtree and body/children exclusions. The
+fused renderer has its own scan and fold lookahead, while =folded_elements=
+handles non-heading elements. Existing retained projection and preparation
+paths own publication, not heading grammar. Extend the canonical =SourceFacts=
+heading boundaries as the single owner for this correction; do not add a
+classifier or a new preparation path.
+
+First reproduce the native Org failure using the shared protected-syntax
+projection and the existing projected TAB regression, checking both rendered
+visibility and agreement with prepared fold facts. Trace how the renderer can
+consume the already available section-relative canonical heading boundaries,
+including direct renderer callers and the reference fallback used during
+preparation. Use those boundaries for subtree and body/children exclusions
+while preserving metadata and non-heading fold behavior. If passing or
+constructing the facts requires an out-of-scope change or waiting for worker
+preparation, stop and report it rather than rescan or duplicate the grammar.
+
+Exercise normal, nested, sibling, protected and section boundaries, existing
+renderer parity and allocation coverage. Update the render context if needed.
+Run the required code and documentation checks, inspect private-terminal
+screenshots at 100 and 54 columns, and run the fast instruction guard on core
+17 with its null. No wall-time runs. The expected cost is a bounded lookup per
+folded heading over already prepared records; verify the guard rather than
+claiming a speed improvement.
+
+** Plan review 2026-10-29
+:PROPERTIES:
+:ID: org:01a189bc-dcdb-7063-b1af-e95ba7ba7338
+:ADDED: [2026-10-29 Thu 15:16]
+:END:
+Accept the plan at =03c3e6a7=; no defects found. No builds or measurements.
+
+The plan names =SourceFacts= as the one published heading-boundary owner,
+including literal filtering and reference fallback. Routing subtree and
+body/children exclusions through those records addresses the defect without
+adding heading classification to the renderer. Preserve section-relative
+coordinates, metadata exclusions and non-heading folds as proposed. The
+fused renderer already refuses literal spans; do not add a second protected
+heading fix there.
+
+The explicit trace of direct renderer callers and preparation's reference
+fallback is necessary: that fallback runs before SourceFacts publication.
+It must not recursively initialize the canonical facts cell, wait on its own
+preparation, or introduce a UI scan fallback. Interactive rendering must use
+already prepared records; retain complete content while work runs. The plan
+correctly stops for a scope decision if the existing publication and consumer
+boundaries cannot supply this route within the allowed paths.
+
+Extend the shared protected-syntax setup and existing TAB coverage with native
+Org folding, retaining the projected Markdown assertions. Require the native
+visibility assertion to fail on main, then verify rendered exclusions agree
+with prepared boundaries. The planned nested, sibling and section cases must
+exercise subtree, body and children folds, including visible text after a
+protected line. Existing parity/allocation coverage, both terminal widths and
+the default fast instruction guard remain the completion gates.
+
+** Scope decision
+:PROPERTIES:
+:ID: org:01a189d8-0506-7175-b975-532320ac29cb
+:ADDED: [2026-10-29 Thu 15:46]
+:END:
+The projection input provider and render input consumers may carry optional
+borrowed prepared heading facts, and the prepared document may expose a
+nonblocking optional accessor; neither waits nor starts another scan.
+
+** Outcome
+:PROPERTIES:
+:ID: org:01a189da-21d8-7474-ba62-d7f0e78fb587
+:ADDED: [2026-10-29 Thu 15:48]
+:END:
+The reference renderer uses published canonical heading ends for subtree,
+body and children exclusions, rebased to the window's section. The document
+exposes a nonblocking optional lookup; before publication the renderer keeps
+its existing parse behavior. No second scanner or preparation wait was added.
+The shared protected-syntax TAB regression failed on main with the native
+literal body visible, then passed for native Org and projected Markdown.
+Additional coverage checks text after the protected line, nested headings,
+body and children folds, a sibling and section-relative offsets.
+
+Commits =abdbd07a= and =9c1bbd40= contain the fix and follow-up coverage.
+Formatting, warning-free clippy and the full workspace suite pass on
+=9c1bbd40=. At 100 and 54 columns, private-terminal checks folded, cycled
+children and reopened an ordinary native Org subtree; both screenshots were
+opened and showed aligned headings, fold marks and modelines. The protected
+projection itself is exercised by the automated regression, not that fixture.
+
+The fast instruction guard passed all cases on core 17, comparing =03c3e6a7=
+with =abdbd07a= under Rust 1.99.0 with the interleaved null. Geometric
+candidate/control ratios ranged from 0.99981 to 1.00028; the largest null
+deviation was 0.079%. The later commit adds tests only. This motion guard
+does not measure fold or preparation latency; no wall-time run was made.
+
+** Review 2026-10-29
+:PROPERTIES:
+:ID: org:01a189e0-61b7-7669-86fa-dcedcf06ab25
+:ADDED: [2026-10-29 Thu 15:55]
+:END:
+Land =abdbd07a= and =9c1bbd40=; no defects found.
+
+The shared renderer borrows published SourceFacts heading ends and next-heading
+boundaries through the existing document projection. Section offsets are
+rebased and clipped to the rendered source. There is no second heading
+classifier, structural scan or boundary cache. The document accessor uses
+=OnceLock::get= only: it neither initializes nor waits for preparation.
+Existing renderer entry points delegate with absent facts and preserve the
+old parse behavior, including the reference fallback used during canonical
+preparation. No loading state or recursive preparation path was added.
+The changes fit the recorded scope extension.
+
+The existing protected-syntax fixture and TAB regression are extended for
+native Org, projected Markdown and sections at both widths. The follow-up
+checks text after the protected line, child and sibling boundaries, and all
+three heading fold variants. Restoring main's renderer and projection files
+makes the native regression fail with Literal body still visible; projected
+Markdown still passes. The restored candidate passes the cycle suite,
+nonblocking accessor check and existing no-facts subtree/body renderer checks.
+Its prepared planning answers and rendered exclusions agree. Formatting and
+diff checks pass, and all temporary reviewer edits were removed.
+
+The recorded fast guard compares clean =03c3e6a7= and =abdbd07a= arms on core
+17 with kernel waits and an interleaved null. Every case passes; the reported
+ratios match the receipt. Commit =9c1bbd40= adds tests only. This remains a
+motion non-regression guard, not folding or preparation latency evidence;
+no measurements were rerun.
+
+Private-terminal checks at 100 and 54 columns cycle an ordinary native Org
+Root through FOLDED, CHILDREN and SUBTREE. Its body and child hide and reopen
+correctly while Sibling stays visible. The opened screenshots show readable,
+aligned headings, marks and modelines with complete content. The annotated
+protected projection is covered by the automated regression, not this terminal
+fixture. All four screenshots were inspected, the private viewer and server
+are stopped, and reviewer scratch artifacts were removed.
