@@ -778,7 +778,9 @@ retain kernel waiting; this fact does not change polling or adoption.
   top-level =meta= subtree are withheld while drawers are hidden. The active
   buffer follows its drawer setting; other Org files use their default hidden
   policy. Current parsed documents pass their retained text, mode and drawer
-  setting to the label worker; other file candidates use their normal loader.
+  setting to the label worker; other candidates use the shared resource envelope
+  and its admitted text, detected mode and styled rows. A failed source load
+  leaves its candidates unresolved and reports the existing retry hint.
   Each Org mark source retains its full text's shared =TodoKeywords= facts.
   Metadata classification and marked-line fragments consume that same table,
   so declarations outside the fragment preserve custom keyword faces and active

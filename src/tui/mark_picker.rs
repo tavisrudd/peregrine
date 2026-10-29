@@ -17,7 +17,7 @@ use super::window::{
 use super::{
     async_open::{spawn_named, WorkerJob, WorkerPermit},
     canvas::Canvas,
-    load_buffer_text, load_resource_envelope, modeline_file_label,
+    load_resource_envelope, modeline_file_label,
     motion::OutlineMotion,
     navigation::{BufferKey, Navigation, Visit},
     preview::{Landing, Preview, PreviewOptions, Target},
@@ -407,7 +407,7 @@ fn load_mark_sources(
 ) -> Vec<LoadedMarkSource> {
     pending
         .into_iter()
-        .map(|(key, pending)| {
+        .filter_map(|(key, pending)| {
             let (path, revision) = &key;
             let (mode, text, colored_rows, show_drawers) = if let Some(retained) = pending.retained
             {
@@ -420,17 +420,9 @@ fn load_mark_sources(
                     search: None,
                     column: None,
                 };
-                let mode = mode_for(path);
-                let (text, colored_rows) = load_buffer_text(&link, mode, width).ok().map_or(
-                    (String::new(), None),
-                    |loaded| {
-                        (
-                            String::from_utf8(loaded.plain).unwrap_or_default(),
-                            loaded.styled,
-                        )
-                    },
-                );
-                (mode, text, colored_rows, false)
+                let envelope = load_resource_envelope(&link, None, width).ok()?;
+                let text = envelope.resource.text().ok()?.to_owned();
+                (envelope.mode, text, envelope.styled, false)
             };
             let mut source = MarkSource::new_with_drawers(mode, text, colored_rows, show_drawers);
             if source.mode.document().is_none() && source.colored_rows.is_none() {
@@ -464,12 +456,12 @@ fn load_mark_sources(
                     })
                 })
                 .collect();
-            LoadedMarkSource {
+            Some(LoadedMarkSource {
                 key,
                 source,
                 labels,
                 eligibility,
-            }
+            })
         })
         .collect()
 }

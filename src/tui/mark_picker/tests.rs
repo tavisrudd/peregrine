@@ -383,6 +383,103 @@ fn drawn_org_title_mark_uses_cached_display_title() {
 }
 
 #[test]
+fn external_labels_follow_loaded_modes_and_withhold_failed_reads() {
+    use super::Ring;
+    let fixture = crate::test_fixtures::FixtureDir::new(&[
+        ("current.org", b"* Current\n"),
+        (
+            "fundamental.org",
+            b"# -*- mode: fundamental -*-\n* COMMENT private\nvisible mark\n",
+        ),
+        (
+            "org.txt",
+            b"# -*- mode: org -*-\n* COMMENT private\nhidden mark\n",
+        ),
+    ]);
+    let current = fixture.path().join("current.org");
+    let doc = OutlineDocument::from_source(&crate::mode::ORG_MODE, "* Current\n", &current);
+    let app = App::from_document(&doc, &current, 80, 24);
+    let mut nav = Navigation::new(app, None, false, current);
+    for name in ["fundamental.org", "org.txt", "missing.org"] {
+        let path = fixture.path().join(name);
+        nav.global_marks.push(mark_in(path.to_str().unwrap()));
+    }
+    let mut picker = MarkPicker::new(&nav, &doc, Ring::Global);
+    picker.wait_for_labels();
+    for (name, expected) in [
+        ("fundamental.org", Some(true)),
+        ("org.txt", Some(false)),
+        ("missing.org", None),
+    ] {
+        let index = picker
+            .candidates
+            .iter()
+            .position(|mark| mark.path.ends_with(name))
+            .unwrap();
+        assert_eq!(picker.eligible[index], expected, "{name}");
+        assert_eq!(
+            picker.matches.contains(&index),
+            expected == Some(true),
+            "{name}"
+        );
+        if name == "fundamental.org" {
+            assert_eq!(picker.labels[index].line, "visible mark");
+        }
+    }
+    assert!(picker.label_error);
+}
+
+#[test]
+fn external_label_uses_provider_mime() {
+    const CHILD: &str = "OV_MARK_MIME_TEST_CHILD";
+    if std::env::var_os(CHILD).is_none() {
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "tui::mark_picker::tests::external_label_uses_provider_mime",
+            ])
+            .env(CHILD, "1")
+            .status()
+            .unwrap();
+        assert!(status.success());
+        return;
+    }
+    use std::io::Write;
+    use std::os::fd::IntoRawFd;
+    use std::os::unix::net::UnixStream;
+    let (socket, mut controller) = UnixStream::pair().unwrap();
+    let init = serde_json::json!({
+        "jsonrpc": "2.0", "id": "controller:init", "method": "session.initialize",
+        "params": {"version": 1, "providers": [{"id": "cards", "schemes": ["vfs"],
+            "scopes": ["vfs://cards"], "capabilities": ["read", "resolve"]}],
+            "limits": {"record_bytes": 2097152, "pending_requests": 32},
+            "initial_resource": {"uri": "vfs://cards/label.txt",
+                "canonical_uri": "vfs://cards/label.txt", "revision": "v1",
+                "text": "* COMMENT private\nhidden mark\n", "mime": "text/org"}}
+    });
+    writeln!(controller, "{init}").unwrap();
+    let connection = crate::frontend::connect_for_print(socket.into_raw_fd()).unwrap();
+    let path = crate::frontend::virtual_path("vfs://cards/label.txt").unwrap();
+    let mut mark = mark_in(path.to_str().unwrap());
+    mark.mark.source_line = 2;
+    let mut pending = super::PendingMarkFiles::new();
+    pending
+        .entry((path, None))
+        .or_default()
+        .marks
+        .push((0, mark));
+    let loaded = crate::worker::WorkerJob::spawn("MIME mark label", move |permit| {
+        Ok(super::load_mark_sources(permit, pending, 80))
+    })
+    .wait_result()
+    .unwrap();
+    assert_eq!(loaded.len(), 1);
+    assert_eq!(loaded[0].eligibility, [(0, false)]);
+    assert!(loaded[0].labels.is_empty());
+    drop(connection);
+}
+
+#[test]
 fn async_file_labels_filter_hidden_marks_and_keep_the_selected_identity() {
     use crate::tui::{mark_picker::Ring, navigation::Navigation, App};
     use std::fs;
