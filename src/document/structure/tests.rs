@@ -313,23 +313,9 @@ fn property_lookup_keeps_file_scope_duplicates_and_custom_ids() {
 
 #[test]
 fn literal_syntax_cannot_create_or_reassign_properties() {
-    let source = ":PROPERTIES:\n:ID: file\n:END:\n* Fake\n:PROPERTIES:\n:ID: fake\n:END:\n* Real\n:PROPERTIES:\n:ID: hidden-key\n:CUSTOM_ID: real\n:END:\n* Other\n:PROPERTIES:\n:ID: hidden-drawer\n:END:\n";
-    let spans = ["* Fake", ":ID: hidden-key", ":PROPERTIES:"];
-    let mut ranges = Vec::new();
-    for (index, needle) in spans.iter().enumerate() {
-        let start = if index == 2 {
-            source.rfind(needle).unwrap()
-        } else {
-            source.find(needle).unwrap()
-        };
-        ranges.push(crate::document::LiteralSpan {
-            start,
-            end: start + needle.len(),
-            kind: crate::document::LiteralKind::Text,
-        });
-    }
-    ranges.sort_by_key(|span| span.start);
-    let literals = crate::document::Literals::new(ranges);
+    let projection = crate::test_fixtures::protected_syntax_projection();
+    let source = projection.text.as_ref();
+    let literals = &projection.literals;
     let facts =
         SourceFacts::build_with_literals(source, literals.view(0..source.len()), None).unwrap();
     assert_eq!(
@@ -361,6 +347,26 @@ fn literal_syntax_cannot_create_or_reassign_properties() {
             .unwrap()
             .1
     );
+    let root = facts
+        .headings
+        .iter()
+        .find(|heading| heading.title == "Root")
+        .unwrap();
+    assert_eq!(
+        facts
+            .headings
+            .iter()
+            .filter(|heading| heading.offset >= root.offset)
+            .count(),
+        1
+    );
+    assert!(crate::org_scan::entry_shows_text(
+        &source[root.offset..],
+        false
+    ));
+    for show_drawers in [false, true] {
+        assert!(facts.folds.body(root.offset, show_drawers));
+    }
 }
 
 #[test]

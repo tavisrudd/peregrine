@@ -665,3 +665,22 @@ fn warm_tab_planning_allocation_ceiling() {
         "TAB planning allocated {allocations} times"
     );
 }
+
+#[test]
+fn tab_folds_literal_heading_text_inside_the_published_root_body() {
+    let document = crate::document::OutlineDocument::from_projection(
+        &crate::mode::MARKDOWN_MODE,
+        crate::test_fixtures::protected_syntax_projection(),
+    )
+    .unwrap();
+    for width in [100, 54] {
+        let mut app = App::from_document(&document, Path::new("protected.md"), width, 30);
+        point_to_text(&mut app, "Root");
+        assert!(plain_rows(&app).join("\n").contains("Literal body"));
+        assert_eq!(planned_work(&app), ([1, 0, 0], 0));
+        assert_eq!(org_cycle(&mut app), "FOLDED");
+        assert!(!plain_rows(&app).join("\n").contains("Literal body"));
+        assert_eq!(org_cycle(&mut app), "SUBTREE");
+        assert!(plain_rows(&app).join("\n").contains("Literal body"));
+    }
+}

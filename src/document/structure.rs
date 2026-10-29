@@ -656,6 +656,7 @@ impl SourceFacts {
             }
             properties = admitted;
         }
+        folds.finalize_bodies(headings.iter().map(|heading| heading.offset), &mut check)?;
         finish_records(&mut headings, &mut check)?;
         let base_directories = prepare_bases(
             &properties,

@@ -27,6 +27,34 @@ pub(crate) use fixture;
 pub(crate) const GENERIC_DRAWER_ITEMS: &str =
     "* H\n- outer\n  :PROPERTIES:\n  - inner\n    more\n    :END:\n    - after\n";
 
+/// Protected heading/property syntax, shared by structural facts and TAB tests.
+pub(crate) fn protected_syntax_projection() -> crate::document::Projection<'static> {
+    let source = ":PROPERTIES:\n:ID: file\n:END:\n* Fake\n:PROPERTIES:\n:ID: fake\n:END:\n* Real\n:PROPERTIES:\n:ID: hidden-key\n:CUSTOM_ID: real\n:END:\n* Other\n:PROPERTIES:\n:ID: hidden-drawer\n:END:\n* Root\n* Literal body\n";
+    let spans = [
+        "* Fake",
+        ":ID: hidden-key",
+        ":PROPERTIES:",
+        "* Literal body",
+    ];
+    let mut ranges = Vec::new();
+    for (index, needle) in spans.iter().enumerate() {
+        let start = if index == 2 {
+            source.rfind(needle).unwrap()
+        } else {
+            source.find(needle).unwrap()
+        };
+        ranges.push(crate::document::LiteralSpan {
+            start,
+            end: start + needle.len(),
+            kind: crate::document::LiteralKind::Text,
+        });
+    }
+    ranges.sort_by_key(|span| span.start);
+    let mut projection = crate::document::Projection::plain(std::borrow::Cow::Borrowed(source));
+    projection.literals = crate::document::Literals::new(ranges);
+    projection
+}
+
 /// Every Rust source file under `src/` and `crates/*/src/`, as `(repository-relative path,
 /// contents)`, embedded by `build.rs` for tests that scan the production
 /// source.

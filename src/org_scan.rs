@@ -1201,6 +1201,36 @@ impl FoldFacts {
         self.items.finish(check)
     }
 
+    /// Reconcile scanner body segments after the canonical provider selects
+    /// published headings. A rejected heading line is nonblank body text in
+    /// its containing entry, rather than a new body boundary.
+    pub(crate) fn finalize_bodies(
+        &mut self,
+        headings: impl Iterator<Item = usize>,
+        check: &mut impl FnMut() -> Result<(), String>,
+    ) -> Result<(), String> {
+        let mut segments = std::mem::take(&mut self.bodies).into_iter().peekable();
+        let mut headings = headings.peekable();
+        self.bodies.reserve(headings.size_hint().0);
+        while let Some(heading) = headings.next() {
+            check()?;
+            while segments.peek().is_some_and(|(offset, _)| *offset < heading) {
+                check()?;
+                segments.next();
+            }
+            let end = headings.peek().copied().unwrap_or(usize::MAX);
+            let mut visible = [false; 2];
+            while segments.peek().is_some_and(|(offset, _)| *offset < end) {
+                check()?;
+                let (offset, body) = segments.next().expect("peeked body segment");
+                visible[0] |= body[0] || offset != heading;
+                visible[1] |= body[1] || offset != heading;
+            }
+            self.bodies.push((heading, visible));
+        }
+        Ok(())
+    }
+
     pub(crate) fn element(&self, line: usize) -> crate::mode::Element {
         self.lines
             .binary_search_by_key(&line, |(offset, _)| *offset)
