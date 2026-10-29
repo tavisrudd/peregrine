@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C672
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C665 discovery 2026-10-19: each preview rebuilds the capture colour table from the syntax theme (syntax theme stage ~0.06-0.1 ms) on the preview's critical path
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,14 @@
 :END:
 :CLOCK:
 CLOCK: [2026-10-21 Wed 17:33]--[2026-10-21 Wed 17:34] => 0:01
+CLOCK: [2026-10-28 Wed 16:55]--[2026-10-28 Wed 16:55] => 0:00
+CLOCK: [2026-10-28 Wed 16:58]--[2026-10-28 Wed 17:26] => 0:28
+CLOCK: [2026-10-28 Wed 17:30]--[2026-10-28 Wed 17:32] => 0:02
+CLOCK: [2026-10-28 Wed 17:32]--[2026-10-28 Wed 17:40] => 0:08
+CLOCK: [2026-10-28 Wed 17:40]--[2026-10-28 Wed 17:41] => 0:01
+CLOCK: [2026-10-28 Wed 17:42]--[2026-10-28 Wed 17:42] => 0:00
+CLOCK: [2026-10-28 Wed 17:42]--[2026-10-28 Wed 17:44] => 0:02
+CLOCK: [2026-10-28 Wed 17:44]--[2026-10-28 Wed 17:51] => 0:07
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -25,6 +33,58 @@ CLOCK: [2026-10-21 Wed 17:33]--[2026-10-21 Wed 17:34] => 0:01
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
 - Card state TODO → STARTED [2026-10-28 Wed 16:54]
+  Agent: opus-5.5-medium
+  Session-ID: ae075190-c8d5-4080-8a29-7c58f8dc9ae8
+- Clock-in [2026-10-28 Wed 16:55]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a184f0-3c75-72d1-aaf9-144cef352749
+- Clock-out [2026-10-28 Wed 16:55]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a184f0-3c75-72d1-aaf9-144cef352749
+- Clock-in [2026-10-28 Wed 16:58]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a184f0-3c75-72d1-aaf9-144cef352749
+- Clock-out [2026-10-28 Wed 17:26]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a184f0-3c75-72d1-aaf9-144cef352749
+- Clock-in [2026-10-28 Wed 17:30]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a184f0-3c75-72d1-aaf9-144cef352749
+- Clock-out [2026-10-28 Wed 17:32]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a184f0-3c75-72d1-aaf9-144cef352749
+- Clock-in [2026-10-28 Wed 17:32]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a184f0-3c75-72d1-aaf9-144cef352749
+- Clock-out [2026-10-28 Wed 17:40]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a184f0-3c75-72d1-aaf9-144cef352749
+- Clock-in [2026-10-28 Wed 17:40]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a184f0-3c75-72d1-aaf9-144cef352749
+- Clock-out [2026-10-28 Wed 17:41]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a184f0-3c75-72d1-aaf9-144cef352749
+- Clock-in [2026-10-28 Wed 17:42]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a184f0-3c75-72d1-aaf9-144cef352749
+- Clock-out [2026-10-28 Wed 17:42]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a184f0-3c75-72d1-aaf9-144cef352749
+- Clock-in [2026-10-28 Wed 17:42]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a184f0-3c75-72d1-aaf9-144cef352749
+- Clock-out [2026-10-28 Wed 17:44]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a184f0-3c75-72d1-aaf9-144cef352749
+- Clock-in [2026-10-28 Wed 17:44]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a184f0-3c75-72d1-aaf9-144cef352749
+- Clock-out [2026-10-28 Wed 17:51]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a184f0-3c75-72d1-aaf9-144cef352749
+- Card state STARTED → DONE [2026-10-28 Wed 17:51]
+  Note: df1e21e4 4073fc13 9f84193e 6a2b4e52; review; quiet-host latency A/B passes; counter attribution pending perf permissions
   Agent: opus-5.5-medium
   Session-ID: ae075190-c8d5-4080-8a29-7c58f8dc9ae8
 :END:
@@ -144,26 +204,211 @@ key.
 
 Decision (supervisor, 2026-10-21): the constructor and retheme plumbing in =src/tui/source_view.rs= is approved, bounded to carrying the already captured styling identity, if the cache cannot be keyed inside the current highlight signatures.
 
-* TODO Captured palette key
+* DONE Captured palette key
 :PROPERTIES:
 :ID: org:01a15616-0a55-70a6-9ff5-a895e2e82bc5
 :ADDED: [2026-10-19 Mon 14:34]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-28 Wed 17:51] \\
+  Agent: opus-5.5-medium
+  Session-ID: ae075190-c8d5-4080-8a29-7c58f8dc9ae8
+:END:
 
 Define an immutable key from the complete captured styling inputs and capture ordering, with an explicit bounded cache owner.
 
-* TODO Worker palette sharing
+The independent-colourer sharing regression fails on baseline =01117fdf=:
+separate highlighters own separate palettes.
+
+The worker cache shares immutable palettes by captured colours and ordered
+capture names, with a bounded least-recently-used set. Independent and
+concurrent sharing, distinct colours and capture ordering, bounded eviction,
+existing row semantics and retheming pass focused tests. At 100 and 54 columns, terminal
+inspection showed source windows and directory previews recolour on theme and
+face-only changes; moving selection showed the selected file's rows.
+
+The rebased implementation passes formatting, clippy and the full workspace
+test suite. Palette misses emit a separate trace stage so the named comparison
+can distinguish construction from a cache hit. The comparison and its latency
+gate remain pending: =perf_event_paranoid= is 2, counter permissions must be
+restored, and latency percentiles need a quiet-host go-ahead. The proposed comparison uses retained
+control and candidate builds with an A/A null, 45 fresh Rust preview steps at
+100 and 54 columns, output parity, and core 20 for instruction counts.
+
+The latency run stopped after its first control arm because the observer
+incorrectly required the preview publication and its presentation on the
+initiating key event; previews have a separate causal event. The assertion and
+trace evidence are in
+=/home/tavis/.cache/org-view/tmp/codex-4.lSFfTx/run.log=.
+
+The parity failure was in the directory listing viewport: on the last five
+selections the control and candidate showed different scroll positions. All 45
+preview regions had identical text and cell styles, and each arm's traces
+confirmed 45 completed preview publications; the evidence does not show
+premature styling or a palette rendering defect. The revised observer verifies
+the causally linked completed preview event before capturing its preview
+region, and compares that region at each step; diagnostic dumps between steps
+may affect the timing workload.
+
+Warm source-preview palette A/B used retained release builds, a fixed copy
+of 46 Rust files and six rotating control, candidate and A/A-null orders
+per width. Forty-five distinct selections per arm use traced preview
+publication matched to its successful presentation. All observed text
+and cell colours matched, and no event had two entry projections.
+
+| Width | Arm       | p50 range (ms) | p95 range (ms) |
+|-------+-----------+----------------+----------------|
+|   100 | control   | 1.349–1.579    | 1.718–2.351    |
+|   100 | candidate | 1.296–1.435    | 1.803–2.120    |
+|   100 | null      | 1.367–1.517    | 1.841–2.088    |
+|    54 | control   | 1.011–1.207    | 1.520–1.737    |
+|    54 | candidate | 0.991–1.146    | 1.463–1.872    |
+|    54 | null      | 0.998–1.187    | 1.397–1.684    |
+
+The capture-palette trace stage appeared on 0 candidate
+preview steps. Instruction counters remain pending until perf permissions
+are restored. These application timings exclude physical display and SSH.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a184f0-ba8f-77f6-902e-022ce55ad2da
+:ADDED: [2026-10-28 Wed 16:55]
+:END:
+The existing =Palette::new= resolves capture scopes and faces once per
+=TreeColourer= construction or retheme. =ColourRuns::build= separately
+computes paint eligibility for parsing; it does not resolve colour scopes.
+=highlight::theme= owns lazy immutable themes and =prefetch_theme= warms only
+deserialization. =Assets= owns syntect grammars and mappings, whose loading
+must remain unnecessary for tree-sitter. The canvas palette maps terminal
+colours, and the source row caches retain rendered rows; neither owns capture
+styles. Searches for capture names, palettes, scope styling, preparation,
+prefetch and caches found no other shared capture-colour implementation.
+
+Extend the syntax asset/cache owner in =highlight.rs= with one bounded,
+mutex-protected palette cache independent of syntect grammar loading. Key each
+entry by the captured =SyntaxColours= (theme identity and face attributes) and
+the complete ordered capture-name sequence. Pass the captured colours through
+the existing worker constructor and retheme plumbing; never query live colours
+for a key. Serialize lookup and construction on workers so concurrent misses
+resolve scopes once, retain immutable palettes by =Arc=, and evict bounded
+entries while active highlighters retain theirs. Keep parser and paint scratch
+local. Preserve uncached construction for arbitrary theme references if needed
+by existing tests, without assigning them an unsafe identity.
+
+Cover independent and concurrent sharing, bounded eviction, theme and face
+changes, capture ordering, and existing row/retheme semantics. Then run the
+card's named retained A/B comparison with output parity and the required
+terminal checks; request quiet-host authorization before latency timing. Update
+the source context and report the gate and any remaining cost.
+
+** Plan review 2026-10-28
+:PROPERTIES:
+:ID: org:01a184f3-498d-707e-bf96-b8dd85b2c156
+:ADDED: [2026-10-28 Wed 16:58]
+:END:
+Approve the Captured palette key plan. No defects. Reviewed
+=codex/codex-4/C672= at =01117fdf=. No builds, tests or measurements
+were run for this plan review.
+
+1. Duplication first: extend the syntax asset/cache owner in highlight.rs.
+   Retain Palette::new as the one scope/face resolver and share its immutable
+   output. ColourRuns paint eligibility is a different operation; do not merge
+   it into a second palette owner or force tree-sitter to load syntect grammars.
+2. Key by the complete captured SyntaxColours and ordered capture-name
+   contents. SyntaxTheme is a stable interned identity and SyntaxFaces compares
+   actual attributes. Face-only changes and capture reorderings must miss;
+   returning to equal captured colors may hit. Never query live colors to label
+   an earlier request. Arbitrary Theme references may retain uncached
+   construction; do not key them by borrowed addresses or omit their inputs.
+3. Keep one explicitly bounded cache, with worker-only locking and construction
+   serialized across concurrent misses. Active TreeColourers retain Arc
+   palettes after eviction; parser, runs, paint and row scratch remain local.
+   Do not add a global current-palette slot, UI acquisition or accumulating
+   generation registry. The approved source_view.rs plumbing carries captured
+   identity only; a wider lifecycle change triggers the card's stop rule.
+4. Extend existing constructor/retheme fixtures. The negative control must show
+   real independent and concurrent highlighters rebuilding on main, followed
+   by shared identity and one scope resolution on the candidate. Cover eviction,
+   different themes, face-only changes and reordered capture tables, while
+   keeping exact/approximate and no-reparse retheme assertions.
+5. Run only =warm source-preview palette A/B= as named: retained control,
+   interleaved A/A, fresh Rust previews, decoded text/color parity and separate
+   construction attribution. A cache hit may retain its trace span. Obtain
+   quiet-host authorization before latency timing; use this same comparison
+   for source-entry traversal at 100 and 54 columns against the original p50
+   and p95 gates. Reject a second-width projection. If the latency gate still
+   fails, report its remaining cost and return acceptance to Tavis.
+6. The real-terminal gate includes previews and ordinary visible source windows,
+   theme and face-only changes at both widths with opened screenshots. Update
+   the source and preview context docs with delivered ownership and limits.
+
+** Review 2026-10-28
+:PROPERTIES:
+:ID: org:01a18510-a723-746c-8e2c-1990659b6b7d
+:ADDED: [2026-10-28 Wed 17:30]
+:END:
+Verdicts: =df1e21e4= land; =4073fc13= land; =6577cc96= fix first;
+=82f86c81= land. One fixture-duplication defect. No production correctness
+finding. Consolidate the fixture before the quiet-host latency run; the named
+comparison and its latency acceptance remain pending.
+
+1. P2, [[file-rev:82f86c81:src/tui/source_view/highlight/ts_colour/tests.rs][ts_colour/tests.rs]], lines 76-85:
+   independent_colourers_share_capture_palette introduces a constructor
+   closure duplicating the existing tree_highlighter fixture at
+   [[file-rev:82f86c81:src/tui/source_view/highlight/tests.rs][highlight/tests.rs]], lines 837-850.
+   Both construct the default-color TreeHighlighter for supplied source,
+   with no line index and the requested whole-parse policy. Reuse that fixture
+   with a Rust path, exposing it to sibling test modules if needed. Preserve
+   the actual-highlighter identity assertion; do not replace it with a test
+   of capture_palette alone.
+
+The syntax cache is the single bounded owner: at most sixteen LRU entries,
+serialized lookup/build, immutable Arc palettes, and independent parser/run/
+paint/window scratch. Keys compare captured SyntaxColours and complete ordered
+capture-name contents. Theme and face-only changes cannot collide; reordered
+names miss. The production constructor and retheme call paths remain on the
+highlight worker, with no live-color lookup for the key or UI cache lock.
+Palette::new remains the one scope resolver; its trace stage records misses.
+Eviction removes only cache ownership, preserving active highlighter Arcs.
+
+The independent-highlighter regression failed when shared lookup was replaced
+with the previous per-highlighter construction behavior. Restoring the candidate
+made the focused highlight suite pass, including concurrent identity, key
+counterexamples, bounded eviction, exact/approximate rows and no-reparse retheme.
+This confirms the negative mechanism; the card separately records failure on
+main. No full workspace or measurement rerun was made. The debug build passed.
+
+Private tmux inspection and opened screenshots at 100 and 54 columns showed
+syntax-theme and face-only recoloring in split source windows, and directory
+selection changing the preview from a.rs to b.rs with matching colored rows.
+The named warm source-preview palette A/B may follow the fixture fix and the
+supervisor's quiet-host authorization. It must still establish parity, miss
+versus hit construction, no second-width projection and the original p50/p95
+acceptance; this code review makes no latency claim. No separate pre-existing
+defect was identified. Temporary source changes were restored.
+
+* DONE Worker palette sharing
 :PROPERTIES:
 :ID: org:01a1610c-9128-762a-a5b3-6950335c7d39
 :ADDED: [2026-10-21 Wed 17:39]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-28 Wed 17:51] \\
+  Agent: opus-5.5-medium
+  Session-ID: ae075190-c8d5-4080-8a29-7c58f8dc9ae8
+:END:
 
 Route construction and retheme through that cache while retaining local parser and paint scratch.
 
-* TODO Invalidation and preview evidence
+* DONE Invalidation and preview evidence
 :PROPERTIES:
 :ID: org:01a1610c-9128-762a-a5b3-694fa253078a
 :ADDED: [2026-10-21 Wed 17:39]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-28 Wed 17:51] \\
+  Agent: opus-5.5-medium
+  Session-ID: ae075190-c8d5-4080-8a29-7c58f8dc9ae8
 :END:
 
 Add the failing sharing regression and key counterexamples, run the named comparison and terminal checks, and update the source context.
