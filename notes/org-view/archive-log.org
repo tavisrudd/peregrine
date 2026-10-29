@@ -781,6 +781,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-29 Thu 10:09] [[file:../C831/index.org][C831]] — e4fe13e0..65202bff
 - [2026-10-29 Thu 10:20] [[file:../C834/index.org][C834]] — 908de7de..069c6dec
 - [2026-10-29 Thu 10:37] [[file:../C960/index.org][C960]] — 938ff2c6..652c5983
+- [2026-10-29 Thu 10:57] [[file:../C835/index.org][C835]] — ad09f43c..e674db23
 * meta
 :PROPERTIES:
 :LANE:     org-view
