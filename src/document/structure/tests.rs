@@ -393,16 +393,43 @@ fn long_line_scan_and_copy_stop_on_cancellation() {
 
 #[test]
 fn cancellation_stops_new_record_traversal_without_partial_facts() {
-    let source = "* Heading\n".repeat(500);
-    let mut visits = 0;
-    let result = SourceFacts::build_checked(&source, crate::document::LiteralView::NONE, || {
-        visits += 1;
-        if visits == 8 {
-            Err("cancelled".into())
-        } else {
-            Ok(())
+    for source in [
+        "* Heading\n".repeat(500),
+        format!("* Heading\n:LOGBOOK:\n{}:END:\n", "- hidden\n".repeat(500)),
+    ] {
+        let mut visits = 0;
+        let result =
+            SourceFacts::build_checked(&source, crate::document::LiteralView::NONE, || {
+                visits += 1;
+                if visits == 8 {
+                    Err("cancelled".into())
+                } else {
+                    Ok(())
+                }
+            });
+        assert!(matches!(result, Err(error) if error == "cancelled"));
+        assert_eq!(visits, 8);
+    }
+}
+
+#[test]
+fn canonical_fold_queries_are_prepared_once_and_allocate_nothing() {
+    let source = "* Root\n:LOGBOOK:\n- hidden\n:END:\n- item\n  body\n  - child\n** Empty\n#+caption: metadata\n";
+    let (facts, visits) =
+        crate::org_scan::tests::source_bytes_during(|| SourceFacts::build(source, None).unwrap());
+    assert_eq!(
+        visits,
+        source.len(),
+        "one physical scanner pass, including the drawer"
+    );
+    let item = source.find("- item").unwrap();
+    let (_, allocations) = crate::alloc_count::count_allocations(|| {
+        for _ in 0..100 {
+            assert_eq!(facts.folds.element(item), crate::mode::Element::Item);
+            assert_eq!(facts.folds.items(item).len(), 2);
+            assert!(facts.folds.body(0, false));
+            assert!(!facts.folds.body(source.find("** Empty").unwrap(), false));
         }
     });
-    assert!(matches!(result, Err(error) if error == "cancelled"));
-    assert_eq!(visits, 8);
+    assert_eq!(allocations, 0);
 }

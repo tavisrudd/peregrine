@@ -127,6 +127,32 @@ so hover, preview, Enter and mouse hits share one path with source-range
 links. No other card file is read, so the rows hold IDs only. Other document
 capabilities default to no card metadata.
 
+Canonical fold planning uses =SourceFacts::folds=, populated in the existing
+checked structural scanner pass before worker publication. =Elements= borrows
+line elements, heading-body visibility under both drawer policies, and preorder
+item extents from those facts for Org and projected Markdown. Sections share
+canonical indices and rebase coordinates; TAB does not parse section text or
+scan item extents on the UI thread. Generic drawers anywhere in a section,
+including misplaced =:PROPERTIES:= drawers, suppress interior item-looking
+lines consistently with the renderer. TAB therefore uses one document item
+structure instead of changing its answer when an item scan restarts inside a
+drawer. Only correctly positioned property drawers declare metadata.
+
+Canonical preparation selects the scanner's buffered-drawer policy. It retains
+provisional generic-drawer events until END, a heading or EOF, then finalizes
+their kinds without rescanning source. Unclosed candidates retain their original
+structural events. Existing lightweight scanner callers resolve closure with
+allocation-free probes through the same scanner transitions. The shared incremental =ListItemArena=
+reducer serves canonical preparation and renderer/survey extent queries; item
+subtree boundaries are indices into its preorder records. Existing block-end
+lookahead remains a cold scanner cost. Fold facts retain drawer ranges as well
+as element and visibility records. UI fact lookup allocates nothing; TAB still
+materializes cycle entries and mutates fold maps, with a warm allocation ceiling
+of four for the list fixture. Outline and item traversal and fold-map mutation
+remain proportional to entries, independently of hidden source-byte length.
+The fused renderer's separate drawer opener/closer recognition remains existing
+presentation-parser debt outside this preparation change.
+
 Canonical =PreparedDocument= owns one immutable =SourceFacts= cell. Whole and
 section documents share it independently of their local =DocumentFacts= line
 indices. The structural provider reuses the shared Org scanner and heading
@@ -689,9 +715,9 @@ inputs count toward the query byte budget.
   file-level property node and reject duplicate values. =org_id_in_file= uses
   that same scan for filesystem candidate validation without preparing a view. Also
   =startup_visibility=, a buffer's first folds from =#+STARTUP:= and =:VISIBILITY:=,
-  and =element_at= and =list_items=, the element on a line and a plain list item's
-  extent and sub-items, which Org and Markdown answer through the =Elements=
-  capability for =TAB= (=org-cycle=); the renderer hides folded items by =list_items=.
+  and =FoldFacts=, prepared elements, body visibility and item extents, which
+  Org and Markdown answer through =Elements= for =TAB= (=org-cycle=).
+  =ListItemArena= supplies renderer/survey extent queries.
   =survey_facts= and =survey_keyword= find the checkbox items, their answer
   markers and heading cookies, and =#+ov_survey: t=, for the =Survey= capability
   of =core/survey-mode= (see the navigation and pickers doc). =normalize_heading=
@@ -804,8 +830,8 @@ bases or absolute/home-relative links retain their existing target behavior.
 - Org drawer visibility also governs keyword lines, =COMMENT= subtrees at any
   depth, and the top-level =meta= subtree. The reference renderer reveals
   keyword lines literally in the metadata face, preserving their source line
-  positions. Heading folds still hide their contents. =entry_shows_text= uses
-  the same visibility flag so keyword-only entries cycle consistently. The
+  positions. Heading folds still hide their contents. Prepared body-visibility
+  facts use the same flag so keyword-only entries cycle consistently. The
   fused and reference renderers share hidden and shown metadata policies;
   unproved nested element boundaries retain fallback. The parsed =OrgStructure.hidden_metadata= ranges remain
   separate from the merged exclusions; the mark picker uses them for source
@@ -938,7 +964,7 @@ bases or absolute/home-relative links retain their existing target behavior.
   item scans visit visible folded subtrees without scanning hidden descendants
   again. Reference parity covers nested/empty items, surrounding source/hit maps,
   narrow/plain layouts and hidden unsupported syntax; warm folded rerenders
-  allocate nothing. Existing =list_items= delegates to the same reusable scanner.
+  allocate nothing. Fold-fact parity checks reuse the standalone extent reducer.
   Results metadata stays visible and typed, including embedded links/backticks,
   in the shared metadata face and row layout. Indented fixed-width lines retain
   literal content and source indentation; only column-zero fixed lines inherit

@@ -7,7 +7,7 @@ mod document_scan;
 mod drawers;
 mod echo;
 mod editor;
-mod element_cycle;
+pub(super) mod element_cycle;
 mod external;
 mod fold_depth;
 mod frame_focus;

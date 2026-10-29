@@ -559,3 +559,109 @@ fn large_file_org_cycle_goes_through_the_staged_fold_path() {
     assert_eq!(nav.app.folded, Folds::from([big, inner, second]));
     assert_eq!(nav.app.echo_message.as_deref(), Some("OVERVIEW"));
 }
+
+// Test-only observation of the planner's heading/item entries and input folds.
+thread_local! {
+    static PLANNING_WORK: std::cell::Cell<[usize; 3]> = const { std::cell::Cell::new([0; 3]) };
+}
+
+pub(crate) fn record_work(kind: usize, count: usize) {
+    PLANNING_WORK.with(|work| {
+        let mut value = work.get();
+        value[kind] += count;
+        work.set(value);
+    });
+}
+
+fn planned_work(app: &App) -> ([usize; 3], usize) {
+    PLANNING_WORK.with(|work| work.set([0; 3]));
+    let (plan, bytes) = crate::org_scan::tests::source_bytes_during(|| app.cycle_at_point());
+    assert!(matches!(plan, CycleAt::Folds(..)));
+    (PLANNING_WORK.with(std::cell::Cell::get), bytes)
+}
+
+#[test]
+fn tab_planning_source_visits_do_not_scale_with_hidden_text_or_item_position() {
+    let mut old_body_visits = Vec::new();
+    for copies in [100, 200] {
+        let source = format!(
+            "* Root\n** Child\n{}- late item\n  continuation\n  - nested\n",
+            "#+caption: hidden metadata\n".repeat(copies)
+        );
+        // Negative control: the original UI path called this source query
+        // for each descendant body. Hidden keyword-only prefixes force it
+        // to scan to the late item instead of stopping at the first line.
+        let child = source.find("** Child").unwrap();
+        let (_, visits) = crate::org_scan::tests::source_bytes_during(|| {
+            assert!(crate::org_scan::entry_shows_text(&source[child..], false));
+        });
+        old_body_visits.push(visits);
+        let mut app = App::new(&source, Path::new("scaling.org"), 100, 30);
+        app.apply_folds(Folds::from([0]), FoldLanding::Point);
+        point_to_text(&mut app, "Root");
+        let (work, bytes) = planned_work(&app);
+        assert_eq!(bytes, 0, "heading source visits at size {copies}");
+        assert_eq!(work, [2, 0, 1]);
+        let (_, bytes) = crate::org_scan::tests::source_bytes_during(|| {
+            assert!(app.global_cycle_folds().is_ok());
+            assert!(app.depth_folds(ViewCommand::FoldLevel(2)).is_ok());
+        });
+        assert_eq!(bytes, 0, "global/depth source visits");
+        app.apply_folds(Folds::new(), FoldLanding::Point);
+        // Select the same item through its source row after jumping there.
+        point_to_text(&mut app, "late item");
+        let (work, bytes) = planned_work(&app);
+        assert_eq!(bytes, 0, "late item source visits at size {copies}");
+        assert_eq!(work, [0, 2, 0]);
+    }
+    assert!(old_body_visits[1] > old_body_visits[0] * 19 / 10);
+}
+
+#[test]
+fn tab_planning_entry_work_remains_proportional_to_outline_items_and_folds() {
+    for count in [10, 20] {
+        let source = format!("* Root\n{}", "** Child\n- item\n  - nested\n".repeat(count));
+        let mut app = App::new(&source, Path::new("entries.org"), 100, 30);
+        point_to_text(&mut app, "Root");
+        for item in app.outline.iter().skip(1) {
+            app.folded.set(item.offset, Some(Fold::Subtree));
+        }
+        let (work, bytes) = planned_work(&app);
+        assert_eq!(bytes, 0);
+        assert_eq!(work, [count + 1, 0, count]);
+        let source = format!("* Root\n- item\n{}", "  - child\n".repeat(count));
+        let mut app = App::new(&source, Path::new("items.org"), 100, 30);
+        point_to_text(&mut app, "item");
+        assert_eq!(planned_work(&app), ([0, count + 1, 0], 0));
+    }
+}
+
+#[test]
+fn tab_uses_the_rendered_generic_drawer_item_structure() {
+    let source = "* H\n- outer\n  :PROPERTIES:\n  - inner\n    more\n    :END:\n    - after\n";
+    let mut app = App::new(source, Path::new("canonical-items.org"), 100, 30);
+    let rows = plain_rows(&app).join("\n");
+    assert!(rows.contains("outer") && rows.contains("after"));
+    assert!(!rows.contains("inner") && !rows.contains("more"));
+    point_to_text(&mut app, "outer");
+    assert_eq!(planned_work(&app), ([0, 2, 0], 0));
+    assert_eq!(org_cycle(&mut app), "FOLDED");
+    assert!(!plain_rows(&app).join("\n").contains("after"));
+    assert_eq!(org_cycle(&mut app), "CHILDREN");
+    assert!(plain_rows(&app).join("\n").contains("after"));
+}
+
+#[test]
+fn warm_tab_planning_allocation_ceiling() {
+    let mut app = App::new(CYCLE_LIST_ORG, Path::new("allocations.org"), 100, 30);
+    point_to_text(&mut app, "first");
+    let _ = app.cycle_at_point();
+    let (_, allocations) = crate::alloc_count::count_allocations(|| {
+        std::hint::black_box(app.cycle_at_point());
+    });
+    // Entry materialization and fold mutation remain scoped planning debt.
+    assert!(
+        allocations <= 4,
+        "TAB planning allocated {allocations} times"
+    );
+}

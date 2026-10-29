@@ -1300,3 +1300,33 @@ fn markdown_backtick_commit_resolves_once_to_embedded_target() {
     assert!(!super::looks_like_commit("deadbeef"));
     std::fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn section_elements_share_prepared_fold_indices_for_org_and_projected_markdown() {
+    for (mode, source) in [
+        (
+            &crate::mode::ORG_MODE,
+            "* Before\nbody\n* Tasks\n- item\n  text\n  - child\n",
+        ),
+        (
+            &crate::mode::MARKDOWN_MODE,
+            "# Before\nbody\n# Tasks\n- item\n  text\n  - child\n",
+        ),
+    ] {
+        let document = OutlineDocument::from_source(mode, source, Path::new("fold-facts"));
+        let heading = document.structure().headings[1].offset;
+        let section = document.section(heading..document.len());
+        let elements = mode.elements().unwrap();
+        let item = document.find("- item").unwrap();
+        assert!(std::ptr::eq(document.structure(), section.structure()));
+        let (_, bytes) = crate::org_scan::tests::source_bytes_during(|| {
+            assert_eq!(
+                elements.element_at(&section, item),
+                crate::mode::Element::Item
+            );
+            assert_eq!(elements.list_items(&section, item).len(), 2);
+            assert!(elements.entry_shows_text(&section, heading, false));
+        });
+        assert_eq!(bytes, 0);
+    }
+}

@@ -646,6 +646,17 @@ impl OutlineDocument {
         )
     }
 
+    /// Interactive fold queries only read already-published facts. They must
+    /// never turn the cold structural fallback into UI-thread preparation.
+    pub(crate) fn fold_facts(&self) -> &crate::org_scan::FoldFacts {
+        &self
+            .prepared
+            .structure
+            .get()
+            .expect("fold facts prepared before publication")
+            .folds
+    }
+
     pub(crate) fn structure(&self) -> &structure::SourceFacts {
         self.prepared.structure.get_or_init(|| {
             Arc::new(

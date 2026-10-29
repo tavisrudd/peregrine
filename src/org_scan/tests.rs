@@ -1,3 +1,14 @@
+// Per-thread test instrumentation only; no production state or communication.
+thread_local! {
+    pub(super) static SOURCE_BYTES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+pub(crate) fn source_bytes_during<T>(run: impl FnOnce() -> T) -> (T, usize) {
+    SOURCE_BYTES.with(|count| count.set(0));
+    let result = run();
+    (result, SOURCE_BYTES.with(std::cell::Cell::get))
+}
+
 use super::{
     element_at, entry_shows_text, fold_hides, heading_main_part, id_source_section,
     is_comment_title, lines, list_items, startup_visibility, Heading, LineKind, ListItem,
@@ -222,8 +233,8 @@ fn a_property_drawer_must_follow_its_heading() {
     );
     let kinds: Vec<_> = lines(source).map(|line| line.kind).collect();
     assert_eq!(kinds[2], LineKind::DrawerBegin);
-    assert_eq!(kinds[7], LineKind::Text);
-    assert_eq!(kinds[8], LineKind::Text);
+    assert_eq!(kinds[7], LineKind::GenericDrawerBegin);
+    assert_eq!(kinds[8], LineKind::GenericDrawerLine);
     // Before the first heading, the file's drawer may follow keywords.
     let file = "#+title: T\n:PROPERTIES:\n:ID: x\n:END:\n* A\n";
     assert_eq!(
@@ -378,6 +389,62 @@ fn list_items_follow_orgs_list_rules() {
 }
 
 #[test]
+fn canonical_items_agree_with_rendered_generic_drawer_structure() {
+    let section = "* H\n- outer\n  :PROPERTIES:\n  - inner\n    more\n    :END:\n    - after\n";
+    let outer = section.find("- outer").unwrap();
+    let inner = section.find("  - inner").unwrap();
+    let after = section.find("    - after").unwrap();
+    // A misplaced property-looking opener is a generic drawer, never a
+    // second list grammar whose interpretation depends on the selected item.
+    assert_eq!(element_at(section, inner), Element::Text);
+    assert_eq!(element_at(section, after), Element::Item);
+    let entries = |start| {
+        list_items(section, start)
+            .into_iter()
+            .map(|item| (item.offset, item.depth))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(entries(outer), [(outer, 1), (after, 2)]);
+    assert!(entries(inner).is_empty());
+    let mut facts = super::FoldFacts::default();
+    for line in super::structure(section) {
+        facts.push(line);
+    }
+    facts.finish();
+    let canonical: Vec<_> = facts
+        .items(outer)
+        .iter()
+        .map(|item| (item.offset, item.depth))
+        .collect();
+    assert_eq!(canonical, entries(outer));
+    assert!(facts.items(inner).is_empty());
+
+    // The reference structure treats the misplaced property-looking opener
+    // as a generic drawer; the rendered document hides its inner item.
+    let structure = crate::render::visible_source(section, &crate::folds::Folds::new(), false);
+    assert_eq!(facts.drawers.len(), structure.drawers.len());
+    assert_eq!(
+        facts.drawers[0],
+        structure.drawers[0].start..structure.drawers[0].end
+    );
+    assert!(structure
+        .drawers
+        .iter()
+        .any(|drawer| drawer.start < inner && inner < drawer.end && drawer.end <= after));
+    let rendered =
+        crate::render::render_view(section, 100, false, &crate::folds::Folds::new(), false);
+    let plain = ov_text::strip_ansi(&rendered.text);
+    assert!(
+        plain.contains("outer") && plain.contains("after"),
+        "{plain}"
+    );
+    assert!(
+        !plain.contains("inner") && !plain.contains("more"),
+        "{plain}"
+    );
+}
+
+#[test]
 fn entry_shows_text_skips_blank_lines_keywords_and_hidden_drawers() {
     let drawer = "* A\n:PROPERTIES:\n:ID: x\n:END:\n\n";
     assert!(!entry_shows_text(drawer, false));
@@ -439,4 +506,36 @@ fn heading_main_part_splits_at_the_first_top_level_separator() {
         heading_main_part(title, literal, &mut || Ok(())).unwrap(),
         Some("a :: b".len())
     );
+}
+
+#[test]
+fn prepared_fold_facts_match_scanner_queries_at_every_line_start() {
+    for source in [
+        "* H\n:PROPERTIES:\n:ID: x\n:END:\n#+caption: c\n** Child\nbody\n",
+        "preamble\n* H\n- root\n  text\n  - sub\n    #+begin_src sh\nunindented\n    #+end_src\n\n\n  - next\n",
+        "* H\n:LOGBOOK:\n:INNER:\n- hidden\n:END:\n:OPEN:\ntext\n* Next\n:END:\n",
+        "* H\r\n- item\r\n  body\r\n  - child\r\n\r\n  tail",
+        "* H\n:LOGBOOK:\n#+begin_example\n:END:\n#+end_example\n- shown\n",
+    ] {
+        let mut facts = super::FoldFacts::default();
+        let scanned: Vec<_> = super::structure(source).buffered_drawers().collect();
+        let streaming: Vec<_> = super::structure(source).map(|line| (line.offset, line.kind)).collect();
+        assert_eq!(scanned.iter().map(|line| (line.offset, line.kind)).collect::<Vec<_>>(), streaming);
+        for line in &scanned { facts.push(*line); }
+        facts.finish();
+        for line in &scanned {
+            assert_eq!(facts.element(line.offset), element_at(source, line.offset));
+            let prepared = facts.items(line.offset);
+            let expected = list_items(source, line.offset);
+            let depth = prepared.first().map_or(1, |item| item.depth);
+            let normalized: Vec<_> = prepared.iter().map(|item| ListItem { depth: item.depth - depth + 1, ..*item }).collect();
+            assert_eq!(normalized, expected, "{source:?} at {}", line.offset);
+            if matches!(line.kind, LineKind::Heading(_)) {
+                let end = scanned.iter().find(|next| next.offset > line.offset && matches!(next.kind, LineKind::Heading(_))).map_or(source.len(), |next| next.offset);
+                for shown in [false, true] {
+                    assert_eq!(facts.body(line.offset, shown), entry_shows_text(&source[line.offset..end], shown));
+                }
+            }
+        }
+    }
 }

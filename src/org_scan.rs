@@ -14,8 +14,10 @@
 //!   case-insensitive with surrounding blanks ignored. As in Org, a
 //!   heading's drawer must come directly after its heading line, or after
 //!   the planning line (`SCHEDULED:`, `DEADLINE:`, `CLOSED:`) that follows
-//!   it; elsewhere under a heading the line is plain text. A drawer before
-//!   the first heading holds the file's own properties.
+//!   it; elsewhere it is a generic drawer and cannot declare properties.
+//!   A drawer before the first heading holds the file's own properties.
+//! - a closed generic `:NAME:` drawer can appear anywhere in a section;
+//!   its interior is drawer text, including list-looking lines.
 
 use crate::folds::{DepthText, Fold, Folds};
 use crate::render::{starts_ascii_ci, TodoKeywords};
@@ -94,6 +96,10 @@ pub(crate) enum LineKind<'a> {
         kind: &'a str,
     },
     DrawerBegin,
+    /// A closed generic drawer, including misplaced PROPERTIES drawers.
+    GenericDrawerBegin,
+    GenericDrawerLine,
+    GenericDrawerEnd,
     /// A line inside a property drawer, split into `:KEY:` and its value
     /// when it has that shape.
     Property {
@@ -120,6 +126,8 @@ pub(crate) struct OrgLine<'a> {
     pub(crate) offset: usize,
     /// One-based line number.
     pub(crate) number: usize,
+    /// End of the physical line, including its line ending.
+    pub(crate) end: usize,
     /// The line without its line ending.
     pub(crate) text: &'a str,
     pub(crate) kind: LineKind<'a>,
@@ -142,6 +150,9 @@ pub(crate) struct OrgLines<'a> {
     /// follow.
     after_heading: bool,
     seen_heading: bool,
+    pending: std::collections::VecDeque<OrgLine<'a>>,
+    buffer_drawers: bool,
+    generic_end: Option<usize>,
 }
 
 /// The lines of `source`, headings split with the TODO keywords it
@@ -167,6 +178,9 @@ pub(crate) fn structure(source: &str) -> OrgLines<'_> {
         drawer_allowed: true,
         after_heading: false,
         seen_heading: false,
+        pending: std::collections::VecDeque::new(),
+        buffer_drawers: false,
+        generic_end: None,
     }
 }
 
@@ -574,6 +588,14 @@ impl<'a> Iterator for OrgLines<'a> {
 }
 
 impl<'a> OrgLines<'a> {
+    /// Canonical worker preparation retains provisional events so drawers
+    /// are resolved in one physical pass. Lightweight callers keep their
+    /// allocation-free closure probes, using the same transition rules.
+    pub(crate) fn buffered_drawers(mut self) -> Self {
+        self.buffer_drawers = true;
+        self
+    }
+
     pub(crate) fn next_checked(
         &mut self,
         check: &mut impl FnMut() -> Result<(), String>,
@@ -582,6 +604,91 @@ impl<'a> OrgLines<'a> {
     }
 
     fn next_with<const CHECKED: bool>(
+        &mut self,
+        check: &mut impl FnMut() -> Result<(), String>,
+    ) -> Result<Option<OrgLine<'a>>, String> {
+        if let Some(line) = self.pending.pop_front() {
+            if CHECKED {
+                check()?;
+            }
+            return Ok(Some(line));
+        }
+        let Some(first) = self.next_raw::<CHECKED>(check)? else {
+            return Ok(None);
+        };
+        if first.kind != LineKind::Text || !drawer_name(first.text) {
+            return Ok(Some(first));
+        }
+        if self.buffer_drawers {
+            self.drawer_with::<CHECKED, true>(first, check)
+        } else {
+            self.drawer_with::<CHECKED, false>(first, check)
+        }
+    }
+
+    fn drawer_with<const CHECKED: bool, const BUFFERED: bool>(
+        &mut self,
+        mut first: OrgLine<'a>,
+        check: &mut impl FnMut() -> Result<(), String>,
+    ) -> Result<Option<OrgLine<'a>>, String> {
+        // Save scalar cursor state for allocation-free callers. Preparation
+        // instead retains these same events and never scans their bytes again.
+        let saved = (
+            self.offset,
+            self.number,
+            self.block,
+            self.drawer,
+            self.drawer_allowed,
+            self.after_heading,
+            self.seen_heading,
+        );
+        let mut closed = None;
+        while let Some(mut line) = self.next_raw::<CHECKED>(check)? {
+            let heading = matches!(line.kind, LineKind::Heading(_));
+            if !heading && trimmed_is(line.text, ":end:") {
+                closed = Some(line.offset);
+                line.kind = LineKind::GenericDrawerEnd;
+            }
+            if BUFFERED {
+                self.pending.push_back(line);
+            }
+            if heading || closed.is_some() {
+                break;
+            }
+        }
+        if !BUFFERED {
+            (
+                self.offset,
+                self.number,
+                self.block,
+                self.drawer,
+                self.drawer_allowed,
+                self.after_heading,
+                self.seen_heading,
+            ) = saved;
+            self.generic_end = closed;
+        }
+        if closed.is_some() {
+            first.kind = LineKind::GenericDrawerBegin;
+            if BUFFERED {
+                for buffered in &mut self.pending {
+                    if CHECKED {
+                        check()?;
+                    }
+                    if buffered.kind != LineKind::GenericDrawerEnd {
+                        buffered.kind = LineKind::GenericDrawerLine;
+                    }
+                }
+                self.block = None;
+                self.drawer = false;
+                self.after_heading = false;
+                self.drawer_allowed = !self.seen_heading;
+            }
+        }
+        Ok(Some(first))
+    }
+
+    fn next_raw<const CHECKED: bool>(
         &mut self,
         check: &mut impl FnMut() -> Result<(), String>,
     ) -> Result<Option<OrgLine<'a>>, String> {
@@ -601,6 +708,8 @@ impl<'a> OrgLines<'a> {
                 .len()
         };
         let raw = &rest[..len];
+        #[cfg(test)]
+        tests::SOURCE_BYTES.with(|count| count.set(count.get() + len));
         let offset = self.offset;
         self.offset += raw.len();
         self.number += 1;
@@ -610,7 +719,14 @@ impl<'a> OrgLines<'a> {
         let lead = text.trim_start().as_bytes().first().copied();
         let after_heading = std::mem::take(&mut self.after_heading);
         let drawer_allowed = std::mem::replace(&mut self.drawer_allowed, !self.seen_heading);
-        let kind = if let Some(level) = heading_level(text) {
+        let kind = if let Some(end) = self.generic_end {
+            if offset == end {
+                self.generic_end = None;
+                LineKind::GenericDrawerEnd
+            } else {
+                LineKind::GenericDrawerLine
+            }
+        } else if let Some(level) = heading_level(text) {
             self.block = None;
             self.drawer = false;
             self.seen_heading = true;
@@ -675,6 +791,7 @@ impl<'a> OrgLines<'a> {
         Ok(Some(OrgLine {
             offset,
             number: self.number,
+            end: self.offset,
             text,
             kind,
         }))
@@ -858,7 +975,7 @@ pub(crate) fn list_item_indent(line: &str) -> Option<usize> {
     .then_some(indent)
 }
 
-/// A plain list item as `org-cycle` folds it, found by [`list_items`].
+/// A plain list item as `org-cycle` folds it, found by [`ListItemArena`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct ListItem {
     /// Byte offset of the item's first line.
@@ -889,7 +1006,11 @@ impl ListItem {
 /// is no item. Org's rules: a line belongs to an item while it is indented
 /// more than the item's bullet (lines inside a block go with the block's
 /// first line), and a heading or two blank lines in a row end the list.
+#[cfg(test)]
 pub(crate) fn list_items(text: &str, line: usize) -> Vec<ListItem> {
+    if element_at(text, line) != crate::mode::Element::Item {
+        return Vec::new();
+    }
     let mut arena = ListItemArena::default();
     arena.scan(text, line);
     arena.items
@@ -899,87 +1020,216 @@ pub(crate) fn list_items(text: &str, line: usize) -> Vec<ListItem> {
 #[derive(Default)]
 pub(crate) struct ListItemArena {
     items: Vec<ListItem>,
+    descendants: Vec<usize>,
     open: Vec<(usize, usize)>,
+    last_text_end: usize,
+    blank_run: usize,
 }
 
 impl ListItemArena {
     pub(crate) fn scan(&mut self, text: &str, line: usize) -> &[ListItem] {
         self.items.clear();
+        self.descendants.clear();
         self.open.clear();
+        self.blank_run = 0;
+        self.last_text_end = line;
+        // Renderer and survey callers already established a canonical item.
+        // Property and generic drawers suppress the same item events, so the
+        // extent reducer can start here without rescanning the section prefix.
         let Some(rest) = text.get(line..) else {
             return &self.items;
         };
         if line > 0 && !text[..line].ends_with('\n') {
             return &self.items;
         }
-        let items = &mut self.items;
-        // The open items: index into `items` and bullet indent, innermost last.
-        let open = &mut self.open;
-        // The end of the last line with text, which ends every item it closes.
-        let mut last_text_end = line;
-        let mut blank_run = 0;
-        for scanned in structure(rest) {
-            let offset = line + scanned.offset;
-            let line_end = text[offset..]
-                .find('\n')
-                .map_or(text.len(), |newline| offset + newline + 1);
-            let in_block = matches!(
-                scanned.kind,
-                LineKind::BlockLine { .. } | LineKind::BlockEnd { .. }
-            );
-            if matches!(scanned.kind, LineKind::Heading(_)) {
+        for mut scanned in structure(rest) {
+            scanned.offset += line;
+            scanned.end += line;
+            if self.items.is_empty()
+                && (scanned.offset != line || line_element(scanned) != crate::mode::Element::Item)
+            {
                 break;
             }
-            if scanned.text.trim().is_empty() && !in_block {
-                blank_run += 1;
-                if blank_run >= 2 {
-                    break;
-                }
-                continue;
+            if !self
+                .push::<false>(scanned, &mut || Ok(()))
+                .expect("unchecked item reducer")
+            {
+                break;
             }
-            blank_run = 0;
-            if !in_block {
-                let indent = scanned
-                    .text
-                    .bytes()
-                    .take_while(|byte| *byte == b' ' || *byte == b'\t')
-                    .count();
-                while open.last().is_some_and(|(_, bullet)| *bullet >= indent) {
-                    let (index, _) = open.pop().unwrap();
-                    items[index].end = last_text_end;
-                }
-                let item = (scanned.kind == LineKind::Text)
-                    .then(|| list_item_indent(scanned.text))
-                    .flatten();
-                match (item, open.last()) {
-                    (Some(bullet), _) if items.is_empty() || !open.is_empty() => {
-                        items.push(ListItem {
-                            offset,
-                            depth: open.len() + 1,
-                            end: line_end,
-                            body: false,
-                        });
-                        open.push((items.len() - 1, bullet));
-                    }
-                    (None, Some((index, _))) => items[*index].body = true,
-                    _ => break,
-                }
-            } else if let Some((index, _)) = open.last() {
-                items[*index].body = true;
-            }
-            last_text_end = line_end;
         }
-        for (index, _) in open.drain(..) {
-            items[index].end = last_text_end;
-        }
+        self.finish(&mut || Ok(())).expect("unchecked item finish");
         &self.items
+    }
+
+    fn close_one(&mut self) {
+        if let Some((index, _)) = self.open.pop() {
+            self.items[index].end = self.last_text_end;
+            self.descendants[index] = self.items.len();
+        }
+    }
+
+    fn finish(&mut self, check: &mut impl FnMut() -> Result<(), String>) -> Result<(), String> {
+        while !self.open.is_empty() {
+            check()?;
+            self.close_one();
+        }
+        Ok(())
+    }
+
+    /// The one item extent reducer, shared by standalone and prepared scans.
+    fn push<const FOREST: bool>(
+        &mut self,
+        line: OrgLine<'_>,
+        check: &mut impl FnMut() -> Result<(), String>,
+    ) -> Result<bool, String> {
+        check()?;
+        if matches!(line.kind, LineKind::Heading(_)) {
+            self.finish(check)?;
+            self.blank_run = 0;
+            return Ok(FOREST);
+        }
+        let in_block = matches!(
+            line.kind,
+            LineKind::BlockLine { .. } | LineKind::BlockEnd { .. }
+        );
+        if line.text.trim().is_empty() && !in_block {
+            self.blank_run += 1;
+            if self.blank_run >= 2 {
+                self.finish(check)?;
+                return Ok(FOREST);
+            }
+            return Ok(true);
+        }
+        self.blank_run = 0;
+        if !in_block {
+            let indent = line
+                .text
+                .bytes()
+                .take_while(|byte| *byte == b' ' || *byte == b'\t')
+                .count();
+            while self
+                .open
+                .last()
+                .is_some_and(|(_, bullet)| *bullet >= indent)
+            {
+                check()?;
+                self.close_one();
+            }
+            let item = (line.kind == LineKind::Text)
+                .then(|| list_item_indent(line.text))
+                .flatten();
+            match (item, self.open.last()) {
+                (Some(bullet), _) if FOREST || self.items.is_empty() || !self.open.is_empty() => {
+                    self.items.push(ListItem {
+                        offset: line.offset,
+                        depth: self.open.len() + 1,
+                        end: line.end,
+                        body: false,
+                    });
+                    self.descendants.push(0);
+                    self.open.push((self.items.len() - 1, bullet));
+                }
+                (None, Some((index, _))) => self.items[*index].body = true,
+                _ if !FOREST => return Ok(false),
+                _ => {}
+            }
+        } else if let Some((index, _)) = self.open.last() {
+            self.items[*index].body = true;
+        }
+        self.last_text_end = line.end;
+        Ok(true)
     }
 }
 
-/// Whether `line` opens a drawer other than the property drawer: a
-/// `:NAME:` line (letters, digits, `-` and `_`) whose `:END:` line comes
-/// later in `rest`, the section after it, as Org's drawer rule reads it.
-fn opens_drawer(line: &str, rest: &str) -> bool {
+/// Immutable scanner fold indices retained by the canonical SourceFacts owner.
+#[derive(Default)]
+pub(crate) struct FoldFacts {
+    lines: Vec<(usize, crate::mode::Element)>,
+    bodies: Vec<(usize, [bool; 2])>,
+    items: ListItemArena,
+    drawers: Vec<std::ops::Range<usize>>,
+    drawer_start: Option<usize>,
+}
+
+impl FoldFacts {
+    #[cfg(test)]
+    fn push(&mut self, line: OrgLine<'_>) {
+        self.push_checked(line, &mut || Ok(())).unwrap();
+    }
+
+    pub(crate) fn push_checked(
+        &mut self,
+        line: OrgLine<'_>,
+        check: &mut impl FnMut() -> Result<(), String>,
+    ) -> Result<(), String> {
+        check()?;
+        let element = line_element(line);
+        if element != crate::mode::Element::Text {
+            self.lines.push((line.offset, element));
+        }
+        match line.kind {
+            LineKind::DrawerBegin | LineKind::GenericDrawerBegin => {
+                self.drawer_start = Some(line.offset)
+            }
+            LineKind::DrawerEnd | LineKind::GenericDrawerEnd => {
+                if let Some(start) = self.drawer_start.take() {
+                    self.drawers.push(start..line.end);
+                }
+            }
+            LineKind::Heading(_) => self.drawer_start = None,
+            _ => {}
+        }
+        if matches!(line.kind, LineKind::Heading(_)) {
+            self.bodies.push((line.offset, [false; 2]));
+        } else if let Some((_, body)) = self.bodies.last_mut() {
+            body[0] |= line_shows_text(line, false);
+            body[1] |= line_shows_text(line, true);
+        }
+        self.items.push::<true>(line, check)?;
+        Ok(())
+    }
+
+    #[cfg(test)]
+    fn finish(&mut self) {
+        self.finish_checked(&mut || Ok(())).unwrap();
+    }
+
+    pub(crate) fn finish_checked(
+        &mut self,
+        check: &mut impl FnMut() -> Result<(), String>,
+    ) -> Result<(), String> {
+        self.items.finish(check)
+    }
+
+    pub(crate) fn element(&self, line: usize) -> crate::mode::Element {
+        self.lines
+            .binary_search_by_key(&line, |(offset, _)| *offset)
+            .ok()
+            .map_or(crate::mode::Element::Text, |index| self.lines[index].1)
+    }
+
+    pub(crate) fn body(&self, heading: usize, show_drawers: bool) -> bool {
+        self.bodies
+            .binary_search_by_key(&heading, |(offset, _)| *offset)
+            .ok()
+            .is_some_and(|index| self.bodies[index].1[usize::from(show_drawers)])
+    }
+
+    pub(crate) fn items(&self, line: usize) -> &[ListItem] {
+        let Ok(index) = self
+            .items
+            .items
+            .binary_search_by_key(&line, |item| item.offset)
+        else {
+            return &[];
+        };
+        &self.items.items[index..self.items.descendants[index]]
+    }
+}
+
+/// The shared generic drawer opener predicate; closure is established by
+/// the scanner's buffered forward events before publishing a drawer.
+fn drawer_name(line: &str) -> bool {
     let name = line.trim();
     name.len() > 2
         && name.starts_with(':')
@@ -988,7 +1238,6 @@ fn opens_drawer(line: &str, rest: &str) -> bool {
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
         && !trimmed_is(line, ":end:")
-        && rest.lines().any(|line| trimmed_is(line, ":end:"))
 }
 
 /// One survey question: a plain list item with a checkbox, as survey mode
@@ -1185,39 +1434,44 @@ fn statistics_cookie(line: &str) -> Option<std::ops::Range<usize>> {
 /// `entry` runs from the heading line to the next heading. Metadata such as
 /// keyword lines (`#+caption:`) and drawers only show when `show_drawers`,
 /// matching the renderer. Blank lines never count as entry text.
+#[cfg(test)]
 pub(crate) fn entry_shows_text(entry: &str, show_drawers: bool) -> bool {
-    let mut in_drawer = false;
-    for line in structure(entry).skip(1) {
-        let text = line.text.trim();
-        let rest = &entry[(line.offset + line.text.len()).min(entry.len())..];
-        let hidden = match line.kind {
-            LineKind::DrawerBegin | LineKind::Property { .. } | LineKind::DrawerEnd => {
-                !show_drawers
-            }
-            LineKind::Text if in_drawer => {
-                in_drawer = !trimmed_is(text, ":end:");
-                true
-            }
-            LineKind::Text if !show_drawers && opens_drawer(text, rest) => {
-                in_drawer = true;
-                true
-            }
-            LineKind::Text => {
-                text.is_empty()
-                    || !show_drawers
-                        && text.starts_with("#+")
-                        && text[2..]
-                            .split_once(':')
-                            .is_some_and(|(key, _)| !key.contains(char::is_whitespace))
-                        && !starts_ascii_ci(text, "#+results:")
-            }
-            _ => false,
-        };
-        if !hidden {
-            return true;
+    structure(entry)
+        .skip(1)
+        .any(|line| line_shows_text(line, show_drawers))
+}
+
+fn line_shows_text(line: OrgLine<'_>, show_drawers: bool) -> bool {
+    match line.kind {
+        LineKind::DrawerBegin
+        | LineKind::Property { .. }
+        | LineKind::DrawerEnd
+        | LineKind::GenericDrawerBegin
+        | LineKind::GenericDrawerLine
+        | LineKind::GenericDrawerEnd => show_drawers,
+        LineKind::Text => {
+            let text = line.text.trim();
+            !text.is_empty()
+                && (show_drawers
+                    || !text.starts_with("#+")
+                    || !text[2..]
+                        .split_once(':')
+                        .is_some_and(|(key, _)| !key.contains(char::is_whitespace))
+                    || starts_ascii_ci(text, "#+results:"))
         }
+        _ => true,
     }
-    false
+}
+
+fn line_element(line: OrgLine<'_>) -> crate::mode::Element {
+    use crate::mode::Element;
+    match line.kind {
+        LineKind::Heading(_) => Element::Heading,
+        LineKind::BlockBegin { .. } => Element::Block,
+        LineKind::DrawerBegin | LineKind::GenericDrawerBegin => Element::Drawer,
+        LineKind::Text if list_item_indent(line.text).is_some() => Element::Item,
+        _ => Element::Text,
+    }
 }
 
 /// The element at the line starting at byte `line` of `section`, text
@@ -1225,23 +1479,12 @@ pub(crate) fn entry_shows_text(entry: &str, show_drawers: bool) -> bool {
 /// by the scanner's rules: a heading line, a closed block's `#+begin_`
 /// line, a drawer's opening line, a plain list item's first line, or text.
 /// See [`crate::mode::Elements`].
+#[cfg(test)]
 pub(crate) fn element_at(section: &str, line: usize) -> crate::mode::Element {
-    use crate::mode::Element;
-    let Some(found) = structure(section).find(|scanned| scanned.offset >= line) else {
-        return Element::Text;
-    };
-    if found.offset != line {
-        return Element::Text;
-    }
-    let rest = &section[(found.offset + found.text.len()).min(section.len())..];
-    match found.kind {
-        LineKind::Heading(_) => Element::Heading,
-        LineKind::BlockBegin { .. } => Element::Block,
-        LineKind::DrawerBegin => Element::Drawer,
-        LineKind::Text if opens_drawer(found.text, rest) => Element::Drawer,
-        LineKind::Text if list_item_indent(found.text).is_some() => Element::Item,
-        _ => Element::Text,
-    }
+    structure(section)
+        .find(|scanned| scanned.offset >= line)
+        .filter(|found| found.offset == line)
+        .map_or(crate::mode::Element::Text, line_element)
 }
 
 /// What `fold` hides on the element whose first line starts at byte `line`
@@ -1267,14 +1510,14 @@ pub(crate) fn fold_hides(text: &str, line: usize, fold: Fold) -> Option<std::ops
         Fold::Block | Fold::Drawer => {
             let mut scanned = structure(rest);
             let first = scanned.next()?;
-            let opens = match (fold, first.kind) {
-                (Fold::Block, LineKind::BlockBegin { .. }) => true,
-                (Fold::Drawer, LineKind::DrawerBegin) => true,
-                (Fold::Drawer, LineKind::Text) => {
-                    opens_drawer(first.text, &rest[first.text.len().min(rest.len())..])
-                }
-                _ => false,
-            };
+            let opens = matches!(
+                (fold, first.kind),
+                (Fold::Block, LineKind::BlockBegin { .. })
+                    | (
+                        Fold::Drawer,
+                        LineKind::DrawerBegin | LineKind::GenericDrawerBegin
+                    )
+            );
             if !opens {
                 return None;
             }
@@ -1284,13 +1527,18 @@ pub(crate) fn fold_hides(text: &str, line: usize, fold: Fold) -> Option<std::ops
                 .take_while(|next| !matches!(next.kind, LineKind::Heading(_)))
                 .find(|next| match (fold, next.kind) {
                     (Fold::Block, LineKind::BlockEnd { .. }) => true,
-                    (Fold::Drawer, LineKind::DrawerEnd) => true,
+                    (Fold::Drawer, LineKind::DrawerEnd | LineKind::GenericDrawerEnd) => true,
                     (Fold::Drawer, LineKind::Text) => trimmed_is(next.text, ":end:"),
                     _ => false,
                 })?;
             line_end(line)..line_end(line + end.offset)
         }
-        _ => list_items(text, line).first()?.hidden(text),
+        // Fold offsets already identify canonical item starts. The same
+        // reducer supplies extents without rescanning the section prefix.
+        _ => ListItemArena::default()
+            .scan(text, line)
+            .first()?
+            .hidden(text),
     };
     (!hidden.is_empty()).then_some(hidden)
 }
@@ -1317,4 +1565,4 @@ pub(crate) fn block_ranges(source: &str) -> Vec<(usize, usize)> {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

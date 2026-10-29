@@ -1752,7 +1752,11 @@ impl App {
             .iter()
             .enumerate()
             .filter(|(index, _)| self.outline_item_in_narrowing(*index))
-            .map(|(_, item)| (item.offset, item.level))
+            .map(|(_, item)| {
+                #[cfg(test)]
+                tests::element_cycle::record_work(0, 1);
+                (item.offset, item.level)
+            })
             .collect();
         let Some(top) = items.iter().map(|(_, level)| *level).min() else {
             return Err("No outline for this buffer");
@@ -1809,6 +1813,8 @@ impl App {
     /// other text it moves point to the heading above, as Org's
     /// `org-back-to-heading`.
     fn cycle_at_point(&self) -> CycleAt {
+        #[cfg(test)]
+        tests::element_cycle::record_work(2, self.folded.iter().count());
         let Some(elements) = self.buffer.major_mode().elements() else {
             return CycleAt::Message("No outline for this buffer");
         };
@@ -1833,12 +1839,9 @@ impl App {
             },
         );
         let start = heading.map_or(0, |index| self.outline[index].offset);
-        let end = self
-            .outline
-            .get(heading.map_or(0, |index| index + 1))
-            .map_or(self.source.len(), |item| item.offset);
+        let document = self.buffer.prepared_document();
         let element = line.map_or(Element::Text, |line| {
-            elements.element_at(&self.source[start..end], line - start)
+            elements.element_at(document, self.source_byte_base + line)
         });
         match (element, heading) {
             (Element::Heading, Some(index)) if line == Some(start) => {
@@ -1850,16 +1853,24 @@ impl App {
             (Element::Item, _) => {
                 // Only a line has an element other than text.
                 let line = line.unwrap_or(start);
-                let items = elements.list_items(&self.source[start..end], line - start);
+                let items = elements.list_items(document, self.source_byte_base + line);
+                let depth = items.first().map_or(1, |item| item.depth);
                 let entries: Vec<CycleEntry> = items
                     .iter()
-                    .map(|item| CycleEntry {
-                        offset: start + item.offset,
-                        level: item.depth,
-                        body: item.body,
+                    .take_while(|item| item.offset < self.source_byte_base + self.source.len())
+                    .map(|item| {
+                        #[cfg(test)]
+                        tests::element_cycle::record_work(1, 1);
+                        CycleEntry {
+                            offset: item.offset - self.source_byte_base,
+                            level: item.depth - depth + 1,
+                            body: item.body,
+                        }
                     })
                     .collect();
-                let item_end = items.first().map_or(line, |item| start + item.end);
+                let item_end = items.first().map_or(line, |item| {
+                    item.end.min(self.source_byte_base + self.source.len()) - self.source_byte_base
+                });
                 let mut folded = self.folded.clone();
                 let state = folded.cycle(&entries, item_end);
                 CycleAt::Folds(folded, FoldLanding::Point, state.message())
@@ -1891,6 +1902,12 @@ impl App {
     /// The outline item at `index` and every item below it, as
     /// [`Folds::cycle`] reads them, and where its subtree ends.
     fn cycle_entries(&self, index: usize) -> (Vec<CycleEntry>, usize) {
+        let elements = self
+            .buffer
+            .major_mode()
+            .elements()
+            .expect("cycle requires Elements");
+        let document = self.buffer.prepared_document();
         let level = self.outline[index].level;
         let end = self.outline[index + 1..]
             .iter()
@@ -1903,15 +1920,14 @@ impl App {
         let entries = (index..end)
             .map(|at| {
                 let item = &self.outline[at];
-                let next = self
-                    .outline
-                    .get(at + 1)
-                    .map_or(self.source.len(), |next| next.offset);
+                #[cfg(test)]
+                tests::element_cycle::record_work(0, 1);
                 CycleEntry {
                     offset: item.offset,
                     level: item.level,
-                    body: crate::org_scan::entry_shows_text(
-                        &self.source[item.offset..next],
+                    body: elements.entry_shows_text(
+                        document,
+                        self.source_byte_base + item.offset,
                         self.show_drawers,
                     ),
                 }

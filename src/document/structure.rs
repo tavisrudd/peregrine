@@ -62,6 +62,7 @@ pub(crate) fn main_title(
 }
 
 pub(crate) struct SourceFacts {
+    pub(crate) folds: crate::org_scan::FoldFacts,
     pub(crate) headings: Vec<Heading>,
     /// The TODO keywords the whole text declares, shared by its sections.
     pub(crate) todo: std::sync::Arc<crate::render::TodoKeywords>,
@@ -458,8 +459,10 @@ impl SourceFacts {
         let mut drawer_start = 0;
         let mut properties = Vec::new();
         let mut drawer_properties = Vec::new();
-        let mut scanner = crate::org_scan::structure(source);
+        let mut folds = crate::org_scan::FoldFacts::default();
+        let mut scanner = crate::org_scan::structure(source).buffered_drawers();
         while let Some(line) = scanner.next_checked(&mut check)? {
+            folds.push_checked(line, &mut check)?;
             match line.kind {
                 crate::org_scan::LineKind::Heading(scanned) => {
                     if drawer_open {
@@ -545,6 +548,7 @@ impl SourceFacts {
                 _ => crate::render::TodoKeywords::admit_line(&mut todo, line),
             }
         }
+        folds.finish_checked(&mut check)?;
         if !unproved && !drawer_open {
             for heading in &mut headings {
                 let line = &source[heading.title_range.clone()];
@@ -699,6 +703,7 @@ impl SourceFacts {
             break;
         }
         Ok(Self {
+            folds,
             headings,
             base_directories,
             todo: std::sync::Arc::new(todo.into_owned()),

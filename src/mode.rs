@@ -603,21 +603,29 @@ pub(crate) enum Element {
 /// A mode whose documents say what element a line belongs to, for commands
 /// that act on the element at point, as Org's `org-cycle` does.
 pub(crate) trait Elements: Sync {
-    /// The element at the line starting at byte `line` of `section`, the
-    /// prepared text from a heading line (or the start of the buffer) to
-    /// the next heading. Org's rules by default, which Markdown's
-    /// projection to Org follows too.
-    fn element_at(&self, section: &str, line: usize) -> Element {
-        crate::org_scan::element_at(section, line)
+    /// The element at a canonical prepared line start, without source scanning.
+    fn element_at(&self, document: &crate::document::OutlineDocument, line: usize) -> Element {
+        document.fold_facts().element(line)
     }
 
-    /// The plain list item whose first line starts at byte `line` of
-    /// `section`, then its sub-items at every depth, in order: what
-    /// `org-cycle` folds on an [`Element::Item`]. Org's list rules by
-    /// default ([`crate::org_scan::list_items`]), which the renderer's item
-    /// folds follow too.
-    fn list_items(&self, section: &str, line: usize) -> Vec<crate::org_scan::ListItem> {
-        crate::org_scan::list_items(section, line)
+    /// Canonical item and descendants, borrowed from the shared preparation.
+    /// Depths and offsets retain canonical coordinates; callers rebase them.
+    fn list_items<'a>(
+        &self,
+        document: &'a crate::document::OutlineDocument,
+        line: usize,
+    ) -> &'a [crate::org_scan::ListItem] {
+        document.fold_facts().items(line)
+    }
+
+    /// Whether the prepared heading body has text under the drawer policy.
+    fn entry_shows_text(
+        &self,
+        document: &crate::document::OutlineDocument,
+        heading: usize,
+        show_drawers: bool,
+    ) -> bool {
+        document.fold_facts().body(heading, show_drawers)
     }
 }
 
