@@ -1265,7 +1265,7 @@ fn tmux_refresh_coalesces_reaps_and_cancels() {
     ) {
         return;
     }
-    use crate::test_fixtures::FixtureDir;
+    use crate::test_fixtures::{poll_until, FixtureDir};
     let fixture = FixtureDir::new(&[("init", b"")]);
     fixture.executable(
         "tmux",
@@ -1281,13 +1281,6 @@ fi
     );
     fixture.prepend_to_path();
     std::env::set_var("OV_REFRESH_TEST", fixture.path());
-    let wait = |mut condition: Box<dyn FnMut() -> bool + '_>| {
-        let deadline = Instant::now() + Duration::from_secs(8);
-        while !condition() {
-            assert!(Instant::now() < deadline, "refresh did not complete");
-            std::thread::sleep(Duration::from_millis(10));
-        }
-    };
     let read_pids = || std::fs::read_to_string(fixture.path().join("pids")).unwrap_or_default();
     let alive = |pid: i32| {
         // SAFETY: signal zero only checks for the child's existence.
@@ -1295,7 +1288,7 @@ fi
     };
     let mut owner = TmuxRefresh::default();
     owner.request(Some("%1".as_ref()));
-    wait(Box::new(|| !read_pids().is_empty()));
+    poll_until(|| (!read_pids().is_empty()).then_some(()), "first child");
     let first: i32 = read_pids().trim().parse().unwrap();
     for _ in 0..100 {
         owner.request(Some("%1".as_ref()));
@@ -1309,31 +1302,57 @@ fi
     });
     assert_eq!(allocations, 0);
     std::fs::write(fixture.path().join("ready"), b"").unwrap();
-    wait(Box::new(|| {
-        owner.poll();
-        !alive(first)
-    }));
-    wait(Box::new(|| {
-        owner.poll();
-        std::fs::read_to_string(fixture.path().join("clients"))
-            .is_ok_and(|s| s.lines().count() == 2)
-    }));
+    poll_until(
+        || {
+            owner.poll();
+            (!alive(first)).then_some(())
+        },
+        "deadline reaping",
+    );
+    poll_until(
+        || {
+            owner.poll();
+            std::fs::read_to_string(fixture.path().join("clients"))
+                .is_ok_and(|s| s.lines().count() == 2)
+                .then_some(())
+        },
+        "client refreshes",
+    );
     assert_eq!(read_pids().lines().count(), 2);
     let clients = std::fs::read_to_string(fixture.path().join("clients")).unwrap();
     assert_eq!(
         clients.lines().collect::<Vec<_>>(),
         ["/dev/client1", "/dev/client2"]
     );
-    wait(Box::new(|| {
-        owner.poll();
-        owner.job.is_none()
-    }));
+    poll_until(
+        || {
+            owner.poll();
+            owner.job.is_none().then_some(())
+        },
+        "refresh completion",
+    );
 
     std::fs::remove_file(fixture.path().join("ready")).unwrap();
+    let cancellation_due = Instant::now() + TMUX_REFRESH_LIMIT / 2;
     owner.request(Some("%1".as_ref()));
-    wait(Box::new(|| read_pids().lines().count() == 3));
+    poll_until(
+        || (read_pids().lines().count() == 3).then_some(()),
+        "shutdown child",
+    );
     let last: i32 = read_pids().lines().last().unwrap().parse().unwrap();
     assert!(alive(last));
+    assert!(Instant::now() < cancellation_due);
     drop(owner);
-    wait(Box::new(|| !alive(last)));
+    let cancelled = poll_until(
+        || {
+            let gone = !alive(last);
+            let before_cutoff = Instant::now() < cancellation_due;
+            (gone || !before_cutoff).then_some(gone && before_cutoff)
+        },
+        "shutdown cancellation",
+    );
+    assert!(
+        cancelled,
+        "child was not reaped before the cancellation cutoff"
+    );
 }
