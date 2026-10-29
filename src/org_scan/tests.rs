@@ -390,7 +390,7 @@ fn list_items_follow_orgs_list_rules() {
 
 #[test]
 fn canonical_items_agree_with_rendered_generic_drawer_structure() {
-    let section = "* H\n- outer\n  :PROPERTIES:\n  - inner\n    more\n    :END:\n    - after\n";
+    let section = crate::test_fixtures::GENERIC_DRAWER_ITEMS;
     let outer = section.find("- outer").unwrap();
     let inner = section.find("  - inner").unwrap();
     let after = section.find("    - after").unwrap();

@@ -638,7 +638,7 @@ fn tab_planning_entry_work_remains_proportional_to_outline_items_and_folds() {
 
 #[test]
 fn tab_uses_the_rendered_generic_drawer_item_structure() {
-    let source = "* H\n- outer\n  :PROPERTIES:\n  - inner\n    more\n    :END:\n    - after\n";
+    let source = crate::test_fixtures::GENERIC_DRAWER_ITEMS;
     let mut app = App::new(source, Path::new("canonical-items.org"), 100, 30);
     let rows = plain_rows(&app).join("\n");
     assert!(rows.contains("outer") && rows.contains("after"));

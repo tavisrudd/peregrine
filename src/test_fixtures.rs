@@ -23,6 +23,10 @@ macro_rules! fixture {
 }
 pub(crate) use fixture;
 
+/// Cross-layer scanner, renderer and TAB drawer counterexample.
+pub(crate) const GENERIC_DRAWER_ITEMS: &str =
+    "* H\n- outer\n  :PROPERTIES:\n  - inner\n    more\n    :END:\n    - after\n";
+
 /// Every Rust source file under `src/` and `crates/*/src/`, as `(repository-relative path,
 /// contents)`, embedded by `build.rs` for tests that scan the production
 /// source.
