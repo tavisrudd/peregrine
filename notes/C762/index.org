@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C762
 :LANE:     org-view
-:TODO_STATE: NEXT
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User 2026-10-21
 :CREATED_BY: opus-5.5-medium
@@ -54,6 +54,9 @@ CLOCK: [2026-10-28 Wed 12:53]--[2026-10-28 Wed 13:00] => 0:07
   Session-ID: ae075190-c8d5-4080-8a29-7c58f8dc9ae8
 - Card state WAITING → NEXT [2026-10-28 Wed 17:01]
   Note: C366 landed
+  Agent: opus-5.5-medium
+  Session-ID: ae075190-c8d5-4080-8a29-7c58f8dc9ae8
+- Card state NEXT → STARTED [2026-10-28 Wed 17:02]
   Agent: opus-5.5-medium
   Session-ID: ae075190-c8d5-4080-8a29-7c58f8dc9ae8
 :END:
