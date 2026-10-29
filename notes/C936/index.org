@@ -88,3 +88,12 @@ Not reproduced: 30 full parallel workspace runs on =main= passed both named
 tests. C940 has since rewritten the Escape fixtures and C950 removed a
 frame-layout race, either of which may account for it. Resume if either test
 fails again; record the commit and the failure message here.
+
+** Possible recurrence 2026-10-29
+:PROPERTIES:
+:ID: org:01a18916-41a1-770e-a071-c4cc9d01a501
+:ADDED: [2026-10-29 Thu 12:14]
+:END:
+An input-listener wake assertion failed once in a full parallel workspace run
+of the C847 branch over =5794a0b1= and passed alone and on retry. The test name
+was not recorded, so this may or may not be one of the named tests.

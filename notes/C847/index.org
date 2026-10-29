@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C847
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C364 bug hunt finding (2026-10-21)
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,49 @@
 :ID: org:01a161fd-5ce9-72ab-8942-112aecd0d4b4
 :ADDED: [2026-10-21 Wed 22:02]
 :END:
+:CLOCK:
+CLOCK: [2026-10-29 Thu 11:41]--[2026-10-29 Thu 11:42] => 0:01
+CLOCK: [2026-10-29 Thu 11:42]--[2026-10-29 Thu 11:42] => 0:00
+CLOCK: [2026-10-29 Thu 11:49]--[2026-10-29 Thu 12:05] => 0:16
+CLOCK: [2026-10-29 Thu 12:06]--[2026-10-29 Thu 12:10] => 0:04
+CLOCK: [2026-10-29 Thu 12:11]--[2026-10-29 Thu 12:14] => 0:03
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-29 Thu 11:41]
+  Agent: opus-5.5-medium
+  Session-ID: 247d8ca2-7c8d-4f47-b1f9-8e789f939a22
+- Clock-in [2026-10-29 Thu 11:41]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a188f7-6985-7022-85cd-522418f54a5e
+- Clock-out [2026-10-29 Thu 11:42]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a188f7-6985-7022-85cd-522418f54a5e
+- Clock-in [2026-10-29 Thu 11:42]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Clock-out [2026-10-29 Thu 11:42]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Clock-in [2026-10-29 Thu 11:49]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a188f7-6985-7022-85cd-522418f54a5e
+- Clock-out [2026-10-29 Thu 12:05]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a188f7-6985-7022-85cd-522418f54a5e
+- Clock-in [2026-10-29 Thu 12:06]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Clock-out [2026-10-29 Thu 12:10]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Clock-in [2026-10-29 Thu 12:11]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a188f7-6985-7022-85cd-522418f54a5e
+- Clock-out [2026-10-29 Thu 12:14]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a188f7-6985-7022-85cd-522418f54a5e
+- Card state STARTED → DONE [2026-10-29 Thu 12:15]
+  Note: f13dedaf..95a22264
   Agent: opus-5.5-medium
   Session-ID: 247d8ca2-7c8d-4f47-b1f9-8e789f939a22
 :END:
@@ -59,21 +100,144 @@ Out of scope: label cancellation and highlighting cost (C848), mode
 persistence (C124), the snapshot transaction for retained buffers.
 
 Done when:
-- [ ] A regression that fails on main lists an external mark inside a
+- [X] A regression that fails on main lists an external mark inside a
   COMMENT subtree of an =.org= file whose cookie selects fundamental mode,
   and requires it to be listed; the reverse case (Org cookie in a =.txt=
   file) hides it.
-- [ ] A provider with a MIME type labels in the mode that type selects.
-- [ ] No call to =mode_for= remains in the label path.
+- [X] A provider with a MIME type labels in the mode that type selects.
+- [X] No call to =mode_for= remains in the label path.
 
 Stop and record if: loading through the envelope reads more than the text
 the label needs (a full document preparation per file); record the cost.
 
-* TODO Labels through the loaded envelope
+* DONE Labels through the loaded envelope
 :PROPERTIES:
 :ID: org:01a161fe-8ec2-720e-b2e1-4feed86a74aa
 :ADDED: [2026-10-21 Wed 22:03]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-29 Thu 12:05] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a188f7-6985-7022-85cd-522418f54a5e
+:END:
 
 Load external label sources through the same envelope the preview loader
 uses and take its mode, text and styled rows together.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a188f8-0f19-7515-9761-d47a41a3f0f4
+:ADDED: [2026-10-29 Thu 11:42]
+:END:
+The existing [[file-rev:e905024e:src/tui/mark_picker.rs][mark picker]] retains mode and text for on-screen
+sources, and its preview uses the shared resource envelope before preparing a
+whole document. The label worker currently duplicates loading and filename-only
+mode selection. [[file-rev:e905024e:src/tui.rs][The shared envelope loader]] owns admission, content and
+provider MIME mode selection, and styled rows; it does not prepare a document.
+Existing label coloring and visibility remain in the mark picker, on its worker.
+The existing label publication withholds unresolved candidates and reports an
+error, so failed envelope loads can follow that path without inventing a mode.
+
+- Use the envelope with no preferred mode for external sources, taking its
+  admitted text, mode and styled rows together. Keep retained sources unchanged
+  and one fallible external-source path for the following card.
+- Extend existing mark picker fixtures to cover both cookie disagreements,
+  provider MIME mode selection and failed loading, checking listed eligibility.
+- Update the picker context if needed; run the required focused and workspace
+  checks and inspect the picker at 100 and 54 columns in private tmux. No
+  wall-time measurement or fast-tier guard is requested by this card.
+
+** Plan review 2026-10-29
+:PROPERTIES:
+:ID: org:01a188f8-cf91-7033-b668-e5dc64d45848
+:ADDED: [2026-10-29 Thu 11:42]
+:END:
+Accepted at =e905024e=; no defects found. No builds or measurements.
+
+The plan uses the existing
+[[file-rev:e905024e:src/tui.rs][load_resource_envelope boundary]]
+with no preferred mode, taking its admitted text, detected mode and styled
+rows together. This removes the external label worker's filename-only mode
+choice and private loading route. The boundary already selects from content
+and provider MIME metadata without preparing a document. Call it directly,
+as =file_mark_source= does before its separate preparation step; reusing
+=file_mark_source= itself would violate the preparation-cost stop rule.
+No loader exposure change appears necessary, so this can stay in the picker.
+
+One fallible source-loading path can propagate failure into the picker's
+existing withheld-candidate/error publication, giving C848 the same path to
+extend. Retained sources keep their existing mode and text; cancellation and
+highlighting redesign remain out of scope. Any discovery that envelope use
+requires whole-document preparation must stop and record the cost.
+
+Extend the existing asynchronous external-label and failure fixtures with
+both cookie disagreements and provider MIME selection. Assert actual listed
+eligibility after publication, and require the cookie regression to fail on
+main; a mode-only unit assertion would not establish the card's gate. The
+planned documentation and terminal checks cover the remaining acceptance
+work without adding another mode-selection or label-loading owner.
+
+** Result
+:PROPERTIES:
+:ID: org:01a1890b-24b7-76e5-941b-29f67f3c8026
+:ADDED: [2026-10-29 Thu 12:02]
+:END:
+[[file-rev:f13dedaf:src/tui/mark_picker.rs][External label loading]] takes mode, text and styled rows from the shared
+envelope without preparing a full document. Failed reads leave their candidates
+unresolved and use the existing retry hint. Cookie and MIME regressions failed
+on the original loader and pass with the change; the mark picker tests pass.
+The private terminal check at 100 and 54 columns showed the fundamental-mode
+mark, its preview, filtering and acceptance; both screenshots were inspected.
+Formatting, clippy and the full workspace suite pass on the rebased commit.
+The first full run failed the retained-hover allocation assertion in link
+preview; that test passed in isolation and the full retry passed.
+
+** Review 2026-10-29
+:PROPERTIES:
+:ID: org:01a18912-8a2c-72e0-ab94-0fec0084126e
+:ADDED: [2026-10-29 Thu 12:10]
+:END:
+Fix first: =f0d7e8c3=; two P2 defects.
+
+1. P2: [[file-rev:f13dedaf:src/tui/mark_picker/tests.rs][mark picker tests]], lines 434-445,
+   adds a second isolated-test launcher instead of using
+   [[file-rev:f13dedaf:src/test_fixtures.rs][run_isolated]].
+   Besides duplicating subprocess/environment dispatch, its success-only
+   assertion permits a stale exact test name to run zero tests successfully.
+   Use =run_isolated= with the MIME test's exact name and an empty configure
+   callback; retain the socket/MIME assertions in the child body.
+2. P2: The same test file, lines 399-408, repeats current-document/App/
+   Navigation construction, external mark insertion and asynchronous picker
+   setup already used by =async_file_labels_filter_hidden_marks_and_keep_the_selected_identity=
+   and =failed_async_labels_stay_withheld_and_report_the_failure= (lines
+   487-565 and 700-732). The accepted plan called for extending those fixtures.
+   Extract their common external-mark picker setup, parameterized by current
+   text/mode and marked paths/lines, and reuse it for the cookie/error cases.
+   Preserve the distinct selection, retained-state, visibility and failure
+   assertions rather than replacing existing coverage.
+
+The production change uses one shared =load_resource_envelope= call with no
+preferred mode and consumes admitted text, detected mode and styled rows
+without full-document preparation. No private mode/load route remains in
+external label preparation. Failed groups remain unresolved and trigger the
+existing retry hint while successful groups publish. Retained sources are
+unchanged; cancellation and highlighting remain C848's separate work. No
+additional production defect found; paths and documentation fit the scope.
+
+Restoring the base's label loader makes both new regressions fail: the
+fundamental-cookie mark is hidden, and the provider MIME-selected Org mark
+is visible. Restoring the candidate passes the mark-picker tests; formatting
+and diff checks pass. Private terminal checks at 100 and 54 columns showed
+the external fundamental-mode mark, literal preview, filtering and acceptance;
+all screenshots were opened. No measurements. Temporary source edits and UI
+artifacts removed.
+
+** Review fixes
+:PROPERTIES:
+:ID: org:01a18915-4fbb-724b-a52f-2cd9212be5cf
+:ADDED: [2026-10-29 Thu 12:13]
+:END:
+The MIME case uses the shared isolated-test launcher, and external mark cases
+share their picker fixture while retaining their assertions. The first full
+workspace run on the rebased tip failed an input-listener wake assertion; it
+passed in isolation, and the full workspace retry passed.
