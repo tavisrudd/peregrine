@@ -454,3 +454,130 @@ other tests' sends move the block boundary, so this test's draw-time send
 crosses it at a random frame. Next step: list every channel send, trace event
 or statistics record reachable from the retained-hover draw path, and check
 for a process-global queue.
+
+** Draw-path shared state 2026-10-29
+:PROPERTIES:
+:ID: org:01a18964-43a9-7220-9645-9b92e8e3f2f2
+:ADDED: [2026-10-29 Thu 13:40]
+:END:
+Read-only result at main =74553608=: the shared unbounded-channel lead is
+not supported by the measured fixture's reachable draw stack. No draw-time
+channel send, trace/statistics submission, usage capture or message-log push
+was found. The strongest remaining allocation candidate is local palette
+growth during the still-active landing pulse, including an empty needle.
+This is a code-reading attribution candidate, not a reproduced cause or fix.
+No builds, tests or measurements were run for this investigation.
+
+The measured route is
+[[file-rev:74553608:src/tui/link_preview.rs][LinkPreview::draw]],
+AuxiliaryPreview::draw_allocated/draw_in, Buffer::draw_in, App::draw_in,
+window::draw_windows and App::draw_leaf, followed by the allocation border.
+The shown provider is the plain Org document produced by =linked=, without
+entries, code blocks, search, an action overlay or a nested link companion.
+Auxiliary draw temporarily clears =canvas.positions.buffer= and binds the
+window by assigning its IDs. It does not stage/commit timing or poll workers.
+The outer host's =retained_hover= is not read by LinkPreview::draw; moving the
+host point to plain text preserves the same shown provider and paint route.
+
+Shared-write inventory:
+- Channels: none on this actual route. Preview loading, validation, prefetch,
+  worker notifications and speculative-result collection belong to selection
+  or poll. CodeWorkset::line could lazily start block highlighting from draw
+  for other documents, but here code_blocks is empty, so its partition-point
+  lookup returns before cache construction or worker submission. Entries,
+  source providers and generated action callbacks are not this fixture.
+- Trace and statistics: neither draw wrapper, Buffer::draw_in, draw_windows,
+  draw_leaf, header/modeline painting nor border painting calls event_trace
+  or the interaction collector. PreviewEvent emission belongs to selection
+  and accepted-paint commit, outside the measured draw phase. FrameTimer and
+  frame-present reporting likewise are not called by this direct unit-test
+  draw. The trace transport is not an unbounded list channel in any case:
+  its TLS Capture is const-initialized fixed storage, and publication uses
+  preallocated recycled batches and bounded channels; no publication occurs
+  on this route. Enabling tracing in another test does not add a draw caller.
+- Interaction usage: no ThreadUsage/perf/getrusage capture is invoked here.
+  Usage instrumentation is owned by interaction admission/completion, not
+  the direct provider painter. Instant::now clock reads do not append samples.
+- Logs: no MessageLog::push_entry or DiskLog::write/send is called. Both
+  logging queues can allocate when their callers build entries/JSON or grow
+  storage, but this draw has no session logger reference or logging call.
+  Returning Ok from the painter does not enqueue a frame report.
+- Retirement: ordinary drawing borrows the held provider; it does not call
+  Retired::drop/retire or submit an entry-retire job. Temporary clones of
+  prepared revisions/highlights keep another live owner, so dropping them
+  cannot retire the installed provider. Header caches can replace owned
+  snapshots on a real transition, but no warm unchanged path destroys the
+  provider. The retirement queue's boxed payload/deque growth therefore is
+  not a per-frame channel candidate here.
+- Shared faces: FaceId::get and faces::generation read faces::current.
+  Its cold default_theme path initializes the process-global DEFAULT_THEME,
+  builds/leaks a ResolvedTheme and pushes into TABLES: that can allocate many
+  times, including TABLES Vec growth. This fixture has already rendered and
+  warmed faces before measurement, and OnceLock cannot reinitialize it on
+  a random later frame. TEST_THEME is a const-initialized thread-local Cell;
+  reading it does not allocate. Other tests' normal theme swaps are isolated
+  by TEST_THEME/TEST_STACK; draw never calls intern or mutates their tables.
+- Shared ownership: Arc clone/drop updates strong counts for prepared
+  revisions, header PaintOwner and optional shared search highlights. Those
+  atomic updates do not allocate. ResourceData::stale is an atomic load, not
+  a stat, validation request or observed-state write. SharedDocumentState
+  generation reads and retained fold queries do not append to a global list.
+- Allocation counting: CountingAllocator::record writes the measured
+  thread's const-initialized ALLOCATIONS Cell on alloc/alloc_zeroed/realloc.
+  The read/write itself allocates nothing and another test's heap calls do
+  not increment this Cell. There is no lazy allocating counter TLS here.
+
+The remaining writes are provider/canvas-local, so another test cannot move
+their capacities directly. Header next/shown labels, face caches, hits and
+layout memo; ModelineCache strings and paint identity; canvas chrome/body
+proof vectors, damage spans, mapping scratch, glyph/cluster arenas and colour
+palette can allocate at initialization or capacity growth. HeaderLine's
+mem::take default uses an optional PaintOwner/cache and empty vectors, so
+merely taking the header is not an Arc allocation on every draw. Its real
+paint identity is lazily created once and was covered by warmup. Canvas
+proof pushes are instance-owned, not statistics or process-global records.
+
+Most likely allocating operation:
+[[file-rev:74553608:src/tui/canvas.rs][Palette::id, reached through Canvas::pulse]].
+The full candidate chain is App::draw_leaf -> pulse::paint ->
+LinkPulse::background_rgb/strength -> Canvas::pulse -> Palette::rgb/id.
+Palette::id appends an unseen RGB value to =values: Vec<u32>= and inserts it
+in =ids: HashMap<...>=. Either structure can allocate independently at its
+capacity boundary; both can grow on the same call, matching the recorded
+one- and two-allocation draw failures. Canvas::pulse also interns a changed
+blue foreground when pulse_foreground supplies one.
+
+An empty needle only makes the pulse clone allocation-free; it does not
+suppress pulse painting. Canvas::pulse_columns_at explicitly uses the
+trimmed nonempty row when needle is empty, and pulse::paint composites that
+span. LinkPulse::background_rgb derives rounded RGB from elapsed wall time.
+A new intermediate fade colour may therefore first appear at frame 0, 11
+or 18 under parallel scheduling, while a quick isolated loop sees only the
+same colour. Idle load/search/geometry flags say nothing about that palette.
+The random frame does not by itself imply a cross-test shared queue.
+
+The earlier active/expired probes do not rule this out: those samples may
+reuse an already-interned colour, bypass intermediate colours, or miss the
+particular palette capacity boundary. Header expiry and producer settling
+would not explain or fix new elapsed-time RGB insertion either.
+
+Smallest next controlled check and candidate correction:
+- In the existing canvas/pulse test owner, choose a nonempty row and an empty
+  pulse needle, fix =now= explicitly, and arrange the palette at the next
+  Vec or HashMap growth boundary. Paint a previously unseen intermediate
+  pulse colour and count that call; require the expected growth while the
+  same-colour repeat allocates zero. Record capacity/length and the chosen
+  RGB outside the counted region. Then attribute the same Palette::id miss
+  in the C816 frame with allocation-free diagnostics before claiming cause.
+- If attribution confirms this, the smallest test-only steady-state fixture
+  correction is to expire/remove the shown provider's landing pulse through
+  the existing test owner before warming the exact transaction. Keep both
+  zero-allocation loops and add separate controlled pulse-transition coverage;
+  do not hide a real cold transition in retry-until-zero warmup. A frozen
+  test clock for the shared pulse compositor is another option if the test
+  must retain an active pulse. Do not add a LinkPreview-specific painter.
+- No production change is justified by this read alone. If production pulse
+  drawing must allocate zero even for new colours, a bounded capacity policy
+  belongs to the existing Canvas/Palette owner, with proof for background
+  and foreground variants and its normal UI/performance gates. Replacing a
+  nonexistent draw-time shared channel would address the wrong path.
