@@ -185,10 +185,15 @@ fn ui_plan_intersects_the_inherited_mask() {
 #[cfg(target_os = "linux")]
 #[test]
 fn failed_placement_retains_the_inherited_mask() {
-    let inherited = CpuMask::current().unwrap();
-    let invalid = CpuMask(vec![libc::CPU_SETSIZE as u32]);
-    assert!(invalid.apply_or_restore(&inherited).is_err());
-    assert_eq!(CpuMask::current().unwrap(), inherited);
+    isolated(
+        "worker::affinity::tests::failed_placement_retains_the_inherited_mask",
+        || {
+            let inherited = CpuMask::current().unwrap();
+            let invalid = CpuMask(vec![libc::CPU_SETSIZE as u32]);
+            assert!(invalid.apply_or_restore(&inherited).is_err());
+            assert_eq!(CpuMask::current().unwrap(), inherited);
+        },
+    );
 }
 
 #[cfg(target_os = "linux")]
