@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C856
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C849 perf sweep finding (2026-10-21)
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,49 @@
 :ID: org:01a1620c-6487-77bd-bc69-c1e023776c9a
 :ADDED: [2026-10-21 Wed 22:19]
 :END:
+:CLOCK:
+CLOCK: [2026-10-29 Thu 15:56]--[2026-10-29 Thu 15:56] => 0:00
+CLOCK: [2026-10-29 Thu 15:57]--[2026-10-29 Thu 15:58] => 0:01
+CLOCK: [2026-10-29 Thu 15:58]--[2026-10-29 Thu 16:31] => 0:33
+CLOCK: [2026-10-29 Thu 16:35]--[2026-10-29 Thu 16:41] => 0:06
+CLOCK: [2026-10-29 Thu 16:42]--[2026-10-29 Thu 16:55] => 0:13
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-29 Thu 15:56]
+  Agent: opus-5.5-medium
+  Session-ID: 247d8ca2-7c8d-4f47-b1f9-8e789f939a22
+- Clock-in [2026-10-29 Thu 15:56]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a189e0-e358-7d93-bbc9-9ea8dc048907
+- Clock-out [2026-10-29 Thu 15:56]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a189e0-e358-7d93-bbc9-9ea8dc048907
+- Clock-in [2026-10-29 Thu 15:57]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Clock-out [2026-10-29 Thu 15:58]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Clock-in [2026-10-29 Thu 15:58]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a189e0-e358-7d93-bbc9-9ea8dc048907
+- Clock-out [2026-10-29 Thu 16:31]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a189e0-e358-7d93-bbc9-9ea8dc048907
+- Clock-in [2026-10-29 Thu 16:35]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Clock-out [2026-10-29 Thu 16:41]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Clock-in [2026-10-29 Thu 16:42]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a189e0-e358-7d93-bbc9-9ea8dc048907
+- Clock-out [2026-10-29 Thu 16:55]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a189e0-e358-7d93-bbc9-9ea8dc048907
+- Card state STARTED → DONE [2026-10-29 Thu 16:58]
+  Note: c0bfed68..2c66e88a
   Agent: opus-5.5-medium
   Session-ID: 247d8ca2-7c8d-4f47-b1f9-8e789f939a22
 :END:
@@ -57,21 +98,177 @@ Out of scope: when focus gain repaints (C771), moving environment reads to
 startup (C415), tmux recovery behaviour.
 
 Done when:
-- [ ] A bounded-work test with a stalled stub =tmux= on =PATH= sends
+- [X] A bounded-work test with a stalled stub =tmux= on =PATH= sends
   repeated refresh requests and requires at most one live refresh job and
   one live child, with the child killed at its deadline.
-- [ ] Ending the session cancels and reaps a running refresh.
-- [ ] Focus gain in tmux still refreshes every client of the pane (UI
+- [X] Ending the session cancels and reaps a running refresh.
+- [X] Focus gain in tmux still refreshes every client of the pane (UI
   check on a private tmux server).
 
 Stop and record if: coalescing drops a refresh the user needs (a second
 client attached during a stalled run); record the rule chosen.
 
-* TODO Session-owned refresh
+* DONE Session-owned refresh
 :PROPERTIES:
 :ID: org:01a1620d-0e7b-76a3-b958-ca902b528da6
 :ADDED: [2026-10-21 Wed 22:19]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-29 Thu 16:31] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a189e0-e358-7d93-bbc9-9ea8dc048907
+:END:
 
 Keep one coalescing refresh =WorkerJob= on the session, run both commands
 through its permit with a short deadline, and drop it on shutdown.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a189e1-6b33-775c-af0e-660f8bac4f9b
+:ADDED: [2026-10-29 Thu 15:56]
+:END:
+
+- The only client refresh implementation is =refresh_tmux_clients= in
+  [[file-rev:206fe05f:src/tui/presenter.rs][the presenter]]; focus and manual refresh share its call site.
+  The tmux picker uses the shared permit runner for different commands.
+  =WorkerJob= owns cancellation and results, and =LatestWorker= already
+  coalesces general requests but does not own this finite session job.
+  Existing preparation, admission and prefetch owners concern view content,
+  not tmux client refresh. Extend the presenter refresh owner and retain its
+  single job in session navigation; do not copy the command loop.
+- Preserve one pending refresh when requests arrive during a run, and start it
+  only after the old worker has actually ended and reaped its child. This
+  re-lists clients, covering a client attached during a stalled run. Bound
+  each run and output through the existing permit; drop the owner on session
+  teardown. If this rule cannot meet the card's stop condition, stop and
+  record it.
+- The idle loop adds one optional job/readiness check and no allocation;
+  expect negligible instruction change in unrelated scrolling.
+- Exercise stalled and repeated requests, deadline reaping, pending client
+  discovery and teardown with an isolated stub; check focus refresh on a
+  private tmux server at both required widths and inspect screenshots. Run
+  the prescribed code, documentation and fast instruction checks, and update
+  the background-work context.
+
+** Plan review 2026-10-29
+:PROPERTIES:
+:ID: org:01a189e2-b713-74d2-b242-a0b563ede291
+:ADDED: [2026-10-29 Thu 15:58]
+:END:
+Accept the plan at =bb8eaf98=; no defects found. No builds or measurements.
+
+The presenter remains the single client-refresh implementation, owned by one
+session navigation slot using WorkerJob and WorkerPermit. Both focus and manual
+refresh use it. There is no detached thread, relay, second job runner or copied
+command loop. One pending rerun coalesces requests during execution; re-listing
+clients on that rerun covers a client attached while the first run is stalled.
+This is the chosen rule for the card's stop condition.
+
+Keep focus handling nonblocking: it requests work and returns. Completion must
+make pending work eligible without another focus event, using the existing
+worker notification and collection primitives. Bound the whole refresh run and
+captured output, run list-clients and each refresh-client sequentially through
+WorkerPermit::run, and poll cancellation between clients. The current base
+already supplies the startup tmux pane; preserve that rather than adding input
+path environment reads.
+
+The plan correctly requires the old run to end and reap before a rerun starts.
+WorkerJob::poll can synthesize a deadline error before worker cleanup ends;
+that error alone is not a completion/reaping witness. Preserve ownership until
+real completion, without joining or waiting on the UI thread. If the existing
+primitives cannot express this inside the allowed session and refresh paths,
+apply the scope stop rule rather than adding another runner.
+
+Extend the existing process-test helpers with an isolated stalled tmux stub.
+Assert one live job and child across repeated requests, deadline cancellation
+and reaping, rerun discovery of a newly attached client, and cancellation on
+session drop. Keep PATH and environment changes inside the isolated process.
+The private tmux focus check must cover every client of the pane at both widths;
+retain the planned screenshot inspection, docs and instruction checks.
+
+** Validation
+:PROPERTIES:
+:ID: org:01a189ee-36f7-7684-9fe5-abe2f6e99be1
+:ADDED: [2026-10-29 Thu 16:10]
+:END:
+
+The stalled-child regression confirms one running child under repeated
+requests, deadline reaping, a follow-up listing of two clients and cancellation
+on owner drop. Idle polling allocates nothing. At 100 and 54 columns a private
+tmux server with two attached clients received focus refresh for both clients;
+manual refresh retained the complete Markdown screen and modeline. Screenshots
+at both widths showed reflowed content and intact chrome.
+
+The rebased branch passes formatting, workspace tests and clippy. The fast
+instruction guard passed against its interleaved control on core 18; it did not
+measure latency. The implementation is in =c0bfed68=.
+The frame consistency observer found no issues in its completed desktop cases
+and phone-width source scrolling; the remaining sweep was stopped because
+refresh completion does not publish view content. Wrapped source offset, header
+and colour checks were unavailable in the phone-width source case.
+
+** Review 2026-10-29
+:PROPERTIES:
+:ID: org:01a18a0a-a8d5-7016-bbfe-fa1327f8c971
+:ADDED: [2026-10-29 Thu 16:41]
+:END:
+Fix first: =c0bfed68=; two P2 test defects.
+
+1. P2: The new wait closure at
+   [[file-rev:c0bfed68:src/tui/presenter/tests.rs][presenter tests]], lines 1284-1290,
+   duplicates the polling/deadline helper in
+   [[file-rev:c0bfed68:src/test_fixtures.rs][test_fixtures::poll_until]].
+   Use that existing helper with the condition callback; remove the private
+   deadline, sleep loop and boxed callbacks. Preserve each stalled-child,
+   rerun, client-discovery and teardown assertion.
+2. P2: The teardown assertion in the same test, lines 1332-1338, allows eight
+   seconds for a child whose ordinary command deadline is two seconds.
+   It therefore does not prove cancellation on owner drop. A negative control
+   that takes and forgets the job instead of dropping it still passes the
+   entire regression: the child simply expires at its normal deadline.
+   Give the cancellation case a distinguishable controlled lifetime through
+   the same runner, or explicitly observe cancellation before ordinary expiry.
+   Keep cleanup on failure and the production two-second budget; do not fix
+   this by lengthening the wait or duplicating the runner.
+
+No production defect found. Navigation owns the one WorkerJob and pending
+pane, and both refresh triggers use that owner. The existing service-waking
+constructor has no synthetic job timeout, so a real result follows child
+cleanup before the pending rerun starts. The rerun re-lists clients. Both tmux
+commands use WorkerPermit::run, sequentially, with bounded output and one
+shared command budget. Focus handling does not wait for them. Dropping the
+owner drops its cancellable job, and the shared process runner owns reaping.
+No second job runner or detached presenter thread was added. Idle polling
+adds one optional-owner check without allocation.
+
+The restored candidate passes the presenter checks. The isolated test shadows
+tmux on PATH and never connects to Tavis's server. Its first phase exercises
+coalescing, deadline reaping and two-client rerun discovery; finding 2 concerns
+the separate cancellation gate. Formatting and diff checks pass, and the
+negative-control edit was removed.
+
+The recorded fast guard uses clean =4563d4b0= and =c0bfed68= arms on core 18,
+kernel waits and an interleaved null. All cases pass; the recorded ratios
+support the stated ordinary-motion non-regression result. This does not measure
+focus or child shutdown latency; no measurements were rerun.
+
+A private tmux server with two attached PTY clients received refresh-client
+for both TTYs after focus gain and again after C-l, at 100 and 54 columns.
+The opened screenshots show complete content and readable reflowed text and
+modelines. All tmux commands and the logging wrapper explicitly target the
+private server. Both screenshots were inspected; the viewer, attached clients
+and private server are stopped. Reviewer scratch artifacts were removed.
+
+** Review fixes
+:PROPERTIES:
+:ID: org:01a18a16-ec02-76e9-8a2f-c14ca7ed4074
+:ADDED: [2026-10-29 Thu 16:55]
+:END:
+
+The regression uses the shared polling helper and requires shutdown reaping
+before half of the ordinary command budget. A negative control retained the
+job through owner drop and failed that assertion; restoring the drop passes.
+The stub publishes its stalled-child PID only after selecting the stalled path,
+so faster polling cannot release the first run before it stalls. The fixes are
+in =5cc515dd= and =2c66e88a=. Formatting, clippy, the focused regression and
+the full workspace suite pass on the final tip.
