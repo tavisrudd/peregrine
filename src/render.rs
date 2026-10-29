@@ -5817,25 +5817,26 @@ impl<const MAPPED: bool> WrapArena<MAPPED> {
                 rest = &rest[1..];
                 continue;
             }
-            let columns = UnicodeWidthChar::width(ch).unwrap_or(0);
-            if *current_width + columns > width && *current_width > prefix {
-                self.end_row(out, *row_start, bounds);
-                if self.at_row_limit() {
-                    return true;
+            let (mut end, mut columns) = glyph_prefix(rest, width.saturating_sub(*current_width));
+            if end == 0 {
+                if *current_width > prefix {
+                    self.end_row(out, *row_start, bounds);
+                    if self.at_row_limit() {
+                        return true;
+                    }
+                    *row_start = out.len();
+                    self.start_continuation(out, continuation);
+                    *current_width = prefix;
+                    continue;
                 }
-                *row_start = out.len();
-                self.start_continuation(out, continuation);
-                *current_width = prefix;
+                // Preserve the existing progress rule for a glyph wider than a row.
+                end = glyph_len(rest);
+                columns = visible_width(&rest[..end]);
             }
             let source = word.start + word.text.len() - rest.len();
-            provenance::copy_if::<MAPPED>(
-                out,
-                &mut self.provenance,
-                &rest[..ch.len_utf8()],
-                source,
-            );
+            provenance::copy_if::<MAPPED>(out, &mut self.provenance, &rest[..end], source);
             *current_width += columns;
-            rest = &rest[ch.len_utf8()..];
+            rest = &rest[end..];
         }
         false
     }
@@ -6158,7 +6159,7 @@ pub(crate) fn continues_glyph(previous: char, ch: char) -> bool {
 }
 
 /// Byte length of the glyph at the start of `text`: its first character and
-/// the characters that join it (`continues_glyph`). Measure it with
+/// the characters that join it (`continues_glyph` and zero-width marks). Measure it with
 /// `UnicodeWidthStr::width`, which counts a selector 16 or a joined emoji
 /// sequence as the two columns a terminal draws; `visible_width` counts the
 /// same way for whole strings.
@@ -6168,13 +6169,36 @@ pub(crate) fn glyph_len(text: &str) -> usize {
     let mut len = first.len_utf8();
     let mut previous = first;
     for ch in chars {
-        if !continues_glyph(previous, ch) {
+        if !continues_glyph(previous, ch)
+            && (ch.is_control() || UnicodeWidthChar::width(ch) != Some(0))
+        {
             break;
         }
         len += ch.len_utf8();
         previous = ch;
     }
     len
+}
+
+/// The longest prefix of complete glyphs fitting `budget`, stopping before
+/// controls so callers can handle tabs and appearance sequences themselves.
+pub(crate) fn glyph_prefix(text: &str, budget: usize) -> (usize, usize) {
+    let mut end = 0;
+    let mut columns = 0;
+    while end < text.len() {
+        let rest = &text[end..];
+        if rest.chars().next().is_some_and(char::is_control) {
+            break;
+        }
+        let len = glyph_len(rest);
+        let width = visible_width(&rest[..len]);
+        if width > budget.saturating_sub(columns) {
+            break;
+        }
+        end += len;
+        columns += width;
+    }
+    (end, columns)
 }
 
 #[derive(Clone, Copy)]

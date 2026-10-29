@@ -2831,6 +2831,65 @@ fn timestamp_wraps_keep_source_lines_and_link_ownership() {
 }
 
 #[test]
+fn long_words_preserve_glyphs_and_fit_rows_in_both_renderers() {
+    for glyph in ["❤️", "👨‍👩‍👧", "👍🏽", "e\u{301}"] {
+        for width in [54, 100] {
+            let word = glyph.repeat(120);
+            let source = format!("{word}\n");
+            for output in [
+                render(&source, width, false),
+                reference_text(&source, width),
+            ] {
+                let rows: Vec<_> = output.lines().filter(|row| !row.is_empty()).collect();
+                assert!(
+                    rows.iter().all(|row| visible_width(row) <= width),
+                    "{output:?}"
+                );
+                assert_eq!(rows.concat(), word);
+                assert!(
+                    rows.iter().all(|row| row.len() % glyph.len() == 0),
+                    "{output:?}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn warm_glyph_word_wrapping_allocates_nothing() {
+    let text = "❤️👨‍👩‍👧👍🏽e\u{301}".repeat(40);
+    let mut rows = super::WrapArena::<true>::default();
+    let mut out = String::new();
+    rows.wrap_into::<false>(&mut out, &text, 54, false, super::Hang::Marker, true);
+    let (_, allocations) = crate::alloc_count::count_allocations(|| {
+        for _ in 0..20 {
+            out.clear();
+            rows.wrap_into::<false>(&mut out, &text, 54, false, super::Hang::Marker, true);
+        }
+    });
+    assert_eq!(allocations, 0);
+}
+
+#[test]
+fn block_labels_fit_and_keep_whole_glyphs_in_both_renderers() {
+    for glyph in ["界", "e\u{301}", "👨‍👩‍👧"] {
+        let label = glyph.repeat(12);
+        let source = format!("#+begin_src {label}\nx\n#+end_src\n");
+        for output in [render(&source, 8, false), reference_text(&source, 8)] {
+            let header = output.lines().find(|row| row.contains('╭')).unwrap();
+            assert!(visible_width(header) <= 8, "{header:?}");
+            let shown = header
+                .trim_start_matches('╭')
+                .trim_start_matches('─')
+                .trim_start();
+            let shown = shown.trim_end_matches('╮').trim_end_matches('─').trim_end();
+            assert_eq!(shown.len() % glyph.len(), 0, "{header:?}");
+            assert!(label.starts_with(shown), "{header:?}");
+        }
+    }
+}
+
+#[test]
 fn oversized_timestamps_wrap_without_overflow_or_character_loss() {
     let date = "[2026-09-29 Tue 13:00 ++1w --2d]--[2026-09-30 Wed 14:00 +1m]";
     for width in [100, 54, 14] {

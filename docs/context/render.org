@@ -842,7 +842,9 @@ bases or absolute/home-relative links retain their existing target behavior.
   internal tabs are measured at the destination row's tab stops. Oversized
   timestamps use ordinary long-word breaking, including tab expansion with
   source correspondence. Plain output retains its no-wrap policy. Repeated
-  warm mapped wrapping, including oversized timestamp tabs, allocates nothing.
+  warm mapped wrapping, including oversized timestamp tabs, allocates nothing. Long-word
+  cuts and framed block labels share the same display-width glyph prefix;
+  combining marks stay with their base and retained label proof is preserved.
 - Paragraph wrapping uses bounded three-word lookahead to keep an ASCII numbered
   marker with its preceding word when the marker would otherwise begin a
   continuation and the pair fits. Source order, styles, links and row ranges use

@@ -439,10 +439,7 @@ impl CodeBlock {
             if let Some((opener, base)) = positions {
                 recipe.admit(&label_text, &label_runs, opener, base);
             }
-            let end = label
-                .char_indices()
-                .nth(self.width.saturating_sub(4))
-                .map_or(label.len(), |(at, _)| at);
+            let (end, _) = super::glyph_prefix(&label_text, self.width.saturating_sub(4));
             let label = &label_text[..end];
             if MAPPED {
                 super::provenance::compose_classified(

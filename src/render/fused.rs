@@ -3990,11 +3990,7 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
                 0,
             );
         }
-        let end = self
-            .line
-            .char_indices()
-            .nth(block_width.saturating_sub(4))
-            .map_or(self.line.len(), |(at, _)| at);
+        let (end, _) = super::glyph_prefix(&self.line, block_width.saturating_sub(4));
         if MAPPED {
             super::provenance::compose_classified(
                 &mut self.provenance,
