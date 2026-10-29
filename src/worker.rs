@@ -1289,6 +1289,22 @@ impl<T: Send + 'static> WorkerJob<T> {
         Self::spawn_control(label, JobControl::new(OPEN_DEADLINE), Some(Lane::Low), work)
     }
 
+    /// Low-priority work with an owner-selected post-publication wake.
+    pub(crate) fn spawn_low_priority_waking_with(
+        label: &'static str,
+        notify: fn(),
+        work: impl FnOnce(&WorkerPermit) -> Result<T, String> + Send + 'static,
+    ) -> Self {
+        Self::spawn_notifying(
+            label,
+            JobControl::new(OPEN_DEADLINE),
+            Some(notify),
+            true,
+            Some(Lane::Low),
+            work,
+        )
+    }
+
     /// Persistent service lifetime belongs to its owner. Individual operations
     /// still impose their own deadline; dropping this handle cancels the pump.
     pub(crate) fn spawn_service(

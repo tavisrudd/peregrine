@@ -55,11 +55,12 @@ impl CodeWorkset {
         &mut self,
         caches: &'a mut [Option<CodeHighlightCache>],
         source: &str,
-        block: crate::render::CodeBlockSpan,
-        index: usize,
+        indexed_block: (usize, crate::render::CodeBlockSpan),
         width: usize,
         row: usize,
+        speculative: bool,
     ) -> Option<&'a str> {
+        let (index, block) = indexed_block;
         self.ensure(caches);
         if row > 0 && !self.requested[index] {
             self.requested[index] = true;
@@ -67,9 +68,13 @@ impl CodeWorkset {
             self.generation = self.generation.wrapping_add(1);
             self.visible = None;
         }
-        caches[index]
-            .get_or_insert_with(|| CodeHighlightCache::new(source, block, width))
-            .line(source, row)
+        let cache =
+            caches[index].get_or_insert_with(|| CodeHighlightCache::new(source, block, width));
+        if speculative {
+            cache.line_with_priority(source, row, true)
+        } else {
+            cache.line(source, row)
+        }
     }
 
     pub(super) fn line<'a>(
@@ -80,6 +85,18 @@ impl CodeWorkset {
         width: usize,
         row: usize,
     ) -> Option<&'a str> {
+        self.line_with_priority(caches, source, blocks, width, row, false)
+    }
+
+    fn line_with_priority<'a>(
+        &mut self,
+        caches: &'a mut [Option<CodeHighlightCache>],
+        source: &str,
+        blocks: &[crate::render::CodeBlockSpan],
+        width: usize,
+        row: usize,
+        speculative: bool,
+    ) -> Option<&'a str> {
         let index = blocks
             .partition_point(|block| block.start_row <= row)
             .checked_sub(1)?;
@@ -87,7 +104,14 @@ impl CodeWorkset {
         if row >= block.end_row {
             return None;
         }
-        self.line_at(caches, source, block, index, width, row - block.start_row)
+        self.line_at(
+            caches,
+            source,
+            (index, block),
+            width,
+            row - block.start_row,
+            speculative,
+        )
     }
 
     pub(super) fn poll(&mut self, caches: &mut [Option<CodeHighlightCache>]) -> bool {
@@ -160,10 +184,10 @@ impl CodeWorkset {
             self.line_at(
                 caches,
                 source,
-                block,
-                index,
+                (index, block),
                 width,
                 block.end_row.min(end) - 1 - block.start_row,
+                false,
             );
             index += 1;
         }
@@ -330,7 +354,14 @@ impl App {
             self.top.saturating_sub(distance + 1)
         };
         if row < self.content_range().1 {
-            self.highlighted_code_line(row);
+            self.code_work.line_with_priority(
+                &mut self.highlighted_code,
+                &self.source,
+                &self.view.code_blocks,
+                window::render_width(self.rendered_width),
+                row,
+                true,
+            );
         }
         true
     }

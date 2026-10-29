@@ -1715,3 +1715,26 @@ fn plain_stage_publication_notifies_only_a_live_receiver_after_sending() {
     publish_result(&send, 8, || notifications.set(notifications.get() + 1));
     assert_eq!(notifications.get(), 1);
 }
+
+#[test]
+fn low_priority_notification_follows_publication() {
+    static NOTIFICATIONS: AtomicU64 = AtomicU64::new(0);
+    fn notify() {
+        NOTIFICATIONS.fetch_add(1, Ordering::Release);
+    }
+    let before = NOTIFICATIONS.load(Ordering::Acquire);
+    let job = WorkerJob::spawn_low_priority_waking_with("Low notify test", notify, |_| {
+        #[cfg(target_os = "linux")]
+        {
+            // SAFETY: querying the calling thread's priority has no side effects.
+            assert!(unsafe { libc::getpriority(libc::PRIO_PROCESS, 0) } >= 10);
+        }
+        Ok(7)
+    });
+    let until = Instant::now() + Duration::from_secs(5);
+    while NOTIFICATIONS.load(Ordering::Acquire) == before {
+        assert!(Instant::now() < until);
+        thread::yield_now();
+    }
+    assert_eq!(job.poll(), Some(Ok(7)));
+}

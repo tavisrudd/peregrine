@@ -482,7 +482,12 @@ inputs count toward the query byte budget.
   the Org objects it does not cover yet. =src/render/code.rs=: source blocks and
   =CodeHighlightCache=. Block spans retain complete source context while the
   background highlighter emits only their admitted rows; a different row extent
-  invalidates the cache. Each cache owns a finite =WorkerJob= whose result
+  invalidates the cache. Before spawning, it declares a checked ceiling for
+  the copied source and owned row capacities, including the old border while a
+  result is in flight. The worker checks actual capacities before retaining each
+  row and discards an excess result to the existing plain fallback. The ceiling
+  excludes transient syntax-library and row-building allocations. Idle block
+  requests use the low-priority lane; visible requests retain normal priority. Each cache owns a finite =WorkerJob= whose result
   wakes =SOURCE_RESULTS= collection,
   even for parked windows and previews. Document windows and viewport stand-ins
   keep a compact pending-cache workset beside the cache vector. Projection

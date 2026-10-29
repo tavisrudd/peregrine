@@ -990,9 +990,26 @@ pub(crate) struct CodeHighlightCache {
     final_gate: Option<Box<dyn FnOnce() + Send>>,
     #[cfg(test)]
     expired: bool,
+    #[cfg(test)]
+    test_bound: Option<usize>,
 }
 
 impl CodeHighlightCache {
+    /// Ceiling on the source copy and retained row capacities while the job
+    /// runs, including the old border. Overflow makes speculative work ineligible.
+    pub(crate) fn declared_bound(span: CodeBlockSpan, width: usize) -> Option<usize> {
+        let bytes = span.end_byte.checked_sub(span.start_byte)?;
+        let rows = span.end_row.checked_sub(span.start_row)?;
+        let row_allowance = width
+            .checked_mul(8)?
+            .checked_add(span.indent)?
+            .checked_add(512)?;
+        bytes.checked_mul(128)?.checked_add(
+            rows.checked_add(2)?
+                .checked_mul(row_allowance.checked_add(std::mem::size_of::<String>())?)?,
+        )
+    }
+
     pub(crate) fn new(source: &str, span: CodeBlockSpan, render_width: usize) -> Self {
         let raw = &source[span.start_byte..span.end_byte];
         let header_len = raw.find('\n').map_or(raw.len(), |index| index + 1);
@@ -1037,6 +1054,8 @@ impl CodeHighlightCache {
             final_gate: None,
             #[cfg(test)]
             expired: false,
+            #[cfg(test)]
+            test_bound: None,
         }
     }
 
@@ -1062,9 +1081,63 @@ impl CodeHighlightCache {
         self.span.start_byte
     }
 
+    fn spawn_highlight(
+        speculative: bool,
+        work: impl FnOnce(&crate::worker::WorkerPermit) -> Result<Vec<String>, String> + Send + 'static,
+        #[cfg(test)] expired: bool,
+    ) -> crate::worker::WorkerJob<Vec<String>> {
+        #[cfg(test)]
+        if expired {
+            return crate::worker::WorkerJob::spawn_with_deadline(
+                "highlight-block",
+                std::time::Duration::ZERO,
+                work,
+            );
+        }
+        let notify = || crate::wake::result_ready_for(crate::wake::SOURCE_RESULTS);
+        if speculative {
+            crate::worker::WorkerJob::spawn_low_priority_waking_with(
+                "highlight-block",
+                notify,
+                work,
+            )
+        } else {
+            crate::worker::WorkerJob::spawn_waking_with("highlight-block", notify, work)
+        }
+    }
+
     pub(crate) fn line(&mut self, source: &str, row: usize) -> Option<&str> {
+        self.line_with_priority(source, row, false)
+    }
+
+    pub(crate) fn line_with_priority(
+        &mut self,
+        source: &str,
+        row: usize,
+        speculative: bool,
+    ) -> Option<&str> {
         if self.result.is_none() && !self.finished && row >= self.rows.len() {
             let raw = source[self.span.start_byte..self.span.end_byte].to_owned();
+            let bound = Self::declared_bound(
+                self.span,
+                self.render_width.saturating_add(self.span.indent),
+            );
+            #[cfg(test)]
+            let bound = self.test_bound.or(bound);
+            let Some(bound) = bound else {
+                self.finished = true;
+                return self.rows.get(row).map(String::as_str);
+            };
+            let old_rows = self
+                .rows
+                .capacity()
+                .saturating_mul(std::mem::size_of::<String>())
+                .saturating_add(self.rows.iter().map(String::capacity).sum::<usize>());
+            let initial = raw.capacity().saturating_add(old_rows);
+            if initial > bound {
+                self.finished = true;
+                return self.rows.get(row).map(String::as_str);
+            }
             let qualifier = self.qualifier.clone();
             let kind = self.kind.clone();
             let label = self.label.clone();
@@ -1087,7 +1160,28 @@ impl CodeHighlightCache {
                         true,
                         syntax,
                     );
-                    let mut rows = vec![format!("{indent}{}", block.border(true, true))];
+                    let mut rows = Vec::with_capacity(row_limit.max(1));
+                    let mut row_bytes = 0usize;
+                    let admit = |rows: &mut Vec<String>, bytes: &mut usize, row: String| {
+                        let next = bytes
+                            .checked_add(row.capacity())
+                            .and_then(|n| n.checked_add(initial))
+                            .and_then(|n| {
+                                n.checked_add(
+                                    rows.capacity().checked_mul(std::mem::size_of::<String>())?,
+                                )
+                            })
+                            .filter(|n| *n <= bound)
+                            .ok_or_else(|| "Code highlight byte bound exceeded".to_owned())?;
+                        *bytes = next - initial - rows.capacity() * std::mem::size_of::<String>();
+                        rows.push(row);
+                        Ok::<(), String>(())
+                    };
+                    admit(
+                        &mut rows,
+                        &mut row_bytes,
+                        format!("{indent}{}", block.border(true, true)),
+                    )?;
                     let header_len = raw.find('\n').map_or(raw.len(), |index| index + 1);
                     let mut next_byte = header_len;
                     while next_byte < raw.len() && rows.len() < row_limit {
@@ -1100,14 +1194,17 @@ impl CodeHighlightCache {
                         let raw_len = rest.find('\n').map_or(rest.len(), |index| index + 1);
                         let line = rest[..raw_len].trim_end_matches(['\r', '\n']);
                         if line.trim().eq_ignore_ascii_case(&block.end_marker) {
-                            rows.push(format!("{indent}{}", block.border(false, true)));
+                            admit(
+                                &mut rows,
+                                &mut row_bytes,
+                                format!("{indent}{}", block.border(false, true)),
+                            )?;
                         } else {
-                            rows.extend(
-                                block
-                                    .content(line, true, None, Some(row_limit - rows.len()))
-                                    .into_iter()
-                                    .map(|visual| format!("{indent}{visual}")),
-                            );
+                            for visual in
+                                block.content(line, true, None, Some(row_limit - rows.len()))
+                            {
+                                admit(&mut rows, &mut row_bytes, format!("{indent}{visual}"))?;
+                            }
                         }
                         next_byte += raw_len;
                     }
@@ -1120,25 +1217,11 @@ impl CodeHighlightCache {
                 }))
                 .map_err(|_| "Syntax highlighting failed; showing plain text".to_owned())?
             };
-            #[cfg(test)]
-            let job = if self.expired {
-                crate::worker::WorkerJob::spawn_with_deadline(
-                    "highlight-block",
-                    std::time::Duration::ZERO,
-                    work,
-                )
-            } else {
-                crate::worker::WorkerJob::spawn_waking_with(
-                    "highlight-block",
-                    || crate::wake::result_ready_for(crate::wake::SOURCE_RESULTS),
-                    work,
-                )
-            };
-            #[cfg(not(test))]
-            let job = crate::worker::WorkerJob::spawn_waking_with(
-                "highlight-block",
-                || crate::wake::result_ready_for(crate::wake::SOURCE_RESULTS),
+            let job = Self::spawn_highlight(
+                speculative,
                 work,
+                #[cfg(test)]
+                self.expired,
             );
             self.result = Some(job);
         }

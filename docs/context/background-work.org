@@ -83,6 +83,12 @@ their separate service lifetime and cancellation behavior. If pool submission
 fails, the unrun drain releases queued values on the submitting thread, as the
 former individual jobs did on submission failure.
 
+Code-block highlight jobs retain their source-result publication wake on both
+normal and low-priority worker lanes. Idle block requests use the low lane;
+visible requests use the normal lane. A worker checks its declared retained
+source and row capacity ceiling before retaining each row and returns plain fallback on
+excess; it does not bound transient syntax-library allocations.
+
 =src/worker/pool.rs= runs finite =WorkerJob= work (every spawn variant but the
 service ones) on reused threads. A job takes an available thread or, when none
 is available, a new one at once, so a job blocked on a child process never delays

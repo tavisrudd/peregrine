@@ -221,19 +221,18 @@ fn block_job_moves_only_with_compatible_span_and_warm_poll_is_allocation_free() 
     assert!(cache.moved(incompatible, 60).is_none());
 }
 
-#[test]
-fn bounded_rendered_block_cache_keeps_only_admitted_rows() {
+fn rendered_block_cache(
+    source: &str,
+    width: usize,
+    budget: Option<usize>,
+) -> (CodeHighlightCache, CodeBlockSpan) {
     use crate::document::LiteralView;
     use crate::folds::Folds;
     use crate::render::{ParagraphLayout, RenderInput, RenderOutput, Renderer};
-    let source = format!(
-        "#+begin_src rust\n{}#+end_src\n",
-        "fn item() {}\n".repeat(40)
-    );
     let folds = Folds::new();
     let request = RenderInput {
-        source: &source,
-        width: 54,
+        source,
+        width,
         color: true,
         folded: &folds,
         show_drawers: false,
@@ -243,28 +242,45 @@ fn bounded_rendered_block_cache_keeps_only_admitted_rows() {
         todo: None,
     };
     let mut output = RenderOutput::default();
-    Renderer::default().render_with_budget(&request, &mut output, Some(5));
+    Renderer::default().render_with_budget(&request, &mut output, budget);
     let span = output.code_blocks[0];
-    let mut cache = CodeHighlightCache::new(&source, span, request.width);
+    (CodeHighlightCache::new(source, span, width), span)
+}
+
+#[test]
+fn bounded_rendered_block_cache_keeps_only_admitted_rows() {
+    let source = format!(
+        "#+begin_src rust\n{}#+end_src\n",
+        "fn item() {}\n".repeat(40)
+    );
+    let (mut cache, span) = rendered_block_cache(&source, 54, Some(5));
     wait_for_cached_rows(&mut cache, &source);
     assert_eq!(cache.rows.len(), span.end_row - span.start_row);
-    let mut full = RenderOutput::default();
-    Renderer::default().render(&request, &mut full);
-    assert!(cache.moved(full.code_blocks[0], request.width).is_none());
+    let (_, full_span) = rendered_block_cache(&source, 54, None);
+    assert!(cache.moved(full_span, 54).is_none());
 }
 
 #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
 #[test]
 fn code_block_result_rings_the_session_doorbell() {
-    let wake = crate::wake::UiWake::new().unwrap();
-    let before = wake.notifier.publications();
-    let row = cached_row();
-    assert!(row.contains("main"));
-    // The successful result, including a parked document's result, must
-    // wake collection without another key or a periodic polling timeout.
-    assert!(wake.poll(std::time::Duration::from_secs(5)).unwrap());
-    assert!(wake.notifier.publications() > before);
-    assert_ne!(wake.notifier.worker_bits() & crate::wake::SOURCE_RESULTS, 0);
+    for speculative in [false, true] {
+        let wake = crate::wake::UiWake::new().unwrap();
+        let mut cache = block_cache();
+        let gate = BlockGate::attach(&mut cache, GateBoundary::Line, None);
+        cache.line_with_priority(BLOCK, 1, speculative);
+        gate.wait();
+        let before = wake.notifier.publications();
+        gate.release();
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while wake.notifier.publications() <= before
+            || wake.notifier.worker_bits() & crate::wake::SOURCE_RESULTS == 0
+        {
+            assert!(std::time::Instant::now() < until);
+            wake.poll(std::time::Duration::from_millis(10)).unwrap();
+        }
+        settle(&mut cache);
+        assert!(cache.line(BLOCK, 1).unwrap().contains("main"));
+    }
 }
 
 #[test]
@@ -814,5 +830,51 @@ fn bounded_block_content_matches_full_row_prefix() {
                 .filter(|run| run.kind == super::super::provenance::Kind::Copied)
                 .all(|run| text.get(run.rendered.clone()) == source.get(run.source.clone())));
         }
+    }
+}
+
+#[test]
+fn declared_bound_rejects_oversized_block_result() {
+    let mut cache = block_cache();
+    let border_cost =
+        cache.rows.capacity() * std::mem::size_of::<String>() + cache.rows[0].capacity();
+    cache.test_bound = Some(
+        BLOCK.len() + border_cost + cache.rows[0].capacity() + 3 * std::mem::size_of::<String>(),
+    );
+    let entered = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let worker_entered = Arc::clone(&entered);
+    cache.line_gate = Some(Box::new(move || {
+        worker_entered.store(true, std::sync::atomic::Ordering::Release);
+    }));
+    cache.line(BLOCK, 1);
+    if cache.waiting() {
+        settle(&mut cache);
+    }
+    assert!(entered.load(std::sync::atomic::Ordering::Acquire));
+    assert_eq!(
+        cache.rows.len(),
+        1,
+        "over-budget output must retain plain fallback"
+    );
+}
+
+#[test]
+fn declared_bounds_cover_actual_source_and_row_capacities() {
+    for (width, content) in [
+        (300, "let x = 3; ".repeat(300)),
+        (54, "let long = ".to_owned() + &"x".repeat(10000)),
+        (54, "界e\u{301}\tlet x = 3; ".repeat(300)),
+    ] {
+        let source = format!("#+begin_src rust\n{content}\n#+end_src\n");
+        let (mut cache, span) = rendered_block_cache(&source, width, None);
+        let bound = CodeHighlightCache::declared_bound(span, width).unwrap();
+        let original = cache.rows.capacity() * std::mem::size_of::<String>()
+            + cache.rows.iter().map(String::capacity).sum::<usize>();
+        wait_for_cached_rows(&mut cache, &source);
+        let retained = cache.rows.capacity() * std::mem::size_of::<String>()
+            + cache.rows.iter().map(String::capacity).sum::<usize>();
+        let copied_source = source[span.start_byte..span.end_byte].to_owned();
+        assert!(copied_source.capacity() + original + retained <= bound);
+        assert!(cache.rows.len() <= span.end_row - span.start_row);
     }
 }
