@@ -82,7 +82,10 @@ impl LinkPulse {
             (0.8 - elapsed).max(0.0) / 0.5
         }
         .clamp(0.0, 1.0);
-        phase * phase * (3.0 - 2.0 * phase)
+        // Reuse the same finite ramp for background and foreground colours,
+        // so a warmed palette does not grow with clock-dependent samples.
+        const STEPS: f32 = 32.0;
+        (phase * phase * (3.0 - 2.0 * phase) * STEPS).round() / STEPS
     }
 
     /// The pulse's background at `now`, fading into `under`, the row's own

@@ -105,18 +105,6 @@ impl Palette {
     /// frame cannot add more than one colour per channel of each cell.
     const RESET_AT: usize = 30_000;
 
-    // Every non-default u16 is a usable ID. Reserve the bounded palette once
-    // so new pulse colours and their foreground variants cannot grow it while
-    // drawing, even when the palette is near its between-frame reset limit.
-    fn reserved() -> Self {
-        let capacity = usize::from(DEFAULT_COLOR);
-        Self {
-            values: Vec::with_capacity(capacity),
-            ids: HashMap::with_capacity_and_hasher(capacity, BuildHasherDefault::default()),
-            generation: 0,
-        }
-    }
-
     pub(super) fn rgb(&mut self, [red, green, blue]: [u8; 3]) -> u16 {
         self.id(RGB_TAG | u32::from(red) << 16 | u32::from(green) << 8 | u32::from(blue))
     }
@@ -826,7 +814,7 @@ impl Canvas {
             building_at: None,
             cluster_rows: Vec::new(),
             cluster_columns: Vec::new(),
-            palette: Palette::reserved(),
+            palette: Palette::default(),
             plain: String::new(),
             columns: Vec::new(),
             remap: Vec::new(),

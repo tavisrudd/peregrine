@@ -312,22 +312,26 @@ fn pulse_colour_steps_do_not_allocate() {
     let text = "\x1b[38;2;81;175;239mlanding";
     canvas.text_mapped(0, 0, text, 20);
     let span = canvas.pulse_columns("");
-    super::super::pulse::paint(&mut canvas, 0, &pulse, pulse.started, None, span);
-    for millis in (0..800).step_by(16) {
-        // Restore the original foreground as a normal frame does.
+    let draw = |canvas: &mut Canvas, micros| {
         canvas.text_mapped(0, 0, text, 20);
-        let ((), allocations) = crate::alloc_count::count_allocations(|| {
-            super::super::pulse::paint(
-                &mut canvas,
-                0,
-                &pulse,
-                pulse.started + Duration::from_millis(millis),
-                None,
-                span,
-            );
-        });
-        assert_eq!(allocations, 0, "pulse at {millis} ms");
+        super::super::pulse::paint(
+            canvas,
+            0,
+            &pulse,
+            pulse.started + Duration::from_micros(micros),
+            None,
+            span,
+        );
+    };
+    for millis in (0..800).step_by(4) {
+        draw(&mut canvas, millis * 1_000);
     }
+    let ((), allocations) = crate::alloc_count::count_allocations(|| {
+        for millis in (0..800).step_by(4) {
+            draw(&mut canvas, millis * 1_000 + 2_000);
+        }
+    });
+    assert_eq!(allocations, 0);
 }
 
 #[test]
