@@ -1156,7 +1156,6 @@ fn label_worker_stops_at_cancelled_boundaries() {
 #[cfg(unix)]
 #[test]
 fn cancelled_historical_read_returns_cancellation() {
-    use std::os::unix::fs::PermissionsExt;
     use std::sync::{
         atomic::{AtomicUsize, Ordering},
         Arc,
@@ -1168,24 +1167,13 @@ fn cancelled_historical_read_returns_cancellation() {
     ) {
         return;
     }
-    let cache = PathBuf::from(std::env::var_os("HOME").unwrap()).join(".cache/org-view/tmp");
-    std::fs::create_dir_all(&cache).unwrap();
-    let root = tempfile::tempdir_in(cache).unwrap();
-    std::fs::create_dir(root.path().join(".git")).unwrap();
+    let root = crate::test_fixtures::FixtureDir::new(&[(".git/HEAD", b"")]);
     let marker = root.path().join("git-started");
-    let git = root.path().join("git");
-    std::fs::write(
-        &git,
-        format!("#!/bin/sh\n: > '{}'\nexec sleep 30\n", marker.display()),
-    )
-    .unwrap();
-    std::fs::set_permissions(&git, std::fs::Permissions::from_mode(0o755)).unwrap();
-    let path = std::env::var_os("PATH").unwrap_or_default();
-    let paths = std::env::join_paths(
-        std::iter::once(root.path().to_path_buf()).chain(std::env::split_paths(&path)),
-    )
-    .unwrap();
-    std::env::set_var("PATH", paths);
+    root.executable(
+        "git",
+        format!("#!/bin/sh\n: > '{}'\nexec sleep 30\n", marker.display()).as_bytes(),
+    );
+    root.prepend_to_path();
     let file = root.path().join("marked.rs");
     let mut mark = mark_in(file.to_str().unwrap());
     mark.revision = Some("HEAD".into());
