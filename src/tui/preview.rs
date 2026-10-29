@@ -800,6 +800,44 @@ pub(super) struct AuxiliaryPreview {
 }
 
 impl AuxiliaryPreview {
+    /// Non-consuming producer state for allocation-test diagnostics.
+    #[cfg(test)]
+    pub(super) fn work_snapshot_for_test(&self) -> [(&'static str, bool); 13] {
+        let shown = self.engine.auxiliary_shown();
+        let search = shown.and_then(|candidate| candidate.search_job.as_ref());
+        let worker = self.engine.worker.as_ref();
+        [
+            ("load_pending", worker.is_some_and(LatestWorker::pending)),
+            (
+                "load_result_ready",
+                worker.is_some_and(LatestWorker::result_ready),
+            ),
+            ("candidate_pending", self.engine.pending.is_some()),
+            ("superseded_pending", self.engine.superseded.is_some()),
+            ("validation_pending", self.engine.validation.is_some()),
+            ("prefetch_pending", self.engine.prefetch_pending()),
+            ("search_pending", search.is_some()),
+            (
+                "search_result_ready",
+                search.is_some_and(crate::worker::WorkerJob::result_ready),
+            ),
+            ("shown", shown.is_some()),
+            ("shown_ready", self.engine.auxiliary_ready()),
+            (
+                "shown_ready_proof",
+                shown.is_some_and(|candidate| candidate.ready_proof.is_some()),
+            ),
+            (
+                "geometry_pending",
+                shown.is_some_and(|candidate| candidate.buffer.geometry_pending()),
+            ),
+            (
+                "background_waiting",
+                shown.is_some_and(|candidate| candidate.buffer.waiting_background()),
+            ),
+        ]
+    }
+
     pub(super) fn new(options: PreviewOptions) -> Self {
         let mut engine = Preview::new(options, (Default::default(), None));
         engine.placement = Placement::Auxiliary {

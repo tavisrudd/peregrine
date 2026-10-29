@@ -1370,37 +1370,54 @@ fn unchanged_selection_and_companion_paint_allocate_nothing() {
         Some(1),
         Some(std::time::Instant::now()),
     );
-    let mut phase_allocations = [0; 4];
-    for _ in 0..20 {
-        let (changed, allocations) =
-            crate::alloc_count::count_allocations(|| app.poll_link_preview(false, Duration::ZERO));
-        phase_allocations[0] += allocations;
-        assert!(!changed);
-        let (drawn, allocations) = crate::alloc_count::count_allocations(|| {
+    let mut measure = |app: &mut App, label: &str| {
+        let snapshot = |app: &App| {
             app.link_preview
-                .as_mut()
+                .as_ref()
                 .unwrap()
-                .draw(&mut canvas, layout, rect)
-        });
-        phase_allocations[1] += allocations;
-        assert!(drawn.is_ok());
-        let (_, allocations) = crate::alloc_count::count_allocations(|| {
-            super::super::window::WindowPaint::stage_auxiliary_paint(app, owner, layout);
-        });
-        phase_allocations[2] += allocations;
-        let (_, allocations) = crate::alloc_count::count_allocations(|| {
-            super::super::window::WindowPaint::commit_auxiliary_paint(
-                app,
-                Some(1),
-                Some(std::time::Instant::now()),
-            );
-        });
-        phase_allocations[3] += allocations;
-    }
-    assert_eq!(
-        phase_allocations, [0; 4],
-        "poll/draw/stage/commit allocations"
-    );
+                .preview
+                .work_snapshot_for_test()
+        };
+        for frame in 0..20 {
+            let before_poll = snapshot(app);
+            if frame == 0 {
+                println!("{label} producers at start: {before_poll:?}");
+            }
+            let (changed, poll) = crate::alloc_count::count_allocations(|| {
+                app.poll_link_preview(false, Duration::ZERO)
+            });
+            let before_draw = snapshot(app);
+            let (drawn, draw) = crate::alloc_count::count_allocations(|| {
+                app.link_preview
+                    .as_mut()
+                    .unwrap()
+                    .draw(&mut canvas, layout, rect)
+            });
+            let before_stage = snapshot(app);
+            let (_, stage) = crate::alloc_count::count_allocations(|| {
+                super::super::window::WindowPaint::stage_auxiliary_paint(app, owner, layout);
+            });
+            let before_commit = snapshot(app);
+            let (_, commit) = crate::alloc_count::count_allocations(|| {
+                super::super::window::WindowPaint::commit_auxiliary_paint(
+                    app,
+                    Some(1),
+                    Some(std::time::Instant::now()),
+                );
+            });
+            let allocations = [poll, draw, stage, commit];
+            if changed || drawn.is_err() || allocations != [0; 4] {
+                let after = snapshot(app);
+                panic!(
+                    "{label} frame {frame}: changed={changed} draw={drawn:?} \
+                     poll/draw/stage/commit allocations={allocations:?}; \
+                     before poll={before_poll:?}; before draw={before_draw:?}; \
+                     before stage={before_stage:?}; before commit={before_commit:?}; after={after:?}"
+                );
+            }
+        }
+    };
+    measure(app, "unchanged selection");
     let plain = app
         .view
         .plain_rows()
@@ -1409,37 +1426,7 @@ fn unchanged_selection_and_companion_paint_allocate_nothing() {
     app.set_point_row(plain);
     app.poll_link_preview(false, Duration::ZERO);
     assert!(app.link_preview.as_ref().unwrap().retained_hover.is_some());
-    let mut retained_phase_allocations = [0; 4];
-    for _ in 0..20 {
-        let (changed, allocations) =
-            crate::alloc_count::count_allocations(|| app.poll_link_preview(false, Duration::ZERO));
-        retained_phase_allocations[0] += allocations;
-        assert!(!changed);
-        let (drawn, allocations) = crate::alloc_count::count_allocations(|| {
-            app.link_preview
-                .as_mut()
-                .unwrap()
-                .draw(&mut canvas, layout, rect)
-        });
-        retained_phase_allocations[1] += allocations;
-        assert!(drawn.is_ok());
-        let (_, allocations) = crate::alloc_count::count_allocations(|| {
-            super::super::window::WindowPaint::stage_auxiliary_paint(app, owner, layout);
-        });
-        retained_phase_allocations[2] += allocations;
-        let (_, allocations) = crate::alloc_count::count_allocations(|| {
-            super::super::window::WindowPaint::commit_auxiliary_paint(
-                app,
-                Some(1),
-                Some(std::time::Instant::now()),
-            );
-        });
-        retained_phase_allocations[3] += allocations;
-    }
-    assert_eq!(
-        retained_phase_allocations, [0; 4],
-        "retained-hover poll/draw/stage/commit allocations"
-    );
+    measure(app, "retained hover");
 }
 #[test]
 fn same_origin_links_reuse_preparation_identity_and_cached_provider() {
