@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C846
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C364 bug hunt finding (2026-10-21)
 :CREATED_BY: opus-5.5-medium
@@ -11,11 +11,52 @@
 :ADDED: [2026-10-21 Wed 22:02]
 :DEPENDS_ON: C960
 :END:
+:CLOCK:
+CLOCK: [2026-10-29 Thu 11:21]--[2026-10-29 Thu 11:21] => 0:00
+CLOCK: [2026-10-29 Thu 11:22]--[2026-10-29 Thu 11:23] => 0:01
+CLOCK: [2026-10-29 Thu 11:23]--[2026-10-29 Thu 11:33] => 0:10
+CLOCK: [2026-10-29 Thu 11:33]--[2026-10-29 Thu 11:35] => 0:02
+CLOCK: [2026-10-29 Thu 11:35]--[2026-10-29 Thu 11:39] => 0:04
+:END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C960 [2026-10-29 Thu 09:57]
   Agent: opus-5.5-medium
   Session-ID: 247d8ca2-7c8d-4f47-b1f9-8e789f939a22
 - Card state TODO → STARTED [2026-10-29 Thu 11:20]
+  Agent: opus-5.5-medium
+  Session-ID: 247d8ca2-7c8d-4f47-b1f9-8e789f939a22
+- Clock-in [2026-10-29 Thu 11:21]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a188e4-b6af-7a93-a518-459c34f115f9
+- Clock-out [2026-10-29 Thu 11:21]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a188e4-b6af-7a93-a518-459c34f115f9
+- Clock-in [2026-10-29 Thu 11:22]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Clock-out [2026-10-29 Thu 11:23]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Clock-in [2026-10-29 Thu 11:23]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a188e4-b6af-7a93-a518-459c34f115f9
+- Clock-out [2026-10-29 Thu 11:33]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a188e4-b6af-7a93-a518-459c34f115f9
+- Clock-in [2026-10-29 Thu 11:33]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Clock-out [2026-10-29 Thu 11:35]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Clock-in [2026-10-29 Thu 11:35]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a188e4-b6af-7a93-a518-459c34f115f9
+- Clock-out [2026-10-29 Thu 11:39]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a188e4-b6af-7a93-a518-459c34f115f9
+- Card state STARTED → DONE [2026-10-29 Thu 11:41]
+  Note: 1b6f4c1d..090ad7a5
   Agent: opus-5.5-medium
   Session-ID: 247d8ca2-7c8d-4f47-b1f9-8e789f939a22
 :END:
@@ -60,21 +101,131 @@ Out of scope: changing the limit itself, the buffer list (=x b=) ordering,
 memory limits for loaded buffers in general.
 
 Done when:
-- [ ] A regression that fails on main reserves more than the limit through
+- [X] A regression that fails on main reserves more than the limit through
   startup, switches before the queue drains, and requires the retained
   order and the set of loaded files to match one stated policy.
-- [ ] =push_oldest= honours the ring limit, and arguments past the limit
+- [X] =push_oldest= honours the ring limit, and arguments past the limit
   are reported in the echo area rather than dropped silently.
-- [ ] README states what happens to arguments past the limit.
+- [X] README states what happens to arguments past the limit.
 
 Stop and record if: the user wants every argument kept open (raising or
 lifting the limit for startup); that is a policy decision to ask first.
 
-* TODO Bounded startup reservation
+* DONE Bounded startup reservation
 :PROPERTIES:
 :ID: org:01a161fe-8eb6-7668-8738-d5073ae0caa9
 :ADDED: [2026-10-21 Wed 22:03]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-29 Thu 11:33] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a188e4-b6af-7a93-a518-459c34f115f9
+:END:
 
 Apply the ring limit at reservation, reserve only the first files that fit,
 and report the rest once planning finishes.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a188e5-612f-7525-93b4-6e446de1a29c
+:ADDED: [2026-10-29 Thu 11:21]
+:END:
+The shared [[file-rev:fdb22a79:src/tui/visit_ring.rs][visit ring]] owns both visit ordering and the
+limit: =record= truncates after switches, while =push_oldest= currently
+appends without a bound. Extend that insertion to return admission and
+refuse an oldest entry when full. Existing picker-root and initial-buffer
+callers retain their behavior within the same owner.
+
+[[file-rev:fdb22a79:src/tui/navigation.rs][Startup navigation]] owns path resolution, reservation and its single
+loader queue. Its existing reservation checks membership; return an explicit
+outcome from it and queue only admitted or already listed paths, retaining
+resolution errors and argument order. Count rejected distinct paths and use
+the existing failure update to report the excess once when planning finishes;
+this also refreshes the buffer picker without changing the event loop.
+Ordinary later switches and kills retain their existing ring semantics.
+
+Extend the existing ring and startup fixtures: exceed the bound, switch to
+an admitted entry before draining, and verify ring order, loaded membership,
+one excess report, duplicates and errors. Update the startup paragraph and
+navigation context. Run the required focused and workspace checks and inspect
+real terminal screens at 100 and 54 columns. The card names no performance
+comparison; do not run wall-time or the fast-tier guard.
+
+** Plan review 2026-10-29
+:PROPERTIES:
+:ID: org:01a188e7-7194-71a6-9d43-58b6aee4325d
+:ADDED: [2026-10-29 Thu 11:23]
+:END:
+Accepted at =fdb22a79=; no defects found. No builds or measurements.
+
+The plan extends the shared
+[[file-rev:fdb22a79:src/tui/visit_ring.rs][VisitRing insertion owner]]
+with an admission result, leaving the bound in =record=/=push_oldest=.
+Startup consumes reservation outcomes instead of copying the limit: only
+admitted or already listed paths enter its existing loader queue. Keeping
+the first distinct files that fit preserves argument order and makes the
+reservation set agree with loading. The existing membership check still
+honours later kills; ordinary switches keep their current semantics.
+
+The existing failure update already refreshes the buffer picker and writes
+the echo and log, so one aggregate excess report needs no event-loop edit.
+The proposed regression extends the ring/startup fixtures, exceeds capacity,
+switches before draining, and checks retained order and loaded membership,
+with duplicate, error and single-report coverage. It must fail on main.
+README and context updates are within scope. The plan neither raises the
+limit nor changes general buffer retention; a request to keep every argument
+remains the stated stop rule.
+
+** Result
+:PROPERTIES:
+:ID: org:01a188ef-1748-7242-a7d1-edb612682b26
+:ADDED: [2026-10-29 Thu 11:32]
+:END:
+Startup admits the first distinct paths that fit in the window ring and
+reports the excess once. A successful completion does not replace that
+notice. The loader uses the same admission outcome as reservation, while
+ordinary switches and kills retain their existing behavior.
+
+Commit =1b6f4c1d= passes formatting, clippy, focused tests and the full
+workspace suite.
+
+The regression switches to a reserved file before the queue drains and
+checks the retained order, completed paths, duplicate handling and excess
+notice. At 100 and 54 columns, terminal inspection showed the notice,
+100 ordered picker entries and a successful switch to the next file.
+
+The review fix =090ad7a5= shares the startup driver across the order,
+bound and failure cases while retaining their assertions. Formatting,
+clippy, focused startup tests and the full workspace suite pass on the tip.
+One earlier focused run hit a transient zoxide executable-busy error; its
+retry and both tip runs passed.
+
+** Review 2026-10-29
+:PROPERTIES:
+:ID: org:01a188f2-4698-74b8-9e2e-e8c726126621
+:ADDED: [2026-10-29 Thu 11:35]
+:END:
+Fix first: =1b6f4c1d=; one P2 defect.
+
+1. P2: [[file-rev:1b6f4c1d:src/tui/navigation/tests.rs][navigation tests]], lines 1202-1227,
+   repeats the startup construction, deadline, polling and sleep harness
+   already present at lines 1131-1156 and 1411-1428. This adds another copy
+   of the fixture instead of extending the existing startup coverage, against
+   the duplication rule and accepted plan. Extract one startup-driving helper
+   with an update callback (allowing the reservation-time switch) and reuse it
+   across these cases. Keep their distinct order, membership, error, state
+   and excess-report assertions.
+
+Production behavior matches the plan: =VisitRing= owns the bound, reservation
+returns admission, and the same result filters the loader queue without a
+second limit check. Deduplication preserves argument order, the excess is
+reported once through the existing failure route, and successful completion
+suppresses its summary so it cannot replace that notice. Scope and README
+changes are appropriate. No additional production defect found.
+
+Disabling only the new ring capacity rejection, retaining its return type,
+makes the startup regression fail with "excess should be reported". Restoring
+the candidate passes the startup and ring-admission checks. Private terminal
+checks at 100 and 54 columns showed the three-file excess notice, 100 ordered
+buffer entries and a successful switch to the next argument; all screenshots
+were opened. No measurements. Temporary source edits and UI artifacts removed.
