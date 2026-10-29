@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C830
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C364 bug hunt finding (2026-10-21)
 :CREATED_BY: opus-5.5-medium
@@ -10,10 +10,58 @@
 :ID: org:01a161ed-f491-701e-8103-fa8fc3d74708
 :ADDED: [2026-10-21 Wed 21:45]
 :END:
+:CLOCK:
+CLOCK: [2026-10-28 Wed 17:52]--[2026-10-28 Wed 17:53] => 0:01
+CLOCK: [2026-10-28 Wed 17:53]--[2026-10-28 Wed 17:54] => 0:01
+CLOCK: [2026-10-28 Wed 17:54]--[2026-10-28 Wed 18:00] => 0:06
+CLOCK: [2026-10-28 Wed 18:00]--[2026-10-28 Wed 18:01] => 0:01
+CLOCK: [2026-10-28 Wed 18:01]--[2026-10-28 Wed 18:03] => 0:02
+CLOCK: [2026-10-29 Thu 08:38]--[2026-10-29 Thu 08:51] => 0:13
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-28 Wed 17:52]
   Agent: opus-5.5-medium
   Session-ID: ae075190-c8d5-4080-8a29-7c58f8dc9ae8
+- Clock-in [2026-10-28 Wed 17:52]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18524-fe8a-7a02-910a-f4182ecc9337
+- Clock-out [2026-10-28 Wed 17:53]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18524-fe8a-7a02-910a-f4182ecc9337
+- Clock-in [2026-10-28 Wed 17:53]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Clock-out [2026-10-28 Wed 17:54]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Clock-in [2026-10-28 Wed 17:54]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18524-fe8a-7a02-910a-f4182ecc9337
+- Clock-out [2026-10-28 Wed 18:00]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18524-fe8a-7a02-910a-f4182ecc9337
+- Clock-in [2026-10-28 Wed 18:00]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Clock-out [2026-10-28 Wed 18:01]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Clock-in [2026-10-28 Wed 18:01]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18524-fe8a-7a02-910a-f4182ecc9337
+- Clock-out [2026-10-28 Wed 18:03]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18524-fe8a-7a02-910a-f4182ecc9337
+- Clock-in [2026-10-29 Thu 08:38]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18524-fe8a-7a02-910a-f4182ecc9337
+- Clock-out [2026-10-29 Thu 08:51]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18524-fe8a-7a02-910a-f4182ecc9337
+- Card state STARTED → DONE [2026-10-29 Thu 09:01]
+  Note: 37138d0f
+  Agent: opus-5.5-medium
+  Session-ID: 247d8ca2-7c8d-4f47-b1f9-8e789f939a22
 :END:
 #+title: C830 — TODO declarations from keyword elements
 #+date: 2026-10-21
@@ -65,25 +113,138 @@ Out of scope: other keyword lines (=#+STARTUP=, =#+TITLE=), per-keyword
 logging settings, and a second keyword grammar.
 
 Done when:
-- [ ] A declaration inside a closed source or example block adds no keyword;
+- [X] A declaration inside a closed source or example block adds no keyword;
   a heading outside it keeps its title and has no task keyword. The
   regression checks both the canonical heading facts and rendered text, and
   fails on main.
-- [ ] =#+TODO: OPEN WAIT |= gives two active words with the active marker;
+- [X] =#+TODO: OPEN WAIT |= gives two active words with the active marker;
   =#+TODO: OPEN WAIT= still makes WAIT done. The existing =LATE |=
   expectation is corrected.
-- [ ] Rendered markers checked in a real terminal at 100 and 54 columns.
+- [X] Rendered markers checked in a real terminal at 100 and 54 columns.
 
 Stop and record if: excluding literal lines needs a block scan that the
 structural pass cannot share, so the keyword table would cost a second
 whole-document pass.
 
-* TODO Keyword elements and explicit separators
+* DONE Keyword elements and explicit separators
 :PROPERTIES:
 :ID: org:01a161ed-f491-701e-8103-fa8cb7ee3e62
 :ADDED: [2026-10-21 Wed 21:45]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-29 Thu 08:51] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18524-fe8a-7a02-910a-f4182ecc9337
 :END:
 
 Skip declaration lines inside blocks using the shared scanner's block
 classification, and keep whether a bar was present so the last-word done rule
 applies only without one.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a18525-9a58-75c4-81ea-5355aa7e492d
+:ADDED: [2026-10-28 Wed 17:53]
+:END:
+The search found one declaration grammar in
+[[file-rev:739e6025:src/render.rs][TodoKeywords::scan_checked and declare]],
+used by the document fallback, standalone renderers, mark preview and
+[[file-rev:739e6025:src/org_scan.rs][org_scan::lines]]. The canonical
+[[file-rev:739e6025:src/document/structure.rs][SourceFacts builder]] separately
+walks =org_scan::structure= and needs the complete table even for headings
+preceding a declaration. The scanner already classifies closed blocks and
+drawers; no other TODO declaration parser appeared in the search.
+
+Extend =TodoKeywords= as the sole declaration owner: admit only eligible
+scanner text lines, retain whether a separator exists, and have standalone
+scans use =org_scan::structure=. In canonical preparation collect declarations
+during its existing structural walk and defer heading splitting and title
+preparation until that table is complete, preserving property ownership and
+reference fallback. This shares block classification in one structural walk;
+if that cannot be achieved within the allowed paths, stop at the card gate.
+
+Cover closed source and example blocks, declarations after headings, explicit
+empty and absent separators, canonical facts and rendered text. Update the
+render context, run the required checks and inspect terminal markers at both
+widths. Apply the prescribed rendering comparison; report a counter gate
+blocked if perf permissions remain unavailable.
+
+** Plan review 2026-10-28
+:PROPERTIES:
+:ID: org:01a18526-f95b-7735-827b-8f3031035172
+:ADDED: [2026-10-28 Wed 17:54]
+:END:
+Verdict: proceed with the plan at =739e6025= (current main and worker
+branch). No blocking defects. This is plan acceptance, not implementation
+or landing approval; no builds or tests were run.
+
+Duplication first: keep declaration admission and grammar in
+[[file-rev:739e6025:src/render.rs][TodoKeywords]]. Both standalone scanning and the canonical
+[[file-rev:739e6025:src/document/structure.rs][SourceFacts walk]] must feed that owner classified lines from
+[[file-rev:739e6025:src/org_scan.rs][org_scan::structure]], without another block scanner or raw-line filter.
+Collecting declarations in the existing walk and then preparing headings
+preserves declarations after headings without a second structural scan.
+Keep property ownership and reference fallback intact.
+
+Implementation validation must exclude block content and drawer content
+that is not a keyword element, with genuine outside declarations as
+controls. Other keyword lines remain outside this card. Extend
+[[file-rev:739e6025:src/render/tests.rs][the declaration and marker fixtures]] and
+[[file-rev:739e6025:src/document/structure/tests.rs][the canonical heading and reference-parity fixtures]], rather than copying
+setup. Assert absent keywords and intact titles independently of provider
+parity: both providers currently share the broken declaration table.
+The closed-block regression must fail on main; the raw scan currently
+admits its declaration. Correct the existing empty-bar expectation and
+check the absent-bar control. Actual regression execution, terminal
+checks and the prescribed performance guard remain implementation gates.
+
+The focused regression on main revision =739e6025= failed before the fix:
+canonical facts removed SOURCE from its title, and rendered rows assigned
+markers to both literal declarations and marked WAIT done after an empty bar.
+
+At 100 and 54 columns, the terminal showed both literal-block words as
+ordinary heading text, OPEN and WAIT with active markers, and LAST with a
+done marker. Both screenshots showed the expected colors and alignment;
+cycling to replacement markers also retained the two ordinary titles.
+
+** Review 2026-10-28
+:PROPERTIES:
+:ID: org:01a1852d-0cd0-738f-8f7c-b060ba48c93e
+:ADDED: [2026-10-28 Wed 18:01]
+:END:
+Verdict for =d422a47b=: fix first; two test defects. Production code keeps
+one declaration owner and shares the canonical structural walk as planned.
+No second block scanner or declaration grammar was added. Deferred heading
+preparation preserves later declarations and existing property ownership.
+
+1. P2, [[file-rev:d422a47b:src/render/tests.rs][render/tests.rs:498]] and
+   [[file-rev:d422a47b:src/document/structure/tests.rs][document/structure/tests.rs:250]]: the new tests duplicate the source/example
+   declaration fixture and its outside headings in separate strings. That
+   violates the fixture-reuse rule and lets the two surfaces drift. Reuse
+   one fixture for canonical and rendered assertions, extending the existing
+   declaration/heading fixture surface; retain the distinct assertions.
+2. P2, the same test locations: neither fixture covers drawer content that
+   is not a keyword element, despite that explicit plan-review gate. A
+   column-zero declaration inside a scanner-recognized property drawer must
+   add no word, and its later outside heading must retain its title and
+   lack a marker. Add that case to the reused fixture and check canonical
+   facts and standalone rendering, alongside a genuine outside declaration.
+   This is missing regression coverage, not an observed production failure.
+
+The recorded main-failing regressions support the closed-block and empty-bar
+cases; the updated LATE expectation and absent-bar control are present.
+The worker records successful focused/full tests, formatting, clippy and
+terminal checks at 100 and 54 columns. This pass inspected code and test
+assertions, ran diff whitespace validation, and did not rerun builds,
+regressions or terminal checks. The fast instruction guard remains pending
+counter permission and is not waived by this review. No separate
+pre-existing defects found within the reviewed scope.
+
+The canonical and standalone-render regressions share one fixture, including
+a property drawer declaration and a later genuine declaration. Both retain
+their separate assertions. The focused regression and full workspace tests
+pass on the amended tip. 
+
+The fast instruction guard passed against main =739e6025= on core 20,
+including the interleaved A/A null. This checks warm motion, not cold
+keyword-table construction or latency.
