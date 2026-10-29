@@ -1,0 +1,71 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C974
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C858 face-run stop (codex-1, 2026-10-29)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 247d8ca2-7c8d-4f47-b1f9-8e789f939a22
+:ID: org:01a189ea-d74f-775d-b8a9-6fe7f77961d0
+:ADDED: [2026-10-29 Thu 16:07]
+:DEPENDS_ON: C858
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C858 [2026-10-29 Thu 16:07]
+  Agent: opus-5.5-medium
+  Session-ID: 247d8ca2-7c8d-4f47-b1f9-8e789f939a22
+:END:
+#+title: C974 — Source syntax faces as runs over shared row geometry
+#+date: 2026-10-29
+#+filetags: :parked:
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a189ea-d74f-775d-b8a9-6fe6370d4db4
+:ADDED: [2026-10-29 Thu 16:07]
+:END:
+
+Source views. Styled source lines are kept as projected overlay rows beside
+the plain rows; C858 bounds how many are retained. The better design paints
+syntax faces as source-byte runs projected onto visible cells through the
+geometry rows already share, instead of retaining a second styled copy of
+each projected line. That removes the overlay cache and its eviction policy.
+
+Existing pieces: =LiteralRow= in =src/tui/buffer.rs= keeps raw-to-rendered
+position runs, plain byte ranges and plain-to-canvas spans for each wrapped
+row, and its horizontal slices keep clipped columns and wide-glyph padding.
+The canvas (=src/tui/canvas.rs=) maps painted byte spans to cell columns, and
+its source-search painter already intersects source spans with copied and
+replacement runs. =SyntaxChunk= in =src/tui/source_view/typed_syntax.rs=
+stores source-byte face runs, but its builder rejects non-ASCII text and its
+painter assumes bytes equal columns.
+
+Target: one face-run painter over the shared row correspondence, correct for
+glyph boundaries, hidden link bytes, wrapping and truncation, replacing styled
+overlay rows. This is a design card: plan and review before code.
+
+Origin: feasibility assessment recorded at the face-run stop of
+[[file:../C858/index.org][C858]] (2026-10-29).
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a189ea-d74f-775d-b8a9-6fe5509ff2c4
+:ADDED: [2026-10-29 Thu 16:07]
+:END:
+
+Allowed paths and gates are set by the design review. Expected gates: parity
+tests against today's styled rows for Unicode, tabs, hidden links, wrapping
+and horizontal slicing; no retained styled overlay rows; a count_allocations
+check on the warm paint path; terminal checks at 100 and 54 columns; the
+fast-tier instruction guard.
+
+* TODO Face-run design
+:PROPERTIES:
+:ID: org:01a189ea-d74f-775d-b8a9-6fe48a0a7355
+:ADDED: [2026-10-29 Thu 16:07]
+:END:
+
+Write the design: how face runs map through the shared geometry, what
+replaces non-ASCII rejection in the run builder, and how overlay rows retire.
