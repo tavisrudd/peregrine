@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C828
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Found reviewing C780 (2026-10-21)
 :CREATED_BY: opus-5.5-medium
@@ -11,11 +11,52 @@
 :ADDED: [2026-10-21 Wed 21:22]
 :DEPENDS_ON: C780
 :END:
+:CLOCK:
+CLOCK: [2026-10-29 Thu 10:10]--[2026-10-29 Thu 10:10] => 0:00
+CLOCK: [2026-10-29 Thu 10:17]--[2026-10-29 Thu 10:18] => 0:01
+CLOCK: [2026-10-29 Thu 10:18]--[2026-10-29 Thu 10:44] => 0:26
+CLOCK: [2026-10-29 Thu 10:44]--[2026-10-29 Thu 10:53] => 0:09
+CLOCK: [2026-10-29 Thu 10:54]--[2026-10-29 Thu 11:17] => 0:23
+:END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C780 [2026-10-21 Wed 21:22]
   Agent: opus-5.5-medium
   Session-ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc
 - Card state TODO → STARTED [2026-10-29 Thu 10:09]
+  Agent: opus-5.5-medium
+  Session-ID: 247d8ca2-7c8d-4f47-b1f9-8e789f939a22
+- Clock-in [2026-10-29 Thu 10:10]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a188a3-ea6c-7880-a086-c2f884b8648a
+- Clock-out [2026-10-29 Thu 10:10]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a188a3-ea6c-7880-a086-c2f884b8648a
+- Clock-in [2026-10-29 Thu 10:17]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Clock-out [2026-10-29 Thu 10:18]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Clock-in [2026-10-29 Thu 10:18]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a188a3-ea6c-7880-a086-c2f884b8648a
+- Clock-out [2026-10-29 Thu 10:44]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a188a3-ea6c-7880-a086-c2f884b8648a
+- Clock-in [2026-10-29 Thu 10:44]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Clock-out [2026-10-29 Thu 10:53]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Clock-in [2026-10-29 Thu 10:54]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a188a3-ea6c-7880-a086-c2f884b8648a
+- Clock-out [2026-10-29 Thu 11:17]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a188a3-ea6c-7880-a086-c2f884b8648a
+- Card state STARTED → DONE [2026-10-29 Thu 11:20]
+  Note: 630d2895..442bbccc
   Agent: opus-5.5-medium
   Session-ID: 247d8ca2-7c8d-4f47-b1f9-8e789f939a22
 :END:
@@ -100,51 +141,51 @@ change the four-physical-core/two-pool-CPU minima or the opt-in/default-off
 pool policy. Do not infer a CPU's hardware type from its vendor or model.
 
 Done when:
-- [ ] Before coding, write/stamp a short Plan under the first task, report
+- [X] Before coding, write/stamp a short Plan under the first task, report
   =plan:= and wait for review. List the concept-search findings: pool_mask
   and UiAffinity::plan duplicate exact-max classification; read_topology is
   their common sysfs reader; interaction_details::cpu_label independently
   calls only the exact maximum a faster class. The one placement/class
   authority remains affinity.rs. Reuse its result or remove unsupported
   diagnostic class claims; do not copy the new classifier into reports.
-- [ ] One pure class decision serves UI and pool. The reviewed capacity-first
+- [X] One pure class decision serves UI and pool. The reviewed capacity-first
   and unique-largest-frequency-gap fallback policy covers multiple preferred
   performance-core maxima, uniform hosts, capacity/frequency disagreement,
   absent/partial capacity, unknown frequency, tied gaps, SMT siblings and
   multi-package inputs. Uniform capacity does not invent a slower core type
   from preferred-core boost differences. Document fallback limits explicitly.
-- [ ] Both plans intersect the startup inherited mask before admission.
+- [X] Both plans intersect the startup inherited mask before admission.
   Preserve the original inherited mask before UI narrowing; pool thread
   application must not expand a narrower effective inherited mask either.
   Missing, empty or too-small usable intersections decline placement; no
   empty syscall mask or arbitrary replacement CPU is used. Existing exact
   apply/readback/restore behavior remains authoritative.
-- [ ] Topology collection distinguishes offline CPUs, absent optional
+- [X] Topology collection distinguishes offline CPUs, absent optional
   capacity/frequency data, and failed required online/package/core facts.
   Never silently publish an incomplete known topology. Invalid numeric IDs,
   unreadable enumeration/required files and inconsistent snapshots disable
   affected placement through a fallible result. Existing startup diagnostics
   report the failure once without preventing the viewer or workers running.
   Missing optional capacity alone can use the reviewed frequency fallback.
-- [ ] Extend the existing synthetic machine fixture with a regression that
+- [X] Extend the existing synthetic machine fixture with a regression that
   fails on main: multiple fast-core maxima separated by a larger gap from
   slow cores must keep all performance cores in the UI class and none in
   the slow pool class. Demonstrate the failure before the fix. Add a pure
   restricted-mask regression that fails for the current pool plan, and an
   injected-root reader case proving an unreadable online core cannot vanish
   silently. Avoid relying on this host's particular CPU layout.
-- [ ] Extend isolated process tests to verify captured opt-in pool placement
+- [X] Extend isolated process tests to verify captured opt-in pool placement
   under a narrowed inherited mask, after UI startup and on later threads.
   Assert no effective mask widens; preserve dedicated/service/child startup
   restoration and non-TUI command isolation. Never mutate affinity or env
   in the shared test runner. Reuse isolated and machine, not another harness.
-- [ ] Run one default BASE/tip fast-tier pinned user-instruction regression
+- [X] Run one default BASE/tip fast-tier pinned user-instruction regression
   comparison through scripts/bench_fast.py with its interleaved A/A null,
   on the assigned core. Record the verdict and limits: pinning can suppress
   automatic placement, so this is an overhead guard, not evidence that the
   heuristic improves real-host latency. No wall-time or preferred-core
   performance campaign is required or authorized by this gate.
-- [ ] If startup warnings or interaction CPU annotations change, check their
+- [X] If startup warnings or interaction CPU annotations change, check their
   text and opened screenshots at 100 and 54 columns on a private tmux server.
   Do not add loading content. Required fmt, strict clippy, focused tests and
   final rebased workspace tests pass; docs match the reviewed policy and
@@ -160,37 +201,249 @@ about two hours without the current task's gate; record the finite result.
 
 Supervisor decision (2026-10-29): the proposed narrow scope extensions (src/worker.rs affinity facade, src/tui/bootstrap.rs startup affinity capture/error plumbing, src/tui/interaction_details.rs CPU-class annotation) are accepted. The capacity-first, unique-largest-gap frequency fallback is accepted for plan review.
 
-* TODO Shared classification plan
+* DONE Shared classification plan
 :PROPERTIES:
 :ID: org:01a161d8-47e5-764e-8777-90e0b729b845
 :ADDED: [2026-10-21 Wed 21:22]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-29 Thu 10:22] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a188a3-ea6c-7880-a086-c2f884b8648a
+:END:
 
 Inventory exact-max decisions and startup capture/application order. Present the capacity/frequency fallback, ambiguity cases, inherited-mask rules and proposed scope extensions in Plan for review; demonstrate preferred-core and pool-mask failures on main.
 
-* TODO Complete topology facts
+Baseline synthetic cases fail on the assigned base: preferred-core UI
+placement retains only CPUs 0 and 6 instead of all six fast siblings, and
+the pool includes CPUs outside the inherited mask.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a188a4-84be-77d0-81f7-1b5225f98224
+:ADDED: [2026-10-29 Thu 10:10]
+:END:
+Concept search found =pool_mask= and =UiAffinity::plan= each classify only
+exact maximum frequency as fast; =read_topology= supplies both. The cold
+=interaction_details::cpu_label= separately makes the same exact-maximum
+claim, while its frequency table is also used for raw frequency display.
+[[file-rev:60f0b933:src/worker/affinity.rs][The affinity owner]] remains the sole placement and class authority; remove
+unsupported class labels from reports while retaining raw frequency display.
+No other CPU-class decision appeared in the concept search.
+
+Bootstrap captures the optional pool plan during environment capture, before
+UI capture and application. UI application preserves the original mask for
+later pool, dedicated, service and child restoration; pool threads restore
+that mask before applying the captured pool plan. Capture topology and the
+original inherited mask once before narrowing, feed both plans from those
+facts, and propagate a topology failure once through the existing startup
+warning. At pool application intersect the captured plan with the thread's
+current effective mask and decline a result below two CPUs. Keep exact
+apply/readback/restore semantics and never submit an empty mask.
+
+Use complete capacity facts first: equal capacities mean uniform, while the
+maximum capacity forms the fast class and lower capacities the slow class.
+With absent or partial capacity, require known nonzero frequencies for all
+online CPUs; uniform frequencies mean uniform, otherwise split sorted distinct
+values at the unique largest adjacent gap. A tied largest gap declines the
+plan. Check sibling class consistency by package and core, including across
+packages; conflicting siblings decline classification. Capacity wins over
+frequency disagreement, including uniform capacity with preferred boost
+frequencies. Frequency grouping is a heuristic, not proof of core type.
+Intersect both plans with the original inherited mask before admission; count
+usable physical cores and retain existing four-core and two-pool-CPU minima.
+Uniform hosts retain the pool's first-core exclusion, restricted to usable
+CPUs. Missing or insufficient intersections decline placement.
+
+Make the sole reader fallible with an injected root: distinguish offline CPUs,
+optional missing capacity or frequency, and invalid or unreadable required
+online, package and core facts; reject malformed IDs and inconsistent snapshots.
+Use the existing machine and isolated fixtures to first demonstrate the
+preferred-frequency and restricted-pool failures on the base, then cover the
+policy matrix, reader errors, and later-thread confinement without mutating the
+shared runner. The accepted facade, bootstrap and diagnostic extensions are
+limited to the card's stated seams. Update routed affinity documentation, run
+the required checks and the one core-18 fast instruction guard, and inspect
+changed diagnostic text and screenshots at both widths.
+
+
+** Plan review 2026-10-29
+:PROPERTIES:
+:ID: org:01a188ab-a6c0-765b-adcd-4c0a44afe928
+:ADDED: [2026-10-29 Thu 10:18]
+:END:
+Verdict: proceed at base =60f0b933=; zero blocking defects. Plan acceptance
+only; no builds, tests, measurements, affinity calls or environment mutations
+were performed.
+
+Duplication first: [[file-rev:60f0b933:src/worker/affinity.rs][affinity.rs]] remains the one class authority for both pure planners.
+Removing the independent class wording from
+[[file-rev:60f0b933:src/tui/interaction_details.rs][cpu_label]] while retaining raw frequency is explicitly permitted by the
+card and avoids another classifier. The approved facade, bootstrap and
+annotation seams cover the proposed work; no new scheduler or owner is needed.
+
+The policy is explicit: complete capacity wins, uniform capacity stays
+uniform despite boost differences, and absent/partial capacity falls back
+only with complete nonzero frequency facts. Split distinct frequencies at
+the unique largest gap; tied gaps decline. Sibling classes use package/core
+identity, so repeated core IDs in different packages do not become siblings.
+The synthetic matrix must retain preferred maxima, disagreement, missing
+facts, ambiguity, SMT and multi-package cases; do not resolve a new ambiguous
+case by inventing hardware types.
+
+The plan captures original placement before UI narrowing and intersects both
+plans with that mask. At the actual pool-application boundary, additionally
+intersect with the effective mask and decline fewer than two CPUs. Include a
+case where that effective mask is narrower than the captured mask; a startup
+intersection alone is insufficient. Preserve existing restoration wiring,
+apply/readback/restore behavior and usable-core minima. If those guarantees
+need paths beyond the approved seams, stop and list the remaining paths.
+
+The fallible injected-root reader distinguishes offline CPUs and absent
+optional facts from failed required enumeration/topology and inconsistent
+snapshots. Propagating one startup warning must leave the viewer/workers
+usable. Sharing capture must preserve non-TUI isolation and default-off pool
+behavior, rather than introducing unconditional topology work into ordinary
+CLI dispatch.
+
+The planned base-failing machine, restricted-mask and reader regressions,
+existing isolated child/thread harness, single overhead guard and changed
+UI diagnostics checks match the gates. Only child processes may mutate
+affinity or their environment; pure fixtures stay in the shared runner.
+The supervisor has accepted the listed scope extensions. All remaining
+ambiguity, sibling-conflict, dynamic-replanning, scope and finite-budget stop
+rules remain binding, and implementation evidence is still required.
+
+* DONE Complete topology facts
 :PROPERTIES:
 :ID: org:01a18898-c054-7372-80bb-dc8efe85b886
 :ADDED: [2026-10-29 Thu 09:57]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-29 Thu 10:34] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a188a3-ea6c-7880-a086-c2f884b8648a
+:END:
 
 Extend the sole sysfs reader with optional capacity and explicit required-fact failures, using injected-root fixtures. Preserve non-Linux and ordinary missing-cpufreq behavior without silently treating missing online CPUs as a complete topology.
 
-* TODO Constrained shared plans
+The reader checks the global online list against the enumerated directories
+and per-CPU states, rereads the captured facts, and rejects missing required
+facts or inconsistent snapshots. Optional absent facts remain distinct from
+read failures. Injected-root cases cover missing online core facts, offline
+CPUs, disagreement and invalid IDs.
+
+* DONE Constrained shared plans
 :PROPERTIES:
 :ID: org:01a18898-c054-7372-80bb-dc8d71fa3dcc
 :ADDED: [2026-10-29 Thu 09:57]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-29 Thu 10:34] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a188a3-ea6c-7880-a086-c2f884b8648a
+:END:
 
 Replace duplicate class decisions with the reviewed shared owner, constrain pool capture/application to inherited CPUs, and use existing restoration/diagnostic routes. Extend synthetic and isolated tests, including the report annotation seam if needed.
 
-* TODO Acceptance evidence
+The affinity owner supplies one capacity-first classification to both pure
+plans. The pool captures the startup mask and intersects its plan again with
+the applying thread's effective mask. Reports retain observed maximum
+frequency without making an independent class claim. Synthetic cases cover
+the reviewed ambiguity and topology matrix; isolated processes cover
+restricted pool capture, later pool threads, restoration and narrower masks.
+
+
+** Review 2026-10-29
+:PROPERTIES:
+:ID: org:01a188cb-f675-72b7-a9dc-620ca0d43f2a
+:ADDED: [2026-10-29 Thu 10:53]
+:END:
+Verdict for =434a876a=: fix first on the test-isolation gate below. No new
+production correctness or duplication defect found. One pre-existing P2
+remains in the affinity tests covered by this card's explicit gate.
+
+Pre-existing gate issue:
+1. P2, [[file-rev:630d2895:src/worker/affinity/tests.rs][affinity/tests.rs:188-193]]: failed_placement_retains_the_inherited_mask
+   runs outside isolated. The oversized mask fails before the requested
+   syscall, but apply_or_restore then calls pin on the saved inherited mask,
+   which executes sched_setaffinity in the shared test runner. Reproduction
+   is that test's existing error path; it writes the mask even though the
+   expected effective mask is unchanged. Wrap it in the existing isolated
+   process fixture, retaining both the error and restored-mask assertions.
+   This issue predates the patch, but the card requires no affinity writes
+   in the shared runner. It was not executed in this review's shared suite.
+
+Duplication first: classify in
+[[file-rev:630d2895:src/worker/affinity.rs][the affinity owner]] supplies both planners. Reports remove the independent
+exact-maximum class claim and retain raw frequency. Existing machine and
+isolated fixtures are reused; the patch stays inside the approved affinity,
+facade, startup error-plumbing, diagnostic and documentation seams.
+
+Complete positive capacities take precedence, including uniform capacity
+with boost differences. The fallback requires known nonzero frequencies
+and rejects tied largest gaps and crossed sibling classes. Both pure plans
+use the inherited mask and usable-core minima; pool application additionally
+intersects the effective mask, declines fewer than two CPUs, and uses exact
+apply/readback/restore. Existing worker/dedicated/child restoration wiring
+is unchanged. New mask-changing tests execute only in isolated children;
+no new shared-runner environment mutation appeared.
+
+The reader rejects missing required facts, enumeration/online disagreement,
+malformed IDs and changed captures; absent optional capacity/frequency stays
+distinct. Captured pool topology is reused by UI planning, and failure
+propagates through one startup warning without blocking work. Default-off
+pool capture remains lazy for ordinary non-TUI dispatch.
+
+Reinstating exact-maximum selection and unconfined pool selection made the
+two synthetic regressions fail: only CPUs 0 and 6 remained fast, and the
+pool escaped the supplied mask. Restoring the candidate made the focused
+classification, reader, restricted/isolated application and CPU-label checks
+pass. This verifies the mechanisms behind the recorded main failures.
+Temporary source mutations were restored. Formatting and diff whitespace
+checks passed; final workspace/clippy success is recorded by the worker and
+was not independently rerun. The recorded instruction guard predates the
+final navigation rebase and is an overhead guard, not real-host latency
+evidence. No measurement was run here.
+
+At 100 and 54 columns a child-local injected sysfs enumeration failure, with
+pool opt-in and UI affinity enabled, produced exactly one readable warning
+and still opened the document. Actual interaction details showed the measured
+frequency without a faster/slower class claim. All four screenshots were
+opened: tables, wrapping and warning text were legible. Private viewers and
+scratch artifacts were cleaned up.
+
+* DONE Acceptance evidence
 :PROPERTIES:
 :ID: org:01a18898-c054-7372-80bb-dc8caaec26d3
 :ADDED: [2026-10-29 Thu 09:57]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-29 Thu 10:44] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a188a3-ea6c-7880-a086-c2f884b8648a
+:END:
 
 Update affinity docs, complete the single instruction guard and required checks, and inspect changed diagnostics at both widths. Record policy limits and any unresolved hardware ambiguity before ready.
+
+The fixes are =630d2895= and =442bbccc=. The review follow-up isolates the
+failed-placement test in the existing child fixture, preserving both
+assertions. Formatting, strict clippy, focused tests and the full workspace
+suite pass on the final rebased tip. No new measurement was run for the
+test-only follow-up.
+
+The single fast instruction guard passed on core 18, comparing =734578ea=
+with =9ef60ce6= using Rust 1.99.0 and the interleaved A/A null. Main advanced
+after that comparison began; the final rebase adds unrelated navigation work.
+Pinning can suppress automatic placement, so the guard checks instruction
+overhead and does not establish real-host placement latency.
+
+The expected interaction-path effect is zero added per-frame or per-input
+work; topology collection and classification are startup-only. The frequency
+gap is a heuristic and cannot establish hardware type. At 100 and 54 columns,
+the interaction details showed the measured frequency without a class claim.
+An injected sysfs read failure produced one readable warning in the log and
+the viewer continued at both widths; screenshots were opened and inspected.
 
 * COMMENT grooming
 :PROPERTIES:
