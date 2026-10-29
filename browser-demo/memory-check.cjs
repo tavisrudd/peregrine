@@ -1,11 +1,41 @@
 // Observe fixed-data preview reuse in the direct Wasm viewer.
-const {chromium} = require('playwright-core');
 const {writeFile} = require('node:fs/promises');
 const assert = require('node:assert/strict');
+function reusesCapacity(memory) {
+    return memory.length >= 3 && memory.every(Number.isFinite) &&
+        memory.at(-1)-memory[1] <= 16*1024;
+}
+
+if (process.env.NODE_TEST_CONTEXT) {
+    const {test} = require('node:test');
+    const {spawnSync} = require('node:child_process');
+    test('reuse requires finite peaks and bounded growth after warm-up', () => {
+        for (let rounds=3; rounds<=25; rounds++) {
+            const peaks = Array.from({length:rounds}, (_,i) => i*(16*1024+1));
+            assert.equal(reusesCapacity(peaks), false, `growing peaks with ${rounds} rounds`);
+            assert.equal(reusesCapacity(Array(rounds).fill(1024)), true);
+            for (let round=0; round<rounds; round++) {
+                const missing = Array(rounds).fill(1024);
+                missing[round] = Math.max(...[]);
+                assert.equal(reusesCapacity(missing), false, `missing samples in round ${round+1}`);
+            }
+        }
+        assert.equal(reusesCapacity([1024, 1024]), false);
+    });
+    test('reuse option rejects two rounds before starting the browser', () => {
+        const result = spawnSync(process.execPath, [__filename, '--rounds=2', '--require-reuse'], {
+            encoding:'utf8', env:{...process.env, NODE_TEST_CONTEXT:''},
+        });
+        assert.notEqual(result.status, 0);
+        assert.match(result.stderr, /--require-reuse requires at least 3 rounds/);
+    });
+} else {
 const url = process.argv.slice(2).find(arg=>!arg.startsWith('--')) || 'http://localhost:18728';
 const scrolling = process.argv.includes("--scroll");
 const rounds = Number(process.argv.find(arg=>arg.startsWith('--rounds='))?.split('=')[1] || 3);
 assert.ok(Number.isInteger(rounds) && rounds >= 2 && rounds <= 25, 'Use --rounds=2 through --rounds=25');
+assert.ok(!process.argv.includes('--require-reuse') || rounds >= 3, '--require-reuse requires at least 3 rounds');
+const {chromium} = require('playwright-core');
 const marks = [];
 function screen() {
     return Array.from({length:demo.terminal.rows}, (_,i) =>
@@ -111,7 +141,7 @@ function screen() {
         console.log(JSON.stringify({rounds,key_marks:marks,round_peak_kib:memory,source:report.memory.source,
             presented:latencies.length,p50_us:percentile(.5),p95_us:percentile(.95),p99_us:percentile(.99)}));
         if (process.argv.includes('--require-reuse')) {
-            assert.ok(memory.at(-1)-memory[1] <= 16*1024, 'Repeated fixed-data preview cycles must reuse capacity after warm-up');
+            assert.ok(reusesCapacity(memory), 'Every round needs a finite memory peak and repeated fixed-data preview cycles must reuse capacity after warm-up');
         }
         if (process.argv.includes('--allocator-stats')) {
             await page.keyboard.press('Control+g');
@@ -123,3 +153,5 @@ function screen() {
     } catch (error) { console.error(error); if (page) console.error('LAST SCREEN',await page.evaluate(screen)); if(page) console.error('INPUTS',await page.evaluate(() => demo.inputs)); throw error; }
     finally { await browser.close(); }
 })().catch(() => process.exitCode=1);
+
+}

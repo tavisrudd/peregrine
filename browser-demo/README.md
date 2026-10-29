@@ -128,7 +128,9 @@ NODE_PATH=~/.cache/org-view/browser-automation/node_modules \
 Capacity is neither live allocation nor browser RSS. `OV_MEMORY_REPORT` retains
 the diagnostic JSON outside the checkout. The reuse assertion allows bounded
 warming of the viewer and diagnostic rings; it detects recurring arena growth
-across identical cycles.
+across identical cycles. It requires at least three rounds and a finite memory
+peak in every round, comparing the last peak with the second round. Its
+predicate and argument checks run with `node --test browser-demo/memory-check.cjs`.
 
 The separate allocator probe compares same-thread frees, thread exit,
 cross-thread ownership transfer, and bulk allocations with known block lifetimes:
