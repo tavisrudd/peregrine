@@ -76,7 +76,6 @@ lowest risk to highest.
 - [[file:../C960/index.org][C960]] — Post-presentation admission reaches overlay entry windows.
 - [[file:../C678/index.org][C678]] — Window restore unfolds a folded heading in shared folds.
 - [[file:../C828/index.org][C828]] — Affinity planning on preferred-core hosts and inherited masks.
-- [[file:../C830/index.org][C830]] — TODO declarations from keyword elements.
 - [[file:../C831/index.org][C831]] — Glyph-aware word and label cuts.
 - [[file:../C834/index.org][C834]] — Lossless generated example rows and file links.
 - [[file:../C835/index.org][C835]] — Query sources through the snapshot loader.
