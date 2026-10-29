@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C959
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C761 question 2026-10-27: no generic capacity API for document and source providers held by Preview
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 709ab492-e1e9-4f79-acb0-dff21820886f
 :ID: org:01a180fa-cd69-751a-aa16-a722172733f0
 :ADDED: [2026-10-27 Tue 22:28]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-28 Wed 17:22]
+  Agent: opus-5.5-medium
+  Session-ID: ae075190-c8d5-4080-8a29-7c58f8dc9ae8
 :END:
 #+title: C959 — Retained-bytes capability for preview providers
 #+date: 2026-10-27
