@@ -1297,3 +1297,19 @@ fn captured_palettes_share_concurrently_and_separate_styling_inputs() {
     ));
     assert!(Arc::ptr_eq(&palettes[0], &capture_palette(NAMES, base)));
 }
+
+#[test]
+fn palette_cache_is_bounded_and_eviction_preserves_borrowed_tables() {
+    let mut cache = VecDeque::new();
+    let mut held = Vec::new();
+    for index in 0..=PALETTE_CACHE_LIMIT {
+        let name: &'static str = Box::leak(format!("eviction-test-{index}").into_boxed_str());
+        let names: &'static [&'static str] = Box::leak(vec![name].into_boxed_slice());
+        held.push((names, cached_palette(&mut cache, names, Default::default())));
+    }
+    assert_eq!(cache.len(), PALETTE_CACHE_LIMIT);
+    assert!(!cache.iter().any(|(_, names, _)| *names == held[0].0));
+    let rebuilt = cached_palette(&mut cache, held[0].0, Default::default());
+    assert!(!Arc::ptr_eq(&held[0].1, &rebuilt));
+    assert_eq!(cache.len(), PALETTE_CACHE_LIMIT);
+}

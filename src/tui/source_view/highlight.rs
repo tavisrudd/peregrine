@@ -107,6 +107,14 @@ fn capture_palette(
     let mut cache = PALETTES
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
+    cached_palette(&mut cache, names, colours)
+}
+
+fn cached_palette(
+    cache: &mut VecDeque<PaletteEntry>,
+    names: &'static [&'static str],
+    colours: SyntaxColours,
+) -> Arc<ts_colour::Palette> {
     if let Some(index) = cache
         .iter()
         .position(|(key, captures, _)| *key == colours && *captures == names)
