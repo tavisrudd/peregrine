@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C973
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C854 re-review (codex-3, 2026-10-29)
 :CREATED_BY: opus-5.5-medium
@@ -58,6 +58,10 @@ CLOCK: [2026-10-29 Thu 15:52]--[2026-10-29 Thu 15:55] => 0:03
 - Clock-out [2026-10-29 Thu 15:55]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Card state STARTED → DONE [2026-10-29 Thu 16:03]
+  Note: ac9e9374..7cc0b2d3
+  Agent: opus-5.5-medium
+  Session-ID: 247d8ca2-7c8d-4f47-b1f9-8e789f939a22
 :END:
 #+title: C973 — Native Org fold ranges end at a protected leading star
 #+date: 2026-10-29
