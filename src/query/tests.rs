@@ -90,3 +90,83 @@ fn all_hidden_files_keep_the_original_fallback_and_file_metadata_policy() {
         .unwrap()
         .contains("duplicate property CARD_ID"));
 }
+
+#[test]
+fn member_loading_preserves_limits_and_utf8_diagnostics() {
+    let fixture = crate::test_fixtures::FixtureDir::new(&[("member.org", b"ok")]);
+    let path = fixture.path().join("member.org");
+    let permit = WorkerPermit::for_test();
+    assert_eq!(source_text(&load(&permit, &path).unwrap()), "ok");
+    std::fs::write(&path, vec![b'x'; MAX_FILE]).unwrap();
+    assert!(load(&permit, &path).is_ok());
+    std::fs::write(&path, vec![b'x'; MAX_FILE + 1]).unwrap();
+    assert_eq!(
+        load(&permit, &path).err().unwrap(),
+        format!("{}: file exceeds 4 MiB query budget", path.display())
+    );
+    std::fs::write(&path, [0xff]).unwrap();
+    assert_eq!(
+        load(&permit, &path).err().unwrap(),
+        String::from_utf8(vec![0xff]).unwrap_err().to_string()
+    );
+    assert_eq!(
+        load(&permit, fixture.path()).err().unwrap(),
+        format!(
+            "{}: query source is not a regular file",
+            fixture.path().display()
+        )
+    );
+}
+
+#[test]
+fn member_loading_rejects_descriptor_replacement() {
+    let fixture = crate::test_fixtures::FixtureDir::new(&[
+        ("member.org", b"original"),
+        ("replacement.org", b"replaced"),
+    ]);
+    let path = fixture.path().join("member.org");
+    let replacement = fixture.path().join("replacement.org");
+    let saved = fixture.path().join("saved.org");
+    let result = load_with(&WorkerPermit::for_test(), &path, |path, permit, limit| {
+        std::fs::rename(path, &saved)?;
+        std::fs::rename(&replacement, path)?;
+        crate::loading::read_file_snapshot_bounded_after(path, permit, limit, || {
+            std::fs::rename(&saved, path).unwrap();
+        })
+    });
+    assert_eq!(
+        result.err().unwrap(),
+        format!("{}: source changed during evaluation", path.display())
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn member_replaced_by_fifo_is_rejected_without_blocking() {
+    use std::os::unix::ffi::OsStrExt;
+    let fixture = crate::test_fixtures::FixtureDir::new(&[("member.org", b"original")]);
+    let path = fixture.path().join("member.org");
+    let fifo = fixture.path().join("pipe");
+    let name = std::ffi::CString::new(fifo.as_os_str().as_bytes()).unwrap();
+    // SAFETY: name is a valid C path and the mode is restricted.
+    assert_eq!(unsafe { libc::mkfifo(name.as_ptr(), 0o600) }, 0);
+    let member = path.clone();
+    let job = crate::worker::WorkerJob::spawn("Reject query FIFO", move |permit| {
+        load_with(permit, &member, |path, permit, limit| {
+            std::fs::rename(fifo, path)?;
+            crate::loading::read_file_snapshot_bounded(path, permit, limit)
+        })
+        .map(|_| ())
+    });
+    let (send, receive) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = send.send(job.wait_result());
+    });
+    let result = receive
+        .recv_timeout(std::time::Duration::from_secs(2))
+        .expect("query FIFO open blocked");
+    assert_eq!(
+        result.err().unwrap(),
+        format!("{}: query source is not a regular file", path.display())
+    );
+}

@@ -11,6 +11,29 @@ use std::{
     sync::Arc,
 };
 
+/// Failures produced by snapshot validation; other I/O errors have no tag.
+#[derive(Debug)]
+pub(crate) enum SnapshotError {
+    TooLarge,
+    NotRegular(String),
+    Changed,
+}
+
+impl std::fmt::Display for SnapshotError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::TooLarge => f.write_str("File exceeds snapshot byte limit"),
+            Self::NotRegular(message) => f.write_str(message),
+            Self::Changed => f.write_str("File changed while loading; try C-l again"),
+        }
+    }
+}
+impl std::error::Error for SnapshotError {}
+
+pub(crate) fn snapshot_error(error: &io::Error) -> Option<&SnapshotError> {
+    error.get_ref()?.downcast_ref()
+}
+
 /// Capture ordinary disk text and the generation that supplied it. The
 /// opened descriptor, its final state and the path must all name one file
 /// generation before bytes can be published.
@@ -28,11 +51,20 @@ pub(crate) fn read_file_snapshot_bounded(
     permit: &WorkerPermit,
     max_bytes: usize,
 ) -> io::Result<Arc<ResourceData>> {
+    read_file_snapshot_bounded_after(path, permit, max_bytes, || {})
+}
+
+pub(crate) fn read_file_snapshot_bounded_after(
+    path: &Path,
+    permit: &WorkerPermit,
+    max_bytes: usize,
+    after_read: impl FnOnce(),
+) -> io::Result<Arc<ResourceData>> {
     read_file_snapshot_after(
         path,
         permit,
         |file, permit| read_raw_checked_bounded(file, permit, Some(max_bytes)),
-        || {},
+        after_read,
     )
 }
 
@@ -138,7 +170,10 @@ fn read_file_snapshot_with_origin(
         } else {
             "not a regular file".to_owned()
         };
-        return Err(io::Error::new(io::ErrorKind::InvalidInput, message));
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            SnapshotError::NotRegular(message),
+        ));
     }
     let bytes = read(&mut file, permit)?;
     after_read();
@@ -155,9 +190,7 @@ fn read_file_snapshot_with_origin(
     if stamp != crate::resource::FileStamp::from_metadata(&before)
         || stamp != crate::resource::FileStamp::from_metadata(&current)
     {
-        return Err(io::Error::other(
-            "File changed while loading; try C-l again",
-        ));
+        return Err(io::Error::other(SnapshotError::Changed));
     }
     let mut resource = ResourceData::from_file_snapshot(bytes, &backing, stamp);
     Arc::get_mut(&mut resource)
@@ -208,7 +241,7 @@ pub(crate) fn read_raw_checked_bounded(
         if maximum.is_some_and(|maximum| count > maximum.saturating_sub(bytes.len())) {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
-                "File exceeds snapshot byte limit",
+                SnapshotError::TooLarge,
             ));
         }
         if let Some(maximum) = maximum {

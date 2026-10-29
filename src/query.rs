@@ -377,44 +377,33 @@ fn containing(
 }
 
 fn load(permit: &WorkerPermit, path: &Path) -> Result<Arc<Source>, String> {
-    use std::io::Read;
+    load_with(permit, path, crate::loading::read_file_snapshot_bounded)
+}
+
+fn load_with(
+    permit: &WorkerPermit,
+    path: &Path,
+    read: impl FnOnce(
+        &Path,
+        &WorkerPermit,
+        usize,
+    ) -> std::io::Result<Arc<crate::resource::ResourceData>>,
+) -> Result<Arc<Source>, String> {
     permit.check()?;
-    let metadata = std::fs::metadata(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    if !metadata.is_file() {
-        return Err(format!(
-            "{}: query source is not a regular file",
-            path.display()
-        ));
-    }
-    let mut bytes = Vec::new();
-    std::fs::File::open(path)
-        .map_err(|e| format!("{}: {e}", path.display()))?
-        .take((MAX_FILE + 1) as u64)
-        .read_to_end(&mut bytes)
-        .map_err(|e| format!("{}: {e}", path.display()))?;
-    if bytes.len() > MAX_FILE {
-        return Err(format!(
-            "{}: file exceeds 4 MiB query budget",
-            path.display()
-        ));
-    }
-    let after = std::fs::metadata(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    if crate::resource::FileStamp::from_metadata(&metadata)
-        != crate::resource::FileStamp::from_metadata(&after)
-    {
-        return Err(format!(
-            "{}: source changed during evaluation",
-            path.display()
-        ));
-    }
-    let text = String::from_utf8(bytes).map_err(|e| e.to_string())?;
+    let resource = read(path, permit, MAX_FILE).map_err(|error| {
+        use crate::loading::SnapshotError;
+        let message = match crate::loading::snapshot_error(&error) {
+            Some(SnapshotError::TooLarge) => "file exceeds 4 MiB query budget".to_owned(),
+            Some(SnapshotError::NotRegular(_)) => "query source is not a regular file".to_owned(),
+            Some(SnapshotError::Changed) => "source changed during evaluation".to_owned(),
+            None => error.to_string(),
+        };
+        format!("{}: {message}", path.display())
+    })?;
+    resource.text().map_err(|error| error.to_string())?;
     Ok(Arc::new(Source {
         path: path.to_owned(),
-        resource: crate::resource::ResourceData::from_file_snapshot(
-            text.into_bytes(),
-            path,
-            crate::resource::FileStamp::from_metadata(&after),
-        ),
+        resource,
     }))
 }
 

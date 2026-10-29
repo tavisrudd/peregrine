@@ -162,7 +162,9 @@ inputs count toward the query byte budget.
 
 - [[file-rev:78f05652:src/query.rs][src/query.rs]]: serial property indexing, evaluation and table/list projection.
   The active mode supplies host block/entry syntax; only member loading selects
-  a mode by filename. Query records retain generic immutable source snapshots.
+  a mode by filename. Query members use the shared bounded disk snapshot
+  transaction, with a 4 MiB limit and strict UTF-8 validation. Query records
+  retain generic immutable source snapshots.
   Query indexing and both canonical structure providers share
   =org_scan::is_comment_title=: exact uppercase =COMMENT= or =COMMENT=
   followed by an ASCII space. Query hiding retains the outermost hidden
