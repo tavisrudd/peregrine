@@ -74,7 +74,6 @@ lowest risk to highest.
 
 
 - [[file:../C848/index.org][C848]] — Mark label cancellation and highlighting cost.
-- [[file:../C851/index.org][C851]] — Disk log rotation and bounded shutdown across viewer processes.
 - [[file:../C853/index.org][C853]] — Browser memory reuse check with two rounds.
 - [[file:../C854/index.org][C854]] — Org fold planning work on the UI thread.
 - [[file:../C855/index.org][C855]] — Document draw copies the active link pulse.
