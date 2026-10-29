@@ -73,7 +73,6 @@ Duplication found by the code volume audit of 2026-10-27 comes first,
 lowest risk to highest.
 
 
-- [[file:../C848/index.org][C848]] — Mark label cancellation and highlighting cost.
 - [[file:../C853/index.org][C853]] — Browser memory reuse check with two rounds.
 - [[file:../C854/index.org][C854]] — Org fold planning work on the UI thread.
 - [[file:../C855/index.org][C855]] — Document draw copies the active link pulse.
