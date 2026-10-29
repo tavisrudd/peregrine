@@ -836,7 +836,11 @@ fn mjs_uses_the_typescript_grammar() {
 
 /// Tree-sitter rows for `source` in `path`'s mode, in the default
 /// colours; `whole` says whether a whole parse's runs are coming.
-fn tree_highlighter<'a>(source: &'a [u8], path: &Path, whole: bool) -> TreeHighlighter<'a> {
+pub(super) fn tree_highlighter<'a>(
+    source: &'a [u8],
+    path: &Path,
+    whole: bool,
+) -> TreeHighlighter<'a> {
     TreeHighlighter::new(
         source,
         None,
