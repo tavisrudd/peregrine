@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C841
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C364 bug hunt finding (2026-10-21)
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,42 @@
 :ID: org:01a161f2-4b48-778f-beb2-978d121166b8
 :ADDED: [2026-10-21 Wed 21:50]
 :END:
+:CLOCK:
+CLOCK: [2026-10-29 Thu 10:37]--[2026-10-29 Thu 10:38] => 0:01
+CLOCK: [2026-10-29 Thu 10:38]--[2026-10-29 Thu 10:39] => 0:01
+CLOCK: [2026-10-29 Thu 10:39]--[2026-10-29 Thu 10:51] => 0:12
+CLOCK: [2026-10-29 Thu 10:54]--[2026-10-29 Thu 10:58] => 0:04
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-29 Thu 10:37]
+  Agent: opus-5.5-medium
+  Session-ID: 247d8ca2-7c8d-4f47-b1f9-8e789f939a22
+- Clock-in [2026-10-29 Thu 10:37]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a188bc-eb60-7490-8962-853d8cfc8574
+- Clock-out [2026-10-29 Thu 10:38]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a188bc-eb60-7490-8962-853d8cfc8574
+- Clock-in [2026-10-29 Thu 10:38]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Clock-out [2026-10-29 Thu 10:39]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Clock-in [2026-10-29 Thu 10:39]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a188bc-eb60-7490-8962-853d8cfc8574
+- Clock-out [2026-10-29 Thu 10:51]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a188bc-eb60-7490-8962-853d8cfc8574
+- Clock-in [2026-10-29 Thu 10:54]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Clock-out [2026-10-29 Thu 10:58]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Card state STARTED → DONE [2026-10-29 Thu 11:05]
+  Note: 56202b2f
   Agent: opus-5.5-medium
   Session-ID: 247d8ca2-7c8d-4f47-b1f9-8e789f939a22
 :END:
@@ -54,20 +88,148 @@ Out of scope: link grammar and precedence, C757's prepared-row caching, and
 other link scanners.
 
 Done when:
-- [ ] A visited-byte regression that fails on main parses many bracket links
+- [X] A visited-byte regression that fails on main parses many bracket links
   with no URL, and with one URL at the end, and bounds the bytes searched
   linearly in the line length; no wall-time threshold.
-- [ ] Existing link facts, hidden ranges, hit columns and source proof are
+- [X] Existing link facts, hidden ranges, hit columns and source proof are
   unchanged for mixed bracket links and bare URLs.
 
 Stop and record if: the bracket search (=org_link_close=) shows the same
 repeated-suffix pattern on another input.
 
-* TODO Reused bare-URL candidate
+* DONE Reused bare-URL candidate
 :PROPERTIES:
 :ID: org:01a161f2-4b48-778f-beb2-978a5ea765d2
 :ADDED: [2026-10-21 Wed 21:50]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-29 Thu 10:51] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a188bc-eb60-7490-8962-853d8cfc8574
+:END:
 
 Keep the next bare-URL match, or the end of a failed search, across
 iterations and search again only once the cursor passes it.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a188bd-7011-737e-bd5f-84a0a415f3f6
+:ADDED: [2026-10-29 Thu 10:37]
+:END:
+The source comment parser in
+[[file-rev:a118ebdd:src/tui/source_view.rs][source_view.rs]] owns the
+link facts and projection shared by source producers. Its =next_bare_url=
+uses the renderer's =bare_url_len= grammar; =org_link_close= supplies bracket
+matching. The document scanners in =render.rs= and =render/fused.rs= have
+their own document-specific span handling, so this change extends the source
+comment owner and does not copy them. Existing source comment and projection
+tests cover facts, drawing, hits and source positions.
+
+Retain the next bare candidate, including a failed search, until the cursor
+passes it; then search from the new cursor. Preserve bracket precedence and
+recompute a candidate inside a consumed bracket. Bracket matching consumes a
+successful close and disables further bracket matching after failure, so its
+close search does not repeatedly scan a suffix. Extend the existing tests
+with counted bare-search bytes for many brackets, with and without a final
+URL, and mixed links that verify facts, hidden bytes, hits and projection
+proof. Keep grammar and producers unchanged.
+
+For N short bracket links, the current failed URL searches visit roughly
+N times half the line length; retaining the failed endpoint reduces that to
+one line scan. Run the focused tests, formatting, clippy, full workspace
+tests and the fast instruction guard on core 17; no wall-time runs.
+
+** Plan review 2026-10-29
+:PROPERTIES:
+:ID: org:01a188be-c615-716f-9ac0-9e9e6a2392d3
+:ADDED: [2026-10-29 Thu 10:39]
+:END:
+Verdict: proceed at base =a118ebdd=; zero blocking plan defects. No builds,
+tests or measurements were run.
+
+Duplication first: [[file-rev:a118ebdd:src/tui/source_view.rs][CommentLinks::parse_with_syntax and next_bare_url]] remain the shared
+source-comment owner. Retain a pending URL or a failed-search endpoint there;
+consume the existing renderer org_link_close and bare_url_len helpers without
+editing or copying their grammar. No producer-specific parser or second
+scanner is proposed, and the production paths fit the allowed scope.
+
+Preserve precedence by invalidating a URL whose start lies inside a consumed
+bracket, even if its computed end extends past that bracket. A failed URL
+search must remain cached through later bracket iterations. The proposed
+many-bracket/no-URL and final-URL counted cases match the acceptance gate;
+attach byte accounting to the actual search work, require failure on the
+unchanged base, and use no wall-time threshold. Extend the existing mixed
+comment-link and linked-line projection fixtures for facts, hidden ranges,
+hits and source proof instead of copying their setup. Keep observation
+hooks test-only or erased on the production path.
+
+The close-search stop rule was checked by inspection: a selected successful
+org_link_close result advances cursor beyond its close, and failure disables
+further close attempts. No repeated suffix traversal in that helper was
+identified. Grammar, C757 caching and other link scanners remain outside
+scope. The stated code/document checks and affected-path fast instruction
+guard remain implementation requirements.
+
+Pre-existing limitation: many bare URLs with no bracket opener repeatedly
+execute =raw[cursor..].find= on the absent opener, because the brackets flag
+is cleared only after a failed close. A comment consisting of repeated
+=https://x.org = exhibits that separate repeated-opener-search pattern.
+This is not repeated org_link_close work and is not introduced by caching
+bare candidates. Record it for separate scope review; do not silently widen
+this card or claim all comment-parser inputs become linear.
+
+** Result
+:PROPERTIES:
+:ID: org:01a188c9-9f1f-71f5-a6d0-797fc4d5cd08
+:ADDED: [2026-10-29 Thu 10:51]
+:END:
+The source comment parser retains the next bare URL or a failed search
+until the cursor passes it. Mixed links preserve their facts, hidden ranges,
+hit columns and projection proof. The visited-byte regression bounds the
+bare search for bracket-heavy comments with no URL or a final URL.
+
+Commit =bb7796f0= passes formatting, clippy, focused tests and the full
+workspace suite. The fast instruction guard on core 17 passed all six cases
+against =a118ebdd=, with its interleaved A/A null; this measures interaction
+instructions, not the pathological comment's elapsed time. No wall-time
+comparison was run.
+
+** Review 2026-10-29
+:PROPERTIES:
+:ID: org:01a188d0-812f-7056-889a-4e39d5ae98ca
+:ADDED: [2026-10-29 Thu 10:58]
+:END:
+Verdict for =bb7796f0=: land; zero new defects.
+
+Duplication first: CommentLinks retains one bare candidate in the existing
+parser, with a distinct cached failed-search state. The renderer's
+org_link_close and bare_url_len are consumed unchanged; no grammar copy or
+second producer parser was added. Observation uses the same search body
+with an erased no-op callback for normal parsing. Existing mixed-link,
+hidden-range/hit and linked-line projection fixtures are extended rather
+than copied.
+
+A candidate is refreshed when its start is behind cursor, so consuming a
+bracket invalidates an interior URL even if that URL had extended farther.
+A failed bracket close disables further close attempts and preserves a
+pending bare URL. The source and projection plumbing is unchanged.
+
+Reinstating the original per-iteration bare search made the counted
+regression fail: the 128-link/no-URL case searched 49,667 bytes, exceeding
+its linear bound. Restoring the candidate made the counted no-URL/final-URL
+cases and focused mixed-link facts, hidden bytes, hit columns and projection
+proof checks pass. This independently verifies the mechanism behind the
+required main failure. Temporary source changes were restored. Formatting
+and diff whitespace checks passed. The worker records final workspace,
+clippy and the named six-case fast guard against the merge-base; those were
+not rerun here. No wall-time measurement was performed.
+
+Private-terminal checks at 100 and 54 columns showed described bracket
+links and a bare URL together, plus a wrapped bracket-heavy comment. Both
+screenshots were opened: source colors, link faces and continuation rows
+aligned, hidden brackets stayed hidden, and opening a local comment link
+then returning preserved the source view.
+
+The separate repeated absent-opener search recorded in the Plan review
+remains pre-existing and outside this bounded fix. No new stop-rule case or
+additional pre-existing finding was identified.
