@@ -699,3 +699,45 @@ fn tab_folds_literal_heading_text_inside_the_published_root_body() {
         }
     }
 }
+
+#[test]
+fn protected_heading_text_uses_canonical_body_and_subtree_boundaries() {
+    let mut projection = crate::test_fixtures::protected_syntax_projection();
+    projection
+        .text
+        .to_mut()
+        .push_str("After literal.\n** Child\nChild body.\n* Sibling\nSibling body.\n");
+    let document =
+        crate::document::OutlineDocument::from_projection(&crate::mode::ORG_MODE, projection)
+            .unwrap();
+    let root = document.find("* Root").unwrap();
+    let section = document.section(root..document.len());
+    for (view, width) in [
+        (&document, 100),
+        (&document, 54),
+        (&section, 100),
+        (&section, 54),
+    ] {
+        let root = view.find("* Root").unwrap();
+        let mut app = App::from_document(view, Path::new("protected.org"), width, 30);
+        for (fold, body_visible, child_visible) in [
+            (Fold::Subtree, false, false),
+            (Fold::Body, false, true),
+            (Fold::Children, true, false),
+        ] {
+            let mut folds = Folds::new();
+            folds.set(root, Some(fold));
+            app.apply_folds(folds, FoldLanding::Heading);
+            let text = plain_rows(&app).join("\n");
+            for body in ["Literal body", "After literal."] {
+                assert_eq!(text.contains(body), body_visible, "{fold:?}: {text}");
+            }
+            assert_eq!(
+                text.contains("Child body."),
+                child_visible,
+                "{fold:?}: {text}"
+            );
+            assert!(text.contains("Sibling body."), "{fold:?}: {text}");
+        }
+    }
+}
