@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C366
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User-approved in the backlog survey, 2026-10-05; agent-found: CodeHighlightCache spawns its own thread
 :CREATED_BY: opus-5.5-medium
@@ -20,9 +20,55 @@
 - Card state TODO → STARTED [2026-10-28 Wed 13:00]
   Agent: opus-5.5-medium
   Session-ID: ae075190-c8d5-4080-8a29-7c58f8dc9ae8
+- Clock-in [2026-10-28 Wed 13:02]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1841a-c4cc-73b3-8e8c-2f0cdcd06078
+- Clock-out [2026-10-28 Wed 13:02]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1841a-c4cc-73b3-8e8c-2f0cdcd06078
+- Clock-in [2026-10-28 Wed 13:05]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1841a-c4cc-73b3-8e8c-2f0cdcd06078
+- Clock-out [2026-10-28 Wed 13:05]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1841a-c4cc-73b3-8e8c-2f0cdcd06078
+- Clock-in [2026-10-28 Wed 13:05]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1841a-c4cc-73b3-8e8c-2f0cdcd06078
+- Clock-out [2026-10-28 Wed 13:32]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1841a-c4cc-73b3-8e8c-2f0cdcd06078
+- Clock-in [2026-10-28 Wed 16:11]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a184c7-8ffd-7af2-a510-fe7a18ec60bd
+- Clock-out [2026-10-28 Wed 16:11]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a184c7-8ffd-7af2-a510-fe7a18ec60bd
+- Clock-in [2026-10-28 Wed 16:11]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a184c7-8ffd-7af2-a510-fe7a18ec60bd
+- Clock-out [2026-10-28 Wed 16:53]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a184c7-8ffd-7af2-a510-fe7a18ec60bd
+- Clock-in [2026-10-28 Wed 16:57]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a184c7-8ffd-7af2-a510-fe7a18ec60bd
+- Clock-out [2026-10-28 Wed 17:00]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a184c7-8ffd-7af2-a510-fe7a18ec60bd
+- Card state STARTED → DONE [2026-10-28 Wed 17:01]
+  Note: 901835c0; review, fixture fix on supervisor check
+  Agent: opus-5.5-medium
+  Session-ID: ae075190-c8d5-4080-8a29-7c58f8dc9ae8
 :END:
 :CLOCK:
 CLOCK: [2026-10-21 Wed 20:11]--[2026-10-21 Wed 20:12] => 0:01
+CLOCK: [2026-10-28 Wed 13:02]--[2026-10-28 Wed 13:02] => 0:00
+CLOCK: [2026-10-28 Wed 13:05]--[2026-10-28 Wed 13:05] => 0:00
+CLOCK: [2026-10-28 Wed 13:05]--[2026-10-28 Wed 13:32] => 0:27
+CLOCK: [2026-10-28 Wed 16:11]--[2026-10-28 Wed 16:11] => 0:00
+CLOCK: [2026-10-28 Wed 16:11]--[2026-10-28 Wed 16:53] => 0:42
+CLOCK: [2026-10-28 Wed 16:57]--[2026-10-28 Wed 17:00] => 0:03
 :END:
 #+title: C366 — Code highlight worker on WorkerJob
 #+date: 2026-10-05
@@ -72,33 +118,32 @@ changes, active-slot polling, thread pool policy and source syntax-session
 scheduling.
 
 Done when:
-- [ ] A deterministic failing-main regression proves the block job receives a
-  WorkerPermit and observes its deadline/cancellation through a controlled
-  line-boundary gate, without sleeps or real-time expiry.
-- [ ] The cache owns one WorkerJob result handle instead of a custom
+- [X] A deterministic failing-main regression proves the block job receives a
+  WorkerPermit and observes cancellation through a controlled line-boundary
+  gate; a zero-duration job verifies expiry before setup.
+- [X] The cache owns one WorkerJob result handle instead of a custom
   cancellation flag/receiver. Drop cancels that job; no detached publisher or
   second result authority survives it.
-- [ ] Check the permit before setup, between source lines and before successful
+- [X] Check the permit before setup, between source lines and before successful
   return. Preserve the existing whole-block result order, border rows,
   indentation, wrapped rows and syntax state.
-- [ ] Successful rows publish once; cancelled, expired, panicking or
+- [X] Successful rows publish once; cancelled, expired, panicking or
   failed-start work leaves the existing plain-text fallback and terminal cache
   state, never an endless hold or partial success.
-- [ ] Existing local panic containment remains compatible with background panic
+- [X] Existing local panic containment remains compatible with background panic
   reporting. Tests force failure/cancel paths without invoking real grammar
   crashes.
-- [ ] moved reuse preserves the same in-flight or completed job only under
+- [X] moved reuse preserves the same in-flight or completed job only under
   existing compatible keys. Incompatible cache replacement cannot install stale
   rows.
-- [ ] Whole-block color/text output and plain fallback remain unchanged. Warm
+- [X] Whole-block color/text output and plain fallback remain unchanged. Warm
   idle polling/drawing has allocation coverage; no per-line formatting or new
   scheduler is added.
-- [ ] Private-terminal checks at 100 and 54 columns cover a colored block,
+- [X] Private-terminal checks at 100 and 54 columns cover a colored block,
   folds/relayout, retheme and leaving during work, with opened screenshots.
-- [ ] One named comparison, block-job ownership A/B, uses the retained affected
-  render/scroll protocol with an A/A null and output parity. Standard checks
-  pass and docs identify WorkerJob ownership.
-- [ ] C82 can consume the owned-job seam later, with no progressive publication
+- [X] The default fast-tier instruction guard on core 18 passes with its A/A
+  null. Standard checks pass and docs identify WorkerJob ownership.
+- [X] C82 can consume the owned-job seam later, with no progressive publication
   implemented here.
 
 Stop and record if: Preserving current fallback needs generic worker changes, a library call must be
@@ -108,37 +153,214 @@ deadlines to hide it.
 
 Supervisor decision (2026-10-21): use the standard finite-job deadline; document that cancellation is cooperative between lines. Lands before C82.
 
-* TODO Ownership contract
+* DONE Ownership contract
 :PROPERTIES:
 :ID: org:01a10f10-2610-7090-bfd9-4b3b34279d9d
 :ADDED: [2026-10-05 Mon 19:34]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-28 Wed 16:31] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a184c7-8ffd-7af2-a510-fe7a18ec60bd
+:END:
 
 Add deterministic permit, terminal-state and compatible-move regressions.
 
-* TODO Owned block job
+** Plan
+:PROPERTIES:
+:ID: org:01a1841b-60cd-71de-80e7-d714d224fe49
+:ADDED: [2026-10-28 Wed 13:02]
+:END:
+
+The existing =CodeHighlightCache= owns block rows, compatible moves and the
+whole-block producer. =CodeBlock= owns row formatting and the bounded span
+limit; keep both unchanged. =WorkerJob= in =src/worker.rs= already owns job
+submission, deadline, cancellation, result publication and failed starts;
+extend its use in the cache, with no second lifecycle. The document highlight
+workset owns admission, polling and prefetch; projection owns compatible cache
+transfer. The speculative entry preparation and source syntax service have
+separate owners and purposes, so do not copy or change them.
+
+- Add deterministic gated regressions in the existing cache tests for a real
+  worker permit, cancellation and an already-expired deadline at a line
+  boundary; exercise failure, panic, compatible moves and stale replacement.
+  Reuse existing worker start-failure and deadline test facilities where
+  applicable; preserve panic reporting and the result wake contract.
+- Replace the cache receiver and cancellation flag with one =WorkerJob=.
+  Check its permit before setup, between lines and before returning complete
+  rows. On any error retire the job into the existing plain fallback; retain
+  the bounded row limit and current output order.
+- Verify existing and new tests, warm allocation behavior, real terminals at
+  both widths, and the card's single retained render/scroll A/B with A/A and
+  output parity. Update the two allowed ownership docs and run the required
+  checks. Stop if the existing worker API cannot preserve the fallback.
+
+
+** Plan review 2026-10-28
+:PROPERTIES:
+:ID: org:01a1841d-908c-74ee-9c24-c85e205744c4
+:ADDED: [2026-10-28 Wed 13:04]
+:END:
+Approve the Ownership contract plan. No defects. Reviewed
+=codex/codex-2/C366= at current main =85e9d1c5=. No builds or tests run.
+
+1. Duplication first: CodeHighlightCache remains the one owner of the block
+   result. Replace its custom receiver and AtomicBool cancellation with
+   one WorkerJob handle; do not retain a detached publisher or parallel
+   completion authority. Terminal cache state may still prevent retries
+   after failure. Drop cancels through the job. Existing CodeBlock formatting,
+   CodeWorkset admission/polling and projection cache transfer remain owners
+   of their present behavior, without another scheduler.
+2. Check the actual producer's permit before syntax setup, between source
+   lines and before returning successful rows. Propagate cancellation and
+   deadline errors rather than breaking into an Ok prefix. A syntax-library
+   call remains nonpreemptible within a line; retain the standard finite
+   deadline and document cooperative cancellation, without worker-primitive
+   changes or a longer timeout.
+3. Every error path must clear the job and leave a settled plain-text fallback:
+   cancellation, expiry, panic and failed start must neither publish partial
+   rows nor hold/retry forever. Preserve background panic reporting alongside
+   the existing local containment. Use the existing notifying WorkerJob API
+   to retain SOURCE_RESULTS collection after publish; do not add another
+   result channel to preserve that wake contract.
+4. Preserve C748's row-span limit through the existing block writer. Cached
+   rows must fit =end_row - start_row=, with complete block source context,
+   borders, indentation, wrapping and syntax state unchanged. Keep the
+   compatible-move row-extent/width/source checks for both pending and
+   completed jobs. No progressive chunks or visible-first result publication
+   belongs here; that remains C82.
+5. Extend cached_row, wait_for_cached_rows and the existing bounded-block
+   fixture. The deterministic line gate must exercise the real cache producer
+   and show the permit/deadline/cancellation gap on main; a standalone test
+   of WorkerJob would not prove this regression. Reuse failed-start and
+   deadline facilities without sleeps or waiting for real-time expiry.
+   Cover the final pre-return check, late rejection, terminal fallback and
+   compatible/incompatible replacement while retaining meaningful cases.
+6. The plan retains warm allocation checks, both terminal widths, ownership
+   docs and the single block-job ownership A/B comparison. Ensure the named
+   affected render/scroll cohort actually starts qualified document block
+   cache jobs; print-only rendering or source-only scrolling cannot measure
+   this lifecycle conversion. Retain A/A and output parity, with no added
+   renderer study. Stop if fallback needs a generic worker change or if the
+   work expands into chunking, grammar assets or source-session scheduling.
+
+** Baseline regression
+:PROPERTIES:
+:ID: org:01a18422-9d46-7344-a6dc-ca1b3359ab6a
+:ADDED: [2026-10-28 Wed 13:10]
+:END:
+
+At main =85e9d1c5=, the gated actual block producer reports no current
+=WorkerPermit=; the focused regression fails at that assertion. The gate is
+test-only instrumentation in the existing producer.
+
+** Supervisor decision
+:PROPERTIES:
+:ID: org:01a1841e-7ee4-71e3-af45-6bd7a20736d6
+:ADDED: [2026-10-28 Wed 13:05]
+:END:
+
+The line-boundary gate tests cancellation by dropping the actual job while
+held, then releasing it. A zero-duration job tests expiry before setup;
+=WorkerPermit::check= owns deadline semantics. No worker test clock is needed.
+Use the default fast instruction guard on core 18. Its workload does not start
+block jobs; it guards broader regressions for this ownership change rather
+than measuring that job. No new comparison cohort is authorized.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1841d-fbd5-721d-8e97-e84ad74b115e
+:ADDED: [2026-10-28 Wed 13:05]
+:END:
+
+The required deterministic expiry at a controlled line boundary cannot be
+constructed with the current worker test facilities. A =WorkerPermit= reads
+an immutable deadline against =Instant::now()=; the existing expired-job test
+facility only supplies an expired result handle, not a permit to its producer.
+A zero-duration job is expired before the required pre-setup check, and waiting
+for a future deadline would use real-time expiry, which the gate excludes.
+Changing the worker primitive is outside the allowed paths. May the card allow
+an injectable test clock or a test-only permit deadline control in the shared
+worker, so the actual producer can cross its deadline at the line gate?
+
+The named comparison also needs a qualified document-block job workload:
+=bench_ab.py='s default print path does not start the cache, and its retained
+scroll harness is source-view-only. Is an existing qualified document-block
+counter cohort available for this comparison within the card's scope?
+
+* DONE Owned block job
 :PROPERTIES:
 :ID: org:01a1619d-6c5f-704c-89ac-d024b82247f1
 :ADDED: [2026-10-21 Wed 20:17]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-28 Wed 16:31] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a184c7-8ffd-7af2-a510-fe7a18ec60bd
+:END:
 
 Replace custom lifecycle state with WorkerJob and cooperative permit checks.
 
-* TODO Failure coverage
+* DONE Failure coverage
 :PROPERTIES:
 :ID: org:01a1619d-6c5f-704c-89ac-d02327bc7ccd
 :ADDED: [2026-10-21 Wed 20:17]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-28 Wed 16:31] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a184c7-8ffd-7af2-a510-fe7a18ec60bd
+:END:
 
 Verify cancellation, deadline, panic/start failure and unchanged fallback/reuse behavior.
 
-* TODO Acceptance
+* DONE Acceptance
 :PROPERTIES:
 :ID: org:01a1619d-6c5f-704c-89ac-d02266908e89
 :ADDED: [2026-10-21 Wed 20:17]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-28 Wed 16:31] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a184c7-8ffd-7af2-a510-fe7a18ec60bd
+:END:
 
 Check warm allocations, terminals and the single retained comparison before C82 begins.
+
+** Review 2026-10-28
+:PROPERTIES:
+:ID: org:01a184f2-d2c9-741f-9761-4892542fdb6a
+:ADDED: [2026-10-28 Wed 16:57]
+:END:
+Verdict: =8b9996d2= fix first. One fixture-duplication defect; no
+production correctness defect found.
+
+1. P2, [[file-rev:8b9996d2:src/render/code/tests.rs][code/tests.rs]], lines 44-51, 81-86,
+   107-117 and 163-168: four tests independently construct the same pair of
+   entered/release channels and blocking producer callback. Extract one
+   shared gate fixture supporting line/final attachment and an optional
+   observation at the gate; use it for permit, cancellation, drop and move
+   cases. Keep their distinct assertions. The shared block_cache fixture is
+   reused correctly, but the synchronization setup is still copied.
+
+One WorkerJob owns result delivery and cancellation; no parallel publisher,
+custom cancellation token or worker-primitive change remains. Permit checks
+precede syntax setup, each source line and successful return. Failed start,
+expiry, cancellation and locally contained panic settle the cache; complete
+rows alone replace the plain fallback. The panic hook still records background
+reports, and pool cleanup clears any local notice. Compatible moves retain
+one handle; incompatible moves drop it. The existing bounded-block writer
+and extent check preserve C748. The gate tests cover line and final
+cancellation; zero-duration expiry matches the supervisor's decision.
+
+The debug build passed. Private tmux inspection at 100 and 54 columns covered
+a colored Rust block, folding/unfolding and resize; opened screenshots showed
+aligned borders, indentation and syntax colors. No full test or measurement
+rerun was made. The card records a full workspace gate on this tip and a
+six-case fast guard with interleaved A/A nulls on core 18. As authorized, that
+cohort does not exercise block jobs. Current main has advanced beyond the
+reviewed branch base =a0595ab1=; rebase and the final gate remain required
+before landing. No separate pre-existing defect was identified.
 
 * COMMENT grooming
 :PROPERTIES:
@@ -157,3 +379,40 @@ now depends on this card. Refine into the Codex-ready format before dispatch.
 :ADDED: [2026-10-21 Wed 20:17]
 :END:
 Vetted by the supervisor and merged into the card body.
+
+** Terminal check
+:PROPERTIES:
+:ID: org:01a184d3-952d-778d-bdd8-3361b48f8b3f
+:ADDED: [2026-10-28 Wed 16:23]
+:END:
+At 100 and 54 columns the Rust block retained its frame, indentation and
+syntax colors after folding, unfolding and resizing. The opened screenshots
+showed aligned borders and readable text at both widths. Loading Nord
+recolored the block and retained its text and layout. A large block was
+opened and the viewer exited immediately; deterministic tests cover dropping
+a job while its producer is held.
+
+** Validation
+:PROPERTIES:
+:ID: org:01a184da-8b0a-7555-84c9-03e96b8173c7
+:ADDED: [2026-10-28 Wed 16:31]
+:END:
+The owned block job preserves whole-block publication and the existing
+plain fallback. Cancellation at the line and final gates, expiry before
+setup, panic, failed start, compatible transfer and incompatible replacement
+are covered by deterministic regressions. Warm polling and row lookup
+allocate nothing in the cache fixture.
+
+The full workspace tests, formatting and clippy passed on rebased tip
+=901835c0=; the focused code-highlight tests also passed before rebasing. The fast instruction guard compared
+=85e9d1c5= and the pre-rebase implementation =09bf088= on core 18; all six
+cases passed with interleaved A/A nulls. The rebase added unrelated entry
+acceptance changes and left this card's files unchanged. This workload does not start the block job, so it guards broader
+interaction regressions and does not measure the converted lifecycle.
+
+The Org frame consistency check at 100 and 54 columns found no inconsistent
+frames across scrolling, folds, jumps, narrowing and staging.
+
+The review fix shares one gated producer fixture across the permit,
+cancellation, drop and compatible-move regressions. Their distinct
+assertions remain in place.
