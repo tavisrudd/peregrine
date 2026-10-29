@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C841
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C364 bug hunt finding (2026-10-21)
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc/agent:a31058d7d3078a5b6
 :ID: org:01a161f2-4b48-778f-beb2-978d121166b8
 :ADDED: [2026-10-21 Wed 21:50]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-29 Thu 10:37]
+  Agent: opus-5.5-medium
+  Session-ID: 247d8ca2-7c8d-4f47-b1f9-8e789f939a22
 :END:
 #+title: C841 — Linear comment link scan
 #+date: 2026-10-21
