@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C816
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: WAITING
 :MODE:     CONTRACT
 :ORIGIN:   Observed on C484, C769 and C800 workspace runs (2026-10-21)
 :CREATED_BY: opus-5.5-medium
@@ -95,6 +95,22 @@
 - Card state TODO → STARTED [2026-10-29 Thu 14:00]
   Agent: opus-5.5-medium
   Session-ID: 247d8ca2-7c8d-4f47-b1f9-8e789f939a22
+- Clock-in [2026-10-29 Thu 14:00]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18977-0191-7c72-a528-fbc7a3871f75
+- Clock-out [2026-10-29 Thu 14:42]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18977-0191-7c72-a528-fbc7a3871f75
+- Clock-in [2026-10-29 Thu 14:42]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18977-0191-7c72-a528-fbc7a3871f75
+- Clock-out [2026-10-29 Thu 14:50]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18977-0191-7c72-a528-fbc7a3871f75
+- Card state STARTED → WAITING [2026-10-29 Thu 14:51]
+  Note: Pulse palette growth fixed c4899fba (860aee68..c4899fba); close if no full-run failure by 2026-11-02
+  Agent: opus-5.5-medium
+  Session-ID: 247d8ca2-7c8d-4f47-b1f9-8e789f939a22
 :END:
 :CLOCK:
 CLOCK: [2026-10-21 Wed 20:03]--[2026-10-21 Wed 20:05] => 0:02
@@ -105,6 +121,8 @@ CLOCK: [2026-10-29 Thu 11:51]--[2026-10-29 Thu 11:52] => 0:01
 CLOCK: [2026-10-29 Thu 11:52]--[2026-10-29 Thu 12:00] => 0:08
 CLOCK: [2026-10-29 Thu 12:01]--[2026-10-29 Thu 12:07] => 0:06
 CLOCK: [2026-10-29 Thu 12:49]--[2026-10-29 Thu 12:58] => 0:09
+CLOCK: [2026-10-29 Thu 14:00]--[2026-10-29 Thu 14:42] => 0:42
+CLOCK: [2026-10-29 Thu 14:42]--[2026-10-29 Thu 14:50] => 0:08
 :END:
 #+title: C816 — Link preview zero-allocation test flakes in full workspace runs
 #+date: 2026-10-21
@@ -192,10 +210,15 @@ covered by the warm contract. Report evidence before widening production scope.
 
 Supervisor decision (2026-10-21): test-only unless a repeatable production allocation is identified; no threshold changes.
 
-* TODO Allocation attribution
+* DONE Allocation attribution
 :PROPERTIES:
 :ID: org:01a16185-e535-7457-9a5e-b5a0a8ba0ec3
 :ADDED: [2026-10-21 Wed 19:52]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-29 Thu 14:50] \\
+  Agent: opus-5.5-medium
+  Session-ID: 247d8ca2-7c8d-4f47-b1f9-8e789f939a22
 :END:
 
 Separate measured phases and capture readiness transitions without allocating in diagnostics.
@@ -372,6 +395,38 @@ Next lead (supervisor): a single late draw allocation with idle producers
 and no timers fits amortized growth of a buffer the draw path appends to,
 whose length depends on elapsed time or frame count (timing samples, scratch
 sized by accumulated content). Check draw-path pushes for capacity reuse.
+
+The empty-needle pulse on a nonempty canvas row deterministically grows the
+shared palette during composition. After one warm paint, driving the pulse
+clock in 16 ms steps causes one counted allocation at 48 ms: palette length
+increases from three to four and its hash-table capacity from three to seven.
+This establishes a production draw allocation without a producer transition.
+The initial reservation approach was superseded by the bounded pulse ramp below.
+
+The initial change reserved the existing palette's full ID capacity at creation;
+new background and blue-foreground pulse colours need no later storage growth.
+A clock-driven allocation regression covers both during the pulse ramp, and
+both original preview loops remain unchanged. The focused tests and full
+workspace suite pass at =860aee68=. The fast instruction guard on core 18
+passed on the second comparison; the first was inconclusive because its A/A
+spread exceeded the diagnostic limit. These comparisons cover warm motion,
+not the canvas creation time or the added retained memory. Frame consistency
+checks found no errors at 100 and 54 columns; wrapped source rows at 54 columns
+were only partially checked. These results do not prove that palette growth
+caused every earlier failure or settle producer readiness.
+
+The shared pulse clock now rounds its easing strength to 32 intervals, so
+background and blue-foreground colours repeat for the same underlay and theme.
+Canvas uses its original small palette again. A full warm animation sampled at
+4 ms intervals followed by a counted animation shifted by 2 ms allocated once
+on the unquantized code and zero times with the ramp. The preview fixture keeps
+both zero-allocation loops intact. At 100 and 54 columns, private-terminal
+captures showed the blue landing highlight and readable light foreground; the
+captured colour sequence rose and fell in small steps. Screenshots were opened
+at both widths. Focused tests, full workspace tests, the core 18 fast
+instruction guard, and Org jump frame checks passed at =c4899fba=. Palette
+growth remains a demonstrated candidate, not proof of the cause of every
+earlier failure.
 
 * TODO Exact warmup
 :PROPERTIES:
