@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C816
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: WAITING
 :MODE:     CONTRACT
 :ORIGIN:   Observed on C484, C769 and C800 workspace runs (2026-10-21)
 :CREATED_BY: opus-5.5-medium
@@ -43,11 +43,43 @@
 - Card state TODO → STARTED [2026-10-29 Thu 11:50]
   Agent: opus-5.5-medium
   Session-ID: 247d8ca2-7c8d-4f47-b1f9-8e789f939a22
+- Clock-in [2026-10-29 Thu 11:51]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18900-3b95-7550-982c-fb082da63c1f
+- Clock-out [2026-10-29 Thu 11:51]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18900-3b95-7550-982c-fb082da63c1f
+- Clock-in [2026-10-29 Thu 11:51]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Clock-out [2026-10-29 Thu 11:52]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Clock-in [2026-10-29 Thu 11:52]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18900-3b95-7550-982c-fb082da63c1f
+- Clock-out [2026-10-29 Thu 12:00]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18900-3b95-7550-982c-fb082da63c1f
+- Clock-in [2026-10-29 Thu 12:01]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18900-3b95-7550-982c-fb082da63c1f
+- Clock-out [2026-10-29 Thu 12:07]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18900-3b95-7550-982c-fb082da63c1f
+- Card state STARTED → WAITING [2026-10-29 Thu 12:09]
+  Note: Producer-state diagnostic landed 316827c8; cause unproved; waits for the next full-run failure message naming the outstanding producer
+  Agent: opus-5.5-medium
+  Session-ID: 247d8ca2-7c8d-4f47-b1f9-8e789f939a22
 :END:
 :CLOCK:
 CLOCK: [2026-10-21 Wed 20:03]--[2026-10-21 Wed 20:05] => 0:02
 CLOCK: [2026-10-23 Fri 18:44]--[2026-10-23 Fri 18:49] => 0:05
 CLOCK: [2026-10-23 Fri 19:07]--[2026-10-23 Fri 19:17] => 0:10
+CLOCK: [2026-10-29 Thu 11:51]--[2026-10-29 Thu 11:51] => 0:00
+CLOCK: [2026-10-29 Thu 11:51]--[2026-10-29 Thu 11:52] => 0:01
+CLOCK: [2026-10-29 Thu 11:52]--[2026-10-29 Thu 12:00] => 0:08
+CLOCK: [2026-10-29 Thu 12:01]--[2026-10-29 Thu 12:07] => 0:06
 :END:
 #+title: C816 — Link preview zero-allocation test flakes in full workspace runs
 #+date: 2026-10-21
@@ -184,6 +216,105 @@ both passed alone. It now fails in most full parallel runs.
 :END:
 
 Force the responsible interleaving or first-use transition and establish a failing-main regression.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a18900-ba30-7402-a7ed-1ed1d62749fe
+:ADDED: [2026-10-29 Thu 11:51]
+:END:
+The existing allocation counter is thread-local, and the named test already
+counts poll, draw, stage and commit separately. The shared preview engine owns
+candidate readiness, geometry and background admission through
+=ready_candidate=; =AuxiliaryPreview::settle_for_test= waits for ordinary
+readiness. Its existing test gates control load, validation and prefetch.
+=WindowPaint= stages and commits the same auxiliary paint used by the test;
+retained hover stays with the link companion. Extend the shared preview
+engine's test readiness or gate only if the identified transition needs it.
+
+1. Reuse the built lib test binary for at most ten parallel runs, recording
+   the failure rate. Trace the draw path and use bounded, allocation-free
+   attribution to identify the actual operation and producer transition.
+2. Force that transition with the existing gate where applicable, extending
+   its shared owner only as needed. Demonstrate a deterministic failure against
+   the old fixture; stop and record uncertainty if it cannot be forced.
+3. After review of the controlled fixture, prove provider and geometry
+   acknowledgement before warming the exact poll, draw, stage and commit
+   transaction. Preserve both zero-allocation loops and a positive allocation
+   control; retain separate cold-transition coverage where applicable.
+4. Run focused checks and repeated parallel validation within the stated run
+   budget, record the cause and results, and apply the normal gates for any
+   proven production fix. Stop for scope or contract conflicts.
+
+
+** Plan review 2026-10-29
+:PROPERTIES:
+:ID: org:01a18901-5bb8-714e-9e2e-6d9fadc24676
+:ADDED: [2026-10-29 Thu 11:52]
+:END:
+Accepted at =5bd7de82=; no defects found. No builds or runs.
+
+The plan treats the recorded one/two allocations as draw-phase failures in
+either loop. It first attributes the operation without allocating diagnostics,
+then forces the responsible late-result or first-use transition. Warmup changes
+come only after that controlled failure, so additional successful random runs
+cannot be mistaken for a demonstrated fix. The old fixture must fail under
+that control; inability to force the cause is the stated stop condition.
+
+[[file-rev:5bd7de82:src/tui/preview.rs][The existing preview readiness and gate owner]]
+remains the extension point; no parallel settle helper is proposed. Ordinary
+=settle_for_test= and =ready_for= alone do not prove all producer work has been
+acknowledged. Hold/release the identified producer through that owner before
+warming the exact poll/draw/stage/commit transaction. The existing styling
+settler is source-specific, so it is not a substitute for proof about this
+plain Org fixture.
+
+Both measured loops, retained-hover behavior, zero thresholds and a positive
+allocation control remain. Legitimate cold-transition cost keeps separate
+coverage. Reproduction and repeated parallel validation share the ten-run
+budget on a prebuilt test binary; no serialization, longer sleeps, skipped
+operations or speculative production changes are proposed. A repeatable
+production allocation must be recorded before taking the bounded production
+path and its normal gates.
+
+** Controlled fixture result
+:PROPERTIES:
+:ID: org:01a18909-1deb-71d2-a1a8-8510d06897c7
+:ADDED: [2026-10-29 Thu 12:00]
+:END:
+The draw allocation remains unproved. Five completed parallel runs of the
+already-built application test binary at =5bd7de82= all passed this test
+(0/5 failures); a sixth run was interrupted to run the controlled check. This
+sample does not explain the earlier repeated draw failures.
+
+The link preview loader creates a landing pulse. Its expiry changes the
+shared window painter's body-retention eligibility, so a temporary test-only
+probe forced the pulse active for the existing warm transaction and expired
+it before the measured frames. The focused test passed with zero allocations
+in both loops. This transition did not reproduce the reported failure; the
+probe was removed. Ordinary preview readiness and the producer acknowledgement
+contract remain unproved, and no deterministic failing-main regression was
+established. The stop rule applies; no fixture fix or production change is
+claimed.
+
+** Producer diagnostic
+:PROPERTIES:
+:ID: org:01a1890f-5e68-779b-b8e6-91b5674cf1bb
+:ADDED: [2026-10-29 Thu 12:07]
+:END:
+Commit =316827c8= records the shared preview owner's non-consuming producer
+snapshot before each counted phase and after a failed frame. The assertion
+identifies the frame and phase, and reports load, candidate, search, geometry
+and background readiness. Geometry and background are the existing aggregate
+owner queries; they do not identify every internal producer individually.
+
+Two parallel runs of the prebuilt instrumented application test binary passed
+(0/2 failures). The first began while another worker was compiling; the second
+began while its workspace test held the build slot. Neither reported outstanding
+work at the start. The focused test and full workspace test at =316827c8=
+passed with both shown candidates ready, their readiness proofs present, and
+all reported pending flags clear. These observations do not prove that a late
+result cannot occur on a failing run. No producer was forced, so the cause and
+the acknowledgement gate remain open; no warmup change is claimed.
 
 * TODO Exact warmup
 :PROPERTIES:
