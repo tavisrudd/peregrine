@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C971
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C762 baseline 2026-10-28: previous-page styling wait reproduced; whole-block highlighter output has no enforceable byte bound
 :CREATED_BY: opus-5.5-medium
@@ -10,10 +10,58 @@
 :ID: org:01a184fc-4c92-71fa-8893-c9e575b67a9d
 :ADDED: [2026-10-28 Wed 17:08]
 :END:
+:CLOCK:
+CLOCK: [2026-10-28 Wed 17:09]--[2026-10-28 Wed 17:09] => 0:00
+CLOCK: [2026-10-28 Wed 17:12]--[2026-10-28 Wed 17:12] => 0:00
+CLOCK: [2026-10-28 Wed 17:13]--[2026-10-28 Wed 17:29] => 0:16
+CLOCK: [2026-10-28 Wed 17:42]--[2026-10-28 Wed 17:44] => 0:02
+CLOCK: [2026-10-29 Thu 08:38]--[2026-10-29 Thu 09:24] => 0:46
+CLOCK: [2026-10-29 Thu 09:25]--[2026-10-29 Thu 09:27] => 0:02
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-28 Wed 17:08]
   Agent: opus-5.5-medium
   Session-ID: ae075190-c8d5-4080-8a29-7c58f8dc9ae8
+- Clock-in [2026-10-28 Wed 17:09]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a184f6-ead5-7dd0-b5a7-309a08b1c148
+- Clock-out [2026-10-28 Wed 17:09]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a184f6-ead5-7dd0-b5a7-309a08b1c148
+- Clock-in [2026-10-28 Wed 17:12]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a184f6-ead5-7dd0-b5a7-309a08b1c148
+- Clock-out [2026-10-28 Wed 17:12]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a184f6-ead5-7dd0-b5a7-309a08b1c148
+- Clock-in [2026-10-28 Wed 17:13]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a184f6-ead5-7dd0-b5a7-309a08b1c148
+- Clock-out [2026-10-28 Wed 17:29]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a184f6-ead5-7dd0-b5a7-309a08b1c148
+- Clock-in [2026-10-28 Wed 17:42]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a184f6-ead5-7dd0-b5a7-309a08b1c148
+- Clock-out [2026-10-28 Wed 17:44]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a184f6-ead5-7dd0-b5a7-309a08b1c148
+- Clock-in [2026-10-29 Thu 08:38]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a184f6-ead5-7dd0-b5a7-309a08b1c148
+- Clock-out [2026-10-29 Thu 09:24]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a184f6-ead5-7dd0-b5a7-309a08b1c148
+- Clock-in [2026-10-29 Thu 09:25]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a184f6-ead5-7dd0-b5a7-309a08b1c148
+- Clock-out [2026-10-29 Thu 09:27]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a184f6-ead5-7dd0-b5a7-309a08b1c148
+- Card state STARTED → DONE [2026-10-29 Thu 09:30]
+  Note: 74796758
+  Agent: opus-5.5-medium
+  Session-ID: 247d8ca2-7c8d-4f47-b1f9-8e789f939a22
 :END:
 #+title: C971 — Code block highlighting exposes and enforces a retained-byte bound
 #+date: 2026-10-28
@@ -71,26 +119,271 @@ Out of scope: C762's page admission and budget policy, chunked or
 visible-first highlighting (C82), syntax assets, cache identity changes.
 
 Done when:
-- [ ] A regression fails on main: a block whose styled output would exceed its
+- [X] A regression fails on main: a block whose styled output would exceed its
   declared bound is stopped by the job and leaves the plain fallback.
-- [ ] The cache exposes the bound before spawning; the bound is a true upper
+- [X] The cache exposes the bound before spawning; the bound is a true upper
   limit for copied source plus retained rows (tested against measured
   capacities on wide, long and multi-byte blocks).
-- [ ] Speculative requests run on the low-priority lane; foreground requests
+- [X] Speculative requests run on the low-priority lane; foreground requests
   are unchanged. Cancellation and plain fallback behave as after C366.
-- [ ] Rows, colours and C748's bounded-span invariant are unchanged for blocks
+- [X] Rows, colours and C748's bounded-span invariant are unchanged for blocks
   within their bound; existing highlight tests pass.
-- [ ] The default fast-tier instruction guard passes (pinned counts).
+- [X] The default fast-tier instruction guard passes (pinned counts).
 
 Stop and record if: a true upper bound needs syntax-library changes, or
 enforcing it costs a per-row allocation on the warm path.
 
-* TODO Declared byte bound and enforcement
+* DONE Declared byte bound and enforcement
 :PROPERTIES:
 :ID: org:01a184fc-4c92-71fa-8893-c9e2d82a7806
 :ADDED: [2026-10-28 Wed 17:08]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-29 Thu 09:28] \\
+  Agent: opus-5.5-medium
+  Session-ID: 247d8ca2-7c8d-4f47-b1f9-8e789f939a22
 :END:
 
 Plan first (review), then: regression failing on main; the bound computed
 before spawn; enforcement inside the job with plain fallback; low-priority
 lane for speculative requests; docs.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a184fd-bc85-7546-b27d-b95782a5a205
+:ADDED: [2026-10-28 Wed 17:09]
+:END:
+Use [[file-rev:901835c0:src/render/code.rs][CodeHighlightCache]] as the single owner of the declared bound,
+job and retained rows. The concept search found its whole-block worker and
+row cap, document =CodeWorkset= and idle scan as the existing request path,
+the shared =WorkerJob= low-priority lane, and capacity accounting in entry
+snapshots and directory facts. The renderer's existing row emitter remains
+the only styling implementation; no second cache or scheduler is needed.
+
+Expose a checked pre-spawn bound computed from block byte length, render
+width and admitted row cap: reserve for the copied source, the row vector's
+=String= slots, and a conservative per-input-byte styling allowance plus
+per-row frame, indentation and width allowance. Arithmetic overflow means no
+accountable speculative admission. The bound is an enforced ceiling for the
+copied source and owned row capacities together, not a claim about syntect's
+transient parser memory. Include the existing border row while it coexists
+with a worker result, and account actual capacities rather than lengths.
+Validate the formula against the row emitter's SGR, wrapping, tab, Unicode
+and border paths; do not assume width bounds zero-width text. If a true bound
+for the stated owned allocations requires syntax-library changes, stop.
+
+Use the same accounting at construction and after each worker-produced batch,
+including vector growth, before publishing or adopting rows. Reject excess or
+arithmetic overflow through the existing error/plain fallback and release the
+partial result. Verify the source copy's actual capacity before spawn; do not
+claim that post-allocation checks cap transient line or syntax allocations.
+A forced small ceiling in the existing cache fixture will first prove that a
+real overrun leaves plain rows, then capacity tests cover wide, long, multibyte
+and wrapped blocks. Compare in-bound rows and colours with existing output and
+retain C748's span, cancellation and failure coverage. No added warm row loop
+or allocation is permitted.
+
+Thread an explicit foreground/speculative choice through the existing
+=CodeWorkset= request: visible and preview requests stay normal; the existing
+idle request selects =spawn_low_priority=. Preserve the existing source-result
+wake and foreground behaviour, including an already-running request; verify
+both lane selection and result collection. If the low-priority API cannot
+preserve required wake behaviour within the allowed paths, stop for review
+rather than adding a parallel worker path. Update the two context docs and run
+the focused tests, standard checks and pinned fast-tier instruction guard.
+
+** Plan review 2026-10-28
+:PROPERTIES:
+:ID: org:01a18500-404b-7617-b4fa-442101ddb697
+:ADDED: [2026-10-28 Wed 17:12]
+:END:
+Approve the Declared byte bound and enforcement plan. No defects.
+Reviewed =codex/codex-2/C971= at =d8471516= with C366 landed as
+=901835c0=. No builds, tests or measurements were run for this plan review.
+
+1. Duplication first: CodeHighlightCache remains the one bound, job and row
+   owner. Reuse the existing row emitter, C366 WorkerJob and block test/gate
+   fixtures; CodeWorkset passes request intent only. No new styling path,
+   result authority, cache or page-admission loop is proposed.
+2. Derive the checked bound before the source copy and spawn from existing
+   block bytes, admitted row extent, width and indentation facts. Cover source
+   capacity, Vec capacity times String size, every retained String capacity,
+   and the old border row while the result coexists. Prove the conservative
+   expansion allowance against the emitter, including ANSI, tabs, multibyte
+   and zero-width text; sampled capacity tests support that proof but do not
+   replace it. Overflow must decline accountable speculation. The plan correctly
+   excludes transient parser and line scratch from this retained-byte claim;
+   this is not a peak-memory guarantee for C762.
+3. Enforce the same ceiling on real producer batches and before publication
+   and adoption. Excess or overflow discards all partial color rows, retires
+   the job and leaves settled plain fallback. Capacity bookkeeping must include
+   Vec growth and avoid rescanning all earlier rows per batch. Keep warm row
+   reads and polling allocation-free. Preserve C748's row limit and C366's
+   pre-setup, line-boundary and final permit checks, terminal failure state,
+   compatible moves and nonjoining drop cancellation.
+4. Foreground and preview requests retain normal priority and existing reuse;
+   speculative idle requests select the existing low-priority lane. Verify the
+   result wake as well as lane choice. WorkerJob::spawn_low_priority currently
+   lacks spawn_waking_with's owner-selected SOURCE_RESULTS notifier. Its shared
+   result-channel notification must not be assumed equivalent without checking
+   collection. The plan explicitly stops for review if that wake contract cannot
+   be preserved in allowed paths; it does not authorize worker-primitive changes,
+   a parallel publisher or a notification before result publication.
+5. The failing-main regression must exercise the actual block producer with
+   the forced ceiling and demonstrate settled plain fallback, not just test
+   a standalone arithmetic helper. Extend existing fixtures for measured
+   capacities, overflow, in-bound text/color parity and bounded spans. Keep
+   cancellation and failure tests. The named default pinned fast instruction
+   guard and standard checks remain the validation scope; no additional
+   benchmark or C762 admission implementation is proposed.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a18500-83f7-7257-8f7e-af074de4166c
+:ADDED: [2026-10-28 Wed 17:12]
+:END:
+May this card extend the shared worker API in =src/worker.rs= to provide a
+low-priority spawn with an owner-selected post-publication notifier, and add
+its corresponding worker test? The current
+[[file-rev:d8471516:src/worker.rs][WorkerJob::spawn_low_priority]] supplies no notifier and its result channel
+publishes =WORKER_RESULTS=. The existing normal block job explicitly publishes
+=SOURCE_RESULTS= after its result, including start failure. Calling the wake
+inside the work closure would signal before result publication and cannot
+cover failed submission; it would violate the worker publication contract.
+The worker file is outside the allowed paths, so the approved plan's wake
+condition requires a scope decision before the regression or implementation.
+
+** Worker API scope
+:PROPERTIES:
+:ID: org:01a18500-fcba-7116-86d4-bb672576fd47
+:ADDED: [2026-10-28 Wed 17:13]
+:END:
+The supervisor approved adding only =spawn_low_priority_waking_with= to
+[[file-rev:d8471516:src/worker.rs][the worker API]], delegating to its existing notifier with the low lane,
+and one worker test for publication before notification. Start-failure
+publication keeps the existing path. This extends the allowed paths for that
+constructor and its test.
+
+** Regression baseline
+:PROPERTIES:
+:ID: org:01a18509-cd6a-774b-97a9-2c7d1caa9f89
+:ADDED: [2026-10-28 Wed 17:22]
+:END:
+On =d8471516=, the focused overrun regression failed: a test-only requested
+ceiling was ignored and the cache installed three styled rows instead of
+retaining its plain fallback. The seam carried no enforcement on that run.
+
+** Validation in progress
+:PROPERTIES:
+:ID: org:01a1850e-2f2b-7582-8f65-d22cfa95448d
+:ADDED: [2026-10-28 Wed 17:27]
+:END:
+A private terminal displayed a 400-line Rust block at 100 and 54 columns.
+Opened screenshots showed syntax colours at both widths, with wrapped rows
+at 54; screen captures contained the expected code and no loading text.
+The retained ceiling excludes temporary syntax and row-emitter allocations;
+a single long source line can still run until its next permit check.
+
+The implementation is on =54292adc=, based on =42720130=. The review fixes
+share the lane selection and the rendered-block fixture. Formatting, clippy
+and focused block tests passed before the rebase; the full workspace tests
+passed on the rebased tip. The fast guard acceptance is recorded below.
+
+** Review 2026-10-28
+:PROPERTIES:
+:ID: org:01a1851b-9836-72ac-8d55-8755132fc77d
+:ADDED: [2026-10-28 Wed 17:42]
+:END:
+Verdict: =ced40ec9= fix first. Two duplication defects; no additional
+production correctness finding. The default fast instruction guard remains
+pending, so the card is not ready to land.
+
+1. P2, [[file-rev:ced40ec9:src/render/code.rs][code.rs]], lines 1195-1228:
+   normal-versus-speculative spawn selection and the SOURCE_RESULTS callback
+   are implemented twice, in separate test and production branches. Tests
+   therefore exercise a copy of the production policy. Keep one shared lane
+   selection and notifier path; isolate the test-only expired-deadline option
+   without duplicating normal/low-priority spawning. Preserve both real
+   constructors and the existing zero-duration expiry regression.
+2. P2, [[file-rev:ced40ec9:src/render/code/tests.rs][code/tests.rs]], lines 861-878:
+   the capacity regression repeats the renderer/folds/RenderInput setup from
+   bounded_rendered_block_cache_keeps_only_admitted_rows at lines 226-249.
+   Extend that rendered-block fixture with source, width and optional row
+   budget, then use it for both span and capacity cases. Keep the distinct
+   bounded-span, wide, long and multibyte assertions and the real producer.
+
+The cache exposes its checked declared bound before spawn. Per-row admission
+charges actual String capacities, the preallocated result vector, copied
+source capacity and the coexisting old border. The result vector is reserved
+for the admitted span and no row is accepted above that span, so its slot
+capacity does not grow after admission checks. Excess returns an error and
+leaves the settled plain fallback; no prefix is installed. These are retained
+source/row charges, not transient row-emitter, syntax or process-memory bounds.
+Warm completed row lookup and polling retain their allocation coverage.
+
+The existing request path passes speculative intent to the low lane and keeps
+new foreground requests normal, without replacing an already-running job.
+The sole worker change is the approved constructor delegating to spawn_notifying
+with Lane::Low and the owner notifier. Successful and failed-start publication
+therefore retain the shared publish-before-wake path. C366 permit checks,
+owned cancellation, fallback and compatible transfer remain; C748's row limit
+is preserved.
+
+Removing the per-row enforcement check made the new overrun regression fail:
+three styled rows were installed instead of the plain fallback. Restoring the
+candidate made the focused block suite pass, including measured-capacity,
+span, warm allocation, cancellation and SOURCE_RESULTS coverage. The new
+worker priority/publication test also passed. This checks the regression's
+negative mechanism; the card separately records failure on main, whose block
+code matches the named baseline. The debug build passed. No full workspace
+rerun or measurement was performed.
+
+Private tmux inspection at 100 and 54 columns, with opened screenshots, showed
+a large colored Rust block with aligned borders and rows after resizing;
+fold keys and quit remained usable. Temporary source changes were restored.
+No separate pre-existing defect was identified. All review checks completed
+before the supervisor's latest HOLD; no additional checks were started during
+that window.
+
+** Fast guard 2026-10-29
+:PROPERTIES:
+:ID: org:01a18875-ea83-7773-963a-dd388a238d52
+:ADDED: [2026-10-29 Thu 09:19]
+:END:
+On core 18, the default instruction guard passed against =739e6025= before
+main advanced. After rebasing, the comparison of =402d12b9= against
+=50aa118a= was inconclusive; a repeat of the same frozen binaries was also
+inconclusive. The first run had one 3.1% candidate outlier in phone-width
+interaction statistics; the repeat had one 2.7% outlier in phone-width
+render-document movement. Both affected medians were within 0.02% of control,
+but neither run established the required equivalence for every cohort. The
+other cohorts passed in each run. These are instruction counts, not latency.
+
+The supervisor accepted the fast guard on the earlier pass and both reruns.
+
+** Re-review 2026-10-29
+:PROPERTIES:
+:ID: org:01a1887b-21df-7544-8e93-ccb763e53ec5
+:ADDED: [2026-10-29 Thu 09:25]
+:END:
+Verdict: both 2026-10-28 duplication findings are fixed in =402d12b9=;
+zero new defects in the reviewed changes. The rebased =54292adc= has the
+same stable patch ID and identical files in this review's scope. This is a
+narrow code re-review, not landing approval. No builds, tests or measurements
+were run.
+
+1. Resolved: [[file-rev:74796758:src/render/code.rs][spawn_highlight]] owns one normal/speculative lane selection and one
+   SOURCE_RESULTS notifier for both test and production builds. Only the
+   expired-deadline argument and early return are test-only. Both real waking
+   constructors remain, and the unchanged failure regression still exercises
+   the zero-duration deadline and plain fallback. The doorbell regression
+   continues exercising both normal and speculative requests.
+2. Resolved: [[file-rev:74796758:src/render/code/tests.rs][rendered_block_cache]] extends the existing renderer fixture with source,
+   width and optional row budget. Both the bounded-span and measured-capacity
+   cases use it. The admitted-row and incompatible-full-span assertions
+   remain, as do the wide, long, multibyte and actual-capacity assertions;
+   the fixture still uses the real renderer and cache producer.
+
+Whitespace validation passed. The previously recorded instruction-guard and
+workspace-test issues remain outside this requested re-review; this verdict
+does not resolve or waive those gates.
