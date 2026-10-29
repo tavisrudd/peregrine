@@ -9,6 +9,12 @@
 :SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc/agent:a2d578a959dd12bba
 :ID: org:01a161fd-5b8a-7155-ad8a-3c75f77657c6
 :ADDED: [2026-10-21 Wed 22:02]
+:DEPENDS_ON: C831
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C831 [2026-10-29 Thu 09:57]
+  Agent: opus-5.5-medium
+  Session-ID: 247d8ca2-7c8d-4f47-b1f9-8e789f939a22
 :END:
 #+title: C843 — Text presentation selector cell width
 #+date: 2026-10-21

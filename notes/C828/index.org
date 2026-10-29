@@ -39,6 +39,35 @@ UI thread to the fastest cores:
 - =read_topology= silently drops CPUs whose topology files cannot be read,
   which can leave the fast set incomplete without an error.
 
+Global Linux startup placement chooses CPUs for the viewer UI, interaction
+collector and optional worker pool. Today
+[[file-rev:59d93ecd:src/worker/affinity.rs][UiAffinity::plan and pool_mask]]
+independently put only CPUs with the exact highest maximum frequency in the
+fast set. A host with several performance-core boost maxima therefore puts
+some performance cores in the slower set. The pool's captured sysfs mask also
+ignores inherited CPU restrictions, and read_topology silently drops online
+CPUs whose package/core files cannot be read. Placement can consequently
+misclassify cores, widen a taskset restriction, or use an incomplete topology.
+
+The target is one shared classification used by UI and pool planning, complete
+or explicitly rejected topology facts, and masks confined to the captured
+inherited CPUs. Prefer complete CPU-capacity facts when available; the
+proposed frequency fallback splits distinct frequencies at the unique
+largest adjacent gap, keeping every CPU above it in the fast class. Equal
+gaps, missing required facts or inconsistent sibling classes must decline
+classification rather than guess. This is a planning heuristic, not proof of
+hardware core type; review its synthetic cases before implementation.
+
+Reuse Cpu/CpuMask and the pure planners, CpuMask::apply_or_restore and the
+existing startup warning route. Reuse the machine and isolated fixtures in
+[[file-rev:59d93ecd:src/worker/affinity/tests.rs][affinity tests]].
+C780 already intersects UI/collector masks and preserves/restores startup
+placement for later pool, dedicated and external-child threads. Preserve
+that wiring; its existence does not constrain the independent pool mask.
+The remaining fix belongs to affinity planning, not a new thread scheduler.
+Origin: review follow-ups to [[file:../C780/index.org][C780]], rechecked
+against landed work and main =59d93ecd= on 2026-10-29.
+
 * Scope and gate
 :PROPERTIES:
 :ID: org:01a161d8-47e5-764e-8777-90e1ce438f03
@@ -51,11 +80,132 @@ preferred-core hosts, inherited masks and unreadable CPUs give the intended
 plan; no plan ever widens the inherited mask. Refine into the Codex-ready
 format before dispatch.
 
-* TODO Fast set and mask fixes
+Allowed paths: - =src/worker/affinity.rs= and =src/worker/affinity/tests.rs=, including
+  further external test modules beneath the affinity owner.
+- Proposed narrow scope extensions for supervisor vetting: =src/worker.rs=
+  only its affinity facade, =src/tui/bootstrap.rs= only startup affinity
+  capture/error plumbing, and =src/tui/interaction_details.rs= only CPU-class
+  annotation plus its external tests. These cover existing callers and the
+  duplicate class decision; they do not authorize general startup changes.
+- =docs/context/background-work.org=, =docs/context/measurement.org= and
+  =README.md= only where they describe affinity classes, masks or diagnostics.
+
+Out of scope: No dynamic affinity, hotplug watcher, new environment variable/dependency,
+load generator, scheduler or worker-pool lifecycle redesign. No listener
+placement, collector protocol, active-wait or frame/input changes. Do not
+change the four-physical-core/two-pool-CPU minima or the opt-in/default-off
+pool policy. Do not infer a CPU's hardware type from its vendor or model.
+
+Done when:
+- [ ] Before coding, write/stamp a short Plan under the first task, report
+  =plan:= and wait for review. List the concept-search findings: pool_mask
+  and UiAffinity::plan duplicate exact-max classification; read_topology is
+  their common sysfs reader; interaction_details::cpu_label independently
+  calls only the exact maximum a faster class. The one placement/class
+  authority remains affinity.rs. Reuse its result or remove unsupported
+  diagnostic class claims; do not copy the new classifier into reports.
+- [ ] One pure class decision serves UI and pool. The reviewed capacity-first
+  and unique-largest-frequency-gap fallback policy covers multiple preferred
+  performance-core maxima, uniform hosts, capacity/frequency disagreement,
+  absent/partial capacity, unknown frequency, tied gaps, SMT siblings and
+  multi-package inputs. Uniform capacity does not invent a slower core type
+  from preferred-core boost differences. Document fallback limits explicitly.
+- [ ] Both plans intersect the startup inherited mask before admission.
+  Preserve the original inherited mask before UI narrowing; pool thread
+  application must not expand a narrower effective inherited mask either.
+  Missing, empty or too-small usable intersections decline placement; no
+  empty syscall mask or arbitrary replacement CPU is used. Existing exact
+  apply/readback/restore behavior remains authoritative.
+- [ ] Topology collection distinguishes offline CPUs, absent optional
+  capacity/frequency data, and failed required online/package/core facts.
+  Never silently publish an incomplete known topology. Invalid numeric IDs,
+  unreadable enumeration/required files and inconsistent snapshots disable
+  affected placement through a fallible result. Existing startup diagnostics
+  report the failure once without preventing the viewer or workers running.
+  Missing optional capacity alone can use the reviewed frequency fallback.
+- [ ] Extend the existing synthetic machine fixture with a regression that
+  fails on main: multiple fast-core maxima separated by a larger gap from
+  slow cores must keep all performance cores in the UI class and none in
+  the slow pool class. Demonstrate the failure before the fix. Add a pure
+  restricted-mask regression that fails for the current pool plan, and an
+  injected-root reader case proving an unreadable online core cannot vanish
+  silently. Avoid relying on this host's particular CPU layout.
+- [ ] Extend isolated process tests to verify captured opt-in pool placement
+  under a narrowed inherited mask, after UI startup and on later threads.
+  Assert no effective mask widens; preserve dedicated/service/child startup
+  restoration and non-TUI command isolation. Never mutate affinity or env
+  in the shared test runner. Reuse isolated and machine, not another harness.
+- [ ] Run one default BASE/tip fast-tier pinned user-instruction regression
+  comparison through scripts/bench_fast.py with its interleaved A/A null,
+  on the assigned core. Record the verdict and limits: pinning can suppress
+  automatic placement, so this is an overhead guard, not evidence that the
+  heuristic improves real-host latency. No wall-time or preferred-core
+  performance campaign is required or authorized by this gate.
+- [ ] If startup warnings or interaction CPU annotations change, check their
+  text and opened screenshots at 100 and 54 columns on a private tmux server.
+  Do not add loading content. Required fmt, strict clippy, focused tests and
+  final rebased workspace tests pass; docs match the reviewed policy and
+  each commit records its net line change.
+
+Stop and record if: The supervisor has not accepted the proposed caller/diagnostic path extensions,
+sharing requires another owner, or diagnostics cannot consume the classification
+without a second copy. Stop on unresolved frequency-group ambiguity beyond the
+stated fallback, conflicting sibling facts, or a requirement for dynamic CPU
+replanning. If warning propagation requires broader startup ownership changes,
+report the complete remaining path list together. Stop after two approaches or
+about two hours without the current task's gate; record the finite result.
+
+Supervisor decision (2026-10-29): the proposed narrow scope extensions (src/worker.rs affinity facade, src/tui/bootstrap.rs startup affinity capture/error plumbing, src/tui/interaction_details.rs CPU-class annotation) are accepted. The capacity-first, unique-largest-gap frequency fallback is accepted for plan review.
+
+* TODO Shared classification plan
 :PROPERTIES:
 :ID: org:01a161d8-47e5-764e-8777-90e0b729b845
 :ADDED: [2026-10-21 Wed 21:22]
 :END:
 
-Frequency-class fast set, inherited-mask intersection for the pool plan, and
-reported topology gaps.
+Inventory exact-max decisions and startup capture/application order. Present the capacity/frequency fallback, ambiguity cases, inherited-mask rules and proposed scope extensions in Plan for review; demonstrate preferred-core and pool-mask failures on main.
+
+* TODO Complete topology facts
+:PROPERTIES:
+:ID: org:01a18898-c054-7372-80bb-dc8efe85b886
+:ADDED: [2026-10-29 Thu 09:57]
+:END:
+
+Extend the sole sysfs reader with optional capacity and explicit required-fact failures, using injected-root fixtures. Preserve non-Linux and ordinary missing-cpufreq behavior without silently treating missing online CPUs as a complete topology.
+
+* TODO Constrained shared plans
+:PROPERTIES:
+:ID: org:01a18898-c054-7372-80bb-dc8d71fa3dcc
+:ADDED: [2026-10-29 Thu 09:57]
+:END:
+
+Replace duplicate class decisions with the reviewed shared owner, constrain pool capture/application to inherited CPUs, and use existing restoration/diagnostic routes. Extend synthetic and isolated tests, including the report annotation seam if needed.
+
+* TODO Acceptance evidence
+:PROPERTIES:
+:ID: org:01a18898-c054-7372-80bb-dc8caaec26d3
+:ADDED: [2026-10-29 Thu 09:57]
+:END:
+
+Update affinity docs, complete the single instruction guard and required checks, and inspect changed diagnostics at both widths. Record policy limits and any unresolved hardware ambiguity before ready.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a18898-2855-7359-9758-2a91c905e3bc
+:ADDED: [2026-10-29 Thu 09:57]
+:END:
+Refinement research, 2026-10-29, against main =59d93ecd=.
+
+** Codex-ready refinement
+:PROPERTIES:
+:ID: org:01a18898-c053-7568-84b7-2ff72cfacbeb
+:ADDED: [2026-10-29 Thu 09:57]
+:END:
+Vetted by the supervisor and merged into the card body.
+
+Recommended split: Not stale: preferred-core grouping, the independent pool mask, and silently
+omitted topology CPUs remain at main =59d93ecd=. Landed C780 already supplies
+UI/collector intersection, restoration and failure tolerance; do not redo it.
+The proposed caller/diagnostic extensions need supervisor vetting before this
+contract is dispatched. There is no direct source-file overlap with the
+listed C960, C831 or C834 in-flight scopes.
