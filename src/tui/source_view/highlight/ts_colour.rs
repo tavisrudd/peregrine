@@ -17,7 +17,7 @@
 //! grows while the parse has an error before their end, which is the sign
 //! that it opened inside a construct.
 
-use std::ops::Range;
+use std::{ops::Range, sync::Arc};
 
 use ov_render::Face;
 use syntect::{
@@ -678,7 +678,7 @@ pub(super) fn partial(
 /// serves the next rows it covers.
 pub(super) struct TreeColourer {
     colour: &'static TreeSitterColour,
-    palette: Palette,
+    palette: Arc<Palette>,
     parser: Option<Parser>,
     paint: Vec<Paint>,
     runs: Vec<CaptureRun>,
@@ -689,14 +689,10 @@ pub(super) struct TreeColourer {
 }
 
 impl TreeColourer {
-    pub(super) fn new(
-        colour: &'static TreeSitterColour,
-        theme: &Theme,
-        faces: SyntaxFaces,
-    ) -> Self {
+    pub(super) fn new(colour: &'static TreeSitterColour, palette: Arc<Palette>) -> Self {
         Self {
             colour,
-            palette: Palette::new(colour.capture_names, theme, faces),
+            palette,
             parser: None,
             paint: Vec::new(),
             runs: Vec::new(),
@@ -706,10 +702,13 @@ impl TreeColourer {
         }
     }
 
-    /// Colours from `theme` and `faces` from now on; the last window stays
-    /// parsed.
-    pub(super) fn retheme(&mut self, theme: &Theme, faces: SyntaxFaces) {
-        self.palette = Palette::new(self.colour.capture_names, theme, faces);
+    /// Replace colours while keeping the last window parsed.
+    pub(super) fn retheme(&mut self, palette: Arc<Palette>) {
+        self.palette = palette;
+    }
+
+    pub(super) fn capture_names(&self) -> &'static [&'static str] {
+        self.colour.capture_names
     }
 
     #[cfg(test)]

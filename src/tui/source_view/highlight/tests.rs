@@ -1,4 +1,5 @@
 use super::*;
+use crate::tui::faces::SyntaxFaces;
 
 #[test]
 fn named_mode_syntax_tokens_exist_in_the_shipped_assets() {
@@ -843,8 +844,7 @@ fn tree_highlighter<'a>(source: &'a [u8], path: &Path, whole: bool) -> TreeHighl
             .highlight()
             .tree_sitter()
             .unwrap(),
-        Assets::load().theme(None),
-        SyntaxFaces::default(),
+        Default::default(),
         whole,
     )
 }
@@ -1011,11 +1011,11 @@ fn a_mode_without_tree_sitter_colouring_keeps_syntect_approximate_rows() {
     assert!(highlighter.parsed_lines > 0, "syntect's lookback ran");
 }
 
-fn nord() -> &'static Theme {
+fn nord() -> Option<SyntaxTheme> {
     let (themes, problems) =
         crate::tui::faces::parse_faces_file("[themes.nord]\nsyntax-theme = \"Nord\"\n");
     assert!(problems.is_empty());
-    Assets::load().theme(themes.themes["nord"].settings.syntax_theme)
+    themes.themes["nord"].settings.syntax_theme
 }
 
 #[test]
@@ -1028,7 +1028,10 @@ fn tree_sitter_retheme_restyles_rows_without_reparsing() {
             highlighter.install(Some(whole_runs(source.as_bytes(), path)));
         }
         let before = highlighter.rows(22, true).unwrap();
-        highlighter.retheme(nord(), SyntaxFaces::default());
+        highlighter.retheme(crate::tui::faces::SyntaxColours {
+            theme: nord(),
+            faces: Default::default(),
+        });
         let after = highlighter.rows(22, true).unwrap();
         assert_eq!(
             highlighter.window_parses(),
@@ -1059,7 +1062,7 @@ fn a_syntax_face_colours_its_captures_over_the_syntax_theme() {
     let runs = whole_runs(source, path);
     let rows = |faces: SyntaxFaces| {
         let mut highlighter = tree_highlighter(source, path, true);
-        highlighter.retheme(Assets::load().theme(None), faces);
+        highlighter.retheme(crate::tui::faces::SyntaxColours { theme: None, faces });
         highlighter.install(Some(runs.clone()));
         highlighter.rows(0, false).unwrap().rows
     };
@@ -1255,4 +1258,38 @@ fn the_shared_parse_outline_equals_the_outline_parse_on_fixtures() {
         assert_eq!(shared, parsed, "{name}");
         println!("outline file={name} symbols={}", shared.len());
     }
+}
+
+#[test]
+fn captured_palettes_share_concurrently_and_separate_styling_inputs() {
+    use crate::tui::faces::SyntaxColours;
+    static NAMES: &[&str] = &["keyword", "string", "function"];
+    static REORDERED: &[&str] = &["string", "keyword", "function"];
+    let base = SyntaxColours::default();
+    let threads: Vec<_> = (0..8)
+        .map(|_| std::thread::spawn(move || capture_palette(NAMES, base)))
+        .collect();
+    let palettes: Vec<_> = threads.into_iter().map(|t| t.join().unwrap()).collect();
+    assert!(palettes.iter().all(|p| Arc::ptr_eq(&palettes[0], p)));
+    assert!(!Arc::ptr_eq(
+        &palettes[0],
+        &capture_palette(REORDERED, base)
+    ));
+    let other_theme = SyntaxColours {
+        theme: nord(),
+        ..base
+    };
+    let other_faces = SyntaxColours {
+        faces: syntax_faces("syntax-keyword = { fg = \"#ff0000\" }"),
+        ..base
+    };
+    assert!(!Arc::ptr_eq(
+        &palettes[0],
+        &capture_palette(NAMES, other_theme)
+    ));
+    assert!(!Arc::ptr_eq(
+        &palettes[0],
+        &capture_palette(NAMES, other_faces)
+    ));
+    assert!(Arc::ptr_eq(&palettes[0], &capture_palette(NAMES, base)));
 }

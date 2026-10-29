@@ -11,6 +11,7 @@
 //! come from the same regions, so the two displays cannot disagree.
 
 use std::{
+    collections::VecDeque,
     fmt::Write as _,
     ops::Range,
     path::Path,
@@ -28,7 +29,7 @@ use syntect::{
 
 use super::typed_syntax::{SyntaxChunk, TypedChunkBuilder};
 use crate::ts_highlight::TreeSitterColour;
-use crate::tui::faces::{SyntaxFaces, SyntaxTheme};
+use crate::tui::faces::{SyntaxColours, SyntaxTheme};
 
 /// Colour one bounded excerpt on its worker using the source view's grammars.
 /// A snippet starts a fresh parser: multiline context before it is unavailable.
@@ -87,6 +88,44 @@ pub(super) struct HighlightedChunk {
 struct SharedAssets {
     syntax_set: SyntaxSet,
     mappings: Mutex<HighlightingAssets>,
+}
+
+/// Bounded capture palettes, independent of bat's lazily loaded grammars.
+/// Only highlight workers acquire this lock or construct palettes.
+const PALETTE_CACHE_LIMIT: usize = 16;
+type PaletteEntry = (
+    SyntaxColours,
+    &'static [&'static str],
+    Arc<ts_colour::Palette>,
+);
+static PALETTES: Mutex<VecDeque<PaletteEntry>> = Mutex::new(VecDeque::new());
+
+fn capture_palette(
+    names: &'static [&'static str],
+    colours: SyntaxColours,
+) -> Arc<ts_colour::Palette> {
+    let mut cache = PALETTES
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    if let Some(index) = cache
+        .iter()
+        .position(|(key, captures, _)| *key == colours && *captures == names)
+    {
+        let entry = cache.remove(index).expect("palette index exists");
+        let palette = Arc::clone(&entry.2);
+        cache.push_back(entry);
+        return palette;
+    }
+    let palette = Arc::new(ts_colour::Palette::new(
+        names,
+        theme(colours.theme),
+        colours.faces,
+    ));
+    if cache.len() == PALETTE_CACHE_LIMIT {
+        cache.pop_front();
+    }
+    cache.push_back((colours, names, Arc::clone(&palette)));
+    palette
 }
 
 static DEFAULT_THEME: OnceLock<Theme> = OnceLock::new();
@@ -856,8 +895,7 @@ impl<'a> TreeHighlighter<'a> {
         source: &'a [u8],
         line_starts: Option<Arc<Vec<usize>>>,
         colour: &'static TreeSitterColour,
-        theme: &Theme,
-        faces: SyntaxFaces,
+        colours: SyntaxColours,
         whole: bool,
     ) -> Self {
         Self {
@@ -865,7 +903,10 @@ impl<'a> TreeHighlighter<'a> {
             line_starts: line_starts
                 .unwrap_or_else(|| Arc::new(crate::resource::line_starts(source))),
             chunk: super::CHUNK,
-            colourer: ts_colour::TreeColourer::new(colour, theme, faces),
+            colourer: ts_colour::TreeColourer::new(
+                colour,
+                capture_palette(colour.capture_names, colours),
+            ),
             whole: if whole {
                 Whole::Pending
             } else {
@@ -886,9 +927,10 @@ impl<'a> TreeHighlighter<'a> {
         !matches!(self.whole, Whole::Pending)
     }
 
-    /// Colours from `theme` and `faces` from now on; nothing is parsed again.
-    pub(super) fn retheme(&mut self, theme: &Theme, faces: SyntaxFaces) {
-        self.colourer.retheme(theme, faces);
+    /// Use the captured colours from now on; nothing is parsed again.
+    pub(super) fn retheme(&mut self, colours: SyntaxColours) {
+        self.colourer
+            .retheme(capture_palette(self.colourer.capture_names(), colours));
     }
 
     /// Every row of chunk `chunk`: exact once [`Self::exact`], else

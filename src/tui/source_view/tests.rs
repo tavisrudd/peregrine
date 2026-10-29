@@ -3510,14 +3510,15 @@ fn a_change_of_syntax_theme_highlights_the_source_again() {
     );
     assert_ne!(nord_row, default_row);
     let nord = themes.themes["nord"].settings.syntax_theme;
-    let assets = highlight::Assets::load();
     let source = b"fn main() { let answer = \"forty-two\"; }\n";
     let mut expected = highlight::TreeHighlighter::new(
         source,
         None,
         &crate::mode::RUST_COLOUR,
-        assets.theme(nord),
-        faces::SyntaxFaces::default(),
+        SyntaxColours {
+            theme: nord,
+            faces: faces::SyntaxFaces::default(),
+        },
         false,
     );
     assert_eq!(expected.rows(0, false).unwrap().rows[0], nord_row);

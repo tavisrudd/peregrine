@@ -70,3 +70,12 @@ fn rows_inside_a_long_module_end_the_window_at_an_item() {
     ));
     assert!(window.lines.len() <= LOOKBACK + rows.len() + 4);
 }
+
+#[test]
+fn independent_colourers_share_capture_palette() {
+    let names = crate::mode::RUST_COLOUR.capture_names;
+    let palette = || super::super::capture_palette(names, Default::default());
+    let first = TreeColourer::new(&crate::mode::RUST_COLOUR, palette());
+    let second = TreeColourer::new(&crate::mode::RUST_COLOUR, palette());
+    assert!(Arc::ptr_eq(&first.palette, &second.palette));
+}

@@ -897,9 +897,11 @@ capture with no entry (variables, punctuation) paints nothing, so an
 enclosing capture shows through. Rows go through the same
 =bat_row= and =TypedChunkBuilder= as syntect's, with syntect's line rules: a
 byte order mark is dropped from line 0, a line over 16 KiB or one that is
-not UTF-8 is one plain region. A retheme rebuilds the style table only; the
-last window's tree serves the next chunk it covers and is dropped once the
-runs land. No highlight query is compiled at run time: a language
+not UTF-8 is one plain region. Workers share immutable capture palettes from a
+bounded syntax cache keyed by captured theme, syntax faces and ordered capture
+names. A miss resolves scopes once under the worker-only cache lock; a hit
+reuses the table. Retheming retains the last window's tree, which serves the
+next chunk it covers and is dropped once the runs land. No highlight query is compiled at run time: a language
 whose query left the generator's subset would need a compiled =Query= on a
 worker, which nothing needs yet.
 

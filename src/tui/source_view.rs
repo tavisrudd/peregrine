@@ -1152,11 +1152,10 @@ struct Progress<'q> {
 
 impl Colourer<'_> {
     fn retheme(&mut self, syntax: SyntaxColours) {
-        let theme = highlight::theme(syntax.theme);
         match self {
             // New colours over the same parse: every checkpoint stays.
-            Self::Syntect(active) => active.retheme(theme),
-            Self::Tree(active) => active.retheme(theme, syntax.faces),
+            Self::Syntect(active) => active.retheme(highlight::theme(syntax.theme)),
+            Self::Tree(active) => active.retheme(syntax),
         }
     }
 
@@ -1445,8 +1444,7 @@ fn highlight_worker_publishing(
                 &source,
                 line_starts.clone(),
                 colour,
-                highlight::theme(syntax.theme),
-                syntax.faces,
+                syntax,
                 whole,
             ))
         }))

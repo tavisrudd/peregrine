@@ -1211,7 +1211,6 @@ fn c641_warm() {
 #[ignore = "C635 measurement; run in release"]
 fn c635_approximate_chunks() {
     let (path, source, starts, target) = fixture();
-    let assets = Assets::load();
     let chunk = super::super::CHUNK;
     let first = target / chunk;
     let last = (target + VIEW_ROWS - 1).min(starts.len() - 1) / chunk;
@@ -1238,7 +1237,6 @@ fn c635_approximate_chunks() {
                         .highlight()
                         .tree_sitter()
                         .unwrap(),
-                    assets.theme(None),
                     Default::default(),
                     true,
                 );
@@ -1319,14 +1317,7 @@ fn c636_one_parse() {
                 .1
             })
             .collect();
-        let mut rows = super::TreeHighlighter::new(
-            &source,
-            None,
-            colour,
-            assets.theme(None),
-            Default::default(),
-            true,
-        );
+        let mut rows = super::TreeHighlighter::new(&source, None, colour, Default::default(), true);
         rows.install(Some(std::sync::Arc::new(runs)));
         let (_, all_rows) = time(|| {
             for index in 0..chunks {
