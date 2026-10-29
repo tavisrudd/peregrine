@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C853
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C364 bug hunt finding (2026-10-21)
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc/agent:a2d578a959dd12bba
 :ID: org:01a16202-3035-757f-a2cb-3e3ed7b284f2
 :ADDED: [2026-10-21 Wed 22:07]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-29 Thu 12:59]
+  Agent: opus-5.5-medium
+  Session-ID: 247d8ca2-7c8d-4f47-b1f9-8e789f939a22
 :END:
 #+title: C853 — Browser memory reuse check with two rounds
 #+date: 2026-10-21
