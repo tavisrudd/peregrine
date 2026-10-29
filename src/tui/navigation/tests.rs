@@ -1109,6 +1109,27 @@ fn resource_indirect_interpretations_share_facts_without_window_or_fold_state() 
     assert_eq!(store.resource(indirect.lease.runtime().buffer), Ok(&key));
 }
 
+fn drive_startup(
+    nav: &mut Navigation,
+    inputs: &[PathBuf],
+    first: &Path,
+    timeout: Duration,
+    mut observe: impl FnMut(&mut Navigation, Option<StartupUpdate>),
+) {
+    let mut startup = StartupBuffers::start(inputs, first);
+    let deadline = Instant::now() + timeout;
+    loop {
+        assert!(Instant::now() < deadline, "startup did not finish");
+        let update = startup.poll(nav, WIDTH, HEIGHT);
+        let finished = matches!(update, Some(StartupUpdate::Finished(_)));
+        observe(nav, update);
+        if finished {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    }
+}
+
 #[test]
 fn startup_buffers_keep_argument_order_focus_and_existing_state() {
     let files = Files::new("startup-order");
@@ -1128,31 +1149,33 @@ fn startup_buffers_keep_argument_order_focus_and_existing_state() {
     let origin = nav.location();
     let mut picker = FilePicker::marked_buffers(&files.a, &nav.buffer_paths(), nav.key());
     assert_eq!(picker.match_count(), 1);
-    let mut startup = StartupBuffers::start(&inputs, &files.a);
-    let deadline = Instant::now() + Duration::from_secs(10);
-    loop {
-        assert!(Instant::now() < deadline, "startup did not finish");
-        if let Some(update) = startup.poll(&mut nav, WIDTH, HEIGHT) {
-            match update {
-                StartupUpdate::Failed(error) => panic!("{error}"),
-                StartupUpdate::Finished(paths) => {
-                    assert_eq!(
-                        paths,
-                        [files.b.clone(), files.rust.clone(), markdown.clone()]
-                    );
-                    break;
+    drive_startup(
+        &mut nav,
+        &inputs,
+        &files.a,
+        Duration::from_secs(10),
+        |nav, update| {
+            if let Some(update) = update {
+                match update {
+                    StartupUpdate::Failed(error) => panic!("{error}"),
+                    StartupUpdate::Finished(paths) => {
+                        assert_eq!(
+                            paths,
+                            [files.b.clone(), files.rust.clone(), markdown.clone()]
+                        );
+                        return;
+                    }
+                    StartupUpdate::Reserved => {
+                        assert!(picker.refresh_buffers(&nav.buffer_paths()));
+                        assert_eq!(picker.match_count(), 4);
+                        assert_eq!(picker.selected_path(), Some(files.a.as_path()));
+                    }
+                    StartupUpdate::Opened(_) => {}
                 }
-                StartupUpdate::Reserved => {
-                    assert!(picker.refresh_buffers(&nav.buffer_paths()));
-                    assert_eq!(picker.match_count(), 4);
-                    assert_eq!(picker.selected_path(), Some(files.a.as_path()));
-                }
-                StartupUpdate::Opened(_) => {}
             }
-        }
-        assert_eq!(nav.location(), origin);
-        std::thread::sleep(Duration::from_millis(1));
-    }
+            assert_eq!(nav.location(), origin);
+        },
+    );
     assert_eq!(
         nav.buffer_paths(),
         [
@@ -1200,32 +1223,33 @@ fn startup_reservations_bound_loading_before_a_switch() {
     let mut inputs = paths.clone();
     inputs.push(paths[0].clone());
     let mut nav = navigation_at(&files.a);
-    let mut startup = StartupBuffers::start(&inputs, &files.a);
-    let deadline = Instant::now() + Duration::from_secs(30);
     let mut notices = Vec::new();
     let mut opened = Vec::new();
     let mut switched = false;
-    loop {
-        assert!(Instant::now() < deadline, "startup did not finish");
-        if let Some(update) = startup.poll(&mut nav, WIDTH, HEIGHT) {
-            match update {
-                StartupUpdate::Failed(message) => {
-                    notices.push(message);
-                    let saved = nav.window_buffers.get(1).unwrap().clone();
-                    let visit = nav.visit(saved, Return::History, WIDTH, HEIGHT);
-                    finish_pending_visit(&mut nav, visit);
-                    switched = true;
+    drive_startup(
+        &mut nav,
+        &inputs,
+        &files.a,
+        Duration::from_secs(30),
+        |nav, update| {
+            if let Some(update) = update {
+                match update {
+                    StartupUpdate::Failed(message) => {
+                        notices.push(message);
+                        let saved = nav.window_buffers.get(1).unwrap().clone();
+                        let visit = nav.visit(saved, Return::History, WIDTH, HEIGHT);
+                        finish_pending_visit(nav, visit);
+                        switched = true;
+                    }
+                    StartupUpdate::Finished(paths) => {
+                        assert!(paths.is_empty(), "preserve the excess notice");
+                    }
+                    StartupUpdate::Reserved => panic!("excess should be reported"),
+                    StartupUpdate::Opened(path) => opened.push(path),
                 }
-                StartupUpdate::Finished(paths) => {
-                    assert!(paths.is_empty(), "preserve the excess notice");
-                    break;
-                }
-                StartupUpdate::Reserved => panic!("excess should be reported"),
-                StartupUpdate::Opened(path) => opened.push(path),
             }
-        }
-        std::thread::sleep(Duration::from_millis(1));
-    }
+        },
+    );
     assert!(switched);
     assert_eq!(notices.len(), 1);
     assert!(notices[0].contains("3 extra file(s) skipped"));
@@ -1408,23 +1432,24 @@ fn startup_failures_do_not_hide_successes_or_claim_failed_files_opened() {
     let missing = files.root.join("missing.org");
     let inputs = [missing, files.root.clone(), files.b.clone()];
     let mut nav = navigation_at(&files.a);
-    let mut startup = StartupBuffers::start(&inputs, &files.a);
     let mut errors = Vec::new();
-    let deadline = Instant::now() + Duration::from_secs(10);
-    loop {
-        assert!(Instant::now() < deadline);
-        if let Some(update) = startup.poll(&mut nav, WIDTH, HEIGHT) {
-            match update {
-                StartupUpdate::Failed(error) => errors.push(error),
-                StartupUpdate::Finished(paths) => {
-                    assert_eq!(paths.as_slice(), std::slice::from_ref(&files.b));
-                    break;
+    drive_startup(
+        &mut nav,
+        &inputs,
+        &files.a,
+        Duration::from_secs(10),
+        |_nav, update| {
+            if let Some(update) = update {
+                match update {
+                    StartupUpdate::Failed(error) => errors.push(error),
+                    StartupUpdate::Finished(paths) => {
+                        assert_eq!(paths.as_slice(), std::slice::from_ref(&files.b));
+                    }
+                    StartupUpdate::Reserved | StartupUpdate::Opened(_) => {}
                 }
-                StartupUpdate::Reserved | StartupUpdate::Opened(_) => {}
             }
-        }
-        std::thread::sleep(Duration::from_millis(1));
-    }
+        },
+    );
     assert_eq!(errors.len(), 2);
     assert!(errors[0].contains("missing.org"));
     assert!(errors[1].contains("expected a file"));
