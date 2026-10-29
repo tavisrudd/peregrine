@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C678
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C387 discovery 2026-10-19: restoring a window onto a mark lands on a folded target heading and unfolds it in the buffer's shared fold state; C-x 2/C-x 3 and window switching restore this way, so splitting with point on a folded heading probably unfolds it for both windows (unverified in tmux)
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,11 @@
 :END:
 :CLOCK:
 CLOCK: [2026-10-21 Wed 17:47]--[2026-10-21 Wed 17:48] => 0:01
+CLOCK: [2026-10-29 Thu 09:09]--[2026-10-29 Thu 09:10] => 0:01
+CLOCK: [2026-10-29 Thu 09:10]--[2026-10-29 Thu 09:11] => 0:01
+CLOCK: [2026-10-29 Thu 09:11]--[2026-10-29 Thu 09:42] => 0:31
+CLOCK: [2026-10-29 Thu 09:42]--[2026-10-29 Thu 09:47] => 0:05
+CLOCK: [2026-10-29 Thu 09:47]--[2026-10-29 Thu 09:51] => 0:04
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -25,6 +30,40 @@ CLOCK: [2026-10-21 Wed 17:47]--[2026-10-21 Wed 17:48] => 0:01
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
 - Card state TODO → STARTED [2026-10-29 Thu 09:09]
+  Agent: opus-5.5-medium
+  Session-ID: 247d8ca2-7c8d-4f47-b1f9-8e789f939a22
+- Clock-in [2026-10-29 Thu 09:09]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1886c-848a-7a71-a73b-ade0ddb3a275
+- Clock-out [2026-10-29 Thu 09:10]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1886c-848a-7a71-a73b-ade0ddb3a275
+- Clock-in [2026-10-29 Thu 09:10]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Clock-out [2026-10-29 Thu 09:11]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Clock-in [2026-10-29 Thu 09:11]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1886c-848a-7a71-a73b-ade0ddb3a275
+- Clock-out [2026-10-29 Thu 09:42]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1886c-848a-7a71-a73b-ade0ddb3a275
+- Clock-in [2026-10-29 Thu 09:42]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Clock-out [2026-10-29 Thu 09:47]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Clock-in [2026-10-29 Thu 09:47]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1886c-848a-7a71-a73b-ade0ddb3a275
+- Clock-out [2026-10-29 Thu 09:51]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1886c-848a-7a71-a73b-ade0ddb3a275
+- Card state STARTED → DONE [2026-10-29 Thu 09:52]
+  Note: d35176e5..028c893a
   Agent: opus-5.5-medium
   Session-ID: 247d8ca2-7c8d-4f47-b1f9-8e789f939a22
 :END:
@@ -85,17 +124,17 @@ introducing window-local fold copies, hidden-point policy redesign, and per-view
 restore copies.
 
 Done when:
-- [ ] A regression fails on main through real split attachment: point on a
+- [X] A regression fails on main through real split attachment: point on a
   visible folded heading survives both split axes without changing the canonical
   fold set, either window's fold view, or the mark ring.
-- [ ] Window switching and returning to a retained buffer preserve the same
+- [X] Window switching and returning to a retained buffer preserve the same
   folded-heading state and independent point/viewport. Test attached peers and
   folds changed by a peer before restoration.
-- [ ] Restore intent is explicit in the shared landing contract. Ordinary
+- [X] Restore intent is explicit in the shared landing contract. Ordinary
   navigation that intentionally reveals hidden targets keeps doing so. A visible
   saved heading is placed without revealing its body, using existing
   point/projection correspondence.
-- [ ] At 100 and 54 columns, private-terminal checks and opened screenshots
+- [X] At 100 and 54 columns, private-terminal checks and opened screenshots
   cover split, switch-away/return and folding in a peer; the folded body stays
   hidden and shared-fold commands still affect both windows.
 
@@ -107,29 +146,169 @@ landing behavior.
 
 Decision (supervisor, 2026-10-21): the landing-contract and document-adapter paths above are approved. C679 was already cancelled as a duplicate of this card.
 
-* TODO Fold mutation regression
+* DONE Fold mutation regression
 :PROPERTIES:
 :ID: org:01a15678-14b7-7018-8a6d-2b73deb3892c
 :ADDED: [2026-10-19 Mon 16:21]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-29 Thu 09:42] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1886c-848a-7a71-a73b-ade0ddb3a275
+:END:
 
 Isolate the split restore chain and compare canonical folds before and after restoring a mark on its visible folded heading.
 
-* TODO Shared restore intent
+** Plan
+:PROPERTIES:
+:ID: org:01a1886d-2245-7465-9225-b0296a2e8561
+:ADDED: [2026-10-29 Thu 09:10]
+:END:
+
+The existing =Navigation::split_window= attaches a peer and calls
+=AttachedWindow::restore=; switching and retained-buffer returns use the same
+restore contract. =LandOnMark= already separates =restore_on_mark= from
+=land_on_mark=. The document adapter currently sends both through =pop_mark=,
+which reveals ancestors and the target heading before =row_for_mark= places
+point. Source views have their own existing contract implementation. Preview
+restoration also calls the contract. Preparation, admission, prefetch and
+retained-row searches did not identify another mark-placement owner.
+
+1. Extend the existing navigation fixture to reproduce both split axes through
+   attachment, comparing canonical and peer folds, point and mark ring before
+   and after. Verify the regression fails at the assigned base.
+2. Extend the shared =LandOnMark= restore intent and the existing document
+   mark-placement path, using =row_for_mark= and =retain_exact_mark= for a
+   visible saved position. Keep intentional mark landing's reveal behavior and
+   avoid a second placement implementation. Stop on the card's hidden-point
+   or factoring conditions.
+3. Extend the same navigation tests for window switches, retained returns,
+   peer fold edits and independent viewports. Update the navigation context;
+   check the real terminal at both widths, including opened screenshots.
+   Run the required code and documentation checks, plus the fast instruction
+   guard on core 20 if drawing or movement paths change.
+
+
+** Plan review 2026-10-29
+:PROPERTIES:
+:ID: org:01a1886e-1273-739a-9706-d189b54cf920
+:ADDED: [2026-10-29 Thu 09:11]
+:END:
+Verdict: proceed at base =8f5ce50b=; zero blocking defects. This approves
+the plan, not implementation or landing. No builds or tests were run.
+
+Duplication first: the plan explicitly extends
+[[file-rev:8f5ce50b:src/tui/buffer.rs][LandOnMark]] and the existing document mark-placement path, reusing
+=row_for_mark= and =retain_exact_mark= in
+[[file-rev:8f5ce50b:src/tui/document_view/position.rs][the position adapter]]. Factor shared placement within the allowed helpers
+rather than copying restoration into navigation or adding a mode branch.
+The existing =land_on_mark= delegates to =restore_on_mark=, so separating
+passive restore must retain intentional jumps' reveal behavior. The plan
+states that requirement and preserves shared fold ownership.
+
+The proposed regression exercises
+[[file-rev:8f5ce50b:src/tui/navigation/windows.rs][split_window and AttachedWindow::restore]], including actual peer attachment,
+for both split axes, and requires failure on the assigned main base.
+Extend the existing navigation fixture, retaining canonical and both peer
+fold assertions, saved point and mark-ring comparisons. Direct adapter-only
+coverage would not satisfy this gate. Main currently restores through
+=pop_mark= and reveals before looking up the visible heading row; this
+supports the proposed failure scenario but is not an executed reproduction.
+
+Switching, retained returns, peer edits and independent viewports are covered
+in the plan, as are terminal checks at both widths and opened screenshots.
+Its production paths fit the clarified allowance. The hidden-point,
+invalid-point, new-mode-branch and unavailable-shared-helper stop rules
+remain binding; do not redesign hidden restoration to bypass them. The
+required checks and affected-path instruction guard remain implementation
+gates. No scope expansion is needed.
+
+The split regression failed at the assigned base because restoration removed
+the canonical subtree fold. Both attachment sizes now preserve the canonical
+folds, peer projections, point and mark ring.
+
+
+** Review 2026-10-29
+:PROPERTIES:
+:ID: org:01a1888e-a9b7-7678-96df-989117644636
+:ADDED: [2026-10-29 Thu 09:46]
+:END:
+Verdict for =d35176e5=: fix first; one P2 duplication defect. No production
+correctness defect found in the reviewed change.
+
+1. P2, [[file-rev:d35176e5:src/tui/navigation/tests.rs][navigation/tests.rs:294-308, 327-339 and 375-380]]: the three new tests repeat
+   construction of navigation on the same fixture, locating Beta, selecting
+   it and folding it; the first two also repeat the peer reference and split
+   attachment setup. Extend the existing navigation fixture with a shared
+   folded-heading setup and parameterized peer attachment. Keep the distinct
+   split-axis/canonical-fold/mark-ring assertions, switch/return and peer
+   edits, independent positions/viewports, and intentional-reveal assertion.
+   Do not replace the real split path with a direct adapter call.
+
+The production implementation factors Jump versus Restore through the shared
+[[file-rev:d35176e5:src/tui/buffer.rs][LandOnMark contract]] and the existing mark-pop placement helper. It adds no
+per-mode branch or copied restore algorithm. Intentional jumps still reveal;
+passive restore first uses existing visible-row correspondence. Hidden marks
+retain the prior reveal path, and canonical fold ownership is unchanged.
+
+The split regression reaches actual attachment at both split allocations.
+Reinstating unconditional reveal made it fail with an empty canonical fold
+set instead of the saved subtree fold; restoring the candidate made the
+focused regression pass. This independently checks the mechanism behind the
+card's recorded failure on main. The switch/retained-return test includes
+peer edits and origin viewport retention; explicit landing has a separate
+reveal assertion. The worker records passing final workspace tests, clippy
+and the instruction guard; those checks were not rerun here.
+
+A private-terminal check at 100 and 54 columns exercised both split axes,
+fold/unfold in a peer, following a link to another buffer and burying it to
+return. Shared folding affected both windows and the folded body stayed
+hidden on split and return. Both screenshots were opened: text, borders,
+modelines and colors aligned at both widths. The debug build and diff
+whitespace validation passed. Temporary source mutation was restored; no
+measurements or separate pre-existing findings.
+
+The review fix extends the existing file fixture with folded-heading setup
+and parameterized split attachment. All original assertions remain; the
+focused navigation suite, clippy and the full workspace suite pass.
+
+* DONE Shared restore intent
 :PROPERTIES:
 :ID: org:01a16119-50f3-70c9-aa52-396fb12ffd7e
 :ADDED: [2026-10-21 Wed 17:53]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-29 Thu 09:42] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1886c-848a-7a71-a73b-ade0ddb3a275
+:END:
 
 distinguish passive restoration from intentional reveal using the generic contract and existing placement machinery.
 
-* TODO Window parity
+The shared landing contract distinguishes passive restoration from an
+intentional jump. The existing mark placement uses visible row correspondence
+before revealing; explicit mark jumps retain their reveal behavior.
+
+* DONE Window parity
 :PROPERTIES:
 :ID: org:01a16119-50f3-70c9-aa52-396e8404006e
 :ADDED: [2026-10-21 Wed 17:53]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-29 Thu 09:42] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1886c-848a-7a71-a73b-ade0ddb3a275
+:END:
 
 cover peer fold edits and switches, then inspect both terminal widths and document the restoration rule.
+
+Peer fold edits survive window selection and retained-buffer return, with
+independent point and viewport. At 100 and 54 columns, private terminal text
+and opened screenshots showed folded bodies hidden across splits, peer fold
+commands and switch-away/return. The quick instruction guard passed on core
+20 against the rebased parent; it measured instructions only. The final
+workspace suite and clippy passed. An earlier workspace run failed an unrelated
+interaction collector test, which passed alone and in the subsequent suite.
 
 * COMMENT grooming
 :PROPERTIES:
