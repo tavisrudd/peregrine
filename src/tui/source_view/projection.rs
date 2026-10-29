@@ -146,8 +146,31 @@ impl ProjectionLines {
     pub(super) fn is_empty(&self) -> bool {
         self.base.as_ref().is_none_or(|base| base.is_empty())
     }
+    #[cfg(test)]
+    pub(super) fn styled_len(&self) -> usize {
+        self.styled.len()
+    }
     pub(super) fn set(&mut self, index: usize, line: buffer::LiteralLine) {
         self.styled.insert(index, line);
+    }
+    pub(super) fn retain_chunks(
+        &mut self,
+        chunks: &IndexMap<Arc<Vec<String>>>,
+        styled: &mut [bool],
+        versions: &mut [u64],
+    ) {
+        let removed: Vec<_> = self
+            .styled
+            .extract_if(|index, _| !chunks.contains_key(&(index / CHUNK)))
+            .map(|(index, line)| {
+                styled[index] = false;
+                versions[index] = versions[index].wrapping_add(1);
+                line
+            })
+            .collect();
+        if !removed.is_empty() {
+            drop(Retired::new(removed));
+        }
     }
 }
 impl std::ops::Index<usize> for ProjectionLines {

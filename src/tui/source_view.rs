@@ -6439,6 +6439,11 @@ impl SourceView {
             self.approximate
                 .retain(|chunk| self.cache.contains_key(chunk));
             if self.cache.len() != cached_chunks {
+                self.literal_lines.retain_chunks(
+                    &self.cache,
+                    &mut self.literal_styled,
+                    &mut self.literal_versions,
+                );
                 self.viewport_readiness.invalidate();
                 self.source_dirty |= SOURCE_DEMAND_DIRTY;
                 crate::event_trace::record_work(

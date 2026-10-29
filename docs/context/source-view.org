@@ -1097,6 +1097,14 @@ rows and horizontal slices. Text, position runs and canvas spans stay with their
 owning projection; painting grants no new source authority and introduces no
 row copy or independent cache.
 
+ANSI-styled source lines retain window-local projections only while their
+syntax chunks remain cached. The syntax cache's pruning policy retains its
+nearby, visible and marked chunks; retiring a chunk also retires its styled
+lines, clears their styling flags and invalidates horizontal slices. A late
+large-line styling result is discarded if its syntax chunk has retired.
+Full-cache syntax retains its existing lifetime. Returning to a retired line
+prepares its styling again when syntax arrives.
+
 Complete typed ASCII syntax rows paint directly over accepted literal geometry.
 First syntax arrival does not clone ANSI text or reconstruct glyphs, breaks and
 producer maps for those rows. Unsupported typed rows keep the existing ANSI

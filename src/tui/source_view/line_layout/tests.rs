@@ -230,3 +230,89 @@ fn large_line_styling_holds_the_frame_until_prepared_rows_are_ready() {
     assert!(view.literal_style_job.is_none());
     assert!(!buffer::StyledRows::geometry_pending(&view));
 }
+
+#[test]
+fn pruned_syntax_retires_styled_lines_and_restyles_on_return() {
+    for wrap in [Style::Indented, Style::Off] {
+        let text = "// λ wide 界 styled source line with words
+"
+        .repeat(CHUNK * 40);
+        let mut view = source_text(54, text);
+        view.configure_line_wrap(Defaults { style: wrap });
+        view.wait_for_frame_fixture();
+        view.fully_cached = false;
+        view.full_pending = false;
+        view.cache.clear();
+        view.typed_cache.clear();
+        let styled = Arc::new(vec![
+            "\x1b[31m// λ wide 界 styled source line with words\x1b[0m".to_owned();
+            CHUNK
+        ]);
+        let capture = |view: &mut SourceView| {
+            let row = if wrap == Style::Off {
+                view.size_horizontal_rows(30);
+                view.prepare_horizontal_row(0, 1, 30);
+                horizontal_row(&view.horizontal_rows, 0, 1).unwrap()
+            } else {
+                &view.literal_lines[0].rows[0]
+            };
+            let mut canvas = Canvas::new(54, 1);
+            canvas.text(0, row.indent, &row.text, 54 - row.indent);
+            let cells: Vec<_> = canvas
+                .row(0)
+                .iter()
+                .map(|cell| {
+                    (
+                        canvas.palette.rgb_of(cell.fg),
+                        canvas.palette.rgb_of(cell.bg),
+                        cell.attrs,
+                    )
+                })
+                .collect();
+            (canvas.row_text(0), cells, row.positions.clone())
+        };
+        let mut before = None;
+        for chunk in 0..40 {
+            view.cache.insert(chunk, Arc::clone(&styled));
+            let line = chunk * CHUNK + 1;
+            view.go_to(line);
+            view.prepare_literal_line(line);
+            if chunk == 0 {
+                before = Some(capture(&mut view));
+            }
+            view.source_dirty |= SOURCE_RESULTS_DIRTY;
+            view.poll();
+        }
+        // One styled line per visited chunk; the syntax owner prunes at 17
+        // chunks and retains at most 16 here (no distant marks or wide viewport).
+        assert!(view.literal_lines.styled_len() <= 16);
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            view.literal_lines.retain_chunks(
+                &view.cache,
+                &mut view.literal_styled,
+                &mut view.literal_versions,
+            );
+        });
+        assert_eq!(allocations, 0, "retaining warm overlays allocates nothing");
+        assert!(view.literal_styled.iter().filter(|styled| **styled).count() <= 16);
+        assert!(!view.literal_styled[0]);
+        view.cache.insert(0, Arc::clone(&styled));
+        view.go_to(1);
+        view.prepare_literal_line(1);
+        assert_eq!(capture(&mut view), before.unwrap());
+    }
+}
+
+#[test]
+fn retired_chunk_rejects_late_large_line_styling() {
+    let mut view = source_text(54, "// λ source row\n".repeat(400));
+    view.wait_for_frame_fixture();
+    view.literal_styled[0] = false;
+    view.prepare_large_literal_style(1);
+    view.literal_style_job.as_mut().unwrap().wait_ready();
+    view.cache.remove(&0);
+    let version = view.literal_versions[0];
+    assert!(!view.poll_literal_style());
+    assert!(!view.literal_styled[0]);
+    assert_eq!(view.literal_versions[0], version);
+}

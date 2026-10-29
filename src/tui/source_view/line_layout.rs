@@ -166,6 +166,9 @@ impl SourceView {
             return false;
         }
         let index = result.line - 1;
+        if !self.cache.contains_key(&(index / CHUNK)) {
+            return false;
+        }
         if self
             .literal_lines
             .get(index)
