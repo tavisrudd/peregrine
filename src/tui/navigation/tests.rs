@@ -75,6 +75,28 @@ impl Files {
         }
     }
 
+    fn folded_beta_navigation(&self) -> (Navigation, usize) {
+        let mut nav = navigation_at(&self.a);
+        let beta = nav.app.source.find("* Beta").unwrap();
+        nav.app.select_heading(beta);
+        nav.app.set_fold(Some(true));
+        (nav, beta)
+    }
+
+    fn split_peer(
+        nav: &mut Navigation,
+        width: usize,
+        height: usize,
+    ) -> crate::tui::window::WindowRef {
+        use crate::tui::window::{FrameId, WindowId, WindowRef};
+        let peer = WindowRef {
+            frame: FrameId(0),
+            window: WindowId::at(99),
+        };
+        assert!(nav.split_window(peer, width, height));
+        peer
+    }
+
     fn link(&self, path: &Path, search: Option<&str>) -> FileLink {
         FileLink {
             path: path.to_owned(),
@@ -288,24 +310,15 @@ fn retained_buffers_do_not_participate_in_idle_readiness() {
 
 #[test]
 fn split_restores_visible_folded_heading_without_mutating_shared_folds() {
-    use crate::tui::window::{FrameId, WindowId, WindowRef};
-
     for (width, height) in [(WIDTH / 2, HEIGHT), (WIDTH, HEIGHT / 2)] {
         let files = Files::new("split-folded-heading");
-        let mut nav = navigation_at(&files.a);
-        let beta = nav.app.source.find("* Beta").unwrap();
-        nav.app.select_heading(beta);
-        nav.app.set_fold(Some(true));
+        let (mut nav, beta) = files.folded_beta_navigation();
         let mark = nav.app.current_mark().unwrap();
         nav.app.push_mark(mark.clone());
         let marks = nav.app.buffer.marks().snapshot();
         let folds = nav.app.buffer.shared_state().search_snapshot().1;
         assert!(folds.contains(&beta));
-        let peer = WindowRef {
-            frame: FrameId(0),
-            window: WindowId::at(99),
-        };
-        assert!(nav.split_window(peer, width, height));
+        let peer = Files::split_peer(&mut nav, width, height);
         let Buffer::Document(peer) = nav.parked_view(peer).unwrap() else {
             panic!("document peer");
         };
@@ -322,21 +335,12 @@ fn split_restores_visible_folded_heading_without_mutating_shared_folds() {
 
 #[test]
 fn window_restore_keeps_peer_fold_edits_and_independent_positions() {
-    use crate::tui::window::{FrameId, WindowId, WindowRef};
-
     let files = Files::new("restore-peer-folds");
-    let mut nav = navigation_at(&files.a);
+    let (mut nav, beta) = files.folded_beta_navigation();
     let origin = nav.selected;
-    let beta = nav.app.source.find("* Beta").unwrap();
-    nav.app.select_heading(beta);
-    nav.app.set_fold(Some(true));
     let origin_mark = nav.app.current_mark().unwrap();
     let origin_top = nav.app.top;
-    let peer = WindowRef {
-        frame: FrameId(0),
-        window: WindowId::at(99),
-    };
-    assert!(nav.split_window(peer, WIDTH, HEIGHT));
+    let peer = Files::split_peer(&mut nav, WIDTH, HEIGHT);
     assert!(nav.select_parked(peer));
     nav.app.select_heading(0);
     nav.app.set_fold(Some(true));
@@ -373,10 +377,7 @@ fn window_restore_keeps_peer_fold_edits_and_independent_positions() {
 fn explicit_mark_landing_reveals_a_folded_heading() {
     use crate::tui::buffer::LandOnMark;
     let files = Files::new("mark-jump-reveals");
-    let mut nav = navigation_at(&files.a);
-    let beta = nav.app.source.find("* Beta").unwrap();
-    nav.app.select_heading(beta);
-    nav.app.set_fold(Some(true));
+    let (mut nav, beta) = files.folded_beta_navigation();
     let mark = nav.location();
     assert!(nav.app.land_on_mark(&mark));
     assert!(!nav.app.folded.contains(&beta));
