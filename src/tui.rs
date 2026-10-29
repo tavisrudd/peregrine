@@ -238,7 +238,7 @@ use position_notice::{NoticeFade, PositionData, PositionNotice};
 #[cfg(test)]
 use preparation::spawn_view_update;
 use preparation::{fit_active_view, fit_shown_document, run_search_stage, stage_view_change};
-use presenter::{refresh_tmux_clients, resume_screen, ScreenPresenter, UiOutput};
+use presenter::{resume_screen, ScreenPresenter, UiOutput};
 use resize_events::{coalesce_ready_resizes, resize_on_size_change};
 #[cfg(test)]
 use search_ui::line_result_rows as line_search_result_rows;
@@ -5054,6 +5054,7 @@ fn run_core_loop(
     loop {
         let work_pass = crate::event_trace::WorkPass::begin();
         let worker_bits = key_input::begin_collection();
+        runtime.navigation.tmux_refresh.poll();
         let collection_pending = key_input::collection_pending();
         runtime.frame.optional_dirty |=
             input_orchestration::source_results_dirty(worker_bits, collection_pending);
@@ -6928,7 +6929,10 @@ fn run_core_loop(
                 if replay.is_some() {
                     runtime.frame.input.deferred_event = replay.map(InputEvent::synthetic);
                 } else if refreshes {
-                    refresh_tmux_clients(runtime.navigation.tmux_pane.as_deref());
+                    runtime
+                        .navigation
+                        .tmux_refresh
+                        .request(runtime.navigation.tmux_pane.as_deref());
                 }
                 let focus_gained = matches!(input, Event::FocusGained);
                 let manual_refresh = refreshes_screen(&input, minibuffer_open);

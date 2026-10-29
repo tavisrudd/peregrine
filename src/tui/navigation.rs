@@ -967,6 +967,7 @@ pub(super) struct Navigation {
     pub(super) mode_poll_due: Option<std::time::Instant>,
     /// Startup pane identity, used only for explicit client refresh.
     pub(super) tmux_pane: Option<std::ffi::OsString>,
+    pub(super) tmux_refresh: super::presenter::TmuxRefresh,
     /// Explicit startup defaults for newly admitted source interpretations.
     pub(super) source_layout: super::line_wrap::Defaults,
     /// Launch-only source admission, before ordinary navigation is enabled.
@@ -1424,6 +1425,7 @@ impl Navigation {
             opening_witness: None,
             mode_poll_due: None,
             tmux_pane: None,
+            tmux_refresh: super::presenter::TmuxRefresh::default(),
             source_layout: super::line_wrap::Defaults::default(),
             pending_initial_source: None,
             startup_buffers: None,

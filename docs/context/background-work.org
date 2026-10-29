@@ -74,6 +74,13 @@ ownership actively clears an ambient poll key or wake. Worker readiness is
 only part of preparation and cannot finish a preview sample. Existing entry
 publication facts keep their initiating relationship independently.
 
+
+The session owns one tmux client refresh job. Focus and manual refresh requests
+coalesce into one follow-up while it runs; that follow-up lists clients again,
+so it includes clients attached during the earlier run. Discovery and refresh
+commands share a two-second budget and the worker permit's cancellation and
+child reaping. Session teardown drops the job and cancels its running child.
+
 * Modules
 Ordinary =Retired= values share one retirement drain. Enqueue and the drain's
 empty-to-idle transition use the same lock; the worker detaches groups of at
@@ -137,8 +144,8 @@ instances of the same executable share their file-backed pages.
 macOS and browser/WASI builds leave executable residency to their platform.
 
 =spawn_named= runs finite detached work (view updates, background document
-stages, mark views, code-block highlighting, LSP document closing, the tmux
-refresh after a resume) as a pool job under its own =ov-…= name. A
+stages, mark views, code-block highlighting and LSP document closing) as a
+pool job under its own =ov-…= name. A
 =LatestWorker= holds no thread while idle: a request that finds no drain
 running submits one pool job, which takes the waiting requests until none is
 left and returns its thread. Threads that live as long as something the

@@ -5,7 +5,7 @@
 //! escape sequences: the canvas decodes styled text when it is written.
 
 use super::{
-    async_open::spawn_named,
+    async_open::{WorkerJob, WorkerPermit},
     canvas::{self, Canvas, Style},
     external, ScreenSize,
 };
@@ -23,7 +23,7 @@ use std::{
     fs::File,
     io::{self, BufWriter, Write},
     os::fd::AsFd,
-    process::{Command, Stdio},
+    process::Command,
     rc::Rc,
     time::{Duration, Instant},
 };
@@ -1753,39 +1753,87 @@ pub(super) fn resume_screen(
     }
 }
 
-pub(super) fn refresh_tmux_clients(pane: Option<&std::ffi::OsStr>) {
-    // A resumed client may have lost its own display while tmux still holds
-    // the complete pane. Repainting the pane alone may not refresh that client.
-    let Some(pane) = pane.map(std::ffi::OsStr::to_owned) else {
-        return;
-    };
-    spawn_named("ov-tmux-refresh", move || {
-        let Ok(clients) = Command::new("tmux")
+const TMUX_REFRESH_LIMIT: Duration = Duration::from_secs(2);
+const TMUX_CLIENT_OUTPUT_LIMIT: usize = 1024 * 1024;
+
+/// One session owns the running refresh and one coalesced follow-up.
+#[derive(Default)]
+pub(super) struct TmuxRefresh {
+    job: Option<WorkerJob<()>>,
+    pending: Option<std::ffi::OsString>,
+}
+
+impl TmuxRefresh {
+    pub(super) fn request(&mut self, pane: Option<&std::ffi::OsStr>) {
+        let Some(pane) = pane else { return };
+        if self.job.is_some() {
+            self.pending = Some(pane.to_owned());
+        } else {
+            self.start(pane.to_owned());
+        }
+    }
+
+    fn start(&mut self, pane: std::ffi::OsString) {
+        // Collect only a real completion, after the child has been reaped.
+        // A synthetic job deadline could admit a second child too early.
+        self.job = Some(WorkerJob::spawn_service_waking(
+            "tmux client refresh",
+            move |permit| {
+                refresh_tmux_clients(permit, &pane, TMUX_REFRESH_LIMIT);
+                Ok(())
+            },
+        ));
+    }
+
+    pub(super) fn poll(&mut self) {
+        if self
+            .job
+            .as_ref()
+            .is_some_and(|job| job.result_ready() && job.poll().is_some())
+        {
+            self.job = None;
+            if let Some(pane) = self.pending.take() {
+                self.start(pane);
+            }
+        }
+    }
+}
+
+fn refresh_tmux_clients(permit: &WorkerPermit, pane: &std::ffi::OsStr, limit: Duration) {
+    // One deadline covers discovery and all clients, including a stalled server.
+    let deadline = Instant::now() + limit;
+    let Ok(clients) = permit.run(
+        Command::new("tmux")
             .arg("list-clients")
             .arg("-t")
             .arg(pane)
             .arg("-F")
-            .arg("#{client_tty}")
-            .output()
-        else {
-            return;
-        };
-        if !clients.status.success() {
+            .arg("#{client_tty}"),
+        limit,
+        TMUX_CLIENT_OUTPUT_LIMIT,
+    ) else {
+        return;
+    };
+    if !clients.success() {
+        return;
+    }
+    for tty in String::from_utf8_lossy(&clients.stdout)
+        .lines()
+        .filter(|tty| !tty.is_empty())
+    {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() || permit.cancelled() {
             return;
         }
-        for tty in String::from_utf8_lossy(&clients.stdout).lines() {
-            if tty.is_empty() {
-                continue;
-            }
-            let _ = Command::new("tmux")
+        let _ = permit.run(
+            Command::new("tmux")
                 .arg("refresh-client")
                 .arg("-t")
-                .arg(tty)
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .status();
-        }
-    });
+                .arg(tty),
+            remaining,
+            0,
+        );
+    }
 }
 
 #[cfg(test)]

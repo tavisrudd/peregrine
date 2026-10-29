@@ -1255,3 +1255,85 @@ fn a_pointer_change_allocates_nothing() {
     });
     assert_eq!(allocations, 0);
 }
+
+#[cfg(unix)]
+#[test]
+fn tmux_refresh_coalesces_reaps_and_cancels() {
+    if !crate::test_fixtures::run_isolated(
+        "tui::presenter::tests::tmux_refresh_coalesces_reaps_and_cancels",
+        |_| {},
+    ) {
+        return;
+    }
+    use crate::test_fixtures::FixtureDir;
+    let fixture = FixtureDir::new(&[("init", b"")]);
+    fixture.executable(
+        "tmux",
+        br##"#!/bin/sh
+if [ "$1" = list-clients ]; then
+  echo $$ >> "$OV_REFRESH_TEST/pids"
+  if [ ! -f "$OV_REFRESH_TEST/ready" ]; then exec sleep 30; fi
+  printf '/dev/client1\n/dev/client2\n'
+else
+  echo "$3" >> "$OV_REFRESH_TEST/clients"
+fi
+"##,
+    );
+    fixture.prepend_to_path();
+    std::env::set_var("OV_REFRESH_TEST", fixture.path());
+    let wait = |mut condition: Box<dyn FnMut() -> bool + '_>| {
+        let deadline = Instant::now() + Duration::from_secs(8);
+        while !condition() {
+            assert!(Instant::now() < deadline, "refresh did not complete");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    };
+    let read_pids = || std::fs::read_to_string(fixture.path().join("pids")).unwrap_or_default();
+    let alive = |pid: i32| {
+        // SAFETY: signal zero only checks for the child's existence.
+        unsafe { libc::kill(pid, 0) == 0 }
+    };
+    let mut owner = TmuxRefresh::default();
+    owner.request(Some("%1".as_ref()));
+    wait(Box::new(|| !read_pids().is_empty()));
+    let first: i32 = read_pids().trim().parse().unwrap();
+    for _ in 0..100 {
+        owner.request(Some("%1".as_ref()));
+    }
+    assert_eq!(read_pids().lines().count(), 1);
+    assert!(alive(first));
+    let ((), allocations) = crate::alloc_count::count_allocations(|| {
+        for _ in 0..100 {
+            owner.poll();
+        }
+    });
+    assert_eq!(allocations, 0);
+    std::fs::write(fixture.path().join("ready"), b"").unwrap();
+    wait(Box::new(|| {
+        owner.poll();
+        !alive(first)
+    }));
+    wait(Box::new(|| {
+        owner.poll();
+        std::fs::read_to_string(fixture.path().join("clients"))
+            .is_ok_and(|s| s.lines().count() == 2)
+    }));
+    assert_eq!(read_pids().lines().count(), 2);
+    let clients = std::fs::read_to_string(fixture.path().join("clients")).unwrap();
+    assert_eq!(
+        clients.lines().collect::<Vec<_>>(),
+        ["/dev/client1", "/dev/client2"]
+    );
+    wait(Box::new(|| {
+        owner.poll();
+        owner.job.is_none()
+    }));
+
+    std::fs::remove_file(fixture.path().join("ready")).unwrap();
+    owner.request(Some("%1".as_ref()));
+    wait(Box::new(|| read_pids().lines().count() == 3));
+    let last: i32 = read_pids().lines().last().unwrap().parse().unwrap();
+    assert!(alive(last));
+    drop(owner);
+    wait(Box::new(|| !alive(last)));
+}
