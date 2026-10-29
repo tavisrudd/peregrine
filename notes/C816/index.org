@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C816
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: WAITING
 :MODE:     CONTRACT
 :ORIGIN:   Observed on C484, C769 and C800 workspace runs (2026-10-21)
 :CREATED_BY: opus-5.5-medium
@@ -78,6 +78,16 @@
 - Card state TODO → STARTED [2026-10-29 Thu 12:49]
   Agent: opus-5.5-medium
   Session-ID: 247d8ca2-7c8d-4f47-b1f9-8e789f939a22
+- Clock-in [2026-10-29 Thu 12:49]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18935-edeb-7962-9902-1b96085ad20c
+- Clock-out [2026-10-29 Thu 12:58]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18935-edeb-7962-9902-1b96085ad20c
+- Card state STARTED → WAITING [2026-10-29 Thu 12:58]
+  Note: Two more hypotheses ruled out (pulse, header pace); next lead: amortized buffer growth in draw
+  Agent: opus-5.5-medium
+  Session-ID: 247d8ca2-7c8d-4f47-b1f9-8e789f939a22
 :END:
 :CLOCK:
 CLOCK: [2026-10-21 Wed 20:03]--[2026-10-21 Wed 20:05] => 0:02
@@ -87,6 +97,7 @@ CLOCK: [2026-10-29 Thu 11:51]--[2026-10-29 Thu 11:51] => 0:00
 CLOCK: [2026-10-29 Thu 11:51]--[2026-10-29 Thu 11:52] => 0:01
 CLOCK: [2026-10-29 Thu 11:52]--[2026-10-29 Thu 12:00] => 0:08
 CLOCK: [2026-10-29 Thu 12:01]--[2026-10-29 Thu 12:07] => 0:06
+CLOCK: [2026-10-29 Thu 12:49]--[2026-10-29 Thu 12:58] => 0:09
 :END:
 #+title: C816 — Link preview zero-allocation test flakes in full workspace runs
 #+date: 2026-10-21
@@ -322,6 +333,38 @@ passed with both shown candidates ready, their readiness proofs present, and
 all reported pending flags clear. These observations do not prove that a late
 result cannot occur on a failing run. No producer was forced, so the cause and
 the acknowledgement gate remain open; no warmup change is claimed.
+
+** Timed draw transitions
+:PROPERTIES:
+:ID: org:01a1893d-d88a-7060-9774-c38708715c9a
+:ADDED: [2026-10-29 Thu 12:58]
+:END:
+The elapsed-time hypothesis did not reproduce the allocation. In the existing
+Org fixture, the displayed provider had an empty landing-pulse needle and the
+header had no deadline. A temporary probe reset the existing pulse start time,
+counted an active draw, staged and committed that frame, then moved its start
+into the past and counted the expired draw and the next draw. All three
+allocated zero. The focused test passed with both measured loops intact.
+
+The shared window painter reads the pulse for body retention and the document
+painter reads it for compositing. The header reads its hold and fast-scroll
+deadlines; the fixture does not arm them through the event loop. A separate
+probe set the existing header pace deadline to the future and then the past:
+both draws allocated zero. It did not create a held breadcrumb. Retained hover
+has no expiry clock; preview retention age and style hold are checked in poll or
+admission, not in this draw. The modeline's calendar check does not apply to
+this fixture's path. An active pulse with a nonempty needle is cloned by the
+document painter and can allocate, but this fixture's needle is empty; that
+observation does not explain the failure.
+
+No responsible transition was forced and the producer acknowledgement gate
+remains open. The probe was removed. The card's stop rule applies; no fixture
+fix, deterministic failing regression, or full validation is claimed.
+
+Next lead (supervisor): a single late draw allocation with idle producers
+and no timers fits amortized growth of a buffer the draw path appends to,
+whose length depends on elapsed time or frame count (timing samples, scratch
+sized by accumulated content). Check draw-path pushes for capacity reuse.
 
 * TODO Exact warmup
 :PROPERTIES:
