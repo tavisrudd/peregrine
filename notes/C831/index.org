@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C831
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C364 bug hunt finding (2026-10-21)
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,49 @@
 :ID: org:01a161ed-f4e9-724f-b1f6-77d490f7003c
 :ADDED: [2026-10-21 Wed 21:45]
 :END:
+:CLOCK:
+CLOCK: [2026-10-29 Thu 09:38]--[2026-10-29 Thu 09:38] => 0:00
+CLOCK: [2026-10-29 Thu 09:39]--[2026-10-29 Thu 09:39] => 0:00
+CLOCK: [2026-10-29 Thu 09:40]--[2026-10-29 Thu 10:00] => 0:20
+CLOCK: [2026-10-29 Thu 10:01]--[2026-10-29 Thu 10:05] => 0:04
+CLOCK: [2026-10-29 Thu 10:05]--[2026-10-29 Thu 10:08] => 0:03
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-29 Thu 09:31]
+  Agent: opus-5.5-medium
+  Session-ID: 247d8ca2-7c8d-4f47-b1f9-8e789f939a22
+- Clock-in [2026-10-29 Thu 09:38]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18886-d247-7e71-b3ce-642fd987fa69
+- Clock-out [2026-10-29 Thu 09:38]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18886-d247-7e71-b3ce-642fd987fa69
+- Clock-in [2026-10-29 Thu 09:39]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Clock-out [2026-10-29 Thu 09:39]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Clock-in [2026-10-29 Thu 09:40]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18886-d247-7e71-b3ce-642fd987fa69
+- Clock-out [2026-10-29 Thu 10:00]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18886-d247-7e71-b3ce-642fd987fa69
+- Clock-in [2026-10-29 Thu 10:01]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Clock-out [2026-10-29 Thu 10:05]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Clock-in [2026-10-29 Thu 10:05]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18886-d247-7e71-b3ce-642fd987fa69
+- Clock-out [2026-10-29 Thu 10:08]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18886-d247-7e71-b3ce-642fd987fa69
+- Card state STARTED → DONE [2026-10-29 Thu 10:09]
+  Note: e4fe13e0..65202bff
   Agent: opus-5.5-medium
   Session-ID: 247d8ca2-7c8d-4f47-b1f9-8e789f939a22
 :END:
@@ -60,24 +101,152 @@ Out of scope: link-hit column indexing ([[file:../C347/index.org][C347]]),
 block content rows (fixed on C67), table cells.
 
 Done when:
-- [ ] Long-word regressions with selector-16 emoji, a joined family,
+- [X] Long-word regressions with selector-16 emoji, a joined family,
   modifiers and combining marks keep every glyph once, never split one, and
   keep every row within its width, in both renderers; they fail on main.
-- [ ] A CJK, combining and joined block label at a narrow block width keeps
+- [X] A CJK, combining and joined block label at a narrow block width keeps
   the header within the frame in fused, reference and cached headers, with
   the retained slice's source proof unchanged.
-- [ ] Both cuts call one glyph-aware helper.
-- [ ] Checked in a real terminal at 100 and 54 columns.
+- [X] Both cuts call one glyph-aware helper.
+- [X] Checked in a real terminal at 100 and 54 columns.
 
 Stop and record if: a single glyph is wider than the remaining row (a
 two-column glyph in a one-column budget) and the overflow policy needs a
 decision.
 
-* TODO One glyph-aware cut for words and labels
+* DONE One glyph-aware cut for words and labels
 :PROPERTIES:
 :ID: org:01a161ed-f4e9-724f-b1f6-77d189485e28
 :ADDED: [2026-10-21 Wed 21:45]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-29 Thu 10:00] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18886-d247-7e71-b3ce-642fd987fa69
+:END:
 
 Add one helper that walks =glyph_len= units and measures each with the
 =visible_width= rule, then use it in =break_word= and both label cuts.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a18887-57d4-75b9-a768-84d80005e23f
+:ADDED: [2026-10-29 Thu 09:38]
+:END:
+The search found no width-cut helper in =ov-text=. The renderer already owns
+=glyph_len= and =visible_width=; block content and table wrapping have their
+own glyph traversal, outside this card's scope. Extend the renderer's existing
+glyph traversal and width contract with one bounded prefix cut, shared by
+=break_word= and both block-label writers. Include combining marks in glyph
+boundaries while preserving escape and tab handling and source provenance.
+
+First add focused regressions for both renderer paths and cached headers,
+including retained source proof, and verify they fail on the base. Implement
+the shared cut without allocating in the loop; preserve the existing handling
+of styles and tabs. Stop if a glyph cannot fit an empty row and its overflow
+policy requires a decision. Update renderer context if needed, run the fast
+instruction guard on core 18, the required code and documentation checks, and
+inspect terminal screenshots at 100 and 54 columns.
+
+** Result
+:PROPERTIES:
+:ID: org:01a18896-e595-749a-97c1-5dbe3978f4e9
+:ADDED: [2026-10-29 Thu 09:55]
+:END:
+The shared glyph prefix keeps selector-16 emoji, joined families, modifiers
+and combining marks intact in long words and block labels. The retained label
+slice keeps its source proof in reference, fused and cached headers. Existing
+progress behavior for a glyph wider than an empty row remains unchanged.
+
+The new word and label regressions failed on the base and pass with the fix;
+warm mapped wrapping allocates nothing. Screen text and opened screenshots at
+100 and 54 columns showed complete wraps and aligned block borders; folding
+and search remained usable. The fast instruction guard passed all cohorts on
+core 18 with an interleaved null, comparing =f07b71f6= with =b004526f=; this
+predates the rebase over unrelated navigation changes. No wall-time run was
+made. Formatting, clippy and the full workspace suite passed on the
+rebased implementation commit =e4fe13e0=. Review follow-up =65202bff=
+shares the header fixtures and checks fused source proof for retained and
+clipped Unicode label bytes. Formatting, clippy, focused tests and the full
+workspace suite pass on that tip. No production code changed in the follow-up.
+
+** Plan review 2026-10-29
+:PROPERTIES:
+:ID: org:01a18888-50d4-742c-b306-159c720c6857
+:ADDED: [2026-10-29 Thu 09:39]
+:END:
+Verdict: proceed at base =f07b71f6=; zero blocking defects. Plan acceptance
+only; no builds, tests or measurements were run.
+
+Duplication first: the plan extends the renderer's existing =glyph_len= and
+=visible_width= contract with one prefix-cut helper, called by =break_word=
+and both block-label writers. The search found no prefix-cut API in
+[[file-rev:f07b71f6:crates/ov-text/src/lib.rs][ov-text]].
+[[file-rev:f07b71f6:src/tui/label.rs][LabelFit and path elision]] cut by scalar width, not glyph boundaries;
+[[file-rev:f07b71f6:src/render/table.rs][table clipping]] couples geometry with table provenance and drawn targets.
+Neither supplies a reusable glyph-aware prefix interface for these callers.
+Reusing the existing renderer glyph/width primitives is appropriate; do not
+introduce a second glyph grammar or independent cut in either label writer.
+
+The implementation fits the allowed renderer paths. Keep table cells,
+block-content policy and link-hit indexing outside this fix. Combining marks
+need explicit coverage: =glyph_len= currently joins selectors, modifiers and
+ZWJ sequences but does not attach ordinary combining marks. Extend the
+existing boundary owner, preserving escape/style and tab behavior, rather
+than fixing that independently inside the cut helper.
+
+The proposed base-failing regressions cover both renderer paths and cached
+headers with retained-slice source proof. Extend existing word-wrap, label
+provenance and warm-allocation fixtures; retain distinct assertions for
+selector-16, joined family, modifiers, combining marks and narrow CJK labels.
+Assert glyph preservation as well as row widths. Preserve the card's overflow
+stop rule whenever an indivisible glyph cannot fit and policy needs a
+choice; do not force progress by splitting the glyph. Terminal checks at both
+widths, the fast instruction guard, documentation and required code checks
+remain implementation gates.
+
+** Review 2026-10-29
+:PROPERTIES:
+:ID: org:01a1889f-3750-7127-a028-38a35aa5fe3e
+:ADDED: [2026-10-29 Thu 10:04]
+:END:
+Verdict for =86b216a7=: fix first; two P2 test defects. No production
+correctness defect found in the reviewed patch.
+
+1. P2, [[file-rev:e4fe13e0:src/render/code/tests.rs][code/tests.rs:536-624]]: the new cached-header test repeats Joined/Policy,
+   Layout, run buffers and border emission from the existing truncated-header
+   authority test. Its label extraction/assertions also repeat
+   [[file-rev:e4fe13e0:src/render/tests.rs][render/tests.rs:2874-2890]]. Extend a shared header/recipe fixture and reuse
+   its setup, keeping the distinct cached-width, valid-proof and rejected
+   authority assertions. Share the Unicode label cases and extraction checks
+   rather than maintaining the same fixture twice.
+2. P2, [[file-rev:e4fe13e0:src/render/tests.rs][render/tests.rs:2874-2890]]: the new fused/reference label test checks text
+   only. The mapped proof check in code/tests exercises CodeBlock's border
+   writer, not the fused label writer changed by this patch. Thus the card's
+   retained-source-proof gate is not covered for Unicode cuts in the fused
+   path. Extend existing mapped renderer parity/provenance fixtures with the
+   same narrow CJK, combining and joined labels; assert the retained slice
+   maps to its original source bytes and clipped bytes have no proof. Ensure
+   the fused path is exercised without fallback.
+
+Both cuts use one glyph_prefix helper over the existing glyph_len and
+visible_width contract. The combining-mark change extends that boundary
+owner; no second glyph grammar or per-renderer cutting algorithm appeared.
+Tabs, escape handling and source copying stay in the existing word writer.
+The implementation retains the prior progress policy for an oversized glyph.
+
+With the three production renderer files restored to the merge-base, the
+new word regression failed on selector-16 row width and the label regression
+failed on a CJK header wider than eight columns. Restoring the candidate made
+the glyph-focused suite pass, including both renderer paths, cached headers
+and warm zero-allocation wrapping. Temporary source changes were restored.
+The debug build and diff whitespace check passed. The worker records final
+workspace/clippy success; its passing instruction comparison predates the
+rebase over navigation changes, as explicitly recorded. No measurement was
+rerun here.
+
+Private-terminal checks at 100 and 54 columns covered long mixed-glyph words,
+a long mixed Unicode label, folding and search. Both screenshots were opened:
+rows wrapped and frame edges aligned. The screenshot font substitutes some
+emoji shapes, so automated text/glyph assertions provide the preservation
+check. No separate pre-existing defect was recorded.
