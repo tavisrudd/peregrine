@@ -17,6 +17,16 @@ fn names<const N: usize>(ring: &VisitRing<Entry, N>) -> Vec<&'static str> {
     ring.iter().map(|entry| entry.0).collect()
 }
 
+#[test]
+fn oldest_admission_respects_capacity() {
+    let mut ring = VisitRing::<Entry, 2>::default();
+    assert!(ring.push_oldest(Entry("a", 0)));
+    assert!(ring.push_oldest(Entry("b", 0)));
+    assert!(!ring.push_oldest(Entry("c", 0)));
+    assert_eq!(names(&ring), ["a", "b"]);
+    assert!(!VisitRing::<Entry, 0>::default().push_oldest(Entry("a", 0)));
+}
+
 fn switch<const N: usize>(ring: &mut VisitRing<Entry, N>, from: Entry, to: &'static str) {
     ring.record(&to, Some(Entry(to, 0)), Some(from), false);
 }

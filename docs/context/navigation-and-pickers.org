@@ -550,7 +550,8 @@ window owners.
   =FileMark=) and the file picker's root history for =C-<up>= and =C-<down>=
   (keyed by root, each entry holding the query and selected file, never a
   listing). Stepping wraps and keeps the order; any other switch puts the
-  entry shown first and the one left after it. All file picker root changes
+  entry shown first and the one left after it. Oldest-entry admission refuses
+  entries when the ring is full. All file picker root changes
   go through =FilePicker::change_root=, which records them; a revisited root
   keeps the candidates already listed under it, rescans, and selects its saved
   file when the scan lists it.
@@ -1080,7 +1081,10 @@ accepted raw resource rather than independently reopening its pathname.
 
 Multiple CLI files use =navigation::StartupBuffers=. After the first usable
 frame, a worker resolves and deduplicates extra paths, then the window reserves
-entries in argument order. One background loader at a time calls the same
+entries in argument order up to the ring limit. Only admitted or already listed
+paths enter the loader queue; excess files are reported once in the echo area.
+When there is excess, the success summary does not replace that notice.
+One background loader at a time calls the same
 =load_buffer= as picker previews, with zero panel rows and companion preparation
 suppressed. Results enter the ordinary buried-buffer cache without changing
 focus, point or history. Pending entries are available to =x b= after path

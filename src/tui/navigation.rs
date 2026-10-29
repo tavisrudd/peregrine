@@ -1036,6 +1036,7 @@ pub(super) struct StartupBuffers {
     queue: VecDeque<Result<PathBuf, String>>,
     active: Option<(PathBuf, WorkerJob<Buffer>)>,
     opened: Vec<PathBuf>,
+    reported_excess: bool,
 }
 
 pub(super) enum StartupUpdate {
@@ -1085,6 +1086,7 @@ impl StartupBuffers {
             queue: VecDeque::new(),
             active: None,
             opened: Vec::new(),
+            reported_excess: false,
         }
     }
 
@@ -1100,11 +1102,21 @@ impl StartupBuffers {
             self.planning = None;
             match result {
                 Ok(paths) => {
-                    for path in paths.iter().filter_map(|path| path.as_ref().ok()) {
-                        nav.reserve_background(path);
+                    let mut rejected = 0;
+                    for path in paths {
+                        match path {
+                            Ok(path) if !nav.reserve_background(&path) => rejected += 1,
+                            other => self.queue.push_back(other),
+                        }
                     }
-                    self.queue = paths.into();
-                    return Some(StartupUpdate::Reserved);
+                    return Some(if rejected == 0 {
+                        StartupUpdate::Reserved
+                    } else {
+                        self.reported_excess = true;
+                        StartupUpdate::Failed(format!(
+                            "{rejected} extra file(s) skipped: window buffer limit reached"
+                        ))
+                    });
                 }
                 Err(error) => return Some(StartupUpdate::Failed(error)),
             }
@@ -1175,7 +1187,14 @@ impl StartupBuffers {
             ));
             return None;
         }
-        Some(StartupUpdate::Finished(std::mem::take(&mut self.opened)))
+        let opened = std::mem::take(&mut self.opened);
+        // An empty completion suppresses the success echo, leaving the excess
+        // notice visible; individual opened events have already been logged.
+        Some(StartupUpdate::Finished(if self.reported_excess {
+            Vec::new()
+        } else {
+            opened
+        }))
     }
 }
 
@@ -1459,9 +1478,11 @@ impl Navigation {
         self.show(key, provider);
     }
 
-    fn reserve_background(&mut self, path: &Path) {
+    fn reserve_background(&mut self, path: &Path) -> bool {
         let key = (path.to_owned(), None);
-        if !self.window_buffers.contains(&key) {
+        if self.window_buffers.contains(&key) {
+            true
+        } else {
             self.window_buffers.push_oldest(FileMark::source(
                 path,
                 None,
@@ -1471,7 +1492,7 @@ impl Navigation {
                     column: 1,
                     screen_offset: 0,
                 },
-            ));
+            ))
         }
     }
 

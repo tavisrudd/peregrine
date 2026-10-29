@@ -478,10 +478,13 @@ Bash completion and directory-jump wrappers retain their Python decoder dependen
 opening the others as buffers in the background. The initial `x b` list follows
 the argument order; duplicate paths, including aliases for the same file, open
 once. Explicit files in ignored directories remain in the buffer list.
+The window retains up to 100 distinct buffers, including the first file;
+extra arguments beyond that limit are skipped and reported in the echo area.
 Background loading keeps the first file ready for navigation. Once the
 extra files open, the echo area pulses `other files opened in bg`, followed by
-filenames when they fit. Failed extra files are reported in the echo area and
-`*log*`; the other files continue opening.
+filenames when they fit. When arguments exceed the limit, the skipped-file
+notice remains in place instead. Failed extra files are reported in the echo
+area and `*log*`; the other files continue opening.
 
 Multiple files need the interactive viewer. They cannot be combined with stdin,
 `--print`, `--plain`, `--pretty`, `--tree` or `--bench`. A first directory is an

@@ -1188,6 +1188,57 @@ fn startup_buffers_keep_argument_order_focus_and_existing_state() {
 }
 
 #[test]
+fn startup_reservations_bound_loading_before_a_switch() {
+    let files = Files::new("startup-bound");
+    let paths: Vec<_> = (0..MAX_WINDOW_BUFFERS + 2)
+        .map(|i| {
+            let path = files.root.join(format!("extra-{i:03}.org"));
+            fs::write(&path, "* Background\n").unwrap();
+            path
+        })
+        .collect();
+    let mut inputs = paths.clone();
+    inputs.push(paths[0].clone());
+    let mut nav = navigation_at(&files.a);
+    let mut startup = StartupBuffers::start(&inputs, &files.a);
+    let deadline = Instant::now() + Duration::from_secs(30);
+    let mut notices = Vec::new();
+    let mut opened = Vec::new();
+    let mut switched = false;
+    loop {
+        assert!(Instant::now() < deadline, "startup did not finish");
+        if let Some(update) = startup.poll(&mut nav, WIDTH, HEIGHT) {
+            match update {
+                StartupUpdate::Failed(message) => {
+                    notices.push(message);
+                    let saved = nav.window_buffers.get(1).unwrap().clone();
+                    let visit = nav.visit(saved, Return::History, WIDTH, HEIGHT);
+                    finish_pending_visit(&mut nav, visit);
+                    switched = true;
+                }
+                StartupUpdate::Finished(paths) => {
+                    assert!(paths.is_empty(), "preserve the excess notice");
+                    break;
+                }
+                StartupUpdate::Reserved => panic!("excess should be reported"),
+                StartupUpdate::Opened(path) => opened.push(path),
+            }
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    assert!(switched);
+    assert_eq!(notices.len(), 1);
+    assert!(notices[0].contains("3 extra file(s) skipped"));
+    assert_eq!(opened, paths[..MAX_WINDOW_BUFFERS - 1]);
+    let mut expected = vec![paths[0].clone(), files.a.clone()];
+    expected.extend_from_slice(&paths[1..MAX_WINDOW_BUFFERS - 1]);
+    assert_eq!(nav.buffer_paths(), expected);
+    for path in &paths[MAX_WINDOW_BUFFERS - 1..] {
+        assert!(!nav.buffers.contains(&(path.clone(), None)));
+    }
+}
+
+#[test]
 fn readiness_owner_idle_polls_allocate_nothing() {
     let files = Files::new("readiness-idle-poll");
     let mut nav = navigation_at(&files.a);
@@ -1462,6 +1513,7 @@ fn startup_pending_poll_has_no_allocations() {
         queue: VecDeque::new(),
         active: None,
         opened: Vec::new(),
+        reported_excess: false,
     };
     let (_, allocations) = crate::alloc_count::count_allocations(|| {
         for _ in 0..100 {

@@ -66,8 +66,12 @@ impl<T: RingEntry + Clone, const LIMIT: usize> VisitRing<T, LIMIT> {
 
     /// Adds `entry` as the oldest, as a buffer opened in the background is
     /// listed behind the ones shown.
-    pub(super) fn push_oldest(&mut self, entry: T) {
+    pub(super) fn push_oldest(&mut self, entry: T) -> bool {
+        if self.entries.len() >= LIMIT {
+            return false;
+        }
         self.entries.push(entry);
+        true
     }
 
     /// Drops the entries `key` names; the step stays where it is.
