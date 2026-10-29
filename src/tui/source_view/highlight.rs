@@ -72,6 +72,27 @@ pub(crate) fn highlight_excerpt(
     result.filter(|styled| ov_text::strip_ansi(styled) == text)
 }
 
+/// Highlight ordered source lines with exact prefix context on the worker.
+pub(crate) fn highlight_ordered_rows(
+    text: &str,
+    path: &Path,
+    mode: &'static crate::mode::MajorMode,
+    lines: &[usize],
+    mut check: impl FnMut() -> Result<(), String>,
+) -> Result<Vec<(usize, String)>, String> {
+    check()?;
+    let assets = Assets::load();
+    let mut highlighter = assets.highlighter_with_fallback(
+        text.as_bytes(),
+        None,
+        path,
+        mode.highlight().syntax(),
+        mode.highlight().fallback_syntax(),
+        None,
+    )?;
+    highlighter.ordered_rows(lines, check)
+}
+
 /// bat skips syntax highlighting on lines longer than this.
 const LONG_LINE: usize = 16 * 1024;
 
@@ -625,6 +646,30 @@ impl<'a> ChunkHighlighter<'a> {
         };
         self.run_rows(at..first, &mut state, false, true, |_, _, _| {})?;
         Ok(state)
+    }
+
+    /// Advance the exact cursor through sorted, one-based source lines.
+    fn ordered_rows(
+        &mut self,
+        lines: &[usize],
+        mut check: impl FnMut() -> Result<(), String>,
+    ) -> Result<Vec<(usize, String)>, String> {
+        let mut result = Vec::with_capacity(lines.len());
+        for &line in lines {
+            check()?;
+            let Some(index) = line.checked_sub(1) else {
+                continue;
+            };
+            if index >= self.line_starts.len() {
+                continue;
+            }
+            let chunk = index / self.chunk;
+            let offset = index % self.chunk;
+            let rows = self.highlight_visible(chunk, &[offset], false)?.rows;
+            result.push((line, rows.into_iter().nth(offset).unwrap()));
+        }
+        check()?;
+        Ok(result)
     }
 
     /// Emit only the requested offsets of one chunk. Parsing stops after

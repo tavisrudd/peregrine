@@ -36,18 +36,8 @@ use crate::{
     paths::display_path,
     render::{document_title, render_view_with_source_highlighting, visible_width, TodoKeywords},
 };
-use bat::{
-    line_range::{LineRange, LineRanges},
-    Input, PrettyPrinter,
-};
 use crossterm::event::{Event, KeyEventKind};
-use std::{
-    borrow::Cow,
-    collections::HashMap,
-    io,
-    path::{Path, PathBuf},
-    sync::Arc,
-};
+use std::{borrow::Cow, collections::HashMap, io, path::PathBuf, sync::Arc};
 
 /// Which mark ring a mark picker lists.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -305,29 +295,6 @@ fn mark_source_line<'a>(source: &'a str, offsets: &[usize], line: usize) -> Opti
         .map(|line| line.trim_end_matches(['\r', '\n']))
 }
 
-/// One marked line of a source file, syntax-colored by bat. Runs in the
-/// label worker: bat colors from the start of the file.
-fn highlight_source_mark_line(
-    _permit: &WorkerPermit,
-    text: &str,
-    path: &Path,
-    line: usize,
-) -> Option<String> {
-    let mut printer = PrettyPrinter::new();
-    printer
-        .line_numbers(false)
-        .grid(false)
-        .header(false)
-        .snip(false)
-        .input(Input::from_bytes(text.as_bytes()).name(path))
-        .line_ranges(LineRanges::from(vec![LineRange::new(line, line)]))
-        // Wide enough that bat never wraps; rows are clipped when drawn.
-        .term_width(1024);
-    let mut rendered = String::new();
-    printer.print_with_writer(Some(&mut rendered)).ok()?;
-    rendered.lines().next().map(str::to_owned)
-}
-
 /// The rendered row of a mark's line for the picker. Org and Markdown lines
 /// render with the block, fence, table or drawer they sit in; source lines
 /// use the colors the label worker prepared.
@@ -404,66 +371,89 @@ fn load_mark_sources(
     permit: &WorkerPermit,
     pending: PendingMarkFiles,
     width: usize,
-) -> Vec<LoadedMarkSource> {
-    pending
-        .into_iter()
-        .filter_map(|(key, pending)| {
-            let (path, revision) = &key;
-            let (mode, text, colored_rows, show_drawers) = if let Some(retained) = pending.retained
-            {
-                (retained.mode, retained.text, None, retained.show_drawers)
-            } else {
-                let link = FileLink {
-                    path: path.clone(),
-                    revision: revision.clone(),
-                    line: None,
-                    search: None,
-                    column: None,
-                };
-                let envelope = load_resource_envelope(&link, None, width).ok()?;
-                let text = envelope.resource.text().ok()?.to_owned();
-                (envelope.mode, text, envelope.styled, false)
+    mut check: impl FnMut() -> Result<(), String>,
+) -> Result<Vec<LoadedMarkSource>, String> {
+    let mut loaded = Vec::new();
+    for (key, pending) in pending {
+        check()?;
+        let (path, revision) = &key;
+        let (mode, text, colored_rows, show_drawers) = if let Some(retained) = pending.retained {
+            (retained.mode, retained.text, None, retained.show_drawers)
+        } else {
+            let link = FileLink {
+                path: path.clone(),
+                revision: revision.clone(),
+                line: None,
+                search: None,
+                column: None,
             };
-            let mut source = MarkSource::new_with_drawers(mode, text, colored_rows, show_drawers);
-            if source.mode.document().is_none() && source.colored_rows.is_none() {
-                for (_, saved) in &pending.marks {
-                    let line = saved.mark.source_line;
-                    if let Some(colored) =
-                        highlight_source_mark_line(permit, &source.text, path, line)
-                    {
-                        source.colored_lines.insert(line, colored);
-                    }
+            let envelope = match load_resource_envelope(&link, None, width) {
+                Ok(envelope) => envelope,
+                Err(_) => {
+                    check()?;
+                    continue;
                 }
-            }
-            let mut eligibility = Vec::with_capacity(pending.marks.len());
-            let labels = pending
+            };
+            let text = match envelope.resource.text() {
+                Ok(text) => text.to_owned(),
+                Err(_) => {
+                    check()?;
+                    continue;
+                }
+            };
+            (envelope.mode, text, envelope.styled, false)
+        };
+        check()?;
+        let mut source = MarkSource::new_with_drawers(mode, text, colored_rows, show_drawers);
+        if source.mode.document().is_none() && source.colored_rows.is_none() {
+            let mut lines: Vec<_> = pending
                 .marks
                 .iter()
-                .filter_map(|(index, saved)| {
-                    let visible = source.mark_is_visible(saved.mark.source_line);
-                    eligibility.push((*index, visible));
-                    visible.then(|| {
-                        (
-                            *index,
-                            mark_label_with_visibility(
-                                saved,
-                                &source.text,
-                                &source.line_offsets,
-                                &source.hidden_metadata,
-                                source.title.as_ref(),
-                            ),
-                        )
-                    })
-                })
+                .map(|(_, saved)| saved.mark.source_line)
                 .collect();
-            Some(LoadedMarkSource {
-                key,
-                source,
-                labels,
-                eligibility,
-            })
-        })
-        .collect()
+            lines.sort_unstable();
+            lines.dedup();
+            match super::source_view::highlight_ordered_rows(
+                &source.text,
+                path,
+                mode,
+                &lines,
+                &mut check,
+            ) {
+                Ok(rows) => source.colored_lines.extend(rows),
+                Err(_) => {
+                    permit.check()?;
+                }
+            }
+        }
+        let mut eligibility = Vec::with_capacity(pending.marks.len());
+        let mut labels = Vec::new();
+        for (index, saved) in &pending.marks {
+            check()?;
+            let visible = source.mark_is_visible(saved.mark.source_line);
+            eligibility.push((*index, visible));
+            if visible {
+                labels.push((
+                    *index,
+                    mark_label_with_visibility(
+                        saved,
+                        &source.text,
+                        &source.line_offsets,
+                        &source.hidden_metadata,
+                        source.title.as_ref(),
+                    ),
+                ));
+            }
+        }
+        loaded.push(LoadedMarkSource {
+            key,
+            source,
+            labels,
+            eligibility,
+        });
+    }
+    check()?;
+    Ok(loaded)
 }
 
 #[cfg(test)]
@@ -1065,7 +1055,7 @@ impl MarkPicker {
         let width = nav.app.width;
         let label_job = (!pending.is_empty()).then(|| {
             WorkerJob::spawn("Mark labels", move |permit| {
-                Ok(load_mark_sources(permit, pending, width))
+                load_mark_sources(permit, pending, width, || permit.check())
             })
         });
         let mut picker = Self {

@@ -781,6 +781,9 @@ retain kernel waiting; this fact does not change polling or adoption.
   setting to the label worker; other candidates use the shared resource envelope
   and its admitted text, detected mode and styled rows. A failed source load
   leaves its candidates unresolved and reports the existing retry hint.
+  The worker checks cancellation between files and marked lines. Source marks
+  share one ordered, exact-prefix syntax pass per file; one bat syntax parse
+  is cooperative only at its boundary. A cancelled read ends the worker.
   Each Org mark source retains its full text's shared =TodoKeywords= facts.
   Metadata classification and marked-line fragments consume that same table,
   so declarations outside the fragment preserve custom keyword faces and active

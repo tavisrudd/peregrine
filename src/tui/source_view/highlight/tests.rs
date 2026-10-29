@@ -1313,3 +1313,23 @@ fn palette_cache_is_bounded_and_eviction_preserves_borrowed_tables() {
     assert!(!Arc::ptr_eq(&held[0].1, &rebuilt));
     assert_eq!(cache.len(), PALETTE_CACHE_LIMIT);
 }
+
+#[test]
+fn ordered_rows_parse_prefix_once_and_preserve_multiline_context() {
+    let source = b"/* open\nstill comment\n*/\nlet n = 1;\nlet m = 2;\n";
+    let path = Path::new("marks.rs");
+    let assets = Assets::load();
+    let mut highlighter = assets
+        .highlighter(source, path, Some("Rust"), None)
+        .unwrap();
+    let result = highlighter.ordered_rows(&[2, 4, 5], || Ok(())).unwrap();
+    let expected = bat_rows(source, path);
+    for (line, row) in result {
+        assert_eq!(row, expected[line - 1]);
+    }
+    assert_eq!(
+        highlighter.parsed_lines(),
+        5,
+        "each prefix row is parsed once"
+    );
+}

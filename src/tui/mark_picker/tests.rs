@@ -486,7 +486,7 @@ fn external_label_uses_provider_mime() {
         .marks
         .push((0, mark));
     let loaded = crate::worker::WorkerJob::spawn("MIME mark label", move |permit| {
-        Ok(super::load_mark_sources(permit, pending, 80))
+        super::load_mark_sources(permit, pending, 80, || permit.check())
     })
     .wait_result()
     .unwrap();
@@ -1093,4 +1093,118 @@ fn the_global_ring_does_not_list_generated_buffers() {
         assert!(MarkPicker::in_ring(Some(&key), &saved));
     }
     assert!(MarkPicker::in_ring(None, &mark_in("notes/a.org")));
+}
+
+#[test]
+fn label_worker_stops_at_cancelled_boundaries() {
+    use std::sync::{
+        atomic::{AtomicUsize, Ordering},
+        mpsc, Arc,
+    };
+    for (kind, boundary) in [("marks", 5), ("files", 4), ("read", 2)] {
+        let mut pending = super::PendingMarkFiles::new();
+        let count = if kind == "marks" { 1 } else { 2 };
+        for file in 0..count {
+            let path = PathBuf::from(format!("/nonexistent/c848-{file}.rs"));
+            let mut group = super::PendingMarkFile::default();
+            if kind != "read" {
+                group.retained = Some(super::RetainedMarkSource {
+                    mode: if kind == "files" {
+                        &crate::mode::ORG_MODE
+                    } else {
+                        &crate::mode::RUST_MODE
+                    },
+                    text: "first\nsecond\nthird\n".into(),
+                    show_drawers: false,
+                });
+            }
+            for line in 1..=if kind == "marks" { 2 } else { 1 } {
+                let mut mark = mark_in(path.to_str().unwrap());
+                mark.mark.source_line = line;
+                group.marks.push((line, mark));
+            }
+            pending.insert((path, None), group);
+        }
+        let calls = Arc::new(AtomicUsize::new(0));
+        let worker_calls = Arc::clone(&calls);
+        let (reached_tx, reached_rx) = mpsc::channel();
+        let (resume_tx, resume_rx) = mpsc::channel();
+        let job = crate::worker::WorkerJob::spawn("cancel mark labels", move |permit| {
+            super::load_mark_sources(permit, pending, 80, || {
+                let n = worker_calls.fetch_add(1, Ordering::SeqCst) + 1;
+                if n == boundary {
+                    reached_tx.send(()).unwrap();
+                    resume_rx.recv().unwrap();
+                }
+                permit.check()
+            })
+        });
+        reached_rx
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .unwrap();
+        job.cancel();
+        resume_tx.send(()).unwrap();
+        assert_eq!(
+            job.wait_result().err().as_deref(),
+            Some("cancelled"),
+            "{kind}"
+        );
+        assert_eq!(calls.load(Ordering::SeqCst), boundary, "{kind}");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn cancelled_historical_read_returns_cancellation() {
+    use std::os::unix::fs::PermissionsExt;
+    use std::sync::{
+        atomic::{AtomicUsize, Ordering},
+        Arc,
+    };
+
+    if !crate::test_fixtures::run_isolated(
+        "tui::mark_picker::tests::cancelled_historical_read_returns_cancellation",
+        |_| {},
+    ) {
+        return;
+    }
+    let cache = PathBuf::from(std::env::var_os("HOME").unwrap()).join(".cache/org-view/tmp");
+    std::fs::create_dir_all(&cache).unwrap();
+    let root = tempfile::tempdir_in(cache).unwrap();
+    std::fs::create_dir(root.path().join(".git")).unwrap();
+    let marker = root.path().join("git-started");
+    let git = root.path().join("git");
+    std::fs::write(
+        &git,
+        format!("#!/bin/sh\n: > '{}'\nexec sleep 30\n", marker.display()),
+    )
+    .unwrap();
+    std::fs::set_permissions(&git, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let paths = std::env::join_paths(
+        std::iter::once(root.path().to_path_buf()).chain(std::env::split_paths(&path)),
+    )
+    .unwrap();
+    std::env::set_var("PATH", paths);
+    let file = root.path().join("marked.rs");
+    let mut mark = mark_in(file.to_str().unwrap());
+    mark.revision = Some("HEAD".into());
+    let mut pending = super::PendingMarkFiles::new();
+    pending
+        .entry((file, Some("HEAD".into())))
+        .or_default()
+        .marks
+        .push((0, mark));
+    let checks = Arc::new(AtomicUsize::new(0));
+    let worker_checks = Arc::clone(&checks);
+    let job = crate::worker::WorkerJob::spawn("cancel historical mark", move |permit| {
+        super::load_mark_sources(permit, pending, 80, || {
+            worker_checks.fetch_add(1, Ordering::SeqCst);
+            permit.check()
+        })
+    });
+    crate::test_fixtures::poll_until(|| marker.exists().then_some(()), "git show start");
+    job.cancel();
+    assert_eq!(job.wait_result().err().as_deref(), Some("cancelled"));
+    assert_eq!(checks.load(Ordering::SeqCst), 2);
 }
