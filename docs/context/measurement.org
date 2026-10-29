@@ -273,8 +273,10 @@ outside the warm compositing claim.
   their own controls.
 - =Cargo.toml=: dev and test builds keep line-table debug information for
   source backtraces. Non-workspace dependencies use optimization level 2;
-  workspace code remains unoptimized and incremental. Release and profiling
-  settings are independent. Changing profiles pays a one-time cache warm-up.
+  workspace code remains unoptimized. =.cargo/config.toml= turns incremental
+  compilation off for dev and test builds and repeats their line-table debug
+  setting; the bench-fast tier keeps its own incremental profile. Release and
+  profiling settings are independent. Changing profiles pays a one-time cache warm-up.
   The already locked =num-traits= dependency enables =std= in the normal
   graph, matching proptest's feature unification through chrono. Workspace
   tests reuse the normal application binary instead of compiling a second
@@ -287,7 +289,7 @@ outside the warm compositing claim.
   job cap. It derives =OV_CARGO_FIXTURE_ROOT= from the canonical manifest path,
   including an explicit =--manifest-path=. The build script tracks this identity
   so a shared target regenerates source and embedded Org lists when the manifest
-  changes; a repeat in one checkout keeps incremental reuse. Unguarded Cargo
+  changes; a repeat in one checkout reuses unchanged crates. Unguarded Cargo
   builds require isolated targets. Retention keeps its standard performance
   target and cleans application crates before rebuilding, with its complete
   clean/build/copy transaction locked.

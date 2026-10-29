@@ -1,0 +1,9 @@
+# Local build settings for dev and test builds. The bench-fast tier
+# (.cargo/bench-fast.toml) and release keep their own profiles.
+[profile.dev]
+incremental = false
+debug = "line-tables-only"
+
+[profile.test]
+incremental = false
+debug = "line-tables-only"
