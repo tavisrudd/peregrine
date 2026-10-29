@@ -2419,6 +2419,24 @@ fn zoxide_fixture_menu(fixture: &Fixture, session: &SessionRuntime) -> Box<super
     Box::new(menu)
 }
 
+fn zoxide_fixture_gated_neighbour(
+    fixture: &Fixture,
+    session: &mut SessionRuntime,
+    case: &str,
+) -> (std::sync::Arc<std::sync::atomic::AtomicBool>, std::sync::Arc<std::sync::atomic::AtomicBool>) {
+    session.frame.input.overlay = Overlay::Zoxide(zoxide_fixture_menu(fixture, session));
+    publish_checked(session, "zoxide before gated neighbour");
+    let Overlay::Zoxide(menu) = &mut session.frame.input.overlay else { unreachable!() };
+    let gate = menu.entries_mut().preview_for_test().gate_prefetch_for_test();
+    super::super::after_entry_present(session);
+    let deadline = Instant::now() + std::time::Duration::from_secs(10);
+    while !gate.1.load(std::sync::atomic::Ordering::Acquire) {
+        assert!(Instant::now() < deadline, "{case}: neighbour did not start");
+        std::thread::yield_now();
+    }
+    gate
+}
+
 #[test]
 fn presented_zoxide_admits_and_paints_a_prefetched_neighbour() {
     use super::super::{keymap::Command, zoxide};
@@ -2482,16 +2500,7 @@ fn presented_zoxide_admits_and_paints_a_prefetched_neighbour() {
         refit(&mut session);
         let first = session.frame.selection.selected();
         let second = session.frame.selection.windows().next(first).unwrap();
-        session.frame.input.overlay = Overlay::Zoxide(zoxide_fixture_menu(&fixture, &session));
-        publish_checked(&mut session, "zoxide before owner transition");
-        let Overlay::Zoxide(menu) = &mut session.frame.input.overlay else { unreachable!() };
-        let gate = menu.entries_mut().preview_for_test().gate_prefetch_for_test();
-        super::super::after_entry_present(&mut session);
-        let deadline = Instant::now() + std::time::Duration::from_secs(10);
-        while !gate.1.load(Ordering::Acquire) {
-            assert!(Instant::now() < deadline, "{transition}: neighbour did not start");
-            std::thread::yield_now();
-        }
+        let gate = zoxide_fixture_gated_neighbour(&fixture, &mut session, transition);
         match transition {
             "origin" => show(&mut session, &fixture, "b.org"),
             "focus" => assert!(session.select_window(second)),
@@ -2520,16 +2529,7 @@ fn presented_zoxide_admits_and_paints_a_prefetched_neighbour() {
     }
     for change in ["selection", "query", "resize", "theme"] {
         let mut session = session(&fixture, 100);
-        session.frame.input.overlay = Overlay::Zoxide(zoxide_fixture_menu(&fixture, &session));
-        publish_checked(&mut session, "zoxide before invalidation");
-        let Overlay::Zoxide(menu) = &mut session.frame.input.overlay else { unreachable!() };
-        let gate = menu.entries_mut().preview_for_test().gate_prefetch_for_test();
-        super::super::after_entry_present(&mut session);
-        let deadline = Instant::now() + std::time::Duration::from_secs(10);
-        while !gate.1.load(Ordering::Acquire) {
-            assert!(Instant::now() < deadline, "{change}: neighbour did not start");
-            std::thread::yield_now();
-        }
+        let gate = zoxide_fixture_gated_neighbour(&fixture, &mut session, change);
         match change {
             "selection" => if let Overlay::Zoxide(menu) = &mut session.frame.input.overlay {
                 menu.entries_mut().named_command(Command::MenuNext);
