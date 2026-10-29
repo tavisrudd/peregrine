@@ -338,14 +338,15 @@ fn forwarding_with_the_setting_off_allocates_nothing() {
 
 #[cfg(unix)]
 fn wait_for_text(path: &Path, text: &str) {
-    let until = std::time::Instant::now() + Duration::from_secs(3);
-    while !std::fs::read_to_string(path)
-        .unwrap_or_default()
-        .contains(text)
-    {
-        assert!(std::time::Instant::now() < until, "missing {text}");
-        std::thread::yield_now();
-    }
+    crate::test_fixtures::poll_until(
+        || {
+            std::fs::read_to_string(path)
+                .ok()?
+                .contains(text)
+                .then_some(())
+        },
+        &format!("disk log record {text}"),
+    );
 }
 
 #[cfg(unix)]
