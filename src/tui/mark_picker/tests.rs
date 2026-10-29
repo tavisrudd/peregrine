@@ -382,9 +382,31 @@ fn drawn_org_title_mark_uses_cached_display_title() {
     );
 }
 
+fn external_mark_picker(
+    current_path: &std::path::Path,
+    current_text: &str,
+    mode: &'static crate::mode::MajorMode,
+    size: (usize, usize),
+    marks: &[(PathBuf, usize, usize, Option<usize>)],
+    configure: impl FnOnce(&mut App),
+) -> (OutlineDocument, Navigation, MarkPicker) {
+    let doc = OutlineDocument::from_source(mode, current_text, current_path);
+    let mut app = App::from_document(&doc, current_path, size.0, size.1);
+    configure(&mut app);
+    let mut nav = Navigation::new(app, None, false, current_path.to_owned());
+    for (path, line, line_in_heading, heading_offset) in marks {
+        let mut saved = mark_in(path.to_str().unwrap());
+        saved.mark.source_line = *line;
+        saved.mark.line_in_heading = *line_in_heading;
+        saved.mark.heading_offset = *heading_offset;
+        nav.global_marks.push(saved);
+    }
+    let picker = MarkPicker::new(&nav, &doc, super::Ring::Global);
+    (doc, nav, picker)
+}
+
 #[test]
 fn external_labels_follow_loaded_modes_and_withhold_failed_reads() {
-    use super::Ring;
     let fixture = crate::test_fixtures::FixtureDir::new(&[
         ("current.org", b"* Current\n"),
         (
@@ -397,14 +419,16 @@ fn external_labels_follow_loaded_modes_and_withhold_failed_reads() {
         ),
     ]);
     let current = fixture.path().join("current.org");
-    let doc = OutlineDocument::from_source(&crate::mode::ORG_MODE, "* Current\n", &current);
-    let app = App::from_document(&doc, &current, 80, 24);
-    let mut nav = Navigation::new(app, None, false, current);
-    for name in ["fundamental.org", "org.txt", "missing.org"] {
-        let path = fixture.path().join(name);
-        nav.global_marks.push(mark_in(path.to_str().unwrap()));
-    }
-    let mut picker = MarkPicker::new(&nav, &doc, Ring::Global);
+    let marks = ["fundamental.org", "org.txt", "missing.org"]
+        .map(|name| (fixture.path().join(name), 3, 0, None));
+    let (_doc, _nav, mut picker) = external_mark_picker(
+        &current,
+        "* Current\n",
+        &crate::mode::ORG_MODE,
+        (80, 24),
+        &marks,
+        |_| {},
+    );
     picker.wait_for_labels();
     for (name, expected) in [
         ("fundamental.org", Some(true)),
@@ -431,17 +455,10 @@ fn external_labels_follow_loaded_modes_and_withhold_failed_reads() {
 
 #[test]
 fn external_label_uses_provider_mime() {
-    const CHILD: &str = "OV_MARK_MIME_TEST_CHILD";
-    if std::env::var_os(CHILD).is_none() {
-        let status = std::process::Command::new(std::env::current_exe().unwrap())
-            .args([
-                "--exact",
-                "tui::mark_picker::tests::external_label_uses_provider_mime",
-            ])
-            .env(CHILD, "1")
-            .status()
-            .unwrap();
-        assert!(status.success());
+    if !crate::test_fixtures::run_isolated(
+        "tui::mark_picker::tests::external_label_uses_provider_mime",
+        |_| {},
+    ) {
         return;
     }
     use std::io::Write;
@@ -481,7 +498,7 @@ fn external_label_uses_provider_mime() {
 
 #[test]
 fn async_file_labels_filter_hidden_marks_and_keep_the_selected_identity() {
-    use crate::tui::{mark_picker::Ring, navigation::Navigation, App};
+    use crate::tui::mark_picker::Ring;
     use std::fs;
 
     let root = std::env::temp_dir().join(format!("ov-c253-picker-{}", std::process::id()));
@@ -493,70 +510,44 @@ fn async_file_labels_filter_hidden_marks_and_keep_the_selected_identity() {
     fs::write(&current_path, current_text).unwrap();
     fs::write(&external_path, external_text).unwrap();
 
-    let current_doc = crate::document::OutlineDocument::from_source(
-        &crate::mode::FUNDAMENTAL_MODE,
-        current_text,
-        &current_path,
-    );
-    let mut app = App::from_document(&current_doc, &current_path, 100, 30);
     let folded_heading = current_text.find("* Folded").unwrap();
-    app.folded
-        .set(folded_heading, Some(crate::folds::Fold::Subtree));
-    app.buffer.marks().push(Mark {
-        exact: None,
-        heading_offset: Some(0),
-        line_in_heading: 0,
-        source_line: 1,
-        source_column: 1,
-        visual_row: 0,
-        screen_offset: 0,
-    });
-    app.buffer.marks().push(Mark {
-        exact: None,
-        heading_offset: Some(folded_heading),
-        line_in_heading: 1,
-        source_line: 8,
-        source_column: 1,
-        visual_row: 0,
-        screen_offset: 0,
-    });
-    let mut nav = Navigation::new(app, None, false, current_path.clone());
-
-    let mark = |source_line, line_in_heading| FileMark {
-        target: crate::tui::mark_ring::ReturnTarget::Resource,
-        path: external_path.clone(),
-        revision: None,
-        mark: Mark {
-            exact: None,
-            heading_offset: Some(0),
-            line_in_heading,
-            source_line,
-            source_column: 1,
-            visual_row: 0,
-            screen_offset: 0,
+    let mut marks: Vec<_> = [(1, 0), (3, 1), (7, 1), (9, 0), (12, 11)]
+        .into_iter()
+        .map(|(line, within)| (external_path.clone(), line, within, Some(0)))
+        .collect();
+    marks.push((current_path.clone(), 3, 2, Some(0)));
+    let (current_doc, nav, mut picker) = external_mark_picker(
+        &current_path,
+        current_text,
+        &crate::mode::FUNDAMENTAL_MODE,
+        (100, 30),
+        &marks,
+        |app| {
+            app.folded
+                .set(folded_heading, Some(crate::folds::Fold::Subtree));
+            app.buffer.marks().push(Mark {
+                exact: None,
+                heading_offset: Some(0),
+                line_in_heading: 0,
+                source_line: 1,
+                source_column: 1,
+                visual_row: 0,
+                screen_offset: 0,
+            });
+            app.buffer.marks().push(Mark {
+                exact: None,
+                heading_offset: Some(folded_heading),
+                line_in_heading: 1,
+                source_line: 8,
+                source_column: 1,
+                visual_row: 0,
+                screen_offset: 0,
+            });
         },
-    };
-    for saved in [mark(1, 0), mark(3, 1), mark(7, 1), mark(9, 0), mark(12, 11)] {
-        nav.global_marks.push(saved);
-    }
-    nav.global_marks.push(FileMark {
-        target: crate::tui::mark_ring::ReturnTarget::Resource,
-        path: current_path.clone(),
-        revision: None,
-        mark: Mark {
-            exact: None,
-            heading_offset: Some(0),
-            line_in_heading: 2,
-            source_line: 3,
-            source_column: 1,
-            visual_row: 0,
-            screen_offset: 0,
-        },
-    });
+    );
     let ring_before = nav.global_marks.earlier_files.clone();
     let own_mark_count = nav.window().own_marks().len();
 
-    let mut picker = MarkPicker::new(&nav, &current_doc, Ring::Global);
     assert!(picker.label_job.is_some());
     assert_eq!(picker.listed, picker.matches.len());
     let selected_identity = picker.candidates[picker.matches[picker.selected]].clone();
@@ -694,7 +685,6 @@ fn active_org_marks_use_retained_bytes_and_the_active_drawer_setting() {
 
 #[test]
 fn failed_async_labels_stay_withheld_and_report_the_failure() {
-    use crate::tui::{mark_picker::Ring, navigation::Navigation, App};
     use std::fs;
 
     let root = std::env::temp_dir().join(format!("ov-c253-worker-error-{}", std::process::id()));
@@ -708,28 +698,14 @@ fn failed_async_labels_stay_withheld_and_report_the_failure() {
         "* COMMENT private\nsecret\n* Visible\nbody\n",
     )
     .unwrap();
-    let current_doc = crate::document::OutlineDocument::from_source(
-        &crate::mode::ORG_MODE,
-        current_text,
+    let (_current_doc, _nav, mut picker) = external_mark_picker(
         &current_path,
+        current_text,
+        &crate::mode::ORG_MODE,
+        (80, 24),
+        &[(external_path.clone(), 4, 0, Some(0))],
+        |_| {},
     );
-    let app = App::from_document(&current_doc, &current_path, 80, 24);
-    let mut nav = Navigation::new(app, None, false, current_path.clone());
-    nav.global_marks.push(FileMark {
-        target: crate::tui::mark_ring::ReturnTarget::Resource,
-        path: external_path.clone(),
-        revision: None,
-        mark: Mark {
-            exact: None,
-            heading_offset: Some(0),
-            line_in_heading: 0,
-            source_line: 4,
-            source_column: 1,
-            visual_row: 0,
-            screen_offset: 0,
-        },
-    });
-    let mut picker = MarkPicker::new(&nav, &current_doc, Ring::Global);
     let external_index = picker
         .candidates
         .iter()
