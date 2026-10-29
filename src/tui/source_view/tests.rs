@@ -2976,27 +2976,24 @@ fn partial_peer_demand_keeps_typed_rows_for_both_source_windows() {
         let mut generation = second.request.publication_generation();
         drop(gate);
         let mut allocations = 0;
-        let deadline = std::time::Instant::now() + Duration::from_secs(10);
-        loop {
-            while second.request.publication_generation() == generation {
-                assert!(
-                    std::time::Instant::now() < deadline,
-                    "partial syntax did not arrive"
-                );
-                thread::yield_now();
-            }
-            generation = second.request.publication_generation();
-            let (_, count) = crate::alloc_count::count_allocations(|| {
-                first.poll();
-                second.poll();
-            });
-            allocations += count;
-            if second.first_viewport_ready() {
-                let (_, count) = crate::alloc_count::count_allocations(|| first.poll());
+        crate::test_fixtures::poll_until(
+            || {
+                let published = second.request.publication_generation();
+                if published == generation {
+                    return None;
+                }
+                generation = published;
+                let (_, count) = crate::alloc_count::count_allocations(|| {
+                    first.poll();
+                    second.poll();
+                });
                 allocations += count;
-                break;
-            }
-        }
+                second.first_viewport_ready().then_some(())
+            },
+            "partial syntax readiness",
+        );
+        let (_, count) = crate::alloc_count::count_allocations(|| first.poll());
+        allocations += count;
         assert!(
             allocations < 100,
             "partial adoption allocated {allocations} times"
