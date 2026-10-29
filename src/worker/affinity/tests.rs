@@ -11,6 +11,7 @@ fn machine(physical: u32, fast: u32) -> Vec<Cpu> {
                 cpu,
                 core: (0, core),
                 max_khz: if core < fast { 5_000_000 } else { 3_000_000 },
+                capacity: None,
             }
         })
         .collect()
@@ -178,9 +179,7 @@ fn ui_plan_intersects_the_inherited_mask() {
     for inherited in [vec![4, 5, 6, 7], vec![0, 1, 12], vec![30, 31], vec![]] {
         assert_eq!(UiAffinity::plan(&cpus, &CpuMask(inherited)), None);
     }
-    let partial = UiAffinity::plan(&cpus, &CpuMask(vec![1, 5, 30])).unwrap();
-    assert_eq!(partial.ui, CpuMask(vec![1]));
-    assert_eq!(partial.collector, CpuMask(vec![5]));
+    assert_eq!(UiAffinity::plan(&cpus, &CpuMask(vec![1, 5, 30])), None);
 }
 
 #[cfg(target_os = "linux")]
@@ -201,25 +200,168 @@ fn oversized_masks_are_rejected_without_calling_cpu_set() {
 #[test]
 fn a_heterogeneous_host_confines_the_pool_to_its_slower_cores() {
     // The Ryzen AI 9 HX 370 shape: four fast cores and eight dense ones.
-    let mask = pool_mask(&machine(12, 4)).unwrap();
+    let mask = pool_mask(&machine(12, 4), &CpuMask((0..24).collect())).unwrap();
     let expected: Vec<u32> = (4..12).chain(16..24).collect();
     assert_eq!(mask, expected);
 }
 
 #[test]
 fn a_uniform_host_keeps_the_first_physical_core_free() {
-    let mask = pool_mask(&machine(8, 8)).unwrap();
+    let mask = pool_mask(&machine(8, 8), &CpuMask((0..16).collect())).unwrap();
     let expected: Vec<u32> = (1..8).chain(9..16).collect();
     assert_eq!(mask, expected);
 }
 
 #[test]
 fn small_or_unreadable_hosts_get_no_plan() {
-    assert_eq!(pool_mask(&machine(3, 3)), None);
-    assert_eq!(pool_mask(&[]), None);
+    assert_eq!(pool_mask(&machine(3, 3), &CpuMask((0..6).collect())), None);
+    assert_eq!(pool_mask(&[], &CpuMask(vec![])), None);
     // Only one slow logical CPU is left for the pool.
     let mut lopsided = machine(4, 4);
     lopsided.truncate(5);
     lopsided[4].max_khz = 3_000_000;
-    assert_eq!(pool_mask(&lopsided), None);
+    assert_eq!(pool_mask(&lopsided, &CpuMask((0..5).collect())), None);
+}
+
+#[test]
+fn preferred_core_frequencies_share_the_fast_class() {
+    let mut cpus = machine(6, 3);
+    for cpu in &mut cpus {
+        if cpu.core.1 == 0 {
+            cpu.max_khz = 5_200_000;
+        } else if cpu.core.1 < 3 {
+            cpu.max_khz = 5_000_000;
+        }
+    }
+    let inherited = CpuMask((0..12).collect());
+    let plan = UiAffinity::plan(&cpus, &inherited).unwrap();
+    assert_eq!(plan.ui.0, vec![0, 1, 2, 6, 7, 8]);
+    assert_eq!(
+        pool_mask(&cpus, &inherited).unwrap(),
+        vec![3, 4, 5, 9, 10, 11]
+    );
+}
+
+#[test]
+fn pool_plan_stays_within_inherited_cpus() {
+    let cpus = machine(6, 3);
+    let inherited = CpuMask(vec![0, 1, 3, 4]);
+    let pool = pool_mask(&cpus, &inherited).unwrap();
+    assert!(pool.iter().all(|cpu| inherited.0.contains(cpu)));
+}
+
+#[test]
+fn classification_uses_capacity_before_frequency_and_declines_ambiguity() {
+    let mut cpus = machine(6, 3);
+    for cpu in &mut cpus {
+        cpu.capacity = Some(if cpu.core.1 < 3 { 1024 } else { 512 });
+        cpu.max_khz = if cpu.core.1 < 3 { 3_000_000 } else { 5_000_000 };
+        if cpu.core.1 == 5 {
+            cpu.core.0 = 1;
+        }
+    }
+    let inherited = CpuMask((0..12).collect());
+    assert_eq!(
+        UiAffinity::plan(&cpus, &inherited).unwrap().ui.0,
+        vec![0, 1, 2, 6, 7, 8]
+    );
+    for cpu in &mut cpus {
+        cpu.capacity = Some(1024);
+    }
+    assert_eq!(classify(&cpus), Some(Classes::Uniform));
+    assert!(UiAffinity::plan(&cpus, &inherited).is_none());
+    for cpu in &mut cpus {
+        cpu.capacity = None;
+        cpu.max_khz = 3_000_000 + u64::from(cpu.core.1 % 3) * 1_000_000;
+    }
+    assert_eq!(classify(&cpus), None); // Equal adjacent gaps.
+    cpus[0].max_khz = 0;
+    assert_eq!(classify(&cpus), None);
+    cpus = machine(6, 3);
+    cpus[0].capacity = Some(1024); // Partial capacity falls back to frequency.
+    assert!(matches!(classify(&cpus), Some(Classes::Split(_))));
+    cpus[6].max_khz = 3_000_000; // Siblings cannot cross classes.
+    assert_eq!(classify(&cpus), None);
+}
+
+#[test]
+fn topology_reader_rejects_missing_online_core_facts() {
+    let root = tempfile::tempdir().unwrap();
+    std::fs::write(root.path().join("online"), "0").unwrap();
+    let cpu = root.path().join("cpu0");
+    std::fs::create_dir_all(cpu.join("topology")).unwrap();
+    std::fs::write(cpu.join("topology/physical_package_id"), "0").unwrap();
+    assert!(read_topology_at(root.path()).is_err());
+    std::fs::write(cpu.join("topology/core_id"), "0").unwrap();
+    assert_eq!(read_topology_at(root.path()).unwrap().len(), 1);
+    let offline = root.path().join("cpu1");
+    std::fs::create_dir(&offline).unwrap();
+    std::fs::write(offline.join("online"), "0").unwrap();
+    assert_eq!(read_topology_at(root.path()).unwrap().len(), 1);
+    std::fs::write(offline.join("online"), "1").unwrap();
+    std::fs::write(root.path().join("online"), "0-1").unwrap();
+    assert!(read_topology_at(root.path()).is_err());
+    std::fs::write(offline.join("online"), "0").unwrap();
+    assert!(read_topology_at(root.path()).is_err()); // Global and per-CPU lists disagree.
+    std::fs::write(root.path().join("online"), "0").unwrap();
+    std::fs::create_dir(root.path().join("cpu999999999999999999999")).unwrap();
+    assert!(read_topology_at(root.path()).is_err());
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn pool_application_respects_a_narrower_thread_mask() {
+    isolated(
+        "worker::affinity::tests::pool_application_respects_a_narrower_thread_mask",
+        || {
+            let original = CpuMask::current().unwrap();
+            if original.0.len() < 4 {
+                return;
+            }
+            let inherited = CpuMask(original.0[..3].to_vec());
+            inherited.apply().unwrap();
+            POOL_PLAN
+                .set(Ok(PoolCapture {
+                    cpus: Vec::new(),
+                    inherited: inherited.clone(),
+                    mask: Some(original.0[1..4].to_vec()),
+                }))
+                .unwrap();
+            apply_to_pool_thread();
+            assert_eq!(
+                CpuMask::current().unwrap(),
+                CpuMask(inherited.0[1..].to_vec())
+            );
+        },
+    );
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn captured_pool_plan_survives_ui_startup_with_restricted_mask() {
+    isolated(
+        "worker::affinity::tests::captured_pool_plan_survives_ui_startup_with_restricted_mask",
+        || {
+            let original = CpuMask::current().unwrap();
+            if original.0.len() < 8 {
+                return;
+            }
+            let inherited = CpuMask(original.0[..8].to_vec());
+            inherited.apply().unwrap();
+            let mut cpus = machine(4, 2);
+            for (cpu, id) in cpus.iter_mut().zip(&original.0) {
+                cpu.cpu = *id;
+            }
+            capture_pool_with(true, || Ok((cpus.clone(), inherited.clone()))).unwrap();
+            let plan = UiAffinity::plan(&cpus, &inherited).unwrap();
+            plan.apply_ui(|_| {}).unwrap();
+            let job = super::super::WorkerJob::spawn("Affinity restricted pool", |_| {
+                CpuMask::current().map_err(|error| error.to_string())
+            });
+            let effective = job.wait_result().unwrap();
+            assert_eq!(effective, plan.collector);
+            assert!(effective.0.iter().all(|id| inherited.0.contains(id)));
+            assert_eq!(CpuMask::current().unwrap(), plan.ui);
+        },
+    );
 }

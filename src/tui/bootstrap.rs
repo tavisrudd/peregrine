@@ -89,6 +89,7 @@ struct Environment {
     editor: [Option<String>; 4],
     zoxide: std::sync::Arc<super::zoxide::Settings>,
     pool_affinity: bool,
+    pool_affinity_error: Option<String>,
     ui_active_wait: bool,
     ui_wait_hint: Option<u32>,
 }
@@ -117,9 +118,12 @@ impl Environment {
         static ENVIRONMENT: std::sync::OnceLock<Environment> = std::sync::OnceLock::new();
         ENVIRONMENT.get_or_init(|| {
             let paths = StartupPaths::capture(|name| std::env::var_os(name));
-            let environment = Self::from_environment(paths, |name| std::env::var_os(name));
+            let mut environment = Self::from_environment(paths, |name| std::env::var_os(name));
             crate::paths::capture_startup_home(environment.paths.home.clone());
-            crate::worker::capture_pool_affinity(environment.pool_affinity);
+            environment.pool_affinity_error =
+                crate::worker::capture_pool_affinity(environment.pool_affinity)
+                    .err()
+                    .map(|error| format!("CPU affinity: {error}"));
             environment
         })
     }
@@ -171,6 +175,7 @@ impl Environment {
             editor,
             zoxide,
             pool_affinity,
+            pool_affinity_error: None,
             ui_active_wait,
             ui_wait_hint,
         }
@@ -537,6 +542,7 @@ impl Telemetry {
             Ok(plan) => (plan, None),
             Err(error) => (None, Some(format!("CPU affinity: {error}"))),
         };
+        affinity_warning = affinity_warning.or_else(|| environment.pool_affinity_error.clone());
         if let Some(plan) = &affinity {
             if let Err(error) = plan.apply_ui(external::push_notice) {
                 affinity_warning = Some(format!(

@@ -2002,9 +2002,13 @@ An invalid value disables hardware waiting while retaining the listener and
 kernel wait. Both settings are captured once at startup and cannot change
 during a session.
 
-On Linux hosts with at least four physical cores and known, differing maximum
-CPU frequencies, the UI normally runs on all fastest cores, including SMT
-siblings, and the interaction collector runs on the slower cores. The listener inherits its allowed mask; hardware waiting
+On Linux hosts with at least four usable physical cores and a known split,
+the UI runs on the fast class and the interaction collector on the slower
+class, within the inherited CPU mask. Complete CPU capacity facts take
+precedence; otherwise a unique largest gap in maximum frequencies chooses
+the split. This heuristic does not prove hardware core type. Missing facts,
+tied gaps or inconsistent sibling classes leave placement unchanged. The
+listener inherits its allowed mask; hardware waiting
 adds no affinity change. `OV_UI_AFFINITY=off` disables the existing automatic UI
 and collector masks independently of active waiting. Unknown or uniform
 topologies leave those masks unchanged and can still use supported MWAITX.
@@ -2013,8 +2017,8 @@ Applied UI and collector masks appear in `*log*`; placement failures log a warni
 Background work runs on a few reused threads, which take the name of the job
 they run (`ov-…`) in `top -H` and in panic reports. These pool threads retain
 their original CPU placement independently of the UI mask.
-`OV_WORKER_AFFINITY=pool` confines them to the host's slower cores (on a uniform
-host, to every core but the first). It is a measurement switch: on the hosts
+`OV_WORKER_AFFINITY=pool` confines them to the slower class (on a uniform
+host, to every usable core but the first), within inherited and current masks. It is a measurement switch: on the hosts
 measured so far it made frames slower.
 
 ### Interaction statistics
@@ -2203,8 +2207,7 @@ and `UI thread off CPU` for the remaining wall time, with involuntary
 (preempted) and voluntary (blocked) context switches. A slow phase with little
 CPU time was waiting rather than working. Uncaptured CPU and switch deltas
 are null in the dump. `UI thread core` retains the observed end CPU and the
-admission CPU when it moved, including the maximum frequency class where
-known. The dump carries the same fields and typed capture status in
+admission CPU when it moved, including maximum frequency where known. The dump carries the same fields and typed capture status in
 `ui_thread_usage` records.
 Key contributor rows start with the interaction ordinal, Emacs-style key
 sequence and owning major mode, for example `#309 · C-x C-f · core/rust-mode`.

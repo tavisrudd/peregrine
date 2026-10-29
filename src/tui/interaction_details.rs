@@ -709,23 +709,15 @@ fn cpu_frequency(table: &[Option<u32>], cpu: u32) -> Option<u32> {
     table.get(usize::try_from(cpu).ok()?).copied().flatten()
 }
 
-/// `CPU 5 (max 3.30 GHz, slower class)`; the class appears only when the
-/// host's CPUs report different maximum frequencies.
+/// Display the reported frequency without inferring a CPU class.
 fn cpu_label(table: &[Option<u32>], cpu: u32) -> String {
     if cpu == u32::MAX {
         return "unknown".to_owned();
     }
-    let Some(khz) = cpu_frequency(table, cpu) else {
-        return cpu.to_string();
-    };
-    let fastest = table.iter().flatten().max().copied().unwrap_or(khz);
-    let mixed = table.iter().flatten().any(|other| *other != khz);
-    let class = match (mixed, khz == fastest) {
-        (false, _) => "",
-        (true, true) => ", faster class",
-        (true, false) => ", slower class",
-    };
-    format!("{cpu} (max {:.2} GHz{class})", f64::from(khz) / 1e6)
+    match cpu_frequency(table, cpu) {
+        Some(khz) => format!("{cpu} (max {:.2} GHz)", f64::from(khz) / 1e6),
+        None => cpu.to_string(),
+    }
 }
 
 /// A retained resource as the user sees it: a buffer whose major mode names it

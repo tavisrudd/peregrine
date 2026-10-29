@@ -232,12 +232,18 @@ the kernel socket. New input re-arms the window independently of buffer state.
 Persistent source producers retain their requesting session scope through
 terminal publication, including when started before terminal ownership.
 
-=src/worker/affinity.rs= reads the online sysfs topology. On Linux hosts
-with at least four physical cores and known, differing maximum frequencies,
-its pure =UiAffinity= plan intersects the inherited CPU mask with the fastest
-set for UI and the slower set for the interaction collector. Empty intersections
-or an unchanged UI mask produce no plan. =OV_UI_AFFINITY=off=
-disables both masks; uniform, small and unknown topologies get no UI plan.
+=src/worker/affinity.rs= captures the inherited CPU mask and complete online
+sysfs topology before UI narrowing. Its shared pure classification prefers
+complete capacity facts; uniform capacity stays uniform even when boost maxima
+vary. With absent or partial capacity, known frequencies split at the unique
+largest adjacent gap. Tied gaps, unknown frequencies or sibling class conflicts
+leave placement unchanged. This frequency heuristic does not establish hardware
+core type. Required topology failures and changing snapshots report a startup
+warning and disable affected placement. On Linux hosts with at least four usable
+physical cores, the UI and collector plans intersect their fast and slow classes
+with the inherited mask. Empty intersections produce no plan.
+=OV_UI_AFFINITY=off= disables both masks; uniform, small and unknown topologies
+get no UI plan.
 The input listener adds no placement, affinity change, lease or topology
 requirement. MWAITX eligibility depends on hardware and the startup hint;
 migration is bounded by the recovery slice and post-arm readiness recheck.
@@ -265,8 +271,10 @@ Opener and editor commands register a child-only pre-exec restoration using only
 the raw affinity syscall, leaving the parent UI mask unchanged. The child hook
 also tolerates restoration failure so external programs still launch. These
 startup sites preserve background and external placement independently of UI.
-=OV_WORKER_AFFINITY=pool= selects slower cores on a heterogeneous host, else all
-but the first physical core, and does nothing below four physical cores. That pool policy remains off by default; on the measured host it made
+=OV_WORKER_AFFINITY=pool= selects the slower class on a heterogeneous host,
+else all but the first usable physical core. Its captured plan intersects the
+startup mask, and application intersects the current effective mask; fewer than
+four usable physical cores or two pool CPUs leaves placement unchanged. That pool policy remains off by default; on the measured host it made
 frames slower (see [[file:../../notes/C687/index.org][C687]]).
 
 On native targets, =src/worker/terminal_session.rs= runs inherited-stdio programs through a

@@ -1400,10 +1400,10 @@ fn resource_labels_use_the_buffer_name_a_mode_gives_its_path() {
 }
 
 #[test]
-fn cpu_labels_name_the_frequency_class_only_on_mixed_hosts() {
+fn cpu_labels_report_known_frequency() {
     let mixed = [Some(5_157_895), Some(3_289_474), None];
-    assert_eq!(cpu_label(&mixed, 0), "0 (max 5.16 GHz, faster class)");
-    assert_eq!(cpu_label(&mixed, 1), "1 (max 3.29 GHz, slower class)");
+    assert_eq!(cpu_label(&mixed, 0), "0 (max 5.16 GHz)");
+    assert_eq!(cpu_label(&mixed, 1), "1 (max 3.29 GHz)");
     assert_eq!(cpu_label(&mixed, 2), "2");
     assert_eq!(cpu_label(&mixed, 9), "9");
     assert_eq!(cpu_label(&mixed, u32::MAX), "unknown");

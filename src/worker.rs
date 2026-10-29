@@ -29,8 +29,8 @@ mod affinity;
 pub(crate) use affinity::{CpuMask, UiAffinity};
 
 /// Startup-only capture of the independently opt-in pool placement policy.
-pub(crate) fn capture_pool_affinity(enabled: bool) {
-    affinity::capture_pool(enabled);
+pub(crate) fn capture_pool_affinity(enabled: bool) -> std::io::Result<()> {
+    affinity::capture_pool(enabled)
 }
 mod ui_channel;
 pub(crate) use ui_channel::{ui_channel, ui_sync_channel, UiReceiver, UiSender};
