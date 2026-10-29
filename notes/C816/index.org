@@ -411,3 +411,46 @@ most likely the landing pulse expiring during the counted frames (the earlier
 probe expired it only before them). Next step: control the pulse clock or
 expire it before warming, and check whether the expiry transition itself
 allocates in draw; if it does, that is a real one-time production allocation.
+
+* Full-run panic 2026-10-29
+:PROPERTIES:
+:ID: org:01a1894a-d9e8-766a-91d3-b5f4f413095e
+:ADDED: [2026-10-29 Thu 13:12]
+:END:
+#+begin_example
+---- tui::link_preview::tests::unchanged_selection_and_companion_paint_allocate_nothing stdout ----
+unchanged selection producers at start: [("load_pending", false), ("load_result_ready", false), ("candidate_pending", false), ("superseded_pending", false), ("validation_pending", false), ("prefetch_pending", false), ("search_pending", false), ("search_result_ready", false), ("shown", true), ("shown_ready", true), ("shown_ready_proof", true), ("geometry_pending", false), ("background_waiting", false)]
+retained hover producers at start: [("load_pending", false), ("load_result_ready", false), ("candidate_pending", false), ("superseded_pending", false), ("validation_pending", false), ("prefetch_pending", false), ("search_pending", false), ("search_result_ready", false), ("shown", true), ("shown_ready", true), ("shown_ready_proof", true), ("geometry_pending", false), ("background_waiting", false)]
+
+thread 'tui::link_preview::tests::unchanged_selection_and_companion_paint_allocate_nothing' (3782360) panicked at src/tui/link_preview/tests.rs:1411:17:
+retained hover frame 11: changed=false draw=Ok(()) poll/draw/stage/commit allocations=[0, 1, 0, 0]; before poll=[("load_pending", false), ("load_result_ready", false), ("candidate_pending", false), ("superseded_pending", false), ("validation_pending", false), ("prefetch_pending", false), ("search_pending", false), ("search_result_ready", false), ("shown", true), ("shown_ready", true), ("shown_ready_proof", true), ("geometry_pending", false), ("background_waiting", false)]; before draw=[("load_pending", false), ("load_result_ready", false), ("candidate_pending", false), ("superseded_pending", false), ("validation_pending", false), ("prefetch_pending", false), ("search_pending", false), ("search_result_ready", false), ("shown", true), ("shown_ready", true), ("shown_ready_proof", true), ("geometry_pending", false), ("background_waiting", false)]; before stage=[("load_pending", false), ("load_result_ready", false), ("candidate_pending", false), ("superseded_pending", false), ("validation_pending", false), ("prefetch_pending", false), ("search_pending", false), ("search_result_ready", false), ("shown", true), ("shown_ready", true), ("shown_ready_proof", true), ("geometry_pending", false), ("background_waiting", false)]; before commit=[("load_pending", false), ("load_result_ready", false), ("candidate_pending", false), ("superseded_pending", false), ("validation_pending", false), ("prefetch_pending", false), ("search_pending", false), ("search_result_ready", false), ("shown", true), ("shown_ready", true), ("shown_ready_proof", true), ("geometry_pending", false), ("background_waiting", false)]; after=[("load_pending", false), ("load_result_ready", false), ("candidate_pending", false), ("superseded_pending", false), ("validation_pending", false), ("prefetch_pending", false), ("search_pending", false), ("search_result_ready", false), ("shown", true), ("shown_ready", true), ("shown_ready_proof", true), ("geometry_pending", false), ("background_waiting", false)]
+#+end_example
+
+* Full-run panic rerun 2026-10-29
+:PROPERTIES:
+:ID: org:01a1894c-95c2-70c9-89bb-2fc013a7623b
+:ADDED: [2026-10-29 Thu 13:14]
+:END:
+#+begin_example
+---- tui::link_preview::tests::unchanged_selection_and_companion_paint_allocate_nothing stdout ----
+unchanged selection producers at start: [("load_pending", false), ("load_result_ready", false), ("candidate_pending", false), ("superseded_pending", false), ("validation_pending", false), ("prefetch_pending", false), ("search_pending", false), ("search_result_ready", false), ("shown", true), ("shown_ready", true), ("shown_ready_proof", true), ("geometry_pending", false), ("background_waiting", false)]
+retained hover producers at start: [("load_pending", false), ("load_result_ready", false), ("candidate_pending", false), ("superseded_pending", false), ("validation_pending", false), ("prefetch_pending", false), ("search_pending", false), ("search_result_ready", false), ("shown", true), ("shown_ready", true), ("shown_ready_proof", true), ("geometry_pending", false), ("background_waiting", false)]
+
+thread 'tui::link_preview::tests::unchanged_selection_and_companion_paint_allocate_nothing' (3816295) panicked at src/tui/link_preview/tests.rs:1411:17:
+retained hover frame 0: changed=false draw=Ok(()) poll/draw/stage/commit allocations=[0, 1, 0, 0]; before poll=[("load_pending", false), ("load_result_ready", false), ("candidate_pending", false), ("superseded_pending", false), ("validation_pending", false), ("prefetch_pending", false), ("search_pending", false), ("search_result_ready", false), ("shown", true), ("shown_ready", true), ("shown_ready_proof", true), ("geometry_pending", false), ("background_waiting", false)]; before draw=[("load_pending", false), ("load_result_ready", false), ("candidate_pending", false), ("superseded_pending", false), ("validation_pending", false), ("prefetch_pending", false), ("search_pending", false), ("search_result_ready", false), ("shown", true), ("shown_ready", true), ("shown_ready_proof", true), ("geometry_pending", false), ("background_waiting", false)]; before stage=[("load_pending", false), ("load_result_ready", false), ("candidate_pending", false), ("superseded_pending", false), ("validation_pending", false), ("prefetch_pending", false), ("search_pending", false), ("search_result_ready", false), ("shown", true), ("shown_ready", true), ("shown_ready_proof", true), ("geometry_pending", false), ("background_waiting", false)]; before commit=[("load_pending", false), ("load_result_ready", false), ("candidate_pending", false), ("superseded_pending", false), ("validation_pending", false), ("prefetch_pending", false), ("search_pending", false), ("search_result_ready", false), ("shown", true), ("shown_ready", true), ("shown_ready_proof", true), ("geometry_pending", false), ("background_waiting", false)]; after=[("load_pending", false), ("load_result_ready", false), ("candidate_pending", false), ("superseded_pending", false), ("validation_pending", false), ("prefetch_pending", false), ("search_pending", false), ("search_result_ready", false), ("shown", true), ("shown_ready", true), ("shown_ready_proof", true), ("geometry_pending", false), ("background_waiting", false)]
+#+end_example
+
+* Supervisor lead 2026-10-29
+:PROPERTIES:
+:ID: org:01a1895d-d0a7-761d-8248-903f4a86e65e
+:ADDED: [2026-10-29 Thu 13:33]
+:END:
+The recorded failures fall at frames 0, 11 and 18, mostly in the retained-hover
+loop, always one draw allocation with idle producers, and only in parallel
+runs. A random frame rules out growth tied to this test's own frame count. It
+fits a send into a channel shared across tests: an unbounded list channel
+(std =mpsc= or crossbeam) allocates a new block every few dozen sends, and
+other tests' sends move the block boundary, so this test's draw-time send
+crosses it at a random frame. Next step: list every channel send, trace event
+or statistics record reachable from the retained-hover draw path, and check
+for a process-global queue.

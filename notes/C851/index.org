@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C851
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C364 bug hunt finding (2026-10-21)
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,98 @@
 :ID: org:01a16200-ec93-73a3-95e6-ea085640da21
 :ADDED: [2026-10-21 Wed 22:06]
 :END:
+:CLOCK:
+CLOCK: [2026-10-29 Thu 12:10]--[2026-10-29 Thu 12:11] => 0:01
+CLOCK: [2026-10-29 Thu 12:11]--[2026-10-29 Thu 12:12] => 0:01
+CLOCK: [2026-10-29 Thu 12:13]--[2026-10-29 Thu 12:13] => 0:00
+CLOCK: [2026-10-29 Thu 12:13]--[2026-10-29 Thu 12:14] => 0:01
+CLOCK: [2026-10-29 Thu 12:14]--[2026-10-29 Thu 12:14] => 0:00
+CLOCK: [2026-10-29 Thu 12:14]--[2026-10-29 Thu 12:16] => 0:02
+CLOCK: [2026-10-29 Thu 12:16]--[2026-10-29 Thu 12:17] => 0:01
+CLOCK: [2026-10-29 Thu 12:17]--[2026-10-29 Thu 12:24] => 0:07
+CLOCK: [2026-10-29 Thu 12:24]--[2026-10-29 Thu 12:44] => 0:20
+CLOCK: [2026-10-29 Thu 12:44]--[2026-10-29 Thu 13:00] => 0:16
+CLOCK: [2026-10-29 Thu 13:01]--[2026-10-29 Thu 13:32] => 0:31
+CLOCK: [2026-10-29 Thu 13:33]--[2026-10-29 Thu 13:34] => 0:01
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-29 Thu 12:09]
+  Agent: opus-5.5-medium
+  Session-ID: 247d8ca2-7c8d-4f47-b1f9-8e789f939a22
+- Clock-in [2026-10-29 Thu 12:10]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18912-102e-7a53-ab9c-77e3a8f3ebc5
+- Clock-out [2026-10-29 Thu 12:11]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18912-102e-7a53-ab9c-77e3a8f3ebc5
+- Clock-in [2026-10-29 Thu 12:11]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Clock-out [2026-10-29 Thu 12:12]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Clock-in [2026-10-29 Thu 12:13]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18912-102e-7a53-ab9c-77e3a8f3ebc5
+- Clock-out [2026-10-29 Thu 12:13]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18912-102e-7a53-ab9c-77e3a8f3ebc5
+- Clock-in [2026-10-29 Thu 12:13]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18912-102e-7a53-ab9c-77e3a8f3ebc5
+- Clock-out [2026-10-29 Thu 12:14]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18912-102e-7a53-ab9c-77e3a8f3ebc5
+- Clock-in [2026-10-29 Thu 12:14]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18912-102e-7a53-ab9c-77e3a8f3ebc5
+- Clock-out [2026-10-29 Thu 12:14]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18912-102e-7a53-ab9c-77e3a8f3ebc5
+- Clock-in [2026-10-29 Thu 12:14]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18912-102e-7a53-ab9c-77e3a8f3ebc5
+- Clock-out [2026-10-29 Thu 12:16]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18912-102e-7a53-ab9c-77e3a8f3ebc5
+- Clock-in [2026-10-29 Thu 12:16]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18912-102e-7a53-ab9c-77e3a8f3ebc5
+- Clock-out [2026-10-29 Thu 12:17]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18912-102e-7a53-ab9c-77e3a8f3ebc5
+- Clock-in [2026-10-29 Thu 12:17]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18912-102e-7a53-ab9c-77e3a8f3ebc5
+- Clock-out [2026-10-29 Thu 12:24]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18912-102e-7a53-ab9c-77e3a8f3ebc5
+- Clock-in [2026-10-29 Thu 12:24]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18912-102e-7a53-ab9c-77e3a8f3ebc5
+- Clock-out [2026-10-29 Thu 12:44]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18912-102e-7a53-ab9c-77e3a8f3ebc5
+- Clock-in [2026-10-29 Thu 12:44]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Clock-out [2026-10-29 Thu 13:00]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Clock-in [2026-10-29 Thu 13:01]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18912-102e-7a53-ab9c-77e3a8f3ebc5
+- Clock-out [2026-10-29 Thu 13:32]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18912-102e-7a53-ab9c-77e3a8f3ebc5
+- Clock-in [2026-10-29 Thu 13:33]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Clock-out [2026-10-29 Thu 13:34]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Card state STARTED → DONE [2026-10-29 Thu 13:36]
+  Note: 4b667ba6..67afd8c9
   Agent: opus-5.5-medium
   Session-ID: 247d8ca2-7c8d-4f47-b1f9-8e789f939a22
 :END:
@@ -68,22 +158,22 @@ Existing dropped-record accounting may be extended only to report an abandoned
 drain at shutdown.
 
 Done when:
-- [ ] A deterministic two-writer test that fails on main interleaves two
+- [X] A deterministic two-writer test that fails on main interleaves two
   writers across a rotation and requires every record to be in
   =org-view.jsonl= or =org-view.jsonl.1= until a later rotation drops a
-  whole older file, with both files under the cap.
-- [ ] A writer whose descriptor no longer names the current path reopens
+  whole older file, with both files at most twice the cap.
+- [X] A writer whose descriptor no longer names the current path reopens
   it before appending, and rotation decides on the file's real size.
-- [ ] The README states the multi-viewer retention rule and shutdown loss
+- [X] The README states the multi-viewer retention rule and shutdown loss
   reporting. Use one file-open/reopen policy for rotation and startup.
-- [ ] A failing-on-main regression makes the log path a FIFO, submits a record
+- [X] A failing-on-main regression makes the log path a FIFO, submits a record
   and drops the logger. Opening rejects nonregular files without blocking;
   drop returns within a documented bound and reports the failure once.
-- [ ] A controlled held-writer fixture proves shutdown waits at most a stated
-  drain deadline, counts records abandoned at that deadline and preserves
+- [X] A controlled held-writer fixture proves shutdown waits at most a stated
+  drain deadline, counts records with unknown outcome at that deadline and preserves
   successful normal drain. Choose and document that deadline before coding;
   keep the UI owner free of an unbounded join.
-- [ ] Focused and workspace tests, formatting and clippy pass; apply the
+- [X] Focused and workspace tests, formatting and clippy pass; apply the
   standard fast instruction guard for changed background lifecycle paths.
 
 Stop and record if: correct cross-process rotation needs a lock that can
@@ -93,23 +183,325 @@ logging onto the worker pool, or if cancellation cannot bound the proposed
 drain without leaving an unowned writer. Budget is two approaches or two
 hours for each of rotation and bounded teardown.
 
-* TODO Shared rotation ownership
+* DONE Shared rotation ownership
 :PROPERTIES:
 :ID: org:01a16201-51b2-7276-8e21-57e0cacf3e3d
 :ADDED: [2026-10-21 Wed 22:06]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-29 Thu 13:32] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18912-102e-7a53-ab9c-77e3a8f3ebc5
 :END:
 
 Take an advisory lock on the log around the size check, rotation and
 append; under it, compare the held descriptor's inode with the path's and
 reopen when they differ, using the file's length rather than a local count.
 
-* TODO Bounded writer shutdown
+** Plan
+:PROPERTIES:
+:ID: org:01a18913-03c3-76c3-bdef-425acb0f9c78
+:ADDED: [2026-10-29 Thu 12:11]
+:END:
+
+The existing =disk_log::write_all= owns append, rotation and the dropped-record
+notice; =DiskLog= owns its bounded queue, failure channel and writer handle.
+=MessageLog= is the sole producer. Searches found no other log rotation or
+advisory-lock owner; =loading.rs= already uses nonblocking file opening, and
+=worker.rs= uses deadline-based channel waits for its own child lifecycle.
+Extend the disk-log owner, retaining its existing fixtures and failure channel.
+
+Use a stable advisory lock with nonblocking shared append and exclusive rotation.
+A refused append remains in the bounded queue; a refused rotation waits for a
+later write. Recheck descriptor identity under the lock and use one nonblocking,
+regular-file-validated open policy for startup and post-rotation. Test lock
+contention and stale writers across two rotations.
+
+For shutdown, use a 250 ms drain deadline and the existing timed receive for
+writer acknowledgement. On quit timeout detach the writer; count queued and
+in-flight records without acknowledgement as outcome unknown, and report once
+to standard error after terminal restoration. A continuing process retains the
+join. FIFO and held-writer fixtures cover quit and normal drain.
+
+Update the permitted documentation, run focused and full checks with scratch
+state, and run the specified fast instruction guard on core 17. Record the
+result and limitations; do not run wall-time benchmarks.
+
+
+** Plan review 2026-10-29
+:PROPERTIES:
+:ID: org:01a18914-4adb-7506-8d90-68a3abede167
+:ADDED: [2026-10-29 Thu 12:12]
+:END:
+Revise before coding shutdown at =24460883=; one P2 finding. Rotation's
+shared-owner direction is sound. No builds or measurements.
+
+1. P2: The plan's shutdown paragraph (lines 139-144) selects 250 ms but
+   postpones the protocol needed to enforce it. The current
+   [[file-rev:24460883:src/tui/disk_log.rs][DiskLog drop path]]
+   joins the writer at lines 140-143. A held writer can outlast a timed channel
+   wait; joining afterward still blocks quit, while discarding its handle
+   leaves the unowned writer forbidden by the stop rule. Nonblocking FIFO
+   opening does not establish bounded cancellation of an in-progress regular
+   file operation. Specify the owner and acknowledgement at deadline, the
+   in-flight versus queued record accounting, and the exact existing deadline
+   primitive being reused before implementation. If those cannot bound quit
+   without an unowned writer, invoke the recorded stop rule and ask for the
+   necessary policy/scope decision. Include the one-time shutdown reporting
+   outlet: publishing only to the existing failure channel during Drop cannot
+   be consumed by
+   [[file-rev:24460883:src/tui/message_log.rs][MessageLog::poll_disk_log]]
+   after that owner has been destroyed.
+
+Rotation remains in the existing disk-log owner. The stable lock must name an
+inode independent of the rotating data file and cover reopen/identity check,
+real-length decision, rename and append as one critical section. This prevents
+two viewers that both want rotation from renaming a peer's new live file or
+appending through a stale descriptor. Keep startup and reopen on one validated
+append-only open policy; never truncate the live file. Extend the existing
+writer fixture with both a stale descriptor across rotation and two contenders
+at the rotation boundary, asserting retained records and capped files.
+
+The plan preserves queue capacity and record kinds, reuses existing fixtures,
+keeps file I/O with the writer and includes the required fast guard. No second
+rotation owner, worker pool or blocking lock acquisition is proposed. FIFO and
+held-writer tests must prove both normal drain and deadline abandonment; a
+channel timeout alone is not proof that the writer has stopped.
+
+** Shutdown decision
+:PROPERTIES:
+:ID: org:01a18915-4b06-77da-a7e8-54afa533c9e8
+:ADDED: [2026-10-29 Thu 12:13]
+:END:
+At quit, wait 250 ms for acknowledgement, then detach and report queued and
+in-flight records with unknown outcome once on standard error after restoration.
+Keep joining when the process continues; use regular-file validation, no new
+process or worker pool (supervisor, 2026-10-29).
+
+** Scope decision
+:PROPERTIES:
+:ID: org:01a18915-afb9-74db-9c72-a1283165af28
+:ADDED: [2026-10-29 Thu 12:14]
+:END:
+The runner and message-log ownership paths are approved (supervisor, 2026-10-29).
+
+** Session scope decision
+:PROPERTIES:
+:ID: org:01a18915-e7c0-7202-a534-88046f883a1c
+:ADDED: [2026-10-29 Thu 12:14]
+:END:
+The =run_core= quit teardown and logger hand-off are approved (supervisor, 2026-10-29).
+
+** Rotation stop condition
+:PROPERTIES:
+:ID: org:01a18917-9c54-75b0-b92e-6516f756875c
+:ADDED: [2026-10-29 Thu 12:16]
+:END:
+A viewer can stall in regular-file metadata, rename or write while holding the
+stable advisory lock. Another viewer then cannot complete its rotation or
+append until that operation returns. Nonblocking lock acquisition limits each
+lock syscall, but retrying still waits for an unbounded time; abandoning the
+attempt stops logging and does not preserve the required records. The card's
+rotation stop condition applies. The later lock decision supersedes this stop.
+
+** Rotation decision
+:PROPERTIES:
+:ID: org:01a18918-2569-7150-a1dd-8fa2522259de
+:ADDED: [2026-10-29 Thu 12:17]
+:END:
+Keep one shared log; the subsequent lock decision supersedes unlocked appends.
+Rotation uses a nonblocking stable lock (supervisor, 2026-10-29).
+
+** Lock decision
+:PROPERTIES:
+:ID: org:01a18918-7bc4-7697-ba67-b7abe9c48c3e
+:ADDED: [2026-10-29 Thu 12:17]
+:END:
+Use nonblocking shared locks for validated appends and exclusive locks for rotation;
+retry refused appends in the bounded queue and skip busy rotations (supervisor, 2026-10-29).
+
+** Cap and retention conflict
+:PROPERTIES:
+:ID: org:01a1891e-75a5-7190-b42e-ac79b92f3223
+:ADDED: [2026-10-29 Thu 12:23]
+:END:
+The contention fixture exposes a conflict in the requested gates. With a
+15-byte cap, a peer holding a shared lock lets two 10-byte records accumulate
+in the current file. After the peer releases, the next write rotates that
+20-byte file to the backup. The current file is below the cap, but the backup
+remains above it until a later rotation replaces that whole file. The focused
+disk-log tests pass, including this retained-record case; the implementation
+follows the cap decision below.
+
+** Cap decision
+:PROPERTIES:
+:ID: org:01a1891f-0dd7-72c3-9705-659feadf1a25
+:ADDED: [2026-10-29 Thu 12:24]
+:END:
+Rotation targets the cap; each file has a hard bound of twice the cap, and
+busy writers queue and count drops at that bound (supervisor, 2026-10-29).
+
+** Instruction guard
+:PROPERTIES:
+:ID: org:01a1892c-b294-722c-9f20-146b4ab2bea1
+:ADDED: [2026-10-29 Thu 12:39]
+:END:
+With disk logging disabled, the input loop retains its existing =None= check;
+no per-action work was expected. The guard does not measure log I/O.
+
+The fast instruction guard on core 17 found no regression in the desktop
+cases or the phone document case. Its phone source and statistics cases were
+inconclusive because their A/A spreads reached 2.47% and 3.76%, respectively.
+The rerun of the same frozen executables passed every case except phone
+statistics, whose A/A spread reached 3.95%; the gate remained inconclusive.
+The supervisor accepted that limit. No latency was measured.
+
+** Rotation result
+:PROPERTIES:
+:ID: org:01a18930-fc52-73a5-94ba-613313c015cb
+:ADDED: [2026-10-29 Thu 12:44]
+:END:
+The shared writer coordinates nonblocking appends and rotation, retains whole
+files and enforces the two-cap bound. Contention and stale-descriptor fixtures
+cover the retention and queue behavior. Commits =4b667ba6= and =f3e72a32=
+include the implementation and publication-channel correction.
+
+
+** Review 2026-10-29
+:PROPERTIES:
+:ID: org:01a18940-4c3e-7235-bef3-1d51923f0962
+:ADDED: [2026-10-29 Thu 13:00]
+:END:
+Fix first: =9f406edf=; three defects below. =c1da81c1= has no independent
+publication-path defect; the combined tip still needs these fixes.
+
+1. P2: [[file-rev:f3e72a32:src/tui/disk_log/tests.rs][disk-log tests]], lines 317-327,
+   introduces a private deadline/poll/yield loop in =wait_for_text= although
+   [[file-rev:f3e72a32:src/test_fixtures.rs][poll_until]]
+   already owns bounded fixture polling. Delegate the file-text predicate to
+   that helper instead of adding another polling implementation. Keep the
+   retention and contention assertions.
+2. P1: [[file-rev:f3e72a32:src/tui/disk_log.rs][DiskLog::shutdown]], lines 147-150,
+   calls an unbounded join after receiving completion. Publication at line 91
+   precedes actual thread termination, including its notification and teardown.
+   A controlled writer that publishes completion and then remains held causes
+   shutdown with a 20 ms deadline still to be waiting after 100 ms. Releasing
+   the writer then releases the join. The timeout branch is bounded, but this
+   success branch is not. At final quit, join only an already finished thread
+   or detach its handle; preserve the ordinary Drop join for continuing
+   processes. Extend the held-writer fixture to cover acknowledgement before
+   thread exit as well as a missing acknowledgement.
+3. P2: The same shutdown branch, lines 147-154, returns zero whenever the
+   writer terminates, even after =write_all= failed with accepted records
+   outstanding. Reproduction: submit one record to a path beneath a regular
+   file, wait for the failed writer to finish without polling its failure,
+   then shut down. The pending count is one but shutdown returns zero; the
+   failure receiver is destroyed, so quit reports nothing. Completion is not
+   proof of a successful drain. Preserve/report outstanding records and an
+   unconsumed failure through the post-restoration reporting path; normal
+   successful drain should still return zero. Extend the existing failure and
+   shutdown fixtures for this completed-error case.
+
+The recorded policy decisions were applied in this review. Appends retain the
+shared stable lock through descriptor validation, real-size admission and
+write; rotation holds the exclusive lock, and the second nonblocking lock
+serializes append admission. Stale descriptors reopen before writing. No
+unlocked or stale-inode write found. The queue capacity is unchanged and the
+hard two-cap bound follows from serialized real-size admission. README states
+the soft cap, hard bound, shared-file retention and quit reporting.
+
+The completion channel is created at logger startup and published only at
+termination. It adds no per-frame scan, allocation or idle polling; disabled
+logging retains its existing None path. Scope extensions have recorded
+approval. The accepted instruction guard was not rerun.
+
+The stale-writer test fails with the original writer loop restored: its last
+record never reaches a named file. The restored candidate's disk-log tests,
+formatting and diff checks pass. Separate controlled checks reproduce findings
+2 and 3 on the candidate. Private terminal checks at 100 and 54 columns showed
+the document and link failure; a held exclusive peer lock produced one stderr
+shutdown report. Raw output places that report after alternate-screen
+restoration at both widths. All screenshots were opened. Temporary source,
+test and UI artifacts were removed; no measurements.
+
+** Review fixes
+:PROPERTIES:
+:ID: org:01a1894f-27fd-734e-9e7a-fb7f07a75742
+:ADDED: [2026-10-29 Thu 13:17]
+:END:
+Quit detaches after acknowledgement without joining; it carries outstanding
+records and an unconsumed writer failure through terminal restoration. The
+contention fixtures use the shared bounded polling helper. The hard-bound
+fixture releases its peer lock before checking the recorded drop notices, so an
+assertion cannot strand its writer. Commits =8769ebc8=, =342fc6ea=, =cdf8114f=
+and =67afd8c9= contain the review fixes and fixture repair.
+
+A source-navigation allocation assertion and an Escape-key timing assertion
+failed in separate parallel workspace runs; both passed alone, and source
+navigation passed in a later full run. Both full runs hit the known link-preview
+allocation failure; their panic messages are recorded in [[file:../C816/index.org][C816]].
+The first isolated link-preview rerun passed and the second failed. A complete
+workspace run on =67afd8c9= then passed with one test thread, including the
+link-preview and input tests. No new measurement was run: the fixes consume the
+existing failure channel only at quit and do not change UI publication.
+
+
+** Re-review 2026-10-29
+:PROPERTIES:
+:ID: org:01a1895f-0cb4-7614-8fc7-baf6ab8b61d7
+:ADDED: [2026-10-29 Thu 13:34]
+:END:
+Land the fix round =8769ebc8= through =67afd8c9=. All three findings on the
+reviewed rebased commits =4b667ba6= and =f3e72a32= are addressed; zero new
+defects found in this narrow review. No builds or measurements.
+
+- Quit shutdown always takes and detaches the writer handle after its bounded
+  receive. There is no success-path join left, and the ordinary Drop join
+  remains for continuing processes. The existing held-writer fixture now
+  covers both no acknowledgement and acknowledgement before thread exit,
+  releasing its held thread before asserting the result.
+- =ShutdownReport= reads outstanding records even after a completed writer
+  error and takes only an unconsumed failure. The runner passes that report
+  through =TerminalGuard::finish= before its one consuming =message= call and
+  stderr write. Normal drain stays silent; a failure already shown in the
+  session is not repeated as a shutdown failure. The existing failure fixture
+  covers both consumed and unconsumed failures, including one outstanding
+  record after the writer finishes.
+- The text-wait fixture delegates its predicate to the shared =poll_until=;
+  its private deadline/yield implementation is removed. Retention and
+  contention assertions remain. The hard-bound fixture also releases its peer
+  lock before assertions and still checks reported drops and the two-cap bound.
+
+The report is constructed and formatted only at quit; no new idle/frame work
+is introduced. Documentation describes unconsumed shutdown failures. The
+worker's recorded parallel-test flakes remain separate from these findings;
+this review does not claim they are resolved. The accepted instruction-guard
+limitation is unchanged.
+
+* DONE Bounded writer shutdown
 :PROPERTIES:
 :ID: org:01a17959-cce8-7198-870d-b88d330da17c
 :ADDED: [2026-10-26 Mon 10:54]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-29 Thu 13:32] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18912-102e-7a53-ab9c-77e3a8f3ebc5
+:END:
 
 Use the same regular-file open/reopen boundary as rotation. Add deterministic
 FIFO and held-writer tests before changing teardown, then implement acknowledged
-bounded drain and abandoned-record reporting. Preserve the queue capacity and
+bounded drain and unknown-outcome reporting. Preserve the queue capacity and
 existing record content. Stop under the combined lifecycle rules above.
+
+** Shutdown result
+:PROPERTIES:
+:ID: org:01a18930-fc51-76d0-a384-e0b5e2cb8ca9
+:ADDED: [2026-10-29 Thu 12:44]
+:END:
+Final viewer quit waits up to 250 ms for the writer, then reports records with
+unknown outcome and any unconsumed failure after terminal restoration. Other
+drops join the writer. FIFO, held-writer and normal-drain coverage passes.
+At desktop and phone widths the terminal showed the document and link failure;
+a held peer lock produced one shutdown report. The supervisor accepted the
+instruction guard limitation described above.
