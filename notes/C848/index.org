@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C848
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C364 bug hunt finding (2026-10-21)
 :CREATED_BY: opus-5.5-medium
@@ -11,11 +11,59 @@
 :ADDED: [2026-10-21 Wed 22:02]
 :DEPENDS_ON: C847
 :END:
+:CLOCK:
+CLOCK: [2026-10-29 Thu 12:16]--[2026-10-29 Thu 12:16] => 0:00
+CLOCK: [2026-10-29 Thu 12:17]--[2026-10-29 Thu 12:17] => 0:00
+CLOCK: [2026-10-29 Thu 12:17]--[2026-10-29 Thu 12:18] => 0:01
+CLOCK: [2026-10-29 Thu 12:18]--[2026-10-29 Thu 12:37] => 0:19
+CLOCK: [2026-10-29 Thu 12:37]--[2026-10-29 Thu 12:42] => 0:05
+CLOCK: [2026-10-29 Thu 12:42]--[2026-10-29 Thu 12:46] => 0:04
+:END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C847 [2026-10-29 Thu 09:57]
   Agent: opus-5.5-medium
   Session-ID: 247d8ca2-7c8d-4f47-b1f9-8e789f939a22
 - Card state TODO → STARTED [2026-10-29 Thu 12:15]
+  Agent: opus-5.5-medium
+  Session-ID: 247d8ca2-7c8d-4f47-b1f9-8e789f939a22
+- Clock-in [2026-10-29 Thu 12:16]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18917-5d86-76c2-a6d2-6893d6efd9e3
+- Clock-out [2026-10-29 Thu 12:16]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18917-5d86-76c2-a6d2-6893d6efd9e3
+- Clock-in [2026-10-29 Thu 12:17]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Clock-out [2026-10-29 Thu 12:17]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Clock-in [2026-10-29 Thu 12:17]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18917-5d86-76c2-a6d2-6893d6efd9e3
+- Clock-out [2026-10-29 Thu 12:18]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18917-5d86-76c2-a6d2-6893d6efd9e3
+- Clock-in [2026-10-29 Thu 12:18]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18917-5d86-76c2-a6d2-6893d6efd9e3
+- Clock-out [2026-10-29 Thu 12:37]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18917-5d86-76c2-a6d2-6893d6efd9e3
+- Clock-in [2026-10-29 Thu 12:37]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Clock-out [2026-10-29 Thu 12:42]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Clock-in [2026-10-29 Thu 12:42]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18917-5d86-76c2-a6d2-6893d6efd9e3
+- Clock-out [2026-10-29 Thu 12:46]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18917-5d86-76c2-a6d2-6893d6efd9e3
+- Card state STARTED → DONE [2026-10-29 Thu 12:49]
+  Note: 1998a3ee..fc46aa48
   Agent: opus-5.5-medium
   Session-ID: 247d8ca2-7c8d-4f47-b1f9-8e789f939a22
 :END:
@@ -58,25 +106,176 @@ their tests, =docs/context/navigation-and-pickers.org= and this card.
 Out of scope: label mode selection (C847), new worker kinds, bat itself.
 
 Done when:
-- [ ] A deterministic regression that fails on main cancels the label job
+- [X] A deterministic regression that fails on main cancels the label job
   between two marked lines and between two files, and requires no further
   highlighting unit to start.
-- [ ] A cancelled read ends the job with its cancellation rather than an
+- [X] A cancelled read ends the job with its cancellation rather than an
   empty source.
-- [ ] Several marks in one file highlight in one pass over the file, not one
+- [X] Several marks in one file highlight in one pass over the file, not one
   prefix parse per mark; an allocation or instruction count check shows it.
-- [ ] The area doc states that one bat parse is cooperative only at its own
+- [X] The area doc states that one bat parse is cooperative only at its own
   boundary.
 
 Stop and record if: reusing the source view's highlighter needs a mode or
 theme the worker does not have; record the gap here.
 
-* TODO Cancellable single-pass labels
+* DONE Cancellable single-pass labels
 :PROPERTIES:
 :ID: org:01a161fe-8ece-772b-8180-9163e7016f55
 :ADDED: [2026-10-21 Wed 22:03]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-29 Thu 12:46] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18917-5d86-76c2-a6d2-6893d6efd9e3
 :END:
 
 Return a fallible result from label preparation, check the permit between
 files and marks, and highlight all of a file's marked lines in one printer
 pass.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a18918-00b8-7608-bdb3-7c773c45e3aa
+:ADDED: [2026-10-29 Thu 12:16]
+:END:
+The [[file-rev:c2a0c1da:src/tui/mark_picker.rs][mark label worker]] owns grouping and the existing fallible
+resource-envelope path; it currently starts a bat printer for every mark.
+The [[file-rev:c2a0c1da:src/tui/source_view/highlight.rs][source highlighter]] owns syntax assets, exact prefix state and
+ordered row rendering. Its excerpt starts with fresh context, and its
+whole-line test helper is not a production owner. Retained styled rows already
+bypass highlighting; no new preparation or worker owner is needed.
+
+- Extend the shared highlighter for ordered marked rows, retaining exact
+  prefix state in one pass and checking cancellation at work boundaries. Use
+  the source's existing mode and available theme; stop if either is missing.
+- Make label preparation fallible, checking the permit between files and
+  marks and after failed reads. Preserve C847's ordinary failed-source path
+  and propagate cancellation through the existing worker result.
+- Extend existing fixtures with deterministic cancellation between marks and
+  files, cancelled reads, prefix-sensitive colours and a single-pass cost
+  assertion. Update the picker context with the parse boundary limitation.
+- Run the required checks and pinned instruction guard on core 18, with no
+  wall-time runs; inspect the picker in private tmux at both requested widths.
+
+** Plan review 2026-10-29
+:PROPERTIES:
+:ID: org:01a18918-c5ca-71a9-9492-63f8e476e110
+:ADDED: [2026-10-29 Thu 12:17]
+:END:
+Accepted at =c2a0c1da=; no defects found. No builds or measurements.
+
+The plan extends the existing
+[[file-rev:c2a0c1da:src/tui/source_view/highlight.rs][ChunkHighlighter / highlighter_with_fallback owner]]
+for ordered marked rows with exact prefix state. One highlighter per file
+must advance through sorted distinct requested lines, retaining the existing
+parser/session owner rather than restarting a PrettyPrinter per mark. The
+excerpt helper cannot supply preceding multiline state, and =highlight_lines=
+stays test-only. Existing styled rows continue bypassing this work.
+
+Fallible label preparation keeps C847's single envelope-loading route.
+Ordinary failed sources remain withheld through its existing publication
+policy; cancellation after a failed read must return the cancellation through
+the existing worker result before another file or mark starts. Permit checks
+between files and marked units, deterministic held boundaries, and a
+prefix-sensitive colour comparison establish the stated cancellation and
+correctness gates. File-order tests must control the boundary rather than
+assume the pending HashMap's iteration order.
+
+Extend the existing label/highlighter fixtures and preserve their assertions.
+The single-pass cost regression must include the card's allocation or
+instruction count check; a parsed-line/work counter may supplement it but
+does not replace that gate. Retain the documented limitation that an individual
+parse is cooperative at its boundary. Use the loaded source's mode and the
+existing available theme; stop and record a missing mode/theme rather than
+adding a second detector or parser. The plan's shared highlighter extension,
+checks and guard fit the allowed scope, with no new worker kind.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a18919-127f-779e-8427-84dd31ccbe3e
+:ADDED: [2026-10-29 Thu 12:18]
+:END:
+The shared highlighter module is private in
+[[file-rev:c2a0c1da:src/tui/source_view.rs][the source view]], so the sibling mark picker cannot call its new
+ordered-row API. May this card also change that file's module visibility or
+re-export the API? The card allows the shared highlighter but does not name
+its parent module, and copying the parser would violate the shared-owner rule.
+
+Supervisor approved exposing the shared ordered-row API through =src/tui/source_view.rs=.
+
+** Result
+:PROPERTIES:
+:ID: org:01a1892a-8d23-70b6-bc23-6a8a06037295
+:ADDED: [2026-10-29 Thu 12:37]
+:END:
+The mark label worker checks cancellation between files and marked lines and
+returns cancellation after an interrupted historical read. Unstyled source
+marks share the source highlighter's ordered exact-prefix pass. Ordinary
+failed reads retain the existing withheld-candidate path.
+
+The boundary regression fails with the original label loader and passes with
+the change; a separate interrupted =git show= exercises cancelled reads. The
+work counter verifies that three marked rows through line five parse exactly
+five lines, with the same multiline-comment colours as bat. The focused tests,
+formatting, clippy and full workspace suite pass on =1998a3ee=. Private terminal
+checks at 100 and 54 columns showed both comment-coloured source marks, preview,
+filtering and acceptance; both screenshots were inspected.
+
+The core 18 instruction-only quick guard was inconclusive: five workloads
+passed, while the wide interaction-statistics workload had a 1.13% minimum
+detectable fraction against the 1% gate. Its candidate ratio was 0.99997 and
+the A/A maximum deviation was 0.13%. No latency runs were made. The guard
+does not measure mark-label worker work; that is covered by the work counter.
+
+** Review 2026-10-29
+:PROPERTIES:
+:ID: org:01a1892f-4042-7504-bbe5-38f336c3fb98
+:ADDED: [2026-10-29 Thu 12:42]
+:END:
+Fix first: =1998a3ee=; one P2 defect.
+
+1. P2: [[file-rev:1998a3ee:src/tui/mark_picker/tests.rs][mark picker tests]], lines 1171-1188,
+   rebuilds temporary fixture creation, executable publication/permissions and
+   PATH prepending instead of using
+   [[file-rev:1998a3ee:src/test_fixtures.rs][FixtureDir::executable and prepend_to_path]].
+   The test is already in a =run_isolated= child, so the existing fixture
+   supplies the required process isolation boundary. Use =FixtureDir= for
+   the repository seed and git stub, call its executable and PATH helpers,
+   and retain the start marker, cancellation and check-count assertions.
+
+The production path matches the accepted design. The source-view change is
+one re-export and a thin entry point into =ChunkHighlighter=; no parser or
+session logic is copied and =highlight_lines= stays test-only. Sorted distinct
+marks share one exact-prefix highlighter per file. Permit checks stop later
+files and marked units, including after an interrupted envelope read. Ordinary
+read failures still use C847's single withheld-source path; cancellation
+returns through the existing worker result. No additional production defect
+found. The parent-module visibility extension has recorded approval.
+
+Ignoring cancellation results makes both cancellation regressions return
+success instead of cancellation. Resetting the exact cursor for each requested
+row makes the work assertion report eleven parsed lines rather than five.
+Restoring the candidate passes the mark-picker and highlighter checks;
+formatting and diff checks pass. This concrete work counter satisfies the
+supervisor's cost-gate clarification. The accepted five-pass/one-inconclusive
+instruction guard was not rerun.
+
+Private terminal checks at 100 and 54 columns showed both marked rows with
+multiline-comment styling, filtering, preview and acceptance. All screenshots
+were opened. Temporary source edits and UI artifacts removed. No measurements.
+
+** Review fix
+:PROPERTIES:
+:ID: org:01a18933-1086-77c2-8a84-43a35a2de53d
+:ADDED: [2026-10-29 Thu 12:46]
+:END:
+The historical-read test now uses the shared fixture for the repository, git
+stub and PATH setup; its start marker, cancellation and check-count assertions
+remain. Formatting, clippy, the focused mark-picker tests and the full workspace
+suite pass on =fc46aa48=.
+
+The first full run hit the link-preview allocation flake recorded in
+[[file:../C816/index.org][C816]] and also failed
+=tui::tests::navigation_fit::warmed_left_right_event_loop_does_not_allocate=.
+Both passed individually, and the full workspace retry passed.

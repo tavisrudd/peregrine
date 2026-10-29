@@ -343,3 +343,21 @@ Repeat focused and workspace checks and record the demonstrated cause.
 :ADDED: [2026-10-21 Wed 20:10]
 :END:
 Vetted by the supervisor and merged into the card body.
+
+** Full-run failure 2026-10-29
+:PROPERTIES:
+:ID: org:01a18931-ee93-7196-8d7e-768917deb716
+:ADDED: [2026-10-29 Thu 12:45]
+:END:
+#+begin_example
+thread 'tui::link_preview::tests::unchanged_selection_and_companion_paint_allocate_nothing' (3564361) panicked at src/tui/link_preview/tests.rs:1411:17:
+retained hover frame 18: changed=false draw=Ok(()) poll/draw/stage/commit allocations=[0, 1, 0, 0]; before poll=[("load_pending", false), ("load_result_ready", false), ("candidate_pending", false), ("superseded_pending", false), ("validation_pending", false), ("prefetch_pending", false), ("search_pending", false), ("search_result_ready", false), ("shown", true), ("shown_ready", true), ("shown_ready_proof", true), ("geometry_pending", false), ("background_waiting", false)]; before draw=[("load_pending", false), ("load_result_ready", false), ("candidate_pending", false), ("superseded_pending", false), ("validation_pending", false), ("prefetch_pending", false), ("search_pending", false), ("search_result_ready", false), ("shown", true), ("shown_ready", true), ("shown_ready_proof", true), ("geometry_pending", false), ("background_waiting", false)]; before stage=[("load_pending", false), ("load_result_ready", false), ("candidate_pending", false), ("superseded_pending", false), ("validation_pending", false), ("prefetch_pending", false), ("search_pending", false), ("search_result_ready", false), ("shown", true), ("shown_ready", true), ("shown_ready_proof", true), ("geometry_pending", false), ("background_waiting", false)]; before commit=[("load_pending", false), ("load_result_ready", false), ("candidate_pending", false), ("superseded_pending", false), ("validation_pending", false), ("prefetch_pending", false), ("search_pending", false), ("search_result_ready", false), ("shown", true), ("shown_ready", true), ("shown_ready_proof", true), ("geometry_pending", false), ("background_waiting", false)]; after=[("load_pending", false), ("load_result_ready", false), ("candidate_pending", false), ("superseded_pending", false), ("validation_pending", false), ("prefetch_pending", false), ("search_pending", false), ("search_result_ready", false), ("shown", true), ("shown_ready", true), ("shown_ready_proof", true), ("geometry_pending", false), ("background_waiting", false)]
+#+end_example
+
+The failure came at frame 18 of 20, with every preview producer idle and the
+shown provider ready, so a late producer result does not explain it. A single
+draw allocation late in the loop under host load points to elapsed-time state,
+most likely the landing pulse expiring during the counted frames (the earlier
+probe expired it only before them). Next step: control the pulse clock or
+expire it before warming, and check whether the expiry transition itself
+allocates in draw; if it does, that is a real one-time production allocation.
