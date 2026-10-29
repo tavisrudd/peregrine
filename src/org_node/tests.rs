@@ -164,6 +164,23 @@ fn file_links_carry_the_spot_and_fall_back_to_plain_labels() {
     );
     assert_eq!(link(Path::new("/srv/[x].org"), None, None), "/srv/[x].org");
     assert_eq!(link(Path::new("rel.org"), None, None), "rel.org");
+    for spot in [None, Some(FileSpot::Line(4)), Some(FileSpot::Id("id"))] {
+        assert_eq!(
+            link(Path::new("/srv/a::b.org"), spot, Some("label")),
+            "label"
+        );
+    }
+    for path in ["/srv/a:b.org", "/srv/a b.org"] {
+        for spot in [None, Some(FileSpot::Line(4)), Some(FileSpot::Id("id"))] {
+            let OrgInline::Link { target, .. } = file_link(Path::new(path), spot, None) else {
+                panic!("expected link for {path}");
+            };
+            assert_eq!(
+                crate::file_link::parsed_file_target(&target).unwrap().1,
+                path
+            );
+        }
+    }
 }
 
 #[test]
@@ -190,12 +207,62 @@ fn nodes_serialize_with_bodies_and_children_and_escape_structure() {
              * WARN Title\n\
              :PROPERTIES:\n:a_key: v w\n:END:\n\
              plain\n\
-             #+begin_example\n  * looks like a heading\n  #+end_example\n#+end_example\n\
+             #+begin_example\n  ,* looks like a heading\n  ,#+end_example\n#+end_example\n\
              after\n\
              - one\n- x?[31m\n\
              | phase | ms |\n|-\n| a¦b | 1.0 |\n\
              ** child\n"
     );
+}
+
+#[test]
+fn generated_example_rows_remain_in_one_frame_and_render_losslessly() {
+    let lines = [
+        "first",
+        "  * heading",
+        "\t#+end_example",
+        ",* literal",
+        "  ,,#+literal",
+        "after",
+    ];
+    let projection = super::write_blocks(
+        &[OrgBlock::Example(
+            lines.iter().map(|line| (*line).into()).collect(),
+        )],
+        100,
+    );
+    assert!(
+        projection.contains("    ,* heading\n   ,#+end_example\n  ,,* literal\n    ,,,#+literal\n")
+    );
+    for width in [54, 100] {
+        let rendered = crate::render::render_view_with_layout(
+            &projection,
+            width,
+            false,
+            &Folds::new(),
+            false,
+            crate::render::ParagraphLayout::for_mode(&crate::mode::ORG_MODE),
+            projection.literals.view(0..projection.len()),
+        );
+        let text = ov_text::strip_ansi(&rendered.text);
+        assert_eq!(text.matches('╭').count(), 1, "{text}");
+        assert_eq!(text.matches('╰').count(), 1, "{text}");
+        for line in [
+            "first",
+            "* heading",
+            "#+end_example",
+            ",* literal",
+            ",,#+literal",
+            "after",
+        ] {
+            assert!(
+                text.lines().any(|row| row.contains(line)),
+                "missing {line}: {text}"
+            );
+        }
+        assert!(!text.contains(",#+end_example"), "{text}");
+        assert!(!text.contains(",,* literal"), "{text}");
+    }
 }
 
 #[test]

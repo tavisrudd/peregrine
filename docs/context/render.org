@@ -671,6 +671,9 @@ inputs count toward the query byte budget.
   typed (=OrgText=: free text or links), and its one serializer to Org text (all
   escaping; only a typed link becomes link syntax), which returns the text with its
   free text as literal spans (a =Projection=); a mode's =Generator= hands that on.
+  Framed example rows use Org comma quoting to retain structural prefixes and
+  existing commas. Generated file links fall back to a label when the filename
+  contains the file-target selector delimiter =::=.
   The generic =GeneratedContent= envelope adds optional immutable filesystem
   navigation metadata. =OutlineDocument::from_generated= attaches it to the
   resource before preparation, preserving explicit producer origins independently.

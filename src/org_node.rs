@@ -149,11 +149,14 @@ pub(crate) enum FileSpot<'a> {
 /// An Org link to `path` (at `spot`), labelled with `label` or the
 /// home-relative path, for text inside a node. Following it goes through
 /// the viewer's normal link handling. A path or label that the link syntax
-/// cannot carry (brackets, a relative or non-UTF-8 path) gives the plain
+/// cannot carry (brackets, `::`, a relative or non-UTF-8 path) gives the plain
 /// label instead.
 pub(crate) fn file_link(path: &Path, spot: Option<FileSpot<'_>>, label: Option<&str>) -> OrgInline {
     let label = label.map_or_else(|| display_home_path(path), str::to_owned);
-    let Some(target) = path.to_str().filter(|_| path.is_absolute()) else {
+    let Some(target) = path
+        .to_str()
+        .filter(|name| path.is_absolute() && crate::file_link::filename_representable(name))
+    else {
         return OrgInline::Text(label);
     };
     let mut target = format!("file:{target}");
@@ -535,13 +538,20 @@ pub(crate) fn duration_label(duration: Duration) -> String {
     format!("{:.1} ms", duration.as_secs_f64() * 1000.0)
 }
 
-/// Lines shown as they are, in an example block. Every line is indented,
-/// so none can end the block or start a heading.
+/// Lines shown as they are, in an example block, using Org comma quoting.
 fn write_example(out: &mut String, lines: &[String]) {
     out.push_str("#+begin_example\n");
     for line in lines {
         out.push_str("  ");
-        out.push_str(&sanitize_label(line));
+        let line = sanitize_label(line);
+        let indent = line.len() - line.trim_start().len();
+        let (leading, rest) = line.split_at(indent);
+        out.push_str(leading);
+        let unquoted = rest.trim_start_matches(',');
+        if unquoted.starts_with('*') || unquoted.starts_with("#+") {
+            out.push(',');
+        }
+        out.push_str(rest);
         out.push('\n');
     }
     out.push_str("#+end_example\n");

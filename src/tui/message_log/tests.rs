@@ -202,7 +202,8 @@ fn each_entry_is_its_own_timestamped_heading() {
 fn details_are_a_body_and_control_characters_are_replaced() {
     let mut log = MessageLog::default();
     log.push_error(
-        "worker failed: \x1b]2;PWNED\x07\tat\rline\n* not a heading\n#+end_example".to_owned(),
+        "worker failed: \x1b]2;PWNED\x07\tat\rline\n* not a heading\n#+end_example\nafter notice"
+            .to_owned(),
     );
     log.push_duplicate_id(&crate::paths::DuplicateId {
         summary: String::new(),
@@ -216,12 +217,28 @@ fn details_are_a_body_and_control_characters_are_replaced() {
         untimed(&log),
         "#+TODO: INFO WARN PERF ERROR | DONE\n\
              * ERROR T worker failed: ?]2;PWNED? at?line\n\
-             #+begin_example\n  * not a heading\n  #+end_example\n#+end_example\n\
+             #+begin_example\n  ,* not a heading\n  ,#+end_example\n  after notice\n#+end_example\n\
              * WARN T Duplicate Org ID \"abc\" in 2 files\n\
              Below /srv/notes:\n\
              - [[file:/srv/notes/a.org::id:abc][a.org]] (opened)\n\
              - [[file:/srv/notes/sub/b.org::id:abc][sub/b.org]]\n"
     );
+    for width in [54, 100] {
+        let app = log_app(&log, width, 30);
+        let text = app
+            .rows()
+            .iter()
+            .map(|row| ov_text::strip_ansi(row))
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(text.contains("#+end_example"), "{text}");
+        assert!(!text.contains(",#+end_example"), "{text}");
+        let block = text.split('╭').nth(1).unwrap().split('╰').next().unwrap();
+        assert!(
+            block.contains("#+end_example") && block.contains("after notice"),
+            "{text}"
+        );
+    }
 }
 
 #[test]

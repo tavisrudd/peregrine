@@ -16,6 +16,10 @@ pub(crate) fn normalize_path(path: &Path) -> PathBuf {
     normalized
 }
 
+pub(crate) fn filename_representable(filename: &str) -> bool {
+    !filename.contains("::")
+}
+
 pub(crate) fn parsed_file_target(target: &str) -> Option<(Option<String>, &str, &str)> {
     let (revision, file) = if let Some(rest) = target.strip_prefix("file-rev:") {
         let (revision, file) = rest.split_once(':')?;
@@ -224,7 +228,7 @@ impl LinkTarget {
             .filename
             .to_str()
             .ok_or("BASE-DIRECTORY target is not valid UTF-8")?;
-        if path.contains("::") {
+        if !filename_representable(path) {
             return Err(
                 "The link-string protocol cannot represent a BASE-DIRECTORY path containing ::"
                     .to_owned(),
