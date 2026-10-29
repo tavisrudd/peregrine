@@ -74,7 +74,6 @@ lowest risk to highest.
 
 
 - [[file:../C828/index.org][C828]] — Affinity planning on preferred-core hosts and inherited masks.
-- [[file:../C834/index.org][C834]] — Lossless generated example rows and file links.
 - [[file:../C835/index.org][C835]] — Query sources through the snapshot loader.
 - [[file:../C841/index.org][C841]] — Linear comment link scan.
 - [[file:../C843/index.org][C843]] — Text presentation selector cell width.
