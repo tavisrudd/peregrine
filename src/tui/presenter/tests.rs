@@ -1271,8 +1271,11 @@ fn tmux_refresh_coalesces_reaps_and_cancels() {
         "tmux",
         br##"#!/bin/sh
 if [ "$1" = list-clients ]; then
+  if [ ! -f "$OV_REFRESH_TEST/ready" ]; then
+    echo $$ >> "$OV_REFRESH_TEST/pids"
+    exec sleep 30
+  fi
   echo $$ >> "$OV_REFRESH_TEST/pids"
-  if [ ! -f "$OV_REFRESH_TEST/ready" ]; then exec sleep 30; fi
   printf '/dev/client1\n/dev/client2\n'
 else
   echo "$3" >> "$OV_REFRESH_TEST/clients"
