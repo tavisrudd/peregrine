@@ -166,6 +166,10 @@ test, again with one allocation in the draw phase: first in the unchanged
 selection loop, then in the retained-hover loop. It passed in isolation. Every
 recorded failure so far allocates in draw only.
 
+Later the same day a full workspace run on main =2f2dd443= failed again, with
+retained-hover =[0, 1, 0, 0]=, and C835's parallel run failed the same test;
+both passed alone. It now fails in most full parallel runs.
+
 * TODO Controlled fixture
 :PROPERTIES:
 :ID: org:01a16196-7996-70e8-b12a-6149289ce7e1

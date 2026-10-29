@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C972
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C841 plan review (codex-3, 2026-10-29)
 :CREATED_BY: opus-5.5-medium
@@ -11,11 +11,31 @@
 :ADDED: [2026-10-29 Thu 10:51]
 :DEPENDS_ON: C841
 :END:
+:CLOCK:
+CLOCK: [2026-10-29 Thu 11:06]--[2026-10-29 Thu 11:41] => 0:35
+CLOCK: [2026-10-29 Thu 11:42]--[2026-10-29 Thu 11:42] => 0:00
+:END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C841 [2026-10-29 Thu 10:51]
   Agent: opus-5.5-medium
   Session-ID: 247d8ca2-7c8d-4f47-b1f9-8e789f939a22
 - Card state TODO → STARTED [2026-10-29 Thu 11:05]
+  Agent: opus-5.5-medium
+  Session-ID: 247d8ca2-7c8d-4f47-b1f9-8e789f939a22
+- Clock-in [2026-10-29 Thu 11:06]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a188d6-e160-79a1-8d96-cda39271abe4
+- Clock-out [2026-10-29 Thu 11:41]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a188d6-e160-79a1-8d96-cda39271abe4
+- Clock-in [2026-10-29 Thu 11:42]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a188d6-e160-79a1-8d96-cda39271abe4
+- Clock-out [2026-10-29 Thu 11:42]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a188d6-e160-79a1-8d96-cda39271abe4
+- Card state STARTED → DONE [2026-10-29 Thu 11:50]
+  Note: 2f2dd443
   Agent: opus-5.5-medium
   Session-ID: 247d8ca2-7c8d-4f47-b1f9-8e789f939a22
 :END:
@@ -62,18 +82,43 @@ Out of scope: link grammar and precedence, the render.rs grammar helpers,
 prepared-row caching.
 
 Done when:
-- [ ] A counted-work regression on a comment of repeated bare URLs with no
+- [X] A counted-work regression on a comment of repeated bare URLs with no
   bracket opener fails on main and shows one opener search after the fix.
-- [ ] Existing comment-link tests and projections are unchanged.
-- [ ] The default fast-tier instruction guard passes.
+- [X] Existing comment-link tests and projections are unchanged.
+- [X] The default fast-tier instruction guard passes.
 
 Stop and record if: another repeated-suffix search remains after this one.
 
-* TODO Remembered failed opener search
+* DONE Remembered failed opener search
 :PROPERTIES:
 :ID: org:01a188c9-d29a-71af-beee-36535ed1face
 :ADDED: [2026-10-29 Thu 10:51]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-29 Thu 11:41] \\
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a188d6-e160-79a1-8d96-cda39271abe4
+:END:
 
 Remember a failed opener search for the rest of the comment, beside C841's
 retained bare-URL candidate, and add the counted regression.
+
+The shared owner is =CommentLinks::parse_with_syntax= and its work-counting
+path in [[file-rev:56202b2f:src/tui/source_view.rs][source_view.rs]]. A
+concept search found only two repeated suffix scans in this parser: the bare
+URL scan C841 already retains, and the bracket-opener scan this task retains.
+The renderer's =org_link_close= runs only for a selected opener; success moves
+past its close and failure disables further bracket searches. No other repeated
+suffix scan remains in this parser, so the stop condition does not apply.
+
+The counted test failed with the old suffix search: 128 bare URLs caused 129
+opener searches. With the retained candidate, the 128, 512 and 2,048 URL cases
+each use one opener search. Comment-link tests and the linked-header projection
+test passed. An unclosed-opener case caught and prevented a retry loop after
+bracket scanning is disabled.
+
+Commit =03a8e15f= passes formatting, clippy and the full workspace suite. The
+core-17 fast instruction guard passed all six motion cases with interleaved
+A/A nulls; median instruction ratios ranged from 0.99987 to 1.00013. The guard
+measures UI motion instructions, not elapsed time for pathological comment
+lines; no wall-time run was made.
