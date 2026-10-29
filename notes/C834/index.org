@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C834
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C364 bug hunt finding (2026-10-21)
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,49 @@
 :ID: org:01a161ed-f5c0-70d7-8e3c-9db75264f7c9
 :ADDED: [2026-10-21 Wed 21:45]
 :END:
+:CLOCK:
+CLOCK: [2026-10-29 Thu 09:53]--[2026-10-29 Thu 09:53] => 0:00
+CLOCK: [2026-10-29 Thu 09:53]--[2026-10-29 Thu 09:54] => 0:01
+CLOCK: [2026-10-29 Thu 09:54]--[2026-10-29 Thu 10:03] => 0:09
+CLOCK: [2026-10-29 Thu 10:08]--[2026-10-29 Thu 10:17] => 0:09
+CLOCK: [2026-10-29 Thu 10:17]--[2026-10-29 Thu 10:19] => 0:02
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-29 Thu 09:52]
+  Agent: opus-5.5-medium
+  Session-ID: 247d8ca2-7c8d-4f47-b1f9-8e789f939a22
+- Clock-in [2026-10-29 Thu 09:53]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18894-4518-7360-af5b-7e65efde893a
+- Clock-out [2026-10-29 Thu 09:53]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18894-4518-7360-af5b-7e65efde893a
+- Clock-in [2026-10-29 Thu 09:53]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Clock-out [2026-10-29 Thu 09:54]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Clock-in [2026-10-29 Thu 09:54]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18894-4518-7360-af5b-7e65efde893a
+- Clock-out [2026-10-29 Thu 10:03]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18894-4518-7360-af5b-7e65efde893a
+- Clock-in [2026-10-29 Thu 10:08]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Clock-out [2026-10-29 Thu 10:17]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Clock-in [2026-10-29 Thu 10:17]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18894-4518-7360-af5b-7e65efde893a
+- Clock-out [2026-10-29 Thu 10:19]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18894-4518-7360-af5b-7e65efde893a
+- Card state STARTED → DONE [2026-10-29 Thu 10:20]
+  Note: 908de7de..069c6dec
   Agent: opus-5.5-medium
   Session-ID: 247d8ca2-7c8d-4f47-b1f9-8e789f939a22
 :END:
@@ -65,24 +106,148 @@ Out of scope: link display inside example blocks, the log's entry model,
 Org link escaping beyond the =::= delimiter.
 
 Done when:
-- [ ] Example rows that start with =*= or =#+= (after indentation) are
+- [X] Example rows that start with =*= or =#+= (after indentation) are
   comma-quoted, and the renderer shows them without the comma; a log notice
   holding =#+end_example= stays inside one frame. The regression checks
   rendered text and fails on main.
-- [ ] =file_link= gives a plain label for a path containing =::=, with and
+- [X] =file_link= gives a plain label for a path containing =::=, with and
   without a line or ID selector; ordinary colon and space filenames still
   produce links that round-trip through =parsed_file_target=.
-- [ ] A =*log*= buffer with such a notice checked in a real terminal at 100
+- [X] A =*log*= buffer with such a notice checked in a real terminal at 100
   and 54 columns.
 
 Stop and record if: the renderer does not strip Org comma quoting in example
 blocks, so quoting would show stray commas.
 
-* TODO Comma quoting and delimiter fallback
+* DONE Comma quoting and delimiter fallback
 :PROPERTIES:
 :ID: org:01a161ed-f5c0-70d7-8e3c-9db4f935f543
 :ADDED: [2026-10-21 Wed 21:45]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-29 Thu 10:03] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18894-4518-7360-af5b-7e65efde893a
+:END:
 
 Quote delimiter-like rows in =write_example= the way Org does, and fall back
 to the plain label in =file_link= when the path holds =::=.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a18894-cde0-757b-901d-98bbcd9c90d3
+:ADDED: [2026-10-29 Thu 09:53]
+:END:
+The generated writer owns both changes: extend =write_example= to add one
+comma after indentation before any run of commas followed by =*= or =#+=,
+so existing literal commas survive the renderer's unquoting. Extend its
+=file_link= admission to use a shared filename-representability predicate
+extracted from =AuthoredTarget::wire_text= before adding a selector. Each
+caller retains its existing fallback or error policy; =parsed_file_target=
+continues to own delimiter parsing.
+
+The search found =write_example= as the shared framed-row producer,
+=write_styled_literal= as a separate unframed producer, and =link_safe= as
+the existing bracket and control check. The legacy =comma_unescape= and
+fused renderer each implement block unquoting; both strip one comma after
+indentation. Their pre-existing duplication is outside this card's allowed
+paths. Do not add another renderer implementation.
+
+Extend the existing writer tests to check serialized and rendered rows, a
+framed multiline notice, comma preservation, delimiter fallback with selectors,
+and ordinary filename round trips. Update generated-Org context if needed;
+run the required code and documentation checks, then inspect the actual log
+at 100 and 54 columns on the private terminal. No wall-time measurements.
+
+** Plan review 2026-10-29
+:PROPERTIES:
+:ID: org:01a18895-ced8-767f-abc3-abc4632d72cd
+:ADDED: [2026-10-29 Thu 09:54]
+:END:
+Verdict: revise plan at base =59d93ecd=; one P2 duplication gap. No builds
+or tests were run.
+
+1. P2, the Plan's file-link admission step overlooks the existing filename
+   representability guard in
+   [[file-rev:59d93ecd:src/file_link.rs][LinkTarget::wire_text, line 227]]. That owner already rejects =::= in a
+   resolved filename. Adding the same rule independently in generated
+   =file_link= would leave two owners of the delimiter restriction. Revise
+   the plan to extract one shared filename-representability predicate in
+   that module and reuse it from both =wire_text= and
+   [[file-rev:59d93ecd:src/org_node.rs][the generated file_link constructor]], before appending selectors. This
+   fits the explicit allowance for a shared check. Keep each caller's
+   existing error/plain-label policy; do not broaden general =link_safe=
+   to reject valid selector delimiters in completed targets.
+
+The example-row portion correctly extends =write_example=, the existing
+framed-row owner. Inserting one comma after indentation and before the
+existing comma run preserves literal commas while preventing structural
+rows from closing the frame. Both renderer paths already remove that one
+comma for these prefixes, so inspection found no need to cross the
+renderer-unquoting stop gate or add another unquoter. Their pre-existing
+unquoting duplication remains recorded outside this card's scope.
+
+The proposed serialized/rendered writer regressions, main-failure check,
+selector variants and ordinary colon/space round trips match the acceptance
+items. Extend the existing fixtures and retain a rendered multiline-notice
+assertion plus real log checks at 100 and 54 columns. Preserve the stated
+out-of-scope behavior and stop if actual rendering leaves quote commas.
+All validation remains pending implementation; this review changes no gate.
+
+** Result
+:PROPERTIES:
+:ID: org:01a1889d-df90-7715-819f-6e0766317492
+:ADDED: [2026-10-29 Thu 10:03]
+:END:
+Commit =908de7de= preserves framed example rows, including existing comma
+runs, and rejects ambiguous generated file targets through the shared
+filename predicate. The rendered notice regression covers the frame and
+content at both widths. An isolated configuration notice reproduced the
+truncated frame on the base viewer; the fixed viewer kept both lines inside
+one frame at 100 and 54 columns. Both screenshots were inspected, and return
+to the original buffer worked.
+
+Formatting, clippy, focused tests and the full workspace tests passed on the
+rebased branch. The pre-existing duplicate block-unquoting implementations
+remain outside this card's allowed paths. Commit =069c6dec= shares the
+projection-rendering test setup while retaining each assertion; formatting,
+clippy, focused tests and full workspace tests passed on that rebased tip.
+
+** Review 2026-10-29
+:PROPERTIES:
+:ID: org:01a188aa-274e-7660-9fc3-70d893824d44
+:ADDED: [2026-10-29 Thu 10:16]
+:END:
+Verdict for =8c3fabd0=: fix first; one P2 test duplication defect. The
+plan-review filename-predicate finding is fixed. No production correctness
+defect found.
+
+1. P2, [[file-rev:908de7de:src/org_node/tests.rs][org_node/tests.rs:238-247]]: the new example-row test copies the generated
+   projection rendering setup from the literal-row fixtures at lines 59-67
+   and 393-402. Extend one projection-rendering fixture with width and reuse
+   it in these tests. Keep the distinct literal/source-escape, unframed
+   appearance and framed comma-preservation assertions; do not merge their
+   behavioral coverage away. The message-log regression correctly extends
+   its existing fixture and log_app helper.
+
+[[file-rev:908de7de:src/file_link.rs][filename_representable]] is the sole delimiter check used by wire_text and
+[[file-rev:908de7de:src/org_node.rs][the generated file_link constructor]], before selectors are appended. Each
+caller retains its error/plain-label policy, and general bracket/control
+quoting is unchanged. write_example remains the framed-row serializer; one
+added comma precedes existing comma runs after indentation. Both existing
+renderer unquoters already remove exactly that comma. No second escaping
+helper, new unquoter or log-entry model change was introduced.
+
+Restoring the base writer made the new example regression fail. With the
+candidate restored, generated-writer and multiline-log focused tests passed,
+including delimiter fallback with all selector variants, ordinary filename
+round trips, literal comma runs and rendered frame content. The worker
+records passing full workspace tests and clippy; those were not rerun here.
+Formatting and diff whitespace checks passed. Source mutation was restored.
+
+An isolated configuration notice containing a delimiter line reproduced the
+broken log frame with the base writer at 100 and 54 columns. With the fixed
+debug viewer, the actual log retained that line and following notice text
+inside one frame, with no quote comma. Both screenshots were opened and
+showed aligned borders, wrapping and level colors. Returning to the original
+buffer worked. No measurements or separate pre-existing findings.
