@@ -350,6 +350,10 @@ impl MessageLog {
         self.disk = Some(disk);
     }
 
+    pub(super) fn shutdown_disk_log(&mut self, deadline: std::time::Duration) -> u64 {
+        self.disk.take().map_or(0, |disk| disk.shutdown(deadline))
+    }
+
     /// Hands an entry to the disk log, which keeps errors and `PERF`
     /// entries. Costs one `None` test with the log off.
     pub(super) fn forward_to_disk(&self, entry: &LogEntry) {

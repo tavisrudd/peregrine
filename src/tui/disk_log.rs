@@ -11,7 +11,7 @@
 //! `org-view.jsonl` in `$XDG_STATE_HOME/org-view` (else
 //! `~/.local/state/org-view`), created on first write and moved to
 //! `org-view.jsonl.1` (replacing the older one) when it would pass
-//! [`SIZE_CAP`], so two files hold the recent past. A write failure is
+//! [`SIZE_CAP`] and the rotation lock is free. A write failure is
 //! reported once in `*log*`; the writer then stops and later records are
 //! dropped.
 
@@ -22,9 +22,10 @@ use serde_json::{json, Map, Value};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::mpsc::{sync_channel, Receiver, SyncSender, TrySendError};
+use std::sync::mpsc::{channel, sync_channel, Receiver, SyncSender, TrySendError};
 use std::sync::Arc;
 use std::thread::JoinHandle;
+use std::time::Duration;
 
 /// The file grows to about this size before it is rotated.
 pub(super) const SIZE_CAP: u64 = 4 * 1024 * 1024;
@@ -58,6 +59,8 @@ pub(super) struct DiskLog {
     dropped: Arc<AtomicU64>,
     failure: crate::worker::UiReceiver<String>,
     writer: Option<JoinHandle<()>>,
+    finished: Receiver<()>,
+    pending: Arc<AtomicU64>,
     context: Context,
 }
 
@@ -71,18 +74,22 @@ impl DiskLog {
     fn start_with(dir: PathBuf, cap: u64, queue: usize) -> Self {
         let (sender, receiver) = sync_channel(queue);
         let dropped = Arc::new(AtomicU64::new(0));
+        let (finished_tx, finished) = channel();
+        let pending = Arc::new(AtomicU64::new(0));
         let (failed, failure) = crate::worker::ui_channel(crate::wake::LOG_RESULTS);
         let writer = {
             let dropped = dropped.clone();
+            let pending = pending.clone();
             std::thread::Builder::new()
                 .name("ov-disk-log".to_owned())
                 .spawn(move || {
-                    if let Err(error) = write_all(&dir, cap, &receiver, &dropped) {
+                    if let Err(error) = write_all(&dir, cap, &receiver, &dropped, &pending) {
                         let _ = failed.publish(format!(
                             "{}: {error}",
                             crate::paths::display_home_path(&dir)
                         ));
                     }
+                    let _ = finished_tx.send(());
                 })
                 .ok()
         };
@@ -91,6 +98,8 @@ impl DiskLog {
             dropped,
             failure,
             writer,
+            finished,
+            pending,
             context: Context::default(),
         }
     }
@@ -118,13 +127,31 @@ impl DiskLog {
             return;
         };
         let line = record.to_string();
+        self.pending.fetch_add(1, Ordering::Relaxed);
         match sender.try_send(line) {
             Ok(()) => {}
             Err(TrySendError::Full(_)) => {
+                self.pending.fetch_sub(1, Ordering::Relaxed);
                 self.dropped.fetch_add(1, Ordering::Relaxed);
             }
             // The writer stopped after a failure it already reported.
-            Err(TrySendError::Disconnected(_)) => {}
+            Err(TrySendError::Disconnected(_)) => {
+                self.pending.fetch_sub(1, Ordering::Relaxed);
+            }
+        }
+    }
+
+    /// At process quit, report records whose outcome was not acknowledged.
+    pub(super) fn shutdown(mut self, deadline: Duration) -> u64 {
+        self.sender.take();
+        if self.finished.recv_timeout(deadline).is_ok() {
+            if let Some(writer) = self.writer.take() {
+                let _ = writer.join();
+            }
+            0
+        } else {
+            self.writer.take();
+            self.pending.load(Ordering::Acquire)
         }
     }
 
@@ -249,50 +276,148 @@ fn write_all(
     cap: u64,
     receiver: &Receiver<String>,
     dropped: &AtomicU64,
+    pending: &AtomicU64,
 ) -> std::io::Result<()> {
     let path = dir.join(FILE_NAME);
-    let mut file: Option<(std::fs::File, u64)> = None;
+    let mut file = None;
+    let mut lock = None;
+    let mut append_lock = None;
     while let Ok(line) = receiver.recv() {
+        if lock.is_none() {
+            std::fs::create_dir_all(dir)?;
+            lock = Some(open_regular(&dir.join("org-view.jsonl.lock"))?);
+            append_lock = Some(open_regular(&dir.join("org-view.jsonl.append.lock"))?);
+        }
+        let lock = lock.as_ref().expect("lock opened");
+        let append_lock = append_lock.as_ref().expect("append lock opened");
         let missed = dropped.swap(0, Ordering::Relaxed);
         let notice = (missed > 0).then(|| {
             json!({
-                "time": chrono::Local::now()
-                    .to_rfc3339_opts(chrono::SecondsFormat::Millis, false),
-                "pid": std::process::id(),
-                "kind": "dropped",
-                "build": build(),
+                "time": chrono::Local::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, false),
+                "pid": std::process::id(), "kind": "dropped", "build": build(),
                 "figures": { "count": missed },
                 "message": format!("{missed} records dropped: the writer queue was full"),
             })
             .to_string()
         });
         for line in notice.iter().chain(std::iter::once(&line)) {
-            let length = line.len() as u64 + 1;
-            if file
-                .as_ref()
-                .is_some_and(|(_, size)| *size > 0 && size + length > cap)
-            {
-                file = None;
-                std::fs::rename(&path, dir.join(format!("{FILE_NAME}.1")))?;
+            let bytes = format!("{line}\n");
+            let length = bytes.len() as u64;
+            let hard_cap = cap.saturating_mul(2);
+            if length > hard_cap {
+                return Err(std::io::Error::other(
+                    "disk log record exceeds the hard size limit",
+                ));
             }
-            if file.is_none() {
-                std::fs::create_dir_all(dir)?;
-                let opened = std::fs::OpenOptions::new()
-                    .create(true)
-                    .append(true)
-                    .open(&path)?;
-                let size = opened.metadata()?.len();
-                file = Some((opened, size));
+            loop {
+                if let Some(_rotation) = LogLock::try_acquire(lock, true)? {
+                    refresh_file(&mut file, &path)?;
+                    let size = file.as_ref().expect("opened").metadata()?.len();
+                    if size > 0 && size.saturating_add(length) > cap {
+                        std::fs::rename(&path, dir.join(format!("{FILE_NAME}.1")))?;
+                        file = Some(open_regular(&path)?);
+                    }
+                }
+                // The append lock serializes size admission among shared-lock
+                // holders, so simultaneous appenders cannot exceed the hard cap.
+                if let Some(_append) = LogLock::try_acquire(append_lock, true)? {
+                    if let Some(_shared) = LogLock::try_acquire(lock, false)? {
+                        refresh_file(&mut file, &path)?;
+                        let current = file.as_mut().expect("opened");
+                        if current.metadata()?.len().saturating_add(length) <= hard_cap {
+                            current.write_all(bytes.as_bytes())?;
+                            break;
+                        }
+                    }
+                }
+                std::thread::sleep(Duration::from_millis(1));
             }
-            if let Some((file, size)) = &mut file {
-                // One `write` per record: appended lines of several
-                // viewers stay whole.
-                file.write_all(format!("{line}\n").as_bytes())?;
-                *size += length;
+        }
+        pending.fetch_sub(1, Ordering::Release);
+    }
+    Ok(())
+}
+
+fn refresh_file(file: &mut Option<std::fs::File>, path: &Path) -> std::io::Result<()> {
+    if file
+        .as_ref()
+        .map(|f| same_file(f, path))
+        .transpose()?
+        .unwrap_or(false)
+    {
+        return Ok(());
+    }
+    *file = Some(open_regular(path)?);
+    Ok(())
+}
+
+fn open_regular(path: &Path) -> std::io::Result<std::fs::File> {
+    let mut options = std::fs::OpenOptions::new();
+    options.create(true).append(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NONBLOCK);
+    }
+    let file = options.open(path)?;
+    if !file.metadata()?.is_file() {
+        return Err(std::io::Error::other("disk log path is not a regular file"));
+    }
+    Ok(file)
+}
+
+#[cfg(unix)]
+fn same_file(file: &std::fs::File, path: &Path) -> std::io::Result<bool> {
+    use std::os::unix::fs::MetadataExt;
+    let held = file.metadata()?;
+    match std::fs::metadata(path) {
+        Ok(current) => Ok(held.dev() == current.dev() && held.ino() == current.ino()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(error),
+    }
+}
+#[cfg(not(unix))]
+fn same_file(_file: &std::fs::File, _path: &Path) -> std::io::Result<bool> {
+    Ok(false)
+}
+
+struct LogLock<'a>(&'a std::fs::File);
+impl<'a> LogLock<'a> {
+    fn try_acquire(file: &'a std::fs::File, exclusive: bool) -> std::io::Result<Option<Self>> {
+        #[cfg(unix)]
+        {
+            use std::os::fd::AsRawFd;
+            let operation = if exclusive {
+                libc::LOCK_EX
+            } else {
+                libc::LOCK_SH
+            };
+            // SAFETY: the descriptor belongs to the live file and flock does not retain it.
+            if unsafe { libc::flock(file.as_raw_fd(), operation | libc::LOCK_NB) } != 0 {
+                let error = std::io::Error::last_os_error();
+                return if error.kind() == std::io::ErrorKind::WouldBlock {
+                    Ok(None)
+                } else {
+                    Err(error)
+                };
+            }
+        }
+        #[cfg(not(unix))]
+        let _ = exclusive;
+        Ok(Some(Self(file)))
+    }
+}
+impl Drop for LogLock<'_> {
+    fn drop(&mut self) {
+        #[cfg(unix)]
+        {
+            use std::os::fd::AsRawFd;
+            // SAFETY: the descriptor remains live for the guard's lifetime.
+            unsafe {
+                libc::flock(self.0.as_raw_fd(), libc::LOCK_UN);
             }
         }
     }
-    Ok(())
 }
 
 #[cfg(test)]

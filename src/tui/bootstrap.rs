@@ -18,7 +18,7 @@ use crate::document::OutlineDocument;
 use crossterm::terminal;
 use std::{
     collections::VecDeque,
-    io::{self, IsTerminal},
+    io::{self, IsTerminal, Write},
     path::{Path, PathBuf},
     time::Instant,
 };
@@ -404,9 +404,17 @@ fn run_session(
             Environment::capture().ui_wait_hint,
             escape_window,
         )?;
-        let result = run_core(source, path, target, zoom, startup, &mut output);
+        let final_quit = startup.pick.is_none();
+        let (result, unknown) =
+            run_core(source, path, target, zoom, startup, &mut output, final_quit);
         drop(input);
         let cleanup = guard.finish();
+        if unknown > 0 {
+            let _ = writeln!(
+                io::stderr(),
+                "org-view: {unknown} disk log records have unknown outcome at shutdown"
+            );
+        }
         match result {
             Ok(outcome) => cleanup.map(|_| outcome),
             Err(error) => Err(error),

@@ -240,7 +240,14 @@ fn a_full_queue_drops_and_counts_and_the_writer_reports_the_count() {
     dropped.store(3, Ordering::Relaxed);
     sender.send("{\"kind\":\"error\"}".to_owned()).unwrap();
     drop(sender);
-    write_all(dir.path(), SIZE_CAP, &receiver, &dropped).unwrap();
+    write_all(
+        dir.path(),
+        SIZE_CAP,
+        &receiver,
+        &dropped,
+        &AtomicU64::new(1),
+    )
+    .unwrap();
     let records = records(dir.path());
     assert_eq!(records[0]["kind"], "dropped");
     assert_eq!(records[0]["figures"]["count"], 3);
@@ -304,4 +311,267 @@ fn forwarding_with_the_setting_off_allocates_nothing() {
         let _ = log.poll_disk_log();
     });
     assert_eq!(allocations, 0);
+}
+
+#[cfg(unix)]
+fn wait_for_text(path: &Path, text: &str) {
+    let until = std::time::Instant::now() + Duration::from_secs(3);
+    while !std::fs::read_to_string(path)
+        .unwrap_or_default()
+        .contains(text)
+    {
+        assert!(std::time::Instant::now() < until, "missing {text}");
+        std::thread::yield_now();
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn exclusive_peer_delays_append_until_release() {
+    let dir = FixtureDir::new(&[]);
+    std::fs::create_dir_all(dir.path()).unwrap();
+    let lock = open_regular(&dir.path().join("org-view.jsonl.lock")).unwrap();
+    let guard = LogLock::try_acquire(&lock, true).unwrap().unwrap();
+    let disk = DiskLog::start_with(dir.path().to_owned(), SIZE_CAP, QUEUE_LIMIT);
+    let entry = LogEntry {
+        at: chrono::Local::now(),
+        level: Level::Error,
+        kind: EntryKind::Notice {
+            text: "queued while locked".to_owned(),
+        },
+    };
+    disk.log(&entry);
+    assert!(disk
+        .finished
+        .recv_timeout(Duration::from_millis(20))
+        .is_err());
+    assert!(!dir.path().join(FILE_NAME).exists());
+    drop(guard);
+    assert_eq!(disk.shutdown(Duration::from_secs(2)), 0);
+    assert_eq!(records(dir.path())[0]["message"], "queued while locked");
+}
+
+#[cfg(unix)]
+#[test]
+fn shared_peer_skips_rotation_until_next_write() {
+    let dir = FixtureDir::new(&[]);
+    std::fs::create_dir_all(dir.path()).unwrap();
+    std::fs::write(dir.path().join(FILE_NAME), "123456789\n").unwrap();
+    let lock = open_regular(&dir.path().join("org-view.jsonl.lock")).unwrap();
+    let guard = LogLock::try_acquire(&lock, false).unwrap().unwrap();
+    let (sender, receiver) = sync_channel(4);
+    let root = dir.path().to_owned();
+    let writer = std::thread::spawn(move || {
+        write_all(&root, 15, &receiver, &AtomicU64::new(0), &AtomicU64::new(3)).unwrap()
+    });
+    sender.send("abcdefghi".to_owned()).unwrap();
+    sender.send("jklmnopqr".to_owned()).unwrap();
+    sender.send("stuvwxyz!".to_owned()).unwrap();
+    wait_for_text(&dir.path().join(FILE_NAME), "jklmnopqr");
+    assert_eq!(
+        std::fs::metadata(dir.path().join(FILE_NAME)).unwrap().len(),
+        30
+    );
+    assert!(!std::fs::read_to_string(dir.path().join(FILE_NAME))
+        .unwrap()
+        .contains("stuvwxyz!"));
+    assert!(!dir.path().join("org-view.jsonl.1").exists());
+    drop(guard);
+    drop(sender);
+    writer.join().unwrap();
+    let older = std::fs::read_to_string(dir.path().join("org-view.jsonl.1")).unwrap();
+    let current = std::fs::read_to_string(dir.path().join(FILE_NAME)).unwrap();
+    assert!(older.contains("abcdefghi") && older.contains("jklmnopqr"));
+    assert!(current.contains("stuvwxyz!"));
+    for name in [FILE_NAME, "org-view.jsonl.1"] {
+        assert!(std::fs::metadata(dir.path().join(name)).unwrap().len() <= 30);
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn hard_bound_uses_the_existing_queue_drop_accounting() {
+    let dir = FixtureDir::new(&[]);
+    std::fs::create_dir_all(dir.path()).unwrap();
+    std::fs::write(dir.path().join(FILE_NAME), vec![b'x'; 990]).unwrap();
+    let lock = open_regular(&dir.path().join("org-view.jsonl.lock")).unwrap();
+    let guard = LogLock::try_acquire(&lock, false).unwrap().unwrap();
+    let disk = DiskLog::start_with(dir.path().to_owned(), 500, 1);
+    let entry = LogEntry {
+        at: chrono::Local::now(),
+        level: Level::Error,
+        kind: EntryKind::Notice {
+            text: "queued".to_owned(),
+        },
+    };
+    for _ in 0..4 {
+        disk.log(&entry);
+    }
+    assert!(disk.dropped.load(Ordering::Relaxed) >= 2);
+    assert_eq!(
+        std::fs::metadata(dir.path().join(FILE_NAME)).unwrap().len(),
+        990
+    );
+    drop(guard);
+    assert_eq!(disk.shutdown(Duration::from_secs(2)), 0);
+    assert!(records(dir.path())
+        .iter()
+        .any(|record| record["kind"] == "dropped"));
+    for name in [FILE_NAME, "org-view.jsonl.1"] {
+        assert!(std::fs::metadata(dir.path().join(name)).unwrap().len() <= 1000);
+    }
+}
+
+#[test]
+fn record_larger_than_hard_cap_fails_without_blocking() {
+    let dir = FixtureDir::new(&[]);
+    let (sender, receiver) = sync_channel(1);
+    sender.send("record too long".to_owned()).unwrap();
+    drop(sender);
+    let error = write_all(
+        dir.path(),
+        4,
+        &receiver,
+        &AtomicU64::new(0),
+        &AtomicU64::new(1),
+    )
+    .unwrap_err();
+    assert!(error.to_string().contains("hard size limit"));
+}
+
+#[cfg(unix)]
+#[test]
+fn fifo_is_rejected_and_failure_is_reported_once() {
+    use std::os::unix::ffi::OsStrExt;
+    let dir = FixtureDir::new(&[]);
+    std::fs::create_dir_all(dir.path()).unwrap();
+    let path = std::ffi::CString::new(dir.path().join(FILE_NAME).as_os_str().as_bytes()).unwrap();
+    assert_eq!(unsafe { libc::mkfifo(path.as_ptr(), 0o600) }, 0);
+    let mut log = logging(dir.path());
+    log.push_error("fifo".to_owned());
+    let until = std::time::Instant::now() + Duration::from_secs(2);
+    while !log.poll_disk_log() {
+        assert!(std::time::Instant::now() < until);
+        std::thread::yield_now();
+    }
+    assert!(!log.poll_disk_log());
+    let start = std::time::Instant::now();
+    drop(log);
+    assert!(start.elapsed() < Duration::from_secs(1));
+}
+
+#[test]
+fn quit_deadline_counts_in_flight_and_queued_records() {
+    let (sender, receiver) = sync_channel(2);
+    let (finished_tx, finished) = channel();
+    let (release, held) = channel();
+    let (started_tx, started) = channel();
+    let pending = Arc::new(AtomicU64::new(2));
+    let writer = std::thread::spawn(move || {
+        let _in_flight = receiver.recv().unwrap();
+        started_tx.send(()).unwrap();
+        held.recv().unwrap();
+        let _ = finished_tx.send(());
+    });
+    sender.send("in flight".to_owned()).unwrap();
+    sender.send("queued".to_owned()).unwrap();
+    started.recv_timeout(Duration::from_secs(2)).unwrap();
+    let (_, failure) = crate::worker::ui_channel(crate::wake::LOG_RESULTS);
+    let disk = DiskLog {
+        sender: Some(sender),
+        dropped: Arc::new(AtomicU64::new(0)),
+        failure,
+        writer: Some(writer),
+        finished,
+        pending,
+        context: Context::default(),
+    };
+    let start = std::time::Instant::now();
+    assert_eq!(disk.shutdown(Duration::from_millis(20)), 2);
+    assert!(start.elapsed() < Duration::from_secs(1));
+    release.send(()).unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn stale_writer_reopens_after_two_peer_rotations() {
+    let dir = FixtureDir::new(&[]);
+    let spawn = || {
+        let (tx, rx) = sync_channel(16);
+        let root = dir.path().to_owned();
+        let thread = std::thread::spawn(move || {
+            write_all(&root, 30, &rx, &AtomicU64::new(0), &AtomicU64::new(16)).unwrap()
+        });
+        (tx, thread)
+    };
+    let (a, ta) = spawn();
+    let (b, tb) = spawn();
+    a.send("aaaaaaaaa".to_owned()).unwrap();
+    wait_for_text(&dir.path().join(FILE_NAME), "aaaaaaaaa");
+    for value in [
+        "bbbbbbbbb",
+        "ccccccccc",
+        "ddddddddd",
+        "eeeeeeeee",
+        "fffffffff",
+        "ggggggggg",
+    ] {
+        b.send(value.to_owned()).unwrap();
+        wait_for_text(&dir.path().join(FILE_NAME), value);
+    }
+    a.send("zzzzzzzzz".to_owned()).unwrap();
+    wait_for_text(&dir.path().join(FILE_NAME), "zzzzzzzzz");
+    drop(a);
+    drop(b);
+    ta.join().unwrap();
+    tb.join().unwrap();
+    let retained = [FILE_NAME, "org-view.jsonl.1"]
+        .iter()
+        .map(|name| std::fs::read_to_string(dir.path().join(name)).unwrap_or_default())
+        .collect::<String>();
+    for line in [
+        "ddddddddd",
+        "eeeeeeeee",
+        "fffffffff",
+        "ggggggggg",
+        "zzzzzzzzz",
+    ] {
+        assert!(retained.contains(line), "missing {line}: {retained}");
+    }
+    for name in [FILE_NAME, "org-view.jsonl.1"] {
+        assert!(std::fs::metadata(dir.path().join(name)).unwrap().len() <= 30);
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn rotation_contenders_keep_records_in_named_files() {
+    let dir = FixtureDir::new(&[]);
+    std::fs::create_dir_all(dir.path()).unwrap();
+    std::fs::write(dir.path().join(FILE_NAME), "123456789\n").unwrap();
+    let barrier = Arc::new(std::sync::Barrier::new(3));
+    let spawn = |line: &'static str| {
+        let root = dir.path().to_owned();
+        let barrier = barrier.clone();
+        std::thread::spawn(move || {
+            let (tx, rx) = sync_channel(1);
+            tx.send(line.to_owned()).unwrap();
+            drop(tx);
+            barrier.wait();
+            write_all(&root, 20, &rx, &AtomicU64::new(0), &AtomicU64::new(1)).unwrap();
+        })
+    };
+    let a = spawn("aaaaaaaaa");
+    let b = spawn("bbbbbbbbb");
+    barrier.wait();
+    a.join().unwrap();
+    b.join().unwrap();
+    let content = [FILE_NAME, "org-view.jsonl.1"]
+        .iter()
+        .map(|name| std::fs::read_to_string(dir.path().join(name)).unwrap_or_default())
+        .collect::<String>();
+    assert!(
+        content.contains("aaaaaaaaa") && content.contains("bbbbbbbbb"),
+        "{content}"
+    );
 }

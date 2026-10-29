@@ -3217,11 +3217,15 @@ each `ERROR` and `PERF` entry (a frame or start over budget, a file drawn by the
 reference renderer, a failed link opener, any error message) is appended as one
 JSON record per line to `org-view.jsonl` in `$XDG_STATE_HOME/org-view` or
 `~/.local/state/org-view`, created on the first record. The file is moved to
-`org-view.jsonl.1`, replacing the older one, when it would pass 4 MiB, so two
-files hold the recent past; viewers running at once append to the same file. A
-background thread writes, so no frame waits on the disk; a full queue drops
-records and the next record written says how many. A write failure is reported
-once in `*log*` and the log then stays off for the session.
+`org-view.jsonl.1`, replacing the older one, when it would pass 4 MiB. Viewers
+share these files and coordinate appends and rotations. A busy peer can delay
+rotation, letting either file reach at most 8 MiB; a later write retries rotation
+and replaces the older file whole. At that hard bound records wait in the bounded
+queue. A background thread writes, so no frame waits on the disk; a full queue
+drops records and the next record written says how many. Non-regular log
+files and records larger than 8 MiB are rejected. A write failure is reported once in `*log*` and the log
+then stays off for the session. At quit, the writer has 250 ms to drain; if it
+does not finish, stderr reports the count of records with unknown outcome.
 
 Rejected cursor movement and link-copy commands record an `ERROR` with the
 qualified command, rejection reason, resource and mode, window/buffer identity,

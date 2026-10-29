@@ -799,6 +799,13 @@ its streaming parser and hit limits without a runner-wide cumulative cap.
 - The optional disk log (=src/tui/disk_log.rs=) never does I/O on the UI thread: it
   enqueues one JSON line on a bounded channel (dropping and counting when full) to the
   =ov-disk-log= thread, and with the setting off the forward is one =None= test.
+  Shared nonblocking advisory locks serialize appends against rotation; busy
+  exclusive locks defer appends in the bounded queue, and busy shared locks
+  defer rotation. A second nonblocking lock serializes size admission among
+  appenders; either file can reach twice the rotation cap, but no further record
+  is admitted until rotation makes room. At final quit a 250 ms wait bounds the drain;
+  unacknowledged records have unknown outcome and are reported after terminal
+  restoration. Other drops join the writer.
   Displayed resource/mode adoption and terminal surface changes arm context
   maintenance. Writer failures already publish through =LOG_RESULTS= before
   waking UI; only that cause or the direct-reader fallback admits the failure

@@ -4417,9 +4417,13 @@ fn run_core(
     zoom: bool,
     startup: Startup<'_>,
     output: &mut UiOutput,
-) -> io::Result<crate::pick::Outcome> {
+    final_quit: bool,
+) -> (io::Result<crate::pick::Outcome>, u64) {
     let mut initialized =
-        bootstrap::initialize(source, path, target.as_ref(), zoom, startup, output)?;
+        match bootstrap::initialize(source, path, target.as_ref(), zoom, startup, output) {
+            Ok(initialized) => initialized,
+            Err(error) => return (Err(error), 0),
+        };
     let result = run_core_loop(source, target, output, &mut initialized);
     let outcome = if result.is_err() {
         InteractionOutcome::Failed
@@ -4432,7 +4436,15 @@ fn run_core(
         .input
         .interaction_timing
         .finish(outcome, Instant::now());
-    result
+    let unknown = if final_quit {
+        initialized
+            .runtime
+            .messages
+            .shutdown_disk_log(std::time::Duration::from_millis(250))
+    } else {
+        0
+    };
+    (result, unknown)
 }
 
 fn pending_search_command_state(
