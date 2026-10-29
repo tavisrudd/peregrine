@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C816
 :LANE:     org-view
-:TODO_STATE: WAITING
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Observed on C484, C769 and C800 workspace runs (2026-10-21)
 :CREATED_BY: opus-5.5-medium
@@ -86,6 +86,13 @@
   Session-ID: 01a18935-edeb-7962-9902-1b96085ad20c
 - Card state STARTED → WAITING [2026-10-29 Thu 12:58]
   Note: Two more hypotheses ruled out (pulse, header pace); next lead: amortized buffer growth in draw
+  Agent: opus-5.5-medium
+  Session-ID: 247d8ca2-7c8d-4f47-b1f9-8e789f939a22
+- Card state WAITING → TODO [2026-10-29 Thu 14:00]
+  Note: Palette growth lead from research; resume
+  Agent: opus-5.5-medium
+  Session-ID: 247d8ca2-7c8d-4f47-b1f9-8e789f939a22
+- Card state TODO → STARTED [2026-10-29 Thu 14:00]
   Agent: opus-5.5-medium
   Session-ID: 247d8ca2-7c8d-4f47-b1f9-8e789f939a22
 :END:
