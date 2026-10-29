@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C792
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Split from C760 refinement (2026-10-21): the terminal step of the user's two-step scroll design
 :CREATED_BY: opus-5.5-medium
@@ -11,6 +11,20 @@
 :ADDED: [2026-10-21 Wed 17:22]
 :DEPENDS_ON: C760
 :END:
+:CLOCK:
+CLOCK: [2026-10-28 Wed 12:04]--[2026-10-28 Wed 12:04] => 0:00
+CLOCK: [2026-10-28 Wed 12:06]--[2026-10-28 Wed 12:12] => 0:06
+CLOCK: [2026-10-28 Wed 12:12]--[2026-10-28 Wed 12:47] => 0:35
+CLOCK: [2026-10-28 Wed 12:47]--[2026-10-28 Wed 13:32] => 0:45
+CLOCK: [2026-10-28 Wed 16:11]--[2026-10-28 Wed 16:11] => 0:00
+CLOCK: [2026-10-28 Wed 16:11]--[2026-10-28 Wed 16:26] => 0:15
+CLOCK: [2026-10-28 Wed 16:26]--[2026-10-28 Wed 16:52] => 0:26
+CLOCK: [2026-10-28 Wed 16:56]--[2026-10-28 Wed 17:08] => 0:12
+CLOCK: [2026-10-28 Wed 17:11]--[2026-10-28 Wed 17:22] => 0:11
+CLOCK: [2026-10-29 Thu 08:38]--[2026-10-29 Thu 09:00] => 0:22
+CLOCK: [2026-10-29 Thu 09:09]--[2026-10-29 Thu 09:10] => 0:01
+CLOCK: [2026-10-29 Thu 09:10]--[2026-10-29 Thu 09:12] => 0:02
+:END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C760 [2026-10-21 Wed 17:23]
   Agent: opus-5.5-medium
@@ -18,6 +32,82 @@
 - Card state TODO → STARTED [2026-10-28 Wed 12:03]
   Agent: opus-5.5-medium
   Session-ID: ae075190-c8d5-4080-8a29-7c58f8dc9ae8
+- Clock-in [2026-10-28 Wed 12:04]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a183e5-a851-7661-bea1-1e0e616b6b05
+- Clock-out [2026-10-28 Wed 12:04]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a183e5-a851-7661-bea1-1e0e616b6b05
+- Clock-in [2026-10-28 Wed 12:06]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a183e5-a851-7661-bea1-1e0e616b6b05
+- Clock-out [2026-10-28 Wed 12:12]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a183e5-a851-7661-bea1-1e0e616b6b05
+- Clock-in [2026-10-28 Wed 12:12]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a183e5-a851-7661-bea1-1e0e616b6b05
+- Clock-out [2026-10-28 Wed 12:47]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a183e5-a851-7661-bea1-1e0e616b6b05
+- Clock-in [2026-10-28 Wed 12:47]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a183e5-a851-7661-bea1-1e0e616b6b05
+- Clock-out [2026-10-28 Wed 13:32]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a183e5-a851-7661-bea1-1e0e616b6b05
+- Clock-in [2026-10-28 Wed 16:11]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a184c7-90ad-7073-95f4-ece2db540478
+- Clock-out [2026-10-28 Wed 16:11]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a184c7-90ad-7073-95f4-ece2db540478
+- Clock-in [2026-10-28 Wed 16:11]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a184c7-90ad-7073-95f4-ece2db540478
+- Clock-out [2026-10-28 Wed 16:26]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a184c7-90ad-7073-95f4-ece2db540478
+- Clock-in [2026-10-28 Wed 16:26]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a184c7-90ad-7073-95f4-ece2db540478
+- Clock-out [2026-10-28 Wed 16:52]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a184c7-90ad-7073-95f4-ece2db540478
+- Clock-in [2026-10-28 Wed 16:56]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a184c7-90ad-7073-95f4-ece2db540478
+- Clock-out [2026-10-28 Wed 17:08]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a184c7-90ad-7073-95f4-ece2db540478
+- Clock-in [2026-10-28 Wed 17:11]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a184c7-90ad-7073-95f4-ece2db540478
+- Clock-out [2026-10-28 Wed 17:22]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a184c7-90ad-7073-95f4-ece2db540478
+- Clock-in [2026-10-29 Thu 08:38]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18509-f592-7590-93c4-74e2dd7d4221
+- Clock-out [2026-10-29 Thu 09:00]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18509-f592-7590-93c4-74e2dd7d4221
+- Clock-in [2026-10-29 Thu 09:09]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18509-f592-7590-93c4-74e2dd7d4221
+- Clock-out [2026-10-29 Thu 09:10]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18509-f592-7590-93c4-74e2dd7d4221
+- Clock-in [2026-10-29 Thu 09:10]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18509-f592-7590-93c4-74e2dd7d4221
+- Clock-out [2026-10-29 Thu 09:12]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18509-f592-7590-93c4-74e2dd7d4221
+- Card state STARTED → DONE [2026-10-29 Thu 09:14]
+  Note: 39bf7013..55fa077a
+  Agent: opus-5.5-medium
+  Session-ID: 247d8ca2-7c8d-4f47-b1f9-8e789f939a22
 :END:
 #+title: C792 — Terminal scroll regions for retained-row scrolls
 #+date: 2026-10-21
@@ -85,32 +175,32 @@ dependencies, per-mode scrolling, broadened peer-window reuse, inline output
 scrolling and any assumption that TERM alone proves support.
 
 Done when:
-- [ ] C760 has landed; its live-path overlap proof and harness reuse assertions
+- [X] C760 has landed; its live-path overlap proof and harness reuse assertions
   remain prerequisites.
 - [X] Tavis agrees the supported matrix (2026-10-26): tmux, kitty, wezterm
   and the browser's xterm path, enabled and validated in that order, each
   through an explicit capability owned by terminal setup; unproved or unknown
   transports retain row writes.
-- [ ] A regression failing on main proves up/down terminal movement for a
+- [X] A regression failing on main proves up/down terminal movement for a
   validated full-width body region, with fewer emitted bytes and the same
   virtual screen, cursor, styles and source proofs as row writes.
-- [ ] Scroll intent, shifted diff baseline and exposed/effect-damaged rows stay
+- [X] Scroll intent, shifted diff baseline and exposed/effect-damaged rows stay
   pending until complete successful flush. Accepted images and cell authority
   never advance early.
-- [ ] Injected short writes and flush failures at scroll setup, movement and
+- [X] Injected short writes and flush failures at scroll setup, movement and
   completion force recovery with reset margins, known cursor state and a full
   repaint before accepted authority returns.
-- [ ] Headers, modelines, echo, other windows and terminal state after quit
+- [X] Headers, modelines, echo, other windows and terminal state after quit
   remain correct. Side-by-side, covered, resized, stale-witness and inline cases
   exercise ordinary-write fallback.
-- [ ] Real-terminal checks at 100 and 54 columns cover agreed matrix entries,
+- [X] Real-terminal checks at 100 and 54 columns cover agreed matrix entries,
   both scroll directions, splits, resize and quit, with screen/cursor checks and
   opened screenshots.
-- [ ] One named comparison, terminal-scroll bytes A/B, compares the candidate
+- [X] One named comparison, terminal-scroll bytes A/B, compares the candidate
   with landed C760 using source_scroll_harness at 100 and 54 columns, an A/A
   null and output parity. Report bytes per scroll separately from CPU work and
   verify eligible scrolling actually occurred.
-- [ ] Warm-path allocation coverage and standard code/docs checks pass.
+- [X] Warm-path allocation coverage and standard code/docs checks pass.
   Unsupported terminal entries remain explicit fallbacks.
 
 Stop and record if: The terminal matrix is undecided, C760 is unavailable, the harness cannot
@@ -120,10 +210,15 @@ bypass a dependency or enable an unproved transport.
 
 Supervisor decision (2026-10-21): waits for C760. Bring the terminal matrix and capability signal to Tavis when C760 lands; unknown transports keep row writes.
 
-* TODO Capability decision
+* DONE Capability decision
 :PROPERTIES:
 :ID: org:01a160fc-d00d-71db-a99d-d6d162b025bd
 :ADDED: [2026-10-21 Wed 17:22]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-29 Thu 09:13] \\
+  Agent: opus-5.5-medium
+  Session-ID: 247d8ca2-7c8d-4f47-b1f9-8e789f939a22
 :END:
 
 Agree matrix, explicit capability ownership and fallback tests before terminal encoding.
@@ -131,26 +226,476 @@ Agree matrix, explicit capability ownership and fallback tests before terminal e
 Tavis decided the matrix on 2026-10-26: tmux, kitty, wezterm, then the browser
 xterm, in that order. Every other transport falls back to row writes.
 
-* TODO Pending scroll transaction
+** Plan
+:PROPERTIES:
+:ID: org:01a183e6-a27c-739d-9a76-71e6f6203fd9
+:ADDED: [2026-10-28 Wed 12:04]
+:END:
+The concept search found one shared retained-row admission and shift:
+=Canvas::plan_body= uses =BodyOverlap= and =PresentedCells= to validate and
+move cells and proofs. =FrameComposer= owns the accepted image and diff;
+=ScreenPresenter::present_observed= and =write_frame= own staged output and
+flush acceptance. The source scroll harness uses that same canvas and
+presenter path and asserts reuse. The presenter has a diagnostic shift hook,
+but no terminal scroll encoder. Searches for scroll regions, terminal
+capabilities, retained rows, preparation, admission, prefetch, speculative
+work and thread ownership found no other implementation of this behavior.
+Extend these owners; do not add per-view or per-mode paths.
+
+Make an explicit scroll capability owned by terminal setup in the presenter,
+resolved once when the existing startup constructs =ScreenPresenter=. Use
+its captured tmux signal first; admit direct kitty and wezterm only with
+sufficient transport evidence, then the browser xterm path only with a
+proved setup signal. TERM alone is insufficient. Unknown or unproved cases
+fall back to row writes. Validate each matrix entry in the agreed order;
+if a reliable setup signal requires changes outside allowed paths, stop and
+ask rather than infer support or copy an owner. No per-key system calls.
+
+Carry the admitted canvas body and its existing overlap mapping as pending
+scroll intent to the presenter. Admit only a bounded full-terminal-width
+body on a supported non-inline transport, with no covering or stale witness;
+otherwise use the existing diff. Extend =FrameComposer= to compare against a
+staged shifted baseline without mutating its accepted front image. Include
+exposed and effect-damaged rows, cluster metadata and source proofs in the
+same pending transaction; discard all pending state on error and commit only
+after the complete write and flush succeed.
+
+Encode bounded margins and signed movement in the existing frame writer,
+then exposed damage, reset margins and restore cursor inside the complete
+frame. A short write or failed flush at any byte may leave an incomplete
+escape and unknown margins, cursor and image: revoke authority, discard the
+pending transaction, and make the next successful recovery establish a known
+parser, margins and cursor before a full repaint. If that cannot be proved
+for even one failure point, stop under the card's recovery rule. No blank
+flash or intermediate loading state.
+
+Extend existing presenter and frame fixtures with a virtual-screen oracle,
+up/down byte savings, source-proof and style parity, and injected short
+writes and flush failures across setup, movement and completion. Exercise
+fallbacks for splits, coverage, resize, stale witnesses and inline output;
+check warm allocations. At 100 and 54 columns validate both directions,
+splits, resize and quit with screen, cursor and opened screenshots for each
+proved matrix entry. Run only the named terminal-scroll bytes A/B against
+landed C760, with pinned instruction counts on core 17, A/A null, harness
+output parity and proof of eligible scrolling; report bytes per scroll
+separately from CPU work. No wall-time run without supervisor approval.
+Update the routed context docs and run the required code and docs checks.
+
+
+** Plan review 2026-10-28
+:PROPERTIES:
+:ID: org:01a183e8-6127-71b7-8615-8d571a353b33
+:ADDED: [2026-10-28 Wed 12:06]
+:END:
+Approve the plan, starting with Capability decision and its stop rules.
+No defects. Reviewed =codex/codex-1/C792= at =943b645a=. No builds,
+tests, terminal experiments or measurements were run.
+
+1. Duplication first: extend terminal setup's one explicit capability owner,
+   the existing
+   [[file-rev:943b645a:src/tui/presenter.rs][ScreenPresenter transaction]], and
+   [[file-rev:943b645a:crates/ov-render/src/surface.rs][FrameComposer]]. The startup constructor currently receives captured tmux intent;
+   resolve capability once, never from TERM alone or on a per-key path.
+   Prove tmux, direct kitty, wezterm and browser xterm in the agreed order;
+   unknown or unproved transports retain row writes. Stop for a scope
+   decision if setup evidence requires edits outside the allowed paths.
+   No per-view, per-mode or second terminal-scrolling implementation is
+   proposed.
+2. C760 is landed on this base, including =a086bdce=. Consume Canvas's
+   validated BodyOverlap/source-to-destination mapping and current witness;
+   do not rediscover overlap from text or weaken proof identity. The
+   existing harness reaches admission and asserts eligible/shifted frames.
+   Full-width supported body regions alone may scroll. Side-by-side,
+   covered, resized, stale-witness and inline output retain ordinary writes.
+3. The planned shifted diff baseline is pending state, separate from the
+   accepted front image. Scroll intent, exposed/effect-damaged rows, cluster
+   facts, cursor and source authority commit only after the complete frame
+   write and flush succeed. Include a scroll-only transaction whose ordinary
+   row diff is empty; it must still flush before committing authority.
+   Keep headers, modelines, echo and neighboring windows outside the region.
+4. The plan treats partial output as unknown terminal/parser state and
+   revokes authority on failure. Inject failure after every output prefix,
+   including inside CSI setup, movement, restoration and final flush.
+   Recovery must establish a known parser, reset margins and cursor, then
+   repaint the whole frame before any accepted authority returns. A merely
+   successful later flush is insufficient without that recovery. Preserve
+   row-write fallback and the explicit stop if any failure point cannot be
+   recovered. Successful short-write retries still belong to one complete
+   transaction; partial writes ending in error require recovery.
+5. Extend existing presenter failure/cursor/allocation and frame-proof
+   fixtures. The failing-on-main case must require actual signed terminal
+   movement and fewer bytes, with a decoded virtual-screen/cursor/style
+   oracle plus source proofs; Canvas equality alone cannot prove encoding.
+   Current main has no terminal scroll encoder, so it supplies the intended
+   negative control. Both directions, recovery, fallback, resize and quit
+   remain covered at 100 and 54 columns with opened terminal screenshots.
+6. The single named comparison remains terminal-scroll bytes A/B against
+   landed C760: retained arms, pinned instructions on core 17, A/A null and
+   source_scroll_harness parity at both widths. Assert actual eligible
+   terminal-scroll output, not merely canvas shifts. Compare decoded screens
+   and proofs rather than identical ANSI byte streams, since byte savings
+   are the intended change. Report bytes per scroll separately from CPU;
+   wall timing still requires authorization. Existing warm-allocation
+   coverage and routed drawing/measurement/browser docs remain gates.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a183ed-bff1-7576-ae23-9a7d3ab2e7e1
+:ADDED: [2026-10-28 Wed 12:12]
+:END:
+The browser host supplies only generic =TERM= and =COLORTERM= values; the
+WASIX target identifies a platform, not the xterm transport. It therefore
+cannot provide the explicit browser capability without either assuming a
+transport or changing the host setup outside the allowed paths. The existing
+startup environment snapshot in [[file-rev:943b645a:src/tui/bootstrap.rs][bootstrap]] also owns
+transport settings and passes only a tmux boolean to the presenter. Adding a
+second environment capture in the presenter would bypass that existing owner.
+
+May the allowed paths include =browser-demo/main.js= for an explicit browser
+transport signal and =src/tui/bootstrap.rs= for its startup capture and
+capability handoff? Otherwise, should browser xterm remain an explicit
+unsupported fallback under this card? The approved plan requires a stop when
+a reliable setup signal needs changes outside the allowed paths.
+
+No production code or test change was retained. A baseline regression was
+prepared, but its guarded test waited for the host build lock and was stopped
+before execution; no failure on main is claimed.
+
+** Browser xterm follow-up
+:PROPERTIES:
+:ID: org:01a183ed-f71b-77b3-a29b-5d922429ff02
+:ADDED: [2026-10-28 Wed 12:12]
+:END:
+The browser xterm transport remains on ordinary row writes. A follow-up needs
+an explicit host-to-guest transport signal from
+[[file-rev:943b645a:browser-demo/main.js][the browser host]] to
+[[file-rev:943b645a:src/tui/bootstrap.rs][terminal setup]], with validation
+before enabling the capability. Tavis will file that work separately.
+
+** Baseline regression
+:PROPERTIES:
+:ID: org:01a183ee-d59c-75c2-a915-9e52bb0efdf5
+:ADDED: [2026-10-28 Wed 12:13]
+:END:
+On the assigned main base =943b645a=, the retained-body fixture reached an
+admitted source scroll and the new terminal-movement assertion failed:
+no scroll movement was emitted. The guarded focused test ran before the fix.
+
+** Scope blocker
+:PROPERTIES:
+:ID: org:01a1840d-c113-734a-93ac-202504abd649
+:ADDED: [2026-10-28 Wed 12:47]
+:END:
+The full workspace gate on rebased tip =6b4c8efe= failed the existing
+startup-environment ownership test: the presenter reads =TERM=,
+=TERM_PROGRAM= and =KITTY_WINDOW_ID= outside the startup snapshot. The
+one owner is [[file-rev:943b645a:src/tui/bootstrap.rs][bootstrap]], which
+captures the environment and passes the tmux value to the presenter. A clean
+kitty and WezTerm capability needs that owner to capture and pass their
+signals; the file is outside the allowed paths. Hiding the reads from the
+test or adding another capture would duplicate the owner and violate the
+binding rule. The supervisor has directed that scope not be widened.
+
+The branch contains unready commits =1d1e5ae4= and =6b4c8efe=; do not land
+or deploy them. The baseline regression failed on =943b645a= as recorded
+above. Focused scroll and every-prefix failure tests passed before the full
+gate. The virtual-screen scroll checker had no findings at 100 columns; its
+54-column wrapped-source reference could not check all rows or colors. Private
+tmux screenshots were opened at both widths. Direct kitty and WezTerm had
+partial text-only checks at other sizes, not the required matrix validation.
+The named comparison and full passing workspace gate remain outstanding.
+
+What route should this card take under the existing scope? Direct kitty and
+WezTerm cannot be enabled through the existing startup owner without changing
+its file. The current work stops here under the no-duplication rule.
+
+** Startup capability decision
+:PROPERTIES:
+:ID: org:01a1840e-3bfa-774d-900f-7b052d93e254
+:ADDED: [2026-10-28 Wed 12:48]
+:END:
+The supervisor approved adding [[file-rev:943b645a:src/tui/bootstrap.rs][bootstrap]]
+and its tests to the allowed paths. The existing startup snapshot captures
+terminal facts, decides one typed capability and hands it to the presenter.
+The browser host remains outside scope and browser xterm keeps row writes.
+
+
+** Plan
+:PROPERTIES:
+:ID: org:01a184c8-700c-7082-bdc7-d1cb98c31f87
+:ADDED: [2026-10-28 Wed 16:11]
+:END:
+The existing startup snapshot owns transport capability; =Canvas::plan_body=
+and =BodyOverlap= own retained-row admission, =PresentedCells= owns proofs,
+=FrameComposer= owns the pending diff, and =ScreenPresenter= owns terminal
+output and recovery. The source scroll harness exercises those shared owners.
+Concept searches found no second terminal-scroll implementation to extend.
+
+Review the existing branch against the open gates and complete missing tests
+and fixes in those owners. Keep browser xterm on row writes. Check both
+widths and directions in private tmux, including splits, resize and quit;
+open screenshots. Run the named pinned source-scroll A/B with parity and the
+full workspace gate on the final tip. Record results and limitations on this
+card; stop on its recovery or parity stop rules.
+
+
+
+** Validation after reboot
+:PROPERTIES:
+:ID: org:01a184cd-c743-7146-8e4c-ce1b2a74ea35
+:ADDED: [2026-10-28 Wed 16:17]
+:END:
+At =92253437=, the full workspace tests passed after refreshing the build
+script. The existing virtual-screen frame checker, with the tmux capability
+signal and a short-line Rust fixture, reported no findings at 100 and 54
+columns; its reference covered every body row. Private tmux inspection at
+both widths showed aligned source text, syntax colors, cursor and modelines.
+A 54-column horizontal split retained both panes while the selected pane
+scrolled; resize and quit also worked. Screenshots were opened. Direct kitty
+and WezTerm matrix checks, transaction-specific decoded parity, fallbacks and
+the named comparison remain to be completed.
+
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a184d5-f6d3-7103-9d61-3d5cff70864d
+:ADDED: [2026-10-28 Wed 16:26]
+:END:
+The remaining transaction regression requires decoding the actual terminal
+bytes and comparing screen cells, styles and cursor against row writes. The
+existing =frame_present= fixture checks movement, bytes and source proofs,
+but its =verify_presented= checks the internal canvas, not decoded output.
+The shared ANSI virtual-screen observer is
+[[file-rev:85e9d1c5:scripts/frame_check.py][frame_check.py]], outside the
+allowed paths. Its current reference checks individual runs, but it does
+not compare the two presenter policies on the same transaction or enforce
+that terminal movement occurred. The short-line check above is useful UI
+evidence, but does not replace the requested regression.
+
+May the allowed paths include that existing observer, so its shared decoder
+can compare the two policies and enforce movement? Adding a second ANSI
+terminal model to the Rust fixture would duplicate the existing observer.
+The binding duplication rule says to stop when the shared owner needs an
+out-of-scope change. The control release arm was retained; candidate retention
+was stopped at this question, and the named comparison has not run.
+
+
+** Observer scope decision
+:PROPERTIES:
+:ID: org:01a184db-80f2-71d3-ba78-27ca63b2a31e
+:ADDED: [2026-10-28 Wed 16:32]
+:END:
+The supervisor approved extending
+[[file-rev:85e9d1c5:scripts/frame_check.py][the shared frame observer]] to
+compare decoded scroll-region and row-write transactions and require actual
+terminal movement. The existing decoder remains the single screen model.
+
+
+** Decoded transaction parity
+:PROPERTIES:
+:ID: org:01a184dd-a5b0-74ef-b8a4-becd0ca327aa
+:ADDED: [2026-10-28 Wed 16:34]
+:END:
+The extended frame observer compares the complete decoded cell attributes
+and cursor for matching single-wheel transactions, checks both terminal
+movement directions and requires fewer bytes. The candidate passed at 100
+and 54 columns. The landed main control failed at 54 columns because it
+emitted neither movement nor byte savings, as expected. The existing Rust
+fixture separately checks the source proofs. The observer's existing unit
+checks and its snapshot style/cursor regression pass.
+
+
+** Terminal matrix inspection
+:PROPERTIES:
+:ID: org:01a184e4-ae33-7347-b6d5-07cc6f71606f
+:ADDED: [2026-10-28 Wed 16:42]
+:END:
+Private headless compositor sessions exercised direct kitty and WezTerm at
+100 and 54 columns, with wheel movement in both directions, resizing, a
+horizontal split and quit. Screen text and opened screenshots showed
+contiguous colored source rows, cursor and modelines at both widths. The
+private compositor and terminal processes were stopped. Browser xterm
+remains on the separately recorded row-write fallback.
+
+The enabled presenter now has explicit fallback coverage for inline output,
+resize, a covering overlay and revoked source authority; the existing split
+fixture checks a side-by-side peer. The candidate was rebased onto current
+main after that main advanced. The final workspace gate and retained
+comparison must use the rebased tip.
+
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a184ed-db0f-730a-bcb6-2b2f3197d6df
+:ADDED: [2026-10-28 Wed 16:52]
+:END:
+The retained comparison is prepared at control =85e9d1c5= and rebased
+candidate =cdf4b35d=. The full workspace test gate passed on the candidate.
+The named comparison cannot start with the current benchmark script:
+[[file-rev:85e9d1c5:scripts/bench_ab.py][bench_ab.py]] requires kernel
+instructions, but this host has =perf_event_paranoid= 2 and rejects
+=instructions:k=; a pinned user-instructions probe succeeds. The script
+exits when any required event is missing. Its scroll harness also records
+wall-time distributions, which the worker protocol requires a quiet-host
+go-ahead to run.
+
+May the comparison use a user-only event set in the existing benchmark
+script, and may its scroll wall-time run proceed when the host is quiet?
+That script is outside the current allowed paths. Its present warm-output
+parity check also expects identical byte counts, while this card deliberately
+changes them; the decoded screen and proof checks are recorded above. No
+benchmark result has been claimed.
+
+** Review 2026-10-28
+:PROPERTIES:
+:ID: org:01a184f1-5c90-7289-a6c7-7c11d08216f3
+:ADDED: [2026-10-28 Wed 16:56]
+:END:
+Verdicts: =57fc2681= fix first; =186f76bc= fix first; =8f878591=
+land; =b3799714= land; =cdf4b35d= fix first. Two defects. The
+branch is not ready to land; the named comparison remains pending.
+
+1. P1, [[file-rev:cdf4b35d:src/tui/presenter.rs][presenter.rs]], lines 1001-1035 and 964:
+   recovery failure is ignored, and the next presentation always sets
+   =recovery: false=. Fail output just after DECSTBM, keep the transport
+   failing through the immediate recovery, then allow the next write. That
+   full repaint succeeds and grants a presentation serial without cancelling
+   partial controls or resetting the still-bounded margins. A temporary
+   guarded regression reproduced this on the reviewed tip: authority returned
+   while the retry began with synchronized-output enable, with no reset.
+   Keep unknown parser/margin state in the presenter until a successful reset
+   and complete repaint; apply it to every retry. Extend failure injection
+   through the recovery attempt and check decoded margins, cursor and cells
+   before authority returns. The existing every-prefix fixture makes the
+   transport succeed immediately after its first error and misses this case.
+2. P2, [[file-rev:cdf4b35d:src/tui/tests/frame_present.rs][frame_present.rs]], lines 1953-1957,
+   1983-1988 and 2012-2020: the new tests repeat the existing settled retained
+   scroll setup at lines 1913-1920, including the initial scroll and three
+   baseline publications. Extract or extend one shared fixture with explicit
+   source, width, capability and output options; keep the individual movement,
+   fallback and failure cases. A local closure in the recovery test leaves
+   the other copies separate.
+
+Capability ownership remains in startup; Canvas supplies validated overlap,
+with no second overlap discovery or per-mode encoder. Browser output stays
+on row writes. The mapped diff and authority commit occur after flush.
+The shared decoded observer passed movement, byte savings, cell attributes
+and cursor parity at 100 and 54 columns. Private tmux checks covered both
+wheel directions, resize, a row split, split removal and quit; opened desktop
+and phone screenshots showed contiguous colored rows and intact modelines.
+The debug build passed. The temporary failure probe was removed; no source
+changes remain. No measurement or full workspace rerun was performed.
+Direct kitty and WezTerm checks rely on the worker's recorded evidence.
+No separate pre-existing defect was identified.
+
+
+** Review fixes
+:PROPERTIES:
+:ID: org:01a184fa-5948-71ef-bf4f-a13cf889385d
+:ADDED: [2026-10-28 Wed 17:06]
+:END:
+A failed recovery now leaves parser and margin state unknown in the
+presenter. Each later attempt cancels incomplete controls and resets
+margins before a complete repaint; authority returns only after flush.
+The new regression failed on the reviewed tip and passes with the fix. It
+holds the transport failed through immediate recovery and a further partial
+retry; the existing virtual-screen decoder confirms the final cells, styles,
+cursor and full margins match a successful scroll.
+
+Movement, fallback and failure tests now share one settled retained-scroll
+fixture with explicit source, width, capability and output options. A fresh
+private-tmux check at 100 and 54 columns showed contiguous colored source
+rows, the expected cursor and modeline after scrolling in both directions;
+both screenshots were opened. The full workspace, formatting and clippy
+checks pass on rebased tip =f649d204=. The named comparison remains pending
+the supervisor's counter-permission and quiet-window decisions.
+
+** Re-review 2026-10-28
+:PROPERTIES:
+:ID: org:01a184ff-640d-75d3-bba7-d443be307483
+:ADDED: [2026-10-28 Wed 17:11]
+:END:
+Verdicts: =895d825e= land; =f2c1c635= fix first for the remaining
+fixture copy; =2d6f62e0= land; =710cd52c= land; =f649d204= land.
+One remaining defect; recovery finding fixed. Review limited to the two
+requested findings and their changes. The named comparison remains pending.
+
+1. P2, [[file-rev:f649d204:src/tui/tests/frame_present.rs][frame_present.rs]], lines 2087-2091:
+   scrolling_retains_source_link_hit_geometry still copies the settled
+   retained-scroll setup: settle, scroll ten rows, settle, then three checked
+   baseline publications. settled_scroll_session centralizes the other cases
+   but cannot accept this test's custom source session, leaving the same
+   baseline behavior in two places. Share the stabilization step over an
+   already constructed SessionRuntime, or add a constructor option to the
+   fixture; have both custom-source and ordinary cases use it. Preserve the
+   custom linked source and all existing assertions. Finding 2 is partly
+   addressed, but the requested no-remaining-copies gate is not met.
+
+Finding 1 is fixed. ScreenPresenter retains recovery_needed after a failed
+frame and failed recovery, passes it into each retry, and clears it only after
+a complete successful reset/repaint/flush. Composer full-output state remains
+set and source authority stays revoked through failures. A successful immediate
+recovery still leaves the failed presentation unaccepted.
+
+Transplanted the previous presenter from =cdf4b35d= into the review worktree
+with the new regression: it failed at the partial retry reset assertion,
+emitting the ordinary frame prefix instead. Restored the candidate and ran
+the guarded scroll-focused tests: they passed, including persistent failure,
+every-prefix recovery and retained movement coverage. The shared decoder's
+recovery replay reported no findings for cells, styles, cursor and full margins;
+its existing snapshot tests also passed. The replay combines the actual baseline,
+interrupted frame, failed recovery/retry and successful complete repaint.
+No new production defect was found. No measurements, full workspace rerun or
+additional terminal matrix checks were performed; the card records those
+checks on this tip. The worktree is restored and clean.
+
+
+** Re-review fix
+:PROPERTIES:
+:ID: org:01a18509-592a-7647-a745-5ddddd027160
+:ADDED: [2026-10-28 Wed 17:22]
+:END:
+The linked-source scroll test now uses the shared stabilization routine on
+its custom session, retaining its link geometry and allocation assertions.
+The focused frame tests and the full workspace tests pass on rebased tip
+=2646ecd9=. The named comparison still waits for counter permissions and a
+quiet window.
+
+* DONE Pending scroll transaction
 :PROPERTIES:
 :ID: org:01a16189-8982-70da-903d-02d392558882
 :ADDED: [2026-10-21 Wed 19:56]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-29 Thu 09:13] \\
+  Agent: opus-5.5-medium
+  Session-ID: 247d8ca2-7c8d-4f47-b1f9-8e789f939a22
+:END:
 
 Carry the generic validated scroll intent into staged diff calculation without changing the accepted front image.
 
-* TODO Output and recovery
+* DONE Output and recovery
 :PROPERTIES:
 :ID: org:01a16189-8982-70da-903d-02d2f13f7256
 :ADDED: [2026-10-21 Wed 19:56]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-29 Thu 09:13] \\
+  Agent: opus-5.5-medium
+  Session-ID: 247d8ca2-7c8d-4f47-b1f9-8e789f939a22
+:END:
 
 Encode margins, movement, exposed damage and margin/cursor restoration; add partial-output recovery tests.
 
-* TODO Acceptance
+* DONE Acceptance
 :PROPERTIES:
 :ID: org:01a16189-8982-70da-903d-02d17436198e
 :ADDED: [2026-10-21 Wed 19:56]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-29 Thu 09:13] \\
+  Agent: opus-5.5-medium
+  Session-ID: 247d8ca2-7c8d-4f47-b1f9-8e789f939a22
 :END:
 
 Check the matrix in real terminals, run the single comparison and update current behavior docs.
@@ -166,3 +711,29 @@ Check the matrix in real terminals, run the single comparison and update current
 :ADDED: [2026-10-21 Wed 19:56]
 :END:
 Vetted by the supervisor and merged into the card body.
+
+** Scroll comparison
+:PROPERTIES:
+:ID: org:01a1886e-3fcb-7727-b460-12a9a094699a
+:ADDED: [2026-10-29 Thu 09:11]
+:END:
+At 100 and 54 columns the retained =739e6025=/=ae58e99d= release arms ran
+six interleaved control, candidate and A/A rounds on core 17 with Rust 1.99.0.
+Instruction counts replace wall time because another project was building.
+
+At 100 columns warm arrow, page and wheel output fell from 4359, 4891 and
+4861 bytes per step to 333, 2822 and 336; candidate movement occurred on at
+least 733, 315 and 477 frames. The warm null matched control bytes. At 54
+columns warm arrow, page and wheel fell from 3984, 4323 and 4455 bytes per
+step to 309, 2524 and 316; movement occurred on 735, 315 and 477 frames.
+The warm null matched control bytes. Visited lines agreed except cold page,
+excluded under [[file:../C699/index.org][C699]]: identical null arms also differ there.
+
+The candidate/control and A/A whole-process instruction ratios were 0.969 and
+1.002 at 100 columns, and 0.986 and 0.996 in the repeated 54-column run.
+Counts include loading, cold work and every harness case; they do not isolate
+scroll CPU work or establish latency. Previously recorded decoded screen and
+source-proof checks supply parity. The comparison predates the final rebase;
+main advanced with [[file:../C830/index.org][C830]] document parsing work after retention.
+
+The full workspace tests passed on rebased tip =55fa077a= over =8f5ce50b=.
