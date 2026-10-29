@@ -51,20 +51,11 @@ pub(crate) fn read_file_snapshot_bounded(
     permit: &WorkerPermit,
     max_bytes: usize,
 ) -> io::Result<Arc<ResourceData>> {
-    read_file_snapshot_bounded_after(path, permit, max_bytes, || {})
-}
-
-pub(crate) fn read_file_snapshot_bounded_after(
-    path: &Path,
-    permit: &WorkerPermit,
-    max_bytes: usize,
-    after_read: impl FnOnce(),
-) -> io::Result<Arc<ResourceData>> {
     read_file_snapshot_after(
         path,
         permit,
         |file, permit| read_raw_checked_bounded(file, permit, Some(max_bytes)),
-        after_read,
+        || {},
     )
 }
 
@@ -411,5 +402,7 @@ fn read_origin(
 }
 
 #[cfg(target_os = "linux")]
+#[cfg(test)]
+pub(crate) use tests::{bounded_after, fifo, wait_for_rejection};
 #[cfg(test)]
 mod tests;

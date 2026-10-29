@@ -3,6 +3,39 @@ use crate::test_fixtures::replace_preserving_mtime;
 use std::fs::FileTimes;
 use std::os::unix::{ffi::OsStrExt, fs::symlink};
 
+pub(crate) fn bounded_after(
+    path: &Path,
+    permit: &WorkerPermit,
+    limit: usize,
+    after_read: impl FnOnce(),
+) -> io::Result<Arc<ResourceData>> {
+    read_file_snapshot_after(
+        path,
+        permit,
+        |file, permit| read_raw_checked_bounded(file, permit, Some(limit)),
+        after_read,
+    )
+}
+
+pub(crate) fn fifo(path: &Path) {
+    let cpath = std::ffi::CString::new(path.as_os_str().as_bytes()).unwrap();
+    // SAFETY: the path remains valid for the call and mode is restricted.
+    assert_eq!(unsafe { libc::mkfifo(cpath.as_ptr(), 0o600) }, 0);
+}
+
+pub(crate) fn wait_for_rejection(job: crate::worker::WorkerJob<()>) -> Result<(), String> {
+    let (send, receive) = std::sync::mpsc::channel();
+    std::thread::Builder::new()
+        .name("ov-test-fifo-loader".to_owned())
+        .spawn(move || {
+            let _ = send.send(job.wait_result());
+        })
+        .unwrap();
+    receive
+        .recv_timeout(std::time::Duration::from_secs(2))
+        .expect("opening a FIFO blocked the loading worker")
+}
+
 fn set_origin(file: &fs::File, physical: &str) {
     use std::os::fd::AsRawFd;
     let bytes = serde_json::to_vec(&serde_json::json!({"path":physical,"cwd":"/origin"})).unwrap();
@@ -227,16 +260,11 @@ fn bounded_reads_reject_growth_and_snapshot_replacement() {
     );
     assert_eq!(result.err().unwrap().kind(), io::ErrorKind::InvalidData);
     fs::write(&path, b"abc").unwrap();
-    let result = read_file_snapshot_after(
-        &path,
-        &permit,
-        |file, permit| read_raw_checked_bounded(file, permit, Some(3)),
-        || {
-            let replacement = fixture.path().join("replacement");
-            fs::write(&replacement, b"xyz").unwrap();
-            fs::rename(replacement, &path).unwrap();
-        },
-    );
+    let result = bounded_after(&path, &permit, 3, || {
+        let replacement = fixture.path().join("replacement");
+        fs::write(&replacement, b"xyz").unwrap();
+        fs::rename(replacement, &path).unwrap();
+    });
     assert!(result
         .err()
         .unwrap()
@@ -331,23 +359,14 @@ fn nonregular_path_is_rejected_without_blocking_open() {
     let fixture = crate::test_fixtures::FixtureDir::new(&[]);
     std::fs::create_dir_all(fixture.path()).unwrap();
     let path = fixture.path().join("pipe");
-    let cpath = std::ffi::CString::new(path.as_os_str().as_bytes()).unwrap();
-    // SAFETY: the path remains valid for the call and mode is restricted.
-    assert_eq!(unsafe { libc::mkfifo(cpath.as_ptr(), 0o600) }, 0);
+    fifo(&path);
     let read_path = path.clone();
     let job = crate::worker::WorkerJob::spawn("Reject FIFO resource", move |permit| {
-        read_file_snapshot(&read_path, permit).map_err(|error| error.to_string())
+        read_file_snapshot(&read_path, permit)
+            .map(|_| ())
+            .map_err(|error| error.to_string())
     });
-    let (send, receive) = std::sync::mpsc::channel();
-    std::thread::Builder::new()
-        .name("ov-test-nonregular-reader-waiter".to_owned())
-        .spawn(move || {
-            let _ = send.send(job.wait_result());
-        })
-        .unwrap();
-    let result = receive
-        .recv_timeout(std::time::Duration::from_secs(2))
-        .expect("opening a nonregular path blocked the loading worker");
+    let result = wait_for_rejection(job);
     assert!(result.is_err(), "a FIFO was admitted as a file resource");
 }
 
@@ -356,9 +375,7 @@ fn ordinary_fifo_dispatch_uses_the_nonblocking_snapshot_reader() {
     let fixture = crate::test_fixtures::FixtureDir::new(&[]);
     std::fs::create_dir_all(fixture.path()).unwrap();
     let path = fixture.path().join("pipe.org");
-    let cpath = std::ffi::CString::new(path.as_os_str().as_bytes()).unwrap();
-    // SAFETY: the path remains valid for the call and mode is restricted.
-    assert_eq!(unsafe { libc::mkfifo(cpath.as_ptr(), 0o600) }, 0);
+    fifo(&path);
     let load_path = path.clone();
     let job = crate::worker::WorkerJob::spawn("Reject ordinary FIFO", move |permit| {
         load(&load_path, None, None, 80, Some(permit), |_, _, _, _| {
@@ -367,16 +384,7 @@ fn ordinary_fifo_dispatch_uses_the_nonblocking_snapshot_reader() {
         .map(|_| ())
         .map_err(|error| error.to_string())
     });
-    let (send, receive) = std::sync::mpsc::channel();
-    std::thread::Builder::new()
-        .name("ov-test-ordinary-fifo-loader".to_owned())
-        .spawn(move || {
-            let _ = send.send(job.wait_result());
-        })
-        .unwrap();
-    let result = receive
-        .recv_timeout(std::time::Duration::from_secs(2))
-        .expect("ordinary FIFO dispatch blocked in a raw open");
+    let result = wait_for_rejection(job);
     assert!(result.is_err(), "a FIFO was admitted as an ordinary file");
 }
 

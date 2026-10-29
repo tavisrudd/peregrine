@@ -130,7 +130,7 @@ fn member_loading_rejects_descriptor_replacement() {
     let result = load_with(&WorkerPermit::for_test(), &path, |path, permit, limit| {
         std::fs::rename(path, &saved)?;
         std::fs::rename(&replacement, path)?;
-        crate::loading::read_file_snapshot_bounded_after(path, permit, limit, || {
+        crate::loading::bounded_after(path, permit, limit, || {
             std::fs::rename(&saved, path).unwrap();
         })
     });
@@ -143,13 +143,10 @@ fn member_loading_rejects_descriptor_replacement() {
 #[cfg(unix)]
 #[test]
 fn member_replaced_by_fifo_is_rejected_without_blocking() {
-    use std::os::unix::ffi::OsStrExt;
     let fixture = crate::test_fixtures::FixtureDir::new(&[("member.org", b"original")]);
     let path = fixture.path().join("member.org");
     let fifo = fixture.path().join("pipe");
-    let name = std::ffi::CString::new(fifo.as_os_str().as_bytes()).unwrap();
-    // SAFETY: name is a valid C path and the mode is restricted.
-    assert_eq!(unsafe { libc::mkfifo(name.as_ptr(), 0o600) }, 0);
+    crate::loading::fifo(&fifo);
     let member = path.clone();
     let job = crate::worker::WorkerJob::spawn("Reject query FIFO", move |permit| {
         load_with(permit, &member, |path, permit, limit| {
@@ -158,13 +155,7 @@ fn member_replaced_by_fifo_is_rejected_without_blocking() {
         })
         .map(|_| ())
     });
-    let (send, receive) = std::sync::mpsc::channel();
-    std::thread::spawn(move || {
-        let _ = send.send(job.wait_result());
-    });
-    let result = receive
-        .recv_timeout(std::time::Duration::from_secs(2))
-        .expect("query FIFO open blocked");
+    let result = crate::loading::wait_for_rejection(job);
     assert_eq!(
         result.err().unwrap(),
         format!("{}: query source is not a regular file", path.display())
