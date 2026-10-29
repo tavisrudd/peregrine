@@ -44,6 +44,22 @@ impl ToOrgNode for Custom {
     }
 }
 
+fn render_projection(
+    projection: &crate::document::Projection<'_>,
+    width: usize,
+    color: bool,
+) -> crate::render::RenderOutput {
+    crate::render::render_view_with_layout(
+        projection,
+        width,
+        color,
+        &Folds::new(),
+        false,
+        crate::render::ParagraphLayout::for_mode(&crate::mode::ORG_MODE),
+        projection.literals.view(0..projection.len()),
+    )
+}
+
 #[test]
 fn generated_literal_rows_hide_only_the_writer_escape_with_producer_correspondence() {
     use super::{write_blocks, StyledLine};
@@ -55,16 +71,7 @@ fn generated_literal_rows_hide_only_the_writer_escape_with_producer_corresponden
         }])],
         100,
     );
-    let literal = projection.literals.clone();
-    let rendered = crate::render::render_view_with_layout(
-        &projection,
-        100,
-        false,
-        &Folds::new(),
-        false,
-        crate::render::ParagraphLayout::for_mode(&crate::mode::ORG_MODE),
-        literal.view(0..projection.len()),
-    );
+    let rendered = render_projection(&projection, 100, false);
     let text = rendered.text;
     assert!(text.contains("E99 \u{200b} user"), "{text:?}");
     assert_eq!(
@@ -235,15 +242,7 @@ fn generated_example_rows_remain_in_one_frame_and_render_losslessly() {
         projection.contains("    ,* heading\n   ,#+end_example\n  ,,* literal\n    ,,,#+literal\n")
     );
     for width in [54, 100] {
-        let rendered = crate::render::render_view_with_layout(
-            &projection,
-            width,
-            false,
-            &Folds::new(),
-            false,
-            crate::render::ParagraphLayout::for_mode(&crate::mode::ORG_MODE),
-            projection.literals.view(0..projection.len()),
-        );
+        let rendered = render_projection(&projection, width, false);
         let text = ov_text::strip_ansi(&rendered.text);
         assert_eq!(text.matches('╭').count(), 1, "{text}");
         assert_eq!(text.matches('╰').count(), 1, "{text}");
@@ -389,16 +388,7 @@ fn styled_literal_rows_render_without_a_frame_or_block_background() {
     assert!(!projection.contains("#+begin_example"));
     assert_eq!(projection.appearance.len(), lines.len());
     for width in [54, 100, 200] {
-        let literals = projection.literals.clone();
-        let rendered = crate::render::render_view_with_layout(
-            &projection,
-            width,
-            true,
-            &crate::folds::Folds::new(),
-            false,
-            crate::render::ParagraphLayout::for_mode(&crate::mode::ORG_MODE),
-            literals.view(0..projection.len()),
-        );
+        let rendered = render_projection(&projection, width, true);
         let plain = ov_text::strip_ansi(&rendered.text);
         for line in lines {
             assert!(
