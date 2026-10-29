@@ -52,6 +52,28 @@ struct Context {
     size: (usize, usize),
 }
 
+/// Unacknowledged records and any failure not already shown in the session.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub(super) struct ShutdownReport {
+    pub(super) unknown: u64,
+    pub(super) failure: Option<String>,
+}
+
+impl ShutdownReport {
+    pub(super) fn message(self) -> Option<String> {
+        match (self.unknown, self.failure) {
+            (0, None) => None,
+            (count, None) => Some(format!(
+                "org-view: {count} disk log records have unknown outcome at shutdown"
+            )),
+            (0, Some(error)) => Some(format!("org-view: disk log stopped: {error}")),
+            (count, Some(error)) => Some(format!(
+                "org-view: disk log stopped: {error}; {count} disk log records have unknown outcome at shutdown"
+            )),
+        }
+    }
+}
+
 /// The disk log: the queue to the writer thread and the context records
 /// carry.
 pub(super) struct DiskLog {
@@ -141,15 +163,15 @@ impl DiskLog {
         }
     }
 
-    /// At process quit, report records whose outcome was not acknowledged.
-    pub(super) fn shutdown(mut self, deadline: Duration) -> u64 {
+    /// At process quit, report outstanding records and any unconsumed failure.
+    pub(super) fn shutdown(mut self, deadline: Duration) -> ShutdownReport {
         self.sender.take();
-        if self.finished.recv_timeout(deadline).is_ok() {
-            self.writer.take();
-            0
-        } else {
-            self.writer.take();
-            self.pending.load(Ordering::Acquire)
+        let _ = self.finished.recv_timeout(deadline);
+        // Quit must not wait for thread teardown after its acknowledgement.
+        self.writer.take();
+        ShutdownReport {
+            unknown: self.pending.load(Ordering::Acquire),
+            failure: self.take_failure(),
         }
     }
 

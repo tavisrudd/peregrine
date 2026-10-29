@@ -275,6 +275,28 @@ fn a_write_failure_is_reported_once_in_the_log() {
     assert_eq!(reports, 1);
     let text = log.org_source().text;
     assert_eq!(text.matches("Disk log stopped").count(), 1, "{text}");
+    let seen = log.disk.take().unwrap().shutdown(Duration::from_secs(2));
+    assert_eq!(seen.unknown, 1);
+    assert!(seen.failure.is_none());
+
+    let disk = DiskLog::start(dir.path().join("file").join("state"));
+    let entry = LogEntry {
+        at: chrono::Local::now(),
+        level: Level::Error,
+        kind: EntryKind::Notice {
+            text: "unreported failure".to_owned(),
+        },
+    };
+    disk.log(&entry);
+    crate::test_fixtures::poll_until(
+        || disk.writer.as_ref().unwrap().is_finished().then_some(()),
+        "failed disk writer",
+    );
+    let report = disk.shutdown(Duration::from_secs(2));
+    assert_eq!(report.unknown, 1);
+    let message = report.message().unwrap();
+    assert!(message.contains("disk log stopped"));
+    assert!(message.contains("1 disk log records have unknown outcome"));
 }
 
 #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
@@ -348,7 +370,10 @@ fn exclusive_peer_delays_append_until_release() {
         .is_err());
     assert!(!dir.path().join(FILE_NAME).exists());
     drop(guard);
-    assert_eq!(disk.shutdown(Duration::from_secs(2)), 0);
+    assert_eq!(
+        disk.shutdown(Duration::from_secs(2)),
+        ShutdownReport::default()
+    );
     assert_eq!(records(dir.path())[0]["message"], "queued while locked");
 }
 
@@ -414,7 +439,10 @@ fn hard_bound_uses_the_existing_queue_drop_accounting() {
         990
     );
     drop(guard);
-    assert_eq!(disk.shutdown(Duration::from_secs(2)), 0);
+    assert_eq!(
+        disk.shutdown(Duration::from_secs(2)),
+        ShutdownReport::default()
+    );
     let notices = [FILE_NAME, "org-view.jsonl.1"].iter().any(|name| {
         std::fs::read_to_string(dir.path().join(name))
             .unwrap_or_default()
@@ -507,7 +535,13 @@ fn quit_deadline_counts_in_flight_and_queued_records() {
         release.send(()).unwrap();
         shutdown.join().unwrap();
         let expected = if acknowledge_before_exit { 0 } else { 2 };
-        assert_eq!(result.unwrap(), expected);
+        assert_eq!(
+            result.unwrap(),
+            ShutdownReport {
+                unknown: expected,
+                failure: None
+            }
+        );
     }
 }
 

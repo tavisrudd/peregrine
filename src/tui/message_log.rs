@@ -4,7 +4,7 @@
 //! Org, one heading per entry with its details as the body, when the
 //! `*log*` buffer is opened or the log changes while it is shown.
 
-use super::disk_log::DiskLog;
+use super::disk_log::{DiskLog, ShutdownReport};
 use super::frame_timing::FrameReport;
 use crate::document::Projection;
 use crate::mode::{Generator, SessionData, Special};
@@ -350,8 +350,10 @@ impl MessageLog {
         self.disk = Some(disk);
     }
 
-    pub(super) fn shutdown_disk_log(&mut self, deadline: std::time::Duration) -> u64 {
-        self.disk.take().map_or(0, |disk| disk.shutdown(deadline))
+    pub(super) fn shutdown_disk_log(&mut self, deadline: std::time::Duration) -> ShutdownReport {
+        self.disk
+            .take()
+            .map_or_else(ShutdownReport::default, |disk| disk.shutdown(deadline))
     }
 
     /// Hands an entry to the disk log, which keeps errors and `PERF`

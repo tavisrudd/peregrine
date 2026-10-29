@@ -4418,11 +4418,11 @@ fn run_core(
     startup: Startup<'_>,
     output: &mut UiOutput,
     final_quit: bool,
-) -> (io::Result<crate::pick::Outcome>, u64) {
+) -> (io::Result<crate::pick::Outcome>, disk_log::ShutdownReport) {
     let mut initialized =
         match bootstrap::initialize(source, path, target.as_ref(), zoom, startup, output) {
             Ok(initialized) => initialized,
-            Err(error) => return (Err(error), 0),
+            Err(error) => return (Err(error), disk_log::ShutdownReport::default()),
         };
     let result = run_core_loop(source, target, output, &mut initialized);
     let outcome = if result.is_err() {
@@ -4436,15 +4436,15 @@ fn run_core(
         .input
         .interaction_timing
         .finish(outcome, Instant::now());
-    let unknown = if final_quit {
+    let report = if final_quit {
         initialized
             .runtime
             .messages
             .shutdown_disk_log(std::time::Duration::from_millis(250))
     } else {
-        0
+        disk_log::ShutdownReport::default()
     };
-    (result, unknown)
+    (result, report)
 }
 
 fn pending_search_command_state(

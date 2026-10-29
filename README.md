@@ -3226,7 +3226,8 @@ queue. A background thread writes, so no frame waits on the disk; a full queue
 drops records and the next record written says how many. Non-regular log
 files and records larger than 8 MiB are rejected. A write failure is reported once in `*log*` and the log
 then stays off for the session. At quit, the writer has 250 ms to drain; if it
-does not finish, stderr reports the count of records with unknown outcome.
+does not finish, stderr reports the count of records with unknown outcome. An
+unreported write failure is also reported there after terminal restoration.
 
 Rejected cursor movement and link-copy commands record an `ERROR` with the
 qualified command, rejection reason, resource and mode, window/buffer identity,

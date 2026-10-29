@@ -405,15 +405,12 @@ fn run_session(
             escape_window,
         )?;
         let final_quit = startup.pick.is_none();
-        let (result, unknown) =
+        let (result, report) =
             run_core(source, path, target, zoom, startup, &mut output, final_quit);
         drop(input);
         let cleanup = guard.finish();
-        if unknown > 0 {
-            let _ = writeln!(
-                io::stderr(),
-                "org-view: {unknown} disk log records have unknown outcome at shutdown"
-            );
+        if let Some(message) = report.message() {
+            let _ = writeln!(io::stderr(), "{message}");
         }
         match result {
             Ok(outcome) => cleanup.map(|_| outcome),
