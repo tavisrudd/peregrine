@@ -775,8 +775,10 @@ bases or absolute/home-relative links retain their existing target behavior.
   heading split reads =Ctx::todo=) and to the reference parser
   (=visible_source_with_rules=); =None= means text without a document, which
   scans its own lines with the same grammar and borrows the built-in table
-  when it declares none. =org_scan::lines= and structural preparation use the
-  same scanner. Tree rows (=HeadingLabels= in =src/tui/document_outline.rs=,
+  when it declares none. Declarations are admitted only on ordinary text lines
+  classified by =org_scan::structure=, excluding closed blocks and drawers.
+  Canonical structural preparation collects them during its existing walk and
+  splits headings after the complete table is known. Tree rows (=HeadingLabels= in =src/tui/document_outline.rs=,
   through =outline_rows=) render with the document's table instead of
   synthetic declaration lines.
   Mark-picker fragments likewise receive the full mark source's shared keyword

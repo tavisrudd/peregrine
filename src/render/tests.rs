@@ -119,7 +119,7 @@ fn todo_keywords_read_every_declaration_form_once() {
         ("BUG", Some(false)),
         ("CLOSED", Some(true)),
         // A declaration anywhere counts; an indented one does not.
-        ("LATE", Some(true)),
+        ("LATE", Some(false)),
         ("INDENTED", None),
         ("NEXT(n)", None),
     ] {
@@ -128,12 +128,9 @@ fn todo_keywords_read_every_declaration_form_once() {
     let (active, done) = keywords.parse_lists();
     assert_eq!(
         active,
-        ["TODO", "STARTED", "WAITING", "NEXT", "WAIT", "OPEN", "BUG"]
+        ["TODO", "STARTED", "WAITING", "NEXT", "WAIT", "OPEN", "BUG", "LATE"]
     );
-    assert_eq!(
-        done,
-        ["DONE", "CANCELLED", "FIXED", "SHUT", "CLOSED", "LATE"]
-    );
+    assert_eq!(done, ["DONE", "CANCELLED", "FIXED", "SHUT", "CLOSED"]);
     // A cancelled scan stops with the worker's error.
     let mut calls = 0;
     let stopped = TodoKeywords::scan_checked(source, &mut || {
@@ -489,6 +486,45 @@ fn every_heading_has_its_level_bullet_whatever_its_keyword() {
         ]
         .map(super::with_bullets)
     );
+}
+
+#[test]
+fn todo_declarations_exclude_closed_blocks_and_respect_empty_done_side() {
+    use super::KeywordMarkers;
+    let display = HeadingDisplay {
+        keyword_markers: KeywordMarkers::Replace,
+        ..HeadingDisplay::default()
+    };
+    let source = ":PROPERTIES:\n#+TODO: DRAWER | ENDDRAWER\n:END:\n#+begin_src org\n#+TODO: SOURCE | ENDSOURCE\n#+end_src\n#+begin_example\n#+TODO: EXAMPLE | ENDEXAMPLE\n#+end_example\n* DRAWER title\n* SOURCE title\n* EXAMPLE title\n* LATER earlier\n#+TODO: LATER | DONE\n#+TODO: OPEN WAIT |\n* OPEN one\n* WAIT two\n#+TODO: FIRST LAST\n* LAST three\n";
+    let facts = crate::document::structure::SourceFacts::build_with_literals(
+        source,
+        LiteralView::NONE,
+        None,
+    )
+    .unwrap();
+    for (heading, title) in
+        facts
+            .headings
+            .iter()
+            .zip(["DRAWER title", "SOURCE title", "EXAMPLE title"])
+    {
+        assert_eq!(heading.title, title);
+        assert_eq!(heading.keyword, None);
+    }
+    assert_eq!(facts.headings[3].keyword.as_deref(), Some("LATER"));
+    assert_eq!(facts.headings[3].title, "earlier");
+    let rows = render_headings(source, display);
+    for expected in [
+        "{1} DRAWER title",
+        "{1} SOURCE title",
+        "{1} EXAMPLE title",
+        "{1} ☐ earlier",
+        "{1} ☐ one",
+        "{1} ☐ two",
+        "{1} ☑ three",
+    ] {
+        assert!(rows.contains(&super::with_bullets(expected)), "{rows:?}");
+    }
 }
 
 #[test]

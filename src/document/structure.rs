@@ -450,8 +450,7 @@ impl SourceFacts {
         mut check: impl FnMut() -> Result<(), String>,
     ) -> Result<Self, String> {
         check()?;
-        let todo = crate::render::TodoKeywords::scan_checked(source, &mut check)?;
-        check()?;
+        let mut todo = std::borrow::Cow::Borrowed(crate::render::TodoKeywords::builtin());
         let mut headings: Vec<Heading> = Vec::new();
         let mut unproved = !literals.is_empty();
         let mut drawer_open = false;
@@ -463,55 +462,25 @@ impl SourceFacts {
         while let Some(line) = scanner.next_checked(&mut check)? {
             match line.kind {
                 crate::org_scan::LineKind::Heading(scanned) => {
-                    let parts = crate::org_scan::heading_parts_checked(
-                        line.text,
-                        scanned.level,
-                        |word| Ok(todo.kind(word)),
-                        &mut check,
-                    )?;
                     if drawer_open {
                         unproved = true;
                     }
                     drawer_properties.clear();
                     drawer_open = false;
                     drawer_proven = false;
-                    let raw_title = &line.text[parts.title.clone()];
-                    let metadata = (scanned.level == 1 && raw_title == "meta")
-                        || crate::org_scan::is_comment_title(raw_title);
-                    // Markup conversion reuses the existing title converter; its
-                    // internal rendering remains cooperative-cancellation debt.
-                    // Unproved headings are rebuilt by the reference parser below.
-                    let (title, title_links, main) = if unproved {
-                        (copy_text(raw_title, &mut check)?, None, None)
-                    } else {
-                        let base = line.offset + parts.title.start;
-                        let (title, links) = crate::render::title_label_checked(
-                            raw_title, base, literals, &mut check,
-                        )?;
-                        (
-                            copy_text(&title, &mut check)?,
-                            links,
-                            main_title(raw_title, base, literals, &mut check)?,
-                        )
-                    };
-                    check()?;
-                    let keyword = parts
-                        .keyword
-                        .map(|range| copy_text(&line.text[range], &mut check))
-                        .transpose()?;
                     headings.push(Heading {
                         offset: line.offset,
                         level: scanned.level,
                         end: source.len(),
                         parent: None,
-                        title_range: line.offset + parts.title.start..line.offset + parts.title.end,
-                        title,
-                        main,
-                        title_links,
-                        keyword,
+                        title_range: line.offset..line.offset + line.text.len(),
+                        title: String::new(),
+                        main: None,
+                        title_links: None,
+                        keyword: None,
                         id: None,
                         custom_id: None,
-                        metadata,
+                        metadata: false,
                     });
                 }
                 crate::org_scan::LineKind::DrawerBegin => {
@@ -573,7 +542,32 @@ impl SourceFacts {
                         properties.push(property);
                     }
                 }
-                _ => {}
+                _ => crate::render::TodoKeywords::admit_line(&mut todo, line),
+            }
+        }
+        if !unproved && !drawer_open {
+            for heading in &mut headings {
+                let line = &source[heading.title_range.clone()];
+                let parts = crate::org_scan::heading_parts_checked(
+                    line,
+                    heading.level,
+                    |word| Ok(todo.kind(word)),
+                    &mut check,
+                )?;
+                let raw_title = &line[parts.title.clone()];
+                let base = heading.offset + parts.title.start;
+                let (title, links) =
+                    crate::render::title_label_checked(raw_title, base, literals, &mut check)?;
+                heading.title = copy_text(&title, &mut check)?;
+                heading.main = main_title(raw_title, base, literals, &mut check)?;
+                heading.title_links = links;
+                heading.title_range = base..heading.offset + parts.title.end;
+                heading.keyword = parts
+                    .keyword
+                    .map(|range| copy_text(&line[range], &mut check))
+                    .transpose()?;
+                heading.metadata = (heading.level == 1 && raw_title == "meta")
+                    || crate::org_scan::is_comment_title(raw_title);
             }
         }
         if unproved || drawer_open {

@@ -420,24 +420,28 @@ impl TodoKeywords {
         Self::scan_checked(source, &mut || Ok(())).expect("unchecked keyword scan")
     }
 
-    /// [`Self::scan`], polling `check` at each candidate line so a worker
+    /// [`Self::scan`], polling `check` while classifying lines so a worker
     /// can stop it.
     pub(crate) fn scan_checked(
         source: &str,
         check: &mut impl FnMut() -> Result<(), String>,
     ) -> Result<Cow<'static, Self>, String> {
         let mut keywords = Cow::Borrowed(Self::builtin());
-        let bytes = source.as_bytes();
-        // Only `#+` at a line start can declare keywords.
-        for at in memchr::memchr_iter(b'#', bytes) {
-            if (at > 0 && bytes[at - 1] != b'\n') || bytes.get(at + 1) != Some(&b'+') {
-                continue;
-            }
-            check()?;
-            let end = memchr::memchr(b'\n', &bytes[at..]).map_or(bytes.len(), |end| at + end);
-            Self::declare(&mut keywords, &source[at..end]);
+        let mut scanner = crate::org_scan::structure(source);
+        while let Some(line) = scanner.next_checked(check)? {
+            Self::admit_line(&mut keywords, line);
         }
         Ok(keywords)
+    }
+
+    /// Admit declarations only from scanner-classified ordinary text.
+    pub(crate) fn admit_line(
+        keywords: &mut Cow<'static, Self>,
+        line: crate::org_scan::OrgLine<'_>,
+    ) {
+        if matches!(line.kind, crate::org_scan::LineKind::Text) && line.text.starts_with("#+") {
+            Self::declare(keywords, line.text);
+        }
     }
 
     /// Add the words of one `#+TODO:`-style line; any other line adds none.
@@ -451,9 +455,10 @@ impl TodoKeywords {
         {
             return;
         }
-        let (active, finished) = value.split_once('|').unwrap_or((value, ""));
+        let separator = value.split_once('|');
+        let (active, finished) = separator.unwrap_or((value, ""));
         // Without a bar the last keyword is the done state.
-        let bare_last = if finished.split_whitespace().next().is_none() {
+        let bare_last = if separator.is_none() {
             active.split_whitespace().next_back()
         } else {
             None
