@@ -304,6 +304,33 @@ fn patches_follow_character_columns() {
 }
 
 #[test]
+fn pulse_colour_steps_do_not_allocate() {
+    use std::time::{Duration, Instant};
+    let mut canvas = canvas(20);
+    let mut pulse = super::super::pulse::LinkPulse::new(0, String::new());
+    pulse.started = Instant::now();
+    let text = "\x1b[38;2;81;175;239mlanding";
+    canvas.text_mapped(0, 0, text, 20);
+    let span = canvas.pulse_columns("");
+    super::super::pulse::paint(&mut canvas, 0, &pulse, pulse.started, None, span);
+    for millis in (0..800).step_by(16) {
+        // Restore the original foreground as a normal frame does.
+        canvas.text_mapped(0, 0, text, 20);
+        let ((), allocations) = crate::alloc_count::count_allocations(|| {
+            super::super::pulse::paint(
+                &mut canvas,
+                0,
+                &pulse,
+                pulse.started + Duration::from_millis(millis),
+                None,
+                span,
+            );
+        });
+        assert_eq!(allocations, 0, "pulse at {millis} ms");
+    }
+}
+
+#[test]
 fn pulse_lightens_blue_links_only() {
     let mut canvas = canvas(20);
     canvas.text_mapped(0, 0, "go \x1b[38;2;81;175;239mLink\x1b[0m here", 20);
