@@ -698,7 +698,7 @@ impl buffer::LandOnMark for App {
         }
     }
     fn land_on_mark(&mut self, mark: &FileMark) -> bool {
-        if self.restore_on_mark(mark) {
+        if self.land_document_mark(mark, buffer::MarkLanding::Jump) {
             self.place_jump();
             true
         } else {
@@ -706,9 +706,15 @@ impl buffer::LandOnMark for App {
         }
     }
     fn restore_on_mark(&mut self, mark: &FileMark) -> bool {
+        self.land_document_mark(mark, buffer::MarkLanding::Restore)
+    }
+}
+
+impl App {
+    fn land_document_mark(&mut self, mark: &FileMark, intent: buffer::MarkLanding) -> bool {
         let focused = self.tree_visible;
         self.buffer.marks().push(mark.mark.clone());
-        let restored = self.pop_mark();
+        let restored = self.pop_mark_with_intent(intent);
         self.tree_visible = focused;
         if !restored {
             // `pop_mark` keeps a mark it could not reach.

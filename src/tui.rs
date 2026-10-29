@@ -1490,6 +1490,10 @@ impl App {
     }
 
     fn pop_mark(&mut self) -> bool {
+        self.pop_mark_with_intent(buffer::MarkLanding::Jump)
+    }
+
+    fn pop_mark_with_intent(&mut self, intent: buffer::MarkLanding) -> bool {
         let Some(mark) = self.buffer.marks().pop() else {
             return false;
         };
@@ -1502,7 +1506,9 @@ impl App {
         self.set_tree_search(None);
         self.set_search(None);
         self.viewport_preview = None;
-        self.reveal_mark_ancestors(local_line);
+        if intent == buffer::MarkLanding::Jump || self.row_for_mark(&mark).is_none() {
+            self.reveal_mark_ancestors(local_line);
+        }
         if self.row_for_mark(&mark).is_none() && !self.show_drawers {
             self.set_show_drawers(true);
             self.reveal_mark_ancestors(local_line);

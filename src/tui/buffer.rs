@@ -344,6 +344,13 @@ pub(super) trait Fit {
 /// A mode-owned visibility transaction. The preview controller only carries it.
 pub(super) type MarkVisibility = Box<dyn std::any::Any + Send>;
 
+/// Whether mark placement is an intentional jump or a passive restoration.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum MarkLanding {
+    Jump,
+    Restore,
+}
+
 /// Putting point on a saved mark.
 pub(super) trait LandOnMark {
     /// Puts point on `mark` and shows it; `false` when this view does not
@@ -368,7 +375,8 @@ pub(super) trait LandOnMark {
     }
     /// Undo attributable visibility changes; dropping the token accepts them.
     fn undo_mark_visibility(&mut self, _undo: MarkVisibility) {}
-    /// Restore a saved viewport rather than placing a fresh jump.
+    /// Restore a saved viewport without revealing an already visible target.
+    /// A fresh jump may reveal its target even when its heading is visible.
     fn restore_on_mark(&mut self, mark: &FileMark) -> bool {
         self.land_on_mark(mark)
     }

@@ -92,6 +92,11 @@ window link + source witness -> typed request -----+
                          destination or captured-snapshot landing
 #+end_example
 
+Passive window restoration uses the shared =LandOnMark= contract. A saved
+position already visible in the current projection is placed without opening
+its folded heading; an explicit mark jump still reveals its target. Buffer
+folds stay shared, while each window retains its point and viewport.
+
 * Modules
 
 Buried source resumes use =async_open::SourceJob= and a viewer-owned
