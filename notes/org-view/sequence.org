@@ -74,7 +74,6 @@ lowest risk to highest.
 
 
 - [[file:../C972/index.org][C972]] — Comment link scan repeats the absent bracket-opener search.
-- [[file:../C843/index.org][C843]] — Text presentation selector cell width.
 - [[file:../C846/index.org][C846]] — Startup buffer reservations and the window buffer bound.
 - [[file:../C847/index.org][C847]] — Mark label mode from loaded content.
 - [[file:../C848/index.org][C848]] — Mark label cancellation and highlighting cost.
