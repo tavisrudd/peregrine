@@ -116,6 +116,7 @@ fn capture_palette(
         cache.push_back(entry);
         return palette;
     }
+    let _stage = crate::event_trace::stage("capture palette");
     let palette = Arc::new(ts_colour::Palette::new(
         names,
         theme(colours.theme),
