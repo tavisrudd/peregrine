@@ -74,7 +74,6 @@ lowest risk to highest.
 
 
 - [[file:../C854/index.org][C854]] — Org fold planning work on the UI thread.
-- [[file:../C855/index.org][C855]] — Document draw copies the active link pulse.
 - [[file:../C856/index.org][C856]] — Owned tmux client refresh job.
 - [[file:../C857/index.org][C857]] — Partial highlight merges copy rows on the UI thread.
 - [[file:../C858/index.org][C858]] — Styled source line overlays without eviction.
