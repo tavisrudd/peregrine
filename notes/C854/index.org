@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C854
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C849 perf sweep finding (2026-10-21)
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 3194e8ae-dce6-49d1-a947-c5f141d6bdfc/agent:a2d578a959dd12bba
 :ID: org:01a1620c-63fb-7119-b0f5-f785eee850ef
 :ADDED: [2026-10-21 Wed 22:19]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-29 Thu 13:36]
+  Agent: opus-5.5-medium
+  Session-ID: 247d8ca2-7c8d-4f47-b1f9-8e789f939a22
 :END:
 #+title: C854 — Org fold planning work on the UI thread
 #+date: 2026-10-21

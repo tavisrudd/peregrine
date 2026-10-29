@@ -73,7 +73,6 @@ Duplication found by the code volume audit of 2026-10-27 comes first,
 lowest risk to highest.
 
 
-- [[file:../C854/index.org][C854]] — Org fold planning work on the UI thread.
 - [[file:../C856/index.org][C856]] — Owned tmux client refresh job.
 - [[file:../C857/index.org][C857]] — Partial highlight merges copy rows on the UI thread.
 - [[file:../C858/index.org][C858]] — Styled source line overlays without eviction.
