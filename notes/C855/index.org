@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C855
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C849 perf sweep finding (2026-10-21)
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,49 @@
 :ID: org:01a1620c-6443-706e-af81-c34484285d43
 :ADDED: [2026-10-21 Wed 22:19]
 :END:
+:CLOCK:
+CLOCK: [2026-10-29 Thu 13:07]--[2026-10-29 Thu 13:07] => 0:00
+CLOCK: [2026-10-29 Thu 13:07]--[2026-10-29 Thu 13:08] => 0:01
+CLOCK: [2026-10-29 Thu 13:09]--[2026-10-29 Thu 13:10] => 0:01
+CLOCK: [2026-10-29 Thu 13:10]--[2026-10-29 Thu 13:53] => 0:43
+CLOCK: [2026-10-29 Thu 13:53]--[2026-10-29 Thu 13:58] => 0:05
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-29 Thu 13:07]
+  Agent: opus-5.5-medium
+  Session-ID: 247d8ca2-7c8d-4f47-b1f9-8e789f939a22
+- Clock-in [2026-10-29 Thu 13:07]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18946-0723-7f02-a6d4-8c466768d322
+- Clock-out [2026-10-29 Thu 13:07]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18946-0723-7f02-a6d4-8c466768d322
+- Clock-in [2026-10-29 Thu 13:07]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Clock-out [2026-10-29 Thu 13:08]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Clock-in [2026-10-29 Thu 13:09]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18946-0723-7f02-a6d4-8c466768d322
+- Clock-out [2026-10-29 Thu 13:10]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18946-0723-7f02-a6d4-8c466768d322
+- Clock-in [2026-10-29 Thu 13:10]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18946-0723-7f02-a6d4-8c466768d322
+- Clock-out [2026-10-29 Thu 13:53]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18946-0723-7f02-a6d4-8c466768d322
+- Clock-in [2026-10-29 Thu 13:53]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Clock-out [2026-10-29 Thu 13:58]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Card state STARTED → DONE [2026-10-29 Thu 14:00]
+  Note: 79f8c288
   Agent: opus-5.5-medium
   Session-ID: 247d8ca2-7c8d-4f47-b1f9-8e789f939a22
 :END:
@@ -53,20 +94,115 @@ Out of scope: pulse timing and appearance, source-view pulses unless they
 clone the same way (record them here).
 
 Done when:
-- [ ] A =count_allocations= regression that fails on main draws a warmed
+- [X] A =count_allocations= regression that fails on main draws a warmed
   document repeatedly with an active nonempty pulse, once with the landing
   row on screen and once off it, and observes zero allocations.
-- [ ] The pulse looks the same at 100 and 54 columns after following an ID
+- [X] The pulse looks the same at 100 and 54 columns after following an ID
   link (UI check).
 
 Stop and record if: borrowing the pulse conflicts with the mutable borrows
 the row loop needs; record the borrow split chosen.
 
-* TODO Borrowed pulse in the draw
+* DONE Borrowed pulse in the draw
 :PROPERTIES:
 :ID: org:01a1620d-0e6b-7074-b62a-beb497ead4ad
 :ADDED: [2026-10-21 Wed 22:19]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-29 Thu 13:53] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18946-0723-7f02-a6d4-8c466768d322
+:END:
 
 Borrow the pulse's fields for the row loop, or hold its needle in a shared
 immutable label made when the pulse starts.
+
+The draw copies the pulse line, then borrows the pulse after highlighting.
+Source drawing already borrows its pulse and has no matching clone.
+
+C816's empty needle means this clone cannot explain its draw allocations.
+
+The main-branch regression counted 20 allocations in 20 draws for each of
+the visible and offscreen pulse positions.
+
+Private terminal screenshots at 100 and 54 columns showed the same blue
+destination-heading pulse after following an ID link. The core 18 fast
+instruction guard passed all six cases against =74553608=; the subsequent
+rebase added only a C816 research note. The full workspace suite, clippy
+and formatting passed on =79f8c288=.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a18946-9156-7664-8938-f50a1a730ff2
+:ADDED: [2026-10-29 Thu 13:07]
+:END:
+- The document draw clones =link_flash= before its row loop; source draw and
+  echo draw borrow their pulses. The existing shared =pulse::paint= owns
+  composition, and =Canvas::pulse_columns= owns document span resolution.
+  Keep those owners and remove the document adapter's per-frame copy.
+- Extend the existing warm document allocation fixture with an active
+  nonempty pulse on and off screen; establish that it fails on main first.
+  Attempt a disjoint borrow for the row loop; if mutable row access conflicts,
+  stop and record the borrow split as required by the card.
+- Check the ID-link pulse at 100 and 54 columns in a private terminal, run
+  the fast instruction guard on core 18 without wall-time runs, and complete
+  the scoped checks and documentation. Record the C816 fixture implication.
+
+** Plan review 2026-10-29
+:PROPERTIES:
+:ID: org:01a18947-b184-7049-b4e2-d17d1bd54e57
+:ADDED: [2026-10-29 Thu 13:08]
+:END:
+Accepted at =48351947=; no defects found. No builds or measurements.
+
+The plan removes the document adapter's owned pulse copy while retaining
+[[file-rev:48351947:src/tui/pulse.rs][pulse::paint]]
+as the single compositor and the canvas's existing document span resolution.
+Source and echo painters already borrow their pulse; no per-view compositor
+or new pulse owner is proposed. Attempt the disjoint borrow and record the
+chosen split if mutable row access conflicts, as the stop rule requires.
+
+Extend
+[[file-rev:48351947:src/tui/alloc_regression.rs][warm_document_redraw_does_not_allocate]]
+and its existing document/presenter/highlight-settlement helpers. Arm a
+nonempty pulse after warmup and ensure it stays active through measurement;
+expiry must not let the main-branch clone escape the allocation assertion.
+Exercise its landing source line both inside and outside the viewport,
+repeatedly drawing with zero allocations at both existing widths. Preserve
+the fixture's current unchanged-frame and paging coverage. The main-branch
+failure must establish the nonempty-string copy in both pulse positions.
+
+The ID-link terminal checks at 100 and 54 columns cover unchanged appearance
+and timing through the shared painter. The instruction guard and scoped
+checks fit the plan. Record the C816 implication here: that fixture's empty
+needle does not incur this string allocation, so this fix alone does not
+explain or close its intermittent draw allocation. No timing change or
+unnecessary source-view pulse change is proposed.
+
+** Review 2026-10-29
+:PROPERTIES:
+:ID: org:01a18975-3f5c-76d7-850f-37d083fd698a
+:ADDED: [2026-10-29 Thu 13:58]
+:END:
+Land =79f8c288=; zero defects found.
+
+The approved borrow split copies only the active pulse's line before mutable
+row work, then borrows the pulse for span resolution and the existing shared
+=pulse::paint= call. Its row matching, mapping trigger and composition remain
+unchanged. No per-view pulse painter or duplicate allocation fixture is added.
+The existing warm document fixture retains unchanged/paging coverage and adds
+active nonempty pulses with a visible and an offscreen landing line. Resetting
+the start around the peak isolates the copy without allowing expiry to hide it.
+A temporary check also confirmed the visible row contains the chosen needle.
+
+Restoring the main-branch painter makes the regression count twenty allocations
+in twenty frames for each pulse position. The candidate passes that allocation
+check and the pulse tests. Formatting and diff checks pass. The recorded fast
+guard passed all six cases; its later base change adds only the C816 research
+note, so the source comparison remains applicable. No measurements rerun.
+
+Private terminal checks at 100 and 54 columns showed the blue destination
+heading pulse after following an ID link and a working return ID link. Both
+screenshots were opened. Temporary source/test edits and UI artifacts removed.
+
+C816: =Canvas::pulse= still reaches =Palette::id= growth during animation.
