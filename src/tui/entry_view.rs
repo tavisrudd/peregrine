@@ -2822,6 +2822,9 @@ impl EntryWindow {
         }
         if (dirty | self.dirty) & ENTRY_PREVIEW != 0 {
             self.dirty &= !ENTRY_PREVIEW;
+            if self.pending_rows() && self.preview.prefetch_pending() {
+                self.preview.cancel_prefetch();
+            }
             changed |= self.preview.poll();
             if self.preview.error().is_some() {
                 self.cancel_accept();

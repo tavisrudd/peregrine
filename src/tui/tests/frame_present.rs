@@ -2391,6 +2391,35 @@ fn entry_with_prefetched_neighbour(name: &str, width: usize, selected: &str) -> 
 }
 
 #[test]
+fn no_entry_post_present_skips_origin_checks_and_allocations() {
+    let fixture = Fixture::new("no-entry-admission");
+    let mut session = session(&fixture, 100);
+    session.navigation.entry_origin_checks.set(0);
+    let (_, allocations) = crate::alloc_count::count_allocations(|| {
+        for _ in 0..100 {
+            super::super::reconcile_entry_hosts(&mut session);
+            super::super::after_entry_present(&mut session);
+        }
+    });
+    assert_eq!(session.navigation.entry_origin_checks.get(), 0);
+    assert_eq!(allocations, 0);
+}
+
+fn zoxide_fixture_menu(fixture: &Fixture, session: &SessionRuntime) -> Box<super::super::zoxide::Menu> {
+    let mut menu = super::super::zoxide::Menu::new(fixture.root.clone(), session.navigation.key(),
+        session.navigation.selected_window_ref(), None, session.frame.display.surface, String::new());
+    menu.capture_origin(&session.navigation);
+    let deadline = Instant::now() + std::time::Duration::from_secs(10);
+    while !menu.entries_mut().acceptance_ready() {
+        menu.poll();
+        assert!(Instant::now() < deadline);
+        std::thread::yield_now();
+    }
+    menu.entries_mut().preview_for_test().settle_for_test();
+    Box::new(menu)
+}
+
+#[test]
 fn presented_zoxide_admits_and_paints_a_prefetched_neighbour() {
     use super::super::{keymap::Command, zoxide};
     use std::sync::atomic::Ordering;
@@ -2413,17 +2442,7 @@ fn presented_zoxide_admits_and_paints_a_prefetched_neighbour() {
     for width in [100, 54] {
         let mut session = session(&fixture, width);
         session.navigation.entry_prefetch = super::super::entry_view::speculative::SpeculativeOpen::new(true);
-        let mut menu = zoxide::Menu::new(fixture.root.clone(), session.navigation.key(),
-            session.navigation.selected_window_ref(), None, session.frame.display.surface, String::new());
-        menu.capture_origin(&session.navigation);
-        let deadline = Instant::now() + std::time::Duration::from_secs(10);
-        while !menu.entries_mut().acceptance_ready() {
-            menu.poll();
-            assert!(Instant::now() < deadline);
-            std::thread::yield_now();
-        }
-        menu.entries_mut().preview_for_test().settle_for_test();
-        session.frame.input.overlay = Overlay::Zoxide(Box::new(menu));
+        session.frame.input.overlay = Overlay::Zoxide(zoxide_fixture_menu(&fixture, &session));
         let Overlay::Zoxide(menu) = &mut session.frame.input.overlay else { unreachable!() };
         assert!(!menu.entries_mut().preview_for_test().prefetch_pending());
         let draft = frame_present::prepare_owned(&mut session, false, true).unwrap().unwrap();
@@ -2455,6 +2474,79 @@ fn presented_zoxide_admits_and_paints_a_prefetched_neighbour() {
         let Overlay::Zoxide(menu) = &mut session.frame.input.overlay else { unreachable!() };
         assert!(!menu.entries_mut().preview_for_test().foreground_pending_for_test());
         assert!((0..29).any(|row| session.frame.display.canvas.row_text(row).contains("choice-two-marker")));
+    }
+
+    for transition in ["origin", "focus", "closed", "cancel"] {
+        let mut session = session(&fixture, 100);
+        assert_eq!(session.run_window_command(ViewCommand::SplitWindowRight), WindowChange::Refit);
+        refit(&mut session);
+        let first = session.frame.selection.selected();
+        let second = session.frame.selection.windows().next(first).unwrap();
+        session.frame.input.overlay = Overlay::Zoxide(zoxide_fixture_menu(&fixture, &session));
+        publish_checked(&mut session, "zoxide before owner transition");
+        let Overlay::Zoxide(menu) = &mut session.frame.input.overlay else { unreachable!() };
+        let gate = menu.entries_mut().preview_for_test().gate_prefetch_for_test();
+        super::super::after_entry_present(&mut session);
+        let deadline = Instant::now() + std::time::Duration::from_secs(10);
+        while !gate.1.load(Ordering::Acquire) {
+            assert!(Instant::now() < deadline, "{transition}: neighbour did not start");
+            std::thread::yield_now();
+        }
+        match transition {
+            "origin" => show(&mut session, &fixture, "b.org"),
+            "focus" => assert!(session.select_window(second)),
+            "closed" => assert!(session.delete_selected_window(false)),
+            "cancel" => {
+                session.frame.input.overlay = Overlay::None;
+                session.frame.input.overlay = Overlay::Zoxide(zoxide_fixture_menu(&fixture, &session));
+            }
+            _ => unreachable!(),
+        }
+        super::super::preview::poll_frame_boundary(&mut session);
+        let Overlay::Zoxide(menu) = &mut session.frame.input.overlay else { unreachable!() };
+        assert!(!menu.entries_mut().preview_for_test().prefetch_pending(), "{transition}");
+        assert_eq!(menu.entries_mut().preview_for_test().retained_prefetch_count_for_test(), 0, "{transition}");
+        gate.0.store(true, Ordering::Release);
+        super::super::preview::poll_frame_boundary(&mut session);
+        let Overlay::Zoxide(menu) = &mut session.frame.input.overlay else { unreachable!() };
+        assert_eq!(menu.entries_mut().preview_for_test().retained_prefetch_count_for_test(), 0, "{transition}");
+        if transition == "cancel" {
+            assert!(!menu.entries_mut().preview_for_test().prefetch_pending(), "replacement waits for presentation");
+            publish_checked(&mut session, "reopened zoxide");
+            super::super::after_entry_present(&mut session);
+            let Overlay::Zoxide(menu) = &mut session.frame.input.overlay else { unreachable!() };
+            assert!(menu.entries_mut().preview_for_test().prefetch_pending());
+        }
+    }
+    for change in ["selection", "query", "resize", "theme"] {
+        let mut session = session(&fixture, 100);
+        session.frame.input.overlay = Overlay::Zoxide(zoxide_fixture_menu(&fixture, &session));
+        publish_checked(&mut session, "zoxide before invalidation");
+        let Overlay::Zoxide(menu) = &mut session.frame.input.overlay else { unreachable!() };
+        let gate = menu.entries_mut().preview_for_test().gate_prefetch_for_test();
+        super::super::after_entry_present(&mut session);
+        let deadline = Instant::now() + std::time::Duration::from_secs(10);
+        while !gate.1.load(Ordering::Acquire) {
+            assert!(Instant::now() < deadline, "{change}: neighbour did not start");
+            std::thread::yield_now();
+        }
+        match change {
+            "selection" => if let Overlay::Zoxide(menu) = &mut session.frame.input.overlay {
+                menu.entries_mut().named_command(Command::MenuNext);
+            },
+            "query" => if let Overlay::Zoxide(menu) = &mut session.frame.input.overlay {
+                menu.command_text(Command::InputSelfInsert, "choice-two");
+            },
+            "resize" => session.frame.display.surface.width = 54,
+            "theme" => { super::super::faces::activate_auto_dim("#123456"); },
+            _ => unreachable!(),
+        }
+        super::super::preview::poll_frame_boundary(&mut session);
+        gate.0.store(true, Ordering::Release);
+        let Overlay::Zoxide(menu) = &mut session.frame.input.overlay else { unreachable!() };
+        menu.entries_mut().preview_for_test().settle_prefetch_for_test();
+        assert_eq!(menu.entries_mut().preview_for_test().retained_prefetch_count_for_test(), 0, "{change}");
+        if change == "theme" { super::super::faces::activate(&[]); }
     }
 }
 

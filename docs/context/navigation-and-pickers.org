@@ -1242,7 +1242,9 @@ to [[file:../../notes/C365/index.org][the mouse-command migration]].
   speculative job without waiting. Selected preview events record
   =ov.preview.prefetch_hit=; idle speculation creates no interaction sample.
   A covering overlay cancels the underlying entry's speculative work before
-  collection; an inapplicable zoxide origin cancels its own speculation.
+  collection; an inapplicable zoxide origin cancels its own speculation. Entry
+  collection also retires a pending neighbour when new rows are being prepared,
+  before an old result can enter retention.
   Entry frame regressions exercise each neighbouring direction at desktop and
   phone widths, holding the ordinary loader so a previous selection cannot
   masquerade as a speculative hit. Repeated post-presentation admission after

@@ -917,6 +917,20 @@ impl AuxiliaryPreview {
         self.engine.gate_requests_for_test()
     }
     #[cfg(test)]
+    pub(super) fn gate_prefetch_for_test(&mut self) -> TestLoadGate {
+        let gate = new_test_gate();
+        self.engine.test_prefetch_gate = Some(gate.clone());
+        gate
+    }
+    #[cfg(test)]
+    pub(super) fn retained_prefetch_count_for_test(&self) -> usize {
+        self.engine
+            .kept
+            .iter()
+            .filter(|item| item.payload().prefetched().is_some())
+            .count()
+    }
+    #[cfg(test)]
     pub(super) fn gate_validation_for_test(&mut self) -> TestLoadGate {
         let gate = new_test_gate();
         self.engine.test_validation_gate = Some(gate.clone());
@@ -1539,6 +1553,7 @@ pub(super) struct Preview {
     prefetch: Option<Prefetch>,
     prefetch_generation: [u64; 3],
     prefetch_enabled: bool,
+    prefetch_retirement_needed: bool,
     validation: Option<Validation>,
     worker: Option<LatestWorker<Request, Loaded>>,
     /// The latest load asked of the worker, until it lands.
@@ -1587,6 +1602,9 @@ impl Preview {
     }
 
     fn cancel_prefetch(&mut self) {
+        if !std::mem::take(&mut self.prefetch_retirement_needed) {
+            return;
+        }
         self.prefetch = None;
         self.kept
             .retain(|retained| retained.payload().prefetched().is_none());
@@ -1602,6 +1620,7 @@ impl Preview {
 
     fn prefetch_after_present(&mut self, neighbours: [Option<Target>; 2]) {
         self.prefetch_enabled = true;
+        self.prefetch_retirement_needed = true;
         self.reconcile_prefetch();
         if self.needs_prefetch() {
             self.prefetch = Some(Prefetch {
@@ -1815,6 +1834,7 @@ impl Preview {
             prefetch: None,
             prefetch_generation: [0; 3],
             prefetch_enabled: false,
+            prefetch_retirement_needed: false,
             validation: None,
             worker: None,
             requested: None,

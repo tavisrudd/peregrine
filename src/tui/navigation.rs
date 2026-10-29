@@ -975,6 +975,8 @@ pub(super) struct Navigation {
     pub(super) startup_buffers: Option<StartupBuffers>,
     /// One opt-in provisional entry preparation; no live window is cached.
     pub(super) entry_prefetch: super::entry_view::speculative::SpeculativeOpen,
+    #[cfg(test)]
+    pub(super) entry_origin_checks: std::cell::Cell<usize>,
     /// The existing single latest-open slot; parked windows do not own jobs.
     pub(super) pending_source_open: Option<OpenJob>,
     pub(super) store: BufferStore,
@@ -1407,6 +1409,8 @@ impl Navigation {
             pending_initial_source: None,
             startup_buffers: None,
             entry_prefetch: super::entry_view::speculative::SpeculativeOpen::new(false),
+            #[cfg(test)]
+            entry_origin_checks: std::cell::Cell::new(0),
             pending_source_open: None,
             store,
             primary: WindowState {
@@ -1728,11 +1732,14 @@ impl Navigation {
         super::mark_ring::ReturnTarget::Resource
     }
 
-    fn entry_origin_key(
+    pub(super) fn entry_origin_key(
         &self,
         size: super::ScreenSize,
         provider: &'static crate::mode::MajorMode,
     ) -> Option<super::entry_view::speculative::Key> {
+        #[cfg(test)]
+        self.entry_origin_checks
+            .set(self.entry_origin_checks.get() + 1);
         if self.pending_initial_source.is_some() {
             return None;
         }
@@ -1771,14 +1778,15 @@ impl Navigation {
         entries.directory_speculation(key)
     }
 
-    pub(super) fn entry_host_applicable(&self, size: super::ScreenSize) -> bool {
-        self.entry_origin_key(size, self.major_mode()).is_some()
-    }
-
     /// Preparation starts only after successful presentation, with one job.
     #[cfg(test)]
     pub(super) fn after_entry_present(&mut self, size: super::ScreenSize) {
-        self.after_entry_present_host(size, None, true);
+        let origin = self
+            .app
+            .entries
+            .as_ref()
+            .and_then(|_| self.entry_origin_key(size, self.major_mode()));
+        self.after_entry_present_host(size, None, true, origin);
     }
 
     pub(super) fn after_entry_present_host(
@@ -1786,13 +1794,16 @@ impl Navigation {
         size: super::ScreenSize,
         overlay_entries: Option<&mut super::entry_view::EntryWindow>,
         navigation_visible: bool,
+        origin: Option<super::entry_view::speculative::Key>,
     ) {
         self.disposal.after_present();
-        let origin = self.entry_origin_key(size, self.major_mode());
         let directory = if let Some(entries) = overlay_entries.as_deref() {
             origin.and_then(|key| entries.directory_speculation(key))
         } else if navigation_visible {
-            self.directory_prefetch_key(size)
+            self.app
+                .entries
+                .as_ref()
+                .and_then(|entries| origin.and_then(|key| entries.directory_speculation(key)))
         } else {
             None
         };

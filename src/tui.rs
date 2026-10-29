@@ -4756,36 +4756,49 @@ enum EntryPoll {
     Quit,
 }
 
-fn reconcile_entry_hosts(runtime: &mut frame_state::SessionRuntime) {
-    let live = runtime
-        .navigation
-        .entry_host_applicable(runtime.frame.display.surface);
-    if !runtime.frame.input.overlay.is_none() || !live {
+fn reconcile_entry_hosts(
+    runtime: &mut frame_state::SessionRuntime,
+) -> Option<entry_view::speculative::Key> {
+    let nav_entry = runtime.navigation.app.entries.is_some();
+    let overlay_entry = matches!(runtime.frame.input.overlay, Overlay::Zoxide(_));
+    if !nav_entry && !overlay_entry {
+        return None;
+    }
+    let visible = runtime.frame.input.overlay.is_none();
+    let origin = if overlay_entry || (visible && nav_entry) {
+        runtime.navigation.entry_origin_key(
+            runtime.frame.display.surface,
+            runtime.navigation.major_mode(),
+        )
+    } else {
+        None
+    };
+    if !visible || origin.is_none() {
         if let Some(entries) = &mut runtime.navigation.app.entries {
             entries.cancel_preview_prefetch();
         }
     }
     if let Overlay::Zoxide(menu) = &mut runtime.frame.input.overlay {
-        if !live || !menu.admission_applicable(&runtime.navigation) {
+        if origin.is_none() || !menu.admission_applicable(&runtime.navigation) {
             menu.entries_mut().cancel_preview_prefetch();
+            return None;
         }
     }
+    origin
 }
 
 fn after_entry_present(runtime: &mut frame_state::SessionRuntime) {
-    reconcile_entry_hosts(runtime);
+    let origin = reconcile_entry_hosts(runtime);
     let size = runtime.frame.display.surface;
-    let live = runtime.navigation.entry_host_applicable(size);
-    let visible = runtime.frame.input.overlay.is_none() && live;
+    let visible = runtime.frame.input.overlay.is_none()
+        && (runtime.navigation.app.entries.is_none() || origin.is_some());
     let entries = match &mut runtime.frame.input.overlay {
-        Overlay::Zoxide(menu) if live && menu.admission_applicable(&runtime.navigation) => {
-            Some(menu.entries_mut())
-        }
+        Overlay::Zoxide(menu) if origin.is_some() => Some(menu.entries_mut()),
         _ => None,
     };
     runtime
         .navigation
-        .after_entry_present_host(size, entries, visible);
+        .after_entry_present_host(size, entries, visible, origin);
 }
 
 // Keep the frame-word return before layout and owner extraction.

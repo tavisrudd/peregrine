@@ -109,10 +109,15 @@ fn menu_applicability_borrows_registered_and_fallback_identity() {
                 .unwrap()
                 .buffer;
             nav.store.kill(id).unwrap();
-            assert!(!nav.entry_host_applicable(ScreenSize {
-                width: 100,
-                height: 30
-            }));
+            assert!(nav
+                .entry_origin_key(
+                    ScreenSize {
+                        width: 100,
+                        height: 30
+                    },
+                    nav.major_mode()
+                )
+                .is_none());
         }
         let (_, allocations) = crate::alloc_count::count_allocations(|| {
             for _ in 0..100 {
