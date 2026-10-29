@@ -278,6 +278,30 @@ fn warm_document_redraw_does_not_allocate() {
             (0, 0),
             "App::draw allocated at width {width}: (unchanged, paging)"
         );
+        let visible_line = app.view.source_lines[app.top].unwrap() + app.source_line_base;
+        let mut pulse_counts = [0; 2];
+        for (index, line) in [visible_line, usize::MAX].into_iter().enumerate() {
+            app.link_flash = Some(super::LinkPulse::new(line, "Section".to_owned()));
+            let set_peak = |app: &mut App| {
+                app.link_flash.as_mut().unwrap().started =
+                    Instant::now() - Duration::from_millis(300);
+            };
+            set_peak(&mut app);
+            document_frame(&mut app, &mut presenter, &mut frame, &mut painted);
+            let ((), count) = count_allocations(|| {
+                for _ in 0..FRAMES {
+                    set_peak(&mut app);
+                    document_frame(&mut app, &mut presenter, &mut frame, &mut painted);
+                }
+            });
+            assert!(app.link_flash.as_ref().unwrap().active(Instant::now()));
+            pulse_counts[index] = count;
+        }
+        assert_eq!(
+            pulse_counts,
+            [0, 0],
+            "pulse draws at width {width} (visible, offscreen)"
+        );
     }
 }
 

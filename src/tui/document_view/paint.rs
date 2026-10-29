@@ -78,11 +78,11 @@ impl App {
         let viewport = layout.rects.body.height;
         let content_top = layout.content_top(self.top);
         let now = Instant::now();
-        let pulse = self
+        let pulse_line = self
             .link_flash
             .as_ref()
             .filter(|pulse| pulse.active(now))
-            .cloned();
+            .map(|pulse| pulse.line);
         let external_menu = self.picker_rows.is_some();
         let current_line = self.current_line_frame_in(layout.active);
         // One matcher per frame, not one per row. It owns its terms, so the
@@ -155,9 +155,8 @@ impl App {
                         .map_or(row == self.cursor, |preview| {
                             preview.top + screen_row as isize == preview.cursor as isize
                         });
-                    let pulse = pulse.as_ref().filter(|pulse| {
-                        row_source_line.map(|line| line + self.source_line_base) == Some(pulse.line)
-                    });
+                    let pulsing = pulse_line.is_some()
+                        && row_source_line.map(|line| line + self.source_line_base) == pulse_line;
                     let matches = if let Some(preview) = self.viewport_preview.as_mut() {
                         let index = preview.top + screen_row as isize;
                         if let Ok(index) = usize::try_from(index) {
@@ -167,7 +166,7 @@ impl App {
                                 } else {
                                     preview.lines.get(index).map(String::as_str)
                                 };
-                            let write = if pulse.is_some() {
+                            let write = if pulsing {
                                 canvas::CanvasRegion::text_mapped
                             } else {
                                 canvas::CanvasRegion::text
@@ -194,7 +193,7 @@ impl App {
                         if position_witness.is_some()
                             || search_snapshot.is_some()
                             || line_search
-                            || pulse.is_some()
+                            || pulsing
                             || has_row_faces
                         {
                             canvas.text_mapped(y, 0, text, content_width);
@@ -246,6 +245,7 @@ impl App {
                             );
                         }
                     }
+                    let pulse = self.link_flash.as_ref().filter(|_| pulsing);
                     let pulse_columns = pulse.and_then(|pulse| canvas.pulse_columns(&pulse.needle));
                     let under = if selected {
                         current_line.draw(canvas, y, content_width);
