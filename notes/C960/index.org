@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C960
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C761 question 2026-10-27: M-z owns its entry window in the frame overlay, out of reach of Navigation::after_entry_present
 :CREATED_BY: opus-5.5-medium
@@ -11,11 +11,73 @@
 :ADDED: [2026-10-27 Tue 22:57]
 :DEPENDS_ON: C761
 :END:
+:CLOCK:
+CLOCK: [2026-10-29 Thu 09:15]--[2026-10-29 Thu 09:16] => 0:01
+CLOCK: [2026-10-29 Thu 09:16]--[2026-10-29 Thu 09:16] => 0:00
+CLOCK: [2026-10-29 Thu 09:17]--[2026-10-29 Thu 10:01] => 0:44
+CLOCK: [2026-10-29 Thu 10:02]--[2026-10-29 Thu 10:02] => 0:00
+CLOCK: [2026-10-29 Thu 10:05]--[2026-10-29 Thu 10:08] => 0:03
+CLOCK: [2026-10-29 Thu 10:09]--[2026-10-29 Thu 10:27] => 0:18
+CLOCK: [2026-10-29 Thu 10:28]--[2026-10-29 Thu 10:29] => 0:01
+CLOCK: [2026-10-29 Thu 10:29]--[2026-10-29 Thu 10:35] => 0:06
+:END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C761 [2026-10-27 Tue 22:58]
   Agent: opus-5.5-medium
   Session-ID: 709ab492-e1e9-4f79-acb0-dff21820886f
 - Card state TODO → STARTED [2026-10-29 Thu 09:15]
+  Agent: opus-5.5-medium
+  Session-ID: 247d8ca2-7c8d-4f47-b1f9-8e789f939a22
+- Clock-in [2026-10-29 Thu 09:15]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18871-c726-79c1-bdaf-367c97a64fae
+- Clock-out [2026-10-29 Thu 09:16]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18871-c726-79c1-bdaf-367c97a64fae
+- Clock-in [2026-10-29 Thu 09:16]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Clock-out [2026-10-29 Thu 09:16]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Clock-in [2026-10-29 Thu 09:17]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18871-c726-79c1-bdaf-367c97a64fae
+- Clock-out [2026-10-29 Thu 10:01]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18871-c726-79c1-bdaf-367c97a64fae
+- Clock-in [2026-10-29 Thu 10:02]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18871-c726-79c1-bdaf-367c97a64fae
+- Clock-out [2026-10-29 Thu 10:02]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18871-c726-79c1-bdaf-367c97a64fae
+- Clock-in [2026-10-29 Thu 10:05]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Clock-out [2026-10-29 Thu 10:08]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Clock-in [2026-10-29 Thu 10:09]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18871-c726-79c1-bdaf-367c97a64fae
+- Clock-out [2026-10-29 Thu 10:27]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18871-c726-79c1-bdaf-367c97a64fae
+- Clock-in [2026-10-29 Thu 10:28]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Clock-out [2026-10-29 Thu 10:29]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Clock-in [2026-10-29 Thu 10:29]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18871-c726-79c1-bdaf-367c97a64fae
+- Clock-out [2026-10-29 Thu 10:35]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18871-c726-79c1-bdaf-367c97a64fae
+- Card state STARTED → DONE [2026-10-29 Thu 10:37]
+  Note: 938ff2c6..652c5983
   Agent: opus-5.5-medium
   Session-ID: 247d8ca2-7c8d-4f47-b1f9-8e789f939a22
 :END:
@@ -110,49 +172,49 @@ selected-preview readiness or delay foreground input. No C959 accounting,
 C967 opening-freshness or unrelated frame-presentation refactor.
 
 Done when:
-- [ ] Before coding, write/stamp the Plan under the first task and report
+- [X] Before coding, write/stamp the Plan under the first task and report
   =plan:= for review. Quote the concept-search findings: Navigation owns
   after-present directory admission; EntryWindow already discovers preview
   neighbours; Preview's prepare_candidate/picker_for/make_room/Pending::resume
   already own preparation and retention; poll_frame_boundary only collects.
   Extend those owners instead of adding a second overlay implementation.
-- [ ] One successful-frame post-presentation entry point selects at most one
+- [X] One successful-frame post-presentation entry point selects at most one
   applicable host. With M-z visible, use its originating WindowRef/runtime
   witness and actual menu allocation, never a covered navigation entry's
   geometry or selection. Ordinary non-entry overlays suppress covered entry
   admission. Navigation disposal still runs after presentation even when no
   entry host is eligible; existing project-launcher speculation still works.
-- [ ] Both speculation clients share that host decision. SpeculativeOpen
+- [X] Both speculation clients share that host decision. SpeculativeOpen
   keeps its directory_matches/reconcile/finite-attempt path; Preview keeps
   its ordinary entry adapter, generation checks and shared admission. M-z's
   narrowed snapshot correctly declines directory preparation while its
   neighbour previews can run. Hidden, closed or inapplicable hosts retire
   stale work without a synchronous join; covered results cannot publish.
-- [ ] Extend the existing frame-present and zoxide fixtures with a regression
+- [X] Extend the existing frame-present and zoxide fixtures with a regression
   that fails on main: present M-z, admit/poll an idle neighbour, gate its
   foreground loader, then select that neighbour and prove the shared
   prefetched provider is painted. Prove failure on main before the fix;
   merely calling Preview directly is not an overlay-routing regression.
-- [ ] Cover no work before successful presentation, a covered x d, menu
+- [X] Cover no work before successful presentation, a covered x d, menu
   cancel/accept/reopen, changed origin/focus/closed window, selection/query,
   resize and theme invalidation, and no admission behind another overlay.
   Assert zoxide never starts ineligible parent/child directory preparation.
   Preserve existing x d and launcher directory-preparation/consumption tests
   and C761's first-frame, freshness, one-job, count and retirement assertions.
-- [ ] Add count_allocations coverage for any new per-frame routing loop;
+- [X] Add count_allocations coverage for any new per-frame routing loop;
   repeated exhausted admission remains allocation-free and starts no job.
   Reuse existing fixtures/gates and keep tests outside production modules.
-- [ ] At 100 and 54 columns, check M-z neighbour selection, search, resize,
+- [X] At 100 and 54 columns, check M-z neighbour selection, search, resize,
   cancellation and acceptance, then x d reroot/neighbour behaviour and an
   overlay covering x d. Use the private tmux and stubbed external-tool
   recipe; check text and open screenshots. Previous complete content stays
   visible until replacement is ready, with no loading state or blank flash.
-- [ ] Run exactly scripts/bench_fast.py for committed BASE/tip with its
+- [X] Run exactly scripts/bench_fast.py for committed BASE/tip with its
   interleaved A/A null, pinned user-instruction quick gate and assigned core.
   Record equivalence/regression/inconclusive and its limits. Correctness
   tests prove M-z admission; this guard checks frame/input overhead, not a
   claimed preview-latency improvement. No additional wall-time campaign.
-- [ ] Required fmt, strict clippy, focused tests and final rebased workspace
+- [X] Required fmt, strict clippy, focused tests and final rebased workspace
   tests pass; docs describe the current host boundary and each commit records
   its net line change.
 
@@ -164,37 +226,278 @@ content. A request for zoxide parent/child preparation is a separate policy
 question, not permission to change narrows_directories. Record the finite
 result after two approaches or about two hours without meeting the task gate.
 
-* TODO Host route and plan
+* DONE Host route and plan
 :PROPERTIES:
 :ID: org:01a18116-2267-7365-bdcf-873fd2f68698
 :ADDED: [2026-10-27 Tue 22:57]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-29 Thu 09:23] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18871-c726-79c1-bdaf-367c97a64fae
+:END:
 
 Map successful presentation, overlay applicability, deferred input, navigation disposal and both speculation clients. Propose one shared host/admission route and lifecycle invalidation, report Plan for review, then demonstrate the M-z routing regression on main.
 
-* TODO Shared admission
+** Plan
+:PROPERTIES:
+:ID: org:01a18872-7196-75f1-aa01-d554f26f0fe8
+:ADDED: [2026-10-29 Thu 09:16]
+:END:
+
+The successful =frame_present::publish= call in the runner precedes deferred
+link and cursor dispatch. Its current =Navigation::after_entry_present= owns
+post-presentation directory admission and disposal. =EntryWindow= already
+finds preview neighbours; =Preview= owns preparation and retention through
+=prepare_candidate=, =picker_for=, =make_room= and =Pending::resume=.
+=preview::poll_frame_boundary= only collects before composition. The concept
+search also found =SpeculativeOpen= owns the single directory ticket, finite
+attempts and reconciliation. Extend these owners, with no overlay scheduler or
+copy of loading, target construction or retention.
+
+Have one session/frame post-presentation route select the applicable host:
+no overlay permits the focused navigation entry or its existing launcher;
+an applicable zoxide menu supplies its own entries, originating window/runtime
+witness and actual menu allocation; other or inapplicable overlays permit no
+host. Always run navigation disposal. Pass the one host decision to the common
+admission controller for both clients. Cancel inactive entry preview prefetch
+and reconcile the directory ticket before any early return, so a covered or
+replaced host cannot publish stale speculative results. Keep deferred input and
+selected-preview readiness unchanged. Preserve the narrowed zoxide snapshot's
+existing refusal of directory speculation.
+
+First extend the existing frame-present and zoxide fixtures to present the menu,
+settle an idle neighbour, gate foreground loading and show that selecting it
+paints the shared prefetched provider; demonstrate the regression on main.
+Then implement the route and cover lifecycle, geometry, theme, query, selection,
+closed/focus-changed owners, overlays and exhausted allocation-free admission
+using existing gates. Retain directory and launcher consumption coverage.
+Finally perform the specified private-terminal checks at both widths, update
+routing docs, run the pinned fast instruction comparison and required checks.
+
+
+** Plan review 2026-10-29
+:PROPERTIES:
+:ID: org:01a18873-42fe-728a-89bd-39164a7eb81e
+:ADDED: [2026-10-29 Thu 09:16]
+:END:
+Verdict: proceed at base =42720130=; zero blocking defects. Plan review
+only; no builds, tests or measurements were run.
+
+Duplication first: the plan names
+[[file-rev:42720130:src/tui/navigation.rs][Navigation::after_entry_present]] as the existing admission owner to extend.
+The frame supplies one applicable host; both speculation clients consume
+that decision. Any extraction must replace that owner's routing, not leave
+a second overlay admission controller beside it. Reuse
+[[file-rev:42720130:src/tui/entry_view.rs][EntryWindow's neighbour and directory adapters]],
+[[file-rev:42720130:src/tui/preview.rs][Preview's preparation and retention]], and
+[[file-rev:42720130:src/tui/entry_view/speculative.rs][SpeculativeOpen's reconciliation and finite attempts]].
+No new scheduler, loader, cache or M-z directory-admission copy is proposed.
+
+The route remains after successful presentation, before the existing
+deferred dispatch; pre-composition collection stays separate. The plan
+covers menu allocation and originating window/runtime, suppresses covered
+navigation hosts, always performs disposal, and retires inactive work before
+early returns. Zoxide's narrowed snapshot continues declining directory
+preparation; only eligible neighbour previews gain admission.
+
+The planned main-failing regression extends frame-present/zoxide fixtures,
+presents M-z, settles speculative work, gates the foreground loader, and
+checks the selected neighbour's shared provider is painted. This exercises
+the missing host route rather than Preview alone. The lifecycle, geometry,
+theme, query, selection, overlay and exhausted-admission coverage fits the
+allowed paths and acceptance gates; existing directory/launcher coverage
+must remain. Keep the overlay-lifetime witness stop rule binding: a live
+originating window alone cannot authorize a cancelled or replaced menu.
+The other scope, readiness, input, loading-content and finite-budget stop
+rules remain binding. Terminal checks, allocation coverage, the single
+specified fast instruction guard and required checks remain implementation
+gates; this review waives none of them.
+
+The frame-present regression fails on the unchanged branch at the assertion
+that the presented zoxide menu admits its neighbour. The foreground-loader
+gate and painted-provider assertion remain in the fixture for the fix.
+
+* DONE Shared admission
 :PROPERTIES:
 :ID: org:01a184f3-5a29-710b-8a10-4c23972db0e5
 :ADDED: [2026-10-28 Wed 16:58]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-29 Thu 10:26] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18871-c726-79c1-bdaf-367c97a64fae
+:END:
 
 Pass the applicable host from the frame boundary into the common controller. Reuse EntryWindow/Preview and SpeculativeOpen, reconcile inactive owners before early returns, and preserve launcher preparation and zoxide's directory ineligibility.
 
-* TODO Lifecycle regressions
+
+** Review 2026-10-29
+:PROPERTIES:
+:ID: org:01a188a2-a94e-7154-8295-485766e665f4
+:ADDED: [2026-10-29 Thu 10:08]
+:END:
+Verdict for =accaf7fd=: fix first; two P2 defects. No second scheduler,
+loader or cache was added; the shared navigation admission controller still
+owns both clients and starts work after successful presentation.
+
+1. P2, [[file-rev:938ff2c6:src/tui.rs][tui.rs:4759-4788]] and
+   [[file-rev:938ff2c6:src/tui/navigation.rs][navigation.rs:1774-1795]]: every ordinary document/source frame now checks
+   entry applicability with no entry host present. Reconciliation constructs
+   an origin key, the outer route constructs it again, and the controller
+   constructs it a third time before checking whether a host exists or
+   speculation is disabled. Pre-composition reconciliation adds another
+   check; dirty early collection can add one too. Each check validates the
+   runtime through BufferStore membership scans and reads the theme. The
+   Copy key does not allocate or clone a path, but this is avoidable input/
+   frame work even when nothing can be admitted. First test whether there is
+   an entry host to reconcile; validate an eligible host once and reuse the
+   borrowed/Copy decision in the shared controller. Delay key construction
+   until needed. Keep unconditional post-present disposal and the existing
+   eligible launcher path, rather than skipping those with entry admission.
+   Add a no-entry fast-path regression alongside allocation checks.
+2. P2, [[file-rev:938ff2c6:src/tui/tests/frame_present.rs][frame_present.rs:2393-2458]] and
+   [[file-rev:938ff2c6:src/tui/zoxide/tests.rs][zoxide/tests.rs:88-115]]: the new frame case covers a live menu and the
+   covered-entry case covers navigation, but no routing regression starts
+   overlay speculation and then changes/closes its originating window or
+   cancels/reopens the menu before collection. The witness unit test only
+   checks predicates. Existing selection/query/resize/theme and acceptance
+   tests do not exercise this new host-reconciliation route. Extend the same
+   menu/frame fixture with those ownership transitions and assert stale
+   results cannot be retained or painted, jobs retire, and replacement
+   admission waits for its successful presentation. Preserve the existing
+   gated foreground/paint and directory-ineligibility assertions.
+
+Performance detail: unchanged directory admission compares a borrowed key
+before making owned paths; successful matches avoid DirectoryKey cloning.
+An exhausted Preview reuses its existing generation/retention bookkeeping.
+Covered hosts currently also call cancel_prefetch repeatedly, retaining over
+up to the existing cache bound each time. Reconcile once on applicability
+change, or use a bounded pending-state guard, rather than repeating settled
+retirement work. Menu capture_origin creates its witness only at opening;
+per-frame witness matching borrows it. There is no new per-frame path clone,
+heap allocation or synchronous join on the inspected steady paths.
+
+The recorded +0.17% to +0.25% instruction regressions in four workloads are
+not a pass, and two inconclusive/null failures establish no equivalence.
+The comparison predates the final rebase. The repeated checks above are a
+concrete removable cost; inspection does not attribute a precise fraction
+of the measured delta to them. Fix that cost before accepting the regression;
+no new measurements were run in this review.
+
+The gated M-z regression failed when overlay admission was disconnected and
+passed after restoration; this verifies the missing-route mechanism behind
+the recorded main failure. It exercises successful/failed presentation,
+shared prefetched-provider painting, exhausted zero-allocation admission and
+zoxide directory ineligibility. The debug build, fmt and diff whitespace
+checks passed. Source mutation was restored. Full workspace/clippy validation
+was not independently rerun.
+
+Private-terminal checks at 100 and 54 columns exercised neighbour selection,
+query, cancel/reopen, acceptance into directory mode and M-x covering that
+entry. All four screenshots were opened: desktop side preview and phone
+above-preview allocations aligned, with expected selections and directory
+content. These observations do not prove every intermediate frame is free
+of flashes; the patch introduces no loading-content path. No separate
+pre-existing finding.
+
+
+** Re-review 2026-10-29
+:PROPERTIES:
+:ID: org:01a188b5-9180-705a-a50b-8a9047c90a31
+:ADDED: [2026-10-29 Thu 10:29]
+:END:
+Verdict for fix round =625b6d38= over =938ff2c6=: fix first. Both original
+findings are addressed; one new P2 test-setup duplication remains. This is a
+narrow code re-review; no builds, tests, terminal runs or measurements were
+repeated. The supervisor has accepted the fast guard; it is not a blocker
+in this verdict.
+
+1. P2, [[file-rev:625b6d38:src/tui/tests/frame_present.rs][frame_present.rs:2485-2494 and 2523-2532]]: both new lifecycle loops copy
+   installation, successful presentation, gate setup, admission and waiting
+   for the same neighbour job. The menu constructor is shared, but the gated
+   admission fixture is duplicated. Extend that fixture with an operation
+   that presents/admit-starts a gated neighbour and returns its gate; reuse
+   it in both loops. Keep all origin/focus/closed/cancel-reopen and
+   selection/query/resize/theme assertions, including stale-retention
+   rejection and the replacement's presentation boundary.
+
+Resolved original finding 1: reconciliation returns before origin validation
+when neither entry host exists, the controller no longer constructs its own
+unconditional key, and an applicable host's Copy key is passed once. Ordinary
+no-entry/default-disabled frames retain disposal without runtime-key lookup.
+The opt-in launcher still uses its existing admission path. Settled preview
+cancellation now checks one owner-held flag before visiting retained items.
+The new no-entry test checks both zero origin validations and allocations;
+no second admission owner, cache or scheduler appeared.
+
+Resolved original finding 2: the existing isolated frame test and extracted
+menu fixture now exercise gated owner transitions through reconciliation
+before collection, release of obsolete work, and presentation before reopened
+admission. They retain the original prefetched-provider painting test and
+add selection/query/geometry/theme invalidation. The common entry poll path
+retires pending speculative work while replacement rows are unresolved,
+rather than letting an old result enter retention. Inspection found no new
+production defect in these changes. Formatting and diff whitespace checks
+passed.
+
+* DONE Lifecycle regressions
 :PROPERTIES:
 :ID: org:01a184f3-5a29-710b-8a10-4c220be8fdd2
 :ADDED: [2026-10-28 Wed 16:58]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-29 Thu 10:26] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18871-c726-79c1-bdaf-367c97a64fae
+:END:
 
 Extend frame/entry/zoxide fixtures for hidden hosts, cancellation, stale identity, geometry and exhausted idle admission; retain x d acceptance and source/document preview assertions.
 
-* TODO Acceptance evidence
+The frame regression presents the zoxide menu before admitting its neighbour,
+holds foreground loading and checks that the prepared provider is painted at
+both widths. It checks failed presentation, exhausted admission and directory
+ineligibility. The covered-entry fixture checks retirement and allocation-free
+idle routing; the menu witness test rejects a replaced or dead runtime. The
+existing preview and menu tests retain query, geometry, theme and acceptance
+coverage.
+
+The frame route now skips runtime-key checks without an entry host, and
+covered previews retire speculative products once. The gated overlay fixture
+covers origin, focus and window loss, cancel/reopen, selection, query, resize
+and theme changes. Pending entry rows retire an old neighbour before collection.
+
+The overlay lifecycle cases share the gated-neighbour fixture, preserving the
+owner transition, invalidation and replacement-presentation assertions.
+
+* DONE Acceptance evidence
 :PROPERTIES:
 :ID: org:01a184f3-5a29-710b-8a10-4c2152748063
 :ADDED: [2026-10-28 Wed 16:58]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-29 Thu 10:26] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18871-c726-79c1-bdaf-367c97a64fae
+- State "TODO"       from "DONE" [2026-10-29 Thu 10:26] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18871-c726-79c1-bdaf-367c97a64fae
+- State "DONE"       from "TODO" [2026-10-29 Thu 10:27] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18871-c726-79c1-bdaf-367c97a64fae
+:END:
 
 Complete 100/54 terminal checks, the single fast instruction comparison, required checks and doc updates; record outcomes and limits before reporting ready.
+
+Private terminal checks at 100 and 54 columns showed the selected zoxide
+neighbour and its directory preview, search, cancellation, acceptance,
+directory rerooting and a command palette covering a directory entry. Opened
+screenshots showed the expected wide and phone layouts. The preview tests hold
+foreground work to check that the previous complete provider remains visible;
+the terminal observations are not a complete frame-by-frame flash audit.
+
+Fast guard: inconclusive; five workloads pass, desktop statistics lacks A/A power.
+Measured =c9bac21e=; C834 landed during the run, before the final rebase.
 
 * COMMENT grooming
 :PROPERTIES:
