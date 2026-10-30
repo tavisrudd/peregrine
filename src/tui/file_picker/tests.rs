@@ -2862,3 +2862,36 @@ fn scope_label_is_cached_per_root_width_and_hidden_flag() {
     assert!(!moved.contains("SENTINEL"), "{moved:?}");
     assert!(moved.contains("gamma-directory"), "{moved:?}");
 }
+
+#[test]
+fn include_listing_rejects_oversized_file() {
+    let root = toggle_fixture("include-oversized");
+    let include = root.join(".fzfxinclude");
+    fs::write(&include, vec![b'x'; 1024 * 1024 + 1]).unwrap();
+    let error = super::include_listing(
+        &crate::worker::WorkerPermit::for_test(),
+        &root,
+        &include,
+        false,
+    )
+    .unwrap_err();
+    assert!(error.contains("byte limit"), "{error}");
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn include_entries_stop_between_path_probes() {
+    let root = toggle_fixture("include-cancel");
+    let mut checks = 0;
+    let result = super::include_entries(&root, "top.md\nnotes\ntop.md\n", || {
+        checks += 1;
+        if checks == 2 {
+            Err("cancelled".to_owned())
+        } else {
+            Ok(())
+        }
+    });
+    assert_eq!(result.unwrap_err(), "cancelled");
+    assert_eq!(checks, 2);
+    fs::remove_dir_all(root).unwrap();
+}

@@ -12,7 +12,7 @@
 //! Directories without ignore files or a repository add no frame. The scanner
 //! passes what the directory's own listing showed, so names it proves absent
 //! cost no probe.
-use crate::platform::ffi::OsStrExt;
+use crate::{platform::ffi::OsStrExt, worker::WorkerPermit};
 use ignore::{
     gitignore::{Gitignore, GitignoreBuilder},
     Match,
@@ -131,7 +131,7 @@ pub(super) struct Rules {
 
 impl Rules {
     /// Load the global excludes file and every directory above `root` once.
-    pub(super) fn load(root: &Path, no_ignore: bool) -> Self {
+    pub(super) fn load(root: &Path, no_ignore: bool, permit: &WorkerPermit) -> Self {
         let mut rules = Self {
             enabled: !no_ignore,
             frames: Vec::new(),
@@ -146,7 +146,9 @@ impl Rules {
         // The walker matched the global file relative to the process working
         // directory and ignored it when that is unknown.
         if let Ok(cwd) = std::env::current_dir() {
-            rules.global = GitignoreBuilder::new(cwd).build_global().0;
+            if let Some(path) = ignore::gitignore::gitconfig_excludes_path() {
+                rules.global = load_file(&path, &cwd, &mut false, permit);
+            }
         }
         // Without a canonical root the walker added no parent rules at all.
         let Ok(canonical) = root.canonicalize() else {
@@ -155,7 +157,10 @@ impl Rules {
         let ancestors: Vec<&Path> = canonical.ancestors().skip(1).collect();
         let mut parent = FrameRef(None);
         for ancestor in ancestors.into_iter().rev() {
-            parent = rules.push_frame(ancestor, parent, true, &ListedNames::unknown());
+            if permit.cancelled() {
+                break;
+            }
+            parent = rules.push_frame(ancestor, parent, true, &ListedNames::unknown(), permit);
         }
         rules.root_frame = parent;
         let above_root_rules = rules.frames.iter().any(|frame| {
@@ -196,11 +201,12 @@ impl Rules {
         directory: &Path,
         inherited: FrameRef,
         listed: &ListedNames,
+        permit: &WorkerPermit,
     ) -> FrameRef {
         if !self.enabled {
             return inherited;
         }
-        self.push_frame(directory, inherited, false, listed)
+        self.push_frame(directory, inherited, false, listed, permit)
     }
 
     fn push_frame(
@@ -209,6 +215,7 @@ impl Rules {
         parent: FrameRef,
         above_root: bool,
         listed: &ListedNames,
+        permit: &WorkerPermit,
     ) -> FrameRef {
         // One reused probe path: a directory without ignore files costs no
         // allocation once the buffer is warm. Each probe is the same call the
@@ -231,13 +238,13 @@ impl Rules {
         let mut error = false;
         let ignore = if listed.may_hold(IgnoreName::Ignore) {
             probe.set_file_name(".ignore");
-            load_file(probe, &mut error)
+            load_file(probe, Path::new("."), &mut error, permit)
         } else {
             Gitignore::empty()
         };
         let git_ignore = if listed.may_hold(IgnoreName::GitIgnore) {
             probe.set_file_name(".gitignore");
-            load_file(probe, &mut error)
+            load_file(probe, Path::new("."), &mut error, permit)
         } else {
             Gitignore::empty()
         };
@@ -245,8 +252,13 @@ impl Rules {
         // the real directory through its common directory.
         let git_exclude = match git_type {
             None => Gitignore::empty(),
-            Some(file_type) => match git_common_directory(directory, file_type) {
-                Ok(git_directory) => load_file(&git_directory.join("info/exclude"), &mut error),
+            Some(file_type) => match git_common_directory(directory, file_type, permit) {
+                Ok(git_directory) => load_file(
+                    &git_directory.join("info/exclude"),
+                    Path::new("."),
+                    &mut error,
+                    permit,
+                ),
                 Err(failed) => {
                     error |= failed;
                     Gitignore::empty()
@@ -279,18 +291,37 @@ impl Rules {
     }
 }
 
-/// The ignore file at `path`; a missing file is no rules. The rules are
-/// compiled with the root `.`, for which the crate's matcher strips nothing:
-/// the caller matches each path relative to the file's directory itself.
-fn load_file(path: &Path, error: &mut bool) -> Gitignore {
-    if !path.exists() {
-        return Gitignore::empty();
-    }
-    let mut builder = GitignoreBuilder::new(".");
-    // The builder keeps every well-formed line when others fail to compile, so
-    // a malformed glob needs no handling beyond not counting as a read error.
-    if let Some(failure) = builder.add(path) {
-        *error |= !failure.is_io() && !only_malformed_globs(&failure);
+/// Maximum bytes retained from one rule or repository sidecar.
+const SIDECAR_BYTES: usize = 1024 * 1024;
+
+/// Compile a bounded rule file; the caller supplies the matcher root.
+fn load_file(path: &Path, root: &Path, error: &mut bool, permit: &WorkerPermit) -> Gitignore {
+    let snapshot = match crate::loading::read_file_snapshot_bounded(path, permit, SIDECAR_BYTES) {
+        Ok(snapshot) => snapshot,
+        Err(failure) => {
+            *error |= crate::loading::snapshot_error(&failure).is_some();
+            return Gitignore::empty();
+        }
+    };
+    let mut builder = GitignoreBuilder::new(root);
+    // Match the builder's line-by-line UTF-8 and first-line BOM handling.
+    for (index, line) in std::io::Cursor::new(&snapshot.bytes[..])
+        .lines()
+        .enumerate()
+    {
+        if permit.cancelled() {
+            break;
+        }
+        let Ok(line) = line else {
+            break;
+        };
+        let line = if index == 0 {
+            line.trim_start_matches('\u{feff}')
+        } else {
+            &line
+        };
+        // Malformed globs are skipped while valid lines remain in the builder.
+        let _ = builder.add_line(Some(path.to_owned()), line);
     }
     match builder.build() {
         Ok(rules) => rules,
@@ -301,41 +332,35 @@ fn load_file(path: &Path, error: &mut bool) -> Gitignore {
     }
 }
 
-/// Whether every failure in `error` is a glob that did not compile.
-fn only_malformed_globs(error: &ignore::Error) -> bool {
-    match error {
-        ignore::Error::Partial(errors) => errors.iter().all(only_malformed_globs),
-        ignore::Error::WithLineNumber { err, .. }
-        | ignore::Error::WithPath { err, .. }
-        | ignore::Error::WithDepth { err, .. } => only_malformed_globs(err),
-        ignore::Error::Glob { .. } => true,
-        _ => false,
-    }
-}
-
-/// The repository directory holding `info/exclude`, as the walker resolved it:
-/// `Err(true)` is a reported error and `Err(false)` a silently skipped file.
-fn git_common_directory(directory: &Path, git_type: FileType) -> Result<PathBuf, bool> {
+/// Resolve the repository's common directory using bounded regular files.
+fn git_common_directory(
+    directory: &Path,
+    git_type: FileType,
+    permit: &WorkerPermit,
+) -> Result<PathBuf, bool> {
     let git = directory.join(".git");
     if !git_type.is_file() {
         return Ok(git);
     }
-    let first_line = |file: std::fs::File| -> Result<String, bool> {
-        match std::io::BufReader::new(file).lines().next() {
-            Some(Ok(line)) => Ok(line),
-            Some(Err(_)) => Err(true),
-            None => Err(false),
-        }
-    };
-    let line = first_line(std::fs::File::open(&git).map_err(|_| true)?)?;
+    let snapshot = crate::loading::read_file_snapshot_bounded(&git, permit, SIDECAR_BYTES)
+        .map_err(|_| true)?;
+    let line = std::io::Cursor::new(&snapshot.bytes[..])
+        .lines()
+        .next()
+        .ok_or(false)?
+        .map_err(|_| true)?;
     let Some(real) = line.strip_prefix("gitdir: ") else {
         return Err(false);
     };
     let real = PathBuf::from(real);
-    let Ok(file) = std::fs::File::open(real.join("commondir")) else {
-        return Err(false);
-    };
-    let common = first_line(file)?;
+    let snapshot =
+        crate::loading::read_file_snapshot_bounded(&real.join("commondir"), permit, SIDECAR_BYTES)
+            .map_err(|_| false)?;
+    let common = std::io::Cursor::new(&snapshot.bytes[..])
+        .lines()
+        .next()
+        .ok_or(false)?
+        .map_err(|_| true)?;
     Ok(if common.starts_with('.') {
         real.join(common)
     } else {

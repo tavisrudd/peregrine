@@ -1933,3 +1933,37 @@ fn content_excerpts_align_with_a_responsive_gap_and_unicode_match_offsets() {
         assert!(starts.windows(2).all(|pair| pair[0] == pair[1]));
     }
 }
+
+#[test]
+fn fifo_ignore_does_not_block_directory_scan() {
+    use std::os::unix::ffi::OsStrExt;
+    let tree = Tree::new();
+    tree.file("visible.rs");
+    let fifo = std::ffi::CString::new(tree.0.join(".gitignore").as_os_str().as_bytes()).unwrap();
+    assert_eq!(unsafe { libc::mkfifo(fifo.as_ptr(), 0o600) }, 0);
+    let root = tree.0.clone();
+    let (send, recv) = std::sync::mpsc::channel();
+    let job = crate::worker::WorkerJob::spawn("fifo ignore scan", move |permit| {
+        send.send(Facts::scan(&root, Policy::default(), Limits::default(), permit).is_ok())
+            .unwrap();
+        Ok(())
+    });
+    assert!(recv
+        .recv_timeout(std::time::Duration::from_secs(3))
+        .unwrap());
+    drop(job);
+}
+
+#[test]
+fn oversized_ignore_file_is_not_applied() {
+    let tree = Tree::new();
+    fs::create_dir(tree.0.join(".git")).unwrap();
+    tree.file("visible.rs");
+    fs::write(
+        tree.0.join(".gitignore"),
+        format!("visible.rs\n{}", "#".repeat(1024 * 1024)),
+    )
+    .unwrap();
+    let facts = tree.facts();
+    assert!((1..facts.len()).any(|entry| facts.label(entry) == "visible.rs"));
+}

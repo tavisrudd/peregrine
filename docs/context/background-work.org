@@ -81,6 +81,12 @@ so it includes clients attached during the earlier run. Discovery and refresh
 commands share a two-second budget and the worker permit's cancellation and
 child reaping. Session teardown drops the job and cancels its running child.
 
+Directory scans and project listings read ignore rules and listing sidecars
+through the shared bounded regular-file snapshot on their worker. Each sidecar
+is limited to 1 MiB; oversized files are rejected. Ignore compilation and
+include entry probes check the worker permit between entries. Git configuration
+path discovery remains owned by the ignore dependency.
+
 * Modules
 Ordinary =Retired= values share one retirement drain. Enqueue and the drain's
 empty-to-idle transition use the same lock; the worker detaches groups of at

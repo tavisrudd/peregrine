@@ -1437,30 +1437,48 @@ fn include_listing(
     include_file: &Path,
     hidden: bool,
 ) -> Result<(Vec<PathBuf>, bool), String> {
-    let source = std::fs::read_to_string(include_file).map_err(|error| {
+    let snapshot = crate::loading::read_file_snapshot_bounded(include_file, permit, 1024 * 1024)
+        .map_err(|error| {
+            format!(
+                "Could not read {}: {error}",
+                display_home_path(include_file)
+            )
+        })?;
+    let source = snapshot.bytes.text().map_err(|error| {
         format!(
             "Could not read {}: {error}",
             display_home_path(include_file)
         )
     })?;
-    // Entries are normalized, so `../proj/notes`, `/abs/proj/notes` and
-    // `notes` for the same directory list its files once.
-    let mut include_paths: Vec<PathBuf> = source
-        .lines()
-        .map(str::trim)
-        .filter(|line| !line.is_empty() && !line.starts_with('#'))
-        .map(|line| {
-            let path = normalize_lexically(&root.join(line));
-            path.strip_prefix(root).map_or(path.clone(), Path::to_owned)
-        })
-        .filter(|path| root.join(path).exists())
-        .collect();
+    let mut include_paths = include_entries(root, source, || permit.check())?;
     include_paths.sort();
     include_paths.dedup();
     if include_paths.is_empty() {
         return Ok((Vec::new(), false));
     }
     rg_files(permit, root, &include_paths, true, hidden)
+}
+
+/// Normalize and validate entries, checking cancellation before each path probe.
+fn include_entries(
+    root: &Path,
+    source: &str,
+    mut check: impl FnMut() -> Result<(), String>,
+) -> Result<Vec<PathBuf>, String> {
+    let mut paths = Vec::new();
+    for line in source.lines() {
+        check()?;
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let path = normalize_lexically(&root.join(line));
+        let path = path.strip_prefix(root).map_or(path.clone(), Path::to_owned);
+        if root.join(&path).exists() {
+            paths.push(path);
+        }
+    }
+    Ok(paths)
 }
 
 /// Lists files under `root` with `rg`. The flag is true when the run hit its

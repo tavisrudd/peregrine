@@ -79,7 +79,8 @@ impl Scanner {
         if limits.nodes == 0 || label + std::mem::size_of::<Node>() > limits.bytes {
             return Err("Directory limits cannot hold the root".to_owned());
         }
-        let rules = Rules::load(root, policy.no_ignore);
+        let rules = Rules::load(root, policy.no_ignore, permit);
+        permit.check()?;
         Ok(Self {
             facts,
             limits,
@@ -462,7 +463,8 @@ fn hold_and_resolve(
     if readable && entries.peek().is_none() {
         listed.set_complete();
     }
-    *frame = rules.enter(path, *frame, &listed);
+    *frame = rules.enter(path, *frame, &listed, permit);
+    permit.check()?;
     matcher.prepare(rules, *frame, path, root);
     Ok(())
 }

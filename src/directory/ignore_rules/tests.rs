@@ -47,3 +47,29 @@ fn relative_start_matches_the_crate_root_stripping() {
         "the cases must exercise matching rules: {checked}"
     );
 }
+
+#[test]
+fn bounded_rule_lines_match_builder_for_bom_invalid_utf8_and_trailing_cr() {
+    let tree = super::super::tests::Tree::new();
+    let path = tree.0.join("rules");
+    for bytes in [
+        &b"\xef\xbb\xbf*.log\n[bad\n!keep.log\n"[..],
+        &b"*.log\n\xff\n!keep.log\n"[..],
+        &b"name\\ \r"[..],
+        &b"name\\ \r\n"[..],
+    ] {
+        std::fs::write(&path, bytes).unwrap();
+        let mut expected = GitignoreBuilder::new(".");
+        let _ = expected.add(&path);
+        let expected = expected.build().unwrap();
+        let actual = load_file(&path, Path::new("."), &mut false, &WorkerPermit::for_test());
+        for name in ["test.log", "keep.log", "name", "name "] {
+            let left = expected.matched(name, false);
+            let right = actual.matched(name, false);
+            assert_eq!(
+                (left.is_ignore(), left.is_whitelist()),
+                (right.is_ignore(), right.is_whitelist())
+            );
+        }
+    }
+}
