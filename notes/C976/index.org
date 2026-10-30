@@ -1,0 +1,68 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C976
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C862 review 2026-10-29: pre-existing, rg subprocess opens a FIFO .gitignore and waits until the scan deadline
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 84be6448-81b9-4be4-a2f9-cd434ff66c9a
+:ID: org:01a18a71-305a-7379-b69d-ed2cdb8a7a33
+:ADDED: [2026-10-29 Thu 18:33]
+:END:
+#+title: C976 — Project file picker rg waits on a FIFO ignore file
+#+date: 2026-10-29
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a18a71-305a-7379-b69d-ed2b798c5fe0
+:ADDED: [2026-10-29 Thu 18:33]
+:END:
+
+Where: the named project file picker (=find-project-file=) and every other
+picker that lists files through the shared =rg= listing command.
+
+Today: the listing runs =rg --files= in the project root through
+[[file-rev:365af9a9:src/paths.rs][file_listing_command]]. When a =.gitignore=
+(or another ignore file =rg= reads) is a FIFO, =rg= opens it and blocks with
+no writer. The picker waits until its existing scan deadline, then shows a
+partial-list timeout. The directory scanner no longer hangs on such a file
+(C862 bounded its own rule reads), so only the =rg= path still waits.
+
+Why it matters: a stray FIFO in a project costs the full scan deadline on
+every project listing and leaves an incomplete list.
+
+Target: the listing finishes promptly and complete when an ignore file is a
+FIFO or other non-regular file, either by detecting it before running =rg=
+or by an =rg= option that avoids the blocking open, without changing ignore
+semantics for regular files.
+
+Reuse: the shared listing command above; the bounded regular-file snapshot
+reader C862 used for rule files; =WorkerPermit::run=, which already enforces
+the deadline.
+
+Origin: pre-existing limitation found by the C862 review (2026-10-29).
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a18a71-305a-7379-b69d-ed2aeb3acf6a
+:ADDED: [2026-10-29 Thu 18:33]
+:END:
+
+Needs refinement into allowed paths, Done when and Stop rules before
+dispatch. Out of scope: the directory scanner (fixed by C862) and Git
+configuration discovery (C975).
+
+* TODO Project file picker rg waits on a FIFO ignore file
+:PROPERTIES:
+:ID: org:01a18a71-305a-7379-b69d-ed294285d444
+:ADDED: [2026-10-29 Thu 18:33]
+:END:
+
+Refine this headline into a short, concrete outcome or unit of work before
+dispatch. Put dependencies in Context and detailed steps and the stopping
+condition in this task body.
+
+Keep task notes under the relevant TODO heading. Add reports and pinned
+=file-rev:= links here as work proceeds.

@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C862
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C849 perf sweep finding (2026-10-21)
 :CREATED_BY: opus-5.5-medium
@@ -10,10 +10,58 @@
 :ID: org:01a1621c-9c1a-77f9-8cbc-3aca6706674b
 :ADDED: [2026-10-21 Wed 22:36]
 :END:
+:CLOCK:
+CLOCK: [2026-10-29 Thu 17:40]--[2026-10-29 Thu 17:40] => 0:00
+CLOCK: [2026-10-29 Thu 17:40]--[2026-10-29 Thu 17:43] => 0:03
+CLOCK: [2026-10-29 Thu 17:43]--[2026-10-29 Thu 18:04] => 0:21
+CLOCK: [2026-10-29 Thu 18:04]--[2026-10-29 Thu 18:08] => 0:04
+CLOCK: [2026-10-29 Thu 18:09]--[2026-10-29 Thu 18:31] => 0:22
+CLOCK: [2026-10-29 Thu 18:31]--[2026-10-29 Thu 18:32] => 0:01
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-29 Thu 17:39]
   Agent: opus-5.5-medium
   Session-ID: 247d8ca2-7c8d-4f47-b1f9-8e789f939a22
+- Clock-in [2026-10-29 Thu 17:40]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18a3f-db52-75a1-8a72-fa9c668e9796
+- Clock-out [2026-10-29 Thu 17:40]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18a3f-db52-75a1-8a72-fa9c668e9796
+- Clock-in [2026-10-29 Thu 17:40]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Clock-out [2026-10-29 Thu 17:43]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Clock-in [2026-10-29 Thu 17:43]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18a3f-db52-75a1-8a72-fa9c668e9796
+- Clock-out [2026-10-29 Thu 18:04]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18a3f-db52-75a1-8a72-fa9c668e9796
+- Clock-in [2026-10-29 Thu 18:04]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18a43-449d-7523-ad67-6bb635288205
+- Clock-out [2026-10-29 Thu 18:08]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18a43-449d-7523-ad67-6bb635288205
+- Clock-in [2026-10-29 Thu 18:09]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18a3f-db52-75a1-8a72-fa9c668e9796
+- Clock-out [2026-10-29 Thu 18:31]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18a3f-db52-75a1-8a72-fa9c668e9796
+- Clock-in [2026-10-29 Thu 18:31]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18a43-449d-7523-ad67-6bb635288205
+- Clock-out [2026-10-29 Thu 18:32]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18a43-449d-7523-ad67-6bb635288205
+- Card state STARTED → DONE [2026-10-29 Thu 18:33]
+  Note: cbd4eaa4 ba3175cc 365af9a9
+  Agent: opus-5.5-medium
+  Session-ID: 84be6448-81b9-4be4-a2f9-cd434ff66c9a
 :END:
 #+title: C862 — Bounded reads for ignore rules and listing sidecars
 #+date: 2026-10-21
@@ -67,24 +115,232 @@ Out of scope: the related-root sidecar and root discovery (C539),
 directory query and projection walks (C714, C717), ignore semantics.
 
 Done when:
-- [ ] A regression that fails on main scans a directory whose =.gitignore=
+- [X] A regression that fails on main scans a directory whose =.gitignore=
   is a FIFO and requires the scan to finish (skipping or reporting the
   file) without a writer.
-- [ ] Oversized rule and include files are rejected or truncated at a
+- [X] Oversized rule and include files are rejected or truncated at a
   stated byte budget, and cancellation between include entries ends the
   job (bounded-work assertion).
-- [ ] Ignore precedence and malformed-glob handling are unchanged; the
+- [X] Ignore precedence and malformed-glob handling are unchanged; the
   existing scan tests pass.
 
 Stop and record if: =GitignoreBuilder= cannot take rules from memory with
 the same path semantics; record the API gap before writing a parser.
 
-* TODO Sidecars through the bounded reader
+* DONE Sidecars through the bounded reader
 :PROPERTIES:
 :ID: org:01a1621d-142c-7458-96cf-8fbabb27cdfb
 :ADDED: [2026-10-21 Wed 22:37]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-29 Thu 18:31] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18a3f-db52-75a1-8a72-fa9c668e9796
 :END:
 
 Read each sidecar with the shared bounded regular-file reader under the
 scan's permit and feed the text to the ignore builder; poll the permit
 between include entries.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a18a40-6d5e-708f-b894-68b18107877f
+:ADDED: [2026-10-29 Thu 17:40]
+:END:
+The shared owner is =read_file_snapshot_bounded= in
+[[file-rev:206fe05f:src/loading.rs][loading]]: it checks regular files, snapshot identity, size and the
+worker permit. The directory content query, link resolver and picker already
+use it; =read_file_prefix= serves a different prefix-only contract.
+
+[[file-rev:206fe05f:src/directory/ignore_rules.rs][Rules]] owns ignore precedence and currently uses =GitignoreBuilder::add=
+and =build_global=; the builder exposes =add_line= with the source path.
+Pass the scan permit into that owner and use the shared snapshot for rule
+files, retaining the builder's line, BOM, malformed-glob and path behavior.
+Resolve global excludes with the crate's existing path discovery and feed the
+result through the same owner. That discovery itself reads Git configuration
+inside the dependency; assess this scope boundary during review. Read =.git=
+and =commondir= through the same snapshot before taking their first lines.
+
+[[file-rev:206fe05f:src/tui/file_picker.rs][include_listing]] owns include entry normalization and listing; replace its
+read with the shared snapshot and check cancellation between entries. Reject
+sidecars over a stated 1 MiB limit. Preserve existing error and missing-file
+policies, and add focused FIFO, size, cancellation and ignore semantics tests
+using existing fixtures. Update the background-work context.
+
+Run focused tests, formatting, clippy and the full workspace gate. Use the
+fast instruction guard pinned to core 17 for the background scan change;
+check visible picker behavior at 100 and 54 columns in the private terminal
+if the error presentation changes. Record the comparison and limitations.
+
+** Plan review 2026-10-29
+:PROPERTIES:
+:ID: org:01a18a43-10d6-77bd-a482-282470222900
+:ADDED: [2026-10-29 Thu 17:43]
+:END:
+Accept the bounded-sidecar plan at =ddd9e8e4=; no defects found. No builds or
+measurements. Global Git configuration discovery belongs on a separate card.
+
+The selected global excludes file remains in scope, alongside local ignore
+files, info/exclude, .git, commondir and .fzfxinclude. Their bytes must come from
+loading::read_file_snapshot_bounded under the scan permit, with the stated
+1 MiB budget. Reuse SnapshotError::TooLarge and its typed inspection; do not
+add a second reader, limit-error type or string-matched error classification.
+Keep the existing per-scan handling of missing/unreadable rule files and the
+include failure notice that preserves the main listing. Cancellation must
+propagate as job cancellation rather than becoming a skipped-rule error or
+successful partial include result.
+
+GitignoreBuilder::add_line accepts the original source path, so the rule-file
+API stop is not currently triggered. Feed it bounded in-memory lines through
+one Rules ingestion owner, preserving precedence, first-line BOM handling,
+line endings, malformed-glob skipping and valid rules before a later decoding
+error. For .git and commondir, preserve their first-line interpretation rather
+than rejecting a valid first line solely because later bytes are not UTF-8.
+Poll the permit between rule lines, ancestor frames and include entries, before
+the next path probe. Preserve the existing parser and path-resolution rules.
+
+The dependency's gitconfig_excludes_path is not a pure path query: it opens
+GIT_CONFIG_GLOBAL, home/XDG and system Git configuration internally and reads
+their contents without a permit or byte bound. Its parsing helpers are private.
+Fixing that discovery safely needs a separate API/parser decision; copying its
+Git-config grammar here would violate this card's scope and duplication rule.
+Keep discovery behavior unchanged, record this exact residual limitation for
+the follow-up, and do not claim all configuration reads are bounded. Do not use
+build_global/add to reopen an excludes file after admitting its bounded bytes.
+
+Extend the existing scan, ignore and include fixtures for FIFO rejection,
+oversized files and cancellation between include entries. The FIFO main
+negative control must fail finitely and clean up its blocked worker/process;
+it must not leave the test runner stranded. Assert scan error/notice behavior,
+ignore precedence and malformed-glob parity, and count work after cancellation.
+The proposed docs, code checks and fast guard remain appropriate; use isolated
+fixtures for configuration/environment cases and the prescribed UI checks if
+presentation changes.
+
+** Result
+:PROPERTIES:
+:ID: org:01a18a51-5d1b-7411-bc4b-efc8679ca541
+:ADDED: [2026-10-29 Thu 17:59]
+:END:
+Rule files, Git directory sidecars and project includes use the shared
+regular-file snapshot with a 1 MiB per-file ceiling. Include entry probes
+check cancellation between entries; rules retain the ignore builder's line
+semantics. The FIFO, oversized files, cancellation and existing precedence
+and malformed-glob cases pass. The complete workspace suite passes at
+=cbd4eaa4=.
+
+At 100 and 54 columns, the directory remained usable with a FIFO ignore
+file, including search and preview. The project picker retained its listing
+and displayed the oversized include error at both widths; screenshots were
+opened and inspected. Git configuration path discovery stays outside this
+card, as directed in plan review.
+
+The core 17 fast instruction guard comparing =f0e3bc58= and =cbd4eaa4=
+was inconclusive. The narrow statistics case did not establish equivalence
+within 1%; its median candidate/control ratio was 0.9993 and its A/A median
+was 0.9994. The guard reported no statistically significant regression.
+This is an input-path guard, not a direct sidecar scan measurement. No extra
+rounds were run.
+
+** Review 2026-10-29
+:PROPERTIES:
+:ID: org:01a18a5a-2b88-7369-9aea-7caedc598e2e
+:ADDED: [2026-10-29 Thu 18:08]
+:END:
+Verdict: =cbd4eaa4= fix first; two defects.
+
+1. P2, [[file-rev:cbd4eaa4:src/directory/tests.rs][FIFO regression]], lines 1942-1954: the new CString/mkfifo setup
+   duplicates the existing =crate::loading::fifo= fixture. On the broken
+   reader, the timeout panics while the scan worker remains blocked in
+   FIFO open; dropping its job cannot cancel that syscall. Reuse the FIFO
+   helper and ensure the negative-control failure unblocks and drains the
+   worker before asserting, or confines it to an isolated process which
+   is reaped. Keep the existing Tree fixture.
+2. P2, [[file-rev:cbd4eaa4:src/directory/ignore_rules.rs][load_file]], lines 315-324: a rule file containing a malformed
+   glob followed by invalid UTF-8 changes error reporting. For example,
+   bytes =[bad\n\xff\n= made the old builder return a Partial error
+   containing both Glob and Io; the previous error policy marked discovery
+   unreadable. The new loop discards the glob error and silently breaks on
+   decoding failure, leaving =error= false. Preserve that combined-error
+   classification while retaining valid rules, and extend the parity
+   fixture to compare the error flag as well as matches for combined
+   malformed/decoding input.
+
+The production paths share =read_file_snapshot_bounded= with a 1 MiB
+ceiling; there is no second reader. File-picker changes stay within include
+entry handling. BOM, CRLF, valid-rule retention, source paths, precedence
+and cancellation propagation otherwise match the intended contracts.
+The include cancellation test bounds checks between entries. The oversized
+rule and include assertions distinguish the old unlimited readers.
+
+The debug UI build passed. At 100 and 54 columns, a directory with FIFO
+ignore rules remained searchable with a usable preview; oversized includes
+left the main project listing usable with a byte-limit notice. All captured
+screenshots were opened. No measurements were repeated; the supervisor's
+accepted inconclusive fast guard remains the recorded performance limit.
+
+Pre-existing limitation: with a FIFO =.gitignore=, the separate named
+project picker can still wait for its =rg= subprocess until its existing
+scan deadline, then show a partial-list timeout. Reproduction: open a file
+in such a root and invoke =find-project-file=. This external-tool path is
+unchanged by this commit; the directory scanner itself now finishes.
+Git-configuration discovery also retains the limitation recorded in the
+plan review.
+
+Validation limit: the targeted FIFO main control was attempted with the
+base rule loader and scan adapters restored locally, but its build ended
+with SIGTERM before executing the test. Those temporary reversions were
+removed. The timeout failure and blocked-open cleanup issue above follow
+from source inspection; this review does not claim an executed main
+negative control or a repeated workspace gate.
+
+** Review fixes
+:PROPERTIES:
+:ID: org:01a18a6e-46d4-7363-aa60-eaa0495533da
+:ADDED: [2026-10-29 Thu 18:30]
+:END:
+The FIFO regression uses the shared fixture and releases and drains a
+blocked scan before reporting its timeout. Against the pre-fix loader it
+failed in three seconds and exited; against the bounded loader it passed.
+
+A malformed glob followed by invalid UTF-8 now retains earlier valid rules
+and sets the same discovery error flag as the prior builder. The parity
+fixture checks the mixed case, isolated failures, BOMs and line endings.
+The dependency accepts an unclosed class literally, so the mixed case uses
+an unclosed brace pattern that the builder rejects.
+
+At 100 and 54 columns, the mixed-error directory kept the valid ignore rule
+and the visible file remained searchable with a usable preview. Both
+screenshots were opened.
+
+The review fixes are in =ba3175cc= and =365af9a9=. Focused tests,
+formatting and clippy passed; the full workspace suite passed on
+=365af9a9= after rebasing.
+
+** Review 2026-10-29 fix round
+:PROPERTIES:
+:ID: org:01a18a6f-d22c-7667-b07d-eb19996c565b
+:ADDED: [2026-10-29 Thu 18:32]
+:END:
+Verdicts: =ba3175cc= land; =365af9a9= land. Both prior findings are
+resolved; zero new defects in these two diffs.
+
+The FIFO regression retains Tree and reuses =crate::loading::fifo=.
+For the broken blocking-open case, the timeout path opens and closes a
+nonblocking writer, receives the scan completion and waits for the job
+before asserting the original timeout. Cleanup cannot turn that timeout
+into a passing test. The card records a finite failing pre-fix control.
+
+The rule loader tracks malformed lines and sets the discovery error flag
+when decoding subsequently fails, while retaining preceding valid rules.
+The existing parity fixture now checks both error classification and
+matches, with isolated and combined failure cases. Its unclosed-brace
+pattern is rejected by the dependency; the unclosed-class example in my
+original finding is accepted literally and was an incorrect example.
+The combined fixture would fail with the prior bounded loader because its
+error flag stayed false.
+
+This was a source re-review of the two fix commits. Diff whitespace checks
+passed. No builds, terminal checks or measurements were repeated; the
+card records focused tests, full workspace validation and terminal checks
+for the fix round. No additional pre-existing issues were investigated.
