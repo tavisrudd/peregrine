@@ -451,3 +451,14 @@ commit card notes only when no worker's fast-forward is pending.
 - Flaky tests: workers paste the full panic of a known flake into its card
   (C816 prints producer state) and rerun the test alone; a recurring flake
   that costs every full run gets a worker immediately.
+- Worker target directories (Tavis, 2026-10-29; supervisor's call when
+  delegated): one absolute target directory per worker, never shared. At a
+  pane's next restart, with no build running: move the worktree's `target/`
+  to `~/.cache/org-view/target/codex-<n>`, leave a `target` symlink to it in
+  the worktree (the UI check scripts default to `target/debug/org-view`), and
+  launch `CARGO_TARGET_DIR=~/.cache/org-view/target/codex-<n> codex --yolo ...`.
+  A shared directory would let one worker's build replace the binary another
+  worker is checking. `.cargo/config.toml` makes dev and test builds
+  non-incremental with line-table debug info.
+- Text-presentation width (2026-10-29, C843): what the terminal draws wins; an
+  emoji-presentation base plus U+FE0E is two cells, as tmux draws it.
