@@ -13,6 +13,32 @@ pub(crate) fn canonicalizations() -> usize {
 }
 
 #[test]
+fn lexical_file_identity_shares_selector_parsing_without_filesystem_access() {
+    let path = Path::new("/project/origin.org");
+    let before = canonicalizations();
+    for target in ["file:::*Destination", "file:origin.org::*Destination"] {
+        let (_, search, same) = lexical_file_selector(path, target).unwrap();
+        assert!(same);
+        assert_eq!(search, "*Destination");
+        assert!(internal_link("* Destination\n", path, target)
+            .unwrap()
+            .is_some());
+    }
+    assert!(
+        !lexical_file_selector(path, "file:alias.org::*Destination")
+            .unwrap()
+            .2
+    );
+    assert!(
+        !lexical_file_selector(path, "file:../project/origin.org::*Destination")
+            .unwrap()
+            .2
+    );
+    assert!(lexical_file_selector(path, "file:origin.org").is_none());
+    assert_eq!(canonicalizations(), before);
+}
+
+#[test]
 fn prepared_selection_rebases_sections_and_rejects_replacement() {
     let text = "* Earlier\nBody.\n* Café\nText 🏳.\n** Child\nMore.\n* After\n";
     let document = OutlineDocument::from_source(&crate::mode::ORG_MODE, text, Path::new("n.org"));

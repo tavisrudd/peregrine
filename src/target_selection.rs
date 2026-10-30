@@ -11,7 +11,11 @@ use crate::render::plain_title_text;
 use crate::search_pattern::Orderless;
 use crate::source_outline::{self, Symbol};
 use regex::Regex;
-use std::{io, ops::Range, path::Path};
+use std::{
+    io,
+    ops::Range,
+    path::{Path, PathBuf},
+};
 
 #[derive(Clone, Copy)]
 enum HeadingDepth {
@@ -344,17 +348,27 @@ pub(crate) enum InternalLink {
     IdElsewhere(String),
 }
 
+/// Parse a file selector and prove identity without filesystem access.
+pub(crate) fn lexical_file_selector<'a>(
+    path: &Path,
+    target: &'a str,
+) -> Option<(PathBuf, &'a str, bool)> {
+    let (filename, search) = target.strip_prefix("file:")?.split_once("::")?;
+    let candidate = path.parent().unwrap_or(Path::new(".")).join(filename);
+    let same_file = filename.is_empty() || candidate == path;
+    Some((candidate, search, same_file))
+}
+
 pub(crate) fn internal_link(
     source: &str,
     path: &Path,
     target: &str,
 ) -> io::Result<Option<InternalLink>> {
-    let target = if let Some(file) = target.strip_prefix("file:") {
-        let Some((filename, search)) = file.split_once("::") else {
+    let target = if target.starts_with("file:") {
+        let Some((candidate, search, same_file)) = lexical_file_selector(path, target) else {
             return Ok(None);
         };
-        let candidate = path.parent().unwrap_or(Path::new(".")).join(filename);
-        let same_file = filename.is_empty() || candidate == path || {
+        let same_file = same_file || {
             #[cfg(test)]
             tests::record_canonicalization();
             match (candidate.canonicalize(), path.canonicalize()) {

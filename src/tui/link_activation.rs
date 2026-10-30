@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::resource::OriginDescriptor;
-use crate::target_selection::{internal_link, InternalLink};
+use crate::target_selection::{internal_link, lexical_file_selector, InternalLink};
 
 /// One link activation, whether selected by point or by the pointer.
 pub(super) struct LinkActivation {
@@ -208,12 +208,8 @@ fn document_facts(
         .filter(|member| member.source.path != nav.current_path)
         .and_then(|member| member.source.resource.text().ok());
     let link = &activation.link;
-    let needs_file_identity = link
-        .strip_prefix("file:")
-        .and_then(|file| file.split_once("::"))
-        .is_some_and(|(filename, _)| {
-            !filename.is_empty() && path.parent().unwrap_or(Path::new(".")).join(filename) != path
-        });
+    let needs_file_identity =
+        lexical_file_selector(&path, link).is_some_and(|(_, _, same_file)| !same_file);
     let local = if needs_file_identity
         || authored_target
             .as_ref()
