@@ -1,0 +1,93 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C981
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User request 2026-10-30: reduce build writes on the USB cache SSD
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 0c099097-862c-47d5-8231-ea0c1ca4ded6
+:ID: org:01a18e21-3a98-7308-9a50-39ca45a13ad6
+:ADDED: [2026-10-30 Fri 11:45]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-30 Fri 11:47]
+  Agent: opus-5.5-medium
+  Session-ID: 0c099097-862c-47d5-8231-ea0c1ca4ded6
+:END:
+#+title: C981 — Trial unpacked debug info for dev and test builds
+#+date: 2026-10-30
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a18e21-3a98-7308-9a50-39c9addee960
+:ADDED: [2026-10-30 Fri 11:45]
+:END:
+
+Global: the dev and test build profiles in =.cargo/config.toml=.
+
+Since 2026-10-30 every build target directory lives on an external SSD in
+a USB enclosure (=/cache/tavis/org-view=, linked from =~/.cache/org-view=),
+which the user keeps for write churn. Builds there are limited by the CPU,
+since writes land in the page cache first, but each edit-and-test cycle
+still writes the linked binaries again: the unit test binary is about
+330 MB and the main binary about 140 MB. About 90 MB of the test binary is
+line-table debug info; the largest part is about 170 MB of read-only data
+compiled into the program.
+
+Rust's =split-debuginfo = "unpacked"= setting leaves debug info in the
+object files rustc already wrote, instead of copying it into each linked
+binary. That should cut the bytes written per link and shorten mold's work,
+while backtraces keep their file and line numbers.
+
+Target: measure the edit-and-test loop with and without the setting, and
+adopt it for the dev and test profiles if it writes less without slowing
+builds or losing backtrace locations.
+
+Reuse: [[file-rev:9f897194:.cargo/config.toml][the local cargo configuration]] already sets
+non-incremental builds and line-table debug info for dev and test;
+[[file-rev:9f897194:scripts/guarded-cargo][guarded-cargo]] runs every build under the host build lock.
+
+Origin: user request, 2026-10-30.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a18e21-3a98-7308-9a50-39c857021ebd
+:ADDED: [2026-10-30 Fri 11:45]
+:END:
+
+Allowed paths: =.cargo/config.toml=, =docs/context/measurement.org= where
+it describes the build settings, and this card.
+
+Gate: the edit-and-test loop (touch =src/main.rs=, then =cargo test
+--workspace --no-run=), alternated between the two settings for several
+rounds, shows fewer bytes written to the SSD and no slower build; a test
+panic under the new setting still prints file and line numbers.
+
+* TODO Measure and adopt unpacked debug info
+:PROPERTIES:
+:ID: org:01a18e21-3a98-7308-9a50-39c76c762db0
+:ADDED: [2026-10-30 Fri 11:45]
+:END:
+
+The unpacked arm builds in its own target directory, so switching the
+setting does not rebuild every dependency on each round.
+
+* DONE Remove stale incremental build output
+:PROPERTIES:
+:ID: org:01a18e23-412c-7642-9d60-5dce05268b64
+:ADDED: [2026-10-30 Fri 11:47]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-30 Fri 11:47] \\
+  freed 13 GB
+  Agent: opus-5.5-medium
+  Session-ID: 0c099097-862c-47d5-8231-ea0c1ca4ded6
+:END:
+
+Dev and test builds stopped being incremental on 2026-10-29, but the
+=debug/incremental= directories from before that stayed in the main target
+and in the three Codex worker targets. Nothing had written to them since,
+and non-incremental builds never read them. Removing them on 2026-10-30
+freed 13 GB on the cache SSD.
