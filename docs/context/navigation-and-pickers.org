@@ -67,6 +67,8 @@ reject an unrepresentable =::= directory before sending it. A provider-owned
 resource always keeps its controller resolution route. Authored base metadata
 cannot create a physical/editor origin or replace repository authority.
 
+File selectors use lexical identity on the UI only when it proves the same
+file. Other identities are checked by the existing link transaction worker.
 Typed same-file resolution retains the captured document/member snapshot.
 =link_transaction::Completion= passes the existing =OriginGuard= before returning
 =LinkDestination::PreparedHere=. Existing frame placement then chooses the peer,

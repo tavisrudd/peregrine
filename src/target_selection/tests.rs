@@ -1,5 +1,17 @@
 use super::*;
 
+thread_local! {
+    static CANONICALIZATIONS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+pub(crate) fn record_canonicalization() {
+    CANONICALIZATIONS.with(|count| count.set(count.get() + 1));
+}
+
+pub(crate) fn canonicalizations() -> usize {
+    CANONICALIZATIONS.with(std::cell::Cell::get)
+}
+
 #[test]
 fn prepared_selection_rebases_sections_and_rejects_replacement() {
     let text = "* Earlier\nBody.\n* Café\nText 🏳.\n** Child\nMore.\n* After\n";

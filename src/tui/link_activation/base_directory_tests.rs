@@ -179,3 +179,75 @@ fn base_directory_follow_preserves_origin_and_changes_same_file_target() {
         "file:/project/other/index.org::*Destination"
     );
 }
+
+#[cfg(unix)]
+#[test]
+fn physical_alias_activation_resolves_off_ui_and_retains_snapshot() {
+    let raw = "* Origin\n[[file:alias.org::*Destination][alias]]\n* Destination\nCaptured body\n";
+    let fixture = crate::test_fixtures::FixtureDir::new(&[("origin.org", raw.as_bytes())]);
+    let path = fixture.path().join("origin.org");
+    std::os::unix::fs::symlink(&path, fixture.path().join("alias.org")).unwrap();
+    let document = OutlineDocument::from_source(crate::mode::mode_for(&path), raw, &path);
+    let mut nav = Navigation::new(
+        App::from_document(&document, &path, 80, 24),
+        None,
+        false,
+        path.clone(),
+    );
+    let before = crate::target_selection::tests::canonicalizations();
+    let job = activate_document_link(
+        &mut nav,
+        &document,
+        LinkActivation {
+            link: "file:alias.org::*Destination".into(),
+            prepared_offset: Some(raw.find("file:").unwrap()),
+            external: false,
+            pointer: None,
+        },
+        &mut MessageLog::default(),
+        &mut Overlay::default(),
+        ScreenSize {
+            width: 80,
+            height: 24,
+        },
+    );
+    assert_eq!(
+        crate::target_selection::tests::canonicalizations(),
+        before,
+        "activation must not canonicalize on the UI thread"
+    );
+    let job = job.expect("alias resolution must run on the worker");
+    std::fs::write(&path, "* Changed\nDifferent disk content\n").unwrap();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let completion = loop {
+        if let Some(result) = job.poll() {
+            let Opened::LinkResolved(completion) = result.unwrap() else {
+                panic!("link completion")
+            };
+            break completion;
+        }
+        assert!(Instant::now() < deadline);
+        std::thread::sleep(Duration::from_millis(1));
+    };
+    let Some(navigation::LinkDestination::PreparedHere {
+        prepared, other, ..
+    }) = link_transaction::admit(&mut nav, &mut MessageLog::default(), *completion)
+    else {
+        panic!("captured same-file destination")
+    };
+    assert!(finish_prepared(
+        &mut nav,
+        *prepared,
+        other,
+        ScreenSize {
+            width: 80,
+            height: 24
+        }
+    )
+    .is_none());
+    assert!(nav.app.source.contains("Captured body"));
+    assert_eq!(
+        nav.app.source_point().unwrap().byte(),
+        raw.find("* Destination").unwrap()
+    );
+}

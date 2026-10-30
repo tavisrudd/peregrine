@@ -354,11 +354,14 @@ pub(crate) fn internal_link(
             return Ok(None);
         };
         let candidate = path.parent().unwrap_or(Path::new(".")).join(filename);
-        let same_file = filename.is_empty()
-            || match (candidate.canonicalize(), path.canonicalize()) {
+        let same_file = filename.is_empty() || candidate == path || {
+            #[cfg(test)]
+            tests::record_canonicalization();
+            match (candidate.canonicalize(), path.canonicalize()) {
                 (Ok(candidate), Ok(path)) => candidate == path,
                 _ => candidate == path,
-            };
+            }
+        };
         if !same_file {
             return Ok(None);
         }
@@ -738,4 +741,4 @@ pub(crate) fn select_source_symbol(
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
