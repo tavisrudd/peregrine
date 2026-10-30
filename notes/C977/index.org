@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C977
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Full-run flake seen in C857 and C860 (2026-10-29)
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,21 @@
 :ID: org:01a18a81-83dc-70fd-8b32-d74f4fa7de69
 :ADDED: [2026-10-29 Thu 18:51]
 :END:
+:CLOCK:
+CLOCK: [2026-10-29 Thu 19:00]--[2026-10-29 Thu 19:08] => 0:08
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-29 Thu 19:00]
+  Agent: opus-5.5-medium
+  Session-ID: 84be6448-81b9-4be4-a2f9-cd434ff66c9a
+- Clock-in [2026-10-29 Thu 19:00]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a18a89-719f-7302-9094-38ec55c4206e
+- Clock-out [2026-10-29 Thu 19:08]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a18a89-719f-7302-9094-38ec55c4206e
+- Card state STARTED → DONE [2026-10-29 Thu 19:26]
+  Note: 40b88ca3; supervisor diff check (test-only)
   Agent: opus-5.5-medium
   Session-ID: 84be6448-81b9-4be4-a2f9-cd434ff66c9a
 :END:
@@ -53,18 +66,23 @@ Allowed paths: =tests/stdin_input.rs= and this card.
 Out of scope: viewer stdin handling, other test files.
 
 Done when:
-- [ ] The helper ignores only =BrokenPipe= on the stdin write and still
+- [X] The helper ignores only =BrokenPipe= on the stdin write and still
   returns the child's status, stdout and stderr.
-- [ ] A test that writes a large input to a viewer invocation which exits
+- [X] A test that writes a large input to a viewer invocation which exits
   before reading passes repeatedly (about 30 runs of that test file).
-- [ ] The existing stdin tests pass.
+- [X] The existing stdin tests pass.
 
 Stop and record if: a test depends on the viewer having read all its input.
 
-* TODO Tolerate early exit in the stdin helper
+* DONE Tolerate early exit in the stdin helper
 :PROPERTIES:
 :ID: org:01a18a81-83dc-70fd-8b32-d74c63483ca5
 :ADDED: [2026-10-29 Thu 18:51]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-29 Thu 19:26] \\
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a18a89-719f-7302-9094-38ec55c4206e
 :END:
 
 Match =ErrorKind::BrokenPipe= on the helper's stdin write, drop stdin, and
