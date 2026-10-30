@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C694
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C688 follow-up: the dump is serialized into one buffer that interaction_dump::Controller then writes
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,17 @@
 :END:
 :CLOCK:
 CLOCK: [2026-10-21 Wed 17:55]--[2026-10-21 Wed 17:56] => 0:01
+CLOCK: [2026-10-29 Thu 21:39]--[2026-10-29 Thu 21:39] => 0:00
+CLOCK: [2026-10-29 Thu 21:41]--[2026-10-29 Thu 21:42] => 0:01
+CLOCK: [2026-10-29 Thu 21:42]--[2026-10-29 Thu 21:43] => 0:01
+CLOCK: [2026-10-29 Thu 21:43]--[2026-10-29 Thu 21:43] => 0:00
+CLOCK: [2026-10-29 Thu 21:44]--[2026-10-29 Thu 21:52] => 0:08
+CLOCK: [2026-10-29 Thu 21:54]--[2026-10-29 Thu 22:15] => 0:21
+CLOCK: [2026-10-29 Thu 22:15]--[2026-10-29 Thu 22:54] => 0:39
+CLOCK: [2026-10-30 Fri 07:23]--[2026-10-30 Fri 07:53] => 0:30
+CLOCK: [2026-10-30 Fri 07:54]--[2026-10-30 Fri 08:00] => 0:06
+CLOCK: [2026-10-30 Fri 08:01]--[2026-10-30 Fri 08:09] => 0:08
+CLOCK: [2026-10-30 Fri 08:09]--[2026-10-30 Fri 08:10] => 0:01
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -27,6 +38,76 @@ CLOCK: [2026-10-21 Wed 17:55]--[2026-10-21 Wed 17:56] => 0:01
 - Card state TODO → STARTED [2026-10-29 Thu 21:38]
   Agent: opus-5.5-medium
   Session-ID: 84be6448-81b9-4be4-a2f9-cd434ff66c9a
+- Clock-in [2026-10-29 Thu 21:39]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18b1a-715d-7192-81e2-6dc30468458b
+- Clock-out [2026-10-29 Thu 21:39]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18b1a-715d-7192-81e2-6dc30468458b
+- Clock-in [2026-10-29 Thu 21:41]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18a43-449d-7523-ad67-6bb635288205
+- Clock-out [2026-10-29 Thu 21:42]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18a43-449d-7523-ad67-6bb635288205
+- Clock-in [2026-10-29 Thu 21:42]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18a43-449d-7523-ad67-6bb635288205
+- Clock-out [2026-10-29 Thu 21:43]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18a43-449d-7523-ad67-6bb635288205
+- Clock-in [2026-10-29 Thu 21:43]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18b1a-715d-7192-81e2-6dc30468458b
+- Clock-out [2026-10-29 Thu 21:43]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18b1a-715d-7192-81e2-6dc30468458b
+- Clock-in [2026-10-29 Thu 21:44]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18b1a-715d-7192-81e2-6dc30468458b
+- Clock-out [2026-10-29 Thu 21:52]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18b1a-715d-7192-81e2-6dc30468458b
+- Clock-in [2026-10-29 Thu 21:54]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18b1a-715d-7192-81e2-6dc30468458b
+- Clock-out [2026-10-29 Thu 22:15]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18b1a-715d-7192-81e2-6dc30468458b
+- Clock-in [2026-10-29 Thu 22:15]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18b1a-715d-7192-81e2-6dc30468458b
+- Clock-out [2026-10-29 Thu 22:54]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18b1a-715d-7192-81e2-6dc30468458b
+- Clock-in [2026-10-30 Fri 07:23]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18b1a-715d-7192-81e2-6dc30468458b
+- Clock-out [2026-10-30 Fri 07:53]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18b1a-715d-7192-81e2-6dc30468458b
+- Clock-in [2026-10-30 Fri 07:54]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18a43-449d-7523-ad67-6bb635288205
+- Clock-out [2026-10-30 Fri 08:00]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18a43-449d-7523-ad67-6bb635288205
+- Clock-in [2026-10-30 Fri 08:01]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18b1a-715d-7192-81e2-6dc30468458b
+- Clock-out [2026-10-30 Fri 08:09]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18b1a-715d-7192-81e2-6dc30468458b
+- Clock-in [2026-10-30 Fri 08:09]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18a43-449d-7523-ad67-6bb635288205
+- Clock-out [2026-10-30 Fri 08:10]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18a43-449d-7523-ad67-6bb635288205
+- Card state STARTED → DONE [2026-10-30 Fri 08:10]
+  Note: 401d0c3f; reviewed by codex-3 with one fix round and narrow re-review
+  Agent: opus-5.5-medium
+  Session-ID: cfea7444-6577-4326-a3a6-4a8675e1ae13
 :END:
 #+title: C694 — Stream the statistics dump straight into its file
 #+date: 2026-10-19
@@ -89,26 +170,26 @@ UI, parallel collector snapshots, and redesigning span/context indexes to force
 constant total heap.
 
 Done when:
-- [ ] A regression fails on main: dumping a fixed aggregate writes directly
+- [X] A regression fails on main: dumping a fixed aggregate writes directly
   through a bounded buffered sink without producing a complete JSON
   string/vector reply. Existing byte-parity coverage remains exact apart from
   its already normalized capture timestamp.
-- [ ] The explicit controller transaction creates a private temporary file on a
+- [X] The explicit controller transaction creates a private temporary file on a
   worker, transfers its owned sink to the collector and receives only
   completion/error. Cancellation belongs to that dump request, not to the
   persistent collector service. Dropped requests, failed writes/flushes and
   failed publication remove temporary files without cancelling ordinary
   collection.
-- [ ] Publish only after successful serialization, flush and cancellation
+- [X] Publish only after successful serialization, flush and cancellation
   checks, using atomic no-clobber publication in the same directory. A
   pre-existing export survives; no partial final file is visible. Deterministic
   gated write/cancel/error tests prove these orderings without sleeps.
-- [ ] One named measurement, =statistics file-dump massif A/B=, uses the
+- [X] One named measurement, =statistics file-dump massif A/B=, uses the
   existing heap probe at two retained-data sizes, separates live aggregate and
   compact index/context costs from output buffering, verifies byte parity and
   demonstrates removal of output-sized staging. Do not claim constant total heap
   while retained-data scratch still scales.
-- [ ] At 100 and 54 columns, terminal checks with opened screenshots invoke the
+- [X] At 100 and 54 columns, terminal checks with opened screenshots invoke the
   named dump command, show completion/error, retain ordinary input
   responsiveness and confirm idle viewing writes no telemetry.
 
@@ -120,29 +201,294 @@ enlarging this serializer change.
 
 Decision (supervisor, 2026-10-21): the heap gate is removal of the whole export buffer, with the existing compact retained-data scratch accounted separately; constant total extra heap is out of scope.
 
-* TODO Dump transaction
+* DONE Dump transaction
 :PROPERTIES:
 :ID: org:01a15720-7a2b-7127-aa2d-0e3cf73b858a
 :ADDED: [2026-10-19 Mon 19:25]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-30 Fri 07:53] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18b1a-715d-7192-81e2-6dc30468458b
+:END:
 
 Define owned temporary destination, request cancellation and completion acknowledgement across the existing nonblocking controller/collector boundary.
 
-* TODO Generic writer
+** Plan
+:PROPERTIES:
+:ID: org:01a18b1b-5541-72a6-a19a-6e9af8f554e0
+:ADDED: [2026-10-29 Thu 21:39]
+:END:
+The collector's =Aggregate::write_dump= and =ErasedSerialize= own the
+record-at-a-time JSON encoding; =Controller= owns explicit export creation
+and its worker lifecycle. The UI currently routes =Reply::Dump(String)= to
+that controller. The existing =WorkerPermit= supplies cancellation, and the
+collector tests already own byte-parity and heap-probe fixtures. A concept
+search found the survey's exclusive creation, which serves a different write.
+The existing =tempfile= dependency supplies private temporary files and
+no-clobber publication; extend these existing owners and reuse it.
+
+1. Have the controller worker create a private same-directory temporary file,
+   transfer its buffered sink and request-specific cancellation authority to
+   the collector, and await a completion or error acknowledgement. Dropping
+   the request cancels only this dump; cleanup follows sink ownership even if
+   either endpoint disappears. Keep UI polling and ordinary collection live.
+2. Generalize the existing serializer and erased writer to =Write=, preserve
+   field order and existing parity fixture, and add a bounded-sink regression.
+   Check both collector and request cancellation during serialization.
+3. Flush, check cancellation and atomically publish without clobbering an
+   existing export; remove the temporary file on every failure. Extend the
+   existing controller fixtures with gated cancellation, write/flush failure,
+   publication and no-clobber cases, without sleeps.
+4. Use the existing heap probe for the named two-size massif comparison and
+   byte parity, distinguishing retained aggregate and index/context scratch
+   from the removed output buffer. Run the pinned fast guard, required code
+   checks and desktop/phone terminal checks with opened screenshots; update
+   the affected context docs and record results on this card.
+
+** Plan review 2026-10-29
+:PROPERTIES:
+:ID: org:01a18b1e-ba36-731e-a3fe-b5a31a198da7
+:ADDED: [2026-10-29 Thu 21:43]
+:END:
+Verdict: accept the Plan at =9d163c7a=; zero defects. No builds or
+measurements were run.
+
+Generalize the existing write_dump and erased field writer into the one
+streaming serializer. Tests that need bytes may collect that same stream;
+production must not serialize into a complete String or Vec and then feed it
+to a buffered sink. Keep field order and the existing timestamp-normalized
+byte-parity fixture. The bounded-sink regression must observe actual production
+streaming, with a fixed buffer ceiling and no output-sized staging/reply;
+merely checking write chunk sizes after building a full export would pass the
+broken design. Include a main control that fails that assertion, accounting
+for the already acknowledged retained-data scratch separately.
+
+The owned destination transaction belongs to the controller worker and then
+the collector while it owns the sink. Make request cancellation and cleanup
+explicit typed request state, including drop before dequeue, during writing,
+after flush and on a lost acknowledgement. WorkerPermit is thread-local and
+not Send: transfer request-specific cancellation authority, not the controller
+worker's permit. Poll collector lifetime and request cancellation throughout
+dump work, including long preparation between writes. Request cancellation,
+serialization error and a disappeared request recipient must complete or
+abandon only that request and leave ordinary collector service usable. Prove
+this with a subsequent collection/snapshot request after the cancellation.
+
+Create the private temporary file exclusively in the destination directory,
+use a bounded buffered writer, and publish only after successful serialization,
+flush and a final cancellation check. Choose an actual atomic no-clobber
+publication primitive; existence-check followed by ordinary rename is racy
+and can replace a prior export. Never fall back to clobbering rename. Define
+the successful publication as the transaction's completion boundary. The
+owned cleanup path must remove temporary artifacts after write/flush failure,
+publication failure and dropped endpoints. Extend the existing controller
+FixtureDir and cancellation/parity fixtures with scoped deterministic gates,
+including a competing final-file creation before publication.
+
+The refined paths cover the serializer, request/wiring and transaction
+owners. Keep UI disk-free and nonblocking. The named two-size massif comparison
+must separate live aggregate, compact index/context costs and removed export
+staging; it supports removal of output-sized buffering, not constant total
+heap. Preserve the desktop/phone command, completion/error and idle-no-write
+checks stated in the card.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a18b1f-13b3-75de-ba4e-ce8224375f5c
+:ADDED: [2026-10-29 Thu 21:43]
+:END:
+The accepted review requires request cancellation throughout long preparation.
+The existing =Statistics::context_records= loop checks only the persistent
+collector's =WorkerPermit= and lives in =src/tui/interaction_statistics.rs=,
+outside the refined allowed paths. The permit is thread-local and cancelling it
+would stop the collector. Copying the loop into the collector would duplicate
+the existing owner, contrary to the binding no-duplication rule.
+
+May the scope include that method and its tests so its existing loop can accept
+a shared cancellation check for both the service and this request? This keeps
+the existing context preparation as the sole owner and leaves ordinary
+collector use intact. No implementation changes have been made.
+
+The supervisor approved adding =Statistics::context_records= and its tests
+to scope. Keep the existing permit entry point as a one-line delegation to a
+checked loop and reuse its current cancellation checkpoints.
+
+** Further question for supervisor
+:PROPERTIES:
+:ID: org:01a18b27-3a4c-7725-84e1-b08bb2fb8fa9
+:ADDED: [2026-10-29 Thu 21:52]
+:END:
+The approved =context_records= change provides request cancellation in that
+loop. The preceding =Statistics::dump_json= also performs retained-data-sized
+preparation: it builds a value for every recent sample and then serializes the
+full statistics object, without checking either cancellation authority. The
+accepted review requires both cancellation checks throughout long preparation.
+The scope answer limits changes in this module to =context_records=, and a
+second implementation of statistics JSON in the collector would duplicate its
+existing owner.
+
+May the scope also include making =dump_json= cancellation-aware at its
+existing owner, with its existing callers delegating to that same implementation?
+The current worktree has incomplete, uncommitted transaction and serializer
+changes; the first focused run found fixture and bounded-sink test failures,
+and fixes are in progress. No commit or acceptance measurement has been made.
+
+The supervisor approved making =dump_json= cancellation-aware at its existing
+owner with the same check-callback shape and delegating existing callers. No
+other changes in the statistics module are in scope.
+
+** Publication guard scope question
+:PROPERTIES:
+:ID: org:01a18b3b-bb17-73b1-9b6d-6d881ad26e29
+:ADDED: [2026-10-29 Thu 22:15]
+:END:
+The full workspace run on the rebased commit =4fd87650= failed two source
+guards. The worker thread guard found the test fixture thread in the collector
+module; moving that fixture into its existing test module is within scope.
+
+The UI publication guard rejects the dump request's existing collector
+request-channel send and the new collector-to-controller acknowledgement
+channel, including the wrapper's method name. The acknowledgement is between
+workers, not a UI result: the controller's existing =WorkerJob= publishes the
+final result to the UI. Reusing the UI result channel for this intermediate
+acknowledgement would introduce an extra UI wake with no result to collect.
+The guard's channel allowlist is in =src/tui/tests/bootstrap.rs=, outside the
+allowed paths.
+
+May the scope include a narrowly scoped update to that guard and its regression
+fixture, identifying the request-only and worker-to-worker channels while
+continuing to reject unnotified UI result channels? The fast guard and rebased
+Clippy jobs were stopped after the full failure. The committed work needs
+these guard fixes and a fresh full run before it can be reported ready.
+
+The supervisor directed a search for an existing suitable worker-to-worker
+channel first. If none fits, the guard may identify only these request and
+acknowledgement channels, with comments and a regression rejecting an
+unnotified UI result. The fixture thread moves into the test module.
+The existing collector channel carries requests in the opposite direction;
+the source and subprocess channels carry unrelated protocols. A =WorkerJob=
+returns its own final result only after its worker finishes, but this worker
+must wait for serialization before publishing the file. None carries this
+acknowledgement without coupling unrelated owners or adding a premature UI wake.
+
+* DONE Generic writer
 :PROPERTIES:
 :ID: org:01a16121-43e7-71ec-bc79-9c108113780d
 :ADDED: [2026-10-21 Wed 18:02]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-30 Fri 07:53] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18b1a-715d-7192-81e2-6dc30468458b
+:END:
 
 make serialization accept the shared writer interface and stream through the transferred bounded buffer, preserving byte order.
 
-* TODO Atomic publication
+* DONE Atomic publication
 :PROPERTIES:
 :ID: org:01a16121-43e7-71ec-bc79-9c0f411944a4
 :ADDED: [2026-10-21 Wed 18:02]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-30 Fri 07:53] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18b1a-715d-7192-81e2-6dc30468458b
+:END:
 
 add deterministic cancellation, failure and no-clobber tests, then run the named heap comparison and terminal checks.
+
+** Review 2026-10-30
+:PROPERTIES:
+:ID: org:01a18d53-b194-7754-9617-450a791a2e92
+:ADDED: [2026-10-30 Fri 08:00]
+:END:
+Verdict: =528808aa= fix first; =5b509fd3='s guard changes are sound but
+must accompany the initial implementation in a green commit. Three defects.
+
+1. P2, [[file-rev:528808aa:src/tui/interaction_collector.rs::268][DumpCheck]]
+   and [[file-rev:5b509fd3:src/tui/interaction_dump.rs::57][Transaction::finish]]:
+   the same request-cancellation policy is implemented independently in the
+   collector, twice around flush, and again before publication at line 131.
+   Each combines a worker permit with the same request flag and cancellation
+   error. This copies a newly shared behavior across owners. Give the typed
+   request cancellation state one check method accepting the current worker's
+   permit, and delegate all these checkpoints to it. Preserve collector versus
+   request lifetime and all existing checks; do not transfer a WorkerPermit.
+2. P2, [[file-rev:5b509fd3:src/tui/interaction_dump/tests.rs::106][cleanup fixture setup]]:
+   the new dropped-request, write/flush-error and abandoned/after-flush cases
+   repeat FixtureDir/controller/request/transaction/private-path setup at
+   lines 107, 135 and 164. Extend the existing request/finish fixture into one
+   pending-transaction setup that exposes its controller, sink and paths.
+   Keep every failure/no-clobber assertion. The collector cancellation case
+   likewise repeats the channel/request/collect setup of the deferred-report
+   test; share that setup rather than adding another collector-loop fixture.
+3. P2, [[file-rev:528808aa:src/tui/interaction_collector.rs::238][initial fixture thread]]
+   and its new worker channels: this commit alone fails the frozen thread/UI
+   publication guards; only the following commit moves the fixture thread and
+   identifies the worker-only channels. The card records that failure and
+   source inspection confirms the first commit lacks those exemptions. Fold
+   the narrowly approved guard/fixture repair into the implementation, or
+   otherwise arrange independently green commits. Keep the strict guard and
+   its negative regression intact.
+
+The final guard entries are individually covered by their grouped comments,
+restricted to exact file/function/receiver combinations, and permit only one
+acknowledgement constructor. Its regression rejects an added unnotified UI
+result in both owners and a second raw channel. No additional guard defect
+was found in 5b509fd3.
+
+The production path uses the existing record serializer with a bounded file
+buffer and no full-export reply. The early failing sink plus allocation
+control rejects the former complete-output path before trace/index preparation;
+same-process byte parity retains its timestamp-only normalization. Statistics
+value preparation and compact context/index scratch still scale, as explicitly
+reported. The named two-size massif comparison supports removal of output
+staging, not constant total heap, and was not rerun.
+
+The controller retains private TempPath ownership while the collector owns the
+sink. Serialization/flush completion precedes no-clobber publication, and
+request cancellation does not cancel the service. Tests cover a subsequent
+snapshot, write/flush errors, abandoned acknowledgement, cancellation after
+flush and competing destination creation. The final UI result remains owned
+by WorkerJob; intermediate acknowledgement does not wake the UI.
+
+Reviewer debug build and diff whitespace checks passed. Private terminal
+checks at 100 and 54 columns produced valid JSON and a saved-path notice,
+then a no-clobber error while preserving a pre-existing export. Movement
+remained usable, no exports existed before explicit requests, and failed
+publication left no private temporary file. All screenshots were opened;
+viewers and private servers exited. The worker records final-tip focused,
+Clippy and full workspace success. The passing fast guard was not remeasured.
+
+** Re-review 2026-10-30
+:PROPERTIES:
+:ID: org:01a18d5c-c1f7-7366-aa3e-18f02c5e2d6a
+:ADDED: [2026-10-30 Fri 08:10]
+:END:
+Verdict: land =401d0c3f=; all three prior defects are resolved, with zero
+new defects in the fix diff.
+
+RequestCancellation::check is the single permit-plus-request policy.
+DumpCheck delegates to it, Transaction::finish calls it before and after
+flush, and the controller calls it before publication. Each caller supplies
+its own thread-local permit; only the shared request flag crosses threads.
+Cancellation/drop lifetimes and checkpoint ordering are preserved.
+
+PendingTransaction now owns the common controller/sink/path setup for all
+three cleanup cases. collect_reports shares deferred-report and cancelled-dump
+collector setup. The fixture directory remains alive through assertions and
+worker retirement. No existing assertion was removed or weakened; write and
+flush failures, cancellation after flush, abandoned sink, subsequent snapshot
+and prior-export preservation remain covered.
+
+The implementation and guard repair are now one commit. The reviewed
+publication allowlist, comments and negative raw-UI-send/extra-channel
+regressions are unchanged from 5b509fd3. The fixture thread remains in the
+external test module. The card records formatting, focused checks, Clippy and
+the full workspace suite passing on this exact tip. Reviewer diff whitespace
+checks passed; source is clean. No builds, UI repeats or measurements were
+needed for this narrow re-review.
 
 * COMMENT grooming
 :PROPERTIES:
@@ -155,3 +501,58 @@ add deterministic cancellation, failure and no-clobber tests, then run the named
 :ADDED: [2026-10-21 Wed 18:02]
 :END:
 Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.
+
+** Results
+:PROPERTIES:
+:ID: org:01a18b36-c69c-7153-96f1-93b1a22dbf3e
+:ADDED: [2026-10-29 Thu 22:09]
+:END:
+The controller worker owns the private temporary path while the collector
+serializes and flushes its bounded file sink. A request-specific cancellation
+flag stops the dump without stopping collection. The worker publishes only
+after acknowledgement and its final cancellation check; the existing
+no-clobber temporary-file operation preserves an earlier export.
+
+The =statistics file-dump massif A/B= used the existing heap probe with
+Valgrind tracking enabled in the same allocator for both arms. At 512 and 2048
+fixture interactions, the files were 2.42 MB and 6.10 MB. The no-dump
+aggregate peak was 9.74 MB at each size; full-output staging peaked at
+17.10 MB and 26.55 MB, while the buffered file path peaked at 12.12 MB and
+18.92 MB. These are allocated-heap peaks, not latency or resident-memory
+measurements. The control uses the former complete-vector path with the same
+current statistics preparation. Retained contexts, the compact span index and
+statistics preparation still scale with retained data. In the larger file run,
+context records later accounted for about 4.23 MB; the earlier peak included
+statistics value preparation. No constant total heap claim follows. The separate-process files matched after normalizing the
+process ID, trace nonce and capture time; the same-process parity regression
+normalizes only capture time.
+
+At 100 and 54 columns, private-terminal checks showed the saved-path message
+and a destination error. Screenshots showed readable content and notices at
+both widths. Paging sent immediately after the dump command remained responsive,
+and idle viewing created no telemetry files. Focused regressions cover bounded
+streaming, cancellation followed by a snapshot, failure cleanup, competing
+publication and prior-export preservation.
+The implementation and source-guard fix are folded into =401d0c3f=.
+Formatting, focused checks, Clippy and the full workspace suite pass on that tip.
+The core-17 fast instruction guard passed against =c6c38551= with =e23cd2d8=;
+main advanced during that run, so it does not measure the subsequent tree change.
+
+** State at stop
+:PROPERTIES:
+:ID: org:01a18b5f-91c8-752f-8a05-0bc32d78fd5a
+:ADDED: [2026-10-29 Thu 22:54]
+:END:
+Commits =4fd87650= and =dd2f874c= pass focused checks, Clippy and full tests.
+The fast guard is unverified: the old cache failed to link; retry stopped.
+Resume the core-17 fast guard in the recorded performance cache, then review.
+
+** Review fixes
+:PROPERTIES:
+:ID: org:01a18d59-2312-75bb-a017-e60f207b0c5e
+:ADDED: [2026-10-30 Fri 08:06]
+:END:
+One request cancellation type now owns the shared permit and flag check. The
+pending transaction and deferred report fixtures share their setup, while the
+existing failure, cancellation and no-clobber assertions remain. The strict
+publication guard and its negative regression are in the same commit.
