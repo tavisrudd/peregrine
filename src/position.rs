@@ -155,6 +155,14 @@ fn fingerprint(text: &str, permit: &WorkerPermit) -> Result<u64, String> {
     Ok(hash.finish())
 }
 pub(crate) fn equal(left: &str, right: &str, permit: &WorkerPermit) -> Result<bool, String> {
+    equal_checked(left, right, &mut || permit.check())
+}
+
+fn equal_checked(
+    left: &str,
+    right: &str,
+    check: &mut impl FnMut() -> Result<(), String>,
+) -> Result<bool, String> {
     if left.len() != right.len() {
         return Ok(false);
     }
@@ -163,7 +171,7 @@ pub(crate) fn equal(left: &str, right: &str, permit: &WorkerPermit) -> Result<bo
         .chunks(65536)
         .zip(right.as_bytes().chunks(65536))
     {
-        permit.check()?;
+        check()?;
         if left != right {
             return Ok(false);
         }
@@ -273,14 +281,26 @@ pub(crate) fn unique_matches(
     new: &[NodeKey<'_>],
     permit: &WorkerPermit,
 ) -> Result<Vec<Option<usize>>, String> {
-    fn hash(key: NodeKey<'_>, permit: &WorkerPermit) -> Result<u64, String> {
+    unique_matches_checked(old, new, 0..old.len(), &mut || permit.check())
+}
+
+pub(crate) fn unique_matches_checked(
+    old: &[NodeKey<'_>],
+    new: &[NodeKey<'_>],
+    requested: impl Iterator<Item = usize>,
+    check: &mut impl FnMut() -> Result<(), String>,
+) -> Result<Vec<Option<usize>>, String> {
+    fn hash(
+        key: NodeKey<'_>,
+        check: &mut impl FnMut() -> Result<(), String>,
+    ) -> Result<u64, String> {
         use std::hash::Hasher;
         let mut hash = std::collections::hash_map::DefaultHasher::new();
         hash.write_u8(u8::from(key.0.is_some()));
         for text in [key.0.unwrap_or(""), key.1] {
             hash.write_usize(text.len());
             for chunk in text.as_bytes().chunks(65536) {
-                permit.check()?;
+                check()?;
                 hash.write(chunk);
             }
         }
@@ -289,24 +309,28 @@ pub(crate) fn unique_matches(
     }
     fn unique(
         keys: &[NodeKey<'_>],
-        permit: &WorkerPermit,
+        check: &mut impl FnMut() -> Result<(), String>,
     ) -> Result<HashMap<u64, Option<usize>>, String> {
         let mut values = HashMap::new();
         for (index, &key) in keys.iter().enumerate() {
-            permit.check()?;
+            check()?;
             values
-                .entry(hash(key, permit)?)
+                .entry(hash(key, check)?)
                 .and_modify(|value| *value = None)
                 .or_insert(Some(index));
         }
         Ok(values)
     }
-    let old_unique = unique(old, permit)?;
-    let new_unique = unique(new, permit)?;
-    let mut matches = Vec::with_capacity(old.len());
-    for (index, &key) in old.iter().enumerate() {
-        permit.check()?;
-        let hash = hash(key, permit)?;
+    let old_unique = unique(old, check)?;
+    let new_unique = unique(new, check)?;
+    let mut matches = Vec::with_capacity(requested.size_hint().0);
+    for index in requested {
+        check()?;
+        let Some(&key) = old.get(index) else {
+            matches.push(None);
+            continue;
+        };
+        let hash = hash(key, check)?;
         let next = old_unique
             .get(&hash)
             .filter(|value| **value == Some(index))
@@ -315,8 +339,8 @@ pub(crate) fn unique_matches(
             Some(next)
                 if key.0.is_some() == new[next].0.is_some()
                     && key.2 == new[next].2
-                    && equal(key.0.unwrap_or(""), new[next].0.unwrap_or(""), permit)?
-                    && equal(key.1, new[next].1, permit)? =>
+                    && equal_checked(key.0.unwrap_or(""), new[next].0.unwrap_or(""), check)?
+                    && equal_checked(key.1, new[next].1, check)? =>
             {
                 Some(next)
             }

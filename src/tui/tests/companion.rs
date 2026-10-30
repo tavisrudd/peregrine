@@ -1363,3 +1363,164 @@ fn drawing_after_a_fold_builds_the_visible_tree_rows_once() {
         assert_eq!((tree.lines.builds, tree.lines.batches), (height, 1));
     }
 }
+
+#[test]
+fn generated_tree_refresh_maps_unique_selection_and_preview() {
+    use crate::tui::navigation::refresh_generated_view;
+    let old =
+        "Preamble\n* First\nbody\n* Parent A\n** Repeated\na\n* Parent B\n** Repeated\nb\n* Tail\n";
+    let new = "Preamble enlarged substantially before any heading.\n* First\nbody\n* Parent A\n** Repeated\na\n* Parent B\n** Repeated\nb\n* Tail\n";
+    for width in [100, 54] {
+        let mut app = App::new(old, Path::new("generated.org"), width, 30);
+        app.enter_tree();
+        let tree = app.tree_cache.as_mut().unwrap();
+        tree.cursor = 5;
+        tree.top = 3;
+        tree.state.previewed = Some(3);
+        tree.state.shown = true;
+        tree.labels.lines = vec!["stale cached label".to_owned()];
+        assert!(refresh_generated_view(&mut app, || {
+            crate::document::Projection::generated(new.to_owned(), Vec::new()).into()
+        }));
+        let tree = app.tree_cache.as_ref().unwrap();
+        assert_eq!(
+            app.outline[tree.projection.node(tree.cursor).unwrap()].path,
+            "Parent B / Repeated"
+        );
+        assert_eq!(
+            app.outline[tree.projection.node(tree.state.previewed.unwrap()).unwrap()].path,
+            "Parent A / Repeated"
+        );
+        assert_eq!(tree.cursor - tree.top, 2);
+        assert!(tree.state.shown);
+        assert!(tree.labels.lines.iter().all(String::is_empty));
+    }
+}
+
+#[test]
+fn generated_tree_refresh_rejects_ambiguous_and_missing_identity() {
+    use crate::tui::navigation::refresh_generated_view;
+    for (old, new, selected) in [
+        (
+            "* A\n* Duplicate\n* Duplicate\n",
+            "* Inserted\n* A\n* Duplicate\n",
+            2,
+        ),
+        (
+            "* A\n* Duplicate\n",
+            "* Inserted\n* A\n* Duplicate\n* Duplicate\n",
+            1,
+        ),
+        ("* A\n* Old\n", "* Inserted\n* A\n* Renamed\n", 1),
+        ("* A\n* Old\n", "* Inserted\n* A\n", 1),
+        (
+            "* A\n:PROPERTIES:\n:ID: same\n:END:\n* B\n:PROPERTIES:\n:ID: same\n:END:\n",
+            "* Inserted\n* B\n:PROPERTIES:\n:ID: same\n:END:\n", 1,
+        ),
+        (
+            "* A\n:PROPERTIES:\n:ID: same\n:END:\n",
+            "* Inserted\n* A\n:PROPERTIES:\n:ID: same\n:END:\n* B\n:PROPERTIES:\n:ID: same\n:END:\n", 0,
+        ),
+    ] {
+        let mut app = App::new(old, Path::new("generated.org"), 100, 30);
+        app.enter_tree();
+        let tree = app.tree_cache.as_mut().unwrap();
+        tree.cursor = selected;
+        tree.state.previewed = Some(selected);
+        let offset = tree.offsets[selected];
+        assert!(refresh_generated_view(&mut app, || {
+            crate::document::Projection::generated(new.to_owned(), Vec::new()).into()
+        }));
+        let tree = app.tree_cache.as_ref().unwrap();
+        let fallback = tree
+            .offsets
+            .partition_point(|candidate| *candidate <= offset)
+            .saturating_sub(1);
+        assert_eq!(tree.cursor, fallback);
+        assert_eq!(tree.state.previewed, Some(fallback));
+    }
+}
+
+#[test]
+fn tree_identity_matcher_has_bounded_allocations() {
+    let names: Vec<_> = (0..2000).map(|n| format!("Heading {n}")).collect();
+    let old: Vec<_> = names
+        .iter()
+        .map(|name| (None, name.as_str(), false))
+        .collect();
+    let mut checks = 0;
+    let (result, allocations) = crate::alloc_count::count_allocations(|| {
+        crate::position::unique_matches_checked(&old, &old, [0, 1999].into_iter(), &mut || {
+            checks += 1;
+            Ok(())
+        })
+        .unwrap()
+    });
+    assert_eq!(result, [Some(0), Some(1999)]);
+    assert!(checks <= old.len() * 12, "{checks} checks");
+    assert!(allocations <= 30, "{allocations} allocations");
+}
+
+#[test]
+fn generated_tree_refresh_uses_ids_and_preamble_identity() {
+    use crate::tui::navigation::refresh_generated_view;
+    let old = "Front matter\n* Original\n:PROPERTIES:\n:ID: stable\n:END:\nbody\n";
+    let new = "Expanded front matter\n* Renamed\n:PROPERTIES:\n:ID: stable\n:END:\nbody\n";
+    let mut app = App::new(old, Path::new("generated.org"), 100, 30);
+    app.enter_tree();
+    let tree = app.tree_cache.as_mut().unwrap();
+    tree.cursor = 1;
+    tree.state.previewed = Some(0);
+    assert!(refresh_generated_view(&mut app, || {
+        crate::document::Projection::generated(new.to_owned(), Vec::new()).into()
+    }));
+    let tree = app.tree_cache.as_ref().unwrap();
+    assert_eq!(
+        app.outline[tree.projection.node(tree.cursor).unwrap()].title(),
+        "Renamed"
+    );
+    assert!(app.outline[tree.projection.node(tree.state.previewed.unwrap()).unwrap()].preamble);
+}
+
+#[test]
+fn partial_link_rebuild_maps_hidden_tree_nodes_to_visible_ancestors() {
+    use crate::document::{Affinity, OutlineDocument};
+    use crate::mode::ORG_MODE;
+    use crate::tui::{link_activation::activate_prepared_position, Navigation, ScreenSize};
+    let source =
+        "#+STARTUP: overview\n* Earlier\nbody\n* Parent\n** Child\nbody\n*** Grandchild\nbody\n";
+    let path = Path::new("partial-startup.org");
+    let document = OutlineDocument::from_source(&ORG_MODE, source, path);
+    let start = source.find("* Parent").unwrap();
+    let app = App::from_document(&document, path, 100, 30).attached_view(
+        100,
+        30,
+        Some(start..source.len()),
+    );
+    let mut nav = Navigation::new(app, None, false, path.to_owned());
+    nav.app.folded = crate::folds::Folds::new();
+    nav.app.reflow(100, 30);
+    nav.app.enter_tree();
+    let tree = nav.app.tree_cache.as_mut().unwrap();
+    tree.cursor = 2;
+    tree.state.previewed = Some(1);
+    let position = document
+        .position(source.find("* Earlier").unwrap(), Affinity::Before)
+        .unwrap();
+    activate_prepared_position(
+        &mut nav,
+        &position,
+        ScreenSize {
+            width: 100,
+            height: 30,
+        },
+    )
+    .unwrap();
+    assert_eq!(nav.app.source_byte_base, 0);
+    let tree = nav.app.tree_cache.as_ref().unwrap();
+    let selected = tree.projection.node(tree.cursor).unwrap();
+    let preview = tree.projection.node(tree.state.previewed.unwrap()).unwrap();
+    assert_eq!(nav.app.outline[selected].title(), "Parent");
+    assert_eq!(nav.app.outline[preview].title(), "Parent");
+    assert!(nav.app.folded.contains(&nav.app.outline[selected].offset));
+}

@@ -585,15 +585,15 @@ impl<'a> Map<'a> {
         permit.check()?;
         let new_outline = buffer_outline_items(target, state.drawers, true);
         permit.check()?;
-        fn key(entry: &OutlineItem) -> (Option<&str>, &str, bool) {
-            match entry.id.as_deref() {
-                Some(id) => (Some(id), "", false),
-                None => (None, &entry.path, entry.preamble),
-            }
-        }
         let matches = unique_matches(
-            &old_outline.iter().map(key).collect::<Vec<_>>(),
-            &new_outline.iter().map(key).collect::<Vec<_>>(),
+            &old_outline
+                .iter()
+                .map(OutlineItem::identity)
+                .collect::<Vec<_>>(),
+            &new_outline
+                .iter()
+                .map(OutlineItem::identity)
+                .collect::<Vec<_>>(),
             permit,
         )?;
         let nodes = crate::position::NodeMap::new(

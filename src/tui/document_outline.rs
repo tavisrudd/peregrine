@@ -30,6 +30,12 @@ pub(super) struct ShortPath {
 }
 
 impl OutlineItem {
+    pub(super) fn identity(&self) -> crate::position::NodeKey<'_> {
+        match self.id.as_deref() {
+            Some(id) => (Some(id), "", false),
+            None => (None, &self.path, self.preamble),
+        }
+    }
     /// The heading's own whole title, as the header line shows it.
     pub(super) fn title(&self) -> &str {
         self.segments.last().map_or("", |(_, title)| title.as_str())
@@ -1000,6 +1006,13 @@ impl App {
 
 impl App {
     pub(super) fn refresh_tree_cache(&mut self) {
+        self.refresh_tree_cache_mapped(None);
+    }
+
+    pub(super) fn refresh_tree_cache_mapped(
+        &mut self,
+        mapped: Option<(Option<usize>, Option<usize>)>,
+    ) {
         if self.picker_rows.is_some() && self.picker_contents_only {
             return;
         }
@@ -1016,7 +1029,9 @@ impl App {
         let mut tree = self.build_tree();
         // Plain labels belong to outline nodes, not projected rows, and
         // carry no fold marker, so they stay valid across fold changes.
-        tree.labels = std::mem::take(&mut previous.labels);
+        if mapped.is_none() && previous.generation == self.outline_generation {
+            tree.labels = std::mem::take(&mut previous.labels);
+        }
         tree.state.shown = previous.state.shown;
         tree.state.origin = previous.state.origin.clone();
         tree.state.accepting = previous.state.accepting;
@@ -1025,16 +1040,37 @@ impl App {
             .state
             .previewed
             .and_then(|entry| previous.source_anchor(entry));
-        tree.state.previewed = previewed.map(|offset| {
-            tree.offsets
-                .partition_point(|candidate| *candidate <= offset)
-                .saturating_sub(1)
-        });
-        tree.cursor = selected
-            .and_then(|offset| {
-                tree.offsets
-                    .partition_point(|candidate| *candidate <= offset)
-                    .checked_sub(1)
+        let projected = |mut node: usize| loop {
+            let entry = tree.projection.entry(node);
+            if tree.projection.node(entry) == Some(node) {
+                break Some(entry);
+            }
+            match self.outline.get(node).and_then(|item| item.parent) {
+                Some(parent) => node = parent,
+                None => break None,
+            }
+        };
+        tree.state.previewed = mapped
+            .and_then(|(_, preview)| preview)
+            .and_then(projected)
+            .or_else(|| {
+                previewed
+                    .filter(|_| !tree.offsets.is_empty())
+                    .map(|offset| {
+                        tree.offsets
+                            .partition_point(|candidate| *candidate <= offset)
+                            .saturating_sub(1)
+                    })
+            });
+        tree.cursor = mapped
+            .and_then(|(selected, _)| selected)
+            .and_then(projected)
+            .or_else(|| {
+                selected.and_then(|offset| {
+                    tree.offsets
+                        .partition_point(|candidate| *candidate <= offset)
+                        .checked_sub(1)
+                })
             })
             .unwrap_or(0);
         tree.top = tree

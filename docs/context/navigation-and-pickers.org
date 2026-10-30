@@ -473,6 +473,11 @@ window owners.
   Generated refresh adopts the new prepared document into the retained whole source
   and registry resource together, cancels obsolete staging, and rebinds attached
   windows. Burying and returning therefore retain the refreshed in-memory revision.
+  In-place document tree transfer retains selected and previewed headings by the
+  shared unique ID or whole-path-and-preamble identity, falling back to source
+  offsets when identity is missing or ambiguous; a matched hidden heading uses
+  its nearest visible ancestor. Replacement retires cached
+  node-indexed search labels; fold-only projection refresh retains them.
   DocumentInterpretation and SourceInterpretation group mode/facts/folds/marks;
   window point/search/zoom/projections remain in their view facades. Canonical document fold authority is shared through window-local projections.
   Kill and previous-buffer choose through each window's own buffer order.

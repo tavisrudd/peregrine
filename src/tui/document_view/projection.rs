@@ -580,12 +580,28 @@ impl App {
         next.picker_contents_only = self.picker_contents_only;
         // The tree moves over whole, with its shown state, origin and
         // selection, and the shared cache refresh rebuilds its rows over the
-        // new outline, mapping the selection by source anchor. A generation
+        // new outline, mapping unique identities with source-anchor fallback. A generation
         // no outline has makes it stale.
         if let Some(mut tree) = self.tree_cache.take() {
+            let old_keys: Vec<_> = self.outline.iter().map(OutlineItem::identity).collect();
+            let new_keys: Vec<_> = next.outline.iter().map(OutlineItem::identity).collect();
+            let selected = tree.projection.node(tree.cursor).unwrap_or(old_keys.len());
+            let previewed = tree
+                .state
+                .previewed
+                .and_then(|entry| tree.projection.node(entry))
+                .unwrap_or(old_keys.len());
+            let matches = crate::position::unique_matches_checked(
+                &old_keys,
+                &new_keys,
+                [selected, previewed].into_iter(),
+                &mut || Ok(()),
+            )
+            .expect("the synchronous identity check cannot fail");
+            let mapped = (matches[0], matches[1]);
             tree.generation = u64::MAX;
             next.tree_cache = Some(tree);
-            next.refresh_tree_cache();
+            next.refresh_tree_cache_mapped(Some(mapped));
             // A menu over the contents skips the refresh; a tree over the old
             // outline must not stay.
             if next
