@@ -195,6 +195,22 @@ fn bucket(us: u64) -> usize {
     (u64::BITS - us.leading_zeros()) as usize
 }
 
+fn checked_memory_range(
+    samples: impl IntoIterator<Item = Option<u32>>,
+    permit: &crate::worker::WorkerPermit,
+) -> Result<Option<(u32, u32)>, String> {
+    let mut range: Option<(u32, u32)> = None;
+    for (position, kib) in samples.into_iter().enumerate() {
+        if position % 256 == 0 {
+            permit.check()?;
+        }
+        if let Some(kib) = kib.filter(|kib| *kib != 0) {
+            range = Some(range.map_or((kib, kib), |(low, high)| (low.min(kib), high.max(kib))));
+        }
+    }
+    Ok(range)
+}
+
 impl Statistics {
     fn plot_overflow(&self) -> usize {
         self.recent
@@ -358,22 +374,17 @@ impl Statistics {
         &self,
         permit: &crate::worker::WorkerPermit,
     ) -> Result<Option<(u32, u32, u32)>, String> {
-        let mut range: Option<(u32, u32)> = None;
-        for (position, kib) in self
+        let samples = self
             .recent
             .iter()
-            .map(|sample| sample.memory_kib)
-            .chain(self.idle_memory.iter().map(|sample| sample.memory_kib))
-            .enumerate()
-        {
-            if position % 256 == 0 {
-                permit.check()?;
-            }
-            if kib != 0 {
-                range = Some(range.map_or((kib, kib), |(low, high)| (low.min(kib), high.max(kib))));
-            }
-        }
-        Ok(range.map(|(minimum, maximum)| (self.latest_memory_kib, minimum, maximum)))
+            .map(|sample| Some(sample.memory_kib))
+            .chain(
+                self.idle_memory
+                    .iter()
+                    .map(|sample| Some(sample.memory_kib)),
+            );
+        Ok(checked_memory_range(samples, permit)?
+            .map(|(minimum, maximum)| (self.latest_memory_kib, minimum, maximum)))
     }
 
     /// The same owner controls sample and identity lifetime. A late record can
@@ -1794,19 +1805,13 @@ impl TimelinePlot {
         for column in 1..=columns {
             column_starts[column] = column_starts[column].max(column_starts[column - 1]);
         }
-        let mut memory_range: Option<(u32, u32)> = None;
-        for (position, index) in drawn.iter().copied().enumerate() {
-            if position % 256 == 0 {
-                permit.check()?;
-            }
-            let sample = &samples[index];
-            let kib = sample.memory_kib;
-            if sample.memory_fresh && kib != 0 {
-                memory_range = Some(
-                    memory_range.map_or((kib, kib), |(low, high)| (low.min(kib), high.max(kib))),
-                );
-            }
-        }
+        let memory_range = checked_memory_range(
+            drawn.iter().map(|index| {
+                let sample = &samples[*index];
+                sample.memory_fresh.then_some(sample.memory_kib)
+            }),
+            permit,
+        )?;
         let mut memory_dots = vec![
             0u8;
             if memory_range.is_some() {
