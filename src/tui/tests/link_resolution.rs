@@ -1010,7 +1010,7 @@ fn link_fixture_exposes_tilde_project_relative_and_revision_links() {
     for target in [
         "id:pere-link-local",
         "file:examples/link-test/other.org::*Remote target",
-        "file:~/src/org-view/examples/link-test/other.org::*Remote target",
+        "file:~/src/peregrine/examples/link-test/other.org::*Remote target",
         "file-rev:c18f6569:historical.org::archived-anchor",
         "file:source.rs::line:7",
         "file:source.rs::*source_marker",

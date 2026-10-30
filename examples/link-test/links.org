@@ -1,6 +1,6 @@
 #+TITLE: Org link test (no web links)
 
-Open with: pere /home/tavis/src/org-view/examples/link-test/links.org
+Open with: pere /home/tavis/src/peregrine/examples/link-test/links.org
 Try it from another directory too; relative paths should still resolve beside this file.
 Click a link to follow it. Use b to return. Alt-click opens it in Emacs.
 Source links open the embedded bat view; use b to return here.
@@ -32,7 +32,7 @@ Source links open the embedded bat view; use b to return here.
 - Relative file plus raw line: [[file:other.org::line:10][remote line 10]]
 - Relative file plus text: [[file:other.org::unique remote phrase][remote text]]
 - Cross-file Org ID: [[id:pere-link-remote][find other.org by ID]]
-- Home-relative path: [[file:~/src/org-view/examples/link-test/other.org::*Remote target][other.org via tilde]]
+- Home-relative path: [[file:~/src/peregrine/examples/link-test/other.org::*Remote target][other.org via tilde]]
 
 * Source file in embedded bat
 :PROPERTIES:

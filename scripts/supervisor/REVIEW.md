@@ -14,7 +14,7 @@ doc of every area the branch touches.
 
 Each review request names the card, the worker branch, its base on `main`,
 and the card's "Done when" items. Load the card with
-`c --root ~/src/org-view show-full <ID>`.
+`c --root ~/src/peregrine show-full <ID>`.
 
 ## Workspace
 
@@ -58,8 +58,8 @@ and the card's "Done when" items. Load the card with
 ## Output
 
 Write the review as a `** Review <date>` heading under the card's current
-task in `~/src/org-view/notes/C<ID>/index.org`, stamped with
-`c --root ~/src/org-view stamp`. Start with a verdict per commit (land or
+task in `~/src/peregrine/notes/C<ID>/index.org`, stamped with
+`c --root ~/src/peregrine stamp`. Start with a verdict per commit (land or
 fix first), then a numbered list of defects, each with severity, file and
 line, the concrete failure (input, wrong result) and the smallest fix.
 List pre-existing bugs separately with a reproduction. Keep it terse.

@@ -420,3 +420,15 @@ Last: move =~/src/org-view= to =~/src/peregrine= and leave a symlink at the
 old path, point the =.c.toml= roots in tavis-nix and sessions at
 =../peregrine=, update the deploy script's expected profile source, and
 update =origin= once the user has renamed the bare remote on =nano=.
+
+Done except the remote: the repository is =~/src/peregrine= with a link at
+=~/src/org-view=, the worktrees are repaired to their new paths, the
+temporary =~/.cache/org-view= link is gone, and the =c= roots in tavis-nix
+(commit =dbdec8b=) and the sessions repository point at =../peregrine=. The
+profile entry was reinstalled from the new URL, so it is named =peregrine=
+and =make deploy= passes its guard again. Live docs, the supervisor files,
+the examples and open cards use the new path; pinned =file-rev:= links keep
+the old one, which resolves through the link. Claude Code keys project memory
+by path, so the new path's memory directory links to the old one. =origin=
+still names =nano:git-repos-bare/org-view= until the bare repository there is
+renamed.

@@ -3,7 +3,7 @@
 # Usage: status.sh [-v]   (-v adds the last action and recent activity)
 set -uo pipefail
 run=$HOME/.cache/peregrine/supervisor
-repo=$HOME/src/org-view
+repo=$HOME/src/peregrine
 verbose=${1:-}
 mailbox=$run/mailbox.log
 

@@ -967,7 +967,7 @@ and unwind, including when the worker closure never starts.
   rounds or wall/cycle/latency experiment; an inconclusive run is a stop.
 - [ ] Format, affected tests and warning-free workspace clippy pass; the full
   workspace tests pass once on the final rebased tip. Update both allowed
-  context docs and stale name references, run =c --root ~/src/org-view check=,
+  context docs and stale name references, run =c --root ~/src/peregrine check=,
   and record actual net production line change in each commit message.
 
 #+begin_src sh

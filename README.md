@@ -360,8 +360,8 @@ Alt-/ in Emacs editing mode and runs the picker directly in the terminal:
 
 ```sh
 # Test the checkout's binary and wrapper in this shell.
-export PERE_PICK_COMMAND="$HOME/src/org-view/target/debug/pere"
-source "$HOME/src/org-view/shell/bash-completion.bash"
+export PERE_PICK_COMMAND="$HOME/src/peregrine/target/debug/pere"
+source "$HOME/src/peregrine/shell/bash-completion.bash"
 ```
 
 Type a command and partial argument, such as `emacs src/cli`, then press Alt-/.
@@ -429,7 +429,7 @@ Source the directory-jump integration after `zoxide init` to replace `zi` and
 bind `M-z` in Bash's Emacs Readline map:
 
 ```sh
-source "$HOME/src/org-view/shell/bash-zoxide.bash"
+source "$HOME/src/peregrine/shell/bash-zoxide.bash"
 ```
 
 `zi [QUERY ...]` starts `pere pick --zoxide --single --types directory`; query

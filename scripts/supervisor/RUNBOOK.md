@@ -27,7 +27,7 @@ lands. The supervisor assigns, reviews, lands, deploys and cleans up.
 1. `mkdir -p ~/.cache/peregrine/supervisor ~/.cache/peregrine/tmp` and create
    an empty `mailbox.log`.
 2. `git worktree add ~/.cache/peregrine/worktrees/codex-<n> -b codex/codex-<n>/C<ID> main`
-   from `~/src/org-view`.
+   from `~/src/peregrine`.
 3. In Tavis's tmux, a window `peregrine:codex` with one pane per worker, cwd
    the worker's worktree, running `codex --yolo` (Tavis's default model and
    effort; add `-c model_reasoning_effort=high` for a design card). Record
@@ -66,7 +66,7 @@ lands. The supervisor assigns, reviews, lands, deploys and cleans up.
    `git -C WT switch -c codex/codex-<n>/C<ID> main`.
 3. Write the assignment to `assign-codex-<n>.txt` and send it with
    `scripts/supervisor/send.sh PANE FILE`. It names: the worker, the protocol
-   path (`~/src/org-view/scripts/supervisor/PROTOCOL.md`, read in full
+   path (`~/src/peregrine/scripts/supervisor/PROTOCOL.md`, read in full
    first), the worktree and branch, the measurement core, the card, the exact
    tasks to work (and the ones not to start), and a reminder that the card's
    stop rules are binding and reports go through the mailbox.
@@ -151,7 +151,7 @@ Before landing, and before any wall-time run that depends on new code:
 
 ## Landing
 
-1. On `main` in `~/src/org-view`: `git merge --ff-only codex/codex-<n>/C<ID>`
+1. On `main` in `~/src/peregrine`: `git merge --ff-only codex/codex-<n>/C<ID>`
    (workers rebase before reporting `ready`). If main moved, ask the worker
    to rebase and rerun checks rather than merging.
 2. If the worker has already moved its worktree to the next card, or main

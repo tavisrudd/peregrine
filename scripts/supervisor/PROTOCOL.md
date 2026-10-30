@@ -27,9 +27,9 @@ to the supervisor, not to you.
 ## Where things go
 
 - Card bookkeeping lives on the main checkout so status stays visible: run
-  every `c` command with `--root ~/src/org-view`, and edit your card's files
+  every `c` command with `--root ~/src/peregrine`, and edit your card's files
   (`index.org`, `report--*.org`, `scratch.org`) at
-  `~/src/org-view/notes/C<ID>/` directly. Never commit in `~/src/org-view`;
+  `~/src/peregrine/notes/C<ID>/` directly. Never commit in `~/src/peregrine`;
   the supervisor commits card changes when it lands your work. Touch only
   your own card's files there.
 - Source, scripts, tests and documentation under `docs/`, `README.md` and
@@ -40,10 +40,10 @@ to the supervisor, not to you.
 
 1. The supervisor assigns one card (or named tasks of it) at a time and has
    already started it on `main`. Load it with
-   `c --root ~/src/org-view <ID>`, read it in full with
-   `c --root ~/src/org-view show-full <ID>`, and read its linked context and
+   `c --root ~/src/peregrine <ID>`, read it in full with
+   `c --root ~/src/peregrine show-full <ID>`, and read its linked context and
    the context doc of every area its allowed paths touch.
-2. Run `c --root ~/src/org-view clock-in <ID>` when you start and
+2. Run `c --root ~/src/peregrine clock-in <ID>` when you start and
    `clock-out <ID>` whenever you stop, pause for review, or hand back.
 3. Work the open TODO headings in order. The card's "Allowed paths", "Out of
    scope", "Done when" and "Stop and record if" are binding:
@@ -78,7 +78,7 @@ to the supervisor, not to you.
    when it reruns (on a change under `src/` or `crates/`), so after a rebase
    run `touch build.rs` before the tests, or they check stale notes.
 5. Mark a task heading done with
-   `c --root ~/src/org-view todo ~/src/org-view/notes/C<ID>/index.org <HEADING-ID> DONE`
+   `c --root ~/src/peregrine todo ~/src/peregrine/notes/C<ID>/index.org <HEADING-ID> DONE`
    only when its "Done when" items hold. Never run `c set`; card state
    belongs to the supervisor.
 6. If the card is wrong, ambiguous, or needs a decision from Tavis, stop and
