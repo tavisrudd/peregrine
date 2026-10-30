@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C980
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-10-30, after the cache moved to the external SSD (C979)
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-30 Fri 11:46]
+  Agent: opus-5.5-medium
+  Session-ID: 0c099097-862c-47d5-8231-ea0c1ca4ded6
+- Card state STARTED → DONE [2026-10-30 Fri 12:16]
+  Note: landed d905348e
   Agent: opus-5.5-medium
   Session-ID: 0c099097-862c-47d5-8231-ea0c1ca4ded6
 :END:
@@ -97,10 +101,15 @@ modification times before and after; and
 measurement.org names which directory holds what. Land it before the rename
 card, or fold it into the rename commit if the rename starts first.
 
-* TODO Split stable fixtures from cache churn
+* DONE Split stable fixtures from cache churn
 :PROPERTIES:
 :ID: org:01a18e1b-8238-7099-9772-228be4be4f6a
 :ADDED: [2026-10-30 Fri 11:38]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-30 Fri 12:16] \\
+  Agent: opus-5.5-medium
+  Session-ID: 0c099097-862c-47d5-8231-ea0c1ca4ded6
 :END:
 
 1. Add the fixture directory and its override variable, and point the
