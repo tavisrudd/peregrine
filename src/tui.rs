@@ -6972,8 +6972,14 @@ fn run_core_loop(
                     // Worker wakes can leave an unchanged-size resize queued.
                     // Keep the accepted terminal image for that layout-only
                     // event; clearing it would flash every unrelated pane.
-                    if terminal_resized || focus_gained || manual_refresh {
+                    if terminal_resized || manual_refresh {
                         runtime.frame.display.presenter.invalidate();
+                    } else if focus_gained {
+                        runtime
+                            .frame
+                            .display
+                            .presenter
+                            .focus_gained(&runtime.frame.display.canvas);
                     }
                     runtime.frame.display.canvas.positions.failed();
                     runtime.frame.display.redraw = true;

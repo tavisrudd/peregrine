@@ -138,6 +138,9 @@ impl Environment {
         let kitty = var("KITTY_WINDOW_ID").is_some();
         let terminal = super::presenter::TerminalCapabilities {
             tmux,
+            focus_preservation: crate::platform::focus_preservation(
+                var("OV_TERMINAL_FOCUS_PRESERVATION").as_deref(),
+            ),
             scroll_regions: supports_scroll_regions(
                 cfg!(all(target_os = "wasi", target_vendor = "wasmer")),
                 tmux,

@@ -523,6 +523,7 @@ impl Drop for TerminalGuard {
 pub(super) struct TerminalCapabilities {
     pub(super) tmux: bool,
     pub(super) scroll_regions: bool,
+    pub(super) focus_preservation: crate::platform::FocusPreservation,
 }
 
 #[derive(Default)]
@@ -545,6 +546,7 @@ pub(super) struct ScreenPresenter {
     /// it selects the passthrough form of the pointer sequence.
     tmux: bool,
     scroll_regions: bool,
+    focus_preservation: crate::platform::FocusPreservation,
     /// A failed frame may leave the terminal parser or scroll margins unknown.
     recovery_needed: bool,
     #[cfg(test)]
@@ -776,6 +778,7 @@ impl ScreenPresenter {
         Self {
             tmux: capabilities.tmux,
             scroll_regions: capabilities.scroll_regions,
+            focus_preservation: capabilities.focus_preservation,
             ..Self::default()
         }
     }
@@ -785,6 +788,7 @@ impl ScreenPresenter {
         Self::with_capabilities(TerminalCapabilities {
             tmux,
             scroll_regions: tmux,
+            ..TerminalCapabilities::default()
         })
     }
 
@@ -861,6 +865,16 @@ impl ScreenPresenter {
         if self.origin != origin || self.inline != inline {
             self.origin = origin;
             self.inline = inline;
+            self.invalidate();
+        }
+    }
+
+    /// A focus event preserves authority only when the backend promises it
+    /// and the accepted image still corresponds to this canvas.
+    pub(super) fn focus_gained(&mut self, canvas: &Canvas) {
+        if self.focus_preservation != crate::platform::FocusPreservation::Preserved
+            || !self.keeps_image(canvas)
+        {
             self.invalidate();
         }
     }

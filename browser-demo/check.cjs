@@ -109,7 +109,8 @@ async function reset(page) {
         assert.ok(!ligatures.equals(separate), 'Programming ligatures change the rendered operator glyphs');
         await page.locator('.xterm-rows').evaluate(rows => { rows.style.fontFeatureSettings = ''; });
         await page.evaluate(() => demo.terminal.reset());
-        await dimensions(page, 100, 30);
+        const focusWidth = process.argv.includes('--focus-phone') ? 54 : 100;
+        await dimensions(page, focusWidth, 30);
         await page.evaluate(() => {
             demo.lastOutput = performance.now();
             const write = demo.terminal.write.bind(demo.terminal);
@@ -130,8 +131,49 @@ async function reset(page) {
             assert.ok(await page.evaluate(() => demo.readyFrame > demo.activationFrame), 'Guest frame after activation');
         }
         await page.waitForFunction(() => performance.now() - demo.lastOutput > 100);
+        if (!probe) {
+            await page.evaluate(() => demo.terminal.blur());
+            await page.waitForFunction(() => performance.now() - demo.lastOutput > 100);
+            const before = await page.evaluate(snapshot);
+            const cursorBefore = await page.evaluate(() => [demo.terminal.buffer.active.cursorX,
+                demo.terminal.buffer.active.cursorY]);
+            await page.evaluate(() => {
+                demo.focusOutput = '';
+                demo.focusBytes = 0;
+                demo.focusFrames = 0;
+                const write = demo.terminal.write.bind(demo.terminal);
+                demo.terminal.write = (data, ...rest) => {
+                    demo.focusOutput += typeof data === 'string' ? data : new TextDecoder().decode(data);
+                    demo.focusBytes += typeof data === 'string' ? new TextEncoder().encode(data).length : data.length;
+                    return write(data, ...rest);
+                };
+                demo.focusObserver = demo.terminal.parser.registerCsiHandler({prefix:'?', final:'l'}, params => {
+                    if (params.includes(2026)) demo.focusFrames++;
+                    return false;
+                });
+                demo.terminal.focus();
+            });
+            await page.waitForFunction(() => demo.focusFrames > 0);
+            const after = await page.evaluate(snapshot);
+            const cursorAfter = await page.evaluate(() => [demo.terminal.buffer.active.cursorX,
+                demo.terminal.buffer.active.cursorY]);
+            const focusOutput = await page.evaluate(() => demo.focusOutput);
+            assert.equal(after.text, before.text, 'Focus retains the displayed cells');
+            assert.deepEqual(cursorAfter, cursorBefore, 'Focus retains the cursor');
+            if (!process.argv.includes('--focus-control')) {
+                assert.ok(!focusOutput.includes('\x1b[2J'), 'Preserved focus does not clear the screen');
+            }
+            if (process.argv.includes('--focus-traffic')) {
+                const moves = [...focusOutput.matchAll(/\x1b\[(\d+);(\d+)H/g)];
+                // The last CUP restores the cursor after painting, if any.
+                const rows = moves.length ? new Set(moves.slice(0, -1).map(match => match[1])).size : 0;
+                const bytes = await page.evaluate(() => demo.focusBytes);
+                console.log('FOCUS_TRAFFIC', JSON.stringify({rows, bytes, text:after.text, cursor:cursorAfter}));
+            }
+            await page.evaluate(() => demo.focusObserver.dispose());
+        }
         if (process.argv.includes('--activation-only')) {
-            await page.screenshot({path: `${output}/activation.png`});
+            await page.screenshot({path: `${output}/activation-${focusWidth}.png`});
             await reset(page);
             return;
         }

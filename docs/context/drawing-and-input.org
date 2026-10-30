@@ -1803,8 +1803,11 @@ dimensions. Reusing the leaf fit as that seed would shrink the frame.
 An unchanged-size resize retains the presenter's accepted terminal image. Worker
 wake signals can leave redundant resize events after their coalesced request is
 consumed; those events refit layout without clearing unrelated windows. Actual
-terminal dimension changes, focus restoration and explicit repaint still
-invalidate the terminal image. Dimension comparison occurs before replacing
+terminal dimension changes and explicit repaint still invalidate the terminal
+image. On focus gain, the presenter retains a compatible accepted image only
+when the startup backend contract guarantees preservation across focus changes;
+unknown transports repaint. Failed writes, terminal release and region changes
+revoke authority independently. Dimension comparison occurs before replacing
 frame dimensions with the selected leaf's fit.
 
 Xref command eligibility uses the shared backend search-kind capability. A

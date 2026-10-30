@@ -736,7 +736,10 @@ fn presentation_authority_advances_only_after_successful_writes() {
             Ok(())
         }
     }
-    let mut presenter = ScreenPresenter::default();
+    let mut presenter = ScreenPresenter::with_capabilities(TerminalCapabilities {
+        focus_preservation: crate::platform::FocusPreservation::Preserved,
+        ..TerminalCapabilities::default()
+    });
     assert_eq!(presenter.presented_serial(), None);
     present(&mut presenter, frame(&["body"], 20, 4));
     let first = presenter.presented_serial().unwrap();
@@ -747,7 +750,9 @@ fn presentation_authority_advances_only_after_successful_writes() {
         .present(&mut Disconnected, &mut frame(&["new body"], 20, 4))
         .is_err());
     assert_eq!(presenter.presented_serial(), None);
+    presenter.focus_gained(&frame(&["new body"], 20, 4));
     present(&mut presenter, frame(&["new body"], 20, 4));
+    assert_eq!(presenter.last_written().rows, 4);
     assert_eq!(presenter.presented_serial(), Some(first + 2));
     presenter.invalidate();
     assert_eq!(presenter.presented_serial(), None);
@@ -1103,6 +1108,48 @@ fn escapes_in_text_never_reach_the_terminal() {
     assert!(contains(&output, b"evilname"));
     assert!(contains(&output, b"modeline2J"));
     assert!(contains(&output, b"\x1b[0m\x1b[38;5;1mbody"));
+}
+
+#[test]
+fn focus_preservation_requires_accepted_compatible_image() {
+    use crate::platform::FocusPreservation;
+    for policy in [FocusPreservation::Unknown, FocusPreservation::Preserved] {
+        let mut presenter = ScreenPresenter::with_capabilities(TerminalCapabilities {
+            focus_preservation: policy,
+            ..TerminalCapabilities::default()
+        });
+        let mut canvas = frame(&["header", "body"], 20, 4);
+        presenter.present(&mut Vec::new(), &mut canvas).unwrap();
+        for _ in 0..2 {
+            presenter.focus_gained(&canvas);
+            presenter.present(&mut Vec::new(), &mut canvas).unwrap();
+            assert_eq!(
+                presenter.last_written().rows == 0,
+                policy == FocusPreservation::Preserved
+            );
+        }
+        presenter.invalidate();
+        presenter.focus_gained(&canvas);
+        presenter.present(&mut Vec::new(), &mut canvas).unwrap();
+        assert_eq!(presenter.last_written().rows, 4);
+        let (_master, mut terminal) = terminal_pair(20, 4);
+        resume_screen(
+            &mut presenter,
+            ScreenSize {
+                width: 20,
+                height: 4,
+            },
+            &mut None,
+            &mut terminal,
+        );
+        presenter.focus_gained(&canvas);
+        presenter.present(&mut Vec::new(), &mut canvas).unwrap();
+        assert_eq!(presenter.last_written().rows, 4);
+        let mut resized = frame(&["header", "body"], 21, 4);
+        presenter.focus_gained(&resized);
+        presenter.present(&mut Vec::new(), &mut resized).unwrap();
+        assert_eq!(presenter.last_written().rows, 4);
+    }
 }
 
 #[test]

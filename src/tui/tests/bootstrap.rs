@@ -510,6 +510,10 @@ fn scroll_capability_rejects_unknown_transports_and_browser() {
             _ => None,
         });
     assert_eq!(
+        captured.terminal.focus_preservation,
+        crate::platform::FocusPreservation::Unknown
+    );
+    assert_eq!(
         captured.terminal.scroll_regions,
         !cfg!(all(target_os = "wasi", target_vendor = "wasmer"))
     );

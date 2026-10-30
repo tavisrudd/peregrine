@@ -203,6 +203,7 @@ start.onclick = async () => {
                 XDG_STATE_HOME: "/workspace/home/.local/state",
                 TERM: "xterm-256color",
                 COLORTERM: "truecolor",
+                OV_TERMINAL_FOCUS_PRESERVATION: "in-page",
             },
             network: {mode: "disabled"},
             signal: acquisition.signal,
