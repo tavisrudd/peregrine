@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C860
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C849 perf sweep finding (2026-10-21)
 :CREATED_BY: opus-5.5-medium
@@ -10,10 +10,79 @@
 :ID: org:01a16215-90f8-75c0-b4ca-0df6ac6c5503
 :ADDED: [2026-10-21 Wed 22:29]
 :END:
+:CLOCK:
+CLOCK: [2026-10-29 Thu 16:59]--[2026-10-29 Thu 16:59] => 0:00
+CLOCK: [2026-10-29 Thu 16:59]--[2026-10-29 Thu 17:01] => 0:02
+CLOCK: [2026-10-29 Thu 17:01]--[2026-10-29 Thu 17:01] => 0:00
+CLOCK: [2026-10-29 Thu 17:01]--[2026-10-29 Thu 17:02] => 0:01
+CLOCK: [2026-10-29 Thu 17:46]--[2026-10-29 Thu 17:47] => 0:01
+CLOCK: [2026-10-29 Thu 17:50]--[2026-10-29 Thu 17:52] => 0:02
+CLOCK: [2026-10-29 Thu 17:53]--[2026-10-29 Thu 17:53] => 0:00
+CLOCK: [2026-10-29 Thu 17:53]--[2026-10-29 Thu 18:51] => 0:58
+CLOCK: [2026-10-29 Thu 18:52]--[2026-10-29 Thu 18:57] => 0:05
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-29 Thu 16:58]
   Agent: opus-5.5-medium
   Session-ID: 247d8ca2-7c8d-4f47-b1f9-8e789f939a22
+- Clock-in [2026-10-29 Thu 16:59]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18a1a-5c08-7280-b242-7c7d393ffe88
+- Clock-out [2026-10-29 Thu 16:59]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18a1a-5c08-7280-b242-7c7d393ffe88
+- Clock-in [2026-10-29 Thu 16:59]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Clock-out [2026-10-29 Thu 17:01]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Clock-in [2026-10-29 Thu 17:01]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18a1a-5c08-7280-b242-7c7d393ffe88
+- Clock-out [2026-10-29 Thu 17:01]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18a1a-5c08-7280-b242-7c7d393ffe88
+- Clock-in [2026-10-29 Thu 17:01]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18a1a-5c08-7280-b242-7c7d393ffe88
+- Clock-out [2026-10-29 Thu 17:02]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18a1a-5c08-7280-b242-7c7d393ffe88
+- Clock-in [2026-10-29 Thu 17:46]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18a1a-5c08-7280-b242-7c7d393ffe88
+- Clock-out [2026-10-29 Thu 17:47]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18a1a-5c08-7280-b242-7c7d393ffe88
+- Clock-in [2026-10-29 Thu 17:50]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18a48-d60a-76e1-ac4d-7ab37d2e3eee
+- Clock-out [2026-10-29 Thu 17:52]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18a48-d60a-76e1-ac4d-7ab37d2e3eee
+- Clock-in [2026-10-29 Thu 17:53]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18a43-449d-7523-ad67-6bb635288205
+- Clock-out [2026-10-29 Thu 17:53]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18a43-449d-7523-ad67-6bb635288205
+- Clock-in [2026-10-29 Thu 17:53]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18a48-d60a-76e1-ac4d-7ab37d2e3eee
+- Clock-out [2026-10-29 Thu 18:51]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18a48-d60a-76e1-ac4d-7ab37d2e3eee
+- Clock-in [2026-10-29 Thu 18:52]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18a43-449d-7523-ad67-6bb635288205
+- Clock-out [2026-10-29 Thu 18:57]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18a43-449d-7523-ad67-6bb635288205
+- Card state STARTED → DONE [2026-10-29 Thu 18:58]
+  Note: bff3695a
+  Agent: opus-5.5-medium
+  Session-ID: 84be6448-81b9-4be4-a2f9-cd434ff66c9a
 :END:
 #+title: C860 — Inline link recovery span passes per line
 #+date: 2026-10-21
@@ -62,23 +131,399 @@ Out of scope: URL suffix trimming (C833), revision caches (C219), link
 grammar changes.
 
 Done when:
-- [ ] A scaling test that fails on main counts span visits for lines with M
+- [X] A scaling test that fails on main counts span visits for lines with M
   and 2M valid bracket links, and for M URLs among blockers, through both
   renderers, and requires linear growth.
-- [ ] A line whose links the parser already recognized does not copy its
+- [X] A line whose links the parser already recognized does not copy its
   span slice.
-- [ ] Rendered output is unchanged: the existing link, emphasis and
+- [X] Rendered output is unchanged: the existing link, emphasis and
   code-blocker tests and the repository corpus tests pass.
 
 Stop and record if: the two renderers cannot share one forward pass without
 moving code between them; record the split instead of duplicating it.
 
-* TODO One forward pass over ordered spans
+* DONE One forward pass over ordered spans
 :PROPERTIES:
 :ID: org:01a16215-d1cc-7529-89d6-4fffb3557529
 :ADDED: [2026-10-21 Wed 22:29]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-29 Thu 18:50] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18a48-d60a-76e1-ac4d-7ab37d2e3eee
 :END:
 
 Walk the line's ordered spans alongside the link and URL candidates,
 keeping only the spans that contain the current position, and skip
 replacement when the parser already produced the same link span.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a18a1a-d67d-72b3-9388-b44d39088f7e
+:ADDED: [2026-10-29 Thu 16:59]
+:END:
+The reference =classified_line_spans= owns inline classification for
+rendering and link queries; =bare_urls= owns URL detection. The fused
+=inline_append= and =bare_urls_in= repeat their recovery and blocker
+checks, while =next_bracket_link= and =bare_url_len= already own link
+boundaries and URL grammar. Existing ordered-span cursors in literal and
+render-range processing do not own candidate recovery.
+
+Extend the shared reference classification and URL owners with ordered
+candidate/span traversal, and have the fused entry points use that same
+pass while retaining reusable storage and its math fallback. Preserve
+containing emphasis, projected literal labels and bracket precedence;
+leave an already recognized link borrowed. First check whether this fits
+the allowed functions without moving code between renderers. If not,
+record the split and stop as the gate requires.
+
+Count actual span visits for M and 2M links and URLs among blockers in
+both paths, including link queries; verify borrowed spans, parity and
+warm allocation behavior. Run the required checks and the instruction
+comparison with its A/A null pinned to core 18, then document the result.
+
+*** Design
+:PROPERTIES:
+:ID: org:01a18a4a-ee4d-77ff-9545-49a01148eaca
+:ADDED: [2026-10-29 Thu 17:52]
+:END:
+The shared owner is =classified_line_spans= in
+[[file-rev:206fe05f:src/render.rs][render.rs]], extended with caller-retained workspace and a math policy
+(=Recover= or =Refuse=). Rendering, immutable link queries and fused
+=inline_append= call it. Remove fused bracket recovery, =bare_urls_in= and
+its dollar/blocker loop; keep =bare_urls= as an adapter to the shared URL
+walk. Existing =next_bracket_link=, =org_link_close= and =bare_url_len=
+remain the grammar owners. No link syntax or suffix trimming changes.
+
+Preserve the current phase order: bracket recovery, bare URLs, then dollar
+math. Use a fixed number of forward sweeps inside this one owner, rather
+than interleaving mutations that could let newly recovered math suppress a
+later bracket link or URL. Every sweep visits each input span a bounded
+number of times. Workspace retains output spans, pending additions and
+open-span indices; reference callers may own scratch locally, while fused
+rendering keeps it across lines and renders.
+
+Bracket candidates are disjoint and increasing. Advance a start cursor and
+expire open spans at each candidate. Check both spans already open and
+spans starting before the candidate's end: checking only the opener would
+miss a code span inside a label. Maintain blocker summaries on stack entries
+so a candidate does not scan all enclosing spans. Inspect interior spans
+once, applying the existing =projected_label_literal= exception only to
+literal ranges wholly inside that label. Blocked candidates still advance
+the cursor; containing spans stay open for later candidates.
+
+Merge surviving spans and accepted links in source order. Remove overlapping
+spans, including containing emphasis, exactly as the current replacement
+does; preserve label literals. Each removed span is marked once and omitted
+by the final merge, avoiding a retain pass per link. An identical parser
+LINK is unchanged only if no other span needs removal. Materialize retained
+output on the first actual difference, copying the unchanged prefix once;
+return the original borrowed slice if the entire classification is unchanged.
+The fused caller must consume that borrowed result directly.
+
+For URLs, advance a cursor over the bracket-phase result and reuse bracket
+candidate ranges for precedence, including blocked bracket candidates.
+Ignore LITERAL_TEXT as today. A future non-text span starting before the
+URL end blocks it. Among open spans, any non-emphasis object blocks; an
+emphasis span permits the URL only when it strictly contains both ends.
+Use aggregate blocker state and the innermost live emphasis endpoint, not
+an iteration over nesting depth. Boundary equality remains blocking.
+Merge accepted URL additions without sorting or copying unchanged spans.
+
+The dollar sweep tests only containment at each opener, using the shared
+blocker-kind predicate plus LINK and an aggregate live-blocker state.
+Keep existing border rules and closing-dollar search. Recover appends the
+reference math spans through an ordered merge; Refuse returns the same
+unsupported offset and reason before fused emission. Math may overlap a
+later link, as the current phase order permits.
+
+Instrument actual span inspections, including stack operations, lookahead
+and merging. Extend recognized/recovered links, nested and interior
+blockers, label literals, URLs, dollar math, immutable queries and accepted
+fused fixtures. Require linear M/2M growth and a failing main control with
+counters at its old loops. Assert borrowed identity and warm allocation
+behavior, then run corpus/source/style/hit parity, required terminal checks
+and the fast instruction guard with its interleaved null on core 18.
+The estimate is bounded span visits in place of candidates times spans;
+no latency improvement is assumed. Commit messages record net line change.
+
+** Plan review 2026-10-29
+:PROPERTIES:
+:ID: org:01a18a1c-3957-74e0-a4e7-baddec6cf451
+:ADDED: [2026-10-29 Thu 17:01]
+:END:
+Accept the plan at =25469d2f=; no defects found. No builds or measurements.
+
+The plan names classified_line_spans as the shared classification owner and
+bare_urls as the shared URL owner, consuming the existing bracket-boundary and
+URL grammar helpers. Fused entry points use that same ordered candidate/span
+traversal rather than acquiring another recovery or blocker implementation.
+Reusing fused storage and preserving its unsupported-math fallback are explicit
+requirements. The preliminary allowed-function check applies before factoring
+code: if sharing needs a code move outside those boundaries, record the split
+and stop, as the card requires.
+
+Count actual span inspections in both renderers for M and 2M recognized and
+recovered bracket links, and URLs interspersed with blockers. Exercise accepted
+fused rendering rather than silently measuring reference fallback. The main
+negative control must retain instrumentation at the old blocker/replacement
+loops, so the regression exposes their quadratic work. Include link queries,
+which share classification, and cover the single-dollar math blocker traversal.
+
+For already recognized links, assert the borrowed slice is retained; do not
+replace the fused eager slice copy with another unconditional materialization.
+Preserve the current overlap, containing-emphasis, literal-label and bracket
+precedence behavior, together with ordered spans and source correspondence.
+URL suffix trimming and grammar changes remain out of scope.
+
+Extend existing link, emphasis, code/literal and warm-allocation fixtures,
+retaining their distinct assertions. Corpus parity and the core 18 fast guard
+with its interleaved null remain completion gates, alongside the repository's
+required renderer UI checks at 100 and 54 columns. No timing claim follows
+from the counted-work regression alone.
+
+** Scope stop
+:PROPERTIES:
+:ID: org:01a18a1c-8378-7296-959d-7ce67c4d117b
+:ADDED: [2026-10-29 Thu 17:01]
+:END:
+The reference =classified_line_spans= returns a borrowed slice until it
+needs recovery, then owns a newly allocated vector. Its caller also uses
+that classifier for immutable link queries. The fused =inline_append=
+instead retains =line_spans= and =urls= across renders and refuses
+single-dollar math rather than adding the reference math span. Each has
+its own bracket recovery, URL traversal and math blocker scan.
+
+Calling the existing reference classifier from the fused renderer would
+allocate on recovered links, URLs or math and would not preserve its math
+refusal. Supplying retained storage and preserving both results needs a
+shared recovery owner and changes to the classifier's other call sites,
+or moving the fused behavior into the reference owner. The allowed paths
+restrict those call sites, and the card explicitly stops if sharing the
+pass requires moving code between the renderers. No implementation or
+measurement was attempted. The split needs a scope decision.
+
+The supervisor authorized a shared retained-buffer owner and renderer call-site
+changes, with explicit math policy and byte-identical output.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a18a46-2fee-74c3-81c9-5e04b7cb8acf
+:ADDED: [2026-10-29 Thu 17:46]
+:END:
+I have not implemented the authorized shared owner. I am uncertain how to
+maintain linear span visits for overlapping and nested blockers while
+preserving literal-label exceptions, borrowed results and retained buffers.
+Can another worker take this implementation or provide a concrete design?
+No source changes, builds or measurements have been made.
+
+** Review 2026-10-29
+:PROPERTIES:
+:ID: org:01a18a4c-5caa-71a0-b750-7e59d5a3c590
+:ADDED: [2026-10-29 Thu 17:53]
+:END:
+Verdict: accept the new Design for implementation; zero defects. No code
+commits are under review. The authorized shared owner and caller changes
+supersede the earlier scope stop. No builds or measurements were run.
+
+Duplication is addressed first: one classification owner with retained
+workspace and explicit math policy replaces fused bracket, URL and dollar
+recovery. The fused consumer must render the returned borrowed slice
+without its current eager copy.
+
+The fixed forward sweeps can bound span visits for nested and interior
+blockers: maintain aggregate open-span summaries, inspect interior spans
+once even for rejected candidates, and mark removals once. Literal label
+exceptions remain candidate-local and require whole containment in the
+label; they cannot exempt a literal crossing its boundary. Expiration and
+summary maintenance must be included in the counted work, as designed.
+
+The specified bracket, URL, dollar order matches
+[[file-rev:f0e3bc58:src/render.rs][the current classifier]]. Removing enclosing emphasis on accepted bracket
+links, retaining label literals, excluding URLs from even blocked bracket
+ranges, strict emphasis containment for URLs and opener-only math checks
+preserve its phase semantics. Math extending across a later link must
+remain possible. Recover merges additions; Refuse keeps the fused first
+unsupported offset and reason before emission.
+
+The proposed main controls expose real failures: recognized bracket links
+unconditionally call =to_mut= and replace their LINK, so borrowed identity
+fails; repeated blocker and replacement scans grow quadratically for
+suitably populated M/2M fixtures. URL fixtures must include accepted URLs
+and blockers distributed across the line, rather than only candidates
+rejected by bracket precedence before span inspection. Measure accepted
+fused execution directly, and keep observers at all old loops in the main
+control. Existing output-parity tests should pass on main; the scaling and
+borrowed-result regressions supply the required negative controls.
+
+Implementation review must verify the claimed bounds and byte/source/style/
+hit parity; this plan review does not establish those results. No separate
+pre-existing defects were investigated.
+
+** Results
+:PROPERTIES:
+:ID: org:01a18a57-18f0-717d-bc70-fc9736cfdee6
+:ADDED: [2026-10-29 Thu 18:05]
+:END:
+Commit bff3695a provides one shared classifier for reference conversion,
+fused conversion and immutable backlink queries.
+[[file-rev:bff3695a:src/render.rs][The classifier]]
+owns the fixed sweeps;
+[[file-rev:bff3695a:src/render/tests/inline_classification.rs][its fixtures]]
+cover recovery and blocker rules. Fixed forward sweeps preserve
+bracket, URL and math precedence. Endpoint summaries replace repeated
+blocker scans, and ordered merges replace repeated retention and sorting.
+Recognized links without overlapping changes borrow the original slice;
+they create neither replacement spans nor pending recovery entries.
+Fused conversion retains all scratch capacity and selects math refusal
+through the classifier's explicit const policy.
+
+Instrumented controls copied from f0e3bc58 retained the original reference
+and fused blocker, replacement and dollar loops. Both controls failed the
+linear-growth assertion at 32 and 64 repetitions, and the reference failed
+the borrowed-result assertion. The control instrumentation was disposable;
+production keeps one classification implementation. The committed fixture
+builder identifies the repeated content for reproducing these controls.
+
+| Fixture          | Reference visits | Fused visits    |
+|------------------+------------------+-----------------|
+| Recognized links | 2,080 to 8,256   | 2,080 to 8,256  |
+| Recovered links  | 992 to 4,032     | 992 to 4,032    |
+| URLs             | 5,120 to 20,480  | 5,184 to 20,608 |
+| Dollar blockers  | 6,768 to 26,848  | 6,768 to 26,848 |
+
+The historical classifier and the shared classifier produced identical
+span arrays for every pair from a mixed fixture set containing links,
+opaque objects, emphasis, literals, URLs and dollar math. Repository
+output and source/style/hit parity remain the completion gate. Counted
+work measures span processing rather than terminal latency.
+
+Private-terminal checks passed in Org and Markdown at 100 and 54 columns.
+Local links opened the intended destination, and back navigation restored
+the origin at each width. All four screenshots were opened and inspected:
+wrapping and Unicode aligned, literal code and escaped label text retained
+their faces, prose URLs linked, and code-blocked URLs remained literal.
+The private server and viewers were stopped after verification.
+
+The initial 4c053672 tip passed the full workspace tests with the live
+main-checkout Org corpus. The
+[[file:../C816/index.org][C816 link-preview allocation check]]
+passed in that full run. Formatting, renderer checks, warmed allocation regressions
+and the docs name audit passed.
+
+Clippy on the initial tip passed with warnings denied. The source
+branch is clean; card bookkeeping remains on the supervisor's checkout.
+
+*** Fast guard
+:PROPERTIES:
+:ID: org:01a18a74-7cb8-743d-bf4e-0b7b257e5923
+:ADDED: [2026-10-29 Thu 18:37]
+:END:
+The isolated f0e3bc58 to 4c053672 comparison passed all six quick cases at
+170x48 and 54x30 on core 18. Both clean arms used Rust 1.99.0
+(b940084d7), the bench-fast profile and native CPU targeting. Geometric
+candidate/control instruction ratios ranged from 0.999751 to 1.000311:
+a wash, with corrected equivalence in every case. The largest absolute
+A/A deviation was 0.116%, and the largest current MDE was 0.905%.
+The one-minute host load ranged from 8.14 to 15.50. No latency percentiles
+were collected, and this guard does not measure link-dense relayout speed.
+
+This measurement precedes the final rebase over
+[[file:../C862/index.org][C862]]; range-diff confirms the C860 patch is identical.
+The committed static inputs have these SHA-256 hashes:
+- Org context:
+  =461d24c8d86e26ff3a9830e62bf0e0e8f6cc31807abd2773b84ec020674ed7d1=.
+- Rust source:
+  =7a204e941bc4fcfdc4b34bf0874edd46d4cd11987a18dfc436b916a2e92ac7ff=.
+
+Run the committed fast guard with a Python environment containing pyte:
+#+begin_src sh
+# Retain both committed arms and compare with the interleaved A/A null.
+nix shell --impure --expr \
+  'with import <nixpkgs> {}; python3.withPackages (p: [p.pyte])' \
+  -c python3 scripts/bench_fast.py f0e3bc58 4c053672 --cpu 18 --label C860
+#+end_src
+
+*** Validation race
+:PROPERTIES:
+:ID: org:01a18a7d-468b-75c1-88b4-0af633f97e50
+:ADDED: [2026-10-29 Thu 18:47]
+:END:
+The rebased workspace run reached an existing stdin-helper race in
+[[file-rev:bff3695a:tests/stdin_input.rs][the unknown-MIME integration test]].
+The child rejects image/png and may close stdin before the helper writes
+its one-byte input; the helper unwraps that write. The helper and CLI are
+unchanged from the earlier passing 4c053672 workspace run. This lies
+outside the renderer scope; no test-helper change was made.
+
+#+begin_example
+---- an_unknown_type_is_an_error_naming_the_known_ones stdout ----
+
+thread 'an_unknown_type_is_an_error_naming_the_known_ones' (2771444) panicked at tests/stdin_input.rs:31:10:
+called `Result::unwrap()` on an `Err` value: Os { code: 32, kind: BrokenPipe, message: "Broken pipe" }
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+#+end_example
+
+The isolated stdin test passed, and the subsequent full workspace run passed
+on final tip 71d0086e (landed as bff3695a) with the live main-checkout Org corpus. Final formatting
+and clippy checks also passed with warnings denied. Final global card
+validation passed. C816 passed without an isolated retry. The existing
+stdin-helper race remains outside this renderer change.
+
+** Review 2026-10-29 implementation
+:PROPERTIES:
+:ID: org:01a18a87-2c2f-70cf-8020-892873dd1f56
+:ADDED: [2026-10-29 Thu 18:57]
+:END:
+Verdict: =bff3695a= land; zero defects found.
+
+The fused bracket recovery, URL traversal and dollar-math blocker loop are
+removed. Both renderers and backlinks use =classified_line_spans= with
+caller-owned workspace and an explicit const math policy. Backlinks only
+gains the workspace adapter and updated classifier call; target resolution,
+filtering and result semantics are unchanged. Tests reuse the shared line
+fixture and existing renderer/parity helpers.
+
+The bracket cursor consumes each original span once; maximum endpoints
+summarize enclosing overlaps without rescanning nesting. Interior blockers
+and whole-label literal exceptions remain distinct. URL traversal uses a
+monotone cursor, hard-blocker maximum and amortized emphasis stack; equality
+at either emphasis edge blocks as before. Ordered merges replace repeated
+retention and sorting. Bracket, URL, then math ordering is preserved,
+including math spanning a later link and blocked-bracket URL precedence.
+
+Recognized unchanged links return the original slice without filling
+recovery/output vectors. The fused caller renders that returned slice
+and retains scratch capacity across lines and renders. Counted-work tests
+exercise accepted fused execution, reference classification and backlink
+queries at 32/64 repetitions. They include nested emphasis, label literals,
+URLs among blockers and dollar blockers. The retained-workspace and whole
+fused-rerender allocation tests assert zero warm allocations.
+
+The recorded instrumented main controls have approximately fourfold span
+work at doubled size and fail the committed linear bound; main also
+unconditionally materializes recognized bracket links. The baseline
+renderer files match f0e3bc58. This review inspected those negative-control
+claims and test instrumentation; it did not rebuild the disposable controls
+or repeat the worker's workspace/allocation runs. The card records the
+final-tip workspace, clippy and formatting results.
+
+Size differs from the request's estimate: the two production files together
+grow by 12 physical lines. The repository's =loc_split.py= analyzer counts
+12,307 to 12,316 production code lines, a net increase of nine after
+excluding comments and test-gated code. The expected roughly 100-line
+reduction was not achieved. This is a size-estimate difference, not a
+remaining duplicate recovery implementation; the lazy shared merge and
+retained workspace account for the added structure.
+
+The debug UI build and diff whitespace check passed. Private terminal
+checks in Org and Markdown at 100 and 54 columns covered local link
+activation, back navigation, wrapping, Unicode, literal labels and blocked
+URLs; all four screenshots were opened. The server and viewers were
+stopped and review scratch removed. No separate pre-existing bugs were
+found.
+
+No measurements were repeated. Range-diff confirms the measured 4c053672
+patch is identical to this tip. The recorded quick guard supports a wash
+on its ordinary workloads, with the stated null/equivalence limits; it
+establishes no link-dense latency improvement.
