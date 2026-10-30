@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C979
 :LANE:     org-view
-:TODO_STATE: WAITING
+:TODO_STATE: TODO
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-10-30: rename org-view / ov to peregrine / p, with pere as the long command
 :CREATED_BY: opus-5.5-medium
@@ -13,6 +13,10 @@
 :LOGBOOK:
 - Card state TODO → WAITING [2026-10-30 Fri 10:56]
   Note: naming details need user confirmation
+  Agent: opus-5.5-medium
+  Session-ID: 0c099097-862c-47d5-8231-ea0c1ca4ded6
+- Card state WAITING → TODO [2026-10-30 Fri 11:35]
+  Note: naming decided; runs in a quiet window
   Agent: opus-5.5-medium
   Session-ID: 0c099097-862c-47d5-8231-ea0c1ca4ded6
 :END:
@@ -139,26 +143,45 @@ Where the name appears, at revision =9f897194=:
 :ADDED: [2026-10-30 Fri 10:56]
 :END:
 
-These are recommendations for the user to confirm in the decision task.
+The user confirmed these names on 2026-10-30.
 
-| Today                                     | Proposed                                      |
-|-------------------------------------------+-----------------------------------------------|
-| package and main binary =org-view=        | package =peregrine=, binary =pere=            |
-| short command =ov=                        | =p= (symlink to =pere=)                       |
-| =ov-tmux-pick=                            | =pere-tmux-pick=                              |
-| crates =ov-render=, =ov-text=, =ov-input= | =pere-render=, =pere-text=, =pere-input=      |
-| =OV_= environment prefix                  | =PERE_= (=P_= is too short to be unambiguous) |
-| =#+BEGIN: ov-query=, =#+ov_survey:=       | =#+BEGIN: pere-query=, =#+pere_survey:=       |
-| =org-view:= diagnostic prefix             | =pere:=                                       |
-| config, state, cache directories          | =peregrine=                                   |
-| =user.ov.origin=, =ov:= request IDs       | =user.pere.origin=, =pere:=                   |
-| =--ov-editor-describe=                    | =--pere-editor-describe=                      |
-| lane =org-view=                           | lane =peregrine=                              |
-| repository =~/src/org-view=               | =~/src/peregrine=, old path kept as a symlink |
+| Today                                     | New                                                |
+|-------------------------------------------+----------------------------------------------------|
+| package and main binary =org-view=        | package =peregrine=, binary =pere=                 |
+| short command =ov=                        | =p= (symlink to =pere=)                            |
+| =ov-tmux-pick= wrapper binary             | none; the popup runs =pere tmux-pick=              |
+| crates =ov-render=, =ov-text=, =ov-input= | =pere-render=, =pere-text=, =pere-input=           |
+| =OV_= environment prefix, every variable  | =PERE_=                                            |
+| =#+BEGIN: ov-query=, =#+ov_survey:=       | =#+BEGIN: pere-query=, =#+pere_survey:=            |
+| =org-view:= diagnostic prefix             | =pere:=                                            |
+| config, state, cache directories          | =peregrine=                                        |
+| =user.ov.origin=, =ov:= request IDs       | =user.pere.origin=, =pere:=                        |
+| =--ov-editor-describe=                    | =--pere-editor-describe=                           |
+| lane =org-view=                           | lane =peregrine=, renamed after the code           |
+| repository =~/src/org-view= and remote    | =peregrine=, renamed last; old path kept as a link |
+
+Only =pere= and =p= are installed as commands: no =peregrine= command and no
+separate tmux picker wrapper. The wrapper exists today only to put =tmux=
+and the package's own =bin= on =PATH=; the main binary's wrapper already
+adds the runtime tools, so =tmux= joins that list.
 
 The symlink at the old repository path is not a product shim: it keeps the
 historical absolute links in closed cards and dated reports of all three
 repositories resolving, since those records are not rewritten.
+
+** Cache location
+:PROPERTIES:
+:ID: org:01a18e18-5573-731d-a426-01ff67f5972a
+:ADDED: [2026-10-30 Fri 11:35]
+:END:
+
+=~/.cache/org-view= is a symlink to =/cache/tavis/org-view= on an external
+SSD that the user treats as sacrificial write-wear space for caches. The
+move to =peregrine= renames the directory there and replaces the symlink
+=~/.cache/peregrine=; it does not bring the cache back to the home disk.
+Benchmarks that read fixtures, corpus copies or retained binaries from the
+cache see slower first reads until the data is in the kernel page cache;
+=scripts/bench_ab.py= already discards one warm-up run per arm and case.
 
 * Scope and gate
 :PROPERTIES:
@@ -167,7 +190,8 @@ repositories resolving, since those records are not rewritten.
 :END:
 
 Allowed paths: the whole org-view repository except closed cards and dated
-reports, which are history and keep the old name; in agentic-workflow, =c=
+reports, which are history and keep the old name (the lane rename still
+changes their =:LANE:= property); in agentic-workflow, =c=
 source, tests and live docs plus its open cards; in tavis-nix, the two
 launcher scripts, =AGENTS.md= and =.c.toml=; the sessions repository's
 =.c.toml=.
@@ -181,13 +205,13 @@ Gate:
   --check= pass under the new names;
 - =rg -w 'ov|org-view|OV_[A-Z_]+'= over source, scripts, shell, flake and
   live docs finds only intentional historical mentions;
-- =make deploy= installs a =peregrine= profile entry that provides =pere=, =p=
-  and =pere-tmux-pick=, and the old =org-view= entry is removed;
+- =make deploy= installs a =peregrine= profile entry that provides only =pere=
+  and =p=, and the old =org-view= entry is removed;
 - =c 979=, =c next --pretty= and the tmux file popup work against the
   deployed binary, checked in a private tmux server at desktop and phone
   width.
 
-* WAITING Confirm naming details
+* DONE Confirm naming details
 :PROPERTIES:
 :ID: org:01a18df2-856a-717f-b30d-0fb9c127a217
 :ADDED: [2026-10-30 Fri 10:54]
@@ -197,18 +221,30 @@ Gate:
   naming details need user confirmation
   Agent: opus-5.5-medium
   Session-ID: 0c099097-862c-47d5-8231-ea0c1ca4ded6
+- State "DONE"       from "WAITING" [2026-10-30 Fri 11:35] \\
+  user confirmed names 2026-10-30
+  Agent: opus-5.5-medium
+  Session-ID: 0c099097-862c-47d5-8231-ea0c1ca4ded6
 :END:
 
-The user confirms or changes the table in [[id:org:01a18df4-5e61-76a9-982b-194e4aa3d5f9][the proposed names]]. Open
-questions:
+The user settled the naming on 2026-10-30; the result is the table in
+[[id:org:01a18df4-5e61-76a9-982b-194e4aa3d5f9][the decided names]].
 
-- Is the main binary =pere= with =p= as a symlink, or should =peregrine= also
-  be installed as a command?
-- Rename the lane to =peregrine= (a mechanical change to every card's meta
-  drawer and the lane directory) or keep =org-view= as the lane name?
-- Move the repository directory to =~/src/peregrine= with a symlink at the old
-  path, or keep the directory name?
-- Rename the bare remote on =nano=? That is the user's action.
+* TODO Name test variables by purpose
+:PROPERTIES:
+:ID: org:01a18e18-5573-731d-a426-01fec737891f
+:ADDED: [2026-10-30 Fri 11:35]
+:END:
+
+Several test and profiling environment variables are named after the card
+that added them instead of what they set: the =OV_C631_*= family and
+=OV_C641_COLD= in the highlight timing spike
+([[file-rev:9f897194:src/tui/source_view/highlight/ts_colour_spike.rs][ts_colour_spike.rs]]), =OV_C633_*= and =OV_C792_RECOVERY_REPLAY= in
+[[file-rev:9f897194:src/tui/tests/frame_present.rs][the frame presentation tests]], =OV_SOURCE_C448= in
+[[file-rev:9f897194:scripts/frame_check.py][frame_check.py]], and =OV_C636_FILES= in the directory profiling
+scripts. Give each a name that says what it controls, and update the docs
+and open cards that name them. One commit, before the rename, so the rename
+carries only purpose-named variables.
 
 * TODO Rename the org-view repository
 :PROPERTIES:
@@ -221,11 +257,14 @@ One commit on main, done in a quiet window:
 1. Rename the package, binary, crates (directories, package names, =use=
    paths), clap names, diagnostics, thread names, the commit cache directory
    and the Org syntax keywords.
-2. Rename the =OV_= environment variables and the shell function prefixes.
+2. Rename every =OV_= environment variable to =PERE_=, and the shell function
+   prefixes.
 3. Point configuration, state and cache paths at =peregrine=, including the
    build lock default in =Makefile=, =scripts/guarded-cargo= and the deploy
    scripts.
-4. Update the flake: =pere= and =p=, =pere-tmux-pick=, =share/peregrine=.
+4. Update the flake: install =pere= and =p= only, drop the =ov-tmux-pick=
+   wrapper, add =tmux= to the runtime tools, and install shell files under
+   =share/peregrine=.
 5. Update =README.md=, =AGENTS.md=, =performance.org=, =docs/=,
    =browser-demo/= and open cards; leave closed cards and dated reports.
 6. Rename the =#+BEGIN: ov-query= blocks and =#+ov_survey:= keywords in this
@@ -253,22 +292,42 @@ and the cards crate tests, then =nix profile upgrade c=.
 :ADDED: [2026-10-30 Fri 10:56]
 :END:
 
-The tmux popup launcher runs =pere-tmux-pick=, =tr-edit= answers
-=--pere-editor-describe=, =AGENTS.md= names =pere=, and both repositories'
-=.c.toml= roots point at =../peregrine= if the directory moves.
+The tmux popup launcher runs =pere tmux-pick=, =tr-edit= answers
+=--pere-editor-describe=, and =AGENTS.md= names =pere=. The =.c.toml= roots
+change in the last task, with the directory move.
 
-* TODO Move directories and the profile
+* TODO Move user directories and the profile
 :PROPERTIES:
 :ID: org:01a18df4-5e60-7660-911b-8f8c250f7355
 :ADDED: [2026-10-30 Fri 10:56]
 :END:
 
-After the commits land, with no build running:
+After the code commits land, with no build or Codex worker running:
 
-1. Move =~/.config/org-view=, =~/.local/state/org-view= and
-   =~/.cache/org-view= to =peregrine= names, then run =git worktree repair=
-   for the worktrees that lived in the cache.
-2. Move the repository to =~/src/peregrine= and leave the symlink.
+1. Move =~/.config/org-view= and =~/.local/state/org-view= to =peregrine=.
+2. Rename =/cache/tavis/org-view= to =/cache/tavis/peregrine=, replace the
+   =~/.cache/org-view= symlink with =~/.cache/peregrine=, and run =git
+   worktree repair= for the worktrees that live in the cache.
 3. Replace the =org-view= profile entry with =peregrine= and run
    =make deploy=; remove any =org-view-preview= entry.
-4. Ask the user to rename the bare remote, then update =origin=.
+
+* TODO Rename the lane
+:PROPERTIES:
+:ID: org:01a18e18-5573-731d-a426-01fd90701aec
+:ADDED: [2026-10-30 Fri 11:35]
+:END:
+
+After the code and profile switch: rename the lane to =peregrine=, which
+moves =notes/org-view/= and changes every card's =:LANE:= property. Check
+that =c next=, =c check= and the card links still resolve.
+
+* TODO Rename the repository directory and remote
+:PROPERTIES:
+:ID: org:01a18e18-5573-731d-a426-01fca890b7b2
+:ADDED: [2026-10-30 Fri 11:35]
+:END:
+
+Last: move =~/src/org-view= to =~/src/peregrine= and leave a symlink at the
+old path, point the =.c.toml= roots in tavis-nix and sessions at
+=../peregrine=, update the deploy script's expected profile source, and
+update =origin= once the user has renamed the bare remote on =nano=.

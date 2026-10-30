@@ -723,7 +723,10 @@ cold cases reflect that preemption on every arm. It writes =receipt.json=,
 =~/.cache/org-view/ab/<stamp>-<label>/=. The runs read corpus copies from
 =~/.cache/org-view/ab-corpus/<digest>/=, named by the content, so every
 receipt of the same corpus uses the same paths and receipts compare with
-each other; documents are keyed by their index and source path, so two
+each other. On the user's host the cache directory lives on an external SSD,
+so first reads of corpus copies, fixtures and retained binaries are slow
+until the page cache holds them; the discarded warm-up run covers this, and
+any other timing that reads from the cache warms it first; documents are keyed by their index and source path, so two
 documents with the same file name stay apart. The default corpus reads the frozen
 copies of =AGENTS.md= and =performance.org= in =tests/corpus/= (=agents-guide.md= and
 =performance.org=), not the live files, so shrinking the live files moves no baseline.
