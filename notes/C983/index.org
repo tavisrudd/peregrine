@@ -1,0 +1,97 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C983
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request 2026-10-30, after the C979 rename broke two hard-coded keyword lengths
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 0c099097-862c-47d5-8231-ea0c1ca4ded6
+:ID: org:01a18e7e-db86-7083-a031-75c745314fb6
+:ADDED: [2026-10-30 Fri 13:27]
+:END:
+#+title: C983 — Derive keyword slice lengths from named constants
+#+date: 2026-10-30
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a18e7e-db86-7083-a031-75c631fef4b8
+:ADDED: [2026-10-30 Fri 13:27]
+:END:
+
+Global: the text scanners that recognise Org keywords and drawer
+properties (the Org scanner, renderer, mode loader, query blocks, document
+outline) and the import guard.
+
+Many scanners check a keyword and then slice off its length as a bare number:
+=starts_ascii_ci(trimmed, "#+begin_")= followed by =trimmed[8..]=, or
+=text.get(..8)= compared with ="#+BEGIN:"=. The number and the keyword are
+written separately, so changing one silently breaks the other. During the
+rename to peregrine ([[file:../C979/index.org][C979]]) two such checks
+stopped matching: the query block check took 8 bytes, the length of the
+old =ov-query=, and the survey check took 12, the length of =#+ov_survey:=.
+Query blocks were never recognised and several tests waited forever instead
+of failing.
+
+Target: every slice whose bound is the length of a literal that was just
+compared is derived from that literal at compile time. A check and its slice
+become one call that returns the rest of the text, and each Org keyword is a
+named constant defined once.
+
+Reuse: [[file-rev:5ac75621:src/render.rs][starts_ascii_ci]] in the renderer already
+checks a prefix by its own length; a sibling returning the remainder covers
+the case-insensitive sites, and =str::strip_prefix= or =<[u8]>::strip_prefix=
+covers the case-sensitive ones. The rename already introduced =QUERY_BLOCK=
+in =src/query.rs= and =SURVEY_KEYWORD= in =src/org_scan.rs=.
+
+Origin: user request, 2026-10-30.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a18e7e-db86-7083-a031-75c54733bf29
+:ADDED: [2026-10-30 Fri 13:27]
+:END:
+
+Allowed paths: the files holding the sites below, the shared helper next to
+=starts_ascii_ci= in =src/render.rs=, their tests, and the context docs that
+name the helper.
+
+Gate: no slice in production code takes a bound equal to the length of a
+literal compared just before it; behaviour is unchanged (workspace tests,
+clippy, fmt), and the fast-build instruction guard from
+=docs/context/measurement.org= shows no regression on the render paths.
+
+* TODO Replace keyword-length slices
+:PROPERTIES:
+:ID: org:01a18e7e-db86-7083-a031-75c498a6895f
+:ADDED: [2026-10-30 Fri 13:27]
+:END:
+
+Design:
+
+- Add =strip_prefix_ascii_ci(text, prefix) -> Option<&str>= beside
+  =starts_ascii_ci=, returning the text after a case-insensitive prefix.
+- Name the Org block keywords once in =src/org_scan.rs=: the block opener
+  =#+begin_=, the block closer =#+end_= and the dynamic block opener
+  =#+BEGIN:=. Drawer properties =:custom_id:= and =:ID:= get constants in
+  the module that reads them.
+
+Sites, at revision =5ac75621=:
+
+| File                          | Site                                    |
+|-------------------------------+-----------------------------------------|
+| =src/org_scan.rs=             | block kind after =#+begin_=, block end  |
+|                               | after =#+end_=, keyword after =#+=      |
+| =src/mode.rs=                 | block kind in =close_block=             |
+| =src/render/code.rs=          | block kind from the opener (two sites)  |
+| =src/render/fused.rs=         | block kind and block end (three sites)  |
+| =src/render.rs=               | block kind, =:custom_id:= value, anchor |
+|                               | name after =<<=                         |
+| =src/query.rs=                | dynamic block opener (three sites)      |
+| =src/tui/document_outline.rs= | =:ID:= value                            |
+| =src/import_guard.rs=         | rename after =as =                      |
+
+Out of scope: numbers that are not a keyword's length, such as date-format
+positions in the modeline, byte widths, buffer sizes and one-character
+skips after a single-character check.

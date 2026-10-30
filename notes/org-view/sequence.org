@@ -45,6 +45,7 @@ The user requested C979 (2026-10-30), the rename to peregrine, which runs in
 a quiet window, and C980, which moves stable benchmark fixtures to the main
 disk and lands first.
 
+- [[file:../C983/index.org][C983 — Derive keyword slice lengths from named constants]]
 
 
 ** 1. Real bugs
