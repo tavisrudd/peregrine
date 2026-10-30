@@ -73,7 +73,6 @@ Duplication found by the code volume audit of 2026-10-27 comes first,
 lowest risk to highest.
 
 
-- [[file:../C699/index.org][C699]] — Scroll harness cold-page row check differs between identical arms.
 - [[file:../C698/index.org][C698]] — Allocation and scaling tests fail in release test builds.
 - [[file:../C798/index.org][C798]] — Source-facts allocation test fails in release test builds.
 - [[file:../C799/index.org][C799]] — Frozen viewport-corpus parser test for release test builds.
