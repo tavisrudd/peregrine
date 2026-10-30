@@ -110,6 +110,7 @@ fn first_explicit_report_includes_deferred_batches_without_another_frame() {
                 kind,
                 context: None,
                 notification: crate::wake::NotificationContext::capture(),
+                observer: None,
             })
             .unwrap();
         drop(request);
@@ -2341,4 +2342,55 @@ fn ui_thread_usage_separates_work_from_descheduled_time() {
         .unwrap_or_else(|| panic!("{text}"));
     assert!(core.contains(", moved from 4"), "{core}");
     assert!(!detail_text(&aggregate, 1).contains("UI thread on CPU"));
+}
+
+#[test]
+fn cancelled_full_snapshot_stops_after_first_timeline_column() {
+    let (reached_tx, reached_rx) = mpsc::sync_channel(0);
+    let (resume_tx, resume_rx) = mpsc::sync_channel(0);
+    let observer = Arc::new(super::super::interaction_statistics::SnapshotObserver {
+        columns: std::sync::atomic::AtomicUsize::new(0),
+        row_groups: std::sync::atomic::AtomicUsize::new(0),
+        replies: std::sync::atomic::AtomicUsize::new(0),
+        reached: reached_tx,
+        resume: std::sync::Mutex::new(resume_rx),
+    });
+    let reader = event_trace::reader_with_deferred_batches(&[]);
+    let (request, requests) = mpsc::channel();
+    let (send, reply) = crate::worker::ui_sync_channel(1, crate::wake::COLLECTOR_RESULTS);
+    request
+        .send(Request {
+            kind: RequestKind::Snapshot(100),
+            context: None,
+            notification: crate::wake::NotificationContext::capture(),
+            observer: Some(Arc::clone(&observer)),
+        })
+        .unwrap();
+    drop(request);
+    let (done_tx, done_rx) = mpsc::sync_channel(1);
+    let job = WorkerJob::spawn_service("snapshot cancellation test", move |permit| {
+        let settings = super::super::config::Telemetry {
+            recent_capacity: 65_536,
+            ..Default::default()
+        };
+        let result = collect(
+            reader,
+            requests,
+            Replies::new(send),
+            settings,
+            &AtomicBool::new(false),
+            false,
+            permit,
+        );
+        done_tx.send(()).unwrap();
+        result
+    });
+    reached_rx.recv_timeout(Duration::from_secs(20)).unwrap();
+    job.cancel();
+    resume_tx.send(()).unwrap();
+    done_rx.recv_timeout(Duration::from_secs(20)).unwrap();
+    assert_eq!(observer.columns.load(Ordering::SeqCst), 1);
+    assert_eq!(observer.row_groups.load(Ordering::SeqCst), 0);
+    assert_eq!(observer.replies.load(Ordering::SeqCst), 0);
+    assert!(reply.try_recv().is_err());
 }

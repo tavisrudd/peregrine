@@ -181,6 +181,27 @@ impl Default for Statistics {
     }
 }
 
+#[cfg(test)]
+pub(super) struct SnapshotObserver {
+    pub(super) columns: std::sync::atomic::AtomicUsize,
+    pub(super) row_groups: std::sync::atomic::AtomicUsize,
+    pub(super) replies: std::sync::atomic::AtomicUsize,
+    pub(super) reached: std::sync::mpsc::SyncSender<()>,
+    pub(super) resume: std::sync::Mutex<std::sync::mpsc::Receiver<()>>,
+}
+
+#[cfg(test)]
+impl SnapshotObserver {
+    fn column(&self, column: usize) {
+        self.columns
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        if column == 0 {
+            self.reached.send(()).unwrap();
+            self.resume.lock().unwrap().recv().unwrap();
+        }
+    }
+}
+
 #[derive(Clone)]
 pub(crate) struct Snapshot {
     pub version: u64,
@@ -351,17 +372,26 @@ impl Statistics {
 
     /// Latest, minimum and maximum platform memory over retained records and
     /// idle samples.
-    fn memory_range(&self) -> Option<(u32, u32, u32)> {
-        let (minimum, maximum) = self
+    fn memory_range(
+        &self,
+        permit: &crate::worker::WorkerPermit,
+    ) -> Result<Option<(u32, u32, u32)>, String> {
+        let mut range: Option<(u32, u32)> = None;
+        for (position, kib) in self
             .recent
             .iter()
             .map(|sample| sample.memory_kib)
             .chain(self.idle_memory.iter().map(|sample| sample.memory_kib))
-            .filter(|kib| *kib != 0)
-            .fold(None, |range: Option<(u32, u32)>, kib| {
-                Some(range.map_or((kib, kib), |(low, high)| (low.min(kib), high.max(kib))))
-            })?;
-        Some((self.latest_memory_kib, minimum, maximum))
+            .enumerate()
+        {
+            if position % 256 == 0 {
+                permit.check()?;
+            }
+            if kib != 0 {
+                range = Some(range.map_or((kib, kib), |(low, high)| (low.min(kib), high.max(kib))));
+            }
+        }
+        Ok(range.map(|(minimum, maximum)| (self.latest_memory_kib, minimum, maximum)))
     }
 
     /// The same owner controls sample and identity lifetime. A late record can
@@ -538,10 +568,21 @@ impl Statistics {
 
     #[cfg(test)]
     pub(crate) fn snapshot(&self, width: usize) -> Snapshot {
-        self.snapshot_details(width, false, Vec::new(), &HashMap::new(), None)
+        self.snapshot_details(
+            width,
+            false,
+            Vec::new(),
+            &HashMap::new(),
+            None,
+            &crate::worker::WorkerPermit::for_test(),
+            None,
+        )
+        .unwrap()
     }
 
     /// Formatting is explicit and cold. The resulting buffer never refreshes itself.
+    // The extra test-only observer never changes the production interface.
+    #[cfg_attr(test, allow(clippy::too_many_arguments))]
     pub(super) fn snapshot_details(
         &self,
         width: usize,
@@ -549,7 +590,10 @@ impl Statistics {
         details: Vec<OrgNode>,
         commands: &HashMap<crate::event_trace::EventId, String>,
         frozen: Option<std::sync::Arc<super::interaction_chart_selection::FrozenDetails>>,
-    ) -> Snapshot {
+        permit: &crate::worker::WorkerPermit,
+        #[cfg(test)] observer: Option<&SnapshotObserver>,
+    ) -> Result<Snapshot, String> {
+        permit.check()?;
         let frozen = frozen.unwrap_or_else(|| {
             std::sync::Arc::new(super::interaction_chart_selection::FrozenDetails {
                 trace: VecDeque::new(),
@@ -557,7 +601,7 @@ impl Statistics {
             })
         });
         let mut actions = super::interaction_chart_selection::Builder::new(frozen);
-        let groups = distribution_groups(&self.recent, commands);
+        let groups = distribution_groups(&self.recent, commands, permit)?;
         let mut overview = OrgNode::new(None, "Interaction latency");
         overview.body.push(OrgBlock::Paragraph(vec![format!(
             "Recent interactions · {} presented / {} records · Snapshot #{} · origin → flush.",
@@ -571,7 +615,7 @@ impl Statistics {
             std::process::id()
         )
         .into()]));
-        if let Some((current, minimum, maximum)) = self.memory_range() {
+        if let Some((current, minimum, maximum)) = self.memory_range(permit)? {
             overview.body.push(OrgBlock::Paragraph(vec![format!(
                 "{} · latest {} · sample age {} ms at snapshot · min {} · max {}.",
                 super::interaction_collector::MEMORY_LABEL,
@@ -601,7 +645,8 @@ impl Statistics {
         overview.body.push(OrgBlock::StyledLiteral(summary_rows(
             &groups,
             width.saturating_sub(6),
-        )));
+            permit,
+        )?));
 
         let mut counts = OrgNode::new(None, "Lifetime outcomes");
         let mut table: Vec<Vec<OrgText>> = vec![vec!["Outcome".into(), "Count".into()]];
@@ -628,7 +673,8 @@ impl Statistics {
         let mut distributions = OrgNode::new(None, "Latency breakdowns");
         let minimum = DISTRIBUTION_FLOOR_US;
         let maximum = groups[0].values.last().copied().unwrap_or(1);
-        for (index, group) in chart_groups(&groups).iter().enumerate() {
+        for (index, group) in chart_groups(&groups, permit)?.iter().enumerate() {
+            permit.check()?;
             if group.values.is_empty() {
                 continue;
             }
@@ -649,7 +695,8 @@ impl Statistics {
                 minimum,
                 maximum,
                 Some(&mut actions),
-            ));
+                permit,
+            )?);
             let block = OrgBlock::StyledLiteral(lines);
             if index == 0 {
                 overview.body.push(block);
@@ -664,7 +711,15 @@ impl Statistics {
             self.plot_overflow()
         )
         .into()]));
-        let plot = TimelinePlot::new(&self.recent, self.version, width.saturating_sub(16).max(1));
+        let plot = TimelinePlot::new(
+            &self.recent,
+            self.version,
+            width.saturating_sub(16).max(1),
+            permit,
+            #[cfg(test)]
+            observer,
+        )?;
+        permit.check()?;
         recent
             .body
             .push(OrgBlock::Paragraph(vec![if memory_sampling {
@@ -686,7 +741,7 @@ impl Statistics {
             .any(|sample| sample.outcome == Outcome::Presented)
         {
             recent.body.push(OrgBlock::StyledLiteral(
-                plot.styled_lines_with_actions(Some(&mut actions)),
+                plot.styled_lines_with_actions(Some(&mut actions), permit)?,
             ));
         } else {
             recent.body.push(OrgBlock::Example(vec![
@@ -699,12 +754,20 @@ impl Statistics {
                 width.saturating_sub(16 + IDLE_SCALE_WIDTH).max(1),
             )));
         }
+        permit.check()?;
+        #[cfg(test)]
+        if let Some(observer) = observer {
+            observer
+                .row_groups
+                .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        }
         let mut caveats = OrgNode::new(None, "Details");
         caveats.body.push(OrgBlock::Paragraph(vec![format!(
             "Frozen snapshot; {} lifetime records. Asynchronous previews have their own distribution and initiating command details; All interactions, command distributions and rolling percentiles exclude them. All interactions and rolling percentiles also exclude startup; its grey timeline point and separate distributions retain it. Other summaries and distributions use the retained presented results. Coalesced, cancelled, unchanged and failed events remain separate. Command attribution requires retained metadata for that exact event. Unknown denotes unavailable interactive-input command metadata. Independent File, Timer, Focus and Resize events have no UI command; worker publications without a proven cause are Unattributed worker. All named groups appear in the summary. Charts show the twelve slowest named command groups by p99; Other commands retains the remainder. Unnamed categories always remain separate. Hardware keypress, display paint and SSH arrival are excluded. Timeline: x positions are presented events in record order; other outcomes take none; latency is log-scaled from 10 µs to 50 ms, with values outside that range clamped. A mixed-color cell contains tied event types.", self.version
         ).into()]));
         let mut command_names = OrgNode::new(None, "Command names");
         for (index, group) in groups.iter().filter(|group| group.command).enumerate() {
+            permit.check()?;
             command_names.body.push(OrgBlock::Paragraph(vec![format!(
                 "C{} {}",
                 index + 1,
@@ -716,13 +779,15 @@ impl Statistics {
         overview.children.push(recent);
         let mut nodes = vec![overview, distributions, caveats];
         nodes.extend(details);
+        permit.check()?;
         let mut projection = write_document("", nodes, 8192, Spacing::Blank);
         shade_duration_units(&mut projection);
         projection.actions.provider = Some(actions.finish());
-        Snapshot {
+        permit.check()?;
+        Ok(Snapshot {
             version: self.version,
             projection,
-        }
+        })
     }
 }
 
@@ -899,14 +964,18 @@ impl CommandCategory {
 fn distribution_groups(
     samples: &VecDeque<Sample>,
     commands: &HashMap<crate::event_trace::EventId, String>,
-) -> Vec<Distribution> {
+    permit: &crate::worker::WorkerPermit,
+) -> Result<Vec<Distribution>, String> {
     let make = |name, kind, command, unnamed, members: Vec<usize>| {
-        let mut values: Vec<_> = members
-            .iter()
-            .map(|index| samples[*index].elapsed_us)
-            .collect();
+        let mut values = Vec::with_capacity(members.len());
+        for (position, index) in members.iter().enumerate() {
+            if position % 256 == 0 {
+                permit.check()?;
+            }
+            values.push(samples[*index].elapsed_us);
+        }
         values.sort_unstable();
-        Distribution {
+        Ok::<_, String>(Distribution {
             startup: kind == Some(Kind::Startup),
             name,
             kind,
@@ -914,40 +983,50 @@ fn distribution_groups(
             unnamed,
             values,
             members,
-        }
+        })
     };
-    let presented: Vec<_> = samples
-        .iter()
-        .enumerate()
-        .filter(|(_, sample)| sample.outcome == Outcome::Presented)
-        .map(|(index, _)| index)
-        .collect();
-    let mut groups = vec![make(
-        "All interactions".into(),
-        None,
-        false,
-        false,
-        presented
-            .iter()
-            .copied()
-            .filter(|index| samples[*index].kind.in_all_interactions())
-            .collect(),
-    )];
+    let mut presented = Vec::new();
+    for (index, sample) in samples.iter().enumerate() {
+        if index % 256 == 0 {
+            permit.check()?;
+        }
+        if sample.outcome == Outcome::Presented {
+            presented.push(index);
+        }
+    }
+    let mut all = Vec::new();
+    for (position, index) in presented.iter().copied().enumerate() {
+        if position % 256 == 0 {
+            permit.check()?;
+        }
+        if samples[index].kind.in_all_interactions() {
+            all.push(index);
+        }
+    }
+    let mut groups = vec![make("All interactions".into(), None, false, false, all)?];
     for kind in Kind::ALL {
-        let members: Vec<_> = presented
-            .iter()
-            .copied()
-            .filter(|index| samples[*index].kind == kind)
-            .collect();
+        let mut members = Vec::new();
+        for (position, index) in presented.iter().copied().enumerate() {
+            if position % 256 == 0 {
+                permit.check()?;
+            }
+            if samples[index].kind == kind {
+                members.push(index);
+            }
+        }
         if !members.is_empty() {
-            groups.push(make(kind.name().into(), Some(kind), false, false, members));
+            groups.push(make(kind.name().into(), Some(kind), false, false, members)?);
         }
     }
     let mut by_command = BTreeMap::<CommandCategory, Vec<usize>>::new();
-    for index in presented
+    for (position, index) in presented
         .into_iter()
         .filter(|index| samples[*index].kind != Kind::AsyncPreview)
+        .enumerate()
     {
+        if position % 256 == 0 {
+            permit.check()?;
+        }
         by_command
             .entry(CommandCategory::for_sample(
                 &samples[index],
@@ -959,28 +1038,34 @@ fn distribution_groups(
     let mut named: Vec<_> = by_command
         .into_iter()
         .map(|(category, members)| {
+            permit.check()?;
             let unnamed = !matches!(category, CommandCategory::Named(_));
             let startup = matches!(category, CommandCategory::Startup);
-            let mut group = make(category.label(), None, true, unnamed, members);
+            let mut group = make(category.label(), None, true, unnamed, members)?;
             group.startup = startup;
-            group
+            Ok(group)
         })
-        .collect();
+        .collect::<Result<_, String>>()?;
+    permit.check()?;
     named.sort_by(|left, right| {
         quantile(&right.values, 99, 100)
             .cmp(&quantile(&left.values, 99, 100))
             .then_with(|| left.name.cmp(&right.name))
     });
     groups.extend(named);
-    groups
+    Ok(groups)
 }
 
-fn chart_groups(groups: &[Distribution]) -> Vec<Distribution> {
+fn chart_groups(
+    groups: &[Distribution],
+    permit: &crate::worker::WorkerPermit,
+) -> Result<Vec<Distribution>, String> {
     let mut charts = Vec::new();
     let mut named = 0;
     let mut others = Vec::new();
     let mut other_members = Vec::new();
     for group in groups {
+        permit.check()?;
         if !group.command || group.unnamed || named < 12 {
             if group.command && !group.unnamed {
                 named += 1;
@@ -1011,7 +1096,7 @@ fn chart_groups(groups: &[Distribution]) -> Vec<Distribution> {
             members: other_members,
         });
     }
-    charts
+    Ok(charts)
 }
 
 fn compact_us(us: u64) -> String {
@@ -1048,7 +1133,12 @@ fn clipped_label(text: &str, width: usize) -> String {
     out
 }
 
-fn summary_rows(groups: &[Distribution], width: usize) -> Vec<StyledLine> {
+fn summary_rows(
+    groups: &[Distribution],
+    width: usize,
+    permit: &crate::worker::WorkerPermit,
+) -> Result<Vec<StyledLine>, String> {
+    permit.check()?;
     let count_width = groups
         .iter()
         .map(|group| group.values.len().to_string().len())
@@ -1091,6 +1181,7 @@ fn summary_rows(groups: &[Distribution], width: usize) -> Vec<StyledLine> {
     let mut origin_heading = false;
     let mut command_heading = false;
     for group in groups {
+        permit.check()?;
         let section = if group.command && !command_heading {
             command_heading = true;
             Some("By UI command (all origins)")
@@ -1216,7 +1307,7 @@ fn summary_rows(groups: &[Distribution], width: usize) -> Vec<StyledLine> {
             faces: spans,
         });
     }
-    rows
+    Ok(rows)
 }
 
 type MarkerRow = (Vec<char>, Vec<(usize, usize, FaceId)>);
@@ -1256,7 +1347,8 @@ fn distribution_lines(
     minimum: u64,
     maximum: u64,
     mut actions: Option<&mut super::interaction_chart_selection::Builder>,
-) -> Vec<StyledLine> {
+    permit: &crate::worker::WorkerPermit,
+) -> Result<Vec<StyledLine>, String> {
     let columns = columns.max(1);
     let low = (minimum.max(1) as f64).log10();
     let range = ((maximum.max(minimum.saturating_add(1)) as f64).log10() - low).max(f64::EPSILON);
@@ -1268,12 +1360,16 @@ fn distribution_lines(
     let mut action_ids = vec![None; columns];
     if let Some(builder) = actions.as_mut() {
         for (x, id) in action_ids.iter_mut().enumerate() {
-            let members: Vec<_> = group
-                .members
-                .iter()
-                .copied()
-                .filter(|index| builder.sample_us(*index).is_some_and(|us| column(us) == x))
-                .collect();
+            permit.check()?;
+            let mut members = Vec::new();
+            for (position, index) in group.members.iter().copied().enumerate() {
+                if position % 256 == 0 {
+                    permit.check()?;
+                }
+                if builder.sample_us(index).is_some_and(|us| column(us) == x) {
+                    members.push(index);
+                }
+            }
             *id = builder.styled_group(
                 format!("{} · histogram bin {}", group.name, x + 1),
                 members,
@@ -1282,7 +1378,10 @@ fn distribution_lines(
         }
     }
     let mut buckets = vec![0u64; columns];
-    for value in &group.values {
+    for (position, value) in group.values.iter().enumerate() {
+        if position % 256 == 0 {
+            permit.check()?;
+        }
         buckets[column(*value)] += 1;
     }
     let decades = ((buckets.iter().copied().max().unwrap_or(0) as f64 + 1.0)
@@ -1539,7 +1638,7 @@ fn distribution_lines(
             &overrides,
         ));
     }
-    output
+    Ok(output)
 }
 
 const TIMELINE_ROWS: usize = 16;
@@ -1646,13 +1745,23 @@ impl TimelinePlot {
     /// columns. Fewer drawn events than columns get one column each and a
     /// narrower plot; more spread over every column, so each column holds at
     /// least one drawn event.
-    fn new(samples: &VecDeque<Sample>, version: u64, columns: usize) -> Self {
-        let drawn: Vec<usize> = samples
-            .iter()
-            .enumerate()
-            .filter(|(_, sample)| sample.outcome == Outcome::Presented)
-            .map(|(index, _)| index)
-            .collect();
+    fn new(
+        samples: &VecDeque<Sample>,
+        version: u64,
+        columns: usize,
+        permit: &crate::worker::WorkerPermit,
+        #[cfg(test)] observer: Option<&SnapshotObserver>,
+    ) -> Result<Self, String> {
+        permit.check()?;
+        let mut drawn = Vec::new();
+        for (index, sample) in samples.iter().enumerate() {
+            if index % 256 == 0 {
+                permit.check()?;
+            }
+            if sample.outcome == Outcome::Presented {
+                drawn.push(index);
+            }
+        }
         let spread = drawn.len() > columns.max(1);
         let columns = if spread { columns } else { drawn.len().max(1) };
         let dot_x = |rank: usize| {
@@ -1684,6 +1793,9 @@ impl TimelinePlot {
         let mut column_samples = vec![Vec::new(); columns];
         let mut column_starts = vec![0; columns + 1];
         for (rank, sample) in drawn.iter().map(|index| &samples[*index]).enumerate() {
+            if rank % 256 == 0 {
+                permit.check()?;
+            }
             let x = dot_x(rank);
             column_starts[x / 2 + 1] = rank + 1;
             let y = timeline_row(sample.elapsed_us);
@@ -1700,14 +1812,19 @@ impl TimelinePlot {
         for column in 1..=columns {
             column_starts[column] = column_starts[column].max(column_starts[column - 1]);
         }
-        let memory_range = drawn
-            .iter()
-            .filter(|index| samples[**index].memory_fresh)
-            .map(|index| samples[*index].memory_kib)
-            .filter(|kib| *kib != 0)
-            .fold(None, |range: Option<(u32, u32)>, kib| {
-                Some(range.map_or((kib, kib), |(low, high)| (low.min(kib), high.max(kib))))
-            });
+        let mut memory_range: Option<(u32, u32)> = None;
+        for (position, index) in drawn.iter().copied().enumerate() {
+            if position % 256 == 0 {
+                permit.check()?;
+            }
+            let sample = &samples[index];
+            let kib = sample.memory_kib;
+            if sample.memory_fresh && kib != 0 {
+                memory_range = Some(
+                    memory_range.map_or((kib, kib), |(low, high)| (low.min(kib), high.max(kib))),
+                );
+            }
+        }
         let mut memory_dots = vec![
             0u8;
             if memory_range.is_some() {
@@ -1719,6 +1836,9 @@ impl TimelinePlot {
         if let Some((low, high)) = memory_range {
             let levels = MEMORY_ROWS * 4 - 1;
             for (rank, sample) in drawn.iter().map(|index| &samples[*index]).enumerate() {
+                if rank % 256 == 0 {
+                    permit.check()?;
+                }
                 if sample.memory_kib == 0 || !sample.memory_fresh {
                     continue;
                 }
@@ -1742,6 +1862,9 @@ impl TimelinePlot {
         let mut members = vec![0; offset];
         let mut cursors: Vec<_> = member_ranges.iter().map(|range| range.start).collect();
         for (rank, index) in drawn.iter().copied().enumerate() {
+            if rank % 256 == 0 {
+                permit.check()?;
+            }
             let cell = timeline_row(samples[index].elapsed_us) / 4 * columns + dot_x(rank) / 2;
             members[cursors[cell]] = index;
             cursors[cell] += 1;
@@ -1751,6 +1874,7 @@ impl TimelinePlot {
         let half_window = (columns / 12).max(2);
         let mut window = Vec::new();
         for column in 0..columns {
+            permit.check()?;
             window.clear();
             for values in &column_samples
                 [column.saturating_sub(half_window)..(column + half_window + 1).min(columns)]
@@ -1775,8 +1899,12 @@ impl TimelinePlot {
                     TimelineBand::None
                 };
             }
+            #[cfg(test)]
+            if let Some(observer) = observer {
+                observer.column(column);
+            }
         }
-        Self {
+        Ok(Self {
             columns,
             cells,
             members,
@@ -1787,7 +1915,7 @@ impl TimelinePlot {
             first: drawn.first().map_or(0, |index| ordinal(*index)),
             last: drawn.last().map_or(0, |index| ordinal(*index)),
             drawn,
-        }
+        })
     }
 
     /// Retained indices of the drawn events in one column: the members of
@@ -1884,16 +2012,19 @@ impl TimelineCell {
 impl TimelinePlot {
     #[cfg(test)]
     fn styled_lines(&self) -> Vec<StyledLine> {
-        self.styled_lines_with_actions(None)
+        self.styled_lines_with_actions(None, &crate::worker::WorkerPermit::for_test())
+            .unwrap()
     }
     fn styled_lines_with_actions(
         &self,
         mut builder: Option<&mut super::interaction_chart_selection::Builder>,
-    ) -> Vec<StyledLine> {
+        permit: &crate::worker::WorkerPermit,
+    ) -> Result<Vec<StyledLine>, String> {
         self.lines()
             .into_iter()
             .enumerate()
             .map(|(row, text)| {
+                permit.check()?;
                 let mut spans = Vec::new();
                 let mut actions = Vec::new();
                 let memory_row = row
@@ -1990,11 +2121,11 @@ impl TimelinePlot {
                         }
                     }
                 }
-                StyledLine {
+                Ok(StyledLine {
                     actions,
                     text,
                     faces: spans,
-                }
+                })
             })
             .collect()
     }
@@ -2259,7 +2390,15 @@ fn timeline(samples: &VecDeque<Sample>, version: u64, columns: usize) -> Vec<Str
     {
         return vec!["No recent presented interactions.".to_owned()];
     }
-    TimelinePlot::new(samples, version, columns).lines()
+    TimelinePlot::new(
+        samples,
+        version,
+        columns,
+        &crate::worker::WorkerPermit::for_test(),
+        None,
+    )
+    .unwrap()
+    .lines()
 }
 
 #[cfg(test)]

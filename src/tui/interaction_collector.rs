@@ -35,6 +35,8 @@ struct Request {
     kind: RequestKind,
     context: Option<Context>,
     notification: crate::wake::NotificationContext,
+    #[cfg(test)]
+    observer: Option<Arc<super::interaction_statistics::SnapshotObserver>>,
 }
 
 struct Service {
@@ -151,6 +153,8 @@ impl Collector {
             kind,
             context: event_trace::current(),
             notification: crate::wake::NotificationContext::capture(),
+            #[cfg(test)]
+            observer: None,
         };
         self.pending = service.request.try_send(request).is_ok();
         if self.pending {
@@ -1182,6 +1186,16 @@ fn collect(
                 let _notification = request.notification.install();
                 let reply = match request.kind {
                     RequestKind::Snapshot(width) => {
+                        #[cfg(test)]
+                        if request.observer.is_some() {
+                            for index in 0..65_536 {
+                                aggregate.statistics.record(
+                                    Kind::Key,
+                                    Outcome::Presented,
+                                    Duration::from_micros(index + 1),
+                                );
+                            }
+                        }
                         let report_trace = aggregate
                             .statistics
                             .report_trace(&aggregate.trace, permit)?;
@@ -1217,7 +1231,11 @@ fn collect(
                                     samples: aggregate.statistics.recent_events(),
                                 },
                             )),
-                        );
+                            permit,
+                            #[cfg(test)]
+                            request.observer.as_deref(),
+                        )?;
+                        permit.check()?;
                         snapshot_version = snapshot_version.saturating_add(1);
                         snapshot.version = snapshot_version;
                         Reply::Snapshot(snapshot)
@@ -1231,6 +1249,10 @@ fn collect(
                 };
                 if !replies.publish(reply) {
                     return Ok(());
+                }
+                #[cfg(test)]
+                if let Some(observer) = &request.observer {
+                    observer.replies.fetch_add(1, Ordering::SeqCst);
                 }
                 crate::wake::result_ready_for(crate::wake::COLLECTOR_RESULTS);
             }

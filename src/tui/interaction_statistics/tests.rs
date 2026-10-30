@@ -64,7 +64,12 @@ fn asynchronous_previews_have_only_their_own_distribution() {
         (crate::event_trace::EventId(1), "core/menu-next".to_owned()),
         (crate::event_trace::EventId(2), "core/menu-next".to_owned()),
     ]);
-    let groups = distribution_groups(&stats.recent, &commands);
+    let groups = distribution_groups(
+        &stats.recent,
+        &commands,
+        &crate::worker::WorkerPermit::for_test(),
+    )
+    .unwrap();
     assert_eq!(groups[0].values, [100]);
     let own = groups
         .iter()
@@ -78,10 +83,24 @@ fn asynchronous_previews_have_only_their_own_distribution() {
         .unwrap();
     assert_eq!(command.values, [100]);
     assert_eq!(command.members, [0]);
-    let plot = TimelinePlot::new(&stats.recent, stats.version, 24);
+    let plot = TimelinePlot::new(
+        &stats.recent,
+        stats.version,
+        24,
+        &crate::worker::WorkerPermit::for_test(),
+        None,
+    )
+    .unwrap();
     let mut changed = stats.recent.clone();
     changed[1].elapsed_us = 40;
-    let other = TimelinePlot::new(&changed, stats.version, 24);
+    let other = TimelinePlot::new(
+        &changed,
+        stats.version,
+        24,
+        &crate::worker::WorkerPermit::for_test(),
+        None,
+    )
+    .unwrap();
     assert!(plot
         .cells
         .iter()
@@ -111,7 +130,12 @@ fn startup_is_grey_and_separate_from_interaction_percentiles_but_selectable() {
             sample(Kind::Key, 100),
             sample(Kind::Mouse, 200),
         ]);
-        let groups = distribution_groups(&samples, &HashMap::new());
+        let groups = distribution_groups(
+            &samples,
+            &HashMap::new(),
+            &crate::worker::WorkerPermit::for_test(),
+        )
+        .unwrap();
         assert_eq!(groups[0].values, [100, 200]);
         assert_eq!(groups[0].members, [1, 2]);
         let startups: Vec<_> = groups.iter().filter(|group| group.startup).collect();
@@ -124,7 +148,8 @@ fn startup_is_grey_and_separate_from_interaction_percentiles_but_selectable() {
             assert_eq!(group.values, [startup_us]);
             assert_eq!(group.members, [0]);
         }
-        for row in summary_rows(&groups, 120)
+        for row in summary_rows(&groups, 120, &crate::worker::WorkerPermit::for_test())
+            .unwrap()
             .iter()
             .filter(|row| row.text.contains("Startup"))
         {
@@ -143,7 +168,14 @@ fn startup_is_grey_and_separate_from_interaction_percentiles_but_selectable() {
                 .all(|span| span.face == faces::STATS_TABLE_COMMAND
                     || span.face == faces::STATS_TABLE_EVENT));
         }
-        let plot = TimelinePlot::new(&samples, 3, 24);
+        let plot = TimelinePlot::new(
+            &samples,
+            3,
+            24,
+            &crate::worker::WorkerPermit::for_test(),
+            None,
+        )
+        .unwrap();
         let cell = plot
             .member_ranges
             .iter()
@@ -155,7 +187,14 @@ fn startup_is_grey_and_separate_from_interaction_percentiles_but_selectable() {
         // another latency rather than removing it.
         let mut other_startup = samples.clone();
         other_startup[0].elapsed_us = if startup_us == 50_000 { 45 } else { 50_000 };
-        let bands = TimelinePlot::new(&other_startup, 3, 24);
+        let bands = TimelinePlot::new(
+            &other_startup,
+            3,
+            24,
+            &crate::worker::WorkerPermit::for_test(),
+            None,
+        )
+        .unwrap();
         assert!(
             plot.cells
                 .iter()
@@ -163,7 +202,7 @@ fn startup_is_grey_and_separate_from_interaction_percentiles_but_selectable() {
                 .all(|(left, right)| left.band == right.band),
             "startup must not influence rolling interaction percentiles"
         );
-        let charts = chart_groups(&groups);
+        let charts = chart_groups(&groups, &crate::worker::WorkerPermit::for_test()).unwrap();
         assert_eq!(charts[0].members, [1, 2]);
         assert_eq!(charts.iter().filter(|group| group.startup).count(), 2);
     }
@@ -247,7 +286,12 @@ fn grouped_distributions_share_retained_presented_population_and_exact_commands(
         (crate::event_trace::EventId(1), "core/forward-char".into()),
         (crate::event_trace::EventId(3), "core/unrelated".into()),
     ]);
-    let groups = distribution_groups(&samples, &commands);
+    let groups = distribution_groups(
+        &samples,
+        &commands,
+        &crate::worker::WorkerPermit::for_test(),
+    )
+    .unwrap();
     assert_eq!(groups[0].values, vec![10, 200]);
     assert_eq!(
         groups
@@ -291,7 +335,12 @@ fn summary_separates_origin_and_command_partitions_without_implied_worker_parent
         })
         .collect();
     let commands = HashMap::from([(crate::event_trace::EventId(3), "core/test-worker".into())]);
-    let groups = distribution_groups(&samples, &commands);
+    let groups = distribution_groups(
+        &samples,
+        &commands,
+        &crate::worker::WorkerPermit::for_test(),
+    )
+    .unwrap();
     let total = groups[0].values.len();
     let origin_total: usize = groups
         .iter()
@@ -322,7 +371,7 @@ fn summary_separates_origin_and_command_partitions_without_implied_worker_parent
             .len(),
         2
     );
-    let rows = summary_rows(&groups, 94);
+    let rows = summary_rows(&groups, 94, &crate::worker::WorkerPermit::for_test()).unwrap();
     let origin = rows
         .iter()
         .position(|row| row.text == "By event origin")
@@ -386,7 +435,12 @@ fn command_categories_separate_known_origins_from_missing_dispatch_and_survive_c
             )
         })
         .collect();
-    let groups = distribution_groups(&samples, &commands);
+    let groups = distribution_groups(
+        &samples,
+        &commands,
+        &crate::worker::WorkerPermit::for_test(),
+    )
+    .unwrap();
     let unknown = groups.iter().find(|group| group.name == "Unknown").unwrap();
     assert_eq!(unknown.members, vec![0, 1, 2, 3, 4]);
     for (label, member) in [
@@ -423,7 +477,7 @@ fn command_categories_separate_known_origins_from_missing_dispatch_and_survive_c
         members.sort_unstable();
         assert_eq!(members, (0..samples.len()).collect::<Vec<_>>());
     }
-    let charts = chart_groups(&groups);
+    let charts = chart_groups(&groups, &crate::worker::WorkerPermit::for_test()).unwrap();
     for group in groups.iter().filter(|group| group.command && group.unnamed) {
         assert!(charts
             .iter()
@@ -486,7 +540,7 @@ fn rare_slow_command_keeps_chart_and_other_commands_preserves_population() {
         unnamed: true,
         values: vec![4],
     });
-    let charts = chart_groups(&groups);
+    let charts = chart_groups(&groups, &crate::worker::WorkerPermit::for_test()).unwrap();
     assert!(charts.iter().any(|g| g.name == "command-0"));
     assert!(charts.iter().any(|g| g.name == "Unknown"));
     assert_eq!(
@@ -506,7 +560,12 @@ fn rare_slow_command_keeps_chart_and_other_commands_preserves_population() {
             .len(),
         8
     );
-    assert_eq!(summary_rows(&groups, 48).len(), groups.len() + 2);
+    assert_eq!(
+        summary_rows(&groups, 48, &crate::worker::WorkerPermit::for_test())
+            .unwrap()
+            .len(),
+        groups.len() + 2
+    );
 }
 
 #[test]
@@ -524,7 +583,16 @@ fn frozen_view_shades_duration_units_in_charts_prose_and_detail_tables() {
     ]));
     for width in [54, 100] {
         let frozen = stats
-            .snapshot_details(width, false, vec![details.clone()], &HashMap::new(), None)
+            .snapshot_details(
+                width,
+                false,
+                vec![details.clone()],
+                &HashMap::new(),
+                None,
+                &crate::worker::WorkerPermit::for_test(),
+                None,
+            )
+            .unwrap()
             .projection;
         crate::document::validate_appearance(&frozen, &frozen.appearance).unwrap();
         for (needle, unit) in [
@@ -597,7 +665,14 @@ fn timeline_reference_labels_axes_and_dots_use_their_own_faces() {
     let mut stats = Statistics::default();
     stats.record(Kind::Key, Outcome::Presented, Duration::from_micros(100));
     stats.record(Kind::Key, Outcome::Presented, Duration::from_millis(50));
-    let plot = TimelinePlot::new(&stats.recent, stats.version, 2);
+    let plot = TimelinePlot::new(
+        &stats.recent,
+        stats.version,
+        2,
+        &crate::worker::WorkerPermit::for_test(),
+        None,
+    )
+    .unwrap();
     let lines = plot.styled_lines();
     for (us, label, face) in [
         (8_333, "120fps", faces::STATS_120FPS),
@@ -657,7 +732,14 @@ fn frame_reference_legend_is_colored_and_does_not_replace_event_faces() {
     for us in [100, 8_333, 50_000] {
         stats.record(Kind::Key, Outcome::Presented, Duration::from_micros(us));
     }
-    let plot = TimelinePlot::new(&stats.recent, stats.version, 3);
+    let plot = TimelinePlot::new(
+        &stats.recent,
+        stats.version,
+        3,
+        &crate::worker::WorkerPermit::for_test(),
+        None,
+    )
+    .unwrap();
     let legend = origin_legend(&stats.recent, &plot);
     for (label, face) in [
         ("120fps", faces::STATS_120FPS),
@@ -719,7 +801,8 @@ fn summary_table_uses_compact_greyscale_values_and_separate_unicode_unit_faces()
         },
     ];
     for width in [54usize, 100, 200] {
-        let rows = summary_rows(&groups, width - 6);
+        let rows =
+            summary_rows(&groups, width - 6, &crate::worker::WorkerPermit::for_test()).unwrap();
         assert_eq!(rows[0].faces.len(), 1);
         assert_eq!(rows[0].faces[0].face, faces::STATS_TABLE_HEADER);
         assert!(rows
@@ -772,7 +855,14 @@ fn chart_annotations_retain_exact_members_and_use_full_allocated_width() {
         stats.record(Kind::Key, Outcome::Presented, Duration::from_micros(us));
     }
     for width in [54usize, 100, 200] {
-        let plot = TimelinePlot::new(&stats.recent, stats.version, width - 16);
+        let plot = TimelinePlot::new(
+            &stats.recent,
+            stats.version,
+            width - 16,
+            &crate::worker::WorkerPermit::for_test(),
+            None,
+        )
+        .unwrap();
         assert_eq!(plot.columns, width - 16);
         let frozen =
             std::sync::Arc::new(super::super::interaction_chart_selection::FrozenDetails {
@@ -780,7 +870,9 @@ fn chart_annotations_retain_exact_members_and_use_full_allocated_width() {
                 samples: stats.recent_events(),
             });
         let mut builder = super::super::interaction_chart_selection::Builder::new(frozen);
-        let rows = plot.styled_lines_with_actions(Some(&mut builder));
+        let rows = plot
+            .styled_lines_with_actions(Some(&mut builder), &crate::worker::WorkerPermit::for_test())
+            .unwrap();
         let annotated = rows.iter().flat_map(|row| row.actions.iter());
         assert_eq!(
             annotated.count(),
@@ -845,7 +937,7 @@ fn summary_table_colors_exact_budget_boundaries_and_keeps_units_grey() {
             unnamed: false,
             values: vec![us],
         }];
-        let rows = summary_rows(&groups, 94);
+        let rows = summary_rows(&groups, 94, &crate::worker::WorkerPermit::for_test()).unwrap();
         let row = &rows[1];
         let value = compact_us(us);
         let unit = if us < 1000 {
@@ -889,7 +981,15 @@ fn distribution_axis_starts_at_its_floor_and_keeps_faster_results() {
         unnamed: false,
         values: vec![5, 9, 45, 804, 1_700, 13_000],
     };
-    let lines = distribution_lines(&group, 100, DISTRIBUTION_FLOOR_US, 17_500, None);
+    let lines = distribution_lines(
+        &group,
+        100,
+        DISTRIBUTION_FLOOR_US,
+        17_500,
+        None,
+        &crate::worker::WorkerPermit::for_test(),
+    )
+    .unwrap();
     let text: Vec<_> = lines.iter().map(|line| line.text.as_str()).collect();
     assert!(text[0].contains("cnt:6 min:5µs"), "{text:?}");
     let ticks = text
@@ -923,7 +1023,15 @@ fn distribution_matches_reference_axes_markers_and_responsive_widths() {
         values: vec![0, 1, 10, 50, 100, 1000, 100_000],
     };
     for width in [54usize, 100, 200] {
-        let lines = distribution_lines(&group, width - 12, 1, 100_000, None);
+        let lines = distribution_lines(
+            &group,
+            width - 12,
+            1,
+            100_000,
+            None,
+            &crate::worker::WorkerPermit::for_test(),
+        )
+        .unwrap();
         let joined = lines
             .iter()
             .map(|line| line.text.as_str())
@@ -1196,7 +1304,14 @@ fn ordinal_plot_clamps_outliers_and_gives_nonpresented_records_no_position() {
     stats.record(Kind::Key, Outcome::Presented, Duration::from_micros(17));
     stats.record(Kind::Key, Outcome::Coalesced, Duration::from_millis(1));
     stats.record(Kind::Key, Outcome::Presented, Duration::from_secs(1));
-    let plot = TimelinePlot::new(&stats.recent, stats.version, 5);
+    let plot = TimelinePlot::new(
+        &stats.recent,
+        stats.version,
+        5,
+        &crate::worker::WorkerPermit::for_test(),
+        None,
+    )
+    .unwrap();
     assert_eq!(plot.columns, 2, "one column per drawn event");
     assert_eq!(plot.cells.iter().map(|cell| cell.count).sum::<u32>(), 2);
     assert_eq!(plot.cells[(timeline_row(17) / 4) * 2].count, 1);
@@ -1241,7 +1356,14 @@ fn timeline_columns_all_hold_drawn_events_among_timer_and_undrawn_records() {
                 stats.record(Kind::Timer, Outcome::NoChange, Duration::from_micros(40));
             }
         }
-        let plot = TimelinePlot::new(&stats.recent, stats.version, columns);
+        let plot = TimelinePlot::new(
+            &stats.recent,
+            stats.version,
+            columns,
+            &crate::worker::WorkerPermit::for_test(),
+            None,
+        )
+        .unwrap();
         assert_eq!(plot.columns, columns.min(drawn.len()));
         for column in 0..plot.columns {
             assert!(
@@ -1286,7 +1408,14 @@ fn cached_memory_plots_once_per_sample_and_overview_reports_age() {
             .collect::<Vec<_>>(),
         [true, false, true, false]
     );
-    let plot = TimelinePlot::new(&stats.recent, stats.version, 38);
+    let plot = TimelinePlot::new(
+        &stats.recent,
+        stats.version,
+        38,
+        &crate::worker::WorkerPermit::for_test(),
+        None,
+    )
+    .unwrap();
     assert_eq!(
         plot.memory_dots
             .iter()
@@ -1334,7 +1463,14 @@ fn plot_column(text: &str, start: usize) -> usize {
 fn memory_plot_shares_timeline_columns_and_timeline_has_no_memory_marks() {
     let stats = memory_mix();
     for width in [54usize, 100] {
-        let plot = TimelinePlot::new(&stats.recent, stats.version, width - 16);
+        let plot = TimelinePlot::new(
+            &stats.recent,
+            stats.version,
+            width - 16,
+            &crate::worker::WorkerPermit::for_test(),
+            None,
+        )
+        .unwrap();
         assert_eq!(
             plot.columns,
             width - 16,
@@ -1435,7 +1571,14 @@ fn memory_plot_shares_timeline_columns_and_timeline_has_no_memory_marks() {
     }
     let mut unsampled = Statistics::default();
     unsampled.record(Kind::Key, Outcome::Presented, Duration::from_micros(300));
-    let plot = TimelinePlot::new(&unsampled.recent, unsampled.version, 38);
+    let plot = TimelinePlot::new(
+        &unsampled.recent,
+        unsampled.version,
+        38,
+        &crate::worker::WorkerPermit::for_test(),
+        None,
+    )
+    .unwrap();
     assert!(plot.memory_range.is_none());
     assert_eq!(plot.lines().len(), TIMELINE_ROWS + 2);
     assert!(plot.lines()[TIMELINE_ROWS].starts_with("       └"));
@@ -1446,13 +1589,22 @@ fn memory_plot_shares_timeline_columns_and_timeline_has_no_memory_marks() {
 #[test]
 fn memory_plot_cells_select_the_events_of_the_timeline_column_above() {
     let stats = memory_mix();
-    let plot = TimelinePlot::new(&stats.recent, stats.version, 38);
+    let plot = TimelinePlot::new(
+        &stats.recent,
+        stats.version,
+        38,
+        &crate::worker::WorkerPermit::for_test(),
+        None,
+    )
+    .unwrap();
     let frozen = std::sync::Arc::new(super::super::interaction_chart_selection::FrozenDetails {
         trace: VecDeque::new(),
         samples: stats.recent_events(),
     });
     let mut builder = super::super::interaction_chart_selection::Builder::new(frozen);
-    let rows = plot.styled_lines_with_actions(Some(&mut builder));
+    let rows = plot
+        .styled_lines_with_actions(Some(&mut builder), &crate::worker::WorkerPermit::for_test())
+        .unwrap();
     let mut timeline = Vec::new();
     let mut memory = Vec::new();
     for (row, line) in rows.iter().enumerate() {
@@ -1542,8 +1694,22 @@ fn idle_memory_samples_leave_records_statistics_and_timeline_unchanged() {
     };
     assert_eq!(events(&on), events(&off));
     for columns in [38, 78] {
-        let left = TimelinePlot::new(&on.recent, on.version, columns);
-        let right = TimelinePlot::new(&off.recent, off.version, columns);
+        let left = TimelinePlot::new(
+            &on.recent,
+            on.version,
+            columns,
+            &crate::worker::WorkerPermit::for_test(),
+            None,
+        )
+        .unwrap();
+        let right = TimelinePlot::new(
+            &off.recent,
+            off.version,
+            columns,
+            &crate::worker::WorkerPermit::for_test(),
+            None,
+        )
+        .unwrap();
         assert_eq!(left.lines(), right.lines());
         assert_eq!(left.members, right.members);
     }
@@ -1613,7 +1779,16 @@ fn memory_sampling_button_names_the_applicable_command() {
         (true, "[Stop memory sampling]", STOP_MEMORY_SAMPLING),
     ] {
         let projection = stats
-            .snapshot_details(100, sampling, Vec::new(), &HashMap::new(), None)
+            .snapshot_details(
+                100,
+                sampling,
+                Vec::new(),
+                &HashMap::new(),
+                None,
+                &crate::worker::WorkerPermit::for_test(),
+                None,
+            )
+            .unwrap()
             .projection;
         assert!(projection.contains(label));
         assert!(!projection.contains(if sampling {
@@ -1640,7 +1815,14 @@ fn ordinal_plot_retains_density_and_nested_rolling_percentile_bands() {
             stats.record(Kind::Key, Outcome::Presented, Duration::from_micros(us));
         }
     }
-    let plot = TimelinePlot::new(&stats.recent, stats.version, 1);
+    let plot = TimelinePlot::new(
+        &stats.recent,
+        stats.version,
+        1,
+        &crate::worker::WorkerPermit::for_test(),
+        None,
+    )
+    .unwrap();
     assert_eq!(plot.cells.iter().map(|cell| cell.count).sum::<u32>(), 100);
     assert_eq!(plot.cells[TIMELINE_ROWS - 1].count, 50);
     assert_eq!(plot.cells[timeline_row(4) / 4].band, TimelineBand::P50);
@@ -1744,14 +1926,28 @@ fn event_types_survive_shared_braille_cells_and_frozen_projection() {
     let mut stats = Statistics::default();
     stats.record(Kind::Key, Outcome::Presented, Duration::from_micros(100));
     stats.record(Kind::Mouse, Outcome::Presented, Duration::from_micros(100));
-    let plot = TimelinePlot::new(&stats.recent, stats.version, 1);
+    let plot = TimelinePlot::new(
+        &stats.recent,
+        stats.version,
+        1,
+        &crate::worker::WorkerPermit::for_test(),
+        None,
+    )
+    .unwrap();
     let cell = &plot.cells[timeline_row(100) / 4];
     assert_eq!(cell.face(), faces::STATS_MIXED);
     assert!(origin_legend(&stats.recent, &plot)
         .iter()
         .any(|line| line.text.contains("Mixed")));
     stats.record(Kind::Key, Outcome::Presented, Duration::from_micros(100));
-    let plot = TimelinePlot::new(&stats.recent, stats.version, 1);
+    let plot = TimelinePlot::new(
+        &stats.recent,
+        stats.version,
+        1,
+        &crate::worker::WorkerPermit::for_test(),
+        None,
+    )
+    .unwrap();
     assert_eq!(plot.cells[timeline_row(100) / 4].face(), Kind::Key.face());
     let frozen = stats.snapshot(54).projection;
     assert!(!frozen.appearance.is_empty());
@@ -1790,16 +1986,20 @@ fn event_identity_is_distinct_from_completion_ordinal_and_details_are_last() {
     );
     let dump: serde_json::Value = serde_json::from_str(&stats.dump_json()).unwrap();
     assert_eq!(dump["recent_samples"][0]["event_id"], 91);
-    let report = stats.snapshot_details(
-        54,
-        false,
-        vec![
-            OrgNode::new(None, "Trace transport"),
-            OrgNode::new(None, "Slowest interaction spans"),
-        ],
-        &HashMap::new(),
-        None,
-    );
+    let report = stats
+        .snapshot_details(
+            54,
+            false,
+            vec![
+                OrgNode::new(None, "Trace transport"),
+                OrgNode::new(None, "Slowest interaction spans"),
+            ],
+            &HashMap::new(),
+            None,
+            &crate::worker::WorkerPermit::for_test(),
+            None,
+        )
+        .unwrap();
     let last = report.projection.text.rsplit_once("\n* ").unwrap().1;
     assert!(last.starts_with("Slowest interaction spans\n"), "{last}");
 }
@@ -1809,7 +2009,14 @@ fn percentiles_are_background_bands_and_event_color_is_independent_of_latency() 
     for us in [10, 100, 1_000, 10_000] {
         stats.record(Kind::Key, Outcome::Presented, Duration::from_micros(us));
     }
-    let plot = TimelinePlot::new(&stats.recent, stats.version, 1);
+    let plot = TimelinePlot::new(
+        &stats.recent,
+        stats.version,
+        1,
+        &crate::worker::WorkerPermit::for_test(),
+        None,
+    )
+    .unwrap();
     let styled = plot.styled_lines();
     for face in [faces::STATS_P50, faces::STATS_P75, faces::STATS_P95] {
         assert!(styled

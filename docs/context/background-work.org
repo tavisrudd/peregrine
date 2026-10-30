@@ -341,6 +341,9 @@ No nearby or linked event supplies missing attribution. All command groups
 remain in the summary, while distribution charts show the slowest twelve by p99
 plus Other and Unknown. The collector performs this grouping, sorting and typed
 chart annotation on its existing worker; capture and live recording are unchanged.
+Snapshot construction checks its worker permit between sample batches, chart
+columns and row groups. Cancellation discards the partial snapshot before
+publication; an individual sort runs to completion.
 
 =src/tui/interaction_dump.rs= starts filesystem work only for an explicit dump.
 It creates a new state-directory file on the existing cancellable worker path
