@@ -149,7 +149,7 @@ The user confirmed these names on 2026-10-30.
 |-------------------------------------------+----------------------------------------------------|
 | package and main binary =org-view=        | package =peregrine=, binary =pere=                 |
 | short command =ov=                        | =p= (symlink to =pere=)                            |
-| =ov-tmux-pick= wrapper binary             | none; the popup runs =pere tmux-pick=              |
+| =ov-tmux-pick= wrapper binary             | =pere-tmux-pick=                                   |
 | crates =ov-render=, =ov-text=, =ov-input= | =pere-render=, =pere-text=, =pere-input=           |
 | =OV_= environment prefix, every variable  | =PERE_=                                            |
 | =#+BEGIN: ov-query=, =#+ov_survey:=       | =#+BEGIN: pere-query=, =#+pere_survey:=            |
@@ -160,10 +160,8 @@ The user confirmed these names on 2026-10-30.
 | lane =org-view=                           | lane =peregrine=, renamed after the code           |
 | repository =~/src/org-view= and remote    | =peregrine=, renamed last; old path kept as a link |
 
-Only =pere= and =p= are installed as commands: no =peregrine= command and no
-separate tmux picker wrapper. The wrapper exists today only to put =tmux=
-and the package's own =bin= on =PATH=; the main binary's wrapper already
-adds the runtime tools, so =tmux= joins that list.
+The installed commands are =pere=, =p= and the tmux picker wrapper
+=pere-tmux-pick=; there is no =peregrine= command.
 
 The symlink at the old repository path is not a product shim: it keeps the
 historical absolute links in closed cards and dated reports of all three
@@ -205,8 +203,8 @@ Gate:
   --check= pass under the new names;
 - =rg -w 'ov|org-view|OV_[A-Z_]+'= over source, scripts, shell, flake and
   live docs finds only intentional historical mentions;
-- =make deploy= installs a =peregrine= profile entry that provides only =pere=
-  and =p=, and the old =org-view= entry is removed;
+- =make deploy= installs a =peregrine= profile entry that provides only =pere=,
+  =p= and =pere-tmux-pick=, and the old =org-view= entry is removed;
 - =c 979=, =c next --pretty= and the tmux file popup work against the
   deployed binary, checked in a private tmux server at desktop and phone
   width.
@@ -262,9 +260,8 @@ One commit on main, done in a quiet window:
 3. Point configuration, state and cache paths at =peregrine=, including the
    build lock default in =Makefile=, =scripts/guarded-cargo= and the deploy
    scripts.
-4. Update the flake: install =pere= and =p= only, drop the =ov-tmux-pick=
-   wrapper, add =tmux= to the runtime tools, and install shell files under
-   =share/peregrine=.
+4. Update the flake: install =pere=, =p= and the =pere-tmux-pick= wrapper,
+   and install shell files under =share/peregrine=.
 5. Update =README.md=, =AGENTS.md=, =performance.org=, =docs/=,
    =browser-demo/= and open cards; leave closed cards and dated reports.
 6. Rename the =#+BEGIN: ov-query= blocks and =#+ov_survey:= keywords in this
@@ -292,7 +289,7 @@ and the cards crate tests, then =nix profile upgrade c=.
 :ADDED: [2026-10-30 Fri 10:56]
 :END:
 
-The tmux popup launcher runs =pere tmux-pick=, =tr-edit= answers
+The tmux popup launcher runs =pere-tmux-pick=, =tr-edit= answers
 =--pere-editor-describe=, and =AGENTS.md= names =pere=. The =.c.toml= roots
 change in the last task, with the directory move.
 
