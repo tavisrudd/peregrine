@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C683
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C680 follow-up: refresh_tree_cache maps the old byte offset, which moves when *interaction-stats* text regenerates
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,13 @@
 :END:
 :CLOCK:
 CLOCK: [2026-10-21 Wed 17:50]--[2026-10-21 Wed 17:51] => 0:01
+CLOCK: [2026-10-29 Thu 19:35]--[2026-10-29 Thu 19:36] => 0:01
+CLOCK: [2026-10-29 Thu 19:36]--[2026-10-29 Thu 19:37] => 0:01
+CLOCK: [2026-10-29 Thu 19:38]--[2026-10-29 Thu 19:38] => 0:00
+CLOCK: [2026-10-29 Thu 19:38]--[2026-10-29 Thu 19:43] => 0:05
+CLOCK: [2026-10-29 Thu 19:44]--[2026-10-29 Thu 20:25] => 0:41
+CLOCK: [2026-10-29 Thu 20:25]--[2026-10-29 Thu 20:52] => 0:27
+CLOCK: [2026-10-29 Thu 20:52]--[2026-10-29 Thu 20:53] => 0:01
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -25,6 +32,52 @@ CLOCK: [2026-10-21 Wed 17:50]--[2026-10-21 Wed 17:51] => 0:01
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
 - Card state TODO → STARTED [2026-10-29 Thu 19:35]
+  Agent: opus-5.5-medium
+  Session-ID: 84be6448-81b9-4be4-a2f9-cd434ff66c9a
+- Clock-in [2026-10-29 Thu 19:35]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18aa9-652f-7400-8366-9f783cb630b2
+- Clock-out [2026-10-29 Thu 19:36]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18aa9-652f-7400-8366-9f783cb630b2
+- Clock-in [2026-10-29 Thu 19:36]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18a43-449d-7523-ad67-6bb635288205
+- Clock-out [2026-10-29 Thu 19:37]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18a43-449d-7523-ad67-6bb635288205
+- Clock-in [2026-10-29 Thu 19:38]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18aa9-652f-7400-8366-9f783cb630b2
+- Clock-out [2026-10-29 Thu 19:38]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18aa9-652f-7400-8366-9f783cb630b2
+- Clock-in [2026-10-29 Thu 19:38]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18aa9-652f-7400-8366-9f783cb630b2
+- Clock-out [2026-10-29 Thu 19:43]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18aa9-652f-7400-8366-9f783cb630b2
+- Clock-in [2026-10-29 Thu 19:44]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18aa9-652f-7400-8366-9f783cb630b2
+- Clock-out [2026-10-29 Thu 20:25]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18aa9-652f-7400-8366-9f783cb630b2
+- Clock-in [2026-10-29 Thu 20:25]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18aa9-652f-7400-8366-9f783cb630b2
+- Clock-out [2026-10-29 Thu 20:52]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18aa9-652f-7400-8366-9f783cb630b2
+- Clock-in [2026-10-29 Thu 20:52]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18aa9-652f-7400-8366-9f783cb630b2
+- Clock-out [2026-10-29 Thu 20:53]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18aa9-652f-7400-8366-9f783cb630b2
+- Card state STARTED → DONE [2026-10-29 Thu 20:56]
+  Note: 0b600adb
   Agent: opus-5.5-medium
   Session-ID: 84be6448-81b9-4be4-a2f9-cd434ff66c9a
 :END:
@@ -92,17 +145,17 @@ registry, structural edits to folds, exact mark/history rebasing, and
 generated-buffer-specific selection behavior.
 
 Done when:
-- [ ] A regression fails on main through an in-place generated refresh: adding
+- [X] A regression fails on main through an in-place generated refresh: adding
   text above the selected heading retains that same heading, preview selection
   and approximate screen row rather than the preceding byte-offset heading.
-- [ ] Identity matches only when unique in the old and new outlines. Cover
+- [X] Identity matches only when unique in the old and new outlines. Cover
   repeated titles under different parents, ambiguous duplicate paths/IDs,
   renamed or removed headings and preamble. Missing/ambiguous identity uses the
   existing bounded offset fallback; sibling position alone is not proof.
-- [ ] Same-outline fold refresh retains the fast existing anchor behavior. A
+- [X] Same-outline fold refresh retains the fast existing anchor behavior. A
   changed outline cannot retain old node-indexed search labels; selection and
   preview resolve to valid projected entries, preserving shown/focus state.
-- [ ] Real-terminal checks at 100 and 54 columns, with opened screenshots,
+- [X] Real-terminal checks at 100 and 54 columns, with opened screenshots,
   select Trace transport in the statistics tree, invoke =g i=, and verify the
   same heading stays selected while the refreshed figures change.
 
@@ -112,29 +165,176 @@ defined fallback; or the implementation needs mode-name branches or a second
 tree controller. Record the specific counterexample instead of broadening reload
 behavior.
 
-* TODO Identity capture
+* DONE Identity capture
 :PROPERTIES:
 :ID: org:01a156bd-cddb-751f-a461-8240710e4abf
 :ADDED: [2026-10-19 Mon 17:37]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-29 Thu 20:56] \\
+  Agent: opus-5.5-medium
+  Session-ID: 84be6448-81b9-4be4-a2f9-cd434ff66c9a
+:END:
 
 Reuse the existing unique outline key and capture selected/previewed identities before transferring the old tree.
 
-* TODO Refresh mapping
+** Plan
+:PROPERTIES:
+:ID: org:01a18aa9-fca2-700c-a0e2-31f788291407
+:ADDED: [2026-10-29 Thu 19:35]
+:END:
+The existing [[file-rev:4b321064:src/tui/document_view/reload.rs][reload mapper]] owns the ID-or-full-path-and-preamble
+identity rule, and [[file-rev:4b321064:src/position.rs][unique_matches]] rejects duplicates in either outline.
+The [[file-rev:4b321064:src/tui/document_outline.rs][tree refresh]] currently carries selection and preview by byte offset;
+[[file-rev:4b321064:src/tui/document_view/projection.rs][window state transfer]] moves the tree after the old outline is lost.
+The shared tree projection maps outline nodes to visible entries, and tree
+labels are indexed by outline node. Searches for selection transfer, heading
+paths, identity and reload maps found no other document identity owner.
+
+Extract the reload mapper's existing identity rule into one shared owner and
+reuse its unique matching semantics. Capture selected and previewed old nodes
+while the old outline is available in the in-place transfer; resolve them
+against the new outline and projection during tree refresh. Preserve the
+existing bounded offset fallback, screen row and focus, stop if a matched node
+is hidden without a defined fallback, and invalidate node-indexed labels only
+when the outline changes. Keep the same-outline fold fast path.
+
+Extend the existing companion or tree-search fixtures to exercise the in-place
+refresh, duplicate and missing identities, parent paths, IDs and preamble,
+preview and fold behavior. Run the required code and documentation checks,
+fast instruction guard on core 18, and private terminal checks with opened
+screenshots at both widths. Update the navigation context and record results.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a18aac-4308-7729-a625-2fe1e5700945
+:ADDED: [2026-10-29 Thu 19:38]
+:END:
+The existing [[file-rev:4b321064:src/position.rs][unique_matches]] owns rejection of duplicate keys on both
+outlines, but requires a =WorkerPermit=. The in-place generated refresh calls
+window state transfer on the UI thread, where no permit is available. A second
+unique-key scan would duplicate that matching behavior; making the shared
+matcher usable by both callers requires changing =src/position.rs=, outside the
+allowed paths. The review permits sharing the key in the listed paths but does
+not resolve this shared matcher constraint.
+
+May the scope include =src/position.rs= to share the uniqueness implementation
+with a synchronous caller while preserving worker cancellation, or should the
+card define a different approved route?
+
+The supervisor authorized =src/position.rs= for this change: generalize the
+existing matcher over cancellation, retain its permit-based entry point, and
+reuse it without a second matcher. The synchronous caller must limit matching
+to the selected and previewed keys where possible. If the shared matcher needs
+both outlines, record its bound and cover its per-refresh work.
+
+The matcher checks both complete outlines to prove uniqueness, but resolves
+only the selected and previewed nodes. Work is linear in the combined outline
+and identity text sizes, with temporary key vectors and hash tables. This runs
+on in-place tree transfer, including generated-buffer refresh and the other
+existing in-place rebuild callers; it is not confined to generated buffers.
+A focused allocation and check-count regression covers the matcher.
+
+* DONE Refresh mapping
 :PROPERTIES:
 :ID: org:01a16119-514d-71ef-9768-d5e489a70ee6
 :ADDED: [2026-10-21 Wed 17:53]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-29 Thu 20:56] \\
+  Agent: opus-5.5-medium
+  Session-ID: 84be6448-81b9-4be4-a2f9-cd434ff66c9a
+:END:
 
 resolve those identities against the new projected outline, retaining offset fallback and correct label invalidation.
 
-* TODO Generated refresh coverage
+** Hidden match counterexample
+:PROPERTIES:
+:ID: org:01a18ab0-feae-70b7-91a8-b6a2924b5476
+:ADDED: [2026-10-29 Thu 19:43]
+:END:
+The existing in-place transfer is also used when a partial document opens its
+whole source through a link. The replacement App applies the document's startup
+folds before =carry_window_state=. For an Org document with
+=#+STARTUP: overview=, a user can unfold a parent in the partial view and
+select its child. The whole replacement folds the parent again; the uniquely
+matched child exists in the new outline but is absent from the tree projection.
+The card and plan review require stopping for this case, rather than mapping it
+to a different visible heading. The current uncommitted experiment falls back
+to an offset for a hidden match and therefore is not ready.
+
+What should happen to the selected and independently previewed hidden nodes?
+The allowed scope does not authorize changing fold behavior, and the existing
+transfer is shared with these in-place link rebuilds.
+
+The supervisor specified that a uniquely matched hidden node resolves to its
+nearest visible ancestor, independently for selection and preview. Preserve
+folds; if no ancestor is visible, use the existing offset fallback. Cover the
+startup-overview partial-to-whole link case.
+
+* DONE Generated refresh coverage
 :PROPERTIES:
 :ID: org:01a16119-514d-71ef-9768-d5e3fa279aa8
 :ADDED: [2026-10-21 Wed 17:53]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-29 Thu 20:56] \\
+  Agent: opus-5.5-medium
+  Session-ID: 84be6448-81b9-4be4-a2f9-cd434ff66c9a
+:END:
 
 add insertion, ambiguity and removal regressions, then inspect statistics refresh at both widths.
+
+** Regression control
+:PROPERTIES:
+:ID: org:01a18ac4-0d2c-737c-8f05-90adb2c68479
+:ADDED: [2026-10-29 Thu 20:04]
+:END:
+The in-place refresh regression fails against the original implementation:
+after text grows above the selected =Parent B / Repeated= heading, the tree
+selects =First=. The candidate passes the focused companion suite.
+The rebased candidate =0b600adb= passes formatting, clippy and the full
+workspace suite. The core 18 instruction guard completed with a regression
+verdict, described below.
+
+** Instruction guard
+:PROPERTIES:
+:ID: org:01a18aef-fc88-7771-88c8-f59eab2f69fe
+:ADDED: [2026-10-29 Thu 20:52]
+:END:
+The fast instruction guard compared =77fe2b0f= and =0b600adb= on core 18.
+The overall verdict was regression. The desktop Org horizontal-motion case
+had a geometric candidate/control ratio of 1.000470, and the phone statistics
+vertical-motion case 1.000496; both were classified as regressions. Desktop
+statistics and phone source cases were inconclusive; their median ratios were
+near 1, but the candidate pairs also varied. The other two cases passed. This
+guard measures motion, not generated-buffer refresh directly.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a18aef-fc87-7105-a14b-2f7f7a3453cd
+:ADDED: [2026-10-29 Thu 20:52]
+:END:
+The completed guard has two regression verdicts, so the instruction to report
+ready for an inconclusive A/A result does not apply. Should this measured
+change be accepted, or should the card remain open for performance work?
+
+The supervisor accepted the two approximately 0.05% cases without further
+optimization or a rerun. C975 observed a change of the same size on an
+untouched path, so this is treated as a code-layout limit of the guard, not
+a user-visible cost. The inconclusive cases remain a measurement limit.
+
+** Terminal check
+:PROPERTIES:
+:ID: org:01a18abc-410c-70c5-9f24-8126d92567ab
+:ADDED: [2026-10-29 Thu 19:55]
+:END:
+At 100 and 54 columns, the private terminal retained the selected Trace
+transport tree row after =g i=. Opened screenshots showed the refreshed
+statistics changing while the selection stayed on the same row. At 100
+columns the visible key count changed from 52 to 53. The tree remained
+focused for these checks. The same selection check passed again on the
+rebased candidate at both widths.
 
 * COMMENT grooming
 :PROPERTIES:
@@ -147,3 +347,92 @@ add insertion, ambiguity and removal regressions, then inspect statistics refres
 :ADDED: [2026-10-21 Wed 17:53]
 :END:
 Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.
+
+** Plan review 2026-10-29
+:PROPERTIES:
+:ID: org:01a18aab-b716-7194-a887-a88ddebbc19c
+:ADDED: [2026-10-29 Thu 19:37]
+:END:
+Verdict: accept the Plan at =4b321064=; zero defects. No builds or
+measurements were run.
+
+Extract the local outline-key rule from the reload mapper into one shared
+owner used by both paths: an ID takes precedence; otherwise the whole
+path and preamble flag identify the node. Keep duplicate rejection on both
+outlines. Capture sufficient old-outline evidence before moving the tree:
+a selected key alone cannot prove uniqueness if the old outline contained
+duplicates. An old duplicate becoming unique in the replacement must still
+use the existing offset fallback. Do not introduce a second identity rule,
+short-title matching or sibling-position proof.
+
+The listed transfer path still owns the old outline when it takes the
+tree, so capture there is viable within scope. Selected and previewed
+entries require independent capture and resolution through the new tree
+projection; preserve shown/focus state and the existing cursor-minus-top
+screen-row anchor, with normal bounds. Missing or ambiguous identity keeps
+the current offset rule. The specified stop for a uniquely matched hidden
+node remains binding; do not guess another visible heading.
+
+Keep same-outline fold refresh on its existing anchor/cache path. Across
+a replaced outline, explicitly retire node-indexed labels even when the
+fresh App's numeric outline generation coincides with the old generation;
+carrying a stale tree generation alone does not invalidate those labels.
+Extend existing cached-label and preamble cases alongside selection tests.
+
+The regression can call the existing public-within-tui
+=refresh_generated_view= from the allowed companion/tree-search tests; it
+must rebuild the generated document and exercise =carry_window_state=,
+not just call a new identity helper. Insert enough text above the selected
+heading that main's retained byte offset chooses its predecessor. Assert
+selected and previewed nodes and approximate screen row separately, plus
+ID rename, missing/removed and ambiguous keys on either side, parent-path
+distinctions and preamble. Main's offset-only transfer then fails the
+same-heading assertion. The planned statistics-tree terminal checks at
+100 and 54 columns remain completion gates.
+
+The refined paths are sufficient: document_outline.rs for the shared key
+and tree capture/remap, projection.rs only for transfer, reload.rs only for
+extracting/reusing that key, the named focused test modules, navigation
+context and this card. No generated-statistics or position-map behavior
+change is needed. Preserve the existing reload mapper's results and
+worker cancellation when sharing its identity rule.
+
+** Review 2026-10-29
+:PROPERTIES:
+:ID: org:01a18af3-7a7b-7203-b17d-a02f3a40ca65
+:ADDED: [2026-10-29 Thu 20:56]
+:END:
+Verdict: land =0b600adb=; zero defects.
+
+The reload mapper and in-place transfer use the one extracted OutlineItem
+identity rule. The shared uniqueness matcher retains its WorkerPermit entry
+point as delegation, including the existing chunked cancellation checks.
+Transfer resolves only selected and previewed indices; proving uniqueness
+still scans both outlines and their identity text, as explicitly bounded on
+the card. The check-count and allocation ceiling exercise that shared work.
+
+Old selection, independent preview and old-outline uniqueness are captured
+before replacement. Missing or ambiguous identity keeps the existing offset
+fallback. A unique hidden match walks parent links to the nearest visible
+ancestor, independently for selection and preview, then falls back to offsets
+if none is visible. The startup-overview test uses real partial-to-whole
+link activation and checks the retained parent fold. Replacement retires
+node-indexed labels even when fresh numeric generations coincide; ordinary
+same-outline fold refresh retains its anchor/cache path. Shown/focus state
+and cursor-minus-top anchoring are carried.
+
+The companion tests extend the existing App/document/navigation setup rather
+than introducing a parallel fixture owner. Their generated refresh invokes
+the real replacement path. The insertion is large enough that main chooses
+First instead of Parent B / Repeated, consistent with the recorded negative
+control. Duplicate paths and IDs on both sides, independent preview, parent
+paths, ID rename, preamble and missing headings have meaningful assertions.
+No regression-control build was repeated.
+
+Reviewer debug build and diff whitespace checks passed. Private terminal
+checks at 100 and 54 columns retained the highlighted Trace transport tree
+row through g i while refreshed statistics acquired different record
+headings. Search, tree movement and resizing remained usable. All screenshots
+were opened; the private server and viewer were stopped. The worker records
+finished-tip formatting, clippy and workspace tests. The supervisor accepts
+the recorded approximately +0.05% instruction result; no guard was rerun.
