@@ -395,6 +395,12 @@ After the code and profile switch: rename the lane to =peregrine=, which
 moves =notes/org-view/= and changes every card's =:LANE:= property. Check
 that =c next=, =c check= and the card links still resolve.
 
+The lane name is also recorded in =c='s shared coordination store (the
+=_meta_c_state= branch): its allocator receipts and worktree owner records
+carry =org-view=, and =c= had no way to rename a lane. The user chose to add
+one: agentic-workflow card C212 adds =c lanes rename OLD NEW=, which this
+task then runs.
+
 * TODO Rename the repository directory and remote
 :PROPERTIES:
 :ID: org:01a18e18-5573-731d-a426-01fca890b7b2
