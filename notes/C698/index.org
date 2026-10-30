@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C698
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C687 discovery
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :CLOCK:
 CLOCK: [2026-10-21 Wed 17:59]--[2026-10-21 Wed 18:00] => 0:01
+CLOCK: [2026-10-29 Thu 22:04]--[2026-10-29 Thu 22:05] => 0:01
+CLOCK: [2026-10-29 Thu 22:05]--[2026-10-29 Thu 22:06] => 0:01
+CLOCK: [2026-10-29 Thu 22:06]--[2026-10-29 Thu 22:54] => 0:48
+CLOCK: [2026-10-30 Fri 07:22]--[2026-10-30 Fri 07:30] => 0:08
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -27,6 +31,34 @@ CLOCK: [2026-10-21 Wed 17:59]--[2026-10-21 Wed 18:00] => 0:01
 - Card state TODO → STARTED [2026-10-29 Thu 22:04]
   Agent: opus-5.5-medium
   Session-ID: 84be6448-81b9-4be4-a2f9-cd434ff66c9a
+- Clock-in [2026-10-29 Thu 22:04]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18b31-f38e-7e33-a744-f9396a0e6e9d
+- Clock-out [2026-10-29 Thu 22:05]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18b31-f38e-7e33-a744-f9396a0e6e9d
+- Clock-in [2026-10-29 Thu 22:05]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18a43-449d-7523-ad67-6bb635288205
+- Clock-out [2026-10-29 Thu 22:06]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18a43-449d-7523-ad67-6bb635288205
+- Clock-in [2026-10-29 Thu 22:06]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18b31-f38e-7e33-a744-f9396a0e6e9d
+- Clock-out [2026-10-29 Thu 22:54]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18b31-f38e-7e33-a744-f9396a0e6e9d
+- Clock-in [2026-10-30 Fri 07:22]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18b31-f38e-7e33-a744-f9396a0e6e9d
+- Clock-out [2026-10-30 Fri 07:30]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18b31-f38e-7e33-a744-f9396a0e6e9d
+- Card state STARTED → DONE [2026-10-30 Fri 07:30]
+  Note: 0d8187d3; landed on supervisor diff check (cfg(test)-only counters, plan reviewed by codex-3)
+  Agent: opus-5.5-medium
+  Session-ID: cfea7444-6577-4326-a3a6-4a8675e1ae13
 :END:
 #+title: C698 — Allocation and scaling tests fail in release test builds
 #+date: 2026-10-19
@@ -95,23 +127,23 @@ and marking semantic correctness/allocation coverage debug-only merely because
 release failed.
 
 Done when:
-- [ ] Record the exact assertion and input of each reported failure in debug and
+- [X] Record the exact assertion and input of each reported failure in debug and
   release on the same revision. If a failure cannot be reproduced with identical
   inputs, state that limit; do not infer allocation elision or inlining from the
   profile label alone.
-- [ ] A deterministic regression demonstrates the scaling test's old timing
+- [X] A deterministic regression demonstrates the scaling test's old timing
   verdict is not the algorithmic contract. Replace its wall/CPU pass condition
   with bounded actual matcher work over N, 2N and 4N fixed inputs, consuming
   results and checking their occurrence/paint semantics.
-- [ ] Counter coverage rejects an intentionally quadratic work schedule without
+- [X] Counter coverage rejects an intentionally quadratic work schedule without
   needing a slow or loaded machine. Count relevant examined input/candidate
   work, not only the number of output matches; setup, initialization and
   destruction stay outside the asserted algorithmic budget.
-- [ ] The first-slice regression passes identically in debug and release,
+- [X] The first-slice regression passes identically in debug and release,
   independently and in the normal parallel suite. Counter instrumentation is
   test-only and the other two failures remain explicitly tracked rather than
   silently excluded.
-- [ ] No UI change, screenshots, added sleep or performance measurement is
+- [X] No UI change, screenshots, added sleep or performance measurement is
   required for this test-only verdict repair.
 
 Stop and record if: Measured work is actually superlinear; deterministic counters require a
@@ -122,7 +154,36 @@ evidence into the owning implementation task instead of weakening assertions.
 Decision (supervisor, 2026-10-21): split approved. This card is the timing-based occurrence scaling test; the source-facts allocation test moved to
 [[file:../C798/index.org][C798]] and the viewport-corpus test to [[file:../C799/index.org][C799]].
 
-* TODO Failure classification
+* DONE Failure classification
+:PROPERTIES:
+:ID: org:01a18b32-7d1c-76b4-922b-25729b483b72
+:ADDED: [2026-10-29 Thu 22:05]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-29 Thu 22:37] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18b31-f38e-7e33-a744-f9396a0e6e9d
+:END:
+** Plan
+
+- On revision =08a9bc23=, run each named test independently in debug and
+  release with the same repository inputs; record the precise assertion,
+  input and any non-reproduction. Compare normal parallel-suite results at
+  validation and stop if either owning failure meets a card stop condition.
+- Existing owners: =assert_linear_time= in =src/alloc_count.rs= times the
+  full closure and is shared by other tests; =OccurrenceResults::append_row=
+  delegates discovery to =Orderless::occurrences_into= in
+  =src/search_pattern.rs=. Existing occurrence tests check spans and paints;
+  no matcher-work counter appeared in the concept search. Extend the single
+  matcher owner with test-only work accounting if the later task requires it,
+  retaining the shared occurrence preparation path and its existing fixtures.
+- For the later scaling task, check fixed N, 2N and 4N inputs and their
+  occurrence and paint results, and demonstrate the budget rejects a quadratic
+  schedule. Keep setup and destruction outside the asserted work. Validate
+  both profiles independently and in the parallel suite, and retain C798 and
+  C799 as the separate repair routes. Stop if accounting requires an algorithm
+  change or reveals superlinear work.
+
 :PROPERTIES:
 :ID: org:01a157a4-d049-739b-aafb-b4883e3ef8c3
 :ADDED: [2026-10-19 Mon 21:49]
@@ -130,18 +191,100 @@ Decision (supervisor, 2026-10-21): split approved. This card is the timing-based
 
 Capture the three precise assertion signatures with fixed revision/input, separating profile effects from corpus or parallel-state effects.
 
-* TODO Deterministic scaling contract
+** Plan review 2026-10-29
+:PROPERTIES:
+:ID: org:01a18b33-7e4c-76ca-8ad1-3ef40b71eae1
+:ADDED: [2026-10-29 Thu 22:06]
+:END:
+Verdict: accept the Plan at =08a9bc23=; zero defects. No builds or
+measurements were run.
+
+The first gate records each reported test's exact failing assertion and input
+in debug and release on one revision before any repair. Keep the repository
+source bytes identical for the two corpus-dependent tests and identify the
+actual failed assertion, including when it is admission or corpus shape rather
+than allocation count. Non-reproduction is a valid classification limit;
+release alone is not evidence of elision or an optimizer defect. Compare the
+normal parallel suite without treating an independent pass as its substitute.
+
+The implementation slice remains the named occurrence-preparation test.
+Preserve the shared assert_linear_time helper and unrelated callers; C798 and
+C799 retain the other repairs. Any instrumentation in search_pattern.rs or
+search_ui.rs must be cfg(test)-only and compiled out of ordinary production
+builds, with no matcher behavior change. Scope counts to the invocation or an
+isolated test context so parallel tests cannot contaminate their totals.
+
+Use fixed N, 2N and 4N inputs with the existing duplicate-term occurrence path,
+consume results, and check exact occurrence and paint semantics. Counters must
+cover relevant examined text/candidate work, including rescans or comparisons
+where they can grow independently of output; counting only append_row calls
+or emitted matches would miss the intended regression. Keep text/query setup,
+initialization and destruction outside that budget. Exercise an intentionally
+quadratic work schedule through the same accounting and require its rejection
+in both profiles, without timing, sleeps or extra repetitions. This guards a
+real work regression rather than merely testing arithmetic on invented counts.
+
+Replace the timing verdict only after this coverage exists. Do not raise the
+ratio limit, add another black_box around an already consumed result, drop
+semantic checks or mark allocation/correctness coverage debug-only to pass.
+Any genuine debug-only invariant needs a specific reason and retained
+profile-independent behavior coverage. If the observed work is superlinear
+or a semantic/owner defect appears, stop and route the implementation finding
+as the card requires. The refined paths cover the proposed test-only repair.
+
+** Classification
+:PROPERTIES:
+:ID: org:01a18b50-0f70-7476-939b-253b8a526e37
+:ADDED: [2026-10-29 Thu 22:37]
+:END:
+
+At =08a9bc23= all three tests passed independently in both debug and release;
+no assertion failed, so the historical failures could not be reproduced on
+these inputs. The scaling input was =needle = repeated 50,000 and 100,000
+times for query =needle needle=. The source-facts test used =src/main.rs=;
+the viewport test used the top-level =src/*.rs= corpus and offsets 0 through
+27. The repository files were unchanged across profiles. These passes do not
+classify the historical failures or establish an optimizer cause; parallel
+suite coverage remains part of validation. C798 and C799 retain the separate
+source-facts and viewport repair routes.
+
+* DONE Deterministic scaling contract
 :PROPERTIES:
 :ID: org:01a16121-4407-7027-bed3-bbbe7bad763e
 :ADDED: [2026-10-21 Wed 18:02]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-30 Fri 07:30] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18b31-f38e-7e33-a744-f9396a0e6e9d
+:END:
 
 instrument relevant test-only matcher work and replace the mixed CPU-time verdict with input/output-aware bounds.
 
-* TODO Profile validation
+** Result
+:PROPERTIES:
+:ID: org:01a18b5f-77a9-7158-8738-4b7833804c50
+:ADDED: [2026-10-29 Thu 22:54]
+:END:
+
+Commit =0d8187d3= replaces the timing verdict with bounded test-only matcher
+work over fixed inputs. Exact occurrence and paint spans are checked, and a
+repeated suffix schedule exceeds the same budget. The independent test passed
+in debug and release, as did the normal parallel workspace suites. The debug
+suite ran before a rebase containing only notes; the release suite passed on
+the rebased tip. Formatting and clippy passed. The source-facts and viewport
+tests also passed in both workspace suites; their separate repair routes remain
+[[file:../C798/index.org][C798]] and [[file:../C799/index.org][C799]].
+
+* DONE Profile validation
 :PROPERTIES:
 :ID: org:01a16121-4407-7027-bed3-bbbdd2d0ecc2
 :ADDED: [2026-10-21 Wed 18:02]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-30 Fri 07:30] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18b31-f38e-7e33-a744-f9396a0e6e9d
 :END:
 
 run the first slice in both profiles and record the two separate remaining repair routes.
