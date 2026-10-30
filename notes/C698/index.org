@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C698
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C687 discovery
 :CREATED_BY: opus-5.5-medium
@@ -24,6 +24,9 @@ CLOCK: [2026-10-21 Wed 17:59]--[2026-10-21 Wed 18:00] => 0:01
 - Clock-out [2026-10-21 Wed 18:00]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Card state TODO → STARTED [2026-10-29 Thu 22:04]
+  Agent: opus-5.5-medium
+  Session-ID: 84be6448-81b9-4be4-a2f9-cd434ff66c9a
 :END:
 #+title: C698 — Allocation and scaling tests fail in release test builds
 #+date: 2026-10-19
