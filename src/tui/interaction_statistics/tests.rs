@@ -1,5 +1,100 @@
 use super::*;
 
+pub(in crate::tui) struct SnapshotObserver {
+    pub(in crate::tui) columns: std::sync::atomic::AtomicUsize,
+    pub(in crate::tui) row_groups: std::sync::atomic::AtomicUsize,
+    pub(in crate::tui) replies: std::sync::atomic::AtomicUsize,
+    pub(in crate::tui) reached: std::sync::mpsc::SyncSender<()>,
+    pub(in crate::tui) resume: std::sync::Mutex<std::sync::mpsc::Receiver<()>>,
+}
+
+impl SnapshotObserver {
+    pub(super) fn column(&self, column: usize) {
+        self.columns
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        if column == 0 {
+            self.reached.send(()).unwrap();
+            self.resume.lock().unwrap().recv().unwrap();
+        }
+    }
+}
+
+struct Fixture;
+impl Fixture {
+    fn plot(samples: &VecDeque<Sample>, version: u64, columns: usize) -> TimelinePlot {
+        TimelinePlot::new(
+            samples,
+            version,
+            columns,
+            &crate::worker::WorkerPermit::for_test(),
+            None,
+        )
+        .unwrap()
+    }
+    fn groups(
+        samples: &VecDeque<Sample>,
+        commands: &HashMap<crate::event_trace::EventId, String>,
+    ) -> Vec<Distribution> {
+        distribution_groups(samples, commands, &crate::worker::WorkerPermit::for_test()).unwrap()
+    }
+    fn charts(groups: &[Distribution]) -> Vec<Distribution> {
+        chart_groups(groups, &crate::worker::WorkerPermit::for_test()).unwrap()
+    }
+    fn summary(groups: &[Distribution], width: usize) -> Vec<StyledLine> {
+        summary_rows(groups, width, &crate::worker::WorkerPermit::for_test()).unwrap()
+    }
+    fn distribution(
+        group: &Distribution,
+        columns: usize,
+        minimum: u64,
+        maximum: u64,
+        actions: Option<&mut super::super::interaction_chart_selection::Builder>,
+    ) -> Vec<StyledLine> {
+        distribution_lines(
+            group,
+            columns,
+            minimum,
+            maximum,
+            actions,
+            &crate::worker::WorkerPermit::for_test(),
+        )
+        .unwrap()
+    }
+}
+impl Fixture {
+    fn lines(plot: &TimelinePlot) -> Vec<String> {
+        plot.lines(&crate::worker::WorkerPermit::for_test(), None)
+            .unwrap()
+    }
+    fn styled_lines(
+        plot: &TimelinePlot,
+        builder: Option<&mut super::super::interaction_chart_selection::Builder>,
+    ) -> Vec<StyledLine> {
+        plot.styled_lines_with_actions(builder, &crate::worker::WorkerPermit::for_test())
+            .unwrap()
+    }
+    fn snapshot(
+        stats: &Statistics,
+        width: usize,
+        memory: bool,
+        details: Vec<OrgNode>,
+        commands: &HashMap<crate::event_trace::EventId, String>,
+        frozen: Option<std::sync::Arc<super::super::interaction_chart_selection::FrozenDetails>>,
+    ) -> Snapshot {
+        stats
+            .snapshot_details(
+                width,
+                memory,
+                details,
+                commands,
+                frozen,
+                &crate::worker::WorkerPermit::for_test(),
+                None,
+            )
+            .unwrap()
+    }
+}
+
 fn axis_column(text: &str) -> usize {
     timeline_axis(text).expect("chart row has an axis").0
 }
@@ -64,12 +159,7 @@ fn asynchronous_previews_have_only_their_own_distribution() {
         (crate::event_trace::EventId(1), "core/menu-next".to_owned()),
         (crate::event_trace::EventId(2), "core/menu-next".to_owned()),
     ]);
-    let groups = distribution_groups(
-        &stats.recent,
-        &commands,
-        &crate::worker::WorkerPermit::for_test(),
-    )
-    .unwrap();
+    let groups = Fixture::groups(&stats.recent, &commands);
     assert_eq!(groups[0].values, [100]);
     let own = groups
         .iter()
@@ -83,24 +173,10 @@ fn asynchronous_previews_have_only_their_own_distribution() {
         .unwrap();
     assert_eq!(command.values, [100]);
     assert_eq!(command.members, [0]);
-    let plot = TimelinePlot::new(
-        &stats.recent,
-        stats.version,
-        24,
-        &crate::worker::WorkerPermit::for_test(),
-        None,
-    )
-    .unwrap();
+    let plot = Fixture::plot(&stats.recent, stats.version, 24);
     let mut changed = stats.recent.clone();
     changed[1].elapsed_us = 40;
-    let other = TimelinePlot::new(
-        &changed,
-        stats.version,
-        24,
-        &crate::worker::WorkerPermit::for_test(),
-        None,
-    )
-    .unwrap();
+    let other = Fixture::plot(&changed, stats.version, 24);
     assert!(plot
         .cells
         .iter()
@@ -130,12 +206,7 @@ fn startup_is_grey_and_separate_from_interaction_percentiles_but_selectable() {
             sample(Kind::Key, 100),
             sample(Kind::Mouse, 200),
         ]);
-        let groups = distribution_groups(
-            &samples,
-            &HashMap::new(),
-            &crate::worker::WorkerPermit::for_test(),
-        )
-        .unwrap();
+        let groups = Fixture::groups(&samples, &HashMap::new());
         assert_eq!(groups[0].values, [100, 200]);
         assert_eq!(groups[0].members, [1, 2]);
         let startups: Vec<_> = groups.iter().filter(|group| group.startup).collect();
@@ -148,8 +219,7 @@ fn startup_is_grey_and_separate_from_interaction_percentiles_but_selectable() {
             assert_eq!(group.values, [startup_us]);
             assert_eq!(group.members, [0]);
         }
-        for row in summary_rows(&groups, 120, &crate::worker::WorkerPermit::for_test())
-            .unwrap()
+        for row in Fixture::summary(&groups, 120)
             .iter()
             .filter(|row| row.text.contains("Startup"))
         {
@@ -168,14 +238,7 @@ fn startup_is_grey_and_separate_from_interaction_percentiles_but_selectable() {
                 .all(|span| span.face == faces::STATS_TABLE_COMMAND
                     || span.face == faces::STATS_TABLE_EVENT));
         }
-        let plot = TimelinePlot::new(
-            &samples,
-            3,
-            24,
-            &crate::worker::WorkerPermit::for_test(),
-            None,
-        )
-        .unwrap();
+        let plot = Fixture::plot(&samples, 3, 24);
         let cell = plot
             .member_ranges
             .iter()
@@ -187,14 +250,7 @@ fn startup_is_grey_and_separate_from_interaction_percentiles_but_selectable() {
         // another latency rather than removing it.
         let mut other_startup = samples.clone();
         other_startup[0].elapsed_us = if startup_us == 50_000 { 45 } else { 50_000 };
-        let bands = TimelinePlot::new(
-            &other_startup,
-            3,
-            24,
-            &crate::worker::WorkerPermit::for_test(),
-            None,
-        )
-        .unwrap();
+        let bands = Fixture::plot(&other_startup, 3, 24);
         assert!(
             plot.cells
                 .iter()
@@ -202,7 +258,7 @@ fn startup_is_grey_and_separate_from_interaction_percentiles_but_selectable() {
                 .all(|(left, right)| left.band == right.band),
             "startup must not influence rolling interaction percentiles"
         );
-        let charts = chart_groups(&groups, &crate::worker::WorkerPermit::for_test()).unwrap();
+        let charts = Fixture::charts(&groups);
         assert_eq!(charts[0].members, [1, 2]);
         assert_eq!(charts.iter().filter(|group| group.startup).count(), 2);
     }
@@ -286,12 +342,7 @@ fn grouped_distributions_share_retained_presented_population_and_exact_commands(
         (crate::event_trace::EventId(1), "core/forward-char".into()),
         (crate::event_trace::EventId(3), "core/unrelated".into()),
     ]);
-    let groups = distribution_groups(
-        &samples,
-        &commands,
-        &crate::worker::WorkerPermit::for_test(),
-    )
-    .unwrap();
+    let groups = Fixture::groups(&samples, &commands);
     assert_eq!(groups[0].values, vec![10, 200]);
     assert_eq!(
         groups
@@ -335,12 +386,7 @@ fn summary_separates_origin_and_command_partitions_without_implied_worker_parent
         })
         .collect();
     let commands = HashMap::from([(crate::event_trace::EventId(3), "core/test-worker".into())]);
-    let groups = distribution_groups(
-        &samples,
-        &commands,
-        &crate::worker::WorkerPermit::for_test(),
-    )
-    .unwrap();
+    let groups = Fixture::groups(&samples, &commands);
     let total = groups[0].values.len();
     let origin_total: usize = groups
         .iter()
@@ -371,7 +417,7 @@ fn summary_separates_origin_and_command_partitions_without_implied_worker_parent
             .len(),
         2
     );
-    let rows = summary_rows(&groups, 94, &crate::worker::WorkerPermit::for_test()).unwrap();
+    let rows = Fixture::summary(&groups, 94);
     let origin = rows
         .iter()
         .position(|row| row.text == "By event origin")
@@ -435,12 +481,7 @@ fn command_categories_separate_known_origins_from_missing_dispatch_and_survive_c
             )
         })
         .collect();
-    let groups = distribution_groups(
-        &samples,
-        &commands,
-        &crate::worker::WorkerPermit::for_test(),
-    )
-    .unwrap();
+    let groups = Fixture::groups(&samples, &commands);
     let unknown = groups.iter().find(|group| group.name == "Unknown").unwrap();
     assert_eq!(unknown.members, vec![0, 1, 2, 3, 4]);
     for (label, member) in [
@@ -477,7 +518,7 @@ fn command_categories_separate_known_origins_from_missing_dispatch_and_survive_c
         members.sort_unstable();
         assert_eq!(members, (0..samples.len()).collect::<Vec<_>>());
     }
-    let charts = chart_groups(&groups, &crate::worker::WorkerPermit::for_test()).unwrap();
+    let charts = Fixture::charts(&groups);
     for group in groups.iter().filter(|group| group.command && group.unnamed) {
         assert!(charts
             .iter()
@@ -540,7 +581,7 @@ fn rare_slow_command_keeps_chart_and_other_commands_preserves_population() {
         unnamed: true,
         values: vec![4],
     });
-    let charts = chart_groups(&groups, &crate::worker::WorkerPermit::for_test()).unwrap();
+    let charts = Fixture::charts(&groups);
     assert!(charts.iter().any(|g| g.name == "command-0"));
     assert!(charts.iter().any(|g| g.name == "Unknown"));
     assert_eq!(
@@ -560,12 +601,7 @@ fn rare_slow_command_keeps_chart_and_other_commands_preserves_population() {
             .len(),
         8
     );
-    assert_eq!(
-        summary_rows(&groups, 48, &crate::worker::WorkerPermit::for_test())
-            .unwrap()
-            .len(),
-        groups.len() + 2
-    );
+    assert_eq!(Fixture::summary(&groups, 48).len(), groups.len() + 2);
 }
 
 #[test]
@@ -582,18 +618,15 @@ fn frozen_view_shades_duration_units_in_charts_prose_and_detail_tables() {
         vec!["Dispatch".into(), "100 µs / 2.50 ms".into()],
     ]));
     for width in [54, 100] {
-        let frozen = stats
-            .snapshot_details(
-                width,
-                false,
-                vec![details.clone()],
-                &HashMap::new(),
-                None,
-                &crate::worker::WorkerPermit::for_test(),
-                None,
-            )
-            .unwrap()
-            .projection;
+        let frozen = Fixture::snapshot(
+            &stats,
+            width,
+            false,
+            vec![details.clone()],
+            &HashMap::new(),
+            None,
+        )
+        .projection;
         crate::document::validate_appearance(&frozen, &frozen.appearance).unwrap();
         for (needle, unit) in [
             ("17µs", "µs"),
@@ -665,14 +698,7 @@ fn timeline_reference_labels_axes_and_dots_use_their_own_faces() {
     let mut stats = Statistics::default();
     stats.record(Kind::Key, Outcome::Presented, Duration::from_micros(100));
     stats.record(Kind::Key, Outcome::Presented, Duration::from_millis(50));
-    let plot = TimelinePlot::new(
-        &stats.recent,
-        stats.version,
-        2,
-        &crate::worker::WorkerPermit::for_test(),
-        None,
-    )
-    .unwrap();
+    let plot = Fixture::plot(&stats.recent, stats.version, 2);
     let lines = plot.styled_lines();
     for (us, label, face) in [
         (8_333, "120fps", faces::STATS_120FPS),
@@ -732,14 +758,7 @@ fn frame_reference_legend_is_colored_and_does_not_replace_event_faces() {
     for us in [100, 8_333, 50_000] {
         stats.record(Kind::Key, Outcome::Presented, Duration::from_micros(us));
     }
-    let plot = TimelinePlot::new(
-        &stats.recent,
-        stats.version,
-        3,
-        &crate::worker::WorkerPermit::for_test(),
-        None,
-    )
-    .unwrap();
+    let plot = Fixture::plot(&stats.recent, stats.version, 3);
     let legend = origin_legend(&stats.recent, &plot);
     for (label, face) in [
         ("120fps", faces::STATS_120FPS),
@@ -801,8 +820,7 @@ fn summary_table_uses_compact_greyscale_values_and_separate_unicode_unit_faces()
         },
     ];
     for width in [54usize, 100, 200] {
-        let rows =
-            summary_rows(&groups, width - 6, &crate::worker::WorkerPermit::for_test()).unwrap();
+        let rows = Fixture::summary(&groups, width - 6);
         assert_eq!(rows[0].faces.len(), 1);
         assert_eq!(rows[0].faces[0].face, faces::STATS_TABLE_HEADER);
         assert!(rows
@@ -855,14 +873,7 @@ fn chart_annotations_retain_exact_members_and_use_full_allocated_width() {
         stats.record(Kind::Key, Outcome::Presented, Duration::from_micros(us));
     }
     for width in [54usize, 100, 200] {
-        let plot = TimelinePlot::new(
-            &stats.recent,
-            stats.version,
-            width - 16,
-            &crate::worker::WorkerPermit::for_test(),
-            None,
-        )
-        .unwrap();
+        let plot = Fixture::plot(&stats.recent, stats.version, width - 16);
         assert_eq!(plot.columns, width - 16);
         let frozen =
             std::sync::Arc::new(super::super::interaction_chart_selection::FrozenDetails {
@@ -870,9 +881,7 @@ fn chart_annotations_retain_exact_members_and_use_full_allocated_width() {
                 samples: stats.recent_events(),
             });
         let mut builder = super::super::interaction_chart_selection::Builder::new(frozen);
-        let rows = plot
-            .styled_lines_with_actions(Some(&mut builder), &crate::worker::WorkerPermit::for_test())
-            .unwrap();
+        let rows = Fixture::styled_lines(&plot, Some(&mut builder));
         let annotated = rows.iter().flat_map(|row| row.actions.iter());
         assert_eq!(
             annotated.count(),
@@ -937,7 +946,7 @@ fn summary_table_colors_exact_budget_boundaries_and_keeps_units_grey() {
             unnamed: false,
             values: vec![us],
         }];
-        let rows = summary_rows(&groups, 94, &crate::worker::WorkerPermit::for_test()).unwrap();
+        let rows = Fixture::summary(&groups, 94);
         let row = &rows[1];
         let value = compact_us(us);
         let unit = if us < 1000 {
@@ -981,15 +990,7 @@ fn distribution_axis_starts_at_its_floor_and_keeps_faster_results() {
         unnamed: false,
         values: vec![5, 9, 45, 804, 1_700, 13_000],
     };
-    let lines = distribution_lines(
-        &group,
-        100,
-        DISTRIBUTION_FLOOR_US,
-        17_500,
-        None,
-        &crate::worker::WorkerPermit::for_test(),
-    )
-    .unwrap();
+    let lines = Fixture::distribution(&group, 100, DISTRIBUTION_FLOOR_US, 17_500, None);
     let text: Vec<_> = lines.iter().map(|line| line.text.as_str()).collect();
     assert!(text[0].contains("cnt:6 min:5µs"), "{text:?}");
     let ticks = text
@@ -1023,15 +1024,7 @@ fn distribution_matches_reference_axes_markers_and_responsive_widths() {
         values: vec![0, 1, 10, 50, 100, 1000, 100_000],
     };
     for width in [54usize, 100, 200] {
-        let lines = distribution_lines(
-            &group,
-            width - 12,
-            1,
-            100_000,
-            None,
-            &crate::worker::WorkerPermit::for_test(),
-        )
-        .unwrap();
+        let lines = Fixture::distribution(&group, width - 12, 1, 100_000, None);
         let joined = lines
             .iter()
             .map(|line| line.text.as_str())
@@ -1304,38 +1297,19 @@ fn ordinal_plot_clamps_outliers_and_gives_nonpresented_records_no_position() {
     stats.record(Kind::Key, Outcome::Presented, Duration::from_micros(17));
     stats.record(Kind::Key, Outcome::Coalesced, Duration::from_millis(1));
     stats.record(Kind::Key, Outcome::Presented, Duration::from_secs(1));
-    let plot = TimelinePlot::new(
-        &stats.recent,
-        stats.version,
-        5,
-        &crate::worker::WorkerPermit::for_test(),
-        None,
-    )
-    .unwrap();
+    let plot = Fixture::plot(&stats.recent, stats.version, 5);
     assert_eq!(plot.columns, 2, "one column per drawn event");
     assert_eq!(plot.cells.iter().map(|cell| cell.count).sum::<u32>(), 2);
     assert_eq!(plot.cells[(timeline_row(17) / 4) * 2].count, 1);
     assert_eq!(plot.cells[1].count, 1);
     assert_eq!(
-        plot.lines(&crate::worker::WorkerPermit::for_test(), None)
-            .unwrap()
-            .last()
-            .unwrap(),
+        Fixture::lines(&plot).last().unwrap(),
         "2 presented · #1 → #3"
     );
     let reference = timeline_row(TIMELINE_FRAME_US) / 4;
-    assert!(plot
-        .lines(&crate::worker::WorkerPermit::for_test(), None)
-        .unwrap()[reference]
-        .contains("60fps"));
-    assert!(plot
-        .lines(&crate::worker::WorkerPermit::for_test(), None)
-        .unwrap()[reference]
-        .contains("┄┄"));
-    assert!(plot
-        .lines(&crate::worker::WorkerPermit::for_test(), None)
-        .unwrap()[TIMELINE_ROWS - 1]
-        .contains("10 µs"));
+    assert!(Fixture::lines(&plot)[reference].contains("60fps"));
+    assert!(Fixture::lines(&plot)[reference].contains("┄┄"));
+    assert!(Fixture::lines(&plot)[TIMELINE_ROWS - 1].contains("10 µs"));
     let exported: serde_json::Value = serde_json::from_str(&stats.dump_json()).unwrap();
     assert_eq!(exported["recent_plot"]["floor_us"], 10);
     assert_eq!(exported["recent_samples"][0]["completed_result_us"], 17);
@@ -1371,14 +1345,7 @@ fn timeline_columns_all_hold_drawn_events_among_timer_and_undrawn_records() {
                 stats.record(Kind::Timer, Outcome::NoChange, Duration::from_micros(40));
             }
         }
-        let plot = TimelinePlot::new(
-            &stats.recent,
-            stats.version,
-            columns,
-            &crate::worker::WorkerPermit::for_test(),
-            None,
-        )
-        .unwrap();
+        let plot = Fixture::plot(&stats.recent, stats.version, columns);
         assert_eq!(plot.columns, columns.min(drawn.len()));
         for column in 0..plot.columns {
             assert!(
@@ -1395,10 +1362,7 @@ fn timeline_columns_all_hold_drawn_events_among_timer_and_undrawn_records() {
         );
         let first = stats.version - stats.recent.len() as u64 + 1;
         assert_eq!(
-            plot.lines(&crate::worker::WorkerPermit::for_test(), None)
-                .unwrap()
-                .last()
-                .unwrap(),
+            Fixture::lines(&plot).last().unwrap(),
             &format!(
                 "{} presented · #{} → #{}",
                 drawn.len(),
@@ -1426,14 +1390,7 @@ fn cached_memory_plots_once_per_sample_and_overview_reports_age() {
             .collect::<Vec<_>>(),
         [true, false, true, false]
     );
-    let plot = TimelinePlot::new(
-        &stats.recent,
-        stats.version,
-        38,
-        &crate::worker::WorkerPermit::for_test(),
-        None,
-    )
-    .unwrap();
+    let plot = Fixture::plot(&stats.recent, stats.version, 38);
     assert_eq!(
         plot.memory_dots
             .iter()
@@ -1481,14 +1438,7 @@ fn plot_column(text: &str, start: usize) -> usize {
 fn memory_plot_shares_timeline_columns_and_timeline_has_no_memory_marks() {
     let stats = memory_mix();
     for width in [54usize, 100] {
-        let plot = TimelinePlot::new(
-            &stats.recent,
-            stats.version,
-            width - 16,
-            &crate::worker::WorkerPermit::for_test(),
-            None,
-        )
-        .unwrap();
+        let plot = Fixture::plot(&stats.recent, stats.version, width - 16);
         assert_eq!(
             plot.columns,
             width - 16,
@@ -1589,25 +1539,10 @@ fn memory_plot_shares_timeline_columns_and_timeline_has_no_memory_marks() {
     }
     let mut unsampled = Statistics::default();
     unsampled.record(Kind::Key, Outcome::Presented, Duration::from_micros(300));
-    let plot = TimelinePlot::new(
-        &unsampled.recent,
-        unsampled.version,
-        38,
-        &crate::worker::WorkerPermit::for_test(),
-        None,
-    )
-    .unwrap();
+    let plot = Fixture::plot(&unsampled.recent, unsampled.version, 38);
     assert!(plot.memory_range.is_none());
-    assert_eq!(
-        plot.lines(&crate::worker::WorkerPermit::for_test(), None)
-            .unwrap()
-            .len(),
-        TIMELINE_ROWS + 2
-    );
-    assert!(plot
-        .lines(&crate::worker::WorkerPermit::for_test(), None)
-        .unwrap()[TIMELINE_ROWS]
-        .starts_with("       └"));
+    assert_eq!(Fixture::lines(&plot).len(), TIMELINE_ROWS + 2);
+    assert!(Fixture::lines(&plot)[TIMELINE_ROWS].starts_with("       └"));
 }
 
 /// A memory cell selects through the shared chart selection exactly the
@@ -1615,22 +1550,13 @@ fn memory_plot_shares_timeline_columns_and_timeline_has_no_memory_marks() {
 #[test]
 fn memory_plot_cells_select_the_events_of_the_timeline_column_above() {
     let stats = memory_mix();
-    let plot = TimelinePlot::new(
-        &stats.recent,
-        stats.version,
-        38,
-        &crate::worker::WorkerPermit::for_test(),
-        None,
-    )
-    .unwrap();
+    let plot = Fixture::plot(&stats.recent, stats.version, 38);
     let frozen = std::sync::Arc::new(super::super::interaction_chart_selection::FrozenDetails {
         trace: VecDeque::new(),
         samples: stats.recent_events(),
     });
     let mut builder = super::super::interaction_chart_selection::Builder::new(frozen);
-    let rows = plot
-        .styled_lines_with_actions(Some(&mut builder), &crate::worker::WorkerPermit::for_test())
-        .unwrap();
+    let rows = Fixture::styled_lines(&plot, Some(&mut builder));
     let mut timeline = Vec::new();
     let mut memory = Vec::new();
     for (row, line) in rows.iter().enumerate() {
@@ -1720,29 +1646,9 @@ fn idle_memory_samples_leave_records_statistics_and_timeline_unchanged() {
     };
     assert_eq!(events(&on), events(&off));
     for columns in [38, 78] {
-        let left = TimelinePlot::new(
-            &on.recent,
-            on.version,
-            columns,
-            &crate::worker::WorkerPermit::for_test(),
-            None,
-        )
-        .unwrap();
-        let right = TimelinePlot::new(
-            &off.recent,
-            off.version,
-            columns,
-            &crate::worker::WorkerPermit::for_test(),
-            None,
-        )
-        .unwrap();
-        assert_eq!(
-            left.lines(&crate::worker::WorkerPermit::for_test(), None)
-                .unwrap(),
-            right
-                .lines(&crate::worker::WorkerPermit::for_test(), None)
-                .unwrap()
-        );
+        let left = Fixture::plot(&on.recent, on.version, columns);
+        let right = Fixture::plot(&off.recent, off.version, columns);
+        assert_eq!(Fixture::lines(&left), Fixture::lines(&right));
         assert_eq!(left.members, right.members);
     }
     let dump = |stats: &Statistics| {
@@ -1810,18 +1716,8 @@ fn memory_sampling_button_names_the_applicable_command() {
         (false, "[Start memory sampling]", START_MEMORY_SAMPLING),
         (true, "[Stop memory sampling]", STOP_MEMORY_SAMPLING),
     ] {
-        let projection = stats
-            .snapshot_details(
-                100,
-                sampling,
-                Vec::new(),
-                &HashMap::new(),
-                None,
-                &crate::worker::WorkerPermit::for_test(),
-                None,
-            )
-            .unwrap()
-            .projection;
+        let projection =
+            Fixture::snapshot(&stats, 100, sampling, Vec::new(), &HashMap::new(), None).projection;
         assert!(projection.contains(label));
         assert!(!projection.contains(if sampling {
             "[Start memory sampling]"
@@ -1847,14 +1743,7 @@ fn ordinal_plot_retains_density_and_nested_rolling_percentile_bands() {
             stats.record(Kind::Key, Outcome::Presented, Duration::from_micros(us));
         }
     }
-    let plot = TimelinePlot::new(
-        &stats.recent,
-        stats.version,
-        1,
-        &crate::worker::WorkerPermit::for_test(),
-        None,
-    )
-    .unwrap();
+    let plot = Fixture::plot(&stats.recent, stats.version, 1);
     assert_eq!(plot.cells.iter().map(|cell| cell.count).sum::<u32>(), 100);
     assert_eq!(plot.cells[TIMELINE_ROWS - 1].count, 50);
     assert_eq!(plot.cells[timeline_row(4) / 4].band, TimelineBand::P50);
@@ -1958,28 +1847,14 @@ fn event_types_survive_shared_braille_cells_and_frozen_projection() {
     let mut stats = Statistics::default();
     stats.record(Kind::Key, Outcome::Presented, Duration::from_micros(100));
     stats.record(Kind::Mouse, Outcome::Presented, Duration::from_micros(100));
-    let plot = TimelinePlot::new(
-        &stats.recent,
-        stats.version,
-        1,
-        &crate::worker::WorkerPermit::for_test(),
-        None,
-    )
-    .unwrap();
+    let plot = Fixture::plot(&stats.recent, stats.version, 1);
     let cell = &plot.cells[timeline_row(100) / 4];
     assert_eq!(cell.face(), faces::STATS_MIXED);
     assert!(origin_legend(&stats.recent, &plot)
         .iter()
         .any(|line| line.text.contains("Mixed")));
     stats.record(Kind::Key, Outcome::Presented, Duration::from_micros(100));
-    let plot = TimelinePlot::new(
-        &stats.recent,
-        stats.version,
-        1,
-        &crate::worker::WorkerPermit::for_test(),
-        None,
-    )
-    .unwrap();
+    let plot = Fixture::plot(&stats.recent, stats.version, 1);
     assert_eq!(plot.cells[timeline_row(100) / 4].face(), Kind::Key.face());
     let frozen = stats.snapshot(54).projection;
     assert!(!frozen.appearance.is_empty());
@@ -2018,20 +1893,17 @@ fn event_identity_is_distinct_from_completion_ordinal_and_details_are_last() {
     );
     let dump: serde_json::Value = serde_json::from_str(&stats.dump_json()).unwrap();
     assert_eq!(dump["recent_samples"][0]["event_id"], 91);
-    let report = stats
-        .snapshot_details(
-            54,
-            false,
-            vec![
-                OrgNode::new(None, "Trace transport"),
-                OrgNode::new(None, "Slowest interaction spans"),
-            ],
-            &HashMap::new(),
-            None,
-            &crate::worker::WorkerPermit::for_test(),
-            None,
-        )
-        .unwrap();
+    let report = Fixture::snapshot(
+        &stats,
+        54,
+        false,
+        vec![
+            OrgNode::new(None, "Trace transport"),
+            OrgNode::new(None, "Slowest interaction spans"),
+        ],
+        &HashMap::new(),
+        None,
+    );
     let last = report.projection.text.rsplit_once("\n* ").unwrap().1;
     assert!(last.starts_with("Slowest interaction spans\n"), "{last}");
 }
@@ -2041,14 +1913,7 @@ fn percentiles_are_background_bands_and_event_color_is_independent_of_latency() 
     for us in [10, 100, 1_000, 10_000] {
         stats.record(Kind::Key, Outcome::Presented, Duration::from_micros(us));
     }
-    let plot = TimelinePlot::new(
-        &stats.recent,
-        stats.version,
-        1,
-        &crate::worker::WorkerPermit::for_test(),
-        None,
-    )
-    .unwrap();
+    let plot = Fixture::plot(&stats.recent, stats.version, 1);
     let styled = plot.styled_lines();
     for face in [faces::STATS_P50, faces::STATS_P75, faces::STATS_P95] {
         assert!(styled
@@ -2072,14 +1937,7 @@ fn percentiles_are_background_bands_and_event_color_is_independent_of_latency() 
 fn cancelled_permit_stops_before_timeline_row_text_is_built() {
     let mut stats = Statistics::default();
     stats.record(Kind::Key, Outcome::Presented, Duration::from_micros(100));
-    let plot = TimelinePlot::new(
-        &stats.recent,
-        stats.version,
-        24,
-        &crate::worker::WorkerPermit::for_test(),
-        None,
-    )
-    .unwrap();
+    let plot = Fixture::plot(&stats.recent, stats.version, 24);
     let rows = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let observed = std::sync::Arc::clone(&rows);
     let (started_tx, started_rx) = std::sync::mpsc::sync_channel(0);

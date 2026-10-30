@@ -182,25 +182,7 @@ impl Default for Statistics {
 }
 
 #[cfg(test)]
-pub(super) struct SnapshotObserver {
-    pub(super) columns: std::sync::atomic::AtomicUsize,
-    pub(super) row_groups: std::sync::atomic::AtomicUsize,
-    pub(super) replies: std::sync::atomic::AtomicUsize,
-    pub(super) reached: std::sync::mpsc::SyncSender<()>,
-    pub(super) resume: std::sync::Mutex<std::sync::mpsc::Receiver<()>>,
-}
-
-#[cfg(test)]
-impl SnapshotObserver {
-    fn column(&self, column: usize) {
-        self.columns
-            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-        if column == 0 {
-            self.reached.send(()).unwrap();
-            self.resume.lock().unwrap().recv().unwrap();
-        }
-    }
-}
+pub(super) use tests::SnapshotObserver;
 
 #[derive(Clone)]
 pub(crate) struct Snapshot {
