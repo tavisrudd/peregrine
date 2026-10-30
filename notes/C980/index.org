@@ -30,14 +30,15 @@ external SSD kept for write-heavy cache churn, and linked it back. The
 benchmarks read their inputs from there, so a first read after the page
 cache drops comes from the slower external disk.
 
-Most inputs are written once and then only read, so they cost the main disk
-almost no write wear:
+The rule for the fixture directory: a fixture is written only when it is
+not found, and a run that finds its fixtures writes nothing there. Most
+writers already follow it:
 
 | Directory           | What it is                                                          | Writes                                                          |
 |---------------------+---------------------------------------------------------------------+-----------------------------------------------------------------|
 | =ab-corpus/=        | corpus copies for =bench_ab.py=, named by a digest of their content | once per new corpus; about 280 MB built up over three weeks     |
-| =directory-trees/=  | generated trees for the directory picker profiles, content-named    | once per tree, but the manifest JSON is rewritten on every use  |
-| =deep-open-timing/= | =big.rs=, =huge.rs=, =mode.rs= source fixtures for the oracle       | the fixtures are stable; each run also leaves a 23 MB temp home |
+| =directory-trees/=  | generated trees for the directory picker profiles, content-named    | once per tree, with its manifest                                |
+| =deep-open-timing/= | =big.rs=, =huge.rs=, =mode.rs= source fixtures for the oracle       | rewritten on every run; each run also leaves a 23 MB temp home  |
 | =browser-fonts/=    | pinned fonts for the browser demo                                   | once                                                            |
 
 Everything else stays on the external disk: benchmark receipts (=ab/=),
@@ -50,8 +51,11 @@ Target: the stable inputs live in a separate fixture directory on the main
 disk, =~/.cache/org-view-fixtures= (renamed =peregrine-fixtures= by the
 rename card), a real directory rather than a link, with its own override
 variable next to the existing =OV_PERF_CACHE=. Per-run output never goes
-there: the deep-open temp homes move to the run output directory, and the
-directory-tree manifest is written only when its content changes.
+there. The one writer that breaks the rule is =fixtures()= in
+[[file-rev:9f897194:scripts/deep_open_timing.py][deep_open_timing.py]]: it regenerates all three source files from Git on
+every run, and its temp homes land beside them. Its fixtures are pinned to
+fixed Git revisions, so they can be named by those revisions and written
+only when missing, the way =bench_ab.py= names its corpus by content.
 
 The expected speed gain is small, because measured rounds already follow a
 discarded warm-up; the benefit is that ad-hoc and first runs read fixtures
@@ -72,7 +76,8 @@ if the font path appears there, and the rename card's cache task.
 
 Gate: a =bench_ab.py= run, a directory profile run and the highlight oracle
 each read their inputs from the fixture directory; a second run of each
-writes nothing there (checked by comparing modification times); and
+writes nothing there, checked by comparing a listing of paths, sizes and
+modification times before and after; and
 measurement.org names which directory holds what. Land it before the rename
 card, or fold it into the rename commit if the rename starts first.
 
@@ -84,8 +89,9 @@ card, or fold it into the rename commit if the rename starts first.
 
 1. Add the fixture directory and its override variable, and point the
    corpus, directory-tree, deep-open and font fixtures at it.
-2. Move the deep-open temp homes to the run output directory, and write
-   the directory-tree manifest only when it changes.
+2. Make =deep_open_timing.py= write its fixtures only when missing, under a
+   name derived from the pinned revisions, and move its temp homes to the
+   run output directory.
 3. Copy the existing stable fixtures across once, so no corpus is
    regenerated; leave the old copies for the user to delete.
 4. Update measurement.org.
