@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C858
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C849 perf sweep finding (2026-10-21)
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,70 @@
 :ID: org:01a16211-d491-76e7-92a0-e8fe67eb9936
 :ADDED: [2026-10-21 Wed 22:24]
 :END:
+:CLOCK:
+CLOCK: [2026-10-29 Thu 16:04]--[2026-10-29 Thu 16:04] => 0:00
+CLOCK: [2026-10-29 Thu 16:04]--[2026-10-29 Thu 16:06] => 0:02
+CLOCK: [2026-10-29 Thu 16:06]--[2026-10-29 Thu 16:06] => 0:00
+CLOCK: [2026-10-29 Thu 16:07]--[2026-10-29 Thu 16:24] => 0:17
+CLOCK: [2026-10-29 Thu 16:24]--[2026-10-29 Thu 16:28] => 0:04
+CLOCK: [2026-10-29 Thu 16:28]--[2026-10-29 Thu 16:35] => 0:07
+CLOCK: [2026-10-29 Thu 16:35]--[2026-10-29 Thu 16:52] => 0:17
+CLOCK: [2026-10-29 Thu 16:52]--[2026-10-29 Thu 16:56] => 0:04
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-29 Thu 16:03]
+  Agent: opus-5.5-medium
+  Session-ID: 247d8ca2-7c8d-4f47-b1f9-8e789f939a22
+- Clock-in [2026-10-29 Thu 16:04]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a189e7-bee0-7cb3-a7ea-f547c4542ff1
+- Clock-out [2026-10-29 Thu 16:04]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a189e7-bee0-7cb3-a7ea-f547c4542ff1
+- Clock-in [2026-10-29 Thu 16:04]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Clock-out [2026-10-29 Thu 16:06]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Clock-in [2026-10-29 Thu 16:06]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a189e7-bee0-7cb3-a7ea-f547c4542ff1
+- Clock-out [2026-10-29 Thu 16:06]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a189e7-bee0-7cb3-a7ea-f547c4542ff1
+- Clock-in [2026-10-29 Thu 16:07]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a189e7-bee0-7cb3-a7ea-f547c4542ff1
+- Clock-out [2026-10-29 Thu 16:24]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a189e7-bee0-7cb3-a7ea-f547c4542ff1
+- Clock-in [2026-10-29 Thu 16:24]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a189e7-bee0-7cb3-a7ea-f547c4542ff1
+- Clock-out [2026-10-29 Thu 16:28]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a189e7-bee0-7cb3-a7ea-f547c4542ff1
+- Clock-in [2026-10-29 Thu 16:28]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Clock-out [2026-10-29 Thu 16:35]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Clock-in [2026-10-29 Thu 16:35]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a189e7-bee0-7cb3-a7ea-f547c4542ff1
+- Clock-out [2026-10-29 Thu 16:52]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a189e7-bee0-7cb3-a7ea-f547c4542ff1
+- Clock-in [2026-10-29 Thu 16:52]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Clock-out [2026-10-29 Thu 16:56]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Card state STARTED → DONE [2026-10-29 Thu 17:08]
+  Note: 305a446f..bcaaf3d7
   Agent: opus-5.5-medium
   Session-ID: 247d8ca2-7c8d-4f47-b1f9-8e789f939a22
 :END:
@@ -60,20 +122,218 @@ Out of scope: packed base rows (C617), the typed ASCII path, projection
 geometry.
 
 Done when:
-- [ ] A bounded-work test that fails on main scrolls a window through many
+- [X] A bounded-work test that fails on main scrolls a window through many
   viewports of a non-ASCII source and requires the overlay map to stay
   within a stated row or byte budget around the viewport.
-- [ ] Returning to an evicted line restyles it and draws the same rows as
+- [X] Returning to an evicted line restyles it and draws the same rows as
   before eviction (output parity in the test).
 
 Stop and record if: overlays can be replaced by face runs over the shared
 geometry; that is the better fix, record it and ask before taking it.
 
-* TODO Bounded styled overlays
+* DONE Bounded styled overlays
 :PROPERTIES:
 :ID: org:01a16212-71ed-73bd-94cf-f335a4c259d6
 :ADDED: [2026-10-21 Wed 22:25]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-29 Thu 16:28] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a189e7-bee0-7cb3-a7ea-f547c4542ff1
+:END:
 
 Evict overlays outside the demand margin when chunks are pruned, clearing
 the line's styled flag so it restyles on return.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a189e8-5ed1-774b-ab14-11193294c0fd
+:ADDED: [2026-10-29 Thu 16:04]
+:END:
+=ProjectionLines= owns the window overlay map; =prepare_literal_line= and
+=poll_literal_style= install its entries. The source view's existing syntax
+cache pruning owns demand retention, including visible and marked chunks;
+its prefetch path requests nearby rows, and the large-line worker validates
+layout and epoch on admission. Extend this pruning owner to retire overlays
+whose chunks it removes, clear their styled flags and invalidate slice
+versions as needed. Preserve visible and marked chunks using its existing
+policy, without a second retention policy or per-mode implementation.
+
+The existing =SyntaxChunk= and =paint_syntax_slice= paint typed face runs
+over shared geometry for printable ASCII; their byte-to-column assumption
+does not cover Unicode. Check whether existing source correspondence supports
+that replacement for the ANSI path. If it does, stop and report the card's
+face-run decision instead of implementing eviction.
+
+Extend the source-view fixture to scroll non-ASCII lines across enough chunks
+to trigger pruning, assert a stated overlay bound, then return to an evicted
+line and compare its styled output. Cover worker admission and truncation
+where relevant. Run the required focused and workspace checks, the card's
+applicable instruction comparison on core 17, and private terminal checks at
+100 and 54 columns; request permission before any wall-time measurement.
+
+** Plan review 2026-10-29
+:PROPERTIES:
+:ID: org:01a189e9-d941-7473-a94d-00911ade8a84
+:ADDED: [2026-10-29 Thu 16:06]
+:END:
+Accept the plan at =d3a6887e=; no defects found. No builds or measurements.
+
+The plan keeps ProjectionLines as the overlay storage owner and extends the
+existing source syntax-cache pruning owner. Overlay retirement follows the
+chunks that owner retains or removes, including visible and marked chunks;
+there is no second cache, margin or eviction policy. Clearing styled flags and
+advancing literal versions preserves restyling and horizontal-slice validity.
+The proposed files and shared helpers fit the allowed paths.
+
+Perform and record the face-run assessment before implementing eviction.
+The existing typed painter's ASCII restriction alone does not establish that
+replacement is impossible: inspect the already prepared LiteralRow source
+correspondence and canvas projection for Unicode, wrapping, hidden link bytes
+and truncation. If existing shared geometry can support face-run overlays,
+apply the card's stop rule and ask for that design rather than implementing
+either eviction or a new face-run path under this card.
+
+If eviction remains the authorized route, extend the existing source-view
+and line-styling fixtures. Exercise actual chunk pruning: the full-cache and
+full-pending paths deliberately bypass it. State a retention bound derived
+from the existing pruning threshold and retained visible/marked chunks, then
+show it fails on main after many non-ASCII viewports. Returning to an evicted
+line must restyle it and preserve rendered output, source correspondence and
+truncated slices. Cover late large-line admission with the existing controlled
+publication fixture so a result cannot bypass the same retention policy after
+its syntax chunk retires. Preserve the existing full-cache behavior; stop for
+a scope decision if meeting the gate needs a separate policy or geometry change.
+
+The planned focused checks, full branch gate, instruction guard and private
+terminal checks at both widths remain appropriate if implementation proceeds.
+
+** Decision
+:PROPERTIES:
+:ID: org:01a189ea-e316-73ad-893e-63400fb64523
+:ADDED: [2026-10-29 Thu 16:07]
+:END:
+Take bounded eviction within this card. Face runs over shared geometry are the
+long-term design; the supervisor will file a separate card for parity work.
+
+** Result
+:PROPERTIES:
+:ID: org:01a189fa-1080-779f-9560-1ffca87dfaa7
+:ADDED: [2026-10-29 Thu 16:23]
+:END:
+Commit =a6cb538c= retires styled overlays with their syntax chunks and
+rejects late styling for retired chunks. Returning lines are styled again.
+The regression fails on the original code and checks a 16-line bound for
+40 visited chunks, rendered cell styles, source proof, and truncated slices.
+The bound is for this fixture; visible and marked chunks remain retained by
+the existing syntax policy. Full-cache behavior is unchanged.
+
+Formatting, workspace clippy and the full workspace tests pass on the
+rebased commit. At 100 columns the terminal showed the final Unicode rows;
+at 54 columns it showed the first rows after returning. Both screenshots
+were inspected. The source frame checker found no inconsistencies at either
+width for scroll and jump cases. The core 17 fast instruction guard passed,
+including its A/A null, on the retained control and candidate.
+
+** Review 2026-10-29
+:PROPERTIES:
+:ID: org:01a18a04-6963-7568-82bd-7c545f8acb66
+:ADDED: [2026-10-29 Thu 16:35]
+:END:
+Fix first: =a6cb538c=; two P2 defects.
+
+1. P2: The new late-admission test at
+   [[file-rev:305a446f:src/tui/source_view/line_layout/tests.rs][line-layout tests]], lines 307-317,
+   repeats the source construction, frame fence, styled-flag reset, worker
+   start and publication wait from =prepared_line_publication_only_invalidates_visible_paint=,
+   lines 151-161. Extend that fixture with a retired-chunk case instead of
+   maintaining another copy. Preserve its visible and offscreen admission,
+   paint, version and readiness assertions, alongside the new rejection case.
+2. P2: The overlay retirement hook in
+   [[file-rev:305a446f:src/tui/source_view.rs][source_view.rs]], lines 6415-6447,
+   runs only when the size-triggered pruner removes chunks. Suspension at
+   lines 2310-2311 clears syntax storage and flags but retains the overlay
+   map. Repeated burial/return visits therefore accumulate overlays while
+   each visit stays below the pruning threshold. Adding suspension, moving
+   point, resumption and the existing frame fence between the bounded
+   fixture's chunk visits leaves 40 overlays after 40 chunks on this tip.
+   This is an unclosed part of the original retention defect, rather than a
+   new suspension regression. Route cache-clear retirement through the same
+   overlay retirement helper, including styling invalidation where applicable;
+   do not introduce another margin or policy. Extend the existing retention
+   fixture with this lifecycle case and retain its return/output assertions.
+   The new context claim that overlays live only while chunks remain cached
+   must hold on that path too.
+
+The approved eviction decision is respected; face-run work remains on C974.
+The size-pruning path uses the existing syntax owner and its visible/marked
+exceptions. Removed overlays clear styling flags, advance slice versions and
+use the shared retirement drain. Late styling checks current chunk retention,
+with no new cache or geometry representation. Full-cache policy is unchanged.
+
+Both new regressions fail with main's source-view and line-styling files:
+the overlay bound fails and retired chunks still admit late styling. With the
+candidate restored, the source-view checks pass, including wrapped/truncated
+return parity, rendered styles, source proof and warm cleanup allocation
+coverage. The suspension variant separately reproduces finding 2. Formatting
+and diff checks pass; all temporary source and test edits were removed.
+
+The recorded core 17 fast guard compares clean =4563d4b0= and =a6cb538c=
+arms, kernel waits and an interleaved null. Every case passes and the recorded
+numbers support non-regression for ordinary motion. It does not measure overlay
+retirement latency; no measurements were rerun.
+
+Private-terminal checks visit distant Unicode source chunks at 100 columns
+and return to the first lines at 54 columns. Opened screenshots show preserved
+syntax colors, wide glyphs, wrapping markers and readable headers/modelines.
+Both screenshots were inspected; the private viewer and server are stopped.
+Reviewer scratch artifacts were removed.
+
+** Review fixes
+:PROPERTIES:
+:ID: org:01a18a12-ff3c-76f5-87f6-25b4d2d42963
+:ADDED: [2026-10-29 Thu 16:51]
+:END:
+Commit =93ca5edc= shares the existing controlled publication fixture and
+retires overlays whenever suspension or a syntax-theme change clears the
+syntax cache. Both clear paths use the same retirement owner as pruning.
+The extended retention fixture fails on =a6cb538c= and passes after 40
+suspension and return cycles, including wrapped and truncated output parity.
+The theme fixture checks retirement and slice-version invalidation.
+
+Formatting, clippy, focused tests and the full workspace suite pass on the
+committed tip. The core 17 fast instruction guard passes with its A/A null
+against =a6cb538c=; this does not measure suspension latency. Private
+terminal checks showed the styled Unicode source after bury and return at
+100 and 54 columns; both screenshots were inspected.
+The source frame checker found no inconsistencies in scroll and jump cases
+at either width.
+
+** Re-review 2026-10-29
+:PROPERTIES:
+:ID: org:01a18a18-2221-745e-85b2-e566d7eb2072
+:ADDED: [2026-10-29 Thu 16:56]
+:END:
+Land =93ca5edc=. Both findings are fixed; no new defects found in the narrow
+review. No measurements.
+
+The late-admission case now extends the existing controlled publication
+fixture at both widths. Visible and offscreen admission retain their paint,
+readiness and version assertions; the retired case retains rejection, unchanged
+styling/version and completed-job cleanup assertions. The duplicate setup is
+removed without losing the distinct cases.
+
+Suspension, syntax-theme cache clears and size pruning all call the same
+=retire_uncached_styles= adapter to ProjectionLines::retain_chunks. The retained
+syntax keys remain the sole policy. Removed overlays use the existing retirement
+drain, clear styling flags and advance horizontal-slice versions. No second
+cache, margin or geometry path was added; all source syntax-cache retirement
+sites are covered.
+
+Restoring the reviewed =a6cb538c= production source-view file while keeping the
+new tests makes the suspension/return regression fail its overlay bound. The
+extended theme test also fails, retaining one overlay instead of zero. Restoring
+=93ca5edc= makes the source-view checks pass, including wrapped and truncated
+lifecycle return parity, shared late admission and theme invalidation.
+Formatting and diff checks pass. All temporary edits were removed and the
+worktree is clean.
