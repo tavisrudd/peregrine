@@ -419,13 +419,12 @@ Resource snapshots keep raw path bytes; the cold =resource_label= shows a
 buffer that its major mode names (such as =*interaction-stats*=) by that name,
 the same =MajorMode::buffer_name= the modeline uses.
 Dumps expose compact context separately from the unchanged raw trace and include
-its memory budget. The dump streams: =Aggregate::dump= writes the report through
-serde into one output buffer, serializing the raw trace, retained context records
-and spans one value at a time. Spans take their attributes, events and links from
-a compact (span ordinal, trace index) patch index built in a first pass, so no
-document-sized value tree exists; the pre-streaming tree builder survives only in
-the collector's tests as a byte-for-byte oracle. A dump of about 5 MB peaks about
-10 MB above the live heap (the tree builder peaked about 68 MB above it).
+its memory budget. The collector streams the report to a bounded file buffer,
+serializing raw trace, retained context records and spans one value at a time.
+Spans take attributes, events and links from a compact (span ordinal, trace index)
+patch index. Context and index preparation still scale with retained data; no
+complete export buffer or document-sized value tree is built. The pre-streaming
+tree builder survives only in the collector tests as a byte-for-byte oracle.
 Missing capture or pending-pool overflow
 can still leave fields unavailable; no neighboring or current-window facts fill
 the gap.

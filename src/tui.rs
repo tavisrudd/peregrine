@@ -5126,11 +5126,6 @@ fn run_core_loop(
                         runtime.frame.input.interaction_timing.cancel_snapshot();
                     }
                 }
-                interaction_collector::Reply::Dump(json) => {
-                    if let Err(error) = runtime.frame.interaction_dump.request(json) {
-                        runtime.navigation.echo(error);
-                    }
-                }
                 interaction_collector::Reply::Error(error) => {
                     runtime.frame.input.snapshot_refresh_pending = false;
                     runtime.navigation.echo(error);
@@ -8598,7 +8593,17 @@ fn run_core_loop(
                     }
                     KeyResolution::Command(ViewCommand::DumpInteractionStats) => {
                         crate::event_trace::flush();
-                        if !runtime.frame.input.interaction_timing.collector.dump() {
+                        if let Some(sender) = runtime
+                            .frame
+                            .input
+                            .interaction_timing
+                            .collector
+                            .dump_sender()
+                        {
+                            if let Err(error) = runtime.frame.interaction_dump.request(sender) {
+                                runtime.navigation.echo(error);
+                            }
+                        } else {
                             runtime.navigation.echo(
                                 "Interaction statistics request is already pending".to_owned(),
                             );

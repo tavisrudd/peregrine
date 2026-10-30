@@ -229,8 +229,9 @@ detached-program notices, disk-writer failures and background-panic notices
 use this primitive. Worker
 requests and disk output are not UI results; a production-source guard scans
 all Rust sources under =src/= and =crates/*/src/=. Its commented allowlist
-permits non-UI requests, worker-only RPC/pipe replies, collector trace
-transport and the shared primitive itself; other bare constructors and sends
+permits non-UI requests, worker-only RPC/pipe replies, the dump's worker-only
+acknowledgement, collector trace transport and the shared primitive itself;
+other bare constructors and sends
 are rejected.
 
 The session transport token is captured before startup jobs, without creating a
@@ -370,9 +371,13 @@ columns and row groups. Cancellation discards the partial snapshot before
 publication; an individual sort runs to completion.
 
 =src/tui/interaction_dump.rs= starts filesystem work only for an explicit dump.
-It creates a new state-directory file on the existing cancellable worker path
-and never replaces a previous export. Ordinary capture, chart requests and
-session shutdown do not write telemetry to disk. =src/event_trace.rs= supplies
+Its worker creates a private temporary file and sends its buffered sink to the
+collector with request-specific cancellation. The collector streams and flushes
+the report, then acknowledges completion. The controller worker publishes an
+atomic no-clobber file in the same directory. Abandoned and failed requests
+remove the temporary file without cancelling the
+collector. Ordinary capture, chart requests and session shutdown do not write
+telemetry to disk. =src/event_trace.rs= supplies
 the bounded transport and context handoff used by workers and typed wakes;
 the collector retains the clock calibration and formats correlated spans using
 OpenTelemetry semantics in a custom JSON report, without an OTLP wire claim.

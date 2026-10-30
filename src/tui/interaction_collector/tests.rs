@@ -61,6 +61,37 @@ fn a_collector_started_before_input_publishes_to_the_requesting_session() {
     service.job.wait_result().unwrap();
 }
 
+fn collect_reports(
+    batches: &[&[Record]],
+    kinds: impl IntoIterator<Item = RequestKind>,
+) -> crate::worker::UiReceiver<Reply> {
+    let reader = event_trace::reader_with_deferred_batches(batches);
+    let (send, requests) = mpsc::channel();
+    let (replies, reply) = crate::worker::ui_sync_channel(1, crate::wake::COLLECTOR_RESULTS);
+    for kind in kinds {
+        send.send(Request {
+            kind,
+            context: None,
+            notification: crate::wake::NotificationContext::capture(),
+            observer: None,
+        })
+        .unwrap();
+    }
+    drop(send);
+    let _suppressed = event_trace::suppress();
+    collect(
+        reader,
+        requests,
+        Replies::new(replies),
+        Default::default(),
+        &AtomicBool::new(false),
+        false,
+        &WorkerPermit::for_test(),
+    )
+    .unwrap();
+    reply
+}
+
 #[test]
 fn first_explicit_report_includes_deferred_batches_without_another_frame() {
     let at = Instant::now();
@@ -101,44 +132,54 @@ fn first_explicit_report_includes_deferred_batches_without_another_frame() {
     ];
     // No frame notification has occurred. A request must drain both accepted
     // batches now, rather than showing an incomplete interaction until input.
-    for kind in [RequestKind::Snapshot(100), RequestKind::Dump] {
-        let reader = event_trace::reader_with_deferred_batches(&[&before_frame, &after_frame]);
-        let (request, requests) = mpsc::channel();
-        let (replies, reply) = crate::worker::ui_sync_channel(1, crate::wake::COLLECTOR_RESULTS);
-        request
-            .send(Request {
-                kind,
-                context: None,
-                notification: crate::wake::NotificationContext::capture(),
-                observer: None,
-            })
-            .unwrap();
-        drop(request);
-        let _suppressed = event_trace::suppress();
-        collect(
-            reader,
-            requests,
-            Replies::new(replies),
-            Default::default(),
-            &AtomicBool::new(false),
-            false,
-            &WorkerPermit::for_test(),
-        )
-        .unwrap();
-        match reply.try_recv().unwrap() {
-            Reply::Snapshot(snapshot) => assert!(snapshot.projection.contains("backward-char")),
-            Reply::Dump(text) => {
-                let dump: Value = serde_json::from_str(&text).unwrap();
-                let samples = dump["recent_samples"].as_array().unwrap();
-                assert_eq!(samples.len(), 1);
-                assert_eq!(samples[0]["event_id"], 42);
-                assert_eq!(samples[0]["outcome"], "presented");
-                assert_eq!(samples[0]["rows_written"], 0);
-                assert_eq!(samples[0]["kept_body_rows"], true);
+    for is_dump in [false, true] {
+        let fixture = crate::test_fixtures::FixtureDir::new(&[]);
+        let temporary = fixture.path().join("temporary");
+        let (completion, completed) = mpsc::channel();
+        let kind = if is_dump {
+            RequestKind::Dump(super::super::interaction_dump::Transaction::for_test(
+                temporary.clone(),
+                completion,
+            ))
+        } else {
+            RequestKind::Snapshot(100)
+        };
+        let reply = collect_reports(&[&before_frame, &after_frame], [kind]);
+        if is_dump {
+            completed.recv().unwrap().unwrap();
+            let text = std::fs::read_to_string(temporary).unwrap();
+            let dump: Value = serde_json::from_str(&text).unwrap();
+            let samples = dump["recent_samples"].as_array().unwrap();
+            assert_eq!(samples.len(), 1);
+            assert_eq!(samples[0]["event_id"], 42);
+            assert_eq!(samples[0]["outcome"], "presented");
+            assert_eq!(samples[0]["rows_written"], 0);
+            assert_eq!(samples[0]["kept_body_rows"], true);
+        } else {
+            match reply.try_recv().unwrap() {
+                Reply::Snapshot(snapshot) => assert!(snapshot.projection.contains("backward-char")),
+                Reply::Error(error) => panic!("{error}"),
             }
-            Reply::Error(error) => panic!("{error}"),
         }
     }
+}
+
+#[test]
+fn cancelled_dump_does_not_stop_subsequent_snapshot() {
+    let fixture = crate::test_fixtures::FixtureDir::new(&[]);
+    let temporary = fixture.path().join("temporary");
+    let destination = fixture.path().join("export");
+    let (completion, completed) = mpsc::channel();
+    let transaction =
+        super::super::interaction_dump::Transaction::for_test(temporary.clone(), completion);
+    transaction.cancellation().cancel();
+    let reply = collect_reports(
+        &[],
+        [RequestKind::Dump(transaction), RequestKind::Snapshot(54)],
+    );
+    assert!(completed.recv().unwrap().is_err());
+    assert!(!destination.exists());
+    assert!(matches!(reply.try_recv().unwrap(), Reply::Snapshot(_)));
 }
 
 fn retained_right(aggregate: &mut Aggregate, id: u64, at: Instant) {
@@ -1203,7 +1244,7 @@ fn disabled_fixture_collector_is_idle_and_allocation_free() {
     let (_, allocations) = crate::alloc_count::count_allocations(|| {
         for _ in 0..100 {
             assert!(!collector.capture(54));
-            assert!(!collector.dump());
+            assert!(collector.dump_sender().is_none());
             assert!(!collector.waiting());
             assert!(collector.poll().is_none());
             assert!(collector.set_memory_sampling(true).is_none());
@@ -1945,6 +1986,51 @@ fn streamed_dump_is_byte_identical_to_the_value_tree_it_replaced() {
 }
 
 #[test]
+fn dump_reaches_bounded_sink_before_preparing_the_trace() {
+    struct Refuse;
+    impl std::io::Write for Refuse {
+        fn write(&mut self, _bytes: &[u8]) -> std::io::Result<usize> {
+            Err(std::io::Error::other("sink closed"))
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+    let epoch = Instant::now();
+    let mut aggregate = Aggregate::default();
+    for id in 1..=2048 {
+        retained_right(&mut aggregate, id, epoch);
+    }
+    let permit = WorkerPermit::for_test();
+    let cancelled = super::super::interaction_dump::RequestCancellation::default();
+    let check = DumpCheck {
+        permit: &permit,
+        cancelled: &cancelled,
+    };
+    let (_, statistics_allocations) =
+        crate::alloc_count::count_allocations(|| aggregate.statistics.dump_json());
+    let mut sink = std::io::BufWriter::with_capacity(1, Refuse);
+    let (result, allocations) = crate::alloc_count::count_allocations(|| {
+        aggregate.write_dump(&mut sink, epoch, UNIX_EPOCH, 0, &check)
+    });
+    assert!(result.is_err());
+    // Serialization cannot first build the trace/index or a complete export:
+    // the sink rejects its opening bytes before that retained-data work.
+    assert!(
+        allocations <= statistics_allocations + 200,
+        "{allocations} allocations before sink failure, {statistics_allocations} in statistics preparation"
+    );
+    // Control: the former full-output reply does all trace work before the
+    // same sink can reject it, and therefore fails the streaming ceiling.
+    let mut control_sink = std::io::BufWriter::with_capacity(1, Refuse);
+    let (_, control_allocations) = crate::alloc_count::count_allocations(|| {
+        let output = aggregate.dump(epoch, UNIX_EPOCH, 0, &permit).unwrap();
+        control_sink.write_all(output.as_bytes())
+    });
+    assert!(control_allocations > statistics_allocations + 200);
+}
+
+#[test]
 fn cancelled_dump_reports_the_cancellation() {
     let epoch = Instant::now();
     let aggregate = rich_aggregate(epoch);
@@ -1972,7 +2058,11 @@ fn cancelled_dump_reports_the_cancellation() {
 fn dump_peak_heap_probe() {
     let epoch = Instant::now();
     let mut aggregate = Aggregate::default();
-    for id in 1..=2048u64 {
+    let size = std::env::var("OV_DUMP_SIZE")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(2048u64);
+    for id in 1..=size {
         let at = epoch + Duration::from_micros(id * 50);
         retained_right(&mut aggregate, id, at);
         for span in 0..2 {
@@ -1993,7 +2083,27 @@ fn dump_peak_heap_probe() {
     let permit = WorkerPermit::for_test();
     let mode = std::env::var("OV_DUMP_PROBE").unwrap_or_default();
     let bytes = match mode.as_str() {
-        "streamed" => aggregate.dump(epoch, UNIX_EPOCH, 0, &permit).unwrap().len(),
+        "streamed" => {
+            let data = aggregate.dump(epoch, UNIX_EPOCH, 0, &permit).unwrap();
+            if let Some(path) = std::env::var_os("OV_DUMP_FILE") {
+                std::fs::write(path, &data).unwrap();
+            }
+            data.len()
+        }
+        "file" => {
+            let path = std::env::var_os("OV_DUMP_FILE").expect("OV_DUMP_FILE is required");
+            let mut out = std::io::BufWriter::new(std::fs::File::create(&path).unwrap());
+            let cancelled = super::super::interaction_dump::RequestCancellation::default();
+            let check = DumpCheck {
+                permit: &permit,
+                cancelled: &cancelled,
+            };
+            aggregate
+                .write_dump(&mut out, epoch, UNIX_EPOCH, 0, &check)
+                .unwrap();
+            std::io::Write::flush(&mut out).unwrap();
+            std::fs::metadata(path).unwrap().len() as usize
+        }
         "tree" => aggregate
             .legacy_dump(epoch, UNIX_EPOCH, 0, &permit)
             .unwrap()
@@ -2393,4 +2503,27 @@ fn cancelled_full_snapshot_stops_after_first_timeline_column() {
     assert_eq!(observer.row_groups.load(Ordering::SeqCst), 0);
     assert_eq!(observer.replies.load(Ordering::SeqCst), 0);
     assert!(reply.try_recv().is_err());
+}
+
+pub(in crate::tui) fn test_dump_sender() -> (
+    DumpSender,
+    mpsc::Receiver<super::super::interaction_dump::Transaction>,
+) {
+    let (sender, requests) = mpsc::sync_channel::<Request>(1);
+    let (tx, rx) = mpsc::channel();
+    std::thread::spawn(move || {
+        if let Ok(request) = requests.recv() {
+            if let RequestKind::Dump(transaction) = request.kind {
+                let _ = tx.send(transaction);
+            }
+        }
+    });
+    (
+        DumpSender {
+            sender,
+            context: None,
+            notification: crate::wake::NotificationContext::capture(),
+        },
+        rx,
+    )
 }

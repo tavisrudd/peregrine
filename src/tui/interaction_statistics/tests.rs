@@ -1956,3 +1956,50 @@ fn cancelled_permit_stops_before_timeline_row_text_is_built() {
     assert!(done_rx.recv_timeout(Duration::from_secs(5)).unwrap());
     assert_eq!(rows.load(std::sync::atomic::Ordering::SeqCst), 0);
 }
+
+#[test]
+fn context_records_use_the_supplied_cancellation_check() {
+    let mut stats = Statistics::default();
+    for _ in 0..600 {
+        stats.record(Kind::Key, Outcome::Presented, Duration::from_micros(1));
+    }
+    let mut checks = 0;
+    let result = stats.context_records_checked(&mut || {
+        checks += 1;
+        if checks == 2 {
+            Err("cancelled")
+        } else {
+            Ok(())
+        }
+    });
+    assert_eq!(result.unwrap_err(), "cancelled");
+    assert_eq!(checks, 2);
+    let checked = stats
+        .context_records_checked(&mut || Ok::<_, String>(()))
+        .unwrap();
+    let normal = stats
+        .context_records(&crate::worker::WorkerPermit::for_test())
+        .unwrap();
+    assert_eq!(checked.len(), normal.len());
+}
+
+#[test]
+fn statistics_dump_checks_cancellation_during_preparation_and_serialization() {
+    let mut stats = Statistics::default();
+    for _ in 0..600 {
+        stats.record(Kind::Key, Outcome::Presented, Duration::from_micros(1));
+    }
+    for stop_at in [2, 6] {
+        let mut checks = 0;
+        let result = stats.dump_json_checked(&mut || {
+            checks += 1;
+            if checks == stop_at {
+                Err("cancelled")
+            } else {
+                Ok(())
+            }
+        });
+        assert_eq!(result.unwrap_err(), "cancelled");
+        assert_eq!(checks, stop_at);
+    }
+}

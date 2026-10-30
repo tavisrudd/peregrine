@@ -7,6 +7,7 @@ use serde::ser::{SerializeMap, SerializeSeq};
 use serde::{Serialize, Serializer};
 use serde_json::{json, Value};
 use std::collections::{HashMap, VecDeque};
+use std::io::Write;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, SyncSender, TryRecvError};
 use std::sync::Arc;
@@ -22,13 +23,12 @@ const MEMORY_INTERVAL: Duration = Duration::from_millis(500);
 
 pub(super) enum Reply {
     Snapshot(Snapshot),
-    Dump(String),
     Error(String),
 }
 
 enum RequestKind {
     Snapshot(usize),
-    Dump,
+    Dump(super::interaction_dump::Transaction),
 }
 
 struct Request {
@@ -138,8 +138,15 @@ impl Collector {
         self.request(RequestKind::Snapshot(width))
     }
 
-    pub(super) fn dump(&mut self) -> bool {
-        self.request(RequestKind::Dump)
+    pub(super) fn dump_sender(&self) -> Option<DumpSender> {
+        if self.pending {
+            return None;
+        }
+        Some(DumpSender {
+            sender: self.service.as_ref()?.request.clone(),
+            context: event_trace::current(),
+            notification: crate::wake::NotificationContext::capture(),
+        })
     }
 
     fn request(&mut self, kind: RequestKind) -> bool {
@@ -199,6 +206,41 @@ impl Collector {
             Err(TryRecvError::Disconnected) => std::mem::take(&mut self.pending)
                 .then(|| Reply::Error("Interaction trace collector stopped".to_owned())),
         }
+    }
+}
+
+pub(super) struct DumpSender {
+    sender: SyncSender<Request>,
+    context: Option<Context>,
+    notification: crate::wake::NotificationContext,
+}
+
+impl DumpSender {
+    pub(super) fn send(
+        self,
+        transaction: super::interaction_dump::Transaction,
+    ) -> Result<(), String> {
+        self.sender
+            .try_send(Request {
+                kind: RequestKind::Dump(transaction),
+                context: self.context,
+                notification: self.notification,
+                #[cfg(test)]
+                observer: None,
+            })
+            .map_err(|_| "Interaction statistics request is already pending".to_owned())?;
+        event_trace::notify_collector();
+        Ok(())
+    }
+}
+
+struct DumpCheck<'a> {
+    permit: &'a WorkerPermit,
+    cancelled: &'a super::interaction_dump::RequestCancellation,
+}
+impl DumpCheck<'_> {
+    fn check(&self) -> Result<(), String> {
+        self.cancelled.check(self.permit)
     }
 }
 
@@ -621,8 +663,9 @@ impl Aggregate {
 
     /// Writes the report as one JSON object, field order fixed. Only one
     /// record's value tree exists at a time: the trace, retained context
-    /// records and spans are serialized lazily, so peak heap is the output
-    /// buffer plus a compact span patch index.
+    /// records and spans are serialized lazily. A compact span patch index
+    /// and retained-context preparation remain proportional to retained data.
+    #[cfg(test)]
     fn dump(
         &self,
         epoch: Instant,
@@ -631,7 +674,12 @@ impl Aggregate {
         permit: &WorkerPermit,
     ) -> Result<String, String> {
         let mut out = Vec::with_capacity(DUMP_INITIAL_BYTES);
-        let result = self.write_dump(&mut out, epoch, unix_epoch, dropped, permit);
+        let cancelled = super::interaction_dump::RequestCancellation::default();
+        let check = DumpCheck {
+            permit,
+            cancelled: &cancelled,
+        };
+        let result = self.write_dump(&mut out, epoch, unix_epoch, dropped, &check);
         // A cancelled permit surfaces as a serializer error; report its own message.
         permit.check()?;
         result.map_err(|error| error.to_string())?;
@@ -640,30 +688,34 @@ impl Aggregate {
 
     fn write_dump(
         &self,
-        out: &mut Vec<u8>,
+        out: &mut dyn Write,
         epoch: Instant,
         unix_epoch: SystemTime,
         dropped: u64,
-        permit: &WorkerPermit,
+        permit: &DumpCheck<'_>,
     ) -> serde_json::Result<()> {
         // The statistics object opens the document; the report's own fields
         // follow it inside the same object.
-        let statistics = self.statistics.dump_json();
+        let statistics = self
+            .statistics
+            .dump_json_checked(&mut || permit.check())
+            .map_err(serde::ser::Error::custom)?;
         let open = statistics
             .strip_suffix('}')
             .expect("statistics dump is a nonempty JSON object");
-        out.extend_from_slice(open.as_bytes());
+        out.write_all(open.as_bytes())
+            .map_err(serde_json::Error::io)?;
         let contexts = self
             .statistics
-            .context_records(permit)
+            .context_records_checked(&mut || permit.check())
             .map_err(serde::ser::Error::custom)?;
         let patches = self
             .span_patches(permit)
             .map_err(serde::ser::Error::custom)?;
-        let field = |out: &mut Vec<u8>, key: &str, value: &dyn ErasedSerialize| {
-            out.push(b',');
+        let field = |out: &mut dyn Write, key: &str, value: &dyn ErasedSerialize| {
+            out.write_all(b",").map_err(serde_json::Error::io)?;
             serde_json::to_writer(&mut *out, key)?;
-            out.push(b':');
+            out.write_all(b":").map_err(serde_json::Error::io)?;
             value.write(out)
         };
         field(out, "memory_budget", &self.memory_budget())?;
@@ -717,7 +769,7 @@ impl Aggregate {
                 "incomplete_retention": "root spans without retained event ends are omitted; parents, events and links may be missing after bounded retention or transport loss",
             }),
         )?;
-        out.push(b'}');
+        out.write_all(b"}").map_err(serde_json::Error::io)?;
         Ok(())
     }
 
@@ -755,7 +807,7 @@ impl Aggregate {
     /// attribute, event or link to a retained span, in trace order. Spans are
     /// numbered by their position among span-producing records; when two
     /// records share a span id the later one owns the patches, as before.
-    fn span_patches(&self, permit: &WorkerPermit) -> Result<Vec<(usize, usize)>, String> {
+    fn span_patches(&self, permit: &DumpCheck<'_>) -> Result<Vec<(usize, usize)>, String> {
         let mut ordinals = HashMap::new();
         let mut count = 0usize;
         for (index, record) in self.trace.iter().enumerate() {
@@ -783,20 +835,21 @@ impl Aggregate {
 }
 
 /// Initial dump buffer; typical dumps are a few MB, and growth is amortized.
+#[cfg(test)]
 const DUMP_INITIAL_BYTES: usize = 1 << 20;
 
 /// Object-safe view of `Serialize` so one helper can write differently typed fields.
 trait ErasedSerialize {
-    fn write(&self, out: &mut Vec<u8>) -> serde_json::Result<()>;
+    fn write(&self, out: &mut dyn Write) -> serde_json::Result<()>;
 }
 
 impl<T: Serialize> ErasedSerialize for T {
-    fn write(&self, out: &mut Vec<u8>) -> serde_json::Result<()> {
+    fn write(&self, out: &mut dyn Write) -> serde_json::Result<()> {
         serde_json::to_writer(out, self)
     }
 }
 
-fn cancel_check<E: serde::ser::Error>(index: usize, permit: &WorkerPermit) -> Result<(), E> {
+fn cancel_check<E: serde::ser::Error>(index: usize, permit: &DumpCheck<'_>) -> Result<(), E> {
     if index.is_multiple_of(256) {
         permit.check().map_err(E::custom)?;
     }
@@ -807,7 +860,7 @@ fn cancel_check<E: serde::ser::Error>(index: usize, permit: &WorkerPermit) -> Re
 struct Records<'a, C> {
     records: &'a C,
     epoch: Instant,
-    permit: &'a WorkerPermit,
+    permit: &'a DumpCheck<'a>,
 }
 
 impl<'a, C> Serialize for Records<'a, C>
@@ -846,7 +899,7 @@ struct TraceSection<'a> {
     aggregate: &'a Aggregate,
     dropped: u64,
     epoch: Instant,
-    permit: &'a WorkerPermit,
+    permit: &'a DumpCheck<'a>,
 }
 
 impl Serialize for TraceSection<'_> {
@@ -946,7 +999,7 @@ struct Spans<'a> {
     patches: &'a [(usize, usize)],
     epoch: Instant,
     unix_epoch: SystemTime,
-    permit: &'a WorkerPermit,
+    permit: &'a DumpCheck<'a>,
 }
 
 impl Serialize for Spans<'_> {
@@ -1240,11 +1293,23 @@ fn collect(
                         snapshot.version = snapshot_version;
                         Reply::Snapshot(snapshot)
                     }
-                    RequestKind::Dump => {
-                        match aggregate.dump(epoch, unix_epoch, counters.dropped_count(), permit) {
-                            Ok(json) => Reply::Dump(json),
-                            Err(error) => Reply::Error(error),
-                        }
+                    RequestKind::Dump(mut transaction) => {
+                        let cancelled = transaction.cancellation();
+                        let check = DumpCheck {
+                            permit,
+                            cancelled: &cancelled,
+                        };
+                        let result = aggregate
+                            .write_dump(
+                                transaction.writer(),
+                                epoch,
+                                unix_epoch,
+                                counters.dropped_count(),
+                                &check,
+                            )
+                            .map_err(|error| error.to_string());
+                        transaction.finish(result, permit);
+                        continue;
                     }
                 };
                 if !replies.publish(reply) {
@@ -1586,4 +1651,4 @@ fn attribute_value(value: event_trace::AttributeValue) -> Value {
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;

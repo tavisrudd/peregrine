@@ -431,10 +431,17 @@ impl Statistics {
         &self,
         permit: &crate::worker::WorkerPermit,
     ) -> Result<VecDeque<crate::event_trace::Record>, String> {
+        self.context_records_checked(&mut || permit.check())
+    }
+
+    pub(super) fn context_records_checked<E>(
+        &self,
+        check: &mut impl FnMut() -> Result<(), E>,
+    ) -> Result<VecDeque<crate::event_trace::Record>, E> {
         let mut records = VecDeque::new();
         for (position, sample) in self.recent.iter().enumerate() {
             if position % 256 == 0 {
-                permit.check()?;
+                check()?;
             }
             if let Some(id) = sample.event_id {
                 sample.context.append_records(id, &mut records);
@@ -465,9 +472,20 @@ impl Statistics {
 
     /// Serialize process-memory observations only when explicitly requested.
     /// Formatting and the export's clock read never run during ordinary recording.
+    #[cfg(test)]
     pub(crate) fn dump_json(&self) -> String {
+        self.dump_json_checked(&mut || Ok::<(), std::convert::Infallible>(()))
+            .unwrap()
+    }
+
+    pub(super) fn dump_json_checked<E>(
+        &self,
+        check: &mut impl FnMut() -> Result<(), E>,
+    ) -> Result<String, E> {
         let first_ordinal = self.version.saturating_sub(self.recent.len() as u64) + 1;
-        let samples: Vec<_> = self.recent.iter().enumerate().map(|(offset, sample)| json!({
+        let samples: Vec<_> = self.recent.iter().enumerate().map(|(offset, sample)| {
+            if offset.is_multiple_of(256) { check()?; }
+            Ok(json!({
             "record_ordinal": first_ordinal.saturating_add(offset as u64),
             "event_id": sample.event_id.map(|id| id.0),
             "kind": sample.kind,
@@ -481,7 +499,7 @@ impl Statistics {
             "usage_capture": sample.context.usage_capture(),
             "rows_written": sample.presentation.map(|value| value.rows_written),
             "kept_body_rows": sample.presentation.map(|value| value.kept_body_rows),
-        })).collect();
+        })) }).collect::<Result<_, E>>()?;
         let kinds: Vec<_> = Kind::ALL.iter().map(|kind| json!({
             "kind": kind,
             "outcomes": Outcome::ALL.iter().map(|outcome| json!({
@@ -490,7 +508,8 @@ impl Statistics {
                 "with_first_response": self.feedback_counts[*kind as usize][*outcome as usize],
             })).collect::<Vec<_>>(),
         })).collect();
-        json!({
+        check()?;
+        let value = json!({
             "schema_version": 2,
             "process_id": std::process::id(),
             "captured_at_unix_ms": SystemTime::now().duration_since(UNIX_EPOCH)
@@ -533,7 +552,41 @@ impl Statistics {
                 "latest_kib": (self.latest_memory_kib != 0).then_some(self.latest_memory_kib),
                 "sample_age_ms": self.latest_memory_at.map(|at| at.elapsed().as_millis()),
             },
-        }).to_string()
+        });
+        struct CheckedWriter<'a, E, F> {
+            out: Vec<u8>,
+            check: &'a mut F,
+            error: Option<E>,
+            writes: usize,
+        }
+        impl<E, F: FnMut() -> Result<(), E>> std::io::Write for CheckedWriter<'_, E, F> {
+            fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+                if self.writes.is_multiple_of(256) {
+                    if let Err(error) = (self.check)() {
+                        self.error = Some(error);
+                        return Err(std::io::Error::other("cancelled"));
+                    }
+                }
+                self.writes += 1;
+                self.out.extend_from_slice(bytes);
+                Ok(bytes.len())
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+        let mut writer = CheckedWriter {
+            out: Vec::new(),
+            check,
+            error: None,
+            writes: 0,
+        };
+        if serde_json::to_writer(&mut writer, &value).is_err() {
+            return Err(writer
+                .error
+                .expect("only cancellation can fail this writer"));
+        }
+        Ok(String::from_utf8(writer.out).expect("JSON is UTF-8"))
     }
 
     #[cfg(test)]

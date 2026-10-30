@@ -112,6 +112,21 @@ fn ui_channel_violations(path: &str, source: &str) -> Vec<String> {
                 ) => true,
                 ("src/tui/source_view.rs", _, "send:self.request") => true, // SourceDemand sends WorkerInput.
                 ("src/tui/interaction_collector.rs", "request", "send:service.request") => true,
+                // Both calls send a dump request to the collector, not a UI result.
+                ("src/tui/interaction_collector.rs", "send", "send:self.sender")
+                | ("src/tui/interaction_dump.rs", "request", "send:sender") => true,
+                // The acknowledgement goes from the collector to its worker;
+                // the worker publishes the final UI result through WorkerJob.
+                ("src/tui/interaction_dump.rs", "request", "channel")
+                | ("src/tui/interaction_dump.rs", "finish", "send:self.completion") => {
+                    if call == "channel" {
+                        let count = constructors.entry(function.clone()).or_default();
+                        *count += 1;
+                        *count == 1
+                    } else {
+                        true
+                    }
+                },
                 ("src/tui/disk_log.rs", "log", "send:sender") => true,
                 // The disk writer's explicit request-only constructor import.
                 (
@@ -215,6 +230,32 @@ fn publication_guard_rejects_constructors_and_raw_sends_but_ignores_fixtures() {
             2
         );
     }
+    // The dump's exact worker channel entries do not admit a UI result send.
+    for source in [
+        "fn request() { let (tx, rx) = mpsc::channel(); ui_result.send(value); }",
+        "fn finish() { self.completion.send(value); ui_result.send(value); }",
+    ] {
+        assert_eq!(
+            ui_channel_violations("src/tui/interaction_dump.rs", source).len(),
+            1
+        );
+    }
+    assert_eq!(
+        ui_channel_violations(
+            "src/tui/interaction_collector.rs",
+            "fn send() { self.sender.try_send(request); ui_result.send(value); }"
+        )
+        .len(),
+        1
+    );
+    assert_eq!(
+        ui_channel_violations(
+            "src/tui/interaction_dump.rs",
+            "fn request() { mpsc::channel(); mpsc::channel(); }"
+        )
+        .len(),
+        1
+    );
     // Adding a second channel to an allowed request constructor is forbidden.
     assert_eq!(
         ui_channel_violations(
