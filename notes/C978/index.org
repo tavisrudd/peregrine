@@ -1,0 +1,65 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C978
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C684 stop finding 2026-10-29: A-B-A theme change can store rows of one theme under another's cache key
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 84be6448-81b9-4be4-a2f9-cd434ff66c9a
+:ID: org:01a18b5f-936a-70cd-8272-cfdf088dedb1
+:ADDED: [2026-10-29 Thu 22:54]
+:END:
+#+title: C978 — Rendering reads a theme snapshot instead of the global theme pointer
+#+date: 2026-10-29
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a18b5f-936a-70cd-8272-cfde478bdc2b
+:ADDED: [2026-10-29 Thu 22:54]
+:END:
+
+Where: global, every background render that stores rows in the retained row
+cache (tree-width prewarm, view geometry, previews).
+
+Today: the renderer reads the active theme and faces from a process-wide
+atomic pointer in [[file-rev:a3205f5b:src/tui/faces.rs][faces]] while it renders,
+but the cache key's theme is captured before rendering starts. If the theme
+switches A to B and back to A during one render, rows styled with B are
+stored under A's key and a later A reader adopts them. The window exists on
+main and was confirmed while working C684.
+
+Why it matters: after a quick theme toggle, a pane can show stale colours
+until its rows are rendered again; the cache cannot detect it.
+
+Target: a render takes an immutable theme snapshot (an =Arc= of the theme
+and faces) as input, the key is derived from that same snapshot, and nothing
+in the render path reads the global pointer.
+
+Reuse: the existing =RenderKey.theme= field and the faces module's theme
+type; C684's shared in-flight reservation through =RetainedCache::prepare=.
+
+Origin: C684 stop finding (2026-10-29).
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a18b5f-936a-70cd-8272-cfdd3c6b5519
+:ADDED: [2026-10-29 Thu 22:54]
+:END:
+
+Needs refinement into allowed paths, Done when and Stop rules before
+dispatch. Expected gate: an A-B-A regression that fails on main.
+
+* TODO Rendering reads a theme snapshot instead of the global theme pointer
+:PROPERTIES:
+:ID: org:01a18b5f-936a-70cd-8272-cfdcabc3831e
+:ADDED: [2026-10-29 Thu 22:54]
+:END:
+
+Refine this headline into a short, concrete outcome or unit of work before
+dispatch. Put dependencies in Context and detailed steps and the stopping
+condition in this task body.
+
+Keep task notes under the relevant TODO heading. Add reports and pinned
+=file-rev:= links here as work proceeds.
