@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C165
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: TODO
 :MODE:     CONTRACT
 :ORIGIN:   C157 report 2026-09-29: a theme swap re-renders the whole shown buffer synchronously; 273 ms on a 4.7 MB file, so holding an arrow in load-theme lags

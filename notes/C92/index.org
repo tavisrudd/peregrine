@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C92
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: TODO
 :MODE:     GATED
 :ORIGIN:   C81 discovery 2026-09-29

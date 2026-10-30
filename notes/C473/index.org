@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C473
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User: ov pick needs to allow selection collection of directories along with files.

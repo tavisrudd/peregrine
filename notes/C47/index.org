@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C47
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     GATED
 :ORIGIN:   User report 2026-09-29: the 'INFO Open link in browser? y/N' prompt flashes unreadably; wants a non-blocking modal that answers No after 5 seconds

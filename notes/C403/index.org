@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C403
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Found in the C401 review, 2026-10-06

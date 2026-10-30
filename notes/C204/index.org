@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C204
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User 2026-09-30: in tree view hide the org id display by default and make it a toggle; it is most useful for cli --print/--tree

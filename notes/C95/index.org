@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C95
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     GATED
 :ORIGIN:   User report 2026-09-29: x b preview flashes an unstyled Rust file; multiple preview implementations

@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C683
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C680 follow-up: refresh_tree_cache maps the old byte offset, which moves when *interaction-stats* text regenerates

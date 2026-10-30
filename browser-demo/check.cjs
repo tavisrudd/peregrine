@@ -305,7 +305,7 @@ async function reset(page) {
             }
             if (process.argv.includes('--links-only')) {
                 await clickText(page, 'Project notes');
-                await waitText(page, 'org-view lane');
+                await waitText(page, 'peregrine lane');
                 await page.keyboard.type('/AGENTS.md');
                 await waitText(page, '1/2');
                 await page.keyboard.press('Control+s');
@@ -356,10 +356,10 @@ async function reset(page) {
             await waitText(page, 'notes/');
             await page.screenshot({path: `${output}/zoxide.png`});
             if (process.argv.includes('--zoxide-only')) {
-                await page.keyboard.type('notes/org-view');
+                await page.keyboard.type('notes/peregrine');
                 await waitText(page, 'peregrine/');
                 await page.keyboard.press('Enter');
-                await waitText(page, '/workspace/notes/org-view');
+                await waitText(page, '/workspace/notes/peregrine');
                 await waitText(page, 'Search:');
                 await page.screenshot({path: `${output}/zoxide-selected.png`});
                 await dimensions(page, 54, 30);
@@ -381,7 +381,7 @@ async function reset(page) {
             await page.keyboard.type('b');
             await waitText(page, 'Welcome to peregrine');
             await clickText(page, 'Project notes');
-            await waitText(page, 'org-view lane');
+            await waitText(page, 'peregrine lane');
             await page.screenshot({path: `${output}/repository-notes.png`});
             await page.keyboard.type('b');
             await waitText(page, 'Welcome to peregrine');

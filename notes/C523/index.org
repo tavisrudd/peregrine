@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C523
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request: shell pick integration drops :line and :line:col results; retain location suffixes and jump to them when resuming pick from an inserted location token. Take this card next.

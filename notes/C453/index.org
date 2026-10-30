@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C453
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: CANCELLED
 :MODE:     CONTRACT
 :ORIGIN:   Agent terminal finding during C241: cancellation refolds but fails to retain its origin viewport

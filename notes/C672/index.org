@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C672
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C665 discovery 2026-10-19: each preview rebuilds the capture colour table from the syntax theme (syntax theme stage ~0.06-0.1 ms) on the preview's critical path

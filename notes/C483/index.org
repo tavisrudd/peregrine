@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C483
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request: activate a card minor mode for Org files with a meta heading and CARD_ID, displaying TODO_STATE before the title in standard TODO colors

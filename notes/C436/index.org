@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C436
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request: rank shallower matching directory paths higher in x f, like directory-mode; searching tui.rs should put src/tui.rs ahead of .rs files under src/tui/.

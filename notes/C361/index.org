@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C361
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C360 review, 2026-10-05: survey answers write synchronously on the input thread, against performance.org's no-blocking-I/O rule; small files only today

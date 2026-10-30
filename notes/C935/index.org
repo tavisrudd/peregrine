@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C935
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C934 full run 2026-10-26: a_timed_out_scan_is_a_partial_listing_not_an_error (src/tui/file_picker.rs) failed: a zero-duration scan completed without the expected partial notice

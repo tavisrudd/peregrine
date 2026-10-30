@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C132
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User decision 2026-09-29: *help* is a generated buffer with its own mode, not an overlay; movement hides the overlay and the header shows the underlying document's outline

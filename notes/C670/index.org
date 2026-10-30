@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C670
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User report 2026-10-19 13:37: regression today; search 'org' in ov notes/ reports 884 matches but notes/C*/ stay folded instead of showing their org files (screenshot 2026-10-19-13-37-31)

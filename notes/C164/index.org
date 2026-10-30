@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C164
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: CANCELLED
 :MODE:     CONTRACT
 :ORIGIN:   C161 report 2026-09-29: some named commands (kill-buffer, beginning-of-buffer, outline and menu commands) are not runnable from M-x

@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C549
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: TODO
 :MODE:     CONTRACT
 :ORIGIN:   C255 user-requested completion design; bounded implementation follow-up

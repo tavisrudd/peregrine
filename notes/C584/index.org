@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C584
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request: reduce repeated directory prefixes in the zoxide jump display using directory-mode broot-style trees while preserving zoxide ranking; prepare an ANSI mockup at current terminal dimensions.

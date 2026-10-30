@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C567
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User reports C-a stops at the horizontally scrolled viewport edge and requests actual BOL; C-e must likewise reach actual EOL.

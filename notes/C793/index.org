@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C793
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: NEXT
 :MODE:     CONTRACT
 :ORIGIN:   Split from C775 refinement (2026-10-21): agent-proposed architecture, parked until the user promotes it

@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C582
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: WAITING
 :MODE:     CONTRACT
 :ORIGIN:   User request: continue optimization for two hours, including x d, targeting completed-result p99 below 6 ms

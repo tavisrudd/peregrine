@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C934
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Full workspace run 2026-10-26 after C542 landed: dropping_link_worker_cancels_and_reaps_the_client panicked at src/tui/external.rs:1018 with 'Text file busy (os error 26)' (ETXTBSY: a stub script executed while another thread still holds it open for writing); the rerun passed

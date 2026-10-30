@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C309
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: CANCELLED
 :MODE:     CONTRACT
 :ORIGIN:   C302 retained baseline frame checker C1 report at 100 and 54 columns shows final burst Title row differing from sequential keys; candidate original probe does not reproduce, runtime-versus-observer cause unproved

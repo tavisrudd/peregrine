@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C603
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: TODO
 :MODE:     CONTRACT
 :ORIGIN:   User request: the roughly four-thousand-line core loop is too large; decompose it without duplicating state or weakening UI-thread and presentation invariants.

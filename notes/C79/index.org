@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C79
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     GATED
 :ORIGIN:   Nix build 2026-09-29: buried_source_views_stop_their_highlight_workers_and_the_list_is_capped failed 17 vs 16

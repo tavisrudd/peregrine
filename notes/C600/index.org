@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C600
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: CANCELLED
 :MODE:     CONTRACT
 :ORIGIN:   User request: investigate cold splits and deep Rust function links, avoid whole-file painting, compare alternatives ADR style before implementation

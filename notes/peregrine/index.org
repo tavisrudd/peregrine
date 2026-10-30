@@ -1,4 +1,4 @@
-#+title: org-view lane
+#+title: peregrine lane
 #+date: 2026-09-28
 
 * Lane
@@ -7,7 +7,7 @@
 :ADDED:    [2026-09-28 Mon 22:29]
 :END:
 
-This is the sole org-view lane. Each C task has one =notes/C<ID>/index.org=
+This is the sole peregrine lane. Each C task has one =notes/C<ID>/index.org=
 card. The lane directories contain tracked symlinks to those card directories:
 
 - =active/C<ID>= means work is in progress.
@@ -67,7 +67,7 @@ c check           # validate cards, links and sequence
 
 * meta
 :PROPERTIES:
-:LANE:     org-view
+:LANE:     peregrine
 :KIND:     lane-entry
 :ID:       org:01a0eba3-cadc-7023-b0cc-98b29da536bb
 :ADDED:    [2026-09-28 Mon 22:29]
@@ -79,6 +79,9 @@ c check           # validate cards, links and sequence
   User: tavis
 - Sequence mode → active [2026-10-21 Wed 15:32]
   User: tavis
+- Lane name org-view → peregrine [2026-10-30 Fri 14:54]
+  Agent: opus-5.5-medium
+  Session-ID: 0c099097-862c-47d5-8231-ea0c1ca4ded6
 :END:
 
 This file contains stable routing rules. Change it when the lane boundary or

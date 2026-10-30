@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C118
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-09-29: outside a project (no .git, e.g. ~ or /usr) x f hides dot folders; M-h in the picker toggles listing and matching them

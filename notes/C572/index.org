@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C572
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: TODO
 :MODE:     CONTRACT
 :ORIGIN:   Unresolved C563 user report: preview still sluggish; bat is also slow. Finish the verified transport/frame-rate changes without claiming the SSH symptom is fixed.

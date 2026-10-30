@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C484
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request: ov pick seed sr/tu/bu/ should remain the full query from cwd when sr/ is not a valid directory; after or parallel with C434

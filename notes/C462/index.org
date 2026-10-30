@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C462
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request, 2026-10-08: M-z selects a zoxide cwd in x d and x f; from another buffer select first, then open x d; follow fzfx shell behavior.

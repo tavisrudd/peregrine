@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C731
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: TODO
 :MODE:     CONTRACT
 :ORIGIN:   C730 browser acceptance: broad sample.rs queries report nonexistent notes/C564/src after successful src/main.rs content search

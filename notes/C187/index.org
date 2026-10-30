@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C187
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C182 agent 2026-09-29: the_buffer_list_shows_a_buried_source_view_once_its_rows_are_highlighted failed once (first_frame_is_highlighted), passed on rerun

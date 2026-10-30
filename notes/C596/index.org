@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C596
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User report: clicking before the left-hand line-wrap sigil should put the cursor on the character immediately after the sigil. Screenshot: /home/tavis/screenshots/2026-10-15-12-59-22.grover.reg.png

@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C661
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: CANCELLED
 :MODE:     CONTRACT
 :ORIGIN:   C659 discovery 2026-10-19: cancelled_background_request_reaps_its_owned_process failed once with ParseIntError Empty

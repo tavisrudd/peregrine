@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C367
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User-approved in the backlog survey, 2026-10-05; agent-found duplicate: App::child_folds and SourceView::set_child_folds

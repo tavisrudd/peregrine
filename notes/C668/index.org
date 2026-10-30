@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C668
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-10-19 (C662 follow-up): once a file is opened (not previewed), prepare the outline tree and its contents layout async so the first show-tree is ready; reuse the post-load parse rather than parsing again

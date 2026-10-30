@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C680
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C675 discovery 2026-10-19: refresh_generated_view and the two link rebuild paths drop per-window display settings (lower preview pane placement and enablement); may lose or mis-size the stats inspection pane after g i

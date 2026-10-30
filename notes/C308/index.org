@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C308
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C302 retained control replay finds frame_check.py --print --plain references are raw/unwrapped under current CLI; scroll observer misses 83–95 percent of rows

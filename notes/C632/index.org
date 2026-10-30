@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C632
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-10-18: keep 0-8 ms colours; 8-16 ms runs dark green to blue, reaching yellow at 17 ms, orange at 25 ms and red at 33 ms. Today faces::STATS_TABLE_LATENCY (src/tui/faces.rs) jumps to stats-table-over-budget orange at 8 ms and stats-table-over-frame red at 33 ms; used by interaction_statistics.rs summary tables

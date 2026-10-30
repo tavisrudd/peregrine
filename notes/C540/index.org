@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C540
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: TODO
 :MODE:     CONTRACT
 :ORIGIN:   C179 activation review: DirectFile local search still passes open_classified_file_link, whose mode_for(path) dispatch may replace a fundamental-mode interpretation of an Org path. Verify the existing behavior before remediation.

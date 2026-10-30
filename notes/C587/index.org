@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C587
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request: after navigating ov pick to ~/src/sessions, Enter on the displayed project/root directory must select that directory; fix root acceptance generally and support shell zoxide target picking.

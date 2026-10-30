@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C362
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C360 implementer, 2026-10-05: M-x dispatch keeps its own copy of command routing beside key dispatch; survey and kill-buffer route through synthetic key events

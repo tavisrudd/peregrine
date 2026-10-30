@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C979
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-10-30: rename org-view / ov to peregrine / p, with pere as the long command
@@ -380,10 +380,15 @@ committed main, but Nix names a profile entry after the last part of its URL,
 so the entry is still called =org-view= until the repository directory is
 renamed; =make deploy= refuses until then because it looks for =peregrine=.
 
-* TODO Rename the lane
+* DONE Rename the lane
 :PROPERTIES:
 :ID: org:01a18e18-5573-731d-a426-01fd90701aec
 :ADDED: [2026-10-30 Fri 11:35]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-30 Fri 14:54] \\
+  Agent: opus-5.5-medium
+  Session-ID: 0c099097-862c-47d5-8231-ea0c1ca4ded6
 :END:
 
 After the code and profile switch: rename the lane to =peregrine=, which
@@ -395,6 +400,15 @@ The lane name is also recorded in =c='s shared coordination store (the
 carry =org-view=, and =c= had no way to rename a lane. The user chose to add
 one: agentic-workflow card C212 adds =c lanes rename OLD NEW=, which this
 task then runs.
+
+Done with =c lanes rename org-view peregrine=: =notes/peregrine/= holds the
+lane, every card's =:LANE:= is =peregrine=, and the coordination store's
+allocator receipts and owner records carry the new name. The guides, the
+supervisor runbook and skill, the browser demo's samples and the lane files'
+titles name the new path; closed cards and the frozen benchmark corpus keep
+the old one. C733 (waiting, on branch =c733=) still has the old lane on its
+branch: if it is rebased, its card's =:LANE:= line conflicts, and the fix is
+to keep =peregrine=.
 
 * TODO Rename the repository directory and remote
 :PROPERTIES:

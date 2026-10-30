@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C312
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C245 retained candidate reproduces escaped pipe inside link destination splitting the projected link into an extra table column; distinct from C147 literal labels

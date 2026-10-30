@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C966
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C723 branch inventory finding U11 (Typed match focus), never filed; Tavis 2026-10-28: when I type M-z term, the first match must be selected

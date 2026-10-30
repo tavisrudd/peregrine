@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C634
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User correction 2026-10-18 after C632: the 17, 25 and 33 ms colours are points in a gradient, not blocks covering 17-25 ms; values between anchors must blend

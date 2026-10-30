@@ -178,7 +178,7 @@ commit and deploy permissions below; the supervisor follows
 
 A session that starts with a bare `go` runs this loop without asking:
 
-1. Read `notes/org-view/index.org` and `c next`. Resume the active card
+1. Read `notes/peregrine/index.org` and `c next`. Resume the active card
    assigned to your worktree; preserve work owned by other agents. Otherwise
    take the first eligible card in the forward sequence shown by `c next`
    and run `c set <ID> active`.
@@ -226,7 +226,7 @@ another agent. Do not create ad hoc work-plan documents or parallel status
 lists. Design documents record intent and contracts, and dated reports retain
 evidence; neither supplies another execution queue or overrides live card gates.
 
-- One lane, `peregrine`: `notes/org-view/index.org` (routing),
+- One lane, `peregrine`: `notes/peregrine/index.org` (routing),
   `sequence.org` (ranked next cards only, never history), `archive-log.org`
   (one line per closeout), and the `active/` and `next/` symlinks, which are
   the only live status.

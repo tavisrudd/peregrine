@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C970
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: TODO
 :MODE:     CONTRACT
 :ORIGIN:   C761 Entry acceptance comparison 2026-10-28: perf as process-group leader is SIGTERMed by Viewer.close in scripts/core_event_check.py, leaving an empty CSV

@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C34
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: TODO
 :MODE:     GATED
 :ORIGIN:   Remediation work 2026-09-28/29: --print of a large Org file is slow

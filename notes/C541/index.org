@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C541
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C362 validation: existing editor-handoff cancellation test observes the PID file after shell redirection creates it but before printf writes the PID, then parse fails on an empty string.

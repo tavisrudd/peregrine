@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C585
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User requested clickable outlier details in interaction-stats timeline and distribution histograms; aggregated cells should expose their contributing retained event IDs.

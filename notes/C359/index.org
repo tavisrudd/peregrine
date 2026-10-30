@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C359
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: TODO
 :MODE:     CONTRACT
 :ORIGIN:   Split from C307 at the user's request, 2026-10-05; agent-proposed C299 migration plan plus the performance.org bounded-work rule; parked after a failed cost gate

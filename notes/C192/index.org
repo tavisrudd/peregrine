@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C192
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: CANCELLED
 :MODE:     CONTRACT
 :ORIGIN:   C187 agent 2026-09-29: g_m_previews_a_far_mark_with_the_current_line_once_it_is_coloured failed once under load; waits by sleep without poll()

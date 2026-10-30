@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C151
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C143 report 2026-09-29: #+STARTUP: content and :VISIBILITY: content need a fold that hides a heading's body but not its subheadings

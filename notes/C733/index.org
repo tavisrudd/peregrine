@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C733
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: WAITING
 :MODE:     CONTRACT
 :ORIGIN:   User report during C732 browser demo review; local Chromium does not reproduce

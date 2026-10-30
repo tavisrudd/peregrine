@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C152
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: TODO
 :MODE:     CONTRACT
 :ORIGIN:   C149 report 2026-09-29: the file picker draws its rows with its own begin_result/text_mapped/patch_chars sequence instead of draw_result

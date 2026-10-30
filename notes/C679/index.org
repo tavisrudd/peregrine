@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C679
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: CANCELLED
 :MODE:     CONTRACT
 :ORIGIN:   C387 discovery 2026-10-19: restoring a window onto a mark lands on a folded target heading and unfolds it in the buffer's shared fold state; C-x 2/C-x 3 and window switching restore this way, so splitting with point on a folded heading probably unfolds it for both windows (unverified in tmux)

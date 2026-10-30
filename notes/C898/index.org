@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C898
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Found by the C895 sub-agent 2026-10-23; user asked to fix: tests/query_output.rs failed on a warning from the user's real faces.toml

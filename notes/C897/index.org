@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C897
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-10-23: extend the Org card minor mode title with Groups and Depends on lines from :GROUPS: and :DEPENDS_ON: in the meta drawer

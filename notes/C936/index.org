@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C936
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: TODO
 :MODE:     CONTRACT
 :ORIGIN:   C934's full runs 2026-10-26: worker_wakes_defer_escape_expiry_for_default_and_custom_windows (C764's regression) failed in 1 of 20 full parallel runs with 'missing worker publication' at src/tui/input_listener.rs:1513 on its custom-window refresh fixture; run 9 also failed tui::key_input::listener::tests::worker_wake_survives_probe_and_blocking_read_while_reader_is_paused (see C934 card)

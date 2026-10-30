@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C294
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C198 investigation: current bench_ab.py uses --print with CLICOLOR_FORCE=1, but current CLI requires --pretty for decorated piped output; print_color receipt is misleading

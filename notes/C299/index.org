@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C299
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request: review the domain model, ownership, lifecycle, control flow, data and event plumbing globally; resolve C296 overlap and App/tui.rs feature coupling before choosing card dispositions

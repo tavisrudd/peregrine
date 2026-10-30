@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C131
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C86 report 2026-09-29: note_echo logs the echo text as an INFO entry, so a duplicate ID warning (and a followed link's) shows twice in *log*

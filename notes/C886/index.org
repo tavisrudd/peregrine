@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C886
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C885: the shared outline header rebuilds plain labels, so 'Record 1 · 8.30 ms' shows its unit in heading colour; Tavis wants µs/ms shaded everywhere in the statistics view

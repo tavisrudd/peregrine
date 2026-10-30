@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C930
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Full workspace run on main 2026-10-26 after C343 landed: C919's isolated raw_read_through_ui_decoding_and_observation_allocates_nothing panicked in the child at input_listener.rs:1134 with Kind(Interrupted); passes 3/3 alone. C919's fix is incomplete.

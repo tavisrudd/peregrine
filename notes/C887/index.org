@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C887
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C787: damage_backpressure_defers_a_tick_without_writing (src/tui/presenter.rs) fails 22/50 on main, 26/50 on the C787 branch, same assertion, no added load

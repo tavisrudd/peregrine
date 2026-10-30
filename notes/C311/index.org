@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C311
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: TODO
 :MODE:     CONTRACT
 :ORIGIN:   C302 bounded clean-control diagnostic reproduces Markdown phone stage burst source point10/639 versus sequential9/639 with identical text but different currentline rows; both raw streams captured at54x30

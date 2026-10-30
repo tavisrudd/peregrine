@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C49
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: TODO
 :MODE:     GATED
 :ORIGIN:   User request 2026-09-28: after the remediation plan, another complete review and an architectural plan (domain model and API from Emacs and data-oriented design, extension language, startup budget)

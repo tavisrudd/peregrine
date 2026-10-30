@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C569
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: TODO
 :MODE:     CONTRACT
 :ORIGIN:   User-requested follow-up to reopened C563 audit: typed motion publication limits, restricted animation exceptions, ownership boundaries and nonblocking keyboard/mouse interaction. User explicitly prioritizes the immediate highlight lag before this broader work.

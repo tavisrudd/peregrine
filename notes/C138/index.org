@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C138
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C125 report 2026-09-29: *log* PERF entries show a stray dim * before the Context bullet, and the file: list link is cut at 54 columns

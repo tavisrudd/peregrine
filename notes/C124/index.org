@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C124
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: TODO
 :MODE:     CONTRACT
 :ORIGIN:   Found while building C98 (2026-09-29): a mode chosen with M-x is lost when the file is reopened from history or marks, and a switched language mode does not tell bat its syntax

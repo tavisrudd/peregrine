@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C117
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     GATED
 :ORIGIN:   User decision 2026-09-29: the source header may keep a shrinking breadcrumb for 250 ms during fast scrolling only; otherwise it updates at once

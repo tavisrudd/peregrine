@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C959
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: WAITING
 :MODE:     CONTRACT
 :ORIGIN:   C761 question 2026-10-27: no generic capacity API for document and source providers held by Preview

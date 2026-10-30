@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C674
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C670 follow-up 2026-10-19: a long compacted chain (a/b/c.org) is clipped at the window edge like any long name, hiding the file name; shortening the middle needs highlight offsets remapped

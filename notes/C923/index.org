@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C923
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: WAITING
 :MODE:     CONTRACT
 :ORIGIN:   Tavis decision 2026-10-26: split expansion from C664 retained-result narrowing

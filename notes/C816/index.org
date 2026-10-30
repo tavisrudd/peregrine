@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C816
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: WAITING
 :MODE:     CONTRACT
 :ORIGIN:   Observed on C484, C769 and C800 workspace runs (2026-10-21)

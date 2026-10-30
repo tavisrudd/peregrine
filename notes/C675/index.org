@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C675
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User report 2026-10-19 ~14:55, live in tmux window 4 (pid 2603523, deployed main): two side-by-side windows, Org file in the right one, t showed a tree in the left window and the right window became a zombie: blank, unreachable, still resizable; seen before

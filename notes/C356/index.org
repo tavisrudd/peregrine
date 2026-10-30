@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C356
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: CANCELLED
 :MODE:     CONTRACT
 :ORIGIN:   Agent-discovered during C11 validation: Rust 1.99 adds warnings in existing runtime code; C11 is test-only and must not absorb unrelated cleanup.

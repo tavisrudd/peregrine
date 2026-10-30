@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C313
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C311 read-only trace proves frame_check action named fold sends RET, which is OrgEnter and a no-op on link-free fixtures; replay coverage must use actual commands

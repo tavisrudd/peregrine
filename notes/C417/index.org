@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C417
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: TODO
 :MODE:     CONTRACT
 :ORIGIN:   User report: socket-controlled pere and VFS spike supported Alt-Left/Alt-Right in find-file to move between filesystem and VFS roots such as cards:, but shipped version lost it.

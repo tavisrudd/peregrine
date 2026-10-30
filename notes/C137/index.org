@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C137
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C133 run 2026-09-29: tui::async_open::tests::a_held_key_gets_results_while_it_is_held failed once in a full run and passed twice after

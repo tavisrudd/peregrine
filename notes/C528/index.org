@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C528
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: TODO
 :MODE:     CONTRACT
 :ORIGIN:   C525 retained frame sweep: identical missing current-line observations in clean 94fc301e and the candidate at desktop and phone widths; classify outside link-opening scope.

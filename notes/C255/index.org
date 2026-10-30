@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C255
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User queue request 2026-09-30: Vertico multiform vertical/buffer/reverse, quick jump/exit, layered completion maps and Consult narrow-key menus; categories/commands later.

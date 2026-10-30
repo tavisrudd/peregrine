@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C882
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: CANCELLED
 :MODE:     CONTRACT
 :ORIGIN:   C866 review: external.rs dropping_link_worker_cancels_and_reaps_the_client waits only for the pid file to exist, so parse can see it empty under load

@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C162
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C159 report 2026-09-29: nav.echo is not drawn while a picker is open, so echo messages such as No match from C136 may be invisible

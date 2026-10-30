@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C657
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C615: picker_preview_pointer_check find-project-file rs case at 100 and 54 columns; fails on builds before 2026-10-19 too

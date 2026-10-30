@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C588
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request: replace Bash zi / M-z integration with ov pick and the planned zoxide tree view; selecting a directory target and Enter must return that target for cd.

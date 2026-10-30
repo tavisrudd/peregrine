@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C664
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: TODO
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-10-19: understand core/directory-search-self-insert costs and reuse previous results instead of a fresh search per char (trace: pere src/, p r o d u RET; screenshot 2026-10-19-10-46-23)

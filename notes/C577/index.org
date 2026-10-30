@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C577
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User requires full diagnostic context when cursor movement or copy is rejected; observed repeated stuck cursor and Point has no file position yet, possibly related to the macOS freeze.

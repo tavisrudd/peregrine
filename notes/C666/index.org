@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C666
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C662 discovery 2026-10-19: directory::query::tests::nonempty_path_queries_allocate_only_retained_match_output_per_entry fails alone (subtract overflow src/directory/query.rs:352) on base 00bf0bc6 too; passes in full run

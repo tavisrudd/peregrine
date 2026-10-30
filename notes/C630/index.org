@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C630
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-10-18: in M-t heading search and the Org outline tree, a heading 'main part :: sub-parts' shows and matches only 'main part' in tree labels and search path segments

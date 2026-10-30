@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C434
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User report: headline links in ? / *help* do not work; inspect target formatting and org-mode derivation. The *help* buffer must use ov cwd so x f starts there.

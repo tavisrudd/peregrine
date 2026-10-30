@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C612
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: CANCELLED
 :MODE:     CONTRACT
 :ORIGIN:   C599 validation reproduces the same Rust small-prefix-menu timeout on retained control and candidate in scripts/which_key_check.py; prefix timing-only cases are separate.

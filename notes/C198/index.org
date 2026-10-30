@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C198
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C190 agent 2026-09-29: --print of the bench corpus source-heavy-400.org sometimes differs between runs of one binary (control vs control-null); bench_ab.py reports false parity failures

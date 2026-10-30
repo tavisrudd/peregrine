@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C645
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   user request 2026-10-18 after C642: cached ignore matchers, early root read, cap huge dirs for first frame, cheaper entries, alloc audit

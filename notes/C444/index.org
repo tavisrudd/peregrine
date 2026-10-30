@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C444
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C416 validation: frame_check.py conflates the legitimate fast WindowStart header and resting Point header at the same viewport and current row; retained control reproduces the candidate findings.

@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C952
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   2026-10-27 print comparisons (C943, C944, C402): A/A null ranges of 0.92-1.08 at 100 columns on quiet hosts, within 1 percent at 54

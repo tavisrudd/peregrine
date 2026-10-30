@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C139
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C30 report 2026-09-29: source comments now link bare http(s) URLs through render::bare_url_len; Org and Markdown prose does not

@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C967
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C761 found 2026-10-28 (codex-4): opening a file changed since its preview loaded keeps stale bytes; Tavis 2026-10-28: when we actually open a file it should be fresh

@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C150
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C96 report 2026-09-29: *help*'s README line depends on the build checkout (CARGO_MANIFEST_DIR); the Nix build's sandbox path is gone at run time

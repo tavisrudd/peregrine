@@ -99,7 +99,7 @@ def main():
         examples[f"home/.config/peregrine/{name}"] = (HERE / "config" / name).read_text(encoding="utf-8")
     examples["home/.local/share/zoxide/demo-dirs.txt"] = "\n".join([
         "/workspace/src", "/workspace/notes", "/workspace/src/tui",
-        "/workspace/src/render", "/workspace/notes/org-view", "/workspace",
+        "/workspace/src/render", "/workspace/notes/peregrine", "/workspace",
     ]) + "\n"
     (output / "examples.json").write_text(json.dumps(examples) + "\n")
     manifest = {

@@ -1,4 +1,4 @@
-#+title: org-view lane archive log
+#+title: peregrine lane archive log
 #+date: 2026-09-28
 
 * Completions
@@ -813,7 +813,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-30 Fri 12:16] [[file:../C980/index.org][C980]] — landed d905348e
 * meta
 :PROPERTIES:
-:LANE:     org-view
+:LANE:     peregrine
 :KIND:     lane-archive
 :ID:       org:01a0eba3-cc25-72f6-96d3-ba110fb6308f
 :ADDED:    [2026-09-28 Mon 22:29]

@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C633
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-10-18 after C631: the Rust highlight query takes about 17 ms to compile cold; compile simple rules into a build-time node-kind table and keep only contextual and predicate rules in a small runtime query; measure first

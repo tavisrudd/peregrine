@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C452
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C198 in agentic-workflow: unchanged retained ov control rejects fs.changed publication for originless Markdown with Transformed mode content requires explicit source origins

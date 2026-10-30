@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C442
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: TODO
 :MODE:     CONTRACT
 :ORIGIN:   C430 validation: src/render.rs plain_keeps_the_markers_of_every_span_in_the_repository_files resets comment state on child headings and falsely checks hidden grooming prose

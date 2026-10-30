@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C578
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User reproduced stuck cursor only in native c list after M-r on an Org link or first headline. C577 diagnostics prove valid point byte0/current snapshot but missing row cell; comment-link elision invalidates whole-row LiteralEvidence.

@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C382
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Follow-up of C380 design (2026-10-06): killing a buffer shown in several windows should give each window its own previous buffer, as Emacs does

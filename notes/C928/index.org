@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C928
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Found by C859 (2026-10-26): data::toml reverse-scans prior parents, quadratic for flat tables; same shape as C859's Rust fix

@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C969
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: TODO
 :MODE:     CONTRACT
 :ORIGIN:   Tavis, 2026-10-28: interaction record 201 (down, core/next-line) spent 46.80 ms of 58.99 ms in Queue under host load

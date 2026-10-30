@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C545
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C21 terminal validation: fresh ordinary YAML M-x beginning-of-buffer has zero choices while g s works; C164 was absorbed into C141 with a narrower closeout gate

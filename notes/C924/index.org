@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C924
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Backlog triage 2026-10-26: codex-5 found 53 unsequenced defect cards whose cause needs a controlled reproduction before ranking or closing

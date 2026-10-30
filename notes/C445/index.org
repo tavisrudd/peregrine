@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C445
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: TODO
 :MODE:     CONTRACT
 :ORIGIN:   User report: on a phone with an external keyboard active and the onscreen keyboard hidden, x f gives fewer rows despite a taller viewport. The picker should use 50% of viewport height.

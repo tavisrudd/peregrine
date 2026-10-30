@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C69
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     GATED
 :ORIGIN:   User request 2026-09-29: follow the emphasis and sub/superscript settings in ~/.emacs.d/lisp/dss-org-mode.el

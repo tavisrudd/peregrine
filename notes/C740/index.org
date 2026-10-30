@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C740
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C739 breakdown: zoxide/x d preview scan reads up to 5,000 entries three levels deep (7.6-18 ms on ~/src); four failed ignore-file stats per directory; ignore matching ~30% CPU

@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C658
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C616: scripts/core_event_check.py fails buffer_style_checks (Rust right-window marker after C-x 3, C-x o, Down) and tree_ctrl_click at 100 columns, on the build before C616 as well

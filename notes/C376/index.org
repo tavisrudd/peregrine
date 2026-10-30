@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C376
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: CANCELLED
 :MODE:     CONTRACT
 :ORIGIN:   C358 agent discovery, 2026-10-05: resizing to 54 columns right after a burst of C-Right on a 2 MB single-word file echoed 'Cursor movement is unavailable for this content.'; not reproduced on fresh starts

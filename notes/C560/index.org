@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C560
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: CANCELLED
 :MODE:     CONTRACT
 :ORIGIN:   C558 frame validation: candidate and retained control dec69476bdc1 flag absent current-line backgrounds after Org jumps and folds, while rows remain contiguous and Markdown cases pass.

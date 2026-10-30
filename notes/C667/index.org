@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C667
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C662 follow-ups 2026-10-19: search worker still copies rows (copy_prepared); code-block highlights not retained with rows (README 1.5 ms residual); terminal resize at tui.rs:8659 skips the UI-side cache probe

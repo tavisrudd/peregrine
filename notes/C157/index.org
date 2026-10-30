@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C157
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User 2026-09-29: a theme picker that updates the UI and visible buffer live while scrolling choices; sparse theme overlays stacked on the current theme; no runtime cost once chosen (composited to a flat lookup)

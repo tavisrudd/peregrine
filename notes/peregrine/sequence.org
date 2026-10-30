@@ -1,4 +1,4 @@
-#+title: org-view forward sequence
+#+title: peregrine forward sequence
 #+date: 2026-09-28
 
 The main agent reads [[file:rules.org][Workflow Rules]] in full every session and
@@ -176,7 +176,7 @@ lowest risk to highest.
 
 * meta
 :PROPERTIES:
-:LANE:     org-view
+:LANE:     peregrine
 :KIND:     lane-sequence
 :ID:       org:01a0eba3-e5d0-704b-a42b-168340cd259d
 :ADDED:    [2026-09-28 Mon 22:29]

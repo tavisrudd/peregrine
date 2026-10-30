@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C201
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User 2026-09-30: subscripts are a test, toggle at runtime; drop the TODO-state bullets for standard ones and show the markers as replacements for or complements to the TODO keywords

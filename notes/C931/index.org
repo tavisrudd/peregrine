@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C931
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Corpus test plain_keeps_the_markers_of_every_span_in_the_repository_files failed 2026-10-26 on card lines beginning '=7ae89e65=. ...' and '=69762e1a=. I could not ...' after a wrapped previous line; other lines starting with a verbatim span pass

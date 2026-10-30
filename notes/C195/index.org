@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C195
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C177 agent 2026-09-29: unfold_on_mark_key rewrites b to RET after keymap lookup, so it toggles a fold during a render on the UI thread

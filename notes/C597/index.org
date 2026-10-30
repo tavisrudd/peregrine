@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C597
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User clarification after C584: require a second Enter only when the first Enter is on a shared stem; an unambiguous leaf such as ergodis-private/ must be chosen immediately.

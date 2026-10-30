@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C932
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Tavis 2026-10-26: hovering or selecting a directory link (for example the worktree path in c's card list) shows 'Preview failed: Directory links have no passive preview'; use the x d directory preview mechanism instead. Screenshot ~/screenshots/2026-10-26-15-30-25.grover.reg.png

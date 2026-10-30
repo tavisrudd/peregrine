@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C565
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request: macOS build fails at libc::pipe2 in src/tui/key_input.rs; src/loading.rs also emits three unused-variable warnings

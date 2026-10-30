@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C159
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User 2026-09-29: M-. in the file picker alternates between the project root and the current buffer's directory (or the start cwd), as in ~/.emacs.d/init.el vterm M-.; pickers need mode names and their commands are named <picker-mode>-<cmd-name>

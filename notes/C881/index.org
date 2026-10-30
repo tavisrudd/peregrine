@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C881
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C879: at fixed width 1 to 3 unchanged neighbours still add 36.7k (Org) and 40.9k (Rust) instructions per key after two approaches

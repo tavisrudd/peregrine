@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C297
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request: c new/next/now; ov f1 f2 focuses and displays f1 first, opens remaining files in background, preserves CLI order in x b, and pulses their names in the startup echo area

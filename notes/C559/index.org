@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C559
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C558 validation: retained dec69476bdc1 fails both plain corpus preservation tests on the existing COMMENT grooming subtree in C558.

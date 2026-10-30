@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C681
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: CANCELLED
 :MODE:     CONTRACT
 :ORIGIN:   C677/C675 discovery 2026-10-19: tui::external::editor::tests::waiting_provider_preserves_exact_location_without_blocking_owner_poll fails in full runs under host load (5 s child wait), passes alone

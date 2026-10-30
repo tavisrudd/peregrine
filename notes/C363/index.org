@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C363
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Agent-discovered 2026-10-05: link descriptions spanning lines fall outside the fused renderer's covered subset (broke parity tests through a live-card fixture)

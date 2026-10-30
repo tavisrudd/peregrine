@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C879
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C759: 4-window cost cut ~73% but candidate still rises 110k->150k (Org) and 105k->200k (Rust) between 1 and 4 windows; Rust tree and scroll timing unmeasured

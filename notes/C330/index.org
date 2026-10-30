@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C330
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C328 review: initial open and preview read bytes before ResourceData::from_file samples metadata, so a concurrent replacement can associate old bytes with the new generation and evade initial stale detection.

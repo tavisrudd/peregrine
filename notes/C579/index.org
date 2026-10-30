@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C579
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User requests asg/daemon-stats style histograms and visualization from ../sessions, measuring ov user interaction to completed screen update and cancelled/coalesced outcomes.

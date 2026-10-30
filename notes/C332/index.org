@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C332
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request: safe cleanup audits at 01:00, 03:00 and 05:00 on October 4, especially tui.rs and renderer gaps that permit old code deletion

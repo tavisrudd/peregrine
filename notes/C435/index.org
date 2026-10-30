@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C435
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User report: isearch before/after line-number colours change while stepping in one direction. They should indicate position relative to search starting point, like consult-line; direction changes C-s to C-r may change the classification.

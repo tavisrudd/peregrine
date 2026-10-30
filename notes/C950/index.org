@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C950
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C940 full run 2026-10-27: entry_host_flushes_before_a_gated_preview_and_failed_flush_keeps_it_unproved failed once (frame_layout is_none), passed on retry

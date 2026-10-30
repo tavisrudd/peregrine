@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C617
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: TODO
 :MODE:     CONTRACT
 :ORIGIN:   C613: packed column hints and rows (5dd0fe58, 8e3d35ed, 9af8e396) were dropped because they deleted the C590 projection cache

@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C671
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-10-19 13:57: in the default theme, md and py names in x d look like directories; choose distinct colours for those and any other file types near directory blue (screenshot 2026-10-19-13-57-41)

@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C418
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request: recursive content search over current project or directory, like ~/src/fzfx ripgrep mode (file query # content terms within matching files), using content-query syntax from ~/src/sessions/.

@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C416
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User report: held Up/Down stops immediately within the viewport but continues several lines after release while scrolling at viewport edges in Org and Rust modes; delay appears acceleration-sensitive, unlike mouse wheel.

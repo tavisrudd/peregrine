@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C919
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C910 opt-level-1 test arm 2026-10-24: raw_read_through_ui_decoding_and_observation_allocates_nothing unwraps an EINTR read

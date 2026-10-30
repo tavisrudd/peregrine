@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C933
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: TODO
 :MODE:     CONTRACT
 :ORIGIN:   C158 review 2026-10-26: clicking a heading link in the outline tree selects the heading instead of following it (Org and Markdown alike; LinkHover and LineLinks exclude tree focus), and header-row hover previews stay empty on a fresh view because the shared hovered-preview path reads only body row links

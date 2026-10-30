@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C556
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request after C555: eldoc/lsp-ui style symbol type information in the echo area, starting with Rust; follow the existing Emacs presentation.

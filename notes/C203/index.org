@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C203
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Coordinator check 2026-09-30: x f over README.md at 90x26 shows document text after each result row (README.mdld the CLI without Nix); intermittent across builds (1316 and 1330+ bad, 1325 good)

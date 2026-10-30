@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C595
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request: independently configurable wrap-sigil faces; left continuation foreground matches Org-table wrapping, while the end-of-line wrap sigil stays blue.

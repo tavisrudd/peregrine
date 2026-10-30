@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C333
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Agent-found during C114 terminal acceptance: at 54 columns a long file-picker prompt clips the end of a Unicode query and its cursor.

@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C873
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C869 ranked handoff 2: same instructions at 1.5-3.9x CPI after idle gaps; host C3 exit latency 350 us

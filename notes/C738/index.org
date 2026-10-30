@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C738
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: CANCELLED
 :MODE:     CONTRACT
 :ORIGIN:   C737 discovery: dropping_link_worker_cancels_and_reaps_the_client reads its pid file before the pid is written; failed once, passed on rerun

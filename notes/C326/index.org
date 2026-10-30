@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C326
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User requires Git-committed findings and useful Git-based reproduction only; cache paths and uninteresting intermediate benchmark catalogs must be removed.

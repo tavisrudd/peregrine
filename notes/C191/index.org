@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C191
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C186 agent 2026-09-29: landing heading above the preview window falls back to moving point in the old layout for one frame; end-of-buffer preview keeps the old offset

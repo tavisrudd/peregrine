@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C455
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request: research an ov picker like ~/src/fzfx, with CLI flags, optional shell/tmux wrapper, multi-select files and line:col locations, and a future bookmark backend

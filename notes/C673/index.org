@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C673
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C670 discovery 2026-10-19: scripts/directory_content_check.py passes at 100 cols but times out at 54 waiting for line results and matching preview; same on deployed main

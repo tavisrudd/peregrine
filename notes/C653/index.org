@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C653
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C652: tui::frame_state::tests::queued_edge_arrows_match_ordered_steps_after_real_presentations failed once in the full workspace run (source, width 100, forward: batched point one row ahead), passed alone three times

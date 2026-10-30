@@ -45,12 +45,12 @@ lands. The supervisor assigns, reviews, lands, deploys and cleans up.
 
 ## Choosing and preparing cards
 
-- Order comes from `c next` and `notes/org-view/sequence.org`; group cards
+- Order comes from `c next` and `notes/peregrine/sequence.org`; group cards
   (for example C779's members) come in their listed order and respect
   `c deps`.
 - WIP cap: three started coding cards plus one research card, at most one
   design card (lane rules in
-  `notes/org-view/rules.org`). Close out started cards before starting new
+  `notes/peregrine/rules.org`). Close out started cards before starting new
   ones.
 - Before assigning, make sure the card is fit for Codex: "Allowed paths",
   "Out of scope", a "Done when" checklist with tests and the one measurement
@@ -61,7 +61,7 @@ lands. The supervisor assigns, reviews, lands, deploys and cleans up.
 
 1. On `main`: `c set <ID> started`, then commit the card file, the `next/`
    removal and the `active/<ID>` link (stage those paths explicitly, never
-   `notes/org-view` as a whole), and `c worktree assign <ID> --path WT`.
+   `notes/peregrine` as a whole), and `c worktree assign <ID> --path WT`.
 2. In the worker's worktree, after its previous branch landed:
    `git -C WT switch -c codex/codex-<n>/C<ID> main`.
 3. Write the assignment to `assign-codex-<n>.txt` and send it with

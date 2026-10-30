@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C410
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: TODO
 :MODE:     CONTRACT
 :ORIGIN:   C407 retained-control observer: after directory Up+Enter opens alpha, immediate q sometimes leaves alpha displayed. Confirmed on unchanged680fc92bec35 control-null, not attributed to new preview changes.

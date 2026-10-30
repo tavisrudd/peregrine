@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C524
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request: support ov docs/context/background-work.org:396:19 and file:line arguments; take this immediately after the preceding shell location preservation/resume fix.

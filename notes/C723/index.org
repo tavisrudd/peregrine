@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C723
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: CANCELLED
 :MODE:     CONTRACT
 :ORIGIN:   User request: core/zoxide-jump took 79.93 ms for record 4829 (M-z), with every phase unknown and all time unattributed; review/profile latency, telemetry and spans.

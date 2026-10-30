@@ -16,7 +16,7 @@ and clean up.
    follow) and `scripts/supervisor/REVIEW.md` (the review worker's brief) in
    full, then `~/.cache/peregrine/supervisor/handoff.md` (the last session's
    in-flight picture) if it exists.
-2. Follow `AGENTS.md` and `notes/org-view/rules.org` as the main agent: read
+2. Follow `AGENTS.md` and `notes/peregrine/rules.org` as the main agent: read
    the lane index and `c next`.
 3. Rebuild the current picture without trusting memory:
    - `c list --state started` and `c list --state waiting`;

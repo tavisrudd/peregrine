@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C883
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Tavis 2026-10-22: accepted ~0.09% off cost for C875, asked whether we could easily monomorphize; try hoisting the overlay check out of the loop's call sites into one per-pass selection of monomorphized helpers, without duplicating run_core_loop

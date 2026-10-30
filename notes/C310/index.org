@@ -1,7 +1,7 @@
 * COMMENT meta
 :PROPERTIES:
 :CARD_ID:  C310
-:LANE:     org-view
+:LANE:     peregrine
 :TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C308 decorated-reference repair during C302 reveals seven mixed-offset findings on retained clean control README desktop scroll; viewer-versus-reference-model cause unproved
