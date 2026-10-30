@@ -1221,9 +1221,13 @@ records the retained comparison and its boundary.
 :END:
 
 A test never bounds work by wall-clock seconds, which a loaded machine
-breaks. A linear-time test calls =crate::alloc_count::assert_linear_time=,
+breaks. Some linear-time tests call =crate::alloc_count::assert_linear_time=,
 which compares the thread's CPU time at a size and at twice that size (a
-ratio near 2 is linear, near 4 quadratic). A test that waits for a background
+ratio near 2 is linear, near 4 quadratic). The repeated occurrence regression
+instead counts examined literal candidates, comparison bounds, boundary scans
+and seed-sort work for fixed inputs. It checks exact occurrence and paint
+spans and rejects repeated suffix scans under the same work budget. Its
+invocation-scoped counter is test-only. A test that waits for a background
 result blocks on the worker's channel through =SourceView::wait_until= (and
 =wait_for_outline=), which ends when the worker sends or exits and has no
 deadline.

@@ -12,6 +12,37 @@ pub(crate) mod syntax;
 pub(crate) use syntax::QueryOptions;
 use syntax::{Query, Term};
 
+// Invocation-scoped work accounting for the literal occurrence regression.
+#[cfg(test)]
+thread_local! {
+    static OCCURRENCE_WORK: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
+}
+
+#[cfg(test)]
+fn examined_occurrence_work(units: usize) {
+    OCCURRENCE_WORK.with(|count| {
+        if let Some(current) = count.get() {
+            count.set(Some(current + units));
+        }
+    });
+}
+
+#[cfg(test)]
+pub(crate) fn count_occurrence_work(work: impl FnOnce()) -> usize {
+    struct Reset;
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            OCCURRENCE_WORK.with(|count| count.set(None));
+        }
+    }
+    OCCURRENCE_WORK.with(|count| assert!(count.replace(Some(0)).is_none()));
+    let reset = Reset;
+    work();
+    let total = OCCURRENCE_WORK.with(|count| count.get().unwrap());
+    drop(reset);
+    total
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct OccurrenceSeed {
     pub start: usize,
@@ -299,6 +330,8 @@ impl Literal {
     }
 
     fn visit(&self, text: &str, mut found: impl FnMut(usize, usize) -> bool) -> bool {
+        #[cfg(test)]
+        examined_occurrence_work(text.len()); // Upper bound for the ASCII check.
         match &self.ascii {
             // Case-insensitive bytes are the folded characters of ASCII text.
             Some(needle) if text.is_ascii() => {
@@ -331,10 +364,11 @@ impl Literal {
                 let mut candidates = 0;
                 loop {
                     // Find the needle's first byte, then check the rest.
-                    let Some(at) = rest[candidates..last_start]
-                        .iter()
-                        .position(|b| *b == lower || *b == upper)
-                    else {
+                    let Some(at) = rest[candidates..last_start].iter().position(|b| {
+                        #[cfg(test)]
+                        examined_occurrence_work(1);
+                        *b == lower || *b == upper
+                    }) else {
                         break None;
                     };
                     let at = candidates + at;
@@ -1112,6 +1146,8 @@ fn needle_pattern(needle: &[NeedleChar], between: &str) -> String {
 }
 
 fn ascii_equal(a: &[u8], b: &[u8], fold: Fold) -> bool {
+    #[cfg(test)]
+    examined_occurrence_work(a.len()); // Upper bound for byte comparisons.
     match fold {
         Fold::Case => a.eq_ignore_ascii_case(b),
         Fold::Exact => a == b,
@@ -1238,7 +1274,11 @@ impl Orderless {
         scratch.boundaries.clear();
         scratch
             .boundaries
-            .extend(text.char_indices().map(|(byte, _)| byte));
+            .extend(text.char_indices().map(|(byte, _)| {
+                #[cfg(test)]
+                examined_occurrence_work(1);
+                byte
+            }));
         scratch.boundaries.push(text.len());
         let matches = self.errors.is_empty()
             && self.components.iter().all(|component| {
@@ -1255,9 +1295,11 @@ impl Orderless {
             scratch.paint_chars.clear();
             return false;
         }
-        scratch
-            .seeds
-            .sort_unstable_by_key(|seed| (seed.start, seed.end));
+        scratch.seeds.sort_unstable_by_key(|seed| {
+            #[cfg(test)]
+            examined_occurrence_work(1);
+            (seed.start, seed.end)
+        });
         let mut index = 0;
         while index < scratch.seeds.len() {
             let seed = scratch.seeds[index];

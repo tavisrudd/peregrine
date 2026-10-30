@@ -99,12 +99,44 @@ fn warm_selected_occurrence_paint_does_not_allocate() {
 #[test]
 fn repeated_match_preparation_scales_with_input() {
     let matcher = Orderless::new("needle needle");
-    crate::alloc_count::assert_linear_time("same-line occurrence preparation", 50_000, |count| {
+    for count in [256, 512, 1024] {
         let text = "needle ".repeat(count);
         let mut results = search_ui::OccurrenceResults::default();
-        results.append_row(0, &text, &matcher);
-        std::hint::black_box(results);
-    });
+        let work = crate::search_pattern::count_occurrence_work(|| {
+            assert!(results.append_row(7, &text, &matcher));
+        });
+        let budget = 64 * text.len();
+        assert!(work <= budget, "{count} matches examined {work} units");
+        assert_eq!(results.occurrences.len(), count);
+        assert_eq!(results.paint_spans.len(), count);
+        for (index, occurrence) in results.occurrences.iter().enumerate() {
+            let start = index * 7;
+            assert_eq!(
+                (occurrence.row, occurrence.start, occurrence.end),
+                (7, start, start + 6)
+            );
+            assert_eq!(
+                &results.paint_spans[occurrence.paint_start..occurrence.paint_end],
+                &[(start, start + 6)]
+            );
+        }
+
+        // A repeated suffix scan uses the same matcher and accounting, but
+        // examines a quadratic amount of input for this same row.
+        let mut quadratic = search_ui::OccurrenceResults::default();
+        let quadratic_work = crate::search_pattern::count_occurrence_work(|| {
+            for index in 0..count {
+                quadratic.clear();
+                assert!(quadratic.append_row(7, &text[index * 7..], &matcher));
+            }
+        });
+        assert!(
+            quadratic_work > budget,
+            "quadratic scan examined {quadratic_work} units"
+        );
+        assert_eq!(quadratic.occurrences.len(), 1);
+        assert_eq!(quadratic.paint_spans, [(0, 6)]);
+    }
 }
 
 fn document() -> String {
