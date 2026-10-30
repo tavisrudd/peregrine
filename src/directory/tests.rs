@@ -1936,11 +1936,11 @@ fn content_excerpts_align_with_a_responsive_gap_and_unicode_match_offsets() {
 
 #[test]
 fn fifo_ignore_does_not_block_directory_scan() {
-    use std::os::unix::ffi::OsStrExt;
+    use std::os::unix::fs::OpenOptionsExt;
     let tree = Tree::new();
     tree.file("visible.rs");
-    let fifo = std::ffi::CString::new(tree.0.join(".gitignore").as_os_str().as_bytes()).unwrap();
-    assert_eq!(unsafe { libc::mkfifo(fifo.as_ptr(), 0o600) }, 0);
+    let fifo = tree.0.join(".gitignore");
+    crate::loading::fifo(&fifo);
     let root = tree.0.clone();
     let (send, recv) = std::sync::mpsc::channel();
     let job = crate::worker::WorkerJob::spawn("fifo ignore scan", move |permit| {
@@ -1948,10 +1948,35 @@ fn fifo_ignore_does_not_block_directory_scan() {
             .unwrap();
         Ok(())
     });
-    assert!(recv
-        .recv_timeout(std::time::Duration::from_secs(3))
-        .unwrap());
-    drop(job);
+    let result = recv.recv_timeout(std::time::Duration::from_secs(3));
+    let drained = if result.is_err() {
+        // Release a broken blocking open before asserting the timeout. The
+        // nonblocking writer succeeds only when the reader has opened the FIFO.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
+        loop {
+            if let Ok(writer) = fs::OpenOptions::new()
+                .write(true)
+                .custom_flags(libc::O_NONBLOCK)
+                .open(&fifo)
+            {
+                drop(writer);
+                break;
+            }
+            if std::time::Instant::now() >= deadline {
+                break;
+            }
+            std::thread::yield_now();
+        }
+        recv.recv_timeout(std::time::Duration::from_secs(3)).is_ok()
+    } else {
+        true
+    };
+    if drained {
+        job.wait_result().unwrap();
+    } else {
+        drop(job);
+    }
+    assert!(result.expect("FIFO blocked the directory scan"));
 }
 
 #[test]
