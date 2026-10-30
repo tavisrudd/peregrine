@@ -806,6 +806,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-29 Thu 21:12] [[file:../C771/index.org][C771]] — d4956ebf 0c8e601a
 - [2026-10-29 Thu 21:25] [[file:../C975/index.org][C975]] — ff17af09
 - [2026-10-30 Fri 07:30] [[file:../C698/index.org][C698]] — 0d8187d3; landed on supervisor diff check (cfg(test)-only counters, plan reviewed by codex-3)
+- [2026-10-30 Fri 07:47] [[file:../C684/index.org][C684]] — 4f901011 572aba85; reviewed by codex-3, test-only fix round on supervisor diff check; theme A-B-A window filed as C978
 * meta
 :PROPERTIES:
 :LANE:     org-view

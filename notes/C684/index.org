@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C684
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C668 follow-up: a tree summoned before the background tree-width render finishes renders the same width again in its stage
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,13 @@
 :END:
 :CLOCK:
 CLOCK: [2026-10-21 Wed 17:54]--[2026-10-21 Wed 17:55] => 0:01
+CLOCK: [2026-10-29 Thu 21:39]--[2026-10-29 Thu 21:39] => 0:00
+CLOCK: [2026-10-29 Thu 21:41]--[2026-10-29 Thu 21:41] => 0:00
+CLOCK: [2026-10-29 Thu 21:42]--[2026-10-29 Thu 21:42] => 0:00
+CLOCK: [2026-10-29 Thu 21:42]--[2026-10-29 Thu 21:42] => 0:00
+CLOCK: [2026-10-29 Thu 21:42]--[2026-10-29 Thu 21:59] => 0:17
+CLOCK: [2026-10-29 Thu 22:00]--[2026-10-29 Thu 22:54] => 0:54
+CLOCK: [2026-10-30 Fri 07:22]--[2026-10-30 Fri 07:46] => 0:24
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -27,6 +34,52 @@ CLOCK: [2026-10-21 Wed 17:54]--[2026-10-21 Wed 17:55] => 0:01
 - Card state TODO → STARTED [2026-10-29 Thu 21:38]
   Agent: opus-5.5-medium
   Session-ID: 84be6448-81b9-4be4-a2f9-cd434ff66c9a
+- Clock-in [2026-10-29 Thu 21:39]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18b1a-7841-7e31-8e22-83407843970d
+- Clock-out [2026-10-29 Thu 21:39]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18b1a-7841-7e31-8e22-83407843970d
+- Clock-in [2026-10-29 Thu 21:41]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18a43-449d-7523-ad67-6bb635288205
+- Clock-out [2026-10-29 Thu 21:41]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18a43-449d-7523-ad67-6bb635288205
+- Clock-in [2026-10-29 Thu 21:42]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18b1a-7841-7e31-8e22-83407843970d
+- Clock-out [2026-10-29 Thu 21:42]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18b1a-7841-7e31-8e22-83407843970d
+- Clock-in [2026-10-29 Thu 21:42]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18a43-449d-7523-ad67-6bb635288205
+- Clock-out [2026-10-29 Thu 21:42]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18a43-449d-7523-ad67-6bb635288205
+- Clock-in [2026-10-29 Thu 21:42]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18b1a-7841-7e31-8e22-83407843970d
+- Clock-out [2026-10-29 Thu 21:59]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18b1a-7841-7e31-8e22-83407843970d
+- Clock-in [2026-10-29 Thu 22:00]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18b1a-7841-7e31-8e22-83407843970d
+- Clock-out [2026-10-29 Thu 22:54]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18b1a-7841-7e31-8e22-83407843970d
+- Clock-in [2026-10-30 Fri 07:22]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18b1a-7841-7e31-8e22-83407843970d
+- Clock-out [2026-10-30 Fri 07:46]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18b1a-7841-7e31-8e22-83407843970d
+- Card state STARTED → DONE [2026-10-30 Fri 07:47]
+  Note: 4f901011 572aba85; reviewed by codex-3, test-only fix round on supervisor diff check; theme A-B-A window filed as C978
+  Agent: opus-5.5-medium
+  Session-ID: cfea7444-6577-4326-a3a6-4a8675e1ae13
 :END:
 #+title: C684 — Tree show waits for an in-flight tree-width render
 #+date: 2026-10-19
@@ -85,18 +138,18 @@ worker-pool changes, and retaining window point, viewport or search state in the
 cache.
 
 Done when:
-- [ ] A regression fails on main with an acknowledged, gated prewarm producer:
+- [X] A regression fails on main with an acknowledged, gated prewarm producer:
   summon the tree while it owns the same key; both jobs use one actual
   row-render production and adopt identical shared rows after release. Count row
   production, not reflow bookkeeping that each window still needs.
-- [ ] Rows, source correspondence and point/viewport placement equal a fresh
+- [X] Rows, source correspondence and point/viewport placement equal a fresh
   render. A different width, folds, drawers, prepared revision or theme cannot
   join the wrong job.
-- [ ] Cancelled/failed prewarming releases the reservation; the foreground
+- [X] Cancelled/failed prewarming releases the reservation; the foreground
   worker can produce the key normally. Cancelling the foreground waiter does not
   cancel a surviving prewarm owner. Cache capacity remains bounded and no UI
   thread blocks.
-- [ ] Private-terminal checks at 100 and 54 columns, with opened screenshots,
+- [X] Private-terminal checks at 100 and 54 columns, with opened screenshots,
   cover early tree show, hide/show, resize during prewarming and closing the
   buffer; phone layout starts no unnecessary side-by-side prewarm.
 
@@ -105,29 +158,209 @@ cancelled window alive, foreground waiting deadlocks with low-priority
 production, or sharing needs another cache implementation. Record the exact
 ownership/key counterexample rather than changing worker scheduling.
 
-* TODO Producer reservation
+* DONE Producer reservation
 :PROPERTIES:
 :ID: org:01a156c3-e2ac-718d-b102-7f4e0e1b3148
 :ADDED: [2026-10-19 Mon 17:44]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-30 Fri 07:46] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18b1a-7841-7e31-8e22-83407843970d
+:END:
 
 Route both retained document producers through the existing equal-key worker preparation protocol.
 
-* TODO Cancellation and identity
+** Plan
+:PROPERTIES:
+:ID: org:01a18b1d-9f0d-70fb-89b1-070c5e553374
+:ADDED: [2026-10-29 Thu 21:42]
+:END:
+- Existing owners: =RetainedCache::prepare= serializes equal worker keys,
+  releases failed reservations and bounds capacity; =get= is the nonblocking
+  UI probe. Source projections already use this protocol. Document geometry
+  uses =with_retained_literals= and tree prewarming uses
+  =spawn_tree_width_render=; both currently render independently.
+- =StageSlot= owns the geometry producer as a real =WorkerJob<App>=. Replace
+  the detached producer in =spawn_view_update= with that job and pass its
+  permit into retained construction. Poll its result through the existing stage
+  admission and subsequent preparation, retaining receiver-based stages for
+  other producers. Extend =StageSlot::cancel= to cancel both owned jobs; stage
+  replacement or drop drops the producer job and cancels its permit. A waiter
+  exits the cache wait without cancelling the independent prewarm owner. The
+  supervisor approved =src/tui/preparation/geometry.rs= for this ownership
+  change only.
+- Extend the one shared =RetainedCache::prepare= reservation through a common
+  document render production path for both workers. Retain the existing key,
+  ready-only UI probe and geometry installation; keep point, viewport and
+  publication applicability outside cached rows. No UI or synchronous preview
+  path waits, and the previous complete view remains visible while pending.
+- Add a scoped typed gate after prewarm reservation. Summon the tree while it
+  is held and prove UI return, then release it and count actual row renders
+  and shared adoption; the control must count two productions on main. Cover
+  owner failure and cancellation, waiter cancellation, distinct keys and
+  capacity. Compare rows and source correspondence with a fresh render, and
+  independently compare point and viewport placement.
+- Run focused and workspace checks, the pinned fast guard, and private terminal
+  checks at both widths. Update the two ownership descriptions and record the
+  results on the relevant tasks. Work the tasks in order and stop at each gate.
+
+** Plan review 2026-10-29
+:PROPERTIES:
+:ID: org:01a18b1d-2853-7519-b738-bc3aa6b570e0
+:ADDED: [2026-10-29 Thu 21:41]
+:END:
+Verdict: fix the producer-lifetime plan first; one defect. No builds or
+measurements were run.
+
+1. P2, Plan's cancellable-worker-ownership step:
+   [[file-rev:9d163c7a:src/tui/preparation.rs::45][spawn_view_update]] starts a detached spawn_named producer and returns
+   only its receiver. It constructs with_retained_literals before publication.
+   The WorkerPermit in
+   [[file-rev:9d163c7a:src/tui/preparation/geometry.rs::164][StageSlot::start]] belongs to the later preparation of the already received App, so it
+   cannot cancel an equal-key wait inside that construction. Replacing the
+   ready probe with prepare without a real lifetime owner would leave that
+   wait/production alive after the stage is abandoned. The Plan leaves this
+   known boundary to investigation. Name the cancellable geometry producer
+   owner and its cancellation/drop path before coding; if that is StageSlot,
+   request its geometry.rs scope explicitly. Keep one reservation mechanism
+   and no fabricated/noncancelling permit or detached relay owner.
+
+The cache route is otherwise correct: both document producers must reserve
+the identical render key through RetainedCache::prepare, with one production
+closure and immutable shared rows. Keep ready-only get/adoption on the UI;
+never call prepare or wait for the prewarm job from the UI or a preview's
+synchronous path. Preserve the previous complete view while a worker is
+pending. Window geometry, point, viewport and publication applicability remain
+outside cached rows. Do not add a second busy flag, promise or reservation.
+
+The acknowledged gate must hold the prewarm after it owns the reservation,
+then summon the tree and prove the UI returns while that gate remains held.
+After release, count one actual row-render production and shared adoption,
+not each window's reflow bookkeeping. That control must count two productions
+on main. Compare rows and source correspondence with a fresh render and
+point/viewport placement independently. Keep distinct-input cases and capacity
+bounds; prove owner failure/cancellation releases its slot and cancelling a
+waiter leaves a surviving owner intact. Use scoped typed test gates and the
+existing cache fixtures, with no production-visible polling side channel.
+
+** Plan review 2026-10-29 revision
+:PROPERTIES:
+:ID: org:01a18b1d-e5dc-7106-a060-4eff1b758ed4
+:ADDED: [2026-10-29 Thu 21:42]
+:END:
+Verdict: accept the revised Plan; the producer-lifetime defect is resolved,
+with zero new defects. No builds or measurements were run.
+
+StageSlot now owns the real geometry producer WorkerJob and passes that job's
+permit into retained construction. Explicit cancellation covers producer and
+subsequent preparation; stage replacement/drop cancels through owned job
+lifetime. Thus abandoning a geometry waiter stops its equal-key cache wait
+without cancelling the independent prewarm owner. Polling and installation
+remain nonblocking on the UI, with no fabricated permit or detached relay.
+The newly approved geometry.rs scope covers this ownership change.
+
+Both producers still use RetainedCache::prepare as the sole reservation
+mechanism. The added scoped gate and production-count control preserve the
+previous review's cancellation, UI-return and shared-adoption conditions.
+
+** Evidence
+:PROPERTIES:
+:ID: org:01a18b2c-ec74-749f-a6c4-a169a04ac957
+:ADDED: [2026-10-29 Thu 21:58]
+:END:
+The +0.022% desktop document guard result is accepted as code-layout noise.
+
+
+The gated row-render control on the assigned base revision counted two
+productions while prewarming owned the width and the tree was summoned. The
+candidate counted one and shared the same retained rows. Cancelling the stage
+waiter left the prewarm alive; cancelling the prewarm let the foreground
+produce. An in-flight different width completed independently. The cache and
+geometry focused suites passed. The full workspace and clippy pass on the
+rebased tip =572aba85=; =4f901011= contains the production fix.
+
+** Pre-existing theme limit
+:PROPERTIES:
+:ID: org:01a18b2d-c349-77bf-9aa0-a8172786c420
+:ADDED: [2026-10-29 Thu 21:59]
+:END:
+
+Equal reservation keys do not prove equal output across a concurrent theme
+change. The prototype captures =RenderKey.theme= before entering the cache
+producer. The active theme in
+[[file-rev:9d163c7a:src/tui/faces.rs][faces]] is a process-wide atomic pointer;
+[[file-rev:9d163c7a:src/render.rs][the renderer]] reads active theme settings and
+faces during rendering. For example, reserve a key under theme A, switch to B
+before those reads, then switch back to A before publication. The worker can
+publish rows containing B's styles under the A key; an A waiter can adopt
+those rows. A final generation comparison alone cannot detect the A-B-A case.
+The existing geometry applicability check does not establish a theme snapshot
+for the render producer.
+
+On the assigned base, the tree-width job renders before capturing its retained
+key. It can render under B and capture A after the switch back, yielding the
+same mismatch. The supervisor confirmed this is a pre-existing limit and will
+file separate work to carry a theme snapshot through rendering. This card
+continues without changing theme ownership. The gated control on the base
+counted two row productions; the candidate counted one.
+
+** State at stop
+:PROPERTIES:
+:ID: org:01a18b5f-6f2d-7615-8a62-9da6f184d2d6
+:ADDED: [2026-10-29 Thu 22:54]
+:END:
+
+Implementation, focused checks and full workspace pass are in =c920870d=.
+The fast guard reports a 0.022% desktop document instruction regression.
+The supervisor accepted the guard result under the recorded noise floor.
+
+** Review response
+:PROPERTIES:
+:ID: org:01a18d42-be0d-70be-bba7-efb631e3463b
+:ADDED: [2026-10-30 Fri 07:42]
+:END:
+
+The gate and shared tree-stage fixtures now live in the external test module.
+The existing overlap, cancellation and parity assertions remain in place.
+
+* DONE Cancellation and identity
 :PROPERTIES:
 :ID: org:01a16121-43d5-7648-bcda-1a23eb9b71a2
 :ADDED: [2026-10-21 Wed 18:02]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-30 Fri 07:46] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18b1a-7841-7e31-8e22-83407843970d
+:END:
 
 add gated overlap, failure and different-key regressions with actual row-production counts.
 
-* TODO Adoption parity
+* DONE Adoption parity
 :PROPERTIES:
 :ID: org:01a16121-43d5-7648-bcda-1a22ca016404
 :ADDED: [2026-10-21 Wed 18:02]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-30 Fri 07:46] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18b1a-7841-7e31-8e22-83407843970d
+:END:
 
 verify geometry/position parity and terminal tree transitions, then update the two ownership descriptions.
+
+** Validation
+:PROPERTIES:
+:ID: org:01a18b35-1cc7-71fa-99c4-a818761bb9d4
+:ADDED: [2026-10-29 Thu 22:07]
+:END:
+
+The gated candidate shares rows with the prewarm. A fresh render has the same
+rows, source boundary mapping and point/viewport placement. Private terminal
+checks at 100 and 54 columns showed the expected side-by-side and tree-only
+layouts, hide/show and buffer closure. An early resize after the first frame
+remained usable; the test gate supplies deterministic overlap evidence.
 
 * COMMENT grooming
 :PROPERTIES:
@@ -140,3 +373,53 @@ verify geometry/position parity and terminal tree transitions, then update the t
 :ADDED: [2026-10-21 Wed 18:02]
 :END:
 Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.
+
+** Review 2026-10-30
+:PROPERTIES:
+:ID: org:01a18d39-b1b7-7183-ada1-cf9f40b639ff
+:ADDED: [2026-10-30 Fri 07:32]
+:END:
+Verdict: =c920870d= fix first; one test-architecture defect.
+
+1. P2, [[file-rev:c920870d:src/tui/document_view/projection/tests.rs::347][overlap test setup]]
+   and the cancelled-owner case at line 475 duplicate the existing show_tree
+   fixture's toggle/fit/stage setup instead of extending it for a held stage.
+   Gate attempt-wait and release protocols are also repeated at lines 357,
+   375, 452 and 483, and stage draining repeats the existing fixture loops.
+   This leaves several implementations of the same setup/handshake, with
+   inconsistent failure handling. Extend the existing fixture into shared
+   nonblocking begin-show and stage-completion operations, and give the gate
+   one wait/release owner. Keep every overlap/cancellation/parity assertion.
+   Put the RenderGate fixture and its synchronization implementation in the
+   external test module, with a cfg(test)-only re-export for instrumentation,
+   rather than retaining the fixture implementation in projection.rs.
+
+The production route satisfies the accepted design. Both producers use the
+same retained construction and RetainedCache::prepare reservation; no second
+busy flag or cache appears. StageSlot owns the real geometry producer job,
+cancels it explicitly and by dropped ownership, and polls before the existing
+provenance/admission path. Only workers can enter the prepare wait. The UI
+keeps its ready-only probe and previous rows. Waiter cancellation does not
+cancel the low-priority owner, and failed/cancelled ownership releases through
+the existing cache guard. Existing cache tests cover error release and bounded
+capacity; the overlap tests cover the real document producers and another
+width. Key construction retains folds, drawers, section/prepared identity and
+render settings. The separately recorded C978 theme A-B-A limit is excluded
+from this branch's findings.
+
+The gate counts actual render_rows production, rather than window reflow
+bookkeeping. The recorded base control counts two productions; the candidate
+asserts one, shared row identity, fresh-render text and source-line parity,
+position boundary correspondence and independent point/viewport placement.
+The base control was not rebuilt by the reviewer. Existing ready-key cases
+retain distinct folds/drawers/preparation coverage and phone prewarm exclusion.
+
+Reviewer debug build and diff whitespace checks passed. Private terminal
+checks at 100 and 54 columns exercised early show, hide/show, resize and the
+named buffer-close command. Opened screenshots showed the side-by-side tree
+and contents at desktop width and the focused tree alone at phone width;
+resize preserved the focused pane and remained usable. Both viewers and
+private servers exited. Deterministic in-flight overlap is supplied by the
+test gate, not claimed from terminal timing. The worker records focused and
+full workspace success on this commit. The accepted +0.022% fast-guard result
+was not remeasured.
