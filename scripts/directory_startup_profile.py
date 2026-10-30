@@ -606,16 +606,16 @@ class ReadinessTests(unittest.TestCase):
         self.assertFalse(tree_initial_counts_visible("Search: \n├ 000-preview.org"))
 
     def test_picker_readiness_distinguishes_reused_source_from_fresh_preview(self):
-        initial = "header\nOV_SOURCE_C448\n1/1000 Find file:"
+        initial = "header\nDISPLAYED_SOURCE_MARKER\n1/1000 Find file:"
         fresh = "header\nOV_PREVIEW_000000\n2/1000 Find file:"
-        stale_and_fresh = "OV_SOURCE_C448\n" + fresh
-        self.assertTrue(picker_initial_ready(initial, 1_000, "OV_SOURCE_C448"))
-        self.assertFalse(picker_initial_ready(initial, 1_001, "OV_SOURCE_C448"))
-        self.assertFalse(picker_initial_ready(fresh, 1_000, "OV_SOURCE_C448"))
+        stale_and_fresh = "DISPLAYED_SOURCE_MARKER\n" + fresh
+        self.assertTrue(picker_initial_ready(initial, 1_000, "DISPLAYED_SOURCE_MARKER"))
+        self.assertFalse(picker_initial_ready(initial, 1_001, "DISPLAYED_SOURCE_MARKER"))
+        self.assertFalse(picker_initial_ready(fresh, 1_000, "DISPLAYED_SOURCE_MARKER"))
         self.assertTrue(picker_fresh_preview_ready(
-            fresh, 1_000, "OV_PREVIEW_000000", "OV_SOURCE_C448"))
+            fresh, 1_000, "OV_PREVIEW_000000", "DISPLAYED_SOURCE_MARKER"))
         self.assertFalse(picker_fresh_preview_ready(
-            stale_and_fresh, 1_000, "OV_PREVIEW_000000", "OV_SOURCE_C448"))
+            stale_and_fresh, 1_000, "OV_PREVIEW_000000", "DISPLAYED_SOURCE_MARKER"))
 
     def test_counters_record_enabled_fraction_and_reject_multiplexing(self):
         with tempfile.TemporaryDirectory() as temporary:

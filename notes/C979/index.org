@@ -233,10 +233,15 @@ Gate:
 The user settled the naming on 2026-10-30; the result is the table in
 [[id:org:01a18df4-5e61-76a9-982b-194e4aa3d5f9][the decided names]].
 
-* TODO Name test variables by purpose
+* DONE Name test variables by purpose
 :PROPERTIES:
 :ID: org:01a18e18-5573-731d-a426-01fec737891f
 :ADDED: [2026-10-30 Fri 11:35]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-30 Fri 12:25] \\
+  Agent: opus-5.5-medium
+  Session-ID: 0c099097-862c-47d5-8231-ea0c1ca4ded6
 :END:
 
 Several test and profiling environment variables are named after the card
@@ -248,6 +253,15 @@ that added them instead of what they set: the =OV_C631_*= family and
 scripts. Give each a name that says what it controls, and update the docs
 and open cards that name them. One commit, before the rename, so the rename
 carries only purpose-named variables.
+
+Done: the highlight spike's variables use an =OV_TS_SPIKE_= prefix named for
+what they set (=FILE=, =LINE=, =REPS=, =FIRST_USE_CASE=, =PARTIAL_CASE=,
+=COMPILE_CASE=, =PARSE_FILES= and the rest), the frame recovery replay switch
+is =OV_RECOVERY_REPLAY= with a =RECOVERY_REPLAY= output marker, and the
+directory fixture's text marker is the plain =DISPLAYED_SOURCE_MARKER=, which
+changes that fixture's content digest so it is generated once more. The
+spike's test function names keep their card numbers, and closed cards and
+dated reports keep the old names as history.
 
 * TODO Rename the org-view repository
 :PROPERTIES:

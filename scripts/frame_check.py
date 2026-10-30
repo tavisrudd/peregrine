@@ -1271,11 +1271,11 @@ def check_terminal_scroll_parity(binary: Path, document: Path, width: int, heigh
 
 def check_failed_recovery(test_binary: Path) -> list[str]:
     """Replay the real fixture's interrupted output through the shared decoder."""
-    env = {**os.environ, "OV_C792_RECOVERY_REPLAY": "1"}
+    env = {**os.environ, "OV_RECOVERY_REPLAY": "1"}
     result = subprocess.run(
         [str(test_binary), "--exact", "tui::frame_state::tests::failed_scroll_recovery_resets_before_retrying",
          "--nocapture"], capture_output=True, text=True, env=env, check=True)
-    match = re.search(r"C792_RECOVERY ([0-9a-f]+) ([0-9a-f]+)", result.stdout)
+    match = re.search(r"RECOVERY_REPLAY ([0-9a-f]+) ([0-9a-f]+)", result.stdout)
     if match is None:
         return ["recovery fixture did not export its terminal output"]
     snapshots = []

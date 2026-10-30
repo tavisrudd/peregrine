@@ -62,7 +62,7 @@ def _entries(file_count: int) -> tuple[list[str], list[tuple[str, str]]]:
     distribution = _file_distribution(file_count)
     files: list[tuple[str, str]] = [
         ("000-preview.org", f"* Startup preview\n{PREVIEW_MARKER}\n"),
-        ("source.org", "* Displayed source\nOV_SOURCE_C448\n"),
+        ("source.org", "* Displayed source\nDISPLAYED_SOURCE_MARKER\n"),
     ]
     next_id = 1
     for _ in range(distribution["wide"]):
@@ -102,7 +102,7 @@ def _manifest(root: Path, file_count: int, directories: list[str],
         "invocation_dir": str((root / "wide" / "w00").resolve()),
         "source": str((root / "source.org").resolve()),
         "preview": str((root / "000-preview.org").resolve()),
-        "source_marker": "OV_SOURCE_C448",
+        "source_marker": "DISPLAYED_SOURCE_MARKER",
         "preview_marker": PREVIEW_MARKER,
         "accepted_files": file_count,
         "accepted_directories": accepted_directories,
