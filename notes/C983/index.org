@@ -92,6 +92,19 @@ Sites, at revision =5ac75621=:
 | =src/tui/document_outline.rs= | =:ID:= value                            |
 | =src/import_guard.rs=         | rename after =as =                      |
 
+Run-time risk today: no reachable panic. Each slice follows a match of an
+all-ASCII prefix on the same text, so the cut always lands on a character
+boundary and inside the line; the =get(8..)= sites in =src/render/code.rs=
+return =None= rather than panic. In two places the guard lives in another
+function: the block kind in =render_block= ([[file-rev:5ac75621:src/render/fused.rs][fused.rs]]) relies on
+=block_name= having matched the line, and the block kind near the end of the
+plain renderer ([[file-rev:5ac75621:src/render.rs][render.rs]]) relies on the block scanner having
+found a block there. If a guard and its slice drift apart, as the rename
+showed they can, a short line or a multibyte character at the cut would
+panic the viewer. Those two sites take the remainder from the shared helper
+and fall back to the default kind when it returns =None=, so the guard and
+the slice can no longer disagree.
+
 Out of scope: numbers that are not a keyword's length, such as date-format
 positions in the modeline, byte widths, buffer sizes and one-character
 skips after a single-character check.
