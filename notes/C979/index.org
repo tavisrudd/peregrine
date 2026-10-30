@@ -1,0 +1,274 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C979
+:LANE:     org-view
+:TODO_STATE: WAITING
+:MODE:     CONTRACT
+:ORIGIN:   User request 2026-10-30: rename org-view / ov to peregrine / p, with pere as the long command
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 0c099097-862c-47d5-8231-ea0c1ca4ded6
+:ID: org:01a18df2-856a-717f-b30d-0fbc33bf5bfc
+:ADDED: [2026-10-30 Fri 10:54]
+:END:
+:LOGBOOK:
+- Card state TODO → WAITING [2026-10-30 Fri 10:56]
+  Note: naming details need user confirmation
+  Agent: opus-5.5-medium
+  Session-ID: 0c099097-862c-47d5-8231-ea0c1ca4ded6
+:END:
+#+title: C979 — Rename org-view to peregrine
+#+date: 2026-10-30
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a18df2-856a-717f-b30d-0fbbfebd5815
+:ADDED: [2026-10-30 Fri 10:54]
+:END:
+
+Global: the product name, its commands, and every place the name
+appears as an identifier, path or file syntax.
+
+Today the project is called org-view. Its package and main binary are
+=org-view=, the command people type is =ov=, the tmux picker helper is
+=ov-tmux-pick=, the leaf crates are =ov-render=, =ov-text= and =ov-input=,
+environment variables use the =OV_= prefix, and the configuration, state and
+cache directories are named =org-view=. The name also appears in file syntax
+that other repositories write: the =#+BEGIN: ov-query= dynamic block and the
+=#+ov_survey:= keyword. The =c= card tool in =~/src/agentic-workflow= launches
+=ov= to present Org views and speaks to it through JSON-RPC request IDs
+prefixed =ov:= and the =user.ov.origin= extended attribute. The tavis-nix
+repository launches =ov-tmux-pick= from its tmux popup and answers
+=--ov-editor-describe= in =tr-edit=.
+
+The user is renaming the project to peregrine, with =pere= as the long
+command and =p= as the short one. The new name has approved logo art (a
+truecolor falcon with a "PEREGRINE" wordmark) waiting in
+=~/.cache/org-view/peregrine-art/2026-10-18-slate-moustache/=. The current
+short name also collides with an existing program: nixpkgs ships the =ov=
+terminal pager at =bin/ov=.
+
+The target is one coordinated switch: the new names everywhere live, the
+old ones gone (no aliases or migrations, per the product direction in
+=AGENTS.md=), the =c= tool and tavis-nix updated in the same wave, and the
+deployed profile providing the new commands.
+
+Reuse: [[file-rev:9f897194:scripts/deploy.sh][the deploy script]] already guards which profile entry it
+upgrades; [[file-rev:9f897194:scripts/fast-deploy.sh][the preview deploy]] names its entries in one place; the
+[[file-rev:9f897194:flake.nix][flake]] takes the package name from =Cargo.toml= and creates the =ov=
+symlink and =ov-tmux-pick= wrapper.
+
+Origin: user request, 2026-10-30.
+
+** Name clash check
+:PROPERTIES:
+:ID: org:01a18df4-5e61-76a9-982b-1950fd114b88
+:ADDED: [2026-10-30 Fri 10:56]
+:END:
+
+Checked on 2026-10-30. No blocking clash was found.
+
+| Name        | Finding                                                                                                   |
+|-------------+-----------------------------------------------------------------------------------------------------------|
+| =p=         | No nixpkgs package installs a top-level =bin/p= (checked with the nix-index file database).               |
+|             | plan9port ships the Plan 9 pager =p= under =plan9/bin=; it clashes only if =$PLAN9/bin= is put on =PATH=. |
+|             | Nothing named =p= on this host's =PATH=, and no shell alias or function named =p= in the dotfiles.        |
+|             | Other uses (an old Python version manager called =p=) are not packaged here.                              |
+| =pere=      | No package, binary or crate uses it.                                                                      |
+| =peregrine= | No nixpkgs package or binary. The crates.io name is held by an unrelated placeholder (=0.0.0=).           |
+|             | That only matters if the crate is ever published; the workspace package can still be called =peregrine=.  |
+
+The single-letter =p= follows the same pattern as the =c= card tool. The
+risk to watch is a future =$PLAN9/bin= on =PATH= or a shell framework that
+defines a =p= alias.
+
+** Footprint
+:PROPERTIES:
+:ID: org:01a18df4-5e61-76a9-982b-194fe04f711c
+:ADDED: [2026-10-30 Fri 10:56]
+:END:
+
+Where the name appears, at revision =9f897194=:
+
+- Rust: the package name in =Cargo.toml=, clap command and =bin_name=
+  strings in [[file-rev:9f897194:src/cli.rs][the command-line entry]] and
+  [[file-rev:9f897194:src/tmux_pick.rs][the tmux picker]], the =org-view:= prefix on diagnostics, worker
+  thread names (=ov-pool=, =ov-lsp-reader= and others), and the
+  =.git/org-view-commit= cache directory in [[file-rev:9f897194:src/mode.rs][the mode loader]].
+- Leaf crates =ov-render=, =ov-text= and =ov-input=: directory names, package
+  names and several hundred =ov_render=-style paths in =use= statements.
+- Environment variables: many distinct =OV_= names. Thirteen are documented
+  for users in =README.md= (for example =OV_EDITOR=, =OV_FACES=,
+  =OV_PICK_COMMAND=); the rest are test, bench and profiling knobs, plus the
+  shared build lock =OV_BUILD_LOCK=.
+- Directories: =$XDG_CONFIG_HOME/org-view= in [[file-rev:9f897194:src/paths.rs][paths]] and
+  [[file-rev:9f897194:src/tui/bootstrap.rs][bootstrap]], =$XDG_STATE_HOME/org-view= with =org-view.jsonl= in
+  [[file-rev:9f897194:src/tui/disk_log.rs][the disk log]], and =~/.cache/org-view=, which holds the build lock,
+  retained binaries, measurement locks, the Codex worktrees and the logo art.
+- Org file syntax: =#+BEGIN: ov-query= in [[file-rev:9f897194:src/query/parse.rs][the query parser]] and
+  =#+ov_survey:= in the mode loader. Both are written in the agentic-workflow
+  notes and in this repository's notes.
+- Shell: bash function names =_ov_*= and =_OV_*= in =shell/=, and the
+  installed =share/org-view/shell= path that users source.
+- Build and deploy: the flake's =ov= symlink, =ov-tmux-pick= wrapper and
+  =share/doc/org-view=; the =org-view= and =org-view-preview= profile entries
+  in the deploy scripts; the =Makefile= test target =--bin org-view=;
+  scripts that name retained binaries =org-view-<rev>-native=.
+- Browser demo: =browser-demo/= package names, checks and README.
+- Docs: =README.md=, =AGENTS.md=, =performance.org= and every
+  =docs/context= file name the commands.
+- Cards: every card's meta drawer carries =:LANE: org-view=, the lane lives
+  in =notes/org-view/=, and closed cards and dated reports mention =ov= and
+  absolute =~/src/org-view/= paths throughout.
+- agentic-workflow: =c= finds the viewer as =ov= on =PATH=
+  (=cards/src/output.rs=, the =--ov= option in =cards/src/cli.rs=), uses the
+  =user.ov.origin= extended attribute in the FUSE provider and =ov:= request
+  IDs in its tests, and its docs (=ORG-CARDS.org=, =docs/context/cli.org=,
+  =README.md=) name =ov=. Its notes hold several hundred absolute
+  =~/src/org-view/= links.
+- tavis-nix: =bin/tmux-insert-files-popup= runs =ov-tmux-pick=, =bin/tr-edit=
+  answers =--ov-editor-describe=, =AGENTS.md= tells agents to use =ov=, and
+  =.c.toml= lists =../org-view= as a root. The sessions repository's
+  =.c.toml= lists the same root.
+- Outside any repository: the bare remote =nano:git-repos-bare/org-view= and
+  the Nix profile entry names.
+
+** Proposed names
+:PROPERTIES:
+:ID: org:01a18df4-5e61-76a9-982b-194e4aa3d5f9
+:ADDED: [2026-10-30 Fri 10:56]
+:END:
+
+These are recommendations for the user to confirm in the decision task.
+
+| Today                                     | Proposed                                      |
+|-------------------------------------------+-----------------------------------------------|
+| package and main binary =org-view=        | package =peregrine=, binary =pere=            |
+| short command =ov=                        | =p= (symlink to =pere=)                       |
+| =ov-tmux-pick=                            | =pere-tmux-pick=                              |
+| crates =ov-render=, =ov-text=, =ov-input= | =pere-render=, =pere-text=, =pere-input=      |
+| =OV_= environment prefix                  | =PERE_= (=P_= is too short to be unambiguous) |
+| =#+BEGIN: ov-query=, =#+ov_survey:=       | =#+BEGIN: pere-query=, =#+pere_survey:=       |
+| =org-view:= diagnostic prefix             | =pere:=                                       |
+| config, state, cache directories          | =peregrine=                                   |
+| =user.ov.origin=, =ov:= request IDs       | =user.pere.origin=, =pere:=                   |
+| =--ov-editor-describe=                    | =--pere-editor-describe=                      |
+| lane =org-view=                           | lane =peregrine=                              |
+| repository =~/src/org-view=               | =~/src/peregrine=, old path kept as a symlink |
+
+The symlink at the old repository path is not a product shim: it keeps the
+historical absolute links in closed cards and dated reports of all three
+repositories resolving, since those records are not rewritten.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a18df2-856a-717f-b30d-0fba0c296612
+:ADDED: [2026-10-30 Fri 10:54]
+:END:
+
+Allowed paths: the whole org-view repository except closed cards and dated
+reports, which are history and keep the old name; in agentic-workflow, =c=
+source, tests and live docs plus its open cards; in tavis-nix, the two
+launcher scripts, =AGENTS.md= and =.c.toml=; the sessions repository's
+=.c.toml=.
+
+Timing: the rename touches nearly every source file, so it runs when no
+Codex worker or worktree branch is in flight. Any branch still open at that
+point is rebased onto the renamed main by its owner.
+
+Gate:
+- the workspace builds and the full workspace tests, clippy and =cargo fmt
+  --check= pass under the new names;
+- =rg -w 'ov|org-view|OV_[A-Z_]+'= over source, scripts, shell, flake and
+  live docs finds only intentional historical mentions;
+- =make deploy= installs a =peregrine= profile entry that provides =pere=, =p=
+  and =pere-tmux-pick=, and the old =org-view= entry is removed;
+- =c 979=, =c next --pretty= and the tmux file popup work against the
+  deployed binary, checked in a private tmux server at desktop and phone
+  width.
+
+* WAITING Confirm naming details
+:PROPERTIES:
+:ID: org:01a18df2-856a-717f-b30d-0fb9c127a217
+:ADDED: [2026-10-30 Fri 10:54]
+:END:
+:LOGBOOK:
+- State "WAITING"       from "TODO" [2026-10-30 Fri 10:56] \\
+  naming details need user confirmation
+  Agent: opus-5.5-medium
+  Session-ID: 0c099097-862c-47d5-8231-ea0c1ca4ded6
+:END:
+
+The user confirms or changes the table in [[id:org:01a18df4-5e61-76a9-982b-194e4aa3d5f9][the proposed names]]. Open
+questions:
+
+- Is the main binary =pere= with =p= as a symlink, or should =peregrine= also
+  be installed as a command?
+- Rename the lane to =peregrine= (a mechanical change to every card's meta
+  drawer and the lane directory) or keep =org-view= as the lane name?
+- Move the repository directory to =~/src/peregrine= with a symlink at the old
+  path, or keep the directory name?
+- Rename the bare remote on =nano=? That is the user's action.
+
+* TODO Rename the org-view repository
+:PROPERTIES:
+:ID: org:01a18df4-5e61-76a9-982b-194d2b4ef4d7
+:ADDED: [2026-10-30 Fri 10:56]
+:END:
+
+One commit on main, done in a quiet window:
+
+1. Rename the package, binary, crates (directories, package names, =use=
+   paths), clap names, diagnostics, thread names, the commit cache directory
+   and the Org syntax keywords.
+2. Rename the =OV_= environment variables and the shell function prefixes.
+3. Point configuration, state and cache paths at =peregrine=, including the
+   build lock default in =Makefile=, =scripts/guarded-cargo= and the deploy
+   scripts.
+4. Update the flake: =pere= and =p=, =pere-tmux-pick=, =share/peregrine=.
+5. Update =README.md=, =AGENTS.md=, =performance.org=, =docs/=,
+   =browser-demo/= and open cards; leave closed cards and dated reports.
+6. Rename the =#+BEGIN: ov-query= blocks and =#+ov_survey:= keywords in this
+   repository's notes, so the views they drive keep working.
+7. Add the approved logo art from the cache into the repository and use it
+   in =README.md=.
+
+* TODO Update agentic-workflow
+:PROPERTIES:
+:ID: org:01a18df4-5e61-76a9-982b-194cc3219abc
+:ADDED: [2026-10-30 Fri 10:56]
+:END:
+
+One commit in =~/src/agentic-workflow=, landed right after the org-view
+commit: the viewer lookup and =--ov= option become =pere=, the
+=user.ov.origin= attribute and =ov:= request IDs follow the new names, tests
+and docs (=ORG-CARDS.org=, =docs/context/cli.org=, =README.md=,
+=cards/README.md=) are updated, and its notes' =ov-query= blocks and
+=ov_survey= keywords are renamed. Run =python3 -m unittest discover -s tests=
+and the cards crate tests, then =nix profile upgrade c=.
+
+* TODO Update tavis-nix and sessions
+:PROPERTIES:
+:ID: org:01a18df4-5e60-7660-911b-8f8d2fc4a676
+:ADDED: [2026-10-30 Fri 10:56]
+:END:
+
+The tmux popup launcher runs =pere-tmux-pick=, =tr-edit= answers
+=--pere-editor-describe=, =AGENTS.md= names =pere=, and both repositories'
+=.c.toml= roots point at =../peregrine= if the directory moves.
+
+* TODO Move directories and the profile
+:PROPERTIES:
+:ID: org:01a18df4-5e60-7660-911b-8f8c250f7355
+:ADDED: [2026-10-30 Fri 10:56]
+:END:
+
+After the commits land, with no build running:
+
+1. Move =~/.config/org-view=, =~/.local/state/org-view= and
+   =~/.cache/org-view= to =peregrine= names, then run =git worktree repair=
+   for the worktrees that lived in the cache.
+2. Move the repository to =~/src/peregrine= and leave the symlink.
+3. Replace the =org-view= profile entry with =peregrine= and run
+   =make deploy=; remove any =org-view-preview= entry.
+4. Ask the user to rename the bare remote, then update =origin=.

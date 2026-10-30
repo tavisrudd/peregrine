@@ -41,6 +41,10 @@ The user selected C909 (2026-10-23) to follow C894, and the cursor-motion
 pilot group (2026-10-21) to follow the cards in flight. C778 comes first:
 every other member depends on it.
 
+The user requested C979 (2026-10-30), the rename to peregrine; it runs in a
+quiet window once the naming details are confirmed.
+
+- [[file:../C979/index.org][C979 — Rename org-view to peregrine]]
 
 
 ** 1. Real bugs
