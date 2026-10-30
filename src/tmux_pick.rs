@@ -18,8 +18,8 @@ const STATE_BYTES: usize = 64 * 1024;
 
 #[derive(Parser)]
 #[command(
-    name = "ov tmux-pick",
-    bin_name = "ov tmux-pick",
+    name = "pere tmux-pick",
+    bin_name = "pere tmux-pick",
     about = "Pick paths in a tmux popup and insert them into the captured pane without Enter"
 )]
 pub(crate) struct Args {
@@ -197,7 +197,7 @@ fn open_popup(args: Args, permit: &WorkerPermit) -> Result<i32, String> {
         at,
     };
     let scratch = tempfile::Builder::new()
-        .prefix("ov-tmux-")
+        .prefix("pere-tmux-")
         .tempdir()
         .map_err(|error| error.to_string())?;
     let path = scratch.path().join("context.json");
@@ -405,7 +405,7 @@ pub(crate) fn run(
     })
     .wait_result()?;
     let results = if let Some(command) =
-        env::var_os("OV_PICK_COMMAND").filter(|command| !command.is_empty())
+        env::var_os("PERE_PICK_COMMAND").filter(|command| !command.is_empty())
     {
         WorkerJob::spawn_service("tmux-pick", move |permit| {
             external_pick(command, request, permit)

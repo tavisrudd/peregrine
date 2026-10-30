@@ -121,7 +121,7 @@ def main() -> None:
     parser.add_argument("--allow-clears", action="store_true",
                         help="report clears without failing when measuring a retained control")
     args = parser.parse_args()
-    cache = Path.home() / ".cache/org-view"
+    cache = Path.home() / ".cache/peregrine"
     cache.mkdir(parents=True, exist_ok=True)
     for width in args.width or (100, 54, 157):
         for preview in (False, True):

@@ -37,7 +37,7 @@ branch, and cache counters with `perf stat`. Values below are medians. Reproduce
 with:
 
 ```sh
-python3 bench.py --candidate target/release/org-view \
+python3 bench.py --candidate target/release/pere \
   --control /path/to/retained/control-86ffdd8 \
   --headings 5000 --rounds 7 --perf --cache
 ```

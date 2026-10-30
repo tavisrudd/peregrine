@@ -49,9 +49,9 @@ never flash it. Record it as a user decision in the window plan.
 
 The approved art (truecolor peregrine with the PEREGRINE wordmark, in large,
 medium and small sizes, with 256-colour and ASCII fallbacks) is in
-=~/.cache/org-view/peregrine-art/2026-10-18-slate-moustache/=, outside the
+=~/.cache/peregrine/peregrine-art/2026-10-18-slate-moustache/=, outside the
 repository. Move the chosen files into the repository with this card rather
-than redrawing them; the planned rename of org-view to peregrine will reuse
+than redrawing them; the planned rename of peregrine to peregrine will reuse
 them.
 
 * Scope and gate

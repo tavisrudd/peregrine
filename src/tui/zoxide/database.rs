@@ -145,19 +145,19 @@ impl Settings {
         let bytes = permit.trace_stage("zoxide-database-read", || read(&path, permit))?;
         let mut retry = None;
         let decoded = permit.trace_stage("zoxide-database-decode", || {
-            event_trace::attribute("ov.zoxide.backend", AttributeValue::Text(format.name()));
+            event_trace::attribute("pere.zoxide.backend", AttributeValue::Text(format.name()));
             event_trace::attribute(
-                "ov.zoxide.database_bytes",
+                "pere.zoxide.database_bytes",
                 AttributeValue::U64(bytes.len() as u64),
             );
             match decode(bytes, format, permit) {
                 Ok(decoded) => {
                     event_trace::attribute(
-                        "ov.zoxide.records",
+                        "pere.zoxide.records",
                         AttributeValue::U64(decoded.records.len() as u64),
                     );
                     event_trace::attribute(
-                        "ov.zoxide.decoded_capacity_bytes",
+                        "pere.zoxide.decoded_capacity_bytes",
                         AttributeValue::U64(
                             (decoded.text.capacity()
                                 + decoded.records.capacity() * std::mem::size_of::<Record>())
@@ -195,9 +195,9 @@ impl Settings {
 
     fn fallback(&self, reason: Reason, permit: &WorkerPermit) -> Result<Vec<PathBuf>, String> {
         permit.trace_stage("zoxide-process-fallback", || {
-            event_trace::attribute("ov.zoxide.backend", AttributeValue::Text("process"));
+            event_trace::attribute("pere.zoxide.backend", AttributeValue::Text("process"));
             event_trace::attribute(
-                "ov.zoxide.fallback_reason",
+                "pere.zoxide.fallback_reason",
                 AttributeValue::Text(reason.name()),
             );
             permit.check()?;
@@ -231,7 +231,7 @@ impl Settings {
                     .map_err(|error| error.to_string())?;
                 permit.check()?;
                 event_trace::attribute(
-                    "ov.zoxide.output_bytes",
+                    "pere.zoxide.output_bytes",
                     AttributeValue::U64(output.stdout.len() as u64),
                 );
                 if !output.success() {
@@ -239,13 +239,13 @@ impl Settings {
                     return Err(if message.trim().is_empty() {
                         "query failed or exceeded its output/time limit".to_owned()
                     } else {
-                        ov_text::sanitize_label_owned(message.trim().to_owned())
+                        pere_text::sanitize_label_owned(message.trim().to_owned())
                     });
                 }
                 ordered_output(&output.stdout, permit)
             })();
             result.map_err(|error| {
-                let error = ov_text::sanitize_label_owned(error);
+                let error = pere_text::sanitize_label_owned(error);
                 format!("Zoxide fallback ({}) failed: {error}", reason.name())
             })
         })
@@ -507,7 +507,7 @@ impl Decoded {
         });
         permit.check()?;
         event_trace::attribute(
-            "ov.zoxide.ranking_capacity_bytes",
+            "pere.zoxide.ranking_capacity_bytes",
             AttributeValue::U64(
                 (scores.capacity() * std::mem::size_of::<f64>()
                     + ranked.capacity() * std::mem::size_of::<u32>()) as u64,
@@ -533,7 +533,7 @@ impl Decoded {
             retained += 1;
         }
         event_trace::attribute(
-            "ov.zoxide.excluded_records",
+            "pere.zoxide.excluded_records",
             AttributeValue::U64((ranked.len() - retained) as u64),
         );
         ranked.truncate(retained);
@@ -577,13 +577,13 @@ impl Decoded {
                 break;
             }
         }
-        event_trace::attribute("ov.zoxide.existence_probes", AttributeValue::U64(probes));
+        event_trace::attribute("pere.zoxide.existence_probes", AttributeValue::U64(probes));
         event_trace::attribute(
-            "ov.zoxide.choices",
+            "pere.zoxide.choices",
             AttributeValue::U64(paths.len().min(CHOICE_LIMIT) as u64),
         );
         event_trace::attribute(
-            "ov.zoxide.choice_limit_exceeded",
+            "pere.zoxide.choice_limit_exceeded",
             AttributeValue::U64(u64::from(paths.len() > CHOICE_LIMIT)),
         );
         Ok(paths)

@@ -1310,14 +1310,14 @@ fn generate(language: &Language, query: &str, source_note: &str) -> Result<Strin
     Ok(out)
 }
 
-/// Writes every generated matcher module when `OV_WRITE_MATCHERS` is set,
+/// Writes every generated matcher module when `PERE_WRITE_MATCHERS` is set,
 /// else prints them; `scripts/generate-highlight-matchers.sh` runs it.
 #[test]
 #[ignore = "generator; scripts/generate-highlight-matchers.sh writes the modules"]
 fn generate_highlight_matchers() {
     for generated in GENERATED {
         let code = generated.code();
-        if std::env::var_os("OV_WRITE_MATCHERS").is_some() {
+        if std::env::var_os("PERE_WRITE_MATCHERS").is_some() {
             std::fs::write(generated.path(), code).expect("module writes");
         } else {
             println!("{code}");
@@ -1525,7 +1525,7 @@ fn highlight_query_survey() {
                     .join(" ")
             );
         }
-        if std::env::var_os("OV_SURVEY_SHOW").is_some() {
+        if std::env::var_os("PERE_SURVEY_SHOW").is_some() {
             for pattern in patterns.iter().filter(|pattern| pattern.supported()) {
                 let unchecked: Vec<&Feature> = pattern
                     .features
@@ -2112,12 +2112,12 @@ fn interpreted_steps_match_query() {
 }
 
 /// The interpreted steps against `Query` for every grammar on sample
-/// sources: bat's syntax-test sources (`OV_SURVEY_SAMPLES`, default in the
+/// sources: bat's syntax-test sources (`PERE_SURVEY_SAMPLES`, default in the
 /// cargo registry) and this repository's Python, TOML and JSON files.
 #[test]
 #[ignore = "survey oracle over sample sources"]
 fn interpret_other_grammars() {
-    let samples = std::env::var("OV_SURVEY_SAMPLES").map(PathBuf::from).unwrap_or_else(|_| {
+    let samples = std::env::var("PERE_SURVEY_SAMPLES").map(PathBuf::from).unwrap_or_else(|_| {
         PathBuf::from(std::env::var("HOME").expect("HOME")).join(
             ".cargo/registry/src/index.crates.io-1949cf8c6b5b557f/bat-0.26.1/tests/syntax-tests/source",
         )

@@ -128,7 +128,7 @@ def main() -> None:
     args = parser.parse_args()
     if args.rounds < 1:
         parser.error("rounds must be positive")
-    cache = Path.home() / ".cache/org-view"
+    cache = Path.home() / ".cache/peregrine"
     cache.mkdir(parents=True, exist_ok=True)
     arms = {"candidate": args.binary.resolve()}
     if args.control:

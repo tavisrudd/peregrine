@@ -1,11 +1,11 @@
-#+TITLE: ADR 0001: Retained, window-scoped rendering for ov
+#+TITLE: ADR 0001: Retained, window-scoped rendering for pere
 #+DATE: 2026-09-28
 #+OPTIONS: toc:2
 
 * Status
 
 Proposed for user review. This records my design decision and tradeoffs; it
-is not an approved interface. The [[file-rev:c132d5e:crates/ov-render/README.md][ov-render]] crate models the first pure cell,
+is not an approved interface. The [[file-rev:c132d5e:crates/ov-render/README.md][pere-render]] crate models the first pure cell,
 overlay, theme-palette, and retained-surface slice. Every row of the TUI is
 now cells: the views draw into one frame canvas, and the presenter diffs it
 through the crate's frame composer.
@@ -312,7 +312,7 @@ The design draws on [[https://github.com/helix-editor/helix/blob/master/helix-te
 [[https://github.com/xi-editor/xi-editor/blob/master/rust/core-lib/src/view.rs][Xi's separate text/style/cursor line validity]].
 [[https://github.com/emacs-mirror/emacs/blob/master/src/xdisp.c][Emacs redisplay]] provides the window glyph-matrix and stop-position
 comparison. These are source observations, not evidence that a particular
-index will be fastest in ov.
+index will be fastest in pere.
 
 * Consequences and migration
 

@@ -147,7 +147,7 @@ fn related_map(permit: &WorkerPermit, current: &Path, roots: &[PathBuf]) -> io::
     let outermost = roots.last().map(PathBuf::as_path);
     for directory in absolute.parent().into_iter().flat_map(Path::ancestors) {
         checked(permit)?;
-        let file = directory.join(".ov-related-map");
+        let file = directory.join(".pere-related-map");
         // The shared reader opens a nonblocking regular descriptor, bounds
         // growth during the read, and checks descriptor/path stamps together.
         let contents = match crate::loading::read_file_snapshot_bounded(&file, permit, 64 * 1024) {

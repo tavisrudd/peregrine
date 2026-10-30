@@ -345,7 +345,7 @@ impl Facts {
     /// The initial directory row is useful before discovery finishes. It has
     /// the same root label and pending-child state as a full scan.
     pub(crate) fn seed(root: &Path, policy: Policy) -> Self {
-        let label = ov_text::sanitize_label_owned(
+        let label = pere_text::sanitize_label_owned(
             root.file_name()
                 .unwrap_or(root.as_os_str())
                 .to_string_lossy()

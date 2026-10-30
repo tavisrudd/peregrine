@@ -75,6 +75,9 @@ impl Entry {
     }
 }
 
+/// The name of the dynamic block this module expands: `#+BEGIN: pere-query`.
+pub(crate) const QUERY_BLOCK: &str = "pere-query";
+
 fn has_queries(text: &str) -> bool {
     memchr::memchr_iter(b'#', text.as_bytes()).any(|byte| {
         let text = &text[byte..];
@@ -82,8 +85,8 @@ fn has_queries(text: &str) -> bool {
             .is_some_and(|prefix| prefix.eq_ignore_ascii_case("#+BEGIN:"))
             && text[8..]
                 .trim_start()
-                .get(..8)
-                .is_some_and(|name| name.eq_ignore_ascii_case("ov-query"))
+                .get(..QUERY_BLOCK.len())
+                .is_some_and(|name| name.eq_ignore_ascii_case(QUERY_BLOCK))
     })
 }
 
@@ -144,7 +147,7 @@ fn evaluate(
     let blocks = mode
         .query_blocks()
         .ok_or("mode does not expose query blocks")?;
-    let safe_host = ov_text::sanitize_text(Cow::Borrowed(&document));
+    let safe_host = pere_text::sanitize_text(Cow::Borrowed(&document));
     let blocks: Vec<_> = blocks
         .blocks(&safe_host, permit)?
         .into_iter()
@@ -576,7 +579,7 @@ impl QueryBlocks for OrgQueries {
                     .header
                     .split_whitespace()
                     .next()
-                    .is_some_and(|name| name.eq_ignore_ascii_case("ov-query"))
+                    .is_some_and(|name| name.eq_ignore_ascii_case(QUERY_BLOCK))
             })
             .collect())
     }
@@ -591,7 +594,7 @@ impl QueryEntries for OrgQueries {
     ) -> Result<Vec<Entry>, String> {
         use crate::org_scan::LineKind;
         let dynamic = dynamic_blocks(source_text(&source), permit)?;
-        let mut text = ov_text::sanitize_text(Cow::Borrowed(source_text(&source)))
+        let mut text = pere_text::sanitize_text(Cow::Borrowed(source_text(&source)))
             .into_owned()
             .into_bytes();
         for block in dynamic {

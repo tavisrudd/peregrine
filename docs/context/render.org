@@ -1,5 +1,5 @@
 #+title: Renderer and documents
-#+routes: src/render.rs src/render/* src/document.rs src/resource.rs src/org_node.rs src/org_scan.rs src/folds.rs src/commit_outline.rs src/latex.rs src/input_safety.rs crates/ov-text/src/* src/tui/document_view/projection.rs src/tui/document_view/adoption.rs src/tui/document_view/search.rs src/document/* src/mode/runtime.rs src/position.rs src/tui/document_view/search_transfer.rs src/query.rs src/query/*
+#+routes: src/render.rs src/render/* src/document.rs src/resource.rs src/org_node.rs src/org_scan.rs src/folds.rs src/commit_outline.rs src/latex.rs src/input_safety.rs crates/pere-text/src/* src/tui/document_view/projection.rs src/tui/document_view/adoption.rs src/tui/document_view/search.rs src/document/* src/mode/runtime.rs src/position.rs src/tui/document_view/search_transfer.rs src/query.rs src/query/*
 
 This document covers how Org and Markdown text becomes rows: the renderer, the fused
 pass, documents and their projections, the Org scanner and fold state. Read it before
@@ -655,7 +655,7 @@ inputs count toward the query byte budget.
   origin and weak connection authority. The requested pin remains distinct from
   the published version. Rendering consumes the immutable bytes and prepared
   mode facts; it does not branch on the resource scheme.
-- [[file-rev:6dc48a41:crates/ov-text/src/lib.rs][ov-text]]: pure ANSI grammar and stripping,
+- [[file-rev:6dc48a41:crates/ov-text/src/lib.rs][pere-text]]: pure ANSI grammar and stripping,
   binary-sample admission,
   UTF-8 repair and control sanitation. Source text sanitation preserves byte
   offsets; one-line label sanitation retains clean borrowed storage. Canvas,
@@ -729,7 +729,7 @@ inputs count toward the query byte budget.
   Org and Markdown answer through =Elements= for =TAB= (=org-cycle=).
   =ListItemArena= supplies renderer/survey extent queries.
   =survey_facts= and =survey_keyword= find the checkbox items, their answer
-  markers and heading cookies, and =#+ov_survey: t=, for the =Survey= capability
+  markers and heading cookies, and =#+pere_survey: t=, for the =Survey= capability
   of =core/survey-mode= (see the navigation and pickers doc). =normalize_heading=
   is a heading's text as links name it (statistics cookies and extra spaces
   removed), shared by =core/store-link= and =*Heading= link following.
@@ -853,7 +853,7 @@ bases or absolute/home-relative links retain their existing target behavior.
   a peer or ancestor heading ends that exclusion. Verbatim objects still obey
   Org's PRE/POST boundaries and non-whitespace content borders. Valid prose is
   checked unchanged when visible, including SHA values and qualified symbols.
-  The test-only =OV_RENDER_TEST_CORPUS_ROOT= override selects another live Org
+  The test-only =PERE_RENDER_TEST_CORPUS_ROOT= override selects another live Org
   corpus for these assertions, including uncommitted notes. Without it they use
   the ordinary checkout or retained test snapshot. It does not affect rendering.
 - Shown property drawers select their key/value faces from the declared

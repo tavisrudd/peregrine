@@ -1,5 +1,5 @@
 #+title: Backlog survey, 2026-10-05
-#+ov_survey: t
+#+pere_survey: t
 
 Answer y, n or o on each item. Each item links the cards involved; the cards
 hold the full reasoning from the grooming pass on 2026-10-05.

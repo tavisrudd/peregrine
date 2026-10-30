@@ -19,12 +19,12 @@ fn machine(physical: u32, fast: u32) -> Vec<Cpu> {
 
 #[cfg(target_os = "linux")]
 fn isolated(case: &str, work: impl FnOnce()) {
-    if std::env::var("OV_AFFINITY_TEST_CASE").as_deref() == Ok(case) {
+    if std::env::var("PERE_AFFINITY_TEST_CASE").as_deref() == Ok(case) {
         work();
     } else {
         let output = std::process::Command::new(std::env::current_exe().unwrap())
             .args(["--exact", case, "--nocapture"])
-            .env("OV_AFFINITY_TEST_CASE", case)
+            .env("PERE_AFFINITY_TEST_CASE", case)
             .output()
             .unwrap();
         assert!(
@@ -53,7 +53,7 @@ fn dedicated_threads_and_children_restore_startup_placement() {
             ui.0.truncate(1);
             ui.apply().unwrap();
             let (send, receive) = std::sync::mpsc::channel();
-            super::super::spawn_dedicated("ov-affinity-test", move || {
+            super::super::spawn_dedicated("pere-affinity-test", move || {
                 send.send(CpuMask::current().unwrap()).unwrap();
             });
             assert_eq!(

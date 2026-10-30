@@ -94,7 +94,7 @@ fn counter_wrap_retains_the_consumed_kernel_collection_obligation() {
 
 #[test]
 fn every_owner_publication_wakes_both_idle_paths_without_a_bit_gate() {
-    const CASE: &str = "OV_TEST_DOORBELL_OWNERS";
+    const CASE: &str = "PERE_TEST_DOORBELL_OWNERS";
     if !crate::test_fixtures::run_isolated(
         "tui::key_input::listener::tests::every_owner_publication_wakes_both_idle_paths_without_a_bit_gate",
         |command| {
@@ -169,7 +169,7 @@ fn startup_preserves_inherited_masks_without_a_placement_requirement() {
                 .collect()
         }
     }
-    const CASE: &str = "OV_TEST_UNPINNED_INPUT_STARTUP";
+    const CASE: &str = "PERE_TEST_UNPINNED_INPUT_STARTUP";
     if std::env::var_os(CASE).is_some() {
         let inherited = mask(0);
         let expected = MonitoredWait::detect(Some(0)).is_some();
@@ -179,10 +179,13 @@ fn startup_preserves_inherited_masks_without_a_placement_requirement() {
         assert_eq!(listener.hardware_wait_available(), expected);
         assert_eq!(mask(0), inherited, "UI mask changed");
         let mut found = false;
+        // The kernel keeps 15 bytes of the thread name.
+        let full = crate::worker::thread_name("Input listener");
+        let comm = &full[..full.len().min(15)];
         for task in std::fs::read_dir("/proc/self/task").unwrap() {
             let task = task.unwrap();
             let name = std::fs::read_to_string(task.path().join("comm")).unwrap_or_default();
-            if name.contains("input-listen") {
+            if name.trim_end() == comm {
                 let tid = task.file_name().to_str().unwrap().parse().unwrap();
                 assert_eq!(mask(tid), inherited, "listener mask changed");
                 found = true;
@@ -239,7 +242,7 @@ fn raw_listener_batches_input_and_recovers_full_capacity_without_ui_hops() {
         return;
     }
     let (listener, mut writer) = socket_listener();
-    if let Some(path) = std::env::var_os("OV_TEST_RAW_SIGNAL_PEER") {
+    if let Some(path) = std::env::var_os("PERE_TEST_RAW_SIGNAL_PEER") {
         let mut peer = UnixStream::connect(path).unwrap();
         let _ = crate::wake::take_terminal_transport();
         peer.write_all(&[1]).unwrap();
@@ -337,12 +340,12 @@ fn raw_listener_fixture_ignores_peer_sigwinch() {
     if !crate::test_fixtures::run_isolated(
         "tui::key_input::listener::tests::raw_listener_fixture_ignores_peer_sigwinch",
         |command| {
-            command.env("OV_TEST_RAW_SIGNAL_PEER", directory.path().join("peer"));
+            command.env("PERE_TEST_RAW_SIGNAL_PEER", directory.path().join("peer"));
         },
     ) {
         return;
     }
-    let path = std::env::var_os("OV_TEST_RAW_SIGNAL_PEER").unwrap();
+    let path = std::env::var_os("PERE_TEST_RAW_SIGNAL_PEER").unwrap();
     let socket = std::os::unix::net::UnixListener::bind(path).unwrap();
     let neighbor = std::thread::spawn(move || {
         let (mut peer, _) = socket.accept().unwrap();
@@ -523,7 +526,7 @@ fn worker_wake_survives_probe_and_blocking_read_while_reader_is_paused() {
 
 #[test]
 fn late_transport_resize_after_collection_never_emits_geometry() {
-    const CASE: &str = "OV_TEST_LATE_RAW_RESIZE";
+    const CASE: &str = "PERE_TEST_LATE_RAW_RESIZE";
     if !crate::test_fixtures::run_isolated(
         "tui::key_input::listener::tests::late_transport_resize_after_collection_never_emits_geometry",
         |command| {
@@ -580,7 +583,7 @@ fn late_transport_resize_after_collection_never_emits_geometry() {
 
 #[test]
 fn raw_bytes_resume_monitored_and_kernel_waits_without_a_timer() {
-    const CASE: &str = "OV_TEST_RAW_WAIT_ADMISSION";
+    const CASE: &str = "PERE_TEST_RAW_WAIT_ADMISSION";
     if !crate::test_fixtures::run_isolated(
         "tui::key_input::listener::tests::raw_bytes_resume_monitored_and_kernel_waits_without_a_timer",
         |command| {
@@ -601,7 +604,7 @@ fn raw_bytes_resume_monitored_and_kernel_waits_without_a_timer() {
         }
         let (release, held) = std::sync::mpsc::channel();
         let writer = std::thread::Builder::new()
-            .name("ov-test-raw-byte-writer".to_owned())
+            .name("pere-test-raw-byte-writer".to_owned())
             .spawn(move || {
                 held.recv().map_err(|error| error.to_string())?;
                 // Let the UI enter the actual wait. The byte and listener
@@ -667,7 +670,7 @@ fn active_window_expires_after_three_seconds_and_slices_stay_bounded() {
 #[test]
 fn terminal_contract_probe() {
     use std::io::{Read, Write};
-    let Some(mode) = std::env::var_os("OV_TEST_INPUT_LISTENER") else {
+    let Some(mode) = std::env::var_os("PERE_TEST_INPUT_LISTENER") else {
         return;
     };
     let enabled = mode == "on";
@@ -845,7 +848,7 @@ fn real_terminal_contracts_hold_with_listener_on_and_off() {
                 "tui::key_input::listener::tests::terminal_contract_probe",
                 "--nocapture",
             ])
-            .env("OV_TEST_INPUT_LISTENER", mode);
+            .env("PERE_TEST_INPUT_LISTENER", mode);
         crate::test_fixtures::test_pty_stdio(&mut command, slave);
         // SAFETY: the child only calls async-signal-safe syscalls before exec.
         unsafe {

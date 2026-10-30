@@ -19,7 +19,7 @@
 
 use std::{ops::Range, sync::Arc};
 
-use ov_render::Face;
+use pere_render::Face;
 use syntect::{
     highlighting::{Color, FontStyle, Highlighter, Style, Theme},
     parsing::Scope,

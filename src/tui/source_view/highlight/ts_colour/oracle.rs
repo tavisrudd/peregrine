@@ -258,7 +258,7 @@ fn oracle(
                 );
             }
         }
-        if std::env::var_os("OV_ORACLE_SHOW").is_some() {
+        if std::env::var_os("PERE_ORACLE_SHOW").is_some() {
             println!(
                 "oracle file={name} lines={lines} captures={} viewports={viewports} \
                  window_rows_unlike_whole_parse={differing}",
@@ -299,7 +299,7 @@ fn generated_rows_match_query() {
 
 /// The oracle over the C631 and C633 files: the three deep-open fixtures
 /// (`crate::test_fixtures::deep_open_dir`) and five
-/// repository sources, every 41 lines (`OV_ORACLE_STEP`).
+/// repository sources, every 41 lines (`PERE_ORACLE_STEP`).
 #[test]
 #[ignore = "oracle over large files; run in release"]
 fn generated_rows_match_query_sweep() {
@@ -320,7 +320,7 @@ fn generated_rows_match_query_sweep() {
         .iter()
         .map(|name| repo.join(name)),
     );
-    let step = std::env::var("OV_ORACLE_STEP")
+    let step = std::env::var("PERE_ORACLE_STEP")
         .ok()
         .and_then(|value| value.parse().ok())
         .unwrap_or(41);

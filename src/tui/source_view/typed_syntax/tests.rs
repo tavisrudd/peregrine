@@ -93,8 +93,8 @@ fn rust_foregrounds_match_bats_ansi_reference() {
     let mut bat_row = String::new();
     bat.print_with_writer(Some(&mut bat_row)).unwrap();
     assert_eq!(
-        ov_text::strip_ansi(rendered),
-        ov_text::strip_ansi(bat_row.trim_end_matches('\n'))
+        pere_text::strip_ansi(rendered),
+        pere_text::strip_ansi(bat_row.trim_end_matches('\n'))
     );
     assert_eq!(foregrounds(rendered), foregrounds(&bat_row));
 }

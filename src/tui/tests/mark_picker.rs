@@ -142,7 +142,7 @@ fn mark_picker_omits_shared_filename_and_shortens_mixed_filenames() {
 #[test]
 fn mark_picker_shows_marked_body_line_and_searches_it() {
     let source = "* Parent\n** Child\nFirst body line\nSecond unique line\n";
-    let path = std::env::temp_dir().join(format!("ov-mark-body-{}.org", std::process::id()));
+    let path = std::env::temp_dir().join(format!("pere-mark-body-{}.org", std::process::id()));
     std::fs::write(&path, source).unwrap();
     let app = App::new(source, &path, 80, 24);
     let mark = app.mark_for_line(4, 0, 2).unwrap();
@@ -182,7 +182,7 @@ fn mark_picker_shows_marked_body_line_and_searches_it() {
             ),
         )
         .unwrap();
-    let screen = ov_text::strip_ansi(&drawn.ansi());
+    let screen = pere_text::strip_ansi(&drawn.ansi());
     assert!(screen.contains("Second unique line"));
     assert!(screen.contains("· Child"));
     // The preview of the mark lands on its line, which it highlights.
@@ -203,7 +203,7 @@ fn mark_picker_resize_keeps_the_selected_mark_landed() {
             .map(|line| format!("Line {line}\n\n"))
             .collect::<String>()
     );
-    let path = std::env::temp_dir().join(format!("ov-mark-resize-{}.org", std::process::id()));
+    let path = std::env::temp_dir().join(format!("pere-mark-resize-{}.org", std::process::id()));
     std::fs::write(&path, &source).unwrap();
     let app = App::new(&source, &path, 100, 30);
     let mark = app.mark_for_line(40, 0, 0).unwrap();
@@ -248,7 +248,7 @@ fn mark_picker_title_label_uses_org_metadata_and_keeps_its_source_line() {
 
 #[test]
 fn mark_picker_uses_raw_markdown_line_instead_of_projected_heading() {
-    let path = std::env::temp_dir().join(format!("ov-mark-{}.md", std::process::id()));
+    let path = std::env::temp_dir().join(format!("pere-mark-{}.md", std::process::id()));
     let raw = "# Parent\n## Child\nBody under child\n";
     std::fs::write(&path, raw).unwrap();
     let document =
@@ -271,7 +271,7 @@ fn mark_picker_uses_raw_markdown_line_instead_of_projected_heading() {
 
 #[test]
 fn shared_mark_ring_keeps_source_and_outline_marks() {
-    let path = std::env::temp_dir().join(format!("ov-source-mark-{}.rs", std::process::id()));
+    let path = std::env::temp_dir().join(format!("pere-source-mark-{}.rs", std::process::id()));
     std::fs::write(&path, "fn first() {}\nfn second() {}\n").unwrap();
     let link = crate::tui::FileLink {
         path: path.clone(),
@@ -389,7 +389,7 @@ fn commit_target_renders_git_show_and_draws_current_line() {
         plain,
         colored
             .iter()
-            .map(|row| format!("{}\n", ov_text::strip_ansi(row)))
+            .map(|row| format!("{}\n", pere_text::strip_ansi(row)))
             .collect::<String>()
             .into_bytes()
     );
@@ -466,7 +466,7 @@ fn mark_fragments_keep_full_source_custom_keyword_facts() {
         for (line, marker) in [(5, "☐"), (6, "☑"), (7, "☐"), (8, "☑"), (9, "☐"), (10, "☑")]
         {
             let row = crate::tui::mark_picker::colored_mark_line(&source, line, width).unwrap();
-            let plain = ov_text::strip_ansi(&row);
+            let plain = pere_text::strip_ansi(&row);
             let expected = full
                 .text
                 .lines()
@@ -474,7 +474,7 @@ fn mark_fragments_keep_full_source_custom_keyword_facts() {
                 .unwrap();
             assert_eq!(
                 plain,
-                ov_text::strip_ansi(expected),
+                pere_text::strip_ansi(expected),
                 "line {line} at {width}"
             );
             assert!(plain.contains(marker), "{plain}");
@@ -485,9 +485,9 @@ fn mark_fragments_keep_full_source_custom_keyword_facts() {
             None,
         );
         let row = crate::tui::mark_picker::colored_mark_line(&other, 1, width).unwrap();
-        assert!(!ov_text::strip_ansi(&row).contains('☐'));
+        assert!(!pere_text::strip_ansi(&row).contains('☐'));
     }
-    let path = std::env::temp_dir().join(format!("ov-mark-keywords-{}.org", std::process::id()));
+    let path = std::env::temp_dir().join(format!("pere-mark-keywords-{}.org", std::process::id()));
     // The active buffer's retained declarations, rather than a newer disk
     // version, must supply facts to either ring's label worker.
     std::fs::write(&path, "* NEXT Different disk interpretation\n").unwrap();
@@ -502,7 +502,7 @@ fn mark_fragments_keep_full_source_custom_keyword_facts() {
         picker.wait_for_labels();
         let source = &picker.sources[&(path.clone(), None)];
         let row = crate::tui::mark_picker::colored_mark_line(source, 5, 100).unwrap();
-        let plain = ov_text::strip_ansi(&row);
+        let plain = pere_text::strip_ansi(&row);
         assert!(plain.contains("☐ NEXT Plan"), "{plain}");
     }
     // A global mark in an external file instead uses that file's declarations.
@@ -529,7 +529,7 @@ fn mark_fragments_keep_full_source_custom_keyword_facts() {
     let row =
         crate::tui::mark_picker::colored_mark_line(&picker.sources[&(path.clone(), None)], 6, 100)
             .unwrap();
-    assert!(ov_text::strip_ansi(&row).contains("☑ FIXED Finished"));
+    assert!(pere_text::strip_ansi(&row).contains("☑ FIXED Finished"));
     std::fs::remove_file(path).unwrap();
     crate::render::set_heading_display(previous);
 }
@@ -643,7 +643,7 @@ fn mark_picker_keys_match_modifiers_exactly() {
 
 #[test]
 fn mark_labels_for_other_files_load_off_the_ui_thread() {
-    let path = std::env::temp_dir().join(format!("ov-mark-label-{}.rs", std::process::id()));
+    let path = std::env::temp_dir().join(format!("pere-mark-label-{}.rs", std::process::id()));
     std::fs::write(&path, "fn first() {}\nfn second() {}\n").unwrap();
     let mut ring = crate::tui::GlobalMarkRing::default();
     ring.push(crate::tui::FileMark::source(
@@ -668,7 +668,7 @@ fn mark_labels_for_other_files_load_off_the_ui_thread() {
     let key = (path.clone(), None);
     let colored = crate::tui::mark_picker::colored_mark_line(&picker.sources[&key], 2, 80).unwrap();
     assert!(colored.contains("\x1b["));
-    assert_eq!(ov_text::strip_ansi(&colored), "fn second() {}");
+    assert_eq!(pere_text::strip_ansi(&colored), "fn second() {}");
     std::fs::remove_file(path).unwrap();
 }
 
@@ -684,7 +684,7 @@ fn mark_rows_start_at_their_own_block_only() {
     );
     assert_eq!(source.blocks, vec![(1, 3)]);
     let row =
-        ov_text::strip_ansi(&crate::tui::mark_picker::colored_mark_line(&source, 4, 80).unwrap());
+        pere_text::strip_ansi(&crate::tui::mark_picker::colored_mark_line(&source, 4, 80).unwrap());
     assert!(row.contains("plain emph line"), "{row:?}");
     // A longer fence holds a shorter one.
     let nested = "````\n```\ninside\n````\n";
@@ -703,8 +703,8 @@ fn mark_rows_start_at_their_own_block_only() {
     );
     assert_eq!(source.blocks, vec![(2, 4)]);
     let row = crate::tui::mark_picker::colored_mark_line(&source, 3, 80).unwrap();
-    assert!(ov_text::strip_ansi(&row).contains("fn colored()"));
+    assert!(pere_text::strip_ansi(&row).contains("fn colored()"));
     let text =
-        ov_text::strip_ansi(&crate::tui::mark_picker::colored_mark_line(&source, 5, 80).unwrap());
+        pere_text::strip_ansi(&crate::tui::mark_picker::colored_mark_line(&source, 5, 80).unwrap());
     assert!(text.contains("text after"));
 }

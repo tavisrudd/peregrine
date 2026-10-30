@@ -1,4 +1,4 @@
-; Authored for org-view. Names are captured separately from whole declarations.
+; Authored for peregrine. Names are captured separately from whole declarations.
 (function_item name: (identifier) @name) @definition.function
 (function_signature_item name: (identifier) @name) @definition.function
 (struct_item name: (type_identifier) @name) @definition.type

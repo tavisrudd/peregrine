@@ -79,7 +79,7 @@ of this card's group.
 :ADDED: [2026-10-21 Wed 15:05]
 :END:
 
-#+BEGIN: ov-query :scope ".." :entries files :query "(contains GROUPS $CARD_ID)" :format list :columns "@title,TODO_STATE" :sort "CARD_ID" :limit 100
+#+BEGIN: pere-query :scope ".." :entries files :query "(contains GROUPS $CARD_ID)" :format list :columns "@title,TODO_STATE" :sort "CARD_ID" :limit 100
 #+END:
 
 * Scope and gate

@@ -73,7 +73,7 @@ fn session_report_keeps_the_latest_panic() {
 
 #[test]
 fn backtrace_trimming_starts_at_the_panicking_frame() {
-    let backtrace = "   0: org_view::tui::panic_report::record_panic
+    let backtrace = "   0: pere::tui::panic_report::record_panic
              at ./src/tui/panic_report.rs:168:21
    1: core::ops::function::Fn::call
    2: std::panicking::panic_with_hook
@@ -82,13 +82,13 @@ fn backtrace_trimming_starts_at_the_panicking_frame() {
    5: __rustc::rust_begin_unwind
              at /rustc/library/std/src/panicking.rs:697:5
    6: core::panicking::panic_fmt
-   7: org_view::tui::run_core
+   7: pere::tui::run_core
              at ./src/tui.rs:8278:13
    8: main
 ";
     assert_eq!(
         trim_hook_frames(backtrace),
-        "   7: org_view::tui::run_core\n             at ./src/tui.rs:8278:13\n   8: main"
+        "   7: pere::tui::run_core\n             at ./src/tui.rs:8278:13\n   8: main"
     );
     let unmarked = "   0: some::frame\n   1: main\n";
     assert_eq!(trim_hook_frames(unmarked), unmarked);
@@ -100,7 +100,7 @@ fn background_panics_are_queued_not_printed() {
     let captured = capture_panics(|| {
         let line = line!() + 3;
         let worker = thread::Builder::new()
-            .name("ov-test-stage".to_owned())
+            .name("pere-test-stage".to_owned())
             .spawn(|| panic!("stage failed"))
             .unwrap();
         assert!(worker.join().is_err());
@@ -110,7 +110,7 @@ fn background_panics_are_queued_not_printed() {
     // Other tests run in parallel; only look at this test's thread.
     let notices: Vec<_> = notices
         .into_iter()
-        .filter(|notice| notice.contains("'ov-test-stage'"))
+        .filter(|notice| notice.contains("'pere-test-stage'"))
         .collect();
     assert_eq!(notices.len(), 1, "{notices:?}");
     assert!(
@@ -119,11 +119,11 @@ fn background_panics_are_queued_not_printed() {
     );
     assert!(!second
         .iter()
-        .any(|notice| notice.contains("'ov-test-stage'")));
+        .any(|notice| notice.contains("'pere-test-stage'")));
     let background: Vec<_> = captured
         .background
         .iter()
-        .filter(|report| report.thread.as_deref() == Some("ov-test-stage"))
+        .filter(|report| report.thread.as_deref() == Some("pere-test-stage"))
         .collect();
     assert_eq!(background.len(), 1);
     assert_eq!(background[0].message, "stage failed");
@@ -137,7 +137,7 @@ fn panic_notice_created_before_input_rings_the_session_directly() {
         // The inbox channel exists before the terminal session binds it.
         let wake = crate::wake::UiWake::new().unwrap();
         let worker = thread::Builder::new()
-            .name("ov-panic-doorbell".to_owned())
+            .name("pere-panic-doorbell".to_owned())
             .spawn(|| panic!("direct panic notice"))
             .unwrap();
         assert!(worker.join().is_err());
@@ -156,7 +156,7 @@ fn background_reports_keep_only_the_most_recent() {
     let captured = capture_panics(|| {
         for index in 0..MAX_BACKGROUND_REPORTS + 5 {
             let worker = thread::Builder::new()
-                .name("ov-test-flood".to_owned())
+                .name("pere-test-flood".to_owned())
                 .spawn(move || panic!("flood {index}"))
                 .unwrap();
             assert!(worker.join().is_err());
@@ -166,7 +166,7 @@ fn background_reports_keep_only_the_most_recent() {
     let messages: Vec<_> = captured
         .background
         .iter()
-        .filter(|report| report.thread.as_deref() == Some("ov-test-flood"))
+        .filter(|report| report.thread.as_deref() == Some("pere-test-flood"))
         .map(|report| report.message.clone())
         .collect();
     let last = MAX_BACKGROUND_REPORTS + 4;
@@ -182,7 +182,7 @@ fn expected_highlight_worker_panics_are_ignored() {
     let _guard = hook_guard();
     let captured = capture_panics(|| {
         let worker = thread::Builder::new()
-            .name("ov-highlight-test".to_owned())
+            .name("pere-highlight-test".to_owned())
             .spawn(|| panic!("grammar bug"))
             .unwrap();
         assert!(worker.join().is_err());
@@ -191,7 +191,7 @@ fn expected_highlight_worker_panics_are_ignored() {
     assert!(!captured
         .background
         .iter()
-        .any(|report| report.thread.as_deref() == Some("ov-highlight-test")));
+        .any(|report| report.thread.as_deref() == Some("pere-highlight-test")));
 }
 
 #[test]
@@ -232,7 +232,7 @@ fn worker_job_errors_keep_the_detailed_panic_notice() {
         (line, error)
     });
     let (line, error) = captured.outcome.expect("body returns");
-    assert!(error.contains("'ov-panic-test' panicked at"), "{error}");
+    assert!(error.contains("'pere-panic-test' panicked at"), "{error}");
     assert!(error.contains(&format!("{}:{line}:", file!())), "{error}");
     assert!(error.contains("job exploded"), "{error}");
 }

@@ -5,7 +5,7 @@
 
 use std::collections::HashMap;
 
-use ov_render::Face;
+use pere_render::Face;
 use syntect::highlighting::{FontStyle, Style};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

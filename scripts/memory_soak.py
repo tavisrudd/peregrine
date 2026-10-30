@@ -33,7 +33,7 @@ Rust file) are opt-in. Valgrind slows the viewer many times over, so pass
 --timeout-scale with it. heaptrack is not suitable: its interpreter stalls the
 viewer for minutes per command.
 
-Each run owns one temporary directory under ~/.cache/org-view/tmp; fixtures,
+Each run owns one temporary directory under ~/.cache/peregrine/tmp; fixtures,
 configuration, state and opener stubs all live there. --fixture selects an
 explicit run directory that must not already exist; the script removes only
 that directory, never an existing caller-owned root. Keep --out and
@@ -60,7 +60,7 @@ import time
 from collections.abc import Iterator
 
 REPO = Path(__file__).resolve().parent.parent
-CACHE = Path.home() / ".cache/org-view"
+CACHE = Path.home() / ".cache/peregrine"
 MANY = 24  # more distinct files than the retained-buffer limit (sixteen)
 PHASES = ["md", "org", "rs", "far", "split", "generated", "pickers", "many", "resize"]
 # Opt-in phases: an explicit statistics dump, and paging through a large source file
@@ -379,7 +379,7 @@ class Soak:
         self.on("hub.org")
 
     def dump(self) -> None:
-        state = self.state / "org-view"
+        state = self.state / "peregrine"
         before = len(list(state.glob("interaction-stats-*.json"))) if state.exists() else 0
         self.p.keys("M-x")
         self.p.text("interaction-stats-dump")
@@ -457,7 +457,7 @@ def slope(values: list[float]) -> float:
 
 
 def viewer_pid(pane_pid: int, binary: Path) -> int:
-    """The org-view process under the pane (a wrapper such as valgrind may sit between)."""
+    """The peregrine process under the pane (a wrapper such as valgrind may sit between)."""
     deadline = time.monotonic() + 30
     name = binary.name[:15]
     while time.monotonic() < deadline:
@@ -486,7 +486,7 @@ def viewer_pid(pane_pid: int, binary: Path) -> int:
 
 def run_soak(args: argparse.Namespace, phases: list[str]) -> dict:
     binary = args.binary.resolve()
-    socket = f"ov-soak-{os.getpid()}"
+    socket = f"pere-soak-{os.getpid()}"
     with run_context(args.fixture) as run_root:
         for label, output in (("--out", args.out), ("--massif-snapshots", args.massif_snapshots)):
             if output is not None and output_is_inside(output, run_root):

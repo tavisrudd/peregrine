@@ -5,7 +5,7 @@ a hanging indent under their title, tags stay after the title text, and long
 words break at the row edge. Try =t= for the tree and =M-t= to search headings.
 
 * TODO [#A] A very long heading that keeps going past the edge of a phone screen so it has to wrap :work:urgent:
-** A heading with a very long path in it: /home/tavis/src/org-view/crates/ov-render/src/window_surface.rs
+** A heading with a very long path in it: /home/tavis/src/org-view/crates/pere-render/src/window_surface.rs
 *** DONE Shorter heading :done:
 * A list with long items
 - A short item.

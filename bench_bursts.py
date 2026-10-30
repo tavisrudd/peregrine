@@ -153,7 +153,7 @@ def run(binary: Path, document: Path, cycles: int, perf: str | None, artifact: P
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--binary", type=Path, default=ROOT / "target/release/org-view")
+    parser.add_argument("--binary", type=Path, default=ROOT / "target/release/pere")
     parser.add_argument("--document", type=Path, default=ROOT / "target/bench/source-heavy.org")
     parser.add_argument("--cycles", type=int, default=5)
     parser.add_argument("--warmup", type=int, default=1, help="discarded runs before measuring")

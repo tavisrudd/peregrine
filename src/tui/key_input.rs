@@ -108,7 +108,7 @@ pub(super) fn terminal_active(active: bool) {
 /// How long a lone Esc waits for the rest of an Alt key. Shorter than a
 /// frame, so Esc still feels instant, and longer than the gap between the
 /// packets of one key.
-pub(super) const ESC_WINDOW: Duration = ov_input::DEFAULT_ESCAPE_WINDOW;
+pub(super) const ESC_WINDOW: Duration = pere_input::DEFAULT_ESCAPE_WINDOW;
 
 /// Why input can no longer arrive. It is an `io::Error` so that every `?` in
 /// the event loop ends the loop through the normal cleanup; `run_interactive`
@@ -295,7 +295,7 @@ pub(super) fn watch_for_hangup() {
     };
     let [failing, writer] = ends;
     let spawned = std::thread::Builder::new()
-        .name("ov-terminal-watch".into())
+        .name("pere-terminal-watch".into())
         .spawn(move || {
             let mut fd = libc::pollfd {
                 fd: 0,

@@ -162,7 +162,7 @@ fn tree_and_heading_search_use_the_main_part_before_the_separator() {
             vec![0]
         );
         assert_eq!(
-            ov_text::strip_ansi(&colored_outline_path(&app.outline[1], width)),
+            pere_text::strip_ansi(&colored_outline_path(&app.outline[1], width)),
             "Alpha / Child"
         );
         app.start_outline_search();
@@ -185,7 +185,7 @@ fn tree_and_heading_search_use_the_main_part_before_the_separator() {
         let lines: Vec<_> = tree
             .lines
             .iter()
-            .map(|line| ov_text::strip_ansi(line))
+            .map(|line| pere_text::strip_ansi(line))
             .collect();
         assert!(lines[0].contains("TODO"), "{lines:?}");
         assert!(lines[0].contains("Alpha"), "{lines:?}");

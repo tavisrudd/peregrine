@@ -117,7 +117,7 @@ fn present(presenter: &mut ScreenPresenter, mut canvas: Canvas) -> Vec<u8> {
 }
 
 fn plain(bytes: &[u8]) -> String {
-    ov_text::strip_ansi(std::str::from_utf8(bytes).unwrap())
+    pere_text::strip_ansi(std::str::from_utf8(bytes).unwrap())
 }
 
 #[test]
@@ -373,7 +373,7 @@ fn damage_cluster_fade_replays_untinted_neighbours_without_admitting_damage() {
     presenter.present(&mut Vec::new(), &mut canvas).unwrap();
     let overlay = presenter.damage.as_mut().unwrap();
     overlay.cells.fill(None);
-    overlay.mark(ov_render::Rect::new(0, 0, 1, 1), DamageKind::Paint);
+    overlay.mark(pere_render::Rect::new(0, 0, 1, 1), DamageKind::Paint);
     overlay.paint(0, &mut Vec::new());
     let at = overlay.now;
     let mut output = Vec::new();
@@ -446,9 +446,9 @@ fn damage_restart_only_extends_the_newly_painted_cell() {
     let canvas = frame(&["ab"], 2, 1);
     overlay.begin(&canvas);
     let start = overlay.now;
-    overlay.mark(ov_render::Rect::new(0, 0, 2, 1), DamageKind::Paint);
+    overlay.mark(pere_render::Rect::new(0, 0, 2, 1), DamageKind::Paint);
     overlay.now = start + Duration::from_millis(200);
-    overlay.mark(ov_render::Rect::new(1, 0, 1, 1), DamageKind::Paint);
+    overlay.mark(pere_render::Rect::new(1, 0, 1, 1), DamageKind::Paint);
     overlay.now = start + DAMAGE_FADE;
     overlay.encode(&canvas, 0, &mut Vec::new());
     assert!(overlay.cells[0].is_none());
@@ -613,7 +613,7 @@ fn damage_quarter_screen_budget_uses_only_the_full_repaint_indicator() {
             assert!(!overlay.full_repaint);
             overlay.written(2, 0, 1);
         } else {
-            overlay.staged_damage(&canvas, &[ov_render::Rect::new(0, 0, 20, 3)]);
+            overlay.staged_damage(&canvas, &[pere_render::Rect::new(0, 0, 20, 3)]);
         }
         assert!(overlay.full_repaint);
         overlay.encode(&canvas, 0, &mut Vec::new());
@@ -712,7 +712,7 @@ fn shifted_damage_hook_keeps_newly_painted_gap_red() {
     presenter.cycle_damage();
     presenter.present(&mut Vec::new(), &mut canvas).unwrap();
     presenter.damage.as_mut().unwrap().begin(&canvas);
-    presenter.record_shifted_damage(ov_render::Rect::new(0, 0, 4, 1));
+    presenter.record_shifted_damage(pere_render::Rect::new(0, 0, 4, 1));
     let overlay = presenter.damage.as_mut().unwrap();
     overlay.written(0, 0, 1);
     assert!(matches!(overlay.cells[0].unwrap().kind, DamageKind::Paint));
@@ -1206,7 +1206,7 @@ fn a_filled_emoji_row_never_writes_past_the_terminal_width() {
     // Row 1 is everything between its cursor move and the next one.
     let row = text.split("\x1b[1;1H").nth(1).unwrap();
     let row = row.split("\x1b[2;1H").next().unwrap();
-    let shown = ov_text::strip_ansi(row);
+    let shown = pere_text::strip_ansi(row);
     assert!(shown.width() <= 30, "{} columns: {shown:?}", shown.width());
     assert!(text.contains("fn x() {}"));
 }
@@ -1318,19 +1318,19 @@ fn tmux_refresh_coalesces_reaps_and_cancels() {
         "tmux",
         br##"#!/bin/sh
 if [ "$1" = list-clients ]; then
-  if [ ! -f "$OV_REFRESH_TEST/ready" ]; then
-    echo $$ >> "$OV_REFRESH_TEST/pids"
+  if [ ! -f "$PERE_REFRESH_TEST/ready" ]; then
+    echo $$ >> "$PERE_REFRESH_TEST/pids"
     exec sleep 30
   fi
-  echo $$ >> "$OV_REFRESH_TEST/pids"
+  echo $$ >> "$PERE_REFRESH_TEST/pids"
   printf '/dev/client1\n/dev/client2\n'
 else
-  echo "$3" >> "$OV_REFRESH_TEST/clients"
+  echo "$3" >> "$PERE_REFRESH_TEST/clients"
 fi
 "##,
     );
     fixture.prepend_to_path();
-    std::env::set_var("OV_REFRESH_TEST", fixture.path());
+    std::env::set_var("PERE_REFRESH_TEST", fixture.path());
     let read_pids = || std::fs::read_to_string(fixture.path().join("pids")).unwrap_or_default();
     let alive = |pid: i32| {
         // SAFETY: signal zero only checks for the child's existence.

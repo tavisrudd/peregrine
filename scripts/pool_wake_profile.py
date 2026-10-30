@@ -165,8 +165,8 @@ def summary(rows):
 
 
 def read_record(output, samples):
-    records = [json.loads(line.split("OV_POOL ", 1)[1])
-               for line in output.splitlines() if "OV_POOL " in line]
+    records = [json.loads(line.split("PERE_POOL ", 1)[1])
+               for line in output.splitlines() if "PERE_POOL " in line]
     if len(records) != 1 or len(records[0]["observations"]) != samples:
         raise ValueError("missing/duplicate/incomplete pool observations")
     if records[0]["gap_us"] != 30000 or records[0]["samples"] != samples:
@@ -243,11 +243,11 @@ def main():
         reused = (args.output / f"{arm}.stdout").is_file()
         if args.recover_only and not reused:
             continue
-        env = dict(os.environ, OV_HOP_SAMPLES=str(samples), OV_HOP_GAP_US="30000")
-        for key in ("OV_HOP_CALLER_CPU", "OV_HOP_DEST_CPU"):
+        env = dict(os.environ, PERE_HOP_SAMPLES=str(samples), PERE_HOP_GAP_US="30000")
+        for key in ("PERE_HOP_CALLER_CPU", "PERE_HOP_DEST_CPU"):
             env.pop(key, None)
         if cpus:
-            env["OV_HOP_CALLER_CPU"], env["OV_HOP_DEST_CPU"] = map(str, cpus)
+            env["PERE_HOP_CALLER_CPU"], env["PERE_HOP_DEST_CPU"] = map(str, cpus)
         command = [str(args.binary.resolve()), "--exact", TEST, "--ignored", "--nocapture"]
         data = args.output / f"{arm}.perf"
         if trace:

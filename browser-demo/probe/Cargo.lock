@@ -150,7 +150,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "ov-wasix-probe"
+name = "pere-wasix-probe"
 version = "0.1.0"
 dependencies = [
  "crossterm",

@@ -15,11 +15,11 @@
       packages = forAllSystems (pkgs:
         let
           lib = pkgs.lib;
-          # Tools org-view runs at runtime. xdg-open exists only on Linux;
+          # Tools peregrine runs at runtime. xdg-open exists only on Linux;
           # the code still calls it on macOS, where it fails.
           runtimeTools = [ pkgs.ripgrep pkgs.git pkgs.delta ]
             ++ lib.optional pkgs.stdenv.hostPlatform.isLinux pkgs.xdg-utils;
-          orgView = pkgs.rustPlatform.buildRustPackage {
+          peregrine = pkgs.rustPlatform.buildRustPackage {
             pname = cargoToml.package.name;
             version = cargoToml.package.version;
             src = self;
@@ -27,37 +27,38 @@
             nativeBuildInputs = [ pkgs.makeWrapper ];
             # build.rs embeds these (the source has no .git here); the
             # on-disk log records them.
-            OV_BUILD_REV = self.shortRev or self.dirtyShortRev or "unknown";
-            OV_BUILD_DIRTY = if self ? shortRev then "0" else "1";
+            PERE_BUILD_REV = self.shortRev or self.dirtyShortRev or "unknown";
+            PERE_BUILD_DIRTY = if self ? shortRev then "0" else "1";
             # Every commit on main passes `make test` before it lands, and
             # `make deploy` ships committed main, so the package skips its
             # own test pass: it compiled the crate a second time in release
             # (about 40 per cent of a deploy). With doCheck turned back on,
             # the tests need git, rg and delta.
             doCheck = false;
+            meta.mainProgram = "pere";
             # One user on one host: build for its CPU (Tavis, 2026-10-22).
             # scripts/retain-bin.sh does the same, so retained controls match
             # deploys.
             RUSTFLAGS = "-C target-cpu=native";
             nativeCheckInputs = [ pkgs.git pkgs.ripgrep pkgs.delta ];
             postInstall = ''
-              wrapProgram "$out/bin/org-view" --prefix PATH : "${lib.makeBinPath runtimeTools}"
-              install -Dm644 README.md "$out/share/doc/org-view/README.md"
-              install -Dm644 shell/bash-completion.bash "$out/share/org-view/shell/bash-completion.bash"
-              install -Dm644 shell/pick-common.bash "$out/share/org-view/shell/pick-common.bash"
-              install -Dm644 shell/bash-zoxide.bash "$out/share/org-view/shell/bash-zoxide.bash"
-              install -Dm644 shell/pick-files.py "$out/share/org-view/shell/pick-files.py"
-              substituteInPlace "$out/share/org-view/shell/pick-common.bash" \
+              wrapProgram "$out/bin/pere" --prefix PATH : "${lib.makeBinPath runtimeTools}"
+              install -Dm644 README.md "$out/share/doc/peregrine/README.md"
+              install -Dm644 shell/bash-completion.bash "$out/share/peregrine/shell/bash-completion.bash"
+              install -Dm644 shell/pick-common.bash "$out/share/peregrine/shell/pick-common.bash"
+              install -Dm644 shell/bash-zoxide.bash "$out/share/peregrine/shell/bash-zoxide.bash"
+              install -Dm644 shell/pick-files.py "$out/share/peregrine/shell/pick-files.py"
+              substituteInPlace "$out/share/peregrine/shell/pick-common.bash" \
                 --replace-fail ':-python3}' ':-${pkgs.python3}/bin/python3}'
-              makeWrapper "$out/bin/org-view" "$out/bin/ov-tmux-pick" \
+              makeWrapper "$out/bin/pere" "$out/bin/pere-tmux-pick" \
                 --add-flags "tmux-pick" \
                 --prefix PATH : "$out/bin:${lib.makeBinPath [ pkgs.tmux ]}"
-              ln -s org-view "$out/bin/ov"
+              ln -s pere "$out/bin/p"
             '';
           };
         in {
-          default = orgView;
-          org-view = orgView;
+          default = peregrine;
+          inherit peregrine;
         });
     };
 }

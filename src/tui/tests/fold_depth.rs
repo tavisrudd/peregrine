@@ -330,10 +330,16 @@ fn fold_depth_in_a_narrowed_subtree_counts_from_its_top_heading() {
 fn depth_fold_landing_stays_inside_the_narrowing_after_drawer_reflow() {
     let (_, source) = crate::test_fixtures::fixture!("README.md");
     let source = std::str::from_utf8(source).unwrap();
+    // The live README: find its Install section instead of fixing line numbers.
+    let install = source
+        .lines()
+        .position(|line| line == "## Install")
+        .unwrap()
+        + 1;
     for width in [100, 54] {
         let mut app = App::new(source, Path::new("README.md"), width, 30);
         app.apply_initial_target(&crate::navigation_target::InitialTarget::Jump(
-            crate::navigation_target::JumpTarget::Line(12),
+            crate::navigation_target::JumpTarget::Line(install + 4),
         ))
         .unwrap();
         app.zoom_content().unwrap();
@@ -356,7 +362,7 @@ fn depth_fold_landing_stays_inside_the_narrowing_after_drawer_reflow() {
         let (show, staged, anchor) = app
             .staged_fold_change(folded.clone(), FoldLanding::Heading)
             .unwrap();
-        assert_eq!(anchor, Some(8));
+        assert_eq!(anchor, Some(install));
         // A preview may decline an anchor above the viewport; put its
         // top at the narrowing root to exercise the accepted preview.
         app.top = app.content_range().0;
@@ -364,7 +370,7 @@ fn depth_fold_landing_stays_inside_the_narrowing_after_drawer_reflow() {
         let text = preview
             .lines
             .iter()
-            .map(|row| ov_text::strip_ansi(row))
+            .map(|row| pere_text::strip_ansi(row))
             .collect::<Vec<_>>()
             .join("\n");
         assert!(!text.contains("● Use"), "{text}");

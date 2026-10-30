@@ -76,7 +76,7 @@ def main():
         sys.stdout.buffer.write(result)
         sys.stdout.buffer.flush()
     except (ValueError, UnicodeError, OSError) as error:
-        print(f"ov shell: {error}", file=sys.stderr)
+        print(f"pere shell: {error}", file=sys.stderr)
         return 2
     return 0
 

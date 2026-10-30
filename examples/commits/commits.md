@@ -2,7 +2,7 @@
 
 A commit hash in Markdown backticks links to a commit view: `git show` output
 coloured by `delta` (plain without it). Open this file from inside a checkout
-of org-view, since the hashes below are commits of this repository. Click a
+of peregrine, since the hashes below are commits of this repository. Click a
 hash or move to it and press `RET`. In the commit view try `t` for the
 outline (Summary, Stats, Files, hunks), `M-t` to search it, and `q` to return.
 

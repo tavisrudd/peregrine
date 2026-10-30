@@ -14,7 +14,7 @@ requirements through this pointer. The area context docs describe current code.
 
 * Product intent from the user
 
-=ov= is meant to help the user keep up with work and plans, gain context
+=pere= is meant to help the user keep up with work and plans, gain context
 quickly, and give feedback sooner. It is a fast read-only context and review
 tool, not an editor. Direct entry into a relevant file, heading, ID, line,
 search result, source definition, or linked evidence should be cheap and
@@ -24,7 +24,7 @@ passages. The architecture below should be judged against that workflow.
 The aspiration is the best of Emacs's navigation and extensibility, with much
 faster startup and viewport work, while keeping the viewed files mostly
 read-only.
-The user also runs =ov= on a phone over SSH and in tmux/Kitty on a 32-inch
+The user also runs =pere= on a phone over SSH and in tmux/Kitty on a 32-inch
 display. Layout, completion panels, breadcrumbs, and hints need to adapt to
 both narrow and wide terminals. Keyboard navigation must remain complete when
 mouse reporting is unavailable; optional terminal input features should have
@@ -208,7 +208,7 @@ directory, line, ID, heading, or search jump are primary product metrics.
 An extension runtime must load lazily or meet those same startup gates;
 optional customization cannot delay the basic viewer path.
 The read-only rule applies to loaded files. Commands may change view state,
-key bindings, user configuration, and =ov='s own persistent state, but they
+key bindings, user configuration, and =pere='s own persistent state, but they
 must not write the files being viewed.
 
 Persistent selections, bookmarks, user-created links, and visit history are
@@ -250,7 +250,7 @@ Expose stable handles for =Buffer=, =Window=, =Frame=, =Mode=, =Keymap=,
 a file path. Scripts may inspect buffer metadata and bounded text slices,
 create generated buffers, select buffers in windows, move point by source
 offset or text unit, query line/column and visual coordinates, change
-fold/zoom state, and update =ov='s own state store. File-backed buffers
+fold/zoom state, and update =pere='s own state store. File-backed buffers
 remain read-only through this API. Do not expose =App=, Rowan nodes, Rust
 pointers, or mutable render rows to scripts.
 
@@ -318,7 +318,7 @@ hidden/ignored toggles, git-status filters, recent-file ordering, root
 navigation, query history, and saved selections. Make these commands and
 filter facets so bindings can change without a separate directory event
 loop. Broot's [[https://dystroy.org/broot/input/][query modes]] offer a reference for separating fuzzy path,
-fuzzy name, regex, and content queries. Test =ov='s minibuffer syntax for
+fuzzy name, regex, and content queries. Test =pere='s minibuffer syntax for
 collisions with document isearch and heading search before adopting it.
 
 Enumerate directory candidates incrementally. Each query has a generation
@@ -334,7 +334,7 @@ added through =Frame= later.
 User direction: =M-.= should find definitions like Emacs xref,
 =M-k= should find references, and eldoc-style information may appear in the
 echo area when enabled. LSP should start on demand and be shared across
-=ov= sessions so each short visit does not pay server startup and indexing
+=pere= sessions so each short visit does not pay server startup and indexing
 cost. A fast local path, modeled in part on Dumb Jump, should work without
 LSP. This is a design proposal; those bindings and LSP integration are not
 implemented by the current keymap.
@@ -405,7 +405,7 @@ wait asynchronously for LSP while leaving the TUI responsive. Failure or
 timeout advances to the next backend. No backend should be able to block
 the UI thread or an earlier fast result.
 
-Unlike Emacs's usual single-threaded command path, =ov= already has worker
+Unlike Emacs's usual single-threaded command path, =pere= already has worker
 threads. Reuse that advantage: an xref command takes a cheap source-position
 snapshot on the UI thread, reads any ready local index, and submits =rg= and
 LSP requests to background workers concurrently. Each backend may stream a
@@ -426,7 +426,7 @@ overwrites an active minibuffer query, or replaces a more urgent error.
 Do not query on every scroll frame or every repeated cursor event.
 
 The latency rule is stricter than merely moving work to a thread: cold
-=ov= startup and ordinary navigation must incur essentially zero xref cost.
+=pere= startup and ordinary navigation must incur essentially zero xref cost.
 Opening a file, moving point, scrolling, folding, searching, and painting
 do not probe backends, connect to a broker, spawn =rg=, or issue LSP work.
 When eldoc is off, there is no hover timer or per-motion lookup. When it is
@@ -444,20 +444,20 @@ The user pointed to =ra-multiplex= as a model. Its successor =lspmux= runs a
 longer-lived broker and attaches multiple client sessions to one language
 server selected by compatible workspace and environment. It remaps request
 IDs, but its own documentation warns that some server-originated requests
-are dropped. The first prototype should connect =ov= as an LSP client to an
+are dropped. The first prototype should connect =pere= as an LSP client to an
 existing =lspmux= broker through a small =LspTransport= interface; direct
 stdio is a fallback and a baseline. Do not build a custom multiplexer before
 measuring this option. The broker can keep a warm server for a bounded idle
 period; server start is triggered by an explicit xref/eldoc request, not by
 opening every source file. An already-running broker and server make a
-second =ov= session cheap to attach. The exact idle timeout and auto-start
+second =pere= session cheap to attach. The exact idle timeout and auto-start
 policy remain user-configurable proposals.
 
 Server identity must include language-server executable/configuration,
 canonical project root/workspace folders, relevant environment/toolchain,
 and document URI scheme. Two sessions with different Rust targets, feature
 sets, Nix environments, or historical revisions must not silently share an
-incompatible analysis. =ov= inherits the environment established by the
+incompatible analysis. =pere= inherits the environment established by the
 launching shell or wrapper, including any =direnv= activation done before
 launch. It does not run =direnv= or mutate its environment when navigating
 between files. The client passes the relevant launch environment to the
@@ -465,9 +465,9 @@ broker/server according to an explicit allowlist or server configuration;
 the broker key must distinguish settings that change analysis. Opening a
 file from another project with incompatible environment should select a
 compatible existing server, use a configured server, or fall back to local
-xref with a clear notice. Keep =ov='s read-only clients separate from an editor
+xref with a clear notice. Keep =pere='s read-only clients separate from an editor
 session until document synchronization is verified. An Emacs buffer with
-unsaved changes and an =ov= disk snapshot cannot both claim the same URI and
+unsaved changes and an =pere= disk snapshot cannot both claim the same URI and
 text version without a clear ownership rule. Historical =file-rev= content
 must use a virtual URI/server that supports it, or explicitly use local
 navigation only. The user should see when a result is based on the current
@@ -475,7 +475,7 @@ workspace versus a saved revision.
 
 The LSP client adapter handles =initialize= capabilities, position encoding,
 =didOpen=/=didClose= and file changes, request IDs, cancellation,
-server-originated messages, reconnect, and shutdown. =ov= never sends edits
+server-originated messages, reconnect, and shutdown. =pere= never sends edits
 or advertises edit/apply capabilities. It handles requests allowed by the
 negotiated server capabilities; unsupported hover, definition, or references
 falls back to local providers. A broker disconnect must leave source text,
@@ -634,7 +634,7 @@ Xref and eldoc are ordinary jobs under this scheduler, not a second event
 loop. Explicit =M-.=/=M-k= jobs outrank prefetch but cannot starve visible
 rendering or input. Only results for the originating buffer version and
 request generation may enter a candidate panel or echo area. A background
-LSP broker amortizes server startup across processes; within one =ov=
+LSP broker amortizes server startup across processes; within one =pere=
 process, worker concurrency hides lookup latency without adding work to
 ordinary movement.
 
@@ -749,7 +749,7 @@ to one guard used on every exit path, including panic and interrupt.
     worker boundary are stable. Start with current-buffer tree-sitter and
     project =rg= backends; verify =M-.= and =M-k=, candidate preview, and
     global mark return across formats. Then prototype LSP through direct
-    stdio and =lspmux= with one Rust workspace and two concurrent =ov=
+    stdio and =lspmux= with one Rust workspace and two concurrent =pere=
     sessions. Test warm attach, server restart, disconnect, different
     toolchain environments, and conflict with an editor's unsaved buffer.
     Enable eldoc only after echo ownership and stale-response tests pass.
@@ -922,7 +922,7 @@ paying for it during ordinary navigation.
 
 ** Risk: multiplexed clients disagree about document contents
 
-LSP answers depend on the server's synchronized document state. Two =ov=
+LSP answers depend on the server's synchronized document state. Two =pere=
 sessions, an editor with unsaved changes, and a historical =file-rev= view
 may refer to one path but different text. A broker's shared process alone
 does not solve this. Prototype URI/version ownership, verify whether

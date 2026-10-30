@@ -21,7 +21,7 @@
 :END:
 
 An empty Org or Markdown file opens normally, but a source-location argument
-such as =ov empty.org:9:9= fails before the first frame. The coordinate clamps
+such as =pere empty.org:9:9= fails before the first frame. The coordinate clamps
 to byte zero, while the prepared document has no source-origin run and the
 shared mark landing requires a displayed row. [[file:../C524/index.org][Direct source-location startup]]
 refuses an unproved point rather than guessing one.

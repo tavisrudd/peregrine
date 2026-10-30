@@ -62,7 +62,7 @@ pub(crate) struct Location {
 
 /// A bounded display snippet shared by every source-location adapter.
 pub(crate) fn snippet(line: &str) -> String {
-    ov_text::sanitize_label(line.trim())
+    pere_text::sanitize_label(line.trim())
         .chars()
         .take(180)
         .collect()
@@ -160,7 +160,7 @@ fn location_on_line(
                 Ok(line) => snippet(line),
                 Err(_) => {
                     let mut repaired = line.to_vec();
-                    ov_text::replace_invalid_utf8(&mut repaired);
+                    pere_text::replace_invalid_utf8(&mut repaired);
                     snippet(std::str::from_utf8(&repaired).expect("repaired source line"))
                 }
             }

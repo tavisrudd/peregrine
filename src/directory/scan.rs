@@ -658,7 +658,7 @@ pub(super) fn pack_name(
 ) -> Option<(Range<usize>, Range<usize>)> {
     let raw = name.as_bytes();
     let decoded = name.to_string_lossy();
-    let label = ov_text::sanitize_label(&decoded);
+    let label = pere_text::sanitize_label(&decoded);
     if raw.len().saturating_add(label.len()) > available {
         return None;
     }
@@ -787,15 +787,15 @@ impl StartedScan {
             enumerations += usize::from(step != Step::Idle);
         }
         trace::attribute(
-            "ov.directory.suspended",
+            "pere.directory.suspended",
             AttributeValue::U64(u64::from(scanner.suspended.is_some())),
         );
         trace::attribute(
-            "ov.directory.enumerations",
+            "pere.directory.enumerations",
             AttributeValue::U64(enumerations as u64),
         );
         trace::attribute(
-            "ov.directory.nodes",
+            "pere.directory.nodes",
             AttributeValue::U64(scanner.facts.len() as u64),
         );
         drop(prefix_stage);
@@ -819,7 +819,7 @@ impl StartedScan {
             drop(copy_stage);
             let facts = scanner.finish(permit)?;
             trace::attribute(
-                "ov.directory.nodes",
+                "pere.directory.nodes",
                 AttributeValue::U64(facts.len() as u64),
             );
             Ok(OwnedSnapshot::new(Arc::new(facts)))

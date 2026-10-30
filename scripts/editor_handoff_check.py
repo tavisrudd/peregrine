@@ -40,7 +40,7 @@ def point_line(view):
 
 def check(binary, root, width, terminal, completion, failure=False, cancel=False, idle=False):
     root.mkdir()
-    config = root / "config" / "org-view"
+    config = root / "config" / "peregrine"
     config.mkdir(parents=True)
     state = root / "state"
     state.mkdir()
@@ -54,13 +54,13 @@ def check(binary, root, width, terminal, completion, failure=False, cancel=False
             if terminal == "session" else
             f"while ! test -e '{release}'; do sleep 0.01; done;\n")
     stub.write_text(
-        f"if test \"$1\" = --ov-editor-describe; then printf '%s\\n' "
+        f"if test \"$1\" = --pere-editor-describe; then printf '%s\\n' "
         f"'{{\"version\":1,\"terminal\":\"{terminal}\",\"completion\":\"{completion}\"}}'; exit 0; fi\n"
         f"printf '%s\\n' \"$@\" > '{arguments}'; echo $$ > '{started}';\n"
         + body + f"exit {4 if failure else 0}\n"
     )
     env = {"XDG_CONFIG_HOME": str(config.parent), "XDG_STATE_HOME": str(state),
-           "OV_EDITOR": f"sh '{stub}'",
+           "PERE_EDITOR": f"sh '{stub}'",
            "FZFX_EDITOR_HANDLE_POS_ARGS_LIKE": "emacs"}
     view = HandoffViewer(binary, [source], width, root, extra_env=env)
     child_pid = None
@@ -137,7 +137,7 @@ def main():
     parser.add_argument("--binary", type=Path, required=True)
     parser.add_argument("--width", type=int, action="append")
     args = parser.parse_args()
-    cache = Path.home() / ".cache/org-view"
+    cache = Path.home() / ".cache/peregrine"
     with tempfile.TemporaryDirectory(prefix="editor-handoff-", dir=cache) as directory:
         root = Path(directory)
         for width in args.width or [100, 54]:

@@ -34,7 +34,7 @@ fn assert_termios_eq(actual: &libc::termios, expected: &libc::termios) {
 /// Runs only in a fresh, single-test process with its own slave PTY.
 #[test]
 fn terminal_fixture() {
-    let Some(scenario) = std::env::var_os("OV_WORKER_TERMINAL_FIXTURE") else {
+    let Some(scenario) = std::env::var_os("PERE_WORKER_TERMINAL_FIXTURE") else {
         return;
     };
     // SAFETY: this disposable child owns its process/session; descriptor 0
@@ -81,7 +81,7 @@ fn terminal_fixture() {
             _ => "sleep 30 & wait",
         });
         if scenario == "spawn-failure" {
-            command = Command::new("/ov-terminal-fixture-missing-executable");
+            command = Command::new("/pere-terminal-fixture-missing-executable");
         }
         PANIC_AFTER_HANDOFF.set(scenario == "panic");
         PANIC_WHEN_RAW.set(scenario == "raw-panic");
@@ -192,7 +192,7 @@ fn inherited_terminal_reads_and_cleanup_survive_all_exit_paths() {
                 "worker::terminal_session::tests::terminal_fixture",
                 "--nocapture",
             ])
-            .env("OV_WORKER_TERMINAL_FIXTURE", scenario)
+            .env("PERE_WORKER_TERMINAL_FIXTURE", scenario)
             .stdin(Stdio::from(slave.try_clone().unwrap()))
             .stdout(Stdio::from(slave.try_clone().unwrap()))
             .stderr(Stdio::from(slave));

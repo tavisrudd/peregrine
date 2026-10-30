@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# guarded-cargo — run cargo under the host-wide org-view build rules.
+# guarded-cargo — run cargo under the host-wide peregrine build rules.
 #
 # Usage: scripts/guarded-cargo <cargo args...>
 #   e.g. scripts/guarded-cargo test --workspace
@@ -11,30 +11,30 @@
 # - The build runs under `choom -n 1000`, so the kernel's OOM killer picks it
 #   before the user's session.
 # - CARGO_BUILD_JOBS defaults to 8.
-# - It refuses to start when available memory is below OV_MIN_AVAIL_GB
+# - It refuses to start when available memory is below PERE_MIN_AVAIL_GB
 #   (default 6). Available is MemAvailable plus the part of the ZFS ARC above
 #   its minimum: the kernel does not count the ARC as reclaimable, but ZFS
 #   shrinks it under memory pressure.
 #
-# Environment overrides: OV_BUILD_LOCK, OV_BUILD_JOBS, OV_MIN_AVAIL_GB,
-# OV_LOCK_WAIT_S (default 3600). OV_BUILD_LOCK_FD may name an inherited,
-# open descriptor for OV_BUILD_LOCK; the wrapper verifies the file identity
+# Environment overrides: PERE_BUILD_LOCK, PERE_BUILD_JOBS, PERE_MIN_AVAIL_GB,
+# PERE_LOCK_WAIT_S (default 3600). PERE_BUILD_LOCK_FD may name an inherited,
+# open descriptor for PERE_BUILD_LOCK; the wrapper verifies the file identity
 # and reuses that lock for a caller's larger transaction.
 
 set -euo pipefail
 
-lock="${OV_BUILD_LOCK:-$HOME/.cache/org-view/build.lock}"
-inherited_lock_fd="${OV_BUILD_LOCK_FD:-}"
-jobs="${OV_BUILD_JOBS:-8}"
-min_gb="${OV_MIN_AVAIL_GB:-6}"
-wait_s="${OV_LOCK_WAIT_S:-3600}"
+lock="${PERE_BUILD_LOCK:-$HOME/.cache/peregrine/build.lock}"
+inherited_lock_fd="${PERE_BUILD_LOCK_FD:-}"
+jobs="${PERE_BUILD_JOBS:-8}"
+min_gb="${PERE_MIN_AVAIL_GB:-6}"
+wait_s="${PERE_LOCK_WAIT_S:-3600}"
 
 mkdir -p "$(dirname "$lock")"
 if [[ -n "$inherited_lock_fd" ]]; then
   if [[ ! "$inherited_lock_fd" =~ ^[0-9]+$ ||
         ! -e "/proc/$$/fd/$inherited_lock_fd" ||
         ! "/proc/$$/fd/$inherited_lock_fd" -ef "$lock" ]]; then
-    echo "guarded-cargo: OV_BUILD_LOCK_FD must name the configured build lock" >&2
+    echo "guarded-cargo: PERE_BUILD_LOCK_FD must name the configured build lock" >&2
     exit 2
   fi
   # Duplication keeps the caller's open file description, so its transaction
@@ -88,7 +88,7 @@ else
   done
   [[ -f "$fixture_root/Cargo.toml" ]] || fixture_root="$(pwd -P)"
 fi
-export OV_CARGO_FIXTURE_ROOT="$fixture_root"
+export PERE_CARGO_FIXTURE_ROOT="$fixture_root"
 if command -v choom >/dev/null 2>&1; then
   exec choom -n 1000 -- cargo "$@"
 fi

@@ -20,7 +20,7 @@ fn widest(nav: &Navigation) -> usize {
     nav.app
         .rows()
         .iter()
-        .map(|row| ov_text::strip_ansi(row).trim_end().width())
+        .map(|row| pere_text::strip_ansi(row).trim_end().width())
         .max()
         .unwrap()
 }

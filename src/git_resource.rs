@@ -47,7 +47,7 @@ impl std::error::Error for GitFailure {}
 /// The error for a failed `git show` with stderr `stderr`. A recognised
 /// failure is a [`GitFailure`]; any other keeps git's wording.
 pub(crate) fn git_failure(stderr: &[u8], path: Option<&str>, revision: &str) -> io::Error {
-    let full = format!("git show failed: {}", ov_text::external_message(stderr));
+    let full = format!("git show failed: {}", pere_text::external_message(stderr));
     match short_git_failure(&full, path, revision) {
         Some(short) => io::Error::other(GitFailure { short, full }),
         None => io::Error::other(full),
@@ -186,7 +186,7 @@ pub(crate) fn show_commit(
     if !shown.success() {
         return Err(git_failure(&shown.stderr, None, revision));
     }
-    ov_text::sanitize_bytes(&mut shown.stdout);
+    pere_text::sanitize_bytes(&mut shown.stdout);
     let shown = Arc::new(shown.stdout);
     let colored = match colorize_with_delta(
         permit,
@@ -202,7 +202,7 @@ pub(crate) fn show_commit(
     };
     let mut plain = String::new();
     for row in &colored {
-        plain.push_str(&ov_text::strip_ansi(row));
+        plain.push_str(&pere_text::strip_ansi(row));
         plain.push('\n');
     }
     Ok((plain.into_bytes(), colored))
@@ -242,7 +242,7 @@ fn colorize_with_delta(
         ));
     }
     if !rendered.success() {
-        return Err(io::Error::other(ov_text::external_message(
+        return Err(io::Error::other(pere_text::external_message(
             &rendered.stderr,
         )));
     }

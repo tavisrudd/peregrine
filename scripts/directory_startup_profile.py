@@ -36,8 +36,8 @@ PERF_EVENTS = ("instructions:u,cycles:u,branches:u,branch-misses:u,"
 ROUTES = ("no-argument", "explicit-directory", "x-d", "x-f")
 WIDTHS = (100, 54)
 FILE_COUNTS = (1_000, 5_000, 10_000)
-COUNT_PROBE_QUERY = "!__ov_profile_absent__"
-PROFILE_CACHE = Path.home() / ".cache/org-view"
+COUNT_PROBE_QUERY = "!__pere_profile_absent__"
+PROFILE_CACHE = Path.home() / ".cache/peregrine"
 
 
 class TimedViewer(Viewer):
@@ -204,7 +204,7 @@ def run_route(binary: Path, manifest: dict, route: str, width: int, rows: int,
     viewer = TimedViewer(binary, files, width, runtime_root,
                          arguments=arguments, cwd=Path(cwd),
                          command_prefix=prefix,
-                         extra_env={"OV_FACES": str(faces.resolve())})
+                         extra_env={"PERE_FACES": str(faces.resolve())})
     started = viewer.started_ns
     milestones: dict[str, object] = {}
     source_ready_ns = None
@@ -575,12 +575,12 @@ class ReadinessTests(unittest.TestCase):
     def test_tree_readiness_requires_full_count_and_preview(self):
         full = "Search: 1447 matches\n1000 unlisted\nOV_PREVIEW_000000"
         self.assertTrue(tree_listing_ready(full, 1_447))
-        self.assertTrue(tree_preview_ready(full, 1_447, "OV_PREVIEW_000000"))
+        self.assertTrue(tree_preview_ready(full, 1_447, "PERE_PREVIEW_000000"))
         self.assertFalse(tree_listing_ready("Search: 1000 matches\n1000 unlisted", 1_447))
         self.assertFalse(tree_listing_ready("Search: 11447 matches\n1000 unlisted", 1_447))
         self.assertFalse(tree_listing_ready(full + " limited scan", 1_447))
         self.assertFalse(tree_preview_ready("Search: 1,447 matches\n1000 unlisted",
-                                            1_447, "OV_PREVIEW_000000"))
+                                            1_447, "PERE_PREVIEW_000000"))
 
     def test_populated_viewport_is_independent_of_complete_discovery(self):
         seed = "f/\nSearch:"
@@ -588,9 +588,9 @@ class ReadinessTests(unittest.TestCase):
         self.assertFalse(tree_populated_ready(seed))
         self.assertTrue(tree_populated_ready(populated))
         self.assertFalse(tree_listing_ready(populated, 1_447))
-        self.assertTrue(tree_blank_root_ready(populated, "OV_SOURCE", "OV_PREVIEW"))
-        self.assertFalse(tree_blank_root_ready(populated + " OV_SOURCE", "OV_SOURCE", "OV_PREVIEW"))
-        self.assertFalse(tree_blank_root_ready(populated + " OV_PREVIEW", "OV_SOURCE", "OV_PREVIEW"))
+        self.assertTrue(tree_blank_root_ready(populated, "PERE_SOURCE", "PERE_PREVIEW"))
+        self.assertFalse(tree_blank_root_ready(populated + " PERE_SOURCE", "PERE_SOURCE", "PERE_PREVIEW"))
+        self.assertFalse(tree_blank_root_ready(populated + " PERE_PREVIEW", "PERE_SOURCE", "PERE_PREVIEW"))
         complete = populated + "\n1447 matches\n1000 unlisted"
         self.assertTrue(tree_populated_ready(complete))
         self.assertTrue(tree_listing_ready(complete, 1_447))
@@ -613,9 +613,9 @@ class ReadinessTests(unittest.TestCase):
         self.assertFalse(picker_initial_ready(initial, 1_001, "DISPLAYED_SOURCE_MARKER"))
         self.assertFalse(picker_initial_ready(fresh, 1_000, "DISPLAYED_SOURCE_MARKER"))
         self.assertTrue(picker_fresh_preview_ready(
-            fresh, 1_000, "OV_PREVIEW_000000", "DISPLAYED_SOURCE_MARKER"))
+            fresh, 1_000, "PERE_PREVIEW_000000", "DISPLAYED_SOURCE_MARKER"))
         self.assertFalse(picker_fresh_preview_ready(
-            stale_and_fresh, 1_000, "OV_PREVIEW_000000", "DISPLAYED_SOURCE_MARKER"))
+            stale_and_fresh, 1_000, "PERE_PREVIEW_000000", "DISPLAYED_SOURCE_MARKER"))
 
     def test_counters_record_enabled_fraction_and_reject_multiplexing(self):
         with tempfile.TemporaryDirectory() as temporary:

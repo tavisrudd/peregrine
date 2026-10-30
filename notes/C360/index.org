@@ -47,7 +47,7 @@ This is the only place ov writes files
 File format, decided here:
 
 #+begin_example
-#+ov_survey: t
+#+pere_survey: t
 * Closes [0/2]
 - [ ] C123: close as delivered? [[file:../C123/index.org][card]] [[file-rev:fe53be68:src/tui.rs][fix]]
 - [X] C108: close as delivered? [[file:../C108/index.org][card]] → yes
@@ -59,7 +59,7 @@ File format, decided here:
   text line (before any nested list). Answering again replaces the marker;
   =core/survey-clear= restores =[ ]= and removes it.
 - A =[n/m]= or =[%]= cookie on the parent heading is updated with each answer.
-- =#+ov_survey: t= enables the minor mode on open; =M-x core/survey-mode=
+- =#+pere_survey: t= enables the minor mode on open; =M-x core/survey-mode=
   toggles it on any Org buffer. Markdown task lists use the same item syntax and
   may follow through the same trait later; not required here.
 
@@ -108,7 +108,7 @@ Delivered on branch =c360-survey=; awaiting review before merge.
   =org_scan::survey_facts=) reports questions, markers and cookies; the edit,
   guarded write and landing live once in =src/tui/survey.rs=. The other answer
   is read by a generic one-line minibuffer prompt (=src/tui/text_prompt.rs=).
-- Activation: =#+ov_survey: t= in the preamble, or =M-x core/survey-mode=,
+- Activation: =#+pere_survey: t= in the preamble, or =M-x core/survey-mode=,
   kept per =BufferId= so a toggle survives reload and =q= back from a link.
 - Reload and position: the write is followed by the existing reload; the
   landing then moves point by line to the next unanswered question. Input

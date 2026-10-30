@@ -59,7 +59,7 @@ fn definition_search_retains_real_byte_snippets() {
     if Command::new("rg").arg("--version").output().is_err() {
         return;
     }
-    let root = std::env::temp_dir().join(format!("ov-xref-bytes-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("pere-xref-bytes-{}", std::process::id()));
     std::fs::create_dir_all(&root).unwrap();
     let byte_path = root.join("byte_comment.rs");
     std::fs::write(
@@ -169,7 +169,8 @@ fn language_families_confirm_project_declarations_and_exact_columns() {
             "\\needle",
         ),
     ];
-    let root = std::env::temp_dir().join(format!("ov-xref-language-facts-{}", std::process::id()));
+    let root =
+        std::env::temp_dir().join(format!("pere-xref-language-facts-{}", std::process::id()));
     std::fs::create_dir_all(&root).unwrap();
     for (index, (extension, mode, text, name)) in cases.iter().enumerate() {
         let directory = root.join(index.to_string());
@@ -266,7 +267,7 @@ fn language_families_confirm_project_declarations_and_exact_columns() {
 
 #[test]
 fn multiline_comments_and_string_contents_are_not_definitions() {
-    let root = std::env::temp_dir().join(format!("ov-xref-syntax-proof-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("pere-xref-syntax-proof-{}", std::process::id()));
     std::fs::create_dir_all(&root).unwrap();
     let path = root.join("proof.rs");
     std::fs::write(
@@ -312,7 +313,7 @@ struct Project(PathBuf);
 
 impl Project {
     fn new(tag: &str, files: &[(&str, &str)]) -> Self {
-        let root = std::env::temp_dir().join(format!("ov-xref-{tag}-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("pere-xref-{tag}-{}", std::process::id()));
         for (path, text) in files {
             let path = root.join(path);
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -435,19 +436,19 @@ fn lisp_names_keep_their_hyphens_and_calls_find_functions() {
         "elisp",
         &[
             (
-                "ov.el",
-                "(defvar ov-open nil)\n(defun ov-open (file) file)\n(defun ov-open-file (file) file)\n(defun ov-open* (file) file)\n",
+                "pere.el",
+                "(defvar pere-open nil)\n(defun pere-open (file) file)\n(defun pere-open-file (file) file)\n(defun pere-open* (file) file)\n",
             ),
-            ("use.el", "(ov-open \"a\")\n(setq x ov-open)\n(ov-open* 1)\n"),
+            ("use.el", "(pere-open \"a\")\n(setq x pere-open)\n(pere-open* 1)\n"),
         ],
     );
     let ask =
         |at: &str, name: &str| project.answer(&project.query(&EMACS_LISP_MODE, "use.el", at, name));
-    let ov = |line: usize| ("found", vec![("ov.el".to_owned(), line)]);
-    assert_eq!(ask("(ov-open \"a\")", "ov-open"), ov(2));
-    assert_eq!(ask("ov-open)", "ov-open"), ov(1));
+    let pere = |line: usize| ("found", vec![("pere.el".to_owned(), line)]);
+    assert_eq!(ask("(pere-open \"a\")", "pere-open"), pere(2));
+    assert_eq!(ask("pere-open)", "pere-open"), pere(1));
     // A name ending in punctuation, which has no word boundary.
-    assert_eq!(ask("(ov-open* 1)", "ov-open*"), ov(4));
+    assert_eq!(ask("(pere-open* 1)", "pere-open*"), pere(4));
 }
 
 #[test]
@@ -484,7 +485,7 @@ fn lexical_references_list_whole_symbols() {
     if Command::new("rg").arg("--version").output().is_err() {
         return;
     }
-    let root = std::env::temp_dir().join(format!("ov-xref-refs-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("pere-xref-refs-{}", std::process::id()));
     std::fs::create_dir_all(&root).unwrap();
     let origin = root.join("b.rs");
     std::fs::write(
@@ -558,7 +559,7 @@ fn rg_finds_project_definition_without_matching_uses() {
     if Command::new("rg").arg("--version").output().is_err() {
         return;
     }
-    let root = std::env::temp_dir().join(format!("ov-xref-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("pere-xref-{}", std::process::id()));
     std::fs::create_dir_all(&root).unwrap();
     let origin = root.join("caller.rs");
     let definition = root.join("definition.rs");
@@ -581,7 +582,7 @@ fn definition_search_excludes_generated_directories_after_mode_globs() {
     if Command::new("rg").arg("--version").output().is_err() {
         return;
     }
-    let root = std::env::temp_dir().join(format!("ov-xref-exclusions-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("pere-xref-exclusions-{}", std::process::id()));
     std::fs::create_dir_all(root.join(".git")).unwrap();
     std::fs::write(
         root.join(".gitignore"),
@@ -667,15 +668,15 @@ fn definition_search_excludes_generated_directories_after_mode_globs() {
 /// use the frozen-repository recipe in `docs/context/measurement.org`;
 /// the live checkout is for exploratory runs. Run with
 /// `scripts/guarded-cargo test --release dumb_jump_cost -- --ignored --nocapture`.
-/// `OV_DUMB_JUMP_NAMES` (comma-separated) and `OV_DUMB_JUMP_ROUNDS`
+/// `PERE_DUMB_JUMP_NAMES` (comma-separated) and `PERE_DUMB_JUMP_ROUNDS`
 /// override the defaults.
 #[test]
 #[ignore]
 fn dumb_jump_cost() {
     let var = |name: &str| std::env::var(name).ok();
-    let names = var("OV_DUMB_JUMP_NAMES")
+    let names = var("PERE_DUMB_JUMP_NAMES")
         .unwrap_or_else(|| "poll,Location,search,run_core,MajorMode,core,len".into());
-    let rounds: usize = var("OV_DUMB_JUMP_ROUNDS").map_or(9, |rounds| rounds.parse().unwrap());
+    let rounds: usize = var("PERE_DUMB_JUMP_ROUNDS").map_or(9, |rounds| rounds.parse().unwrap());
     let origin = std::fs::canonicalize("src/tui.rs").unwrap();
     let root = std::fs::canonicalize(".").unwrap();
     let text = std::fs::read_to_string(&origin).unwrap();

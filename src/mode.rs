@@ -646,7 +646,7 @@ pub(crate) trait Survey: Sync {
 }
 
 /// Org's survey questions: plain list items with a checkbox, and the
-/// `#+ov_survey: t` keyword.
+/// `#+pere_survey: t` keyword.
 struct OrgSurvey;
 
 impl Survey for OrgSurvey {
@@ -2078,7 +2078,7 @@ impl Pattern {
 
 /// The virtual path of a commit's buffer in the repository at `root`.
 pub(crate) fn git_show_virtual_path(root: &Path, sha: &str) -> PathBuf {
-    root.join(".git").join("org-view-commit").join(sha)
+    root.join(".git").join("peregrine-commit").join(sha)
 }
 
 /// The repository and commit a commit buffer's virtual path names.
@@ -2093,7 +2093,7 @@ fn git_show_location_with_name<'a>(
     let sha = name.to_str()?;
     if !(7..=40).contains(&sha.len())
         || !sha.bytes().all(|byte| byte.is_ascii_hexdigit())
-        || path.parent()?.file_name()? != "org-view-commit"
+        || path.parent()?.file_name()? != "peregrine-commit"
         || path.parent()?.parent()?.file_name()? != ".git"
     {
         return None;
@@ -2342,7 +2342,7 @@ pub(crate) fn is_hidden_extension(extension: &std::ffi::OsStr) -> bool {
 /// The one rule every file listing uses to hide binary files: a hidden
 /// extension ([`HIDDEN_EXTENSIONS`]), or, for a file with no extension, a
 /// leading sample the viewer
-/// itself would refuse ([`ov_text::looks_binary`]). A file with any other
+/// itself would refuse ([`pere_text::looks_binary`]). A file with any other
 /// extension counts as text: sniffing those too cost about 1.5 s warm and
 /// 27 s cold over 130 000 files, against 30 ms for the extensionless ones.
 /// It reads files, so it runs in the scan's background job only.
@@ -2364,7 +2364,7 @@ fn sniffed_binary(path: &Path) -> bool {
     let Ok(read) = file.read(&mut sample) else {
         return false;
     };
-    ov_text::looks_binary(&sample[..read])
+    pere_text::looks_binary(&sample[..read])
 }
 
 /// Resource metadata is interpreted by the mode loader, never by a view.

@@ -173,7 +173,7 @@ fn each_entry_is_its_own_timestamped_heading() {
     ] {
         log.push(text.to_owned());
     }
-    log.push_error("Internal error: thread 'ov-x' panicked".to_owned());
+    log.push_error("Internal error: thread 'pere-x' panicked".to_owned());
     log.push_warning("Project scan timed out; the list is partial".to_owned());
     log.push("Search failed".to_owned());
     log.push("Definition search timed out".to_owned());
@@ -186,7 +186,7 @@ fn each_entry_is_its_own_timestamped_heading() {
              * ERROR T Link failed: missing\n\
              * INFO T Opened error-handling.org\n\
              * ERROR T Preview failed for failed.org: binary file\n\
-             * ERROR T Internal error: thread 'ov-x' panicked\n\
+             * ERROR T Internal error: thread 'pere-x' panicked\n\
              * WARN T Project scan timed out; the list is partial\n\
              * ERROR T Search failed\n\
              * ERROR T Definition search timed out\n\
@@ -228,7 +228,7 @@ fn details_are_a_body_and_control_characters_are_replaced() {
         let text = app
             .rows()
             .iter()
-            .map(|row| ov_text::strip_ansi(row))
+            .map(|row| pere_text::strip_ansi(row))
             .collect::<Vec<_>>()
             .join("\n");
         assert!(text.contains("#+end_example"), "{text}");
@@ -266,7 +266,7 @@ fn the_log_buffer_has_an_entry_per_heading_with_foldable_details() {
     let rows = |app: &super::super::App| -> Vec<String> {
         app.rows()
             .iter()
-            .map(|line| ov_text::strip_ansi(line))
+            .map(|line| pere_text::strip_ansi(line))
             .collect()
     };
     let shown = rows(&app);
@@ -326,7 +326,7 @@ fn log_text_shows_as_typed_and_its_urls_stay_links() {
         .iter()
         .position(|line| line.contains("Preview"))
         .unwrap();
-    let plain = ov_text::strip_ansi(&app.rows()[row]);
+    let plain = pere_text::strip_ansi(&app.rows()[row]);
     assert!(plain.ends_with(&text), "{plain:?}");
     let styled = &app.rows()[row];
     for face in [
@@ -360,7 +360,7 @@ fn log_text_shows_as_typed_and_its_urls_stay_links() {
     assert!(
         tree.lines
             .iter()
-            .any(|line| ov_text::strip_ansi(line).contains("=c= ~d~ /e/ `f` \\alpha")),
+            .any(|line| pere_text::strip_ansi(line).contains("=c= ~d~ /e/ `f` \\alpha")),
         "{:?}",
         tree.lines
     );
@@ -476,7 +476,7 @@ fn a_shown_log_follows_new_entries_at_the_tail_and_keeps_folds() {
     ));
     let last = app.rows()[app.cursor].clone();
     assert!(
-        ov_text::strip_ansi(&last).ends_with("Opened b.org"),
+        pere_text::strip_ansi(&last).ends_with("Opened b.org"),
         "{last:?}"
     );
     assert!(!app.rows().iter().any(|line| line.contains("at frame one")));

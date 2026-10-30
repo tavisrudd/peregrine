@@ -54,7 +54,7 @@ fn doc_strings_show_as_typed() {
     let text: Vec<String> = app
         .rows()
         .iter()
-        .map(|line| ov_text::strip_ansi(line))
+        .map(|line| pere_text::strip_ansi(line))
         .collect();
     assert!(text.iter().any(|row| row.contains("*help*")), "{text:#?}");
 }
@@ -272,9 +272,9 @@ fn help_renders_as_an_org_buffer_at_phone_width() {
 
 #[test]
 fn readme_is_found_beside_the_executable_before_the_checkout() {
-    let root = std::env::temp_dir().join(format!("ov-readme-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("pere-readme-{}", std::process::id()));
     let bin = root.join("pkg/bin");
-    let doc = root.join("pkg/share/doc/org-view");
+    let doc = root.join("pkg/share/doc/peregrine");
     let checkout = root.join("checkout");
     for dir in [&bin, &doc, &checkout] {
         std::fs::create_dir_all(dir).unwrap();

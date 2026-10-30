@@ -180,7 +180,7 @@ fn picker_related_alt_root(current: &Path) -> Option<PathBuf> {
         .last()
         .unwrap_or(nearest);
     for directory in absolute.parent().into_iter().flat_map(Path::ancestors) {
-        let file = directory.join(".ov-related-map");
+        let file = directory.join(".pere-related-map");
         if file
             .metadata()
             .is_ok_and(|metadata| metadata.len() <= 64 * 1024)
@@ -1126,7 +1126,7 @@ impl FilePicker {
         match (self.kind, ResponsivePolicy::location_scope(width)) {
             (PickerKind::ProjectFiles, LocationScope::Basename) => {
                 let name = self.root.file_name().unwrap_or_default().to_string_lossy();
-                format!("Find file ({})", ov_text::sanitize_label(&name))
+                format!("Find file ({})", pere_text::sanitize_label(&name))
             }
             (PickerKind::ProjectFiles, LocationScope::Compact { path_cells }) => format!(
                 "Find file {}",
@@ -1506,7 +1506,7 @@ fn rg_files(
     // ripgrep still writes the files it found; keep those usable results.
     let partial_listing = output.code() == Some(2) && !output.stdout.is_empty();
     if !timed_out && !output.success() && output.code() != Some(1) && !partial_listing {
-        return Err(ov_text::external_message(&output.stderr));
+        return Err(pere_text::external_message(&output.stderr));
     }
     let mut files = listed_paths(root, &output.stdout, timed_out);
     if !paths.is_empty() {

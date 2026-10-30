@@ -1,4 +1,4 @@
-; Original org-view definition query for tree-sitter-lean4 0.3.0.
+; Original peregrine definition query for tree-sitter-lean4 0.3.0.
 ; Names and full declaration extents feed the shared navigation facts.
 
 (definition kind: ["def" "abbrev" "lemma"] name: [(identifier) (escaped_identifier)] @name.dotted) @definition.function

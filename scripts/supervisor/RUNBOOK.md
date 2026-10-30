@@ -1,6 +1,6 @@
-# Supervisor runbook (org-view)
+# Supervisor runbook (peregrine)
 
-How the Claude Code supervisor runs Codex workers on org-view cards. The
+How the Claude Code supervisor runs Codex workers on peregrine cards. The
 workers follow `PROTOCOL.md` in this directory; this file is the supervisor's
 side. Tavis has spare Codex quota but does not run Codex unsupervised: it is
 productive but widens scope, over-measures and needs review before anything
@@ -12,23 +12,23 @@ lands. The supervisor assigns, reviews, lands, deploys and cleans up.
   `RUNBOOK.md` (this file), `REVIEW.md` (the review worker's brief),
   `send.sh`, `status.sh` and `merge-refinement.py` (merges a vetted card
   refinement).
-- Runtime, untracked, in `~/.cache/org-view/supervisor/`:
+- Runtime, untracked, in `~/.cache/peregrine/supervisor/`:
   - `mailbox.log`: one line per worker report (format in `PROTOCOL.md`).
   - `panes.txt`: `codex-1=%ID codex-2=%ID ...` on one line.
   - `msg-*.txt`, `assign-*.txt`: messages written before sending;
     `msg-hold.txt` and `msg-release.txt` are reused for measurement windows.
   - `handoff.md`: the in-flight picture for the next supervisor session
     (workers, cards, open decisions); rewrite it before a session ends.
-- Worker worktrees: `~/.cache/org-view/worktrees/codex-<n>`, one per worker,
+- Worker worktrees: `~/.cache/peregrine/worktrees/codex-<n>`, one per worker,
   each with its own `target/`.
 
 ## Setup (once per worker)
 
-1. `mkdir -p ~/.cache/org-view/supervisor ~/.cache/org-view/tmp` and create
+1. `mkdir -p ~/.cache/peregrine/supervisor ~/.cache/peregrine/tmp` and create
    an empty `mailbox.log`.
-2. `git worktree add ~/.cache/org-view/worktrees/codex-<n> -b codex/codex-<n>/C<ID> main`
+2. `git worktree add ~/.cache/peregrine/worktrees/codex-<n> -b codex/codex-<n>/C<ID> main`
    from `~/src/org-view`.
-3. In Tavis's tmux, a window `org-view:codex` with one pane per worker, cwd
+3. In Tavis's tmux, a window `peregrine:codex` with one pane per worker, cwd
    the worker's worktree, running `codex --yolo` (Tavis's default model and
    effort; add `-c model_reasoning_effort=high` for a design card). Record
    the pane IDs in `panes.txt`.
@@ -80,7 +80,7 @@ lands. The supervisor assigns, reviews, lands, deploys and cleans up.
 ## Monitoring
 
 - Watch the mailbox with the Monitor tool:
-  `tail -n0 -F ~/.cache/org-view/supervisor/mailbox.log 2>/dev/null | grep --line-buffered -E 'worker='`
+  `tail -n0 -F ~/.cache/peregrine/supervisor/mailbox.log 2>/dev/null | grep --line-buffered -E 'worker='`
   at the maximum timeout; re-arm on every expiry and run `status.sh` then.
   A report written between expiry and re-arm is missed: after each re-arm,
   `tail -3` the mailbox and handle any unanswered line.
@@ -113,9 +113,9 @@ lands. The supervisor assigns, reviews, lands, deploys and cleans up.
   wall-time run or heavy build is active, then give the go-ahead for exactly
   the run the card names. One wall-time run on the host at a time. The
   sequence: check ergodis is paused (its processes in state `T`); send `msg-hold.txt` to every other
-  worker; wait until no org-view `rustc` or `guarded-cargo` runs (paused
+  worker; wait until no peregrine `rustc` or `guarded-cargo` runs (paused
   ergodis processes show state `T` and may stay; run
-  `~/.cache/org-view/supervisor/quiet-wait.sh`, which matches compilers and
+  `~/.cache/peregrine/supervisor/quiet-wait.sh`, which matches compilers and
   test binaries by `comm` and never long-lived daemons, and check `ps` for
   running benchmark binaries it does not see); GO; on
   `measurement-finished` send `msg-release.txt`. Your own corpus checks and deploys are builds too: run none
@@ -158,7 +158,7 @@ Before landing, and before any wall-time run that depends on new code:
    moved only by notes commits, cherry-pick the branch commits onto main
    (`git cherry-pick SHA...`) or rebase the branch in the worker's idle
    worktree yourself. After a cherry-pick, repoint the card's revision links
-   to the landed commits (`ov fix-org-links notes/C<ID>`; if it times out,
+   to the landed commits (`pere fix-org-links notes/C<ID>`; if it times out,
    `sed -i 's/file-rev:OLD:/file-rev:NEW:/g'` on the card). When source changed
    on main since the branch base, run the full workspace tests before landing.
 3. A fast-forward lands a tip the worker fully tested; do not rerun it. Run
@@ -194,7 +194,7 @@ Before landing, and before any wall-time run that depends on new code:
 
 When Tavis asks for a small change with "c new/go in a haiku (or sonnet)
 sub": file and start the card on main, create
-`~/.cache/org-view/worktrees/c<ID>` on a new branch from main, `c worktree
+`~/.cache/peregrine/worktrees/c<ID>` on a new branch from main, `c worktree
 assign` it, and brief the sub with the card path, the worktree, the
 guarded-cargo, private-tmux, screenshot and commit rules, and a stop rule
 for design questions. Keep at most two subs. Review its diff, then land,
@@ -204,9 +204,9 @@ close and integrate like a worker branch and remove the worktree.
 
 To let Tavis try a committed unmerged branch: from a clean checkout run
 `make fast-deploy REV=<sha-or-branch>`. This reuses or builds the native
-retained release and installs the named `org-view-preview` entry at priority
-3, shadowing `ov` and `org-view` without upgrading the `org-view` main entry.
-Check `ov --version` for the preview revision. The package retains its Nix
+retained release and installs the named `peregrine-preview` entry at priority
+3, shadowing `pere` and `peregrine` without upgrading the `peregrine` main entry.
+Check `pere --version` for the preview revision. The package retains its Nix
 runtime closure. Remove it with `make undeploy-preview` after testing or
 landing. Workers need an explicit exception to the protocol's profile rule
 before running either target.
@@ -285,17 +285,17 @@ commit card notes only when no worker's fast-forward is pending.
 - Previews (2026-10-22): Tavis tests combined previews before landing.
   Workers send a `state=ready` line with msg starting `code-complete:` when
   their code passes focused checks; build the preview from main plus those
-  branches (`~/.cache/org-view/worktrees/preview-c779`, branch
+  branches (`~/.cache/peregrine/worktrees/preview-c779`, branch
   `preview/c779`), then use `make fast-deploy REV=<preview-commit>` to install
-  `org-view-preview` at priority 3 (the `preview-deploy` rule above). Remove
+  `peregrine-preview` at priority 3 (the `preview-deploy` rule above). Remove
   it with `make undeploy-preview` once the work lands; `c` launches whatever
-  `ov` resolves to.
+  `pere` resolves to.
 - Builds target the host CPU (2026-10-22): `flake.nix` and
   `scripts/retain-bin.sh` use `-C target-cpu=native`; native retained
   binaries carry a `-native` suffix and plain names are baseline builds.
   Never compare instruction counts across the two.
 - Quiet-host runs: hold the other workers' builds, wait until no `rustc`
-  and no org-view test binaries run, then GO; release the hold as soon as
+  and no peregrine test binaries run, then GO; release the hold as soon as
   the worker mails `measurement-finished`. Another project (ergodis) builds
   on this host and cannot be held: use pinned instruction counts or
   response-gated input when it is active. Swap is zram; judge quiet by
@@ -304,7 +304,7 @@ commit card notes only when no worker's fast-forward is pending.
   (`perf_event_paranoid=-1`, readable tracefs events and metadata,
   `kptr_restrict=0`); they reset at reboot, and Tavis reapplies them.
 - Tavis's per-key rules: no system calls on fast events by default
-  (`OV_INTERACTION_USAGE=full` turns capture on); environment read only at
+  (`PERE_INTERACTION_USAGE=full` turns capture on); environment read only at
   startup; diagnostics such as the damage overlay are a no-op when off;
   watch p99 first.
 - Temporary bump (2026-10-21): a second research worker, codex-5 at high
@@ -401,7 +401,7 @@ commit card notes only when no worker's fast-forward is pending.
   `merge-refinement.py` puts the `Context:` section there. C955's rewritten
   context is the model.
 - No code duplication (Tavis, 2026-10-27): every assignment carries the
-  duplication rule (`~/.cache/org-view/supervisor/dup-rule.txt`): the plan
+  duplication rule (`~/.cache/peregrine/supervisor/dup-rule.txt`): the plan
   lists existing implementations found by concept search and names the one
   owner it extends; the reviewer checks duplication first, copied test setup
   included, and a copy is fix-first. Before a batch, the research worker
@@ -454,9 +454,9 @@ commit card notes only when no worker's fast-forward is pending.
 - Worker target directories (Tavis, 2026-10-29; supervisor's call when
   delegated): one absolute target directory per worker, never shared. At a
   pane's next restart, with no build running: move the worktree's `target/`
-  to `~/.cache/org-view/target/codex-<n>`, leave a `target` symlink to it in
-  the worktree (the UI check scripts default to `target/debug/org-view`), and
-  launch `CARGO_TARGET_DIR=~/.cache/org-view/target/codex-<n> codex --yolo ...`.
+  to `~/.cache/peregrine/target/codex-<n>`, leave a `target` symlink to it in
+  the worktree (the UI check scripts default to `target/debug/pere`), and
+  launch `CARGO_TARGET_DIR=~/.cache/peregrine/target/codex-<n> codex --yolo ...`.
   A shared directory would let one worker's build replace the binary another
   worker is checking. `.cargo/config.toml` makes dev and test builds
   non-incremental with line-table debug info.

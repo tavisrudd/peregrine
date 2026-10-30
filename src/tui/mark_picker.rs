@@ -769,7 +769,7 @@ pub(super) fn spawn_full_mark_view_with_runtime(
     runtime: crate::mode::runtime::Runtime,
 ) -> super::preparation::StageSlot {
     let (tx, rx) = crate::worker::ui_channel(crate::wake::WORKER_RESULTS);
-    spawn_named("ov-mark-view", move || {
+    spawn_named("pere-mark-view", move || {
         let prepared = App::from_document_with_runtime(&source, &path, width, height, runtime);
         let _ = tx.publish(prepared);
     });
@@ -1269,7 +1269,7 @@ impl MarkPicker {
                 format!("{note}{location}\x1b[0m  {colored_line}")
             };
             let ranges = matcher.ranges_from(
-                &ov_text::strip_ansi(colored_line),
+                &pere_text::strip_ansi(colored_line),
                 location.chars().count() + 2,
             );
             draw_result(

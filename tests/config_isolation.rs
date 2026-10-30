@@ -15,12 +15,12 @@ const BROKEN_FACES: &str = "[faces]\nno-such-face = { fg = \"#ffffff\" }\n";
 /// this process. With a sandbox, that command is isolated afterwards.
 fn run_as_user(sandbox: Option<&Sandbox>) -> Output {
     let home = tempfile::tempdir().unwrap();
-    let config = home.path().join(".config").join("org-view");
+    let config = home.path().join(".config").join("peregrine");
     fs::create_dir_all(&config).unwrap();
     fs::write(config.join("faces.toml"), BROKEN_FACES).unwrap();
     let doc = home.path().join("doc.org");
     fs::write(&doc, "* Heading\nbody\n").unwrap();
-    let mut command = Command::new(env!("CARGO_BIN_EXE_org-view"));
+    let mut command = Command::new(env!("CARGO_BIN_EXE_pere"));
     command
         .args(["--print", "--plain"])
         .arg(&doc)

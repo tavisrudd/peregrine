@@ -116,7 +116,7 @@ def frame_time(binary: Path, document: Path, jump: str | None, expected: bytes, 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--candidate", type=Path, default=ROOT / "target/release/org-view")
+    parser.add_argument("--candidate", type=Path, default=ROOT / "target/release/pere")
     parser.add_argument("--control", type=Path)
     parser.add_argument("--headings", type=int, default=1000)
     parser.add_argument("--source-heavy", action="store_true", help="use 80 source blocks and wrapping tables")

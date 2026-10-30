@@ -1,4 +1,4 @@
-; Authored for org-view. Generic list forms use their defining head symbol.
+; Authored for peregrine. Generic list forms use their defining head symbol.
 (function_definition name: (symbol) @name) @definition.function
 (macro_definition name: (symbol) @name) @definition.macro
 ; The grammar parses these heads as special_form, not list symbols.

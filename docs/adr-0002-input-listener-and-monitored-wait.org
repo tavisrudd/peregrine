@@ -32,7 +32,7 @@ memory word, the doorbell, with the AMD =MONITORX=/=MWAITX= instructions:
 4. All decoding, including cursor replies, and every command run on the UI
    thread. The listener only moves bytes; it never interprets them.
 
-=OV_UI_ACTIVE_WAIT=off= keeps the earlier design: no listener, and the UI
+=PERE_UI_ACTIVE_WAIT=off= keeps the earlier design: no listener, and the UI
 thread reads the terminal directly after a kernel =poll=.
 
 * Context
@@ -130,7 +130,7 @@ Costs:
   acknowledgement for suspend, editor handoff and shutdown, shutdown
   ordering, and cursor-query handling. The shared bounded decoder and batch
   adapter live in
-  [[file-rev:a12df8df:crates/ov-input/src/lib.rs][ov-input]]; UI-owned lazy delivery
+  [[file-rev:a12df8df:crates/ov-input/src/lib.rs][pere-input]]; UI-owned lazy delivery
   and query retention live in
   [[file-rev:a12df8df:src/tui/input_ingress.rs][UI ingress]]. Crossterm keeps sequence
   recognition, read timestamps and a narrow injected-reader bridge. Its raw transport and

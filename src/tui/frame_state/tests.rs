@@ -192,7 +192,7 @@ fn frame_minibuffer_prioritizes_query_and_cursor_over_echo() {
                     query,
                     cursor_byte,
                     label_face: faces::DIRECTORY_SEARCH_PROMPT,
-                    suppressed_attrs: ov_render::Face::UNDERLINE,
+                    suppressed_attrs: pere_render::Face::UNDERLINE,
                 };
                 draw_minibuffer_prompt(
                     &mut canvas,
@@ -209,7 +209,7 @@ fn frame_minibuffer_prioritizes_query_and_cursor_over_echo() {
                 assert!(canvas
                     .row(5)
                     .iter()
-                    .all(|cell| cell.attrs & ov_render::Face::UNDERLINE == 0));
+                    .all(|cell| cell.attrs & pere_render::Face::UNDERLINE == 0));
                 if width > 0 {
                     let cursor = canvas.style_of(&faces::MINIBUFFER_CURSOR);
                     assert!(
@@ -234,7 +234,7 @@ fn frame_minibuffer_prioritizes_query_and_cursor_over_echo() {
         query: "λ界",
         cursor_byte: "λ界".len(),
         label_face: faces::DIRECTORY_SEARCH_PROMPT,
-        suppressed_attrs: ov_render::Face::UNDERLINE,
+        suppressed_attrs: pere_render::Face::UNDERLINE,
     };
     draw_minibuffer_prompt(
         &mut canvas,
@@ -665,7 +665,7 @@ struct Fixture {
 
 impl Fixture {
     fn new(name: &str) -> Self {
-        let root = std::env::temp_dir().join(format!("ov-windows-{name}-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("pere-windows-{name}-{}", std::process::id()));
         fs::create_dir_all(&root).unwrap();
         let root = root.canonicalize().unwrap();
         for (file, heading) in [("a.org", "Alpha"), ("b.org", "Beta")] {
@@ -784,7 +784,7 @@ fn disk_context_and_notice_collectors_follow_mutations_without_warm_allocations(
     assert_eq!(session.messages.disk_failure_collections, 1);
     session.messages.push_error("Context marker".into());
     drop(session);
-    let output = fs::read_to_string(state.join("org-view.jsonl")).unwrap();
+    let output = fs::read_to_string(state.join("peregrine.jsonl")).unwrap();
     let record: serde_json::Value = serde_json::from_str(output.trim()).unwrap();
     assert_eq!(record["file"], fixture.path("b.org").to_str().unwrap());
     assert_eq!(record["terminal"]["width"], 54);
@@ -3873,25 +3873,25 @@ fn dragging_the_divider_resizes_both_windows_and_keeps_their_places() {
     assert_eq!(leaf_widths(&session), [80, 160]);
 }
 
-/// What a divider drag costs: opens `OV_DRAG_FILE` in two side-by-side
-/// windows at `OV_DRAG_COLS` (default 210) by 50 rows, then drags the
-/// divider `OV_DRAG_STEPS` columns (default 30), one layout per step as
+/// What a divider drag costs: opens `PERE_DRAG_FILE` in two side-by-side
+/// windows at `PERE_DRAG_COLS` (default 210) by 50 rows, then drags the
+/// divider `PERE_DRAG_STEPS` columns (default 30), one layout per step as
 /// one drawn frame each would, and reports the UI-thread time of each
 /// step and how long both windows' rows take to land after the last.
-/// `OV_DRAG_FILE=FILE cargo test --release divider_drag_harness --
+/// `PERE_DRAG_FILE=FILE cargo test --release divider_drag_harness --
 /// --ignored --nocapture`.
 #[test]
 #[ignore = "manual divider drag benchmark"]
 fn divider_drag_harness() {
     use crossterm::event::MouseButton::Left;
-    let path = std::env::var_os("OV_DRAG_FILE").expect("OV_DRAG_FILE names a file");
+    let path = std::env::var_os("PERE_DRAG_FILE").expect("PERE_DRAG_FILE names a file");
     let number = |name: &str, default: usize| {
         std::env::var(name)
             .ok()
             .and_then(|value| value.parse().ok())
             .unwrap_or(default)
     };
-    let (width, steps) = (number("OV_DRAG_COLS", 210), number("OV_DRAG_STEPS", 30));
+    let (width, steps) = (number("PERE_DRAG_COLS", 210), number("PERE_DRAG_STEPS", 30));
     let path = PathBuf::from(path).canonicalize().unwrap();
     let fixture = Fixture::new("drag-harness");
     let mut session = session(&fixture, width);

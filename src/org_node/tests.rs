@@ -243,7 +243,7 @@ fn generated_example_rows_remain_in_one_frame_and_render_losslessly() {
     );
     for width in [54, 100] {
         let rendered = render_projection(&projection, width, false);
-        let text = ov_text::strip_ansi(&rendered.text);
+        let text = pere_text::strip_ansi(&rendered.text);
         assert_eq!(text.matches('╭').count(), 1, "{text}");
         assert_eq!(text.matches('╰').count(), 1, "{text}");
         for line in [
@@ -389,7 +389,7 @@ fn styled_literal_rows_render_without_a_frame_or_block_background() {
     assert_eq!(projection.appearance.len(), lines.len());
     for width in [54, 100, 200] {
         let rendered = render_projection(&projection, width, true);
-        let plain = ov_text::strip_ansi(&rendered.text);
+        let plain = pere_text::strip_ansi(&rendered.text);
         for line in lines {
             assert!(
                 plain.lines().any(|row| row.contains(line)),

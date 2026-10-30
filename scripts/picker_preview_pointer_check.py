@@ -215,11 +215,11 @@ def inactive_preview(binary: Path, root: Path, scratch: Path) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--binary", type=Path, default=Path("target/debug/org-view"))
+    parser.add_argument("--binary", type=Path, default=Path("target/debug/pere"))
     parser.add_argument("--skip-directory-tree", action="store_true",
                         help="run file-preview parity without the directory-tree fixture")
     args = parser.parse_args()
-    cache = Path.home() / ".cache/org-view/scratch"
+    cache = Path.home() / ".cache/peregrine/scratch"
     cache.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="preview-pointer-", dir=cache) as temporary:
         scratch = Path(temporary)

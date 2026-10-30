@@ -351,7 +351,7 @@ fn a_source_frame_is_held_after_a_jump_until_its_rows_are_coloured() {
     let contents = (1..=16_000)
         .map(|line| format!("fn item_{line}() -> usize {{ {line} }}\n"))
         .collect::<String>();
-    let path = std::env::temp_dir().join(format!("ov-jump-hold-{}.el", std::process::id()));
+    let path = std::env::temp_dir().join(format!("pere-jump-hold-{}.el", std::process::id()));
     std::fs::write(&path, &contents).unwrap();
     let link = crate::tui::FileLink {
         path: path.clone(),

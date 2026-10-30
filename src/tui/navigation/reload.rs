@@ -18,7 +18,7 @@ impl ReloadGuard {
         self.mode.buffer_name(&self.path).unwrap_or_else(|| {
             self.path.file_name().map_or_else(
                 || crate::paths::display_home_path(&self.path),
-                |name| ov_text::sanitize_label_owned(name.to_string_lossy().into_owned()),
+                |name| pere_text::sanitize_label_owned(name.to_string_lossy().into_owned()),
             )
         })
     }

@@ -96,11 +96,11 @@ fn apply_runs<'a>(runs: impl Iterator<Item = DiffRun<'a>>, screen: &mut [Vec<T>]
 }
 
 /// Replays random blits, fills, discards and commits through a model
-/// terminal. `OV_RENDER_FUZZ_SEEDS` raises the seed count (the review
+/// terminal. `PERE_RENDER_FUZZ_SEEDS` raises the seed count (the review
 /// ran 300,000).
 #[test]
 fn random_ops_match_terminal_model() {
-    let seeds = std::env::var("OV_RENDER_FUZZ_SEEDS")
+    let seeds = std::env::var("PERE_RENDER_FUZZ_SEEDS")
         .ok()
         .and_then(|value| value.parse::<u64>().ok())
         .unwrap_or(2_000);

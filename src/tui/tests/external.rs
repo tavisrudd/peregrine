@@ -18,7 +18,7 @@ fn bare_relative_paths_resolve_links_from_the_working_directory() {
 
 #[test]
 fn a_stdin_buffer_resolves_relative_links_against_its_directory() {
-    let dir = std::env::temp_dir().join(format!("ov-stdin-link-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("pere-stdin-link-{}", std::process::id()));
     std::fs::create_dir_all(dir.join("sub")).unwrap();
     std::fs::write(dir.join("sub/other.org"), "* Other\n").unwrap();
     // As `--as DIR/real.md` would: the mode of that name, a real file of

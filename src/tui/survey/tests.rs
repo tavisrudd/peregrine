@@ -1,7 +1,7 @@
 use super::*;
 use crate::org_scan::survey_facts;
 
-const SURVEY: &str = "#+ov_survey: t\n\
+const SURVEY: &str = "#+pere_survey: t\n\
 * Closes [0/2]\n\
 - [ ] C123: close as delivered? [[file:../C123/index.org][card]]\n\
 - [ ] C108: close?\n  second line of C108 [[file:x.org][x]]\n  - [ ] nested sub-question\n\
@@ -13,7 +13,7 @@ fn answered(source: &str, index: usize, answer: Option<Answer>) -> String {
     edit(source, &survey_facts(source), index, answer.as_ref())
 }
 
-const THREE: &str = "#+ov_survey: t\n* Questions [0/3]\n- [ ] one\n- [ ] two\n- [ ] three\n";
+const THREE: &str = "#+pere_survey: t\n* Questions [0/3]\n- [ ] one\n- [ ] two\n- [ ] three\n";
 
 struct Fixture {
     nav: Navigation,
@@ -26,7 +26,7 @@ struct Fixture {
 impl Fixture {
     fn new(name: &str, width: usize) -> Self {
         let directory = std::env::temp_dir().join(format!(
-            "ov-survey-async-{name}-{}-{:?}",
+            "pere-survey-async-{name}-{}-{:?}",
             std::process::id(),
             std::thread::current().id()
         ));
@@ -421,7 +421,7 @@ fn guarded_worker_failures_preserve_bytes_and_only_remove_owned_temporaries() {
     }
     let temporary = fixture
         .directory
-        .join(format!(".survey.org.ov-survey-{}", std::process::id()));
+        .join(format!(".survey.org.pere-survey-{}", std::process::id()));
     std::fs::write(&temporary, "foreign temporary").unwrap();
     assert!(write_guarded(&permit, &fixture.path, THREE.as_bytes(), &text).is_err());
     assert_eq!(
@@ -571,7 +571,7 @@ fn questions_are_checkbox_items_with_their_own_text_end() {
     assert_eq!(ends[2], "  - [ ] nested sub-question");
     assert_eq!(facts.cookies.len(), 2);
     assert!(crate::org_scan::survey_keyword(SURVEY));
-    assert!(!crate::org_scan::survey_keyword("* H\n#+ov_survey: t\n"));
+    assert!(!crate::org_scan::survey_keyword("* H\n#+pere_survey: t\n"));
 }
 
 #[test]
@@ -650,7 +650,7 @@ fn other_text_is_one_line() {
 #[test]
 fn writes_are_refused_when_the_file_changed() {
     let directory = std::env::temp_dir().join(format!(
-        "ov-survey-test-{}-{:?}",
+        "pere-survey-test-{}-{:?}",
         std::process::id(),
         std::thread::current().id()
     ));

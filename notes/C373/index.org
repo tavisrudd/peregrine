@@ -20,7 +20,7 @@
 :ADDED: [2026-10-05 Mon 19:34]
 :END:
 
-Hundreds of stale =retain-*.lock= files accumulate in =~/.cache/org-view/worktrees= from =scripts/retain-bin.sh=.
+Hundreds of stale =retain-*.lock= files accumulate in =~/.cache/peregrine/worktrees= from =scripts/retain-bin.sh=.
 
 * Scope and gate
 :PROPERTIES:

@@ -41,7 +41,7 @@ follow-up work, such as highlighting or laying out the rest of a file, is not
 startup. The interaction timeline should show it as asynchronous work, and
 startup histograms and statistics should exclude it.
 
-A deep-dive into the startup report for a TTY =ov peek function_lines src/mode.rs=
+A deep-dive into the startup report for a TTY =pere peek function_lines src/mode.rs=
 found these gaps between the recording and that definition:
 - The startup record ends at the right point: the usable publication calls
   =complete_startup= ([[file-rev:04642913:src/tui.rs][complete_startup caller in tui.rs]]), and the later full syntax pass is excluded.

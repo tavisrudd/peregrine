@@ -199,7 +199,7 @@ Native table syntax:
 
 #+begin_example
 * Members
-#+BEGIN: ov-query :scope project :query "(contains GROUPS $CARD_ID)" :format table
+#+BEGIN: pere-query :scope project :query "(contains GROUPS $CARD_ID)" :format table
 #+END:
 #+end_example
 

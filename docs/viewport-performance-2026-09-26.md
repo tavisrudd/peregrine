@@ -68,13 +68,13 @@ not medians.
 Reproduce with:
 
 ```sh
-python3 bench.py --candidate target/release/org-view \
+python3 bench.py --candidate target/release/pere \
   --control /path/to/control-86ffdd8 --headings 1000 --mixed \
   --rounds 7 --perf --cache
-python3 bench_tui.py --candidate target/release/org-view \
+python3 bench_tui.py --candidate target/release/pere \
   --control /path/to/control-86ffdd8 --headings 1000 --rounds 9
 perf record --call-graph dwarf -F 997 -o target/bench/profile.data -- \
-  target/release/org-view --width 120 --bench 20 target/bench/generated-mixed.org
+  target/release/pere --width 120 --bench 20 target/bench/generated-mixed.org
 ```
 
 These synthetic results measure the changed paths, not every real document or
@@ -120,11 +120,11 @@ Reproduce with:
 
 ```sh
 python3 bench_tui.py --source-heavy --ready \
-  --candidate target/release/org-view --control /path/to/pre-lazy-src --rounds 9
+  --candidate target/release/pere --control /path/to/pre-lazy-src --rounds 9
 python3 bench_tui.py --source-heavy \
-  --candidate target/release/org-view --control /path/to/pre-lazy-src --rounds 9
+  --candidate target/release/pere --control /path/to/pre-lazy-src --rounds 9
 python3 bench.py --source-heavy \
-  --candidate target/release/org-view --control /path/to/pre-lazy-src --rounds 3
+  --candidate target/release/pere --control /path/to/pre-lazy-src --rounds 3
 ```
 
 A jump into the middle of one very large source block still advances the

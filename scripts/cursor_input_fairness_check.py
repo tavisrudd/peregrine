@@ -103,7 +103,7 @@ def main() -> None:
     args = parser.parse_args()
     os.environ.pop("TMUX", None)
     os.environ.pop("TMUX_PANE", None)
-    scratch = Path.home() / ".cache/org-view/scratch"
+    scratch = Path.home() / ".cache/peregrine/scratch"
     scratch.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="cursor-fairness-", dir=scratch) as name:
         for width in args.width or (100, 54):

@@ -6,7 +6,7 @@ Use a retained release executable and a Python environment containing pyte:
   choom -n 1000 -- python3 scripts/picker_memory_check.py --binary CANDIDATE --out RECEIPT --require-return
 
 --files is the total accepted file count, including the already-loaded notes.org.
-Bulk fixtures live under ~/.cache/org-view/picker-memory-fixtures and can be shared
+Bulk fixtures live under ~/.cache/peregrine/picker-memory-fixtures and can be shared
 between arms through --fixture. --prepare-only creates/verifies the fixture without
 starting a viewer. Tests use only small isolated fixtures, never the user's home.
 
@@ -35,7 +35,7 @@ import time
 import unittest
 
 
-CACHE = Path.home() / ".cache/org-view"
+CACHE = Path.home() / ".cache/peregrine"
 FIXTURE_CACHE = CACHE / "picker-memory-fixtures"
 SCHEMA = 1
 GROUPS = 128
@@ -121,7 +121,7 @@ def prepare_fixture(files: int, supplied: Path | None = None) -> tuple[Path, dic
     if not root.exists():
         # Never create the bulk workload in /tmp or a session scratch directory.
         if CACHE.resolve() not in root.parents or "scratch" in root.relative_to(CACHE.resolve()).parts:
-            raise ValueError("new bulk fixtures must live below ~/.cache/org-view outside scratch")
+            raise ValueError("new bulk fixtures must live below ~/.cache/peregrine outside scratch")
         if manifest_path(root).exists():
             raise ValueError("refusing to replace an existing fixture manifest")
         generate_fixture(root, files)

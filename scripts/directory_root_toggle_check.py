@@ -237,21 +237,21 @@ def exercise_pending_acceptance(binary: Path, project: Path, width: int,
         "#!/bin/sh\n"
         "case \"$*\" in\n"
         "  *--files-with-matches*)\n"
-        "    printf '%s\\n' \"$$\" > \"$OV_RG_STARTED\"\n"
-        "    while [ -e \"$OV_RG_HOLD\" ]; do sleep 0.02; done\n"
+        "    printf '%s\\n' \"$$\" > \"$PERE_RG_STARTED\"\n"
+        "    while [ -e \"$PERE_RG_HOLD\" ]; do sleep 0.02; done\n"
         "    ;;\n"
         "esac\n"
-        "\"$OV_RG_REAL\" \"$@\"\n"
+        "\"$PERE_RG_REAL\" \"$@\"\n"
         "status=$?\n"
-        ": > \"$OV_RG_FINISHED\"\n"
+        ": > \"$PERE_RG_FINISHED\"\n"
         "exit \"$status\"\n")
     wrapper.chmod(0o755)
     environment = {
         "PATH": f"{wrapper_dir}{os.pathsep}{os.environ.get('PATH', '')}",
-        "OV_RG_REAL": real_rg,
-        "OV_RG_HOLD": str(hold),
-        "OV_RG_STARTED": str(started),
-        "OV_RG_FINISHED": str(scratch / "content-rg-finished"),
+        "PERE_RG_REAL": real_rg,
+        "PERE_RG_HOLD": str(hold),
+        "PERE_RG_STARTED": str(started),
+        "PERE_RG_FINISHED": str(scratch / "content-rg-finished"),
     }
     with patch.dict(os.environ, environment):
         view = Viewer(binary, [project / "nested" / "start.org"], width, scratch)
@@ -368,12 +368,12 @@ def fixture(root: Path) -> tuple[Path, Path, Path]:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--binary", type=Path, default=Path("target/debug/org-view"))
+    parser.add_argument("--binary", type=Path, default=Path("target/debug/pere"))
     parser.add_argument("--toggle-key", choices=("meta-dot", "control-x-control-f"),
                         default="meta-dot")
     args = parser.parse_args()
     toggle_root = TOGGLE_ROOT if args.toggle_key == "meta-dot" else b"\x18\x06"
-    cache = Path.home() / ".cache/org-view/scratch"
+    cache = Path.home() / ".cache/peregrine/scratch"
     cache.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="directory-root-toggle-", dir=cache) as temporary:
         root = Path(temporary)

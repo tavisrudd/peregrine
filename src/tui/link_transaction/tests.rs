@@ -10,7 +10,7 @@ struct Fixture(PathBuf);
 impl Fixture {
     fn new(name: &str, extension: &str, text: &str) -> Self {
         let path = std::env::temp_dir().join(format!(
-            "ov-link-transaction-{name}-{}.{extension}",
+            "pere-link-transaction-{name}-{}.{extension}",
             std::process::id()
         ));
         fs::write(&path, text).unwrap();

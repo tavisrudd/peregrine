@@ -91,7 +91,7 @@ pub(crate) fn run_capturing<T>(body: impl FnOnce() -> io::Result<T>) -> io::Resu
     let background = captured
         .background
         .iter()
-        .map(|report| format!("org-view: {}", format_report(report)))
+        .map(|report| format!("peregrine: {}", format_report(report)))
         .collect::<Vec<_>>();
     match captured.outcome {
         Ok(result) => {

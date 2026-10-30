@@ -7,13 +7,13 @@
 //!
 //! ```sh
 //! # every measurement on one file, viewport at line 60,892 (1-based)
-//! OV_TS_SPIKE_FILE=~/.cache/org-view-fixtures/deep-open-timing/huge.rs OV_TS_SPIKE_LINE=60892 \
+//! PERE_TS_SPIKE_FILE=~/.cache/peregrine-fixtures/deep-open-timing/huge.rs PERE_TS_SPIKE_LINE=60892 \
 //!   scripts/guarded-cargo test --release c631_measure -- --ignored --nocapture
 //! # one cold first use in this process (run the test binary once per sample)
-//! OV_TS_SPIKE_FIRST_USE_CASE=ts-first ... c631_cold -- --ignored --nocapture
-//! OV_TS_SPIKE_PARTIAL_CASE=gen-deep-partial ... c641_cold -- --ignored --nocapture
+//! PERE_TS_SPIKE_FIRST_USE_CASE=ts-first ... c631_cold -- --ignored --nocapture
+//! PERE_TS_SPIKE_PARTIAL_CASE=gen-deep-partial ... c641_cold -- --ignored --nocapture
 //! # C633: one cold compile of a query variant per process; pattern classes
-//! OV_TS_SPIKE_COMPILE_CASE=rest ... c633_compile_cold -- --ignored --nocapture
+//! PERE_TS_SPIKE_COMPILE_CASE=rest ... c633_compile_cold -- --ignored --nocapture
 //! ... c633_classes c633_pattern_costs -- --ignored --nocapture
 //! ```
 
@@ -123,7 +123,7 @@ fn time<R>(work: impl FnOnce() -> R) -> (R, Duration) {
 }
 
 fn reps() -> usize {
-    std::env::var("OV_TS_SPIKE_REPS")
+    std::env::var("PERE_TS_SPIKE_REPS")
         .ok()
         .and_then(|value| value.parse().ok())
         .unwrap_or(7)
@@ -131,11 +131,11 @@ fn reps() -> usize {
 
 fn fixture() -> (PathBuf, Vec<u8>, Vec<usize>, usize) {
     let path = PathBuf::from(
-        std::env::var("OV_TS_SPIKE_FILE").expect("OV_TS_SPIKE_FILE names a Rust file"),
+        std::env::var("PERE_TS_SPIKE_FILE").expect("PERE_TS_SPIKE_FILE names a Rust file"),
     );
     let source = std::fs::read(&path).expect("fixture reads");
     let starts = crate::resource::line_starts(&source);
-    let target = std::env::var("OV_TS_SPIKE_LINE")
+    let target = std::env::var("PERE_TS_SPIKE_LINE")
         .ok()
         .and_then(|value| value.parse::<usize>().ok())
         .map_or(0, |line| line.saturating_sub(1))
@@ -195,7 +195,7 @@ fn differing(left: &[String], right: &[String]) -> usize {
 
 /// Every measurement on one fixture, printed as `key=value` lines.
 #[test]
-#[ignore = "C631 spike measurement; run in release with OV_TS_SPIKE_FILE"]
+#[ignore = "C631 spike measurement; run in release with PERE_TS_SPIKE_FILE"]
 fn c631_measure() {
     let (path, source, starts, target) = fixture();
     let reps = reps();
@@ -313,7 +313,7 @@ fn c631_measure() {
             .collect();
         let tree = parse_included(&mut parser, &source, &starts, window.clone());
         let included_rows = colouring.rows(&tree, &source, 0, &starts, view.clone(), &mut cursor);
-        if std::env::var_os("OV_TS_SPIKE_SHOW").is_some() {
+        if std::env::var_os("PERE_TS_SPIKE_SHOW").is_some() {
             for (offset, (partial, whole)) in rows.iter().zip(&whole_rows[view.clone()]).enumerate()
             {
                 if partial != whole {
@@ -336,17 +336,17 @@ fn c631_measure() {
     }
 }
 
-/// One cold first use in a fresh process, chosen by `OV_TS_SPIKE_FIRST_USE_CASE`:
+/// One cold first use in a fresh process, chosen by `PERE_TS_SPIKE_FIRST_USE_CASE`:
 /// `ts-first` (query, parser, whole parse, first chunk), `ts-first-partial`
 /// (query, parser, parse of the first chunk's window), `syntect-first`
 /// (assets, then the first chunk), `ts-deep-partial`, `ts-deep-whole` and
-/// `syntect-deep` (the viewport at `OV_TS_SPIKE_LINE`).
+/// `syntect-deep` (the viewport at `PERE_TS_SPIKE_LINE`).
 #[test]
 #[ignore = "C631 spike measurement; one sample per process"]
 fn c631_cold() {
     let (path, source, starts, target) = fixture();
-    let case = std::env::var("OV_TS_SPIKE_FIRST_USE_CASE")
-        .expect("OV_TS_SPIKE_FIRST_USE_CASE names a case");
+    let case = std::env::var("PERE_TS_SPIKE_FIRST_USE_CASE")
+        .expect("PERE_TS_SPIKE_FIRST_USE_CASE names a case");
     let lines = starts.len();
     let chunk = super::super::CHUNK;
     let begin = Instant::now();
@@ -428,13 +428,13 @@ fn c631_cold() {
 }
 
 /// How often a partial parse colours a viewport differently from the whole
-/// parse, sampled every `OV_TS_SPIKE_STEP` lines (default 41), next to the same
+/// parse, sampled every `PERE_TS_SPIKE_STEP` lines (default 41), next to the same
 /// count for syntect's approximate rows against its exact rows.
 #[test]
-#[ignore = "C631 spike measurement; run in release with OV_TS_SPIKE_FILE"]
+#[ignore = "C631 spike measurement; run in release with PERE_TS_SPIKE_FILE"]
 fn c631_partial_sweep() {
     let (path, source, starts, _) = fixture();
-    let step = std::env::var("OV_TS_SPIKE_STEP")
+    let step = std::env::var("PERE_TS_SPIKE_STEP")
         .ok()
         .and_then(|value| value.parse().ok())
         .unwrap_or(41);
@@ -467,7 +467,7 @@ fn c631_partial_sweep() {
                 if wrong > worst.0 {
                     worst = (wrong, target + 1);
                 }
-                if std::env::var_os("OV_TS_SPIKE_SHOW").is_some() {
+                if std::env::var_os("PERE_TS_SPIKE_SHOW").is_some() {
                     println!(
                         "  {rule:?} target={} start={} wrong_rows={wrong}",
                         target + 1,
@@ -499,16 +499,19 @@ fn c631_partial_sweep() {
     );
 }
 
-/// Write the viewport at `OV_TS_SPIKE_LINE` coloured both ways to
-/// `OV_TS_SPIKE_OUT`.{ts,syntect}.ansi, for screenshots.
+/// Write the viewport at `PERE_TS_SPIKE_LINE` coloured both ways to
+/// `PERE_TS_SPIKE_OUT`.{ts,syntect}.ansi, for screenshots.
 #[test]
 #[ignore = "C631 spike output for screenshots"]
 fn c631_render() {
     let (path, source, starts, target) = fixture();
-    let out = std::env::var("OV_TS_SPIKE_OUT").expect("OV_TS_SPIKE_OUT names an output prefix");
+    let out = std::env::var("PERE_TS_SPIKE_OUT").expect("PERE_TS_SPIKE_OUT names an output prefix");
     let assets = Assets::load();
     let theme = assets.theme(None);
-    let colouring = rust_colouring(theme, std::env::var_os("OV_TS_SPIKE_PLAIN_QUERY").is_none());
+    let colouring = rust_colouring(
+        theme,
+        std::env::var_os("PERE_TS_SPIKE_PLAIN_QUERY").is_none(),
+    );
     let mut parser = rust_parser();
     let mut cursor = QueryCursor::new();
     let tree = parser.parse(&source, None).expect("parse");
@@ -625,7 +628,7 @@ fn c631_error_cases() {
             "case=\"{name}\" syntect.approximate wrong_rows={} wrong_after_closer={after}",
             wrong.len()
         );
-        if std::env::var_os("OV_TS_SPIKE_SHOW").is_some() {
+        if std::env::var_os("PERE_TS_SPIKE_SHOW").is_some() {
             let (tree, base, _) = window(
                 &mut parser,
                 &source,
@@ -635,7 +638,7 @@ fn c631_error_cases() {
                 WindowRule::ITEM,
             );
             let rows = colouring.rows(&tree, &source, base, &starts, view.clone(), &mut cursor);
-            let out = std::env::var("OV_TS_SPIKE_SHOW").unwrap();
+            let out = std::env::var("PERE_TS_SPIKE_SHOW").unwrap();
             let slug: String = name
                 .chars()
                 .map(|c| if c.is_alphanumeric() { c } else { '-' })
@@ -862,7 +865,7 @@ fn c633_classes() {
             PatternClass::Contextual => counts[1] += 1,
             PatternClass::Predicate => counts[2] += 1,
         }
-        if std::env::var_os("OV_TS_SPIKE_COMPILE_SHOW").is_some() {
+        if std::env::var_os("PERE_TS_SPIKE_COMPILE_SHOW").is_some() {
             println!("{:?}\t{}", pattern.class, pattern.text.replace('\n', " "));
         }
     }
@@ -875,7 +878,7 @@ fn c633_classes() {
     );
 }
 
-/// One cold compile in a fresh process, chosen by `OV_TS_SPIKE_COMPILE_CASE`: `all`,
+/// One cold compile in a fresh process, chosen by `PERE_TS_SPIKE_COMPILE_CASE`: `all`,
 /// `crate`, `single`, `rest` (contextual and predicate), `contextual`,
 /// `predicate`, `rest-nopred`, `all-nopred`, `split-N` (all patterns in N
 /// consecutive queries, compiled in turn), `rest-split-N`, `resolve` (look up
@@ -883,8 +886,8 @@ fn c633_classes() {
 #[test]
 #[ignore = "C633 measurement; one sample per process"]
 fn c633_compile_cold() {
-    let case =
-        std::env::var("OV_TS_SPIKE_COMPILE_CASE").expect("OV_TS_SPIKE_COMPILE_CASE names a case");
+    let case = std::env::var("PERE_TS_SPIKE_COMPILE_CASE")
+        .expect("PERE_TS_SPIKE_COMPILE_CASE names a case");
     let full = rust_full_query();
     let patterns = split_patterns(&full);
     let pick = |keep: &dyn Fn(&PatternClass) -> bool| {
@@ -946,7 +949,7 @@ fn c633_compile_cold() {
 
 /// Warm, in one process: the compile time of a trivial query, of each
 /// contextual or predicate pattern alone, and of the residual query without
-/// each one in turn (median of `OV_TS_SPIKE_REPS`).
+/// each one in turn (median of `PERE_TS_SPIKE_REPS`).
 #[test]
 #[ignore = "C633 measurement"]
 fn c633_pattern_costs() {
@@ -1015,8 +1018,8 @@ fn verify_ids(language: &Language) {
     }
 }
 
-/// One cold first use in a fresh process, chosen by `OV_TS_SPIKE_PARTIAL_CASE`, on the
-/// viewport at `OV_TS_SPIKE_LINE` of `OV_TS_SPIKE_FILE`, coloured from a growing
+/// One cold first use in a fresh process, chosen by `PERE_TS_SPIKE_PARTIAL_CASE`, on the
+/// viewport at `PERE_TS_SPIKE_LINE` of `PERE_TS_SPIKE_FILE`, coloured from a growing
 /// window parse: `gen-deep-partial` (the generated matcher),
 /// `gen-deep-partial-verify` (the same, resolving and checking every ID
 /// first), `query-deep-partial` (`Query::new` on the path, as in C631) and
@@ -1026,8 +1029,8 @@ fn verify_ids(language: &Language) {
 #[ignore = "C641 measurement; one sample per process"]
 fn c641_cold() {
     let (_, source, starts, target) = fixture();
-    let case =
-        std::env::var("OV_TS_SPIKE_PARTIAL_CASE").expect("OV_TS_SPIKE_PARTIAL_CASE names a case");
+    let case = std::env::var("PERE_TS_SPIKE_PARTIAL_CASE")
+        .expect("PERE_TS_SPIKE_PARTIAL_CASE names a case");
     let begin = Instant::now();
     let (assets, assets_time) = time(Assets::load);
     let theme = assets.theme(None);
@@ -1090,7 +1093,7 @@ fn c641_cold() {
 }
 
 /// Warm costs in one process, generated matcher against `QueryCursor`, on
-/// `OV_TS_SPIKE_FILE` at `OV_TS_SPIKE_LINE` (medians of `OV_TS_SPIKE_REPS`): a 30-row
+/// `PERE_TS_SPIKE_FILE` at `PERE_TS_SPIKE_LINE` (medians of `PERE_TS_SPIKE_REPS`): a 30-row
 /// viewport and a 128-line chunk over the whole tree, the whole file's
 /// rows, the whole file's captures alone (no rows), and a growing window
 /// parse with its viewport.
@@ -1208,9 +1211,9 @@ fn c641_warm() {
 }
 
 /// C635: the cost of each approximate chunk the viewer colours from a
-/// window parse, for the chunks of `OV_TS_SPIKE_LINE`'s viewport (`VIEW_ROWS`
-/// rows) of `OV_TS_SPIKE_FILE`: window lines, parse and rows, medians of
-/// `OV_TS_SPIKE_REPS` fresh highlighters.
+/// window parse, for the chunks of `PERE_TS_SPIKE_LINE`'s viewport (`VIEW_ROWS`
+/// rows) of `PERE_TS_SPIKE_FILE`: window lines, parse and rows, medians of
+/// `PERE_TS_SPIKE_REPS` fresh highlighters.
 #[test]
 #[ignore = "C635 measurement; run in release"]
 fn c635_approximate_chunks() {
@@ -1261,13 +1264,13 @@ fn c635_approximate_chunks() {
 }
 
 /// C636: the one parse a tree-sitter view makes against the outline parse and
-/// syntect pass it replaces, for each file of `OV_TS_SPIKE_PARSE_FILES` (separated by
+/// syntect pass it replaces, for each file of `PERE_TS_SPIKE_PARSE_FILES` (separated by
 /// `:`; default the deep-open fixtures and `src/tui.rs`): times are medians
-/// of `OV_TS_SPIKE_REPS` runs, heap figures from the C allocator.
+/// of `PERE_TS_SPIKE_REPS` runs, heap figures from the C allocator.
 #[test]
 #[ignore = "C636 measurement; run in release"]
 fn c636_one_parse() {
-    let files: Vec<PathBuf> = std::env::var("OV_TS_SPIKE_PARSE_FILES").map_or_else(
+    let files: Vec<PathBuf> = std::env::var("PERE_TS_SPIKE_PARSE_FILES").map_or_else(
         |_| {
             let dir = crate::test_fixtures::deep_open_dir();
             let mut files: Vec<PathBuf> = ["mode.rs", "big.rs", "huge.rs"]

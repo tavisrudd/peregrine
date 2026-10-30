@@ -87,7 +87,7 @@ pub(crate) enum Phase {
     Write,
     WorkerTask,
     /// A named step inside other work, such as one part of opening a file;
-    /// its name is the `ov.stage.name` attribute.
+    /// its name is the `pere.stage.name` attribute.
     Stage,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -1309,7 +1309,7 @@ pub(crate) fn stage(name: &'static str) -> Option<SpanGuard> {
 fn stage_in(context: Context, name: &'static str) -> Option<SpanGuard> {
     let span = SpanGuard::begin(context, Phase::Stage, true);
     // The span's own context is current now, so the name attaches to it.
-    attribute("ov.stage.name", AttributeValue::Text(name));
+    attribute("pere.stage.name", AttributeValue::Text(name));
     Some(span)
 }
 

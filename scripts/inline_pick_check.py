@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Exercise inline ov pick geometry and terminal handoff through a PTY.
+"""Exercise inline pere pick geometry and terminal handoff through a PTY.
 
 Run with Python containing pyte:
 
-    python3 scripts/inline_pick_check.py --binary target/debug/org-view
+    python3 scripts/inline_pick_check.py --binary target/debug/pere
 """
 from __future__ import annotations
 
@@ -237,7 +237,7 @@ def resize_preserves_shell_origin(binary: Path, fixture: Path, scratch: Path) ->
 
 
 def run_checks(binary: Path, widths: tuple[int, ...]) -> None:
-    cache = Path.home() / ".cache/org-view/scratch"
+    cache = Path.home() / ".cache/peregrine/scratch"
     cache.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="inline-pick-", dir=cache) as temporary:
         scratch = Path(temporary)
@@ -256,7 +256,7 @@ def run_checks(binary: Path, widths: tuple[int, ...]) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--binary", type=Path, default=Path("target/debug/org-view"))
+    parser.add_argument("--binary", type=Path, default=Path("target/debug/pere"))
     parser.add_argument("--width", type=int, choices=WIDTHS, action="append")
     args = parser.parse_args()
     binary = args.binary.resolve()

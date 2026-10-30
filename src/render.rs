@@ -751,7 +751,7 @@ pub(crate) fn take_cell_drawn(
     let mut at = 0;
     while let Some(relative) = memchr::memchr(0x1b, &bytes[at..]) {
         let start = at + relative;
-        let end = ov_text::escape_end(bytes, start);
+        let end = pere_text::escape_end(bytes, start);
         let sequence = &bytes[start..end];
         if sequence == link || sequence == anchor {
             if let Some(entry) = pending.get(*next) {
@@ -1896,7 +1896,7 @@ impl RenderOutput {
                     );
                     plain.push_str(&text[plain_from..at]);
                     // An escape ends at its row's end at the latest.
-                    let end = ov_text::escape_end(bytes, at);
+                    let end = pere_text::escape_end(bytes, at);
                     let end = memchr::memchr(b'\n', &bytes[at..end]).map_or(end, |nl| at + nl);
                     let sequence = &bytes[at..end];
                     if sequence == border {

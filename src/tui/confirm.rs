@@ -26,7 +26,7 @@ use super::{
     ScreenSize,
 };
 use crossterm::event::{Event, KeyEvent, MouseButton, MouseEventKind};
-use ov_text::sanitize_label;
+use pere_text::sanitize_label;
 use std::{
     ops::Range,
     time::{Duration, Instant},

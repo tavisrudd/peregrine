@@ -36,7 +36,7 @@ class FixtureWriteOnceTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory(prefix="fixture-cache-test-")
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name) / "fixtures"
-        patcher = patch.dict(os.environ, {"OV_FIXTURE_CACHE": str(self.root)})
+        patcher = patch.dict(os.environ, {"PERE_FIXTURE_CACHE": str(self.root)})
         patcher.start()
         self.addCleanup(patcher.stop)
 
@@ -50,8 +50,8 @@ class FixtureWriteOnceTests(unittest.TestCase):
 
     def test_root_honours_override(self):
         self.assertEqual(fixture_cache.root(), self.root)
-        with patch.dict(os.environ, {"OV_FIXTURE_CACHE": ""}):
-            self.assertEqual(fixture_cache.root(), Path.home() / ".cache/org-view-fixtures")
+        with patch.dict(os.environ, {"PERE_FIXTURE_CACHE": ""}):
+            self.assertEqual(fixture_cache.root(), Path.home() / ".cache/peregrine-fixtures")
 
     def test_picker_corpus(self):
         self.assert_second_call_writes_nothing(lambda: bench_ab.prepare_picker_corpus(3, 2))

@@ -259,7 +259,7 @@ pub(super) fn with_terminal_released<T>(
 
 /// Stop this process as a shell's `C-z` would, returning once it continues.
 /// The signal goes to the whole process group, as vim and Emacs send it, so
-/// a wrapper that did not exec (`sh -c 'ov x.org; echo done'`, `cargo run`)
+/// a wrapper that did not exec (`sh -c 'pere x.org; echo done'`, `cargo run`)
 /// stops too and the shell gets its prompt back. In an orphaned process
 /// group, where no shell could resume it, the kernel ignores the stop and
 /// this returns at once.
@@ -488,9 +488,9 @@ fn follow_link_with_program(
     )?;
     match result.ended {
         crate::worker::Ended::Exited(status) if status.success() => Ok(()),
-        crate::worker::Ended::Exited(_) => {
-            Err(io::Error::other(ov_text::external_message(&result.stderr)))
-        }
+        crate::worker::Ended::Exited(_) => Err(io::Error::other(pere_text::external_message(
+            &result.stderr,
+        ))),
         crate::worker::Ended::TimedOut => Err(io::Error::new(
             io::ErrorKind::TimedOut,
             "emacsclient timed out",
@@ -583,7 +583,7 @@ pub(super) fn editor_source_supported(
 }
 
 /// Build the editor command for `path` at `line` and `column` from
-/// `OV_EDITOR`, `FZFX_EDITOR`, `EDITOR` (the first that is set and not
+/// `PERE_EDITOR`, `FZFX_EDITOR`, `EDITOR` (the first that is set and not
 /// blank) or `emacsclient --no-wait`. `var` reads the environment.
 pub(super) fn editor_launch(
     var: impl Fn(&str) -> Option<String>,
@@ -592,7 +592,7 @@ pub(super) fn editor_launch(
     column: usize,
 ) -> io::Result<EditorLaunch> {
     let set = |name: &str| var(name).filter(|value| !value.trim().is_empty());
-    let configured = set("OV_EDITOR")
+    let configured = set("PERE_EDITOR")
         .or_else(|| set("FZFX_EDITOR"))
         .or_else(|| set("EDITOR"))
         .unwrap_or_else(|| DEFAULT_EDITOR.to_owned());

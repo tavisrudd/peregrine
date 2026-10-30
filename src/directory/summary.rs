@@ -1014,7 +1014,7 @@ pub(crate) fn append_content_excerpt(
     permit: &WorkerPermit,
 ) {
     let prefix = format!("{}{} ", " ".repeat(gap), hit.line);
-    let offset = ov_text::strip_ansi(text).chars().count() + prefix.chars().count();
+    let offset = pere_text::strip_ansi(text).chars().count() + prefix.chars().count();
     highlights.extend(
         hit.extract_highlights
             .iter()

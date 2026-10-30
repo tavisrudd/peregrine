@@ -2,7 +2,7 @@
 """Exercise native zoxide menus using completed real-terminal frames.
 
 Run with Python supplying pyte, under choom:
-    python3 scripts/zoxide_check.py --binary target/debug/org-view
+    python3 scripts/zoxide_check.py --binary target/debug/pere
 
 The isolated zoxide stub supplies only fixture directories and records every
 request. No real zoxide database, user shell or tmux server is touched. Viewer
@@ -115,16 +115,16 @@ def fixture(root: Path) -> tuple[Path, Path, Path, dict[str, str], Path]:
     stub.write_text(
         "#!/usr/bin/env python3\n"
         "import json,os,sys\n"
-        "with open(os.environ['OV_ZOXIDE_CALLS'],'a') as log:\n"
+        "with open(os.environ['PERE_ZOXIDE_CALLS'],'a') as log:\n"
         "    log.write(json.dumps(sys.argv[1:])+'\\n')\n"
         "if sys.argv[1:] != ['query','--list']:\n"
         "    print('unexpected zoxide invocation',file=sys.stderr)\n"
         "    sys.exit(2)\n"
-        "status=int(os.environ.get('OV_ZOXIDE_STATUS','0'))\n"
+        "status=int(os.environ.get('PERE_ZOXIDE_STATUS','0'))\n"
         "if status:\n"
         "    print('STUB_QUERY_FAILURE',file=sys.stderr)\n"
         "    sys.exit(status)\n"
-        "sys.stdout.buffer.write(open(os.environ['OV_ZOXIDE_CHOICES'],'rb').read())\n")
+        "sys.stdout.buffer.write(open(os.environ['PERE_ZOXIDE_CHOICES'],'rb').read())\n")
     stub.chmod(0o700)
     data_dir = root / "zoxide-data"
     data_dir.mkdir()
@@ -134,8 +134,8 @@ def fixture(root: Path) -> tuple[Path, Path, Path, dict[str, str], Path]:
     environment = {
         "_ZO_DATA_DIR": str(data_dir),
         "PATH": f"{stub_dir}{os.pathsep}{os.environ.get('PATH', '')}",
-        "OV_ZOXIDE_CHOICES": str(choice_file),
-        "OV_ZOXIDE_CALLS": str(log_file),
+        "PERE_ZOXIDE_CHOICES": str(choice_file),
+        "PERE_ZOXIDE_CALLS": str(log_file),
     }
     return start, project_b, target, environment, log_file
 
@@ -284,8 +284,8 @@ def errors(binary: Path, start: Path, width: int, scratch: Path,
     cases = (
         ("no-db", {"_ZO_DATA_DIR": str(scratch / "absent-db")}, "No zoxide history found"),
         ("native-empty", {"_ZO_DATA_DIR": str(empty_native)}, "Zoxide returned no directories"),
-        ("failed", {"OV_ZOXIDE_STATUS": "7"}, fallback_failed),
-        ("empty", {"OV_ZOXIDE_CHOICES": str(empty)}, "Zoxide returned no directories"),
+        ("failed", {"PERE_ZOXIDE_STATUS": "7"}, fallback_failed),
+        ("empty", {"PERE_ZOXIDE_CHOICES": str(empty)}, "Zoxide returned no directories"),
         ("missing", {"PATH": str(missing_tools)}, fallback_failed),
     )
     for name, override, expected in cases:
@@ -321,7 +321,7 @@ def errors(binary: Path, start: Path, width: int, scratch: Path,
     case = scratch / "stale"
     case.mkdir()
     with Viewer(binary, [start], width, case, cwd=start.parent,
-                extra_env={**environment, "OV_ZOXIDE_CHOICES": str(stale)}) as view:
+                extra_env={**environment, "PERE_ZOXIDE_CHOICES": str(stale)}) as view:
         view.wait_text("ZOXIDE_ORIGIN_BODY")
         view.send(JUMP)
         wait_menu(view)
@@ -334,7 +334,7 @@ def errors(binary: Path, start: Path, width: int, scratch: Path,
                       "invalid destination cancellation restores source")
     with Picker(binary, [str(start.parent), "--query", "start.org"], width,
                 scratch / "pick-stale", start.parent,
-                extra_env={**environment, "OV_ZOXIDE_CHOICES": str(stale)}) as view:
+                extra_env={**environment, "PERE_ZOXIDE_CHOICES": str(stale)}) as view:
         view.wait_text("ZOXIDE_ORIGIN_BODY")
         view.send(JUMP)
         wait_menu(view)
@@ -422,13 +422,13 @@ def standalone_menu(binary: Path, start: Path, target: Path, width: int,
     hold.touch()
     wrapper = held / "rg"
     wrapper.write_text("#!/bin/sh\ncase \"$*\" in\n *--files-with-matches*)\n"
-                       " : > \"$OV_RG_STARTED\"\n"
-                       " while [ -e \"$OV_RG_HOLD\" ]; do sleep 0.02; done;;\nesac\n"
-                       "exec \"$OV_RG_REAL\" \"$@\"\n")
+                       " : > \"$PERE_RG_STARTED\"\n"
+                       " while [ -e \"$PERE_RG_HOLD\" ]; do sleep 0.02; done;;\nesac\n"
+                       "exec \"$PERE_RG_REAL\" \"$@\"\n")
     wrapper.chmod(0o700)
     gated_environment = {**environment, "PATH": f"{held}{os.pathsep}{environment['PATH']}",
-                         "OV_RG_REAL": shutil.which("rg"), "OV_RG_HOLD": str(hold),
-                         "OV_RG_STARTED": str(started)}
+                         "PERE_RG_REAL": shutil.which("rg"), "PERE_RG_HOLD": str(hold),
+                         "PERE_RG_STARTED": str(started)}
     with Picker(binary, [str(start.parent), "--query", "start.org"], width,
                 scratch / "pending", start.parent, extra_env=gated_environment) as view:
         view.wait_text("ZOXIDE_ORIGIN_BODY")
@@ -509,9 +509,9 @@ def standalone_launch(binary: Path, start: Path, target: Path, width: int,
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--binary", type=Path, default=Path("target/debug/org-view"))
+    parser.add_argument("--binary", type=Path, default=Path("target/debug/pere"))
     args = parser.parse_args()
-    cache = Path.home() / ".cache/org-view/scratch"
+    cache = Path.home() / ".cache/peregrine/scratch"
     cache.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="zoxide-check-", dir=cache) as temporary:
         root = Path(temporary)

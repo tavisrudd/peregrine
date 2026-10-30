@@ -146,7 +146,7 @@ impl TreeEntries for TreeOutline {
         &self.lines[entry]
     }
     fn search_text(&self, entry: usize) -> std::borrow::Cow<'_, str> {
-        ov_text::strip_ansi(&self.lines[entry]).into()
+        pere_text::strip_ansi(&self.lines[entry]).into()
     }
 }
 /// A document tree's search labels: the cached plain heading labels with
@@ -977,8 +977,10 @@ impl App {
                 permit.check()?;
             }
             let rendered = labels.render(nodes.iter().map(|node| &self.outline[*node]));
-            tree.labels
-                .fill(nodes, rendered.iter().map(|line| ov_text::strip_ansi(line)));
+            tree.labels.fill(
+                nodes,
+                rendered.iter().map(|line| pere_text::strip_ansi(line)),
+            );
         }
         Ok(())
     }

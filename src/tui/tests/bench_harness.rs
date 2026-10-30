@@ -36,18 +36,18 @@ fn typed_query_prefixes_handle_combining_marks() {
 
 /// What typing an isearch query costs per key on a large document: each
 /// key's `edit_search` and the frame after it, and the pieces of a key.
-/// `OV_ISEARCH_FILE=FILE [OV_ISEARCH_QUERY=heading] [OV_ISEARCH_OVERVIEW=1] cargo test --release
+/// `PERE_ISEARCH_FILE=FILE [PERE_ISEARCH_QUERY=heading] [PERE_ISEARCH_OVERVIEW=1] cargo test --release
 /// isearch_keystroke_harness -- --ignored --nocapture`.
 #[test]
 #[ignore = "manual isearch benchmark"]
 fn isearch_keystroke_harness() {
-    let path = std::env::var_os("OV_ISEARCH_FILE").expect("OV_ISEARCH_FILE names an Org file");
-    let query = std::env::var("OV_ISEARCH_QUERY").unwrap_or_else(|_| "heading 2999".to_owned());
+    let path = std::env::var_os("PERE_ISEARCH_FILE").expect("PERE_ISEARCH_FILE names an Org file");
+    let query = std::env::var("PERE_ISEARCH_QUERY").unwrap_or_else(|_| "heading 2999".to_owned());
     let text = std::fs::read_to_string(&path).unwrap();
     let mut app = App::new(&text, Path::new(&path), 100, 30);
     let mut canvas = Canvas::new(100, 30);
     app.draw(&mut canvas).unwrap();
-    if std::env::var_os("OV_ISEARCH_OVERVIEW").is_some() {
+    if std::env::var_os("PERE_ISEARCH_OVERVIEW").is_some() {
         // `S-TAB`: every heading folded, as `#+STARTUP: overview` opens.
         let (folded, _) = app.global_cycle_folds().unwrap();
         app.apply_folds(folded, FoldLanding::Heading);
@@ -85,22 +85,22 @@ fn isearch_keystroke_harness() {
 
 /// What a relayout costs (a fold, resize or theme change lays the
 /// window out again: the render, the rows search reads and the link
-/// hits): opens the document once, then lays it out `OV_RELAYOUT_REPS`
+/// hits): opens the document once, then lays it out `PERE_RELAYOUT_REPS`
 /// times. Two runs at N and 2N repetitions difference out the open.
-/// `OV_RELAYOUT_FILE=FILE [OV_RELAYOUT_COLS=100] [OV_RELAYOUT_REPS=4]
+/// `PERE_RELAYOUT_FILE=FILE [PERE_RELAYOUT_COLS=100] [PERE_RELAYOUT_REPS=4]
 /// cargo test --release relayout_harness -- --ignored --nocapture`.
 #[test]
 #[ignore = "manual relayout benchmark"]
 fn relayout_harness() {
-    let path = std::env::var_os("OV_RELAYOUT_FILE").expect("OV_RELAYOUT_FILE names a file");
+    let path = std::env::var_os("PERE_RELAYOUT_FILE").expect("PERE_RELAYOUT_FILE names a file");
     let number = |name: &str, default: usize| {
         std::env::var(name)
             .ok()
             .and_then(|value| value.parse().ok())
             .unwrap_or(default)
     };
-    let width = number("OV_RELAYOUT_COLS", 100);
-    let reps = number("OV_RELAYOUT_REPS", 4);
+    let width = number("PERE_RELAYOUT_COLS", 100);
+    let reps = number("PERE_RELAYOUT_REPS", 4);
     let text = std::fs::read_to_string(&path).unwrap();
     let mut app = App::new(&text, Path::new(&path), width, 30);
     let started = std::time::Instant::now();

@@ -346,7 +346,7 @@ fn actual_table_and_block_rows_require_complete_emission_proof() {
                         let mut start = 0;
                         for (row, text) in output.text.split_inclusive('\n').enumerate() {
                             let end = start + text.len();
-                            if !ov_text::strip_ansi(text).trim().is_empty() {
+                            if !pere_text::strip_ansi(text).trim().is_empty() {
                                 assert!(
                                     crate::render::conversion::Conversion::validates_window(
                                         &output.text,

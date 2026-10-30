@@ -249,7 +249,7 @@ fn org_tree_search_places_its_match_by_the_jump_rule() {
         }
         let height = app.viewport_height();
         let tree = app.tree_cache.as_ref().unwrap();
-        assert!(ov_text::strip_ansi(&tree.lines[tree.cursor]).contains(query));
+        assert!(pere_text::strip_ansi(&tree.lines[tree.cursor]).contains(query));
         assert_eq!(tree.cursor - tree.top, placed_row(height, fits), "{query}");
     }
 }

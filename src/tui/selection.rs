@@ -38,7 +38,7 @@ impl Candidate {
                     byte: position.byte(),
                 },
             },
-            label: ov_text::sanitize_label_owned(format!(
+            label: pere_text::sanitize_label_owned(format!(
                 "{}:{line}:{column}",
                 crate::paths::display_path(path)
             )),
@@ -54,7 +54,7 @@ impl Candidate {
                 producer: "core/picker-mode",
                 key: Arc::from(path.as_os_str().as_encoded_bytes()),
             },
-            label: ov_text::sanitize_label_owned(crate::paths::display_path(&path)),
+            label: pere_text::sanitize_label_owned(crate::paths::display_path(&path)),
             target: Target::File(path),
         })
     }

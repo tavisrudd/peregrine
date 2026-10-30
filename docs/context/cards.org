@@ -46,17 +46,17 @@ do not run editor hooks. Completing a repeating Org task is rejected.
 c todo notes/C1/report--code-review-2026-09-28.org org:FINDING-ID DONE
 # Give every new heading in these files its missing standard properties
 c stamp notes/C5/index.org docs/design.org
-# Load a bounded packet or open the complete card through ov
+# Load a bounded packet or open the complete card through pere
 c show-brief 5
 c show-full 5
 #+end_src
 
-Bare =c= runs =c list=. Use =ov PATH= directly to open other files. Rich =list=,
+Bare =c= runs =c list=. Use =pere PATH= directly to open other files. Rich =list=,
 =status= and =next= default to 2000; =--limit= overrides their limits.
 =list= and =next= include the ranked list from =sequence.org=, preserving its
 authored titles and dependency notes. The sequence section sits outside card
 limits and state filters; its rich heading links to the sequence document.
-Generated stdin views pass =--name= to =ov=, naming the buffer =*c list*=,
+Generated stdin views pass =--name= to =pere=, naming the buffer =*c list*=,
 =*c status*=, =*c show-brief*= or =*c peek*= for the command that produced it.
 Plain agent packets omit file properties such as =#+TODO:= and =#+DATE:= outside
 literal blocks. =show-full= includes completed task bodies.
@@ -84,6 +84,6 @@ Parent bodies and sibling branches are not included.
   =deploy= runs =scripts/deploy.sh=: under the shared build lock and
   =choom -n 1000= it passes =--cores 6 --max-jobs 1= to =nix profile upgrade=
   (Make variables =DEPLOY_CORES=, =DEPLOY_MAX_JOBS=) and refuses unless
-  =nix profile list --json= shows the =org-view= entry's original URL as
+  =nix profile list --json= shows the =peregrine= entry's original URL as
   =git+file://<this repository>?ref=main= (=DEPLOY_URL= overrides). Test:
   =python3 -m unittest scripts.test_deploy=.

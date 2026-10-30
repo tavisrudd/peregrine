@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
-"""Exercise card navigation context through the real c -> ov terminal path.
+"""Exercise card navigation context through the real c -> pere terminal path.
 
 Requires Python with ``pyte``. Run from a checkout after the card producer
 publishes ``fs.read.navigation`` for generated packets::
 
-    python3 scripts/provider_navigation_check.py --root /path/to/org-view \
-      --ov-binary target/debug/org-view --single-card C441 \
+    python3 scripts/provider_navigation_check.py --root /path/to/peregrine \
+      --pere-binary target/debug/pere --single-card C441 \
       --combined-cards C441 C416
 
 The script invokes ``c next``, ``c CARD`` and ``c CARD CARD`` in a PTY at
 desktop and phone widths, then checks project file and directory search, root
 toggling, cancellation and return to the originating card packet. Set
-``--c-binary`` and ``--ov-binary`` to test non-installed builds. The optional
+``--c-binary`` and ``--pere-binary`` to test non-installed builds. The optional
 ``--link-preview`` case previews the migration-plan ID from ``c list``, follows
 it with an ordinary click and returns to the generated list. Use
 ``--link-preview-only`` to run that case alone at both widths. Add
@@ -54,7 +54,7 @@ class Terminal:
     """Run one c command and observe complete terminal frames."""
 
     def __init__(self, command: list[str], *, cwd: Path, width: int,
-                 scratch: Path, ov_binary: Path):
+                 scratch: Path, pere_binary: Path):
         self.width = width
         self.height = HEIGHT
         self.cwd = cwd
@@ -67,9 +67,9 @@ class Terminal:
 
         stub_dir = scratch / "bin"
         stub_dir.mkdir(parents=True, exist_ok=True)
-        viewer = stub_dir / "ov"
+        viewer = stub_dir / "pere"
         viewer.write_text(
-            "#!/bin/sh\nexec " + shlex.quote(str(ov_binary.resolve())) + " \"$@\"\n"
+            "#!/bin/sh\nexec " + shlex.quote(str(pere_binary.resolve())) + " \"$@\"\n"
         )
         viewer.chmod(0o755)
         opener_log = scratch / "open.log"
@@ -86,7 +86,7 @@ class Terminal:
             "XDG_CONFIG_HOME": str(scratch / "config"),
             "PATH": f"{stub_dir}:{os.environ.get('PATH', '')}",
             "TERM": "xterm-256color",
-            "OV_EDITOR": "",
+            "PERE_EDITOR": "",
             "FZFX_EDITOR": "",
             "EDITOR": "",
             "FZFX_EDITOR_HANDLE_POS_ARGS_LIKE": "",
@@ -213,7 +213,7 @@ def send_key_sequence(view: Terminal, sequence: bytes, expected: str,
                   description)
 
 
-def exercise(c_binary: Path, ov_binary: Path, root: Path, invocation_dir: Path,
+def exercise(c_binary: Path, pere_binary: Path, root: Path, invocation_dir: Path,
              operation: list[str], explicit_root: bool, width: int, scratch: Path,
              project_file_query: str, content_query: str,
              expected_file: str, expected_content_path: str) -> None:
@@ -224,7 +224,7 @@ def exercise(c_binary: Path, ov_binary: Path, root: Path, invocation_dir: Path,
         launch_dir.mkdir(parents=True)
     command = c_command(c_binary, root, operation, explicit_root)
     original = Terminal(command, cwd=launch_dir, width=width,
-                        scratch=scratch, ov_binary=ov_binary)
+                        scratch=scratch, pere_binary=pere_binary)
     try:
         original.wait_screen(f"initial generated packet for {' '.join(operation)}")
         source_snapshot = original.text()
@@ -304,7 +304,7 @@ def exercise(c_binary: Path, ov_binary: Path, root: Path, invocation_dir: Path,
         original.close()
 
 
-def exercise_explicit_provider(c_binary: Path, ov_binary: Path, root: Path,
+def exercise_explicit_provider(c_binary: Path, pere_binary: Path, root: Path,
                                invocation_dir: Path, width: int,
                                scratch: Path) -> None:
     """Keep explicit provider browsing rooted in its provider namespace."""
@@ -312,10 +312,10 @@ def exercise_explicit_provider(c_binary: Path, ov_binary: Path, root: Path,
     launch_dir = scratch / "unrelated-caller"
     launch_dir.mkdir(parents=True)
     command = c_command(c_binary, root,
-                        ["fs", "view", "--ov", str(ov_binary), "cards:waiting/"],
+                        ["fs", "view", "--pere", str(pere_binary), "cards:waiting/"],
                         explicit_root=True)
     view = Terminal(command, cwd=launch_dir, width=width,
-                    scratch=scratch, ov_binary=ov_binary)
+                    scratch=scratch, pere_binary=pere_binary)
     try:
         view.wait_for(lambda screen: "waiting/" in screen,
                       "explicit cards:waiting/ provider overview")
@@ -339,13 +339,13 @@ def exercise_explicit_provider(c_binary: Path, ov_binary: Path, root: Path,
         view.close()
 
 
-def exercise_link_preview(c_binary: Path, ov_binary: Path, root: Path,
+def exercise_link_preview(c_binary: Path, pere_binary: Path, root: Path,
                           width: int, scratch: Path, *, boxed: bool = False) -> None:
     """Preview the migration-plan ID in the actual generated c list packet."""
     scratch.mkdir(parents=True)
     command = c_command(c_binary, root, ["list"], explicit_root=True)
     with Terminal(command, cwd=root / "src", width=width,
-                  scratch=scratch, ov_binary=ov_binary) as view:
+                  scratch=scratch, pere_binary=pere_binary) as view:
         view.wait_screen("generated c list packet")
         before = view.frames
         view.send(b"\x13migration plan")
@@ -383,13 +383,13 @@ def exercise_link_preview(c_binary: Path, ov_binary: Path, root: Path,
         assert not (scratch / "open.log").exists(), "preview or click performed external handoff"
 
 
-def exercise_generated_header(c_binary: Path, ov_binary: Path, root: Path,
+def exercise_generated_header(c_binary: Path, pere_binary: Path, root: Path,
                               width: int, scratch: Path, *, boxed: bool = False) -> None:
     """A c list section-count ID resolves back to the same generated resource."""
     scratch.mkdir(parents=True)
     command = c_command(c_binary, root, ["list"], explicit_root=True)
     with Terminal(command, cwd=root / "src", width=width,
-                  scratch=scratch, ov_binary=ov_binary) as view:
+                  scratch=scratch, pere_binary=pere_binary) as view:
         view.wait_screen("generated c list packet")
         view.send(b"\x13todo:")
         view.wait_for(lambda screen: prompt_contains(screen, "Isearch", "todo:"),
@@ -436,7 +436,7 @@ def main() -> None:
                         help="application checkout selected by c")
     parser.add_argument("--c-binary", type=Path,
                         default=Path(shutil.which("c") or "c"))
-    parser.add_argument("--ov-binary", type=Path, required=True)
+    parser.add_argument("--pere-binary", type=Path, required=True)
     parser.add_argument("--single-card", default="C441")
     parser.add_argument("--combined-cards", nargs=2,
                         default=["C441", "C416"], metavar=("CARD", "CARD"))
@@ -453,12 +453,12 @@ def main() -> None:
     parser.add_argument("--boxed", action="store_true",
                         help="check inset preview border and outside blank row in optional preview cases")
     parser.add_argument("--scratch", type=Path,
-                        default=Path.home() / ".cache/org-view/c441-pty")
+                        default=Path.home() / ".cache/peregrine/c441-pty")
     args = parser.parse_args()
     root = args.root.resolve()
     c_binary = args.c_binary.resolve()
-    ov_binary = args.ov_binary.resolve()
-    for binary in (c_binary, ov_binary):
+    pere_binary = args.pere_binary.resolve()
+    for binary in (c_binary, pere_binary):
         if not binary.is_file() or not os.access(binary, os.X_OK):
             parser.error(f"executable not found: {binary}")
     # Start below the application root to ensure generated navigation context
@@ -479,20 +479,20 @@ def main() -> None:
         run_root = Path(temporary)
         for width in WIDTHS:
             if args.same_document_header or args.boxed:
-                exercise_generated_header(c_binary, ov_binary, root, width,
+                exercise_generated_header(c_binary, pere_binary, root, width,
                                           run_root / f"{width}-generated-header", boxed=args.boxed)
             if args.link_preview or args.link_preview_only:
-                exercise_link_preview(c_binary, ov_binary, root, width,
+                exercise_link_preview(c_binary, pere_binary, root, width,
                                       run_root / f"{width}-link-preview", boxed=args.boxed)
             if args.link_preview_only:
                 continue
             for index, (operation, explicit_root) in enumerate(scenarios):
-                exercise(c_binary, ov_binary, root, invocation_dir, operation,
+                exercise(c_binary, pere_binary, root, invocation_dir, operation,
                          explicit_root,
                          width, run_root / f"{width}-{index}",
                          args.project_file_query, args.content_query,
                          args.expected_file, args.expected_content_path)
-            exercise_explicit_provider(c_binary, ov_binary, root, invocation_dir,
+            exercise_explicit_provider(c_binary, pere_binary, root, invocation_dir,
                                        width, run_root / f"{width}-provider")
     print("Provider navigation PTY acceptance passed at 100 and 54 columns")
 

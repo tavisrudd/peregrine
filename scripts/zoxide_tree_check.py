@@ -74,7 +74,7 @@ def grouped(binary: Path, start: Path, target: Path, width: int, scratch: Path, 
     choices.write_text("".join(f"{path}\n" for path in paths))
     with Picker(binary, ["--zoxide", "--single", "--query", "project-", "--types", "directory",
                          "--format", "jsonl"], width, scratch / "pick", start.parent,
-                extra_env={**env, "OV_ZOXIDE_CHOICES": str(choices)}) as view:
+                extra_env={**env, "PERE_ZOXIDE_CHOICES": str(choices)}) as view:
         wait_menu(view)
         view.wait_text("other/")
         view.wait_text("nested-a/")
@@ -110,7 +110,7 @@ def leaf_targets(binary: Path, start: Path, width: int, scratch: Path, env: dict
     for projects_only in (False,True):
         with Picker(binary, ["--zoxide", "--single", "--query", "project-", "--types", "directory",
                              "--format", "jsonl"], width, scratch / str(projects_only), start.parent,
-                    extra_env={**env,"OV_ZOXIDE_CHOICES":str(choices)}) as view:
+                    extra_env={**env,"PERE_ZOXIDE_CHOICES":str(choices)}) as view:
             wait_menu(view)
             if projects_only:
                 view.send(b"\x1bp")
@@ -134,7 +134,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, required=True)
     args = parser.parse_args()
-    cache = Path.home() / ".cache/org-view/scratch"
+    cache = Path.home() / ".cache/peregrine/scratch"
     cache.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="zoxide-check-", dir=cache) as temporary:
         root = Path(temporary)

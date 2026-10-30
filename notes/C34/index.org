@@ -67,7 +67,7 @@ deployed release build on a generated 2.4 MB Org file took 0.22 s for
 =--pretty --width 100= and 0.05 s for =--plain=, roughly seven times cheaper
 than when this card was written. The card now fixes only the benchmark
 instructions in =docs/context/measurement.org=: they tell a reader to run
-=source_scroll_harness= with =OV_SCROLL_FILE=src/tui.rs= as the large Rust
+=source_scroll_harness= with =PERE_SCROLL_FILE=src/tui.rs= as the large Rust
 case, but =src/tui.rs= is now past the 512 KiB whole-file syntax pass limit
 ([[file-rev:7da1fe09:src/tui/source_view.rs][full_pass eligibility]]), so the
 recipe measures only cold chunked scrolling and drifts as the file grows.
@@ -147,7 +147,7 @@ Done when:
   and the larger one omits full-cache warm cases. Explain separately that
   tree-sitter whole parsing has a different threshold.
 - [ ] Include complete commands through the current retained-test/guarded
-  workflow, explicit 100/54-column cases, and the existing OV_SCROLL_FILE
+  workflow, explicit 100/54-column cases, and the existing PERE_SCROLL_FILE
   override. Commands need no preexisting private artifacts.
 - [ ] A focused recipe verification fails on main's missing paired warm
   workload, then checks both pinned identities, eligibility and expected
@@ -234,7 +234,7 @@ Groomed 2026-10-05 against 7da1fe09.
 Applied to the card body on 2026-10-05 after the backlog survey.
 
 - Origin :: agent measurement during the 2026-09-28/29 remediation work, not a user report: =--print= of a generated 2.4 MB Org file took about 12 billion instructions and 1.65 s.
-- Current status :: mostly obsolete. [[file-rev:81c3b1d:notes/C208/index.org][C208]] fused paragraph reflow and the fused Org renderer became the main path. A spot check on 2026-10-05 with the deployed release build (=ov --pretty --width 100=, =CLICOLOR_FORCE=1=) on a generated 2.4 MB Org file with headings, emphasis, links, source blocks and tables took 0.22 s for 33 thousand output rows; =--plain= took 0.05 s. The fixture differs from the original, so this is an order-of-magnitude check, not a comparison (print is roughly 7x cheaper). Remaining render scans and copies are owned by [[file:../C209/index.org][remaining render scans and copies]] (which requires profiling before each fix), C218, C222 and C59; the profiling task here duplicates that work.
+- Current status :: mostly obsolete. [[file-rev:81c3b1d:notes/C208/index.org][C208]] fused paragraph reflow and the fused Org renderer became the main path. A spot check on 2026-10-05 with the deployed release build (=pere --pretty --width 100=, =CLICOLOR_FORCE=1=) on a generated 2.4 MB Org file with headings, emphasis, links, source blocks and tables took 0.22 s for 33 thousand output rows; =--plain= took 0.05 s. The fixture differs from the original, so this is an order-of-magnitude check, not a comparison (print is roughly 7x cheaper). Remaining render scans and copies are owned by [[file:../C209/index.org][remaining render scans and copies]] (which requires profiling before each fix), C218, C222 and C59; the profiling task here duplicates that work.
 
 ** Codex-ready refinement
 :PROPERTIES:

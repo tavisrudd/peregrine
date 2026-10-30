@@ -58,7 +58,7 @@ fn make_candidate(
             key: key.into(),
         },
         target,
-        label: ov_text::sanitize_label_owned(label),
+        label: pere_text::sanitize_label_owned(label),
     })
 }
 

@@ -12,7 +12,7 @@ fn colorize(command: Command, input: Arc<Vec<u8>>) -> io::Result<Option<Vec<Stri
 #[test]
 fn missing_delta_falls_back_to_plain_rows() {
     use std::{process::Command, sync::Arc};
-    let missing = Command::new("/nonexistent/ov-delta");
+    let missing = Command::new("/nonexistent/pere-delta");
     let input = Arc::new(b"commit abc\n+added line\n".repeat(20_000));
     assert_eq!(colorize(missing, Arc::clone(&input)).unwrap(), None);
     let cat = Command::new("cat");

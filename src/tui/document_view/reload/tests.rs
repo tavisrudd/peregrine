@@ -355,7 +355,7 @@ fn shared_refresh_keeps_peer_preview_modes_independent() {
 #[test]
 fn replaced_document_and_virtual_packet_release_tree_reservation_after_hide() {
     let permit = WorkerPermit::for_test();
-    for name in ["outline-reload.org", "ov+cards://list"] {
+    for name in ["outline-reload.org", "pere+cards://list"] {
         let path = Path::new(name);
         let old = OutlineDocument::from_source(
             &crate::mode::ORG_MODE,

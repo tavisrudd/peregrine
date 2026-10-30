@@ -40,11 +40,11 @@ struct Files {
 impl Files {
     fn new(name: &str) -> Self {
         let root = std::env::temp_dir()
-            .join(format!("ov-nav-{name}-{}", std::process::id()))
+            .join(format!("pere-nav-{name}-{}", std::process::id()))
             .canonicalize()
             .unwrap_or_else(|_| {
                 let root =
-                    std::env::temp_dir().join(format!("ov-nav-{name}-{}", std::process::id()));
+                    std::env::temp_dir().join(format!("pere-nav-{name}-{}", std::process::id()));
                 fs::create_dir_all(&root).unwrap();
                 root.canonicalize().unwrap()
             });
@@ -249,7 +249,7 @@ fn file_monitor_resource_filter_excludes_memory_and_generated_modes() {
 #[cfg(not(target_os = "wasi"))]
 #[test]
 fn retained_buffers_do_not_participate_in_idle_readiness() {
-    const CASE: &str = "OV_TEST_RETAINED_WAIT_COVERAGE";
+    const CASE: &str = "PERE_TEST_RETAINED_WAIT_COVERAGE";
     if std::env::var_os(CASE).is_none() {
         let output = std::process::Command::new(std::env::current_exe().unwrap())
             .args([
@@ -2869,7 +2869,7 @@ fn fundamental_toggle_restores_rust_and_releases_both_providers_on_kill() {
         assert_eq!(nav.location().source_mark(), mark.source_mark());
         assert_eq!(window_order(&nav), order);
         let label = super::super::modeline(nav.source_view.as_ref().unwrap(), WIDTH);
-        let plain = ov_text::strip_ansi(&label);
+        let plain = pere_text::strip_ansi(&label);
         assert!(plain.contains(mode.label));
     }
     let view = nav.source_view.as_ref().unwrap();
@@ -3292,7 +3292,7 @@ fn kill_presents_previous_before_worker_disposal_finishes() {
     let mut presenter = crate::tui::presenter::ScreenPresenter::new(false);
     let mut output = Vec::new();
     presenter.present(&mut output, &mut canvas).unwrap();
-    assert!(ov_text::strip_ansi(&canvas.ansi()).contains("Alpha"));
+    assert!(pere_text::strip_ansi(&canvas.ansi()).contains("Alpha"));
     assert!(
         !output.is_empty(),
         "the replacement frame reached its writer"
@@ -3590,7 +3590,7 @@ fn a_mark_preview_in_a_short_subtree_shows_the_text_after_it() {
     app.set_point_row(
         app.rows()
             .iter()
-            .position(|line| ov_text::strip_ansi(line).contains("child body"))
+            .position(|line| pere_text::strip_ansi(line).contains("child body"))
             .unwrap(),
     );
     let saved = FileMark {
@@ -3604,7 +3604,7 @@ fn a_mark_preview_in_a_short_subtree_shows_the_text_after_it() {
     let rows: Vec<String> = preview
         .rows()
         .iter()
-        .map(|line| ov_text::strip_ansi(line))
+        .map(|line| pere_text::strip_ansi(line))
         .collect();
     assert!(rows[preview.cursor].contains("child body"), "{rows:?}");
     // The rows below the subtree hold Beta, not blanks, down to the
@@ -4465,7 +4465,7 @@ fn a_query_with_no_match_shows_the_windows_own_buffer() {
         }),
     )
     .unwrap();
-    assert!(ov_text::strip_ansi(&frame.ansi()).contains("No match"));
+    assert!(pere_text::strip_ansi(&frame.ansi()).contains("No match"));
     find.preview.restore(&mut nav);
     assert_eq!(nav.app.buffer.path(), files.a);
 
@@ -5038,7 +5038,7 @@ fn g_m_previews_the_marks_of_a_generated_buffer_from_its_text() {
 #[test]
 fn g_m_typing_and_moving_keep_the_selection_on_a_large_listing() {
     use crate::tui::mark_picker::Ring;
-    let root = std::env::temp_dir().join(format!("ov-nav-many-marks-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("pere-nav-many-marks-{}", std::process::id()));
     fs::create_dir_all(&root).unwrap();
     let path = root.join("many.org");
     let title = |index: usize| {

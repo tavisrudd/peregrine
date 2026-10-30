@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Deploys committed main: upgrades the org-view profile entry under the shared
+# Deploys committed main: upgrades the peregrine profile entry under the shared
 # host build lock, with OOM priority and a Nix resource cap. Refuses unless the
 # installed entry's original URL is this repository with ref=main (an
 # unqualified git+file URL would build dirty tracked files).
@@ -11,7 +11,7 @@
 #   DEPLOY_URL       expected original URL  (default: git+file://<main checkout>?ref=main)
 set -euo pipefail
 
-lock=${BUILD_LOCK:-${OV_BUILD_LOCK:-$HOME/.cache/org-view/build.lock}}
+lock=${BUILD_LOCK:-${PERE_BUILD_LOCK:-$HOME/.cache/peregrine/build.lock}}
 cores=${DEPLOY_CORES:-6}
 max_jobs=${DEPLOY_MAX_JOBS:-1}
 expected=${DEPLOY_URL:-}
@@ -26,11 +26,11 @@ set -euo pipefail
 expected=$1 cores=$2 max_jobs=$3
 actual=$(nix profile list --json | python3 -c "
 import json, sys
-e = json.load(sys.stdin)[\"elements\"].get(\"org-view\", {})
+e = json.load(sys.stdin)[\"elements\"].get(\"peregrine\", {})
 print(e.get(\"originalUrl\", \"\"))")
 if [ "$actual" != "$expected" ]; then
-    echo "deploy: refusing; the org-view profile entry comes from \"$actual\", expected \"$expected\" (committed main only)" >&2
+    echo "deploy: refusing; the peregrine profile entry comes from \"$actual\", expected \"$expected\" (committed main only)" >&2
     exit 1
 fi
-exec choom -n 1000 -- nix profile upgrade --cores "$cores" --max-jobs "$max_jobs" org-view
+exec choom -n 1000 -- nix profile upgrade --cores "$cores" --max-jobs "$max_jobs" peregrine
 ' deploy "$expected" "$cores" "$max_jobs"

@@ -50,7 +50,7 @@ pub(crate) fn install_worker_panic_hook() {
 /// Highlight workers catch their own panics (bat grammars can panic on valid
 /// input) and fall back to plain text, so their panics are not reported.
 pub(crate) fn is_expected_worker_panic(thread_name: &str) -> bool {
-    thread_name.starts_with("ov-highlight-")
+    thread_name.starts_with("pere-highlight-")
 }
 
 pub(super) fn syntax_extension(language: &str) -> &str {

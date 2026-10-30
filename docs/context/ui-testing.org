@@ -6,7 +6,7 @@ through a private tmux server. Read it before calling any UI-visible change done
 when a bug report is about what the screen shows.
 
 The [[file-rev:56a82655:scripts/provider_navigation_check.py][provider navigation checker]] acceptance script drives the actual
-=c= producer and selected =ov= executable at widths 100 and 54. It checks generated
+=c= producer and selected =pere= executable at widths 100 and 54. It checks generated
 overview, single-card and combined packets, discovery from a project subdirectory,
 explicit project selection from an unrelated cwd, file opening and return,
 directory content search, and explicit provider overview retention. Its optional
@@ -55,7 +55,7 @@ shell's =python3=; build an interpreter that includes it instead:
 
 #+begin_src sh
 # A python3 whose site-packages include pyte, for one checker run.
-nix shell --impure --expr 'with import <nixpkgs> {}; python3.withPackages (p: [p.pyte])' -c python3 scripts/core_event_check.py --binary target/debug/org-view
+nix shell --impure --expr 'with import <nixpkgs> {}; python3.withPackages (p: [p.pyte])' -c python3 scripts/core_event_check.py --binary target/debug/pere
 #+end_src
 
 * Command availability
@@ -71,7 +71,7 @@ text, generated buffers, narrowing, survey state, owner changes and rebinding.
 
 #+begin_src sh
 # Use a Python environment containing pyte and the candidate binary.
-choom -n 1000 -- python3 scripts/command_availability_check.py --binary target/debug/org-view
+choom -n 1000 -- python3 scripts/command_availability_check.py --binary target/debug/pere
 #+end_src
 
 * Directory mode
@@ -102,7 +102,7 @@ filesystem or CPU-counter evidence. Run shared-path A/A and A/B comparisons with
 
 #+begin_src sh
 # Use a Python environment containing pyte and the candidate binary
-choom -n 1000 -- python3 scripts/directory_mode_check.py --binary target/debug/org-view
+choom -n 1000 -- python3 scripts/directory_mode_check.py --binary target/debug/pere
 #+end_src
 
 * Browser terminal
@@ -129,14 +129,14 @@ session:
 scripts/guarded-cargo build
 # Fixed size; keep the pane ID and pass it to every later tmux command
 # A private tmux server (-L), never the user's default server, under choom
-T="tmux -L ov-check -f /dev/null"
+T="tmux -L pere-check -f /dev/null"
 PANE=$(choom -n 1000 -- $T new-session -d -s check -x 100 -y 30 -P -F '#{pane_id}' \
-  'target/debug/org-view README.md')
+  'target/debug/pere README.md')
 $T send-keys -t "$PANE" '/' 'link' Enter   # type keys as a user would
 $T capture-pane -t "$PANE" -p -J           # read the rendered text
-scripts/pane-shot ov-check "$PANE" "$SCRATCH/wide.png"  # screenshot, socket name first
+scripts/pane-shot pere-check "$PANE" "$SCRATCH/wide.png"  # screenshot, socket name first
 $T resize-window -t "$PANE" -x 54 -y 30    # check phone width too
-scripts/pane-shot ov-check "$PANE" "$SCRATCH/phone.png"
+scripts/pane-shot pere-check "$PANE" "$SCRATCH/phone.png"
 $T kill-server                             # always stop the private server
 #+end_src
 
@@ -155,7 +155,7 @@ frames, so the check waits until frames stop arriving (=Viewer.settle=) before
 it clicks a label; a label found mid-burst moves before the click lands. It needs Python with =pyte=:
 
 #+begin_src sh
-python3 scripts/core_event_check.py --binary target/debug/org-view
+python3 scripts/core_event_check.py --binary target/debug/pere
 #+end_src
 
 =scripts/nested_drag_check.py= checks the four-leaf mixed layout with a root
@@ -169,7 +169,7 @@ The optional =--allow-clears= reports the old behavior for retained comparisons.
 
 #+begin_src sh
 # Run without inherited tmux transport variables in the plain PTY observer.
-env -u TMUX -u TMUX_PANE python3 scripts/nested_drag_check.py --binary target/debug/org-view
+env -u TMUX -u TMUX_PANE python3 scripts/nested_drag_check.py --binary target/debug/pere
 #+end_src
 
 The core-event mixed-split cases check that a vertical divider stays continuous
@@ -244,7 +244,7 @@ choom -n 1000 -- python3 scripts/picker_memory_check.py --binary CONTROL --out C
 choom -n 1000 -- python3 scripts/picker_memory_check.py --binary CANDIDATE --out CANDIDATE.json --require-return
 #+end_src
 
-- A retained binary (=~/.cache/org-view/bin/org-view-<rev>=) opens the viewer
+- A retained binary (=~/.cache/peregrine/bin/peregrine-<rev>=) opens the viewer
   on a terminal regardless of its name. Piped output prints; pass =--print=
   to print on a terminal. Its =*help*= links the README only while the build
   checkout still exists; the Nix package installs the README beside the binary.
@@ -254,7 +254,7 @@ choom -n 1000 -- python3 scripts/picker_memory_check.py --binary CANDIDATE --out
   inspect each screenshot. Fix what the change broke; record older bugs on a
   card with repro steps.
 - Never touch the user's own tmux server: every test command passes
-  =-L <private-socket>= (one socket per agent, such as =ov-check-c4=), and the
+  =-L <private-socket>= (one socket per agent, such as =pere-check-c4=), and the
   session ends with =kill-server= on that socket. A crash or OOM kill in a
   test then cannot take down the user's sessions. =~/.claude/bin/pane-capture=
   uses the default server; use =scripts/pane-shot SOCKET PANE OUT.png= instead.
@@ -283,7 +283,7 @@ choom -n 1000 -- python3 scripts/picker_memory_check.py --binary CANDIDATE --out
     tmux then types a backslash and the letters. Use bash =$'\e...'= quoting.
   - Counting from zero: SGR rows and columns are 1-based, and row 1 is the top
     row of the pane, as numbered by =capture-pane -p | cat -n=.
-  - Clicking before org-view has drawn: wait for the target text first.
+  - Clicking before peregrine has drawn: wait for the target text first.
   Send the press (=M=) and the release (=m=). Button 0 is a left click, 8 an
   Alt+left click, 16 Ctrl+left click, 35 pointer motion (hover), 64 and 65 the wheel. Key release
   is =$'\e[113;1:3u'=. =click= below finds text on screen and clicks it. The
@@ -334,7 +334,7 @@ for tool in xdg-open emacsclient; do
 done
 chmod +x "$SCRATCH/bin/"*
 PANE=$($T new-session -d -s check -x 100 -y 30 -P -F '#{pane_id}' \
-  "env PATH=$SCRATCH/bin:\$PATH target/debug/org-view $SCRATCH/links.org")
+  "env PATH=$SCRATCH/bin:\$PATH target/debug/pere $SCRATCH/links.org")
 wait_for "$PANE" 'example site'
 hover "$PANE" 'example site' && wait_for "$PANE" 'https://example.com/x'
 click "$PANE" 'example site' && wait_for "$PANE" 'browser'  # web link prompt
@@ -371,7 +371,7 @@ origin text in an inactive pane does not prove the active directory has closed.
 
 #+begin_src sh
 # Use a Python environment containing pyte and the candidate binary.
-choom -n 1000 -- python3 scripts/directory_pointer_check.py --binary target/debug/org-view
+choom -n 1000 -- python3 scripts/directory_pointer_check.py --binary target/debug/pere
 #+end_src
 
 * Directory content search
@@ -396,7 +396,7 @@ selected preview; document text containing a count does not satisfy the check.
 
 #+begin_src sh
 # Use a Python environment with pyte installed.
-python3 scripts/directory_content_check.py --binary target/debug/org-view
+python3 scripts/directory_content_check.py --binary target/debug/pere
 PYTHONPATH=scripts python3 -m unittest directory_content_check
 #+end_src
 
@@ -449,7 +449,7 @@ when a change does not touch synthetic directory-tree rows.
 
 #+begin_src sh
 # Use a Python environment containing pyte.
-choom -n 1000 -- python3 scripts/picker_preview_pointer_check.py --binary target/debug/org-view
+choom -n 1000 -- python3 scripts/picker_preview_pointer_check.py --binary target/debug/pere
 #+end_src
 
 * Directory window chrome
@@ -478,7 +478,7 @@ when the query fills the row. Empty queries have no count.
 
 #+begin_src sh
 # Use a Python environment containing pyte and the candidate binary.
-choom -n 1000 -- python3 scripts/directory_chrome_check.py --binary target/debug/org-view
+choom -n 1000 -- python3 scripts/directory_chrome_check.py --binary target/debug/pere
 #+end_src
 
 * Directory startup
@@ -500,7 +500,7 @@ arguments and frontend socket startup remain covered separately.
 
 #+begin_src sh
 # Use Python with pyte and the candidate binary.
-choom -n 1000 -- python3 scripts/startup_directory_check.py --binary target/debug/org-view
+choom -n 1000 -- python3 scripts/startup_directory_check.py --binary target/debug/pere
 #+end_src
 
 * Startup interaction clock
@@ -530,7 +530,7 @@ open the old selection. It also checks missing/equal-project messages.
 
 #+begin_src sh
 # Check root navigation and cancellation on completed terminal frames.
-choom -n 1000 -- python3 scripts/directory_root_toggle_check.py --binary target/debug/org-view
+choom -n 1000 -- python3 scripts/directory_root_toggle_check.py --binary target/debug/pere
 #+end_src
 
 The optional =provider_navigation_check.py --link-preview-only= route invokes
@@ -559,7 +559,7 @@ Use =--refresh-only= to run that sequence alone.
 
 #+begin_src sh
 # Use a Python environment containing pyte and the candidate binary.
-choom -n 1000 -- python3 scripts/frontend_startup_check.py --binary target/debug/org-view
+choom -n 1000 -- python3 scripts/frontend_startup_check.py --binary target/debug/pere
 #+end_src
 
 * Terminal wake overlap
@@ -575,7 +575,7 @@ Terminal loss and SIGTERM exercise prompt exit and terminal restoration.
 
 #+begin_src sh
 # Use Python with pyte; sixty attempts exercise simultaneous readiness repeatedly.
-choom -n 1000 -- python3 scripts/terminal_wake_check.py --binary target/debug/org-view --attempts 60
+choom -n 1000 -- python3 scripts/terminal_wake_check.py --binary target/debug/pere --attempts 60
 #+end_src
 
 * Held-arrow movement
@@ -594,7 +594,7 @@ measure physical key release, display or SSH transport.
 
 #+begin_src sh
 # Use Python with pyte and the candidate binary.
-choom -n 1000 -- python3 scripts/arrow_motion_check.py --binary target/debug/org-view
+choom -n 1000 -- python3 scripts/arrow_motion_check.py --binary target/debug/pere
 #+end_src
 
 The =--staged-previews= cases use large Org fixtures for a remote fold landing,
@@ -654,7 +654,7 @@ query produces the filtered preview.
 
 #+begin_src sh
 # Use a Python environment containing pyte and the current candidate binary.
-choom -n 1000 -- python3 scripts/pick_cli_check.py --binary target/debug/org-view
+choom -n 1000 -- python3 scripts/pick_cli_check.py --binary target/debug/pere
 #+end_src
 
 * Bash picker completion
@@ -708,7 +708,7 @@ fitting, selection, preview placement and the native minibuffer prompt.
 
 #+begin_src sh
 # Use a Python environment with pyte installed.
-choom -n 1000 -- python3 scripts/zoxide_check.py --binary target/debug/org-view
+choom -n 1000 -- python3 scripts/zoxide_check.py --binary target/debug/pere
 #+end_src
 
 
@@ -730,7 +730,7 @@ wheeling and distinguish preview files from menu choices.
 
 #+begin_src sh
 # Run the ordered tree contract with Python supplying pyte.
-choom -n 1000 -- python3 scripts/zoxide_tree_check.py --binary target/debug/org-view
+choom -n 1000 -- python3 scripts/zoxide_tree_check.py --binary target/debug/pere
 #+end_src
 
 * Link companion
@@ -761,7 +761,7 @@ For a retained control that cannot open from cold hover, invoke
 
 #+begin_src sh
 # Python must supply pyte; the viewer process group is stopped on every exit.
-choom -n 1000 -- python3 scripts/link_preview_check.py --binary target/debug/org-view --hover --top --responsive --wheel --click
+choom -n 1000 -- python3 scripts/link_preview_check.py --binary target/debug/pere --hover --top --responsive --wheel --click
 #+end_src
 
 The link preview observer also accepts =--short= to check right-hand content
@@ -844,4 +844,4 @@ multi-selection. Optional =--screenshots DIR= renders the observed client cells
 for visual inspection. All private servers and clients are stopped on exit.
 [[file-rev:879ab8bc:scripts/test_tmux_pick.py][The adapter contract tests]] use private command stubs to check native transport
 failure, copy-mode, exact quoting, locations, bounds and context cleanup. Set
-=OV_TEST_BINARY= to the native candidate when running its unittest module.
+=PERE_TEST_BINARY= to the native candidate when running its unittest module.

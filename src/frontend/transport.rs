@@ -227,7 +227,7 @@ fn cause_records(
     [
         Some(crate::event_trace::Record::Attribute {
             context: crate::event_trace::Context::root(id),
-            key: "ov.event.reason",
+            key: "pere.event.reason",
             value: crate::event_trace::AttributeValue::Text(method),
         }),
         uri.map(|uri| {
@@ -694,7 +694,7 @@ impl Client {
             return Ok(());
         }
         let id = message["id"].as_str().ok_or("missing response ID")?;
-        if !id.starts_with("ov:")
+        if !id.starts_with("pere:")
             || message.get("result").is_some() == message.get("error").is_some()
         {
             return Err("invalid response envelope".into());
@@ -744,7 +744,7 @@ impl Client {
     ) -> io::Result<Value> {
         operation.check()?;
         let mut stage = crate::event_trace::stage(request_stage(method));
-        let id = format!("ov:{}", self.next.fetch_add(1, Ordering::Relaxed));
+        let id = format!("pere:{}", self.next.fetch_add(1, Ordering::Relaxed));
         let (send, receive) = mpsc::sync_channel(1);
         {
             let mut pending = self.pending.lock().unwrap();
@@ -1061,7 +1061,7 @@ impl Client {
         data.mime = result["mime"].as_str().map(Arc::from);
         data.name = result["name"]
             .as_str()
-            .map(|name| Arc::from(ov_text::sanitize_label(name).as_ref()));
+            .map(|name| Arc::from(pere_text::sanitize_label(name).as_ref()));
         slot.canonical = Some(canonical.clone());
         let canonical_slot = resources.get_mut(&canonical_key).expect("canonical slot");
         canonical_slot.generation = generation;

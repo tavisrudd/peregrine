@@ -1,4 +1,4 @@
-; Original org-view locals query for nushell/tree-sitter-nu 4f577aaa735154f934594b598a69ed7b1b707cf6.
+; Original peregrine locals query for nushell/tree-sitter-nu 4f577aaa735154f934594b598a69ed7b1b707cf6.
 ; Capture semantics belong to the shared resolver in src/xref/locals.rs.
 
 [(nu_script)

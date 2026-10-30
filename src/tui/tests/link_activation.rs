@@ -122,7 +122,7 @@ fn link_activation_uses_each_members_target_bytes_across_rows_and_sections() {
         activate_document_link, org_enter_link, LinkActivation, MessageLog, Navigation, Overlay,
         ScreenSize,
     };
-    let root = std::env::temp_dir().join(format!("ov-link-origins-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("pere-link-origins-{}", std::process::id()));
     for member in ["first", "second"] {
         std::fs::create_dir_all(root.join(member)).unwrap();
         std::fs::write(
@@ -391,7 +391,7 @@ fn org_enter_without_a_link_leaves_folds_and_point_unchanged() {
 #[test]
 fn source_file_activation_records_one_opening_notice_in_the_shared_dispatcher() {
     use crate::tui::{activate_source_link, App, MessageLog, Navigation, Overlay, ScreenSize};
-    let root = std::env::temp_dir().join(format!("ov-source-link-status-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("pere-source-link-status-{}", std::process::id()));
     std::fs::create_dir_all(&root).unwrap();
     let origin = root.join("origin.rs");
     std::fs::write(&origin, "fn main() {}\n").unwrap();

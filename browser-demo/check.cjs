@@ -5,7 +5,7 @@ const {resolve} = require('node:path');
 const assert = require('node:assert/strict');
 
 const url = process.argv.slice(2).find(arg => !arg.startsWith('--')) || 'http://127.0.0.1:8080';
-const output = resolve(process.env.OV_BROWSER_SCREENSHOTS || `${process.env.HOME}/.cache/org-view/scratch/browser-demo`);
+const output = resolve(process.env.PERE_BROWSER_SCREENSHOTS || `${process.env.HOME}/.cache/peregrine/scratch/browser-demo`);
 const probe = process.argv.includes('--probe');
 function snapshot() {
     return {state: demo.state, stage: demo.stage, cleanupStage: demo.cleanupStage, spawnMs: demo.spawnMs, exitCode: demo.exitCode, cols: demo.terminal.cols, rows: demo.terminal.rows,
@@ -122,7 +122,7 @@ async function reset(page) {
             return;
         }
         if (process.argv.includes('--activation-only')) await page.evaluate(() => demo.terminal.focus());
-        await waitText(page, probe ? 'PASS crossterm raw input' : 'Welcome to org-view', 90000);
+        await waitText(page, probe ? 'PASS crossterm raw input' : 'Welcome to peregrine', 90000);
         if (!probe) {
             await page.waitForFunction(() => demo.screenReady === true);
             assert.equal(await page.evaluate(() => document.activeElement === demo.terminal.textarea), true,
@@ -219,7 +219,7 @@ async function reset(page) {
                     const files = {};
                     for (const name of ['config.toml','faces.toml','faces.state.toml']) {
                         const result = await demo.sandbox.command('rg', ['--no-config','--no-mmap','--color=never','--no-line-number','^',
-                            `/workspace/home/.config/org-view/${name}`]).run({outputBytes:1024*1024, timeoutMs:20000});
+                            `/workspace/home/.config/peregrine/${name}`]).run({outputBytes:1024*1024, timeoutMs:20000});
                         files[name] = result.text();
                     }
                     return files;
@@ -232,7 +232,7 @@ async function reset(page) {
                 assert.equal((await page.evaluate(snapshot)).text, before, 'Theme switching preserves terminal contents');
                 await page.screenshot({path:`${output}/viewer-light-desktop.png`});
                 await dimensions(page,54,30);
-                await waitText(page, 'org-view');
+                await waitText(page, 'peregrine');
                 await page.screenshot({path:`${output}/viewer-light-phone.png`});
                 await page.selectOption('#terminal-theme', 'dark');
                 await page.keyboard.press('Alt+x');
@@ -260,7 +260,7 @@ async function reset(page) {
                 const report = await page.evaluate(async () => {
                     const output = await demo.sandbox.command('rg', [
                         '--no-config', '--no-mmap', '--color=never', '--no-line-number', '^',
-                        '/workspace/home/.local/state/org-view/interaction-stats-1-1.json',
+                        '/workspace/home/.local/state/peregrine/interaction-stats-1-1.json',
                     ]).run({outputBytes:16*1024*1024, timeoutMs:20000});
                     return JSON.parse(output.text());
                 });
@@ -314,7 +314,7 @@ async function reset(page) {
                 await page.waitForFunction(() => !Array.from({length:demo.terminal.rows}, (_,i) =>
                     demo.terminal.buffer.active.getLine(i)?.translateToString(true)).join('\n').includes('Isearch'));
                 await page.keyboard.press('Enter');
-                await waitText(page, 'org-view agent guide');
+                await waitText(page, 'peregrine agent guide');
                 await page.screenshot({path: `${output}/revision-working-copy.png`});
                 await reset(page);
                 return;
@@ -329,7 +329,7 @@ async function reset(page) {
             await page.screenshot({path: `${output}/control-click.png`});
             await page.keyboard.press('Control+x');
             await page.keyboard.type('0');
-            await waitText(page, 'Welcome to org-view');
+            await waitText(page, 'Welcome to peregrine');
             // Exercise macOS's composed Option characters with physical key codes.
             for (const [key, code] of [['†', 'KeyT'], ['®', 'KeyR']]) {
                 await page.locator('.xterm-helper-textarea').dispatchEvent('keydown', {key, code, altKey:true});
@@ -357,7 +357,7 @@ async function reset(page) {
             await page.screenshot({path: `${output}/zoxide.png`});
             if (process.argv.includes('--zoxide-only')) {
                 await page.keyboard.type('notes/org-view');
-                await waitText(page, 'org-view/');
+                await waitText(page, 'peregrine/');
                 await page.keyboard.press('Enter');
                 await waitText(page, '/workspace/notes/org-view');
                 await waitText(page, 'Search:');
@@ -369,22 +369,22 @@ async function reset(page) {
                 return;
             }
             await page.keyboard.press('Control+g');
-            await waitText(page, 'Welcome to org-view');
+            await waitText(page, 'Welcome to peregrine');
             await clickText(page, 'Markdown guide');
             await waitText(page, 'This is the same viewer');
             await page.keyboard.type('b');
-            await waitText(page, 'Welcome to org-view');
+            await waitText(page, 'Welcome to peregrine');
             await clickText(page, 'Repository source');
             await waitText(page, 'mod cli;');
             await waitText(page, '(Rust)');
             await page.screenshot({path: `${output}/repository-source.png`});
             await page.keyboard.type('b');
-            await waitText(page, 'Welcome to org-view');
+            await waitText(page, 'Welcome to peregrine');
             await clickText(page, 'Project notes');
             await waitText(page, 'org-view lane');
             await page.screenshot({path: `${output}/repository-notes.png`});
             await page.keyboard.type('b');
-            await waitText(page, 'Welcome to org-view');
+            await waitText(page, 'Welcome to peregrine');
             await page.keyboard.press('Shift+Tab');
             await waitText(page, 'OVERVIEW');
             await page.keyboard.type('/nebula');

@@ -264,9 +264,9 @@ def exercise(binary: Path, root: Path, width: int, scratch: Path) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--binary", type=Path, default=Path("target/debug/org-view"))
+    parser.add_argument("--binary", type=Path, default=Path("target/debug/pere"))
     args = parser.parse_args()
-    cache = Path.home() / ".cache/org-view/scratch"
+    cache = Path.home() / ".cache/peregrine/scratch"
     cache.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="directory-content-", dir=cache) as temporary:
         scratch = Path(temporary)

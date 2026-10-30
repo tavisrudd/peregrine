@@ -307,7 +307,7 @@ impl UiAffinity {
     /// Capture the setting and topology once before narrowing UI affinity.
     pub(crate) fn capture() -> io::Result<Option<Self>> {
         if !cfg!(target_os = "linux")
-            || std::env::var_os("OV_UI_AFFINITY").as_deref() == Some("off".as_ref())
+            || std::env::var_os("PERE_UI_AFFINITY").as_deref() == Some("off".as_ref())
         {
             return Ok(None);
         }

@@ -1259,15 +1259,15 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "manual layout microbenchmark; set OV_LAYOUT_WINDOWS and OV_LAYOUT_ITERS"]
+    #[ignore = "manual layout microbenchmark; set PERE_LAYOUT_WINDOWS and PERE_LAYOUT_ITERS"]
     fn profile_window_layout() {
         use std::{hint::black_box, time::Instant};
 
-        let leaves = std::env::var("OV_LAYOUT_WINDOWS")
+        let leaves = std::env::var("PERE_LAYOUT_WINDOWS")
             .ok()
             .and_then(|value| value.parse::<usize>().ok())
             .unwrap_or(64);
-        let iterations = std::env::var("OV_LAYOUT_ITERS")
+        let iterations = std::env::var("PERE_LAYOUT_ITERS")
             .ok()
             .and_then(|value| value.parse::<usize>().ok())
             .unwrap_or(10_000);

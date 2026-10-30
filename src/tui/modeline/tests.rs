@@ -16,7 +16,7 @@ fn selection_metadata_does_not_extend_filename_hitbox() {
     }
     let mut cache = ModelineCache::default();
     for width in [54, 100] {
-        let row = ov_text::strip_ansi(cache.text_with_options(
+        let row = pere_text::strip_ansi(cache.text_with_options(
             Selection.modeline_path(),
             Selection.modeline_mode(),
             width,
@@ -43,7 +43,7 @@ fn selection_details_fit_and_warm_modeline_allocates_nothing() {
     let mut cache = ModelineCache::default();
     for width in (0..16).chain([54, 100]) {
         let details = "0644 2026-10-07 12:30";
-        let plain = ov_text::strip_ansi(cache.text_with_details(
+        let plain = pere_text::strip_ansi(cache.text_with_details(
             "chosen.rs",
             &crate::mode::DIRECTORY_MODE,
             width,
@@ -85,7 +85,7 @@ fn directory_modeline_hides_only_its_mode_caption_and_keeps_metadata() {
     };
 
     for width in (0..=16).chain([54, 100]) {
-        let plain = ov_text::strip_ansi(cache.text_with_options(
+        let plain = pere_text::strip_ansi(cache.text_with_options(
             "src/selected.rs",
             directory,
             width,
@@ -109,7 +109,7 @@ fn directory_modeline_hides_only_its_mode_caption_and_keeps_metadata() {
         assert_eq!(count, 0, "warm width {width}");
 
         // Changing only the presentation option must invalidate the cache.
-        let ordinary = ov_text::strip_ansi(cache.text_with_options(
+        let ordinary = pere_text::strip_ansi(cache.text_with_options(
             "src/selected.rs",
             directory,
             width,
@@ -128,11 +128,11 @@ fn directory_modeline_hides_only_its_mode_caption_and_keeps_metadata() {
 fn ordinary_mode_names_and_minor_lighters_keep_default_presentation() {
     let mut cache = ModelineCache::default();
     for mode in [&crate::mode::ORG_MODE, &crate::mode::RUST_MODE] {
-        let plain = ov_text::strip_ansi(cache.text("notes.org", mode, 100, false, ""));
+        let plain = pere_text::strip_ansi(cache.text("notes.org", mode, 100, false, ""));
         assert!(plain.contains(mode.label), "{plain}");
     }
     for width in (0..=16).chain([54, 100]) {
-        let plain = ov_text::strip_ansi(cache.text_with_options(
+        let plain = pere_text::strip_ansi(cache.text_with_options(
             "selected.rs",
             &crate::mode::DIRECTORY_MODE,
             width,
@@ -158,7 +158,7 @@ fn formatted_modeline_keeps_glyph_and_name_fit_boundaries() {
     for columns in [threshold - 1, threshold, threshold + 1] {
         let (label, _) = modeline_parts("x", mode, columns);
         assert_eq!(
-            ov_text::strip_ansi(&label).starts_with(glyph),
+            pere_text::strip_ansi(&label).starts_with(glyph),
             columns >= threshold
         );
     }
@@ -166,7 +166,7 @@ fn formatted_modeline_keeps_glyph_and_name_fit_boundaries() {
     for columns in 0..30 {
         let mut output = String::new();
         write_modeline_default(&mut output, "界.org", mode, columns);
-        let text = ov_text::strip_ansi(&output);
+        let text = pere_text::strip_ansi(&output);
         let (_, padding) = modeline_parts("界.org", mode, columns);
         assert_eq!(
             text.contains("(Org)"),
@@ -197,7 +197,7 @@ fn stale_marker_fits_shared_widths_and_is_not_a_filename_hit() {
         let buffer = Stale(mode);
         for columns in (0..=16).chain([31, 54, 69, 100]) {
             let output = modeline(&buffer, columns);
-            let plain = ov_text::strip_ansi(&output);
+            let plain = pere_text::strip_ansi(&output);
             assert!(
                 visible_width(&plain) <= columns.saturating_sub(1),
                 "{columns}: {plain}"
@@ -222,7 +222,7 @@ fn stale_marker_fits_shared_widths_and_is_not_a_filename_hit() {
                     .len()
             });
             assert_eq!(count, 0);
-            assert!(!ov_text::strip_ansi(cache.text(
+            assert!(!pere_text::strip_ansi(cache.text(
                 buffer.modeline_path(),
                 mode,
                 columns,
@@ -238,10 +238,10 @@ fn stale_marker_fits_shared_widths_and_is_not_a_filename_hit() {
 fn minor_mode_lighters_follow_the_mode_name_when_they_fit() {
     let mode = &crate::mode::ORG_MODE;
     let mut cache = ModelineCache::default();
-    let wide = ov_text::strip_ansi(cache.text("notes.org", mode, 100, false, "Survey 3/10"));
+    let wide = pere_text::strip_ansi(cache.text("notes.org", mode, 100, false, "Survey 3/10"));
     assert!(wide.ends_with("(Org Survey 3/10) "), "{wide}");
-    let narrow = ov_text::strip_ansi(cache.text("notes.org", mode, 24, false, "Survey 3/10"));
+    let narrow = pere_text::strip_ansi(cache.text("notes.org", mode, 24, false, "Survey 3/10"));
     assert!(narrow.ends_with("(Org) "), "{narrow}");
-    let plain = ov_text::strip_ansi(cache.text("notes.org", mode, 100, false, ""));
+    let plain = pere_text::strip_ansi(cache.text("notes.org", mode, 100, false, ""));
     assert!(plain.ends_with("(Org) "), "{plain}");
 }

@@ -40,7 +40,7 @@ an unexplained local fork indefinitely.
 Allowed areas: an isolated crossterm checkout, minimal upstream-ready changes
 and regression tests, patch artifacts and this card. Compare the upstream
 version available when work starts before preparing the patch. Keep incidental
-compiler cleanup and ov-specific configuration out of the upstream diff.
+compiler cleanup and pere-specific configuration out of the upstream diff.
 
 Gate: a reviewable patch against the appropriate upstream revision, with a
 small standalone reproducer, focused tests, clear rationale and validation.

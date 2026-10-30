@@ -2070,7 +2070,7 @@ fn failed_scroll_recovery_resets_before_retrying() {
     present(&mut session, &mut output).unwrap();
     assert!(output.bytes.starts_with(b"\x18\x1b\\\x1b[r\x1b[?6l"));
     frame_present::verify_presented(&mut session, "retry after failed recovery").unwrap();
-    if std::env::var_os("OV_RECOVERY_REPLAY").is_some() {
+    if std::env::var_os("PERE_RECOVERY_REPLAY").is_some() {
         let hex = |bytes: &[u8]| bytes.iter().map(|byte| format!("{byte:02x}")).collect::<String>();
         let expected = [baseline.bytes.as_slice(), probe.bytes.as_slice()].concat();
         let actual = [failed_baseline.bytes.as_slice(), partial.as_slice(), retry.bytes.as_slice(),

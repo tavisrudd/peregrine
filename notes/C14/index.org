@@ -4,7 +4,7 @@
 :LANE:     org-view
 :TODO_STATE: TODO
 :MODE:     GATED
-:ORIGIN:   User request 2026-09-28: make ov render mermaid
+:ORIGIN:   User request 2026-09-28: make pere render mermaid
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: ecd68588-3d43-477c-a7d8-97554e2cc38f
 :ID:       org:01a0ebae-9667-7a94-ac42-a019d747dc7d
@@ -21,7 +21,7 @@
 :END:
 
 Render =#+begin_src mermaid= blocks in Org, and =```mermaid= fences in
-Markdown, as Unicode box-drawing text inside =ov=, both interactively and with
+Markdown, as Unicode box-drawing text inside =pere=, both interactively and with
 =--print=. Text output works over SSH, in tmux and at phone width, where image
 protocols do not. A plain-text diagram is still preferred in docs when it is
 enough (see [[file-rev:c132d5e:AGENTS.md][AGENTS.md]]); Mermaid is for graphs too

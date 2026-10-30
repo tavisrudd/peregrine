@@ -16,8 +16,8 @@ also showed tabs spilling text into following terminal rows.
 
 * Exploratory measurements
 
-- A five-second =perf record -g -F 99 -p <ov-pid>= during 160 PageDown events
-  collected 95 samples. All named hot samples were on =ov-highlight-source=;
+- A five-second =perf record -g -F 99 -p <pere-pid>= during 160 PageDown events
+  collected 95 samples. All named hot samples were on =pere-highlight-source=;
   Oniguruma's =match_at= alone accounted for 32.96%. The UI thread did not
   appear among the named hot samples.
 - =bat --color=always --style=plain --paging=never= took 0.28 s user time for
@@ -61,7 +61,7 @@ At 160×45, =perf record -F 997 --call-graph dwarf,8192= collected roughly
 The top symbols were syntect parsing and Oniguruma matching. =perf stat=
 counted 16.25 billion cycles, 57.37 billion instructions, and 3.30 million
 cache misses across all threads. Reproduce with
-=OV_SCROLL_FILE=src/tui.rs OV_SCROLL_SWEEP=1 OV_SCROLL_COLS=160 OV_SCROLL_ROWS=45 cargo test --release source_scroll_harness -- --ignored --nocapture=.
+=PERE_SCROLL_FILE=src/tui.rs PERE_SCROLL_SWEEP=1 PERE_SCROLL_COLS=160 PERE_SCROLL_ROWS=45 cargo test --release source_scroll_harness -- --ignored --nocapture=.
 These are characterization runs, not a before/after optimization comparison.
 
 * Phone-sized Rust source scroll
@@ -85,7 +85,7 @@ update, including search, menus, and completed background work. Input events
 continue to be handled while a frame waits for its deadline. The initial frame
 draws immediately. At the observed warm arrow frame size, the narrow-screen
 ceiling is about 104 KiB/s. Reproduce the frame measurements with
-=OV_SCROLL_FILE=/home/tavis/src/ergodis-private/src/g41_q29_profile_descent.rs OV_SCROLL_SWEEP=1 OV_SCROLL_COLS=40 OV_SCROLL_ROWS=20 cargo test --release source_scroll_harness -- --ignored --nocapture=.
+=PERE_SCROLL_FILE=/home/tavis/src/ergodis-private/src/g41_q29_profile_descent.rs PERE_SCROLL_SWEEP=1 PERE_SCROLL_COLS=40 PERE_SCROLL_ROWS=20 cargo test --release source_scroll_harness -- --ignored --nocapture=.
 
 A release binary in a PTY received PageDown every 5 ms for one second. At
 40×20 it painted 30 frames, with a 33.3 ms minimum observed frame gap and

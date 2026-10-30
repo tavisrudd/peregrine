@@ -139,7 +139,7 @@ def measure(viewer: Viewer, method: str, events: int, folded: bool, interval_ms:
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--binary", type=Path, default=ROOT / "target/release/org-view")
+    parser.add_argument("--binary", type=Path, default=ROOT / "target/release/pere")
     parser.add_argument("--document", type=Path, default=ROOT / "target/bench/source-heavy.org")
     parser.add_argument("--events", type=int, default=60, help="events per direction")
     parser.add_argument("--rounds", type=int, default=3)

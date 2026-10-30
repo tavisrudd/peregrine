@@ -99,7 +99,7 @@ Done when:
   facts.
 - [ ] Include a small standalone crossterm event-loop reproducer as text with
   its dependency/features and private-tmux two-client steps. Explain how the Mio
-  backend is selected and why installed ov with its workaround is not an
+  backend is selected and why installed pere with its workaround is not an
   upstream reproducer.
 - [ ] Describe a deterministic regression scenario where input and signal
   readiness share one batch and both must be retained across reads. It should
@@ -121,7 +121,7 @@ Done when:
   separate card after upstream behavior is verified.
 
 Stop and record if: The issue is already reported/fixed, the selected upstream backend no longer has
-this path, the reproducer depends on ov-specific code, or historical evidence is
+this path, the reproducer depends on pere-specific code, or historical evidence is
 insufficient to state an observed result. Recommend a duplicate/follow-up
 disposition or an explicitly unverified draft; do not convert this card into
 patch or runtime investigation work.
@@ -168,7 +168,7 @@ Deliver the draft and unresolved verification items for Tavis to review and post
 Groomed 2026-10-05 against 7da1fe09.
 
 - Origin :: agent finding from the [[file:../C103/index.org][focus resize fix]]; the user posts upstream.
-- Current status :: current. In crossterm 0.29.0 =UnixInternalEventSource::try_read= (=src/event/source/unix/mio.rs=) returns as soon as the =TTY_TOKEN= arm parses one input event, so a =SIGNAL_TOKEN= readiness in the same batch is never handled, and edge-triggered epoll does not report it again. tmux triggers this when it moves a window to another client. org-view works around it with [[file-rev:7da1fe09:src/tui/resize_events.rs][WinchFlag]].
+- Current status :: current. In crossterm 0.29.0 =UnixInternalEventSource::try_read= (=src/event/source/unix/mio.rs=) returns as soon as the =TTY_TOKEN= arm parses one input event, so a =SIGNAL_TOKEN= readiness in the same batch is never handled, and edge-triggered epoll does not report it again. tmux triggers this when it moves a window to another client. peregrine works around it with [[file-rev:7da1fe09:src/tui/resize_events.rs][WinchFlag]].
 - Recommendation :: keep. The work is a draft upstream issue for the user to review: a minimal repro (a tiny crossterm program reading events while a second tmux client attaches), the code path above, and a suggested fix (drain every ready token before returning, or queue the resize as a pending internal event).
 - Corrections :: the C103 strace capture was never committed; the source reading is enough and the repro can be rebuilt from the description. Check crossterm's current release and issue tracker first; if already fixed upstream the card becomes "upgrade crossterm and remove the workaround".
 

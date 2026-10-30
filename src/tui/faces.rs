@@ -49,7 +49,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicPtr, Ordering};
 use std::sync::{Mutex, OnceLock, PoisonError};
 
-use ov_render::Face;
+use pere_render::Face;
 
 /// A face's resolved channels and the SGR sequence that selects it in
 /// styled text. `None` is the terminal's default colour.
@@ -1703,9 +1703,9 @@ impl ThemeStack {
 
 /// The comment at the top of the state file.
 const STATE_HEADER: &str = "\
-# The themes org-view last chose with M-x load-theme, enable-theme and
+# The themes peregrine last chose with M-x load-theme, enable-theme and
 # disable-theme. It replaces `active` in the faces file beside it; delete
-# this file to start from `active` again. org-view rewrites it.
+# this file to start from `active` again. peregrine rewrites it.
 ";
 
 /// Parses a state file against the faces file's themes. A name the faces
@@ -1964,8 +1964,8 @@ fn parse_colour(text: &str) -> Option<Option<[u8; 3]>> {
     Some(Some([channel(0, len)?, channel(1, len)?, channel(2, len)?]))
 }
 
-/// Where the faces file is: `$OV_FACES`, else `faces.toml` in
-/// `$XDG_CONFIG_HOME/org-view` or `~/.config/org-view`.
+/// Where the faces file is: `$PERE_FACES`, else `faces.toml` in
+/// `$XDG_CONFIG_HOME/peregrine` or `~/.config/peregrine`.
 pub(crate) fn faces_file_path() -> Option<(PathBuf, bool)> {
     super::bootstrap::startup_paths().faces_file.clone()
 }
@@ -1980,7 +1980,7 @@ static PROBLEMS: Mutex<Vec<String>> = Mutex::new(Vec::new());
 /// Reads the user's faces file, if there is one, and activates its
 /// start-up stack. Runs once, before the first frame; problems wait for
 /// [`take_problems`]. A missing file at the default place is no problem;
-/// a missing `$OV_FACES` file is.
+/// a missing `$PERE_FACES` file is.
 pub(crate) fn load_user_faces() {
     let Some((path, explicit)) = faces_file_path() else {
         return;

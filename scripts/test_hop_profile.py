@@ -11,7 +11,7 @@ from scripts import hop_profile
 class HopProfileTests(unittest.TestCase):
     def test_idle_driver_passes_gap_and_never_adds_pinned_arms(self):
         observations = [dict(ticks=100, slices=1, rechecks=0, kernel_calls=0)] * 500
-        output = "\n".join("OV_HOP " + json.dumps(dict(
+        output = "\n".join("PERE_HOP " + json.dumps(dict(
             path=path, samples=500, gap_us=30000, observations=observations,
             p50_ns=100, p99_ns=200, p999_ns=300))
             for path in ("monitored", "kernel", "resident", "thread_start"))
@@ -32,10 +32,10 @@ class HopProfileTests(unittest.TestCase):
         self.assertEqual(run.call_count, 6)
         for call in run.call_args_list:
             env = call.kwargs["env"]
-            self.assertEqual(env["OV_HOP_GAP_US"], "30000")
-            self.assertEqual(env["OV_HOP_SAMPLES"], "500")
-            self.assertNotIn("OV_HOP_CALLER_CPU", env)
-            self.assertNotIn("OV_HOP_DEST_CPU", env)
+            self.assertEqual(env["PERE_HOP_GAP_US"], "30000")
+            self.assertEqual(env["PERE_HOP_SAMPLES"], "500")
+            self.assertNotIn("PERE_HOP_CALLER_CPU", env)
+            self.assertNotIn("PERE_HOP_DEST_CPU", env)
         receipt = json.loads(write.call_args.args[0])
         self.assertEqual(receipt["gap_us"], 30000)
         self.assertEqual(len(receipt["records"]), 4)
@@ -55,14 +55,14 @@ class HopProfileTests(unittest.TestCase):
         records = [dict(path=path, samples=1, observations=[
             dict(ticks=100, slices=2, rechecks=1, kernel_calls=0)])
             for path in ("monitored", "kernel", "resident", "thread_start")]
-        output = "\n".join("OV_HOP " + json.dumps(row) for row in records)
+        output = "\n".join("PERE_HOP " + json.dumps(row) for row in records)
         self.assertEqual(hop_profile.parse_records(output), records)
         with self.assertRaises(ValueError):
             hop_profile.parse_records(output + "\n" + output)
         records[0]["samples"] = 2
         with self.assertRaises(ValueError):
             hop_profile.parse_records("\n".join(
-                "OV_HOP " + json.dumps(row) for row in records))
+                "PERE_HOP " + json.dumps(row) for row in records))
 
     def test_placements_require_siblings_shared_l3_and_remote_l3(self):
         topology = {20: ("0", "8", "1"), 8: ("0", "8", "1"),

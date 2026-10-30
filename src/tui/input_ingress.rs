@@ -6,7 +6,7 @@ use std::{
 };
 
 pub(super) use crossterm::event::ingress::{SourceGuard, Stamped};
-pub(super) type Parser = ov_input::Parser<InternalEvent>;
+pub(super) type Parser = pere_input::Parser<InternalEvent>;
 const RETAINED: usize = 128;
 
 pub(super) fn install(source: Box<dyn RawSource>, escape_window: Duration) -> SourceGuard {

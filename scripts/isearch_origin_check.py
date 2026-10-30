@@ -33,7 +33,7 @@ def check(binary: Path, root: Path, suffix: str, width: int, reverse: bool) -> N
     origin.write_text(text)
     with Viewer(binary, [origin], width, root,
                 arguments=["--jump", "line:4", str(origin)],
-                extra_env={"OV_FACES": str(root / "faces.toml")}) as viewer:
+                extra_env={"PERE_FACES": str(root / "faces.toml")}) as viewer:
         viewer.wait_text("needle ORIGIN")
         point = (viewer.screen.cursor.x, viewer.screen.cursor.y)
         viewer.send((b"\x12" if reverse else b"\x13") + b"needle")
@@ -69,7 +69,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, required=True)
     args = parser.parse_args()
-    scratch = Path.home() / ".cache/org-view/scratch"
+    scratch = Path.home() / ".cache/peregrine/scratch"
     scratch.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="isearch-origin-", dir=scratch) as name:
         for suffix in ("org", "rs"):

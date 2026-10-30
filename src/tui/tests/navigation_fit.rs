@@ -30,7 +30,7 @@ fn hidden_views_fit_the_screen_when_they_return() {
     // A source view laid out before the resize is refitted, and the Org
     // view behind it is left alone until it returns.
     let path = std::env::temp_dir()
-        .join(format!("ov-fit-screen-{}", std::process::id()))
+        .join(format!("pere-fit-screen-{}", std::process::id()))
         .with_extension("rs");
     std::fs::write(&path, "fn main() {}\n").unwrap();
     let link = FileLink {
@@ -94,7 +94,7 @@ fn startup_same_size_report_keeps_the_event_loop_projection() {
     use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
 
     if !private_loop_terminal(
-        "OV_TEST_SAME_SIZE_RESIZE_CHILD",
+        "PERE_TEST_SAME_SIZE_RESIZE_CHILD",
         "tui::tests::navigation_fit::startup_same_size_report_keeps_the_event_loop_projection",
     ) {
         return;
@@ -190,20 +190,20 @@ fn private_loop_terminal_driven(
         command
             .args(["--exact", test_name, "--nocapture"])
             .env(child_env, "1")
-            .env("XDG_CONFIG_HOME", "/dev/null/ov-test-config")
-            .env("XDG_STATE_HOME", "/dev/null/ov-test-state")
+            .env("XDG_CONFIG_HOME", "/dev/null/pere-test-config")
+            .env("XDG_STATE_HOME", "/dev/null/pere-test-state")
             .env_remove("TMUX")
             .env_remove("TMUX_PANE");
         crate::test_fixtures::test_pty_stdio(&mut command, slave);
         if let Some((_, child_control)) = &controls {
             use std::os::unix::process::CommandExt;
             let fd = child_control.as_raw_fd();
-            command.env("OV_TEST_RELOAD_GATE_FD", fd.to_string());
+            command.env("PERE_TEST_RELOAD_GATE_FD", fd.to_string());
             command.env(
-                "OV_TEST_RELOAD_CANCEL",
+                "PERE_TEST_RELOAD_CANCEL",
                 if drive.unwrap().cancels { "yes" } else { "no" },
             );
-            command.env("OV_UI_ACTIVE_WAIT", "off");
+            command.env("PERE_UI_ACTIVE_WAIT", "off");
             // SAFETY: only an async-signal-safe fcntl runs between fork and
             // exec. The parent retains CLOEXEC; only this child inherits it.
             unsafe {
@@ -284,7 +284,7 @@ fn private_loop_terminal_driven(
                     }
                 }
                 if released && !quit {
-                    let text = ov_text::strip_ansi(&String::from_utf8_lossy(&output));
+                    let text = pere_text::strip_ansi(&String::from_utf8_lossy(&output));
                     if text.contains("FRESH_CONTENT_INSTALLED") {
                         master.write_all(b"\x1b-").unwrap();
                         quit = true;
@@ -306,7 +306,7 @@ fn private_loop_terminal_driven(
             }
             output.extend_from_slice(&bytes[..length]);
         }
-        let text = ov_text::strip_ansi(&String::from_utf8_lossy(&output));
+        let text = pere_text::strip_ansi(&String::from_utf8_lossy(&output));
         assert!(status.success(), "{text}");
         assert!(text.contains("1 passed"), "child test did not pass: {text}");
         return false;
@@ -327,7 +327,7 @@ fn private_loop_terminal_driven(
 fn warmed_left_right_event_loop_does_not_allocate() {
     use crossterm::event::KeyCode;
     if !private_loop_terminal(
-        "OV_TEST_MOTION_LOOP_ALLOCATION_CHILD",
+        "PERE_TEST_MOTION_LOOP_ALLOCATION_CHILD",
         "tui::tests::navigation_fit::warmed_left_right_event_loop_does_not_allocate",
     ) {
         return;
@@ -367,11 +367,11 @@ fn warmed_source_horizontal_and_vertical_event_loop_does_not_allocate() {
     use crate::tui::{FileLink, SourceView};
     use crossterm::event::KeyCode;
     if !private_loop_terminal(
-        "OV_TEST_SOURCE_LOOP_ALLOCATION_CHILD",
+        "PERE_TEST_SOURCE_LOOP_ALLOCATION_CHILD",
         "tui::tests::navigation_fit::warmed_source_horizontal_and_vertical_event_loop_does_not_allocate",
     ) { return; }
     let path = std::env::temp_dir().join(format!(
-        "ov-source-loop-allocation-{}.rs",
+        "pere-source-loop-allocation-{}.rs",
         std::process::id()
     ));
     std::fs::write(&path, "fn outer() {\n    let first = 1;\n    fn child() {\n        let inner = 2;\n        let later = 3;\n    }\n    let last = 4;\n}\n").unwrap();
@@ -504,7 +504,7 @@ fn pending_reload_ignores_passive_pointer_and_cancels_intentional_input() {
         Arc, Mutex,
     };
     use std::time::Duration;
-    const CHILD: &str = "OV_TEST_PENDING_RELOAD_INPUT_CHILD";
+    const CHILD: &str = "PERE_TEST_PENDING_RELOAD_INPUT_CHILD";
     const TEST: &str = "tui::tests::navigation_fit::pending_reload_ignores_passive_pointer_and_cancels_intentional_input";
     if std::env::var_os(CHILD).is_none() {
         for drive in [
@@ -592,7 +592,7 @@ fn pending_reload_ignores_passive_pointer_and_cancels_intentional_input() {
             Ok(resource)
         }
     }
-    let descriptor: i32 = std::env::var("OV_TEST_RELOAD_GATE_FD")
+    let descriptor: i32 = std::env::var("PERE_TEST_RELOAD_GATE_FD")
         .unwrap()
         .parse()
         .unwrap();
@@ -641,7 +641,7 @@ fn pending_reload_ignores_passive_pointer_and_cancels_intentional_input() {
         gate.entered.load(Ordering::Acquire),
         "the reload worker must actually run"
     );
-    let cancels = std::env::var("OV_TEST_RELOAD_CANCEL").unwrap() == "yes";
+    let cancels = std::env::var("PERE_TEST_RELOAD_CANCEL").unwrap() == "yes";
     if cancels {
         assert!(gate.cancelled.load(Ordering::Acquire));
         assert!(initialized

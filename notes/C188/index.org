@@ -21,7 +21,7 @@
 :END:
 
 User 2026-09-29: study Emacs's =(interactive)= options and assess how
-org-view might support them. Sources:
+peregrine might support them. Sources:
 [[https://www.gnu.org/software/emacs/manual/html_node/eintr/Interactive-Options.html][Interactive Options (An Introduction to Programming in Emacs Lisp)]]
 and the full code-letter table in the Emacs Lisp manual node "Interactive
 Codes" (=C-h f interactive= in a local Emacs also lists them).
@@ -33,7 +33,7 @@ minibuffer, =f= / =F= / =D= file and directory names, =b= / =B= buffers,
 =n= a number, =c= a character, =k= a key sequence, =x= / =X= Lisp
 expressions, =e= the event), plus the =*=, =@= and =^= prefixes.
 
-org-view's commands are a Rust =Command= enum in =src/tui/keymap.rs=
+peregrine's commands are a Rust =Command= enum in =src/tui/keymap.rs=
 with a name, a doc string and bindings; arguments today are carried in
 variants (=FoldLevel(u8)=) or read by a picker the command opens. There
 is no prefix argument (=C-u=, =M-<digit>=), no region, and no general way
@@ -49,7 +49,7 @@ for =M-x= to prompt for a command's arguments.
 - Gate: a report, =notes/C188/report--interactive-options.org=, that
   goes through each code letter and prefix, says which apply to a
   read-only viewer (and which do not, with the reason), maps the useful
-  ones onto org-view's object model (session, frames, windows, buffers,
+  ones onto peregrine's object model (session, frames, windows, buffers,
   modes, the keymap and =M-x=), proposes a typed argument spec for
   =Command= (how a key, =M-x=, the prefix argument and pickers supply
   arguments; how =*help*= documents them), lists the existing commands
@@ -62,7 +62,7 @@ for =M-x= to prompt for a command's arguments.
 :ADDED:    [2026-09-29 Tue 22:50]
 :END:
 
-Read the Emacs manuals and org-view's command model; write the report.
+Read the Emacs manuals and peregrine's command model; write the report.
 
 * COMMENT grooming
 :PROPERTIES:

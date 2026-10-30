@@ -1,4 +1,4 @@
-; Original org-view definition query for tree-sitter-sequel 0.3.11.
+; Original peregrine definition query for tree-sitter-sequel 0.3.11.
 ; Names and full declaration extents feed the shared navigation facts.
 
 [(create_table (object_reference name: (identifier) @name))

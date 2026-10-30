@@ -36,7 +36,7 @@ pub(super) trait TreeEntries: OutlineLevels {
         crate::render::visible_width(self.styled_row(entry))
     }
     fn search_text(&self, entry: usize) -> Cow<'_, str> {
-        ov_text::strip_ansi(self.styled_row(entry)).into()
+        pere_text::strip_ansi(self.styled_row(entry)).into()
     }
     /// Whether `matcher` matches the entry's search text. A provider that
     /// composes that text may build it in `scratch`, which the caller reuses
@@ -546,7 +546,7 @@ impl OutlineTree {
             if let Some(spans) = entries.prepared_matches(row) {
                 canvas.patch_chars(y, spans, patch);
             } else if let Some(matcher) = &matcher {
-                canvas.patch_chars(y, &matcher.ranges(&ov_text::strip_ansi(text)), patch);
+                canvas.patch_chars(y, &matcher.ranges(&pere_text::strip_ansi(text)), patch);
             }
             if selected {
                 match selection {

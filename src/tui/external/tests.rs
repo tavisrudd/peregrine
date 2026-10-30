@@ -48,13 +48,17 @@ fn shell_words_follow_quoting_rules() {
 
 #[test]
 fn blank_editor_variables_count_as_unset() {
-    let editor = launch(&[("OV_EDITOR", ""), ("FZFX_EDITOR", "  "), ("EDITOR", "nvim")]);
+    let editor = launch(&[
+        ("PERE_EDITOR", ""),
+        ("FZFX_EDITOR", "  "),
+        ("EDITOR", "nvim"),
+    ]);
     assert_eq!(
         argv(&editor),
         ["nvim", "+call cursor(12,3)", "/work/notes.org"]
     );
     assert_eq!(editor.policy, editor::Policy::TerminalSession);
-    let default = launch(&[("OV_EDITOR", ""), ("EDITOR", "")]);
+    let default = launch(&[("PERE_EDITOR", ""), ("EDITOR", "")]);
     assert_eq!(
         argv(&default),
         ["emacsclient", "--no-wait", "+12:3", "/work/notes.org"]
@@ -66,13 +70,13 @@ fn blank_editor_variables_count_as_unset() {
 
 #[test]
 fn quoted_editor_arguments_survive() {
-    let editor = launch(&[("OV_EDITOR", "emacsclient -a '' -t")]);
+    let editor = launch(&[("PERE_EDITOR", "emacsclient -a '' -t")]);
     assert_eq!(
         argv(&editor),
         ["emacsclient", "-a", "", "-t", "+12:3", "/work/notes.org"]
     );
     assert_eq!(editor.policy, editor::Policy::TerminalSession);
-    let quoted = launch(&[("OV_EDITOR", "'/opt/my editors/vim' -u NONE")]);
+    let quoted = launch(&[("PERE_EDITOR", "'/opt/my editors/vim' -u NONE")]);
     assert_eq!(
         argv(&quoted),
         [
@@ -84,7 +88,7 @@ fn quoted_editor_arguments_survive() {
         ]
     );
     let broken = editor_launch(
-        |name| (name == "OV_EDITOR").then(|| "vim 'x".to_owned()),
+        |name| (name == "PERE_EDITOR").then(|| "vim 'x".to_owned()),
         Path::new("/work/notes.org"),
         1,
         1,
@@ -137,7 +141,7 @@ pub(super) mod link_handoff {
         fn new(name: &str) -> Self {
             let id = NEXT_FIXTURE.fetch_add(1, Ordering::Relaxed);
             let root = std::env::temp_dir().join(format!(
-                "ov-link-handoff-{name}-{}-{id}",
+                "pere-link-handoff-{name}-{}-{id}",
                 std::process::id()
             ));
             fs::create_dir_all(&root).unwrap();
@@ -157,7 +161,7 @@ pub(super) mod link_handoff {
             // test threads cannot inherit that descriptor. Rename also
             // leaves any readers/writers of a previous publication alone.
             assert!(Command::new("/bin/sh")
-                .args(["-c", "printf '%s' \"$1\" > \"$2\"", "ov-script"])
+                .args(["-c", "printf '%s' \"$1\" > \"$2\"", "pere-script"])
                 .arg(format!("#!/bin/sh\n{body}\n"))
                 .arg(&staging)
                 .status()
@@ -457,7 +461,7 @@ pub(super) mod link_handoff {
 
     #[test]
     fn dropping_link_worker_cancels_and_reaps_the_client() {
-        const CASE: &str = "OV_TEST_LINK_CANCELLATION_CLIENT";
+        const CASE: &str = "PERE_TEST_LINK_CANCELLATION_CLIENT";
         if let Some(socket) = std::env::var_os(CASE) {
             use std::io::Write;
             let socket = PathBuf::from(socket);
@@ -475,7 +479,7 @@ pub(super) mod link_handoff {
         let fixture = Fixture::new("cancel");
         let script = fixture.script(
             "client",
-            r#"OV_TEST_LINK_CANCELLATION_CLIENT="$0.socket" exec "$0.bin" --exact tui::external::tests::link_handoff::dropping_link_worker_cancels_and_reaps_the_client --nocapture"#,
+            r#"PERE_TEST_LINK_CANCELLATION_CLIENT="$0.socket" exec "$0.bin" --exact tui::external::tests::link_handoff::dropping_link_worker_cancels_and_reaps_the_client --nocapture"#,
         );
         std::os::unix::fs::symlink(std::env::current_exe().unwrap(), fixture.path("client.bin"))
             .unwrap();
@@ -746,7 +750,7 @@ fn a_failed_release_takes_the_terminal_back_without_running_the_body() {
 #[cfg(unix)]
 #[test]
 fn panic_drops_the_terminal_guard_and_restores_bracketed_paste() {
-    const CHILD: &str = "OV_TEST_PANIC_TERMINAL_GUARD";
+    const CHILD: &str = "PERE_TEST_PANIC_TERMINAL_GUARD";
     if std::env::var_os(CHILD).is_some() {
         let mut output = super::super::presenter::UiOutput::stdout();
         let guard = super::super::presenter::TerminalGuard::new(&output).unwrap();
@@ -859,7 +863,7 @@ fn spawned_openers_are_reaped() {
         Err("Browser opener exited with status 3".into())
     );
     assert!(owner.collect().is_empty());
-    owner.start("missing".into(), Command::new("/nonexistent/ov-opener"));
+    owner.start("missing".into(), Command::new("/nonexistent/pere-opener"));
     owner.pending[0].handoff.job.wait_ready();
     assert!(owner.collect()[0].result.is_err());
     crate::worker::WorkerJob::<()>::fail_next_start_for_test();

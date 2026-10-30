@@ -696,7 +696,7 @@ fn front_matter_is_an_outline_entry_without_a_rendered_heading() {
             assert_eq!(app.outline.len(), 3);
             app.enter_tree();
             let tree = app.tree_cache.as_ref().unwrap();
-            assert_eq!(ov_text::strip_ansi(&tree.lines[0]), "Front Matter");
+            assert_eq!(pere_text::strip_ansi(&tree.lines[0]), "Front Matter");
             assert_eq!(tree.offsets.len(), 3);
             assert_eq!(app.contents_entry(), Some(0));
             app.key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
@@ -1134,7 +1134,7 @@ fn companion_focus_round_trips_preserve_contents_until_tree_movement() {
                     let origin = app.current_mark();
                     let point = app.cursor;
                     let top = app.top;
-                    let header = ov_text::strip_ansi(&app.breadcrumb(40).0);
+                    let header = pere_text::strip_ansi(&app.breadcrumb(40).0);
                     assert!(!header.is_empty());
                     if !app.companion().is_some_and(|tree| tree.shown) {
                         app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE));
@@ -1145,7 +1145,7 @@ fn companion_focus_round_trips_preserve_contents_until_tree_movement() {
                     }
                     window::synchronize_companion(&mut app);
                     assert_eq!((app.cursor, app.top), (point, top));
-                    assert_eq!(ov_text::strip_ansi(&app.breadcrumb(40).0), header);
+                    assert_eq!(pere_text::strip_ansi(&app.breadcrumb(40).0), header);
                     app.reflow(width, 30);
                     app.key(KeyEvent::new(exit, KeyModifiers::NONE));
                     app.reflow(width, 30);
@@ -1231,8 +1231,8 @@ fn companion_header_marks_focus_without_changing_selected_line_faces() {
                     );
                     assert_eq!(cell_background(&frame, tree.header.y, 1), faces::HEADER.bg);
                     let header_attrs = frame.row(tree.header.y)[1].attrs;
-                    assert_eq!(header_attrs & ov_render::Face::BOLD != 0, focused);
-                    assert_eq!(header_attrs & ov_render::Face::DIM != 0, !focused);
+                    assert_eq!(header_attrs & pere_render::Face::BOLD != 0, focused);
+                    assert_eq!(header_attrs & pere_render::Face::DIM != 0, !focused);
                     let state = app.companion().unwrap();
                     assert_eq!(
                         cell_background(&frame, tree.body.y + state.cursor - state.top, 1),
@@ -1259,7 +1259,7 @@ fn companion_header_marks_focus_without_changing_selected_line_faces() {
             frame.begin_frame(width, 30);
             app.draw(&mut frame).unwrap();
             assert_eq!(cell_background(&frame, 0, 1), faces::HEADER.bg);
-            assert_ne!(frame.row(0)[1].attrs & ov_render::Face::BOLD, 0);
+            assert_ne!(frame.row(0)[1].attrs & pere_render::Face::BOLD, 0);
         }
     }
 }
@@ -1324,11 +1324,11 @@ fn lazy_document_rows_match_the_whole_tree() {
                 .unwrap()
                 .lines
                 .iter()
-                .map(|line| ov_text::strip_ansi(line))
+                .map(|line| pere_text::strip_ansi(line))
                 .collect::<Vec<_>>(),
             full.lines
                 .iter()
-                .map(|line| ov_text::strip_ansi(line))
+                .map(|line| pere_text::strip_ansi(line))
                 .collect::<Vec<_>>()
         );
     }
@@ -1356,7 +1356,7 @@ fn drawing_after_a_fold_builds_the_visible_tree_rows_once() {
         let mark = tree
             .lines
             .iter()
-            .position(|line| ov_text::strip_ansi(line).ends_with(" ⤷"));
+            .position(|line| pere_text::strip_ansi(line).ends_with(" ⤷"));
         assert!(mark.is_some(), "the folded heading shows its marker");
         app.draw(&mut canvas).unwrap();
         let tree = app.tree_cache.as_ref().unwrap();

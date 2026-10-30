@@ -47,12 +47,12 @@ fn tree_view_uses_compact_header_and_modeline() {
         .set_modified_label_for_test(Some("09-26 12:00".to_owned()));
     app.enter_tree();
     assert_eq!(app.position_indicator(), "2/3");
-    let line = ov_text::strip_ansi(&app.modeline(80));
+    let line = pere_text::strip_ansi(&app.modeline(80));
     assert!(line.contains("x.org"));
     assert!(!line.contains("line "));
     assert!(!line.contains("09-26 12:00"));
     app.exit_tree();
-    assert!(!ov_text::strip_ansi(&app.modeline(80)).contains("09-26 12:00"));
+    assert!(!pere_text::strip_ansi(&app.modeline(80)).contains("09-26 12:00"));
 
     let mut untitled = App::new("* Root\n", Path::new("x.org"), 80, 24);
     untitled.enter_tree();

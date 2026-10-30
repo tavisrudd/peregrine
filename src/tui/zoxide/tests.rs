@@ -63,7 +63,7 @@ fn compact_rows_match_hidden_full_paths_and_retain_exact_targets() {
     for query in ["long-parent", "target"] {
         let projection = snapshot.project(query, 8, 26, None, &permit).unwrap();
         let row = &projection.rows[0];
-        let text = ov_text::strip_ansi(&row.text);
+        let text = pere_text::strip_ansi(&row.text);
         assert!(text.contains("target-directory/"));
         assert!(crate::render::visible_width(&text) <= 26);
         assert_eq!(

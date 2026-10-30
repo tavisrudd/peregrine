@@ -26,7 +26,7 @@
 :ADDED: [2026-10-30 Fri 12:13]
 :END:
 
-Global, in the unit tests for the =ov-query= dynamic block provider
+Global, in the unit tests for the =pere-query= dynamic block provider
 ([[file-rev:04623287:src/query/provider/tests.rs][the provider tests]]).
 
 The tests create their member files under =~/.cache/org-view/scratch= and

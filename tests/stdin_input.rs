@@ -1,4 +1,4 @@
-//! `org-view -` renders standard input as a buffer with no file.
+//! `pere -` renders standard input as a buffer with no file.
 
 mod common;
 
@@ -78,7 +78,7 @@ fn source_types_print_the_text() {
 
 #[test]
 fn a_relative_link_resolves_against_cwd() {
-    let dir = std::env::temp_dir().join(format!("ov-stdin-cwd-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("pere-stdin-cwd-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("other.org"), "* Other\nArrived.\n").unwrap();
     let directory = dir.to_str().unwrap();
@@ -126,7 +126,7 @@ fn cwd_and_mime_need_standard_input() {
     let out = run("", &["README.md", "--mime", "text/markdown", "--plain"]);
     assert_eq!(out.status, Some(2));
     assert!(out.stderr.contains("--mime needs -"), "{}", out.stderr);
-    let out = run("x", &["-", "--cwd", "/nonexistent-ov-dir", "--plain"]);
+    let out = run("x", &["-", "--cwd", "/nonexistent-pere-dir", "--plain"]);
     assert_eq!(out.status, Some(2));
     assert!(out.stderr.contains("not a directory"), "{}", out.stderr);
 }
@@ -195,7 +195,7 @@ fn name_replaces_the_name_line_and_adds_no_title() {
 #[test]
 fn as_picks_the_mode_and_the_name_from_the_path() {
     // `--as` needs the directory of its path to exist.
-    let dir = std::env::temp_dir().join(format!("ov-stdin-as-name-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("pere-stdin-as-name-{}", std::process::id()));
     std::fs::create_dir_all(dir.join("notes")).unwrap();
     let as_path = dir.join("notes/a.md");
     let out = run(
@@ -225,7 +225,7 @@ fn as_picks_the_mode_and_the_name_from_the_path() {
 
 #[test]
 fn as_links_resolve_in_the_directory_of_the_path_and_read_the_real_file() {
-    let dir = std::env::temp_dir().join(format!("ov-stdin-as-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("pere-stdin-as-{}", std::process::id()));
     std::fs::create_dir_all(dir.join("sub")).unwrap();
     std::fs::write(dir.join("sub/other.org"), "* Other\nArrived.\n").unwrap();
     // The real file of the same name on disk holds different text.
@@ -278,7 +278,10 @@ fn each_stdin_option_needs_standard_input() {
         assert!(out.stderr.contains("needs -"), "{args:?}: {}", out.stderr);
         assert!(out.stdout.is_empty(), "{args:?}");
     }
-    let out = run("x", &["-", "--as", "/nonexistent-ov-dir/a.org", "--plain"]);
+    let out = run(
+        "x",
+        &["-", "--as", "/nonexistent-pere-dir/a.org", "--plain"],
+    );
     assert_eq!(out.status, Some(2));
     assert!(out.stderr.contains("not a directory"), "{}", out.stderr);
     let out = run("x", &["-", "--as", "/", "--plain"]);

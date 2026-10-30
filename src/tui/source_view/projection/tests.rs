@@ -47,13 +47,13 @@ fn shared_geometry_does_not_share_window_styling() {
     let mut first = ProjectionLines::new(prepared.lines.clone(), 0);
     let second = ProjectionLines::new(prepared.lines.clone(), 0);
     first.set(0, buffer::LiteralLine::project("styled replacement", 40));
-    assert_eq!(ov_text::strip_ansi(&second[0].rows[0].text), "original");
+    assert_eq!(pere_text::strip_ansi(&second[0].rows[0].text), "original");
     assert_eq!(
-        ov_text::strip_ansi(&first[0].rows[0].text),
+        pere_text::strip_ansi(&first[0].rows[0].text),
         "styled replacement"
     );
     assert_eq!(
-        ov_text::strip_ansi(&prepared.lines[0].rows[0].text),
+        pere_text::strip_ansi(&prepared.lines[0].rows[0].text),
         "original"
     );
 }

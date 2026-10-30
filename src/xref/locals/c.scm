@@ -1,4 +1,4 @@
-; Original org-view locals query for tree-sitter-c 0.24.2.
+; Original peregrine locals query for tree-sitter-c 0.24.2.
 ; Capture semantics belong to the shared resolver in src/xref/locals.rs.
 
 [(translation_unit)

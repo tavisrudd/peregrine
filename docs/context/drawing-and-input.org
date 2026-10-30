@@ -1,5 +1,5 @@
 #+title: Drawing and input
-#+routes: crates/ov-input/* src/tui/hover_title.rs src/tui/startup_timing.rs src/tui/interaction_event_context.rs src/tui/pointer_context.rs src/tui/interaction_chart_selection.rs src/tui/interaction_context.rs src/tui/interaction_diagnostics.rs src/tui/frame_rate.rs src/tui/line_layout.rs src/tui/line_wrap.rs src/tui/frame_present.rs src/tui/bootstrap.rs src/tui/frame_echo.rs src/tui/pulse.rs src/tui/terminal_region.rs vendor/crossterm/src/cursor.rs vendor/crossterm/src/cursor/sys/unix.rs src/tui/entry_pointer.rs src/tui.rs src/tui/tests.rs src/tui/tests/* src/tui/fill_column.rs src/tui/frame_state.rs src/tui/which_key.rs src/tui/config.rs src/tui/document_view.rs src/tui/fold_state.rs src/tui/mark_ring.rs src/tui/document_view/* src/tui/document_outline.rs src/tui/canvas.rs src/tui/cell_map.rs src/tui/preview_point.rs src/tui/cursor_motion.rs src/tui/cursor_dispatch.rs src/tui/cursor_visibility.rs src/tui/cursor_tests.rs src/tui/presenter.rs src/tui/presenter/row_compare/tests.rs src/tui/input_pace.rs src/tui/input_orchestration.rs src/tui/preparation.rs src/tui/preparation/* src/tui/visibility_dispatch.rs src/tui/header_line.rs src/tui/label.rs src/tui/modeline.rs src/tui/position_notice.rs src/tui/current_line.rs src/tui/motion.rs src/tui/outline_tree.rs src/tui/narrowing.rs src/tui/frame_timing.rs src/tui/faces.rs src/tui/theme_picker.rs src/tui/choice_list.rs src/tui/keymap.rs src/tui/help.rs src/tui/key_input.rs src/tui/fatal_signal.rs src/tui/resize_events.rs src/tui/window.rs src/tui/window/* src/tui/window_model_spike.rs crates/ov-render/* src/panic_report.rs src/wake.rs src/tui/state_transfer.rs src/tui/search_ui.rs src/tui/search_ui/* src/tui/point_information.rs src/event_trace.rs src/tui/interaction_input.rs src/tui/interaction_timing.rs src/tui/interaction_readiness.rs src/tui/input_listener.rs src/tui/input_* src/tui/interaction_wait.rs
+#+routes: crates/pere-input/* src/tui/hover_title.rs src/tui/startup_timing.rs src/tui/interaction_event_context.rs src/tui/pointer_context.rs src/tui/interaction_chart_selection.rs src/tui/interaction_context.rs src/tui/interaction_diagnostics.rs src/tui/frame_rate.rs src/tui/line_layout.rs src/tui/line_wrap.rs src/tui/frame_present.rs src/tui/bootstrap.rs src/tui/frame_echo.rs src/tui/pulse.rs src/tui/terminal_region.rs vendor/crossterm/src/cursor.rs vendor/crossterm/src/cursor/sys/unix.rs src/tui/entry_pointer.rs src/tui.rs src/tui/tests.rs src/tui/tests/* src/tui/fill_column.rs src/tui/frame_state.rs src/tui/which_key.rs src/tui/config.rs src/tui/document_view.rs src/tui/fold_state.rs src/tui/mark_ring.rs src/tui/document_view/* src/tui/document_outline.rs src/tui/canvas.rs src/tui/cell_map.rs src/tui/preview_point.rs src/tui/cursor_motion.rs src/tui/cursor_dispatch.rs src/tui/cursor_visibility.rs src/tui/cursor_tests.rs src/tui/presenter.rs src/tui/presenter/row_compare/tests.rs src/tui/input_pace.rs src/tui/input_orchestration.rs src/tui/preparation.rs src/tui/preparation/* src/tui/visibility_dispatch.rs src/tui/header_line.rs src/tui/label.rs src/tui/modeline.rs src/tui/position_notice.rs src/tui/current_line.rs src/tui/motion.rs src/tui/outline_tree.rs src/tui/narrowing.rs src/tui/frame_timing.rs src/tui/faces.rs src/tui/theme_picker.rs src/tui/choice_list.rs src/tui/keymap.rs src/tui/help.rs src/tui/key_input.rs src/tui/fatal_signal.rs src/tui/resize_events.rs src/tui/window.rs src/tui/window/* src/tui/window_model_spike.rs crates/pere-render/* src/panic_report.rs src/wake.rs src/tui/state_transfer.rs src/tui/search_ui.rs src/tui/search_ui/* src/tui/point_information.rs src/event_trace.rs src/tui/interaction_input.rs src/tui/interaction_timing.rs src/tui/interaction_readiness.rs src/tui/input_listener.rs src/tui/input_* src/tui/interaction_wait.rs
 
 This document covers the canvas, the presenter, the event loop and its frame pacing,
 faces and themes, the header and modeline, movement, narrowing and the keymap, with the
@@ -73,7 +73,7 @@ The browser encodes Enter and Alt-Enter as CSI u reports to preserve their ident
 when the pinned runtime normalizes raw carriage returns. Ctrl-J remains distinct.
 
 The dependency-free
-[[file-rev:a12df8df:crates/ov-input/src/lib.rs][ov-input crate]] owns the bounded
+[[file-rev:a12df8df:crates/ov-input/src/lib.rs][pere-input crate]] owns the bounded
 streaming terminal decoder, timestamped events and direct-source batch adapter. Crossterm
 supplies sequence recognition and event construction through its small
 =Grammar= implementation. Both the direct terminal sources and UI-owned
@@ -88,8 +88,8 @@ The UI Alt decoder has a four-entry fixed lookahead container and accepts a
 lookahead only when its completing read fits the raw-clock window. Explicit
 bare-Esc finalization never expires a recognized partial sequence. The startup
 resolved Escape wait configures both this Alt lookahead and the raw
-=ov-input= parser, including the direct crossterm source when the listener is
-disabled. =ov_input::DEFAULT_ESCAPE_WINDOW= supplies their shared default;
+=pere-input= parser, including the direct crossterm source when the listener is
+disabled. =pere_input::DEFAULT_ESCAPE_WINDOW= supplies their shared default;
 =Parser::with_escape_window= and =BatchParser::with_escape_window= carry the
 resolved value into each owner. The value is captured before input preparation
 and both parsers keep it in their existing owners. On the direct path,
@@ -380,7 +380,7 @@ table of every retained sample stays exact after the raw ring evicts its spans;
 a fixed number of slots holds them as nanosecond offsets, contiguous spans of
 the last phase merge once the slots fill, and further spans are counted and
 shown as not retained. A phase is reported as not entered only when the spans
-cover the whole event. Only static =ov.task.name= text attributes on that event’s root span
+cover the whole event. Only static =pere.task.name= text attributes on that event’s root span
 join sample context; nested task attributes retain their independent span
 horizon and cannot replace the root label. A
 preallocated exact-ID index maps events to live completion ordinals; sample
@@ -406,7 +406,7 @@ use the typed publication cause. Origin and command table partitions have
 separate headers and equal indentation, because command groups span all origins.
 The interaction timer records wall-clock timestamps, =sched_getcpu= at
 admission and completion, and a typed usage capture status. Default events
-make no CPU-clock or getrusage calls. =OV_INTERACTION_USAGE=full= is resolved
+make no CPU-clock or getrusage calls. =PERE_INTERACTION_USAGE=full= is resolved
 once at startup into timing and collector state; it enables the thread CPU
 clock and =getrusage(RUSAGE_THREAD)= at both ends on Linux. Full deltas
 separate on-CPU work from descheduled or blocked wall time and retain switch
@@ -1255,7 +1255,7 @@ wake. Tree-only views and viewport previews always answer with point.
   companion header is inert and Front Matter uses the same clicks as nodes. Tiny-frame
   echo and panel rectangles take precedence over minimum window geometry.
 - =src/tui/presenter.rs=: =ScreenPresenter=, the only terminal writer: stages the
-  canvas in =ov_render::FrameComposer=, encodes changed cells, synchronized update,
+  canvas in =pere_render::FrameComposer=, encodes changed cells, synchronized update,
   pointer shape, =TerminalGuard=. The pointer-shape sequence rides in the frame's
   own write, inside the synchronized update, whenever the hover state differs from
   what the terminal shows; =TMUX= is read once when the presenter is built. =UiOutput= keeps ordinary stdout presentation
@@ -1296,7 +1296,7 @@ wake. Tree-only views and viewport previews always answer with point.
   backgrounds use the conventional xterm palette; reverse-video cells override
   the physical background channel while retaining their attributes.
 - =src/tui/key_input.rs=: the shared =poll= and =read= facade. Startup captures
-  =OV_UI_ACTIVE_WAIT= and =OV_UI_WAIT_HINT= once; native sessions default to
+  =PERE_UI_ACTIVE_WAIT= and =PERE_UI_WAIT_HINT= once; native sessions default to
   =on= and C1 hint =0x00=. Off starts no
   listener and retains the original UI decoder and kernel wait. Browser
   sessions retain that direct path. The same decoder folds an ESC before a key (or =ESC ESC [ C=) into the key with Alt; a lone Esc carries
@@ -1335,7 +1335,7 @@ wake. Tree-only views and viewport previews always answer with point.
   tail Release. UI copies before head Release, using cached opposite
   cursors on separate 128-byte-aligned lines. A full ring stops tty reads
   and excludes its descriptor from poll; capacity recovery needs no UI wake.
-  The shared bounded =ov-input= decoder runs only on UI, including cursor
+  The shared bounded =pere-input= decoder runs only on UI, including cursor
   replies.
   [[file-rev:a12df8df:src/tui/input_ingress.rs][UI ingress]] owns lazy delivery
   and bounded query retention.
@@ -1591,7 +1591,7 @@ wake. Tree-only views and viewport previews always answer with point.
   Its displayed view and file come from the same =Navigation= owner: the buffer's
   major mode and resource location, including on the first frame. Dispatch maps
   can contain minor or overlay modes and do not identify the displayed buffer.
-- =crates/ov-render=: cell types, =WindowSurface= and =FrameComposer=, which the
+- =crates/pere-render=: cell types, =WindowSurface= and =FrameComposer=, which the
   canvas and presenter use for every row. Its Rust sources have this context
   route and participate in the shared source guards.
 - =src/tui/faces.rs=: the one face table. Every colour the renderer and the
@@ -1601,7 +1601,7 @@ wake. Tree-only views and viewport previews always answer with point.
   shared =is_test_only_source= check and =production_part= helper, with exemptions
   only for the face table and bat's typed syntax colors. A theme stack (the
   default theme, then sparse overlays such as the user's =faces.toml= or
-  =OV_FACES= file) is composited once into a flat =ResolvedTheme= that every
+  =PERE_FACES= file) is composited once into a flat =ResolvedTheme= that every
   render and draw path reads by =FaceId= index. Faces listed in =INHERITS=
   resolve as Emacs's =:inherit= does during compositing: the parent's
   composited style, the face's own default attributes, then each layer's
@@ -1926,7 +1926,7 @@ the background pass's attachment. No authority is cached across passes.
   text (renderer rows, bat and delta output, labels built from faces) is
   decoded once as it is written, and row effects are style patches over cell
   ranges. =ScreenPresenter::present= stages the canvas in an
-  =ov_render::FrameComposer= using producer-owned row spans. The canvas
+  =pere_render::FrameComposer= using producer-owned row spans. The canvas
   surface persists; =stage_spans= copies only those columns, and diff and
   commit visit only damaged spans. Reserved capacity prevents spans merging
   across untouched windows or rows. Full frames still stage and diff every

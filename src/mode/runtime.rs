@@ -31,7 +31,7 @@ impl From<Vec<String>> for Diagnostics {
         Self(Some(Arc::new(DiagnosticMessages {
             messages: messages
                 .into_iter()
-                .map(ov_text::sanitize_label_owned)
+                .map(pere_text::sanitize_label_owned)
                 .collect(),
             reported: AtomicBool::new(false),
             #[cfg(test)]

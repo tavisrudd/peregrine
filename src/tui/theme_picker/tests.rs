@@ -177,7 +177,7 @@ fn c_g_restores_and_return_keeps_the_previewed_stack() {
     }
     assert_eq!(faces::stack(), stack(None, &["big-tags"]));
     // The overlay stays on the new base.
-    assert!(faces::ORG_LEVEL_1.attrs & ov_render::Face::ITALIC != 0);
+    assert!(faces::ORG_LEVEL_1.attrs & pere_render::Face::ITALIC != 0);
     assert_eq!(
         picker.handle(
             key(KeyCode::Enter),
@@ -325,7 +325,7 @@ fn overlays_stack_in_order_and_unstack() {
     );
     assert_eq!(faces::stack(), stack(Some("cool"), &["big-tags", "warm"]));
     assert_eq!(heading_fg(), Some([255, 0, 0]));
-    assert!(faces::ORG_LEVEL_1.attrs & ov_render::Face::ITALIC != 0);
+    assert!(faces::ORG_LEVEL_1.attrs & pere_render::Face::ITALIC != 0);
     assert_eq!(
         open(Purpose::Enable, file, faces::stack()).err(),
         Some("Every theme is already enabled".to_owned())
@@ -360,7 +360,7 @@ fn overlays_stack_in_order_and_unstack() {
 #[test]
 fn the_chosen_stack_persists_and_comes_back() {
     let file = file();
-    let dir = std::env::temp_dir().join(format!("ov-theme-state-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("pere-theme-state-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let faces_path = dir.join("faces.toml");
     let state = faces::state_path(&faces_path);
@@ -369,7 +369,7 @@ fn the_chosen_stack_persists_and_comes_back() {
     faces::write_state(&state, &chosen).unwrap();
     let text = std::fs::read_to_string(&state).unwrap();
     assert!(
-        text.starts_with("# The themes org-view last chose"),
+        text.starts_with("# The themes peregrine last chose"),
         "{text}"
     );
     assert_eq!(faces::parse_state(&text, file), (chosen, Vec::new()));
@@ -387,13 +387,13 @@ fn the_chosen_stack_persists_and_comes_back() {
 
 /// How long a swap and the frame after it take: activate a stack,
 /// restyle the shown document and draw it, alternating two themes.
-/// `OV_THEME_FILE=FILE [OV_THEME_COLS=100] cargo test --release
+/// `PERE_THEME_FILE=FILE [PERE_THEME_COLS=100] cargo test --release
 /// theme_swap_harness -- --ignored --nocapture`.
 #[test]
 #[ignore = "manual theme swap benchmark"]
 fn theme_swap_harness() {
-    let path = std::env::var_os("OV_THEME_FILE").expect("OV_THEME_FILE names an Org file");
-    let width = std::env::var("OV_THEME_COLS")
+    let path = std::env::var_os("PERE_THEME_FILE").expect("PERE_THEME_FILE names an Org file");
+    let width = std::env::var("PERE_THEME_COLS")
         .ok()
         .and_then(|value| value.parse().ok())
         .unwrap_or(100);

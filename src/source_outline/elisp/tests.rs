@@ -85,7 +85,7 @@ fn grouping_limit_keeps_boundary_definitions_and_later_siblings() {
 
 #[test]
 fn deeply_grouped_elisp_survives_a_two_mib_worker_stack() {
-    const CHILD: &str = "OV_ELISP_GROUPING_CHILD";
+    const CHILD: &str = "PERE_ELISP_GROUPING_CHILD";
     if std::env::var_os(CHILD).is_some() {
         let source = format!(
             "(defun before () nil)\n{}(defun hidden () nil){}\n(defun after () nil)\n",

@@ -38,7 +38,7 @@ fn temporary_background_encoding_preserves_palette_cells_and_reverse_video() {
 #[test]
 fn scoped_attribute_suppression_covers_writes_patches_and_copy_without_allocating() {
     use super::{Canvas, Patch, Style};
-    use ov_render::Face;
+    use pere_render::Face;
     let mut canvas = Canvas::new(20, 4);
     let mut source = Canvas::new(20, 4);
     source.text(0, 0, "\x1b[4;1munderlined", 20);
@@ -547,8 +547,8 @@ fn retained_body_clears_only_distinct_named_rows_without_allocating() {
     assert_eq!(
         canvas.damage(),
         &[
-            ov_render::Rect::new(1, 4, 8, 1),
-            ov_render::Rect::new(1, 80, 8, 1)
+            pere_render::Rect::new(1, 4, 8, 1),
+            pere_render::Rect::new(1, 80, 8, 1)
         ]
     );
     assert_eq!(canvas.row_text(4), "x        xxx");
@@ -775,7 +775,7 @@ fn presenter_batches_inside_damage_without_crossing_kept_columns() {
         presenter.last_written().bytes < 160,
         "one damaged row must not pay a cursor/style sequence for each changed cell"
     );
-    assert!(ov_text::strip_ansi(std::str::from_utf8(&output).unwrap()).contains(&changed[..79]));
+    assert!(pere_text::strip_ansi(std::str::from_utf8(&output).unwrap()).contains(&changed[..79]));
 
     let mut presenter = ScreenPresenter::default();
     let mut canvas = Canvas::new(16, 1);
@@ -788,7 +788,7 @@ fn presenter_batches_inside_damage_without_crossing_kept_columns() {
     canvas.damage_span(0, 13, 16);
     output.clear();
     presenter.present(&mut output, &mut canvas).unwrap();
-    let text = ov_text::strip_ansi(std::str::from_utf8(&output).unwrap());
+    let text = pere_text::strip_ansi(std::str::from_utf8(&output).unwrap());
     assert!(text.contains("bbb"));
     assert!(
         !text.contains("KEEP-CELLS"),

@@ -224,7 +224,7 @@ fn write_guarded_with(
     let name = target
         .file_name()
         .map_or_else(|| "survey".into(), |name| name.to_string_lossy());
-    let temporary = directory.join(format!(".{name}.ov-survey-{}", std::process::id()));
+    let temporary = directory.join(format!(".{name}.pere-survey-{}", std::process::id()));
     // Only a successfully created temporary belongs to this attempt.
     step(WriteStep::Create).map_err(|error| format!("Cannot save: {error}"))?;
     let mut file = std::fs::OpenOptions::new()

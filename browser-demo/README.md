@@ -1,6 +1,6 @@
 # Browser demo
 
-The demo compiles the existing org-view executable to WASIX and runs that Wasm
+The demo compiles the existing peregrine executable to WASIX and runs that Wasm
 module directly in the browser engine. xterm.js provides the terminal. The
 Wasmer SDK supplies threads, files, and subprocesses; ripgrep is another Wasm
 executable in the same sandbox. There is no emulated CPU or Linux kernel.
@@ -10,18 +10,18 @@ Build on x86_64 Linux with the repository's native Rust toolchain, Python 3.12+
 
 ```sh
 python3 browser-demo/build.py
-python3 browser-demo/prepare.py --viewer ~/.cache/org-view/browser-demo/dist/org-view.wasm
+python3 browser-demo/prepare.py --viewer ~/.cache/peregrine/browser-demo/dist/peregrine.wasm
 python3 browser-demo/serve.py
 ```
 
-Open http://127.0.0.1:8080 and select **Start org-view**. The first run downloads
+Open http://127.0.0.1:8080 and select **Start peregrine**. The first run downloads
 the pinned browser runtime and ripgrep package. The server supplies COOP and COEP
 headers required by shared Wasm memory. A hosted version needs HTTPS and the same
 headers. The sandbox disables guest networking after package acquisition.
 
 The cross compiler, C toolchain, runtime, terminal libraries, and dependency
 patches are pinned. Builds and generated web assets stay under
-`~/.cache/org-view/browser-demo`; `--cache` and `--output` select other directories
+`~/.cache/peregrine/browser-demo`; `--cache` and `--output` select other directories
 outside the checkout. The build does not change the native Rust toolchain,
 Cargo dependency cache, or native dependency overrides. The browser has a private
 filesystem seeded with the welcome examples and the checkout’s tracked regular
@@ -32,7 +32,7 @@ Git history is needed only when the current target is missing.
 Symlink aliases are omitted. Run `prepare.py` again to refresh this snapshot;
 reloading discards changes made inside the sandbox. The demo also installs
 `config.toml`, `faces.toml` and `faces.state.toml` from `browser-demo/config/`
-into `/workspace/home/.config/org-view/`. These are a snapshot of the user's
+into `/workspace/home/.config/peregrine/`. These are a snapshot of the user's
 configuration, including the custom face themes; `M-x load-theme` selects them.
 
 Try folds with Tab, text search with `/`, file browsing with `x f`, and the
@@ -47,8 +47,8 @@ The header's **Terminal** selector switches the terminal palette and page betwee
 **Dark** and **Light**, retaining the choice across reloads. It preserves the
 running viewer and its contents. Viewer face themes are selected separately with
 `M-x load-theme`. Control-click
-opens a link in another org-view window. On macOS, Option is Meta: Option-t,
-Option-r, Option-x and other Option-letter combinations reach org-view using
+opens a link in another peregrine window. On macOS, Option is Meta: Option-t,
+Option-r, Option-x and other Option-letter combinations reach peregrine using
 the physical letter rather than the macOS composed character. Alt-z opens the shared directory menu
 with seeded sample directories. This demo uses a synthetic text index read by
 packaged ripgrep, not a native zoxide database; updates and native frecency ranking
@@ -71,7 +71,7 @@ To exercise the terminal and process primitives before the viewer:
 
 ```sh
 python3 browser-demo/build.py --mode probe
-python3 browser-demo/prepare.py --probe ~/.cache/org-view/browser-demo/dist/probe.wasm
+python3 browser-demo/prepare.py --probe ~/.cache/peregrine/browser-demo/dist/probe.wasm
 python3 browser-demo/serve.py
 ```
 
@@ -85,8 +85,8 @@ Browser acceptance uses an external `playwright-core` installation and Chromium:
 
 ```sh
 # Keep automation dependencies outside the checkout.
-npm install --prefix ~/.cache/org-view/browser-automation playwright-core@1.64.1
-NODE_PATH=~/.cache/org-view/browser-automation/node_modules \
+npm install --prefix ~/.cache/peregrine/browser-automation playwright-core@1.64.1
+NODE_PATH=~/.cache/peregrine/browser-automation/node_modules \
   choom -n 1000 -- node browser-demo/check.cjs http://127.0.0.1:8080
 # Use --repository-only for the current corpus subset (C731 blocks the full check).
 # Use --zoxide-only to test selecting a seeded directory.
@@ -96,7 +96,7 @@ NODE_PATH=~/.cache/org-view/browser-automation/node_modules \
 
 Set `CHROMIUM` to the browser executable when it is not installed at
 `/run/current-system/sw/bin/chromium`. Screenshots go to the scratch cache;
-`OV_BROWSER_SCREENSHOTS` selects another output directory. The observer uses
+`PERE_BROWSER_SCREENSHOTS` selects another output directory. The observer uses
 xterm's public buffer and waits for decoded output rather than treating a queued
 terminal write as a completed frame.
 
@@ -121,11 +121,11 @@ capacity and interaction timings. Use `--scroll` to test wheel scrolling inside
 one source preview instead, or `--phone` for the narrow layout:
 
 ```sh
-NODE_PATH=~/.cache/org-view/browser-automation/node_modules \
+NODE_PATH=~/.cache/peregrine/browser-automation/node_modules \
   choom -n 1000 -- node browser-demo/memory-check.cjs http://127.0.0.1:8080 --rounds=10 --require-reuse
 ```
 
-Capacity is neither live allocation nor browser RSS. `OV_MEMORY_REPORT` retains
+Capacity is neither live allocation nor browser RSS. `PERE_MEMORY_REPORT` retains
 the diagnostic JSON outside the checkout. The reuse assertion allows bounded
 warming of the viewer and diagnostic rings; it detects recurring arena growth
 across identical cycles. It requires at least three rounds and a finite memory
@@ -137,7 +137,7 @@ cross-thread ownership transfer, and bulk allocations with known block lifetimes
 
 ```sh
 python3 browser-demo/build.py --mode memory-probe
-python3 browser-demo/prepare.py --probe ~/.cache/org-view/browser-demo/dist/memory-probe.wasm
+python3 browser-demo/prepare.py --probe ~/.cache/peregrine/browser-demo/dist/memory-probe.wasm
 python3 browser-demo/serve.py
 ```
 
@@ -147,9 +147,9 @@ To compare system allocation, mimalloc and explicit thread cleanup in fresh
 guests, serve these browser assets and run:
 
 ```sh
-NODE_PATH=~/.cache/org-view/browser-automation/node_modules \
+NODE_PATH=~/.cache/peregrine/browser-automation/node_modules \
   choom -n 1000 -- node browser-demo/memory-probe-check.cjs http://127.0.0.1:8080 \
-  ~/.cache/org-view/browser-demo/dist/memory-probe.wasm
+  ~/.cache/peregrine/browser-demo/dist/memory-probe.wasm
 ```
 
 The probe keeps Rust runtime metadata on mimalloc and varies the payload

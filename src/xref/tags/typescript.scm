@@ -1,4 +1,4 @@
-; Authored for org-view; compiled independently for TypeScript and TSX.
+; Authored for peregrine; compiled independently for TypeScript and TSX.
 (function_declaration name: (identifier) @name) @definition.function
 (generator_function_declaration name: (identifier) @name) @definition.function
 (function_signature name: (identifier) @name) @definition.function

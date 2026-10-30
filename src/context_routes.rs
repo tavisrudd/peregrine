@@ -98,25 +98,28 @@ fn every_context_doc_is_checked() {
 
 #[test]
 fn the_route_check_reports_an_unrouted_path() {
-    let routes = routes_of("#+title: x\n#+routes: src/a.rs src/b/* crates/ov-render/src/*\n");
-    assert_eq!(routes, ["src/a.rs", "src/b/*", "crates/ov-render/src/*"]);
+    let routes = routes_of("#+title: x\n#+routes: src/a.rs src/b/* crates/pere-render/src/*\n");
+    assert_eq!(routes, ["src/a.rs", "src/b/*", "crates/pere-render/src/*"]);
     let paths = [
         "src/a.rs",
         "src/b/c.rs",
         "src/d.rs",
         "src/ab.rs",
-        "crates/ov-render/src/lib.rs",
-        "crates/ov-text/src/lib.rs",
+        "crates/pere-render/src/lib.rs",
+        "crates/pere-text/src/lib.rs",
     ];
     assert_eq!(
         unrouted(paths.into_iter(), &routes),
-        ["src/d.rs", "src/ab.rs", "crates/ov-text/src/lib.rs"]
+        ["src/d.rs", "src/ab.rs", "crates/pere-text/src/lib.rs"]
     );
 }
 
 #[test]
 fn workspace_crate_sources_are_embedded_and_routed() {
-    for required in ["crates/ov-render/src/lib.rs", "crates/ov-text/src/lib.rs"] {
+    for required in [
+        "crates/pere-render/src/lib.rs",
+        "crates/pere-text/src/lib.rs",
+    ] {
         assert!(SOURCES.iter().any(|(path, _)| *path == required));
     }
     assert!(unrouted(routed_sources(), &all_routes()).is_empty());

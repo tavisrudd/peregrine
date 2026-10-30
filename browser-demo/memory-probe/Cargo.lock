@@ -35,7 +35,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "ov-wasix-memory-probe"
+name = "pere-wasix-memory-probe"
 version = "0.1.0"
 dependencies = [
  "mimalloc",

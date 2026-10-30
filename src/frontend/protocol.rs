@@ -3,7 +3,7 @@ use serde_json::Value;
 use std::io;
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Mutex};
-const ROOT: &str = "/@ov-frontend";
+const ROOT: &str = "/@pere-frontend";
 const MAX_RECORD: usize = 32 * 1024 * 1024;
 const MAX_PENDING: usize = 32;
 /// Text admission is the same for launch envelopes and ordinary fs.read replies.

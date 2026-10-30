@@ -2250,7 +2250,7 @@ impl EntryWindow {
             } else {
                 // Unprepared/test seeds have only lexical facts; never probe here.
                 self.selection_label
-                    .push_str(&ov_text::sanitize_label_owned(
+                    .push_str(&pere_text::sanitize_label_owned(
                         crate::paths::display_home_path(path),
                     ));
             }
@@ -2300,7 +2300,7 @@ impl EntryWindow {
                 query: &self.query,
                 cursor_byte: self.input_cursor,
                 label_face: super::faces::DIRECTORY_SEARCH_PROMPT,
-                suppressed_attrs: ov_render::Face::UNDERLINE,
+                suppressed_attrs: pere_render::Face::UNDERLINE,
             },
         )
     }
@@ -3624,7 +3624,7 @@ impl EntryWindow {
     }
     pub(super) fn draw(&mut self, canvas: &mut Canvas, layout: FrameLayout) -> io::Result<()> {
         if self.presentation == EntryPresentation::Navigation {
-            canvas.without_attributes(ov_render::Face::UNDERLINE, |canvas| {
+            canvas.without_attributes(pere_render::Face::UNDERLINE, |canvas| {
                 self.draw_inner(canvas, layout)
             })
         } else {
@@ -4260,7 +4260,7 @@ fn prepare_validated_entry_provider(
             entries.dirty |= ENTRY_DISCOVERY | ENTRY_DELIVERY;
             entries.select_metadata();
             crate::event_trace::attribute(
-                "ov.entry.preparation",
+                "pere.entry.preparation",
                 crate::event_trace::AttributeValue::Text("reused-after-fresh-scan"),
             );
             return Ok((key, buffer));
@@ -4322,7 +4322,7 @@ fn assemble_entry_provider(
         mode,
         Projection::plain(Cow::Owned(format!(
             "{}\n",
-            ov_text::sanitize_label_owned(snapshot.root().to_string_lossy().into_owned())
+            pere_text::sanitize_label_owned(snapshot.root().to_string_lossy().into_owned())
         ))),
     )?;
     let mut app = App::from_document(&document, &path, size.width, size.height);

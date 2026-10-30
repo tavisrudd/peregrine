@@ -4,7 +4,7 @@
 :LANE:     org-view
 :TODO_STATE: TODO
 :MODE:     CONTRACT
-:ORIGIN:   User report: socket-controlled ov and VFS spike supported Alt-Left/Alt-Right in find-file to move between filesystem and VFS roots such as cards:, but shipped version lost it.
+:ORIGIN:   User report: socket-controlled pere and VFS spike supported Alt-Left/Alt-Right in find-file to move between filesystem and VFS roots such as cards:, but shipped version lost it.
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
 :ID: org:01a1183b-a46f-7304-a491-4c8af877a6f5
@@ -56,7 +56,7 @@ Compare the preserved spike behavior with current find-file commands and
 provider capabilities, then restore the interaction using shared root identity
 and selection state. Current C-up/C-down commands traverse visited directories;
 that history does not by itself restore switching among filesystem providers.
-Treat cards: as one registered provider example, never as a special case in ov.
+Treat cards: as one registered provider example, never as a special case in pere.
 
 The original evidence is on the preserved c252-frontend-spike branch:
 - [[file-rev:b822ae9d:notes/C252/report--frontend-design.org][The September 30 spike report]],
@@ -71,7 +71,7 @@ The original evidence is on the preserved c252-frontend-spike branch:
   ownership boundary and warns against restoring obsolete spike owners.
 - [[file:~/src/agentic-workflow/notes/C149/index.org][The card filesystem service]]
   supplies the registered cards: scheme and socket adapter. Its current notes
-  describe backend integration; the original root-switching notes are in ov.
+  describe backend integration; the original root-switching notes are in pere.
 
 The spike used vfs:// as its virtual protocol root. The restored behavior must
 work with current extensible provider schemes, including cards:, rather than

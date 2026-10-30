@@ -7,7 +7,7 @@ use clap::{Command, CommandFactory, Parser};
 #[cfg(target_os = "linux")]
 #[test]
 fn non_tui_commands_never_start_listener_detect_wait_or_change_affinity() {
-    const CASE: &str = "OV_TEST_NON_TUI_ARGUMENTS";
+    const CASE: &str = "PERE_TEST_NON_TUI_ARGUMENTS";
     if let Ok(arguments) = std::env::var(CASE) {
         super::startup_audit::forbid();
         let arguments: Vec<String> = serde_json::from_str(&arguments).unwrap();
@@ -20,7 +20,7 @@ fn non_tui_commands_never_start_listener_detect_wait_or_change_affinity() {
     };
     let fixture = crate::test_fixtures::FixtureDir::new(&[
         ("host.org", br#"* Members
-#+BEGIN: ov-query :scope "." :entries files :query "(contains GROUPS \"C14\")" :format table :columns "@title,CARD_ID"
+#+BEGIN: pere-query :scope "." :entries files :query "(contains GROUPS \"C14\")" :format table :columns "@title,CARD_ID"
 stale stored row
 #+END:
 "#),
@@ -56,14 +56,14 @@ stale stored row
         .to_string_lossy()
         .into_owned();
     let cases = [
-        vec!["ov", &plain],
-        vec!["ov", &plain, "--print"],
-        vec!["ov", &plain, "--plain"],
-        vec!["ov", &plain, "--pretty"],
-        vec!["ov", "peek", "Alpha", &plain],
-        vec!["ov", &host, "--print", "--plain"],
-        vec!["ov", "fix-org-links", "--dry-run", &plain],
-        vec!["ov", "--stdin", "--plain"],
+        vec!["pere", &plain],
+        vec!["pere", &plain, "--print"],
+        vec!["pere", &plain, "--plain"],
+        vec!["pere", &plain, "--pretty"],
+        vec!["pere", "peek", "Alpha", &plain],
+        vec!["pere", &host, "--print", "--plain"],
+        vec!["pere", "fix-org-links", "--dry-run", &plain],
+        vec!["pere", "--stdin", "--plain"],
     ];
     for mode in ["off", "on"] {
         for arguments in &cases {
@@ -71,9 +71,9 @@ stale stored row
                 .args(["--exact", "cli::tests::non_tui_commands_never_start_listener_detect_wait_or_change_affinity", "--nocapture"])
                 .env(CASE, serde_json::to_string(arguments).unwrap())
                 .current_dir(fixture.path())
-                .env("OV_UI_ACTIVE_WAIT", mode)
-                .env("OV_UI_WAIT_HINT", "0x00")
-                .env_remove("OV_WORKER_AFFINITY")
+                .env("PERE_UI_ACTIVE_WAIT", mode)
+                .env("PERE_UI_WAIT_HINT", "0x00")
+                .env_remove("PERE_WORKER_AFFINITY")
                 .env("XDG_CONFIG_HOME", fixture.path().join("config"))
                 .env("XDG_STATE_HOME", fixture.path().join("state"))
                 .env("XDG_DATA_HOME", fixture.path().join("data"))
@@ -144,7 +144,7 @@ fn help_text(mut command: Command, width: usize, long: bool) -> String {
     } else {
         command.write_help(&mut output).unwrap();
     }
-    ov_text::strip_ansi(&String::from_utf8(output).unwrap())
+    pere_text::strip_ansi(&String::from_utf8(output).unwrap())
         .split_whitespace()
         .collect::<Vec<_>>()
         .join(" ")
@@ -156,11 +156,11 @@ fn cli_help_groups_options_and_displays_commands_at_desktop_and_phone_widths() {
         for long in [false, true] {
             let help = help_text(Cli::command(), width, long);
             for command in [
-                "ov peek TARGET [FILE] [OPTIONS]",
-                "ov pick [DIR] [OPTIONS]",
-                "ov fix-org-links [OPTIONS] [PATH...]",
-                "ov tmux-pick [OPTIONS]",
-                "Use ov peek --help, ov pick --help, ov tmux-pick --help or ov fix-org-links --help",
+                "pere peek TARGET [FILE] [OPTIONS]",
+                "pere pick [DIR] [OPTIONS]",
+                "pere fix-org-links [OPTIONS] [PATH...]",
+                "pere tmux-pick [OPTIONS]",
+                "Use pere peek --help, pere pick --help, pere tmux-pick --help or pere fix-org-links --help",
                 "Use ./peek, ./pick, ./tmux-pick or ./fix-org-links",
             ] {
                 assert!(
@@ -201,19 +201,19 @@ fn subcommand_help_uses_its_invocation_and_keeps_shared_options() {
     for width in [100, 54] {
         for long in [false, true] {
             let pick = help_text(super::PickCli::command(), width, long);
-            assert!(pick.contains("Usage: ov pick"), "{pick}");
+            assert!(pick.contains("Usage: pere pick"), "{pick}");
             assert!(pick.contains("--query"), "{pick}");
             assert!(pick.contains("--format"), "{pick}");
             let fix = help_text(super::FixOrgLinksCli::command(), width, long);
-            assert!(fix.contains("Usage: ov fix-org-links"), "{fix}");
+            assert!(fix.contains("Usage: pere fix-org-links"), "{fix}");
             assert!(fix.contains("--dry-run"), "{fix}");
             let peek = help_text(super::peek_command(), width, long);
             assert!(
-                peek.contains("Usage: ov peek TARGET [FILE] [OPTIONS]"),
+                peek.contains("Usage: pere peek TARGET [FILE] [OPTIONS]"),
                 "{peek}"
             );
             assert!(peek.contains("--jump"), "{peek}");
-            assert!(!peek.contains("ov pick [DIR]"), "{peek}");
+            assert!(!peek.contains("pere pick [DIR]"), "{peek}");
             assert!(peek.contains("Only an Org ID may omit FILE"), "{peek}");
             let peek_words = peek.split_whitespace().collect::<Vec<_>>().join(" ");
             assert!(
@@ -224,35 +224,36 @@ fn subcommand_help_uses_its_invocation_and_keeps_shared_options() {
     }
     for help_flag in ["-h", "--help"] {
         let peek_error =
-            super::parse_invocation(["ov", "peek", help_flag].map(std::ffi::OsString::from))
+            super::parse_invocation(["pere", "peek", help_flag].map(std::ffi::OsString::from))
                 .unwrap_err();
         assert_eq!(peek_error.kind(), clap::error::ErrorKind::DisplayHelp);
         assert!(peek_error
             .to_string()
-            .contains("Usage: ov peek TARGET [FILE] [OPTIONS]"));
+            .contains("Usage: pere peek TARGET [FILE] [OPTIONS]"));
     }
     for help_flag in ["-h", "--help"] {
         let error = super::parse_invocation(
-            ["ov", "peek", "42", "notes.org", help_flag].map(std::ffi::OsString::from),
+            ["pere", "peek", "42", "notes.org", help_flag].map(std::ffi::OsString::from),
         )
         .unwrap_err();
         assert_eq!(error.kind(), clap::error::ErrorKind::DisplayHelp);
         assert!(error
             .to_string()
-            .contains("Usage: ov peek TARGET [FILE] [OPTIONS]"));
+            .contains("Usage: pere peek TARGET [FILE] [OPTIONS]"));
     }
-    let (literal, peek) =
-        super::parse_invocation(["ov", "peek", "42", "--", "--help"].map(std::ffi::OsString::from))
-            .unwrap();
+    let (literal, peek) = super::parse_invocation(
+        ["pere", "peek", "42", "--", "--help"].map(std::ffi::OsString::from),
+    )
+    .unwrap();
     assert!(peek && literal.zoom);
     assert_eq!(literal.jump.as_deref(), Some("42"));
     assert_eq!(literal.files, [std::path::PathBuf::from("--help")]);
-    let pick_error = pick_invocation(&["ov", "pick", "--help"]).unwrap_err();
+    let pick_error = pick_invocation(&["pere", "pick", "--help"]).unwrap_err();
     assert_eq!(pick_error.kind(), clap::error::ErrorKind::DisplayHelp);
-    assert!(pick_error.to_string().contains("Usage: ov pick"));
-    let fix_error = super::FixOrgLinksCli::try_parse_from(["ov", "--help"]).unwrap_err();
+    assert!(pick_error.to_string().contains("Usage: pere pick"));
+    let fix_error = super::FixOrgLinksCli::try_parse_from(["pere", "--help"]).unwrap_err();
     assert_eq!(fix_error.kind(), clap::error::ErrorKind::DisplayHelp);
-    assert!(fix_error.to_string().contains("Usage: ov fix-org-links"));
+    assert!(fix_error.to_string().contains("Usage: pere fix-org-links"));
 }
 
 #[test]
@@ -274,7 +275,7 @@ fn file_location_admission_normalizes_all_paths_and_respects_explicit_targets() 
     assert_eq!((location.line, location.column), (2, 3));
     assert!(matches!(
         initial_target(
-            &Cli::try_parse_from(["ov", "x.org"]).unwrap(),
+            &Cli::try_parse_from(["pere", "x.org"]).unwrap(),
             Some(&location),
             false,
         )
@@ -283,7 +284,7 @@ fn file_location_admission_normalizes_all_paths_and_respects_explicit_targets() 
     ));
     assert!(matches!(
         initial_target(
-            &Cli::try_parse_from(["ov", "x.org", "--jump", "4"]).unwrap(),
+            &Cli::try_parse_from(["pere", "x.org", "--jump", "4"]).unwrap(),
             Some(&location),
             false,
         )
@@ -292,7 +293,7 @@ fn file_location_admission_normalizes_all_paths_and_respects_explicit_targets() 
     ));
     assert!(matches!(
         initial_target(
-            &Cli::try_parse_from(["ov", "x.org", "--search", "term"]).unwrap(),
+            &Cli::try_parse_from(["pere", "x.org", "--search", "term"]).unwrap(),
             Some(&location),
             false,
         )
@@ -300,7 +301,7 @@ fn file_location_admission_normalizes_all_paths_and_respects_explicit_targets() 
         Some(InitialTarget::Search(_))
     ));
     assert!(initial_target(
-        &Cli::try_parse_from(["ov", "x.org", "--print"]).unwrap(),
+        &Cli::try_parse_from(["pere", "x.org", "--print"]).unwrap(),
         Some(&location),
         true,
     )
@@ -315,7 +316,7 @@ fn file_location_admission_normalizes_all_paths_and_respects_explicit_targets() 
     });
     assert!(redirected.to_stdout);
     assert!(initial_target(
-        &Cli::try_parse_from(["ov", "x.org"]).unwrap(),
+        &Cli::try_parse_from(["pere", "x.org"]).unwrap(),
         Some(&location),
         redirected.to_stdout,
     )
@@ -363,7 +364,7 @@ fn pick_invocation(arguments: &[&str]) -> Result<Option<super::PickCli>, clap::E
 
 #[test]
 fn pick_has_its_own_options_and_reserves_only_the_first_literal_argument() {
-    let args = pick_invocation(&["ov", "pick"]).unwrap().unwrap();
+    let args = pick_invocation(&["pere", "pick"]).unwrap().unwrap();
     assert!(args.directory.is_none());
     assert!(args.query.is_empty());
     assert!(!args.single);
@@ -371,7 +372,7 @@ fn pick_has_its_own_options_and_reserves_only_the_first_literal_argument() {
     assert!(args.types.is_empty());
     assert!(args.height.is_none());
     let args = pick_invocation(&[
-        "ov",
+        "pere",
         "pick",
         "src",
         "--query",
@@ -387,7 +388,7 @@ fn pick_has_its_own_options_and_reserves_only_the_first_literal_argument() {
     assert!(args.single);
     assert!(matches!(args.format, super::PickFormat::Jsonl));
     let typed = pick_invocation(&[
-        "ov",
+        "pere",
         "pick",
         "--types",
         "directory,file",
@@ -401,23 +402,23 @@ fn pick_has_its_own_options_and_reserves_only_the_first_literal_argument() {
         [super::PickType::Directory, super::PickType::File]
     ));
     assert!(matches!(
-        pick_invocation(&["ov", "pick", "--format", "paths0"])
+        pick_invocation(&["pere", "pick", "--format", "paths0"])
             .unwrap()
             .unwrap()
             .format,
         super::PickFormat::Paths0
     ));
     for arguments in [
-        vec!["ov", "./pick"],
-        vec!["ov", "--", "pick"],
-        vec!["ov", "--plain", "pick"],
-        vec!["ov", "notes.org", "--name", "pick"],
+        vec!["pere", "./pick"],
+        vec!["pere", "--", "pick"],
+        vec!["pere", "--plain", "pick"],
+        vec!["pere", "notes.org", "--name", "pick"],
     ] {
         assert!(pick_invocation(&arguments).unwrap().is_none());
         assert!(invocation(&arguments).is_ok());
     }
     assert_eq!(
-        pick_invocation(&["ov", "pick", "--help"])
+        pick_invocation(&["pere", "pick", "--help"])
             .unwrap_err()
             .kind(),
         clap::error::ErrorKind::DisplayHelp
@@ -431,15 +432,15 @@ fn pick_parses_standalone_height_values_without_a_viewer_flag() {
         ("35%", crate::tui::terminal_region::Height::Percent(35)),
         ("auto", crate::tui::terminal_region::Height::Auto),
     ] {
-        let args = pick_invocation(&["ov", "pick", "--height", value])
+        let args = pick_invocation(&["pere", "pick", "--height", value])
             .unwrap()
             .unwrap();
         assert_eq!(args.height, Some(expected));
     }
     for value in ["0", "101%", "invalid"] {
-        assert!(pick_invocation(&["ov", "pick", "--height", value]).is_err());
+        assert!(pick_invocation(&["pere", "pick", "--height", value]).is_err());
     }
-    assert!(pick_invocation(&["ov", "pick", "--height"]).is_err());
+    assert!(pick_invocation(&["pere", "pick", "--height"]).is_err());
 }
 
 #[test]
@@ -459,11 +460,11 @@ fn pick_rejects_viewer_options_multiple_directories_and_unknown_formats() {
         "--mime",
         "--source-context",
     ] {
-        assert!(pick_invocation(&["ov", "pick", flag]).is_err(), "{flag}");
+        assert!(pick_invocation(&["pere", "pick", flag]).is_err(), "{flag}");
     }
-    assert!(pick_invocation(&["ov", "pick", "one", "two"]).is_err());
-    assert!(pick_invocation(&["ov", "pick", "--format", "csv"]).is_err());
-    assert!(pick_invocation(&["ov", "pick", "--types", "other"]).is_err());
+    assert!(pick_invocation(&["pere", "pick", "one", "two"]).is_err());
+    assert!(pick_invocation(&["pere", "pick", "--format", "csv"]).is_err());
+    assert!(pick_invocation(&["pere", "pick", "--types", "other"]).is_err());
 }
 
 #[test]
@@ -476,7 +477,7 @@ fn pick_directory_resolution_retains_raw_lookup_spelling() {
         fixture.path().join("alias"),
     )
     .unwrap();
-    let args = pick_invocation(&["ov", "pick", "alias/.."])
+    let args = pick_invocation(&["pere", "pick", "alias/.."])
         .unwrap()
         .unwrap();
     let launch = args.launch(fixture.path()).unwrap();
@@ -491,18 +492,18 @@ fn pick_directory_resolution_retains_raw_lookup_spelling() {
         std::fs::canonicalize(&root).unwrap(),
         fixture.path().join("actual")
     );
-    assert!(pick_invocation(&["ov", "pick", "file.txt"])
+    assert!(pick_invocation(&["pere", "pick", "file.txt"])
         .unwrap()
         .unwrap()
         .launch(fixture.path())
         .is_err());
-    assert!(pick_invocation(&["ov", "pick", "-"])
+    assert!(pick_invocation(&["pere", "pick", "-"])
         .unwrap()
         .unwrap()
         .launch(fixture.path())
         .is_err());
     let raw_name = std::ffi::OsString::from_vec(b"raw-\xff".to_vec());
-    let args = super::parse_pick_invocation(&["ov".into(), "pick".into(), raw_name.clone()])
+    let args = super::parse_pick_invocation(&["pere".into(), "pick".into(), raw_name.clone()])
         .unwrap()
         .unwrap();
     assert_eq!(args.directory.unwrap().as_os_str(), raw_name);
@@ -519,9 +520,9 @@ fn peek_delegates_target_and_output_options() {
         "<<anchor>>",
     ] {
         for flag in ["--print", "--plain", "--pretty", "--zoom"] {
-            let (args, peek) = invocation(&["ov", "peek", target, "notes.org", flag]).unwrap();
+            let (args, peek) = invocation(&["pere", "peek", target, "notes.org", flag]).unwrap();
             let existing =
-                Cli::try_parse_from(["ov", "notes.org", "--jump", target, "--zoom", flag]);
+                Cli::try_parse_from(["pere", "notes.org", "--jump", target, "--zoom", flag]);
             // A redundant --zoom is accepted by peek without injecting a duplicate.
             assert!(peek);
             assert!(args.zoom);
@@ -545,7 +546,7 @@ fn peek_delegates_target_and_output_options() {
         }
     }
     for terminal in [false, true] {
-        let (args, _) = invocation(&["ov", "peek", "heading:Review", "notes.org"]).unwrap();
+        let (args, _) = invocation(&["pere", "peek", "heading:Review", "notes.org"]).unwrap();
         assert_eq!(
             output_style(OutputChoice {
                 print: args.print,
@@ -563,40 +564,40 @@ fn peek_delegates_target_and_output_options() {
 #[test]
 fn peek_errors_and_literal_paths_keep_invocations_distinct() {
     for arguments in [
-        vec!["ov", "peek"],
-        vec!["ov", "peek", "--plain"],
-        vec!["ov", "peek", "x", "a.org", "--search", "query"],
-        vec!["ov", "peek", "x", "a.org", "--bench"],
-        vec!["ov", "peek", "x", "a.org", "--jump", "y"],
+        vec!["pere", "peek"],
+        vec!["pere", "peek", "--plain"],
+        vec!["pere", "peek", "x", "a.org", "--search", "query"],
+        vec!["pere", "peek", "x", "a.org", "--bench"],
+        vec!["pere", "peek", "x", "a.org", "--jump", "y"],
     ] {
         let error = invocation(&arguments).unwrap_err();
         assert!(
             error
                 .to_string()
-                .contains("Usage: ov peek TARGET [FILE] [OPTIONS]"),
+                .contains("Usage: pere peek TARGET [FILE] [OPTIONS]"),
             "{arguments:?}: {error}"
         );
     }
     assert_eq!(
-        invocation(&["ov", "peek", "--help"]).unwrap_err().kind(),
+        invocation(&["pere", "peek", "--help"]).unwrap_err().kind(),
         clap::error::ErrorKind::DisplayHelp
     );
     for arguments in [
-        vec!["ov", "./peek"],
-        vec!["ov", "--", "peek"],
-        vec!["ov", "--plain", "peek"],
-        vec!["ov", "notes.org", "--name", "peek"],
+        vec!["pere", "./peek"],
+        vec!["pere", "--", "peek"],
+        vec!["pere", "--plain", "peek"],
+        vec!["pere", "notes.org", "--name", "peek"],
     ] {
         assert!(!invocation(&arguments).unwrap().1);
     }
     for arguments in [
-        vec!["ov", "peek", "heading:Review"],
-        vec!["ov", "peek", "line:0", "notes.org"],
-        vec!["ov", "peek", "id:"],
-        vec!["ov", "peek", "", "notes.org"],
-        vec!["ov", "peek", "heading:", "notes.org"],
-        vec!["ov", "peek", "<<>>", "notes.org"],
-        vec!["ov", "peek", "x", "a.org", "b.org"],
+        vec!["pere", "peek", "heading:Review"],
+        vec!["pere", "peek", "line:0", "notes.org"],
+        vec!["pere", "peek", "id:"],
+        vec!["pere", "peek", "", "notes.org"],
+        vec!["pere", "peek", "heading:", "notes.org"],
+        vec!["pere", "peek", "<<>>", "notes.org"],
+        vec!["pere", "peek", "x", "a.org", "b.org"],
     ] {
         let (mut args, _) = invocation(&arguments).unwrap();
         assert!(
@@ -607,7 +608,7 @@ fn peek_errors_and_literal_paths_keep_invocations_distinct() {
     use std::os::unix::ffi::OsStringExt;
     let file = std::ffi::OsString::from_vec(b"notes-\xff.org".to_vec());
     let (args, _) = super::parse_invocation([
-        "ov".into(),
+        "pere".into(),
         "peek".into(),
         "line:1".into(),
         file.clone(),
@@ -620,9 +621,9 @@ fn peek_errors_and_literal_paths_keep_invocations_distinct() {
 #[test]
 fn peek_stdin_forms_share_normalization_and_reject_named_files() {
     let inputs = [
-        vec!["ov", "peek", "heading:Review", "--stdin", "--plain"],
-        vec!["ov", "peek", "heading:Review", "-", "--plain"],
-        vec!["ov", "peek", "heading:Review", "-", "--stdin", "--plain"],
+        vec!["pere", "peek", "heading:Review", "--stdin", "--plain"],
+        vec!["pere", "peek", "heading:Review", "-", "--plain"],
+        vec!["pere", "peek", "heading:Review", "-", "--stdin", "--plain"],
     ];
     for input in inputs {
         let (mut args, peek) = invocation(&input).unwrap();
@@ -634,7 +635,7 @@ fn peek_stdin_forms_share_normalization_and_reject_named_files() {
         assert!(args.zoom && args.plain);
     }
     let (mut args, _) =
-        invocation(&["ov", "peek", "heading:Review", "notes.org", "--stdin"]).unwrap();
+        invocation(&["pere", "peek", "heading:Review", "notes.org", "--stdin"]).unwrap();
     assert_eq!(
         args.normalize_stdin().unwrap_err(),
         "--stdin cannot be combined with a FILE (use one or the other)"
@@ -656,7 +657,7 @@ fn file_free_peek_uses_git_root_and_existing_id_resolution() {
     ]);
     let nested = fixture.path().join("subdir/child");
     for directory in [fixture.path(), nested.as_path()] {
-        let (mut args, _) = invocation(&["ov", "peek", "id:org:example"]).unwrap();
+        let (mut args, _) = invocation(&["pere", "peek", "id:org:example"]).unwrap();
         args.peek_input(directory).unwrap();
         assert_eq!(args.files, [fixture.path().to_owned()]);
         let target = InitialTarget::Jump(JumpTarget::Id("org:example".into()));
@@ -674,7 +675,7 @@ fn file_free_peek_uses_git_root_and_existing_id_resolution() {
     assert_eq!(super::peek_search_root(&nested), fixture.path());
     let outside = FixtureDir::new(&[("nested/file.org", document)]);
     assert_eq!(super::peek_search_root(outside.path()), outside.path());
-    let (mut explicit, _) = invocation(&["ov", "peek", "id:org:example", "subdir"]).unwrap();
+    let (mut explicit, _) = invocation(&["pere", "peek", "id:org:example", "subdir"]).unwrap();
     explicit.peek_input(fixture.path()).unwrap();
     assert_eq!(explicit.files, [std::path::PathBuf::from("subdir")]);
 }
@@ -682,7 +683,7 @@ fn file_free_peek_uses_git_root_and_existing_id_resolution() {
 #[test]
 fn multiple_files_preserve_arguments_and_target_the_first_file() {
     let args = Cli::try_parse_from([
-        "ov", "one.org", "two.md", "three.rs", "--jump", "line:3", "--zoom",
+        "pere", "one.org", "two.md", "three.rs", "--jump", "line:3", "--zoom",
     ])
     .unwrap();
     assert_eq!(
@@ -692,7 +693,7 @@ fn multiple_files_preserve_arguments_and_target_the_first_file() {
     assert_eq!(args.multiple_files_error(), Ok(()));
     assert_eq!(args.jump.as_deref(), Some("line:3"));
     assert!(args.zoom);
-    let args = Cli::try_parse_from(["ov", "one.org", "two.md", "--search", "body"]).unwrap();
+    let args = Cli::try_parse_from(["pere", "one.org", "two.md", "--search", "body"]).unwrap();
     assert_eq!(args.multiple_files_error(), Ok(()));
     assert_eq!(args.search.as_deref(), Some("body"));
 }
@@ -700,14 +701,14 @@ fn multiple_files_preserve_arguments_and_target_the_first_file() {
 #[test]
 fn multiple_files_reject_stdout_and_stdin_combinations() {
     for flag in ["--print", "--plain", "--pretty", "--tree", "--bench"] {
-        let args = Cli::try_parse_from(["ov", "one.org", "two.md", flag]).unwrap();
+        let args = Cli::try_parse_from(["pere", "one.org", "two.md", flag]).unwrap();
         assert!(args
             .multiple_files_error()
             .unwrap_err()
             .contains("interactive viewer"));
     }
     for files in [["-", "two.md"], ["one.org", "-"]] {
-        let args = Cli::try_parse_from(["ov", files[0], files[1]]).unwrap();
+        let args = Cli::try_parse_from(["pere", files[0], files[1]]).unwrap();
         assert!(args
             .multiple_files_error()
             .unwrap_err()
@@ -761,7 +762,7 @@ fn output_style_follows_the_decision_table() {
 #[test]
 fn a_directory_needs_a_terminal_and_no_output_flags() {
     let parse = |flags: &[&str]| {
-        let mut args = vec!["ov", "notes"];
+        let mut args = vec!["pere", "notes"];
         args.extend_from_slice(flags);
         Cli::try_parse_from(args).unwrap()
     };
@@ -785,14 +786,14 @@ fn a_directory_needs_a_terminal_and_no_output_flags() {
 
 #[test]
 fn plain_and_pretty_conflict_and_no_pretty_is_plain() {
-    assert!(Cli::try_parse_from(["ov", "a.org", "--plain", "--pretty"]).is_err());
-    assert!(Cli::try_parse_from(["ov", "a.org", "--no-pretty", "--pretty"]).is_err());
+    assert!(Cli::try_parse_from(["pere", "a.org", "--plain", "--pretty"]).is_err());
+    assert!(Cli::try_parse_from(["pere", "a.org", "--no-pretty", "--pretty"]).is_err());
     assert!(
-        Cli::try_parse_from(["ov", "a.org", "--no-pretty"])
+        Cli::try_parse_from(["pere", "a.org", "--no-pretty"])
             .unwrap()
             .plain
     );
-    assert!(Cli::try_parse_from(["ov", "a.org", "--tui", "--pretty"]).is_err());
+    assert!(Cli::try_parse_from(["pere", "a.org", "--tui", "--pretty"]).is_err());
 }
 
 #[test]
@@ -800,33 +801,36 @@ fn fps_policy_is_explicit_for_every_interactive_cli_route() {
     for policy in ["none", "no", "auto", "30", "60", "120"] {
         let expected = policy.parse::<crate::tui::FpsPolicy>().unwrap();
         for mut arguments in [
-            vec!["ov"],
-            vec!["ov", "notes.org"],
-            vec!["ov", "source.rs", "--tui"],
-            vec!["ov", "directory/"],
-            vec!["ov", "--frontend-fd", "3", "cards:C1"],
+            vec!["pere"],
+            vec!["pere", "notes.org"],
+            vec!["pere", "source.rs", "--tui"],
+            vec!["pere", "directory/"],
+            vec!["pere", "--frontend-fd", "3", "cards:C1"],
         ] {
             arguments.extend(["--fps", policy]);
             assert_eq!(Cli::try_parse_from(arguments).unwrap().fps, Some(expected));
         }
         assert_eq!(
-            super::PickCli::try_parse_from(["ov pick", "--fps", policy])
+            super::PickCli::try_parse_from(["pere pick", "--fps", policy])
                 .unwrap()
                 .fps,
             Some(expected)
         );
     }
-    assert_eq!(Cli::try_parse_from(["ov", "notes.org"]).unwrap().fps, None);
     assert_eq!(
-        super::PickCli::try_parse_from(["ov pick"]).unwrap().fps,
+        Cli::try_parse_from(["pere", "notes.org"]).unwrap().fps,
+        None
+    );
+    assert_eq!(
+        super::PickCli::try_parse_from(["pere pick"]).unwrap().fps,
         None
     );
     for invalid in ["0", "240", "unrestricted", "fast"] {
-        assert!(Cli::try_parse_from(["ov", "--fps", invalid]).is_err());
-        assert!(super::PickCli::try_parse_from(["ov pick", "--fps", invalid]).is_err());
+        assert!(Cli::try_parse_from(["pere", "--fps", invalid]).is_err());
+        assert!(super::PickCli::try_parse_from(["pere pick", "--fps", invalid]).is_err());
     }
     for incompatible in ["--print", "--plain", "--pretty", "--tree", "--bench"] {
-        assert!(Cli::try_parse_from(["ov", "notes.org", "--fps", "auto", incompatible]).is_err());
+        assert!(Cli::try_parse_from(["pere", "notes.org", "--fps", "auto", incompatible]).is_err());
     }
 }
 
@@ -834,30 +838,30 @@ fn fps_policy_is_explicit_for_every_interactive_cli_route() {
 fn escape_time_flag_accepts_zero_through_one_thousand_on_viewer_and_pick() {
     for value in ["0", "10", "1000"] {
         assert_eq!(
-            Cli::try_parse_from(["ov", "notes.org", "--escape-time", value])
+            Cli::try_parse_from(["pere", "notes.org", "--escape-time", value])
                 .unwrap()
                 .escape_time,
             Some(value.parse().unwrap())
         );
         assert_eq!(
-            super::PickCli::try_parse_from(["ov pick", "--escape-time", value])
+            super::PickCli::try_parse_from(["pere pick", "--escape-time", value])
                 .unwrap()
                 .escape_time,
             Some(value.parse().unwrap())
         );
     }
     for value in ["-1", "1001", "nope"] {
-        assert!(Cli::try_parse_from(["ov", "notes.org", "--escape-time", value]).is_err());
-        assert!(super::PickCli::try_parse_from(["ov pick", "--escape-time", value]).is_err());
+        assert!(Cli::try_parse_from(["pere", "notes.org", "--escape-time", value]).is_err());
+        assert!(super::PickCli::try_parse_from(["pere pick", "--escape-time", value]).is_err());
     }
     assert_eq!(
-        Cli::try_parse_from(["ov", "notes.org"])
+        Cli::try_parse_from(["pere", "notes.org"])
             .unwrap()
             .escape_time,
         None
     );
     assert_eq!(
-        super::PickCli::try_parse_from(["ov pick"])
+        super::PickCli::try_parse_from(["pere pick"])
             .unwrap()
             .escape_time,
         None
@@ -866,35 +870,35 @@ fn escape_time_flag_accepts_zero_through_one_thousand_on_viewer_and_pick() {
 
 #[test]
 fn standalone_invocation_and_interactive_flags_remain_available() {
-    assert!(Cli::try_parse_from(["ov"]).unwrap().files.is_empty());
-    let args = Cli::try_parse_from(["ov", "example.org", "--bench"]).unwrap();
+    assert!(Cli::try_parse_from(["pere"]).unwrap().files.is_empty());
+    let args = Cli::try_parse_from(["pere", "example.org", "--bench"]).unwrap();
     assert_eq!(args.bench, Some(1000));
-    assert!(Cli::try_parse_from(["ov", "example.org", "--tui", "--plain"]).is_err());
+    assert!(Cli::try_parse_from(["pere", "example.org", "--tui", "--plain"]).is_err());
     assert_eq!(
-        Cli::try_parse_from(["ov", "example.org", "--jump", "line:42"])
+        Cli::try_parse_from(["pere", "example.org", "--jump", "line:42"])
             .unwrap()
             .jump
             .as_deref(),
         Some("line:42")
     );
     assert_eq!(
-        Cli::try_parse_from(["ov", "example.org", "--search", "needle"])
+        Cli::try_parse_from(["pere", "example.org", "--search", "needle"])
             .unwrap()
             .search
             .as_deref(),
         Some("needle")
     );
     assert!(
-        Cli::try_parse_from(["ov", "example.org", "--jump", "42", "--search", "needle"]).is_err()
+        Cli::try_parse_from(["pere", "example.org", "--jump", "42", "--search", "needle"]).is_err()
     );
     assert!(
-        Cli::try_parse_from(["ov", "example.org", "--tree"])
+        Cli::try_parse_from(["pere", "example.org", "--tree"])
             .unwrap()
             .tree
     );
     assert!(
         Cli::try_parse_from([
-            "ov",
+            "pere",
             "example.org",
             "--jump",
             "id:org:abc",
@@ -904,10 +908,10 @@ fn standalone_invocation_and_interactive_flags_remain_available() {
         .unwrap()
         .zoom
     );
-    assert!(Cli::try_parse_from(["ov", "example.org", "--zoom"]).is_err());
-    assert!(Cli::try_parse_from(["ov", "example.org", "--tree", "--tui"]).is_err());
+    assert!(Cli::try_parse_from(["pere", "example.org", "--zoom"]).is_err());
+    assert!(Cli::try_parse_from(["pere", "example.org", "--tree", "--tui"]).is_err());
     let fill = Cli::try_parse_from([
-        "ov",
+        "pere",
         "example.md",
         "--fill-column",
         "90",
@@ -919,7 +923,7 @@ fn standalone_invocation_and_interactive_flags_remain_available() {
         (fill.fill_column, fill.markdown_fill_column),
         (Some(90), Some(72))
     );
-    assert!(Cli::try_parse_from(["ov", "example.org", "--org-fill-column", "19"]).is_err());
+    assert!(Cli::try_parse_from(["pere", "example.org", "--org-fill-column", "19"]).is_err());
 }
 #[test]
 fn frontend_arguments_reject_silently_ignored_options() {
@@ -930,13 +934,13 @@ fn frontend_arguments_reject_silently_ignored_options() {
         "--markdown-fill-column",
     ] {
         assert!(
-            Cli::try_parse_from(["ov", "--frontend-fd", "3", option, "80", "cards:C1"]).is_err()
+            Cli::try_parse_from(["pere", "--frontend-fd", "3", option, "80", "cards:C1"]).is_err()
         );
     }
-    let args = Cli::try_parse_from(["ov", "--frontend-fd", "3", "cards:C1", "cards:C2"]).unwrap();
+    let args = Cli::try_parse_from(["pere", "--frontend-fd", "3", "cards:C1", "cards:C2"]).unwrap();
     assert!(args.frontend_error(false).is_some());
     let printed = Cli::try_parse_from([
-        "ov",
+        "pere",
         "--frontend-fd",
         "3",
         "--pretty",
@@ -945,7 +949,7 @@ fn frontend_arguments_reject_silently_ignored_options() {
     ])
     .unwrap();
     assert!(printed.frontend_error(false).is_some());
-    let args = Cli::try_parse_from(["ov", "--frontend-fd", "3", "cards:C1"]).unwrap();
+    let args = Cli::try_parse_from(["pere", "--frontend-fd", "3", "cards:C1"]).unwrap();
     assert!(args.frontend_error(true).is_some());
     assert!(args.frontend_error(false).is_none());
 }

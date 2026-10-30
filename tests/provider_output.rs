@@ -121,7 +121,7 @@ fn socket_original_context_supplies_query_metadata_without_packet_coordinates() 
     let path = std::env::current_dir()
         .unwrap()
         .join("original-context.org");
-    let packet = "* Packet\n#+BEGIN: ov-query :scope file :entries files :query \"(= CARD_ID $CARD_ID)\" :format table :columns \"@title,CARD_ID\"\nstale rows\n#+END:\n";
+    let packet = "* Packet\n#+BEGIN: pere-query :scope file :entries files :query \"(= CARD_ID $CARD_ID)\" :format table :columns \"@title,CARD_ID\"\nstale rows\n#+END:\n";
     let (output, messages) = socket_output(
         json!({
             "test:packet.org": {"text": packet, "name": "", "mime": "text/org",

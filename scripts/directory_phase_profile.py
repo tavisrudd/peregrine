@@ -27,7 +27,7 @@ import tempfile
 
 from directory_tree_fixture import prepare_cached
 
-CACHE = Path.home() / ".cache/org-view"
+CACHE = Path.home() / ".cache/peregrine"
 CORE_TEST = "directory::profile_harness::profile_from_environment"
 PROVIDER_TEST = "tui::entry_view::profile_harness::directory_provider_profile_harness"
 
@@ -65,18 +65,18 @@ def selected_path(fixture: dict, selection: str) -> str:
 
 def run_case(binary: Path, fixture: dict, columns: int, cpu: int, policy: dict,
              query: str = "", selection: str = "none") -> dict:
-    env = {**policy, "OV_DIRECTORY_PROFILE_ROOT": fixture["root"],
-           "OV_DIRECTORY_PROFILE_COLS": str(columns), "OV_DIRECTORY_PROFILE_ROWS": "30",
-           "OV_DIRECTORY_PROFILE_FILES": str(fixture["accepted_files"])}
+    env = {**policy, "PERE_DIRECTORY_PROFILE_ROOT": fixture["root"],
+           "PERE_DIRECTORY_PROFILE_COLS": str(columns), "PERE_DIRECTORY_PROFILE_ROWS": "30",
+           "PERE_DIRECTORY_PROFILE_FILES": str(fixture["accepted_files"])}
     provider = record(binary, PROVIDER_TEST, "DIRECTORY_PROVIDER_PROFILE ", env, cpu)
-    env["OV_DIRECTORY_PROFILE_COLS"] = str(provider["tree_columns"])
-    env["OV_DIRECTORY_PROFILE_ROWS"] = str(provider["tree_rows"])
+    env["PERE_DIRECTORY_PROFILE_COLS"] = str(provider["tree_columns"])
+    env["PERE_DIRECTORY_PROFILE_ROWS"] = str(provider["tree_rows"])
     selected = selected_path(fixture, selection)
     if query:
-        env["OV_DIRECTORY_PROFILE_QUERY"] = query
+        env["PERE_DIRECTORY_PROFILE_QUERY"] = query
     if selected:
-        env["OV_DIRECTORY_PROFILE_SELECTED"] = selected
-    core = record(binary, CORE_TEST, "OV_DIRECTORY_PROFILE_JSON=", env, cpu)
+        env["PERE_DIRECTORY_PROFILE_SELECTED"] = selected
+    core = record(binary, CORE_TEST, "PERE_DIRECTORY_PROFILE_JSON=", env, cpu)
     # Only the empty query accepts every node; the provider profiles it always.
     if (core["facts"]["accepted_directories"] != fixture["accepted_directories"]
             or (not query and core["summary"]["matched"] != fixture["accepted_nodes"])
@@ -198,9 +198,9 @@ def main() -> None:
             if args.syscalls:
                 for fixture in (fixtures[0], fixtures[-1]):
                     trace = args.output.with_name(f"{args.output.stem}-{fixture['accepted_files']}-syscalls.txt")
-                    env = {**policy, "OV_DIRECTORY_PROFILE_ROOT": fixture["root"],
-                           "OV_DIRECTORY_PROFILE_COLS": "40", "OV_DIRECTORY_PROFILE_ROWS": "27",
-                           "OV_DIRECTORY_PROFILE_FILES": str(fixture["accepted_files"])}
+                    env = {**policy, "PERE_DIRECTORY_PROFILE_ROOT": fixture["root"],
+                           "PERE_DIRECTORY_PROFILE_COLS": "40", "PERE_DIRECTORY_PROFILE_ROWS": "27",
+                           "PERE_DIRECTORY_PROFILE_FILES": str(fixture["accepted_files"])}
                     command = ["setarch", "-R", "taskset", "-c", str(args.cpu), "choom", "-n", "1000", "--",
                                "strace", "-f", "-c", "-o", str(trace), str(binary),
                                "--ignored", "--exact", CORE_TEST, "--nocapture", "--test-threads=1"]

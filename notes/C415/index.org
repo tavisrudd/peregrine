@@ -4,7 +4,7 @@
 :LANE:     org-view
 :TODO_STATE: TODO
 :MODE:     CONTRACT
-:ORIGIN:   User request: audit all ov environment reads; resolve settings once during startup and pass explicit state through hot paths.
+:ORIGIN:   User request: audit all pere environment reads; resolve settings once during startup and pass explicit state through hot paths.
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
 :ID: org:01a11826-c3fb-73f7-8d5f-a9d3338fe0fb
@@ -20,7 +20,7 @@
 :ADDED: [2026-10-07 Wed 13:55]
 :END:
 
-Every environment setting used by ov must be resolved once during startup,
+Every environment setting used by pere must be resolved once during startup,
 then passed as explicit state. Input, drawing, polling and other hot loops must
 not look up environment values, including diagnostic switches.
 
@@ -30,7 +30,7 @@ not look up environment values, including diagnostic switches.
 :ADDED: [2026-10-07 Wed 13:55]
 :END:
 
-Allowed paths are ov environment consumers in src/ and crates/, their shared
+Allowed paths are pere environment consumers in src/ and crates/, their shared
 startup and configuration interfaces, affected tests and routed documentation.
 Audit production reads and distinguish test-only harness settings. The gate is
 an inventory tied to source locations, migration of runtime lookups into startup

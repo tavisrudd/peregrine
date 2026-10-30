@@ -6,8 +6,8 @@ synchronized frames with pyte. Two times are reported from process launch:
 target_ms, the first frame showing the target line's text, and styled_ms, the
 first frame where that line's keyword and name have different foreground
 colours. With --stages, each run then asks for an interaction statistics dump
-and reports the startup's named stage spans (=ov.stage.name=) and worker tasks
-(=ov.task.name=) as milliseconds from launch. With --settle-ms, each run then
+and reports the startup's named stage spans (=pere.stage.name=) and worker tasks
+(=pere.task.name=) as milliseconds from launch. With --settle-ms, each run then
 keeps reading frames for that long and reports the peak resident memory after
 it (settled_rss_kb, so background parsing is included) and how many screen
 lines with unchanged text changed colour (recoloured_lines), the sign of
@@ -18,20 +18,20 @@ acceptance number. Arms are interleaved round by round and each round uses a
 fresh state directory, so every launch is cold.
 
 Fixtures come from Git, written under --root (default: deep-open-timing in the
-fixture directory, ~/.cache/org-view-fixtures or OV_FIXTURE_CACHE): big.rs is
+fixture directory, ~/.cache/peregrine-fixtures or PERE_FIXTURE_CACHE): big.rs is
 src/tui/source_view.rs at FIXTURE_REV, huge.rs is four copies of it, and mode.rs
 is src/mode.rs at MODE_REV, a small file whose startup should be near the
 non-TTY peek time. They are written only when a file or the fixtures.json stamp
 is missing or names other revisions; a run that finds them writes nothing
-there. Per-run home directories go under OV_PERF_CACHE (default
-~/.cache/org-view) in tmp/ and are removed after each run.
+there. Per-run home directories go under PERE_PERF_CACHE (default
+~/.cache/peregrine) in tmp/ and are removed after each run.
 
 Needs pyte; run it through the repository's Nix Python, for example:
 
     nix shell --impure --expr \
       'with import <nixpkgs> {}; python3.withPackages (p: [ p.pyte ])' \
       --command choom -n 1000 -- python3 scripts/deep_open_timing.py \
-      --binary target/release/org-view --rounds 5
+      --binary target/release/pere --rounds 5
 
 No build is started.
 """
@@ -147,7 +147,7 @@ def stage_spans(report: dict) -> list[list]:
     named = []
     for span in spans:
         for attribute in span["attributes"]:
-            if attribute["key"] in ("ov.stage.name", "ov.task.name"):
+            if attribute["key"] in ("pere.stage.name", "pere.task.name"):
                 named.append((attribute["value"]["stringValue"],
                               int(span["startTimeUnixNano"]), int(span["endTimeUnixNano"])))
     if not named:
@@ -159,7 +159,7 @@ def stage_spans(report: dict) -> list[list]:
 
 def run_case(binary: Path, root: Path, case: tuple, timeout: float,
              stages: bool = False, settle_ms: float = 0) -> dict:
-    scratch = Path(os.environ.get("OV_PERF_CACHE", Path.home() / ".cache/org-view")) / "tmp"
+    scratch = Path(os.environ.get("PERE_PERF_CACHE", Path.home() / ".cache/peregrine")) / "tmp"
     scratch.mkdir(parents=True, exist_ok=True)
     home = Path(tempfile.mkdtemp(prefix=f"{case[0]}-", dir=scratch))
     try:

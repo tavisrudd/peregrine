@@ -250,7 +250,7 @@ const AREAS: &[Area] = &[
     },
     Area {
         title: "Selection collector",
-        intro: "M-x core/picker-mode toggles multi-selection in an ordinary entry window. TAB toggles the focused target and advances; M-RET collects its file. Filtering and root navigation retain the collection. In ov pick, Enter validates and returns the collection, or the focused target when empty; Escape cancels without results. Directories remain navigation actions. core/picker-accept and core/picker-cancel provide named invocation commands.",
+        intro: "M-x core/picker-mode toggles multi-selection in an ordinary entry window. TAB toggles the focused target and advances; M-RET collects its file. Filtering and root navigation retain the collection. In pere pick, Enter validates and returns the collection, or the focused target when empty; Escape cancels without results. Directories remain navigation actions. core/picker-accept and core/picker-cancel provide named invocation commands.",
         commands: &[Command::PickerMode],
         mode: Some(Mode::Picker),
     },
@@ -262,7 +262,7 @@ const AREAS: &[Area] = &[
     },
     Area {
         title: "Zoxide directories",
-        intro: "M-z opens an ordered directory tree from the zoxide database, which ov reads itself. Shared ancestors collapse; amber names mark Git project roots. C-s and C-r step to the next and previous query match, skipping connecting directory rows. Enter chooses a leaf immediately. On a shared stem, Enter narrows first; a second consecutive Enter chooses the stem itself. Query edits and navigation reset that sequence. C-l restores the previous scope, query and focus. M-p filters to Git project roots. Selection uses the existing directory preview. Choosing a directory starts a fresh directory or file listing there. Escape or C-g keeps the invoking view. The zoxide executable is needed only for database formats ov cannot read.",
+        intro: "M-z opens an ordered directory tree from the zoxide database, which pere reads itself. Shared ancestors collapse; amber names mark Git project roots. C-s and C-r step to the next and previous query match, skipping connecting directory rows. Enter chooses a leaf immediately. On a shared stem, Enter narrows first; a second consecutive Enter chooses the stem itself. Query edits and navigation reset that sequence. C-l restores the previous scope, query and focus. M-p filters to Git project roots. Selection uses the existing directory preview. Choosing a directory starts a fresh directory or file listing there. Escape or C-g keeps the invoking view. The zoxide executable is needed only for database formats pere cannot read.",
         commands: &[Command::ZoxideJump, Command::ZoxideProjects, Command::EntryParent],
         mode: None,
     },
@@ -292,7 +292,7 @@ const AREAS: &[Area] = &[
     },
     Area {
         title: "Survey mode",
-        intro: "core/survey-mode answers the checkbox list items of an Org buffer and writes each answer to the file at once: the checkbox is ticked, → yes, → no or → other: TEXT ends the item's text and the heading's [n/m] or [n%] cookie is updated. A file with #+ov_survey: t starts in it; M-x core/survey-mode toggles it. The modeline shows Survey with the answered and total questions. Links work as usual.",
+        intro: "core/survey-mode answers the checkbox list items of an Org buffer and writes each answer to the file at once: the checkbox is ticked, → yes, → no or → other: TEXT ends the item's text and the heading's [n/m] or [n%] cookie is updated. A file with #+pere_survey: t starts in it; M-x core/survey-mode toggles it. The modeline shows Survey with the answered and total questions. Links work as usual.",
         commands: &[Command::SurveyMode],
         mode: Some(Mode::Survey),
     },
@@ -578,7 +578,7 @@ fn about(keymap: &Keymap, mode: &'static MajorMode) -> OrgNode {
     let key = |command| keys_of(keymap, help_mode, command);
     let mut node = OrgNode::new(None, "About this buffer");
     let what = format!(
-        "Every key org-view binds, read from its key bindings when this buffer was made: first the keys of the {} buffer help was opened from, then the keys every buffer has, by area.",
+        "Every key peregrine binds, read from its key bindings when this buffer was made: first the keys of the {} buffer help was opened from, then the keys every buffer has, by area.",
         mode.label
     );
     let how = format!(
@@ -677,8 +677,8 @@ fn mode_section(
 }
 
 /// Where the README is installed, relative to the directory of the
-/// executable: the Nix package puts it at `$out/share/doc/org-view/`.
-const INSTALLED_README: &str = "../share/doc/org-view/README.md";
+/// executable: the Nix package puts it at `$out/share/doc/peregrine/`.
+const INSTALLED_README: &str = "../share/doc/peregrine/README.md";
 
 /// The README to link: the copy installed beside the executable, else the
 /// one in the checkout the executable was built from. `exe_dir` is the

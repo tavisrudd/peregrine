@@ -80,7 +80,7 @@ class BurstViewer(TimingViewer):
         self.active_frames = None
         faces = Path(args[3]) / "faces.toml"
         faces.write_text("[faces]\nhl-line = { bg = '#262626' }\n")
-        kwargs["extra_env"] = {**kwargs.get("extra_env", {}), "OV_FACES": str(faces)}
+        kwargs["extra_env"] = {**kwargs.get("extra_env", {}), "PERE_FACES": str(faces)}
         super().__init__(*args, **kwargs)
         context = multiprocessing.get_context("fork")
         self.raw_queue = context.Queue(maxsize=RAW_QUEUE_CHUNKS)

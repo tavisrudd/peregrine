@@ -87,14 +87,14 @@ impl Provider {
         settings: Settings,
     ) -> Result<Arc<Self>, String> {
         let set = |name| var(name).filter(|value| !value.trim().is_empty());
-        let command = set("OV_EDITOR")
+        let command = set("PERE_EDITOR")
             .or_else(|| set("FZFX_EDITOR"))
             .or_else(|| set("EDITOR"))
             .unwrap_or_else(|| super::DEFAULT_EDITOR.into());
         let style = set("FZFX_EDITOR_HANDLE_POS_ARGS_LIKE");
         let launch = editor_launch(
             |name| match name {
-                "OV_EDITOR" => Some(command.clone()),
+                "PERE_EDITOR" => Some(command.clone()),
                 "FZFX_EDITOR_HANDLE_POS_ARGS_LIKE" => style.clone(),
                 _ => None,
             },
@@ -126,7 +126,7 @@ impl Provider {
         }
         let mut launch = editor_launch(
             |name| match name {
-                "OV_EDITOR" => Some(self.command.clone()),
+                "PERE_EDITOR" => Some(self.command.clone()),
                 "FZFX_EDITOR_HANDLE_POS_ARGS_LIKE" => self.style.clone(),
                 _ => None,
             },
@@ -155,7 +155,7 @@ impl Provider {
         let words = super::shell_words(&self.command)?;
         let (program, arguments) = words.split_first().ok_or("editor command is empty")?;
         let mut command = std::process::Command::new(program);
-        command.args(arguments).arg("--ov-editor-describe");
+        command.args(arguments).arg("--pere-editor-describe");
         let output = permit
             .run_bounded(&mut command, Duration::from_secs(5), 4096, 4096)
             .map_err(|error| error.to_string())?;

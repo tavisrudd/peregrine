@@ -974,7 +974,7 @@ impl LiteralLine {
         while at < styled.len() {
             let ch = styled[at..].chars().next().unwrap();
             if ch == '\x1b' {
-                let end = ov_text::escape_end(styled.as_bytes(), at);
+                let end = pere_text::escape_end(styled.as_bytes(), at);
                 at = end.max(at + ch.len_utf8());
                 continue;
             }
@@ -1255,7 +1255,7 @@ impl<'a> LiteralEvidence<'a> {
         let (start, raw_ch) = self.current.expect("raw character covers display byte");
         let end = start + raw_ch.len_utf8();
         if raw_ch != ch {
-            let changed = ov_text::unsafe_control(self.raw.as_bytes(), start);
+            let changed = pere_text::unsafe_control(self.raw.as_bytes(), start);
             let proved = match changed {
                 1 | 2 => ch == '?',
                 3 => ch == '\u{fffd}' && self.at == start,
@@ -1816,7 +1816,7 @@ impl LiteralLine {
         let mut shown = 0;
         for row in chunks {
             text.push_str(&row.text);
-            let length = ov_text::strip_ansi(&row.text).len();
+            let length = pere_text::strip_ansi(&row.text).len();
             for run in &row.positions {
                 let mut run = run.clone();
                 run.rendered.start += shown;

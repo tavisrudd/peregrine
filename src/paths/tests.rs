@@ -3,7 +3,7 @@ use std::{path::PathBuf, process::Command};
 
 #[test]
 fn shared_home_capture_includes_absence_and_leaves_the_child_environment_real() {
-    const MARKER: &str = "OV_STARTUP_HOME_TEST";
+    const MARKER: &str = "PERE_STARTUP_HOME_TEST";
     if let Ok(case) = std::env::var(MARKER) {
         if case != "fallback" {
             capture_startup_paths(std::sync::Arc::new(super::StartupPaths::new(
@@ -48,7 +48,7 @@ fn shared_home_capture_includes_absence_and_leaves_the_child_environment_real() 
 
 #[test]
 fn project_root_display_path_is_not_blank() {
-    let root = std::env::temp_dir().join(format!("ov-root-label-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("pere-root-label-{}", std::process::id()));
     std::fs::create_dir_all(root.join(".git")).unwrap();
     std::fs::create_dir_all(root.join("sub")).unwrap();
     let name = root.file_name().unwrap().to_str().unwrap();
@@ -162,7 +162,7 @@ fn rg_listing_skips_hidden_extensions_in_any_case() {
     if !rg_available() {
         return;
     }
-    let root = std::env::temp_dir().join(format!("ov-hidden-ext-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("pere-hidden-ext-{}", std::process::id()));
     fs::create_dir_all(&root).unwrap();
     for name in [
         "keep.txt", "keep.svg", "a.png", "b.PYC", "c.elc", "d.beam", "e.Zip",

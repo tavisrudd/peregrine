@@ -172,7 +172,7 @@ pub(super) fn clip_table_row<const MAPPED: bool>(
     let mut cut = None;
     while at < row.len() {
         if bytes[at] == 0x1b {
-            at = ov_text::escape_end(bytes, at);
+            at = pere_text::escape_end(bytes, at);
             continue;
         }
         let ch = row[at..].chars().next().unwrap();
@@ -202,7 +202,7 @@ pub(super) fn clip_table_row<const MAPPED: bool>(
     let mut at = row_start;
     while at < absolute {
         if text.as_bytes()[at] == 0x1b {
-            let end = ov_text::escape_end(text.as_bytes(), at);
+            let end = pere_text::escape_end(text.as_bytes(), at);
             let escape = &text[at..end];
             if escape == faces::LINK.ansi || escape == super::ORG_ANCHOR_STYLE.ansi {
                 visible_faces += 1;

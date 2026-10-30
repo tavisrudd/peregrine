@@ -183,7 +183,9 @@ impl PathTree {
                     .components()
                     .next_back()
                     .map(|component| component.as_os_str())
-                    .map(|name| ov_text::sanitize_label_owned(name.to_string_lossy().into_owned()))
+                    .map(|name| {
+                        pere_text::sanitize_label_owned(name.to_string_lossy().into_owned())
+                    })
                     .unwrap_or_else(|| node.label.clone())
             };
             let label = format!("{}/", label.trim_end_matches('/'));

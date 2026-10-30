@@ -193,7 +193,7 @@ Rust 1.93.1. Generate a 1,000-copy fixture containing a heading, two joined
 styled paragraph lines with a described link and a wide character, two table
 rows, a center block and a three-line example block; use both Org and Markdown
 reference input. Run the retained =relayout_harness= at widths 100 and 54 with
-=OV_RELAYOUT_REPS= set to 4 and 8, and difference user instructions per reflow.
+=PERE_RELAYOUT_REPS= set to 4 and 8, and difference user instructions per reflow.
 Use six rotating control/candidate/control rounds, private default faces,
 CPU 18 and disabled address randomization. The committed comparison harness
 supplies print parity, path rotation and source-scroll checks. These figures

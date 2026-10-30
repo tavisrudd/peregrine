@@ -276,7 +276,7 @@ fn load_title(
             mode.document()
                 .and_then(|document| document.title_with_line(text))
                 .and_then(|(_, title)| {
-                    let title = ov_text::sanitize_label_owned(title);
+                    let title = pere_text::sanitize_label_owned(title);
                     let mut end = title.len().min(2048);
                     while !title.is_char_boundary(end) {
                         end -= 1;

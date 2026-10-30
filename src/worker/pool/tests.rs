@@ -3,7 +3,7 @@
 fn warm_openers_start_no_additional_workers() {
     use std::io::{BufRead, BufReader, Read, Write};
     use std::os::unix::net::{UnixListener, UnixStream};
-    if let Some(socket) = std::env::var_os("OV_OPENER_STUB_SOCKET") {
+    if let Some(socket) = std::env::var_os("PERE_OPENER_STUB_SOCKET") {
         let mut stream = UnixStream::connect(socket).unwrap();
         writeln!(
             stream,
@@ -27,12 +27,12 @@ fn warm_openers_start_no_additional_workers() {
     let socket = fixture.path().join("opener.sock");
     let listener = UnixListener::bind(&socket).unwrap();
     listener.set_nonblocking(true).unwrap();
-    fixture.executable("xdg-open", b"#!/bin/sh\nprintf '%s\\n' \"$1\" >> \"$OV_OPENER_STUB_LOG\"\nexec \"$OV_OPENER_TEST_EXE\" --exact worker::pool::tests::warm_openers_start_no_additional_workers\n");
+    fixture.executable("xdg-open", b"#!/bin/sh\nprintf '%s\\n' \"$1\" >> \"$PERE_OPENER_STUB_LOG\"\nexec \"$PERE_OPENER_TEST_EXE\" --exact worker::pool::tests::warm_openers_start_no_additional_workers\n");
     fixture.prepend_to_path();
-    std::env::set_var("OV_OPENER_TEST_EXE", std::env::current_exe().unwrap());
-    std::env::set_var("OV_OPENER_STUB_SOCKET", &socket);
+    std::env::set_var("PERE_OPENER_TEST_EXE", std::env::current_exe().unwrap());
+    std::env::set_var("PERE_OPENER_STUB_SOCKET", &socket);
     let log = fixture.path().join("opened.log");
-    std::env::set_var("OV_OPENER_STUB_LOG", &log);
+    std::env::set_var("PERE_OPENER_STUB_LOG", &log);
     let inherited = super::super::CpuMask::current().unwrap();
     preserve_startup_affinity(inherited.clone(), |_| {});
     let pool = lane(Lane::Normal);
@@ -454,16 +454,21 @@ fn running_jobs_carry_their_names() {
         Ok((current_thread_name(), comm))
     });
     let (name, comm) = job.wait_result().unwrap();
-    assert_eq!(name.as_deref(), Some("ov-pool-name-test"));
+    let expected = "pere-pool-name-test";
+    assert_eq!(name.as_deref(), Some(expected));
     if cfg!(target_os = "linux") {
-        assert_eq!(comm.trim_end(), "ov-pool-name-te");
+        // Linux keeps 15 bytes of a thread name (TASK_COMM_LEN less the NUL).
+        assert_eq!(comm.trim_end(), &expected[..15]);
     }
 }
 
 #[test]
 fn naming_a_labelled_pool_job_does_not_allocate() {
     let _name = job_name(JobTag::Label("Pool name test"));
-    assert_eq!(current_thread_name().as_deref(), Some("ov-pool-name-test"));
+    assert_eq!(
+        current_thread_name().as_deref(),
+        Some("pere-pool-name-test")
+    );
     drop(_name);
 
     let (_, allocations) = crate::alloc_count::count_allocations(|| {
@@ -478,7 +483,7 @@ fn naming_a_labelled_pool_job_does_not_allocate() {
 #[test]
 #[ignore = "resident memory and collection timing require quiet-host approval"]
 fn collection_profile() {
-    const CHILD: &str = "OV_POOL_COLLECTION_PROFILE_CHILD";
+    const CHILD: &str = "PERE_POOL_COLLECTION_PROFILE_CHILD";
     if let Some(force) = std::env::var_os(CHILD) {
         let force = match force.to_str() {
             Some("true") => true,

@@ -35,7 +35,7 @@ def main():
     module = parser.add_mutually_exclusive_group(required=True)
     module.add_argument("--probe", type=Path)
     module.add_argument("--viewer", type=Path)
-    parser.add_argument("--output", type=Path, default=Path.home() / ".cache/org-view/browser-demo/site")
+    parser.add_argument("--output", type=Path, default=Path.home() / ".cache/peregrine/browser-demo/site")
     args = parser.parse_args()
     output = args.output.expanduser().resolve()
     if output.is_relative_to(HERE.parent):
@@ -44,7 +44,7 @@ def main():
     if binary[:8] != b"\0asm\x01\0\0\0":
         parser.error("the input must be a WebAssembly module")
     mode = "probe" if args.probe else "viewer"
-    filename = "probe.wasm" if args.probe else "org-view.wasm"
+    filename = "probe.wasm" if args.probe else "peregrine.wasm"
     npm = output.parent / "npm"
     npm.mkdir(parents=True, exist_ok=True)
     for name in ("package.json", "package-lock.json"):
@@ -96,7 +96,7 @@ def main():
     (output / filename).write_bytes(binary)
     examples = repository_examples()
     for name in ("config.toml", "faces.toml", "faces.state.toml"):
-        examples[f"home/.config/org-view/{name}"] = (HERE / "config" / name).read_text(encoding="utf-8")
+        examples[f"home/.config/peregrine/{name}"] = (HERE / "config" / name).read_text(encoding="utf-8")
     examples["home/.local/share/zoxide/demo-dirs.txt"] = "\n".join([
         "/workspace/src", "/workspace/notes", "/workspace/src/tui",
         "/workspace/src/render", "/workspace/notes/org-view", "/workspace",

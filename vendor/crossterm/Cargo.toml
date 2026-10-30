@@ -145,8 +145,8 @@ name = "stderr"
 path = "examples/stderr.rs"
 required-features = ["events"]
 
-[dependencies.ov-input]
-path = "../../crates/ov-input"
+[dependencies.pere-input]
+path = "../../crates/pere-input"
 
 [dependencies.base64]
 version = "0.22"

@@ -5,7 +5,7 @@
 :ID: org:90ac4b60-1eec-48d0-9d31-92820d9bb1c9
 :END:
 
-Treat =ov= as a read-only game engine. Input, state changes, layout, rendering,
+Treat =pere= as a read-only game engine. Input, state changes, layout, rendering,
 and terminal presentation are separate phases with explicit ownership and
 invalidation. Work from counted events and measured cost, then use data-driven
 structures: dense records, contiguous arenas, compact indices or offsets, and

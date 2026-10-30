@@ -51,7 +51,7 @@ pub(super) struct Tree(pub(super) PathBuf);
 impl Tree {
     pub(super) fn new() -> Self {
         let path = std::env::temp_dir().join(format!(
-            "ov-directory-{}-{}",
+            "pere-directory-{}-{}",
             std::process::id(),
             NEXT.fetch_add(1, Ordering::Relaxed)
         ));
@@ -146,7 +146,7 @@ fn scanner_name_packing_preserves_legacy_sanitation_and_byte_limits() {
         b"invalid-\xff.rs",
         b"invalid-control-\xfe\n.rs",
     ] {
-        let expected = ov_text::sanitize_label_owned(String::from_utf8_lossy(raw).into_owned());
+        let expected = pere_text::sanitize_label_owned(String::from_utf8_lossy(raw).into_owned());
         let mut names = b"prefix".to_vec();
         let mut labels = "prefix".to_owned();
         let bytes = raw.len() + expected.len();
@@ -211,7 +211,7 @@ fn scanner_unstable_sort_matches_stable_order_including_repeated_raw_names() {
         expected
     );
     for node in nodes {
-        let expected = ov_text::sanitize_label_owned(
+        let expected = pere_text::sanitize_label_owned(
             String::from_utf8_lossy(&names[node.name()]).into_owned(),
         );
         assert_eq!(&labels[node.label()], expected);
@@ -247,7 +247,7 @@ fn scanner_full_order_preserves_raw_paths_and_safe_labels() {
         assert_eq!(facts.path(entry), tree.0.join(OsStr::from_bytes(expected)));
         assert_eq!(
             facts.label(entry),
-            ov_text::sanitize_label_owned(String::from_utf8_lossy(expected).into_owned())
+            pere_text::sanitize_label_owned(String::from_utf8_lossy(expected).into_owned())
         );
     }
 }
@@ -448,7 +448,7 @@ fn folded_directories_carry_an_inline_marker_instead_of_an_omission_row() {
         summary
             .rows
             .iter()
-            .map(|row| ov_text::strip_ansi(&row.text))
+            .map(|row| pere_text::strip_ansi(&row.text))
             .collect()
     };
     let permit = WorkerPermit::for_test();
@@ -518,7 +518,7 @@ fn folded_directories_carry_an_inline_marker_instead_of_an_omission_row() {
     // Match highlights on a folded name stay on the name.
     let summary = facts.summary("alp", 2, None, &permit).unwrap();
     let row = &summary.rows[1];
-    let plain = ov_text::strip_ansi(&row.text);
+    let plain = pere_text::strip_ansi(&row.text);
     assert!(plain.ends_with("alpha/ …"), "{plain:?}");
     assert!(row.highlights.iter().any(|(start, end)| plain
         .chars()
@@ -530,7 +530,7 @@ fn folded_directories_carry_an_inline_marker_instead_of_an_omission_row() {
 
 /// The text a highlight span covers in a row's ANSI-stripped text.
 fn highlighted(row: &super::summary::Row) -> Vec<String> {
-    let plain = ov_text::strip_ansi(&row.text);
+    let plain = pere_text::strip_ansi(&row.text);
     row.highlights
         .iter()
         .map(|&(start, end)| plain.chars().skip(start).take(end - start).collect())
@@ -555,7 +555,7 @@ fn single_match_directories_compact_onto_one_row_within_the_budget() {
     let rows: Vec<_> = summary
         .rows
         .iter()
-        .map(|row| ov_text::strip_ansi(&row.text))
+        .map(|row| pere_text::strip_ansi(&row.text))
         .collect();
     assert_eq!(summary.matched, 301);
     assert_eq!(rows.len(), 12, "{rows:?}");
@@ -565,7 +565,7 @@ fn single_match_directories_compact_onto_one_row_within_the_budget() {
     let compacted: Vec<_> = summary
         .rows
         .iter()
-        .filter(|row| ov_text::strip_ansi(&row.text).ends_with("/index.org"))
+        .filter(|row| pere_text::strip_ansi(&row.text).ends_with("/index.org"))
         .collect();
     // The root, notes/, top.org and the count row leave eight rows.
     assert_eq!(compacted.len(), 8, "{rows:?}");
@@ -576,7 +576,7 @@ fn single_match_directories_compact_onto_one_row_within_the_budget() {
     assert!(rows.iter().any(|row| row.ends_with(" top.org")), "{rows:?}");
     assert!(!rows.iter().any(|row| row.contains('…')), "{rows:?}");
     for row in &compacted {
-        let plain = ov_text::strip_ansi(&row.text);
+        let plain = pere_text::strip_ansi(&row.text);
         assert!(
             plain.contains(" ├─ ") || plain.contains(" └─ "),
             "{plain:?}"
@@ -607,18 +607,18 @@ fn single_match_directories_compact_onto_one_row_within_the_budget() {
         .iter()
         .find(|row| row.entry == summary.selected)
         .unwrap();
-    assert!(ov_text::strip_ansi(&row.text).ends_with("C300/index.org"));
+    assert!(pere_text::strip_ansi(&row.text).ends_with("C300/index.org"));
     // The unfiltered overview, where every entry matches, keeps each
     // directory on its own row.
     let overview = facts.summary("", 12, None, &permit).unwrap();
     assert!(overview
         .rows
         .iter()
-        .all(|row| !ov_text::strip_ansi(&row.text).contains("/index.org")));
+        .all(|row| !pere_text::strip_ansi(&row.text).contains("/index.org")));
     assert!(overview
         .rows
         .iter()
-        .any(|row| ov_text::strip_ansi(&row.text).ends_with("C1/ …")));
+        .any(|row| pere_text::strip_ansi(&row.text).ends_with("C1/ …")));
 }
 
 /// The plain text of each row.
@@ -626,7 +626,7 @@ fn plain_rows(summary: &Summary) -> Vec<String> {
     summary
         .rows
         .iter()
-        .map(|row| ov_text::strip_ansi(&row.text))
+        .map(|row| pere_text::strip_ansi(&row.text))
         .collect()
 }
 
@@ -736,7 +736,7 @@ fn joined_rows_draw_leading_directories_in_the_directory_face() {
         summary
             .rows
             .iter()
-            .find(|row| ov_text::strip_ansi(&row.text).ends_with(suffix))
+            .find(|row| pere_text::strip_ansi(&row.text).ends_with(suffix))
             .unwrap_or_else(|| panic!("{suffix} in {:?}", plain_rows(&summary)))
     };
     let directory = faces::DIRECTORY_ENTRY_DIRECTORY.ansi;
@@ -809,14 +809,14 @@ fn compacted_chain_elision_keeps_the_tail_and_remaps_surviving_matches() {
                     a.entry,
                     a.depth,
                     a.kind,
-                    ov_text::strip_ansi(&a.text),
+                    pere_text::strip_ansi(&a.text),
                     &a.highlights
                 ),
                 (
                     b.entry,
                     b.depth,
                     b.kind,
-                    ov_text::strip_ansi(&b.text),
+                    pere_text::strip_ansi(&b.text),
                     &b.highlights
                 )
             );
@@ -855,14 +855,14 @@ fn compacted_chain_elision_keeps_the_tail_and_remaps_surviving_matches() {
             .unwrap()
     }
     let wide_row = find_target(&wide, &facts, &target);
-    let wide_text = ov_text::strip_ansi(&wide_row.text);
+    let wide_text = pere_text::strip_ansi(&wide_row.text);
     assert!(wide_text.ends_with(path), "{wide_text:?}");
     let icon = crate::mode::listing_icon(Path::new("needle-result.org"), false);
     assert_eq!(wide_text, format!(" └─ {} {path}", icon.glyph));
     assert_eq!(highlighted(wide_row), ["anchor", "anchor", "needle"]);
     let narrow = project(54);
     let row = find_target(&narrow, &facts, &target);
-    let plain = ov_text::strip_ansi(&row.text);
+    let plain = pere_text::strip_ansi(&row.text);
     assert!(plain.ends_with("needle-result.org"), "{plain:?}");
     assert!(plain.contains('…'), "{plain:?}");
     assert!(plain.contains("a-anchor"), "{plain:?}");
@@ -881,12 +881,12 @@ fn compacted_chain_elision_keeps_the_tail_and_remaps_surviving_matches() {
     let exact = crate::render::visible_width(&wide_text);
     let exact_fit = project(exact);
     assert_eq!(
-        ov_text::strip_ansi(&find_target(&exact_fit, &facts, &target).text),
+        pere_text::strip_ansi(&find_target(&exact_fit, &facts, &target).text),
         wide_text
     );
     let one_short = project(exact - 1);
     let short_row = find_target(&one_short, &facts, &target);
-    assert!(ov_text::strip_ansi(&short_row.text).contains('…'));
+    assert!(pere_text::strip_ansi(&short_row.text).contains('…'));
     assert_eq!(short_row.entry, row.entry);
 
     project(54);
@@ -905,7 +905,7 @@ fn compacted_chain_elision_keeps_the_tail_and_remaps_surviving_matches() {
         .unwrap();
     let content = facts.project(&content_query, 1, 54, None, &permit).unwrap();
     let content_row = find_target(&content, &facts, &target);
-    let content_plain = ov_text::strip_ansi(&content_row.text);
+    let content_plain = pere_text::strip_ansi(&content_row.text);
     assert!(content_plain.contains("…"), "{content_plain:?}");
     assert!(
         content_plain.contains("needle-result.org"),
@@ -943,7 +943,7 @@ fn compacted_chain_elision_keeps_the_tail_and_remaps_surviving_matches() {
         .collect();
     assert_eq!(spread_rows.len(), 1, "{:?}", plain_rows(&spread));
     let spread_row = spread_rows[0];
-    let spread_plain = ov_text::strip_ansi(&spread_row.text);
+    let spread_plain = pere_text::strip_ansi(&spread_row.text);
     assert!(
         spread_plain.contains("├─") || spread_plain.contains("└─"),
         "{spread_plain:?}"
@@ -1043,7 +1043,7 @@ fn compacted_directory_tail_has_one_shared_trailing_slash() {
         .iter()
         .find(|row| row.entry.map(|entry| facts.path(entry)) == Some(directory.clone()))
         .unwrap();
-    let plain = ov_text::strip_ansi(&row.text);
+    let plain = pere_text::strip_ansi(&row.text);
     assert!(plain.contains('…'), "{plain:?}");
     assert!(plain.contains("needle-dir/ …"), "{plain:?}");
     assert!(!plain.contains("needle-dir//"), "{plain:?}");
@@ -1072,7 +1072,7 @@ fn compacted_tail_fits_without_an_elision_marker_when_it_fills_the_row() {
         .iter()
         .find(|row| row.entry.map(|entry| facts.path(entry)) == Some(target.clone()))
         .unwrap();
-    let plain = ov_text::strip_ansi(&row.text);
+    let plain = pere_text::strip_ansi(&row.text);
     assert!(plain.ends_with(&basename), "{plain:?}");
     assert!(!plain.contains("long-ancestor-name"), "{plain:?}");
     assert!(!plain.contains('…'), "{plain:?}");
@@ -1112,7 +1112,7 @@ fn small_directories_spread_on_overflow_while_the_budget_allows() {
         let row = summary
             .rows
             .iter()
-            .find(|row| ov_text::strip_ansi(&row.text).ends_with(&format!(" {path}")))
+            .find(|row| pere_text::strip_ansi(&row.text).ends_with(&format!(" {path}")))
             .unwrap_or_else(|| panic!("{path} in {rows:?}"));
         assert_eq!(
             facts.path(row.entry.unwrap()),
@@ -1145,7 +1145,7 @@ fn small_directories_spread_on_overflow_while_the_budget_allows() {
         .iter()
         .find(|row| row.entry == summary.selected)
         .unwrap();
-    assert!(ov_text::strip_ansi(&row.text).ends_with(" C300/index.org"));
+    assert!(pere_text::strip_ansi(&row.text).ends_with(" C300/index.org"));
 }
 
 #[test]
@@ -1220,7 +1220,7 @@ fn orderless_reveals_unlisted_descendant_and_projects_ancestor_highlights() {
         assert!(row
             .highlights
             .iter()
-            .any(|(start, end)| ov_text::strip_ansi(&row.text)
+            .any(|(start, end)| pere_text::strip_ansi(&row.text)
                 .chars()
                 .skip(*start)
                 .take(end - start)
@@ -1229,7 +1229,7 @@ fn orderless_reveals_unlisted_descendant_and_projects_ancestor_highlights() {
     }
     // alpha and deep hold only the match: one compacted row, since the
     // four-row tree overflows three.
-    assert!(first.rows.iter().any(|row| ov_text::strip_ansi(&row.text)
+    assert!(first.rows.iter().any(|row| pere_text::strip_ansi(&row.text)
         .ends_with(" alpha/deep/needle.rs")
         && row.kind == RowKind::Match
         && row.entry == Some(needle)));
@@ -1371,7 +1371,7 @@ fn limits_report_partial_and_protected_selection_can_overflow() {
     assert!(summary.partial);
     // Too few rows to list a child: the stopped branch folds inline.
     assert_eq!(summary.rows.len(), 2);
-    assert!(ov_text::strip_ansi(&summary.rows[1].text).ends_with("branch/ …"));
+    assert!(pere_text::strip_ansi(&summary.rows[1].text).ends_with("branch/ …"));
     // A listed child keeps both the known count and the unscanned remainder.
     let summary = facts
         .summary("", 5, None, &WorkerPermit::for_test())
@@ -1384,7 +1384,7 @@ fn limits_report_partial_and_protected_selection_can_overflow() {
         .rows
         .iter()
         .any(|row| row.kind == RowKind::Unlisted(2)));
-    assert!(!ov_text::strip_ansi(&summary.rows[1].text).ends_with("…"));
+    assert!(!pere_text::strip_ansi(&summary.rows[1].text).ends_with("…"));
     let full = tree.facts();
     let target = tree.0.join("branch/file9.rs");
     let summary = full
@@ -1418,7 +1418,7 @@ fn direct_child_paths_allocate_once_and_preserve_raw_spelling() {
     for root in roots {
         for name in [b"plain.rs".as_slice(), b"odd:\xff\n\x1b.rs".as_slice()] {
             let mut facts = Facts::seed(Path::new(&root), Policy::default());
-            let label = ov_text::sanitize_label_owned(String::from_utf8_lossy(name).into_owned());
+            let label = pere_text::sanitize_label_owned(String::from_utf8_lossy(name).into_owned());
             let label_start = facts.labels.len();
             facts.labels.push_str(&label);
             facts.names.extend_from_slice(name);
@@ -1532,7 +1532,7 @@ fn styled_tree_connectors_and_icons_preserve_unicode_match_offsets() {
     let plain: Vec<_> = full
         .rows
         .iter()
-        .map(|row| ov_text::strip_ansi(&row.text))
+        .map(|row| pere_text::strip_ansi(&row.text))
         .collect();
     assert!(plain
         .iter()
@@ -1555,7 +1555,7 @@ fn styled_tree_connectors_and_icons_preserve_unicode_match_offsets() {
         .iter()
         .find(|row| row.text.contains("βneedle.rs"))
         .unwrap();
-    let label = ov_text::strip_ansi(&row.text);
+    let label = pere_text::strip_ansi(&row.text);
     assert!(row.highlights.iter().any(|&(start, end)| label
         .chars()
         .skip(start)
@@ -1569,7 +1569,7 @@ fn shown_rows(summary: &Summary) -> Vec<(String, usize, RowKind)> {
     summary
         .rows
         .iter()
-        .map(|row| (ov_text::strip_ansi(&row.text), row.depth, row.kind))
+        .map(|row| (pere_text::strip_ansi(&row.text), row.depth, row.kind))
         .collect()
 }
 
@@ -1660,7 +1660,7 @@ fn preview_source_respects_hidden_policy_and_marks_the_depth_boundary() {
     assert!(visible
         .rows
         .iter()
-        .any(|row| ov_text::strip_ansi(&row.text).ends_with("three/ …") && row.target.is_some()));
+        .any(|row| pere_text::strip_ansi(&row.text).ends_with("three/ …") && row.target.is_some()));
     assert!(visible.rows.iter().all(|row| row.target.is_some()));
     let snapshot = DirectorySource
         .load_preview(
@@ -1751,7 +1751,7 @@ fn trailing_slash_preserves_content_eligibility_and_highlight_coordinates() {
         let summary = facts.project(&query, 30, 54, None, &permit).unwrap();
         assert_eq!(summary.matched, expected);
         for row in &summary.rows {
-            let plain = ov_text::strip_ansi(&row.text);
+            let plain = pere_text::strip_ansi(&row.text);
             assert!(row
                 .highlights
                 .iter()
@@ -1810,13 +1810,13 @@ fn content_eligibility_uses_one_line_and_retains_existing_tree_context() {
         .collect();
     assert_eq!(matched.len(), 1);
     assert!(matched[0].text.contains("good.rs"));
-    assert!(ov_text::strip_ansi(&matched[0].text).contains("2 foo Bar"));
+    assert!(pere_text::strip_ansi(&matched[0].text).contains("2 foo Bar"));
     // The result fits, so its directory keeps a row of its own.
-    assert!(ov_text::strip_ansi(&matched[0].text).contains(" good.rs"));
+    assert!(pere_text::strip_ansi(&matched[0].text).contains(" good.rs"));
     assert!(summary
         .rows
         .iter()
-        .any(|row| ov_text::strip_ansi(&row.text).ends_with(" src/")));
+        .any(|row| pere_text::strip_ansi(&row.text).ends_with(" src/")));
     let hit = prepared.content(matched[0].entry.unwrap()).unwrap();
     assert_eq!((hit.byte, hit.line), (6, 2));
     assert_eq!(prepared.content_scope(), Some(ContentScope::Line));
@@ -1930,7 +1930,7 @@ fn content_excerpts_align_with_a_responsive_gap_and_unicode_match_offsets() {
             .collect();
         let mut starts = Vec::new();
         for row in rows {
-            let plain = ov_text::strip_ansi(&row.text);
+            let plain = pere_text::strip_ansi(&row.text);
             let at = plain.find("1 ").unwrap();
             starts.push(UnicodeWidthStr::width(&plain[..at]));
             assert!(starts.last().unwrap() < &columns);
@@ -2108,8 +2108,8 @@ fn with_global_config_case(test: &str, case: &str, body: impl FnOnce(&Tree, &[Pa
     tree.file("scan/visible.rs");
     if !crate::test_fixtures::run_isolated(test, |command| {
         command
-            .env("OV_CONFIG_FIXTURE", &tree.0)
-            .env("OV_CONFIG_CASE", case)
+            .env("PERE_CONFIG_FIXTURE", &tree.0)
+            .env("PERE_CONFIG_CASE", case)
             .env("HOME", tree.0.join("home"))
             .env("GIT_CONFIG_SYSTEM", tree.0.join("system"))
             .env("GIT_CONFIG_NOSYSTEM", "1");
@@ -2134,7 +2134,7 @@ fn with_global_config_case(test: &str, case: &str, body: impl FnOnce(&Tree, &[Pa
     }) {
         return;
     }
-    let root = PathBuf::from(std::env::var_os("OV_CONFIG_FIXTURE").unwrap());
+    let root = PathBuf::from(std::env::var_os("PERE_CONFIG_FIXTURE").unwrap());
     crate::tui::capture_startup_environment();
     let candidates: Vec<_> = crate::paths::startup_paths()
         .unwrap()
@@ -2161,7 +2161,7 @@ fn captured_config_inputs_match_dependency_in_both_directions() {
         include_str!("../../Cargo.lock").contains("name = \"ignore\"\nversion = \"0.4.33\"\n"),
         "Recheck config-input parity when the ignore version changes"
     );
-    let selected = std::env::var("OV_CONFIG_CASE").ok();
+    let selected = std::env::var("PERE_CONFIG_CASE").ok();
     for case in ["set", "empty", "unset"] {
         if selected.as_deref().is_some_and(|selected| selected != case) {
             continue;

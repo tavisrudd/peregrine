@@ -721,11 +721,11 @@ fn timeline_reference_labels_axes_and_dots_use_their_own_faces() {
     assert_eq!(fast_row, timeline_row(10_000) / 4);
     assert!(!lines[fast_row].text.contains("10 ms"));
     let ordinary = &lines[0];
-    assert!(ov_text::strip_ansi(&ordinary.text).contains("50 ms ┤"));
+    assert!(pere_text::strip_ansi(&ordinary.text).contains("50 ms ┤"));
     let axis = axis_display_column(&ordinary.text);
     for label in ["50 ms", "1 ms", "100 µs", "10 µs"] {
         let line = lines.iter().find(|line| line.text.contains(label)).unwrap();
-        let plain = ov_text::strip_ansi(&line.text);
+        let plain = pere_text::strip_ansi(&line.text);
         let (column, glyph) = timeline_axis(&plain).unwrap();
         assert_eq!(glyph, '┤', "missing tick for {label}");
         assert_eq!(
@@ -735,7 +735,7 @@ fn timeline_reference_labels_axes_and_dots_use_their_own_faces() {
         );
     }
     for line in &lines[..TIMELINE_ROWS] {
-        let plain = ov_text::strip_ansi(&line.text);
+        let plain = pere_text::strip_ansi(&line.text);
         if plain.contains("60fps") || plain.contains("120fps") || plain.starts_with("       ") {
             let (column, glyph) = timeline_axis(&plain).unwrap();
             assert_eq!(glyph, '│', "reference or unlabelled row changed: {plain}");
@@ -1204,9 +1204,9 @@ fn frozen_charts_and_tables_fit_phone_and_desktop_widths() {
             snapshot.projection.literal_view(),
         )
         .text;
-        let plain_rendered = ov_text::strip_ansi(&rendered);
+        let plain_rendered = pere_text::strip_ansi(&rendered);
         for line in rendered.lines() {
-            let plain = ov_text::strip_ansi(line);
+            let plain = pere_text::strip_ansi(line);
             assert!(
                 unicode_width::UnicodeWidthStr::width(plain.as_str()) <= width,
                 "rendered line exceeds {width} columns: {plain:?}"
@@ -1518,7 +1518,7 @@ fn memory_plot_shares_timeline_columns_and_timeline_has_no_memory_marks() {
             snapshot.projection.literal_view(),
         )
         .text;
-        let rendered = ov_text::strip_ansi(&rendered);
+        let rendered = pere_text::strip_ansi(&rendered);
         for line in rendered.lines() {
             assert!(
                 unicode_width::UnicodeWidthStr::width(line) <= width,

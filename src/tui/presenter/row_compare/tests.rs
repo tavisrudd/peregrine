@@ -1,5 +1,5 @@
 use super::*;
-use ov_render::FrameComposer;
+use pere_render::FrameComposer;
 use std::hint::black_box;
 
 fn reference(front: &[StyledCell], back: &[StyledCell]) -> Option<Range<usize>> {
@@ -110,7 +110,7 @@ fn row_compare_all_alignments_lengths_and_short_change_masks() {
 }
 
 fn flip(cell: &mut StyledCell, bit: usize) {
-    use ov_render::GlyphArenaId;
+    use pere_render::GlyphArenaId;
     match bit {
         0..32 => cell.glyph ^= 1 << bit,
         32..48 => cell.arena = GlyphArenaId::from_parts(1 << (bit - 32), 0),
@@ -257,7 +257,7 @@ fn row_compare_guard_pages_bound_both_ends() {
 }
 
 fn frame_fixture(case: &str, width: usize, height: usize) -> FrameComposer {
-    use ov_render::WindowSurface;
+    use pere_render::WindowSurface;
     let mut canvas = WindowSurface::new(width, height).unwrap();
     let ink = width * 3 / 4;
     for y in 0..height {

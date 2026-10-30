@@ -1,4 +1,4 @@
-#+title: Welcome to org-view
+#+title: Welcome to peregrine
 
 Browse Org, Markdown and source files in this tab.
 Use the arrow keys to move, / to search, and ? for help.

@@ -94,34 +94,34 @@ class ResultConversion(unittest.TestCase):
 
 class BashCompletion(unittest.TestCase):
     def setUp(self):
-        scratch = Path.home() / ".cache/org-view/scratch"
+        scratch = Path.home() / ".cache/peregrine/scratch"
         scratch.mkdir(parents=True, exist_ok=True)
-        self.temp = tempfile.TemporaryDirectory(prefix="ov-shell-test-", dir=scratch)
+        self.temp = tempfile.TemporaryDirectory(prefix="pere-shell-test-", dir=scratch)
         self.addCleanup(self.temp.cleanup)
         self.base = Path(self.temp.name)
-        self.stub = self.base / "ov"
+        self.stub = self.base / "pere"
         self.stub.write_text("#!/usr/bin/env python3\n"
                              "import json,os,sys\n"
-                             "open(os.environ['OV_TEST_ARGS'],'w').write(json.dumps(sys.argv[1:]))\n"
-                             "sys.stdout.buffer.write(open(os.environ['OV_TEST_RESULTS'],'rb').read())\n"
-                             "sys.exit(int(os.environ.get('OV_TEST_STATUS','0')))\n")
+                             "open(os.environ['PERE_TEST_ARGS'],'w').write(json.dumps(sys.argv[1:]))\n"
+                             "sys.stdout.buffer.write(open(os.environ['PERE_TEST_RESULTS'],'rb').read())\n"
+                             "sys.exit(int(os.environ.get('PERE_TEST_STATUS','0')))\n")
         self.stub.chmod(0o700)
         self.result_file = self.base / "records"
         self.args_file = self.base / "args"
 
     def run_completion(self, line, point=None, paths=None, status=0, extra="", cwd=ROOT):
         self.result_file.write_bytes(records(paths or [record(b"/tmp/chosen file")]))
-        env = dict(os.environ, OV_PICK_COMMAND=str(self.stub), OV_TEST_RESULTS=str(self.result_file),
-                   OV_TEST_ARGS=str(self.args_file), OV_TEST_STATUS=str(status),
-                   OV_TEST_LINE=line, OV_TEST_POINT=str(len(line.encode()) if point is None else point),
-                   OV_TEST_ROOT=str(self.base), HOME="/ov-test-home")
+        env = dict(os.environ, PERE_PICK_COMMAND=str(self.stub), PERE_TEST_RESULTS=str(self.result_file),
+                   PERE_TEST_ARGS=str(self.args_file), PERE_TEST_STATUS=str(status),
+                   PERE_TEST_LINE=line, PERE_TEST_POINT=str(len(line.encode()) if point is None else point),
+                   PERE_TEST_ROOT=str(self.base), HOME="/pere-test-home")
         script = '''source "$1"
 fzf_bash_completion() { fallback=1; }
 fallback=0
-READLINE_LINE=$OV_TEST_LINE
-READLINE_POINT=$OV_TEST_POINT
+READLINE_LINE=$PERE_TEST_LINE
+READLINE_POINT=$PERE_TEST_POINT
 ''' + extra + '''
-_ov_smart_completion
+_pere_smart_completion
 printf '%s\\0' "$READLINE_LINE" "$READLINE_POINT" "$fallback"
 '''
         result = subprocess.run(["bash", "--noprofile", "--norc", "-c", script, "test",
@@ -131,13 +131,13 @@ printf '%s\\0' "$READLINE_LINE" "$READLINE_POINT" "$fallback"
 
     def run_jump(self, results, *, status=0, callback=False):
         self.result_file.write_bytes(records(results))
-        env = dict(os.environ, OV_PICK_COMMAND=str(self.stub),
-                   OV_TEST_RESULTS=str(self.result_file), OV_TEST_ARGS=str(self.args_file),
-                   OV_TEST_STATUS=str(status))
+        env = dict(os.environ, PERE_PICK_COMMAND=str(self.stub),
+                   PERE_TEST_RESULTS=str(self.result_file), PERE_TEST_ARGS=str(self.args_file),
+                   PERE_TEST_STATUS=str(status))
         script = '''source "$1"
 READLINE_LINE='printf untouched suffix'
 READLINE_POINT=7
-''' + ("_ov_zoxide_jump" if callback else "zi space target") + '''
+''' + ("_pere_zoxide_jump" if callback else "zi space target") + '''
 status=$?
 printf '%s\\0' "$status" "$PWD" "$READLINE_LINE" "$READLINE_POINT"
 '''
@@ -182,15 +182,15 @@ printf '%s\\0' "$status" "$PWD" "$READLINE_LINE" "$READLINE_POINT"
                 self.assertEqual(state[1:], [os.fsencode(self.base),
                                             b"printf untouched suffix", b"7"])
 
-    def test_ov_pick_files_keeps_path_only_location_results(self):
+    def test_pere_pick_files_keeps_path_only_location_results(self):
         selected = [b"/tmp/a:3:7", b"/tmp/raw-\xff"]
         self.result_file.write_bytes(records([record(selected[0], "location"),
                                               record(selected[1], "location")]))
-        env = dict(os.environ, OV_PICK_COMMAND=str(self.stub), OV_TEST_RESULTS=str(self.result_file),
-                   OV_TEST_ARGS=str(self.args_file), OV_TEST_STATUS="0")
+        env = dict(os.environ, PERE_PICK_COMMAND=str(self.stub), PERE_TEST_RESULTS=str(self.result_file),
+                   PERE_TEST_ARGS=str(self.args_file), PERE_TEST_STATUS="0")
         script = '''source "$1"
-ov_pick_files /tmp --query test
-printf '%s\\0' "${OV_PICK_FILES[@]}"
+pere_pick_files /tmp --query test
+printf '%s\\0' "${PERE_PICK_FILES[@]}"
 '''
         result = subprocess.run(["bash", "--noprofile", "--norc", "-c", script, "test",
                                  str(ROOT / "shell/bash-completion.bash")],
@@ -234,12 +234,12 @@ printf '%s\\0' "${OV_PICK_FILES[@]}"
 
     def test_tty_handoff_does_not_print_a_copy_of_the_pending_command(self):
         self.result_file.write_bytes(records([record(b"/tmp/chosen")]))
-        env = dict(os.environ, OV_PICK_COMMAND=str(self.stub), OV_TEST_RESULTS=str(self.result_file),
-                   OV_TEST_ARGS=str(self.args_file), OV_TEST_STATUS="0", TERM="xterm")
+        env = dict(os.environ, PERE_PICK_COMMAND=str(self.stub), PERE_TEST_RESULTS=str(self.result_file),
+                   PERE_TEST_ARGS=str(self.args_file), PERE_TEST_STATUS="0", TERM="xterm")
         script = '''source "$1"
 READLINE_LINE='echo old'
 READLINE_POINT=8
-_ov_smart_completion
+_pere_smart_completion
 printf '%s\\0' "$READLINE_LINE" >&2
 '''
         master, slave = pty.openpty()
@@ -270,7 +270,7 @@ printf '%s\\0' "$READLINE_LINE" >&2
 
     def test_command_flags_quoted_context_and_directory_commands_delegate(self):
         for line in ["", "ech", "echo --flag", "cd partial", "pushd partial",
-                     'echo "quoted partial', "echo a | cat partial", "echo $", "echo ${HO", "echo $OV_TEST_ROOT/{first,q}"]:
+                     'echo "quoted partial', "echo a | cat partial", "echo $", "echo ${HO", "echo $PERE_TEST_ROOT/{first,q}"]:
             state = self.run_completion(line)
             self.assertEqual(state[0], line.encode())
             self.assertEqual(state[2], b"1", line)
@@ -280,7 +280,7 @@ printf '%s\\0' "$READLINE_LINE" >&2
         nested = self.base / "nested"
         nested.mkdir()
         selected = os.fsencode(nested / "a name:3:7")
-        for expr in ["$OV_TEST_ROOT", "${OV_TEST_ROOT}"]:
+        for expr in ["$PERE_TEST_ROOT", "${PERE_TEST_ROOT}"]:
             line = "echo " + expr + "/nested/par"
             state = self.run_completion(line, paths=[record(selected)])
             self.assertEqual(state[0], ('echo "' + expr + '"/nested/a\\ name:3:7').encode())
@@ -288,11 +288,11 @@ printf '%s\\0' "$READLINE_LINE" >&2
                              ["pick", "--format", "jsonl", "--types", "file,directory,location", "--height=auto", str(nested), "--query", "par", "--resume", str(nested / "par")])
 
     def test_environment_prefix_keeps_unresolved_suffix_as_query(self):
-        state = self.run_completion("echo $OV_TEST_ROOT/sr/tu/bu/",
+        state = self.run_completion("echo $PERE_TEST_ROOT/sr/tu/bu/",
                                     paths=[record(os.fsencode(self.base / "selected"))])
         self.assertEqual(json.loads(self.args_file.read_text())[-5:],
                          [str(self.base.resolve()), "--query", "sr/tu/bu/", "--resume", resume_path(str(self.base.resolve()), "sr/tu/bu/")])
-        self.assertEqual(state[0], b'echo "$OV_TEST_ROOT"/selected')
+        self.assertEqual(state[0], b'echo "$PERE_TEST_ROOT"/selected')
 
     def test_home_and_absolute_seeds_keep_missing_components(self):
         state = self.run_completion("echo ~/missing-one/missing-two/",
@@ -302,10 +302,10 @@ printf '%s\\0' "$READLINE_LINE" >&2
                          [str(Path.home().resolve()), "--query", "missing-one/missing-two/", "--resume", resume_path(str(Path.home().resolve()), "missing-one/missing-two/")])
         self.assertEqual(state[0], b"echo ~/selected")
 
-        state = self.run_completion("echo /ov-c484-missing/one/two/",
+        state = self.run_completion("echo /pere-c484-missing/one/two/",
                                     paths=[record(b"/selected")])
         self.assertEqual(json.loads(self.args_file.read_text())[-5:],
-                         ["/", "--query", "ov-c484-missing/one/two/", "--resume", "//ov-c484-missing/one/two/"])
+                         ["/", "--query", "pere-c484-missing/one/two/", "--resume", "//pere-c484-missing/one/two/"])
         self.assertEqual(state[0], b"echo /selected")
 
     def test_unicode_prefix_obeys_readline_byte_offsets(self):
@@ -324,17 +324,17 @@ printf '%s\\0' "$READLINE_LINE" >&2
         spaced.mkdir()
         path = os.fsencode(spaced / "some file")
         state = self.run_completion("echo $SPACE_ROOT/par", paths=[record(path)],
-                                    extra='SPACE_ROOT="$OV_TEST_ROOT/space root"')
+                                    extra='SPACE_ROOT="$PERE_TEST_ROOT/space root"')
         self.assertEqual(state[0], b'echo "$SPACE_ROOT"/some\\ file')
 
     def test_environment_prefix_trailing_slash_and_filesystem_root(self):
         selected = os.fsencode(self.base / "selected")
-        state = self.run_completion("echo $OV_TEST_ROOT/par", paths=[record(selected)],
-                                    extra='OV_TEST_ROOT+="/"')
-        self.assertEqual(state[0], b'echo "$OV_TEST_ROOT"/selected')
-        state = self.run_completion("echo ${OV_TEST_ROOT}/par", paths=[record(b"/selected")],
-                                    extra='OV_TEST_ROOT=/')
-        self.assertEqual(state[0], b'echo "${OV_TEST_ROOT}"/selected')
+        state = self.run_completion("echo $PERE_TEST_ROOT/par", paths=[record(selected)],
+                                    extra='PERE_TEST_ROOT+="/"')
+        self.assertEqual(state[0], b'echo "$PERE_TEST_ROOT"/selected')
+        state = self.run_completion("echo ${PERE_TEST_ROOT}/par", paths=[record(b"/selected")],
+                                    extra='PERE_TEST_ROOT=/')
+        self.assertEqual(state[0], b'echo "${PERE_TEST_ROOT}"/selected')
 
     def test_all_home_paths_use_expandable_tilde_and_keep_exact_arguments(self):
         home = Path.home()
@@ -438,7 +438,7 @@ printf '%s\\0' "$READLINE_LINE" >&2
             self.assertEqual(check.stdout, b"\0".join(expected_paths) + b"\0")
 
     def test_brace_variable_prefix_delegates_at_the_active_item(self):
-        before = "echo $OV_TEST_ROOT/{first,q"
+        before = "echo $PERE_TEST_ROOT/{first,q"
         state = self.run_completion(before + "}", point=len(before.encode()))
         self.assertEqual(state[0], (before + "}").encode())
         self.assertEqual(state[2], b"1")
@@ -462,8 +462,8 @@ printf '%s\\0' "$READLINE_LINE" >&2
         self.assertEqual(state[0], (f"echo ~/{relative}/{{first,chosen\\ file}}").encode())
 
     def test_slashless_environment_expression_still_delegates(self):
-        state = self.run_completion("echo $OV_TEST_ROOT")
-        self.assertEqual(state[0], b"echo $OV_TEST_ROOT")
+        state = self.run_completion("echo $PERE_TEST_ROOT")
+        self.assertEqual(state[0], b"echo $PERE_TEST_ROOT")
         self.assertEqual(state[2], b"1")
         self.assertFalse(self.args_file.exists())
 

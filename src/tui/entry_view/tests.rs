@@ -578,7 +578,7 @@ fn spread_directory_rows_select_preview_open_and_step_as_their_files() {
     let (x, y) = (index(&entries, "pair/x.org"), index(&entries, "pair/y.org"));
     for (selectable, name) in [(x, "x.org"), (y, "y.org")] {
         let row = &entries.projection.rows[entries.selectable[selectable]];
-        assert!(ov_text::strip_ansi(&row.text).ends_with(&format!(" pair/{name}")));
+        assert!(pere_text::strip_ansi(&row.text).ends_with(&format!(" pair/{name}")));
         assert!(row.matched);
         assert!(entries.matches.contains(&selectable));
     }
@@ -634,16 +634,16 @@ fn spread_directory_rows_select_preview_open_and_step_as_their_files() {
     let shade = crate::tui::faces::DIRECTORY_SEARCH_MATCH.get();
     let (fg, bg, attrs) = cell(&mut canvas, "pair/x.org", "pair");
     assert_eq!((fg, bg), (directory.fg, None));
-    assert_ne!(attrs & ov_render::Face::BOLD, 0);
+    assert_ne!(attrs & pere_render::Face::BOLD, 0);
     let (fg, bg, attrs) = cell(&mut canvas, "pair/x.org", "x.");
-    assert_eq!((fg, bg, attrs & ov_render::Face::BOLD), (org.fg, None, 0));
+    assert_eq!((fg, bg, attrs & pere_render::Face::BOLD), (org.fg, None, 0));
     let (fg, bg, attrs) = cell(&mut canvas, "pair/x.org", "org");
     assert_eq!(
         (fg, bg),
         (org.fg, shade.bg),
         "the match keeps the name's colour"
     );
-    assert_eq!(attrs & ov_render::Face::BOLD, 0);
+    assert_eq!(attrs & pere_render::Face::BOLD, 0);
     let (_, bg, _) = cell(&mut canvas, "pair/y.org", "org");
     assert_eq!(
         bg,
@@ -1240,7 +1240,7 @@ fn directory_window_exports_borrowed_input_without_painting_a_local_prompt() {
                 input.label_face,
                 super::super::faces::DIRECTORY_SEARCH_PROMPT
             );
-            assert_eq!(input.suppressed_attrs, ov_render::Face::UNDERLINE);
+            assert_eq!(input.suppressed_attrs, pere_render::Face::UNDERLINE);
             entries.draw(&mut canvas, layout).unwrap();
             let status = canvas.row_text(layout.rects.modeline.y);
             assert!(status.contains("chosen.org"), "{status}");
@@ -1502,7 +1502,7 @@ fn prepared_root_path_retains_target_search_spans_and_warm_drawing() {
     projection.rows[0].highlights = vec![(start, start + 2)];
     entries.install_projection(Prepared::new(entries.revision, projection));
     let row = &entries.projection.rows[0];
-    let plain = ov_text::strip_ansi(&row.text);
+    let plain = pere_text::strip_ansi(&row.text);
     assert!(plain.contains(&format!("{}/", fixture.0.display())));
     assert_eq!(row.target.as_ref().unwrap().0, fixture.0);
     for &(start, end) in &row.highlights {
@@ -1565,7 +1565,7 @@ fn prepared_tree_draw_has_zero_warm_allocations() {
 #[test]
 fn filesystem_adapter_classifies_symlinks_and_refuses_special_files() {
     use std::os::unix::{ffi::OsStrExt, fs::symlink};
-    let root = std::env::temp_dir().join(format!("ov-entry-kinds-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("pere-entry-kinds-{}", std::process::id()));
     std::fs::create_dir_all(root.join("empty")).unwrap();
     std::fs::write(root.join("file.rs"), "text").unwrap();
     symlink(root.join("empty"), root.join("directory-link")).unwrap();
@@ -1589,7 +1589,7 @@ fn filesystem_adapter_classifies_symlinks_and_refuses_special_files() {
             .rows
             .iter()
             .find(|row| {
-                ov_text::strip_ansi(&row.text)
+                pere_text::strip_ansi(&row.text)
                     .trim_end_matches('/')
                     .ends_with(name)
             })
@@ -1959,7 +1959,7 @@ fn speculative_preparation_declines_unproved_symlink_targets() {
 struct FileFixture(PathBuf);
 impl FileFixture {
     fn new(name: &str) -> Self {
-        let root = std::env::temp_dir().join(format!("ov-entry-{name}-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("pere-entry-{name}-{}", std::process::id()));
         std::fs::create_dir_all(&root).unwrap();
         std::fs::write(root.join("chosen.org"), "* Chosen\nPreview body\n").unwrap();
         Self(root)
@@ -2708,7 +2708,7 @@ fn entry_root_tasks_cover_prefetch_fallback_and_project_opening() {
 
     // The recorder installs once per process. Isolate this real capture from
     // parallel tests and leave their tracing policy unchanged.
-    const CASE: &str = "OV_TEST_ENTRY_ROOT_TASKS";
+    const CASE: &str = "PERE_TEST_ENTRY_ROOT_TASKS";
     if std::env::var_os(CASE).is_none() {
         let output = std::process::Command::new(std::env::current_exe().unwrap())
             .args([
@@ -2804,7 +2804,7 @@ fn entry_root_tasks_cover_prefetch_fallback_and_project_opening() {
                     matches!(
                         (record, attribute),
                         (Record::Span { span, .. }, Record::Attribute {
-                            context, key: "ov.stage.name",
+                            context, key: "pere.stage.name",
                             value: AttributeValue::Text("directory root resolution"),
                         }) if *span == context.span_id
                     )
@@ -2840,9 +2840,9 @@ fn entry_root_tasks_cover_prefetch_fallback_and_project_opening() {
                 })
                 .collect::<Vec<_>>()
         };
-        let roots = named("ov.task.name", "entry-roots");
-        let resolution = named("ov.stage.name", "directory root resolution");
-        let admission = named("ov.stage.name", "entry opening admission");
+        let roots = named("pere.task.name", "entry-roots");
+        let resolution = named("pere.stage.name", "directory root resolution");
+        let admission = named("pere.stage.name", "entry opening admission");
         if context == contexts[2] {
             assert!(admission.is_empty(), "loading alone does not admit a view");
         } else {
@@ -4576,7 +4576,7 @@ fn a_resized_directory_preview_loads_the_rows_it_shows_before_drawing() {
             .projection
             .rows
             .iter()
-            .map(|row| ov_text::strip_ansi(&row.text))
+            .map(|row| pere_text::strip_ansi(&row.text))
             .collect()
     };
     let settle = |buffer: &mut Buffer| {

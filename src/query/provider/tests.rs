@@ -12,7 +12,7 @@ struct Fixture(PathBuf);
 impl Fixture {
     fn new() -> Self {
         let path = PathBuf::from(std::env::var_os("HOME").unwrap())
-            .join(".cache/org-view/scratch")
+            .join(".cache/peregrine/scratch")
             .join(format!(
                 "query-provider-{}-{}",
                 std::process::id(),
@@ -20,7 +20,7 @@ impl Fixture {
             ));
         std::fs::create_dir_all(&path).unwrap();
         // Origins carry resolved paths, so compare against the resolved root
-        // even when ~/.cache/org-view is a symlink.
+        // even when ~/.cache/peregrine is a symlink.
         Self(std::fs::canonicalize(&path).unwrap())
     }
     fn write(&self, name: &str, text: &str) -> PathBuf {
@@ -46,7 +46,7 @@ fn member(id: &str, groups: &str, title: &str) -> String {
     format!("#+title: {title}\n* COMMENT meta\n:PROPERTIES:\n:CARD_ID: {id}\n:GROUPS: {groups}\n:END:\n* Content λ\n[[file:relative.org][member link]]\nBody\n")
 }
 fn host(format: &str) -> String {
-    format!("* COMMENT meta\n:PROPERTIES:\n:CARD_ID: C14\n:END:\n* Members\nBefore\n#+BEGIN: ov-query :scope \".\" :entries files :query \"(contains GROUPS $CARD_ID)\" :format {format} :columns \"@title,CARD_ID\" :sort \"@title\"\nold rows\n#+END:\n* After\nTail\n")
+    format!("* COMMENT meta\n:PROPERTIES:\n:CARD_ID: C14\n:END:\n* Members\nBefore\n#+BEGIN: pere-query :scope \".\" :entries files :query \"(contains GROUPS $CARD_ID)\" :format {format} :columns \"@title,CARD_ID\" :sort \"@title\"\nold rows\n#+END:\n* After\nTail\n")
 }
 #[test]
 fn query_provider_prepares_tables_lists_empty_results_and_errors() {
@@ -95,7 +95,7 @@ fn query_provider_sanitizes_host_and_members_without_changing_raw_origins() {
     let member_path = fixture.write("member.org", &member_text);
     let host_text = format!("{}{}\n", host("include"), controls);
     let (document, host_resource) = fixture.prepare(&host_text);
-    let safe = ov_text::sanitize_text(Cow::Borrowed(controls));
+    let safe = pere_text::sanitize_text(Cow::Borrowed(controls));
     assert_eq!(document.matches(safe.as_ref()).count(), 2);
     assert!(!document.contains(['\u{1b}', '\u{85}', '\u{202e}']));
     let positions: Vec<_> = document
@@ -632,7 +632,7 @@ fn query_refresh_independent_runtime_adopts_host_and_disables_literal_only_input
     assert!(indirect.due().is_some());
     // Marker-only large input takes one adoption worker, then remains idle.
     let literal = format!(
-        "#+begin_example\n#+BEGIN: ov-query :query \"(exists ID)\"\n#+END:\n#+end_example\n{}",
+        "#+begin_example\n#+BEGIN: pere-query :query \"(exists ID)\"\n#+END:\n#+end_example\n{}",
         "ordinary body\n".repeat(6000)
     );
     let path = fixture.write("literal.org", &literal);

@@ -53,7 +53,7 @@ ready/closed process samples are about 9.5/8.1 MiB for directory-mode and 14/13 
 for find-file. These samples support investigating compact listing storage;
 they do not establish this card's large-listing allocator-release gate.
 
-Investigation (under the task below) shows that nothing in org-view owns
+Investigation (under the task below) shows that nothing in peregrine owns
 the listing after the picker closes: glibc keeps the freed heap pages
 resident. The fix therefore has two parts: hand freed memory back to the
 system when the picker closes, and shrink the listing so there is far less

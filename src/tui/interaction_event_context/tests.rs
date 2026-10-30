@@ -4,7 +4,7 @@ use crossterm::event::{KeyCode, KeyModifiers};
 fn task(context: Context, name: &'static str) -> Record {
     Record::Attribute {
         context,
-        key: "ov.task.name",
+        key: "pere.task.name",
         value: AttributeValue::Text(name),
     }
 }
@@ -26,7 +26,7 @@ fn task_label_keeps_exact_root_context_and_ignores_nested_attributes() {
     assert_eq!(
         record_event_id(Record::Attribute {
             context: root,
-            key: "ov.task.name",
+            key: "pere.task.name",
             value: AttributeValue::U64(5),
         }),
         None
@@ -35,7 +35,7 @@ fn task_label_keeps_exact_root_context_and_ignores_nested_attributes() {
     context.append_records(root.event_id, &mut records);
     assert_eq!(records.len(), 1);
     assert!(matches!(records[0], Record::Attribute {
-        context: retained, key: "ov.task.name", value: AttributeValue::Text("startup-scan"),
+        context: retained, key: "pere.task.name", value: AttributeValue::Text("startup-scan"),
     } if retained == root));
 }
 

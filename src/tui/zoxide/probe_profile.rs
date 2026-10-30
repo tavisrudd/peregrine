@@ -102,19 +102,19 @@ fn pooled_probes_match_serial_order_at_every_width() {
 }
 
 /// One sample per fresh test process, so the first sample sees whatever cache
-/// state the host has. OV_PROBE_DB names an absolute db.zo or db.txt,
-/// OV_PROBE_WIDTH is 1, 2 or 4, OV_PROBE_PHASE is existence or project.
+/// state the host has. PERE_PROBE_DB names an absolute db.zo or db.txt,
+/// PERE_PROBE_WIDTH is 1, 2 or 4, PERE_PROBE_PHASE is existence or project.
 /// Prints the phase wall time, probe count and a parity digest.
 #[test]
 #[ignore = "diagnostic pooled-probe experiment; requires an explicit database"]
 fn pooled_probe_profile() {
-    let path = PathBuf::from(std::env::var_os("OV_PROBE_DB").expect("OV_PROBE_DB"));
-    let width: usize = std::env::var("OV_PROBE_WIDTH").map_or(1, |v| v.parse().unwrap());
-    let phase = std::env::var("OV_PROBE_PHASE").unwrap_or_else(|_| "existence".into());
+    let path = PathBuf::from(std::env::var_os("PERE_PROBE_DB").expect("PERE_PROBE_DB"));
+    let width: usize = std::env::var("PERE_PROBE_WIDTH").map_or(1, |v| v.parse().unwrap());
+    let phase = std::env::var("PERE_PROBE_PHASE").unwrap_or_else(|_| "existence".into());
     let format = match path.file_name().and_then(std::ffi::OsStr::to_str) {
         Some("db.zo") => Format::Binary,
         Some("db.txt") => Format::Text,
-        _ => panic!("OV_PROBE_DB must end in db.zo or db.txt"),
+        _ => panic!("PERE_PROBE_DB must end in db.zo or db.txt"),
     };
     let settings = Settings::capture();
     let job = WorkerJob::spawn("zoxide-probe-profile", move |permit| {

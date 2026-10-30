@@ -393,13 +393,13 @@ impl ResourceData {
 
     pub(crate) fn display_bytes(&self) -> Arc<ResourceBytes> {
         if let Ok(text) = self.text() {
-            match ov_text::sanitize_text(std::borrow::Cow::Borrowed(text)) {
+            match pere_text::sanitize_text(std::borrow::Cow::Borrowed(text)) {
                 std::borrow::Cow::Borrowed(_) => Arc::clone(&self.bytes),
                 std::borrow::Cow::Owned(text) => Arc::new(ResourceBytes::new(text.into_bytes())),
             }
         } else {
             let mut bytes = self.bytes.to_vec();
-            ov_text::sanitize_bytes(&mut bytes);
+            pere_text::sanitize_bytes(&mut bytes);
             Arc::new(ResourceBytes::new(bytes))
         }
     }

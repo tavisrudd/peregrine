@@ -72,7 +72,7 @@ def wait_dump(view: Viewer, state: Path, previous: set[Path]) -> tuple[Path, dic
     """Wait for an explicit dump, continuing to consume the real terminal."""
     deadline = time.monotonic() + 10
     while time.monotonic() < deadline:
-        candidates = set(state.glob("org-view/interaction-stats-*.json")) - previous
+        candidates = set(state.glob("peregrine/interaction-stats-*.json")) - previous
         assert len(candidates) <= 1, candidates
         if candidates:
             path = next(iter(candidates))
@@ -213,7 +213,7 @@ def check_dispatch_context(binary: Path, width: int, root: Path) -> None:
     source = root / "origin.rs"
     source.write_text("fn source_owner() {}\n")
     (root / "needle.org").write_text("* Needle\nUNIQUE_DIRECTORY_PREVIEW\n")
-    config = root / "config/org-view"
+    config = root / "config/peregrine"
     config.mkdir(parents=True)
     (config / "config.toml").write_text("[telemetry]\nspan-capacity = 8192\n")
     state = root / "state"
@@ -231,7 +231,7 @@ def check_dispatch_context(binary: Path, width: int, root: Path) -> None:
                       "directory updated rows and selected preview", timeout=10)
         drain(view)
         assert not files_under(state), files_under(state)
-        previous = set(state.glob("org-view/interaction-stats-*.json"))
+        previous = set(state.glob("peregrine/interaction-stats-*.json"))
         view.execute("interaction-stats-dump")
         _, report = wait_dump(view, state, previous)
         records = report["trace"]["records"]
@@ -276,7 +276,7 @@ def check_pointer_context(binary: Path, width: int, root: Path) -> None:
     root.mkdir()
     source = root / "pointer.rs"
     source.write_text("fn pointer_owner() {}\nlet second = 2;\n")
-    config = root / "config/org-view"
+    config = root / "config/peregrine"
     config.mkdir(parents=True)
     (config / "config.toml").write_text("[telemetry]\nspan-capacity = 8192\n")
     state = root / "state"
@@ -372,8 +372,8 @@ def check(binary: Path, width: int, root: Path) -> None:
         (contents / f"other_{row:02d}.org").write_text(f"* Other {row}\n")
     state = root / "state"
     config = root / "config"
-    (config / "org-view").mkdir(parents=True)
-    (config / "org-view/config.toml").write_text(
+    (config / "peregrine").mkdir(parents=True)
+    (config / "peregrine/config.toml").write_text(
         "[telemetry]\n"
         f"capture-capacity = {CAPTURE}\nqueued-batches = {QUEUED}\n"
         f"span-capacity = {SPANS}\nrecent-capacity = {RECENT}\n"
@@ -633,7 +633,7 @@ def check_search_insertion(binary: Path, width: int, root: Path) -> None:
         source = case / f"search.{suffix}"
         source.write_text("* Search\nneedle text\n" if suffix == "org"
                           else "// needle text\nfn search() {}\n")
-        config = case / "config/org-view"
+        config = case / "config/peregrine"
         config.mkdir(parents=True)
         (config / "config.toml").write_text("[telemetry]\nspan-capacity = 8192\n")
         state = case / "state"
@@ -865,7 +865,7 @@ class TmuxReportObserver:
         self.tmux = ["tmux", "-L", socket, "-f", "/dev/null"]
         self.session = f"stats-{os.getpid()}-{root.name}"
         self.state = root / "state"
-        config = root / "config/org-view"
+        config = root / "config/peregrine"
         config.mkdir(parents=True)
         (config / "config.toml").write_text(
             "[telemetry]\nspan-capacity = 32768\nrecent-capacity = 1024\n")
@@ -921,11 +921,11 @@ class TmuxReportObserver:
         self.keys("Enter")
 
     def dump(self) -> dict:
-        previous = set(self.state.glob("org-view/interaction-stats-*.json"))
+        previous = set(self.state.glob("peregrine/interaction-stats-*.json"))
         self.execute("interaction-stats-dump")
         deadline = time.monotonic() + 20
         while time.monotonic() < deadline:
-            for path in set(self.state.glob("org-view/interaction-stats-*.json")) - previous:
+            for path in set(self.state.glob("peregrine/interaction-stats-*.json")) - previous:
                 try:
                     return json.loads(path.read_text())
                 except json.JSONDecodeError:
@@ -1121,7 +1121,7 @@ def check_overlay_insertion_tmux(binary: Path, width: int, root: Path,
 def selection_preview_worker_end(records: list[dict]) -> int | None:
     # Attributes export their context span ID as hex; span records retain u64.
     spans = {int(record["span_id"], 16) for record in records
-             if record["type"] == "attribute" and record["key"] == "ov.task.name"
+             if record["type"] == "attribute" and record["key"] == "pere.task.name"
              and record["value"] == "Preview"}
     ends = [record["end_ns"] for record in records if record["type"] == "span"
             and record["phase"] == "WorkerTask" and record["span_id"] in spans]
@@ -1137,7 +1137,7 @@ def selection_frame_sample(binary: Path, root: Path, files: Path, width: int, su
     """
     root.mkdir(parents=True)
     origin = files / "zz-origin.org"
-    config = root / "config/org-view"
+    config = root / "config/peregrine"
     config.mkdir(parents=True)
     (config / "config.toml").write_text("[telemetry]\nspan-capacity = 8192\n")
     state = root / "state"
@@ -1157,7 +1157,7 @@ def selection_frame_sample(binary: Path, root: Path, files: Path, width: int, su
     with Frames(binary, [origin], width, root, cwd=files,
                  extra_env={"XDG_CONFIG_HOME": str(root / "config"),
                             "XDG_STATE_HOME": str(state),
-                            "OV_UI_AFFINITY": "off"}) as view:
+                            "PERE_UI_AFFINITY": "off"}) as view:
         view.wait_text("ALPHA_LINK")
         if surface == "link":
             view.execute("org-link-preview-mode")
@@ -1453,7 +1453,7 @@ def check_async_previews_tmux(binary: Path, width: int, root: Path, socket: str,
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--binary", type=Path, default=Path("target/debug/org-view"))
+    parser.add_argument("--binary", type=Path, default=Path("target/debug/pere"))
     parser.add_argument("--width", type=int, action="append")
     parser.add_argument("--selection-readiness-control", type=Path,
                         help="retained control for the selection-frame readiness comparison")
@@ -1494,7 +1494,7 @@ def main() -> None:
                                          args.overlay_root / str(width),
                                          args.overlay_tmux_socket, args.overlay_screenshots)
         return
-    cache = Path.home() / ".cache/org-view/scratch"
+    cache = Path.home() / ".cache/peregrine/scratch"
     cache.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="interaction-stats-", dir=cache) as directory:
         for width in args.width or [100, 54, 200]:

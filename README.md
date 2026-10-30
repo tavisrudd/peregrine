@@ -1,6 +1,8 @@
-# org-view
+# peregrine
 
-`org-view` (`ov`) is a read-only terminal viewer for Org, Markdown, and source
+![peregrine](docs/logo/peregrine-large-wordmark-color.png)
+
+peregrine (`pere`, or `p` for short) is a read-only terminal viewer for Org, Markdown, and source
 files. Survey mode writes answers back to its file; `fix-org-links` repairs Org links.
 Org and Markdown share folding, an outline tree, incremental text search, and
 heading search. Source files use tree-sitter or bat colors and a tree-sitter imenu outline.
@@ -16,38 +18,39 @@ cargo build --release
 From a checkout, `make build` (debug), `make release`, `make test` (format
 check, workspace tests and clippy with warnings denied) and `make deploy` run
 the same steps under the host build lock. `make deploy` runs
-`nix profile upgrade --cores 6 --max-jobs 1 org-view` under that lock (override
+`nix profile upgrade --cores 6 --max-jobs 1 peregrine` under that lock (override
 with `DEPLOY_CORES` and `DEPLOY_MAX_JOBS`); it builds the committed `main`
 branch of the flake, so uncommitted work is not deployed. It refuses unless the
-installed `org-view` entry's original URL is this repository with `ref=main`.
+installed `peregrine` entry's original URL is this repository with `ref=main`.
 The Nix package builds for the host's CPU (`-C target-cpu=native`), so a
 deployed binary may not run on an older machine.
 
 For a temporary preview, `make fast-deploy REV=<commit-or-branch>` reuses a
 clean native release from `scripts/retain-bin.sh`, building it when absent.
 The default revision is `main`. It refuses a dirty checkout or invalid revision
-and installs only `org-view-preview` at priority 3; `ov --version` identifies
-the preview revision. This shadows `ov` and `org-view` without upgrading the
-`org-view` flake entry. `make undeploy-preview` removes the preview and restores
+and installs only `peregrine-preview` at priority 3; `pere --version` identifies
+the preview revision. This shadows `pere` and `p` without upgrading the
+`peregrine` flake entry. `make undeploy-preview` removes the preview and restores
 the main entry's commands. The preview uses runtime tools from your `PATH`.
 The preview helper targets Nix/Linux and requires Python 3.11+, `readelf`, and `ldd`.
 
-The Nix package installs `org-view` and `ov`. Both follow the same rule: a
-terminal opens the viewer by default, while piped output prints. Use `--print`
+The Nix package installs `pere`, its short link `p`, and the tmux picker
+wrapper `pere-tmux-pick`. `pere` opens the viewer on a terminal by default,
+while piped output prints. Use `--print`
 to print on a terminal.
 
 ### Browser demo
 
-The [browser demo](browser-demo/README.md) builds org-view and ripgrep as direct
+The [browser demo](browser-demo/README.md) builds peregrine and ripgrep as direct
 Wasm executables with a browser terminal and private filesystem. It supports
 browsing and search; native editor, desktop, Git, and controller integrations
 report unavailable. No CPU emulation is involved.
 
 ### Runtime tools
 
-`ov` runs these programs from `PATH`. The Nix package puts `rg`, `git`,
+`pere` runs these programs from `PATH`. The Nix package puts `rg`, `git`,
 `delta` and, on Linux, `xdg-open` on the viewer's runtime path; the others
-come from the user's environment. `ov` enforces the deadlines on `rg`, `git`
+come from the user's environment. `pere` enforces the deadlines on `rg`, `git`
 and `delta` runs itself, and stops a run whose result is no longer wanted,
 such as a directory content search cancelled by a new query or `ESC`.
 
@@ -67,8 +70,8 @@ status.
 | `delta`                   | Coloring commit views                                                                         | Commit views show plain `git show` output |
 | `xdg-open` (`open` macOS) | Opening `http` and `https` links after the confirmation window                                | The echo area reports the error           |
 | `emacsclient`             | Alt-click links, and the default `M-RET` editor                                               | The echo area reports the error           |
-| `OV_EDITOR` and fallbacks | `M-RET`                                                                                       | The echo area reports the error           |
-| `zoxide`                  | `M-z` choices when ov cannot read the zoxide database itself                                  | The menu reports the error                |
+| `PERE_EDITOR` and fallbacks | `M-RET`                                                                                       | The echo area reports the error           |
+| `zoxide`                  | `M-z` choices when pere cannot read the zoxide database itself                                  | The menu reports the error                |
 | `tmux`                    | Refreshing tmux clients on focus and `C-l` inside tmux                                        | Nothing; the refresh is skipped           |
 
 ## Use
@@ -79,23 +82,23 @@ Small files to try each feature by hand, with the keys to try, are listed in
 ### Command line
 
 ```sh
-ov                         # search the project, or the current directory
-ov ~/notes/                # search a directory
-ov document.org
-ov first.org second.md code.rs
-ov document.org --tree
-ov document.org --jump 'heading: ** Review' --zoom
-ov document.org --jump '<<anchor>>' --zoom --print
-ov document.org --jump 'id:org:example' --zoom --print
-ov ./notes/ --jump 'id:org:example'
-ov peek 'heading: ** Review' document.org
-ov peek id:org:example
-ov peek 'line:42' src/main.rs --plain
-ov README.md
-ov src/main.rs --tree
+pere                         # search the project, or the current directory
+pere ~/notes/                # search a directory
+pere document.org
+pere first.org second.md code.rs
+pere document.org --tree
+pere document.org --jump 'heading: ** Review' --zoom
+pere document.org --jump '<<anchor>>' --zoom --print
+pere document.org --jump 'id:org:example' --zoom --print
+pere ./notes/ --jump 'id:org:example'
+pere peek 'heading: ** Review' document.org
+pere peek id:org:example
+pere peek 'line:42' src/main.rs --plain
+pere README.md
+pere src/main.rs --tree
 ```
 
-`ov fix-org-links [--dry-run] [PATH...]` maintains revision-pinned `file-rev:`
+`pere fix-org-links [--dry-run] [PATH...]` maintains revision-pinned `file-rev:`
 links. With no paths it inspects every tracked `.org` file in the current Git
 repository, including when invoked from a subdirectory. A directory selects
 tracked Org files beneath it; an explicit file must be tracked. Use
@@ -140,7 +143,7 @@ replaced and those left untouched by the command. Publication across multiple
 files is not a single transaction. Ownership, timestamps and extended attributes
 are not preserved.
 
-An Org file opens interactively. These flags change what `ov` does:
+An Org file opens interactively. These flags change what `pere` does:
 
 | Flag                                                | Effect                                                          |
 | --------------------------------------------------- | --------------------------------------------------------------- |
@@ -164,10 +167,10 @@ For printed output, `--width N` selects the available columns. Without it,
 `FZF_PREVIEW_COLUMNS` supplies that width minus four columns; otherwise the
 default is 76. The resulting width has a minimum of 12 columns.
 
-`ov -h` groups options by output, navigation, layout and standard input.
+`pere -h` groups options by output, navigation, layout and standard input.
 Internal options such as `--frontend-fd`, `--source-context` and `--bench` appear
 in a separate final section. The command overview gives examples and directs
-you to `ov peek --help`, `ov pick --help` and `ov fix-org-links --help` for each
+you to `pere peek --help`, `pere pick --help` and `pere fix-org-links --help` for each
 command's options. Peek's target supplies `--jump`, and peek always enables
 `--zoom`.
 
@@ -184,9 +187,9 @@ chooses the style; they are independent, and `--plain` and `--pretty` conflict.
 | `--plain` or `--pretty` alone     | stdout      | as named |
 | A terminal, no flag               | the viewer  | pretty   |
 
-So `ov FILE | cat` prints the plain render, `ov --pretty FILE | cat` the
+So `pere FILE | cat` prints the plain render, `pere --pretty FILE | cat` the
 decorated one, and any executable name with `FILE` in a terminal opens the
-viewer by default. `ov -` (standard input) follows the same rules. Explicit
+viewer by default. `pere -` (standard input) follows the same rules. Explicit
 `--pretty` forces color, including through pipes, as if `CLICOLOR_FORCE=1`
 were set. Source `peek` and `--zoom` color the selected source section. Omit
 `--pretty` for interactive viewing.
@@ -219,8 +222,8 @@ anchor glyph; a bare URL stays as typed. `--plain` also applies to
 
 #### Directory
 
-`ov` opens directory search at the project root, or at the current directory when no
-project is found. `ov DIR` starts at that explicit directory. Both use the directory
+`pere` opens directory search at the project root, or at the current directory when no
+project is found. `pere DIR` starts at that explicit directory. Both use the directory
 mode search and preview; the prompt is ready while the full directory listing loads.
 Pasted text enters the query with control characters omitted.
 The first directory row shows the full current path, abbreviating the home directory as
@@ -230,7 +233,7 @@ face; the project root itself keeps normal styling. Long paths clip to the avail
 `M-.` toggles between the project root and invocation directory when available.
 After Enter zooms into a directory, it returns to the project root, restores root
 focus and keeps the current query and editing cursor. Choosing
-a file opens it as the window's first buffer, as if `ov FILE` had been run, so `q` from
+a file opens it as the window's first buffer, as if `pere FILE` had been run, so `q` from
 it quits. `Esc` or `C-g` in the launcher quits the viewer. A directory needs a
 terminal and cannot be combined with `--print`, `--plain`, `--pretty`, `--tree`,
 `--zoom`, `--search`, `--bench` or a `--jump` that is not an Org ID: each is an error.
@@ -261,7 +264,7 @@ collection. Enter continues to open the focused entry; standalone picking is bel
 
 #### Picker results
 
-`ov pick [DIR]` opens the same search and preview with collection enabled. Press
+`pere pick [DIR]` opens the same search and preview with collection enabled. Press
 `Tab` to collect an allowed file, directory or matching location, and `M-RET` to
 collect a containing file. `RET` descends a focused child directory, even with
 collected targets. On the focused root row, `RET` accepts that directory alongside any collected targets.
@@ -277,7 +280,7 @@ in order and preserving `--types` and the output format. The chosen directory
 is navigation; it is not added to the collection. Cancelling this menu restores
 the picker query, cursor and selection. Results are emitted only when picking finishes.
 
-`ov pick --zoxide` starts directly in the zoxide directory menu without scanning
+`pere pick --zoxide` starts directly in the zoxide directory menu without scanning
 an initial project. `--query` seeds that menu's filter. Enter on a leaf opens its
 listing immediately. On a shared stem, Enter narrows first; a second consecutive
 Enter chooses the stem and opens its listing. Enter on the listing's focused root
@@ -291,9 +294,9 @@ at the same position keep one pick. Preview collection needs multi-select and
 a format that supports locations (`text` or `jsonl`).
 
 ```sh
-ov pick . --query 'src # WorkerPermit' --format jsonl --types file,directory,location
-choice=$(ov pick --single)
-ov pick --format paths0 --types file,directory > selected-paths.bin
+pere pick . --query 'src # WorkerPermit' --format jsonl --types file,directory,location
+choice=$(pere pick --single)
+pere pick --format paths0 --types file,directory > selected-paths.bin
 ```
 
 `--height N`, `--height P%` or `--height auto` displays the picker below the shell
@@ -357,7 +360,7 @@ Alt-/ in Emacs editing mode and runs the picker directly in the terminal:
 
 ```sh
 # Test the checkout's binary and wrapper in this shell.
-export OV_PICK_COMMAND="$HOME/src/org-view/target/debug/org-view"
+export PERE_PICK_COMMAND="$HOME/src/org-view/target/debug/pere"
 source "$HOME/src/org-view/shell/bash-completion.bash"
 ```
 
@@ -402,21 +405,21 @@ such as `cd`, and quoted or complex shell contexts delegate to
 For an independent path array, use:
 
 ```sh
-if ov_pick_files . --query '#WorkerPermit'; then
-    printf '%s\n' "${OV_PICK_FILES[@]}"
+if pere_pick_files . --query '#WorkerPermit'; then
+    printf '%s\n' "${PERE_PICK_FILES[@]}"
 fi
 ```
 
-`OV_PICK_FILES` contains raw absolute paths as separate Bash array elements;
+`PERE_PICK_FILES` contains raw absolute paths as separate Bash array elements;
 this explicit array action converts locations to their containing files.
 Direct Alt-/ completion requests `--height auto` and clears Readline's old
 display around the picker; Readline redraws its prompt and editable line after
 picking. The explicit array action keeps full-screen presentation unless you pass `--height`.
-The array action uses the regular `ov pick` project-root default when no directory
-is supplied. The wrapper needs Bash 4.4 or newer and Python 3; `OV_PICK_COMMAND`
-selects the executable (default `ov`), and `OV_PICK_PYTHON` selects Python.
+The array action uses the regular `pere pick` project-root default when no directory
+is supplied. The wrapper needs Bash 4.4 or newer and Python 3; `PERE_PICK_COMMAND`
+selects the executable (default `pere`), and `PERE_PICK_PYTHON` selects Python.
 The Nix package installs the sourced wrapper under
-`share/org-view/shell/bash-completion.bash` and supplies its Python default.
+`share/peregrine/shell/bash-completion.bash` and supplies its Python default.
 Normal outcomes remove private temporary result files; forcibly terminating the
 shell can leave its private temporary directory.
 
@@ -429,7 +432,7 @@ bind `M-z` in Bash's Emacs Readline map:
 source "$HOME/src/org-view/shell/bash-zoxide.bash"
 ```
 
-`zi [QUERY ...]` starts `ov pick --zoxide --single --types directory`; query
+`zi [QUERY ...]` starts `pere pick --zoxide --single --types directory`; query
 words filter the zoxide choices. Enter on a leaf opens its listing immediately;
 Enter on its focused root accepts it and changes the calling shell's directory.
 A shared stem first narrows the menu; a second consecutive Enter chooses it.
@@ -438,19 +441,19 @@ Cancellation leaves the command line and shell directory unchanged. Missing or
 unavailable destinations report an error without changing directory.
 
 The wrapper shares the completion integration's typed result decoder and
-`OV_PICK_COMMAND` / `OV_PICK_PYTHON` settings. It accepts exactly one directory
+`PERE_PICK_COMMAND` / `PERE_PICK_PYTHON` settings. It accepts exactly one directory
 result, including paths containing spaces or shell metacharacters. Paths are
 passed directly to `cd`, without evaluating shell text. The Nix package installs
-this wrapper under `share/org-view/shell/bash-zoxide.bash`; source that installed
+this wrapper under `share/peregrine/shell/bash-zoxide.bash`; source that installed
 path when using the package. Installation does not edit your shell configuration.
 
 #### Tmux file insertion
 
-`ov-tmux-pick` opens `ov pick` in a tmux popup and inserts accepted paths into
+`pere-tmux-pick` opens `pere pick` in a tmux popup and inserts accepted paths into
 the captured pane without pressing Enter. Bind it with:
 
 ```tmux
-bind-key "@" run-shell -b 'ov-tmux-pick --pane "#{pane_id}"'
+bind-key "@" run-shell -b 'pere-tmux-pick --pane "#{pane_id}"'
 ```
 
 The wrapper uses the pane directory by default; `--cwd DIR` supplies an
@@ -466,15 +469,15 @@ fills clients below 220 columns and uses 90% of larger clients.
 Use this at a simple word boundary in a shell or AI prompt. Arbitrary quoted
 commands and application-specific editing syntax are not parsed. It requires
 tmux and the native viewer; the launcher and popup do not start Python. The Nix
-package installs `ov-tmux-pick` alongside `ov`. From a checkout, use
-`ov tmux-pick` with the same options or put `shell/tmux-pick` on your command path.
-The default popup calls the shared picker directly. `OV_PICK_COMMAND` optionally
+package installs `pere-tmux-pick` alongside `pere`. From a checkout, use
+`pere tmux-pick` with the same options or put `shell/tmux-pick` on your command path.
+The default popup calls the shared picker directly. `PERE_PICK_COMMAND` optionally
 selects an external picker executable using the same bounded typed JSONL contract.
 Bash completion and directory-jump wrappers retain their Python decoder dependency.
 
 #### Multiple files
 
-`ov first.org second.md code.rs` displays and focuses the first file before
+`pere first.org second.md code.rs` displays and focuses the first file before
 opening the others as buffers in the background. The initial `x b` list follows
 the argument order; duplicate paths, including aliases for the same file, open
 once. Explicit files in ignored directories remain in the buffer list.
@@ -497,9 +500,9 @@ error; directories among the extra arguments are reported as failed file opens.
 named `*stdin*`:
 
 ```sh
-some-command | ov - --cwd ~/notes --mime text/markdown
-some-command | ov --stdin --plain
-git show HEAD:notes/a.org | ov --stdin --as notes/a.org
+some-command | pere - --cwd ~/notes --mime text/markdown
+some-command | pere --stdin --plain
+git show HEAD:notes/a.org | pere --stdin --as notes/a.org
 ```
 
 | Option                  | Meaning                                                                    |
@@ -544,7 +547,7 @@ using `--frontend-fd FD URI` in the interactive viewer. This entry point takes
 one initial URI; the controller opens additional buffers after initialization.
 Printed output, jump/zoom/search and width/fill flags are unavailable on this
 entry point. The controller registers its URI schemes during the
-handshake; ov uses the supplied content and mode metadata through its ordinary
+handshake; pere uses the supplied content and mode metadata through its ordinary
 buffer loading path. Its first frame shows the loaded resource; the internal
 startup buffer is never displayed. Initialization times out after ten seconds,
 and an initial load failure exits with an error after restoring the terminal.
@@ -567,8 +570,8 @@ require a live provider.
 
 #### Jump targets
 
-Open a physical source location with `ov FILE:LINE` or `ov FILE:LINE:COLUMN`,
-for example `ov docs/context/background-work.org:396:19`. Lines and columns are
+Open a physical source location with `pere FILE:LINE` or `pere FILE:LINE:COLUMN`,
+for example `pere docs/context/background-work.org:396:19`. Lines and columns are
 one-based; columns count Unicode characters rather than screen cells. A missing
 column means column 1, and positions beyond the source clamp to its end.
 An existing complete filename takes precedence over numeric suffixes; otherwise
@@ -588,12 +591,12 @@ including keywords the file declares on `#+TODO:` lines, with `*`, `**`, `>**`,
 or `<***` after `heading:` to constrain depth. A named target inside a source or
 example block, or a `<<<radio>>>` target, does not match.
 
-`ov peek TARGET [FILE] [OPTIONS]` is shorthand for `ov FILE --zoom --jump TARGET`.
+`pere peek TARGET [FILE] [OPTIONS]` is shorthand for `pere FILE --zoom --jump TARGET`.
 The target comes first and uses the same forms as `--jump`; one file, directory,
 or explicit stdin input (`-` or `--stdin`) may follow. With terminal stdout it
 opens the viewer; when piped or redirected it prints plain output. `--print`,
-`--plain` and `--pretty` keep their usual meanings. Use `ov ./peek` or
-`ov -- peek` to open a file literally named `peek`.
+`--plain` and `--pretty` keep their usual meanings. Use `pere ./peek` or
+`pere -- peek` to open a file literally named `peek`.
 
 Peek and `--zoom` narrow a source file to one outline symbol, in the viewer and
 in printed output alike. A name selects a symbol as the outline names it
@@ -602,9 +605,9 @@ it. Either prints exactly that symbol's lines, and `--tree` with `--zoom` prints
 only its subtree:
 
 ```sh
-ov peek outer/inner src/lib.rs --plain   # the nested function inner
-ov src/lib.rs --zoom --jump 42           # the innermost symbol around line 42
-ov peek 42 src/lib.rs --tree             # that symbol's subtree of the outline
+pere peek outer/inner src/lib.rs --plain   # the nested function inner
+pere src/lib.rs --zoom --jump 42           # the innermost symbol around line 42
+pere peek 42 src/lib.rs --tree             # that symbol's subtree of the outline
 ```
 
 A line inside no symbol (a blank line or comment between declarations, or the
@@ -612,7 +615,7 @@ text before the first one) is an error that names the line, as a line before
 the first heading is in a document; the file does not open or print whole. A
 file whose type has no outline reports that source narrowing is unavailable.
 
-Only an Org ID target may omit the input: `ov peek id:org:example` searches from
+Only an Org ID target may omit the input: `pere peek id:org:example` searches from
 the nearest Git root above the current directory, including the current directory
 itself. Outside Git it searches below the current directory. An explicit directory
 limits the search to that directory, including when called from a repository
@@ -640,7 +643,7 @@ list in `*log*`. An ID that no file holds is an error.
 ### C-card work packets
 
 The `c` tool loads cards as org work packets. On a TTY it sends them
-to `ov -`; `--plain`/`--print`, default without TTY, writes leaner org
+to `pere -`; `--plain`/`--print`, default without TTY, writes leaner org
 text, and `--pretty` explicitly selects rich viewing. Packets include
 scope, the current task, notes and bounded linked context, with
 bookkeeping drawers hidden. Additional files have foldable linked
@@ -679,13 +682,13 @@ and the other commands.
 
 ### Native Org queries
 
-An `ov-query` dynamic block displays matching local Org entries as a table,
+An `pere-query` dynamic block displays matching local Org entries as a table,
 list or bounded include. File loading, previews and print output use the same
 prepared result. Stored block output is replaced in memory; source files remain
 unchanged. Other dynamic-block names keep their stored output.
 
 ```org
-#+BEGIN: ov-query :scope project :entries files :query "(contains GROUPS $CARD_ID)" :format table :columns "@title,CARD_ID,TODO_STATE" :sort "CARD_PRIORITY,@title" :limit 50
+#+BEGIN: pere-query :scope project :entries files :query "(contains GROUPS $CARD_ID)" :format table :columns "@title,CARD_ID,TODO_STATE" :sort "CARD_PRIORITY,@title" :limit 50
 #+END:
 ```
 
@@ -844,8 +847,8 @@ default key binding:
 | `core/line-wrap-reset`   | Clear the buffer override and inherit the global style        |
 
 Each command affects every window showing the buffer. Set the global default
-in `config.toml` beside `faces.toml`, in `$XDG_CONFIG_HOME/org-view` or
-`~/.config/org-view`:
+in `config.toml` beside `faces.toml`, in `$XDG_CONFIG_HOME/peregrine` or
+`~/.config/peregrine`:
 
 ```toml
 [source]
@@ -1259,7 +1262,7 @@ Search starts immediately: type an Orderless query, select
 with Up/Down or `C-p`/`C-n`, then press `RET` to open a file or enter a directory.
 Terms match root-relative paths, so `src mode` and `mode src` find the same files.
 Directory paths include their final `/`: `src/` matches the directory itself
-as well as paths below it, including in `ov pick`. Nested paths such as
+as well as paths below it, including in `pere pick`. Nested paths such as
 `pkg/src/` work the same way. Anchors and exclusions use that spelling, so
 `src/$` matches the directory and `!src/` excludes it and its descendants.
 `C-s` and `C-r` move through matching files and directories without wrapping.
@@ -1267,7 +1270,7 @@ Up/Down, `C-p`/`C-n` and mouse clicks also reach nonmatching ancestor rows.
 The starting directory is selected initially, with a blank preview and the tree
 using the full window body. Moving to a child enables the normal preview pane.
 
-For an opt-in startup experiment, launch with `OV_DIRECTORY_PREFETCH=1 ov FILE`.
+For an opt-in startup experiment, launch with `PERE_DIRECTORY_PREFETCH=1 pere FILE`.
 After the first painted frame, it prepares one directory listing in the background.
 Opening directory mode still rescans under the current ignore rules before reusing
 unchanged preparation. Changed facts, unsupported targets, or an unfinished
@@ -1349,7 +1352,7 @@ the directory keeps its own view until it leaves.
 | `C-s`, `C-r`            | Next/previous match, skipping connecting directory rows              |
 | `C-l`                   | Move to the parent directory                                         |
 | `M-.`, `C-x C-f`        | Return from directory zoom; otherwise toggle project/invocation root |
-| `M-z`                   | Choose a cwd from zoxide in ov’s directory menu                      |
+| `M-z`                   | Choose a cwd from zoxide in pere’s directory menu                      |
 | `M-h`                   | Toggle hidden entries and refresh                                    |
 | `M-i`                   | Toggle ignore rules and refresh                                      |
 | `M-s`                   | Toggle content conditions between one line and the whole file        |
@@ -1639,7 +1642,7 @@ has no such keywords.
 | `]` (`next-buffer`)                            | Step forward through them                                     |
 | `M-r` (`toggle-fundamental-mode`)              | Toggle raw source and the buffer’s standard major mode        |
 | `M-RET`                                        | Open the current location in an editor                        |
-| `C-z`                                          | In the document and source views, suspend `ov` to the shell   |
+| `C-z`                                          | In the document and source views, suspend `pere` to the shell   |
 
 `q` (`M-x kill-buffer`) switches to the same buffer as `previous-buffer`,
 then releases the killed buffer's retained state in the background after the
@@ -1664,7 +1667,7 @@ retained across the round trip. Fundamental mode shows markup literally, includi
 Org headline markers and the complete `[[target][label]]` link syntax; those
 literal links are not clickable. The modeline identifies the active mode.
 
-`C-z` restores the terminal first; `fg` resumes a suspended `ov` with a full
+`C-z` restores the terminal first; `fg` resumes a suspended `pere` with a full
 redraw.
 
 #### Reloading files
@@ -1721,7 +1724,7 @@ checkpoints. Returning to a retained buffer by `b`, a
 link, an `M-.` result, the `r` mark picker or the named project file picker shows it exactly as you left
 it, with the same folds, point, scroll position, narrowing, drawer visibility
 and search. `b` and the mark picker then move point to the mark, and a link to
-its target. A file changed on disk since ov read it, such as one saved from
+its target. A file changed on disk since pere read it, such as one saved from
 `M-RET`, is read again, and so is one left longer ago than the last sixteen
 files.
 
@@ -1753,7 +1756,7 @@ buffer and removes its older entries from switching and return history.
 
 #### Editor
 
-`M-RET` opens the current location in an editor. Set `OV_EDITOR` to a command
+`M-RET` opens the current location in an editor. Set `PERE_EDITOR` to a command
 and optional arguments; it falls back to `FZFX_EDITOR`, then `EDITOR`, then
 `emacsclient --no-wait`. A variable that is empty or blank counts as unset. The
 command is split into words with shell quoting rules, so
@@ -1770,7 +1773,7 @@ leave normal viewer input responsive.
 Terminal use and completion are separate provider declarations. Nonterminal
 providers may launch a detached application or await completion in the
 background. A terminal editor such as `vim` or `nano` receives exclusive input
-and output: `ov` releases its screen while the worker runs the editor, then
+and output: `pere` releases its screen while the worker runs the editor, then
 resumes after the worker confirms foreground ownership was restored. The viewer
 does not consume the editor's keys. A session terminal cannot be detached.
 Only one editor request runs per viewer session; another request reports that
@@ -1787,7 +1790,7 @@ describe = true
 ```
 
 This invokes the configured program and arguments with
-`--ov-editor-describe` on a worker before launch. Its sole stdout response must
+`--pere-editor-describe` on a worker before launch. Its sole stdout response must
 be a version-1 JSON object, for example
 `{"version":1,"terminal":"none","completion":"detached"}`.
 `terminal` is `none` or `session`; `completion` is `detached` or `await`.
@@ -1924,8 +1927,8 @@ terminals and 60 FPS at phone width (60 columns or fewer); its pacing follows
 terminal width changes. Rendering remains demand driven; worker readiness and intentional timer
 deadlines still apply. No terminal backpressure detection is assumed.
 
-Use `ov --fps none|auto|30|60|120 FILE` to override the startup policy for one
-session. The same option works with directory startup and `ov pick`. An explicit
+Use `pere --fps none|auto|30|60|120 FILE` to override the startup policy for one
+session. The same option works with directory startup and `pere pick`. An explicit
 CLI policy, including `none`, overrides saved configuration:
 
 ```toml
@@ -1940,7 +1943,7 @@ responds immediately. The 8 ms work budget is independent of this setting.
 
 The lone `Esc` key waits briefly for a following Alt-key byte. Configure the
 wait with `[input] escape-time` in milliseconds or override it for one session
-with `ov --escape-time MS FILE` (also accepted by `ov pick`). The default is
+with `pere --escape-time MS FILE` (also accepted by `pere pick`). The default is
 10 ms outside tmux and 1 ms inside tmux. The CLI overrides the saved value;
 explicit values range from 0 to 1000 ms. Invalid saved values are reported in
 `*log*` and use the default.
@@ -1984,7 +1987,7 @@ terminal scroll reuse; shifted-region reporting will arrive with that feature.
 
 Native sessions use a dedicated terminal input listener with a fixed byte ring.
 Raw reads pass once from that listener to the UI, which decodes keys, mouse, paste
-and cursor replies and runs commands and presentation. `OV_UI_ACTIVE_WAIT=off` disables the whole
+and cursor replies and runs commands and presentation. `PERE_UI_ACTIVE_WAIT=off` disables the whole
 path at launch: no input listener starts, and the UI reads the terminal directly.
 Interaction timing in both modes starts at the physical read that first receives
 the event's bytes. An event split across reads keeps its first read time; Alt
@@ -2004,7 +2007,7 @@ Browser sessions keep their direct terminal reader. Non-interactive print, peek
 and query output start no listener, detect no hardware wait and apply no UI
 placement.
 
-`OV_UI_WAIT_HINT` selects the requested MWAITX EAX encoding separately from
+`PERE_UI_WAIT_HINT` selects the requested MWAITX EAX encoding separately from
 the whole-feature switch: `0x00` (default) requests C1, and `0xf0` requests C0.
 Other unsigned 32-bit values are experimental and have no verified power-state
 mapping here. Hexadecimal values use the `0x` prefix; decimal values also work.
@@ -2019,15 +2022,15 @@ precedence; otherwise a unique largest gap in maximum frequencies chooses
 the split. This heuristic does not prove hardware core type. Missing facts,
 tied gaps or inconsistent sibling classes leave placement unchanged. The
 listener inherits its allowed mask; hardware waiting
-adds no affinity change. `OV_UI_AFFINITY=off` disables the existing automatic UI
+adds no affinity change. `PERE_UI_AFFINITY=off` disables the existing automatic UI
 and collector masks independently of active waiting. Unknown or uniform
 topologies leave those masks unchanged and can still use supported MWAITX.
 Applied UI and collector masks appear in `*log*`; placement failures log a warning.
 
 Background work runs on a few reused threads, which take the name of the job
-they run (`ov-…`) in `top -H` and in panic reports. These pool threads retain
+they run (`pere-…`) in `top -H` and in panic reports. These pool threads retain
 their original CPU placement independently of the UI mask.
-`OV_WORKER_AFFINITY=pool` confines them to the slower class (on a uniform
+`PERE_WORKER_AFFINITY=pool` confines them to the slower class (on a uniform
 host, to every usable core but the first), within inherited and current masks. It is a measurement switch: on the hosts
 measured so far it made frames slower.
 
@@ -2127,7 +2130,7 @@ and `kept_body_rows`. By default, the collector samples process resident size
 (`/proc/self/statm` on Linux, `proc_pidinfo` on macOS) at most every 500 ms
 while busy. Records reuse the latest sample, and details label its age when
 the collector processed the record. Failed refreshes keep the older sample
-with its increasing age. `OV_INTERACTION_USAGE=full` restores
+with its increasing age. `PERE_INTERACTION_USAGE=full` restores
 per-interaction reads. Collection can trail the frame, so the plot shows a
 trend rather than one event's cost. Resident memory also counts
 freed heap the allocator keeps, so it is not live allocation.
@@ -2208,7 +2211,7 @@ When the phase spans cover the whole event, a phase it never entered, such as
 Frame pacing without a pacing wait, reads `not entered` rather than unknown.
 `UI thread usage` distinguishes `Not captured (default)`, `Full` and
 `Unavailable`. Default interactions keep wall time and core observations
-without CPU-clock or switch-count system calls. Set `OV_INTERACTION_USAGE=full`
+without CPU-clock or switch-count system calls. Set `PERE_INTERACTION_USAGE=full`
 before startup for full capture, including per-interaction resident memory.
 The setting is read once at startup, never while handling events.
 
@@ -2280,8 +2283,8 @@ including retained correlated spans, sample-owned event context and both latency
 observations. Event context shares the recent-sample lifetime; raw detailed spans
 have a separate ring. Context slots and lookup storage are preallocated and
 reused when the ring wraps. A worker
-writes a new `interaction-stats-PID-SERIAL.json` in `$XDG_STATE_HOME/org-view`
-or `~/.local/state/org-view`; existing files are never replaced. Export uses
+writes a new `interaction-stats-PID-SERIAL.json` in `$XDG_STATE_HOME/peregrine`
+or `~/.local/state/peregrine`; existing files are never replaced. Export uses
 OpenTelemetry-style trace, span, event, link and status semantics inside a
 custom JSON report, rather than an OTLP wire payload or an OpenTelemetry SDK.
 
@@ -2371,15 +2374,15 @@ newline.
 
 #### Zoxide directories
 
-`M-z` or `M-x zoxide-jump` opens ov's searchable directory menu. ov reads the
+`M-z` or `M-x zoxide-jump` opens pere's searchable directory menu. pere reads the
 zoxide database (`db.zo` version 3 or `db.txt`) itself. It ranks by zoxide's
 frecency, applies `_ZO_EXCLUDE_DIRS` (by default `$HOME`), and lists only
 existing directories, following symlinks unless `_ZO_RESOLVE_SYMLINKS=1`.
 Directories with equal scores may appear in a different order than in
 `zoxide query --list`, whose order for ties is not fixed. The zoxide settings and data directory are captured
-when ov starts; a relative `_ZO_DATA_DIR` is resolved against ov's startup
+when pere starts; a relative `_ZO_DATA_DIR` is resolved against pere's startup
 directory. Anything else zoxide may still read (an unknown database version,
-content ov's reader rejects, a `db.txt` under a relative `_ZO_DATA_DIR`, or
+content pere's reader rejects, a `db.txt` under a relative `_ZO_DATA_DIR`, or
 both files at once) runs `zoxide query --list` instead; only read errors and a
 database over 32 MiB fail directly.
 
@@ -2417,11 +2420,11 @@ keep the query and ignore Enter. Enter checks the chosen directory again with
 the same symlink rule; unavailable destinations report an error and keep the
 menu open. A missing database reports "No zoxide history found". Long labels clip only their display, preserving exact targets.
 
-In `x d`, `x f` or `ov pick`, choosing a directory starts a fresh empty search in that
+In `x d`, `x f` or `pere pick`, choosing a directory starts a fresh empty search in that
 same interface at the chosen directory. From another buffer, it opens `x d`
 there. The selected directory becomes the invocation endpoint, and its project
 root is discovered afresh for `M-.`. Cancelling leaves the previous buffer or
-picker unchanged. Zoxide is an optional program on `PATH`; ov owns all menu
+picker unchanged. Zoxide is an optional program on `PATH`; pere owns all menu
 input and drawing. Standalone picking keeps its original collection and result policy
 through the menu and directory change.
 
@@ -2504,7 +2507,7 @@ its visible rows are ready.
 The preview follows the selection, also while a key is held or the wheel turns;
 `RET` pressed while a preview is still loading opens the file once it is ready,
 even if the background listing lands in between. The selection is previewed as
-soon as there is one, so plain `ov` shows the first file when the listing
+soon as there is one, so plain `pere` shows the first file when the listing
 arrives. A preview appears only once its rows are coloured, keeping the
 previous one until then, and once a held key stops only the file it stopped on
 is shown. Source previews highlight only the visible rows and pause lookahead
@@ -2601,7 +2604,7 @@ information panel's visual skin without fetching those facts again.
 
 ### Source files
 
-Clicking a source file link opens a syntax-highlighted source view inside `ov`;
+Clicking a source file link opens a syntax-highlighted source view inside `pere`;
 `b` returns to the previous buffer; `q` closes the source buffer and returns. As in Org and Markdown, arrows and
 PageUp/PageDown move point, and the view scrolls only when point would leave it;
 Space scrolls a whole page and point keeps its screen row. The mouse wheel
@@ -2696,7 +2699,7 @@ colours](#faces-and-colours) set these colours.
 In a live Rust source file, pausing on a symbol for half a second shows its
 available type or signature in the echo area, such as `let index: usize`.
 This uses the same warm rust-analyzer connection as LSP definition lookup:
-`ra-multiplex status` must list the file's project. Opening `ov` does not start
+`ra-multiplex status` must list the file's project. Opening `pere` does not start
 a cold server or index the project. Unsupported modes and unavailable or empty
 hover responses keep ordinary echo behavior; unavailable information retries
 quietly after ten seconds.
@@ -2799,7 +2802,7 @@ file you started from moves its own view. `RET` opens the selected result;
 `C-g` or `Esc` puts the window back as it was.
 
 The symbol at point follows the mode's characters, so an Emacs Lisp name such as
-`ov-open-file`, a JavaScript name such as `$el`, a Nushell name with hyphens,
+`pere-open-file`, a JavaScript name such as `$el`, a Nushell name with hyphens,
 or a LaTeX macro or label such as `\widget` or `sec:intro` is one symbol.
 Local lookup is syntactic: shell dynamic scope, imports and Lean elaboration
 pass to project search where the local query cannot prove a binding. SQL names
@@ -2998,15 +3001,15 @@ that accept only link text report an explicit error for such a path.
 
 A `file-rev:REV:path` link first resolves `path` like an ordinary `file:`
 link and opens the current file without a revision label. Only when no current
-file resolves does `ov` look for it at `REV`, trying the document's repository
+file resolves does `pere` look for it at `REV`, trying the document's repository
 and enclosing Git repositories before reporting a missing revision.
 
 This order is intentional. A `file-rev:` link names a file, and the revision
 is only a fallback that keeps the link working after the file moves or is
 deleted; it is not a way to view old content of a file that still exists.
-For that, pipe the revision in: `git show REV:path | ov --stdin --as path`.
+For that, pipe the revision in: `git show REV:path | pere --stdin --as path`.
 
-A `.ov-related-map` file next to the document or in a parent directory up to the project root can add other
+A `.pere-related-map` file next to the document or in a parent directory up to the project root can add other
 repositories and rewrite paths saved on another host. Paths on the right are
 relative to the map file unless absolute or prefixed with `~/`:
 
@@ -3097,12 +3100,12 @@ left running after a successful launcher exit remains open.
 answer for saving as it is given. A question is a plain list item with a
 checkbox, usually carrying links to explore; the questions are grouped under
 headings that may have an `[n/m]` or `[n%]` statistics cookie. A file whose
-preamble has `#+ov_survey: t` starts in the mode; `M-x core/survey-mode`
+preamble has `#+pere_survey: t` starts in the mode; `M-x core/survey-mode`
 toggles it in any Org buffer. The modeline shows `(Org Survey 3/51)`: the
 answered and total questions.
 
 ```org
-#+ov_survey: t
+#+pere_survey: t
 * Closes [1/2]
 - [ ] C123: close as delivered? [[file:../C123/index.org][card]]
 - [X] C59: park? [[file:../C59/index.org][card]] → other: keep only code-block styles
@@ -3212,7 +3215,7 @@ backtrace, print after the terminal is restored.
 
 `*log*` is gone when the viewer quits. To keep its errors and performance
 reports, create `config.toml` in the configuration directory (beside
-`faces.toml`: `$XDG_CONFIG_HOME/org-view` or `~/.config/org-view`) with
+`faces.toml`: `$XDG_CONFIG_HOME/peregrine` or `~/.config/peregrine`) with
 
 ```toml
 [log]
@@ -3222,11 +3225,11 @@ enabled = true
 The setting is off by default and nothing is written while it is off. When on,
 each `ERROR` and `PERF` entry (a frame or start over budget, a file drawn by the
 reference renderer, a failed link opener, any error message) is appended as one
-JSON record per line to `org-view.jsonl` in `$XDG_STATE_HOME/org-view` or
-`~/.local/state/org-view`, created on the first record. The file is moved to
-`org-view.jsonl.1`, replacing the older one, when it would pass 4 MiB. Viewers
+JSON record per line to `peregrine.jsonl` in `$XDG_STATE_HOME/peregrine` or
+`~/.local/state/peregrine`, created on the first record. The file is moved to
+`peregrine.jsonl.1`, replacing the older one, when it would pass 4 MiB. Viewers
 share these files and coordinate appends and rotations using the sidecars
-`org-view.jsonl.lock` and `org-view.jsonl.append.lock`. A busy peer can delay
+`peregrine.jsonl.lock` and `peregrine.jsonl.append.lock`. A busy peer can delay
 rotation, letting either file reach at most 8 MiB; a later write retries rotation
 and replaces the older file whole. At that hard bound records wait in the bounded
 queue. A background thread writes, so no frame waits on the disk; a full queue
@@ -3262,20 +3265,20 @@ A record has these fields:
 ```
 
 The build identity comes from git when the executable is built in a checkout;
-a build without one (the Nix package) takes it from the `OV_BUILD_REV` and
-`OV_BUILD_DIRTY` (`1` or `0`) environment variables, which `flake.nix` sets,
+a build without one (the Nix package) takes it from the `PERE_BUILD_REV` and
+`PERE_BUILD_DIRTY` (`1` or `0`) environment variables, which `flake.nix` sets,
 and records `unknown` when there is neither.
 
 ### Faces and colours
 
 Every colour the viewer draws is a named face, as in Emacs: `org-level-1`,
 `org-todo`, `link`, `hl-line` and the rest in the table below. The built-in
-faces make up the default theme. A faces file changes any of them. `ov` reads
+faces make up the default theme. A faces file changes any of them. `pere` reads
 it once at start-up, before the first frame, from the first of:
 
-1. the file `OV_FACES` names, to try a file without touching your own;
-2. `$XDG_CONFIG_HOME/org-view/faces.toml`;
-3. `~/.config/org-view/faces.toml`.
+1. the file `PERE_FACES` names, to try a file without touching your own;
+2. `$XDG_CONFIG_HOME/peregrine/faces.toml`;
+3. `~/.config/peregrine/faces.toml`.
 
 No file at the default places leaves the default theme. `--print` output uses
 the faces too; with no faces file it is unchanged.
@@ -3331,7 +3334,7 @@ uses the chosen syntax theme too. A name bat does not know is reported in
 palette (`ansi`, `base16`, `base16-256`), which the viewer cannot draw; the
 theme's faces still apply. `bat --list-themes` lists bat's themes, though the
 bat installed on your system may be another version than the one built into
-`ov`.
+`pere`.
 
 In a source file coloured by tree-sitter (Rust today), each highlight capture
 also has a face over the syntax theme: `syntax-keyword`, `syntax-string`,
@@ -3648,7 +3651,7 @@ scripts/guarded-cargo test  # workspace crates; one build at a time, under choom
 scripts/guarded-cargo clippy --all-targets -- -D warnings
 scripts/guarded-cargo build --profile profiling  # release code with line tables
 nix flake check --no-build --all-systems  # evaluates every exposed system
-nix build .#org-view --no-link
+nix build .#peregrine --no-link
 ```
 
 `python3 bench.py --control PATH/TO/RETAINED/BINARY --perf --cache` generates
@@ -3660,7 +3663,7 @@ hybrid CPUs' per-core-type counts are summed. The scripts run from any
 directory. The benchmark reads no personal Org
 files. `bench_tui.py`, `bench_scroll.py` and `bench_bursts.py` drive the TUI in
 a pseudo terminal; `python3 -m unittest bench_test` checks that they still
-detect its frames and parse `perf stat` output. org-view requires Rust 1.90
+detect its frames and parse `perf stat` output. peregrine requires Rust 1.90
 or newer (`rust-version` in `Cargo.toml`).
 
 The [standing performance rules](performance.org) define the interaction budget,

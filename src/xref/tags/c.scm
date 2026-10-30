@@ -1,4 +1,4 @@
-; Original org-view definition query for tree-sitter-c 0.24.2.
+; Original peregrine definition query for tree-sitter-c 0.24.2.
 ; Names and full declaration extents feed the shared navigation facts.
 
 (function_definition declarator: (function_declarator declarator: (identifier) @name)) @definition.function

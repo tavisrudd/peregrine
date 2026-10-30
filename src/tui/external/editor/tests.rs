@@ -8,7 +8,7 @@ impl Fixture {
         let path = std::env::var_os("HOME")
             .map(PathBuf::from)
             .unwrap_or_else(std::env::temp_dir)
-            .join(".cache/org-view/tests")
+            .join(".cache/peregrine/tests")
             .join(format!(
                 "editor-test-{}-{}",
                 std::process::id(),
@@ -60,7 +60,7 @@ fn waiting_provider_preserves_exact_location_without_blocking_owner_poll() {
     .unwrap();
     let provider = Provider::capture(
         |key| match key {
-            "OV_EDITOR" => Some(format!("sh '{}'", script.display())),
+            "PERE_EDITOR" => Some(format!("sh '{}'", script.display())),
             "FZFX_EDITOR_HANDLE_POS_ARGS_LIKE" => Some("emacs".into()),
             _ => None,
         },
@@ -175,7 +175,7 @@ fn cancelled_background_request_reaps_its_owned_process() {
     )
     .unwrap();
     let provider = Provider::capture(
-        |key| (key == "OV_EDITOR").then(|| format!("sh '{}'", script.display())),
+        |key| (key == "PERE_EDITOR").then(|| format!("sh '{}'", script.display())),
         Settings {
             terminal: Some(TerminalUse::None),
             completion: Some(Completion::Await),

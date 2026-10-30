@@ -52,7 +52,7 @@ resolver. Retain safe display labels.
 Groomed 2026-10-05 against 7da1fe09.
 
 - Origin :: agent-discovered defect from the performance and bug review ([[id:org:01a0f2f9-bbb9-73ee-8053-268759d6ce7e][C211 R3]]), reproduced by the finding reconciliation ([[file:../C281/index.org][C281]]).
-- Current status :: current. The data outline in [[file-rev:7da1fe09:src/source_outline/data.rs][data.rs]] passes every JSON key, TOML key and array alias through =compact=, which keeps 72 characters plus an ellipsis, and stores that shortened text as the entry's =name= and =aliases= (=Entry::named=, =object_name=, =toml_pair=, =table_name=). Only =label= should be shortened. A key longer than 72 characters therefore cannot be reached by its full name through =--jump=, =ov peek= or the symbol picker. Real-world impact is small: long keys are rare.
+- Current status :: current. The data outline in [[file-rev:7da1fe09:src/source_outline/data.rs][data.rs]] passes every JSON key, TOML key and array alias through =compact=, which keeps 72 characters plus an ellipsis, and stores that shortened text as the entry's =name= and =aliases= (=Entry::named=, =object_name=, =toml_pair=, =table_name=). Only =label= should be shortened. A key longer than 72 characters therefore cannot be reached by its full name through =--jump=, =pere peek= or the symbol picker. Real-world impact is small: long keys are rare.
 - Recommendation :: keep. It shares =data.rs= with C282 and C289, so land them in sequence (C282, then this card, then C289).
 
 Refined route: split =Entry= construction so callers pass the full decoded text and =push= derives the display =label= with =compact=. Keep =qualified= built from labels as today (C232 and C290 own qualified-name storage).

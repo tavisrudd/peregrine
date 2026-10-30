@@ -16,7 +16,7 @@ pub(crate) struct InternalEventReader {
 }
 impl Default for InternalEventReader {
     fn default() -> Self {
-        Self::with_escape_window(ov_input::DEFAULT_ESCAPE_WINDOW)
+        Self::with_escape_window(pere_input::DEFAULT_ESCAPE_WINDOW)
     }
 }
 impl InternalEventReader {

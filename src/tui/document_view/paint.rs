@@ -186,7 +186,7 @@ impl App {
                             self.view.row(row)
                         };
                         let matches = if line_search {
-                            query_matcher.ranges(&ov_text::strip_ansi(text))
+                            query_matcher.ranges(&pere_text::strip_ansi(text))
                         } else {
                             Vec::new()
                         };
@@ -366,7 +366,7 @@ impl App {
                         )
                     };
                     let content = format!("{path}{}{badge}", " ".repeat(padding));
-                    let ranges = result_matcher.ranges(&ov_text::strip_ansi(&content));
+                    let ranges = result_matcher.ranges(&pere_text::strip_ansi(&content));
                     draw_result(canvas, y, &content, content_width, current, &ranges);
                     continue;
                 }

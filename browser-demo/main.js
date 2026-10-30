@@ -31,7 +31,7 @@ const terminalThemes = {
 const themePicker = document.getElementById("terminal-theme");
 let initialTheme = "dark";
 try {
-    if (localStorage.getItem("org-view-terminal-theme") === "light") initialTheme = "light";
+    if (localStorage.getItem("peregrine-terminal-theme") === "light") initialTheme = "light";
 } catch { /* Theme switching also works when storage is unavailable. */ }
 const terminal = new Terminal({fontSize: 14, fontFamily: '"FiraCode Nerd Font", monospace', macOptionIsMeta: true,
     cursorStyle: "block", cursorBlink: false, theme: terminalThemes[initialTheme],
@@ -40,7 +40,7 @@ function setTerminalTheme(name) {
     terminal.options.theme = terminalThemes[name];
     document.documentElement.dataset.terminalTheme = name;
     themePicker.value = name;
-    try { localStorage.setItem("org-view-terminal-theme", name); } catch { /* Optional persistence. */ }
+    try { localStorage.setItem("peregrine-terminal-theme", name); } catch { /* Optional persistence. */ }
 }
 setTerminalTheme(initialTheme);
 themePicker.addEventListener("change", () => {
@@ -117,9 +117,9 @@ const manifestReady = fetch("./manifest.json").then(async (response) => {
     const manifest = await response.json();
     mode = manifest.mode;
     if (mode === "viewer") {
-        document.title = "Try org-view";
-        document.querySelector("h1").textContent = "org-view";
-        start.textContent = "Start org-view";
+        document.title = "Try peregrine";
+        document.querySelector("h1").textContent = "peregrine";
+        start.textContent = "Start peregrine";
     }
     return manifest;
 });
@@ -185,7 +185,7 @@ start.onclick = async () => {
         if (!response.ok) throw new Error(`${manifest.module}: HTTP ${response.status}`);
         const module = new Uint8Array(await response.arrayBuffer());
         if (stopping) throw new Error("Stopped");
-        const command = mode === "probe" ? "probe" : "ov";
+        const command = mode === "probe" ? "probe" : "pere";
         window.demo.stage = "creating application package";
         const application = await wasmer.packages.create({
             modules: {application: module},
@@ -203,7 +203,7 @@ start.onclick = async () => {
                 XDG_STATE_HOME: "/workspace/home/.local/state",
                 TERM: "xterm-256color",
                 COLORTERM: "truecolor",
-                OV_TERMINAL_FOCUS_PRESERVATION: "in-page",
+                PERE_TERMINAL_FOCUS_PRESERVATION: "in-page",
             },
             network: {mode: "disabled"},
             signal: acquisition.signal,
@@ -284,7 +284,7 @@ async function killProcess(running) {
     try { await running.stdin?.close(); } catch { /* An exited process needs no wake. */ }
 }
 
-// The SDK cannot finish shutdown while org-view's persistent worker threads
+// The SDK cannot finish shutdown while peregrine's persistent worker threads
 // are parked. The document owns this demo's lifetime; navigation terminates
 // its dedicated workers and discards the sandbox filesystem together.
 reset.onclick = () => {

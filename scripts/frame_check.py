@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check that every frame org-view paints is one consistent state.
+"""Check that every frame peregrine paints is one consistent state.
 
 Runs the viewer in a pseudo-terminal, scrolls with held arrow keys, page keys
 and the wheel (the scroll run), shows and hides drawers and folds and unfolds
@@ -50,7 +50,7 @@ Needs pyte; run it through the repository's Nix Python, for example:
 
     nix shell --impure --expr \
       'with import <nixpkgs> {}; python3.withPackages (p: [ p.pyte ])' \
-      --command python3 scripts/frame_check.py --binary target/release/org-view
+      --command python3 scripts/frame_check.py --binary target/release/pere
 
 Exits non-zero when any frame is inconsistent and prints each finding.
 """
@@ -1271,7 +1271,7 @@ def check_terminal_scroll_parity(binary: Path, document: Path, width: int, heigh
 
 def check_failed_recovery(test_binary: Path) -> list[str]:
     """Replay the real fixture's interrupted output through the shared decoder."""
-    env = {**os.environ, "OV_RECOVERY_REPLAY": "1"}
+    env = {**os.environ, "PERE_RECOVERY_REPLAY": "1"}
     result = subprocess.run(
         [str(test_binary), "--exact", "tui::frame_state::tests::failed_scroll_recovery_resets_before_retrying",
          "--nocapture"], capture_output=True, text=True, env=env, check=True)
@@ -1299,7 +1299,7 @@ def check_failed_recovery(test_binary: Path) -> list[str]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--binary", type=Path, default=ROOT / "target/debug/org-view")
+    parser.add_argument("--binary", type=Path, default=ROOT / "target/debug/pere")
     parser.add_argument("--rust", type=Path,
                         help=f"Rust file to scroll (default: src/tui.rs at {RUST_BASELINE})")
     parser.add_argument("--markdown", type=Path, default=ROOT / "README.md")

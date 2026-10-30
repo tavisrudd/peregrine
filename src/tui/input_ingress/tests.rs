@@ -1,5 +1,5 @@
 use super::*;
-type Parser = ov_input::BatchParser<InternalEvent>;
+type Parser = pere_input::BatchParser<InternalEvent>;
 use crossterm::event::{Event, KeyCode, KeyEvent, MouseButton, MouseEventKind};
 
 #[test]

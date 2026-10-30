@@ -1,4 +1,4 @@
-; Authored for org-view. Declaration nodes distinguish calls and literals.
+; Authored for peregrine. Declaration nodes distinguish calls and literals.
 (function_declaration name: (identifier) @name) @definition.function
 (generator_function_declaration name: (identifier) @name) @definition.function
 (class_declaration name: (identifier) @name) @definition.type

@@ -37,10 +37,10 @@ test-gated item inside a production file is test from its first attribute
 line to its end. Its code-line rule matches tokei's; totals differ from tokei
 by well under one percent, because tokei mis-reads char literals such as
 ='"'= and counts the comments after them as code. Results per blob are
-cached under =~/.cache/org-view/loc-split/=.
+cached under =~/.cache/peregrine/loc-split/=.
 
 =scripts/memory_soak.py= places fixtures, configuration, state and opener stubs
-in one unique run directory under =~/.cache/org-view/tmp/=. The directory is
+in one unique run directory under =~/.cache/peregrine/tmp/=. The directory is
 removed after the private viewer and tmux server stop, including setup or phase
 failures. An explicit =--fixture= path must not exist; only the directory the
 run creates is disposable. Existing caller directories are refused, and
@@ -79,7 +79,7 @@ bytes retain the presenter's damage/cursor payload measure, excluding control
 envelopes, rather than claiming complete wire throughput.
 UI thread usage defaults to wall-clock timestamps and =sched_getcpu= core
 observations, without CPU-clock or getrusage system calls. The startup setting
-=OV_INTERACTION_USAGE=full= restores exact thread CPU-clock and switch-count
+=PERE_INTERACTION_USAGE=full= restores exact thread CPU-clock and switch-count
 reads at admission and completion, plus per-interaction memory sampling on the
 collector. The setting is resolved once into tracker and collector state;
 event handling never reads the environment. Capture records and retained
@@ -107,13 +107,13 @@ syntax colours, and separately to the first frame showing the target text. Cases
 open line 15,103 of =src/tui/source_view.rs= at a pinned revision (desktop and
 phone widths), line 60,892 of four copies of it, a mid-file line, and a TTY
 =peek= of a small =src/mode.rs=. Fixtures are written from Git under
-=deep-open-timing/= in the fixture directory (=~/.cache/org-view-fixtures=, a
-real directory on the main disk; =OV_FIXTURE_CACHE= overrides it) and only when
+=deep-open-timing/= in the fixture directory (=~/.cache/peregrine-fixtures=, a
+real directory on the main disk; =PERE_FIXTURE_CACHE= overrides it) and only when
 a file or the =fixtures.json= revision stamp is missing or stale; a run that
 finds them writes nothing there. The highlight oracle and spike tests read the
-same files by name (=OV_ORACLE_DIR= overrides the directory). Several =--binary=
+same files by name (=PERE_ORACLE_DIR= overrides the directory). Several =--binary=
 arms interleave round by round, each launch with a fresh state directory under
-=tmp/= in the churn cache (=OV_PERF_CACHE=), removed after the run. It prints per-run JSON and a
+=tmp/= in the churn cache (=PERE_PERF_CACHE=), removed after the run. It prints per-run JSON and a
 median table. =--stages= asks each run for an interaction statistics dump after
 the styled frame and adds the startup's named stage spans and worker tasks, in
 milliseconds from launch, to its JSON. =--settle-ms N= then reads frames for N
@@ -268,7 +268,7 @@ outside the warm compositing claim.
   the context docs, still trigger compilation when they change.
   =src/org_corpus.rs= supplies one inventory policy to runtime tests and
   =build.rs=, with the same hidden-directory and target exclusions.
-  Retention sets =OV_EMBED_TEST_CORPUS=1= and =build.rs= embeds that snapshot;
+  Retention sets =PERE_EMBED_TEST_CORPUS=1= and =build.rs= embeds that snapshot;
   those tests need no checkout and never switch to live files.
   =src/tui/alloc_regression.rs=: warm redraw allocation regressions.
 - =rust-toolchain.toml= pins the compiler (1.99.0) for every build, test and retained
@@ -289,9 +289,9 @@ outside the warm compositing claim.
 - =scripts/supervisor/=: the contract for supervised Codex workers (=PROTOCOL.md=),
   the supervisor's runbook (=RUNBOOK.md=), and =send.sh= and =status.sh= for
   messaging worker panes and checking them; runtime files live in
-  =~/.cache/org-view/supervisor/=.
+  =~/.cache/peregrine/supervisor/=.
 - =scripts/guarded-cargo=: runs Cargo under the host-wide build lock, =choom= and a
-  job cap. It derives =OV_CARGO_FIXTURE_ROOT= from the canonical manifest path,
+  job cap. It derives =PERE_CARGO_FIXTURE_ROOT= from the canonical manifest path,
   including an explicit =--manifest-path=. The build script tracks this identity
   so a shared target regenerates source and embedded Org lists when the manifest
   changes; a repeat in one checkout reuses unchanged crates. Unguarded Cargo
@@ -609,10 +609,10 @@ maximum null deviation. The [[file:../../notes/C910/index.org][dev-loop card]] r
 :END:
 
 =scripts/retain-bin.sh [REV] [--tree] [--tests] [--profile P] [--baseline | --target-cpu CPU]=
-builds =org-view= at =REV= (default =HEAD=) in a detached worktree with the
-shared target directory =~/.cache/org-view/target=, copies it to
-=~/.cache/org-view/bin/org-view-<rev>-native=, hashes it, and appends a row to
-=~/.cache/org-view/bin/MANIFEST.tsv=: time, name, revision, dirty flag with
+builds =peregrine= at =REV= (default =HEAD=) in a detached worktree with the
+shared target directory =~/.cache/peregrine/target=, copies it to
+=~/.cache/peregrine/bin/peregrine-<rev>-native=, hashes it, and appends a row to
+=~/.cache/peregrine/bin/MANIFEST.tsv=: time, name, revision, dirty flag with
 the foreign files, =rustc -V=, profile, sha256 and recipe. =--tree= retains
 the working tree as it stands, named with a hash of its diff and marked dirty.
 Builds use =-C target-cpu=native=, as the deployed Nix package does, so a
@@ -632,7 +632,7 @@ missing test executable; the frozen application and its manifest row are reused.
 uses the clean and locked build transaction below.
 
 Before cleaning, the script reads the detached tree's workspace package list
-and cleans only =org-view= and =ov-render= when each package is present. This
+and cleans only =peregrine= and =pere-render= when each package is present. This
 lets it retain revisions from before the renderer crate was added. It holds the
 configured host build lock from package discovery through copying the binary
 and writing the manifest row. Each Cargo command still goes through
@@ -672,15 +672,15 @@ dirty checkout and unknown revisions, reuses a clean native release from
 the retention manifest, or calls =scripts/retain-bin.sh= with the resolved
 commit. Only retention takes the existing host build lock for Cargo work.
 Copying, store addition and profile replacement run outside that lock.
-Both preview targets hold =~/.cache/org-view/fast-deploy.lock=, independent
+Both preview targets hold =~/.cache/peregrine/fast-deploy.lock=, independent
 of any retention cache override, so concurrent runs cannot race on the entry.
 The script verifies the copied payload against the manifest
 digest before executing it or modifying the profile.
 
-Only the named =org-view-preview= profile entry is replaced, at priority 3.
-Its =ov= and =org-view= wrappers preserve ordinary viewer invocation and add
+Only the named =peregrine-preview= profile entry is replaced, at priority 3.
+Its =pere= and =peregrine= wrappers preserve ordinary viewer invocation and add
 the exact revision to version output. =make undeploy-preview= removes only
-that entry. Both operations verify that the =org-view= entry is unchanged.
+that entry. Both operations verify that the =peregrine= entry is unchanged.
 Preview deployment expects the normal main entry already installed and uses
 runtime tools from the existing PATH. It does not install the flake's other
 aliases or shell integration. The original =make deploy= remains the deploy
@@ -725,16 +725,16 @@ frames over 8 ms; that harness's background syntax worker shares the pinned
 core with the UI thread (=--scroll-cpus= widens it), so frames over budget in
 cold cases reflect that preemption on every arm. It writes =receipt.json=,
 =summary.txt=, raw rows and the generated synthetic document to
-=~/.cache/org-view/ab/<stamp>-<label>/=. The runs read corpus copies from
-=ab-corpus/<digest>/= in the fixture directory (=~/.cache/org-view-fixtures=,
-overridden by =OV_FIXTURE_CACHE=), named by the content, so every receipt of
+=~/.cache/peregrine/ab/<stamp>-<label>/=. The runs read corpus copies from
+=ab-corpus/<digest>/= in the fixture directory (=~/.cache/peregrine-fixtures=,
+overridden by =PERE_FIXTURE_CACHE=), named by the content, so every receipt of
 the same corpus uses the same paths and receipts compare with each other.
 The fixture directory holds the stable inputs (=ab-corpus/=,
 =directory-trees/=, =deep-open-timing/=) and a fixture is written only when
 it is not found; a run that finds its fixtures writes nothing there, which
 =scripts/test_fixture_cache.py= checks by comparing listings. Receipts,
 retained binaries and temporary homes stay in the churn cache
-(=OV_PERF_CACHE=, default =~/.cache/org-view=), which on the user's host
+(=PERE_PERF_CACHE=, default =~/.cache/peregrine=), which on the user's host
 lives on an external SSD, so first reads of retained binaries are slow
 until the page cache holds them; the discarded warm-up run covers this, and
 any other timing that reads from the cache warms it first; documents are keyed by their index and source path, so two
@@ -763,7 +763,7 @@ force-only receipts may report =print_color=true= while the CLI emitted plain
 serialization. Those receipts require a policy check before being cited as
 renderer evidence; newly decorated measurements are a different workload.
 
-Print and picker children receive =OV_FACES= pointing to private =faces.toml= and
+Print and picker children receive =PERE_FACES= pointing to private =faces.toml= and
 =faces.state.toml= files in the receipt directory. They select the built-in default,
 so a theme saved by another viewer cannot change an arm's output. The receipt's
 =faces= field records both paths and SHA-256 hashes. A comparison with an older
@@ -771,10 +771,10 @@ receipt that inherited user faces must account for that configuration difference
 The harness regression tests run with =python3 -m unittest scripts.bench_ab=.
 
 #+begin_src sh
-B=~/.cache/org-view/bin
-choom -n 1000 -- scripts/bench_ab.py $B/org-view-<control> $B/org-view-<candidate> \
-  --control-tests $B/org-view-tests-<control> \
-  --candidate-tests $B/org-view-tests-<candidate> --label <task>
+B=~/.cache/peregrine/bin
+choom -n 1000 -- scripts/bench_ab.py $B/peregrine-<control> $B/peregrine-<candidate> \
+  --control-tests $B/peregrine-tests-<control> \
+  --candidate-tests $B/peregrine-tests-<candidate> --label <task>
 #+end_src
 
 Print instruction comparisons and their A/A null use =instructions:u=. The
@@ -791,11 +791,11 @@ per copy, and its own per-copy range over rounds (the layout band). Read the
 candidate median against the spread of the null, which depends on the
 content, and against the layout band. For the synthetic Org file on
 2026-09-29 (C6 port control 6229172 against candidate 0406e03, which changes
-no =--print= code, =~/.cache/org-view/ab/20260929T090959-c45-a2/=) the
+no =--print= code, =~/.cache/peregrine/ab/20260929T090959-c45-a2/=) the
 candidate ranged over 0.9974 to 1.0106 at 54 columns with median 1.0013, and
 the control's own band was 0.9975 to 1.0044; a receipt with a different
 label repeated every figure. In the A/A run of 2026-09-28 (six rounds, address randomization off,
-=~/.cache/org-view/ab/20260928T232527-aa2-7418d42/=), the per-copy
+=~/.cache/peregrine/ab/20260928T232527-aa2-7418d42/=), the per-copy
 instruction null ranged over:
 
 | Document                                        | Null range        |
@@ -805,7 +805,7 @@ instruction null ranged over:
 | C1 review report, ADR 0001, synthetic Org file  | 1.00000 (exact)   |
 
 That Markdown range predates =StableHashMap=. In the A/A run of 2026-09-29
-(=~/.cache/org-view/ab/20260929T050832-c35-aa-candidate/=), the Markdown
+(=~/.cache/peregrine/ab/20260929T050832-c35-aa-candidate/=), the Markdown
 null ranged over 0.9996 to 1.0005, and Markdown without code blocks was
 exact.
 
@@ -981,7 +981,7 @@ round count. Wall-time runs still need supervisor quiet-host approval.
 ordinary row and Up/Down inside the viewport on this repository's
 =docs/context/render.org=, =src/tui.rs= and =*interaction-stats*= opened with
 =g i=. Sizes are fixed at 170 by 48 and 54 by 30. It uses a private tmux server,
-scratch XDG directories and an =org-view= executable symlink. Latency runs
+scratch XDG directories and an =peregrine= executable symlink. Latency runs
 send one key every 30 ms without waiting for each response; instruction-only
 runs use response-gated completion. The Python driver is pinned to
 another available core, recorded as =driver_cpu=. The receipt records the worst
@@ -1105,7 +1105,7 @@ query-prompt, full-match-list and preview-body readiness, along with blank-query
 pre-listing, pre-preview and complete-frame observations of selected-label and
 preview-body columns and their transitions. A missing body column is recorded
 as unpainted content, not as evidence that the reserved preview rectangle moved.
-Final screen hashes must match. This isolates =ov pick DIR --query= from the warm named project-file picker
+Final screen hashes must match. This isolates =pere pick DIR --query= from the warm named project-file picker
 interaction measured below; it is a PTY timing comparison and does not collect
 hardware counters or replace the runtime instruction-count comparison for
 changes whose hot-path cost needs one.
@@ -1115,8 +1115,8 @@ changes whose hot-path cost needs one.
 nix shell --impure --expr \
   'with import <nixpkgs> {}; python3.withPackages (p: [ p.pyte ])' \
   --command choom -n 1000 -- python3 scripts/pick_cli_check.py --compare-startup \
-  ~/.cache/org-view/bin/org-view-<control> \
-  ~/.cache/org-view/bin/org-view-<candidate> --rounds 6
+  ~/.cache/peregrine/bin/peregrine-<control> \
+  ~/.cache/peregrine/bin/peregrine-<candidate> --rounds 6
 #+end_src
 
 =--picker-query= additionally types the given query after the navigation keys,
@@ -1162,14 +1162,14 @@ in the receipt directory, and every viewer process group is stopped on exit.
 nix shell --impure --expr \
   'with import <nixpkgs> {}; python3.withPackages (p: [ p.pyte ])' \
   --command choom -n 1000 -- python3 scripts/bench_ab.py \
-  ~/.cache/org-view/bin/org-view-<control> \
-  ~/.cache/org-view/bin/org-view-<candidate> --picker-only --label picker
+  ~/.cache/peregrine/bin/peregrine-<control> \
+  ~/.cache/peregrine/bin/peregrine-<candidate> --picker-only --label picker
 # Compare no-argument startup separately; prompt surfaces are intentionally not parity-checked.
 nix shell --impure --expr \
   'with import <nixpkgs> {}; python3.withPackages (p: [ p.pyte ])' \
   --command choom -n 1000 -- python3 scripts/bench_ab.py \
-  ~/.cache/org-view/bin/org-view-<control> \
-  ~/.cache/org-view/bin/org-view-<candidate> --startup-only --label startup
+  ~/.cache/peregrine/bin/peregrine-<control> \
+  ~/.cache/peregrine/bin/peregrine-<candidate> --startup-only --label startup
 # Check observation, percentile, arm-order and failure handling regressions.
 python3 -m unittest scripts.bench_ab.PickerTests
 #+end_src
@@ -1274,9 +1274,9 @@ Use the same workload worktree, harness inputs, compiler and build profile for
 both arms, and follow the interleaved measurement rules when claiming a cost
 change.
 
-=OV_LOCALS_FILE= can override the locals source path, =OV_LOCALS_AT= chooses
-the lookup text and =OV_LOCALS_ROUNDS= chooses its internal rounds.
-=OV_DUMB_JUMP_NAMES= chooses comma-separated symbols and =OV_DUMB_JUMP_ROUNDS=
+=PERE_LOCALS_FILE= can override the locals source path, =PERE_LOCALS_AT= chooses
+the lookup text and =PERE_LOCALS_ROUNDS= chooses its internal rounds.
+=PERE_DUMB_JUMP_NAMES= chooses comma-separated symbols and =PERE_DUMB_JUMP_ROUNDS=
 chooses internal rounds. Clear these overrides for the default frozen workload.
 The ignored harnesses read benchmark inputs from disk intentionally; ordinary
 regressions use embedded fixtures.
@@ -1285,21 +1285,21 @@ regressions use embedded fixtures.
 # Retain the current implementation and its release test executable.
 scripts/retain-bin.sh --tests
 # Create the shared frozen workload once; reuse it for both comparison arms.
-git worktree add --detach ~/.cache/org-view/worktrees/xref-c6416e1d c6416e1d
+git worktree add --detach ~/.cache/peregrine/worktrees/xref-c6416e1d c6416e1d
 # Select the retained executable before changing the workload directory.
-OV_XREF_TESTS="$HOME/.cache/org-view/bin/org-view-tests-$(git rev-parse --short=12 HEAD)"
+PERE_XREF_TESTS="$HOME/.cache/peregrine/bin/peregrine-tests-$(git rev-parse --short=12 HEAD)"
 # Resolve locals against the frozen large Rust file on the measurement core.
-(cd ~/.cache/org-view/worktrees/xref-c6416e1d && \
-  env -u OV_LOCALS_FILE -u OV_LOCALS_AT -u OV_LOCALS_ROUNDS \
-  choom -n 1000 -- taskset -c 18 "$OV_XREF_TESTS" \
+(cd ~/.cache/peregrine/worktrees/xref-c6416e1d && \
+  env -u PERE_LOCALS_FILE -u PERE_LOCALS_AT -u PERE_LOCALS_ROUNDS \
+  choom -n 1000 -- taskset -c 18 "$PERE_XREF_TESTS" \
   xref::locals::tests::locals_cost --exact --ignored --nocapture)
 # Search the same frozen repository with the retained dumb-jump implementation.
-(cd ~/.cache/org-view/worktrees/xref-c6416e1d && \
-  env -u OV_DUMB_JUMP_NAMES -u OV_DUMB_JUMP_ROUNDS \
-  choom -n 1000 -- taskset -c 18 "$OV_XREF_TESTS" \
+(cd ~/.cache/peregrine/worktrees/xref-c6416e1d && \
+  env -u PERE_DUMB_JUMP_NAMES -u PERE_DUMB_JUMP_ROUNDS \
+  choom -n 1000 -- taskset -c 18 "$PERE_XREF_TESTS" \
   xref::dumb_jump::tests::dumb_jump_cost --exact --ignored --nocapture)
 # Remove the workload worktree only after every arm has finished using it.
-git worktree remove ~/.cache/org-view/worktrees/xref-c6416e1d
+git worktree remove ~/.cache/peregrine/worktrees/xref-c6416e1d
 #+end_src
 
 ** Source scroll harness
@@ -1316,7 +1316,7 @@ successful presentation advances that snapshot. The harness registers the actual
 source resource and enables the frame cell map for each measured draw. Its
 default path admits retained bodies through the same canvas and presenter
 operations as the live frame, with the tmux scroll capability enabled;
-=OV_SCROLL_FULL_PAINT=1= selects the ordinary full-paint control. It counts overlapping frames admitted by Canvas, shifted
+=PERE_SCROLL_FULL_PAINT=1= selects the ordinary full-paint control. It counts overlapping frames admitted by Canvas, shifted
 frames and successful terminal-scroll frames separately. Cold frames may be ineligible while source reflow
 is pending; settled arrow and wheel runs must reuse rows. A focused check
 compares the complete presented image and source proofs with a full repaint
@@ -1327,15 +1327,15 @@ percentiles, emitted bytes, syntax-cache misses, full-cache warmup, and the
 time for the final viewport to receive colors, and splits the slowest frame
 into its handle, poll and draw parts (=worst_*= fields). Run
 =scripts/guarded-cargo test source_scroll_harness -- --ignored --nocapture=; set
-=OV_SCROLL_FILE=/path/to/file.rs= to use another file. This measures in-memory
+=PERE_SCROLL_FILE=/path/to/file.rs= to use another file. This measures in-memory
 rendering and presenter output, not terminal or SSH transport latency.
-Set =OV_SCROLL_SWEEP=1= to start in the middle of the file and alternate rapid
+Set =PERE_SCROLL_SWEEP=1= to start in the middle of the file and alternate rapid
 up and down bursts; the ignored test then asserts that every measured
 input/poll/draw/presenter frame stays below 8 ms; with
-=OV_SCROLL_BUDGET=report= it counts the frames over budget (=over_8ms==)
-instead of failing, so a comparison run finishes every case. =OV_SCROLL_COLS= and
-=OV_SCROLL_ROWS= select the terminal size (at least 40 columns and 16 rows).
-=OV_SCROLL_TRUNCATE=1= turns line wrapping off, so every row is a truncated
+=PERE_SCROLL_BUDGET=report= it counts the frames over budget (=over_8ms==)
+instead of failing, so a comparison run finishes every case. =PERE_SCROLL_COLS= and
+=PERE_SCROLL_ROWS= select the terminal size (at least 40 columns and 16 rows).
+=PERE_SCROLL_TRUNCATE=1= turns line wrapping off, so every row is a truncated
 horizontal slice.
 The large Rust case is =src/tui.rs= as it stood before its inline tests moved
 to =src/tui/tests/=, read from Git so the workload keeps its size at any later
@@ -1344,28 +1344,28 @@ comparable with earlier ones:
 
 #+begin_src sh
 # The pre-extraction root, about a megabyte of Rust
-git show c6416e1d:src/tui.rs > ~/.cache/org-view/tui-c6416e1d.rs
-OV_SCROLL_FILE=$HOME/.cache/org-view/tui-c6416e1d.rs OV_SCROLL_SWEEP=1 \
+git show c6416e1d:src/tui.rs > ~/.cache/peregrine/tui-c6416e1d.rs
+PERE_SCROLL_FILE=$HOME/.cache/peregrine/tui-c6416e1d.rs PERE_SCROLL_SWEEP=1 \
   scripts/guarded-cargo test --release source_scroll_harness -- --ignored --nocapture
 #+end_src
 
 The ignored =relayout_harness= test opens a document window once, then lays
-it out again =OV_RELAYOUT_REPS= times (default 4) at =OV_RELAYOUT_COLS=
+it out again =PERE_RELAYOUT_REPS= times (default 4) at =PERE_RELAYOUT_COLS=
 (default 100), as a fold, resize or theme change does: the render, the rows
 search reads and the link hits. Run it from a retained test executable
 under =perf stat= at N and 2N repetitions and difference the counts to
 remove the open:
-=OV_RELAYOUT_FILE=FILE org-view-tests-<rev> tui::tests::bench_harness::relayout_harness --ignored --exact=.
+=PERE_RELAYOUT_FILE=FILE peregrine-tests-<rev> tui::tests::bench_harness::relayout_harness --ignored --exact=.
 The exact filter needs the qualified name; a retained executable from before
 the test extraction names it =tui::tests::relayout_harness=.
 
-The ignored =divider_drag_harness= test opens =OV_DRAG_FILE= (an =.org= file
+The ignored =divider_drag_harness= test opens =PERE_DRAG_FILE= (an =.org= file
 as Org, anything else in a source view) in two side-by-side windows at
-=OV_DRAG_COLS= (default 210) by 50 rows, drags the divider =OV_DRAG_STEPS=
+=PERE_DRAG_COLS= (default 210) by 50 rows, drags the divider =PERE_DRAG_STEPS=
 columns (default 30) with one layout per step, as one drawn frame each would,
 and reports the UI-thread time per step (median and maximum) and how long both
 windows' rows take to land after the last step:
-=OV_DRAG_FILE=FILE scripts/guarded-cargo test --release divider_drag_harness -- --ignored --nocapture=.
+=PERE_DRAG_FILE=FILE scripts/guarded-cargo test --release divider_drag_harness -- --ignored --nocapture=.
 
 The pseudo-terminal scripts =bench_tui.py=, =bench_scroll.py= and
 =bench_bursts.py= run the release binary at 120×44. A frame is everything up
@@ -1460,7 +1460,7 @@ policy; =--control-root-first= does the same for the control and null.
 Current directory-mode hides counts for empty queries. Use
 =--candidate-query-counts= with =--candidate-root-first=, and the corresponding
 control flags when the control also hides empty-query counts. The observer verifies
-a blank initial preview with no count, then sends =!__ov_profile_absent__=. This
+a blank initial preview with no count, then sends =!__pere_profile_absent__=. This
 exclusion-only query retains every accepted fixture node. Its complete count
 proves full discovery, while its automatically selected file supplies a separately
 observed preview. Both query-probe timings begin immediately before query input;
@@ -1544,10 +1544,10 @@ user-mode instructions and cycles from per-thread hardware counters (null when
 the kernel refuses them). These test-only counters are absent from the shipped
 executable and exclude concurrent workers.
 
-Query keystroke cost uses the same core harness. =OV_DIRECTORY_PROFILE_QUERY=
+Query keystroke cost uses the same core harness. =PERE_DIRECTORY_PROFILE_QUERY=
 sets the query that the query phase prepares (=Facts::prepare_query_view=) and
 the projection phase lays out; unset or empty profiles the empty query and
-leaves the record unchanged apart from the counters. =OV_DIRECTORY_PROFILE_SELECTED=
+leaves the record unchanged apart from the counters. =PERE_DIRECTORY_PROFILE_SELECTED=
 names a path relative to the root that the projection keeps selected. The
 driver passes them with =--query= (repeatable) and =--selected none|shallow|deep=
 (repeatable; shallow is a file in =wide/w00=, deep a file at the bottom of the
@@ -1570,11 +1570,11 @@ selected CPU. Diagnostic settings are captured once before workers and loops.
 # Retain the release test executable, then profile six fresh processes per case.
 scripts/retain-bin.sh --tests
 choom -n 1000 -- python3 scripts/directory_phase_profile.py RETAINED_TESTS \
-  --rounds 6 --syscalls --output ~/.cache/org-view/directory-phases.json
+  --rounds 6 --syscalls --output ~/.cache/peregrine/directory-phases.json
 # Compare a broad query with shallow and deep selections at N and 2N entries.
 choom -n 1000 -- python3 scripts/directory_phase_profile.py CANDIDATE_TESTS \
   --control CONTROL_TESTS --files 5000 10000 --query '' --query org \
-  --selected none --selected deep --rounds 6 --output ~/.cache/org-view/directory-query.json
+  --selected none --selected deep --rounds 6 --output ~/.cache/peregrine/directory-query.json
 #+end_src
 
 * Invariants this area leans on
@@ -1628,7 +1628,7 @@ and recovery, and zero allocations for warmed dirty frames.
 :ID: org:01a13be8-d8a6-7531-9b23-6fbd871845b4
 :ADDED: [2026-10-14 Wed 12:34]
 :END:
-The ignored =source_context_profile= test accepts =OV_CONTEXT_FILE= and measures
+The ignored =source_context_profile= test accepts =PERE_CONTEXT_FILE= and measures
 fresh syntax parser/source-index construction through the visible chunk two
 thirds into that fixture. Grammar assets are shared and loaded before the timed
 section. It reports allocation calls, parsed physical rows, CPU/wall time and a
@@ -1659,7 +1659,7 @@ not a zero-allocation claim for cold projection. Native syntax allocation is
 outside this test.
 
 The ignored =source_projection_profile= test in
-=src/tui/source_view/projection.rs= reads =OV_PROJECTION_FILE= (default
+=src/tui/source_view/projection.rs= reads =PERE_PROJECTION_FILE= (default
 =src/tui.rs=) and reports allocations and time for literal projection of the
 first and last 64 lines and the first half of the file. It covers glyph,
 producer-proof and row construction; loading, syntax, scheduling and
@@ -1763,7 +1763,7 @@ The ignored =pooled_probe_profile= test in
 two or four workers on an explicit database file.
 
 #+begin_src sh
-# Retained release arms; output goes under ~/.cache/org-view/zoxide-profile.
+# Retained release arms; output goes under ~/.cache/peregrine/zoxide-profile.
 python3 scripts/zoxide_profile.py --control CONTROL --candidate CANDIDATE \
   --choices 82 --widths 100 54 --rounds 6
 #+end_src
@@ -1841,7 +1841,7 @@ completed within that cap; its warm wake results are recorded on
 [[file:../../notes/C914/index.org][C914]].
 
 =--gap-us= sets the inter-sample gap (default 50 microseconds), passed as
-=OV_HOP_GAP_US= and captured once before the test's loops. It delays the
+=PERE_HOP_GAP_US= and captured once before the test's loops. It delays the
 publisher before ring publication and the caller before pool submission,
 outside the measured intervals; parked-state and quiescence polling retain
 their original cadence. Each path echoes the selected gap, which the driver
@@ -1871,11 +1871,11 @@ mask. Request quiet-host approval with every proposed CPU before invocation.
 #+begin_src sh
 # After review and quiet-host GO, use the approved placement CPUs.
 choom -n 1000 -- python3 scripts/hop_profile.py RETAINED_TESTS \
-  --cpus UI SMT SAME_CCX CROSS_CCX --output ~/.cache/org-view/hop-profile.json
+  --cpus UI SMT SAME_CCX CROSS_CCX --output ~/.cache/peregrine/hop-profile.json
 # After a separate GO, compare only unpinned/control and A/A at 30 ms spacing.
 choom -n 1000 -- python3 scripts/hop_profile.py RETAINED_TESTS \
   --unpinned-only --gap-us 30000 --samples 500 --rounds 2 \
-  --output ~/.cache/org-view/hop-profile-30ms.json
+  --output ~/.cache/peregrine/hop-profile-30ms.json
 # Functional parser and placement checks launch no timing workload.
 python3 -m unittest scripts.test_hop_profile
 #+end_src

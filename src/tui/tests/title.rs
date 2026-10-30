@@ -11,7 +11,7 @@ fn card_title_prefix_uses_prepared_metadata_and_standard_faces() {
     for width in [100, 54] {
         let app = App::new(source, Path::new("ordinary-name.org"), width, 24);
         let title = crate::tui::org_title_row(&app, true, width).unwrap();
-        assert!(ov_text::strip_ansi(&title).starts_with("Title: DONE A long review title"));
+        assert!(pere_text::strip_ansi(&title).starts_with("Title: DONE A long review title"));
         let mut canvas = Canvas::new(width, 1);
         canvas.text(0, 0, &title, width);
         assert!(canvas
@@ -21,15 +21,15 @@ fn card_title_prefix_uses_prepared_metadata_and_standard_faces() {
             canvas.palette.rgb_of(canvas.row(0)[7].fg),
             crate::tui::faces::ORG_DONE.get().fg
         );
-        assert!(crate::tui::label_width(&ov_text::strip_ansi(&title)) <= width);
+        assert!(crate::tui::label_width(&pere_text::strip_ansi(&title)) <= width);
         assert_eq!(app.view.source_lines[0], None);
         assert!(crate::tui::org_title_row(&app, false, width).is_none());
         let preview = app
             .prepare_viewport_preview(false, &Default::default(), Some(1))
             .unwrap();
         assert_eq!(
-            ov_text::strip_ansi(&preview.lines[0]),
-            ov_text::strip_ansi(&app.rows()[0])
+            pere_text::strip_ansi(&preview.lines[0]),
+            pere_text::strip_ansi(&app.rows()[0])
         );
         let clipped = crate::tui::org_title_row(&app, true, 9).unwrap();
         let mut clipped_canvas = Canvas::new(9, 1);
@@ -38,9 +38,9 @@ fn card_title_prefix_uses_prepared_metadata_and_standard_faces() {
             clipped_canvas.palette.rgb_of(clipped_canvas.row(0)[7].fg),
             crate::tui::faces::ORG_DONE.get().fg
         );
-        assert!(crate::tui::label_width(&ov_text::strip_ansi(&clipped)) <= 9);
+        assert!(crate::tui::label_width(&pere_text::strip_ansi(&clipped)) <= 9);
         let tiny = crate::tui::org_title_row(&app, true, 7).unwrap();
-        assert_eq!(ov_text::strip_ansi(&tiny), "Title: ");
+        assert_eq!(pere_text::strip_ansi(&tiny), "Title: ");
         let (_, allocations) = crate::alloc_count::count_allocations(|| {
             for _ in 0..100 {
                 std::hint::black_box(app.buffer.prepared_document().card_metadata());
@@ -57,14 +57,14 @@ fn card_title_prefix_uses_prepared_metadata_and_standard_faces() {
         let changed = source.replace(":TODO_STATE: DONE", property);
         let app = App::new(&changed, Path::new("x.org"), 100, 24);
         assert!(
-            ov_text::strip_ansi(&crate::tui::org_title_row(&app, true, 100).unwrap())
+            pere_text::strip_ansi(&crate::tui::org_title_row(&app, true, 100).unwrap())
                 .starts_with(&format!("Title: {prefix}A long"))
         );
     }
     let ordinary = source.replace(":CARD_ID: C483\n", "");
     let app = App::new(&ordinary, Path::new("notes/C483/index.org"), 100, 24);
     assert!(app.buffer.prepared_document().card_metadata().is_none());
-    assert!(ov_text::strip_ansi(&app.rows()[0]).starts_with("Title: A long"));
+    assert!(pere_text::strip_ansi(&app.rows()[0]).starts_with("Title: A long"));
 }
 
 #[test]
@@ -117,7 +117,7 @@ fn card_metadata_capability_is_shared_by_native_and_generated_org() {
         .unwrap();
         let app = App::from_document(&document, Path::new("unrelated-name"), 100, 24);
         assert_eq!(document.card_metadata().unwrap().state, Some("STARTED"));
-        assert!(ov_text::strip_ansi(&app.rows()[0]).starts_with("Title: STARTED Review"));
+        assert!(pere_text::strip_ansi(&app.rows()[0]).starts_with("Title: STARTED Review"));
         let body = source.find("* Body").unwrap();
         let section = document.section(body..source.len());
         assert_eq!(section.card_metadata(), document.card_metadata());
@@ -309,7 +309,7 @@ fn title_row_shifts_headings_code_links_and_folds_together() {
     let mut frame = Canvas::new(54, 18);
     app.draw(&mut frame).unwrap();
     let drawn: Vec<_> = (0..frame.height())
-        .map(|row| ov_text::strip_ansi(&frame.row_text(row)))
+        .map(|row| pere_text::strip_ansi(&frame.row_text(row)))
         .collect();
     assert!(drawn.iter().any(|row| row.contains("Late title")));
     assert!(drawn.iter().any(|row| row.contains("Key")));
@@ -413,7 +413,7 @@ fn title_row_preview_and_full_render_agree() {
     assert_eq!(preview.lines.len().min(20), 20);
     for row in 0..20 {
         assert_eq!(
-            ov_text::strip_ansi(&preview.lines[row]),
+            pere_text::strip_ansi(&preview.lines[row]),
             plain_rows(&app)[row],
             "row {row}"
         );
@@ -436,7 +436,7 @@ fn title_row_preview_and_full_render_agree() {
         preview
             .lines
             .iter()
-            .map(|line| ov_text::strip_ansi(line))
+            .map(|line| pere_text::strip_ansi(line))
             .collect::<Vec<_>>(),
         rows
     );
@@ -481,7 +481,7 @@ fn viewport_preview_keeps_long_blocks_whole() {
         let rows = preview
             .lines
             .iter()
-            .map(|line| ov_text::strip_ansi(line))
+            .map(|line| pere_text::strip_ansi(line))
             .collect::<Vec<_>>();
         assert!(
             !rows.iter().any(|row| row.contains("begin_src")),
@@ -506,7 +506,7 @@ fn title_row_preview_from_the_top_keeps_title_and_cursor() {
         .unwrap();
     assert_eq!(preview.source_start, 0);
     assert_eq!(preview.cursor, 0);
-    assert!(ov_text::strip_ansi(&preview.lines[0]).starts_with("Title: Top title"));
+    assert!(pere_text::strip_ansi(&preview.lines[0]).starts_with("Title: Top title"));
     assert_eq!(preview.top_source_line(), Some(1));
 
     app.set_point_row(1);
@@ -514,7 +514,7 @@ fn title_row_preview_from_the_top_keeps_title_and_cursor() {
         .prepare_viewport_preview(false, &Default::default(), None)
         .unwrap();
     assert_eq!(preview.cursor, 1);
-    assert!(ov_text::strip_ansi(&preview.lines[1]).contains("About"));
+    assert!(pere_text::strip_ansi(&preview.lines[1]).contains("About"));
 
     app.set_point_row(0);
     app.viewport_preview = app.prepare_viewport_preview(true, &Default::default(), None);
@@ -522,7 +522,7 @@ fn title_row_preview_from_the_top_keeps_title_and_cursor() {
         .prepare_viewport_preview(true, &Default::default(), None)
         .unwrap();
     assert_eq!(chained.cursor, 0);
-    assert!(ov_text::strip_ansi(&chained.lines[0]).starts_with("Title: Top title"));
+    assert!(pere_text::strip_ansi(&chained.lines[0]).starts_with("Title: Top title"));
     app.show_drawers = true;
     app.adopt_stage(App::new_with_view(
         &source,
@@ -721,14 +721,14 @@ fn markdown_literal_titles_reach_tree_picker_header_and_reload_identity() {
             .row;
         app.move_point(row as isize);
         app.top = row.saturating_sub(1);
-        let breadcrumb = ov_text::strip_ansi(&app.breadcrumb(width).0);
+        let breadcrumb = pere_text::strip_ansi(&app.breadcrumb(width).0);
         assert!(breadcrumb.contains(expected), "{breadcrumb}");
         app.start_outline_search();
         app.key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
         assert!(app.search().is_none());
         app.enter_tree();
         let tree = app.tree_cache.as_ref().unwrap().lines.join("\n");
-        assert!(ov_text::strip_ansi(&tree).contains(expected), "{tree}");
+        assert!(pere_text::strip_ansi(&tree).contains(expected), "{tree}");
         let offset = app.outline[1].offset;
         let section = app
             .buffer

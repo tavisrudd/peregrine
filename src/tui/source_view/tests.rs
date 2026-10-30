@@ -459,7 +459,7 @@ fn cursor_install_defers_unindexed_sanitized_scalar_columns() {
 #[test]
 fn resource_source_views_share_bytes_and_line_facts_but_not_workers_or_windows() {
     let source = "fn first() {\n    let one = 1;\n}\nfn second() {}\n";
-    let path = std::env::temp_dir().join(format!("ov-shared-source-{}.rs", std::process::id()));
+    let path = std::env::temp_dir().join(format!("pere-shared-source-{}.rs", std::process::id()));
     let link = FileLink {
         path: path.clone(),
         revision: Some("immutable-fixture".to_owned()),
@@ -671,7 +671,7 @@ fn rust_outline_tree_and_menu_share_keyword_and_name_faces() {
 #[test]
 fn rust_outline_faces_compose_with_selection_focus_and_search() {
     use super::super::{current_line::cell_background, outline_tree::OutlineTree};
-    use ov_render::Face;
+    use pere_render::Face;
     let (mut view, path) = open_ready("outline-face-overlays", "rs", "fn run() {}\n", None);
     view.wait_for_outline();
     view.resize(80, 24);
@@ -1081,13 +1081,13 @@ fn imenu_preamble_uses_the_tree_face_and_keeps_match_italics() {
         frame.palette.rgb_of(cell.fg),
         faces::OUTLINE_FRONT_MATTER.get().fg
     );
-    assert_ne!(cell.attrs & ov_render::Face::ITALIC, 0);
+    assert_ne!(cell.attrs & pere_render::Face::ITALIC, 0);
     let ordinary = frame.row(panel.y + 1)[column];
     assert_eq!(
         frame.palette.rgb_of(ordinary.fg),
         faces::OUTLINE_KEYWORD.get().fg
     );
-    assert_eq!(ordinary.attrs & ov_render::Face::ITALIC, 0);
+    assert_eq!(ordinary.attrs & pere_render::Face::ITALIC, 0);
     key(&mut view, KeyCode::Char('F'), KeyModifiers::NONE);
     view.draw(&mut frame).unwrap();
     let cell = frame.row(panel.y)[column];
@@ -1095,7 +1095,7 @@ fn imenu_preamble_uses_the_tree_face_and_keeps_match_italics() {
         frame.palette.rgb_of(cell.fg),
         faces::SEARCH_CURRENT_MATCH.get().fg
     );
-    assert_ne!(cell.attrs & ov_render::Face::ITALIC, 0);
+    assert_ne!(cell.attrs & pere_render::Face::ITALIC, 0);
     std::fs::remove_file(path).unwrap();
 }
 
@@ -1179,23 +1179,23 @@ fn source_preamble_has_no_header_text_or_targets() {
         assert!(view.outline[0].preamble);
         view.go_to(1);
         let (text, hits) = view.with_header(|header, view| header.row(view, width, now));
-        assert!(ov_text::strip_ansi(&text).is_empty());
+        assert!(pere_text::strip_ansi(&text).is_empty());
         assert!(hits.is_empty());
         view.go_to(3);
         let (text, hits) = view.with_header(|header, view| header.row(view, width, now));
-        assert!(ov_text::strip_ansi(&text).contains("first"));
+        assert!(pere_text::strip_ansi(&text).contains("first"));
         assert_eq!(hits.len(), 1);
         view.header.note_pace(Some(now + Duration::from_secs(1)));
         view.go_to(1);
         view.with_header(|header, view| header.refresh(view, now));
         let (text, hits) =
             view.with_header(|header, view| header.row(view, width, now + HEADER_HOLD));
-        assert!(ov_text::strip_ansi(&text).is_empty());
+        assert!(pere_text::strip_ansi(&text).is_empty());
         assert!(hits.is_empty());
         super::super::window::focus_companion(&mut view, true, false);
         let (text, hits) =
             view.with_header(|header, view| header.row(view, width, now + Duration::from_secs(2)));
-        assert!(ov_text::strip_ansi(&text).is_empty());
+        assert!(pere_text::strip_ansi(&text).is_empty());
         assert!(hits.is_empty());
         std::fs::remove_file(path).unwrap();
     }
@@ -1268,7 +1268,7 @@ fn a_header_arriving_with_the_outline_keeps_point_on_screen() {
             )
         })
         .collect();
-    let path = std::env::temp_dir().join(format!("ov-header-point-{}.rs", std::process::id()));
+    let path = std::env::temp_dir().join(format!("pere-header-point-{}.rs", std::process::id()));
     std::fs::write(&path, &text).unwrap();
     let link = FileLink {
         path: path.clone(),
@@ -1322,7 +1322,7 @@ fn initial_source_frame_does_not_wait_for_the_outline() {
     use super::super::buffer::StyledRows;
     for text in ["// initial text\nfn first() {}\n", "fn first() {}\n"] {
         let path =
-            std::env::temp_dir().join(format!("ov-preamble-ready-{}.rs", std::process::id()));
+            std::env::temp_dir().join(format!("pere-preamble-ready-{}.rs", std::process::id()));
         std::fs::write(&path, text).unwrap();
         let link = FileLink {
             path: path.clone(),
@@ -1473,7 +1473,7 @@ fn source_front_matter_and_gaps_use_outline_entries() {
         assert_eq!(view.outline.len(), 3);
         window::focus_companion(&mut view, true, false);
         view.draw(&mut Canvas::new(width, 30)).unwrap();
-        assert_eq!(ov_text::strip_ansi(&view.tree_lines[0]), "Front Matter");
+        assert_eq!(pere_text::strip_ansi(&view.tree_lines[0]), "Front Matter");
         assert_eq!(view.tree.cursor, 0);
         key(&mut view, KeyCode::Down, KeyModifiers::NONE);
         window::synchronize_companion(&mut view);
@@ -1577,8 +1577,8 @@ fn source_companion_header_marks_focus_without_dimming_selected_lines() {
             if let Some(tree) = layout.companion {
                 assert_eq!(cell_background(&frame, tree.header.y, 1), faces::HEADER.bg);
                 let header_attrs = frame.row(tree.header.y)[1].attrs;
-                assert_eq!(header_attrs & ov_render::Face::BOLD != 0, focused);
-                assert_eq!(header_attrs & ov_render::Face::DIM != 0, !focused);
+                assert_eq!(header_attrs & pere_render::Face::BOLD != 0, focused);
+                assert_eq!(header_attrs & pere_render::Face::DIM != 0, !focused);
                 assert_eq!(
                     cell_background(&frame, tree.body.y + view.tree.cursor - view.tree.top, 1),
                     faces::SELECTED_LINE.bg
@@ -2223,7 +2223,7 @@ fn far_rows_arrive_approximate_then_exact() {
             .unwrap()
             .rows;
     let received = far_rows("far.c", &source, 2900);
-    assert_eq!(ov_text::strip_ansi(&received[0].1), "fn f2899() {}");
+    assert_eq!(pere_text::strip_ansi(&received[0].1), "fn f2899() {}");
     assert_ne!(
         received[0].1, received[1].1,
         "the comment context changed nothing"
@@ -2243,7 +2243,7 @@ fn tree_sitter_far_rows_arrive_from_the_window_parse_then_exact() {
             .unwrap()
             .rows;
     let received = far_rows("far.rs", &source, line);
-    assert_eq!(ov_text::strip_ansi(&received[0].1), "fn f2819() {}");
+    assert_eq!(pere_text::strip_ansi(&received[0].1), "fn f2819() {}");
     assert_eq!(
         received[0].1, exact[0],
         "the window parse missed the comment"
@@ -2399,7 +2399,7 @@ fn preview_partial_cache_expands_and_acceptance_restores_full_highlighting() {
     let source: String = (0..400)
         .map(|i| format!("(defun item{i} () nil)\n"))
         .collect();
-    let path = std::env::temp_dir().join(format!("ov-preview-demand-{}.el", std::process::id()));
+    let path = std::env::temp_dir().join(format!("pere-preview-demand-{}.el", std::process::id()));
     fs::write(&path, &source).unwrap();
     let link = FileLink {
         path: path.clone(),
@@ -2509,7 +2509,7 @@ fn preview_partial_cache_expands_and_acceptance_restores_full_highlighting() {
 fn a_tree_sitter_preview_parses_whole_only_once_accepted() {
     use buffer::PickerPanel;
     let source: String = (0..400).map(|i| format!("fn item{i}() {{}}\n")).collect();
-    let path = std::env::temp_dir().join(format!("ov-preview-whole-{}.rs", std::process::id()));
+    let path = std::env::temp_dir().join(format!("pere-preview-whole-{}.rs", std::process::id()));
     fs::write(&path, &source).unwrap();
     let link = FileLink {
         path: path.clone(),
@@ -2557,7 +2557,7 @@ fn a_preview_projects_only_its_viewport_until_accepted() {
             .map(|i| format!("// line {i:04} {}\n", "word ".repeat(20)))
             .collect();
         let path = std::env::temp_dir().join(format!(
-            "ov-preview-window-{name}-{}.rs",
+            "pere-preview-window-{name}-{}.rs",
             std::process::id()
         ));
         fs::write(&path, &source).unwrap();
@@ -2898,7 +2898,7 @@ fn a_failed_full_pass_reports_once_and_goes_quiet() {
 #[test]
 fn leaving_the_symbol_tree_drops_its_search() {
     let path = std::env::temp_dir()
-        .join(format!("ov-source-mode-{}", std::process::id()))
+        .join(format!("pere-source-mode-{}", std::process::id()))
         .with_extension("rs");
     std::fs::write(&path, "fn first() {}\nfn second() {}\n").unwrap();
     let link = FileLink {
@@ -2926,7 +2926,7 @@ fn partial_peer_demand_keeps_typed_rows_for_both_source_windows() {
     let source = (0..128)
         .map(|i| format!("fn symbol_{i}() {{ let value = {i}; }}\n"))
         .collect::<String>();
-    let path = std::env::temp_dir().join(format!("ov-partial-peer-{}.rs", std::process::id()));
+    let path = std::env::temp_dir().join(format!("pere-partial-peer-{}.rs", std::process::id()));
     fs::write(&path, source).unwrap();
     let link = FileLink {
         path: path.clone(),
@@ -3394,7 +3394,7 @@ fn attached_source_search_cancel_preserves_other_window_edits() {
 #[test]
 fn one_poll_installs_a_bounded_number_of_results() {
     let path = std::env::temp_dir()
-        .join(format!("ov-bounded-poll-{}", std::process::id()))
+        .join(format!("pere-bounded-poll-{}", std::process::id()))
         .with_extension("py");
     let source: String = (0..40_000).map(|i| format!("x{i} = {i}\n")).collect();
     std::fs::write(&path, &source).unwrap();
@@ -3518,7 +3518,7 @@ fn wait_until_styled(view: &mut SourceView) {
 #[test]
 fn a_change_of_syntax_theme_highlights_the_source_again() {
     let path = std::env::temp_dir()
-        .join(format!("ov-source-syntax-theme-{}", std::process::id()))
+        .join(format!("pere-source-syntax-theme-{}", std::process::id()))
         .with_extension("rs");
     let source = "fn main() { let answer = \"λ forty-two\"; }\n";
     std::fs::write(&path, source).unwrap();
@@ -3554,8 +3554,8 @@ fn a_change_of_syntax_theme_highlights_the_source_again() {
     wait_until_styled(&mut view);
     let nord_row = view.cache[&0][0].clone();
     assert_eq!(
-        ov_text::strip_ansi(&nord_row),
-        ov_text::strip_ansi(&default_row)
+        pere_text::strip_ansi(&nord_row),
+        pere_text::strip_ansi(&default_row)
     );
     assert_ne!(nord_row, default_row);
     let nord = themes.themes["nord"].settings.syntax_theme;
@@ -3598,7 +3598,7 @@ fn a_change_of_syntax_theme_highlights_the_source_again() {
 #[test]
 fn syntax_faces_leave_syntect_sources_alone() {
     let path = std::env::temp_dir()
-        .join(format!("ov-source-syntax-faces-{}", std::process::id()))
+        .join(format!("pere-source-syntax-faces-{}", std::process::id()))
         .with_extension("py");
     std::fs::write(&path, "def main():\n    return 'forty-two'\n").unwrap();
     let link = FileLink {
@@ -3622,7 +3622,7 @@ fn syntax_faces_leave_syntect_sources_alone() {
 #[test]
 fn results_in_colours_the_view_has_left_are_dropped() {
     let path = std::env::temp_dir()
-        .join(format!("ov-source-stale-theme-{}", std::process::id()))
+        .join(format!("pere-source-stale-theme-{}", std::process::id()))
         .with_extension("rs");
     let source: String = (0..1000).map(|i| format!("fn f{i}() {{}}\n")).collect();
     std::fs::write(&path, &source).unwrap();
@@ -3673,7 +3673,7 @@ fn results_in_colours_the_view_has_left_are_dropped() {
 #[test]
 fn chunk_results_from_superseded_requests_are_kept() {
     let path = std::env::temp_dir()
-        .join(format!("ov-source-stale-chunk-{}", std::process::id()))
+        .join(format!("pere-source-stale-chunk-{}", std::process::id()))
         .with_extension("py");
     let source: String = (0..1000).map(|i| format!("x{i} = {i}\n")).collect();
     std::fs::write(&path, &source).unwrap();
@@ -3708,7 +3708,7 @@ fn chunk_results_from_superseded_requests_are_kept() {
 #[test]
 fn highlighting_failure_keeps_plain_source_visible() {
     let path = std::env::temp_dir()
-        .join(format!("ov-source-fallback-{}", std::process::id()))
+        .join(format!("pere-source-fallback-{}", std::process::id()))
         .with_extension("mjs");
     std::fs::write(&path, "export const answer = 42;\n").unwrap();
     let link = FileLink {
@@ -3741,7 +3741,7 @@ fn highlighting_failure_keeps_plain_source_visible() {
 #[test]
 fn source_current_line_highlight_waits_for_navigation() {
     let path = std::env::temp_dir()
-        .join(format!("ov-source-line-highlight-{}", std::process::id()))
+        .join(format!("pere-source-line-highlight-{}", std::process::id()))
         .with_extension("rs");
     std::fs::write(&path, "fn first() {}\nfn second() {}\n").unwrap();
     let link = FileLink {
@@ -3777,7 +3777,7 @@ fn source_current_line_highlight_waits_for_navigation() {
 #[test]
 fn visible_pending_source_row_uses_cells_then_cached_syntax_stays_colored() {
     let path = std::env::temp_dir()
-        .join(format!("ov-source-cell-row-{}", std::process::id()))
+        .join(format!("pere-source-cell-row-{}", std::process::id()))
         .with_extension("rs");
     std::fs::write(&path, "let sample = 42;\n").unwrap();
     let link = FileLink {
@@ -3967,8 +3967,8 @@ fn typed_style_replacement_overrides_retained_ansi_without_reflow() {
         let cell = replacement.row(row)[column];
         assert_eq!(replacement.palette.rgb_of(cell.fg), Some(color));
         assert_eq!(
-            cell.attrs & (ov_render::Face::BOLD | ov_render::Face::UNDERLINE),
-            ov_render::Face::BOLD | ov_render::Face::UNDERLINE
+            cell.attrs & (pere_render::Face::BOLD | pere_render::Face::UNDERLINE),
+            pere_render::Face::BOLD | pere_render::Face::UNDERLINE
         );
     }
     std::fs::remove_file(path).unwrap();
@@ -3977,7 +3977,7 @@ fn typed_style_replacement_overrides_retained_ansi_without_reflow() {
 #[test]
 fn typed_syntax_chunk_reaches_visible_cell_row() {
     let path = std::env::temp_dir()
-        .join(format!("ov-source-typed-row-{}", std::process::id()))
+        .join(format!("pere-source-typed-row-{}", std::process::id()))
         .with_extension("rs");
     std::fs::write(&path, "let answer = 42;\n").unwrap();
     let link = FileLink {
@@ -4010,7 +4010,7 @@ fn typed_syntax_chunk_reaches_visible_cell_row() {
 #[test]
 fn landing_pulse_composes_in_visible_source_row() {
     let path = std::env::temp_dir()
-        .join(format!("ov-source-pulse-row-{}", std::process::id()))
+        .join(format!("pere-source-pulse-row-{}", std::process::id()))
         .with_extension("rs");
     std::fs::write(&path, "let answer = 42;\n").unwrap();
     let link = FileLink {
@@ -4042,7 +4042,7 @@ fn landing_pulse_composes_in_visible_source_row() {
 #[test]
 fn elisp_shows_plain_rows_then_installs_one_background_full_cache() {
     let path = std::env::temp_dir()
-        .join(format!("ov-elisp-full-cache-{}", std::process::id()))
+        .join(format!("pere-elisp-full-cache-{}", std::process::id()))
         .with_extension("el");
     let source = (0..300)
         .map(|index| format!("(defun sample-{index} () {index})\n"))
@@ -4074,7 +4074,7 @@ fn a_deep_open_requests_syntax_only_for_its_target() {
     // Over 64 KiB, so the first layout is a partial window laid out
     // before the jump is placed.
     let path = std::env::temp_dir()
-        .join(format!("ov-deep-open-demand-{}", std::process::id()))
+        .join(format!("pere-deep-open-demand-{}", std::process::id()))
         .with_extension("rs");
     let source = (0..4000)
         .map(|index| format!("fn sample_{index}() -> usize {{ {index} }}\n"))
@@ -4187,7 +4187,7 @@ fn whole_file_demand_proof_rejects_changed_demand_and_incomplete_or_retired_rows
 #[test]
 fn rust_installs_full_syntax_cache_after_cold_jump() {
     let path = std::env::temp_dir()
-        .join(format!("ov-rust-full-cache-{}", std::process::id()))
+        .join(format!("pere-rust-full-cache-{}", std::process::id()))
         .with_extension("rs");
     let source = (0..300)
         .map(|index| format!("fn sample_{index}() -> usize {{ {index} }}\n"))
@@ -4243,7 +4243,7 @@ fn a_height_only_shrink_scrolls_just_enough_to_show_point() {
 #[test]
 fn resize_keeps_the_syntax_cache_and_leaving_the_tree_requests_syntax() {
     let path = std::env::temp_dir()
-        .join(format!("ov-resize-cache-{}", std::process::id()))
+        .join(format!("pere-resize-cache-{}", std::process::id()))
         .with_extension("rs");
     let source = (0..300)
         .map(|index| format!("fn sample_{index}() -> usize {{ {index} }}\n"))
@@ -4302,7 +4302,7 @@ fn resize_keeps_the_syntax_cache_and_leaving_the_tree_requests_syntax() {
 fn source_header_holds_a_shrinking_breadcrumb_only_while_scrolling_fast() {
     use super::super::header_line::HEADER_HOLD;
     let path = std::env::temp_dir()
-        .join(format!("ov-header-hold-{}", std::process::id()))
+        .join(format!("pere-header-hold-{}", std::process::id()))
         .with_extension("rs");
     let mut source = String::from("fn alpha() {\n");
     for index in 0..80 {
@@ -4363,7 +4363,7 @@ fn source_header_holds_a_shrinking_breadcrumb_only_while_scrolling_fast() {
 #[test]
 fn source_header_follows_the_top_row_only_while_scrolling_fast() {
     let path = std::env::temp_dir()
-        .join(format!("ov-header-anchor-{}", std::process::id()))
+        .join(format!("pere-header-anchor-{}", std::process::id()))
         .with_extension("rs");
     let mut source = String::from("fn alpha() {\n");
     for index in 0..80 {
@@ -4403,7 +4403,7 @@ fn source_header_follows_the_top_row_only_while_scrolling_fast() {
 #[test]
 fn wide_tsv_rows_never_emit_terminal_tabs_or_carriage_returns() {
     let path = std::env::temp_dir()
-        .join(format!("ov-wide-tsv-{}", std::process::id()))
+        .join(format!("pere-wide-tsv-{}", std::process::id()))
         .with_extension("tsv");
     let source = format!(
         "first\tsecond\tthird\r\n1\t{}\t3\r\n4\t5\t6\r\n",
@@ -4481,7 +4481,7 @@ fn source_header_keeps_visible_impl_and_method_without_warm_allocations() {
 #[test]
 fn imenu_header_keeps_visible_symbols() {
     let path = std::env::temp_dir()
-        .join(format!("ov-source-header-{}", std::process::id()))
+        .join(format!("pere-source-header-{}", std::process::id()))
         .with_extension("rs");
     let mut contents = String::from("fn long_function() {\n");
     for index in 0..40 {
@@ -4519,7 +4519,7 @@ fn imenu_header_keeps_visible_symbols() {
 #[test]
 fn cancelled_search_returns_the_header_to_the_start_line() {
     let path = std::env::temp_dir()
-        .join(format!("ov-header-cancel-{}", std::process::id()))
+        .join(format!("pere-header-cancel-{}", std::process::id()))
         .with_extension("rs");
     let mut contents = String::from("fn long_function() {\n");
     for index in 0..40 {
@@ -4558,7 +4558,7 @@ fn cancelled_search_returns_the_header_to_the_start_line() {
 #[test]
 fn imenu_on_a_file_without_an_outline_echoes_instead_of_opening() {
     let path = std::env::temp_dir()
-        .join(format!("ov-no-outline-imenu-{}", std::process::id()))
+        .join(format!("pere-no-outline-imenu-{}", std::process::id()))
         .with_extension("txt");
     std::fs::write(&path, "a: 1\nb: 2\n").unwrap();
     let link = FileLink {
@@ -4580,7 +4580,7 @@ fn imenu_on_a_file_without_an_outline_echoes_instead_of_opening() {
 #[test]
 fn r_is_left_to_the_loop_and_the_view_lists_its_own_marks() {
     use super::buffer::BufferMarks;
-    let path = std::env::temp_dir().join(format!("ov-file-marks-{}.rs", std::process::id()));
+    let path = std::env::temp_dir().join(format!("pere-file-marks-{}.rs", std::process::id()));
     let contents = (1..=60)
         .map(|line| format!("// line {line}\n"))
         .collect::<String>();
@@ -4749,7 +4749,7 @@ fn source_folds_and_zooms_use_symbol_ranges_in_supported_languages() {
     ];
     for (extension, contents) in cases {
         let path = std::env::temp_dir().join(format!(
-            "ov-fold-{}-{extension}.{extension}",
+            "pere-fold-{}-{extension}.{extension}",
             std::process::id()
         ));
         std::fs::write(&path, contents).unwrap();
@@ -4792,7 +4792,7 @@ fn source_folds_and_zooms_use_symbol_ranges_in_supported_languages() {
 
 #[test]
 fn source_enter_does_not_fold_and_zoom_still_widens_without_hidden_chunks() {
-    let path = std::env::temp_dir().join(format!("ov-source-fold-{}.rs", std::process::id()));
+    let path = std::env::temp_dir().join(format!("pere-source-fold-{}.rs", std::process::id()));
     let mut contents = String::from("fn first() {\n");
     for line in 0..300 {
         contents.push_str(&format!("    let item_{line} = {line};\n"));
@@ -4883,10 +4883,10 @@ fn highlighted_chunk_has_one_row_per_source_line() {
         rows[0].contains("\x1b[38;2;"),
         "rows must carry syntax colors"
     );
-    assert!(ov_text::strip_ansi(&rows[0])
+    assert!(pere_text::strip_ansi(&rows[0])
         .trim_start()
         .starts_with("let line_129"));
-    assert!(ov_text::strip_ansi(&rows[127]).contains("line_256"));
+    assert!(pere_text::strip_ansi(&rows[127]).contains("line_256"));
 
     let fixture = include_str!("../../../examples/link-test/source.rs");
     let total = fixture.lines().count();
@@ -4901,7 +4901,7 @@ fn highlighted_chunk_has_one_row_per_source_line() {
 fn source_link_opens_at_target_and_loads_visible_chunk() {
     let path = std::env::temp_dir()
         .join(format!(
-            "ov-embedded-source-{}-{}",
+            "pere-embedded-source-{}-{}",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
@@ -4984,7 +4984,7 @@ fn source_links_resolve_nested_rust_symbols_to_declarations() {
 #[test]
 fn structural_link_skips_earlier_text_mentions() {
     let path = std::env::temp_dir()
-        .join(format!("ov-source-symbol-{}", std::process::id()))
+        .join(format!("pere-source-symbol-{}", std::process::id()))
         .with_extension("rs");
     std::fs::write(&path, "// run is mentioned here\nmod api { fn run() {} }\n").unwrap();
     let link = FileLink {
@@ -5007,7 +5007,7 @@ fn open_zoomed(
     target: crate::navigation_target::JumpTarget,
 ) -> Result<SourceView, String> {
     let path = std::env::temp_dir()
-        .join(format!("ov-zoom-{name}-{}", std::process::id()))
+        .join(format!("pere-zoom-{name}-{}", std::process::id()))
         .with_extension(extension);
     std::fs::write(&path, source).unwrap();
     let link = FileLink {
@@ -5027,7 +5027,7 @@ fn open_zoomed(
 fn startup_source_location_keeps_exact_unicode_byte_on_wrapped_line() {
     let source = "fn first() {}\r\nlet text = \"café and more words after the wrap\";\r\n";
     let path = std::env::temp_dir()
-        .join(format!("ov-source-location-{}", std::process::id()))
+        .join(format!("pere-source-location-{}", std::process::id()))
         .with_extension("rs");
     std::fs::write(&path, source).unwrap();
     let link = FileLink {
@@ -5450,7 +5450,7 @@ fn outline_terminal_failures_preserve_source_and_resolve_colours() {
             view.first_viewport_ready() && !view.waiting() && view.approximate.is_empty()
         });
         assert!(view.row_styled(1));
-        assert!(ov_text::strip_ansi(&view.cache[&0][0]).contains("fn preserved()"));
+        assert!(pere_text::strip_ansi(&view.cache[&0][0]).contains("fn preserved()"));
         let mut peer = view.attached_view(54, 30);
         peer.poll();
         assert_eq!(peer.tree_unavailable_message(), Some(error.as_str()));
@@ -5464,7 +5464,7 @@ fn open_ready(
     line: Option<usize>,
 ) -> (SourceView, PathBuf) {
     let path = std::env::temp_dir()
-        .join(format!("ov-{name}-{}", std::process::id()))
+        .join(format!("pere-{name}-{}", std::process::id()))
         .with_extension(extension);
     std::fs::write(&path, source).unwrap();
     let link = FileLink {
@@ -5897,7 +5897,7 @@ fn symbol_links_fall_back_to_text_and_still_open() {
         ("rs", "symbol:absent", 1, "not found"),
     ] {
         let path = std::env::temp_dir()
-            .join(format!("ov-symbol-fallback-{}", std::process::id()))
+            .join(format!("pere-symbol-fallback-{}", std::process::id()))
             .with_extension(extension);
         std::fs::write(&path, "fn start() {}\n// needle here\n").unwrap();
         let link = FileLink {
@@ -5917,7 +5917,7 @@ fn symbol_links_fall_back_to_text_and_still_open() {
 #[test]
 fn imenu_picker_filters_nested_symbols_and_restores_on_cancel() {
     let path = std::env::temp_dir()
-        .join(format!("ov-imenu-{}", std::process::id()))
+        .join(format!("pere-imenu-{}", std::process::id()))
         .with_extension("rs");
     std::fs::write(
         &path,
@@ -5963,7 +5963,7 @@ fn imenu_picker_filters_nested_symbols_and_restores_on_cancel() {
 #[test]
 fn source_marks_support_back() {
     let path = std::env::temp_dir()
-        .join(format!("ov-source-marks-{}", std::process::id()))
+        .join(format!("pere-source-marks-{}", std::process::id()))
         .with_extension("rs");
     let source = (1..=40)
         .map(|line| format!("let item_{line} = {line};\n"))
@@ -6001,7 +6001,7 @@ fn source_marks_support_back() {
 #[test]
 fn source_link_marks_skip_landing_only_while_still_there() {
     let path = std::env::temp_dir()
-        .join(format!("ov-source-link-marks-{}", std::process::id()))
+        .join(format!("pere-source-link-marks-{}", std::process::id()))
         .with_extension("rs");
     std::fs::write(&path, "fn a() {}\nfn b() {}\nfn c() {}\n").unwrap();
     let link = FileLink {
@@ -6044,7 +6044,7 @@ fn source_link_marks_skip_landing_only_while_still_there() {
 #[test]
 fn imenu_accept_and_mouse_selection_push_source_marks() {
     let path = std::env::temp_dir()
-        .join(format!("ov-source-mark-input-{}", std::process::id()))
+        .join(format!("pere-source-mark-input-{}", std::process::id()))
         .with_extension("rs");
     std::fs::write(&path, "// start\nfn target() {}\nfn later() {}\n").unwrap();
     let link = FileLink {
@@ -6086,7 +6086,7 @@ fn imenu_accept_and_mouse_selection_push_source_marks() {
 #[test]
 fn imenu_mouse_wheel_and_click_select_visible_results() {
     let path = std::env::temp_dir()
-        .join(format!("ov-imenu-mouse-{}", std::process::id()))
+        .join(format!("pere-imenu-mouse-{}", std::process::id()))
         .with_extension("rs");
     std::fs::write(&path, "fn first() {}\nfn second() {}\nfn third() {}\n").unwrap();
     let link = FileLink {
@@ -6127,7 +6127,7 @@ fn imenu_mouse_wheel_and_click_select_visible_results() {
 #[test]
 fn source_tree_shows_symbols_and_enter_jumps_with_a_mark() {
     let path = std::env::temp_dir()
-        .join(format!("ov-source-tree-{}", std::process::id()))
+        .join(format!("pere-source-tree-{}", std::process::id()))
         .with_extension("rs");
     std::fs::write(
         &path,
@@ -6154,7 +6154,7 @@ fn source_tree_shows_symbols_and_enter_jumps_with_a_mark() {
     assert!(view.tree_only());
     let mut frame = Canvas::new(200, 60);
     view.draw(&mut frame).unwrap();
-    let frame = ov_text::strip_ansi(&frame.ansi());
+    let frame = pere_text::strip_ansi(&frame.ansi());
     assert!(frame.contains("fn first"));
     assert!(frame.contains("fn second"));
     view.handle(Event::Mouse(crossterm::event::MouseEvent {
@@ -6210,7 +6210,7 @@ fn source_tree_shows_symbols_and_enter_jumps_with_a_mark() {
 #[test]
 fn source_isearch_accepts_and_cancels_with_marks() {
     let path = std::env::temp_dir()
-        .join(format!("ov-source-search-{}", std::process::id()))
+        .join(format!("pere-source-search-{}", std::process::id()))
         .with_extension("rs");
     let source = (1..=40)
         .map(|line| format!("let item_{line} = {line};\n"))
@@ -6380,7 +6380,7 @@ fn source_isearch_line_faces_keep_origin_through_repeat_wrap_resize_and_directio
 #[test]
 fn source_search_reaches_wrapped_results_and_preserves_selection_on_reverse() {
     let path = std::env::temp_dir()
-        .join(format!("ov-source-search-order-{}", std::process::id()))
+        .join(format!("pere-source-search-order-{}", std::process::id()))
         .with_extension("rs");
     std::fs::write(
         &path,
@@ -6419,7 +6419,10 @@ fn source_search_reaches_wrapped_results_and_preserves_selection_on_reverse() {
 #[test]
 fn source_search_lists_lines_matching_every_component_in_any_order() {
     let path = std::env::temp_dir()
-        .join(format!("ov-source-search-orderless-{}", std::process::id()))
+        .join(format!(
+            "pere-source-search-orderless-{}",
+            std::process::id()
+        ))
         .with_extension("rs");
     std::fs::write(
         &path,
@@ -6508,7 +6511,7 @@ fn same_line_search_selection_requests_newly_exposed_candidate_chunks() {
 fn source_isearch_steps_between_same_line_occurrences_in_both_directions() {
     let path = std::env::temp_dir()
         .join(format!(
-            "ov-source-search-occurrences-{}",
+            "pere-source-search-occurrences-{}",
             std::process::id()
         ))
         .with_extension("rs");
@@ -6565,7 +6568,7 @@ fn source_isearch_steps_between_same_line_occurrences_in_both_directions() {
 #[test]
 fn clipped_source_search_keeps_tab_display_offsets_stable_after_anchor_proof() {
     let path = std::env::temp_dir()
-        .join(format!("ov-source-search-tab-{}", std::process::id()))
+        .join(format!("pere-source-search-tab-{}", std::process::id()))
         .with_extension("rs");
     let text = "// \tneedle needle\n";
     std::fs::write(&path, text).unwrap();
@@ -7118,7 +7121,7 @@ fn c307_literal_point_crosses_newlines_and_retains_mark_affinity() {
 #[test]
 fn arrow_keys_move_point_after_isearch_when_file_fits_viewport() {
     let path = std::env::temp_dir()
-        .join(format!("ov-source-short-search-{}", std::process::id()))
+        .join(format!("pere-source-short-search-{}", std::process::id()))
         .with_extension("rs");
     std::fs::write(&path, "fn first() {}\nfn target() {}\nfn last() {}\n").unwrap();
     let link = FileLink {
@@ -7160,7 +7163,7 @@ fn arrow_keys_move_point_after_isearch_when_file_fits_viewport() {
 
 fn numbered_source_view(name: &str, lines: usize) -> (PathBuf, SourceView) {
     let path = std::env::temp_dir()
-        .join(format!("ov-source-{name}-{}", std::process::id()))
+        .join(format!("pere-source-{name}-{}", std::process::id()))
         .with_extension("rs");
     let contents: String = (1..=lines).map(|i| format!("// line {i}\n")).collect();
     std::fs::write(&path, contents).unwrap();
@@ -7448,7 +7451,7 @@ fn source_edges_and_recentre_follow_the_document_rules() {
 #[test]
 fn symbol_tree_moves_by_its_rows_siblings_and_parents() {
     let path = std::env::temp_dir()
-        .join(format!("ov-source-tree-motion-{}", std::process::id()))
+        .join(format!("pere-source-tree-motion-{}", std::process::id()))
         .with_extension("rs");
     let mut source = String::from("mod a {\n    fn one() {}\n    fn two() {}\n}\n");
     for index in 0..40 {
@@ -7496,7 +7499,7 @@ fn symbol_tree_moves_by_its_rows_siblings_and_parents() {
 #[test]
 fn source_isearch_keeps_point_visible_when_prompt_appears() {
     let path = std::env::temp_dir()
-        .join(format!("ov-source-search-start-{}", std::process::id()))
+        .join(format!("pere-source-search-start-{}", std::process::id()))
         .with_extension("rs");
     std::fs::write(&path, "fn line() {}\n".repeat(30)).unwrap();
     let link = FileLink {
@@ -7822,7 +7825,7 @@ fn source_enter_uses_link_under_point_then_first_link_on_displayed_row() {
 #[test]
 fn a_source_view_finds_bare_urls_in_comment_lines_only() {
     let path = std::env::temp_dir()
-        .join(format!("ov-source-bare-url-{}", std::process::id()))
+        .join(format!("pere-source-bare-url-{}", std::process::id()))
         .with_extension("rs");
     std::fs::write(
         &path,
@@ -7847,7 +7850,7 @@ fn a_source_view_finds_bare_urls_in_comment_lines_only() {
 #[test]
 fn org_link_in_source_comment_shows_its_label_and_is_clickable() {
     let path = std::env::temp_dir()
-        .join(format!("ov-source-comment-link-{}", std::process::id()))
+        .join(format!("pere-source-comment-link-{}", std::process::id()))
         .with_extension("rs");
     std::fs::write(
         &path,
@@ -7889,7 +7892,7 @@ fn org_link_in_source_comment_shows_its_label_and_is_clickable() {
     let comment = "\x1b[38;2;117;113;94m";
     let bat_row = format!("{comment}// See [[file:other.org::*Target][the target]].\x1b[0m");
     let styled = view.comment_link_line(1).unwrap().style(&bat_row);
-    assert_eq!(ov_text::strip_ansi(&styled), "// See the target.");
+    assert_eq!(pere_text::strip_ansi(&styled), "// See the target.");
     assert!(styled.starts_with(&format!("{comment}// See {}the target", super::faces::LINK)));
     assert!(styled.contains(&format!("target\x1b[0m{comment}.")));
     let mut row = Canvas::new(80, 1);
@@ -7918,7 +7921,7 @@ fn org_link_in_source_comment_shows_its_label_and_is_clickable() {
     assert_eq!(link.glyph, 'y' as u32);
     assert_eq!(
         link.attrs,
-        ov_render::Face::BOLD | ov_render::Face::UNDERLINE
+        pere_render::Face::BOLD | pere_render::Face::UNDERLINE
     );
     assert_eq!(frame.palette.rgb_of(link.fg), Some([81, 175, 239]));
     assert_eq!(frame.row(row)[start + 1].attrs, 0);
@@ -8020,7 +8023,7 @@ fn linked_header_keeps_accepted_cells_after_projection_and_styling() {
         motion::CursorWindow,
         presenter::ScreenPresenter,
     };
-    let raw = "* org-view :: [[id:active][active:2]] tail\nbody\n";
+    let raw = "* peregrine :: [[id:active][active:2]] tail\nbody\n";
     let link = FileLink {
         path: PathBuf::from("cards:org-view/list.org"),
         revision: None,
@@ -8206,7 +8209,7 @@ fn fundamental_preserves_org_syntax_and_offers_no_source_links() {
             view.literal_lines[0]
                 .rows
                 .iter()
-                .map(|row| ov_text::strip_ansi(&row.text))
+                .map(|row| pere_text::strip_ansi(&row.text))
                 .collect::<String>(),
             raw.lines().next().unwrap()
         );
@@ -8282,7 +8285,7 @@ fn comment_links_hide_brackets_and_described_targets() {
             .iter()
             .map(|link| (raw[link.shown.clone()].to_owned(), link.target.clone()))
             .collect();
-        (ov_text::strip_ansi(&text), labels)
+        (pere_text::strip_ansi(&text), labels)
     };
     // A link without a description shows its target, one with an empty
     // description too; a bare URL shows as typed.
@@ -8315,7 +8318,7 @@ fn comment_links_hide_brackets_and_described_targets() {
     let links = CommentLinks::parse("# 表 [[https://a.org/x][日本]] end", 0);
     assert_eq!(links.links[0].columns, 5..9);
     assert_eq!(
-        ov_text::strip_ansi(&links.style("# 表 [[https://a.org/x][日本]] end")),
+        pere_text::strip_ansi(&links.style("# 表 [[https://a.org/x][日本]] end")),
         "# 表 日本 end"
     );
     // Code is not rewritten.
@@ -8643,7 +8646,7 @@ fn tree_isearch_matches_its_rows_without_contents_or_hidden_qualified_names() {
 #[test]
 fn source_tree_search_stays_in_tree_and_cancel_restores_selection() {
     let path = std::env::temp_dir()
-        .join(format!("ov-source-tree-search-{}", std::process::id()))
+        .join(format!("pere-source-tree-search-{}", std::process::id()))
         .with_extension("rs");
     std::fs::write(&path, "mod inner {\n fn first() {}\n fn second() {}\n}\n").unwrap();
     let link = FileLink {
@@ -8787,7 +8790,7 @@ fn source_query_word_edits_match_org_controls() {
 #[test]
 fn unsupported_source_tree_keeps_contents_visible() {
     let path = std::env::temp_dir()
-        .join(format!("ov-no-outline-{}", std::process::id()))
+        .join(format!("pere-no-outline-{}", std::process::id()))
         .with_extension("txt");
     std::fs::write(&path, "ordinary text\n").unwrap();
     let link = FileLink {
@@ -8812,7 +8815,7 @@ fn unsupported_source_tree_keeps_contents_visible() {
 #[test]
 fn click_below_the_end_of_file_keeps_point_and_marks() {
     let path = std::env::temp_dir()
-        .join(format!("ov-source-click-eof-{}", std::process::id()))
+        .join(format!("pere-source-click-eof-{}", std::process::id()))
         .with_extension("rs");
     std::fs::write(&path, "fn a() {}\nfn b() {}\nfn c() {}\n").unwrap();
     let link = FileLink {
@@ -9435,8 +9438,8 @@ fn failed_reflow_rewindows_without_losing_point_or_viewport() {
                     assert!(actual.rows.len() > 1);
                     for (actual, expected) in actual.rows.iter().zip(&expected.rows) {
                         assert_eq!(
-                            ov_text::strip_ansi(&actual.text),
-                            ov_text::strip_ansi(&expected.text)
+                            pere_text::strip_ansi(&actual.text),
+                            pere_text::strip_ansi(&expected.text)
                         );
                     }
                 } else {

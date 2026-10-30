@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise ov pick with a controlling PTY and separately redirected streams.
+"""Exercise pere pick with a controlling PTY and separately redirected streams.
 
 Run with Python containing pyte. Results are read only after terminal cleanup;
 screen observations use the shared completed-frame observer. The optional
@@ -560,7 +560,7 @@ def initial_query_startup(binary, fixture, width, scratch):
 
 
 def startup_measure_run(binary, root, width, scratch, query, count):
-    marker = "OV_STARTUP_BODY_000"
+    marker = "PERE_STARTUP_BODY_000"
     with Picker(binary, [str(root), "--query", query], width, scratch, root) as view:
         view.wait_for(
             lambda screen: f"{count} matches" in screen and marker in screen,
@@ -623,7 +623,7 @@ def startup_measure_run(binary, root, width, scratch, query, count):
 
 
 def startup_comparison(control, candidate, rounds, query, widths):
-    cache = Path.home() / ".cache/org-view/scratch"
+    cache = Path.home() / ".cache/peregrine/scratch"
     cache.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="pick-startup-", dir=cache) as temporary:
         scratch = Path(temporary)
@@ -632,7 +632,7 @@ def startup_comparison(control, candidate, rounds, query, widths):
         count = 64
         for index in range(count):
             name = f"file-{index:03}.txt"
-            (fixture / name).write_text(f"OV_STARTUP_BODY_{index:03}\n" + "body\n" * 8)
+            (fixture / name).write_text(f"PERE_STARTUP_BODY_{index:03}\n" + "body\n" * 8)
         orders = tuple(itertools.permutations(("control", "candidate", "control-null")))
         binaries = {"control": control, "candidate": candidate, "control-null": control}
         all_results = {}
@@ -692,9 +692,9 @@ def startup_comparison(control, candidate, rounds, query, widths):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--binary", type=Path, default=Path("target/debug/org-view"))
+    parser.add_argument("--binary", type=Path, default=Path("target/debug/pere"))
     parser.add_argument("--compare-startup", nargs=2, type=Path, metavar=("CONTROL", "CANDIDATE"),
-                        help="measure ov pick --query startup against a retained control")
+                        help="measure pere pick --query startup against a retained control")
     parser.add_argument("--rounds", type=int, default=6)
     parser.add_argument("--query", default="file-", help="query used by --compare-startup")
     parser.add_argument("--sizes", default="100,54", help="comma-separated widths for startup comparison")
@@ -712,7 +712,7 @@ def main():
                            args.rounds, args.query, widths)
         return
     binary = args.binary.resolve()
-    cache = Path.home() / ".cache/org-view/scratch"
+    cache = Path.home() / ".cache/peregrine/scratch"
     cache.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="pick-cli-", dir=cache) as temporary:
         scratch = Path(temporary)

@@ -394,8 +394,8 @@ dependencies = [
  "filedescriptor",
  "libc",
  "mio",
- "ov-input",
  "parking_lot",
+ "pere-input",
  "rustix",
  "signal-hook",
  "signal-hook-mio",
@@ -1044,58 +1044,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "org-view"
-version = "0.1.0"
-dependencies = [
- "base64",
- "bat",
- "chrono",
- "clap",
- "codebook-tree-sitter-latex",
- "crossterm",
- "glob",
- "ignore",
- "libc",
- "memchr",
- "mimalloc",
- "num-traits",
- "orgize",
- "ov-input",
- "ov-render",
- "ov-text",
- "proptest",
- "pulldown-cmark",
- "pulldown-latex",
- "regex",
- "regex-syntax",
- "roxmltree",
- "rustc-hash",
- "serde",
- "serde_json",
- "signal-hook",
- "syntect",
- "tempfile",
- "toml",
- "tree-sitter",
- "tree-sitter-bash",
- "tree-sitter-c",
- "tree-sitter-elisp",
- "tree-sitter-go",
- "tree-sitter-haskell",
- "tree-sitter-javascript",
- "tree-sitter-json",
- "tree-sitter-lean4",
- "tree-sitter-nu",
- "tree-sitter-python",
- "tree-sitter-rust",
- "tree-sitter-sequel",
- "tree-sitter-toml-ng",
- "tree-sitter-typescript",
- "unicode-width",
- "url",
-]
-
-[[package]]
 name = "orgize"
 version = "0.10.0-alpha.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1108,18 +1056,6 @@ dependencies = [
  "nom",
  "rowan",
 ]
-
-[[package]]
-name = "ov-input"
-version = "0.1.0"
-
-[[package]]
-name = "ov-render"
-version = "0.1.0"
-
-[[package]]
-name = "ov-text"
-version = "0.1.0"
 
 [[package]]
 name = "parking_lot"
@@ -1158,6 +1094,70 @@ name = "percent-encoding"
 version = "2.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
+
+[[package]]
+name = "pere-input"
+version = "0.1.0"
+
+[[package]]
+name = "pere-render"
+version = "0.1.0"
+
+[[package]]
+name = "pere-text"
+version = "0.1.0"
+
+[[package]]
+name = "peregrine"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "bat",
+ "chrono",
+ "clap",
+ "codebook-tree-sitter-latex",
+ "crossterm",
+ "glob",
+ "ignore",
+ "libc",
+ "memchr",
+ "mimalloc",
+ "num-traits",
+ "orgize",
+ "pere-input",
+ "pere-render",
+ "pere-text",
+ "proptest",
+ "pulldown-cmark",
+ "pulldown-latex",
+ "regex",
+ "regex-syntax",
+ "roxmltree",
+ "rustc-hash",
+ "serde",
+ "serde_json",
+ "signal-hook",
+ "syntect",
+ "tempfile",
+ "toml",
+ "tree-sitter",
+ "tree-sitter-bash",
+ "tree-sitter-c",
+ "tree-sitter-elisp",
+ "tree-sitter-go",
+ "tree-sitter-haskell",
+ "tree-sitter-javascript",
+ "tree-sitter-json",
+ "tree-sitter-lean4",
+ "tree-sitter-nu",
+ "tree-sitter-python",
+ "tree-sitter-rust",
+ "tree-sitter-sequel",
+ "tree-sitter-toml-ng",
+ "tree-sitter-typescript",
+ "unicode-width",
+ "url",
+]
 
 [[package]]
 name = "pin-project-lite"

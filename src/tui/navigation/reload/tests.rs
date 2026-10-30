@@ -11,7 +11,7 @@ struct File {
 }
 impl File {
     fn new(name: &str, text: &str) -> Self {
-        let root = std::env::temp_dir().join(format!("ov-reload-{name}-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("pere-reload-{name}-{}", std::process::id()));
         fs::create_dir_all(&root).unwrap();
         let path = root.join(name);
         fs::write(&path, text).unwrap();
@@ -59,7 +59,7 @@ fn card_mode_and_title_follow_guarded_metadata_replacement() {
     let file = File::new("card-metadata.org", initial);
     let mut nav = file.nav();
     assert_eq!(nav.card_metadata().unwrap().state, Some("STARTED"));
-    assert!(ov_text::strip_ansi(&nav.app.rows()[0]).starts_with("Title: STARTED Reload review"));
+    assert!(pere_text::strip_ansi(&nav.app.rows()[0]).starts_with("Title: STARTED Reload review"));
     for replacement in [
         initial.replace("STARTED", "DONE"),
         initial.replace(":CARD_ID: C483\n", ""),
@@ -82,7 +82,7 @@ fn card_mode_and_title_follow_guarded_metadata_replacement() {
         assert_eq!(metadata.and_then(|card| card.state), expected);
         assert_eq!(metadata.is_some(), replacement.contains(":CARD_ID:"));
         let prefix = expected.map_or(String::new(), |state| format!("{state} "));
-        assert!(ov_text::strip_ansi(&nav.app.rows()[0])
+        assert!(pere_text::strip_ansi(&nav.app.rows()[0])
             .starts_with(&format!("Title: {prefix}Reload review")));
         assert!(!nav.app.rows()[0].contains("STARTED"));
     }
@@ -1251,7 +1251,7 @@ fn query_refresh_publication_retries_peer_edits_and_preserves_search_cancel() {
     use crate::mode::runtime::RequestUpdate;
     use crate::tui::window::{FrameId, WindowId, WindowRef};
     let root = PathBuf::from(std::env::var_os("HOME").unwrap())
-        .join(".cache/org-view/scratch")
+        .join(".cache/peregrine/scratch")
         .join(format!("query-publication-{}", std::process::id()));
     fs::create_dir_all(&root).unwrap();
     let file = File {
@@ -1259,7 +1259,7 @@ fn query_refresh_publication_retries_peer_edits_and_preserves_search_cancel() {
         root,
     };
     let member_path = file.root.join("member.org");
-    let host = "* Start\nreturn body\n* Results\n#+BEGIN: ov-query :scope \".\" :entries files :query \"(contains GROUPS \\\"C14\\\")\" :format include\n#+END:\n* Peer\npeer body\n";
+    let host = "* Start\nreturn body\n* Results\n#+BEGIN: pere-query :scope \".\" :entries files :query \"(contains GROUPS \\\"C14\\\")\" :format include\n#+END:\n* Peer\npeer body\n";
     let member = "* COMMENT meta\n:PROPERTIES:\n:GROUPS: C14\n:END:\n* Member\nneedle old\n";
     fs::write(&file.path, host).unwrap();
     fs::write(&member_path, member).unwrap();
@@ -1341,7 +1341,7 @@ fn query_refresh_publication_retries_peer_edits_and_preserves_search_cancel() {
 fn query_refresh_rejected_and_cancelled_disk_reload_keep_installed_host() {
     use crate::mode::runtime::RequestUpdate;
     let root = PathBuf::from(std::env::var_os("HOME").unwrap())
-        .join(".cache/org-view/scratch")
+        .join(".cache/peregrine/scratch")
         .join(format!("query-reload-retirement-{}", std::process::id()));
     fs::create_dir_all(&root).unwrap();
     let file = File {
@@ -1349,7 +1349,7 @@ fn query_refresh_rejected_and_cancelled_disk_reload_keep_installed_host() {
         root,
     };
     let member_path = file.root.join("member.org");
-    let text = "* Start\noriginal host\n#+BEGIN: ov-query :scope \".\" :entries files :query \"(contains GROUPS \\\"C14\\\")\" :format table :columns \"@title\"\n#+END:\n* End\nend body\n";
+    let text = "* Start\noriginal host\n#+BEGIN: pere-query :scope \".\" :entries files :query \"(contains GROUPS \\\"C14\\\")\" :format table :columns \"@title\"\n#+END:\n* End\nend body\n";
     let member =
         "#+title: Original member\n* COMMENT meta\n:PROPERTIES:\n:GROUPS: C14\n:END:\n* Content\n";
     fs::write(&file.path, text).unwrap();

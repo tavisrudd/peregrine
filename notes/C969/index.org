@@ -39,7 +39,7 @@ delay is after publication. The record also shows:
 - Write/flush 11.53 ms, which points at the terminal side (tmux server,
   terminal emulator) being starved as well;
 - host load about 10 at the time, mostly another project's builds and
-  benchmarks (ergodis), which org-view cannot pause.
+  benchmarks (ergodis), which peregrine cannot pause.
 
 Why it matters: the product target is instant response on a phone over SSH
 and on the desktop; a 47 ms queue wait on a one-row move is visible, and it
@@ -47,12 +47,12 @@ appears exactly when the machine is busy with other work.
 
 Target: a recommendation, backed by a reproduction, for keeping input
 admission within a frame when unrelated work occupies every core, and a
-statement of which part of the delay org-view can control and which belongs
+statement of which part of the delay peregrine can control and which belongs
 to the host (scheduler class, cgroups, the terminal's priority).
 
 Existing pieces to reuse: the interaction statistics phases and the
 interaction record view that produced the trace above; =UiAffinity= and the
-pool and worker placement rules (=OV_UI_AFFINITY=, =OV_WORKER_AFFINITY=),
+pool and worker placement rules (=PERE_UI_AFFINITY=, =PERE_WORKER_AFFINITY=),
 described in [[file-rev:9f916270:docs/context/background-work.org][docs/context/background-work.org]]; low-lane worker threads
 that already lower their nice value (=WorkerJob::spawn_low_priority=); the
 input listener and monitored wait from
@@ -76,7 +76,7 @@ Out of scope: landing source changes, changes to ergodis or system-wide
 configuration, and new user-facing behaviour.
 
 Rules: never add system calls to the per-key path by default (Tavis's per-key
-rule; capture only under =OV_INTERACTION_USAGE=full=). CPU load generators
+rule; capture only under =PERE_INTERACTION_USAGE=full=). CPU load generators
 and wall-time runs need the supervisor's go-ahead (=state=measure=).
 
 Done when:
@@ -94,7 +94,7 @@ Done when:
   projects' builds), a reserved UI core, real-time priority through rtkit,
   and anything in the UI loop that delays admission behind collected work.
 - [ ] The terminal side (Write/flush under load) is assessed the same way.
-- [ ] A recommendation names what org-view should do, what the host should
+- [ ] A recommendation names what peregrine should do, what the host should
   do, the expected queue-phase p99 under load, and the follow-up
   implementation cards, filed with =c new=.
 

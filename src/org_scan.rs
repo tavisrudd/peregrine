@@ -1310,16 +1310,19 @@ pub(crate) struct SurveyFacts {
 /// The arrow that starts every answer marker.
 pub(crate) const SURVEY_ARROW: &str = " → ";
 
-/// Whether the text before the first heading has `#+ov_survey: t`.
+/// The keyword that opens a file in survey mode: `#+pere_survey: t`.
+const SURVEY_KEYWORD: &str = "#+pere_survey:";
+
+/// Whether the text before the first heading has `#+pere_survey: t`.
 pub(crate) fn survey_keyword(source: &str) -> bool {
     for line in structure(source) {
         match line.kind {
             LineKind::Heading(_) => return false,
             LineKind::Text => {
                 let text = line.text.trim();
-                if let Some(prefix) = text.get(..12) {
-                    if prefix.eq_ignore_ascii_case("#+ov_survey:") {
-                        return text[12..].trim() == "t";
+                if let Some(prefix) = text.get(..SURVEY_KEYWORD.len()) {
+                    if prefix.eq_ignore_ascii_case(SURVEY_KEYWORD) {
+                        return text[SURVEY_KEYWORD.len()..].trim() == "t";
                     }
                 }
             }

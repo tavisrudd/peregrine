@@ -1,9 +1,9 @@
 [package]
-name = "ov-text"
+name = "pere-text"
 version = "0.1.0"
 edition = "2021"
 rust-version.workspace = true
 publish = false
-description = "Pure text sanitation and ANSI escape utilities for org-view"
+description = "Pure text sanitation and ANSI escape utilities for peregrine"
 
 [dependencies]

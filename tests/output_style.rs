@@ -58,7 +58,7 @@ mod tempfile_path {
     impl Doc {
         pub fn new() -> Self {
             let dir = std::env::temp_dir().join(format!(
-                "org-view-output-style-{}-{:?}",
+                "peregrine-output-style-{}-{:?}",
                 std::process::id(),
                 std::thread::current().id()
             ));
@@ -81,12 +81,12 @@ mod tempfile_path {
 }
 
 fn is_plain(text: &str) -> bool {
-    let text = ov_text::strip_ansi(text);
+    let text = pere_text::strip_ansi(text);
     text.contains("* Heading") && text.contains("|---+---|") && !text.contains('┌')
 }
 
 fn is_decorated(text: &str) -> bool {
-    let text = ov_text::strip_ansi(text);
+    let text = pere_text::strip_ansi(text);
     text.contains("Heading") && !text.contains("|---+---|") && !text.contains("* Heading")
 }
 
@@ -183,7 +183,7 @@ fn renamed_executable() -> (tempfile::TempDir, std::path::PathBuf) {
 
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("renamed-preview");
-    std::fs::copy(env!("CARGO_BIN_EXE_org-view"), &path).unwrap();
+    std::fs::copy(env!("CARGO_BIN_EXE_pere"), &path).unwrap();
     let mut permissions = std::fs::metadata(&path).unwrap().permissions();
     permissions.set_mode(0o755);
     std::fs::set_permissions(&path, permissions).unwrap();

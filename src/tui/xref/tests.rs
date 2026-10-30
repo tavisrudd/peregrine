@@ -20,8 +20,8 @@ fn infer_at_column_and_from_call() {
     );
     // A Lisp symbol keeps its hyphens; a Rust identifier stops at them.
     assert_eq!(
-        identifier_at(&EMACS_LISP_MODE, "(ov-open-file name)", 5),
-        Some("ov-open-file")
+        identifier_at(&EMACS_LISP_MODE, "(pere-open-file name)", 5),
+        Some("pere-open-file")
     );
     assert_eq!(identifier_at(&RUST_MODE, "a-b", 1), Some("a"));
 }
@@ -172,7 +172,7 @@ fn picker_layout(picker: &XrefPicker, height: usize) -> FrameLayout {
 
 #[test]
 fn the_project_root_is_resolved_on_the_search_worker() {
-    let root = std::env::temp_dir().join(format!("ov-xref-root-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("pere-xref-root-{}", std::process::id()));
     std::fs::create_dir_all(root.join(".git")).unwrap();
     std::fs::create_dir_all(root.join("src")).unwrap();
     let origin = root.join("src/lib.rs");
@@ -246,7 +246,7 @@ fn one_backlink_uses_the_shared_read_only_chooser_with_its_prepared_point() {
     let layout = picker_layout(&picker, 24);
     let mut canvas = Canvas::new(80, 24);
     picker.draw(&mut canvas, layout).unwrap();
-    let prompt = ov_text::strip_ansi(&canvas.row_text(layout.frame_panel().prompt.y));
+    let prompt = pere_text::strip_ansi(&canvas.row_text(layout.frame_panel().prompt.y));
     assert!(prompt.contains("Backlinks:"));
     assert!(!prompt.contains("Definition:"));
     assert!(matches!(
@@ -368,7 +368,7 @@ fn xref_draws_into_the_resolved_frame_candidate_rect() {
         picker.draw(&mut canvas, layout).unwrap();
         for row in 0..expected_rows {
             assert!(
-                ov_text::strip_ansi(&canvas.row_text(panel.candidates.y + row))
+                pere_text::strip_ansi(&canvas.row_text(panel.candidates.y + row))
                     .contains(&format!("symbol_{row}")),
                 "candidate row {row} was not drawn in the resolved panel at height {height}"
             );

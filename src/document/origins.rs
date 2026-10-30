@@ -181,12 +181,12 @@ impl Origins {
                 permit.check()?;
                 checkpoint = index.saturating_add(65536);
             }
-            let count = ov_text::unsafe_control(&bytes, index);
+            let count = pere_text::unsafe_control(&bytes, index);
             if count == 0 {
                 index += 1;
             } else {
                 changes.push(index..index + count);
-                ov_text::sanitize_bytes(&mut bytes[index..index + count]);
+                pere_text::sanitize_bytes(&mut bytes[index..index + count]);
                 index += count;
             }
         }

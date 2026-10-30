@@ -26,7 +26,7 @@ fn folded_search_window() -> crate::tui::navigation::Navigation {
 }
 
 fn cursor_text(app: &App) -> String {
-    ov_text::strip_ansi(&app.rows()[app.cursor])
+    pere_text::strip_ansi(&app.rows()[app.cursor])
 }
 
 #[test]

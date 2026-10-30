@@ -4,7 +4,7 @@ use crate::event_trace::{AttributeValue, EventId, Milestone, Phase, SpanId, Span
 #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
 #[test]
 fn a_collector_started_before_input_publishes_to_the_requesting_session() {
-    const CASE: &str = "OV_TEST_COLLECTOR_REQUEST_NOTIFIER";
+    const CASE: &str = "PERE_TEST_COLLECTOR_REQUEST_NOTIFIER";
     if std::env::var_os(CASE).is_none() {
         use std::os::unix::process::CommandExt;
         let mut child = std::process::Command::new(std::env::current_exe().unwrap());
@@ -360,7 +360,7 @@ fn retained_worker_task_label_survives_raw_ring_eviction() {
     });
     aggregate.record(Record::Attribute {
         context: root,
-        key: "ov.task.name",
+        key: "pere.task.name",
         value: event_trace::AttributeValue::Text("startup-scan"),
     });
     aggregate.record(Record::EventEnded {
@@ -385,11 +385,11 @@ fn retained_worker_task_label_survives_raw_ring_eviction() {
     };
     aggregate.record(Record::Attribute {
         context: nested,
-        key: "ov.task.name",
+        key: "pere.task.name",
         value: event_trace::AttributeValue::Text("inner-worker"),
     });
     assert!(!aggregate.trace.iter().any(|record| matches!(record,
-        Record::Attribute { context, key: "ov.task.name", .. } if *context == root
+        Record::Attribute { context, key: "pere.task.name", .. } if *context == root
     )));
     let permit = WorkerPermit::for_test();
     let report = aggregate
@@ -398,7 +398,7 @@ fn retained_worker_task_label_survives_raw_ring_eviction() {
         .unwrap();
     assert!(
         report.iter().any(|record| matches!(record,
-            Record::Attribute { context, key: "ov.task.name", .. } if *context == nested
+            Record::Attribute { context, key: "pere.task.name", .. } if *context == nested
         )),
         "nested attributes keep their independent raw retention"
     );
@@ -1040,11 +1040,11 @@ fn presentation_export_preserves_changed_flag_and_shared_output_counts() {
         .as_array()
         .unwrap()
         .iter()
-        .any(|attribute| attribute["key"] == "ov.presentation.changed"
+        .any(|attribute| attribute["key"] == "pere.presentation.changed"
             && attribute["value"]["boolValue"] == false));
     for (key, value) in [
-        ("ov.presentation.frame", "7"),
-        ("ov.presentation.serial", "42"),
+        ("pere.presentation.frame", "7"),
+        ("pere.presentation.serial", "42"),
     ] {
         assert!(event["attributes"]
             .as_array()
@@ -1182,7 +1182,7 @@ fn export_correlates_roots_children_events_links_and_typed_attributes() {
     });
     aggregate.record(Record::Attribute {
         context: child,
-        key: "ov.rows",
+        key: "pere.rows",
         value: AttributeValue::U64(42),
     });
     aggregate.record(Record::Link {
@@ -1228,11 +1228,14 @@ fn export_correlates_roots_children_events_links_and_typed_attributes() {
     assert_eq!(root_span["links"][0]["traceId"], trace_id(target));
     assert_eq!(child_span["parentSpanId"], span_id(root));
     assert_eq!(child_span["traceId"], root_span["traceId"]);
-    assert!(child_span["attributes"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .any(|attribute| attribute["key"] == "ov.rows" && attribute["value"]["intValue"] == "42"));
+    assert!(
+        child_span["attributes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|attribute| attribute["key"] == "pere.rows"
+                && attribute["value"]["intValue"] == "42")
+    );
     assert_eq!(output["recent_samples"][0]["first_response_us"], 15_000);
     assert!(output["recent_samples"][0]["completed_result_us"].is_null());
     assert_eq!(output["trace"]["transport_records_dropped"], 7);
@@ -1422,7 +1425,7 @@ fn resident_memory_samples_without_allocating_and_follows_growth() {
     let before = memory.sample_kib().expect("resident sample");
     // The regression peer releases its pages only after this sample.
     // IPC stays outside the per-record allocation and timing assertions.
-    if let Some(path) = std::env::var_os("OV_TEST_RSS_PEER") {
+    if let Some(path) = std::env::var_os("PERE_TEST_RSS_PEER") {
         use std::io::{Read, Write};
         let mut peer = std::os::unix::net::UnixStream::connect(path).unwrap();
         peer.write_all(&[1]).unwrap();
@@ -1497,12 +1500,12 @@ fn resident_memory_growth_ignores_neighbor_unmapping() {
     if !crate::test_fixtures::run_isolated(
         "tui::interaction_collector::tests::resident_memory_growth_ignores_neighbor_unmapping",
         |command| {
-            command.env("OV_TEST_RSS_PEER", directory.path().join("peer"));
+            command.env("PERE_TEST_RSS_PEER", directory.path().join("peer"));
         },
     ) {
         return;
     }
-    let path = std::env::var_os("OV_TEST_RSS_PEER").unwrap();
+    let path = std::env::var_os("PERE_TEST_RSS_PEER").unwrap();
     let listener = std::os::unix::net::UnixListener::bind(path).unwrap();
     let (ready, receive) = std::sync::mpsc::channel();
     let neighbor = std::thread::spawn(move || {
@@ -1679,8 +1682,8 @@ impl Aggregate {
             "records": records,
         });
         output["resourceSpans"] = json!([{
-            "resource": {"attributes": [{"key": "service.name", "value": {"stringValue": "org-view"}}]},
-            "scopeSpans": [{"scope": {"name": "org-view.event_trace"},
+            "resource": {"attributes": [{"key": "service.name", "value": {"stringValue": "peregrine"}}]},
+            "scopeSpans": [{"scope": {"name": "peregrine.event_trace"},
                 "spans": self.legacy_otel_spans(epoch, unix_epoch, permit)?}],
         }]);
         output["trace_format"] = json!({
@@ -1735,10 +1738,10 @@ impl Aggregate {
                             "traceId": trace_id(context), "spanId": span_id(context),
                             "name": format!("event.{origin:?}"), "kind": "INTERNAL",
                             "startTimeUnixNano": unix_ns(started), "endTimeUnixNano": unix_ns(ended),
-                            "attributes": [{"key": "ov.event_id", "value": {"intValue": id.0.to_string()}},
-                                {"key": "ov.event.class", "value": {"stringValue": serde_json::to_value(class).unwrap()}},
-                                {"key": "ov.origin", "value": {"stringValue": serde_json::to_value(origin).unwrap()}},
-                                {"key": "ov.outcome", "value": {"stringValue": serde_json::to_value(outcome).unwrap()}}],
+                            "attributes": [{"key": "pere.event_id", "value": {"intValue": id.0.to_string()}},
+                                {"key": "pere.event.class", "value": {"stringValue": serde_json::to_value(class).unwrap()}},
+                                {"key": "pere.origin", "value": {"stringValue": serde_json::to_value(origin).unwrap()}},
+                                {"key": "pere.outcome", "value": {"stringValue": serde_json::to_value(outcome).unwrap()}}],
                             "events": [], "links": [], "status": {"code": status_code(status)},
                         }),
                     )
@@ -1761,7 +1764,7 @@ impl Aggregate {
                         "parentSpanId": parent.map(|id| format!("{:016x}", id.0)),
                         "name": serde_json::to_value(phase).unwrap(), "kind": "INTERNAL",
                         "startTimeUnixNano": unix_ns(start), "endTimeUnixNano": unix_ns(end),
-                        "attributes": [{"key": "ov.event_id", "value": {"intValue": id.0.to_string()}},
+                        "attributes": [{"key": "pere.event_id", "value": {"intValue": id.0.to_string()}},
                             {"key": "thread.id", "value": {"intValue": thread.to_string()}}],
                         "events": [], "links": [], "status": {"code": status_code(status)},
                     }),
@@ -1786,8 +1789,8 @@ impl Aggregate {
                     let attributes = spans[*index]["attributes"]
                         .as_array_mut()
                         .expect("span attributes");
-                    attributes.retain(|value| value["key"] != "ov.command");
-                    attributes.push(json!({"key":"ov.command", "value": {"stringValue": super::super::interaction_details::command_label(namespace, mode, name)}}));
+                    attributes.retain(|value| value["key"] != "pere.command");
+                    attributes.push(json!({"key":"pere.command", "value": {"stringValue": super::super::interaction_details::command_label(namespace, mode, name)}}));
                 }
                 continue;
             }
@@ -1795,7 +1798,7 @@ impl Aggregate {
                 Record::StartupRequest { id, target } => (
                     Context::root(id).span_id,
                     "attributes",
-                    json!({"key":"ov.startup.request","value":{"stringValue":super::super::interaction_details::startup_label(target)}}),
+                    json!({"key":"pere.startup.request","value":{"stringValue":super::super::interaction_details::startup_label(target)}}),
                 ),
                 Record::Resource {
                     id,
@@ -1807,9 +1810,9 @@ impl Aggregate {
                     Context::root(id).span_id,
                     "events",
                     json!({"name":"resource evidence", "attributes":[
-                        {"key":"ov.resource.role","value":{"stringValue":serde_json::to_value(role).unwrap()}},
-                        {"key":"ov.resource.snapshot","value":{"stringValue":super::super::interaction_details::resource_label(original_len,&bytes,truncated)}},
-                        {"key":"ov.resource.truncated","value":{"boolValue":truncated}},
+                        {"key":"pere.resource.role","value":{"stringValue":serde_json::to_value(role).unwrap()}},
+                        {"key":"pere.resource.snapshot","value":{"stringValue":super::super::interaction_details::resource_label(original_len,&bytes,truncated)}},
+                        {"key":"pere.resource.truncated","value":{"boolValue":truncated}},
                     ]}),
                 ),
                 Record::Presentation {
@@ -1827,12 +1830,12 @@ impl Aggregate {
                     json!({
                         "name": "presentation", "timeUnixNano": unix_ns(at),
                         "attributes": [
-                            {"key": "ov.presentation.frame", "value": {"intValue": frame.to_string()}},
-                            {"key": "ov.presentation.serial", "value": {"intValue": serial.to_string()}},
-                            {"key": "ov.presentation.changed", "value": {"boolValue": changed}},
-                            {"key": "ov.presentation.rows", "value": {"intValue": rows.to_string()}},
-                            {"key": "ov.presentation.bytes", "value": {"intValue": bytes.to_string()}},
-                            {"key": "ov.presentation.kept_body_rows", "value": {"boolValue": kept_body_rows}},
+                            {"key": "pere.presentation.frame", "value": {"intValue": frame.to_string()}},
+                            {"key": "pere.presentation.serial", "value": {"intValue": serial.to_string()}},
+                            {"key": "pere.presentation.changed", "value": {"boolValue": changed}},
+                            {"key": "pere.presentation.rows", "value": {"intValue": rows.to_string()}},
+                            {"key": "pere.presentation.bytes", "value": {"intValue": bytes.to_string()}},
+                            {"key": "pere.presentation.kept_body_rows", "value": {"boolValue": kept_body_rows}},
                         ],
                     }),
                 ),
@@ -1912,7 +1915,7 @@ fn rich_aggregate(epoch: Instant) -> Aggregate {
     for context in [child, other, Context::root(EventId(999))] {
         aggregate.record(Record::Attribute {
             context,
-            key: "ov.command",
+            key: "pere.command",
             value: AttributeValue::Text("injected"),
         });
         aggregate.record(Record::Command {
@@ -1923,12 +1926,12 @@ fn rich_aggregate(epoch: Instant) -> Aggregate {
         });
         aggregate.record(Record::Attribute {
             context,
-            key: "ov.rows",
+            key: "pere.rows",
             value: AttributeValue::U64(7),
         });
         aggregate.record(Record::Attribute {
             context,
-            key: "ov.flag",
+            key: "pere.flag",
             value: AttributeValue::Bool(true),
         });
         aggregate.record(Record::Link {
@@ -2051,14 +2054,14 @@ fn cancelled_dump_reports_the_cancellation() {
     assert_eq!(result_rx.recv().unwrap().unwrap_err(), "cancelled");
 }
 
-/// Run under massif to compare dump peaks: `OV_DUMP_PROBE=none|streamed|tree
+/// Run under massif to compare dump peaks: `PERE_DUMP_PROBE=none|streamed|tree
 /// valgrind --tool=massif <test binary> dump_peak_heap_probe --ignored --nocapture`.
 #[test]
 #[ignore = "heap probe for valgrind massif"]
 fn dump_peak_heap_probe() {
     let epoch = Instant::now();
     let mut aggregate = Aggregate::default();
-    let size = std::env::var("OV_DUMP_SIZE")
+    let size = std::env::var("PERE_DUMP_SIZE")
         .ok()
         .and_then(|s| s.parse().ok())
         .unwrap_or(2048u64);
@@ -2081,17 +2084,17 @@ fn dump_peak_heap_probe() {
         }
     }
     let permit = WorkerPermit::for_test();
-    let mode = std::env::var("OV_DUMP_PROBE").unwrap_or_default();
+    let mode = std::env::var("PERE_DUMP_PROBE").unwrap_or_default();
     let bytes = match mode.as_str() {
         "streamed" => {
             let data = aggregate.dump(epoch, UNIX_EPOCH, 0, &permit).unwrap();
-            if let Some(path) = std::env::var_os("OV_DUMP_FILE") {
+            if let Some(path) = std::env::var_os("PERE_DUMP_FILE") {
                 std::fs::write(path, &data).unwrap();
             }
             data.len()
         }
         "file" => {
-            let path = std::env::var_os("OV_DUMP_FILE").expect("OV_DUMP_FILE is required");
+            let path = std::env::var_os("PERE_DUMP_FILE").expect("PERE_DUMP_FILE is required");
             let mut out = std::io::BufWriter::new(std::fs::File::create(&path).unwrap());
             let cancelled = super::super::interaction_dump::RequestCancellation::default();
             let check = DumpCheck {
@@ -2183,7 +2186,7 @@ fn phased_key_with(
     });
     aggregate.record(Record::Attribute {
         context: root,
-        key: "ov.event.id",
+        key: "pere.event.id",
         value: AttributeValue::U64(id),
     });
     let mut since = at;

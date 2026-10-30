@@ -178,7 +178,7 @@ fn link_description(text: &str) -> String {
 }
 
 /// Whether `text` can stand in a link's target: Org's link syntax has no
-/// escape that `ov` reads, so a bracket would end the target early.
+/// escape that `pere` reads, so a bracket would end the target early.
 fn link_safe(text: &str) -> bool {
     !text.contains(['[', ']'])
 }
@@ -195,8 +195,8 @@ fn line_context(text: &str, line_starts: &[usize], line: usize) -> Option<String
 }
 
 /// A line of text as a link's search names it. Control characters become
-/// spaces. Org link syntax has no escape that `ov` reads, so the search is
-/// one run of the line between brackets, which `ov` and Emacs both still
+/// spaces. Org link syntax has no escape that `pere` reads, so the search is
+/// one run of the line between brackets, which `pere` and Emacs both still
 /// find in the line: the longest run left once each is cut as Emacs cuts
 /// context (surrounding whitespace, enclosing parentheses and a leading run
 /// of `#` or `*`, which would make the search a code reference, custom ID or

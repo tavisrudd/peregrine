@@ -6,7 +6,7 @@ struct File {
 impl File {
     fn new(name: &str) -> Self {
         let root =
-            std::env::temp_dir().join(format!("ov-file-monitor-{name}-{}", std::process::id()));
+            std::env::temp_dir().join(format!("pere-file-monitor-{name}-{}", std::process::id()));
         std::fs::create_dir_all(&root).unwrap();
         let path = root.join("file.org");
         std::fs::write(&path, "* Initial\n").unwrap();
@@ -352,5 +352,7 @@ fn shared_file_is_watched_once_and_preview_owns_visible_freshness() {
     assert!(!origin_resource.stale());
     assert_eq!(nav.app.search().unwrap().query, "needle");
     assert_eq!(nav.app.current_mark(), point);
-    assert!(ov_text::strip_ansi(&crate::tui::modeline::modeline(&nav.app, 54)).contains("(stale)"));
+    assert!(
+        pere_text::strip_ansi(&crate::tui::modeline::modeline(&nav.app, 54)).contains("(stale)")
+    );
 }

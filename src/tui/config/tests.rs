@@ -135,7 +135,7 @@ fn escape_time_config_and_startup_precedence_are_explicit() {
 
 #[test]
 fn the_log_is_off_unless_config_turns_it_on() {
-    let state = Path::new("/s/org-view");
+    let state = Path::new("/s/peregrine");
     for text in ["", "[log]\n", "[log]\nenabled = false\n"] {
         assert_eq!(parse(text, Some(state)), Config::default(), "{text}");
     }
@@ -206,7 +206,7 @@ fn source_wrapping_selects_one_module_and_rejects_overlapping_settings() {
 
 #[test]
 fn both_tables_read_together() {
-    let state = Path::new("/s/org-view");
+    let state = Path::new("/s/peregrine");
     let both = parse(
         "[log]\nenabled = true\n[windows]\nmin-width = 30\n",
         Some(state),

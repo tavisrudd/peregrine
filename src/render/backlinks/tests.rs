@@ -116,8 +116,8 @@ fn full_backlink_query_allocations_remain_bounded_for_repeated_targets() {
 #[test]
 #[ignore]
 fn backlink_query_cost() {
-    let rows = std::env::var("OV_BACKLINK_ROWS").map_or(512, |value| value.parse().unwrap());
-    let rounds = std::env::var("OV_BACKLINK_ROUNDS").map_or(10, |value| value.parse().unwrap());
+    let rows = std::env::var("PERE_BACKLINK_ROWS").map_or(512, |value| value.parse().unwrap());
+    let rounds = std::env::var("PERE_BACKLINK_ROUNDS").map_or(10, |value| value.parse().unwrap());
     let (source, anchor) = repeated_fixture(rows);
     let path = Path::new("/repo/repeated.org");
     let document = OutlineDocument::from_source(&ORG_MODE, &source, path);

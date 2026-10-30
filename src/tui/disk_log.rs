@@ -7,10 +7,10 @@
 //! entry type carries every kind, so each producer logs once, to `*log*`,
 //! and the entry is forwarded here. The UI thread only builds the line and
 //! enqueues it on a bounded channel, dropping and counting when it is full;
-//! a named writer thread (`ov-disk-log`) owns the file. The file is
-//! `org-view.jsonl` in `$XDG_STATE_HOME/org-view` (else
-//! `~/.local/state/org-view`), created on first write and moved to
-//! `org-view.jsonl.1` (replacing the older one) when it would pass
+//! a named writer thread (`pere-disk-log`) owns the file. The file is
+//! `peregrine.jsonl` in `$XDG_STATE_HOME/peregrine` (else
+//! `~/.local/state/peregrine`), created on first write and moved to
+//! `peregrine.jsonl.1` (replacing the older one) when it would pass
 //! [`SIZE_CAP`] and the rotation lock is free. A write failure is
 //! reported once in `*log*`; the writer then stops and later records are
 //! dropped.
@@ -31,14 +31,14 @@ use std::time::Duration;
 pub(super) const SIZE_CAP: u64 = 4 * 1024 * 1024;
 /// Records waiting for the writer; a full queue drops and counts.
 const QUEUE_LIMIT: usize = 256;
-const FILE_NAME: &str = "org-view.jsonl";
+const FILE_NAME: &str = "peregrine.jsonl";
 
 /// The build that wrote a record, embedded by `build.rs`.
 fn build() -> Value {
     json!({
-        "rev": env!("OV_BUILD_REV"),
-        "dirty": env!("OV_BUILD_DIRTY") == "1",
-        "profile": env!("OV_BUILD_PROFILE"),
+        "rev": env!("PERE_BUILD_REV"),
+        "dirty": env!("PERE_BUILD_DIRTY") == "1",
+        "profile": env!("PERE_BUILD_PROFILE"),
         "version": env!("CARGO_PKG_VERSION"),
     })
 }
@@ -64,11 +64,11 @@ impl ShutdownReport {
         match (self.unknown, self.failure) {
             (0, None) => None,
             (count, None) => Some(format!(
-                "org-view: {count} disk log records have unknown outcome at shutdown"
+                "peregrine: {count} disk log records have unknown outcome at shutdown"
             )),
-            (0, Some(error)) => Some(format!("org-view: disk log stopped: {error}")),
+            (0, Some(error)) => Some(format!("peregrine: disk log stopped: {error}")),
             (count, Some(error)) => Some(format!(
-                "org-view: disk log stopped: {error}; {count} disk log records have unknown outcome at shutdown"
+                "peregrine: disk log stopped: {error}; {count} disk log records have unknown outcome at shutdown"
             )),
         }
     }
@@ -103,7 +103,7 @@ impl DiskLog {
             let dropped = dropped.clone();
             let pending = pending.clone();
             std::thread::Builder::new()
-                .name("ov-disk-log".to_owned())
+                .name("pere-disk-log".to_owned())
                 .spawn(move || {
                     if let Err(error) = write_all(&dir, cap, &receiver, &dropped, &pending) {
                         let _ = failed.publish(format!(
@@ -305,8 +305,8 @@ fn write_all(
     while let Ok(line) = receiver.recv() {
         if lock.is_none() {
             std::fs::create_dir_all(dir)?;
-            lock = Some(open_regular(&dir.join("org-view.jsonl.lock"))?);
-            append_lock = Some(open_regular(&dir.join("org-view.jsonl.append.lock"))?);
+            lock = Some(open_regular(&dir.join("peregrine.jsonl.lock"))?);
+            append_lock = Some(open_regular(&dir.join("peregrine.jsonl.append.lock"))?);
         }
         let lock = lock.as_ref().expect("lock opened");
         let append_lock = append_lock.as_ref().expect("append lock opened");

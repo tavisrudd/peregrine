@@ -707,7 +707,7 @@ fn stage_edits(
         let mut stage = || -> Result<tempfile::NamedTempFile, String> {
             let metadata = check_original(edit)?;
             let mut temporary = tempfile::Builder::new()
-                .prefix(".ov-fix-org-links-")
+                .prefix(".pere-fix-org-links-")
                 .tempfile_in(edit.path.parent().unwrap_or_else(|| Path::new(".")))
                 .map_err(|error| error.to_string())?;
             write(temporary.as_file_mut(), &edit.replacement)

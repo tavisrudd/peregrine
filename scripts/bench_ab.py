@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Interleaved control/candidate comparison of two retained org-view binaries.
+"""Interleaved control/candidate comparison of two retained peregrine binaries.
 
 Method (performance.org, "Measurement and acceptance"):
 
@@ -61,9 +61,9 @@ The run fails (exit 1) when output hashes or scroll parity differ between
 arms, when an arm has no scroll results for a case, or when a scroll run
 fails, or a picker run misses its final selection/preview, unless
 ``--allow-diff`` is given. Receipts, raw rows and the generated
-synthetic document go to ``~/.cache/org-view/ab/<stamp>-<label>/``; the corpus
+synthetic document go to ``~/.cache/peregrine/ab/<stamp>-<label>/``; the corpus
 copies that runs read go to ``ab-corpus/<digest>/`` in the fixture directory
-(``~/.cache/org-view-fixtures``, or ``OV_FIXTURE_CACHE``), written only when
+(``~/.cache/peregrine-fixtures``, or ``PERE_FIXTURE_CACHE``), written only when
 missing and shared by every receipt of the same corpus (see ``prepare_corpus``).
 """
 
@@ -101,7 +101,7 @@ sys.path.insert(0, str(REPO / "scripts"))
 from bench import source_heavy_fixture  # noqa: E402
 import fixture_cache  # noqa: E402
 
-CACHE = Path(os.environ.get("OV_PERF_CACHE", Path.home() / ".cache/org-view"))
+CACHE = Path(os.environ.get("PERE_PERF_CACHE", Path.home() / ".cache/peregrine"))
 EVENTS = "instructions:u,instructions:k,cycles,branches,branch-misses,page-faults,minor-faults"
 PRINT_COUNTER_POLICY = {"comparison": "instructions:u", "kernel_diagnostic": "instructions:k"}
 # AGENTS.md and performance.org are frozen copies (tests/corpus/): the live
@@ -129,7 +129,7 @@ def picker_observation(display: list[str]) -> tuple[int, int, set[int], str] | N
         match = re.search(r"(\d+)/(\d+)\s+Find file\b(.*)$", text)
         if match:
             previews = {int(value) for line in display[1:row]
-                        for value in re.findall(r"OV_PREVIEW_(\d{6})", line)}
+                        for value in re.findall(r"PERE_PREVIEW_(\d{6})", line)}
             prompt = match[3]
             if prompt.endswith(":"):
                 query = ""
@@ -179,7 +179,7 @@ def percentiles(values: list[float]) -> dict | None:
 
 def prepare_picker_corpus(files: int, lines: int) -> tuple[Path, str]:
     """Deterministic filenames and body markers distinguish a candidate from its preview."""
-    digest = hashlib.sha256(f"picker-v3 files={files} lines={lines}".encode()).hexdigest()
+    digest = hashlib.sha256(f"picker-v4 files={files} lines={lines}".encode()).hexdigest()
     layout = fixture_cache.root() / "ab-corpus" / digest[:16]
     root = layout / "f"
     if not root.exists():
@@ -280,7 +280,7 @@ def picker_run(args, binary: Path, root: Path, size: tuple[int, int], capture: P
 
     try:
         with capture.open("wb") as terminal:
-            while not picker_source_presented(screen.display, "OV_PREVIEW_000000"):
+            while not picker_source_presented(screen.display, "PERE_PREVIEW_000000"):
                 read_frames(.1)
             source_ready_ns = time.perf_counter_ns()
             picker_started_ns = time.perf_counter_ns()
@@ -612,31 +612,31 @@ class PickerTests(unittest.TestCase):
 
         CACHE.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=CACHE) as directory, \
-                patch.dict(os.environ, {"OV_FIXTURE_CACHE": directory}):
+                patch.dict(os.environ, {"PERE_FIXTURE_CACHE": directory}):
             root, digest = prepare_picker_corpus(2, 1)
             self.assertEqual(root.name, "f")
-            layout_key = hashlib.sha256(b"picker-v3 files=2 lines=1").hexdigest()
+            layout_key = hashlib.sha256(b"picker-v4 files=2 lines=1").hexdigest()
             self.assertEqual(root.parent.name, layout_key[:16])
             self.assertEqual(len(digest), 64)
             self.assertEqual(sorted(path.name for path in root.glob("*.org")),
                              ["file-000000.org", "file-000001.org"])
 
     def test_prompt_and_body_are_distinct(self):
-        self.assertEqual(picker_observation(["OV_PREVIEW_000019", "OV_PREVIEW_000001", "2/20  Find file: ",
-                                             "file-000002.org OV_PREVIEW_000002"]), (2, 20, {1}, ""))
+        self.assertEqual(picker_observation(["PERE_PREVIEW_000019", "PERE_PREVIEW_000001", "2/20  Find file: ",
+                                             "file-000002.org PERE_PREVIEW_000002"]), (2, 20, {1}, ""))
 
     def test_prompt_includes_query_for_completed_frame_timing(self):
-        self.assertEqual(picker_observation(["header", "OV_PREVIEW_000019",
+        self.assertEqual(picker_observation(["header", "PERE_PREVIEW_000019",
                                              "2/50000  Find file: file-"]),
                          (2, 50000, {19}, "file-"))
 
     def test_prompt_root_precedes_query(self):
-        self.assertEqual(picker_observation(["header", "OV_PREVIEW_000019",
+        self.assertEqual(picker_observation(["header", "PERE_PREVIEW_000019",
                                              "2/50000  Find file /tmp/root:part: file-"]),
                          (2, 50000, {19}, "file-"))
 
     def test_prompt_with_root_colon_and_empty_query(self):
-        self.assertEqual(picker_observation(["header", "OV_PREVIEW_000019",
+        self.assertEqual(picker_observation(["header", "PERE_PREVIEW_000019",
                                              "1/20  Find file /tmp/root:part:"]),
                          (1, 20, {19}, ""))
 
@@ -649,10 +649,10 @@ class PickerTests(unittest.TestCase):
 
     def test_picker_source_marker_precedes_xf_transition(self):
         self.assertTrue(picker_source_presented(
-            ["OV_PREVIEW_000000", "source body"], "OV_PREVIEW_000000"))
+            ["PERE_PREVIEW_000000", "source body"], "PERE_PREVIEW_000000"))
         self.assertFalse(picker_source_presented(
-            ["OV_PREVIEW_000000", "1/20 Find file: "], "OV_PREVIEW_000000"))
-        self.assertFalse(picker_source_presented(["source body"], "OV_PREVIEW_000000"))
+            ["PERE_PREVIEW_000000", "1/20 Find file: "], "PERE_PREVIEW_000000"))
+        self.assertFalse(picker_source_presented(["source body"], "PERE_PREVIEW_000000"))
         self.assertEqual(PICKER_START_KEYS, b"\x1bxfind-project-file\r")
 
     def test_startup_readiness_keeps_surfaces_distinct_and_requires_fixture(self):
@@ -664,7 +664,7 @@ class PickerTests(unittest.TestCase):
         self.assertIsNone(startup_prompt_surface(["initializing"]))
 
     def test_missing_prompt_is_not_a_selection(self):
-        self.assertIsNone(picker_observation(["2/20", "OV_PREVIEW_000001"]))
+        self.assertIsNone(picker_observation(["2/20", "PERE_PREVIEW_000001"]))
 
     def test_nearest_rank_and_missing_samples(self):
         self.assertIsNone(percentiles([]))
@@ -862,7 +862,7 @@ def benchmark_environment(out: Path) -> tuple[dict, dict]:
     state = out / "faces.state.toml"
     faces.write_text("# Benchmark uses the built-in default faces.\n")
     state.write_text("overlays = []\n")
-    env = {**os.environ, "OV_FACES": str(faces.resolve())}
+    env = {**os.environ, "PERE_FACES": str(faces.resolve())}
     return env, {"theme": "built-in default", "files": [
         {"path": str(path.resolve()), "sha256": sha256_file(path)} for path in (faces, state)]}
 
@@ -905,10 +905,10 @@ class PrintPolicyTests(unittest.TestCase):
 
     def test_plain_removes_inherited_colour_force_without_mutation(self):
         policy = print_policy(True)
-        inherited = {"CLICOLOR_FORCE": "1", "OV_FACES": "private.toml"}
+        inherited = {"CLICOLOR_FORCE": "1", "PERE_FACES": "private.toml"}
         self.assertEqual(print_command(policy, "a.org", 100),
                          ["--print", "--width", "100", "a.org"])
-        self.assertEqual(print_environment(policy, inherited), {"OV_FACES": "private.toml"})
+        self.assertEqual(print_environment(policy, inherited), {"PERE_FACES": "private.toml"})
         self.assertEqual(inherited["CLICOLOR_FORCE"], "1")
         self.assertEqual(policy["style"], "plain")
 
@@ -966,7 +966,7 @@ class EnvironmentTests(unittest.TestCase):
             live_state = out / "live.state.toml"
             live.write_text('[themes.soft-panels]\norg-block = { bg = "#1c1c1c" }\n')
             live_state.write_text('overlays = []\n')
-            with patch.dict(os.environ, {"OV_FACES": str(live)}):
+            with patch.dict(os.environ, {"PERE_FACES": str(live)}):
                 env, recorded = benchmark_environment(out)
             calls = []
 
@@ -977,7 +977,7 @@ class EnvironmentTests(unittest.TestCase):
                 calls.append(str(binary))
                 self.assertIn("--pretty", command)
                 self.assertEqual(child_env["CLICOLOR_FORCE"], "1")
-                self.assertEqual(child_env["OV_FACES"], str((out / "faces.toml").resolve()))
+                self.assertEqual(child_env["PERE_FACES"], str((out / "faces.toml").resolve()))
                 for file in recorded["files"]:
                     self.assertEqual(sha256_file(Path(file["path"])), file["sha256"])
                 return {"sha256": "same", "enabled": {"instructions:u": 100},
@@ -992,7 +992,7 @@ class EnvironmentTests(unittest.TestCase):
                 results, _, _ = run_print(args, {arm: Path(arm) for arm in ARMS}, corpus, out, env)
             self.assertTrue(results["0:source.org@54"]["parity"])
             self.assertEqual(len(calls), 24)
-            self.assertEqual(env["OV_FACES"], recorded["files"][0]["path"])
+            self.assertEqual(env["PERE_FACES"], recorded["files"][0]["path"])
             rows = [json.loads(line) for line in (out / "raw-print.jsonl").read_text().splitlines()]
             self.assertEqual(rows[0]["order"], list(ORDERS[0]))
             self.assertEqual({row["copies"] for row in rows}, {1, 2})
@@ -1079,12 +1079,12 @@ def run_scroll(args, out) -> dict:
     """
     arms = {"control": args.control_tests.resolve(), "candidate": args.candidate_tests.resolve(),
             "control-null": args.control_tests.resolve()}
-    env = {**os.environ, "OV_SCROLL_FILE": str(args.scroll_file.resolve()), "OV_SCROLL_SWEEP": "1",
-           "OV_SCROLL_BUDGET": "report"}
+    env = {**os.environ, "PERE_SCROLL_FILE": str(args.scroll_file.resolve()), "PERE_SCROLL_SWEEP": "1",
+           "PERE_SCROLL_BUDGET": "report"}
     results = {}
     with (out / "raw-scroll.jsonl").open("w") as raw:
         for cols, rows in args.scroll_sizes:
-            size_env = {**env, "OV_SCROLL_COLS": str(cols), "OV_SCROLL_ROWS": str(rows)}
+            size_env = {**env, "PERE_SCROLL_COLS": str(cols), "PERE_SCROLL_ROWS": str(rows)}
             lines = {}
             failures = {arm: 0 for arm in arms}
 
@@ -1208,15 +1208,15 @@ class RetainTargetTests(unittest.TestCase):
             guard.write_text("""#!/usr/bin/env python3
 import json, os, pathlib, sys
 if sys.argv[1] == 'metadata':
-    print(json.dumps({'packages': [{'name': 'org-view'}]}))
+    print(json.dumps({'packages': [{'name': 'peregrine'}]}))
 elif sys.argv[1] == 'build':
-    path = pathlib.Path(os.environ['CARGO_TARGET_DIR']) / 'release' / 'org-view'
+    path = pathlib.Path(os.environ['CARGO_TARGET_DIR']) / 'release' / 'peregrine'
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(os.environ.get('RUSTFLAGS', '<unset>'))
 """)
             guard.chmod(0o755)
-            env = {**os.environ, "OV_PERF_CACHE": str(root / "cache"),
-                   "OV_BUILD_LOCK": str(root / "build.lock"), "RUSTFLAGS": "foreign flags"}
+            env = {**os.environ, "PERE_PERF_CACHE": str(root / "cache"),
+                   "PERE_BUILD_LOCK": str(root / "build.lock"), "RUSTFLAGS": "foreign flags"}
             for option, cpu, suffix in [(["--baseline"], "x86-64", ""),
                                         (["--target-cpu", "x86-64-v3"], "x86-64-v3", "-x86-64-v3"),
                                         (["--target-cpu", "x86-64-v4"], "x86-64-v4", "-x86-64-v4"),
@@ -1261,7 +1261,7 @@ def main() -> int:
     parser.add_argument("--timeout", type=float, default=120)
     parser.add_argument("--aslr", action="store_true", help="keep address randomization (default: setarch -R)")
     parser.add_argument("--label", default="ab")
-    parser.add_argument("--out", type=Path, help="receipt directory (default under ~/.cache/org-view/ab)")
+    parser.add_argument("--out", type=Path, help="receipt directory (default under ~/.cache/peregrine/ab)")
     parser.add_argument("--control-tests", type=Path, help="retained test executable of the control")
     parser.add_argument("--candidate-tests", type=Path, help="test executable of the candidate")
     parser.add_argument("--scroll-file", type=Path, default=REPO / "src/tui/source_view.rs")

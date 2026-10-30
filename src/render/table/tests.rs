@@ -118,12 +118,12 @@ fn reference_table_recipes_replay_cells_rules_and_empty_anchors() {
                         assert_eq!(
                             bounded
                                 .iter()
-                                .map(|row| ov_text::strip_ansi(row))
+                                .map(|row| pere_text::strip_ansi(row))
                                 .collect::<Vec<_>>(),
                             expected_rows
                                 .iter()
                                 .take(limit)
-                                .map(|row| ov_text::strip_ansi(row))
+                                .map(|row| pere_text::strip_ansi(row))
                                 .collect::<Vec<_>>(),
                         );
                     }
@@ -534,7 +534,7 @@ fn escaped_pipes_keep_columns_source_rows_and_wrapped_link_ownership() {
                 layout,
                 section.literals().view(0..section.len()),
             );
-            let text = ov_text::strip_ansi(&view.text);
+            let text = pere_text::strip_ansi(&view.text);
             let rows: Vec<_> = text.lines().filter(|line| line.contains('│')).collect();
             assert!(rows.iter().any(|line| line.contains("Form")), "{text}");
             assert!(

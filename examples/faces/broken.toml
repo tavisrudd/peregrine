@@ -1,6 +1,6 @@
 # A faces file with mistakes, to see how they are reported. The rest of the
 # file still applies. Try:
-#   OV_FACES=examples/faces/broken.toml ov examples/faces/sample.org
+#   PERE_FACES=examples/faces/broken.toml pere examples/faces/sample.org
 # then press g l to read the problems in *log*.
 
 active = ["cool-headings", "no-such-theme"]

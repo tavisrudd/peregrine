@@ -81,7 +81,7 @@ pub(crate) fn print_tree(
         if color {
             output.push_str(line);
         } else {
-            output.push_str(&ov_text::strip_ansi(line));
+            output.push_str(&pere_text::strip_ansi(line));
         }
         output.push('\n');
     }

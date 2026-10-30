@@ -22,7 +22,7 @@ WIDE_SIBLINGS = 64
 DEEP_DEPTH = 40
 BALANCED_FANOUT = 4
 BALANCED_DEPTH = 4
-PREVIEW_MARKER = "OV_PREVIEW_000000"
+PREVIEW_MARKER = "PERE_PREVIEW_000000"
 IGNORED_PATHS = ("ignored/ignored.org", "target/generated.org")
 GITIGNORE_TEXT = ".gitignore\nignored/\ntarget/\n"
 

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Exercise core key and mouse routes through a real org-view terminal.
+"""Exercise core key and mouse routes through a real peregrine terminal.
 
 Run with Python that has `pyte` installed:
 
-    python3 scripts/core_event_check.py --binary target/debug/org-view
+    python3 scripts/core_event_check.py --binary target/debug/pere
 
 Each observation comes from a completed DEC synchronized frame. The harness
 keeps a private home and logging opener stubs, and stops every viewer on exit.
@@ -78,7 +78,7 @@ class Viewer:
             "XDG_CONFIG_HOME": str(Path(tempfile.mkdtemp(prefix="config-", dir=root))),
             "PATH": f"{stub_dir}:{os.environ.get('PATH', '')}",
             "TERM": "xterm-256color",
-            "OV_EDITOR": "",
+            "PERE_EDITOR": "",
             "FZFX_EDITOR": "",
             "EDITOR": "",
             "FZFX_EDITOR_HANDLE_POS_ARGS_LIKE": "",
@@ -291,7 +291,7 @@ def active_document(screen: str, path: Path, marker: str) -> bool:
 
 def tree_ctrl_click(binary: Path, width: int) -> None:
     """Visit the painted node through the shared command at either tree layout."""
-    with tempfile.TemporaryDirectory(prefix="ov-tree-click-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="pere-tree-click-") as tmp:
         root = Path(tmp)
         for suffix in ("org", "rs"):
             path = root / f"outline.{suffix}"
@@ -330,7 +330,7 @@ def tree_ctrl_click(binary: Path, width: int) -> None:
 
 
 def file_location_startup(binary: Path, width: int) -> None:
-    cache = Path.home() / ".cache/org-view/scratch"
+    cache = Path.home() / ".cache/peregrine/scratch"
     cache.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="file-location-", dir=cache) as tmp:
         root = Path(tmp)
@@ -371,7 +371,7 @@ def file_location_startup(binary: Path, width: int) -> None:
 
 def other_window_links(binary: Path, width: int) -> None:
     """Keyboard and presented pointer links preserve the originating window."""
-    cache = Path.home() / ".cache/org-view/scratch"
+    cache = Path.home() / ".cache/peregrine/scratch"
     with tempfile.TemporaryDirectory(prefix="other-link-", dir=cache) as tmp:
         root = Path(tmp)
         target = root / "beta.org"
@@ -459,7 +459,7 @@ def other_window_links(binary: Path, width: int) -> None:
 
 def buffer_style_checks(binary: Path, width: int) -> None:
     """Inspect real buffer markers, unfilled headers and the terminal cursor."""
-    cache = Path.home() / ".cache/org-view"
+    cache = Path.home() / ".cache/peregrine"
     with tempfile.TemporaryDirectory(prefix="buffer-style-", dir=cache) as directory:
         root = Path(directory)
         for suffix in ("org", "md", "rs"):
@@ -517,7 +517,7 @@ def burst_commands(binary: Path, width: int) -> None:
     """M-x commands typed in one burst keep every key and its order, while the
     earlier commands split and switch windows (keys read while older keys
     still wait must queue behind them)."""
-    with tempfile.TemporaryDirectory(prefix="ov-burst-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="pere-burst-") as tmp:
         root = Path(tmp)
         origin = root / "burst.org"
         origin.write_text("#+STARTUP: showall\n* Origin\n[[file:other.org][burst link]]\n")
@@ -535,7 +535,7 @@ def run_checks(binary: Path, width: int) -> None:
     file_location_startup(binary, width)
     other_window_links(binary, width)
     tree_ctrl_click(binary, width)
-    with tempfile.TemporaryDirectory(prefix="ov-core-events-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="pere-core-events-") as tmp:
         root = Path(tmp)
         alpha, beta, source = fixture(root)
 
@@ -703,7 +703,7 @@ def run_checks(binary: Path, width: int) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "--binary", type=Path, default=Path("target/debug/org-view")
+        "--binary", type=Path, default=Path("target/debug/pere")
     )
     parser.add_argument("--width", type=int, choices=WIDTHS, action="append")
     args = parser.parse_args()

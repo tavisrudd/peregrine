@@ -1,4 +1,4 @@
-; Original org-view definition query for codebook-tree-sitter-latex 0.6.1.
+; Original peregrine definition query for codebook-tree-sitter-latex 0.6.1.
 ; Names and complete section/declaration extents feed shared navigation facts.
 
 [(part text: (curly_group) @name)

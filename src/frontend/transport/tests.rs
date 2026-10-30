@@ -170,7 +170,7 @@ fn socket_causes_name_the_method_and_resource() {
     assert!(matches!(
         reason,
         Some(Record::Attribute {
-            key: "ov.event.reason",
+            key: "pere.event.reason",
             value: AttributeValue::Text("fs.changed"),
             ..
         })

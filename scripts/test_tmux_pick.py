@@ -10,7 +10,7 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-BINARY = os.environ.get("OV_TEST_BINARY")
+BINARY = os.environ.get("PERE_TEST_BINARY")
 
 
 def record(path, kind="file", **extra):
@@ -18,10 +18,10 @@ def record(path, kind="file", **extra):
             "path_bytes_base64": base64.b64encode(os.fsencode(path)).decode(), **extra}
 
 
-@unittest.skipUnless(BINARY, "set OV_TEST_BINARY to the native org-view binary")
+@unittest.skipUnless(BINARY, "set PERE_TEST_BINARY to the native peregrine binary")
 class NativeTmuxPick(unittest.TestCase):
     def setUp(self):
-        cache = Path.home() / ".cache/org-view/scratch"
+        cache = Path.home() / ".cache/peregrine/scratch"
         cache.mkdir(parents=True, exist_ok=True)
         self.temp = tempfile.TemporaryDirectory(prefix="native-tmux-", dir=cache)
         self.addCleanup(self.temp.cleanup)
@@ -38,17 +38,17 @@ class NativeTmuxPick(unittest.TestCase):
 import json,os,subprocess,sys
 from pathlib import Path
 args=sys.argv[1:]
-log=Path(os.environ['OV_STUB_LOG'])
+log=Path(os.environ['PERE_STUB_LOG'])
 with log.open('a') as output: output.write(json.dumps(args)+'\n')
-context=json.loads(Path(os.environ['OV_STUB_CONTEXT']).read_text())
+context=json.loads(Path(os.environ['PERE_STUB_CONTEXT']).read_text())
 state=context['state']
 if args[0]=='display-message':
-    if os.environ.get('OV_STUB_MISSING'): sys.exit(1)
+    if os.environ.get('PERE_STUB_MISSING'): sys.exit(1)
     if 'copy_cursor_x' in args[-1]: print(str(state['x'])+'\t'+str(state['y'])+'\t0')
     elif 'pane_mode' in args[-1]:
         count=sum('pane_mode' in json.loads(line)[-1] for line in log.read_text().splitlines())
-        x=state['x']+int(bool(os.environ.get('OV_STUB_CHANGED') and count>1))
-        print(context['pane'],state['mode'],x,state['y'],state['tty'],os.environ.get('OV_STUB_WIDTH','100'),context['cwd'],sep='\t')
+        x=state['x']+int(bool(os.environ.get('PERE_STUB_CHANGED') and count>1))
+        print(context['pane'],state['mode'],x,state['y'],state['tty'],os.environ.get('PERE_STUB_WIDTH','100'),context['cwd'],sep='\t')
     else: print(context['pane'])
 elif args[0]=='capture-pane': print(state['line'])
 elif args[0]=='display-popup':
@@ -59,14 +59,14 @@ elif args[0]=='display-popup':
         picker = self.bin / "pick"
         picker.write_text(r"""#!/usr/bin/env python3
 import json,os,sys
-with open(os.environ['OV_STUB_LOG'],'a') as output: output.write(json.dumps(['picker',*sys.argv[1:]])+'\n')
-sys.stdout.buffer.write(open(os.environ['OV_STUB_RESULTS'],'rb').read())
-sys.exit(int(os.environ.get('OV_STUB_STATUS','0')))
+with open(os.environ['PERE_STUB_LOG'],'a') as output: output.write(json.dumps(['picker',*sys.argv[1:]])+'\n')
+sys.stdout.buffer.write(open(os.environ['PERE_STUB_RESULTS'],'rb').read())
+sys.exit(int(os.environ.get('PERE_STUB_STATUS','0')))
 """)
         picker.chmod(0o700)
         self.env = {**os.environ, "PATH": str(self.bin)+os.pathsep+os.environ['PATH'],
-                    "OV_STUB_LOG": str(self.log), "OV_STUB_CONTEXT": str(self.context),
-                    "OV_STUB_RESULTS": str(self.results), "OV_PICK_COMMAND": str(picker)}
+                    "PERE_STUB_LOG": str(self.log), "PERE_STUB_CONTEXT": str(self.context),
+                    "PERE_STUB_RESULTS": str(self.results), "PERE_PICK_COMMAND": str(picker)}
 
     def invoke(self, *, state=None, token="sr", at=False, outside=False, extra=None):
         self.context.write_text(json.dumps(dict(pane="%7", state=state or self.state,
@@ -95,8 +95,8 @@ sys.exit(int(os.environ.get('OV_STUB_STATUS','0')))
         self.assertEqual(shlex.split(calls[-1][calls[-1].index("--")+1]), ["@a b.rs:12:3"])
 
     def test_cancel_errors_changed_target_and_bad_batches_never_mutate(self):
-        for extra, output, expected in [({"OV_STUB_STATUS":"1"},None,0),
-                ({"OV_STUB_STATUS":"2"},None,2), ({"OV_STUB_CHANGED":"1"},None,2),
+        for extra, output, expected in [({"PERE_STUB_STATUS":"1"},None,0),
+                ({"PERE_STUB_STATUS":"2"},None,2), ({"PERE_STUB_CHANGED":"1"},None,2),
                 ({},b"bad",2), ({},json.dumps(record(self.root/"a\nb")).encode(),2),
                 ({},json.dumps(record(os.fsencode(self.root)+b"/\xff")).encode(),2),
                 ({},json.dumps(record(self.root/("x"*32768))).encode(),2)]:
@@ -107,7 +107,7 @@ sys.exit(int(os.environ.get('OV_STUB_STATUS','0')))
                 self.assertFalse(any(call[0]=="send-keys" for call in calls), calls)
 
     def test_missing_target_never_starts_picker(self):
-        result, calls = self.invoke(extra={"OV_STUB_MISSING":"1"})
+        result, calls = self.invoke(extra={"PERE_STUB_MISSING":"1"})
         self.assertEqual(result.returncode, 2)
         self.assertFalse(any(call[0] in ("picker","send-keys") for call in calls))
 
@@ -118,7 +118,7 @@ sys.exit(int(os.environ.get('OV_STUB_STATUS','0')))
         delivery=calls[-1]
         self.assertEqual(delivery[:6],["send-keys","-t","%7","-X","cancel",";"])
         self.assertNotIn("BSpace",delivery)
-        result,calls=self.invoke(state=state,extra={"OV_STUB_STATUS":"1"})
+        result,calls=self.invoke(state=state,extra={"PERE_STUB_STATUS":"1"})
         self.assertEqual(result.returncode,0,result.stderr)
         self.assertFalse(any(call[0]=="send-keys" for call in calls))
 
@@ -131,7 +131,7 @@ sys.exit(int(os.environ.get('OV_STUB_STATUS','0')))
 
     def test_outer_popup_uses_native_child_and_removes_private_context(self):
         for width,size in [(100,"100%"),(240,"90%")]:
-            result,calls=self.invoke(outside=True,extra={"OV_STUB_WIDTH":str(width)})
+            result,calls=self.invoke(outside=True,extra={"PERE_STUB_WIDTH":str(width)})
             self.assertEqual(result.returncode,0,result.stderr)
             popup=next(call for call in calls if call[0]=="display-popup")
             self.assertEqual(popup[popup.index("-w")+1],size)

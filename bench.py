@@ -122,7 +122,7 @@ def perf(command: list[str], events: str) -> dict[str, int | None]:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--candidate", type=Path, default=ROOT / "target/release/org-view")
+    parser.add_argument("--candidate", type=Path, default=ROOT / "target/release/pere")
     parser.add_argument("--control", type=Path)
     parser.add_argument("--headings", type=int, default=5000)
     parser.add_argument("--mixed", action="store_true", help="include tables and source blocks in every heading")

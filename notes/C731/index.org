@@ -64,7 +64,7 @@ failure; retain the existing reproduction and keep this investigation open.
 Cannot judge in this checkout: I attempted the documented repository-only
 browser observer command. It exits during startup because =playwright-core= is
 not installed at the documented external path; the cache also has no built
-=org-view.wasm=. I did not install dependencies or initiate a fresh cross-build.
+=peregrine.wasm=. I did not install dependencies or initiate a fresh cross-build.
 The existing C790 run passed broad queries once, but the card's earlier
 intermittent missing-path reports remain, and the browser README still documents
 the failure. Keep this investigation open until the full browser acceptance can

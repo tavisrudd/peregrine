@@ -38,7 +38,7 @@ def check_activation_timing(view: Viewer, state: Path) -> None:
     prefixes &= {record["event_id"] for record in semantic
                  if record["type"] == "input_key" and record["key"] == "g"}
     timers = {record["event_id"] for record in raw
-              if record["type"] == "attribute" and record["key"] == "ov.timer.reason"
+              if record["type"] == "attribute" and record["key"] == "pere.timer.reason"
               and record["value"] == "which-key"}
     assert len(prefixes) == len(timers) == 1, (prefixes, timers)
     prefix, timer = next(iter(prefixes)), next(iter(timers))
@@ -55,7 +55,7 @@ def check_activation_timing(view: Viewer, state: Path) -> None:
 
 
 def check(binary: Path, width: int) -> None:
-    scratch = Path.home() / ".cache/org-view/scratch"
+    scratch = Path.home() / ".cache/peregrine/scratch"
     with tempfile.TemporaryDirectory(prefix="which-key-", dir=scratch) as tmp:
         root = Path(tmp)
         for suffix, text in {
@@ -130,7 +130,7 @@ def check(binary: Path, width: int) -> None:
 
 
 def check_timing(binary: Path, width: int) -> None:
-    scratch = Path.home() / ".cache/org-view/scratch"
+    scratch = Path.home() / ".cache/peregrine/scratch"
     with tempfile.TemporaryDirectory(prefix="prefix-timing-", dir=scratch) as tmp:
         root = Path(tmp)
         for suffix, content in {
@@ -157,7 +157,7 @@ def check_timing(binary: Path, width: int) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--binary", type=Path, default=Path("target/debug/org-view"))
+    parser.add_argument("--binary", type=Path, default=Path("target/debug/pere"))
     parser.add_argument("--widths", default="100,54")
     parser.add_argument("--timing-only", action="store_true",
                         help="check activation/help event boundaries without menu resize cases")

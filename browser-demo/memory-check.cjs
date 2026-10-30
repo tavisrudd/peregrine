@@ -97,8 +97,8 @@ function screen() {
                 else await page.keyboard.press(key);
                 await page.waitForFunction(before => demo.frames > before, before, {timeout:15000});
                 await page.waitForFunction(() => performance.now()-demo.lastOutput > 100);
-                if (process.env.OV_MEMORY_SCREENSHOT && round === 0 && key === 'ArrowDown' && step === 19) {
-                    await page.screenshot({path:process.env.OV_MEMORY_SCREENSHOT});
+                if (process.env.PERE_MEMORY_SCREENSHOT && round === 0 && key === 'ArrowDown' && step === 19) {
+                    await page.screenshot({path:process.env.PERE_MEMORY_SCREENSHOT});
                 }
             }
             }
@@ -114,10 +114,10 @@ function screen() {
             demo.terminal.buffer.active.getLine(i)?.translateToString(true)).join('\n').includes('Saved interaction'),null,{timeout:20000});
         const report = await page.evaluate(async () => {
             const result = await demo.sandbox.command('rg',['--no-config','--no-mmap','--color=never','--no-line-number','^',
-                '/workspace/home/.local/state/org-view/interaction-stats-1-1.json']).run({outputBytes:16*1024*1024,timeoutMs:20000});
+                '/workspace/home/.local/state/peregrine/interaction-stats-1-1.json']).run({outputBytes:16*1024*1024,timeoutMs:20000});
             return JSON.parse(result.text());
         });
-        if (process.env.OV_MEMORY_REPORT) await writeFile(process.env.OV_MEMORY_REPORT,JSON.stringify(report));
+        if (process.env.PERE_MEMORY_REPORT) await writeFile(process.env.PERE_MEMORY_REPORT,JSON.stringify(report));
         if (scrolling) {
             const commands = report.retained_event_contexts.records.filter(record => record.type === 'command');
             for (const name of ['preview-scroll-down','preview-scroll-up']) {

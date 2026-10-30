@@ -11,7 +11,7 @@ lookup is in =docs/context/navigation-and-pickers.org=).
 :ADDED:    [2026-09-30 Wed 12:28]
 :END:
 
-These forms, which =~/.emacs.d/lisp/dss-org-git-link.el= and =ov= both follow:
+These forms, which =~/.emacs.d/lisp/dss-org-git-link.el= and =pere= both follow:
 
 | Target                | Form                                         | Notes                                    |
 |-----------------------+----------------------------------------------+------------------------------------------|
@@ -52,7 +52,7 @@ paragraph; [[file:../../notes/C327/index.org][the multiline link cases]] exercis
 :ID: org:01a12d98-3912-7669-9539-fd1f205750fc
 :ADDED: [2026-10-11 Sun 17:51]
 :END:
-=ov fix-org-links [--dry-run] [PATH...]= checks tracked Org files in the current
+=pere fix-org-links [--dry-run] [PATH...]= checks tracked Org files in the current
 repository. It preserves valid historical pins, repairs only a unique stable
 patch-ID successor or unique renamed target, and shortens long hashes to a unique
 abbreviation of at least eight characters. Missing search destinations and

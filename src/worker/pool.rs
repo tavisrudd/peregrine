@@ -19,9 +19,9 @@
 //! runs work that waits on a pipe or a timer, so such waits never take a
 //! thread a job could reuse.
 //!
-//! While a job runs, the thread carries the job's name (`ov-…`, see
+//! While a job runs, the thread carries the job's name (`pere-…`, see
 //! [`super::thread_name`]) for `top -H`; panic reports read it through
-//! [`current_thread_name`]. `OV_WORKER_AFFINITY=pool` confines pool threads
+//! [`current_thread_name`]. `PERE_WORKER_AFFINITY=pool` confines pool threads
 //! to the cores [`super::affinity`] plans for them. New pool threads restore
 //! their original placement before applying this optional pool policy.
 //!
@@ -44,7 +44,7 @@ use std::{
 /// The nice value of the low lane's threads.
 const LOW_NICE: i32 = 10;
 /// The name of a parked pool thread.
-const IDLE_NAME: &str = "ov-pool";
+const IDLE_NAME: &str = "pere-pool";
 
 pub(super) type Task = Box<dyn FnOnce() + Send>;
 
@@ -110,7 +110,7 @@ impl LanePool {
 pub(super) enum JobTag {
     /// A job label, named by [`super::thread_name`].
     Label(&'static str),
-    /// A thread name already in `ov-…` form.
+    /// A thread name already in `pere-…` form.
     Thread(&'static str),
 }
 
@@ -192,7 +192,7 @@ pub(crate) fn prewarm() {
     let _ = submit(
         Lane::Normal,
         Box::new(|| {
-            let _name = job_name(JobTag::Thread("ov-pool-prewarm"));
+            let _name = job_name(JobTag::Thread("pere-pool-prewarm"));
             fill(lane(Lane::Normal));
             fill(lane(Lane::Low));
             fill(lane(Lane::Io));

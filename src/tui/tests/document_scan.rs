@@ -301,7 +301,7 @@ fn unterminated_block_ends_at_next_heading_everywhere() {
     let mut app = App::new(source, Path::new("x.org"), 80, 24);
     app.apply_initial_target(&target).unwrap();
     assert_eq!(app.view.source_lines[app.cursor], Some(4));
-    let plain = ov_text::strip_ansi(&app.view.text);
+    let plain = pere_text::strip_ansi(&app.view.text);
     assert!(!plain.contains('│'), "{plain}");
     let has = |text: &str| plain.contains(&crate::render::with_bullets(text));
     assert!(has("{1} B") && has("{2} C"), "{plain}");

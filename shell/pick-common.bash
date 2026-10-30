@@ -1,10 +1,10 @@
 # Shared picker transport for Bash completion and directory jumping.
 
-_OV_PICK_SHELL_DIR=$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+_PERE_PICK_SHELL_DIR=$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 
 # Decode one picker result batch into the caller's named array. In locations
 # mode, typed locations retain their line and column after the raw path.
-_ov_pick_results() {
+_pere_pick_results() {
     local mode=$1 array_name=$2
     shift 2
     # The nameref writes the result into the caller's array.
@@ -20,13 +20,13 @@ _ov_pick_results() {
         directory) types=directory; decoder_args=(--directory) ;;
         *) return 2 ;;
     esac
-    scratch=$(umask 077; mktemp -d "${TMPDIR:-/tmp}/ov-pick.XXXXXXXX") || return 2
+    scratch=$(umask 077; mktemp -d "${TMPDIR:-/tmp}/pere-pick.XXXXXXXX") || return 2
     if ! (umask 077; : > "$scratch/results"; : > "$scratch/arguments"); then
         command rm -rf -- "$scratch"
         return 2
     fi
-    if command "${OV_PICK_COMMAND:-ov}" pick --format jsonl --types "$types" "$@" > "$scratch/results"; then
-        if "${OV_PICK_PYTHON:-python3}" "$_OV_PICK_SHELL_DIR/pick-files.py" "${decoder_args[@]}" \
+    if command "${PERE_PICK_COMMAND:-pere}" pick --format jsonl --types "$types" "$@" > "$scratch/results"; then
+        if "${PERE_PICK_PYTHON:-python3}" "$_PERE_PICK_SHELL_DIR/pick-files.py" "${decoder_args[@]}" \
             < "$scratch/results" > "$scratch/arguments"; then
             if mapfile -d '' -t picked < "$scratch/arguments"; then
                 status=0
@@ -46,7 +46,7 @@ _ov_pick_results() {
     return "$status"
 }
 
-_ov_pick_clear_display() {
+_pere_pick_clear_display() {
     [[ -t 1 ]] || return 0
     printf '\r'
     command tput el 2>/dev/null || printf '\033[K'

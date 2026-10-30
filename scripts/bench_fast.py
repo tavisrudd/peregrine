@@ -27,7 +27,7 @@ def retain(repo: Path, revision: str, arm: str) -> tuple[Path, str]:
     if len(paths) != 1:
         raise ValueError(f"expected one {arm} artifact, got {paths}")
     identity = re.fullmatch(
-        rf"org-view-[0-9a-f]+-bench-fast-([0-9a-f]{{12}})-{arm}-native", paths[0].name
+        rf"peregrine-[0-9a-f]+-bench-fast-([0-9a-f]{{12}})-{arm}-native", paths[0].name
     )
     if identity is None:
         raise ValueError(f"unexpected fast artifact identity: {paths[0]}")

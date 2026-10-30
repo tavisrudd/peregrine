@@ -1,10 +1,10 @@
 [package]
-name = "ov-render"
+name = "pere-render"
 version = "0.1.0"
 edition = "2021"
 rust-version.workspace = true
 publish = false
-description = "Pure retained-cell and overlay primitives for org-view"
+description = "Pure retained-cell and overlay primitives for peregrine"
 
 [dependencies]
 

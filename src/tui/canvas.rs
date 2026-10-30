@@ -1,4 +1,4 @@
-//! The frame canvas: every row of a frame as `ov_render` cells.
+//! The frame canvas: every row of a frame as `pere_render` cells.
 //!
 //! Every view, menu and panel draws into one `Canvas`; the presenter diffs
 //! it against what the terminal last showed and encodes only the changed
@@ -13,8 +13,8 @@
 use super::faces::FaceSpec;
 #[cfg(test)]
 use super::window::FrameLayout;
-use ov_render::{Face, GlyphArenaId, StyledCell, WindowSurface};
-use ov_text::escape_end;
+use pere_render::{Face, GlyphArenaId, StyledCell, WindowSurface};
+use pere_text::escape_end;
 use std::collections::HashMap;
 use std::hash::{BuildHasherDefault, Hasher};
 use unicode_width::UnicodeWidthChar;
@@ -269,7 +269,7 @@ pub(super) struct Canvas {
     layout_changed: bool,
     gap_shape: Vec<Rect>,
     gap_dimensions: (usize, usize),
-    gaps: Vec<ov_render::Rect>,
+    gaps: Vec<pere_render::Rect>,
     pub(super) hot_line: Option<super::window::MouseTarget>,
     cursor_request: Option<CursorRequest>,
     cursor_point: Option<super::cell_map::Hit>,
@@ -305,7 +305,7 @@ pub(super) struct Canvas {
     protected_body: Option<Rect>,
     body_clear_pending: bool,
     painted_rows: Vec<bool>,
-    damage: Vec<ov_render::Rect>,
+    damage: Vec<pere_render::Rect>,
     /// Actual compose_once calls, without instrumenting release workloads.
     #[cfg(test)]
     pub(super) composition_passes: usize,
@@ -967,7 +967,7 @@ impl Canvas {
                         .copied();
                     let right = next.map_or(self.width(), |rect| rect.x.min(self.width()));
                     if x < right {
-                        self.gaps.push(ov_render::Rect::new(x, y, right - x, 1));
+                        self.gaps.push(pere_render::Rect::new(x, y, right - x, 1));
                     }
                     x = next.map_or(self.width(), |rect| {
                         rect.x.saturating_add(rect.width).min(self.width())
@@ -1135,7 +1135,7 @@ impl Canvas {
         self.surface_accepted = true;
     }
 
-    pub(super) fn damage(&self) -> &[ov_render::Rect] {
+    pub(super) fn damage(&self) -> &[pere_render::Rect] {
         &self.damage
     }
     pub(super) fn damage_capacity(&self) -> usize {
@@ -1147,7 +1147,7 @@ impl Canvas {
         for y in 0..self.height() {
             if self.width() != 0 {
                 self.damage
-                    .push(ov_render::Rect::new(0, y, self.width(), 1));
+                    .push(pere_render::Rect::new(0, y, self.width(), 1));
             }
         }
     }
@@ -1156,7 +1156,7 @@ impl Canvas {
         if from >= to {
             return;
         }
-        let mut span = ov_render::Rect::new(from, y, to - from, 1);
+        let mut span = pere_render::Rect::new(from, y, to - from, 1);
         let at = self
             .damage
             .partition_point(|old| old.y < y || (old.y == y && old.x + old.width < from));

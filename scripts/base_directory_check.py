@@ -62,7 +62,7 @@ def fixtures(root: Path) -> list[tuple[str, Path, str, str]]:
 :PROPERTIES:
 :BASE-DIRECTORY: assets
 :END:
-#+BEGIN: ov-query :scope "../b" :query "(exists SELECTME)" :format include
+#+BEGIN: pere-query :scope "../b" :query "(exists SELECTME)" :format include
 #+END:
 """)
     return [
@@ -97,7 +97,7 @@ def main() -> None:
         for width in args.width or WIDTHS:
             check(binary, width, args.scratch)
     else:
-        cache = Path.home() / ".cache" / "org-view" / "scratch"
+        cache = Path.home() / ".cache" / "peregrine" / "scratch"
         cache.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(prefix="base-directory-", dir=cache) as directory:
             for width in args.width or WIDTHS:

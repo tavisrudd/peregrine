@@ -6,7 +6,7 @@ struct Fixture(PathBuf);
 impl Fixture {
     fn new() -> Self {
         let root = std::env::temp_dir().join(format!(
-            "ov-link-resolver-{}-{}",
+            "pere-link-resolver-{}-{}",
             std::process::id(),
             SystemTime::now()
                 .duration_since(UNIX_EPOCH)
@@ -48,7 +48,7 @@ fn oversized_or_nonregular_sidecar_cannot_change_resolution() {
     let review = fixture.0.join("review");
     std::fs::create_dir_all(&review).unwrap();
     let current = review.join("index.org");
-    let map = review.join(".ov-related-map");
+    let map = review.join(".pere-related-map");
     let remote = fixture.0.join("remote");
     std::fs::create_dir_all(&remote).unwrap();
     std::fs::write(remote.join("target.org"), "* Remote\n").unwrap();

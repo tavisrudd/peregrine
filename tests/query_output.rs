@@ -9,7 +9,7 @@ struct Fixture(PathBuf);
 impl Fixture {
     fn new() -> Self {
         let path = PathBuf::from(std::env::var_os("HOME").unwrap())
-            .join(".cache/org-view/scratch")
+            .join(".cache/peregrine/scratch")
             .join(format!(
                 "query-output-{}-{}",
                 std::process::id(),
@@ -27,7 +27,7 @@ impl Drop for Fixture {
 #[test]
 fn file_backed_query_print_replaces_stored_rows_without_mutating_inputs() {
     let fixture = Fixture::new();
-    let host = "* Members\n#+BEGIN: ov-query :scope \".\" :entries files :query \"(contains GROUPS \\\"C14\\\")\" :format table :columns \"@title,CARD_ID\"\nstale stored row\n#+END:\n* Tail\nStill present\n";
+    let host = "* Members\n#+BEGIN: pere-query :scope \".\" :entries files :query \"(contains GROUPS \\\"C14\\\")\" :format table :columns \"@title,CARD_ID\"\nstale stored row\n#+END:\n* Tail\nStill present\n";
     let member = "#+title: Current member\n* COMMENT meta\n:PROPERTIES:\n:CARD_ID: C22\n:GROUPS: C14\n:END:\n* Content\n";
     let host_path = fixture.0.join("host.org");
     let member_path = fixture.0.join("member.org");
@@ -60,7 +60,7 @@ fn file_backed_query_print_replaces_stored_rows_without_mutating_inputs() {
 fn query_literal_stdin_examples_remain_ordinary_org_input() {
     use std::io::Write;
     use std::process::Stdio;
-    let input = "#+begin_example\n#+BEGIN: ov-query :scope file :query \"(exists CARD_ID)\"\nexample rows\n#+END:\n#+end_example\n* Outside\n";
+    let input = "#+begin_example\n#+BEGIN: pere-query :scope file :query \"(exists CARD_ID)\"\nexample rows\n#+END:\n#+end_example\n* Outside\n";
     let sandbox = Sandbox::new();
     let mut child = sandbox
         .viewer()
@@ -84,7 +84,7 @@ fn query_literal_stdin_examples_remain_ordinary_org_input() {
     );
     let text = String::from_utf8(output.stdout).unwrap();
     assert!(
-        text.contains("ov-query") && text.contains("example rows"),
+        text.contains("pere-query") && text.contains("example rows"),
         "{text}"
     );
 }
@@ -123,7 +123,7 @@ fn stdin_context_uses_original_metadata_and_rejects_invalid_protocols() {
     let original = fixture.0.join("original.org");
     std::fs::write(&original, "#+title: Original document\n* COMMENT meta\n:PROPERTIES:\n:CARD_ID: C14\n:END:\n* Original\n").unwrap();
     let context = fixture.0.join("context.json");
-    let packet = "* Packet\n#+BEGIN: ov-query :scope file :entries files :query \"(= CARD_ID $CARD_ID)\" :format table :columns \"@title,CARD_ID\"\nold rows\n#+END:\n";
+    let packet = "* Packet\n#+BEGIN: pere-query :scope file :entries files :query \"(= CARD_ID $CARD_ID)\" :format table :columns \"@title,CARD_ID\"\nold rows\n#+END:\n";
     std::fs::write(
         &context,
         serde_json::json!({"version":1,"document":original}).to_string(),
@@ -170,7 +170,7 @@ fn initial_query_errors_have_nonzero_status_but_empty_results_succeed() {
         ("(unknown CARD_ID)", false),
         ("(= CARD_ID \"missing\")", true),
     ] {
-        let input = format!("* Host\n#+BEGIN: ov-query :scope file :entries files :query \"{}\" :format table :columns \"@title\"\n#+END:\n", expression.replace('"', "\\\""));
+        let input = format!("* Host\n#+BEGIN: pere-query :scope file :entries files :query \"{}\" :format table :columns \"@title\"\n#+END:\n", expression.replace('"', "\\\""));
         std::fs::write(&path, input).unwrap();
         for flag in ["--print", "--tree"] {
             let sandbox = Sandbox::new();

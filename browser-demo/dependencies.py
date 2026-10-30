@@ -45,7 +45,7 @@ def prepare(cache):
             patch_bytes = patch.read_bytes() if name != "cc" else b""
             identity = hashlib.sha256(checksum.encode() + patch_bytes).hexdigest()
             destination = dependencies / f"{name}-{version}-{identity[:16]}"
-            marker = destination / ".org-view-source-sha256"
+            marker = destination / ".peregrine-source-sha256"
             if marker.exists() and marker.read_text().strip() == identity:
                 result[name] = destination
                 continue
@@ -72,7 +72,7 @@ def prepare(cache):
                         ["patch", "--batch", "--forward", "-p1", "-i", str(patch)],
                         cwd=extracted, check=True,
                     )
-                (extracted / ".org-view-source-sha256").write_text(identity + "\n")
+                (extracted / ".peregrine-source-sha256").write_text(identity + "\n")
                 extracted.replace(destination)
             result[name] = destination
     return result

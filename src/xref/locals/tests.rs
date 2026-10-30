@@ -58,9 +58,9 @@ fn resolved(
 }
 
 /// Times resolutions in a large Rust file, splitting out the parse.
-/// `OV_LOCALS_FILE` names the file (default `src/tui.rs`),
-/// `OV_LOCALS_AT` a unique text whose first word is the name looked up
-/// (default: `runtime` near the file's end), `OV_LOCALS_ROUNDS` the
+/// `PERE_LOCALS_FILE` names the file (default `src/tui.rs`),
+/// `PERE_LOCALS_AT` a unique text whose first word is the name looked up
+/// (default: `runtime` near the file's end), `PERE_LOCALS_ROUNDS` the
 /// rounds. The live file is for exploratory runs; comparisons use
 /// the frozen-repository recipe in `docs/context/measurement.org`.
 /// Run with `scripts/guarded-cargo test --profile profiling locals_cost
@@ -69,13 +69,13 @@ fn resolved(
 #[ignore]
 fn locals_cost() {
     let var = |name: &str| std::env::var(name).ok();
-    let path = var("OV_LOCALS_FILE").unwrap_or_else(|| "src/tui.rs".into());
-    let rounds: usize = var("OV_LOCALS_ROUNDS").map_or(3, |rounds| rounds.parse().unwrap());
+    let path = var("PERE_LOCALS_FILE").unwrap_or_else(|| "src/tui.rs".into());
+    let rounds: usize = var("PERE_LOCALS_ROUNDS").map_or(3, |rounds| rounds.parse().unwrap());
     let source = std::fs::read(&path).unwrap();
     let text = String::from_utf8_lossy(&source);
-    let (point, name) = match var("OV_LOCALS_AT") {
+    let (point, name) = match var("PERE_LOCALS_AT") {
         Some(at) => {
-            let point = text.find(&at).expect("OV_LOCALS_AT not found");
+            let point = text.find(&at).expect("PERE_LOCALS_AT not found");
             let name: String = at
                 .chars()
                 .take_while(|ch| RUST_MODE.symbol_char(*ch))
@@ -401,17 +401,17 @@ func helper(err error) int { return 0 }
 #[test]
 fn elisp_bindings_resolve_by_scope() {
     let source = "\
-(defvar ov-count 0)
+(defvar pere-count 0)
 
-(defun ov-run (file &optional count)
+(defun pere-run (file &optional count)
   (let ((buffer (find-file file))
-        (count (or count ov-count)))
-    (dolist (line (ov-lines buffer))
-      (ov-show line count))
+        (count (or count pere-count)))
+    (dolist (line (pere-lines buffer))
+      (pere-show line count))
     (when-let ((name (buffer-name buffer)))
       (message name))
     (lambda (count) count)
-    (ov-run file count)))
+    (pere-run file count)))
 ";
     let elisp = &EMACS_LISP_MODE;
     assert_eq!(
@@ -420,11 +420,11 @@ fn elisp_bindings_resolve_by_scope() {
     );
     assert_eq!(resolved(elisp, source, "(or count", 0, "count"), Some(3));
     assert_eq!(
-        resolved(elisp, source, "count ov-count", 0, "ov-count"),
+        resolved(elisp, source, "count pere-count", 0, "pere-count"),
         Some(1)
     );
     assert_eq!(
-        resolved(elisp, source, "(ov-lines buffer)", 0, "buffer"),
+        resolved(elisp, source, "(pere-lines buffer)", 0, "buffer"),
         Some(4)
     );
     assert_eq!(resolved(elisp, source, "line count))", 0, "line"), Some(6));
@@ -438,11 +438,11 @@ fn elisp_bindings_resolve_by_scope() {
         Some(10)
     );
     assert_eq!(
-        resolved(elisp, source, "(ov-run file", 0, "ov-run"),
+        resolved(elisp, source, "(pere-run file", 0, "pere-run"),
         Some(3)
     );
     assert_eq!(
-        resolved(elisp, source, "(ov-run file count)", 0, "count"),
+        resolved(elisp, source, "(pere-run file count)", 0, "count"),
         Some(5)
     );
     assert_eq!(resolved(elisp, source, "(message", 0, "message"), None);

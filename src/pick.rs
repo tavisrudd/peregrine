@@ -206,8 +206,8 @@ pub(crate) fn validate_and_encode(
 
 fn member_error(path: &Path, message: &str) -> String {
     let name = path.file_name().unwrap_or(path.as_os_str());
-    let label = ov_text::sanitize_label_owned(name.to_string_lossy().into_owned());
-    let message = ov_text::sanitize_label_owned(message.to_owned());
+    let label = pere_text::sanitize_label_owned(name.to_string_lossy().into_owned());
+    let message = pere_text::sanitize_label_owned(message.to_owned());
     format!("{message}: {label}")
 }
 

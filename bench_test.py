@@ -2,7 +2,7 @@
 """Checks that the benchmark scripts still detect frames from the real viewer.
 
 Run with `python3 -m unittest bench_test` after `cargo build --release` (or
-set OV_BENCH_BINARY). The tests drive the viewer in a pseudo terminal on
+set PERE_BENCH_BINARY). The tests drive the viewer in a pseudo terminal on
 generated fixtures; they read no personal files.
 """
 
@@ -21,8 +21,8 @@ ROOT = Path(__file__).resolve().parent
 
 
 def viewer_binary() -> Path | None:
-    configured = os.environ.get("OV_BENCH_BINARY")
-    candidates = [Path(configured)] if configured else [ROOT / "target/release/org-view", ROOT / "target/debug/org-view"]
+    configured = os.environ.get("PERE_BENCH_BINARY")
+    candidates = [Path(configured)] if configured else [ROOT / "target/release/pere", ROOT / "target/debug/pere"]
     return next((path for path in candidates if path.is_file()), None)
 
 
@@ -65,7 +65,7 @@ class PerfStatParsing(unittest.TestCase):
             parse_perf_stat("145077,,instructions:u,1,100.00,,\n", self.EVENTS)
 
 
-@unittest.skipIf(BINARY is None, "build org-view first or set OV_BENCH_BINARY")
+@unittest.skipIf(BINARY is None, "build peregrine first or set PERE_BENCH_BINARY")
 class FrameDetection(unittest.TestCase):
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory()

@@ -1,7 +1,7 @@
 #+TITLE: Faces sample
 
 This file uses most faces a faces file can recolour. Open it with
-=OV_FACES=examples/faces/faces.toml= and compare with a plain =ov= run. Try =M-x=
+=PERE_FACES=examples/faces/faces.toml= and compare with a plain =pere= run. Try =M-x=
 then =disable-theme= and =enable-theme= to switch the overlays, and =M-x load-theme=
 to walk themes with a live preview.
 

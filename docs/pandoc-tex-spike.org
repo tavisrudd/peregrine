@@ -2,9 +2,9 @@
 
 * Observation
 With Pandoc 3.7.0.2, =pandoc --from=latex --to=org --wrap=none= turns a
-small TeX file into Org that =ov= can display. =--wrap=none= keeps display math
+small TeX file into Org that =pere= can display. =--wrap=none= keeps display math
 and prose paragraphs on complete logical lines in the generated Org. Pandoc
-preserves custom math commands without definitions. =ov= now parses supported
+preserves custom math commands without definitions. =pere= now parses supported
 equations with =pulldown-latex= and projects its MathML into terminal text; a
 small legacy renderer leaves unknown commands readable. Neither parser can
 infer the meaning of an undefined document macro such as =\PP=. Pandoc's
@@ -31,7 +31,7 @@ guarantee every target exists. Missing targets must produce a clear error.
 pandoc --from=latex --to=org --wrap=none \
   examples/pandoc-tex-preview/sample.tex \
   --output=examples/pandoc-tex-preview/sample.org
-ov examples/pandoc-tex-preview/sample.org --print --plain
+pere examples/pandoc-tex-preview/sample.org --print --plain
 #+end_src
 
 * Proposed integration, pending review

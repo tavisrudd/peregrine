@@ -103,7 +103,7 @@ fn search_stays_inside_the_narrowed_subtree() {
     let search = app.search().unwrap();
     assert_eq!(search.matches.len(), 2);
     assert_eq!(search.matches[search.selected], child);
-    let prompt = ov_text::strip_ansi(&{
+    let prompt = pere_text::strip_ansi(&{
         let mut frame = Canvas::new(200, 60);
         app.draw(&mut frame).unwrap();
         frame.ansi()
@@ -931,9 +931,9 @@ fn outline_menu_preamble_uses_the_tree_face_and_keeps_match_italics() {
         frame.palette.rgb_of(cell.fg),
         crate::tui::faces::OUTLINE_FRONT_MATTER.get().fg
     );
-    assert_ne!(cell.attrs & ov_render::Face::ITALIC, 0);
+    assert_ne!(cell.attrs & pere_render::Face::ITALIC, 0);
     let ordinary = frame.row(panel.y + 1)[column];
-    assert_eq!(ordinary.attrs & ov_render::Face::ITALIC, 0);
+    assert_eq!(ordinary.attrs & pere_render::Face::ITALIC, 0);
     app.key(KeyEvent::new(KeyCode::Char('F'), KeyModifiers::NONE));
     app.draw(&mut frame).unwrap();
     let cell = frame.row(panel.y)[column];
@@ -941,7 +941,7 @@ fn outline_menu_preamble_uses_the_tree_face_and_keeps_match_italics() {
         frame.palette.rgb_of(cell.fg),
         crate::tui::faces::SEARCH_CURRENT_MATCH.get().fg
     );
-    assert_ne!(cell.attrs & ov_render::Face::ITALIC, 0);
+    assert_ne!(cell.attrs & pere_render::Face::ITALIC, 0);
     let (_, allocations) = crate::alloc_count::count_allocations(|| {
         for _ in 0..20 {
             colored_outline_path(&app.outline[0], 80);
@@ -959,7 +959,7 @@ fn heading_paths_keep_outline_colors_and_line_highlight() {
     let path = colored_outline_path(&app.outline[1], 40);
     assert!(path.contains(&format!("{}Parent", crate::tui::faces::ORG_LEVEL_1.ansi)));
     assert!(path.contains(&format!("{}Child", crate::tui::faces::ORG_LEVEL_2.ansi)));
-    assert_eq!(ov_text::strip_ansi(&path), "Parent / Child");
+    assert_eq!(pere_text::strip_ansi(&path), "Parent / Child");
     assert_eq!(app.outline[1].keyword.as_deref(), Some("DONE"));
     let mut line = Canvas::new(14, 1);
     line.text(
@@ -1077,7 +1077,7 @@ fn named_shared_insertion_edits_document_search_with_unicode_and_shift() {
 fn document_search_projection_profile() {
     use std::hash::{Hash, Hasher};
 
-    let iterations: usize = std::env::var("OV_SEARCH_PROFILE_ITERATIONS")
+    let iterations: usize = std::env::var("PERE_SEARCH_PROFILE_ITERATIONS")
         .unwrap_or_else(|_| "20".to_owned())
         .parse()
         .unwrap();

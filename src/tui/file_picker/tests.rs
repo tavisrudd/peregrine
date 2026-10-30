@@ -32,7 +32,7 @@ use std::{
 /// The buffer on screen when a test's picker opens, where no test
 /// selects it.
 fn test_origin() -> (PathBuf, Option<String>) {
-    (PathBuf::from("/nonexistent/ov-picker-origin.org"), None)
+    (PathBuf::from("/nonexistent/pere-picker-origin.org"), None)
 }
 
 /// A window on `origin`, `height` rows tall.
@@ -237,7 +237,7 @@ fn drawn_file_icon_retains_strict_measured_boundary() {
 #[test]
 fn panel_draw_and_mouse_use_their_explicit_layouts() {
     use crate::tui::{search_ui, window::CandidateCapacity};
-    let root = std::env::temp_dir().join(format!("ov-c305-panel-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("pere-c305-panel-{}", std::process::id()));
     std::fs::create_dir_all(&root).unwrap();
     let paths: Vec<_> = (0..32)
         .map(|i| {
@@ -281,7 +281,7 @@ fn panel_draw_and_mouse_use_their_explicit_layouts() {
 
 #[test]
 fn handle_cancels_to_the_origin_or_quits_the_launcher() {
-    let dir = std::env::temp_dir().join(format!("ov-picker-handle-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("pere-picker-handle-{}", std::process::id()));
     fs::create_dir_all(&dir).unwrap();
     let file = dir.join("a.org");
     fs::write(&file, "* A\n").unwrap();
@@ -325,7 +325,7 @@ fn page_keys_move_the_selection_a_page_and_the_preview_follows() {
         .duration_since(SystemTime::UNIX_EPOCH)
         .unwrap()
         .as_nanos();
-    let dir = std::env::temp_dir().join(format!("ov-picker-page-{unique}"));
+    let dir = std::env::temp_dir().join(format!("pere-picker-page-{unique}"));
     fs::create_dir_all(&dir).unwrap();
     let origin = dir.join("origin.org");
     fs::write(&origin, "* Origin\n").unwrap();
@@ -554,7 +554,7 @@ fn recent_project_files_are_first_and_match_orderless_terms() {
         .duration_since(SystemTime::UNIX_EPOCH)
         .unwrap()
         .as_nanos();
-    let root = std::env::temp_dir().join(format!("ov-files-{}-{unique}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("pere-files-{}-{unique}", std::process::id()));
     fs::create_dir_all(root.join(".git")).unwrap();
     let current = root.join("notes/alpha.org");
     let recent = root.join("src/beta.rs");
@@ -662,7 +662,7 @@ fn root_inside_a_junk_named_directory_still_lists_its_files() {
         .duration_since(SystemTime::UNIX_EPOCH)
         .unwrap()
         .as_nanos();
-    let outer = std::env::temp_dir().join(format!("ov-junk-ancestor-{unique}"));
+    let outer = std::env::temp_dir().join(format!("pere-junk-ancestor-{unique}"));
     let root = outer.join("target/proj");
     fs::create_dir_all(root.join(".git")).unwrap();
     fs::create_dir_all(root.join("notes")).unwrap();
@@ -701,7 +701,7 @@ fn toggle_fixture(name: &str) -> PathBuf {
         .duration_since(SystemTime::UNIX_EPOCH)
         .unwrap()
         .as_nanos();
-    let root = std::env::temp_dir().join(format!("ov-{name}-{unique}"));
+    let root = std::env::temp_dir().join(format!("pere-{name}-{unique}"));
     fs::create_dir_all(root.join(".git")).unwrap();
     fs::create_dir_all(root.join("notes/deep")).unwrap();
     fs::write(root.join("top.md"), "# Top\n").unwrap();
@@ -818,7 +818,7 @@ fn toggle_root_without_a_project_says_so() {
         .duration_since(SystemTime::UNIX_EPOCH)
         .unwrap()
         .as_nanos();
-    let dir = std::env::temp_dir().join(format!("ov-toggle-none-{unique}"));
+    let dir = std::env::temp_dir().join(format!("pere-toggle-none-{unique}"));
     fs::create_dir_all(&dir).unwrap();
     let file = dir.join("a.md");
     fs::write(&file, "# A\n").unwrap();
@@ -835,12 +835,12 @@ fn related_map_alt_root_sets_initial_project_picker_root() {
         .duration_since(SystemTime::UNIX_EPOCH)
         .unwrap()
         .as_nanos();
-    let root = std::env::temp_dir().join(format!("ov-alt-root-{unique}"));
+    let root = std::env::temp_dir().join(format!("pere-alt-root-{unique}"));
     let notes = root.join(".claude/notes");
     fs::create_dir_all(notes.join("review")).unwrap();
     fs::create_dir_all(notes.join(".git")).unwrap();
     fs::create_dir_all(root.join(".git")).unwrap();
-    fs::write(notes.join(".ov-related-map"), "alt-root: ../..\n").unwrap();
+    fs::write(notes.join(".pere-related-map"), "alt-root: ../..\n").unwrap();
     let current = notes.join("review/review.org");
     fs::write(&current, "* Review\n").unwrap();
     let picker = FilePicker::new(&current, &[], test_origin());
@@ -856,7 +856,7 @@ fn included_directory_keeps_files_when_a_symlink_target_is_missing() {
         .duration_since(SystemTime::UNIX_EPOCH)
         .unwrap()
         .as_nanos();
-    let root = std::env::temp_dir().join(format!("ov-broken-include-{unique}"));
+    let root = std::env::temp_dir().join(format!("pere-broken-include-{unique}"));
     fs::create_dir_all(root.join(".claude/notes")).unwrap();
     fs::write(root.join(".fzfxinclude"), "notes\n").unwrap();
     fs::write(root.join(".claude/notes/review.org"), "* Review\n").unwrap();
@@ -887,7 +887,8 @@ fn tall_file_picker_uses_up_to_half_the_screen() {
 
 #[test]
 fn project_scan_keeps_picker_geometry_stable() {
-    let mut picker = FilePicker::from_directory(Path::new("/tmp/ov-picker-layout"), test_origin());
+    let mut picker =
+        FilePicker::from_directory(Path::new("/tmp/pere-picker-layout"), test_origin());
     assert_eq!(picker.panel_rows(80), 40);
     picker.scan_job = None;
     picker.matches = vec![0; 50];
@@ -947,7 +948,8 @@ fn marked_buffers_deduplicate_files_and_filter_by_query() {
         .duration_since(SystemTime::UNIX_EPOCH)
         .unwrap()
         .as_nanos();
-    let path = std::env::temp_dir().join(format!("ov-buffer-{}-{unique}.org", std::process::id()));
+    let path =
+        std::env::temp_dir().join(format!("pere-buffer-{}-{unique}.org", std::process::id()));
     fs::write(&path, "* Heading\n").unwrap();
     let mut picker =
         FilePicker::marked_buffers(&path, &[path.clone(), path.clone()], test_origin());
@@ -964,7 +966,7 @@ fn marked_buffers_deduplicate_files_and_filter_by_query() {
 
 #[test]
 fn accepting_an_empty_buffer_picker_publishes_the_shared_notice() {
-    let origin = PathBuf::from("/nonexistent/ov-empty-buffer-picker.org");
+    let origin = PathBuf::from("/nonexistent/pere-empty-buffer-picker.org");
     let mut nav = window(&origin, 24);
     let mut picker = FilePicker::marked_buffers(&origin, &[], test_origin());
     let size = ScreenSize {
@@ -1137,7 +1139,7 @@ fn markdown_preview_and_acceptance_keep_the_shared_outline() {
         .duration_since(SystemTime::UNIX_EPOCH)
         .unwrap()
         .as_nanos();
-    let root = std::env::temp_dir().join(format!("ov-md-picker-{unique}"));
+    let root = std::env::temp_dir().join(format!("pere-md-picker-{unique}"));
     fs::create_dir_all(&root).unwrap();
     let origin = root.join("origin.org");
     let markdown = root.join("target.md");
@@ -1174,7 +1176,7 @@ fn rust_preview_is_presented_only_after_visible_syntax_is_ready() {
         .duration_since(SystemTime::UNIX_EPOCH)
         .unwrap()
         .as_nanos();
-    let root = std::env::temp_dir().join(format!("ov-rust-preview-{unique}"));
+    let root = std::env::temp_dir().join(format!("pere-rust-preview-{unique}"));
     fs::create_dir_all(&root).unwrap();
     let origin = root.join("origin.org");
     let rust = root.join("sample.rs");
@@ -1204,7 +1206,7 @@ fn project_scan_honors_gitignore_includes_and_generated_cache_exclusions() {
         .duration_since(SystemTime::UNIX_EPOCH)
         .unwrap()
         .as_nanos();
-    let root = std::env::temp_dir().join(format!("ov-ignore-scan-{unique}"));
+    let root = std::env::temp_dir().join(format!("pere-ignore-scan-{unique}"));
     fs::create_dir_all(root.join(".git")).unwrap();
     fs::create_dir_all(root.join("__pycache__")).unwrap();
     fs::create_dir_all(root.join("src")).unwrap();
@@ -1252,7 +1254,7 @@ fn binary_preview_keeps_the_current_view_and_reports_an_error() {
         .duration_since(SystemTime::UNIX_EPOCH)
         .unwrap()
         .as_nanos();
-    let root = std::env::temp_dir().join(format!("ov-binary-preview-{unique}"));
+    let root = std::env::temp_dir().join(format!("pere-binary-preview-{unique}"));
     fs::create_dir_all(&root).unwrap();
     let origin = root.join("origin.org");
     let binary = root.join("blob.dat");
@@ -1276,7 +1278,7 @@ fn superseded_preview_cannot_replace_the_selected_file() {
         .duration_since(SystemTime::UNIX_EPOCH)
         .unwrap()
         .as_nanos();
-    let root = std::env::temp_dir().join(format!("ov-preview-stale-{unique}"));
+    let root = std::env::temp_dir().join(format!("pere-preview-stale-{unique}"));
     fs::create_dir_all(&root).unwrap();
     let origin = root.join("origin.org");
     let first = root.join("one.md");
@@ -1310,7 +1312,7 @@ fn switching_to_another_window_buffer_shares_folds_and_keeps_each_window_point()
         .duration_since(SystemTime::UNIX_EPOCH)
         .unwrap()
         .as_nanos();
-    let root = std::env::temp_dir().join(format!("ov-peer-buffer-{unique}"));
+    let root = std::env::temp_dir().join(format!("pere-peer-buffer-{unique}"));
     fs::create_dir_all(&root).unwrap();
     let (a, c) = (root.join("a.org"), root.join("c.org"));
     let mut text = String::new();
@@ -1402,7 +1404,7 @@ fn switching_to_another_window_buffer_shares_folds_and_keeps_each_window_point()
 
 #[test]
 fn preview_error_stays_out_of_completion_rows() {
-    let path = std::path::Path::new("/tmp/ov-preview-error-test.org");
+    let path = std::path::Path::new("/tmp/pere-preview-error-test.org");
     let mut picker = FilePicker::marked_buffers(path, &[], test_origin());
     picker.query = "search".to_owned();
     picker.input_cursor = 6;
@@ -1424,8 +1426,8 @@ fn preview_error_stays_out_of_completion_rows() {
             layout,
         )
         .unwrap();
-    let prompt = ov_text::strip_ansi(&frame.row_ansi(panel.prompt.y));
-    let candidates = ov_text::strip_ansi(&frame.row_ansi(panel.candidates.y));
+    let prompt = pere_text::strip_ansi(&frame.row_ansi(panel.prompt.y));
+    let candidates = pere_text::strip_ansi(&frame.row_ansi(panel.candidates.y));
     assert!(prompt.contains("search"));
     assert!(!prompt.contains("Preview failed"));
     assert!(!candidates.contains("Preview failed"));
@@ -1438,7 +1440,7 @@ fn preview_error_stays_out_of_completion_rows() {
 
 #[test]
 fn file_results_use_colored_type_icons_and_selected_chevron() {
-    let path = std::env::temp_dir().join(format!("ov-picker-icon-{}.rs", std::process::id()));
+    let path = std::env::temp_dir().join(format!("pere-picker-icon-{}.rs", std::process::id()));
     fs::write(&path, "fn main() {}\n").unwrap();
     let mut picker = FilePicker::marked_buffers(&path, std::slice::from_ref(&path), test_origin());
     let app = App::new("* Heading\n", &path, 80, 20);
@@ -1465,7 +1467,7 @@ fn file_results_use_colored_type_icons_and_selected_chevron() {
         Some([222, 143, 74]),
         "{result:?}"
     );
-    assert!(ov_text::strip_ansi(&result).starts_with("»  "));
+    assert!(pere_text::strip_ansi(&result).starts_with("»  "));
     fs::remove_file(path).unwrap();
 }
 
@@ -1473,7 +1475,7 @@ fn file_results_use_colored_type_icons_and_selected_chevron() {
 fn file_result_directories_fade_with_distance_from_basename() {
     let label = "outer/middle/near/file.rs";
     let styled = color_directory_segments(label);
-    assert_eq!(ov_text::strip_ansi(&styled), label);
+    assert_eq!(pere_text::strip_ansi(&styled), label);
     assert!(styled.contains("\x1b[38;2;163;163;163mouter/"));
     assert!(styled.contains("\x1b[38;2;181;181;181mmiddle/"));
     assert!(styled.contains("\x1b[38;2;199;199;199mnear/"));
@@ -1486,7 +1488,7 @@ fn find_file_scope_moves_by_parent_child_and_selected_directory() {
         .duration_since(SystemTime::UNIX_EPOCH)
         .unwrap()
         .as_nanos();
-    let root = std::env::temp_dir().join(format!("ov-file-scope-{unique}"));
+    let root = std::env::temp_dir().join(format!("pere-file-scope-{unique}"));
     fs::create_dir_all(root.join(".git")).unwrap();
     let file = root.join("outer/inner/example.md");
     fs::create_dir_all(file.parent().unwrap()).unwrap();
@@ -1521,7 +1523,7 @@ fn root_history_steps_back_and_forward_restoring_query_and_selection() {
         .duration_since(SystemTime::UNIX_EPOCH)
         .unwrap()
         .as_nanos();
-    let root = std::env::temp_dir().join(format!("ov-file-roots-{unique}"));
+    let root = std::env::temp_dir().join(format!("pere-file-roots-{unique}"));
     fs::create_dir_all(root.join(".git")).unwrap();
     let file = root.join("outer/example.md");
     fs::create_dir_all(file.parent().unwrap()).unwrap();
@@ -1577,7 +1579,7 @@ fn child_directory_moves_by_a_count_and_stops_at_the_files_directory() {
         .duration_since(SystemTime::UNIX_EPOCH)
         .unwrap()
         .as_nanos();
-    let root = std::env::temp_dir().join(format!("ov-file-levels-{unique}"));
+    let root = std::env::temp_dir().join(format!("pere-file-levels-{unique}"));
     fs::create_dir_all(root.join(".git")).unwrap();
     let file = root.join("a/b/c/deep.md");
     fs::create_dir_all(file.parent().unwrap()).unwrap();
@@ -1611,7 +1613,7 @@ fn hidden_fixture(name: &str, git: bool) -> PathBuf {
         .duration_since(SystemTime::UNIX_EPOCH)
         .unwrap()
         .as_nanos();
-    let root = std::env::temp_dir().join(format!("ov-{name}-{unique}"));
+    let root = std::env::temp_dir().join(format!("pere-{name}-{unique}"));
     fs::create_dir_all(root.join(".secret")).unwrap();
     fs::create_dir_all(root.join("sub")).unwrap();
     if git {
@@ -2210,7 +2212,7 @@ fn hidden_means_a_dot_name_anywhere_in_the_relative_path() {
 
 #[test]
 fn a_project_scan_lists_no_binary_files() {
-    let root = std::env::temp_dir().join(format!("ov-binary-scan-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("pere-binary-scan-{}", std::process::id()));
     fs::create_dir_all(&root).unwrap();
     for (name, bytes) in [
         ("keep.txt", &b"text"[..]),
@@ -2291,7 +2293,7 @@ fn a_failed_include_scan_keeps_the_main_listing() {
         .duration_since(SystemTime::UNIX_EPOCH)
         .unwrap()
         .as_nanos();
-    let root = std::env::temp_dir().join(format!("ov-include-fails-{unique}"));
+    let root = std::env::temp_dir().join(format!("pere-include-fails-{unique}"));
     fs::create_dir_all(root.join("src")).unwrap();
     fs::create_dir_all(root.join("locked")).unwrap();
     fs::write(root.join("src/main.rs"), "fn main() {}\n").unwrap();
@@ -2324,7 +2326,7 @@ fn preview_follows_a_held_key_during_the_run() {
         .duration_since(SystemTime::UNIX_EPOCH)
         .unwrap()
         .as_nanos();
-    let root = std::env::temp_dir().join(format!("ov-preview-held-{unique}"));
+    let root = std::env::temp_dir().join(format!("pere-preview-held-{unique}"));
     fs::create_dir_all(&root).unwrap();
     let origin = root.join("origin.org");
     fs::write(&origin, "* Origin\n").unwrap();
@@ -2380,7 +2382,7 @@ fn after_a_run_stops_only_the_landed_selection_is_published() {
         .duration_since(SystemTime::UNIX_EPOCH)
         .unwrap()
         .as_nanos();
-    let root = std::env::temp_dir().join(format!("ov-preview-stop-{unique}"));
+    let root = std::env::temp_dir().join(format!("pere-preview-stop-{unique}"));
     fs::create_dir_all(&root).unwrap();
     let origin = root.join("origin.org");
     fs::write(&origin, "* Origin\n").unwrap();
@@ -2420,7 +2422,7 @@ fn run_without_polls(moves: usize, input: impl Fn(&FilePicker, usize) -> Event) 
         .duration_since(SystemTime::UNIX_EPOCH)
         .unwrap()
         .as_nanos();
-    let root = std::env::temp_dir().join(format!("ov-preview-pile-{unique}"));
+    let root = std::env::temp_dir().join(format!("pere-preview-pile-{unique}"));
     fs::create_dir_all(&root).unwrap();
     let origin = root.join("origin.org");
     fs::write(&origin, "* Origin\n").unwrap();
@@ -2478,7 +2480,7 @@ fn loaded_preview_adoption_does_not_wait_for_a_second_frame_clock() {
         .duration_since(SystemTime::UNIX_EPOCH)
         .unwrap()
         .as_nanos();
-    let root = std::env::temp_dir().join(format!("ov-preview-adoption-{unique}"));
+    let root = std::env::temp_dir().join(format!("pere-preview-adoption-{unique}"));
     fs::create_dir_all(&root).unwrap();
     let origin = root.join("origin.org");
     fs::write(&origin, "* Origin\n").unwrap();
@@ -2509,7 +2511,7 @@ fn ready_previews_adopt_during_scroll_runs_at_phone_and_desktop_widths() {
         .duration_since(SystemTime::UNIX_EPOCH)
         .unwrap()
         .as_nanos();
-    let root = std::env::temp_dir().join(format!("ov-preview-scroll-adoption-{unique}"));
+    let root = std::env::temp_dir().join(format!("pere-preview-scroll-adoption-{unique}"));
     fs::create_dir_all(&root).unwrap();
     let origin = root.join("origin.org");
     fs::write(&origin, "* Origin\n").unwrap();
@@ -2541,7 +2543,7 @@ fn rapid_selection_ends_on_the_final_file() {
         .duration_since(SystemTime::UNIX_EPOCH)
         .unwrap()
         .as_nanos();
-    let root = std::env::temp_dir().join(format!("ov-preview-burst-{unique}"));
+    let root = std::env::temp_dir().join(format!("pere-preview-burst-{unique}"));
     fs::create_dir_all(&root).unwrap();
     let origin = root.join("origin.org");
     fs::write(&origin, "* Origin\n").unwrap();
@@ -2573,7 +2575,7 @@ fn a_landing_scan_keeps_a_pending_enter_the_selection_and_the_status() {
         .duration_since(SystemTime::UNIX_EPOCH)
         .unwrap()
         .as_nanos();
-    let root = std::env::temp_dir().join(format!("ov-pending-enter-{unique}"));
+    let root = std::env::temp_dir().join(format!("pere-pending-enter-{unique}"));
     fs::create_dir_all(root.join(".git")).unwrap();
     let current = root.join("origin.org");
     let target = root.join("target.md");
@@ -2612,7 +2614,7 @@ fn non_utf8_names_and_include_aliases_list_real_files_once() {
         .duration_since(SystemTime::UNIX_EPOCH)
         .unwrap()
         .as_nanos();
-    let root = std::env::temp_dir().join(format!("ov-names-{unique}"));
+    let root = std::env::temp_dir().join(format!("pere-names-{unique}"));
     fs::create_dir_all(root.join("notes")).unwrap();
     fs::write(root.join(".gitignore"), "notes/\n").unwrap();
     let odd = root.join(std::ffi::OsStr::from_bytes(b"caf\xe9.org"));
@@ -2722,7 +2724,7 @@ fn directory_only_navigation_does_not_infer_a_project_from_the_resource_uri() {
 /// `~` and every row label truncates at phone width.
 fn drawing_picker(query: &str) -> FilePicker {
     let home = PathBuf::from(std::env::var_os("HOME").expect("HOME is set for tests"));
-    let root = home.join("ov-c707");
+    let root = home.join("pere-c707");
     let mut picker = FilePicker::from_directory(&root, test_origin());
     picker.candidates = (0..40)
         .map(|index| {

@@ -62,7 +62,7 @@ warnings-denied clippy. Never replace diagnosis with repeated full runs until on
 
 
 Reproduction (2026-10-26): Not reproduced in the focused current-main tests.
-From the worker worktree I ran =scripts/guarded-cargo test --package org-view
+From the worker worktree I ran =scripts/guarded-cargo test --package peregrine
 header=; both =document_without_explicit_title_uses_path_only_in_header= and
 =cli_header_uses_title_under_comment_meta_and_path= passed. This run does not
 recover the original differing bytes or identify why earlier workspace runs

@@ -135,7 +135,7 @@ fn malformed_source_link_regex_reaches_the_open_error_for_enter_and_click() {
         ScreenSize,
     };
     let root = std::env::temp_dir().join(format!(
-        "ov-invalid-link-regex-{}-{}",
+        "pere-invalid-link-regex-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -301,7 +301,7 @@ fn missing_org_relative_link_tries_project_root_before_revision() {
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
         .as_nanos();
-    let root = std::env::temp_dir().join(format!("ov-root-links-{}-{nonce}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("pere-root-links-{}-{nonce}", std::process::id()));
     std::fs::create_dir_all(root.join("notes")).unwrap();
     std::fs::create_dir(root.join(".git")).unwrap();
     std::fs::write(root.join("target.rs"), "fn target() {}\n").unwrap();
@@ -318,7 +318,7 @@ fn missing_org_relative_link_tries_project_root_before_revision() {
 #[test]
 fn file_rev_current_files_use_normal_paths_and_buffer_identity() {
     let root = std::env::temp_dir().join(format!(
-        "ov-current-rev-{}-{}",
+        "pere-current-rev-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -387,7 +387,7 @@ fn source_local_search_keeps_the_historical_resource_when_a_current_file_exists(
         .unwrap()
         .as_nanos();
     let root = std::env::temp_dir().join(format!(
-        "ov-historical-source-local-link-{}-{nonce}",
+        "pere-historical-source-local-link-{}-{nonce}",
         std::process::id()
     ));
     std::fs::create_dir_all(&root).unwrap();
@@ -415,7 +415,7 @@ fn source_local_search_keeps_the_historical_resource_when_a_current_file_exists(
         "-c",
         "user.name=Ov Test",
         "-c",
-        "user.email=ov@example.test",
+        "user.email=pere@example.test",
         "commit",
         "-q",
         "-m",
@@ -491,7 +491,7 @@ fn file_link_classifier_prefers_current_org_directories_even_when_pinned() {
         .unwrap()
         .as_nanos();
     let root = std::env::temp_dir().join(format!(
-        "ov-current-directory-link-{}-{nonce}",
+        "pere-current-directory-link-{}-{nonce}",
         std::process::id()
     ));
     std::fs::create_dir_all(root.join("notes/catalog.org")).unwrap();
@@ -525,7 +525,7 @@ fn file_rev_missing_paths_classify_historical_trees_but_not_blobs() {
         .unwrap()
         .as_nanos();
     let root = std::env::temp_dir().join(format!(
-        "ov-historical-destination-{}-{nonce}",
+        "pere-historical-destination-{}-{nonce}",
         std::process::id()
     ));
     std::fs::create_dir_all(root.join("archive.org")).unwrap();
@@ -553,7 +553,7 @@ fn file_rev_missing_paths_classify_historical_trees_but_not_blobs() {
         "-c",
         "user.name=Ov Test",
         "-c",
-        "user.email=ov@example.test",
+        "user.email=pere@example.test",
         "commit",
         "-q",
         "-m",
@@ -604,7 +604,7 @@ fn nested_link_finds_project_root_directory_before_historical_candidate() {
         .unwrap()
         .as_nanos();
     let root = std::env::temp_dir().join(format!(
-        "ov-root-directory-link-{}-{nonce}",
+        "pere-root-directory-link-{}-{nonce}",
         std::process::id()
     ));
     std::fs::create_dir_all(root.join("notes/nested")).unwrap();
@@ -640,7 +640,7 @@ fn stale_directory_results_leave_overlays_and_other_windows_alone() {
         .unwrap()
         .as_nanos();
     let root = std::env::temp_dir().join(format!(
-        "ov-stale-directory-link-{}-{nonce}",
+        "pere-stale-directory-link-{}-{nonce}",
         std::process::id()
     ));
     std::fs::create_dir_all(&root).unwrap();
@@ -790,7 +790,7 @@ fn missing_file_rev_org_link_opens_historical_content() {
         .unwrap()
         .as_nanos();
     let directory =
-        std::env::temp_dir().join(format!("ov-file-rev-{}-{nonce}", std::process::id()));
+        std::env::temp_dir().join(format!("pere-file-rev-{}-{nonce}", std::process::id()));
     std::fs::create_dir(&directory).unwrap();
     let git = |args: &[&str]| {
         let output = std::process::Command::new("git")
@@ -816,7 +816,7 @@ fn missing_file_rev_org_link_opens_historical_content() {
         "-c",
         "user.name=Ov Test",
         "-c",
-        "user.email=ov@example.test",
+        "user.email=pere@example.test",
         "commit",
         "-q",
         "-m",
@@ -847,7 +847,7 @@ fn missing_file_rev_org_link_opens_historical_content() {
 #[test]
 fn file_rev_link_finds_enclosing_current_file_before_reading_the_revision() {
     let root = std::env::temp_dir().join(format!(
-        "ov-nested-repos-{}-{}",
+        "pere-nested-repos-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -881,7 +881,7 @@ fn file_rev_link_finds_enclosing_current_file_before_reading_the_revision() {
             "-c",
             "user.name=Ov Test",
             "-c",
-            "user.email=ov@example.test",
+            "user.email=pere@example.test",
             "commit",
             "-q",
             "-m",
@@ -936,7 +936,7 @@ fn file_rev_link_finds_enclosing_current_file_before_reading_the_revision() {
 #[test]
 fn related_map_near_current_file_resolves_repo_and_host_paths() {
     let root = std::env::temp_dir().join(format!(
-        "ov-related-map-{}-{}",
+        "pere-related-map-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -974,7 +974,7 @@ fn related_map_near_current_file_resolves_repo_and_host_paths() {
             "-c",
             "user.name=Ov Test",
             "-c",
-            "user.email=ov@example.test",
+            "user.email=pere@example.test",
             "commit",
             "-q",
             "-m",
@@ -983,7 +983,7 @@ fn related_map_near_current_file_resolves_repo_and_host_paths() {
     );
     let revision = git(&other, &["rev-parse", "--short", "HEAD"]);
     std::fs::write(
-        notes.join("review/.ov-related-map"),
+        notes.join("review/.pere-related-map"),
         "# One entry per line\nrepo ../../other\nmap /Users/tavis/other => ../../other\n",
     )
     .unwrap();
@@ -1008,7 +1008,7 @@ fn link_fixture_exposes_tilde_project_relative_and_revision_links() {
     let source = include_str!("../../../examples/link-test/links.org");
     let links = drawn_link_targets(source);
     for target in [
-        "id:ov-link-local",
+        "id:pere-link-local",
         "file:examples/link-test/other.org::*Remote target",
         "file:~/src/org-view/examples/link-test/other.org::*Remote target",
         "file-rev:c18f6569:historical.org::archived-anchor",
@@ -1031,7 +1031,7 @@ fn directory_file_links_use_shared_entry_opening_and_retained_back_history() {
         .map(std::path::PathBuf::from)
         .unwrap();
     let root = home
-        .join(".cache/org-view/scratch")
+        .join(".cache/peregrine/scratch")
         .join(format!("c576-dir-link-{}", std::process::id()));
     let target = root.join("directory with spaces.org");
     std::fs::create_dir_all(&target).unwrap();

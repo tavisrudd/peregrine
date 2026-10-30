@@ -3,7 +3,7 @@ pub use super::StampedInternalEvent as Stamped;
 use super::{filter::Filter, sys::parse::parse_event, Event, InternalEvent, KeyCode};
 use std::{cell::RefCell, io, marker::PhantomData, rc::Rc, time::Duration};
 
-impl ov_input::Grammar for InternalEvent {
+impl pere_input::Grammar for InternalEvent {
     #[inline]
     fn parse(bytes: &[u8], more: bool) -> io::Result<Option<Self>> {
         parse_event(bytes, more)

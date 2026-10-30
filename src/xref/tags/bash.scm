@@ -1,4 +1,4 @@
-; Original org-view definition query for tree-sitter-bash 0.25.1.
+; Original peregrine definition query for tree-sitter-bash 0.25.1.
 ; Names and full declaration extents feed the shared navigation facts.
 
 (function_definition name: (word) @name) @definition.function

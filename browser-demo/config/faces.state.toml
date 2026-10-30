@@ -1,4 +1,4 @@
-# The themes org-view last chose with M-x load-theme, enable-theme and
+# The themes peregrine last chose with M-x load-theme, enable-theme and
 # disable-theme. It replaces `active` in the faces file beside it; delete
-# this file to start from `active` again. org-view rewrites it.
+# this file to start from `active` again. peregrine rewrites it.
 overlays = []

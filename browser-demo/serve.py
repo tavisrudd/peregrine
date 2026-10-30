@@ -17,7 +17,7 @@ class Handler(SimpleHTTPRequestHandler):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--directory", type=Path, default=Path.home() / ".cache/org-view/browser-demo/site")
+    parser.add_argument("--directory", type=Path, default=Path.home() / ".cache/peregrine/browser-demo/site")
     parser.add_argument("--port", type=int, default=8080)
     args = parser.parse_args()
     handler = partial(Handler, directory=str(args.directory))

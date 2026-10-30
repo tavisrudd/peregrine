@@ -8,7 +8,7 @@ static NEXT_FIXTURE: AtomicUsize = AtomicUsize::new(0);
 
 fn fixture() -> PathBuf {
     std::env::temp_dir().join(format!(
-        "ov-project-tags-{}-{}",
+        "pere-project-tags-{}-{}",
         std::process::id(),
         NEXT_FIXTURE.fetch_add(1, Ordering::Relaxed)
     ))

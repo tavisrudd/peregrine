@@ -112,8 +112,8 @@ fn each_error_and_perf_kind_is_one_record_naming_the_build() {
         ]
     );
     for record in &records {
-        assert_eq!(record["build"]["rev"], env!("OV_BUILD_REV"));
-        assert_eq!(record["build"]["profile"], env!("OV_BUILD_PROFILE"));
+        assert_eq!(record["build"]["rev"], env!("PERE_BUILD_REV"));
+        assert_eq!(record["build"]["profile"], env!("PERE_BUILD_PROFILE"));
         assert_eq!(record["build"]["version"], env!("CARGO_PKG_VERSION"));
         assert!(record["build"]["dirty"].is_boolean());
         assert!(record["time"].as_str().unwrap().contains('T'));
@@ -209,7 +209,7 @@ fn the_file_rotates_at_the_size_cap() {
     }
     drop(log);
     let current = std::fs::metadata(dir.path().join(FILE_NAME)).unwrap().len();
-    let older = std::fs::metadata(dir.path().join("org-view.jsonl.1"))
+    let older = std::fs::metadata(dir.path().join("peregrine.jsonl.1"))
         .unwrap()
         .len();
     assert!(
@@ -354,7 +354,7 @@ fn wait_for_text(path: &Path, text: &str) {
 fn exclusive_peer_delays_append_until_release() {
     let dir = FixtureDir::new(&[]);
     std::fs::create_dir_all(dir.path()).unwrap();
-    let lock = open_regular(&dir.path().join("org-view.jsonl.lock")).unwrap();
+    let lock = open_regular(&dir.path().join("peregrine.jsonl.lock")).unwrap();
     let guard = LogLock::try_acquire(&lock, true).unwrap().unwrap();
     let disk = DiskLog::start_with(dir.path().to_owned(), SIZE_CAP, QUEUE_LIMIT);
     let entry = LogEntry {
@@ -384,7 +384,7 @@ fn shared_peer_skips_rotation_until_next_write() {
     let dir = FixtureDir::new(&[]);
     std::fs::create_dir_all(dir.path()).unwrap();
     std::fs::write(dir.path().join(FILE_NAME), "123456789\n").unwrap();
-    let lock = open_regular(&dir.path().join("org-view.jsonl.lock")).unwrap();
+    let lock = open_regular(&dir.path().join("peregrine.jsonl.lock")).unwrap();
     let guard = LogLock::try_acquire(&lock, false).unwrap().unwrap();
     let (sender, receiver) = sync_channel(4);
     let root = dir.path().to_owned();
@@ -402,15 +402,15 @@ fn shared_peer_skips_rotation_until_next_write() {
     assert!(!std::fs::read_to_string(dir.path().join(FILE_NAME))
         .unwrap()
         .contains("stuvwxyz!"));
-    assert!(!dir.path().join("org-view.jsonl.1").exists());
+    assert!(!dir.path().join("peregrine.jsonl.1").exists());
     drop(guard);
     drop(sender);
     writer.join().unwrap();
-    let older = std::fs::read_to_string(dir.path().join("org-view.jsonl.1")).unwrap();
+    let older = std::fs::read_to_string(dir.path().join("peregrine.jsonl.1")).unwrap();
     let current = std::fs::read_to_string(dir.path().join(FILE_NAME)).unwrap();
     assert!(older.contains("abcdefghi") && older.contains("jklmnopqr"));
     assert!(current.contains("stuvwxyz!"));
-    for name in [FILE_NAME, "org-view.jsonl.1"] {
+    for name in [FILE_NAME, "peregrine.jsonl.1"] {
         assert!(std::fs::metadata(dir.path().join(name)).unwrap().len() <= 30);
     }
 }
@@ -421,7 +421,7 @@ fn hard_bound_uses_the_existing_queue_drop_accounting() {
     let dir = FixtureDir::new(&[]);
     std::fs::create_dir_all(dir.path()).unwrap();
     std::fs::write(dir.path().join(FILE_NAME), vec![b'x'; 3990]).unwrap();
-    let lock = open_regular(&dir.path().join("org-view.jsonl.lock")).unwrap();
+    let lock = open_regular(&dir.path().join("peregrine.jsonl.lock")).unwrap();
     let guard = LogLock::try_acquire(&lock, false).unwrap().unwrap();
     let disk = DiskLog::start_with(dir.path().to_owned(), 2000, 1);
     let entry = LogEntry {
@@ -441,7 +441,7 @@ fn hard_bound_uses_the_existing_queue_drop_accounting() {
         disk.shutdown(Duration::from_secs(2)),
         ShutdownReport::default()
     );
-    let dropped: u64 = [FILE_NAME, "org-view.jsonl.1"]
+    let dropped: u64 = [FILE_NAME, "peregrine.jsonl.1"]
         .iter()
         .flat_map(|name| {
             std::fs::read_to_string(dir.path().join(name))
@@ -454,7 +454,7 @@ fn hard_bound_uses_the_existing_queue_drop_accounting() {
         })
         .sum();
     assert!(dropped >= 2, "reported {dropped} dropped records");
-    for name in [FILE_NAME, "org-view.jsonl.1"] {
+    for name in [FILE_NAME, "peregrine.jsonl.1"] {
         assert!(std::fs::metadata(dir.path().join(name)).unwrap().len() <= 4000);
     }
 }
@@ -581,7 +581,7 @@ fn stale_writer_reopens_after_two_peer_rotations() {
     drop(b);
     ta.join().unwrap();
     tb.join().unwrap();
-    let retained = [FILE_NAME, "org-view.jsonl.1"]
+    let retained = [FILE_NAME, "peregrine.jsonl.1"]
         .iter()
         .map(|name| std::fs::read_to_string(dir.path().join(name)).unwrap_or_default())
         .collect::<String>();
@@ -594,7 +594,7 @@ fn stale_writer_reopens_after_two_peer_rotations() {
     ] {
         assert!(retained.contains(line), "missing {line}: {retained}");
     }
-    for name in [FILE_NAME, "org-view.jsonl.1"] {
+    for name in [FILE_NAME, "peregrine.jsonl.1"] {
         assert!(std::fs::metadata(dir.path().join(name)).unwrap().len() <= 30);
     }
 }
@@ -622,7 +622,7 @@ fn rotation_contenders_keep_records_in_named_files() {
     barrier.wait();
     a.join().unwrap();
     b.join().unwrap();
-    let content = [FILE_NAME, "org-view.jsonl.1"]
+    let content = [FILE_NAME, "peregrine.jsonl.1"]
         .iter()
         .map(|name| std::fs::read_to_string(dir.path().join(name)).unwrap_or_default())
         .collect::<String>();

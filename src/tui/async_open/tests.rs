@@ -9,7 +9,7 @@ use std::{
 #[test]
 fn failed_open_returns_an_error_without_blocking_the_caller() {
     let link = FileLink {
-        path: PathBuf::from("/nonexistent/ov-async-open-test.rs"),
+        path: PathBuf::from("/nonexistent/pere-async-open-test.rs"),
         revision: None,
         line: None,
         search: None,
@@ -19,7 +19,7 @@ fn failed_open_returns_an_error_without_blocking_the_caller() {
     let deadline = Instant::now() + Duration::from_secs(2);
     loop {
         if let Some(result) = job.poll() {
-            assert!(matches!(result, Err(error) if error.contains("ov-async-open-test.rs")));
+            assert!(matches!(result, Err(error) if error.contains("pere-async-open-test.rs")));
             break;
         }
         assert!(Instant::now() < deadline, "open worker stopped responding");
@@ -57,7 +57,7 @@ fn automatic_source_open_detects_shebang_and_routes_document_cookie() {
 
 #[test]
 fn opened_source_has_its_first_syntax_viewport_ready() {
-    let path = std::env::temp_dir().join(format!("ov-syntax-open-{}.rs", std::process::id()));
+    let path = std::env::temp_dir().join(format!("pere-syntax-open-{}.rs", std::process::id()));
     std::fs::write(&path, "fn highlighted() { let value = 1; }\n").unwrap();
     let link = FileLink {
         path: path.clone(),
@@ -84,7 +84,7 @@ fn opened_source_has_its_first_syntax_viewport_ready() {
 
 #[test]
 fn prepared_mjs_mark_is_styled_at_its_restored_viewport() {
-    let path = std::env::temp_dir().join(format!("ov-mark-preview-{}.mjs", std::process::id()));
+    let path = std::env::temp_dir().join(format!("pere-mark-preview-{}.mjs", std::process::id()));
     let mut content = String::new();
     for index in 0..300 {
         content.push_str(&format!(
@@ -128,7 +128,7 @@ fn prepared_mjs_mark_is_styled_at_its_restored_viewport() {
 
 #[test]
 fn prepared_source_uses_exact_captured_bytes_after_deletion() {
-    let path = std::env::temp_dir().join(format!("ov-deleted-source-{}.rs", std::process::id()));
+    let path = std::env::temp_dir().join(format!("pere-deleted-source-{}.rs", std::process::id()));
     let text = "fn retained() {}\n";
     std::fs::write(&path, text).unwrap();
     let resource = crate::resource::ResourceData::from_file(text.as_bytes().to_vec(), None, &path);
@@ -166,7 +166,7 @@ fn prepared_source_uses_exact_captured_bytes_after_deletion() {
 
 #[test]
 fn captured_source_does_not_hide_other_metadata_errors() {
-    let root = std::env::temp_dir().join(format!("ov-unreadable-source-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("pere-unreadable-source-{}", std::process::id()));
     let parent = root.join("parent");
     std::fs::create_dir_all(&parent).unwrap();
     let path = parent.join("code.rs");

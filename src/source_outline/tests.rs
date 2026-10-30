@@ -162,7 +162,7 @@ fn json_keys_with_escaped_controls_become_safe_labels() {
 /// Runs `body` in a child process (this executable run again on `test`),
 /// where a stack overflow aborts the child and fails the parent.
 fn in_child_process(test: &str, body: impl FnOnce()) {
-    const CHILD: &str = "OV_OUTLINE_DEEP_CHILD";
+    const CHILD: &str = "PERE_OUTLINE_DEEP_CHILD";
     if std::env::var_os(CHILD).is_some() {
         body();
         return;
@@ -276,7 +276,7 @@ fn json_outline_uses_container_paths_and_named_array_entries() {
 
 #[test]
 fn toml_outline_nests_tables_and_exposes_keys() {
-    let source = b"title = \"demo\"\n[package]\nname = \"ov\"\n[package.metadata]\nmode = \"fast\"\n[[package.items]]\nname = \"first\"\nvalue = 2\n";
+    let source = b"title = \"demo\"\n[package]\nname = \"pere\"\n[package.metadata]\nmode = \"fast\"\n[[package.items]]\nname = \"first\"\nvalue = 2\n";
     let symbols = parse(Path::new("Cargo.toml"), source);
     let labels: Vec<_> = symbols.iter().map(|symbol| symbol.label.as_str()).collect();
     assert_eq!(
@@ -313,20 +313,20 @@ fn toml_quoted_table_key_keeps_its_dot() {
 
 #[test]
 fn elisp_outline_indexes_top_level_and_grouped_definitions() {
-    let source = b"(defcustom ov-theme 'dark \"Theme.\")\n(progn\n  (defun ov-open (file) file)\n  (defvar ov-cache nil))\n(use-package consult :ensure t)\n";
-    let symbols = parse(Path::new("ov.el"), source);
+    let source = b"(defcustom pere-theme 'dark \"Theme.\")\n(progn\n  (defun pere-open (file) file)\n  (defvar pere-cache nil))\n(use-package consult :ensure t)\n";
+    let symbols = parse(Path::new("pere.el"), source);
     let labels: Vec<_> = symbols.iter().map(|symbol| symbol.label.as_str()).collect();
     assert_eq!(
         labels,
         [
-            "defcustom ov-theme",
-            "defun ov-open",
-            "defvar ov-cache",
+            "defcustom pere-theme",
+            "defun pere-open",
+            "defvar pere-cache",
             "use-package consult"
         ],
         "{symbols:?}"
     );
-    assert_eq!(resolve_target(&symbols, "symbol:ov-open"), Ok(Some(3)));
+    assert_eq!(resolve_target(&symbols, "symbol:pere-open"), Ok(Some(3)));
 }
 
 #[test]
@@ -623,7 +623,7 @@ fn peak_resident_kib() -> usize {
 /// that holds nothing else (the test executable run again on this test).
 #[test]
 fn a_large_source_is_parsed_in_pieces_so_its_tree_stays_small() {
-    const CHILD: &str = "OV_OUTLINE_PEAK_CHILD";
+    const CHILD: &str = "PERE_OUTLINE_PEAK_CHILD";
     let source_len = 8 << 20;
     if std::env::var_os(CHILD).is_some() {
         let item = "pub struct S<T> { pub v: T }\nimpl<T> S<T> {\n    pub fn get(&self) -> &T { &self.v }\n}\npub fn run(x: usize) -> usize { let y = x * 2; y + 1 }\n";

@@ -174,8 +174,8 @@ fn unmatched_index_rows_do_not_allocate_per_record() {
 #[test]
 #[ignore]
 fn ctags_cost() {
-    let rows = std::env::var("OV_CTAGS_ROWS").map_or(10000, |v| v.parse().unwrap());
-    let rounds = std::env::var("OV_CTAGS_ROUNDS").map_or(100, |v| v.parse().unwrap());
+    let rows = std::env::var("PERE_CTAGS_ROWS").map_or(10000, |v| v.parse().unwrap());
+    let rounds = std::env::var("PERE_CTAGS_ROUNDS").map_or(100, |v| v.parse().unwrap());
     let fixture = FixtureDir::new(&[("defs.txt", b"  alpha\n"), ("tags", b"")]);
     let mut index = "unrelated\tunused.txt\t1\n".repeat(rows);
     index.push_str("alpha\tdefs.txt\t1\n");

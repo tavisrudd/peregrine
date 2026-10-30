@@ -2,7 +2,7 @@
 
 Small files to try the viewer's features by hand. Each file starts with a short
 paragraph saying what it shows and which keys to try. Run the commands from the
-repository root, with =ov= (or =org-view=) on =PATH=; the key tables are in
+repository root, with =pere= (or =peregrine=) on =PATH=; the key tables are in
 the README.
 
 * Startup visibility
@@ -14,9 +14,9 @@ Files: [[file-rev:167fba1:examples/startup/overview.org][overview.org]], [[file-
 Open one (each word has its own file):
 
 #+begin_src sh
-ov examples/startup/overview.org
-ov examples/startup/show3levels.org
-ov examples/startup/visibility.org
+pere examples/startup/overview.org
+pere examples/startup/show3levels.org
+pere examples/startup/visibility.org
 #+end_src
 
 | Key                     | Try                                               |
@@ -34,8 +34,8 @@ theme, and a broken file whose mistakes are reported once in =*log*=.
 Files: [[file-rev:167fba1:examples/faces/faces.toml][faces.toml]], [[file-rev:167fba1:examples/faces/broken.toml][broken.toml]], [[file-rev:167fba1:examples/faces/sample.org][sample.org]].
 
 #+begin_src sh
-OV_FACES=examples/faces/faces.toml ov examples/faces/sample.org
-OV_FACES=examples/faces/broken.toml ov examples/faces/sample.org
+PERE_FACES=examples/faces/faces.toml pere examples/faces/sample.org
+PERE_FACES=examples/faces/broken.toml pere examples/faces/sample.org
 #+end_src
 
 | Key                                   | Try                                       |
@@ -52,7 +52,7 @@ typed.
 Files: [[file-rev:167fba1:examples/markdown/literals.md][literals.md]].
 
 #+begin_src sh
-ov examples/markdown/literals.md
+pere examples/markdown/literals.md
 #+end_src
 
 Try =t= for the outline, =RET= or a click on a link, =b= to come back, and
@@ -66,7 +66,7 @@ source blocks with emoji, checkboxes and drawers.
 Files: [[file-rev:167fba1:examples/org-markup/markup.org][markup.org]].
 
 #+begin_src sh
-ov examples/org-markup/markup.org
+pere examples/org-markup/markup.org
 #+end_src
 
 Try =d= for drawers, and resize the window to watch the tables and source
@@ -79,7 +79,7 @@ words wider than the screen, and long list items, best at phone width.
 Files: [[file-rev:167fba1:examples/phone/long-headings.org][long-headings.org]].
 
 #+begin_src sh
-ov examples/phone/long-headings.org
+pere examples/phone/long-headings.org
 #+end_src
 
 Open it in a 54 column window. Try =t= for the tree and =M-t= for heading
@@ -92,8 +92,8 @@ symbol outline of a Rust and a Python file.
 Files: [[file-rev:167fba1:examples/source/comments.rs][comments.rs]], [[file-rev:167fba1:examples/source/comments.py][comments.py]].
 
 #+begin_src sh
-ov examples/source/comments.rs
-ov examples/source/comments.py
+pere examples/source/comments.rs
+pere examples/source/comments.py
 #+end_src
 
 | Key   | Try                                   |
@@ -110,7 +110,7 @@ Run it from a checkout of this repository, because the hashes are its commits.
 Files: [[file-rev:167fba1:examples/commits/commits.md][commits.md]].
 
 #+begin_src sh
-ov examples/commits/commits.md
+pere examples/commits/commits.md
 #+end_src
 
 Click a hash, then try =t= for the outline (Summary, Stats, Files, hunks),
@@ -123,7 +123,7 @@ past a screen and to give the pickers something to filter.
 Files: [[file-rev:167fba1:examples/marks-and-search/notebook.org][notebook.org]].
 
 #+begin_src sh
-ov examples/marks-and-search/notebook.org
+pere examples/marks-and-search/notebook.org
 #+end_src
 
 | Key   | Try                                                   |

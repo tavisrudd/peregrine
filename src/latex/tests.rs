@@ -107,7 +107,7 @@ fn deep_optional_root() -> String {
 
 #[test]
 fn deep_optional_arguments_fall_back_in_a_child_process() {
-    const CHILD: &str = "OV_TEST_DEEP_OPTIONAL_MATH_CHILD";
+    const CHILD: &str = "PERE_TEST_DEEP_OPTIONAL_MATH_CHILD";
     if std::env::var_os(CHILD).is_some() {
         let body = deep_optional_root();
         let expected = render(&body);

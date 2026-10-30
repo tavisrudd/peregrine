@@ -318,7 +318,7 @@ fn cursor_command_recovers_point_below_viewport_with_one_publication() {
 fn automatic_action_preview_publishes_cursor_replay_before_details_are_ready() {
     // Wake delivery is process-wide. Isolate this check from other tests that
     // legitimately consume or produce wakes on their own worker threads.
-    const CHILD: &str = "OV_TEST_IDLE_INSPECTION_WAKE";
+    const CHILD: &str = "PERE_TEST_IDLE_INSPECTION_WAKE";
     if std::env::var_os(CHILD).is_none() {
         let output = std::process::Command::new(std::env::current_exe().unwrap())
             .args([

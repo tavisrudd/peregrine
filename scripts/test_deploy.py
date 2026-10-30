@@ -10,7 +10,7 @@ import tempfile
 import unittest
 
 REPO = Path(__file__).resolve().parent.parent
-URL = "git+file:///srv/org-view?ref=main"
+URL = "git+file:///srv/peregrine?ref=main"
 
 
 class DeployTests(unittest.TestCase):
@@ -26,7 +26,7 @@ class DeployTests(unittest.TestCase):
         self.temp.cleanup()
 
     def _nix_stub(self, original_url: str) -> None:
-        listing = json.dumps({"elements": {"org-view": {"originalUrl": original_url}}})
+        listing = json.dumps({"elements": {"peregrine": {"originalUrl": original_url}}})
         stub = self.tools / "nix"
         stub.write_text(
             "#!/usr/bin/env bash\n"
@@ -37,7 +37,7 @@ class DeployTests(unittest.TestCase):
 
     def _deploy(self, *extra: str) -> subprocess.CompletedProcess[str]:
         env = dict(os.environ, PATH=f"{self.tools}:{os.environ['PATH']}")
-        env.pop("OV_BUILD_LOCK", None)
+        env.pop("PERE_BUILD_LOCK", None)
         return subprocess.run(
             ["make", "-C", str(REPO), "deploy", f"BUILD_LOCK={self.lock}",
              f"DEPLOY_URL={URL}", *extra],
@@ -54,7 +54,7 @@ class DeployTests(unittest.TestCase):
         self.assertEqual(
             self._log(),
             ["profile list --json",
-             "profile upgrade --cores 6 --max-jobs 1 org-view"],
+             "profile upgrade --cores 6 --max-jobs 1 peregrine"],
         )
         self.assertTrue(self.lock.parent.is_dir())
 
@@ -63,11 +63,11 @@ class DeployTests(unittest.TestCase):
         result = self._deploy("DEPLOY_CORES=2", "DEPLOY_MAX_JOBS=3")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(
-            self._log()[-1], "profile upgrade --cores 2 --max-jobs 3 org-view"
+            self._log()[-1], "profile upgrade --cores 2 --max-jobs 3 peregrine"
         )
 
     def test_refuses_unqualified_url(self) -> None:
-        self._nix_stub("git+file:///srv/org-view")
+        self._nix_stub("git+file:///srv/peregrine")
         result = self._deploy()
         self.assertNotEqual(result.returncode, 0)
         self.assertIn(URL, result.stderr)
@@ -82,7 +82,7 @@ class DeployTests(unittest.TestCase):
         expected = f"git+file://{Path(common).parent}?ref=main"
         self._nix_stub("git+file:///elsewhere?ref=main")
         env = dict(os.environ, PATH=f"{self.tools}:{os.environ['PATH']}",
-                   OV_BUILD_LOCK=str(self.lock))
+                   PERE_BUILD_LOCK=str(self.lock))
         result = subprocess.run(
             ["make", "-C", str(REPO), "deploy"],
             env=env, capture_output=True, text=True, timeout=60,

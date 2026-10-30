@@ -1,5 +1,5 @@
 //! The terminal presenter: the only code that writes to the terminal. It
-//! stages a drawn canvas in an `ov_render::FrameComposer`, diffs its cells
+//! stages a drawn canvas in an `pere_render::FrameComposer`, diffs its cells
 //! against what the terminal last showed, and encodes the changed cells
 //! inside a synchronized update. Canvas cells hold no control characters or
 //! escape sequences: the canvas decodes styled text when it is written.
@@ -15,7 +15,7 @@ use crossterm::{
     queue,
     terminal::{self, Clear, ClearType},
 };
-use ov_render::{FrameComposer, StyledCell};
+use pere_render::{FrameComposer, StyledCell};
 #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
 use std::os::fd::AsRawFd;
 use std::{
@@ -765,7 +765,7 @@ impl ScreenPresenter {
     /// C760 can report terminal-shifted output here before recording the
     /// newly painted gap. Real paint wins where the two sources overlap.
     #[allow(dead_code)] // Admission hook for C760; no terminal shifting exists yet.
-    pub(super) fn record_shifted_damage(&mut self, region: ov_render::Rect) {
+    pub(super) fn record_shifted_damage(&mut self, region: pere_render::Rect) {
         if let Some(overlay) = self.damage.as_deref_mut() {
             if overlay.mode != DamageMode::Off {
                 overlay.now = Instant::now();
@@ -1424,7 +1424,7 @@ impl DamageOverlay {
         }
     }
 
-    fn staged_damage(&mut self, canvas: &Canvas, spans: &[ov_render::Rect]) {
+    fn staged_damage(&mut self, canvas: &Canvas, spans: &[pere_render::Rect]) {
         let area = self.size.0.saturating_mul(self.size.1);
         let staged = spans.iter().fold(0usize, |count, span| {
             count.saturating_add(span.width.saturating_mul(span.height))
@@ -1448,14 +1448,14 @@ impl DamageOverlay {
                     to += 1;
                 }
                 self.mark(
-                    ov_render::Rect::new(from, y, to - from, 1),
+                    pere_render::Rect::new(from, y, to - from, 1),
                     DamageKind::Paint,
                 );
             }
         }
     }
 
-    fn mark(&mut self, rect: ov_render::Rect, kind: DamageKind) {
+    fn mark(&mut self, rect: pere_render::Rect, kind: DamageKind) {
         let (width, height) = self.size;
         for y in rect.y.min(height)..rect.y.saturating_add(rect.height).min(height) {
             for x in rect.x.min(width)..rect.x.saturating_add(rect.width).min(width) {
@@ -1497,7 +1497,7 @@ impl FrameDecoration for DamageOverlay {
         }
         if self.mode == DamageMode::Differ && !self.full_repaint {
             self.mark(
-                ov_render::Rect::new(from, row, to - from, 1),
+                pere_render::Rect::new(from, row, to - from, 1),
                 DamageKind::Paint,
             );
         }
@@ -1520,7 +1520,7 @@ impl FrameDecoration for DamageOverlay {
         if self.full_repaint && self.mode != DamageMode::Off {
             // Frame convention: the echo is last, the bottom modeline above it.
             self.mark(
-                ov_render::Rect::new(0, self.size.1.saturating_sub(2), self.size.0, 1),
+                pere_render::Rect::new(0, self.size.1.saturating_sub(2), self.size.0, 1),
                 DamageKind::Paint,
             );
         }
@@ -1547,7 +1547,7 @@ impl FrameDecoration for DamageOverlay {
             canvas.encode_background(cell, None, &mut self.base);
             let end = self.base.len();
             let glyph = end - canvas.glyph(cell, &mut scratch).map_or(0, str::len);
-            let reversed = cell.attrs & ov_render::Face::REVERSE != 0;
+            let reversed = cell.attrs & pere_render::Face::REVERSE != 0;
             let color = if reversed { cell.fg } else { cell.bg };
             *appearance = DamageCell {
                 start,

@@ -149,7 +149,7 @@ impl TraceCapture {
                     crate::event_trace::Phase::WorkerTask,
                 );
                 crate::event_trace::attribute(
-                    "ov.task.name",
+                    "pere.task.name",
                     crate::event_trace::AttributeValue::Text(label),
                 );
                 span
@@ -733,19 +733,20 @@ impl ServiceChild {
     }
 }
 
-/// Thread names are `ov-` and the label in kebab case, so a panic report or
+/// The prefix every viewer thread name starts with.
+const THREAD_PREFIX: &str = "pere-";
+
+/// Thread names are `pere-` and the label in kebab case, so a panic report or
 /// `top -H` names the job.
 pub(crate) fn thread_name(label: &str) -> String {
-    let mut name = String::with_capacity(label.len() + 3);
+    let mut name = String::with_capacity(THREAD_PREFIX.len() + label.len());
     normalized_thread_name(label, |byte| name.push(byte as char));
     name
 }
 
 /// Emits the shared normalized name without requiring an owned result.
 fn normalized_thread_name(label: &str, mut emit: impl FnMut(u8)) {
-    emit(b'o');
-    emit(b'v');
-    emit(b'-');
+    THREAD_PREFIX.bytes().for_each(&mut emit);
     let mut previous_hyphen = true;
     for ch in label.chars() {
         if ch.is_ascii_alphanumeric() {
@@ -771,7 +772,7 @@ pub(crate) fn thread_name_prefix(label: &str, output: &mut [u8]) -> usize {
 }
 
 /// Runs finite detached `work` on a pool thread, which carries the name
-/// `name` (`ov-…`) while it runs. Every thread the viewer starts has a name,
+/// `name` (`pere-…`) while it runs. Every thread the viewer starts has a name,
 /// so panic reports and `top -H` identify it. Work with a result or a
 /// cancellation token uses [`WorkerJob`] instead.
 pub(crate) fn spawn_named(name: &'static str, work: impl FnOnce() + Send + 'static) {
@@ -831,7 +832,7 @@ pub(crate) fn restore_child_affinity(command: &mut Command) {
     let _ = command;
 }
 
-/// Starts a thread of its own named `name` (`ov-…`), for work that lives as
+/// Starts a thread of its own named `name` (`pere-…`), for work that lives as
 /// long as something the session keeps, such as the reader of a language
 /// server connection. A pool thread would stay taken for that whole time.
 pub(crate) fn spawn_dedicated(name: &str, work: impl FnOnce() + Send + 'static) {
@@ -994,7 +995,7 @@ fn run_command_with_policy(
     let spawned = child.0.as_mut().expect("child was just spawned");
     let stdout = spawned.stdout.take().map(|pipe| {
         spawn_pipe_reader(
-            "ov-pipe-stdout",
+            "pere-pipe-stdout",
             pipe,
             policy.stdout,
             Arc::clone(&stdout_state),
@@ -1003,7 +1004,7 @@ fn run_command_with_policy(
     });
     let stderr = spawned.stderr.take().map(|pipe| {
         spawn_pipe_reader(
-            "ov-pipe-stderr",
+            "pere-pipe-stderr",
             pipe,
             Some(policy.stderr),
             Arc::clone(&stderr_state),
@@ -1011,7 +1012,7 @@ fn run_command_with_policy(
         )
     });
     if let (Some(input), Some(mut pipe)) = (input, spawned.stdin.take()) {
-        submit_named(Lane::Io, "ov-pipe-stdin", move || {
+        submit_named(Lane::Io, "pere-pipe-stdin", move || {
             // A child that exits early closes the pipe; that is its answer.
             let _ = pipe.write_all(&input);
         })?;

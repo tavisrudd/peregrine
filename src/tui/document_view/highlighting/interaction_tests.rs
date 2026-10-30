@@ -137,7 +137,7 @@ fn styling_admission_collects_code_without_idle_collection() {
     assert!(!app.waiting_for_code_highlighting());
     let block = app.view.code_blocks[0];
     let styled = app.highlighted_code_line(block.start_row + 1).unwrap();
-    assert!(ov_text::strip_ansi(styled).contains("fn example() {}"));
+    assert!(pere_text::strip_ansi(styled).contains("fn example() {}"));
 }
 
 #[test]

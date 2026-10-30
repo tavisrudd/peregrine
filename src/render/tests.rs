@@ -31,7 +31,7 @@ fn outline_rows_share_renderer_literals_width_and_id_style() {
     assert_eq!(rows.offsets, [0]);
     assert_eq!(rows.levels, [1]);
     let row = rows.lines.first().unwrap();
-    let plain = ov_text::strip_ansi(row);
+    let plain = pere_text::strip_ansi(row);
     assert!(plain.contains("*x*"), "{plain:?}");
     assert!(plain.ends_with("  [node]"), "{plain:?}");
 }
@@ -80,7 +80,7 @@ fn outline_rows_leave_out_the_title_cut() {
         KeywordMarkers::Off,
         None,
     );
-    let plain = ov_text::strip_ansi(&rows.lines[0]);
+    let plain = pere_text::strip_ansi(&rows.lines[0]);
     assert!(plain.contains("TODO"), "{plain:?}");
     assert!(plain.contains("*x*"), "{plain:?}");
     assert!(plain.contains("tag"), "{plain:?}");
@@ -669,7 +669,7 @@ fn plain_print_has_none_of_the_terminal_decorations() {
     let markdown = [
         crate::test_fixtures::fixture!("README.md"),
         crate::test_fixtures::fixture!("AGENTS.md"),
-        crate::test_fixtures::fixture!("crates/ov-render/README.md"),
+        crate::test_fixtures::fixture!("crates/pere-render/README.md"),
         crate::test_fixtures::fixture!("docs/performance-review-2026-09-26.md"),
         crate::test_fixtures::fixture!("docs/viewport-performance-2026-09-26.md"),
         crate::test_fixtures::fixture!("examples/markdown/literals.md"),
@@ -844,7 +844,7 @@ fn plain_keeps_every_markdown_escape_of_the_corpus() {
     let markdown = [
         crate::test_fixtures::fixture!("README.md"),
         crate::test_fixtures::fixture!("AGENTS.md"),
-        crate::test_fixtures::fixture!("crates/ov-render/README.md"),
+        crate::test_fixtures::fixture!("crates/pere-render/README.md"),
         crate::test_fixtures::fixture!("docs/performance-review-2026-09-26.md"),
         crate::test_fixtures::fixture!("docs/viewport-performance-2026-09-26.md"),
         crate::test_fixtures::fixture!("examples/commits/commits.md"),
@@ -1050,7 +1050,7 @@ fn plain_keeps_link_targets_and_anchors() {
 /// Supervised workers can also check live, uncommitted card text without
 /// copying it into their branch or changing the shared fixture owner.
 fn for_plain_org_corpus(mut check: impl FnMut(&str, &str)) {
-    if let Some(root) = std::env::var_os("OV_RENDER_TEST_CORPUS_ROOT") {
+    if let Some(root) = std::env::var_os("PERE_RENDER_TEST_CORPUS_ROOT") {
         let root = std::path::PathBuf::from(root);
         assert!(
             root.is_dir(),
@@ -1345,7 +1345,7 @@ fn javascript_org_source_block_highlights_without_regex_panic() {
 fn wrapping_inside_a_styled_span_adds_no_space_or_word() {
     let source = "* T\nalpha *bold words that keep going past the edge* beta\ngamma delta epsilon zeta eta theta\n";
     let view = render_view(source, 24, true, &Folds::new(), false);
-    let plain: Vec<String> = view.text.lines().map(ov_text::strip_ansi).collect();
+    let plain: Vec<String> = view.text.lines().map(pere_text::strip_ansi).collect();
     for row in &plain[1..] {
         assert!(
             row.starts_with("  ") && !row.starts_with("   "),
@@ -1722,7 +1722,7 @@ fn multiline_org_links_keep_labels_targets_and_source_rows() {
             );
             let reference = super::render_reference(&input);
             assert_eq!(view.text, reference.text);
-            let plain = ov_text::strip_ansi(&view.text);
+            let plain = pere_text::strip_ansi(&view.text);
             let words = plain
                 .split_whitespace()
                 .filter(|word| *word != "↪")
@@ -2071,7 +2071,7 @@ fn multiline_org_links_keep_supported_label_markup_and_plain_syntax() {
             ParagraphLayout::for_mode(&ORG_MODE),
             LiteralView::NONE,
         );
-        let plain = ov_text::strip_ansi(&colored.text);
+        let plain = pere_text::strip_ansi(&colored.text);
         assert!(!plain.contains("[["));
         assert!(plain.contains("Reference"));
         assert!(plain.contains("inline_text"));
@@ -2114,8 +2114,8 @@ fn multiline_org_links_normalize_indented_joins_like_single_line_labels() {
             let actual = render(multiline);
             let expected = render(single_line);
             assert_eq!(
-                ov_text::strip_ansi(&actual.text),
-                ov_text::strip_ansi(&expected.text)
+                pere_text::strip_ansi(&actual.text),
+                pere_text::strip_ansi(&expected.text)
             );
             assert_eq!(actual.drawn.len(), if color { 2 } else { 0 });
             assert!(actual
@@ -2138,7 +2138,7 @@ fn multiline_org_links_keep_single_line_math_conversion() {
         ParagraphLayout::for_mode(&ORG_MODE),
         LiteralView::NONE,
     );
-    let text = ov_text::strip_ansi(&view.text);
+    let text = pere_text::strip_ansi(&view.text);
     assert!(text.contains("math x² second"), "{text}");
     assert_eq!(view.drawn.len(), 2);
     assert!(view
@@ -2185,7 +2185,7 @@ fn multiline_org_links_preserve_reference_fallback_and_literal_blocks() {
         ParagraphLayout::for_mode(&ORG_MODE),
         LiteralView::NONE,
     );
-    let text = ov_text::strip_ansi(&view.text);
+    let text = pere_text::strip_ansi(&view.text);
     assert!(text.contains("Before first second after."));
     assert!(text.contains("[[file:x][literal"));
     assert!(text.contains("label]]"));
@@ -2233,7 +2233,7 @@ fn multiline_org_list_links_keep_empty_first_fragment_and_indent() {
             ParagraphLayout::for_mode(&ORG_MODE),
             LiteralView::NONE,
         );
-        let text = ov_text::strip_ansi(&view.text);
+        let text = pere_text::strip_ansi(&view.text);
         assert!(!text.contains("[["));
         assert!(!text.contains("\n\n"));
         assert!(
@@ -2272,7 +2272,7 @@ fn multiline_org_links_drop_any_projected_literal_overlap() {
             literals.view(0..source.len()),
         );
         assert!(view.drawn.is_empty());
-        let text = ov_text::strip_ansi(&view.text);
+        let text = pere_text::strip_ansi(&view.text);
         assert!(text.contains("[[file:target][first"), "{text}");
         assert!(text.contains("second]]"));
     }
@@ -2425,7 +2425,7 @@ fn contents_hides_whitespace_only_heading_bodies() {
                 assert_eq!(actual.text, reference.text, "{path}, width {width}");
                 assert_eq!(actual.source_lines, reference.source_lines);
                 assert_eq!(actual.source_first_lines, reference.source_first_lines);
-                let plain = ov_text::strip_ansi(&actual.text);
+                let plain = pere_text::strip_ansi(&actual.text);
                 assert!(
                     plain.lines().all(|row| !row.trim().is_empty()),
                     "{path}, width {width}: {plain:?}"
@@ -2791,7 +2791,7 @@ fn timestamp_words_keep_calendar_forms_whole() {
                 let mut rows = super::WrapRows::default();
                 let mut out = String::new();
                 rows.wrap_into::<false>(&mut out, &text, width, false, super::Hang::Marker, true);
-                let plain = ov_text::strip_ansi(&out);
+                let plain = pere_text::strip_ansi(&out);
                 assert!(
                     plain.lines().any(|row| row.contains(date)),
                     "{width}: {plain}"
@@ -2800,7 +2800,7 @@ fn timestamp_words_keep_calendar_forms_whole() {
                 let words: Vec<_> = super::words(&text).collect();
                 assert!(words
                     .iter()
-                    .any(|word| ov_text::strip_ansi(word.text).contains(date)));
+                    .any(|word| pere_text::strip_ansi(word.text).contains(date)));
                 for word in words {
                     assert_eq!(word.width, super::visible_width(word.text));
                 }
@@ -2866,7 +2866,7 @@ fn timestamp_wraps_keep_source_lines_and_link_ownership() {
                 let reference = super::render_reference(&input);
                 assert_eq!(view.text, reference.text);
                 assert_eq!(view.source_lines, reference.source_lines);
-                let plain = ov_text::strip_ansi(&view.text);
+                let plain = pere_text::strip_ansi(&view.text);
                 let row = plain
                     .lines()
                     .position(|row| row.contains(date))
@@ -3335,7 +3335,7 @@ fn undescribed_custom_id_links_use_the_heading_title() {
 fn custom_id_labels_follow_validated_property_owners() {
     let source = "* Real\n:PROPERTIES:\n:CUSTOM_ID: shared\n:END:\n* Text impostor\n:CUSTOM_ID: shared\n* Fake\n#+begin_src org\n:CUSTOM_ID: shared\n#+end_src\nPlain :CUSTOM_ID: shared text.\nSee [[#shared]].\n";
     let view = render_view(source, 90, false, &Folds::new(), false);
-    let shown = ov_text::strip_ansi(&view.text);
+    let shown = pere_text::strip_ansi(&view.text);
     assert!(shown.contains("See Real."), "{shown}");
     assert!(!shown.contains("See Fake."), "{shown}");
     let followed =
@@ -3354,7 +3354,7 @@ fn custom_id_labels_follow_validated_property_owners() {
 fn duplicate_custom_id_labels_match_ambiguous_link_resolution() {
     let source = "* First\n:PROPERTIES:\n:CUSTOM_ID: duplicate\n:END:\n* Second\n:PROPERTIES:\n:CUSTOM_ID: duplicate\n:END:\nSee [[#duplicate]].\n";
     let view = render_view(source, 90, false, &Folds::new(), false);
-    let shown = ov_text::strip_ansi(&view.text);
+    let shown = pere_text::strip_ansi(&view.text);
     assert!(!shown.contains("See First."), "{shown}");
     assert!(!shown.contains("See Second."), "{shown}");
     assert!(shown.contains("duplicate"), "{shown}");
@@ -3421,7 +3421,7 @@ fn narrow_table_shares_width_by_content_not_equally() {
         .text
         .lines()
         .filter(|line| line.contains('│'))
-        .map(ov_text::strip_ansi)
+        .map(pere_text::strip_ansi)
         .collect();
     assert!(rows.iter().all(|line| visible_width(line) <= 30));
     let cells: Vec<Vec<&str>> = rows
@@ -3437,7 +3437,7 @@ fn narrow_table_shares_width_by_content_not_equally() {
 }
 
 fn assert_table_clipped(output: &str) {
-    let plain = ov_text::strip_ansi(output);
+    let plain = pere_text::strip_ansi(output);
     let rows: Vec<_> = plain.lines().collect();
     assert_eq!(rows.len(), 2, "{plain:?}");
     assert!(rows[0].contains('a'), "{plain:?}");
@@ -3956,17 +3956,17 @@ pub(super) fn drawer_face_chars(row: &str) -> Vec<(char, Option<faces::FaceStyle
             while let Some(code) = values.next() {
                 match code {
                     0 => face = faces::FaceStyle::default(),
-                    1 => face.attrs |= ov_render::Face::BOLD,
-                    2 => face.attrs |= ov_render::Face::DIM,
-                    3 => face.attrs |= ov_render::Face::ITALIC,
-                    4 => face.attrs |= ov_render::Face::UNDERLINE,
-                    7 => face.attrs |= ov_render::Face::REVERSE,
-                    9 => face.attrs |= ov_render::Face::STRIKE,
-                    22 => face.attrs &= !(ov_render::Face::BOLD | ov_render::Face::DIM),
-                    23 => face.attrs &= !ov_render::Face::ITALIC,
-                    24 => face.attrs &= !ov_render::Face::UNDERLINE,
-                    27 => face.attrs &= !ov_render::Face::REVERSE,
-                    29 => face.attrs &= !ov_render::Face::STRIKE,
+                    1 => face.attrs |= pere_render::Face::BOLD,
+                    2 => face.attrs |= pere_render::Face::DIM,
+                    3 => face.attrs |= pere_render::Face::ITALIC,
+                    4 => face.attrs |= pere_render::Face::UNDERLINE,
+                    7 => face.attrs |= pere_render::Face::REVERSE,
+                    9 => face.attrs |= pere_render::Face::STRIKE,
+                    22 => face.attrs &= !(pere_render::Face::BOLD | pere_render::Face::DIM),
+                    23 => face.attrs &= !pere_render::Face::ITALIC,
+                    24 => face.attrs &= !pere_render::Face::UNDERLINE,
+                    27 => face.attrs &= !pere_render::Face::REVERSE,
+                    29 => face.attrs &= !pere_render::Face::STRIKE,
                     39 => face.fg = None,
                     49 => face.bg = None,
                     38 | 48 => {
@@ -4274,7 +4274,7 @@ fn property_drawer_link_uses_normal_link_face_and_description() {
 
 fn org_rows(source: &str, width: usize) -> (String, Vec<String>) {
     let colored = render(source, width, true);
-    let plain = ov_text::strip_ansi(&colored);
+    let plain = pere_text::strip_ansi(&colored);
     assert_eq!(
         plain,
         render(source, width, false),
@@ -4329,7 +4329,7 @@ fn markdown_view(source: &str, width: usize) -> String {
 
 /// The trimmed, ANSI-stripped rows of Markdown `source` at 70 columns.
 fn markdown_rows(source: &str) -> Vec<String> {
-    ov_text::strip_ansi(&markdown_view(source, 70))
+    pere_text::strip_ansi(&markdown_view(source, 70))
         .lines()
         .map(|row| row.trim().to_owned())
         .collect()
@@ -4366,7 +4366,7 @@ fn markdown_link_labels_keep_literals_and_table_cells() {
                     ParagraphLayout::for_mode(&MARKDOWN_MODE).with_decorations(decorations),
                     document.literals().view(0..document.len()),
                 );
-                let plain = ov_text::strip_ansi(&view.text);
+                let plain = pere_text::strip_ansi(&view.text);
                 assert!(plain.contains("$x$ *a* _b_ λ"), "{plain}");
                 let pipe = if escapes == Escapes::Typed {
                     "a\\|b"
@@ -5102,7 +5102,7 @@ fn org_braced_scripts_render_and_bare_underscores_stay() {
     assert!(rows.iter().any(|row| row.contains("│ aⁿ │")), "{rows:?}");
     assert!(colored.contains(&format!("z{}Q\x1b[0m", super::ORG_SUPERSCRIPT_COLOR)));
     assert!(colored.contains(&format!("v{}α\x1b[0m", super::ORG_SUBSCRIPT_COLOR)));
-    let markdown = ov_text::strip_ansi(&markdown_view("x_{1} y^{2}\n", 80));
+    let markdown = pere_text::strip_ansi(&markdown_view("x_{1} y^{2}\n", 80));
     assert!(markdown.contains("x_{1} y^{2}"), "{markdown}");
 }
 
@@ -5117,7 +5117,7 @@ fn org_entities_render_as_glyphs() {
         "{rows:?}"
     );
     assert!(rows.iter().any(|row| row.contains("│ π │")), "{rows:?}");
-    let markdown = ov_text::strip_ansi(&markdown_view("A \\alpha here.\n", 80));
+    let markdown = pere_text::strip_ansi(&markdown_view("A \\alpha here.\n", 80));
     assert!(markdown.contains("\\alpha"), "{markdown}");
 }
 
@@ -5126,7 +5126,7 @@ const LONG_HEADING: &str =
 
 fn plain_rows(source: &str, width: usize) -> (super::RenderOutput, Vec<String>) {
     let view = render_view(source, width, true, &Folds::new(), false);
-    let rows = view.text.lines().map(ov_text::strip_ansi).collect();
+    let rows = view.text.lines().map(pere_text::strip_ansi).collect();
     (view, rows)
 }
 
@@ -5311,8 +5311,8 @@ fn wrapping_budget_keeps_the_full_prefix_for_words_and_styles() {
                     ..Default::default()
                 };
                 bounded.wrap(&text, width, false, super::Hang::Marker, true);
-                let actual: Vec<_> = bounded.rows().map(ov_text::strip_ansi).collect();
-                let expected: Vec<_> = full.rows().take(limit).map(ov_text::strip_ansi).collect();
+                let actual: Vec<_> = bounded.rows().map(pere_text::strip_ansi).collect();
+                let expected: Vec<_> = full.rows().take(limit).map(pere_text::strip_ansi).collect();
                 assert_eq!(actual, expected);
                 assert_eq!(bounded.ranges.len(), limit);
             }

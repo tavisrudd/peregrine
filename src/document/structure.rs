@@ -520,7 +520,7 @@ impl SourceFacts {
                             kind,
                             drawer: drawer_start,
                             value: if kind == PropertyKind::TodoState {
-                                ov_text::sanitize_label_owned(copy_text(value, &mut check)?)
+                                pere_text::sanitize_label_owned(copy_text(value, &mut check)?)
                             } else {
                                 copy_text(value, &mut check)?
                             },

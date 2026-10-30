@@ -19,7 +19,7 @@ def check(binary, root, width):
     path.write_text(original)
     faces = root / "faces.toml"
     faces.write_text('[faces]\norg-done = { fg = "#629c80" }\norg-todo-started = { fg = "#df8f40" }\n')
-    with Viewer(binary, [path], width, root, extra_env={"OV_FACES": str(faces)}) as viewer:
+    with Viewer(binary, [path], width, root, extra_env={"PERE_FACES": str(faces)}) as viewer:
         viewer.wait_for(lambda _: title(viewer) and title(viewer)[1].startswith("Title: STARTED Card review"),
                         "initial card title")
         row, _ = title(viewer)
@@ -53,7 +53,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, required=True)
     args = parser.parse_args()
-    scratch = Path.home() / ".cache/org-view/scratch"
+    scratch = Path.home() / ".cache/peregrine/scratch"
     scratch.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="card-mode-", dir=scratch) as name:
         for width in [100, 54]:

@@ -235,7 +235,7 @@ pub(crate) fn record_origin(origin: Origin) -> Option<EventId> {
     if let Some(name) = TASK_NAME.with(std::cell::Cell::get) {
         event_trace::emit(Record::Attribute {
             context: Context::root(id),
-            key: "ov.task.name",
+            key: "pere.task.name",
             value: event_trace::AttributeValue::Text(name),
         });
     }

@@ -800,8 +800,8 @@ fn fallback_obeys_the_initiating_request_deadline() {
 }
 
 /// One sample per fresh test process. Supply an absolute db.zo or db.txt
-/// in OV_ZOXIDE_PROFILE_FILE. Optional OV_ZOXIDE_PROFILE_NOW fixes the
-/// frecency clock; OV_ZOXIDE_PROFILE_OUTPUT names a new file for raw ordered
+/// in PERE_ZOXIDE_PROFILE_FILE. Optional PERE_ZOXIDE_PROFILE_NOW fixes the
+/// frecency clock; PERE_ZOXIDE_PROFILE_OUTPUT names a new file for raw ordered
 /// paths. Source settings come from the ordinary captured zoxide inputs.
 /// Descriptor reads and settings capture are outside the measured phases.
 #[test]
@@ -811,23 +811,23 @@ fn native_database_profile() {
     use std::io::Write;
 
     let path = PathBuf::from(
-        std::env::var_os("OV_ZOXIDE_PROFILE_FILE")
-            .expect("OV_ZOXIDE_PROFILE_FILE must name an absolute database file"),
+        std::env::var_os("PERE_ZOXIDE_PROFILE_FILE")
+            .expect("PERE_ZOXIDE_PROFILE_FILE must name an absolute database file"),
     );
     assert!(
         path.is_absolute(),
-        "OV_ZOXIDE_PROFILE_FILE must be absolute"
+        "PERE_ZOXIDE_PROFILE_FILE must be absolute"
     );
     let format = match path.file_name().and_then(std::ffi::OsStr::to_str) {
         Some("db.zo") => Format::Binary,
         Some("db.txt") => Format::Text,
-        _ => panic!("OV_ZOXIDE_PROFILE_FILE must end in db.zo or db.txt"),
+        _ => panic!("PERE_ZOXIDE_PROFILE_FILE must end in db.zo or db.txt"),
     };
-    let now = std::env::var("OV_ZOXIDE_PROFILE_NOW")
+    let now = std::env::var("PERE_ZOXIDE_PROFILE_NOW")
         .map(|value| {
             value
                 .parse::<u64>()
-                .expect("OV_ZOXIDE_PROFILE_NOW must be an unsigned Unix epoch")
+                .expect("PERE_ZOXIDE_PROFILE_NOW must be an unsigned Unix epoch")
         })
         .unwrap_or_else(|_| {
             SystemTime::now()
@@ -835,7 +835,7 @@ fn native_database_profile() {
                 .unwrap()
                 .as_secs()
         });
-    let output = std::env::var_os("OV_ZOXIDE_PROFILE_OUTPUT").map(PathBuf::from);
+    let output = std::env::var_os("PERE_ZOXIDE_PROFILE_OUTPUT").map(PathBuf::from);
     let settings = Settings::capture();
     let permit = WorkerPermit::for_test();
     let bytes = read(&path, &permit).expect("profile database must be a bounded regular file");
@@ -865,14 +865,14 @@ fn native_database_profile() {
     if let Some(output) = output {
         assert!(
             output.is_absolute(),
-            "OV_ZOXIDE_PROFILE_OUTPUT must be absolute"
+            "PERE_ZOXIDE_PROFILE_OUTPUT must be absolute"
         );
         // Never overwrite an input database, including through an alias.
         let mut file = fs::OpenOptions::new()
             .write(true)
             .create_new(true)
             .open(output)
-            .expect("OV_ZOXIDE_PROFILE_OUTPUT must name a new writable file");
+            .expect("PERE_ZOXIDE_PROFILE_OUTPUT must name a new writable file");
         for path in &paths {
             file.write_all(path.to_str().expect("native UTF-8 destination").as_bytes())
                 .unwrap();
@@ -896,5 +896,5 @@ fn native_database_profile() {
         "exclude": exclude_phase,
         "eligible": eligible_phase,
     });
-    println!("OV_ZOXIDE_PROFILE_JSON={record}");
+    println!("PERE_ZOXIDE_PROFILE_JSON={record}");
 }

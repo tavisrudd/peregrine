@@ -1,4 +1,4 @@
-; Original org-view definition query for nushell/tree-sitter-nu 4f577aaa735154f934594b598a69ed7b1b707cf6.
+; Original peregrine definition query for nushell/tree-sitter-nu 4f577aaa735154f934594b598a69ed7b1b707cf6.
 ; Names and full declaration extents feed the shared navigation facts.
 
 [(decl_def unquoted_name: (cmd_identifier) @name)

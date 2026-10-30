@@ -181,7 +181,7 @@ pub(super) fn resolution_for(
                 MapContext::Custom(number) => {
                     trace::emit(Record::Attribute {
                         context: Context::root(id),
-                        key: "ov.keymap.context_id",
+                        key: "pere.keymap.context_id",
                         value: trace::AttributeValue::U64(u64::from(number)),
                     });
                     "context/custom"

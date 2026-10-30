@@ -112,11 +112,11 @@ def exercise(binary, root, width, suffix, protocol, interval_ms):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--binary", type=Path, default=Path("target/debug/org-view"))
+    parser.add_argument("--binary", type=Path, default=Path("target/debug/pere"))
     parser.add_argument("--interval-ms", type=float, action="append")
     parser.add_argument("--protocol", choices=("legacy", "kitty"), action="append")
     args = parser.parse_args()
-    scratch = Path.home() / ".cache/org-view/scratch"
+    scratch = Path.home() / ".cache/peregrine/scratch"
     scratch.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="arrow-motion-", dir=scratch) as temporary:
         root = Path(temporary)

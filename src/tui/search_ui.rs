@@ -1789,7 +1789,7 @@ pub(super) fn draw_line_result_occurrence(
             }
         }
     } else {
-        let ranges = matcher.ranges_from(&ov_text::strip_ansi(text), offset_chars);
+        let ranges = matcher.ranges_from(&pere_text::strip_ansi(text), offset_chars);
         canvas.patch_chars(row, &ranges, match_patch(false));
     }
     if let Some(spans) = options.selected_spans {

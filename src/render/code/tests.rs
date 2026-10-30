@@ -555,7 +555,7 @@ fn truncated_header_requires_complete_label_authority() {
             let source = format!("{opener}\nx\n#+end_src\n");
             let (mut cache, _) = rendered_block_cache(&source, 8, None);
             wait_for_cached_rows(&mut cache, &source);
-            let header = ov_text::strip_ansi(cache.line(&source, 0).unwrap());
+            let header = pere_text::strip_ansi(cache.line(&source, 0).unwrap());
             assert_glyph_header(&header, glyph, &label);
         }
         let mut joined = Joined::default();
@@ -746,8 +746,8 @@ fn source_blocks_take_the_themes_syntax_colours_on_every_path() {
     let nord_row = content_row(true);
     // The same text in other colours.
     assert_eq!(
-        ov_text::strip_ansi(&nord_row),
-        ov_text::strip_ansi(&default_row)
+        pere_text::strip_ansi(&nord_row),
+        pere_text::strip_ansi(&default_row)
     );
     assert_ne!(foregrounds(&nord_row), foregrounds(&default_row));
     assert!(foregrounds(&nord_row).len() > 2, "{nord_row:?}");
@@ -815,7 +815,7 @@ fn fenced_highlighter_belongs_to_the_highlighting_path() {
     }
     let coloured = cache.line(FENCED, 2).unwrap();
     let words = |row: &str| {
-        ov_text::strip_ansi(row)
+        pere_text::strip_ansi(row)
             .split_whitespace()
             .collect::<Vec<_>>()
             .join(" ")
@@ -848,12 +848,12 @@ fn bounded_block_content_matches_full_row_prefix() {
             assert_eq!(
                 actual
                     .iter()
-                    .map(|row| ov_text::strip_ansi(row))
+                    .map(|row| pere_text::strip_ansi(row))
                     .collect::<Vec<_>>(),
                 expected
                     .iter()
                     .take(limit)
-                    .map(|row| ov_text::strip_ansi(row))
+                    .map(|row| pere_text::strip_ansi(row))
                     .collect::<Vec<_>>(),
             );
             let text = actual.concat();

@@ -38,7 +38,7 @@ clircle, same-file and walkdir, and retains upstream cc for C grammar compilatio
 
 The browser xterm transport has no explicit capability signal for terminal
 scroll regions and retains ordinary row writes.
-The adapter declares through =OV_TERMINAL_FOCUS_PRESERVATION=in-page=
+The adapter declares through =PERE_TERMINAL_FOCUS_PRESERVATION=in-page=
 that its in-page terminal preserves guest cells across focus changes. This startup contract lets the shared presenter retain a
 compatible accepted image on focus; native terminals make no such promise.
 Resize, failed output and terminal release still revoke image authority.

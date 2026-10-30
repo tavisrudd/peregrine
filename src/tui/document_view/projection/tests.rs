@@ -713,7 +713,7 @@ fn retained_render_key_and_probe_hit_allocate_nothing() {
 #[test]
 #[ignore = "manual retained render size attribution"]
 fn retained_render_bytes() {
-    let path = std::env::var_os("OV_RENDER_FILE")
+    let path = std::env::var_os("PERE_RENDER_FILE")
         .map(std::path::PathBuf::from)
         .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("README.md"));
     let source = std::fs::read_to_string(&path).unwrap();

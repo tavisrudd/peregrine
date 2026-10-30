@@ -433,7 +433,7 @@ fn canonical_items_agree_with_rendered_generic_drawer_structure() {
         .any(|drawer| drawer.start < inner && inner < drawer.end && drawer.end <= after));
     let rendered =
         crate::render::render_view(section, 100, false, &crate::folds::Folds::new(), false);
-    let plain = ov_text::strip_ansi(&rendered.text);
+    let plain = pere_text::strip_ansi(&rendered.text);
     assert!(
         plain.contains("outer") && plain.contains("after"),
         "{plain}"

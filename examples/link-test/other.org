@@ -2,14 +2,14 @@
 
 * Introduction
 :PROPERTIES:
-:ID: ov-link-other-intro
+:ID: pere-link-other-intro
 :END:
 
 This is a second Org file.
 
 * Remote target
 :PROPERTIES:
-:ID: ov-link-remote
+:ID: pere-link-remote
 :CUSTOM_ID: remote-custom
 :END:
 

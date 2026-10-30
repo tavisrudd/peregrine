@@ -60,7 +60,7 @@ class MarkerViewer(Viewer):
         faces = root / "faces.toml"
         faces.write_text("[faces]\nhl-line = { bg = '#262626' }\n")
         arguments = [path, "--fps", fps] if fps else [path]
-        super().__init__(binary, arguments, width, root, extra_env={"OV_FACES": str(faces)})
+        super().__init__(binary, arguments, width, root, extra_env={"PERE_FACES": str(faces)})
 
     def _terminal_data(self, data: bytes) -> None:
         self.raw.extend(data)
@@ -285,7 +285,7 @@ def main() -> None:
         run(args.binary.resolve(), args.evidence_dir, widths, modes, args.frame_rate,
             args.fps, args.long_lines, args.truncate)
     else:
-        scratch = Path.home() / ".cache/org-view/scratch"
+        scratch = Path.home() / ".cache/peregrine/scratch"
         scratch.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(prefix="cursor-marker-", dir=scratch) as name:
             run(args.binary.resolve(), Path(name), widths, modes, args.frame_rate,

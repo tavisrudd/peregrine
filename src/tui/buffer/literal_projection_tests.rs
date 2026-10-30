@@ -180,7 +180,7 @@ fn word_wrapping_keeps_indentation_separate_from_source_proof() {
     let text: Vec<_> = line
         .rows
         .iter()
-        .map(|row| ov_text::strip_ansi(&row.text))
+        .map(|row| pere_text::strip_ansi(&row.text))
         .collect();
     assert_eq!(text, ["    alpha beta ", "gamma ", "delta ", "epsilon"]);
     assert_eq!(
@@ -189,12 +189,12 @@ fn word_wrapping_keeps_indentation_separate_from_source_proof() {
     );
     let mut original = String::new();
     for row in &line.rows {
-        original.push_str(&ov_text::strip_ansi(&row.text));
+        original.push_str(&pere_text::strip_ansi(&row.text));
         assert!(row.indent + crate::render::visible_width(&row.text) <= 16);
         for run in &row.positions {
             if run.kind == crate::render::provenance::Kind::Copied {
                 assert_eq!(
-                    &ov_text::strip_ansi(&row.text)[run.rendered.clone()],
+                    &pere_text::strip_ansi(&row.text)[run.rendered.clone()],
                     &raw[run.source.clone()]
                 );
             }
@@ -236,7 +236,7 @@ fn replacement_break_strategy_keeps_source_and_glyph_authority() {
     assert_eq!(
         line.rows
             .iter()
-            .map(|row| ov_text::strip_ansi(&row.text))
+            .map(|row| pere_text::strip_ansi(&row.text))
             .collect::<Vec<_>>(),
         ["a", "b", "c", "d", "efgh"]
     );
@@ -252,7 +252,7 @@ fn wrapped_indentation_is_capped_and_long_words_make_progress() {
             assert_eq!(
                 line.rows
                     .iter()
-                    .map(|row| ov_text::strip_ansi(&row.text))
+                    .map(|row| pere_text::strip_ansi(&row.text))
                     .collect::<String>(),
                 raw
             );
@@ -286,7 +286,7 @@ fn horizontal_slices_preserve_styles_unicode_tabs_and_proof() {
     ] {
         let row = line.slice_columns(from, width);
         assert!(row.indent + crate::render::visible_width(&row.text) <= width);
-        let shown = ov_text::strip_ansi(&row.text);
+        let shown = pere_text::strip_ansi(&row.text);
         for run in &row.positions {
             assert!(raw.is_char_boundary(run.source.start));
             assert!(raw.is_char_boundary(run.source.end));
@@ -306,7 +306,7 @@ fn horizontal_slices_preserve_styles_unicode_tabs_and_proof() {
     let wide = line.slice_columns(305, 6);
     assert_eq!(wide.indent, 1);
     assert_eq!(wide.columns.start, 306);
-    assert_eq!(ov_text::strip_ansi(&wide.text), "e\u{301}tail");
+    assert_eq!(pere_text::strip_ansi(&wide.text), "e\u{301}tail");
     assert_eq!(line.column_for_raw_byte(300, Affinity::Before), Some(300));
     assert_eq!(line.column_for_raw_byte(301, Affinity::After), Some(304));
     assert_eq!(
@@ -366,13 +366,13 @@ fn horizontal_slices_replay_style_changes_across_chunk_boundaries() {
 fn literal_positions_prove_wrapped_unicode_tabs_and_sanitized_controls() {
     use crate::render::provenance::Kind;
     let raw = "α界e\u{301}\t\u{80}\u{202e} tail\r";
-    let display = ov_text::sanitize_text(std::borrow::Cow::Borrowed(raw));
+    let display = pere_text::sanitize_text(std::borrow::Cow::Borrowed(raw));
     let styled = format!("\x1b[1m{display}\x1b[0m");
     for width in [1, 5, 54] {
         let line = LiteralLine::project_with_source(&styled, width, raw, &display);
         assert!(line.rows.iter().all(|row| !row.positions.is_empty()));
         for row in &line.rows {
-            let plain = ov_text::strip_ansi(&row.text);
+            let plain = pere_text::strip_ansi(&row.text);
             for run in &row.positions {
                 assert!(raw.is_char_boundary(run.source.start));
                 assert!(raw.is_char_boundary(run.source.end));
@@ -520,7 +520,7 @@ fn literal_hidden_source_preserves_copied_unicode_tabs_and_terminators() {
             .iter()
             .any(|run| run.kind == Kind::Copied && run.source.start == 0));
         for row in &line.rows {
-            let plain = ov_text::strip_ansi(&row.text);
+            let plain = pere_text::strip_ansi(&row.text);
             for run in row.positions.iter().filter(|run| run.kind == Kind::Copied) {
                 assert_eq!(&plain[run.rendered.clone()], &raw[run.source.clone()]);
             }
@@ -675,7 +675,7 @@ fn literal_rows_use_full_final_width_and_reserve_continuations() {
         let rows: Vec<_> = line
             .rows
             .iter()
-            .map(|row| ov_text::strip_ansi(&row.text))
+            .map(|row| pere_text::strip_ansi(&row.text))
             .collect();
         assert_eq!(rows, expected);
         for (index, row) in line.rows.iter().enumerate() {
@@ -690,14 +690,14 @@ fn literal_rows_keep_tabs_clusters_and_sgr_across_boundaries() {
     let plain: String = line
         .rows
         .iter()
-        .map(|row| ov_text::strip_ansi(&row.text))
+        .map(|row| pere_text::strip_ansi(&row.text))
         .collect();
     assert_eq!(plain, "a       表e\u{301}xy");
     assert_eq!(line.plain, plain);
     let mut canvas = super::super::canvas::Canvas::new(5, line.rows.len());
     for (index, row) in line.rows.iter().enumerate() {
         canvas.text(index, 0, &row.text, 5);
-        assert_eq!(canvas.row(index)[0].attrs, ov_render::Face::BOLD);
+        assert_eq!(canvas.row(index)[0].attrs, pere_render::Face::BOLD);
     }
     assert!(line
         .rows
@@ -706,7 +706,7 @@ fn literal_rows_keep_tabs_clusters_and_sgr_across_boundaries() {
     assert!(!line
         .rows
         .iter()
-        .any(|row| ov_text::strip_ansi(&row.text).starts_with('\u{301}')));
+        .any(|row| pere_text::strip_ansi(&row.text).starts_with('\u{301}')));
     assert_eq!(line.row_at_column(4), 1);
     for width in 0..=2 {
         let narrow = LiteralLine::project("表xyz", width);

@@ -3444,7 +3444,7 @@ fn load_buffer_text(
         let permit = WorkerPermit::current()
             .ok_or_else(|| io::Error::other("Historical loading requires a worker permit"))?;
         let bytes = historical_file_bytes(&permit, &link.path, revision)?;
-        if ov_text::looks_binary(&bytes) {
+        if pere_text::looks_binary(&bytes) {
             Err(io::Error::new(
                 io::ErrorKind::InvalidData,
                 format!("{} is a binary file", display_home_path(&link.path)),

@@ -76,7 +76,7 @@ fn generic_config_fallback_colors_tokens_and_preserves_exact_preview_text() {
     let rows: Vec<_> = chunk
         .rows
         .iter()
-        .map(|row| ov_text::strip_ansi(row))
+        .map(|row| pere_text::strip_ansi(row))
         .collect();
     assert_eq!(
         rows,
@@ -93,7 +93,7 @@ fn generic_config_fallback_colors_tokens_and_preserves_exact_preview_text() {
         &crate::worker::WorkerPermit::for_test(),
     )
     .unwrap();
-    assert_eq!(ov_text::strip_ansi(&excerpt), "name = \"quoted value\"");
+    assert_eq!(pere_text::strip_ansi(&excerpt), "name = \"quoted value\"");
     assert_eq!(excerpt, chunk.rows[1]);
 }
 
@@ -143,7 +143,7 @@ fn normalized_excerpt_text_falls_back_without_shifting_match_offsets() {
     );
     assert!(styled
         .as_ref()
-        .is_none_or(|value| ov_text::strip_ansi(value) == text));
+        .is_none_or(|value| pere_text::strip_ansi(value) == text));
 }
 
 #[test]
@@ -162,8 +162,8 @@ fn bounded_excerpts_keep_text_and_use_the_requested_syntax_theme() {
         &permit,
     )
     .unwrap();
-    assert_eq!(ov_text::strip_ansi(&default), source);
-    assert_eq!(ov_text::strip_ansi(&nord), source);
+    assert_eq!(pere_text::strip_ansi(&default), source);
+    assert_eq!(pere_text::strip_ansi(&nord), source);
     assert_ne!(default, nord);
     assert!(highlight_excerpt(&"x".repeat(1025), path, None, &permit).is_none());
     assert!(highlight_excerpt("first\nsecond", path, None, &permit).is_none());
@@ -260,7 +260,7 @@ fn embedded_chunked_rows(
 #[ignore = "manual cold source context attribution"]
 fn source_context_profile() {
     use std::hash::{Hash, Hasher};
-    let path = std::env::var("OV_CONTEXT_FILE").expect("OV_CONTEXT_FILE fixture");
+    let path = std::env::var("PERE_CONTEXT_FILE").expect("PERE_CONTEXT_FILE fixture");
     let source = std::fs::read(&path).unwrap();
     let total = source.split_inclusive(|byte| *byte == b'\n').count();
     let target = total * 2 / 3;
@@ -501,11 +501,11 @@ fn embedded_shell_regions_keep_yaml_and_source_text_intact() {
     assert_eq!(
         embedded
             .iter()
-            .map(|row| ov_text::strip_ansi(row))
+            .map(|row| pere_text::strip_ansi(row))
             .collect::<Vec<_>>(),
         expected
             .iter()
-            .map(|row| ov_text::strip_ansi(row))
+            .map(|row| pere_text::strip_ansi(row))
             .collect::<Vec<_>>(),
         "syntax composition preserves every source byte"
     );
@@ -628,8 +628,8 @@ fn embedded_unknown_syntax_uses_plain_body_style() {
         &[],
     );
     assert_eq!(
-        ov_text::strip_ansi(&plain[1]),
-        ov_text::strip_ansi(&base[1])
+        pere_text::strip_ansi(&plain[1]),
+        pere_text::strip_ansi(&base[1])
     );
     assert_ne!(
         plain[1], base[1],
@@ -653,11 +653,11 @@ fn embedded_python_preserves_tabs_unicode_and_crlf() {
     );
     assert_eq!(
         rows.iter()
-            .map(|row| ov_text::strip_ansi(row))
+            .map(|row| pere_text::strip_ansi(row))
             .collect::<Vec<_>>(),
         bat_rows(source.as_bytes(), path)
             .iter()
-            .map(|row| ov_text::strip_ansi(row))
+            .map(|row| pere_text::strip_ansi(row))
             .collect::<Vec<_>>()
     );
     assert_ne!(rows[1], rows[2]);
@@ -730,8 +730,8 @@ fn earlier_chunks_restart_from_checkpoints_without_reparsing() {
     let late = highlighter.highlight(8, true, true).unwrap().unwrap();
     let early = highlighter.highlight(2, true, true).unwrap().unwrap();
     assert_eq!(highlighter.parsed_lines, 10 * super::super::CHUNK);
-    assert!(ov_text::strip_ansi(&late.rows[0]).starts_with("let v1024 "));
-    assert!(ov_text::strip_ansi(&early.rows[0]).starts_with("let v256 "));
+    assert!(pere_text::strip_ansi(&late.rows[0]).starts_with("let v1024 "));
+    assert!(pere_text::strip_ansi(&early.rows[0]).starts_with("let v256 "));
     assert!(late.typed.unwrap().row(0).is_some());
 }
 
@@ -772,7 +772,7 @@ fn adjacent_approximate_chunks_continue_without_a_fresh_start() {
     let after_first = highlighter.parsed_lines;
     let below = highlighter.highlight_approximate(7, false).unwrap();
     assert_eq!(highlighter.parsed_lines - after_first, super::super::CHUNK);
-    assert!(ov_text::strip_ansi(&below.rows[0]).starts_with("let v896 "));
+    assert!(pere_text::strip_ansi(&below.rows[0]).starts_with("let v896 "));
     // A chunk that does not adjoin the last one starts afresh.
     let before_far = highlighter.parsed_lines;
     highlighter.highlight_approximate(5, false).unwrap();
@@ -831,7 +831,7 @@ fn mjs_uses_the_typescript_grammar() {
         .unwrap();
     let rows = highlighter.highlight(0, true, false).unwrap().unwrap().rows;
     assert!(rows[0].contains("\x1b["));
-    assert!(ov_text::strip_ansi(&rows[1]).contains("hello"));
+    assert!(pere_text::strip_ansi(&rows[1]).contains("hello"));
 }
 
 /// Tree-sitter rows for `source` in `path`'s mode, in the default
@@ -949,7 +949,7 @@ fn tree_sitter_approximate_rows_see_a_comment_opened_far_above() {
     let exact = exact_chunk(&assets, source.as_bytes(), path, 22);
     let lines: Vec<&str> = source.lines().skip(22 * super::super::CHUNK).collect();
     for (offset, row) in approximate.rows.iter().enumerate() {
-        assert_eq!(ov_text::strip_ansi(row), lines[offset], "row {offset}");
+        assert_eq!(pere_text::strip_ansi(row), lines[offset], "row {offset}");
     }
     // Lines 2,816 to 2,830 are inside the comment.
     for offset in 0..15 {
@@ -1043,7 +1043,7 @@ fn tree_sitter_retheme_restyles_rows_without_reparsing() {
             "the covering window was parsed again"
         );
         for (old, new) in before.rows.iter().zip(&after.rows) {
-            assert_eq!(ov_text::strip_ansi(old), ov_text::strip_ansi(new));
+            assert_eq!(pere_text::strip_ansi(old), pere_text::strip_ansi(new));
         }
         assert_ne!(before.rows, after.rows, "the new theme changed no colour");
     }
@@ -1090,7 +1090,7 @@ fn a_syntax_face_colours_its_captures_over_the_syntax_theme() {
     assert!(family[2].contains(&format!("{red}if")));
     assert!(family[2].contains(&format!("{red}return")));
     for (row, plain) in family.iter().zip(&plain) {
-        assert_eq!(ov_text::strip_ansi(row), ov_text::strip_ansi(plain));
+        assert_eq!(pere_text::strip_ansi(row), pere_text::strip_ansi(plain));
     }
     // A face that sets only an attribute keeps the theme's colour.
     let bold = rows(syntax_faces("syntax-string = { bold = true }"));
@@ -1112,7 +1112,7 @@ fn tree_sitter_rows_follow_syntect_line_rules() {
     let exact = exact_chunk(&assets, &source, path, 0);
     let strip = |rows: &[String]| {
         rows.iter()
-            .map(|row| ov_text::strip_ansi(row))
+            .map(|row| pere_text::strip_ansi(row))
             .collect::<Vec<_>>()
     };
     let mut window = tree_highlighter(&source, path, true);
@@ -1120,13 +1120,13 @@ fn tree_sitter_rows_follow_syntect_line_rules() {
     whole.install(Some(whole_runs(&source, path)));
     for rows in [window.rows(0, true).unwrap(), whole.rows(0, true).unwrap()] {
         assert_eq!(strip(&rows.rows), strip(&exact));
-        assert_eq!(ov_text::strip_ansi(&rows.rows[0]), "fn first() {}");
+        assert_eq!(pere_text::strip_ansi(&rows.rows[0]), "fn first() {}");
         assert!(rows.rows[0].contains("\x1b["), "the first row is coloured");
         assert!(
             !rows.rows[1].contains("\x1b[0m\x1b["),
             "a long row is one region"
         );
-        assert!(ov_text::strip_ansi(&rows.rows[2]).contains('\u{fffd}'));
+        assert!(pere_text::strip_ansi(&rows.rows[2]).contains('\u{fffd}'));
         assert!(rows.typed.unwrap().row(3).unwrap().runs.len() > 1);
     }
 }

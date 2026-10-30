@@ -4,13 +4,13 @@
 :LANE:     org-view
 :TODO_STATE: TODO
 :MODE:     CONTRACT
-:ORIGIN:   User request 2026-10-06: persistent ~/.local/state kill ring of 200 entries with context, an ov clips subcommand, C390 links stored there, M-w selection copy to follow
+:ORIGIN:   User request 2026-10-06: persistent ~/.local/state kill ring of 200 entries with context, an pere clips subcommand, C390 links stored there, M-w selection copy to follow
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 26e47d37-7f10-49f5-9750-b098d581a80f
 :ID: org:01a1126c-33e4-7444-8ba6-023bc1c2d04b
 :ADDED: [2026-10-06 Tue 11:14]
 :END:
-#+title: C391 — Persistent kill ring and ov clips
+#+title: C391 — Persistent kill ring and pere clips
 #+date: 2026-10-06
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
 
@@ -27,14 +27,14 @@ with =M-w= next ([[file:../C392/index.org][M-w region copy]]). The viewer never 
 ring is a history to browse and re-copy rather than a yank source.
 
 Storage:
-- =$XDG_STATE_HOME/org-view/kill-ring.jsonl=, else
-  =~/.local/state/org-view/kill-ring.jsonl=, the directory the =*log*= disk
+- =$XDG_STATE_HOME/peregrine/kill-ring.jsonl=, else
+  =~/.local/state/peregrine/kill-ring.jsonl=, the directory the =*log*= disk
   log already uses (=disk_log::state_dir=; share that helper instead of
   copying it). File mode 0600: copied text can be sensitive.
 - At most 200 entries, newest last. One JSON object per line, appended; when
   the file passes the limit, rewrite the newest 200 to a temporary file and
   rename it over the old one, under an advisory lock so concurrent viewers
-  and =ov clips= never lose or tear an entry.
+  and =pere clips= never lose or tear an entry.
 - An entry equal to the newest one is not stored again (Emacs's
   =kill-do-not-save-duplicates=).
 - Writes run off the UI thread through =WorkerJob=; a failed write shows an
@@ -53,9 +53,9 @@ Entry context:
 | =mode=   | Qualified major mode name (=core/org-mode=)                                     |
 | =pos=    | Line, and heading text and =ID= when known                                      |
 
-=ov clips=:
+=pere clips=:
 - On a non-TTY stdout, prints entries newest first, one per block with its
-  context line. =ov clips N= prints only entry N's text (=--raw= for the raw
+  context line. =pere clips N= prints only entry N's text (=--raw= for the raw
   form when present), so scripts can pipe it.
 - On a TTY, opens the clips picker below, standalone.
 - Inside the viewer the same picker is =core/yank-pop= on =M-y= (user
@@ -70,7 +70,7 @@ adapted to a viewer that cannot insert text:
 - A right-aligned annotation per candidate, like marginalia's: age, kind,
   and source (file name and line, or buffer name).
 - Live preview as the selection moves, through the shared picker preview:
-  where consult previews the insertion at point, ov previews the entry in
+  where consult previews the insertion at point, pere previews the entry in
   place, showing its full text, and its source location when the file is
   still there.
 - =RET= copies the entry through the same OSC 52 path as store-link and
@@ -91,16 +91,16 @@ store-link copy path becomes the ring's first producer through one shared
 =kill-new=-style function that takes the text and its context, writes the
 clipboard and appends to the ring. Gate: tests for append, trim at 200,
 duplicate suppression, concurrent appends from two processes, malformed or
-truncated lines skipped with a warning, raw/plain selection, the =ov clips=
+truncated lines skipped with a warning, raw/plain selection, the =pere clips=
 output forms; a real-terminal check of the picker at desktop and phone
 width with the copied text read back from tmux; README (subcommand, key,
 state file) and context docs.
 
-* TODO Persistent kill ring and ov clips
+* TODO Persistent kill ring and pere clips
 :PROPERTIES:
 :ID: org:01a1126c-33e4-7444-8ba6-023863695b67
 :ADDED: [2026-10-06 Tue 11:14]
 :END:
 
 Refine now that C390 has merged, then implement
-the store, the shared kill function, =ov clips= and the in-viewer picker.
+the store, the shared kill function, =pere clips= and the in-viewer picker.

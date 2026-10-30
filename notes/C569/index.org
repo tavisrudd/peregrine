@@ -109,7 +109,7 @@ the current working copy; the revision supplies a fallback.
   worker starts. Validate freshness on a worker and admit the exact returned
   resource identity; do not weaken freshness to avoid the I/O.
 - [[file-rev:6a9ea325:src/tui/file_picker.rs][FilePicker construction and picker_related_alt_root]] probe ancestor
-  directories and read =.ov-related-map= synchronously. Prepare the root policy
+  directories and read =.pere-related-map= synchronously. Prepare the root policy
   and provisional candidates together under worker authority.
 - [[file-rev:6a9ea325:src/tui/survey.rs][survey::save and write_guarded]] edit and reparse the source, canonicalize
   the path, compare disk bytes, and write and rename a temporary file while

@@ -450,7 +450,7 @@ dependencies = [
  "filedescriptor",
  "libc",
  "mio",
- "ov-input",
+ "pere-input",
  "parking_lot",
  "rustix",
  "signal-hook",
@@ -1097,7 +1097,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "org-view"
+name = "peregrine"
 version = "0.1.0"
 dependencies = [
  "base64",
@@ -1113,9 +1113,9 @@ dependencies = [
  "mimalloc",
  "num-traits",
  "orgize",
- "ov-input",
- "ov-render",
- "ov-text",
+ "pere-input",
+ "pere-render",
+ "pere-text",
  "proptest",
  "pulldown-cmark",
  "pulldown-latex",
@@ -1163,15 +1163,15 @@ dependencies = [
 ]
 
 [[package]]
-name = "ov-input"
+name = "pere-input"
 version = "0.1.0"
 
 [[package]]
-name = "ov-render"
+name = "pere-render"
 version = "0.1.0"
 
 [[package]]
-name = "ov-text"
+name = "pere-text"
 version = "0.1.0"
 
 [[package]]

@@ -9,12 +9,13 @@ use std::time::{Duration, Instant};
 #[ignore = "manual nested-tree provider profiling"]
 fn directory_provider_profile_harness() {
     // Harness settings are captured once before workers or polling begin.
-    let root = PathBuf::from(std::env::var_os("OV_DIRECTORY_PROFILE_ROOT").expect("fixture root"));
-    let columns = std::env::var("OV_DIRECTORY_PROFILE_COLS")
+    let root =
+        PathBuf::from(std::env::var_os("PERE_DIRECTORY_PROFILE_ROOT").expect("fixture root"));
+    let columns = std::env::var("PERE_DIRECTORY_PROFILE_COLS")
         .unwrap_or_else(|_| "100".to_owned())
         .parse::<usize>()
         .expect("columns");
-    let rows = std::env::var("OV_DIRECTORY_PROFILE_ROWS")
+    let rows = std::env::var("PERE_DIRECTORY_PROFILE_ROWS")
         .unwrap_or_else(|_| "30".to_owned())
         .parse::<usize>()
         .expect("rows");

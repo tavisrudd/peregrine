@@ -621,7 +621,7 @@ window owners.
   to a neutral module. It shares the embedded sources, the production-part cut and
   the test-only file list with the file-type guard (=src/test_fixtures.rs=),
   which also checks embedded workspace-crate sources.
-  ANSI stripping is owned by the =ov-text= leaf crate; its former directory-summary
+  ANSI stripping is owned by the =pere-text= leaf crate; its former directory-summary
   allowlist entry is removed, and renderer tests also use the neutral owner.
   Qualified name values also have a neutral owner; mode and xref name allowances
   are removed. Directory and standalone picker selection-record allowances are
@@ -748,8 +748,8 @@ retain kernel waiting; this fact does not change polling or adoption.
   as Emacs cuts context (a leading =#= or =*= run and enclosing parentheses
   go), is not a line number, =line:=, =id:=, =<<target>>= or =/regexp/=
   search (=line_search=); a line with none counts as empty. Limits: Org link syntax has no escape
-  ov reads, so a heading with brackets falls back to the line form; the =*Heading= text is the
-  outline's plain title (markup and link descriptions rendered), which ov
+  pere reads, so a heading with brackets falls back to the line form; the =*Heading= text is the
+  outline's plain title (markup and link descriptions rendered), which pere
   follows but Emacs matches only for headings without markup.
 - =src/tui/kill.rs=: =kill_new=, the one copy path, as Emacs's =kill-new=: the
   presenter's OSC 52 write and the echo ("Stored: ...", control characters
@@ -944,7 +944,7 @@ without completing the request. A retry must stage the exact target again.
   written once here. The mode is buffer-local: =Navigation.survey= keeps manual
   toggles by =BufferId=, so they survive reload and link round trips and are
   dropped when the buffer is killed (=forget_killed_buffer=); otherwise
-  the interpretation's =survey_on_open= (=#+ov_survey: t=) decides.
+  the interpretation's =survey_on_open= (=#+pere_survey: t=) decides.
   =input_orchestration::with_buffer_minor_modes= adds its map only when no
   overlay, search, picker or tree owns input. SurveyState owns one admitted
   write and the bounded command FIFO. The worker requires a permit for every
@@ -1265,7 +1265,7 @@ to [[file:../../notes/C365/index.org][the mouse-command migration]].
   before speculative results can enter retention. Each neighbour is attempted
   once per applicable key, including failures. Foreground loading cancels the
   speculative job without waiting. Selected preview events record
-  =ov.preview.prefetch_hit=; idle speculation creates no interaction sample.
+  =pere.preview.prefetch_hit=; idle speculation creates no interaction sample.
   A covering overlay cancels the underlying entry's speculative work before
   collection; an inapplicable zoxide origin cancels its own speculation. Entry
   collection also retires a pending neighbour when new rows are being prepared,
@@ -1678,7 +1678,7 @@ Collected rows use the green =picker-collected= face background in the shared
 tree's existing first column; the focused =›= keeps its foreground over that
 background. Projection leaves row labels and match spans unchanged, so query,
 resize and pointer coordinates keep the same columns in normal directory mode
-and =ov pick=. Unresolved nonselected rows retain =!= in that column, while a
+and =pere pick=. Unresolved nonselected rows retain =!= in that column, while a
 focused row keeps =›= there.
 Review preserves collected order and exact proofs and restores the original
 query on exit. Stale or missing members remain removable rather than being dropped.
@@ -1846,7 +1846,7 @@ the parent and selected child of an ordinary directory view in one job. Its
 ticket includes the target roots, buffer runtime, frame/window, provider,
 policy, selection, screen size and theme generation. Unchanged post-frame
 checks allocate nothing. Each target has half the shared accounted-capacity
-budget. The optional =OV_DIRECTORY_PREFETCH=1= startup experiment uses the same
+budget. The optional =PERE_DIRECTORY_PREFETCH=1= startup experiment uses the same
 owner for one project preparation outside an entry view. Completion is quiet
 because it changes no visible state. A foreground opening consumes a ready
 ticket once, or cancels a pending ticket and follows the normal path without
@@ -2174,8 +2174,8 @@ reopening a generated buffer as a disk file. Directory links stay in their curre
 window, including when another-window link activation was requested. Historical-only
 directories keep their explicit notice and do not enter a working-tree listing.
 
-=ov= starts the directory launcher at the resolved project root, falling back to the
-invocation directory. =ov DIR= uses =DIR= as its initial root while retaining the
+=pere= starts the directory launcher at the resolved project root, falling back to the
+invocation directory. =pere DIR= uses =DIR= as its initial root while retaining the
 invocation and discovered project endpoints for =M-.=. =EntryLaunch::admit= installs
 the shared directory provider's root-only seed before preparing its initial
 populated tree. The seed and admitted provider use the same key when their roots agree; replacing the
@@ -2198,7 +2198,7 @@ is ready and its window/buffer applicability checks pass. It uses the existing
 opening job's initiating context, including on installation failure; an
 unrelated polling event cannot claim that work. Idle polls emit no stage.
 
-Standalone =ov pick --query= transfers its startup query and collection policy into both
+Standalone =pere pick --query= transfers its startup query and collection policy into both
 the root seed and the prepared launcher provider. The prompt and preview geometry are
 therefore fitted from that query before the first frame, and the worker installs its
 filtered projection directly rather than publishing an unfiltered listing first. Queued
@@ -2206,7 +2206,7 @@ input still replays after provider admission, so typed edits follow the startup 
 The selected target's preview uses the shared asynchronous preview owner and can arrive
 in a later frame without changing the reserved layout.
 
-=ov pick --resume FILE:LINE[:COLUMN]= supplies a physical startup location.
+=pere pick --resume FILE:LINE[:COLUMN]= supplies a physical startup location.
 The neutral raw-path parser retains existing literal filenames before considering
 numeric suffixes. Preparation resolves the requested coordinate to a stamped
 source hint. The entry window retains one startup location candidate, shared by
@@ -2408,7 +2408,7 @@ result when the predicate has only exclusions.
 :ADDED: [2026-10-08 Thu 21:58]
 :END:
 
-Standalone =ov pick --zoxide= installs the normal directory launcher seed and
+Standalone =pere pick --zoxide= installs the normal directory launcher seed and
 opens this same frame overlay before the first frame, without starting initial
 directory discovery. =--query= seeds the menu rather than the underlying listing.
 The seed supplies the retained window and picker invocation; choosing a root

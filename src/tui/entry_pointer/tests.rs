@@ -162,7 +162,7 @@ fn directory(width: usize) -> (Fixture, Navigation) {
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
         .as_nanos();
-    let root = Fixture(std::env::temp_dir().join(format!("ov-entry-pointer-{unique}")));
+    let root = Fixture(std::env::temp_dir().join(format!("pere-entry-pointer-{unique}")));
     std::fs::create_dir_all(&root.0).unwrap();
     let origin = root.0.join("origin.org");
     std::fs::write(&origin, "* Origin\n").unwrap();

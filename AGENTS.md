@@ -1,8 +1,8 @@
-# org-view agent guide
+# peregrine agent guide
 
 Terminal viewer for Org, Markdown, and source files. Viewing never edits viewed files,
 except that survey mode writes answers back to the surveyed file (window plan,
-=decision-survey-writes=). The explicit =ov fix-org-links= maintenance command
+=decision-survey-writes=). The explicit =pere fix-org-links= maintenance command
 repairs revision-pinned Org links. README.md is the user-facing spec. This file has four parts: product direction, architecture,
 performance, and the workflow rules every session follows. It ends with the
 context docs to read for the area you change.
@@ -100,7 +100,7 @@ The main crate's `src/main.rs` calls `cli::run` in `src/cli.rs`; `src/mode.rs` h
 modes and the mode loader; `src/tui.rs` and `src/tui/` are the viewer, with
 `src/tui/outline_tree.rs` owning the shared document and source tree controller; `src/render.rs` and
 `src/render/` are the Org and Markdown renderer. Workspace leaf crates
-`crates/ov-render` and `crates/ov-text` hold cell types and text sanitation.
+`crates/pere-render` and `crates/pere-text` hold cell types and text sanitation.
 Design documents are in `docs/` and cards and reports in `notes/`. Each area's module map,
 implementation notes and recorded debt are in its context doc, routed below.
 
@@ -109,7 +109,7 @@ implementation notes and recorded debt are in its context doc, routed below.
 
 ## Context docs
 
-Read Org documents through `ov FILE` or `ov peek TARGET [FILE]` for a specific
+Read Org documents through `pere FILE` or `pere peek TARGET [FILE]` for a specific
 heading or ID. Non-TTY output is detected automatically. Use `rg` to locate
 targets; do not use `cat` to read Org files.
 Read the forward sequence through `c next --limit N`, choosing a limit that
@@ -203,7 +203,7 @@ A session that starts with a bare `go` runs this loop without asking:
    example `go` or `go C5 navigation state`.
 
 `go C<ID>` or a bare `C<ID>` works the same loop on that card. `go`, `next?`
-and `go org-view` all select the single lane.
+and `go peregrine` all select the single lane.
 
 Never widen scope. Record unrelated discoveries as a new card (`c new`) or a
 note under the current task, not as extra work.
@@ -226,7 +226,7 @@ another agent. Do not create ad hoc work-plan documents or parallel status
 lists. Design documents record intent and contracts, and dated reports retain
 evidence; neither supplies another execution queue or overrides live card gates.
 
-- One lane, `org-view`: `notes/org-view/index.org` (routing),
+- One lane, `peregrine`: `notes/org-view/index.org` (routing),
   `sequence.org` (ranked next cards only, never history), `archive-log.org`
   (one line per closeout), and the `active/` and `next/` symlinks, which are
   the only live status.
@@ -319,7 +319,7 @@ The tracked `rust-toolchain.toml` pins Rust 1.99.0 with rustfmt and clippy, so p
 locked nixpkgs, which can differ; it is not a performance arm.
 
 `make test` runs these three; `make build`, `make release` and `make deploy`
-(`scripts/deploy.sh`: `nix profile upgrade --cores 6 --max-jobs 1 org-view`
+(`scripts/deploy.sh`: `nix profile upgrade --cores 6 --max-jobs 1 peregrine`
 under the same build lock; it refuses unless the profile entry is this
 repository's `ref=main`, so it deploys the committed `main`, not uncommitted
 work; never run a bare `nix profile upgrade` for it) are the other targets.
@@ -345,7 +345,7 @@ checkout and worktree:
   does not isolate memory. Parallel agents share the one lock and queue.
 - Run other heavy processes (benchmarks, large `--print` runs, profilers)
   under `choom -n 1000` too. Keep build trees, retained binaries and bulk
-  output under `~/.cache/org-view/`, never in `/tmp` or the session scratch
+  output under `~/.cache/peregrine/`, never in `/tmp` or the session scratch
   directory; scratch holds only small notes, fixtures and screenshots, and is
   cleaned up when the task ends.
 - Stop a debugger, tmux session or background build you started once it has

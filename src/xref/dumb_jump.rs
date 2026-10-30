@@ -227,7 +227,7 @@ fn hit_from_json(line: &str, root: &Path, name: &str, mode: &'static MajorMode) 
         Some(text) => text.to_owned(),
         None => {
             let mut decoded = base64_decode(lines.get("bytes")?.as_str()?)?;
-            ov_text::replace_invalid_utf8(&mut decoded);
+            pere_text::replace_invalid_utf8(&mut decoded);
             String::from_utf8(decoded).ok()?
         }
     };

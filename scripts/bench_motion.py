@@ -362,7 +362,7 @@ def add_arguments(parser):
                         help="short pinned A/A calibration for the quick gate (same binary in both arms)")
     parser.add_argument("--motion-keys", type=int, default=32,
                         help="even paced motion key count (default 32)")
-    parser.add_argument("--motion-socket", help="private tmux socket (ov- prefix; default unique per process)")
+    parser.add_argument("--motion-socket", help="private tmux socket (pere- prefix; default unique per process)")
     parser.add_argument("--motion-instructions-only", action="store_true",
                         help="validate/count motion without collecting latency percentiles")
     parser.add_argument("--motion-unpinned", action="store_true",
@@ -732,18 +732,18 @@ class Viewer:
     def __init__(self, args, binary, source, size, root, environment):
         self.args, self.root, self.size = args, root, size
         self.binary = binary.resolve()
-        self.tmux = ["tmux", "-L", args.motion_socket or f"ov-motion-{os.getpid()}",
+        self.tmux = ["tmux", "-L", args.motion_socket or f"pere-motion-{os.getpid()}",
                      "-f", "/dev/null"]
         self.owned = False
         self.counter = None
         self.sender = None
         self.process_pid = None
         root.mkdir(parents=True)
-        for directory in ("bin", "config/org-view", "state", "data", "cache"):
+        for directory in ("bin", "config/peregrine", "state", "data", "cache"):
             (root / directory).mkdir(parents=True)
-        executable = root / "bin/org-view"
+        executable = root / "bin/pere"
         executable.symlink_to(binary)
-        (root / "config/org-view/config.toml").write_text(
+        (root / "config/peregrine/config.toml").write_text(
             "[telemetry]\nspan-capacity = 32768\nrecent-capacity = 4096\nqueued-batches = 64\n")
         for opener in ("xdg-open", "emacsclient"):
             stub = root / "bin" / opener
@@ -1076,8 +1076,8 @@ def run_motion(args, parser, common):
         parser.error("--motion-unpinned is for placement latency; instruction comparisons require a pinned viewer")
     if args.allow_diff:
         parser.error("motion stop rules cannot be bypassed with --allow-diff")
-    if args.motion_socket and not re.fullmatch(r"ov-[A-Za-z0-9_-]+", args.motion_socket):
-        parser.error("motion socket must be a private ov- name")
+    if args.motion_socket and not re.fullmatch(r"pere-[A-Za-z0-9_-]+", args.motion_socket):
+        parser.error("motion socket must be a private pere- name")
     try:
         import pyte  # noqa: F401
     except ImportError:
@@ -1093,10 +1093,10 @@ def run_motion(args, parser, common):
 def input_wait_environment(environment, mode):
     environment = dict(environment)
     if mode == "kernel":
-        environment["OV_UI_ACTIVE_WAIT"] = "on"
+        environment["PERE_UI_ACTIVE_WAIT"] = "on"
         # The existing nonnumeric-hint fallback retains the listener and kernel
         # socket while disabling hardware waits. No production setting changes.
-        environment["OV_UI_WAIT_HINT"] = "kernel"
+        environment["PERE_UI_WAIT_HINT"] = "kernel"
     return environment
 
 
@@ -1117,8 +1117,8 @@ def run_pinned_motion(args, common, driver_cpu):
             "control-null": args.control.resolve()}
     receipt = {"mode": "motion", "sizes": SIZES, "keys_per_run": args.motion_keys,
                "input_wait": {"mode": wait_mode,
-                   "active_wait": environment.get("OV_UI_ACTIVE_WAIT"),
-                   "hint": environment.get("OV_UI_WAIT_HINT")},
+                   "active_wait": environment.get("PERE_UI_ACTIVE_WAIT"),
+                   "hint": environment.get("PERE_UI_WAIT_HINT")},
                "quick_gate": quick, "pilot": pilot,
                "quick_statistics_model": ({"unit": "per-run paired log ratio",
                    "family_alpha": FAMILY_ALPHA, "claims": len(QUICK_CLAIMS) * len(QUICK_CASES),
@@ -1265,14 +1265,14 @@ def run_pinned_motion(args, common, driver_cpu):
 
 class MotionTests(unittest.TestCase):
     def test_kernel_counter_wait_keeps_listener_and_does_not_mutate_parent(self):
-        parent = {"OV_UI_ACTIVE_WAIT": "off", "OV_UI_WAIT_HINT": "0x00", "PATH": "/tools"}
+        parent = {"PERE_UI_ACTIVE_WAIT": "off", "PERE_UI_WAIT_HINT": "0x00", "PATH": "/tools"}
         self.assertEqual(input_wait_environment(parent, "inherit"), parent)
         kernel = input_wait_environment(parent, "kernel")
-        self.assertEqual(kernel["OV_UI_ACTIVE_WAIT"], "on")
-        self.assertEqual(kernel["OV_UI_WAIT_HINT"], "kernel")
+        self.assertEqual(kernel["PERE_UI_ACTIVE_WAIT"], "on")
+        self.assertEqual(kernel["PERE_UI_WAIT_HINT"], "kernel")
         self.assertEqual(kernel["PATH"], parent["PATH"])
-        self.assertEqual(parent["OV_UI_ACTIVE_WAIT"], "off")
-        self.assertEqual(parent["OV_UI_WAIT_HINT"], "0x00")
+        self.assertEqual(parent["PERE_UI_ACTIVE_WAIT"], "off")
+        self.assertEqual(parent["PERE_UI_WAIT_HINT"], "0x00")
 
     numerical_test_sigma = math.log1p(0.0025)
     def test_closed_loop_waits_for_each_frame_without_a_send_deadline(self):
@@ -1609,7 +1609,7 @@ class MotionTests(unittest.TestCase):
     def test_timed_out_new_session_is_owned_and_all_xdg_paths_are_private(self):
         from types import SimpleNamespace
         from unittest.mock import MagicMock, patch
-        args = SimpleNamespace(motion_socket="ov-codex-2", aslr=True, cpu=18)
+        args = SimpleNamespace(motion_socket="pere-codex-2", aslr=True, cpu=18)
         view = Viewer.__new__(Viewer)
         root = MagicMock()
         paths = {}
@@ -1624,7 +1624,7 @@ class MotionTests(unittest.TestCase):
                 self.assertIn(f"XDG_{name}_HOME=", command)
             view.close()
             self.assertEqual(run.call_args.args[0],
-                             ["tmux", "-L", "ov-codex-2", "-f", "/dev/null", "kill-server"])
+                             ["tmux", "-L", "pere-codex-2", "-f", "/dev/null", "kill-server"])
             (root / "motion.ansi").unlink.assert_called_once_with(missing_ok=True)
 
     def test_counting_starts_after_dump_echo_settles_and_replay_follows_counting(self):
@@ -1694,7 +1694,7 @@ class MotionTests(unittest.TestCase):
         try:
             with patch.object(subprocess, "Popen", return_value=process), \
                     patch.object(ControlSender, "wait_for"):
-                sender = ControlSender(["tmux", "-L", "ov-codex-2", "-f", "/dev/null"],
+                sender = ControlSender(["tmux", "-L", "pere-codex-2", "-f", "/dev/null"],
                                        "%1", MagicMock(), {}, 1)
             self.assertFalse(os.get_blocking(write))
             while True:

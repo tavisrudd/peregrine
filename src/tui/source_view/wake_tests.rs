@@ -111,7 +111,7 @@ fn an_idle_source_service_poll_does_not_allocate() {
 #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
 #[test]
 fn source_service_and_opener_publish_directly_without_sigwinch() {
-    const CASE: &str = "OV_TEST_SOURCE_DIRECT_EPOCH";
+    const CASE: &str = "PERE_TEST_SOURCE_DIRECT_EPOCH";
     if std::env::var_os(CASE).is_none() {
         use std::os::unix::process::CommandExt;
         for startup in ["before", "after"] {

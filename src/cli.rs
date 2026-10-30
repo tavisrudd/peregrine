@@ -21,7 +21,7 @@ use std::{
 // Format the complete diagnostic before sanitizing, including nested errors.
 // Unlike label sanitation, text sanitation retains diagnostic line breaks and tabs.
 fn write_diagnostic(mut output: impl Write, message: std::fmt::Arguments<'_>) -> io::Result<()> {
-    let message = ov_text::sanitize_text(std::borrow::Cow::Owned(message.to_string()));
+    let message = pere_text::sanitize_text(std::borrow::Cow::Owned(message.to_string()));
     output.write_all(message.as_bytes())
 }
 
@@ -105,12 +105,12 @@ const HELP_STYLES: Styles = Styles::styled()
 
 #[derive(Debug, Parser)]
 #[command(
-    name = "org-view",
+    name = "pere",
     version,
     styles = HELP_STYLES,
     about = "Read-only terminal viewer for Org, Markdown, and source files",
-    before_help = "Commands:\n  ov FILE... Open files in the interactive viewer\n  ov peek TARGET [FILE] [OPTIONS] Narrow a document to a line, heading, anchor or Org ID\n  ov pick [DIR] [OPTIONS] Pick files, directories or locations\n  ov tmux-pick [OPTIONS] Pick paths in a tmux popup\n  ov fix-org-links [OPTIONS] [PATH...] Repair revision-pinned Org links",
-    after_help = "Examples:\n  ov notes.org\n  ov peek id:org:example notes.org\n  ov pick --types file,directory\n  ov fix-org-links --dry-run\n\nUse ov peek --help, ov pick --help, ov tmux-pick --help or ov fix-org-links --help for command options. Use ./peek, ./pick, ./tmux-pick or ./fix-org-links to open literal files with those names."
+    before_help = "Commands:\n  pere FILE... Open files in the interactive viewer\n  pere peek TARGET [FILE] [OPTIONS] Narrow a document to a line, heading, anchor or Org ID\n  pere pick [DIR] [OPTIONS] Pick files, directories or locations\n  pere tmux-pick [OPTIONS] Pick paths in a tmux popup\n  pere fix-org-links [OPTIONS] [PATH...] Repair revision-pinned Org links",
+    after_help = "Examples:\n  pere notes.org\n  pere peek id:org:example notes.org\n  pere pick --types file,directory\n  pere fix-org-links --dry-run\n\nUse pere peek --help, pere pick --help, pere tmux-pick --help or pere fix-org-links --help for command options. Use ./peek, ./pick, ./tmux-pick or ./fix-org-links to open literal files with those names."
 )]
 struct Cli {
     /// Org, Markdown, or source files to open; FILE:LINE[:COLUMN] starts at a source position in the viewer
@@ -190,7 +190,7 @@ struct Cli {
 }
 
 #[derive(Debug, Parser)]
-#[command(name = "ov fix-org-links", bin_name = "ov fix-org-links", styles = HELP_STYLES,
+#[command(name = "pere fix-org-links", bin_name = "pere fix-org-links", styles = HELP_STYLES,
     about = "Repair unambiguous revision-pinned Org links without changing Git history")]
 struct FixOrgLinksCli {
     /// Report the same repairs without writing files
@@ -216,8 +216,8 @@ enum PickType {
 
 #[derive(Debug, Parser)]
 #[command(
-    name = "ov pick",
-    bin_name = "ov pick",
+    name = "pere pick",
+    bin_name = "pere pick",
     styles = HELP_STYLES,
     about = "Pick files, directories or content-search locations; accepted results go to stdout",
     after_help = "The UI uses the controlling terminal, including when stdout is redirected; standard input is left unread. Tab toggles eligible selections. Enter descends a child directory or accepts the focused root directory; M-x picker-accept accepts explicitly. Escape cancels. Use ./pick or -- pick to view a literal file named pick."
@@ -400,13 +400,13 @@ fn parse_invocation(
     let Some(target) = arguments.get(1) else {
         return Err(peek_command().error(
             clap::error::ErrorKind::MissingRequiredArgument,
-            "peek needs TARGET and optionally FILE: ov peek TARGET [FILE] [OPTIONS]",
+            "peek needs TARGET and optionally FILE: pere peek TARGET [FILE] [OPTIONS]",
         ));
     };
     if target.as_encoded_bytes().starts_with(b"-") {
         return Err(peek_command().error(
             clap::error::ErrorKind::InvalidValue,
-            "peek needs TARGET before options: ov peek TARGET [FILE] [OPTIONS]",
+            "peek needs TARGET before options: pere peek TARGET [FILE] [OPTIONS]",
         ));
     }
     arguments.insert(1, OsString::from("--jump"));
@@ -421,9 +421,9 @@ fn parse_invocation(
 fn peek_command() -> clap::Command {
     use clap::CommandFactory;
     Cli::command()
-        .bin_name("ov peek")
+        .bin_name("pere peek")
         .about("Narrow a document to a line, heading, anchor or Org ID")
-        .override_usage("ov peek TARGET [FILE] [OPTIONS]")
+        .override_usage("pere peek TARGET [FILE] [OPTIONS]")
         .before_help(None::<&str>)
         .after_help(
             "TARGET supplies --jump, and peek always enables --zoom. Only an Org ID may omit FILE. Lookup starts at the current Git root, or the current directory outside Git. Use ./peek or -- peek to open a literal file named peek.",
@@ -463,7 +463,7 @@ impl Cli {
     /// Finish shorthand input selection after the ordinary stdin normalization.
     fn peek_input(&mut self, directory: &Path) -> Result<(), String> {
         if self.files.len() > 1 {
-            return Err("peek accepts one FILE: ov peek TARGET [FILE] [OPTIONS]".to_owned());
+            return Err("peek accepts one FILE: pere peek TARGET [FILE] [OPTIONS]".to_owned());
         }
         let target = crate::navigation_target::parse_jump(
             self.jump.as_deref().expect("peek supplies --jump"),
@@ -691,7 +691,7 @@ fn run_arguments(arguments: Vec<std::ffi::OsString>) {
             args.choose(request.cwd).map_err(|error| error.to_string())
         })
         .unwrap_or_else(|error| {
-            diagnostic!("ov tmux: {error}");
+            diagnostic!("pere tmux: {error}");
             2
         });
         process::exit(status);
@@ -709,7 +709,7 @@ fn run_arguments(arguments: Vec<std::ffi::OsString>) {
                 .map_err(|error| error.to_string())
         })
         .unwrap_or_else(|error| {
-            diagnostic!("org-view: {error}");
+            diagnostic!("pere: {error}");
             2
         });
         process::exit(status);
@@ -718,7 +718,7 @@ fn run_arguments(arguments: Vec<std::ffi::OsString>) {
         parse_pick_invocation(&arguments).unwrap_or_else(|error| exit_parse_error(error))
     {
         let status = pick.run().unwrap_or_else(|error| {
-            diagnostic!("org-view: {error}");
+            diagnostic!("pere: {error}");
             2
         });
         process::exit(status);
@@ -726,13 +726,13 @@ fn run_arguments(arguments: Vec<std::ffi::OsString>) {
     let (mut args, peek) =
         parse_invocation(arguments).unwrap_or_else(|error| exit_parse_error(error));
     if let Err(error) = args.normalize_stdin() {
-        diagnostic!("org-view: {error}");
+        diagnostic!("pere: {error}");
         process::exit(2);
     }
     let mut print_frontend = None;
     if let Some(fd) = args.frontend_fd {
         if args.frontend_error(peek).is_some() {
-            diagnostic!("org-view: --frontend-fd needs an initial URI; printing needs exactly one and peek is unsupported");
+            diagnostic!("pere: --frontend-fd needs an initial URI; printing needs exactly one and peek is unsupported");
             process::exit(2);
         }
         let printing = !args.tui
@@ -744,7 +744,7 @@ fn run_arguments(arguments: Vec<std::ffi::OsString>) {
         if printing {
             print_frontend = Some(
                 crate::frontend::connect_for_print(fd).unwrap_or_else(|error| {
-                    diagnostic!("org-view: {error}");
+                    diagnostic!("pere: {error}");
                     process::exit(1);
                 }),
             );
@@ -761,7 +761,7 @@ fn run_arguments(arguments: Vec<std::ffi::OsString>) {
                 tui::run_frontend(uri.to_owned(), args.fps, args.escape_time)
             });
             if let Err(error) = result {
-                diagnostic!("org-view: {error}");
+                diagnostic!("pere: {error}");
                 process::exit(1);
             }
             return;
@@ -770,14 +770,14 @@ fn run_arguments(arguments: Vec<std::ffi::OsString>) {
     if peek {
         let directory = if args.files.is_empty() {
             env::current_dir().unwrap_or_else(|error| {
-                diagnostic!("org-view: could not read current directory: {error}");
+                diagnostic!("pere: could not read current directory: {error}");
                 process::exit(2);
             })
         } else {
             PathBuf::from(".")
         };
         if let Err(error) = args.peek_input(&directory) {
-            diagnostic!("org-view: {error}");
+            diagnostic!("pere: {error}");
             process::exit(2);
         }
     }
@@ -789,12 +789,12 @@ fn run_arguments(arguments: Vec<std::ffi::OsString>) {
         markdown: args.markdown_fill_column.unwrap_or(default_fill),
     });
     if let Err(error) = args.multiple_files_error() {
-        diagnostic!("org-view: {error}");
+        diagnostic!("pere: {error}");
         process::exit(2);
     }
     let Some(_) = args.files.first() else {
         if let Some(option) = args.stdin_only_option() {
-            diagnostic!("org-view: {option} needs - or --stdin (standard input)");
+            diagnostic!("pere: {option} needs - or --stdin (standard input)");
             process::exit(2);
         }
         if args.print
@@ -806,11 +806,11 @@ fn run_arguments(arguments: Vec<std::ffi::OsString>) {
             || args.zoom
             || args.bench.is_some()
         {
-            diagnostic!("org-view: this option needs a FILE");
+            diagnostic!("pere: this option needs a FILE");
             process::exit(2);
         }
         let directory = env::current_dir().unwrap_or_else(|error| {
-            diagnostic!("org-view: could not read current directory: {error}");
+            diagnostic!("pere: could not read current directory: {error}");
             process::exit(1);
         });
         if let Err(error) = tui::run_directory_launcher(
@@ -823,7 +823,7 @@ fn run_arguments(arguments: Vec<std::ffi::OsString>) {
             args.fps,
             args.escape_time,
         ) {
-            diagnostic!("org-view: {error}");
+            diagnostic!("pere: {error}");
             process::exit(1);
         }
         return;
@@ -841,16 +841,16 @@ fn run_arguments(arguments: Vec<std::ffi::OsString>) {
             Some(Ok(crate::navigation_target::JumpTarget::Id(_)))
         );
         if directory.is_dir() && args.files.len() > 1 {
-            diagnostic!("org-view: multiple FILE arguments cannot start with a directory");
+            diagnostic!("pere: multiple FILE arguments cannot start with a directory");
             process::exit(2);
         }
         if directory.is_dir() && !id_lookup {
             if let Err(message) = args.directory_picker_error(io::stdout().is_terminal()) {
-                diagnostic!("org-view: {message}");
+                diagnostic!("pere: {message}");
                 process::exit(2);
             }
             let invocation_directory = env::current_dir().unwrap_or_else(|error| {
-                diagnostic!("org-view: could not read current directory: {error}");
+                diagnostic!("pere: could not read current directory: {error}");
                 process::exit(1);
             });
             if let Err(error) = tui::run_directory_launcher(
@@ -863,7 +863,7 @@ fn run_arguments(arguments: Vec<std::ffi::OsString>) {
                 args.fps,
                 args.escape_time,
             ) {
-                diagnostic!("org-view: {error}");
+                diagnostic!("pere: {error}");
                 process::exit(1);
             }
             return;
@@ -888,25 +888,25 @@ fn run_arguments(arguments: Vec<std::ffi::OsString>) {
     });
     let initial_target = initial_target(&args, first_location.as_ref(), style.to_stdout)
         .unwrap_or_else(|error| {
-            diagnostic!("org-view: {error}");
+            diagnostic!("pere: {error}");
             process::exit(2);
         });
     if args.jump.is_some() && style.to_stdout && !args.zoom && !args.tree {
-        diagnostic!("org-view: --jump with --print/--plain/--pretty needs --zoom or --tree");
+        diagnostic!("pere: --jump with --print/--plain/--pretty needs --zoom or --tree");
         process::exit(2);
     }
     let print_view = args.tree || args.zoom && style.to_stdout;
     let interactive = !print_view
         && (args.tui || initial_target.is_some() || (!style.to_stdout && args.bench.is_none()));
     if args.files.len() > 1 && !interactive {
-        diagnostic!("org-view: multiple FILE arguments need the interactive viewer");
+        diagnostic!("pere: multiple FILE arguments need the interactive viewer");
         process::exit(2);
     }
     // The viewer shows the faces file's problems in *log*; output without
     // it prints them.
     if !interactive {
         for problem in tui::faces::take_problems() {
-            diagnostic!("org-view: {problem}");
+            diagnostic!("pere: {problem}");
         }
     }
     let resolved = if input_file == Path::new("-") {
@@ -918,31 +918,31 @@ fn run_arguments(arguments: Vec<std::ffi::OsString>) {
             source_context: args.source_context.as_deref(),
         })
         .unwrap_or_else(|error| {
-            diagnostic!("org-view: {error}");
+            diagnostic!("pere: {error}");
             process::exit(2);
         })
     } else if print_frontend.is_some() {
         Resolved {
             path: crate::frontend::virtual_path(input_file.to_str().unwrap_or_default())
                 .unwrap_or_else(|error| {
-                    diagnostic!("org-view: {error}");
+                    diagnostic!("pere: {error}");
                     process::exit(2);
                 }),
             duplicate: None,
         }
     } else if let Some(option) = args.stdin_only_option() {
-        diagnostic!("org-view: {option} needs - or --stdin (standard input)");
+        diagnostic!("pere: {option} needs - or --stdin (standard input)");
         process::exit(2);
     } else {
         resolve_input_path(input_file, initial_target.as_ref()).unwrap_or_else(|error| {
-            diagnostic!("org-view: {error}");
+            diagnostic!("pere: {error}");
             process::exit(2);
         })
     };
     if interactive && input_file == Path::new("-") {
         // Standard input was the document; keys come from the terminal.
         if let Err(error) = tui::take_terminal_input() {
-            diagnostic!("org-view: {error}");
+            diagnostic!("pere: {error}");
             process::exit(1);
         }
     }
@@ -980,7 +980,7 @@ fn run_arguments(arguments: Vec<std::ffi::OsString>) {
     let mut duplicate = resolved.duplicate;
     if !(interactive && mode.document().is_some()) {
         if let Some(duplicate) = duplicate.take() {
-            diagnostic!("org-view: {}", duplicate.details);
+            diagnostic!("pere: {}", duplicate.details);
         }
     }
     if mode.document().is_none() {
@@ -994,7 +994,7 @@ fn run_arguments(arguments: Vec<std::ffi::OsString>) {
                 args.fps,
                 args.escape_time,
             ) {
-                diagnostic!("org-view: {error}");
+                diagnostic!("pere: {error}");
                 process::exit(1);
             }
             return;
@@ -1009,10 +1009,10 @@ fn run_arguments(arguments: Vec<std::ffi::OsString>) {
                 process::exit(1)
             });
         for diagnostic in diagnostics.iter() {
-            diagnostic!("org-view: {diagnostic}");
+            diagnostic!("pere: {diagnostic}");
         }
         let mut bytes = resource.bytes.to_vec();
-        ov_text::sanitize_bytes(&mut bytes);
+        pere_text::sanitize_bytes(&mut bytes);
         let print_pretty = |text: &[u8]| {
             crate::headless::print_source_pretty(
                 text,
@@ -1041,7 +1041,7 @@ fn run_arguments(arguments: Vec<std::ffi::OsString>) {
                 args.zoom,
             )
             .unwrap_or_else(|error| {
-                diagnostic!("org-view: {error}");
+                diagnostic!("pere: {error}");
                 process::exit(2)
             });
             let result = if !args.tree && style.color {
@@ -1051,20 +1051,20 @@ fn run_arguments(arguments: Vec<std::ffi::OsString>) {
             };
             if let Err(error) = result {
                 if error.kind() != io::ErrorKind::BrokenPipe {
-                    diagnostic!("org-view: {error}");
+                    diagnostic!("pere: {error}");
                     process::exit(1);
                 }
             }
         } else if style.decorations == Decorations::Plain || args.print && !args.pretty {
             if let Err(error) = io::stdout().write_all(&bytes) {
                 if error.kind() != io::ErrorKind::BrokenPipe {
-                    diagnostic!("org-view: {error}");
+                    diagnostic!("pere: {error}");
                     process::exit(1);
                 }
             }
         } else {
             if let Err(error) = print_pretty(&bytes) {
-                diagnostic!("org-view: {error}");
+                diagnostic!("pere: {error}");
                 process::exit(1);
             }
         }
@@ -1117,7 +1117,7 @@ fn run_arguments(arguments: Vec<std::ffi::OsString>) {
     let preparation_failed = !source.diagnostics().is_empty();
     if !interactive {
         for diagnostic in source.diagnostics() {
-            diagnostic!("org-view: {diagnostic}");
+            diagnostic!("pere: {diagnostic}");
         }
     }
     if print_view {
@@ -1166,7 +1166,7 @@ fn run_arguments(arguments: Vec<std::ffi::OsString>) {
                 }
             }
             Err(error) => {
-                diagnostic!("org-view: {error}");
+                diagnostic!("pere: {error}");
                 process::exit(2);
             }
         }
@@ -1186,9 +1186,9 @@ fn run_arguments(arguments: Vec<std::ffi::OsString>) {
         ) {
             // The viewer never showed the warning, so it goes to stderr.
             if let Some(duplicate) = &duplicate {
-                diagnostic!("org-view: {}", duplicate.details);
+                diagnostic!("pere: {}", duplicate.details);
             }
-            diagnostic!("org-view: {error}");
+            diagnostic!("pere: {error}");
             process::exit(1);
         }
     } else if let Some(bench) = args.bench {

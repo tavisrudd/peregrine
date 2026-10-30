@@ -1,5 +1,5 @@
-# Source this file to bind Alt-/ to direct Bash completion through ov pick.
-# OV_PICK_COMMAND may name a built ov executable. No tmux integration is used.
+# Source this file to bind Alt-/ to direct Bash completion through pere pick.
+# PERE_PICK_COMMAND may name a built pere executable. No tmux integration is used.
 # Directory/command/flag completion delegates to fzf_bash_completion when present.
 
 # shellcheck source=shell/pick-common.bash
@@ -7,11 +7,11 @@ source "$(dirname -- "${BASH_SOURCE[0]}")/pick-common.bash"
 
 # Explicit path-array action. Content locations become their containing files;
 # directories pass through with exact path bytes, order and duplicates.
-ov_pick_files() {
-    _ov_pick_results paths OV_PICK_FILES "$@"
+pere_pick_files() {
+    _pere_pick_results paths PERE_PICK_FILES "$@"
 }
 
-_ov_completion_fallback() {
+_pere_completion_fallback() {
     if declare -F fzf_bash_completion >/dev/null; then
         fzf_bash_completion
     fi
@@ -19,16 +19,16 @@ _ov_completion_fallback() {
 
 # Readline offsets count bytes; Bash substring operations follow LC_CTYPE.
 # Keep byte slicing local to these helpers, leaving the picker's locale intact.
-_ov_completion_context() {
+_pere_completion_context() {
     local LC_ALL=C
-    _ov_before=${READLINE_LINE:0:READLINE_POINT}
-    _ov_after=${READLINE_LINE:READLINE_POINT}
-    _ov_cur=${_ov_before##*[[:blank:]]}
+    _pere_before=${READLINE_LINE:0:READLINE_POINT}
+    _pere_after=${READLINE_LINE:READLINE_POINT}
+    _pere_cur=${_pere_before##*[[:blank:]]}
 }
 
-_ov_completion_splice() {
+_pere_completion_splice() {
     local LC_ALL=C before=$1 after=$2 cur=$3 prefix=$4 path_root=$5 brace_prefix=${6-} cwd_root=${7-}
-    local array_name=${8:-OV_PICK_FILES}
+    local array_name=${8:-PERE_PICK_FILES}
     local -n selected_paths=$array_name
     local words='' path word suffix lookup_prefix=$path_root home_root=${HOME-}
     while [[ "$home_root" != / && "$home_root" == */ ]]; do
@@ -104,74 +104,74 @@ _ov_completion_splice() {
     READLINE_POINT=$(( ${#before} + ${#words} ))
 }
 
-_ov_smart_completion() {
-    local _ov_before _ov_after _ov_cur
-    _ov_completion_context
-    local stripped=${_ov_before#"${_ov_before%%[![:space:]]*}"}
+_pere_smart_completion() {
+    local _pere_before _pere_after _pere_cur
+    _pere_completion_context
+    local stripped=${_pere_before#"${_pere_before%%[![:space:]]*}"}
     local cmd=${stripped%%[[:space:]]*}
     # The first slice deliberately leaves shell operators, existing quotes and
     # escapes to the established completion engine rather than parse Bash.
-    if [[ -z "$stripped" || ! "$stripped" =~ [[:space:]] || "$_ov_cur" == -* ]]; then
-        _ov_completion_fallback
+    if [[ -z "$stripped" || ! "$stripped" =~ [[:space:]] || "$_pere_cur" == -* ]]; then
+        _pere_completion_fallback
         return
     fi
     case "$cmd" in
-        cd|pushd|rmdir|mkdir|z) _ov_completion_fallback; return ;;
+        cd|pushd|rmdir|mkdir|z) _pere_completion_fallback; return ;;
     esac
-    local brace_prefix='' brace_before='' brace_cur='' guard_after=$_ov_after
-    if [[ "$_ov_cur" =~ ^([^{}]*)\{([^{}]*)$ && "$_ov_after" == *'}'* ]]; then
+    local brace_prefix='' brace_before='' brace_cur='' guard_after=$_pere_after
+    if [[ "$_pere_cur" =~ ^([^{}]*)\{([^{}]*)$ && "$_pere_after" == *'}'* ]]; then
         local brace_path=${BASH_REMATCH[1]} brace_items=${BASH_REMATCH[2]} brace_part
         if [[ ( -z "$brace_path" || "$brace_path" == */ ) && "$brace_items" == *,* ]]; then
             if [[ "$brace_path$brace_items" == *[\'\"\\\$\`\;\&\|\<\>\(\)]* ]]; then
-                _ov_completion_fallback
+                _pere_completion_fallback
                 return
             fi
             brace_part=${brace_items##*,}
             if [[ "$brace_part" == */* ]]; then
-                _ov_completion_fallback
+                _pere_completion_fallback
                 return
             fi
-            brace_prefix=${_ov_cur%"$brace_part"}
-            brace_before=$_ov_before
-            brace_cur=$_ov_cur
-            _ov_before="${_ov_before%"$_ov_cur"}$brace_path$brace_part"
-            _ov_cur="$brace_path$brace_part"
-            guard_after=${_ov_after#*\}}
+            brace_prefix=${_pere_cur%"$brace_part"}
+            brace_before=$_pere_before
+            brace_cur=$_pere_cur
+            _pere_before="${_pere_before%"$_pere_cur"}$brace_path$brace_part"
+            _pere_cur="$brace_path$brace_part"
+            guard_after=${_pere_after#*\}}
         fi
     fi
-    local before_word=${_ov_before%"$_ov_cur"}
+    local before_word=${_pere_before%"$_pere_cur"}
     if [[ "$before_word$guard_after" == *[\'\"\\\$\`\;\&\|\<\>\(\)\#\~\*\?\{\}]* ]]; then
-        _ov_completion_fallback
+        _pere_completion_fallback
         return
     fi
-    local query=$_ov_cur directory='' prefix='' path_root env_name env_rest env_value invocation_cwd
+    local query=$_pere_cur directory='' prefix='' path_root env_name env_rest env_value invocation_cwd
     local seed_path anchor consumed component candidate quoted_dir
     invocation_cwd=$(builtin pwd -P) || return
     path_root=$invocation_cwd
-    if [[ "$_ov_cur" =~ ^\$\{([A-Za-z_][A-Za-z0-9_]*)\}(/.*)?$ ]]; then
+    if [[ "$_pere_cur" =~ ^\$\{([A-Za-z_][A-Za-z0-9_]*)\}(/.*)?$ ]]; then
         env_name=${BASH_REMATCH[1]}
         env_rest=${BASH_REMATCH[2]}
         prefix="\${$env_name}"
-    elif [[ "$_ov_cur" =~ ^\$([A-Za-z_][A-Za-z0-9_]*)(/.*)?$ ]]; then
+    elif [[ "$_pere_cur" =~ ^\$([A-Za-z_][A-Za-z0-9_]*)(/.*)?$ ]]; then
         env_name=${BASH_REMATCH[1]}
         env_rest=${BASH_REMATCH[2]}
         prefix="\$$env_name"
-    elif [[ "$_ov_cur" == *[\'\"\\\$\`\;\&\|\<\>\(\)]* ]]; then
-        _ov_completion_fallback
+    elif [[ "$_pere_cur" == *[\'\"\\\$\`\;\&\|\<\>\(\)]* ]]; then
+        _pere_completion_fallback
         return
     fi
     if [[ -n "$prefix" ]]; then
         if [[ "$env_rest" == *[\'\"\\\$\`\;\&\|\<\>\(\)\#\~\*\?\{\}]* ]]; then
-            _ov_completion_fallback
+            _pere_completion_fallback
             return
         fi
         if [[ -z "$env_rest" ]]; then
-            _ov_completion_fallback
+            _pere_completion_fallback
             return
         fi
         env_value=${!env_name-}
         if [[ "$env_value" != /* || ! -d "$env_value" ]]; then
-            _ov_completion_fallback
+            _pere_completion_fallback
             return
         fi
         anchor=$env_value
@@ -179,32 +179,32 @@ _ov_smart_completion() {
         # Keep the variable expansion as shell source and quote any admitted
         # path components that follow it.
         prefix="\"$prefix\"/"
-    elif [[ "$_ov_cur" == */* ]]; then
-        if [[ "$_ov_cur" == \~/* ]]; then
-            [[ "${HOME-}" == /* ]] || { _ov_completion_fallback; return; }
-            [[ -d "$HOME" ]] || { _ov_completion_fallback; return; }
+    elif [[ "$_pere_cur" == */* ]]; then
+        if [[ "$_pere_cur" == \~/* ]]; then
+            [[ "${HOME-}" == /* ]] || { _pere_completion_fallback; return; }
+            [[ -d "$HOME" ]] || { _pere_completion_fallback; return; }
             anchor=$HOME
-            seed_path=${_ov_cur:2}
+            seed_path=${_pere_cur:2}
             # Keep the tilde expandable in the resulting Readline word.
             # shellcheck disable=SC2088
             prefix='~/'
         else
-            if [[ "$_ov_cur" == /* ]]; then
+            if [[ "$_pere_cur" == /* ]]; then
                 anchor=/
-                seed_path=${_ov_cur#/}
+                seed_path=${_pere_cur#/}
                 prefix=/
             else
                 anchor=$path_root
-                seed_path=$_ov_cur
+                seed_path=$_pere_cur
             fi
         fi
     elif [[ -n "$prefix" ]]; then
         # An environment expression without a slash is not a path seed.
-        _ov_completion_fallback
+        _pere_completion_fallback
         return
     else
         anchor=$path_root
-        seed_path=$_ov_cur
+        seed_path=$_pere_cur
     fi
     # A brace list has one shared base. It is usable only when that exact
     # base exists; do not admit a shorter prefix and change its meaning.
@@ -223,7 +223,7 @@ _ov_smart_completion() {
         [[ -d "$brace_base" ]] || return
         directory=$(CDPATH='' builtin cd -- "$brace_base" && builtin pwd -P) || return
         path_root=$directory
-        query=${_ov_cur##*/}
+        query=${_pere_cur##*/}
     else
         # Consume the longest existing directory prefix. Any unresolved
         # suffix remains byte-for-byte the query, including its final slash.
@@ -249,24 +249,24 @@ _ov_smart_completion() {
         path_root=$directory
     fi
     # Bare words search the invoking directory; path words search their directory.
-    # The separate array action retains ov pick's ordinary project-root default.
+    # The separate array action retains pere pick's ordinary project-root default.
     # Match fzfx's terminal handoff around the picker. Readline redraws its
     # prompt and editable line when the callback returns.
-    _ov_pick_clear_display
-    # The array is populated by the nameref in _ov_pick_results.
+    _pere_pick_clear_display
+    # The array is populated by the nameref in _pere_pick_results.
     # shellcheck disable=SC2034
     local -a tokens=()
     local args=(--height=auto "$directory" --query "$query" --resume "$directory/$query")
-    if _ov_pick_results locations tokens "${args[@]}"; then
+    if _pere_pick_results locations tokens "${args[@]}"; then
         if [[ -n "$brace_prefix" ]]; then
-            _ov_completion_splice "$brace_before" "$_ov_after" "$brace_cur" '' "$path_root" "$brace_prefix" "$invocation_cwd" tokens
+            _pere_completion_splice "$brace_before" "$_pere_after" "$brace_cur" '' "$path_root" "$brace_prefix" "$invocation_cwd" tokens
         else
-            _ov_completion_splice "$_ov_before" "$_ov_after" "$_ov_cur" "$prefix" "$path_root" '' "$invocation_cwd" tokens
+            _pere_completion_splice "$_pere_before" "$_pere_after" "$_pere_cur" "$prefix" "$path_root" '' "$invocation_cwd" tokens
         fi
     fi
-    _ov_pick_clear_display
+    _pere_pick_clear_display
 }
 
 if [[ $- == *i* ]]; then
-    bind -m emacs -x '"\e/": _ov_smart_completion'
+    bind -m emacs -x '"\e/": _pere_smart_completion'
 fi

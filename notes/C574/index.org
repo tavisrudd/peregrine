@@ -20,10 +20,10 @@
 :ADDED: [2026-10-14 Wed 16:02]
 :END:
 
-The user observed a persistent freeze in local ov on macOS in WezTerm while
+The user observed a persistent freeze in local pere on macOS in WezTerm while
 paging down through =src/tui.rs=. The initial Globe/Fn guess was corrected to
 possibly Page Up/Down, then specifically paging down. Releasing the key did
-not restore responsiveness; the user killed ov. Input delivery during the
+not restore responsiveness; the user killed pere. Input delivery during the
 freeze is unknown, and the user cannot currently reproduce it. This report
 is distinct from SSH latency on [[file:notes/C572/index.org][C572]].
 

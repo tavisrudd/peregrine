@@ -971,7 +971,7 @@ impl Serialize for ResourceSpans<'_> {
         impl Serialize for Scope<'_, '_> {
             fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
                 let mut map = serializer.serialize_map(None)?;
-                map.serialize_entry("scope", &json!({"name": "org-view.event_trace"}))?;
+                map.serialize_entry("scope", &json!({"name": "peregrine.event_trace"}))?;
                 map.serialize_entry("spans", self.0)?;
                 map.end()
             }
@@ -982,7 +982,7 @@ impl Serialize for ResourceSpans<'_> {
                 let mut map = serializer.serialize_map(None)?;
                 map.serialize_entry(
                     "resource",
-                    &json!({"attributes": [{"key": "service.name", "value": {"stringValue": "org-view"}}]}),
+                    &json!({"attributes": [{"key": "service.name", "value": {"stringValue": "peregrine"}}]}),
                 )?;
                 map.serialize_entry("scopeSpans", &[Scope(self.0)])?;
                 map.end()
@@ -1083,10 +1083,10 @@ fn span_value(record: Record, epoch: Instant, unix_epoch: SystemTime) -> Option<
                 "traceId": trace_id(context), "spanId": span_id(context),
                 "name": format!("event.{origin:?}"), "kind": "INTERNAL",
                 "startTimeUnixNano": unix_ns(started), "endTimeUnixNano": unix_ns(ended),
-                "attributes": [{"key": "ov.event_id", "value": {"intValue": id.0.to_string()}},
-                    {"key": "ov.event.class", "value": {"stringValue": serde_json::to_value(class).unwrap()}},
-                    {"key": "ov.origin", "value": {"stringValue": serde_json::to_value(origin).unwrap()}},
-                    {"key": "ov.outcome", "value": {"stringValue": serde_json::to_value(outcome).unwrap()}}],
+                "attributes": [{"key": "pere.event_id", "value": {"intValue": id.0.to_string()}},
+                    {"key": "pere.event.class", "value": {"stringValue": serde_json::to_value(class).unwrap()}},
+                    {"key": "pere.origin", "value": {"stringValue": serde_json::to_value(origin).unwrap()}},
+                    {"key": "pere.outcome", "value": {"stringValue": serde_json::to_value(outcome).unwrap()}}],
                 "events": [], "links": [], "status": {"code": status_code(status)},
             }))
         }
@@ -1106,7 +1106,7 @@ fn span_value(record: Record, epoch: Instant, unix_epoch: SystemTime) -> Option<
             "parentSpanId": parent.map(|id| format!("{:016x}", id.0)),
             "name": serde_json::to_value(phase).unwrap(), "kind": "INTERNAL",
             "startTimeUnixNano": unix_ns(start), "endTimeUnixNano": unix_ns(end),
-            "attributes": [{"key": "ov.event_id", "value": {"intValue": id.0.to_string()}},
+            "attributes": [{"key": "pere.event_id", "value": {"intValue": id.0.to_string()}},
                 {"key": "thread.id", "value": {"intValue": thread.to_string()}}],
             "events": [], "links": [], "status": {"code": status_code(status)},
         })),
@@ -1127,14 +1127,14 @@ fn apply_patch(span: &mut Value, record: Record, epoch: Instant, unix_epoch: Sys
     } = record
     {
         let attributes = span["attributes"].as_array_mut().expect("span attributes");
-        attributes.retain(|value| value["key"] != "ov.command");
-        attributes.push(json!({"key":"ov.command", "value": {"stringValue": super::interaction_details::command_label(namespace, mode, name)}}));
+        attributes.retain(|value| value["key"] != "pere.command");
+        attributes.push(json!({"key":"pere.command", "value": {"stringValue": super::interaction_details::command_label(namespace, mode, name)}}));
         return;
     }
     let (collection, value) = match record {
         Record::StartupRequest { target, .. } => (
             "attributes",
-            json!({"key":"ov.startup.request","value":{"stringValue":super::interaction_details::startup_label(target)}}),
+            json!({"key":"pere.startup.request","value":{"stringValue":super::interaction_details::startup_label(target)}}),
         ),
         Record::Resource {
             role,
@@ -1145,9 +1145,9 @@ fn apply_patch(span: &mut Value, record: Record, epoch: Instant, unix_epoch: Sys
         } => (
             "events",
             json!({"name":"resource evidence", "attributes":[
-                {"key":"ov.resource.role","value":{"stringValue":serde_json::to_value(role).unwrap()}},
-                {"key":"ov.resource.snapshot","value":{"stringValue":super::interaction_details::resource_label(original_len,&bytes,truncated)}},
-                {"key":"ov.resource.truncated","value":{"boolValue":truncated}},
+                {"key":"pere.resource.role","value":{"stringValue":serde_json::to_value(role).unwrap()}},
+                {"key":"pere.resource.snapshot","value":{"stringValue":super::interaction_details::resource_label(original_len,&bytes,truncated)}},
+                {"key":"pere.resource.truncated","value":{"boolValue":truncated}},
             ]}),
         ),
         Record::Presentation {
@@ -1164,12 +1164,12 @@ fn apply_patch(span: &mut Value, record: Record, epoch: Instant, unix_epoch: Sys
             json!({
                 "name": "presentation", "timeUnixNano": unix_ns(at),
                 "attributes": [
-                    {"key": "ov.presentation.frame", "value": {"intValue": frame.to_string()}},
-                    {"key": "ov.presentation.serial", "value": {"intValue": serial.to_string()}},
-                    {"key": "ov.presentation.changed", "value": {"boolValue": changed}},
-                    {"key": "ov.presentation.rows", "value": {"intValue": rows.to_string()}},
-                    {"key": "ov.presentation.bytes", "value": {"intValue": bytes.to_string()}},
-                    {"key": "ov.presentation.kept_body_rows", "value": {"boolValue": kept_body_rows}},
+                    {"key": "pere.presentation.frame", "value": {"intValue": frame.to_string()}},
+                    {"key": "pere.presentation.serial", "value": {"intValue": serial.to_string()}},
+                    {"key": "pere.presentation.changed", "value": {"boolValue": changed}},
+                    {"key": "pere.presentation.rows", "value": {"intValue": rows.to_string()}},
+                    {"key": "pere.presentation.bytes", "value": {"intValue": bytes.to_string()}},
+                    {"key": "pere.presentation.kept_body_rows", "value": {"boolValue": kept_body_rows}},
                 ],
             }),
         ),

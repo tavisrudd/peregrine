@@ -144,7 +144,7 @@ compares forced and non-forced collection CPU/wall time and resident memory
 on identical parse jobs, with a forced A/A null. It is ignored by normal tests
 and needs quiet-host approval before execution.
 While a job runs, =prctl= (=pthread_setname_np= on macOS) gives the thread the
-job's =ov-…= name, and =current_thread_name= gives panic reports the same name.
+job's =pere-…= name, and =current_thread_name= gives panic reports the same name.
 Pool labels are normalized into the OS-bounded stack buffer before the syscall;
 the retained =JobTag= supplies the full panic-report name without changing the
 allocating =thread_name= interface used by other owners.
@@ -175,7 +175,7 @@ macOS and browser/WASI builds leave executable residency to their platform.
 
 =spawn_named= runs finite detached work (view updates, background document
 stages, mark views, code-block highlighting and LSP document closing) as a
-pool job under its own =ov-…= name. A
+pool job under its own =pere-…= name. A
 =LatestWorker= holds no thread while idle: a request that finds no drain
 running submits one pool job, which takes the waiting requests until none is
 left and returns its thread. Threads that live as long as something the
@@ -186,8 +186,8 @@ and the disk log writer. The external opener shares the editor controller's
 running =Handoff= lifecycle, using a finite normal-pool job retained by
 session-owned =OpenerRequests= until notification-driven collection. The UI
 never joins an opener waiter. A child process's pipe readers and
-its standard-input writer are jobs of the pool's I/O lane (=ov-pipe-stdout=,
-=ov-pipe-stderr=, =ov-pipe-stdin=); they end at end of file, which the run's
+its standard-input writer are jobs of the pool's I/O lane (=pere-pipe-stdout=,
+=pere-pipe-stderr=, =pere-pipe-stdin=); they end at end of file, which the run's
 process-group kill brings at once, and keep their bounded channels. The I/O
 lane also runs =spawn_observer= jobs (the visible-file monitor, which renews
 every fifteen seconds and otherwise sleeps between checks). The single
@@ -203,7 +203,7 @@ threads, so these waits never take a thread a job could reuse: a definition
 lookup's search job, its three backend jobs and the ripgrep readers fit the
 parked threads at once.
 The native input listener is a session-owned =WorkerJob::spawn_service=,
-started only when =OV_UI_ACTIVE_WAIT= is enabled at startup. It opens an
+started only when =PERE_UI_ACTIVE_WAIT= is enabled at startup. It opens an
 independent nonblocking tty description without changing stdin flags and
 copies timestamped physical reads into a fixed byte ring. UI alone decodes
 input and cursor replies. Full capacity excludes the tty descriptor from
@@ -265,7 +265,7 @@ After MONITORX, the UI rechecks raw-ring and doorbell readiness without clearing
 either, then executes at most a 250-microsecond slice within the three-second
 activity window. Cursor queries use their bounded kernel wait while retaining
 worker notifications for ordinary collection. Expired activity, unsupported
-processors, unknown monitor granules and invalid =OV_UI_WAIT_HINT= values use
+processors, unknown monitor granules and invalid =PERE_UI_WAIT_HINT= values use
 the kernel socket. New input re-arms the window independently of buffer state.
 Persistent source producers retain their requesting session scope through
 terminal publication, including when started before terminal ownership.
@@ -280,7 +280,7 @@ core type. Required topology failures and changing snapshots report a startup
 warning and disable affected placement. On Linux hosts with at least four usable
 physical cores, the UI and collector plans intersect their fast and slow classes
 with the inherited mask. Empty intersections produce no plan.
-=OV_UI_AFFINITY=off= disables both masks; uniform, small and unknown topologies
+=PERE_UI_AFFINITY=off= disables both masks; uniform, small and unknown topologies
 get no UI plan.
 The input listener adds no placement, affinity change, lease or topology
 requirement. MWAITX eligibility depends on hardware and the startup hint;
@@ -309,7 +309,7 @@ Opener and editor commands register a child-only pre-exec restoration using only
 the raw affinity syscall, leaving the parent UI mask unchanged. The child hook
 also tolerates restoration failure so external programs still launch. These
 startup sites preserve background and external placement independently of UI.
-=OV_WORKER_AFFINITY=pool= selects the slower class on a heterogeneous host,
+=PERE_WORKER_AFFINITY=pool= selects the slower class on a heterogeneous host,
 else all but the first usable physical core. Its captured plan intersects the
 startup mask, and application intersects the current effective mask; fewer than
 four usable physical cores or two pool CPUs leaves placement unchanged. That pool policy remains off by default; on the measured host it made
@@ -845,7 +845,7 @@ its streaming parser and hit limits without a runner-wide cumulative cap.
   separate frame.
 - The optional disk log (=src/tui/disk_log.rs=) never does I/O on the UI thread: it
   enqueues one JSON line on a bounded channel (dropping and counting when full) to the
-  =ov-disk-log= thread, and with the setting off the forward is one =None= test.
+  =pere-disk-log= thread, and with the setting off the forward is one =None= test.
   Shared nonblocking advisory locks serialize appends against rotation; busy
   exclusive locks defer appends in the bounded queue, and busy shared locks
   defer rotation. A second nonblocking lock serializes size admission among
@@ -1161,16 +1161,16 @@ and background full parsing creates no interaction root. Each syntax request
 carries the context of the interaction that sent it, and the worker traces the
 chunks it works on for a request (exact, approximate, or context progress
 toward one) as that interaction's stages, with the chunk number in
-=ov.syntax.chunk=; full-pass chunks are not traced.
+=pere.syntax.chunk=; full-pass chunks are not traced.
 
-=event_trace::stage(NAME)= opens a =Stage= span named by its =ov.stage.name=
+=event_trace::stage(NAME)= opens a =Stage= span named by its =pere.stage.name=
 attribute under the current context and records nothing when tracing is off
 or no context is current, so steps stay marked in every build. Source opens
 mark view construction, display text, the layout window, the outline and
 first-viewport waits, and the syntax worker's asset load and syntax
 detection (a tree-sitter worker's syntax theme instead). Directory listings mark project root resolution, the root
-directory read, the budgeted prefix scan (with =ov.directory.enumerations=
-and =ov.directory.nodes=, plus =ov.directory.suspended= when the first-frame
+directory read, the budgeted prefix scan (with =pere.directory.enumerations=
+and =pere.directory.nodes=, plus =pere.directory.suspended= when the first-frame
 entry cap stopped a directory), and each summary projection's row layout and
 row text. The prefix moves into the published snapshot; the remaining
 discovery task copies it back (its =directory prefix copy= stage, follow-up

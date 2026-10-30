@@ -1,4 +1,4 @@
-//! Allocation-free visible-cell painting primitives for `ov`.
+//! Allocation-free visible-cell painting primitives for `pere`.
 //!
 //! This crate owns no document parser, terminal writer, or global UI state.
 //! Callers prepare a bounded window segment, sorted overlay layers, output

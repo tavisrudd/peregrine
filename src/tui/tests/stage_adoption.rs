@@ -142,9 +142,9 @@ fn large_file_staged_fold_level_lands_point_where_the_final_view_does() {
         .prepare_viewport_preview(show_drawers, &folded, anchor)
         .unwrap();
     assert!(
-        ov_text::strip_ansi(&preview.lines[preview.cursor]).contains("Parent"),
+        pere_text::strip_ansi(&preview.lines[preview.cursor]).contains("Parent"),
         "{:?}",
-        ov_text::strip_ansi(&preview.lines[preview.cursor])
+        pere_text::strip_ansi(&preview.lines[preview.cursor])
     );
     // The background render lands with point on the same heading, at
     // the same screen row as the preview.
@@ -191,7 +191,7 @@ fn large_file_staged_change_keeps_the_narrowing() {
         preview
             .lines
             .iter()
-            .map(|line| ov_text::strip_ansi(line))
+            .map(|line| pere_text::strip_ansi(line))
             .filter(|line| line.contains("After") || line.contains("earlier content"))
             .collect::<Vec<_>>()
     };
@@ -214,7 +214,7 @@ fn large_file_staged_change_keeps_the_narrowing() {
         // Point stays on the narrowing's first row, at the top of the
         // window, as in the full view: no blank rows above it.
         assert_eq!(preview.top, 0);
-        assert!(ov_text::strip_ansi(&preview.lines[0]).contains("Target"));
+        assert!(pere_text::strip_ansi(&preview.lines[0]).contains("Target"));
     }
     let preview = app
         .prepare_viewport_preview(true, &app.folded, None)
@@ -417,7 +417,7 @@ fn eof_preview_rows_match_the_final_clamped_viewport() {
                 usize::try_from(index)
                     .ok()
                     .and_then(|i| preview.lines.get(i))
-                    .map(|line| ov_text::strip_ansi(line))
+                    .map(|line| pere_text::strip_ansi(line))
                     .unwrap_or_default()
             })
             .collect();

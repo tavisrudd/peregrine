@@ -529,7 +529,7 @@ impl OutlineDocument {
             appearance,
             actions,
         } = projection;
-        let sanitized = ov_text::sanitize_text(Cow::Borrowed(text.as_ref()));
+        let sanitized = pere_text::sanitize_text(Cow::Borrowed(text.as_ref()));
         if (origins.is_some() || !appearance.is_empty() || !actions.spans.is_empty())
             && sanitized != text
         {
@@ -747,12 +747,12 @@ impl OutlineDocument {
             .navigation = navigation;
         let raw = resource.text().expect("projection is UTF-8");
         if (origins.is_some() || !appearance.is_empty() || !actions.spans.is_empty())
-            && ov_text::sanitize_text(Cow::Borrowed(raw)) != raw
+            && pere_text::sanitize_text(Cow::Borrowed(raw)) != raw
         {
             return Err("Source mappings require sanitized prepared text".into());
         }
         let text = crate::resource::SharedText::prepared(
-            ov_text::sanitize_text(Cow::Borrowed(resource.text().expect("projection is UTF-8"))),
+            pere_text::sanitize_text(Cow::Borrowed(resource.text().expect("projection is UTF-8"))),
             resource.clone(),
         );
         let origins = origins.unwrap_or_default();
@@ -802,7 +802,7 @@ impl OutlineDocument {
             &content.projection,
             &content.resource,
         )?;
-        let text = ov_text::sanitize_text(content.projection.text.clone());
+        let text = pere_text::sanitize_text(content.projection.text.clone());
         if text != content.projection.text {
             return Err("prepared update contains terminal controls".into());
         }

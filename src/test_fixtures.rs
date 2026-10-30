@@ -25,16 +25,16 @@ pub(crate) use fixture;
 
 /// Directory of the pinned deep-open source fixtures (`big.rs`, `huge.rs`,
 /// `mode.rs`) that `scripts/deep_open_timing.py` writes when they are missing:
-/// `OV_ORACLE_DIR` if set, else `$OV_FIXTURE_CACHE/deep-open-timing`, else
-/// `$HOME/.cache/org-view-fixtures/deep-open-timing`.
+/// `PERE_ORACLE_DIR` if set, else `$PERE_FIXTURE_CACHE/deep-open-timing`, else
+/// `$HOME/.cache/peregrine-fixtures/deep-open-timing`.
 pub(crate) fn deep_open_dir() -> PathBuf {
-    if let Some(dir) = std::env::var_os("OV_ORACLE_DIR") {
+    if let Some(dir) = std::env::var_os("PERE_ORACLE_DIR") {
         return PathBuf::from(dir);
     }
-    let cache = match std::env::var_os("OV_FIXTURE_CACHE").filter(|dir| !dir.is_empty()) {
+    let cache = match std::env::var_os("PERE_FIXTURE_CACHE").filter(|dir| !dir.is_empty()) {
         Some(dir) => PathBuf::from(dir),
         None => {
-            PathBuf::from(std::env::var_os("HOME").expect("HOME")).join(".cache/org-view-fixtures")
+            PathBuf::from(std::env::var_os("HOME").expect("HOME")).join(".cache/peregrine-fixtures")
         }
     };
     cache.join("deep-open-timing")
@@ -258,7 +258,7 @@ pub(crate) fn org_files() -> impl Iterator<Item = (&'static str, &'static [u8])>
 #[test]
 #[ignore = "run by scripts/test_fixture_worktrees.py"]
 fn worktree_fixture_provenance() {
-    let expected = std::env::var("OV_FIXTURE_EXPECTED").expect("fixture arm");
+    let expected = std::env::var("PERE_FIXTURE_EXPECTED").expect("fixture arm");
     let peer = if expected == "a" { "b" } else { "a" };
     let source = |arm: &str| {
         SOURCES.iter().any(|(path, text)| {
@@ -284,7 +284,7 @@ fn worktree_fixture_provenance() {
 pub(crate) fn run_isolated(test: &str, configure: impl FnOnce(&mut std::process::Command)) -> bool {
     #[cfg(unix)]
     use std::os::unix::process::CommandExt;
-    const CASE: &str = "OV_ISOLATED_TEST_CASE";
+    const CASE: &str = "PERE_ISOLATED_TEST_CASE";
     if std::env::var_os(CASE).as_deref() == Some(std::ffi::OsStr::new(test)) {
         return true;
     }
@@ -355,7 +355,7 @@ impl FixtureDir {
     pub(crate) fn new(files: &[(&str, &[u8])]) -> Self {
         static NEXT: AtomicUsize = AtomicUsize::new(0);
         let root = std::env::temp_dir().join(format!(
-            "ov-fixtures-{}-{}",
+            "pere-fixtures-{}-{}",
             std::process::id(),
             NEXT.fetch_add(1, Ordering::Relaxed)
         ));

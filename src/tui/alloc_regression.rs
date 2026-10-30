@@ -287,7 +287,7 @@ fn warm_document_redraw_does_not_allocate() {
     for width in [100, 54] {
         let mut app = App::new(
             &document(),
-            Path::new("/ov-alloc-fixture/alloc.org"),
+            Path::new("/pere-alloc-fixture/alloc.org"),
             width,
             30,
         );
@@ -348,7 +348,7 @@ fn warm_heading_search_frame_allocation_ceiling() {
     for width in [100, 54] {
         let mut app = App::new(
             source,
-            Path::new("/ov-alloc-fixture/headings.org"),
+            Path::new("/pere-alloc-fixture/headings.org"),
             width,
             30,
         );
@@ -411,7 +411,7 @@ fn warm_relayout_rows_and_link_hits_do_not_allocate() {
     // widths, alternating them allocates nothing there.
     let mut app = App::new(
         &linked_document(),
-        Path::new("/ov-alloc-fixture/links.org"),
+        Path::new("/pere-alloc-fixture/links.org"),
         100,
         30,
     );
@@ -431,7 +431,7 @@ fn warm_relayout_rows_and_link_hits_do_not_allocate() {
     // relayout (docs/context/drawing-and-input.org). A ceiling, never raised.
     let mut app = App::new(
         &document(),
-        Path::new("/ov-alloc-fixture/alloc.org"),
+        Path::new("/pere-alloc-fixture/alloc.org"),
         100,
         30,
     );
@@ -494,7 +494,7 @@ fn rust_fixture_at(root: &Path) -> PathBuf {
 fn rust_fixture() -> PathBuf {
     static NEXT: AtomicUsize = AtomicUsize::new(0);
     let root = std::env::temp_dir().join(format!(
-        "ov-alloc-source-scroll-{}-{}",
+        "pere-alloc-source-scroll-{}-{}",
         std::process::id(),
         NEXT.fetch_add(1, Ordering::Relaxed)
     ));
@@ -502,7 +502,7 @@ fn rust_fixture() -> PathBuf {
 }
 
 fn rust_fixture_shared() -> PathBuf {
-    rust_fixture_at(&std::env::temp_dir().join("ov-alloc-source-scroll-shared"))
+    rust_fixture_at(&std::env::temp_dir().join("pere-alloc-source-scroll-shared"))
 }
 
 #[test]

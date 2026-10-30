@@ -1,4 +1,4 @@
-; Authored for org-view. Assignments are structural, not call-site text.
+; Authored for peregrine. Assignments are structural, not call-site text.
 (function_definition name: (identifier) @name) @definition.function
 (class_definition name: (identifier) @name) @definition.type
 (assignment left: (identifier) @name) @definition.variable

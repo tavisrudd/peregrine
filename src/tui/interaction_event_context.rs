@@ -90,8 +90,8 @@ pub(super) fn is_ui_phase(phase: Phase) -> bool {
 }
 
 /// Attribute keys naming UI phase spans the sample could not keep.
-pub(super) const OMITTED_PHASE_SPANS: &str = "ov.phase.omitted_spans";
-pub(super) const OMITTED_PHASE_NS: &str = "ov.phase.omitted_ns";
+pub(super) const OMITTED_PHASE_SPANS: &str = "pere.phase.omitted_spans";
+pub(super) const OMITTED_PHASE_NS: &str = "pere.phase.omitted_ns";
 
 impl PhaseSpans {
     fn observe(
@@ -253,7 +253,7 @@ pub(super) fn record_event_id(record: Record) -> Option<EventId> {
         | Record::CommandImplementation { context, .. } => Some(context.event_id),
         Record::Attribute {
             context,
-            key: "ov.task.name",
+            key: "pere.task.name",
             value: AttributeValue::Text(_),
         } if context.span_id == SpanId(context.event_id.0) => Some(context.event_id),
         _ => None,
@@ -289,7 +289,7 @@ impl EventContext {
                 .observe(record),
             Record::Attribute {
                 context,
-                key: "ov.task.name",
+                key: "pere.task.name",
                 value: AttributeValue::Text(task),
             } => self.root_task = Some((context.trace_id, task)),
             Record::Span {
@@ -588,7 +588,7 @@ impl EventContext {
                     trace_id,
                     span_id: SpanId(id.0),
                 },
-                key: "ov.task.name",
+                key: "pere.task.name",
                 value: AttributeValue::Text(task),
             });
         }

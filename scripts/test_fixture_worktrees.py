@@ -40,31 +40,31 @@ def run() -> None:
         (tree / f"src/render/c323_{arm}.rs").write_text(f"// source marker {arm}\n")
         (tree / f"c323_{arm}.org").write_text(f"#+title: Fixture {arm}\n\n* Org marker {arm}\n")
 
-    lock_path = Path(os.environ.get("OV_BUILD_LOCK", str(Path.home() / ".cache/org-view/build.lock")))
+    lock_path = Path(os.environ.get("PERE_BUILD_LOCK", str(Path.home() / ".cache/peregrine/build.lock")))
     lock_path.parent.mkdir(parents=True, exist_ok=True)
     with lock_path.open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         env = os.environ.copy()
-        env.update(CARGO_TARGET_DIR=str(target), OV_BUILD_LOCK=str(lock_path),
-                   OV_BUILD_LOCK_FD=str(lock.fileno()), OV_EMBED_TEST_CORPUS="1")
+        env.update(CARGO_TARGET_DIR=str(target), PERE_BUILD_LOCK=str(lock_path),
+                   PERE_BUILD_LOCK_FD=str(lock.fileno()), PERE_EMBED_TEST_CORPUS="1")
 
         def build(arm: str, embedded: bool = True, repeat: bool = False) -> None:
             tree = trees[arm]
-            env["OV_EMBED_TEST_CORPUS"] = "1" if embedded else "0"
+            env["PERE_EMBED_TEST_CORPUS"] = "1" if embedded else "0"
             # B exercises --manifest-path from the other checkout.
             cwd = trees["a"] if arm == "b" else tree
             command = [str(GUARD), "test", "--manifest-path", str(tree / "Cargo.toml"),
-                       "-p", "org-view", "--bin", "org-view", "--no-run", "--message-format=json"]
+                       "-p", "peregrine", "--bin", "pere", "--no-run", "--message-format=json"]
             result = subprocess.run(command, cwd=cwd, env=env, pass_fds=(lock.fileno(),),
                                     check=True, text=True, stdout=subprocess.PIPE)
             messages = [json.loads(line) for line in result.stdout.splitlines()]
             artifact = next(m for m in messages if m.get("reason") == "compiler-artifact"
-                            and m.get("target", {}).get("name") == "org-view"
+                            and m.get("target", {}).get("name") == "peregrine"
                             and m.get("profile", {}).get("test") and m.get("executable"))
             if repeat:
                 assert artifact["fresh"], "same-root build did not reuse the test executable"
             executable = artifact["executable"]
-            test_env = env | {"OV_FIXTURE_EXPECTED": arm}
+            test_env = env | {"PERE_FIXTURE_EXPECTED": arm}
             peer = "b" if arm == "a" else "a"
 
             def check_test(name: str, *extra: str) -> None:
@@ -78,7 +78,7 @@ def run() -> None:
 
             check_test("test_fixtures::worktree_fixture_provenance", "--ignored")
             out = Path(next(m["out_dir"] for m in messages if m.get("reason") == "build-script-executed"
-                            and "#org-view@" in m.get("package_id", "")))
+                            and "#peregrine@" in m.get("package_id", "")))
             sources = (out / "sources.rs").read_text()
             assert f'src/render/c323_{arm}.rs' in sources
             assert f'src/render/c323_{peer}.rs' not in sources

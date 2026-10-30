@@ -28,13 +28,13 @@ fn git(root: &str, args: &[&str]) -> Option<String> {
         .then(|| String::from_utf8_lossy(&output.stdout).trim().to_owned())
 }
 
-/// Embeds the build identity the on-disk log records (`OV_BUILD_REV`,
-/// `OV_BUILD_DIRTY`, `OV_BUILD_PROFILE`). A builder without a checkout sets
-/// `OV_BUILD_REV` (and `OV_BUILD_DIRTY`) itself, as flake.nix does; else git
+/// Embeds the build identity the on-disk log records (`PERE_BUILD_REV`,
+/// `PERE_BUILD_DIRTY`, `PERE_BUILD_PROFILE`). A builder without a checkout sets
+/// `PERE_BUILD_REV` (and `PERE_BUILD_DIRTY`) itself, as flake.nix does; else git
 /// supplies them, and `unknown` stands when neither can.
 fn build_identity(root: &str) {
-    println!("cargo:rerun-if-env-changed=OV_BUILD_REV");
-    println!("cargo:rerun-if-env-changed=OV_BUILD_DIRTY");
+    println!("cargo:rerun-if-env-changed=PERE_BUILD_REV");
+    println!("cargo:rerun-if-env-changed=PERE_BUILD_DIRTY");
     for name in ["HEAD", "logs/HEAD"] {
         if let Some(path) = git(root, &["rev-parse", "--git-path", name]) {
             println!(
@@ -43,19 +43,21 @@ fn build_identity(root: &str) {
             );
         }
     }
-    let given = env::var("OV_BUILD_REV").ok().filter(|rev| !rev.is_empty());
+    let given = env::var("PERE_BUILD_REV")
+        .ok()
+        .filter(|rev| !rev.is_empty());
     let (rev, dirty) = match given {
-        Some(rev) => (rev, env::var("OV_BUILD_DIRTY").is_ok_and(|d| d == "1")),
+        Some(rev) => (rev, env::var("PERE_BUILD_DIRTY").is_ok_and(|d| d == "1")),
         None => (
             git(root, &["rev-parse", "--short=12", "HEAD"]).unwrap_or_else(|| "unknown".into()),
             git(root, &["status", "--porcelain", "--untracked-files=no"])
                 .is_some_and(|status| !status.is_empty()),
         ),
     };
-    println!("cargo:rustc-env=OV_BUILD_REV={rev}");
-    println!("cargo:rustc-env=OV_BUILD_DIRTY={}", u8::from(dirty));
+    println!("cargo:rustc-env=PERE_BUILD_REV={rev}");
+    println!("cargo:rustc-env=PERE_BUILD_DIRTY={}", u8::from(dirty));
     let profile = env::var("PROFILE").unwrap_or_else(|_| "unknown".into());
-    println!("cargo:rustc-env=OV_BUILD_PROFILE={profile}");
+    println!("cargo:rustc-env=PERE_BUILD_PROFILE={profile}");
 }
 
 fn sources(directory: &Path, found: &mut Vec<String>) {
@@ -73,8 +75,8 @@ fn sources(directory: &Path, found: &mut Vec<String>) {
 /// retainer opts into a frozen snapshot; ordinary test binaries read live files
 /// so a notes edit does not need a build-script refresh or recompilation.
 fn org_corpus(root: &Path, out_dir: &Path) {
-    println!("cargo:rerun-if-env-changed=OV_EMBED_TEST_CORPUS");
-    if !env::var("OV_EMBED_TEST_CORPUS").is_ok_and(|value| value == "1") {
+    println!("cargo:rerun-if-env-changed=PERE_EMBED_TEST_CORPUS");
+    if !env::var("PERE_EMBED_TEST_CORPUS").is_ok_and(|value| value == "1") {
         fs::write(out_dir.join("org_corpus.rs"), "None").expect("write live corpus selection");
         return;
     }
@@ -100,7 +102,7 @@ fn org_corpus(root: &Path, out_dir: &Path) {
 fn main() {
     // Guarded builds identify the invoking manifest so a shared target cannot
     // retain fixture lists generated for another checkout.
-    println!("cargo:rerun-if-env-changed=OV_CARGO_FIXTURE_ROOT");
+    println!("cargo:rerun-if-env-changed=PERE_CARGO_FIXTURE_ROOT");
     // A directory makes cargo rerun this script when any file below it
     // changes, is added or is removed.
     println!("cargo:rerun-if-changed=src");

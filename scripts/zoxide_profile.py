@@ -82,8 +82,8 @@ def fixture(root: Path, count: int) -> dict:
     stub = bins / "zoxide"
     stub.write_text("#!/bin/sh\n"
                     "[ \"$#\" -eq 2 ] && [ \"$1\" = query ] && [ \"$2\" = --list ] || exit 2\n"
-                    "printf 'query --list\\n' >> \"$OV_ZOXIDE_CALLS\"\n"
-                    "cat -- \"$OV_ZOXIDE_CHOICES\"\n")
+                    "printf 'query --list\\n' >> \"$PERE_ZOXIDE_CALLS\"\n"
+                    "cat -- \"$PERE_ZOXIDE_CHOICES\"\n")
     stub.chmod(0o755)
     faces = root / "faces.toml"
     faces.write_text("# Private built-in default faces.\n")
@@ -106,7 +106,7 @@ def event_evidence(report: dict, after: int, expected: str, event_id: int | None
     assert result["transport_dropped_max"] == 0, result
     records = [r for r in report["trace"]["records"] if r["event_id"] == event["event_id"]]
     names = {int(r["span_id"], 16): r["value"] for r in records
-             if r["type"] == "attribute" and r["key"] == "ov.stage.name"}
+             if r["type"] == "attribute" and r["key"] == "pere.stage.name"}
     event["stages"] = [{"name": names.get(r["span_id"], "unlabeled"),
                         "duration_ms": (r["end_ns"] - r["start_ns"]) / 1e6}
                        for r in records if r["type"] == "span" and r["phase"] == "Stage"]
@@ -134,8 +134,8 @@ def run(args, binary: Path, arm: str, case: str, width: int, data: dict, label: 
     state, calls = root / "state", root / "calls.txt"
     previous = set()
     environment = {"XDG_STATE_HOME": str(state), "_ZO_DATA_DIR": str(data["dbs"][case]),
-                   "_ZO_RESOLVE_SYMLINKS": "0", "OV_ZOXIDE_CHOICES": str(data["choices"]),
-                   "OV_ZOXIDE_CALLS": str(calls), "OV_FACES": str(data["faces"]),
+                   "_ZO_RESOLVE_SYMLINKS": "0", "PERE_ZOXIDE_CHOICES": str(data["choices"]),
+                   "PERE_ZOXIDE_CALLS": str(calls), "PERE_FACES": str(data["faces"]),
                    "PATH": f"{data['bins']}{os.pathsep}{os.environ.get('PATH', '')}"}
     prefix = ["choom", "-n", "1000", "--", "taskset", "-c", str(args.cpu)]
     if not args.allow_aslr:
@@ -328,7 +328,7 @@ def main() -> None:
     if not 1 <= args.samples <= 6 or args.rounds < 1:
         parser.error("samples must be 1..6 and rounds must be positive")
     if args.output is None:
-        args.output = Path.home() / ".cache/org-view/zoxide-profile" / datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S.%fZ")
+        args.output = Path.home() / ".cache/peregrine/zoxide-profile" / datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S.%fZ")
     args.output = args.output.resolve()
     repo = Path(__file__).resolve().parents[1]
     if args.output.is_relative_to(repo):
@@ -337,7 +337,7 @@ def main() -> None:
     binaries = ({"control": args.control.resolve(), "candidate": args.candidate.resolve(), "null": args.control.resolve()}
                 if compare else {"diagnostic": args.binary.resolve()})
     data_by_count = {count: fixture(args.output / f"fixture-{count}", count) for count in args.choices}
-    manifest = Path.home() / ".cache/org-view/bin/MANIFEST.tsv"
+    manifest = Path.home() / ".cache/peregrine/bin/MANIFEST.tsv"
     provenance = manifest.read_text().splitlines() if manifest.exists() else []
     receipt = {"schema_version": 1, "harness_sha256": sha(Path(__file__)),
                "scope": "local completed-frame PTY and retained application command spans; no instruction counters",

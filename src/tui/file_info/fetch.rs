@@ -7,7 +7,7 @@ use super::{
 use crate::paths::display_home_path;
 use crate::tui::async_open::WorkerPermit;
 use chrono::{DateTime, Local};
-use ov_text::sanitize_label_owned;
+use pere_text::sanitize_label_owned;
 use std::{
     fs::{self, File},
     io::Read,

@@ -53,13 +53,13 @@ impl StartupPaths {
             .filter(|value| !value.is_empty())
             .map(PathBuf::from)
             .or_else(|| shared.home.as_ref().map(|home| home.join(".config")))
-            .map(|dir| dir.join("org-view"));
+            .map(|dir| dir.join("peregrine"));
         let state_dir = var("XDG_STATE_HOME")
             .filter(|value| !value.is_empty())
             .map(PathBuf::from)
             .or_else(|| shared.home.as_ref().map(|home| home.join(".local/state")))
-            .map(|dir| dir.join("org-view"));
-        let faces_file = var("OV_FACES")
+            .map(|dir| dir.join("peregrine"));
+        let faces_file = var("PERE_FACES")
             .filter(|value| !value.is_empty())
             .map(|value| (PathBuf::from(value), true))
             .or_else(|| {
@@ -103,7 +103,7 @@ struct Environment {
     ui_wait_hint: Option<u32>,
 }
 const EDITOR_ENVIRONMENT: [&str; 4] = [
-    "OV_EDITOR",
+    "PERE_EDITOR",
     "FZFX_EDITOR",
     "EDITOR",
     "FZFX_EDITOR_HANDLE_POS_ARGS_LIKE",
@@ -148,7 +148,7 @@ impl Environment {
         let terminal = super::presenter::TerminalCapabilities {
             tmux,
             focus_preservation: crate::platform::focus_preservation(
-                var("OV_TERMINAL_FOCUS_PRESERVATION").as_deref(),
+                var("PERE_TERMINAL_FOCUS_PRESERVATION").as_deref(),
             ),
             scroll_regions: supports_scroll_regions(
                 cfg!(all(target_os = "wasi", target_vendor = "wasmer")),
@@ -160,7 +160,7 @@ impl Environment {
         };
         let tmux_pane = var("TMUX_PANE").filter(|_| tmux);
         let directory_prefetch =
-            var("OV_DIRECTORY_PREFETCH").as_deref() == Some(std::ffi::OsStr::new("1"));
+            var("PERE_DIRECTORY_PREFETCH").as_deref() == Some(std::ffi::OsStr::new("1"));
         let editor = std::array::from_fn(|index| {
             var(EDITOR_ENVIRONMENT[index]).and_then(|value| value.into_string().ok())
         });
@@ -179,10 +179,10 @@ impl Environment {
             std::env::current_dir().ok(),
         ));
         let ui_active_wait =
-            var("OV_UI_ACTIVE_WAIT").as_deref() != Some(std::ffi::OsStr::new("off"));
-        let ui_wait_hint = crate::wake::wait_hint(var("OV_UI_WAIT_HINT").as_deref());
+            var("PERE_UI_ACTIVE_WAIT").as_deref() != Some(std::ffi::OsStr::new("off"));
+        let ui_wait_hint = crate::wake::wait_hint(var("PERE_UI_WAIT_HINT").as_deref());
         let pool_affinity =
-            var("OV_WORKER_AFFINITY").as_deref() == Some(std::ffi::OsStr::new("pool"));
+            var("PERE_WORKER_AFFINITY").as_deref() == Some(std::ffi::OsStr::new("pool"));
         Self {
             paths,
             terminal,
@@ -808,7 +808,7 @@ pub(super) fn initialize<'a>(
         let (tx, rx) = crate::worker::ui_channel(crate::wake::WORKER_RESULTS);
         let owned_source = source.clone();
         let owned_path = path.to_owned();
-        spawn_named("ov-stage-render", move || {
+        spawn_named("pere-stage-render", move || {
             for end in background_ends {
                 let mut prepared = App::from_document_with_runtime(
                     &owned_source.section(0..end),

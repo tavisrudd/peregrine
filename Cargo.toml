@@ -1,19 +1,23 @@
 [package]
-name = "org-view"
+name = "peregrine"
 version = "0.1.0"
 edition = "2021"
 rust-version.workspace = true
 publish = false
 description = "Read-only terminal viewer for Org, Markdown, and source files"
 
+[[bin]]
+name = "pere"
+path = "src/main.rs"
+
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(target_vendor, values("wasmer"))'] }
 
 [workspace]
-members = ["crates/ov-render", "crates/ov-text", "crates/ov-input"]
+members = ["crates/pere-render", "crates/pere-text", "crates/pere-input"]
 exclude = ["vendor/crossterm", "vendor/tree-sitter-lean4", "vendor/tree-sitter-nu"]
 # Plain `cargo test`, `cargo clippy` and the Nix check phase cover every crate.
-default-members = [".", "crates/ov-render", "crates/ov-text", "crates/ov-input"]
+default-members = [".", "crates/pere-render", "crates/pere-text", "crates/pere-input"]
 resolver = "2"
 
 [workspace.package]
@@ -68,9 +72,9 @@ mimalloc = { version = "0.1.52", features = ["no_thp"] }
 num-traits = { version = "0.2", default-features = false, features = ["std"] }
 signal-hook = "0.3"
 orgize = { version = "=0.10.0-alpha.10", default-features = false }
-ov-render = { path = "crates/ov-render" }
-ov-text = { path = "crates/ov-text" }
-ov-input = { path = "crates/ov-input" }
+pere-render = { path = "crates/pere-render" }
+pere-text = { path = "crates/pere-text" }
+pere-input = { path = "crates/pere-input" }
 pulldown-cmark = { version = "0.13.0", default-features = false }
 pulldown-latex = "0.8.0"
 regex = "1"

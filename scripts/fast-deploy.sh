@@ -15,12 +15,12 @@ import subprocess
 import sys
 import tempfile
 
-ENTRY = "org-view-preview"
+ENTRY = "peregrine-preview"
 REPO = Path(sys.argv[1]).resolve().parent.parent
-CACHE = Path(os.environ.get("OV_PERF_CACHE", Path.home() / ".cache/org-view"))
-LOCK = Path(os.environ.get("BUILD_LOCK") or os.environ.get("OV_BUILD_LOCK")
-            or Path.home() / ".cache/org-view/build.lock")
-PREVIEW_LOCK = Path.home() / ".cache/org-view/fast-deploy.lock"
+CACHE = Path(os.environ.get("PERE_PERF_CACHE", Path.home() / ".cache/peregrine"))
+LOCK = Path(os.environ.get("BUILD_LOCK") or os.environ.get("PERE_BUILD_LOCK")
+            or Path.home() / ".cache/peregrine/build.lock")
+PREVIEW_LOCK = Path.home() / ".cache/peregrine/fast-deploy.lock"
 STORE = re.compile(r"/nix/store/[0-9a-z]{32}-[A-Za-z0-9+._?=-]+")
 
 
@@ -38,9 +38,9 @@ def remove_preview():
     if ENTRY in before:
         run("nix", "profile", "remove", ENTRY, capture=False)
     after = elements()
-    if ENTRY in after or before.get("org-view") != after.get("org-view"):
-        raise ValueError("preview removal did not preserve the org-view entry")
-    print("org-view-preview removed; org-view entry unchanged")
+    if ENTRY in after or before.get("peregrine") != after.get("peregrine"):
+        raise ValueError("preview removal did not preserve the peregrine entry")
+    print("peregrine-preview removed; peregrine entry unchanged")
 
 
 def store_root(path):
@@ -75,14 +75,14 @@ def deploy(revision):
     if run("git", "-C", str(REPO), "status", "--porcelain"):
         raise ValueError("fast-deploy refuses a dirty checkout; commit its changes first")
     short = run("git", "-C", str(REPO), "rev-parse", "--short=12", sha).strip()
-    binary = CACHE / "bin" / f"org-view-{short}-native"
+    binary = CACHE / "bin" / f"peregrine-{short}-native"
     if not binary.is_file():
-        env = dict(os.environ, OV_BUILD_LOCK=str(LOCK))
+        env = dict(os.environ, PERE_BUILD_LOCK=str(LOCK))
         run(str(REPO / "scripts/retain-bin.sh"), sha, capture=False, env=env)
     manifest = native_manifest(binary, short)
     before = elements()
-    if "org-view" not in before:
-        raise ValueError("fast-deploy requires the existing org-view profile entry")
+    if "peregrine" not in before:
+        raise ValueError("fast-deploy requires the existing peregrine profile entry")
 
     temporary = CACHE / "tmp"
     temporary.mkdir(parents=True, exist_ok=True)
@@ -91,7 +91,7 @@ def deploy(revision):
         stage = temp / "payload"
         (stage / "bin").mkdir(parents=True)
         (stage / "libexec").mkdir()
-        program = stage / "libexec/org-view"
+        program = stage / "libexec/pere"
         shutil.copyfile(binary, program)
         program.chmod(0o755)
         with program.open("rb") as stream:
@@ -114,10 +114,10 @@ def deploy(revision):
                    "if [ \"$#\" -eq 1 ] && { [ \"$1\" = --version ] || [ \"$1\" = -V ]; }; then\n"
                    f"  printf '%s\\n' {shlex.quote(version + ' (preview ' + sha + ')')}\n  exit 0\nfi\n"
                    f'program=$({coreutils}/bin/readlink -f "$0")\n'
-                   'exec "${program%/*}/../libexec/org-view" "$@"\n')
-        (stage / "bin/org-view").write_text(wrapper)
-        (stage / "bin/org-view").chmod(0o755)
-        (stage / "bin/ov").symlink_to("org-view")
+                   'exec "${program%/*}/../libexec/pere" "$@"\n')
+        (stage / "bin/pere").write_text(wrapper)
+        (stage / "bin/pere").chmod(0o755)
+        (stage / "bin/p").symlink_to("pere")
         (stage / "revision").write_text(sha + "\n")
 
         # A plain add does not scan/register embedded ELF references. A tiny
@@ -153,15 +153,15 @@ def deploy(revision):
             run("nix", "profile", "remove", ENTRY, capture=False)
         run("nix", "profile", "add", "--priority", "3", store, capture=False)
         after = elements()
-        if before["org-view"] != after.get("org-view"):
-            raise ValueError("org-view entry changed during preview deployment")
+        if before["peregrine"] != after.get("peregrine"):
+            raise ValueError("peregrine entry changed during preview deployment")
         if after.get(ENTRY, {}).get("storePaths") != [store]:
-            raise ValueError("plain store path was not named org-view-preview")
-        resolved = Path(shutil.which("ov")).resolve()
-        if resolved != Path(store) / "bin/org-view":
-            raise ValueError("PATH does not select the installed org-view-preview")
-        print(f"org-view-preview revision {sha}: {store}")
-        print(run("ov", "--version").strip())
+            raise ValueError("plain store path was not named peregrine-preview")
+        resolved = Path(shutil.which("pere")).resolve()
+        if resolved != Path(store) / "bin/pere":
+            raise ValueError("PATH does not select the installed peregrine-preview")
+        print(f"peregrine-preview revision {sha}: {store}")
+        print(run("pere", "--version").strip())
 
 
 def main():

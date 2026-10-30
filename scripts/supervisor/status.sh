@@ -2,7 +2,7 @@
 # Worker status, terse by default: one line per worker plus one summary line.
 # Usage: status.sh [-v]   (-v adds the last action and recent activity)
 set -uo pipefail
-run=$HOME/.cache/org-view/supervisor
+run=$HOME/.cache/peregrine/supervisor
 repo=$HOME/src/org-view
 verbose=${1:-}
 mailbox=$run/mailbox.log
@@ -28,7 +28,7 @@ for entry in $(tr ' ' '\n' < "$run/panes.txt"); do
     state=IDLE
   fi
   branch=""
-  wt=$HOME/.cache/org-view/worktrees/$worker
+  wt=$HOME/.cache/peregrine/worktrees/$worker
   if [[ -d $wt ]]; then
     ahead=$(git -C "$wt" rev-list --count main..HEAD 2>/dev/null)
     behind=$(git -C "$wt" rev-list --count HEAD..main 2>/dev/null)

@@ -32,7 +32,7 @@ fn shared_branches_keep_first_occurrence_order_and_common_focus() {
     let text: Vec<_> = view
         .rows
         .iter()
-        .map(|row| ov_text::strip_ansi(&row.text))
+        .map(|row| pere_text::strip_ansi(&row.text))
         .collect();
     assert_eq!(text[0], " /src/");
     assert_eq!(text[3], " │  └─ three/");
@@ -256,7 +256,7 @@ fn narrow_unicode_rows_preserve_destinations_and_visible_match_spans() {
             )
             .unwrap();
         for row in &view.rows {
-            let text = ov_text::strip_ansi(&row.text);
+            let text = pere_text::strip_ansi(&row.text);
             assert!(
                 crate::render::visible_width(&text) <= width,
                 "{width}: {text}"

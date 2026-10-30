@@ -38,15 +38,15 @@ incorrect rather than a persistent picker height limit.
 
 Allowed scope is a bounded investigation of terminal startup size, resize
 reporting and shared frame/picker allocation, with focused tests and relevant
-input/UI documentation if an ov fix is justified. Read
+input/UI documentation if an pere fix is justified. Read
 [[file-rev:f2f334f3:docs/context/drawing-and-input.org][drawing and input]],
 [[file-rev:f2f334f3:docs/context/ui-testing.org][terminal testing]] and
 [[file-rev:f2f334f3:performance.org][the performance rules]] before code changes.
 
-Gate: record terminal-reported dimensions and ov's accepted dimensions during
+Gate: record terminal-reported dimensions and pere's accepted dimensions during
 startup, first =x f=, =x d= and the subsequent =x f=. Reproduce with the onscreen
 keyboard shown and hidden, including an external keyboard and a taller phone
-viewport. Establish which component supplies incorrect geometry. If ov needs a
+viewport. Establish which component supplies incorrect geometry. If pere needs a
 fix, the first file picker must use half the current viewport without requiring
 =x d= first, while ordinary terminal startup and resize behavior remain correct.
 If Blink supplies incorrect startup dimensions, retain that evidence and any
@@ -59,7 +59,7 @@ practical workaround on this card.
 :END:
 
 Compare the initial terminal size with the size reported after =x d= makes
-=x f= behave correctly. Check whether Blink sends a resize event or ov changes
+=x f= behave correctly. Check whether Blink sends a resize event or pere changes
 its accepted geometry during that transition. Keep the distinction between
 terminal viewport height, reserved frame chrome and visible candidate count.
 

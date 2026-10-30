@@ -161,7 +161,7 @@ fn row_cache_keys_invalidate_only_the_prepared_viewport() {
 #[test]
 fn focus_attributes_preserve_colors_and_do_not_allocate() {
     use super::super::{canvas::Rect, current_line::cell_background};
-    use ov_render::Face;
+    use pere_render::Face;
     struct Entries;
     impl OutlineLevels for Entries {
         fn entry_count(&self) -> usize {

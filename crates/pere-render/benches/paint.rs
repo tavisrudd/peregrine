@@ -1,13 +1,13 @@
 //! Synthetic, reproducible paint microbenchmark. This is not a terminal or
 //! input-to-frame benchmark; see the project performance rules for those.
 
-use ov_render::{
+use pere_render::{
     BaseCell, Face, GlyphArenaId, OverlayLayer, OverlaySpan, PaintPlan, PaintScratch, StylePatch,
 };
 use std::{hint::black_box, time::Instant};
 
 fn main() {
-    let iterations = std::env::var("OV_PAINT_ITERS")
+    let iterations = std::env::var("PERE_PAINT_ITERS")
         .ok()
         .and_then(|value| value.parse::<usize>().ok())
         .unwrap_or(2_000);
@@ -52,7 +52,7 @@ fn main() {
     let mut scratch = PaintScratch::with_capacity(120 * 40, layers.len());
     let range = 80_000..84_800;
     scratch.paint(&plan, range.clone()).expect("warm paint");
-    let samples = std::env::var("OV_PAINT_SAMPLES")
+    let samples = std::env::var("PERE_PAINT_SAMPLES")
         .ok()
         .and_then(|value| value.parse::<usize>().ok())
         .filter(|&samples| samples > 0)

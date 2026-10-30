@@ -394,12 +394,12 @@ fn malformed_ignore_line_is_skipped_and_other_rules_still_apply() {
     assert!(!facts.partial(), "{listed:?}");
 }
 
-/// Parity on a real checkout: `OV_DIRECTORY_PARITY_ROOT=DIR cargo test
+/// Parity on a real checkout: `PERE_DIRECTORY_PARITY_ROOT=DIR cargo test
 /// --release walker_parity_on_a_real_tree -- --ignored`.
 #[test]
 #[ignore]
 fn walker_parity_on_a_real_tree() {
-    let root = std::path::PathBuf::from(std::env::var_os("OV_DIRECTORY_PARITY_ROOT").unwrap());
+    let root = std::path::PathBuf::from(std::env::var_os("PERE_DIRECTORY_PARITY_ROOT").unwrap());
     let permit = WorkerPermit::for_test();
     for hidden in [false, true] {
         let policy = Policy {
@@ -528,7 +528,7 @@ fn partial_scan_reads_only_directories_the_first_frame_lists() {
             .unwrap()
             .rows
             .iter()
-            .map(|row| ov_text::strip_ansi(&row.text))
+            .map(|row| pere_text::strip_ansi(&row.text))
             .collect()
     };
     for budget in 1..60 {
@@ -638,7 +638,7 @@ fn capped_partial_scan_leaves_large_directories_unlisted_and_completes_identical
         let text: Vec<_> = rows
             .rows
             .iter()
-            .map(|row| ov_text::strip_ansi(&row.text))
+            .map(|row| pere_text::strip_ansi(&row.text))
             .collect();
         assert!(text.iter().any(|row| row.ends_with("big/ …")), "{text:?}");
         assert!(!text.iter().any(|row| row.contains("unlisted")), "{text:?}");

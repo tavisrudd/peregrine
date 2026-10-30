@@ -29,7 +29,7 @@ def digest(path):
 
 def tool(tools, name, destination):
     spec = json.loads((HERE / "toolchain.lock.json").read_text())[name]
-    stamp = destination / ".org-view-sha256"
+    stamp = destination / ".peregrine-sha256"
     if stamp.exists() and stamp.read_text().strip() == spec["sha256"]:
         return
     archive = tools / f"{name}.tar.gz"
@@ -70,7 +70,6 @@ def viewer_manifest(cache):
         raise RuntimeError("Main Cargo workspace layout changed; update manifest generation")
     source = source.replace('rust-version.workspace = true', 'rust-version = "1.95"')
     source = re.sub(r'path = "([^"]+)"', lambda match: f'path = "{REPO / match[1]}"', source)
-    source += '\n[[bin]]\nname = "org-view"\npath = "src/main.rs"\n'
     (destination / "Cargo.toml").write_text(source)
     for name in ("src", "crates", "build.rs"):
         path = destination / name
@@ -89,7 +88,7 @@ def viewer_manifest(cache):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mode", choices=("probe", "viewer", "check-terminal", "memory-probe"), default="viewer")
-    parser.add_argument("--cache", type=Path, default=Path.home() / ".cache/org-view/browser-demo")
+    parser.add_argument("--cache", type=Path, default=Path.home() / ".cache/peregrine/browser-demo")
     args = parser.parse_args()
     if platform.system() != "Linux" or platform.machine() != "x86_64":
         parser.error("the pinned cross compiler is for x86_64 Linux")
@@ -157,15 +156,15 @@ def build(cache, mode):
     if mode == "check-terminal":
         return
     modules = {
-        "viewer": ("org-view", "org-view.wasm"),
-        "memory-probe": ("ov-wasix-memory-probe", "memory-probe.wasm"),
-        "probe": ("ov-wasix-probe", "probe.wasm"),
+        "viewer": ("pere", "peregrine.wasm"),
+        "memory-probe": ("pere-wasix-memory-probe", "memory-probe.wasm"),
+        "probe": ("pere-wasix-probe", "probe.wasm"),
     }
     name, filename = modules[mode]
     source = cache / "target" / TARGET / "release" / f"{name}.wasm"
     output = cache / "dist" / filename
     output.parent.mkdir(parents=True, exist_ok=True)
-    lock_path = Path(environment.get("OV_BUILD_LOCK", str(Path.home() / ".cache/org-view/build.lock")))
+    lock_path = Path(environment.get("PERE_BUILD_LOCK", str(Path.home() / ".cache/peregrine/build.lock")))
     with lock_path.open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         # Wasmer's JS backend accepts numeric function signatures. Enabling

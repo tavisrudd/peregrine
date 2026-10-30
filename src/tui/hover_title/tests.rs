@@ -38,7 +38,7 @@ fn title_arrives_without_removing_target_and_refreshes_only_on_reentry() {
     controller.poll(Some(target));
     let echo = controller.echo(Some(target), 54).unwrap();
     assert_eq!(echo.plain, "file:target.org — First title");
-    assert_eq!(ov_text::strip_ansi(echo.styled.unwrap()), echo.plain);
+    assert_eq!(pere_text::strip_ansi(echo.styled.unwrap()), echo.plain);
     std::fs::write(
         fixture.path().join("target.org"),
         "#+title: New title after rewrite\n",
@@ -223,7 +223,7 @@ fn warm_hover_and_echo_are_allocation_free_and_narrow_labels_keep_both_parts() {
         }
     });
     assert_eq!(allocations, 0);
-    let text = ov_text::strip_ansi(controller.echo(Some(target), 16).unwrap().styled.unwrap());
+    let text = pere_text::strip_ansi(controller.echo(Some(target), 16).unwrap().styled.unwrap());
     assert!(text.contains(" — "));
     assert!(super::super::visible_width(&text) <= 16);
 }

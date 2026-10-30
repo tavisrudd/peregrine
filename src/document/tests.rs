@@ -1190,7 +1190,7 @@ fn markdown_dot_only_link_targets_stay_plain_text() {
 
 #[test]
 fn markdown_dot_only_prose_and_backticks_are_not_links() {
-    let root = std::env::temp_dir().join(format!("ov-md-dots-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("pere-md-dots-{}", std::process::id()));
     let sub = root.join("sub");
     std::fs::create_dir_all(&sub).unwrap();
     // A file literally named `...` must still not turn `...` into a link.
@@ -1211,7 +1211,7 @@ fn markdown_dot_only_prose_and_backticks_are_not_links() {
 
 #[test]
 fn markdown_backticks_link_only_existing_files() {
-    let root = std::env::temp_dir().join(format!("ov-md-links-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("pere-md-links-{}", std::process::id()));
     std::fs::create_dir_all(&root).unwrap();
     let note = root.join("note.md");
     std::fs::write(root.join("source.rs"), "fn main() {}\n").unwrap();
@@ -1227,7 +1227,7 @@ fn markdown_backticks_link_only_existing_files() {
 #[test]
 fn markdown_backtick_commit_resolves_once_to_embedded_target() {
     use std::process::Command;
-    let root = std::env::temp_dir().join(format!("ov-md-commit-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("pere-md-commit-{}", std::process::id()));
     std::fs::create_dir_all(&root).unwrap();
     assert!(Command::new("git")
         .arg("-C")
@@ -1300,7 +1300,7 @@ fn markdown_backtick_commit_resolves_once_to_embedded_target() {
         .text
         .into_owned();
     assert_eq!(view.matches("[[file:").count(), 2);
-    assert!(view.contains(&format!("org-view-commit/{sha}")));
+    assert!(view.contains(&format!("peregrine-commit/{sha}")));
     assert!(view.contains("`not-a-sha`"));
     assert!(view.contains("`20260928`"));
     assert!(!super::looks_like_commit("deadbeef"));

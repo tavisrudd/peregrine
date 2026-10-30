@@ -232,7 +232,7 @@ fn preview_rows_carry_the_link_pulse() {
     let mut frame = Canvas::new(app.width, app.height);
     app.draw(&mut frame).unwrap();
     let row = frame.row_ansi(HEADER_ROWS + screen_row as usize);
-    assert!(ov_text::strip_ansi(&row).contains("A berry."));
+    assert!(pere_text::strip_ansi(&row).contains("A berry."));
     // The pulse paints its background on the previewed line; the stale
     // hover does not.
     assert!(row.contains("\x1b[48;2;"), "{row:?}");
@@ -279,7 +279,7 @@ fn per_heading_labels(app: &App) -> Vec<String> {
                 crate::render::Decorations::Terminal,
                 app.paragraph_layout.headings().keyword_markers,
             );
-            let mut text = ov_text::strip_ansi(rendered.lines.first().map_or("", String::as_str));
+            let mut text = pere_text::strip_ansi(rendered.lines.first().map_or("", String::as_str));
             if let Some(fold) = tree.folded.get(item.offset) {
                 text.push_str(fold.mark());
             }
@@ -369,11 +369,11 @@ fn later_tree_search_keystrokes_allocate_nothing_per_heading() {
 }
 
 /// Prints the allocations and CPU time of each tree-search keystroke over a
-/// large outline. `OV_TREE_HEADINGS` sets the heading count (default 2000).
+/// large outline. `PERE_TREE_HEADINGS` sets the heading count (default 2000).
 #[test]
 #[ignore = "measurement harness"]
 fn tree_search_keystroke_cost_harness() {
-    let headings = std::env::var("OV_TREE_HEADINGS")
+    let headings = std::env::var("PERE_TREE_HEADINGS")
         .ok()
         .and_then(|value| value.parse().ok())
         .unwrap_or(2000);

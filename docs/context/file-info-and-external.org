@@ -180,7 +180,7 @@ while that inherited writer remains alive.
 :ID: org:01a12d98-3902-7296-a333-598841275c42
 :ADDED: [2026-10-11 Sun 17:51]
 :END:
-=ov fix-org-links [--dry-run] [PATH...]= inspects tracked Org files in the
+=pere fix-org-links [--dry-run] [PATH...]= inspects tracked Org files in the
 invocation's Git repository. Explicit directories restrict that tracked set;
 untracked files and outside-repository paths are usage errors. Fixtures and
 copied corpus files are reported once and excluded. The shared target parser
@@ -225,7 +225,7 @@ allocated rows and restores the adjusted shell cursor before publishing results.
 :ID: org:01a11ea2-50d4-7232-94bd-ea5f48e4b1dd
 :ADDED: [2026-10-08 Thu 20:08]
 :END:
-=ov pick [DIR]= uses the existing entry launcher with a window-owned invocation
+=pere pick [DIR]= uses the existing entry launcher with a window-owned invocation
 policy. The separate CLI parser admits =--query=, =--single=, =--format= and
 =--types= (=file,directory,location=, with a format-specific default);
 viewer flags and document stdin are rejected. Stdin is left unread; UI input
@@ -272,7 +272,7 @@ to [[file:../../notes/C458/index.org][the wrapper card]].
   and theme generation, that each frame copies. Echo-only updates reuse that cache; SIGWINCH
   and a skin change redraw it from the records without I/O.
 
-- =ov peek TARGET [FILE] [OPTIONS]= normalizes the target to the existing
+- =pere peek TARGET [FILE] [OPTIONS]= normalizes the target to the existing
   =--jump= parser and enables =--zoom=; =output_style= still selects viewer versus
   stdout and the style. Explicit =--pretty= forces color through pipes;
   =--plain= and implicit piped output remain uncolored. Whole-source and
@@ -349,8 +349,8 @@ and selection modelines show =unavailable= for permissions while retaining modif
 :ID: org:01a11eb3-da49-71b0-b9c6-e974e42e71e1
 :ADDED: [2026-10-08 Thu 20:27]
 :END:
-[[file-rev:e1087b46:shell/bash-completion.bash][Bash completion]] provides =ov_pick_files= and an Emacs readline
-Alt-/ binding to =_ov_smart_completion=. The direct action searches the shell's
+[[file-rev:e1087b46:shell/bash-completion.bash][Bash completion]] provides =pere_pick_files= and an Emacs readline
+Alt-/ binding to =_pere_smart_completion=. The direct action searches the shell's
 invocation directory for bare words. For a home-relative, absolute or relative
 path seed, it starts at the longest existing directory prefix and keeps the
 remaining text, including slashes and a trailing separator, as the query. When
@@ -369,7 +369,7 @@ Unsupported contexts delegate to =fzf_bash_completion= when present.
 base64 path bytes before emitting NUL-delimited arguments. The wrapper explicitly
 requests every type it consumes. The shared decoder retains typed location
 coordinates for direct completion and converts them to containing-file paths
-for the explicit =ov_pick_files= array. It never infers a location from numeric
+for the explicit =pere_pick_files= array. It never infers a location from numeric
 filename suffixes. Both actions preserve exact path bytes, order and duplicates.
 Direct completion supplies its expanded seed through =--resume=. The neutral
 navigation target parser gives existing complete filenames precedence, then
@@ -394,15 +394,15 @@ of the pending command or reevaluate the prompt; Readline redraws its prompt
 and editable buffer after the callback returns.
 
 The wrapper is sourced explicitly and needs Bash 4.4 and Python 3.
-=OV_PICK_COMMAND= selects the viewer and =OV_PICK_PYTHON= selects Python.
-Packaging installs the files under =share/org-view/shell= with a Nix Python
+=PERE_PICK_COMMAND= selects the viewer and =PERE_PICK_PYTHON= selects Python.
+Packaging installs the files under =share/peregrine/shell= with a Nix Python
 default. Picker status and helper errors gate insertion, with private temporary
 files removed on normal outcomes; abrupt shell termination can retain them.
 No user configuration or tmux pane is modified by installation.
 
 * Bash directory jumps
 =shell/bash-zoxide.bash= defines =zi= and binds =M-z= in the Emacs Readline map.
-It uses =ov pick --zoxide --single --types directory= and changes the calling
+It uses =pere pick --zoxide --single --types directory= and changes the calling
 shell directory only after one directory result passes the existing JSONL byte
 validation. =zi= joins its arguments as the initial menu query. The Readline
 callback preserves the line and byte cursor, clearing the display before and
@@ -421,7 +421,7 @@ substituted in the common helper. No shell configuration is modified.
 :ID: org:01a13cad-a070-70c6-bd32-4c4705895f14
 :ADDED: [2026-10-14 Wed 16:09]
 :END:
-The packaged =ov-tmux-pick= command forwards to the native =ov tmux-pick=
+The packaged =pere-tmux-pick= command forwards to the native =pere tmux-pick=
 CLI adapter. [[file-rev:879ab8bc:src/tmux_pick.rs][src/tmux_pick.rs]] owns pane capture, popup lifetime and guarded
 insertion; its text module owns one shell-quoting implementation for both popup
 commands and complete pasted words. =unicode-width= interprets the captured
@@ -432,7 +432,7 @@ request obtains pane facts, invocation directory and client width.
 The popup reuses the existing native picker entry point and typed accepted
 results directly, keeping the existing shared acceptance preflight. It does not
 start another viewer process or decode an internal JSONL batch. An explicit
-=OV_PICK_COMMAND= override runs through the
+=PERE_PICK_COMMAND= override runs through the
 same worker-owned child-process interface and the version-1 bounded decoder in
 [[file-rev:879ab8bc:src/pick/protocol.rs][src/pick/protocol.rs]]. Source locations retain their line and column suffixes.
 The entire batch is preflighted before mutation; malformed records, controls,

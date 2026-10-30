@@ -22,12 +22,12 @@ def rename(tid, ns, old, new):
 def kernel_events():
     return [
         event("sched:sched_process_fork", 1000, "comm=viewer pid=10 child_comm=pool child_pid=20"),
-        rename(20, 2000, "viewer", "ov-pool"),
+        rename(20, 2000, "viewer", "pere-pool"),
         event("syscalls:sys_enter_futex", 99000, "op=FUTEX_WAKE|FUTEX_PRIVATE_FLAG"),
-        event("sched:sched_waking", 100000, "comm=ov-pool pid=20 target_cpu=3"),
+        event("sched:sched_waking", 100000, "comm=pere-pool pid=20 target_cpu=3"),
         event("sched:sched_switch", 120000, "prev_pid=0 next_pid=20", tid=0, cpu=3),
-        rename(20, 130000, "ov-pool", census.os_name("Incremental search")),
-        rename(20, 160000, census.os_name("Incremental search"), "ov-pool"),
+        rename(20, 130000, "pere-pool", census.os_name("Incremental search")),
+        rename(20, 160000, census.os_name("Incremental search"), "pere-pool"),
     ]
 
 
@@ -39,7 +39,7 @@ def payload():
         spans.append(dict(type="span", event_id=1, span_id=identity, thread_id=8,
                           phase="WorkerTask", start_ns=start, end_ns=end))
         labels.append(dict(type="attribute", event_id=1, span_id=f"{identity:016x}",
-                           key="ov.task.name", value="Incremental search"))
+                           key="pere.task.name", value="Incremental search"))
     records = spans + labels + [
         dict(type="event_ended", event_id=1, start_ns=90000, end_ns=170000, outcome="presented"),
         dict(type="command", event_id=1, namespace=["core"], mode_prefix="source", name="isearch"),
@@ -224,7 +224,7 @@ class KeyWorkerTests(unittest.TestCase):
             records.append(dict(type="result_publication", event_id=1, frame=2, serial=3,
                                 at_ns=200, stage="initial_content"))
             records.append(dict(type="attribute", event_id=1, span_id="0000000000000002",
-                                key="ov.entry.preparation", value="reused-after-fresh-scan"))
+                                key="pere.entry.preparation", value="reused-after-fresh-scan"))
             self.assertEqual(analyzed()["initial_publications"], 1)
             self.assertEqual(analyzed()["matching_initial_publications"], 1)
             self.assertEqual(analyzed()["entry_preparation"], ["reused-after-fresh-scan"])
@@ -250,8 +250,8 @@ class KeyWorkerTests(unittest.TestCase):
 
     def test_hot_reuse_does_not_reuse_the_previous_wake(self):
         events = kernel_events() + [
-            rename(20, 250000, "ov-pool", "ov-next"),
-            rename(20, 280000, "ov-next", "ov-pool")]
+            rename(20, 250000, "pere-pool", "pere-next"),
+            rename(20, 280000, "pere-next", "pere-pool")]
         kernel = census.KernelTrace(events)
         first, second = census.pool_jobs(10, kernel)
         first["previous_end_ns"] = 0
@@ -274,11 +274,11 @@ class KeyWorkerTests(unittest.TestCase):
             event("sched:sched_process_fork", 200000, "parent_pid=99 child_pid=21"),
             event("sched:sched_process_fork", 210000, "pid=10 child_pid=22"),
             event("sched:sched_process_fork", 220000, "pid=20 child_pid=23"),
-            rename(21, 230000, "ov-pool", "ov-other"),
-            rename(22, 240000, "viewer", "ov-source-high"),
-            # A dedicated child can inherit ov-pool from its parent before
+            rename(21, 230000, "pere-pool", "pere-other"),
+            rename(22, 240000, "viewer", "pere-source-high"),
+            # A dedicated child can inherit pere-pool from its parent before
             # pthread naming. It never joined the pool itself.
-            rename(23, 250000, "ov-pool", "ov-visible-file"),
+            rename(23, 250000, "pere-pool", "pere-visible-file"),
         ]
         kernel = census.KernelTrace(events)
         self.assertEqual(census.descendants(10, kernel), {10, 20, 22, 23})
@@ -287,12 +287,12 @@ class KeyWorkerTests(unittest.TestCase):
     def test_source_service_cycle_includes_preemption_without_claiming_a_pool_job(self):
         events = [
             event("sched:sched_process_fork", 1000, "pid=10 child_pid=20"),
-            rename(20, 2000, "viewer", "ov-highlight-so"),
+            rename(20, 2000, "viewer", "pere-highlight-so"),
             event("sched:sched_waking", 100000, "pid=20 target_cpu=3"),
-            event("sched:sched_switch", 120000, "idle:0 [120] R ==> ov-highlight-so:20 [120]"),
-            event("sched:sched_switch", 150000, "ov-highlight-so:20 [120] R+ ==> busy:21 [120]"),
-            event("sched:sched_switch", 170000, "busy:21 [120] S ==> ov-highlight-so:20 [120]"),
-            event("sched:sched_switch", 190000, "ov-highlight-so:20 [120] S ==> idle:0 [120]"),
+            event("sched:sched_switch", 120000, "idle:0 [120] R ==> pere-highlight-so:20 [120]"),
+            event("sched:sched_switch", 150000, "pere-highlight-so:20 [120] R+ ==> busy:21 [120]"),
+            event("sched:sched_switch", 170000, "busy:21 [120] S ==> pere-highlight-so:20 [120]"),
+            event("sched:sched_switch", 190000, "pere-highlight-so:20 [120] S ==> idle:0 [120]"),
         ]
         kernel = census.KernelTrace(events)
         roots = [dict(event_id=1, start_ns=90000, end_ns=200000)]
@@ -309,9 +309,9 @@ class KeyWorkerTests(unittest.TestCase):
     def test_ambiguous_name_time_match_stays_unknown(self):
         events = kernel_events() + [
             event("sched:sched_process_fork", 125000, "pid=10 child_pid=21"),
-            rename(21, 126000, "viewer", "ov-pool"),
-            rename(21, 130000, "ov-pool", census.os_name("Incremental search")),
-            rename(21, 160000, census.os_name("Incremental search"), "ov-pool")]
+            rename(21, 126000, "viewer", "pere-pool"),
+            rename(21, 130000, "pere-pool", census.os_name("Incremental search")),
+            rename(21, 160000, census.os_name("Incremental search"), "pere-pool")]
         events.sort(key=lambda row: row["ns"])
         result = census.analyze_case(payload(), census.KernelTrace(events))
         self.assertTrue(all(span["job_matches"] == 2 for span in result["worker_spans"]))
@@ -324,8 +324,8 @@ class KeyWorkerTests(unittest.TestCase):
         for row in records:
             if row.get("phase") == "WorkerTask":
                 row["phase"] = "Stage"
-            if row.get("key") == "ov.task.name":
-                row.update(key="ov.stage.name", value="syntax chunk")
+            if row.get("key") == "pere.task.name":
+                row.update(key="pere.stage.name", value="syntax chunk")
         result = census.analyze_case(raw, None)
         summary, = result["event_summaries"]
         self.assertEqual(summary["syntax_stages"], 2)
@@ -346,8 +346,8 @@ class KeyWorkerTests(unittest.TestCase):
             census.analyze_case(raw, None)
 
     def test_os_names_match_production_normalization_and_kernel_limit(self):
-        self.assertEqual(census.os_name(" -- Mixed  case_ "), "ov-mixed-case-")
-        self.assertEqual(census.os_name("Incremental search"), "ov-incremental-")
+        self.assertEqual(census.os_name(" -- Mixed  case_ "), "pere-mixed-case-")
+        self.assertEqual(census.os_name("Incremental search"), "pere-incremental-")
         self.assertIsNone(census.os_name("nonascii-é"))
 
     def test_existing_private_server_is_never_killed(self):

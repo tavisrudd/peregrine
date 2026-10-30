@@ -10,7 +10,7 @@ struct Tree(PathBuf);
 impl Tree {
     fn new() -> Self {
         let path = std::env::temp_dir().join(format!(
-            "ov-content-{}-{}",
+            "pere-content-{}-{}",
             std::process::id(),
             NEXT.fetch_add(1, Ordering::Relaxed)
         ));
@@ -766,25 +766,25 @@ fn bounded_batches_preserve_option_like_and_newline_filenames() {
         let fixture = crate::test_fixtures::FixtureDir::new(&[]);
         let groups = fixture.path().join("groups");
         std::env::set_var(
-            "OV_TEST_REAL_RG",
+            "PERE_TEST_REAL_RG",
             OsStr::from_bytes(real_rg.stdout.trim_ascii()),
         );
-        std::env::set_var("OV_TEST_RG_GROUPS", &groups);
+        std::env::set_var("PERE_TEST_RG_GROUPS", &groups);
         // Each invocation must follow cleanup of every earlier child group, not
         // merely its output delivery. No pipe-thread retirement bound is implied.
         fixture.executable(
             "rg",
             br##"#!/bin/sh
-if [ -f "$OV_TEST_RG_GROUPS" ]; then
+if [ -f "$PERE_TEST_RG_GROUPS" ]; then
     while read -r group; do
         if kill -0 -- "-$group" 2>/dev/null; then
             echo "previous rg group is still live" >&2
             exit 97
         fi
-    done < "$OV_TEST_RG_GROUPS"
+    done < "$PERE_TEST_RG_GROUPS"
 fi
-printf '%s\n' "$$" >> "$OV_TEST_RG_GROUPS"
-exec "$OV_TEST_REAL_RG" "$@"
+printf '%s\n' "$$" >> "$PERE_TEST_RG_GROUPS"
+exec "$PERE_TEST_REAL_RG" "$@"
 "##,
         );
         fixture.prepend_to_path();

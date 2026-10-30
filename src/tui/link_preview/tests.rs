@@ -658,7 +658,7 @@ fn companion_click_opens_the_proved_source_column_and_restores_intent_on_return(
 
 #[test]
 fn companion_click_transfers_another_file_with_its_proved_column() {
-    let root = std::env::temp_dir().join(format!("ov-link-click-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("pere-link-click-{}", std::process::id()));
     std::fs::create_dir_all(&root).unwrap();
     let origin = root.join("origin.org");
     let target = root.join("target.org");

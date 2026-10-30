@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Retain an org-view executable as a performance control.
+# Retain an peregrine executable as a performance control.
 #
 # Usage: scripts/retain-bin.sh [REV] [--tree] [--tests] [--profile P] [--fast-arm control|candidate] [--baseline | --target-cpu CPU] [--force]
 #
@@ -8,7 +8,7 @@
 #   --tree     build the current working tree in place instead, including
 #              uncommitted changes. The manifest row is marked dirty and names
 #              the foreign files; the name carries a hash of the diff.
-#   --tests    also retain the test executable of the org-view package, so
+#   --tests    also retain the test executable of the peregrine package, so
 #              the ignored source_scroll_harness can be run from the control.
 #   --profile  cargo profile (default release).
 #   --fast-arm ARM  use the no-clean bench-fast profile and a persistent private
@@ -21,18 +21,18 @@
 #   --target-cpu CPU  native, x86-64, x86-64-v3 or x86-64-v4; explicit level.
 #   --force    replace an executable already retained under the same name.
 #
-# Executables go to ~/.cache/org-view/bin/org-view-<rev>[-dirty-<hash>][-CPU] (and
-# org-view-tests-<...>). Each retained file appends a row to
-# ~/.cache/org-view/bin/MANIFEST.tsv. Builds share ~/.cache/org-view/target.
+# Executables go to ~/.cache/peregrine/bin/peregrine-<rev>[-dirty-<hash>][-CPU] (and
+# peregrine-tests-<...>). Each retained file appends a row to
+# ~/.cache/peregrine/bin/MANIFEST.tsv. Builds share ~/.cache/peregrine/target.
 # Cargo runs under `choom -n 1000` with CARGO_BUILD_JOBS defaulting to 6,
 # because several agents share this machine.
-# Runs for one revision serialize on ~/.cache/org-view/worktrees/retain-<sha>.lock;
+# Runs for one revision serialize on ~/.cache/peregrine/worktrees/retain-<sha>.lock;
 # the second finds the executable already retained. The host build lock remains
 # held across the shared-target build-and-copy transaction.
 set -euo pipefail
 guarded_cargo="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/guarded-cargo"
 
-cache="${OV_PERF_CACHE:-$HOME/.cache/org-view}"
+cache="${PERE_PERF_CACHE:-$HOME/.cache/peregrine}"
 bin_dir="$cache/bin"
 manifest="$bin_dir/MANIFEST.tsv"
 export CARGO_TARGET_DIR="$cache/target"
@@ -95,7 +95,7 @@ fi
 # A retained test executable must work after its build checkout is removed.
 # Ordinary test builds use their live checkout instead of a stale Org snapshot.
 if ((tests)); then
-  export OV_EMBED_TEST_CORPUS=1
+  export PERE_EMBED_TEST_CORPUS=1
 fi
 
 repo="$(git rev-parse --show-toplevel)"
@@ -105,7 +105,7 @@ if [[ -n "$fast_arm" ]]; then
   caller_rustc="$(rustc -V)"
   root_key="$(printf '%s' "$repo" | sha256sum | cut -c1-12)"
   # Frozen artifacts retain the same compiler/profile/CPU and checkout-root
-  # provenance as their private targets, even when roots share OV_PERF_CACHE.
+  # provenance as their private targets, even when roots share PERE_PERF_CACHE.
   fast_key="$( { rustc -Vv; cat "$fast_config"; printf '%s\n' "$target_cpu" "$root_key"; } | sha256sum | cut -c1-12)"
   export CARGO_TARGET_DIR="$cache/fast-target/$root_key/$fast_arm"
 fi
@@ -172,10 +172,10 @@ fi
 # Hold the host-wide Cargo lock for the complete shared-target transaction.
 # guarded-cargo reuses this inherited descriptor while still applying its
 # memory, job-count and OOM-priority checks to each Cargo command.
-build_lock="${OV_BUILD_LOCK:-$HOME/.cache/org-view/build.lock}"
+build_lock="${PERE_BUILD_LOCK:-$HOME/.cache/peregrine/build.lock}"
 mkdir -p "$(dirname "$build_lock")"
 exec 7>"$build_lock"
-wait_s="${OV_LOCK_WAIT_S:-3600}"
+wait_s="${PERE_LOCK_WAIT_S:-3600}"
 if ! flock -n 7; then
   echo "retain-bin: waiting for the build lock ($build_lock)" >&2
   flock -w "$wait_s" 7 || {
@@ -183,7 +183,7 @@ if ! flock -n 7; then
     exit 75
   }
 fi
-export OV_BUILD_LOCK_FD=7
+export PERE_BUILD_LOCK_FD=7
 
 # Non-release profiles get their own names, so a debug build is never reused
 # as a release control.
@@ -191,8 +191,8 @@ export OV_BUILD_LOCK_FD=7
 [[ -n "$fast_arm" ]] && suffix="$suffix-$fast_key-$fast_arm"
 # Target levels of one revision are different executables.
 [[ "$target_cpu" == x86-64 ]] || suffix="$suffix-$target_cpu"
-name="org-view-$suffix"
-tests_name="org-view-tests-$suffix"
+name="peregrine-$suffix"
+tests_name="peregrine-tests-$suffix"
 need_binary=1
 need_tests="$tests"
 [[ -e "$bin_dir/$name" && $force == 0 ]] && need_binary=0
@@ -243,18 +243,18 @@ if [[ -n "$fast_arm" && "$rustc_version" != "$caller_rustc" ]]; then
 fi
 # The shared target directory can treat a different tree's sources as fresh,
 # which silently retains a stale binary. Discover this revision's workspace
-# packages first; older revisions do not all contain ov-render. Dependencies
+# packages first; older revisions do not all contain pere-render. Dependencies
 # stay cached, so clean only the application packages present in this tree.
 metadata_json="$("${nice_cmd[@]}" metadata --no-deps --format-version 1 --locked)"
 package_names="$(python3 -c 'import json, sys
 for package in sorted(item["name"] for item in json.load(sys.stdin)["packages"]):
     print(package)' <<<"$metadata_json")"
-if ! grep -Fxq org-view <<<"$package_names"; then
-  echo "workspace package org-view not found in $build_dir" >&2
+if ! grep -Fxq peregrine <<<"$package_names"; then
+  echo "workspace package peregrine not found in $build_dir" >&2
   exit 1
 fi
 clean_args=(clean --profile "$profile")
-for package in org-view ov-render; do
+for package in peregrine pere-render; do
   if grep -Fxq "$package" <<<"$package_names"; then
     clean_args+=(-p "$package")
   fi
@@ -265,21 +265,21 @@ fi
 profile_args=(--locked --profile "$profile")
 [[ -n "$fast_arm" ]] && profile_args+=(--config "$fast_config")
 if ((need_binary)); then
-  "${nice_cmd[@]}" build "${profile_args[@]}" --bin org-view
+  "${nice_cmd[@]}" build "${profile_args[@]}" --bin pere
 fi
 profile_dir="$profile"
 [[ "$profile" == dev ]] && profile_dir=debug
-built="$CARGO_TARGET_DIR/$profile_dir/org-view"
+built="$CARGO_TARGET_DIR/$profile_dir/peregrine"
 
 tests_built=""
 if ((need_tests)); then
-  tests_built="$("${nice_cmd[@]}" test "${profile_args[@]}" --bin org-view \
+  tests_built="$("${nice_cmd[@]}" test "${profile_args[@]}" --bin pere \
     --no-run --message-format=json |
     python3 -c 'import json, sys
 for line in sys.stdin:
     message = json.loads(line)
     if message.get("reason") == "compiler-artifact" and message.get("executable") \
-            and message["target"]["name"] == "org-view" and message["profile"]["test"]:
+            and message["target"]["name"] == "peregrine" and message["profile"]["test"]:
         print(message["executable"])')"
   [[ -x "$tests_built" ]] || { echo "test executable not found" >&2; exit 1; }
 fi

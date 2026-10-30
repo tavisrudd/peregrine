@@ -13,7 +13,7 @@ struct Repo(PathBuf);
 impl Repo {
     fn new() -> Self {
         let path = std::env::temp_dir().join(format!(
-            "ov-fix-links-{}-{}",
+            "pere-fix-links-{}-{}",
             std::process::id(),
             NEXT.fetch_add(1, Ordering::Relaxed)
         ));
@@ -54,7 +54,7 @@ impl Repo {
         self.git(&["rev-parse", "HEAD"])
     }
 
-    fn ov_at(&self, directory: &Path, args: &[&str]) -> Output {
+    fn pere_at(&self, directory: &Path, args: &[&str]) -> Output {
         let sandbox = Sandbox::new();
         sandbox
             .viewer()
@@ -66,8 +66,8 @@ impl Repo {
             .unwrap()
     }
 
-    fn ov(&self, args: &[&str]) -> Output {
-        self.ov_at(&self.0, args)
+    fn pere(&self, args: &[&str]) -> Output {
+        self.pere_at(&self.0, args)
     }
 
     /// Check the common workflow without normalizing its final invocation mode.
@@ -81,19 +81,19 @@ impl Repo {
     ) -> (Output, Output) {
         let apply_args = [&["fix-org-links"][..], paths].concat();
         let dry_args = [&["fix-org-links", "--dry-run"][..], paths].concat();
-        let dry = self.ov(&dry_args);
+        let dry = self.pere(&dry_args);
         assert_eq!(dry.status.code(), Some(status), "{}", text(&dry));
         for (path, before, _) in files {
             assert_eq!(fs::read_to_string(self.0.join(path)).unwrap(), *before);
         }
-        let applied = self.ov(&apply_args);
+        let applied = self.pere(&apply_args);
         assert_eq!(applied.status.code(), Some(status), "{}", text(&applied));
         assert_eq!(text(&dry), text(&applied));
         for (path, _, expected) in files {
             assert_eq!(fs::read_to_string(self.0.join(path)).unwrap(), *expected);
         }
         after_apply();
-        let again = self.ov(if final_dry_run {
+        let again = self.pere(if final_dry_run {
             &dry_args
         } else {
             &apply_args
@@ -208,7 +208,7 @@ fn selection_uses_tracked_files_and_subdirectory_invocation() {
     );
     repo.commit("links");
     repo.write("a/untracked.org", &original);
-    let applied = repo.ov_at(
+    let applied = repo.pere_at(
         &repo.0.join("b"),
         &["fix-org-links", "../a", "../a/first.org"],
     );
@@ -228,25 +228,29 @@ fn selection_uses_tracked_files_and_subdirectory_invocation() {
         original
     );
     assert_eq!(
-        repo.ov(&["fix-org-links", "a/untracked.org"]).status.code(),
+        repo.pere(&["fix-org-links", "a/untracked.org"])
+            .status
+            .code(),
         Some(2)
     );
     assert_eq!(
-        repo.ov(&["fix-org-links", "--unknown"]).status.code(),
+        repo.pere(&["fix-org-links", "--unknown"]).status.code(),
         Some(2)
     );
     assert_eq!(
-        repo.ov(&["fix-org-links", "--dry-run", "a"]).status.code(),
+        repo.pere(&["fix-org-links", "--dry-run", "a"])
+            .status
+            .code(),
         Some(0)
     );
-    let directory = repo.ov(&["fix-org-links", "root-links.org"]);
+    let directory = repo.pere(&["fix-org-links", "root-links.org"]);
     assert_eq!(directory.status.code(), Some(0), "{}", text(&directory));
     assert!(text(&directory).contains("1 repaired"));
-    let help = repo.ov(&["fix-org-links", "--help"]);
+    let help = repo.pere(&["fix-org-links", "--help"]);
     assert_eq!(help.status.code(), Some(0));
-    assert!(text(&help).contains("Usage: ov fix-org-links"));
+    assert!(text(&help).contains("Usage: pere fix-org-links"));
     repo.write("fix-org-links", "Literal file body.\n");
-    let literal = repo.ov(&["--print", "--", "fix-org-links"]);
+    let literal = repo.pere(&["--print", "--", "fix-org-links"]);
     assert_eq!(literal.status.code(), Some(0));
     assert!(text(&literal).contains("Literal file body."));
 }
@@ -260,7 +264,7 @@ fn planning_errors_do_not_apply_earlier_repairs() {
     repo.write("a-links.org", &links);
     fs::write(repo.0.join("z-binary.org"), [0xff, 0xfe]).unwrap();
     repo.commit("inputs");
-    let output = repo.ov(&["fix-org-links"]);
+    let output = repo.pere(&["fix-org-links"]);
     assert_eq!(output.status.code(), Some(2));
     assert_eq!(
         fs::read_to_string(repo.0.join("a-links.org")).unwrap(),
@@ -277,7 +281,7 @@ fn non_repository_usage_is_an_error() {
     fs::create_dir(&outside).unwrap();
     // Hide only this disposable fixture's Git directory.
     fs::rename(repo.0.join(".git"), repo.0.join("hidden-git")).unwrap();
-    let output = repo.ov_at(&outside, &["fix-org-links"]);
+    let output = repo.pere_at(&outside, &["fix-org-links"]);
     assert_eq!(output.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&output.stderr).contains("git rev-parse"));
 }
@@ -298,7 +302,7 @@ fn ambiguous_rename_history_never_selects_one_target() {
     let links = format!("[[file-rev:{both}:old.org][ambiguous rename]]\n");
     repo.write("links.org", &links);
     repo.commit("links");
-    let result = repo.ov(&["fix-org-links", "links.org"]);
+    let result = repo.pere(&["fix-org-links", "links.org"]);
     assert_eq!(result.status.code(), Some(1));
     assert!(
         text(&result).contains("2 renamed targets"),
@@ -319,7 +323,7 @@ fn adjacent_repository_targets_keep_their_repository_and_history() {
     source.write("links.org", &links);
     source.commit("links");
     let refs = target.git(&["show-ref"]);
-    let result = source.ov(&["fix-org-links"]);
+    let result = source.pere(&["fix-org-links"]);
     assert_eq!(
         result.status.code(),
         Some(0),
@@ -344,14 +348,14 @@ fn an_empty_search_suffix_is_preserved_with_and_without_a_repair() {
     let links = format!("[[file-rev:{short}:target.org::][unchanged]]\n[[file-rev:{pin}:target.org::][shortened]]\n");
     repo.write("links.org", &links);
     repo.commit("links");
-    let output = repo.ov(&["fix-org-links", "links.org"]);
+    let output = repo.pere(&["fix-org-links", "links.org"]);
     assert_eq!(output.status.code(), Some(0));
     assert!(text(&output).contains("1 repaired, 1 unchanged"));
     assert_eq!(
         fs::read_to_string(repo.0.join("links.org")).unwrap(),
         links.replace(&pin, &short)
     );
-    assert!(text(&repo.ov(&["fix-org-links", "links.org"])).contains("0 repaired"));
+    assert!(text(&repo.pere(&["fix-org-links", "links.org"])).contains("0 repaired"));
 }
 
 #[test]
@@ -360,10 +364,10 @@ fn maintenance_error_sanitizes_nested_path_on_stderr() {
     let name = "invalid-\x1b]0;C825\x07.org";
     fs::write(repo.0.join(name), [0xff]).unwrap();
     repo.commit("invalid UTF-8 fixture");
-    let output = repo.ov(&["fix-org-links"]);
+    let output = repo.pere(&["fix-org-links"]);
     assert_eq!(output.status.code(), Some(2));
     let stderr = String::from_utf8(output.stderr).unwrap();
-    assert!(ov_text::strip_ansi(&stderr).contains("Org file is not UTF-8"));
+    assert!(pere_text::strip_ansi(&stderr).contains("Org file is not UTF-8"));
     assert!(
         !stderr.contains('\x1b') && !stderr.contains('\x07'),
         "{stderr:?}"

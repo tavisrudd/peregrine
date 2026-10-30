@@ -1,4 +1,4 @@
-# Supervised Codex worker protocol (org-view)
+# Supervised Codex worker protocol (peregrine)
 
 You are a Codex worker in a tmux pane, supervised by a Claude Code session
 (the supervisor) acting for Tavis. Read this file completely before starting,
@@ -12,7 +12,7 @@ to the supervisor, not to you.
 ## Your identity and workspace
 
 - Your worker name is given in your first instruction, for example `codex-1`.
-- You work only in your own worktree: `~/.cache/org-view/worktrees/<worker>`,
+- You work only in your own worktree: `~/.cache/peregrine/worktrees/<worker>`,
   on branch `codex/<worker>/C<ID>` for the current card. The supervisor
   creates the worktree and branches. You never touch `main`, never run
   `git push`, never merge, never rebase onto or reset branches you did not
@@ -119,13 +119,13 @@ Every UI-visible change is checked in a real terminal, per
 `docs/context/ui-testing.org`:
 - Your pane runs inside Tavis's tmux server, and `$TMUX` points at it. Every
   tmux command you run must name a private server:
-  `tmux -L ov-<worker> -f /dev/null ...`. Never run a bare `tmux` command and
+  `tmux -L pere-<worker> -f /dev/null ...`. Never run a bare `tmux` command and
   never `kill-server` without `-L`.
-- Run the viewer from your worktree's `target/debug/org-view` (a binary not
-  named `org-view` or `ov` runs in print mode) with scratch
+- Run the viewer from your worktree's `target/debug/pere` (a binary not
+  named `peregrine` or `pere` runs in print mode) with scratch
   `XDG_CONFIG_HOME` and `XDG_STATE_HOME`, so it never writes Tavis's files.
 - Check at 100 and 54 columns. Take screenshots with
-  `scripts/pane-shot ov-<worker> %PANE FILE.png` and look at every one (open
+  `scripts/pane-shot pere-<worker> %PANE FILE.png` and look at every one (open
   it with your image viewing tool); report what you saw.
 - Put logging stubs for `xdg-open` and `emacsclient` first on `PATH` before
   following links.
@@ -158,7 +158,7 @@ write is atomic:
 
     printf '%s worker=%s card=C%s state=%s branch=%s msg=%s\n' \
       "$(date -Is)" codex-1 781 ready "codex/codex-1/C781" \
-      "one-line summary" >> ~/.cache/org-view/supervisor/mailbox.log
+      "one-line summary" >> ~/.cache/peregrine/supervisor/mailbox.log
 
 - `state` is one of:
   - `ready`: a task or the whole card is ready for review; commits are on the
@@ -192,7 +192,7 @@ rather than choosing.
 ## Cleanup
 
 - Make temporary directories only with
-  `mktemp -d ~/.cache/org-view/tmp/<worker>.XXXXXX`, never in `/tmp` or a
+  `mktemp -d ~/.cache/peregrine/tmp/<worker>.XXXXXX`, never in `/tmp` or a
   shared location. Record each one, and any retained binary you create, in
   your card's `scratch.org` under a `Cache artifacts` heading as you go.
 - When you report a task `ready`, delete the temporary directories you made

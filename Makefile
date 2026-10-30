@@ -2,7 +2,7 @@
 # scripts/guarded-cargo (host-wide build lock, choom, job cap); see AGENTS.md
 # "Builds and memory".
 
-BUILD_LOCK ?= $(or $(OV_BUILD_LOCK),$(HOME)/.cache/org-view/build.lock)
+BUILD_LOCK ?= $(or $(PERE_BUILD_LOCK),$(HOME)/.cache/peregrine/build.lock)
 
 .PHONY: build release test check fmt unit focused clippy deploy
 
@@ -26,7 +26,7 @@ unit:
 # Iteration aid for the application's unit tests, with an explicit filter.
 focused:
 	$(if $(strip $(TEST)),,$(error Usage: make focused TEST=module-or-test))
-	scripts/guarded-cargo test --bin org-view "$(TEST)"
+	scripts/guarded-cargo test --bin pere "$(TEST)"
 
 clippy:
 	scripts/guarded-cargo clippy --workspace --all-targets -- -D warnings

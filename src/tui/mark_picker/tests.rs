@@ -28,7 +28,7 @@ fn accepting_an_empty_mark_picker_publishes_the_shared_notice() {
     use crate::tui::window::{FrameLayout, PanelRequest};
     use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
 
-    let path = PathBuf::from("/nonexistent/ov-empty-mark-picker.org");
+    let path = PathBuf::from("/nonexistent/pere-empty-mark-picker.org");
     let document = OutlineDocument::from_source(&crate::mode::ORG_MODE, "* Origin\n", &path);
     let app = App::from_document(&document, &path, 80, 24);
     let mut nav = Navigation::new(app, None, false, path);
@@ -74,7 +74,7 @@ fn preview_rows(text: &str, line: usize, height: usize) -> (App, Vec<String>) {
         .iter()
         .skip(top)
         .take(height)
-        .map(|row| ov_text::strip_ansi(row))
+        .map(|row| pere_text::strip_ansi(row))
         .collect();
     (app, rows)
 }
@@ -116,7 +116,7 @@ fn mark_preview_includes_the_text_above_a_mark_near_its_heading() {
     let prepared: Vec<String> = app
         .rows()
         .iter()
-        .map(|row| ov_text::strip_ansi(row))
+        .map(|row| pere_text::strip_ansi(row))
         .collect();
     assert!(
         prepared.iter().any(|r| r.contains("first body")),
@@ -340,7 +340,7 @@ fn drawn_org_title_mark_uses_cached_display_title() {
     );
     let mut canvas = Canvas::new(size.width, size.height);
     picker.draw(&mut canvas, size, layout).unwrap();
-    let row = ov_text::strip_ansi(&canvas.row_text(layout.panel.candidates.y));
+    let row = pere_text::strip_ansi(&canvas.row_text(layout.panel.candidates.y));
     assert!(row.contains("Project overview"), "{row:?}");
     assert!(!row.contains("#+title:"), "{row:?}");
     assert_eq!(
@@ -357,7 +357,7 @@ fn drawn_org_title_mark_uses_cached_display_title() {
             picker.draw(&mut canvas, size, layout).unwrap();
         }
     });
-    let warm_row = ov_text::strip_ansi(&canvas.row_text(layout.panel.candidates.y));
+    let warm_row = pere_text::strip_ansi(&canvas.row_text(layout.panel.candidates.y));
     assert_eq!(warm_row, row);
     assert_eq!(
         picker.labels[0].colored.as_ref().unwrap().as_ptr(),
@@ -501,7 +501,7 @@ fn async_file_labels_filter_hidden_marks_and_keep_the_selected_identity() {
     use crate::tui::mark_picker::Ring;
     use std::fs;
 
-    let root = std::env::temp_dir().join(format!("ov-c253-picker-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("pere-c253-picker-{}", std::process::id()));
     fs::create_dir_all(&root).unwrap();
     let current_path = root.join("current.org");
     let external_path = root.join("external.org");
@@ -612,7 +612,7 @@ fn active_org_marks_use_retained_bytes_and_the_active_drawer_setting() {
     use crate::tui::{mark_picker::Ring, navigation::Navigation, App};
     use std::fs;
 
-    let root = std::env::temp_dir().join(format!("ov-c253-current-org-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("pere-c253-current-org-{}", std::process::id()));
     fs::create_dir_all(&root).unwrap();
     let path = root.join("current.org");
     let raw = "* COMMENT private\nsecret\n** Child\nchild secret\n* Parent\n** meta\nnested metadata visible\n* meta\ntop-level metadata\n* Folded\nordinary fold body\n";
@@ -687,7 +687,7 @@ fn active_org_marks_use_retained_bytes_and_the_active_drawer_setting() {
 fn failed_async_labels_stay_withheld_and_report_the_failure() {
     use std::fs;
 
-    let root = std::env::temp_dir().join(format!("ov-c253-worker-error-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("pere-c253-worker-error-{}", std::process::id()));
     fs::create_dir_all(&root).unwrap();
     let current_path = root.join("current.org");
     let external_path = root.join("external.org");
@@ -747,7 +747,7 @@ fn fundamental_mode_keeps_org_looking_mark_lines_literal() {
     use crate::tui::{mark_picker::Ring, navigation::Navigation, App};
     use std::fs;
 
-    let root = std::env::temp_dir().join(format!("ov-c253-fundamental-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("pere-c253-fundamental-{}", std::process::id()));
     fs::create_dir_all(&root).unwrap();
     let path = root.join("literal.org");
     let raw = "* COMMENT literal source\nsecret text\n";
@@ -774,7 +774,7 @@ fn source_view_mark_picker_uses_the_retained_raw_resource() {
     use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
     use std::fs;
 
-    let root = std::env::temp_dir().join(format!("ov-c253-source-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("pere-c253-source-{}", std::process::id()));
     fs::create_dir_all(&root).unwrap();
     let path = root.join("literal.org");
     let raw = "* COMMENT literal source\nsecret text\n";

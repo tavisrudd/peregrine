@@ -4,8 +4,8 @@
 Requires pyte. Pass one or more binaries, for example:
 
     python3 scripts/terminal_wake_check.py \
-        --binary debug=target/debug/org-view \
-        --binary release=target/release/org-view
+        --binary debug=target/debug/pere \
+        --binary release=target/release/pere
 
 Each attempt types a directory content query, interleaves SIGWINCH wakes with
 immediate M-s/M-t input, then waits without writing to the terminal again.
@@ -145,10 +145,10 @@ def main() -> None:
     args = parser.parse_args()
     if args.attempts < 1:
         parser.error("--attempts must be positive")
-    binaries = args.binary or [parse_binary("debug=target/debug/org-view")]
+    binaries = args.binary or [parse_binary("debug=target/debug/pere")]
     widths = args.width or list(WIDTHS)
 
-    scratch = Path.home() / ".cache/org-view/scratch"
+    scratch = Path.home() / ".cache/peregrine/scratch"
     scratch.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="terminal-wake-check-", dir=scratch) as temporary:
         root = Path(temporary)

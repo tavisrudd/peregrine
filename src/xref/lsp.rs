@@ -235,7 +235,7 @@ pub(crate) fn close_documents_except(kept: Vec<PathBuf>) {
     if live.is_empty() {
         return;
     }
-    crate::worker::spawn_named("ov-lsp-close", move || {
+    crate::worker::spawn_named("pere-lsp-close", move || {
         let kept: HashSet<String> = kept.iter().map(|path| file_uri(path)).collect();
         for session in live.iter().filter(|session| session.alive()) {
             session.close_except(&kept);
@@ -351,7 +351,7 @@ impl Session {
             let alive = Arc::clone(&alive);
             // The reader lives as long as the connection, so it keeps a
             // thread of its own rather than holding a pool thread.
-            crate::worker::spawn_dedicated("ov-lsp-reader", move || {
+            crate::worker::spawn_dedicated("pere-lsp-reader", move || {
                 read_messages(BufReader::new(reader), &writer, &pending);
                 alive.store(false, Ordering::Relaxed);
                 // Waiting requests see their channel close.
@@ -629,7 +629,7 @@ fn hover_line(text: &str, code_only: bool) -> Option<String> {
         {
             continue;
         }
-        let clean = ov_text::sanitize_label(line);
+        let clean = pere_text::sanitize_label(line);
         let mut chars = clean.chars();
         let mut line: String = chars.by_ref().take(HOVER_LABEL_LIMIT).collect();
         if chars.next().is_some() {
@@ -815,7 +815,7 @@ fn raw_line(text: &[u8], line: usize) -> String {
 
 /// `line` trimmed and safe to display.
 fn display_line(line: &str) -> String {
-    ov_text::sanitize_label(line.trim())
+    pere_text::sanitize_label(line.trim())
         .chars()
         .take(180)
         .collect()

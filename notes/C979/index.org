@@ -41,8 +41,8 @@ Today the project is called org-view. Its package and main binary are
 =ov-tmux-pick=, the leaf crates are =ov-render=, =ov-text= and =ov-input=,
 environment variables use the =OV_= prefix, and the configuration, state and
 cache directories are named =org-view=. The name also appears in file syntax
-that other repositories write: the =#+BEGIN: ov-query= dynamic block and the
-=#+ov_survey:= keyword. The =c= card tool in =~/src/agentic-workflow= launches
+that other repositories write: the =#+BEGIN: pere-query= dynamic block and the
+=#+pere_survey:= keyword. The =c= card tool in =~/src/agentic-workflow= launches
 =ov= to present Org views and speaks to it through JSON-RPC request IDs
 prefixed =ov:= and the =user.ov.origin= extended attribute. The tavis-nix
 repository launches =ov-tmux-pick= from its tmux popup and answers
@@ -112,8 +112,8 @@ Where the name appears, at revision =9f897194=:
   [[file-rev:9f897194:src/tui/bootstrap.rs][bootstrap]], =$XDG_STATE_HOME/org-view= with =org-view.jsonl= in
   [[file-rev:9f897194:src/tui/disk_log.rs][the disk log]], and =~/.cache/org-view=, which holds the build lock,
   retained binaries, measurement locks, the Codex worktrees and the logo art.
-- Org file syntax: =#+BEGIN: ov-query= in [[file-rev:9f897194:src/query/parse.rs][the query parser]] and
-  =#+ov_survey:= in the mode loader. Both are written in the agentic-workflow
+- Org file syntax: =#+BEGIN: pere-query= in [[file-rev:9f897194:src/query/parse.rs][the query parser]] and
+  =#+pere_survey:= in the mode loader. Both are written in the agentic-workflow
   notes and in this repository's notes.
 - Shell: bash function names =_ov_*= and =_OV_*= in =shell/=, and the
   installed =share/org-view/shell= path that users source.
@@ -155,7 +155,7 @@ The user confirmed these names on 2026-10-30.
 | =ov-tmux-pick= wrapper binary             | =pere-tmux-pick=                                   |
 | crates =ov-render=, =ov-text=, =ov-input= | =pere-render=, =pere-text=, =pere-input=           |
 | =OV_= environment prefix, every variable  | =PERE_=                                            |
-| =#+BEGIN: ov-query=, =#+ov_survey:=       | =#+BEGIN: pere-query=, =#+pere_survey:=            |
+| =#+BEGIN: pere-query=, =#+pere_survey:=       | =#+BEGIN: pere-query=, =#+pere_survey:=            |
 | =org-view:= diagnostic prefix             | =pere:=                                            |
 | config, state, cache directories          | =peregrine=                                        |
 | =user.ov.origin=, =ov:= request IDs       | =user.pere.origin=, =pere:=                        |
@@ -263,10 +263,15 @@ changes that fixture's content digest so it is generated once more. The
 spike's test function names keep their card numbers, and closed cards and
 dated reports keep the old names as history.
 
-* TODO Rename the org-view repository
+* DONE Rename the org-view repository
 :PROPERTIES:
 :ID: org:01a18df4-5e61-76a9-982b-194d2b4ef4d7
 :ADDED: [2026-10-30 Fri 10:56]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-30 Fri 14:12] \\
+  Agent: opus-5.5-medium
+  Session-ID: 0c099097-862c-47d5-8231-ea0c1ca4ded6
 :END:
 
 One commit on main, done in a quiet window:
@@ -283,10 +288,37 @@ One commit on main, done in a quiet window:
    and install shell files under =share/peregrine=.
 5. Update =README.md=, =AGENTS.md=, =performance.org=, =docs/=,
    =browser-demo/= and open cards; leave closed cards and dated reports.
-6. Rename the =#+BEGIN: ov-query= blocks and =#+ov_survey:= keywords in this
+6. Rename the =#+BEGIN: pere-query= blocks and =#+pere_survey:= keywords in this
    repository's notes, so the views they drive keep working.
 7. Add the approved logo art from the cache into the repository and use it
    in =README.md=.
+
+Done: the package is =peregrine= with one binary target =pere=; the flake
+installs =pere=, the link =p= and =pere-tmux-pick=, and sets =mainProgram=.
+Crates, clap names, diagnostics, thread names, environment variables,
+directories, Org syntax (=pere-query=, =#+pere_survey:=), shell functions,
+the browser demo, docs and open cards carry the new names; closed cards,
+dated reports and pinned =file-rev:= links keep the old ones. The logo art,
+its generator and one render are in =docs/logo/= and head the README.
+
+Bugs the rename exposed, all fixed here:
+- The query block and survey keyword checks took a fixed number of bytes,
+  the length of the old names, so =pere-query= blocks and
+  =#+pere_survey:= files stopped being recognised and several query tests
+  waited forever instead of failing. Both keywords are now constants sliced
+  by their own length; [[file:../C983/index.org][C983]] removes the rest of
+  this pattern.
+- Thread names wrote the =ov-= prefix byte by byte, which a text rename
+  cannot see; it is now the =THREAD_PREFIX= constant. Linux keeps 15 bytes
+  of a thread name, so =top -H= shows two fewer label characters than
+  before, and two tests now derive the kernel's copy from the full name.
+- A fold test read the live README at fixed line numbers; it now finds the
+  Install heading itself.
+
+The repository commit that started the C983 card also carried the crate
+directory moves and the logo files, which were already staged; that
+intermediate commit does not build on its own, and the next commit
+completes it.
 
 * TODO Update agentic-workflow
 :PROPERTIES:
@@ -298,8 +330,8 @@ One commit in =~/src/agentic-workflow=, landed right after the org-view
 commit: the viewer lookup and =--ov= option become =pere=, the
 =user.ov.origin= attribute and =ov:= request IDs follow the new names, tests
 and docs (=ORG-CARDS.org=, =docs/context/cli.org=, =README.md=,
-=cards/README.md=) are updated, and its notes' =ov-query= blocks and
-=ov_survey= keywords are renamed. Run =python3 -m unittest discover -s tests=
+=cards/README.md=) are updated, and its notes' =pere-query= blocks and
+=pere_survey= keywords are renamed. Run =python3 -m unittest discover -s tests=
 and the cards crate tests, then =nix profile upgrade c=.
 
 * TODO Update tavis-nix and sessions

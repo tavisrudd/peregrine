@@ -232,7 +232,7 @@ fn out_of_order_records_keep_qualified_commands_and_named_tasks() {
     };
     let text = render(
         vec![
-            attribute(task, "ov.task.name", AttributeValue::Text("Read source")),
+            attribute(task, "pere.task.name", AttributeValue::Text("Read source")),
             end(1, epoch),
             span(1, 200, Phase::WorkerTask, epoch, 10, 90),
             span(1, 201, Phase::Task, epoch, 0, 100),
@@ -419,7 +419,7 @@ fn socket_event_names_its_controller_message_and_resource() {
         vec![
             Record::Attribute {
                 context: Context::root(EventId(1)),
-                key: "ov.event.reason",
+                key: "pere.event.reason",
                 value: AttributeValue::Text("fs.changed"),
             },
             crate::event_trace::resource_record(
@@ -479,14 +479,18 @@ fn latest_atomic_command_does_not_inherit_an_earlier_mode_or_partial_attributes(
                 mode: Some("source"),
                 name: "old",
             },
-            attribute(context, "ov.command.mode", AttributeValue::Text("stale")),
+            attribute(context, "pere.command.mode", AttributeValue::Text("stale")),
             Record::Command {
                 context,
                 namespace: &["core"],
                 mode: None,
                 name: "forward-char",
             },
-            attribute(context, "ov.command.name", AttributeValue::Text("partial")),
+            attribute(
+                context,
+                "pere.command.name",
+                AttributeValue::Text("partial"),
+            ),
         ],
         &[sample(1, 1, 100_000)],
     );
@@ -533,16 +537,16 @@ fn follow_up_work_after_completion_is_named_and_stages_read_in_start_order() {
             end(1, epoch),
             span(1, 101, Phase::Task, epoch, 0, 100),
             span(1, 200, Phase::WorkerTask, epoch, 40, 300),
-            named(200, "ov.task.name", "entry-discovery"),
+            named(200, "pere.task.name", "entry-discovery"),
             span(1, 201, Phase::WorkerTask, epoch, 310, 320),
-            named(201, "ov.task.name", "entry-query"),
+            named(201, "pere.task.name", "entry-query"),
             // Records arrive in completion order, not start order.
             span(1, 301, Phase::Stage, epoch, 20, 40),
-            named(301, "ov.stage.name", "directory prefix scan"),
+            named(301, "pere.stage.name", "directory prefix scan"),
             span(1, 300, Phase::Stage, epoch, 10, 20),
-            named(300, "ov.stage.name", "directory root read"),
+            named(300, "pere.stage.name", "directory root read"),
             span(1, 302, Phase::Stage, epoch, 315, 318),
-            named(302, "ov.stage.name", "directory summary rows"),
+            named(302, "pere.stage.name", "directory summary rows"),
         ],
         sample(1, 1, 100_000),
     );
@@ -591,7 +595,7 @@ fn direct_links_expose_correlation_and_clip_linked_worker_intervals() {
                     span_id: SpanId(200),
                     ..completion
                 },
-                "ov.task.name",
+                "pere.task.name",
                 AttributeValue::Text("Linked work"),
             ),
         ],
@@ -749,7 +753,7 @@ fn origin_to_queue_gap_is_reported_separately_from_ui_phase_coverage() {
             span(1, 101, Phase::Task, epoch, 30, 100),
             attribute(
                 Context::root(EventId(1)),
-                "ov.task.name",
+                "pere.task.name",
                 AttributeValue::Text("Read source"),
             ),
             Record::Presentation {
@@ -1258,7 +1262,7 @@ fn location_and_relative_latency_precede_trace_bookkeeping() {
                     span_id: SpanId(102),
                     ..Context::root(EventId(1))
                 },
-                "ov.task.name",
+                "pere.task.name",
                 AttributeValue::Text("entry-query"),
             ),
             span(1, 102, Phase::WorkerTask, epoch, 10, 70),

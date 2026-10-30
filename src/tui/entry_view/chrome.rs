@@ -14,7 +14,7 @@ pub(super) struct EntryChrome {
 impl EntryChrome {
     pub(super) fn seed(root: &Path) -> Self {
         Self {
-            root: ov_text::sanitize_label_owned(crate::paths::display_home_path(root)),
+            root: pere_text::sanitize_label_owned(crate::paths::display_home_path(root)),
             selection: Vec::new(),
         }
     }
@@ -30,7 +30,9 @@ impl EntryChrome {
             labels
                 // Entry identity retains raw spelling, including missing-path aliases.
                 .entry(path.as_os_str().to_owned())
-                .or_insert_with(|| ov_text::sanitize_label_owned(crate::paths::display_path(path)))
+                .or_insert_with(|| {
+                    pere_text::sanitize_label_owned(crate::paths::display_path(path))
+                })
                 .clone()
         };
         let root = label(root);

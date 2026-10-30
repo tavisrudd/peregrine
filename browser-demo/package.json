@@ -1,8 +1,8 @@
 {
-  "name": "org-view-browser-probe",
+  "name": "peregrine-browser-probe",
   "private": true,
   "version": "0.1.0",
-  "description": "Direct Wasm platform compatibility probe for org-view",
+  "description": "Direct Wasm platform compatibility probe for peregrine",
   "dependencies": {
     "@wasmer/sdk": "0.19.1",
     "@xterm/addon-fit": "0.10.0",

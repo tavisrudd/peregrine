@@ -138,7 +138,7 @@ fn inline_faces_are_cached_clipped_and_invalidated_independently_of_labels() {
                 end: start + 2,
                 fg: Some(self.colour),
                 bg: None,
-                attrs: ov_render::Face::ITALIC,
+                attrs: pere_render::Face::ITALIC,
             });
         }
     }
@@ -164,7 +164,7 @@ fn inline_faces_are_cached_clipped_and_invalidated_independently_of_labels() {
         canvas.palette.rgb_of(canvas.row(0)[start].fg),
         Some(outline.colour)
     );
-    assert_ne!(canvas.row(0)[start].attrs & ov_render::Face::ITALIC, 0);
+    assert_ne!(canvas.row(0)[start].attrs & pere_render::Face::ITALIC, 0);
     let (_, allocations) = crate::alloc_count::count_allocations(|| {
         for _ in 0..20 {
             header.draw(&outline, &mut canvas, rect, now);
@@ -258,9 +258,12 @@ fn embedded_header_links_keep_individual_faces_and_hover_without_allocations() {
         canvas.palette.rgb_of(canvas.row(0)[second].fg),
         faces::LINK.fg
     );
-    assert_eq!(canvas.row(0)[0].attrs & ov_render::Face::UNDERLINE, 0);
-    assert_ne!(canvas.row(0)[first].attrs & ov_render::Face::UNDERLINE, 0);
-    assert_ne!(canvas.row(0)[second].attrs & ov_render::Face::UNDERLINE, 0);
+    assert_eq!(canvas.row(0)[0].attrs & pere_render::Face::UNDERLINE, 0);
+    assert_ne!(canvas.row(0)[first].attrs & pere_render::Face::UNDERLINE, 0);
+    assert_ne!(
+        canvas.row(0)[second].attrs & pere_render::Face::UNDERLINE,
+        0
+    );
     for column in [first, second] {
         assert!(header.set_pointer_hover(Some(column)));
         assert_eq!(
@@ -298,7 +301,7 @@ fn embedded_header_links_keep_individual_faces_and_hover_without_allocations() {
     header.draw(&outline, &mut canvas, narrow, now);
     let last = narrow.width - 1;
     assert!(!header.embedded_at(last));
-    assert_eq!(canvas.row(0)[last].attrs & ov_render::Face::UNDERLINE, 0);
+    assert_eq!(canvas.row(0)[last].attrs & pere_render::Face::UNDERLINE, 0);
 }
 
 #[test]
@@ -453,13 +456,13 @@ fn at(start: Instant, millis: u64) -> Instant {
 fn last_equal_width_header_is_narrowed_and_hits_follow_fitted_labels() {
     let segments = vec![(1, 1, "abcd".into()), (2, 2, "efgh".into())];
     let (text, hits) = laid_out(&segments, 10, None);
-    assert_eq!(ov_text::strip_ansi(&text), "abcd › ef…");
+    assert_eq!(pere_text::strip_ansi(&text), "abcd › ef…");
     assert_eq!(
         (hits[0].start, hits[0].end, hits[1].start, hits[1].end),
         (0, 4, 7, 10)
     );
     let (tiny, hits) = laid_out(&segments, 0, None);
-    assert!(!ov_text::strip_ansi(&tiny).is_empty());
+    assert!(!pere_text::strip_ansi(&tiny).is_empty());
     assert_eq!(
         hits.len(),
         1,
@@ -552,7 +555,7 @@ fn a_very_deep_breadcrumb_keeps_the_first_and_the_current_names() {
         .collect();
     for width in [100, 54, 30] {
         let (text, hits) = laid_out(&segments, width, None);
-        let plain = ov_text::strip_ansi(&text);
+        let plain = pere_text::strip_ansi(&text);
         assert_eq!(label_width(&plain), width, "{plain:?}");
         assert!(plain.starts_with("Level 1"), "{width}: {plain:?}");
         assert!(plain.trim_end().ends_with("Level 59"), "{width}: {plain:?}");

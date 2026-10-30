@@ -4,7 +4,7 @@ use super::*;
 #[test]
 #[ignore = "manual cold source projection attribution"]
 fn source_projection_profile() {
-    let path = std::env::var_os("OV_PROJECTION_FILE")
+    let path = std::env::var_os("PERE_PROJECTION_FILE")
         .map(PathBuf::from)
         .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("src/tui.rs"));
     let bytes = std::fs::read(path).expect("read projection fixture");

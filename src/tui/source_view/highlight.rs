@@ -69,7 +69,7 @@ pub(crate) fn highlight_excerpt(
     .flatten();
     permit.check().ok()?;
     // Grammar/printer normalization must not invalidate content-match offsets.
-    result.filter(|styled| ov_text::strip_ansi(styled) == text)
+    result.filter(|styled| pere_text::strip_ansi(styled) == text)
 }
 
 /// Highlight ordered source lines with exact prefix context on the worker.

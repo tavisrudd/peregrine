@@ -1507,7 +1507,7 @@ impl Display for KeyCode {
 }
 
 /// A decoded event and its physical-read provenance.
-pub type StampedInternalEvent = ov_input::Stamped<InternalEvent>;
+pub type StampedInternalEvent = pere_input::Stamped<InternalEvent>;
 
 /// Encapsulates publicly available `Event` with additional internal
 /// events that shouldn't be publicly available to the crate users.

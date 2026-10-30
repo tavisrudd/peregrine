@@ -230,7 +230,9 @@ impl Spec {
             return Err("query header exceeds 16 KiB budget".into());
         }
         let tokens = tokens(header, false)?;
-        if !word(tokens.first().ok_or("missing query name")?)?.eq_ignore_ascii_case("ov-query") {
+        if !word(tokens.first().ok_or("missing query name")?)?
+            .eq_ignore_ascii_case(crate::query::QUERY_BLOCK)
+        {
             return Err("unknown query block".into());
         }
         let mut options = BTreeMap::new();

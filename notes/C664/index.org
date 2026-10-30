@@ -4,7 +4,7 @@
 :LANE:     org-view
 :TODO_STATE: TODO
 :MODE:     CONTRACT
-:ORIGIN:   User request 2026-10-19: understand core/directory-search-self-insert costs and reuse previous results instead of a fresh search per char (trace: ov src/, p r o d u RET; screenshot 2026-10-19-10-46-23)
+:ORIGIN:   User request 2026-10-19: understand core/directory-search-self-insert costs and reuse previous results instead of a fresh search per char (trace: pere src/, p r o d u RET; screenshot 2026-10-19-10-46-23)
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
 :ID: org:01a15547-8f6a-71c6-8fe9-47c6ff4a3119
@@ -167,7 +167,7 @@ Middle values of three runs at =~/src=.
 
 The first =~/src= key also runs a second full layout (4.7 ms) because the
 projection generation moved while the query ran; the cause is not yet
-identified. In the user's =ov src/= trace the search itself is about 1 ms:
+identified. In the user's =pere src/= trace the search itself is about 1 ms:
 the 15 ms first key is the file preview (syntax theme load and highlighting),
 and later keys cost under 1 ms. Narrowing matters for large trees and for
 content queries, not for =src/=.

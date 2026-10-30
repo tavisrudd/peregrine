@@ -44,8 +44,8 @@ def placements(cpus):
 
 
 def parse_records(output):
-    records = [json.loads(line.split("OV_HOP ", 1)[1])
-               for line in output.splitlines() if "OV_HOP " in line]
+    records = [json.loads(line.split("PERE_HOP ", 1)[1])
+               for line in output.splitlines() if "PERE_HOP " in line]
     if {record["path"] for record in records} != {
         "monitored", "kernel", "resident", "thread_start"
     } or len(records) != 4:
@@ -113,12 +113,12 @@ def main():
 
     def run(arm, warmup, round_id, comparison):
         env = dict(os.environ)
-        for key in ("OV_HOP_CALLER_CPU", "OV_HOP_DEST_CPU"):
+        for key in ("PERE_HOP_CALLER_CPU", "PERE_HOP_DEST_CPU"):
             env.pop(key, None)
-        env["OV_HOP_SAMPLES"] = str(args.samples)
-        env["OV_HOP_GAP_US"] = str(args.gap_us)
+        env["PERE_HOP_SAMPLES"] = str(args.samples)
+        env["PERE_HOP_GAP_US"] = str(args.gap_us)
         if arms[arm] is not None:
-            env["OV_HOP_CALLER_CPU"], env["OV_HOP_DEST_CPU"] = map(str, arms[arm])
+            env["PERE_HOP_CALLER_CPU"], env["PERE_HOP_DEST_CPU"] = map(str, arms[arm])
         remaining = 540 - (time.monotonic() - started)
         if remaining <= 0:
             raise RuntimeError("matrix exceeded nine-minute budget")

@@ -11,7 +11,7 @@ pub(super) fn populate(permit: &WorkerPermit) -> Result<(), String> {
     let ranges = executable_ranges().map_err(|error| error.to_string())?;
     let bytes: usize = ranges.iter().map(|range| range.end - range.start).sum();
     event_trace::attribute(
-        "ov.code_pages.bytes",
+        "pere.code_pages.bytes",
         event_trace::AttributeValue::U64(bytes as u64),
     );
     let fallback = populate_ranges(permit, &ranges, |start, length, advice| {
@@ -26,7 +26,7 @@ pub(super) fn populate(permit: &WorkerPermit) -> Result<(), String> {
         }
     })?;
     event_trace::attribute(
-        "ov.code_pages.willneed",
+        "pere.code_pages.willneed",
         event_trace::AttributeValue::Bool(fallback),
     );
     Ok(())

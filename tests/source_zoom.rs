@@ -28,7 +28,7 @@ fn final_source_symbols_keep_their_last_physical_line() {
         ),
     ];
 
-    let dir = std::env::temp_dir().join(format!("org-view-source-zoom-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("peregrine-source-zoom-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
 
     for (index, (source, expected)) in cases.iter().copied().enumerate() {
@@ -63,8 +63,8 @@ fn final_source_symbols_keep_their_last_physical_line() {
     std::fs::remove_dir_all(dir).unwrap();
 }
 
-/// Run `ov ARGS` and return its exit success, stdout and stderr.
-fn ov(args: &[&str]) -> (bool, String, String) {
+/// Run `pere ARGS` and return its exit success, stdout and stderr.
+fn pere(args: &[&str]) -> (bool, String, String) {
     let sandbox = Sandbox::new();
     let output = sandbox
         .viewer()
@@ -81,7 +81,7 @@ fn ov(args: &[&str]) -> (bool, String, String) {
 
 /// A fixture directory holding `files`, removed by the caller.
 fn fixtures(name: &str, files: &[(&str, &str)]) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("org-view-{name}-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("peregrine-{name}-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     for (file, text) in files {
         std::fs::write(dir.join(file), text).unwrap();
@@ -100,28 +100,28 @@ fn explicit_pretty_colours_only_the_selected_source_extent_through_a_pipe() {
     for name in ["view.rs", "view.py"] {
         let path = dir.join(name);
         let path = path.to_str().unwrap();
-        let (ok, plain, error) = ov(&["peek", "first", path, "--plain"]);
+        let (ok, plain, error) = pere(&["peek", "first", path, "--plain"]);
         assert!(ok, "{name}: {error}");
         assert!(!plain.contains("after"));
         for arguments in [
             vec!["peek", "first", path, "--pretty"],
             vec![path, "--jump", "first", "--zoom", "--pretty"],
         ] {
-            let (ok, pretty, error) = ov(&arguments);
+            let (ok, pretty, error) = pere(&arguments);
             assert!(ok, "{name}: {error}");
             assert!(
                 pretty.contains('\x1b'),
                 "{name}: explicit pretty lost colour"
             );
-            assert_eq!(ov_text::strip_ansi(&pretty), plain, "{name}");
+            assert_eq!(pere_text::strip_ansi(&pretty), plain, "{name}");
         }
-        let (ok, pretty, error) = ov(&[path, "--pretty"]);
+        let (ok, pretty, error) = pere(&[path, "--pretty"]);
         assert!(ok, "{name}: {error}");
         assert!(
             pretty.contains('\x1b'),
             "{name}: whole-file pretty lost colour"
         );
-        assert!(ov_text::strip_ansi(&pretty).contains("after"));
+        assert!(pere_text::strip_ansi(&pretty).contains("after"));
     }
     std::fs::remove_dir_all(dir).unwrap();
 }
@@ -142,46 +142,49 @@ fn source_zoom_prints_the_containing_symbol_extent_only() {
     let first = "fn first() {\n    let a = 1;\n}\n";
     for line in ["1", "2", "3"] {
         assert_eq!(
-            ov(&[gap, "--plain", "--zoom", "--jump", line]),
+            pere(&[gap, "--plain", "--zoom", "--jump", line]),
             (true, first.to_owned(), String::new())
         );
     }
     // The blank line and the comment lie outside every symbol.
     for line in [4, 5] {
-        let (ok, out, err) = ov(&[gap, "--plain", "--zoom", "--jump", &line.to_string()]);
+        let (ok, out, err) = pere(&[gap, "--plain", "--zoom", "--jump", &line.to_string()]);
         assert!(!ok && out.is_empty(), "{line}: {out}");
         assert!(
             err.contains(&format!("line {line} is inside no source symbol")),
             "{err}"
         );
     }
-    let (ok, _, err) = ov(&[gap, "--plain", "--zoom", "--jump", "99"]);
+    let (ok, _, err) = pere(&[gap, "--plain", "--zoom", "--jump", "99"]);
     assert!(
         !ok && err.contains("raw line 99 is outside the file"),
         "{err}"
     );
     // A name and peek select the same extent.
-    assert_eq!(ov(&[gap, "--plain", "--zoom", "--jump", "first"]).1, first);
-    assert_eq!(ov(&["peek", "first", gap, "--plain"]).1, first);
+    assert_eq!(
+        pere(&[gap, "--plain", "--zoom", "--jump", "first"]).1,
+        first
+    );
+    assert_eq!(pere(&["peek", "first", gap, "--plain"]).1, first);
     // Nested: the inner function alone, or for a line in the outer body
     // after it, the whole outer function and nothing after it.
     let inner = "    fn inner() {\n        let x = 1;\n    }\n";
     assert_eq!(
-        ov(&[nested, "--plain", "--zoom", "--jump", "inner"]).1,
+        pere(&[nested, "--plain", "--zoom", "--jump", "inner"]).1,
         inner
     );
-    assert_eq!(ov(&[nested, "--plain", "--zoom", "--jump", "3"]).1, inner);
-    assert_eq!(ov(&["peek", "outer/inner", nested, "--plain"]).1, inner);
+    assert_eq!(pere(&[nested, "--plain", "--zoom", "--jump", "3"]).1, inner);
+    assert_eq!(pere(&["peek", "outer/inner", nested, "--plain"]).1, inner);
     assert_eq!(
-        ov(&[nested, "--plain", "--zoom", "--jump", "5"]).1,
+        pere(&[nested, "--plain", "--zoom", "--jump", "5"]).1,
         &NESTED[..NESTED.find("\n\n").unwrap() + 1]
     );
     // The last symbol at EOF without a final newline.
     assert_eq!(
-        ov(&[nested, "--plain", "--zoom", "--jump", "tail"]).1,
+        pere(&[nested, "--plain", "--zoom", "--jump", "tail"]).1,
         "fn tail() {}"
     );
-    let (ok, _, err) = ov(&[nested, "--plain", "--zoom", "--jump", "missing"]);
+    let (ok, _, err) = pere(&[nested, "--plain", "--zoom", "--jump", "missing"]);
     assert!(
         !ok && err.contains("source symbol \"missing\" not found"),
         "{err}"
@@ -200,31 +203,31 @@ fn source_tree_zoom_prints_only_the_selected_subtree() {
     let nested = dir.join("nested.rs");
     let nested = nested.to_str().unwrap();
     assert_eq!(
-        ov(&[gap, "--tree", "--zoom", "--jump", "1"]).1,
+        pere(&[gap, "--tree", "--zoom", "--jump", "1"]).1,
         "    1 * fn first\n"
     );
     assert_eq!(
-        ov(&[gap, "--tree", "--plain", "--zoom", "--jump", "second"]).1,
+        pere(&[gap, "--tree", "--plain", "--zoom", "--jump", "second"]).1,
         "    6 * fn second\n"
     );
     assert_eq!(
-        ov(&["peek", "second", gap, "--tree"]).1,
+        pere(&["peek", "second", gap, "--tree"]).1,
         "    6 * fn second\n"
     );
     assert_eq!(
-        ov(&[nested, "--tree", "--zoom", "--jump", "5"]).1,
+        pere(&[nested, "--tree", "--zoom", "--jump", "5"]).1,
         "    1 * fn outer\n    2 ** fn inner\n"
     );
     assert_eq!(
-        ov(&[nested, "--tree", "--zoom", "--jump", "inner"]).1,
+        pere(&[nested, "--tree", "--zoom", "--jump", "inner"]).1,
         "    2 ** fn inner\n"
     );
     // Without --zoom the tree stays whole.
     assert_eq!(
-        ov(&[gap, "--tree", "--jump", "1"]).1,
+        pere(&[gap, "--tree", "--jump", "1"]).1,
         "    1 * fn first\n    6 * fn second\n"
     );
-    let (ok, out, err) = ov(&[gap, "--tree", "--zoom", "--jump", "5"]);
+    let (ok, out, err) = pere(&[gap, "--tree", "--zoom", "--jump", "5"]);
     assert!(
         !ok && out.is_empty() && err.contains("line 5 is inside no source symbol"),
         "{err}"
@@ -249,25 +252,25 @@ fn source_zoom_uses_each_mode_outline_and_reports_modes_without_one() {
     let py = dir.join("mod.py");
     let py = py.to_str().unwrap();
     assert_eq!(
-        ov(&[py, "--plain", "--zoom", "--jump", "5"]).1,
+        pere(&[py, "--plain", "--zoom", "--jump", "5"]).1,
         &python[..python.find("\n\n#").unwrap() + 1]
     );
     assert_eq!(
-        ov(&[py, "--plain", "--zoom", "--jump", "m"]).1,
+        pere(&[py, "--plain", "--zoom", "--jump", "m"]).1,
         "    def m(self):\n        return 1\n"
     );
-    let (ok, _, err) = ov(&[py, "--plain", "--zoom", "--jump", "7"]);
+    let (ok, _, err) = pere(&[py, "--plain", "--zoom", "--jump", "7"]);
     assert!(
         !ok && err.contains("line 7 is inside no source symbol"),
         "{err}"
     );
     let toml = dir.join("conf.toml");
     assert_eq!(
-        ov(&["peek", "server", toml.to_str().unwrap(), "--plain"]).1,
+        pere(&["peek", "server", toml.to_str().unwrap(), "--plain"]).1,
         "[server]\nport = 80\n\n"
     );
     let text = dir.join("notes.txt");
-    let (ok, out, err) = ov(&["peek", "1", text.to_str().unwrap(), "--plain"]);
+    let (ok, out, err) = pere(&["peek", "1", text.to_str().unwrap(), "--plain"]);
     assert!(!ok && out.is_empty(), "{out}");
     assert!(err.contains("source narrowing is unavailable"), "{err}");
     std::fs::remove_dir_all(dir).unwrap();

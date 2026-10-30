@@ -2,7 +2,7 @@
 
 * Duplicate target in a hidden directory
 :PROPERTIES:
-:ID: ov-link-duplicate
+:ID: pere-link-duplicate
 :END:
 
 This copy under a hidden directory should lose to dup-a.org.

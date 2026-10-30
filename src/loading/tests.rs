@@ -26,7 +26,7 @@ pub(crate) fn fifo(path: &Path) {
 pub(crate) fn wait_for_rejection(job: crate::worker::WorkerJob<()>) -> Result<(), String> {
     let (send, receive) = std::sync::mpsc::channel();
     std::thread::Builder::new()
-        .name("ov-test-fifo-loader".to_owned())
+        .name("pere-test-fifo-loader".to_owned())
         .spawn(move || {
             let _ = send.send(job.wait_result());
         })
@@ -44,7 +44,7 @@ fn set_origin(file: &fs::File, physical: &str) {
         unsafe {
             libc::fsetxattr(
                 file.as_raw_fd(),
-                c"user.ov.origin".as_ptr(),
+                c"user.pere.origin".as_ptr(),
                 bytes.as_ptr().cast(),
                 bytes.len(),
                 0,
@@ -405,7 +405,7 @@ fn mounted_alias_load_keeps_physical_origin_and_canonical_link_namespace() {
         unsafe {
             libc::setxattr(
                 cpath.as_ptr(),
-                c"user.ov.origin".as_ptr(),
+                c"user.pere.origin".as_ptr(),
                 metadata.as_ptr().cast(),
                 metadata.len(),
                 0,

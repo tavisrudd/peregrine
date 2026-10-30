@@ -121,7 +121,7 @@ corpus, loading takes approximately 4.5–5.6 ms and row preparation approximate
 them does not establish a critical path. The next improvement must reduce the
 serial loading cost as well as avoid redundant preparation.
 
-The default-off =OV_DIRECTORY_PREFETCH=1= experiment prepares one directory
+The default-off =PERE_DIRECTORY_PREFETCH=1= experiment prepares one directory
 provider after the first successful screen flush. A foreground opening still
 performs a fresh policy-aware scan and exact facts comparison before reusing
 prepared rows. Pending work is cancelled without waiting, and changed facts use

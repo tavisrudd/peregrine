@@ -357,28 +357,28 @@ fn worker_threads_are_named() {
     let second = WorkerJob::spawn("Project scan", |_| Ok(current_thread_name()));
     assert_eq!(
         wait_for(&first).unwrap().as_deref(),
-        Some("ov-file-preview")
+        Some("pere-file-preview")
     );
     assert_eq!(
         wait_for(&second).unwrap().as_deref(),
-        Some("ov-project-scan")
+        Some("pere-project-scan")
     );
-    assert_eq!(thread_name("Source open (x)"), "ov-source-open-x-");
+    assert_eq!(thread_name("Source open (x)"), "pere-source-open-x-");
     // Detached work runs on a pool thread that carries its name.
     let (send, receive) = mpsc::channel();
-    spawn_named("ov-named-test", move || {
+    spawn_named("pere-named-test", move || {
         let comm = std::fs::read_to_string("/proc/thread-self/comm").unwrap_or_default();
         let _ = send.send((
             current_thread_name(),
-            thread::current().name() == Some("ov-pool"),
+            thread::current().name() == Some("pere-pool"),
             comm,
         ));
     });
     let (name, pooled, comm) = receive.recv_timeout(Duration::from_secs(5)).unwrap();
-    assert_eq!(name.as_deref(), Some("ov-named-test"));
+    assert_eq!(name.as_deref(), Some("pere-named-test"));
     assert!(pooled, "detached work did not run on a pool thread");
     if cfg!(target_os = "linux") {
-        assert_eq!(comm.trim_end(), "ov-named-test");
+        assert_eq!(comm.trim_end(), "pere-named-test");
     }
 }
 
@@ -464,7 +464,7 @@ fn stopping_a_stream_kills_the_child_and_input_is_fed_concurrently() {
 #[test]
 fn a_missing_program_is_a_spawn_error() {
     let error = run_command(
-        &mut Command::new("/nonexistent/ov-tool"),
+        &mut Command::new("/nonexistent/pere-tool"),
         None,
         Instant::now() + Duration::from_secs(1),
         None,
@@ -527,7 +527,7 @@ fn overflow_published_during_exit_drain_overrides_success() {
     let state = Arc::new(PipeState::default());
     let (release, gate) = mpsc::sync_channel(1);
     let receive = spawn_pipe_reader(
-        "ov-pipe-stdout",
+        "pere-pipe-stdout",
         Gated {
             release: gate,
             bytes: std::io::Cursor::new(b"abcd".to_vec()),
@@ -632,7 +632,7 @@ fn pipe_readers_run_as_named_pool_jobs() {
             let Some(send) = self.0.take() else {
                 return Ok(0);
             };
-            let pooled = thread::current().name() == Some("ov-pool");
+            let pooled = thread::current().name() == Some("pere-pool");
             let _ = send.send((current_thread_name(), pooled));
             buffer[..2].copy_from_slice(b"ok");
             Ok(2)
@@ -640,7 +640,7 @@ fn pipe_readers_run_as_named_pool_jobs() {
     }
     let (send, receive) = mpsc::channel();
     let chunks = spawn_pipe_reader(
-        "ov-pipe-stdout",
+        "pere-pipe-stdout",
         Probe(Some(send)),
         None,
         Arc::new(PipeState::default()),
@@ -648,7 +648,7 @@ fn pipe_readers_run_as_named_pool_jobs() {
     )
     .unwrap();
     let (name, pooled) = receive.recv_timeout(Duration::from_secs(5)).unwrap();
-    assert_eq!(name.as_deref(), Some("ov-pipe-stdout"));
+    assert_eq!(name.as_deref(), Some("pere-pipe-stdout"));
     assert!(pooled, "the pipe reader did not run on a pool thread");
     assert_eq!(chunks.recv_timeout(Duration::from_secs(5)).unwrap(), b"ok");
     // End of file ends the job and closes its channel.
@@ -721,7 +721,7 @@ fn dropping_full_pipe_queue_releases_reader() {
     let (blocked, blocked_receive) = mpsc::sync_channel(1);
     let (dropped, dropped_receive) = mpsc::sync_channel(1);
     let receive = spawn_pipe_reader(
-        "ov-pipe-stdout",
+        "pere-pipe-stdout",
         Producer {
             reads: 0,
             blocked,
@@ -822,7 +822,7 @@ fn bounded_process_preserves_deadline_and_cancellation() {
     control.cancel();
     assert_eq!(wait_for(&job).unwrap(), Ended::Cancelled);
 }
-/// Every background thread is named `ov-…`: production code starts
+/// Every background thread is named `pere-…`: production code starts
 /// threads only through a named builder, `spawn_named`, `spawn_dedicated`
 /// or `WorkerJob`.
 /// Checks the source of every crate in the workspace: no bare
@@ -1064,8 +1064,8 @@ fn named_thread_constructors(source: &str) -> Result<Vec<String>, String> {
         }
     }
     for name in &names {
-        if !name.starts_with("ov-") {
-            return Err(format!("thread name {name:?} must start with ov-"));
+        if !name.starts_with("pere-") {
+            return Err(format!("thread name {name:?} must start with pere-"));
         }
     }
     Ok(names)
@@ -1078,8 +1078,8 @@ fn thread_constructor_guard_distinguishes_other_builders_and_rejects_aliases() {
         "let regex = RegexBuilder::new().build();",
         "use crate::threadassertions;",
         "use std::{thread, regex::ParserBuilder};\nlet regex = ParserBuilder::new().build();",
-        "thread::Builder::new().name(\"ov-fixture\".into()).spawn(|| {});",
-        "std::thread::Builder::new().name(\"ov-fixture\".into()).spawn(|| {});",
+        "thread::Builder::new().name(\"pere-fixture\".into()).spawn(|| {});",
+        "std::thread::Builder::new().name(\"pere-fixture\".into()).spawn(|| {});",
     ] {
         assert!(named_thread_constructors(source).is_ok(), "{source}");
     }
@@ -1099,32 +1099,35 @@ fn thread_constructor_guard_distinguishes_other_builders_and_rejects_aliases() {
 #[test]
 fn thread_name_guard_ignores_names_owned_by_other_builders() {
     for source in [
-        r#"clap::Command::new("ov").name("ov peek");"#,
-        r#"thread::Builder::new().name("ov-".to_owned() + suffix).spawn(|| {});"#,
-        r#"assert!(clap::Command::new("ov").name("ov peek").valid());"#,
-        r#"check!(thread::Builder::new().name("ov-macro".into()).spawn(|| {}));"#,
+        r#"clap::Command::new("pere").name("pere peek");"#,
+        r#"thread::Builder::new().name("pere-".to_owned() + suffix).spawn(|| {});"#,
+        r#"assert!(clap::Command::new("pere").name("pere peek").valid());"#,
+        r#"check!(thread::Builder::new().name("pere-macro".into()).spawn(|| {}));"#,
         r#"OtherBuilder::new().name("plain name").spawn(|| {});"#,
         r#"let text = ".name(\"not a thread\")";"#,
         r#"// .name("not a thread")
-                thread::Builder::new().name("ov-fixture".into()).spawn(|| {});"#,
-        r#"Command::new("ov").name("ov peek");
+                thread::Builder::new().name("pere-fixture".into()).spawn(|| {});"#,
+        r#"Command::new("pere").name("pere peek");
                 std::thread::Builder::new().stack_size(4096)
-                    .name("ov-fixture".to_owned()).spawn(|| {});"#,
+                    .name("pere-fixture".to_owned()).spawn(|| {});"#,
         r#"thread::Builder::new()
-                .name(make_name(Command::new("ov").name("ov peek")))
+                .name(make_name(Command::new("pere").name("pere peek")))
                 .spawn(|| {});"#,
     ] {
         assert!(named_thread_constructors(source).is_ok(), "{source}");
     }
     let names = named_thread_constructors(
-        r#"Command::new("ov").name("ov peek");
-                thread::Builder::new().name("ov-thread".into()).spawn(|| {});
-                crate::worker::spawn_named("ov-named", || {});
-                try_spawn_named("ov-try", || {});
-                spawn_dedicated("ov-dedicated", || {});"#,
+        r#"Command::new("pere").name("pere peek");
+                thread::Builder::new().name("pere-thread".into()).spawn(|| {});
+                crate::worker::spawn_named("pere-named", || {});
+                try_spawn_named("pere-try", || {});
+                spawn_dedicated("pere-dedicated", || {});"#,
     )
     .unwrap();
-    assert_eq!(names, ["ov-thread", "ov-named", "ov-try", "ov-dedicated"]);
+    assert_eq!(
+        names,
+        ["pere-thread", "pere-named", "pere-try", "pere-dedicated"]
+    );
 }
 
 #[test]
@@ -1136,13 +1139,13 @@ fn thread_name_guard_rejects_unnamed_or_badly_named_threads() {
         r#"check!(thread::Builder::new().name("ui".into()).spawn(|| {}));"#,
         r#"check!(thread::Builder::new().spawn(|| {}));"#,
         r#"std::thread::Builder::new().name(r"ui".to_owned()).spawn(|| {});"#,
-        r#"Command::new("ov").name("ov-pretend");
+        r#"Command::new("pere").name("pere-pretend");
                 thread::Builder::new().spawn(|| {});"#,
         r#"thread::Builder::new()
-                .stack_size(Command::new("ov").name("ov-pretend").size())
+                .stack_size(Command::new("pere").name("pere-pretend").size())
                 .spawn(|| {});"#,
         r#"thread::Builder::new().spawn(|| {
-                Command::new("ov").name("ov-pretend");
+                Command::new("pere").name("pere-pretend");
             });"#,
         r#"spawn_named("ui", || {});"#,
         r#"crate::worker::spawn_dedicated("ui", || {});"#,
@@ -1198,7 +1201,7 @@ fn latest_worker_takes_the_newest_waiting_request() {
     let (release_first, release_first_rx) = mpsc::channel();
     let (release_last, release_last_rx) = mpsc::channel();
     let mut worker = LatestWorker::spawn("Latest test", move |_, value: u32| {
-        assert_eq!(current_thread_name().as_deref(), Some("ov-latest-test"));
+        assert_eq!(current_thread_name().as_deref(), Some("pere-latest-test"));
         let _ = callbacks.send(value);
         if value == 0 {
             let _ = first_started.send(());

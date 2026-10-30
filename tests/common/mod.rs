@@ -37,7 +37,7 @@ impl Sandbox {
 
     /// A viewer command already isolated in this sandbox.
     pub fn viewer(&self) -> Command {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_org-view"));
+        let mut command = Command::new(env!("CARGO_BIN_EXE_pere"));
         self.isolate(&mut command);
         command
     }

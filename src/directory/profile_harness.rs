@@ -269,7 +269,7 @@ fn row_counts(summary: &super::Summary) -> RowCounts {
     for row in &summary.rows {
         // Names hold no separator, so only a folded directory ends this way.
         counts.folded_rows += usize::from(
-            ov_text::strip_ansi(&row.text)
+            pere_text::strip_ansi(&row.text)
                 .ends_with(&format!("/{}", super::summary::FOLDED_MARKER)),
         );
         match row.kind {
@@ -292,35 +292,35 @@ fn setting(name: &str) -> String {
 
 /// Run with `--ignored --exact directory::profile_harness::profile_from_environment --nocapture`.
 /// The caller sets these once for one fresh test process, before startup:
-/// `OV_DIRECTORY_PROFILE_ROOT`, `OV_DIRECTORY_PROFILE_COLS`,
-/// `OV_DIRECTORY_PROFILE_ROWS`, and `OV_DIRECTORY_PROFILE_FILES`. Optional:
-/// `OV_DIRECTORY_PROFILE_QUERY`, the query text (unset or empty profiles the
-/// empty query), and `OV_DIRECTORY_PROFILE_SELECTED`, a path relative to the
+/// `PERE_DIRECTORY_PROFILE_ROOT`, `PERE_DIRECTORY_PROFILE_COLS`,
+/// `PERE_DIRECTORY_PROFILE_ROWS`, and `PERE_DIRECTORY_PROFILE_FILES`. Optional:
+/// `PERE_DIRECTORY_PROFILE_QUERY`, the query text (unset or empty profiles the
+/// empty query), and `PERE_DIRECTORY_PROFILE_SELECTED`, a path relative to the
 /// root that the projection keeps selected.
 #[test]
 #[ignore = "diagnostic profile; run against a generated nested directory fixture"]
 fn profile_from_environment() {
-    let root = std::path::PathBuf::from(setting("OV_DIRECTORY_PROFILE_ROOT"));
-    let columns = setting("OV_DIRECTORY_PROFILE_COLS")
+    let root = std::path::PathBuf::from(setting("PERE_DIRECTORY_PROFILE_ROOT"));
+    let columns = setting("PERE_DIRECTORY_PROFILE_COLS")
         .parse::<usize>()
-        .expect("OV_DIRECTORY_PROFILE_COLS must be an integer");
-    let rows = setting("OV_DIRECTORY_PROFILE_ROWS")
+        .expect("PERE_DIRECTORY_PROFILE_COLS must be an integer");
+    let rows = setting("PERE_DIRECTORY_PROFILE_ROWS")
         .parse::<usize>()
-        .expect("OV_DIRECTORY_PROFILE_ROWS must be an integer");
-    let expected_files = setting("OV_DIRECTORY_PROFILE_FILES")
+        .expect("PERE_DIRECTORY_PROFILE_ROWS must be an integer");
+    let expected_files = setting("PERE_DIRECTORY_PROFILE_FILES")
         .parse::<usize>()
-        .expect("OV_DIRECTORY_PROFILE_FILES must be an integer");
+        .expect("PERE_DIRECTORY_PROFILE_FILES must be an integer");
     let root = root
         .canonicalize()
-        .expect("OV_DIRECTORY_PROFILE_ROOT must name an existing directory");
-    let query = std::env::var("OV_DIRECTORY_PROFILE_QUERY").unwrap_or_default();
-    let selected = std::env::var_os("OV_DIRECTORY_PROFILE_SELECTED")
+        .expect("PERE_DIRECTORY_PROFILE_ROOT must name an existing directory");
+    let query = std::env::var("PERE_DIRECTORY_PROFILE_QUERY").unwrap_or_default();
+    let selected = std::env::var_os("PERE_DIRECTORY_PROFILE_SELECTED")
         .filter(|relative| !relative.is_empty())
         .map(|relative| root.join(relative));
     if let Some(selected) = &selected {
         assert!(
             selected.exists(),
-            "OV_DIRECTORY_PROFILE_SELECTED must name an existing path: {}",
+            "PERE_DIRECTORY_PROFILE_SELECTED must name an existing path: {}",
             selected.display()
         );
     }
@@ -365,7 +365,7 @@ fn profile_from_environment() {
         record["query_text"] = query.into();
         record["selected"] = serde_json::json!(selected);
     }
-    println!("OV_DIRECTORY_PROFILE_JSON={record}");
+    println!("PERE_DIRECTORY_PROFILE_JSON={record}");
 }
 
 /// A stable digest of everything a scan discovered: each fact's path, kind,
@@ -388,8 +388,8 @@ fn facts_digest(facts: &Facts) -> u64 {
 
 /// Repeat one directory scan for an external counter comparison.
 /// Run with `--ignored --exact directory::profile_harness::scan_from_environment --nocapture`
-/// and `OV_DIRECTORY_SCAN_ROOT` (the root), `OV_DIRECTORY_SCAN_REPEAT` (scans
-/// per process) and `OV_DIRECTORY_SCAN_LIMITS`: `preview` for a complete scan
+/// and `PERE_DIRECTORY_SCAN_ROOT` (the root), `PERE_DIRECTORY_SCAN_REPEAT` (scans
+/// per process) and `PERE_DIRECTORY_SCAN_LIMITS`: `preview` for a complete scan
 /// within the preview limits (the preview before it was sized to its rows),
 /// `rows:N` for the `M-z` and `x d` preview scan of an `N`-row summary, `full`
 /// for the defaults of a directory listing.
@@ -398,20 +398,20 @@ fn facts_digest(facts: &Facts) -> u64 {
 #[test]
 #[ignore = "diagnostic scan repetition; run against a chosen directory root"]
 fn scan_from_environment() {
-    let root = std::path::PathBuf::from(setting("OV_DIRECTORY_SCAN_ROOT"));
-    let repeat = setting("OV_DIRECTORY_SCAN_REPEAT")
+    let root = std::path::PathBuf::from(setting("PERE_DIRECTORY_SCAN_ROOT"));
+    let repeat = setting("PERE_DIRECTORY_SCAN_REPEAT")
         .parse::<usize>()
-        .expect("OV_DIRECTORY_SCAN_REPEAT must be an integer");
-    let setting_limits = setting("OV_DIRECTORY_SCAN_LIMITS");
+        .expect("PERE_DIRECTORY_SCAN_REPEAT must be an integer");
+    let setting_limits = setting("PERE_DIRECTORY_SCAN_LIMITS");
     let rows = setting_limits.strip_prefix("rows:").map(|rows| {
         rows.parse::<usize>()
-            .expect("OV_DIRECTORY_SCAN_LIMITS rows:N needs an integer height")
+            .expect("PERE_DIRECTORY_SCAN_LIMITS rows:N needs an integer height")
     });
     let limits = match setting_limits.as_str() {
         "preview" => super::PREVIEW_LIMITS,
         "full" => Limits::default(),
         _ if rows.is_some() => super::PREVIEW_LIMITS,
-        other => panic!("OV_DIRECTORY_SCAN_LIMITS must be preview, rows:N or full, not {other}"),
+        other => panic!("PERE_DIRECTORY_SCAN_LIMITS must be preview, rows:N or full, not {other}"),
     };
     let permit = WorkerPermit::for_test();
     let mut digest = None;
@@ -425,19 +425,19 @@ fn scan_from_environment() {
         assert!(digest.is_none_or(|digest| digest == next));
         digest = Some(next);
     }
-    println!("OV_DIRECTORY_SCAN_DIGEST={:016x}", digest.unwrap_or(0));
+    println!("PERE_DIRECTORY_SCAN_DIGEST={:016x}", digest.unwrap_or(0));
 }
 
 /// Compare a preview scan sized to its rows with a complete scan within the
-/// preview limits, on real roots: for each root in `OV_DIRECTORY_PREVIEW_ROOTS`
-/// (separated by `:`) and each summary height in `OV_DIRECTORY_PREVIEW_ROWS`
+/// preview limits, on real roots: for each root in `PERE_DIRECTORY_PREVIEW_ROOTS`
+/// (separated by `:`) and each summary height in `PERE_DIRECTORY_PREVIEW_ROWS`
 /// (separated by `,`), print both summaries' plain rows at each height the
 /// sized scan serves where they differ, and each scan's node count.
 #[test]
 #[ignore = "diagnostic preview parity; run against chosen directory roots"]
 fn preview_rows_from_environment() {
     let permit = WorkerPermit::for_test();
-    let heights: Vec<usize> = setting("OV_DIRECTORY_PREVIEW_ROWS")
+    let heights: Vec<usize> = setting("PERE_DIRECTORY_PREVIEW_ROWS")
         .split(',')
         .map(|rows| rows.trim().parse().expect("summary heights are integers"))
         .collect();
@@ -447,10 +447,10 @@ fn preview_rows_from_environment() {
             .expect("summary")
             .rows
             .iter()
-            .map(|row| ov_text::strip_ansi(&row.text))
+            .map(|row| pere_text::strip_ansi(&row.text))
             .collect()
     };
-    for root in setting("OV_DIRECTORY_PREVIEW_ROOTS").split(':') {
+    for root in setting("PERE_DIRECTORY_PREVIEW_ROOTS").split(':') {
         let root = std::path::Path::new(root);
         let complete = Facts::scan(root, Policy::default(), super::PREVIEW_LIMITS, &permit)
             .expect("complete preview scan");
@@ -474,7 +474,7 @@ fn preview_rows_from_environment() {
                 }
             }
             println!(
-                "OV_PREVIEW_PARITY root={} rows={rows} nodes={}->{} differing_heights={differing}",
+                "PERE_PREVIEW_PARITY root={} rows={rows} nodes={}->{} differing_heights={differing}",
                 root.display(),
                 complete.len(),
                 sized.len(),

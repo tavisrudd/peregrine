@@ -224,7 +224,7 @@ fn publication_guard_rejects_constructors_and_raw_sends_but_ignores_fixtures() {
         "fn start() { std::sync::mpsc::Sender::send(&tx, 1); }"
     )
     .is_empty());
-    for path in ["src/render/code.rs", "crates/ov-render/src/lib.rs"] {
+    for path in ["src/render/code.rs", "crates/pere-render/src/lib.rs"] {
         assert_eq!(
             ui_channel_violations(path, "fn line() { mpsc::channel(); tx.send(rows); }").len(),
             2
@@ -305,24 +305,24 @@ fn captured_settings_preserve_empty_absent_and_explicit_values() {
         "HOME" => Some("/captured".into()),
         "XDG_CONFIG_HOME" => Some("".into()),
         "XDG_STATE_HOME" => Some("/state".into()),
-        "OV_FACES" => Some("/faces/custom.toml".into()),
+        "PERE_FACES" => Some("/faces/custom.toml".into()),
         _ => None,
     });
     assert_eq!(
         paths.config_dir.as_deref(),
-        Some(std::path::Path::new("/captured/.config/org-view"))
+        Some(std::path::Path::new("/captured/.config/peregrine"))
     );
     assert_eq!(
         paths.state_dir.as_deref(),
-        Some(std::path::Path::new("/state/org-view"))
+        Some(std::path::Path::new("/state/peregrine"))
     );
     assert_eq!(paths.faces_file, Some(("/faces/custom.toml".into(), true)));
     let settings = Environment::from_environment(paths, |name| match name {
         "TMUX" => Some("".into()), // Presence, even empty, keeps tmux transport.
         "TMUX_PANE" => Some("%7".into()),
-        "OV_DIRECTORY_PREFETCH" => Some("1".into()),
-        "OV_WORKER_AFFINITY" => Some("pool".into()),
-        "OV_EDITOR" => Some("my-editor --wait".into()),
+        "PERE_DIRECTORY_PREFETCH" => Some("1".into()),
+        "PERE_WORKER_AFFINITY" => Some("pool".into()),
+        "PERE_EDITOR" => Some("my-editor --wait".into()),
         _ => None,
     });
     assert!(settings.terminal.tmux && settings.directory_prefetch && settings.pool_affinity);
@@ -512,7 +512,7 @@ fn active_wait_switch_is_captured_once_and_off_disables_the_whole_path() {
     use super::{Environment, StartupPaths};
     for (value, enabled) in [(None, true), (Some("on"), true), (Some("off"), false)] {
         let environment = Environment::from_environment(StartupPaths::capture(|_| None), |name| {
-            if name == "OV_UI_ACTIVE_WAIT" {
+            if name == "PERE_UI_ACTIVE_WAIT" {
                 value.map(Into::into)
             } else {
                 None
@@ -532,8 +532,8 @@ fn wait_hint_is_captured_separately_from_the_whole_feature_switch() {
     ] {
         let environment =
             Environment::from_environment(StartupPaths::capture(|_| None), |name| match name {
-                "OV_UI_ACTIVE_WAIT" => Some("off".into()),
-                "OV_UI_WAIT_HINT" => value.map(Into::into),
+                "PERE_UI_ACTIVE_WAIT" => Some("off".into()),
+                "PERE_UI_WAIT_HINT" => value.map(Into::into),
                 _ => None,
             });
         assert!(!environment.ui_active_wait);

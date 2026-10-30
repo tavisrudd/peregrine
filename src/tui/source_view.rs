@@ -968,7 +968,7 @@ fn spawn_highlight_worker(
     let notification =
         crate::wake::NotificationContext::capture().for_worker(crate::wake::SOURCE_RESULTS);
     thread::Builder::new()
-        .name("ov-highlight-source".to_owned())
+        .name("pere-highlight-source".to_owned())
         .spawn(move || {
             let _token = token;
             let _notification = notification.install();
@@ -989,7 +989,7 @@ fn spawn_highlight_worker_recording(
     let notification =
         crate::wake::NotificationContext::capture().for_worker(crate::wake::SOURCE_RESULTS);
     thread::Builder::new()
-        .name("ov-highlight-source".to_owned())
+        .name("pere-highlight-source".to_owned())
         .spawn(move || {
             let mut notification = notification.install();
             let _token = token;
@@ -1715,7 +1715,7 @@ fn highlight_worker_publishing(
         let stage_span = stage.and_then(crate::event_trace::stage);
         if stage_span.is_some() {
             crate::event_trace::attribute(
-                "ov.syntax.chunk",
+                "pere.syntax.chunk",
                 crate::event_trace::AttributeValue::U64(work.chunk as u64),
             );
         }
@@ -7996,7 +7996,7 @@ fn paint_syntax_slice<C: canvas::RowCanvas>(
         };
         let color = |canvas: &mut C, id: u16| match id {
             // Colour 0 is the terminal default; the others are the chunk's.
-            0 | ov_render::Face::DEFAULT_COLOR => canvas::DEFAULT_COLOR,
+            0 | pere_render::Face::DEFAULT_COLOR => canvas::DEFAULT_COLOR,
             _ => syntax
                 .colors
                 .get(usize::from(id))
@@ -8215,7 +8215,7 @@ impl buffer::LineLinks for SourceView {
             .find(|link| link.source.contains(&byte))
             .map(|link| buffer::SelectedLink {
                 anchor: false,
-                target: ov_text::sanitize_text(std::borrow::Cow::Borrowed(&link.target))
+                target: pere_text::sanitize_text(std::borrow::Cow::Borrowed(&link.target))
                     .into_owned(),
                 prepared_offset: None,
             })
@@ -8246,7 +8246,7 @@ impl buffer::LineLinks for SourceView {
         .find(|link| link.columns.start < row_columns.end && row_columns.start < link.columns.end)
         .map(|link| buffer::SelectedLink {
             anchor: false,
-            target: ov_text::sanitize_text(std::borrow::Cow::Borrowed(&link.target)).into_owned(),
+            target: pere_text::sanitize_text(std::borrow::Cow::Borrowed(&link.target)).into_owned(),
             prepared_offset: None,
         })
     }
@@ -9045,7 +9045,7 @@ impl TreeEntries for SourceTreeEntries<'_> {
             .get(entry * 2 + usize::from(folded))
             .filter(|row| !row.is_empty())
         {
-            return ov_text::strip_ansi(row).into();
+            return pere_text::strip_ansi(row).into();
         }
         let mut row = String::new();
         write_source_tree_row(&mut row, &self.symbols[node], folded, false);

@@ -1067,8 +1067,8 @@ fn center_boundaries_and_fill_columns_match_reference() {
         assert!(output.fallback.is_some(), "{source:?}");
         let expected = render_reference(&input(source, 54, true, &folds));
         assert_eq!(
-            ov_text::strip_ansi(&output.text),
-            ov_text::strip_ansi(&expected.text)
+            pere_text::strip_ansi(&output.text),
+            pere_text::strip_ansi(&expected.text)
         );
     }
 }
@@ -1130,7 +1130,7 @@ fn numbered_continuations_preserve_fused_parity_and_warm_allocations() {
         assert!(output.fallback.is_none());
         assert_eq!(allocations, 0, "width {width}");
         if width == 16 {
-            let rendered = ov_text::strip_ansi(&output.text);
+            let rendered = pere_text::strip_ansi(&output.text);
             assert!(rendered.contains("界 1. item"), "{rendered:?}");
             assert!(rendered.contains("previous 界 2)"), "{rendered:?}");
             assert!(rendered.contains("– List begins"), "{rendered:?}");
@@ -1302,8 +1302,8 @@ fn raw_object_boundaries_follow_pinned_orgize_grammar() {
         assert!(actual.fallback.is_some(), "{source:?}");
         let expected = render_reference(&request);
         assert_eq!(
-            ov_text::strip_ansi(&actual.text),
-            ov_text::strip_ansi(&expected.text)
+            pere_text::strip_ansi(&actual.text),
+            pere_text::strip_ansi(&expected.text)
         );
         assert_eq!(actual.source_lines, expected.source_lines);
     }
@@ -1355,8 +1355,8 @@ fn inline_babel_objects_keep_reference_semantics() {
         assert!(actual.fallback.is_some(), "{source:?}");
         let expected = render_reference(&request);
         assert_eq!(
-            ov_text::strip_ansi(&actual.text),
-            ov_text::strip_ansi(&expected.text)
+            pere_text::strip_ansi(&actual.text),
+            pere_text::strip_ansi(&expected.text)
         );
         assert_eq!(actual.source_lines, expected.source_lines);
     }
@@ -1470,7 +1470,7 @@ fn drawer_rows_use_allocated_width_independent_of_fill_column() {
 
         let mut fused = Fused::default();
         fused.render(&request).expect("drawer is covered");
-        let plain = ov_text::strip_ansi(&fused.text);
+        let plain = pere_text::strip_ansi(&fused.text);
         let first_value_row = plain
             .lines()
             .find(|row| row.contains(":VALUE:"))
@@ -1577,8 +1577,8 @@ fn nested_drawer_fold_context_keeps_reference_fallback() {
     );
     let expected = render_reference(&request);
     assert_eq!(
-        ov_text::strip_ansi(&actual.text),
-        ov_text::strip_ansi(&expected.text)
+        pere_text::strip_ansi(&actual.text),
+        pere_text::strip_ansi(&expected.text)
     );
     assert_eq!(actual.source_lines, expected.source_lines);
 }
@@ -1754,8 +1754,8 @@ fn temporal_boundaries_preserve_raw_scope_and_masking() {
         Renderer::default().render(&request, &mut actual);
         assert!(actual.fallback.is_some(), "{source:?}");
         assert_eq!(
-            ov_text::strip_ansi(&actual.text),
-            ov_text::strip_ansi(&render_reference(&request).text)
+            pere_text::strip_ansi(&actual.text),
+            pere_text::strip_ansi(&render_reference(&request).text)
         );
     }
 }
@@ -1977,7 +1977,7 @@ fn text_before_the_first_heading_starts_at_column_zero_on_both_paths() {
     );
     let expected = crate::render::with_bullets(expected);
     for text in [&fused.text, &reference.text] {
-        let shown = ov_text::strip_ansi(text);
+        let shown = pere_text::strip_ansi(text);
         assert_eq!(shown, expected);
     }
 }
@@ -1991,7 +1991,7 @@ fn framed_org_quote_continuations_have_one_space_after_the_sigil() {
             let request = input(source, width, color, &folds);
             assert_full_parity(request);
             let rendered = render_reference(&request);
-            let text = ov_text::strip_ansi(&rendered.text);
+            let text = pere_text::strip_ansi(&rendered.text);
             let continuation_rows: Vec<_> =
                 text.lines().filter(|line| line.contains('↪')).collect();
             assert!(!continuation_rows.is_empty(), "width {width}: {text}");
@@ -2168,8 +2168,8 @@ fn unproved_script_boundaries_keep_reference_fallback() {
         renderer.render(&request, &mut actual);
         assert!(actual.fallback.is_some(), "{source}");
         assert_eq!(
-            ov_text::strip_ansi(&actual.text),
-            ov_text::strip_ansi(&render_reference(&request).text)
+            pere_text::strip_ansi(&actual.text),
+            pere_text::strip_ansi(&render_reference(&request).text)
         );
     }
     let source = format!("x{}2{}", "^{".repeat(100), "}".repeat(100));
@@ -2632,13 +2632,13 @@ fn repository_org_files_render_as_the_reference_does_with_markers_shown() {
     }
 }
 
-/// Parity over the Org files below `OV_PARITY_DIR` at 100, 54 and 30
+/// Parity over the Org files below `PERE_PARITY_DIR` at 100, 54 and 30
 /// columns, printing the refusals. The synthetic corpus is the output of
-/// the C210 spike's generators (`~/.cache/org-view/c210/receipts/`:
+/// the C210 spike's generators (`~/.cache/peregrine/c210/receipts/`:
 /// `gen_org.py 600`, `gen_org.py 60`, `TABLES=0 gen_org.py 120` and
-/// `gen_broken.py DIR 20000`), kept in `~/.cache/org-view/c216/corpus/`.
+/// `gen_broken.py DIR 20000`), kept in `~/.cache/peregrine/c216/corpus/`.
 #[test]
-#[ignore = "corpus harness: OV_PARITY_DIR=DIR, run with --ignored --nocapture"]
+#[ignore = "corpus harness: PERE_PARITY_DIR=DIR, run with --ignored --nocapture"]
 fn corpus_renders_as_the_reference_does() {
     fn collect(directory: &Path, files: &mut Vec<(String, Vec<u8>)>) {
         let mut entries: Vec<_> = std::fs::read_dir(directory)
@@ -2655,7 +2655,7 @@ fn corpus_renders_as_the_reference_does() {
             }
         }
     }
-    let Ok(directory) = std::env::var("OV_PARITY_DIR") else {
+    let Ok(directory) = std::env::var("PERE_PARITY_DIR") else {
         return;
     };
     let mut files = Vec::new();

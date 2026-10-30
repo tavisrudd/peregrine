@@ -113,7 +113,7 @@ org-emphasis-marker = { fg = "#6789ab" }
             let label = canvas.row_text(0);
             assert!(label.contains("Title _under_ =code= pre界"), "{label}");
             let under = label_width(&label[..label.find("under").unwrap()]);
-            assert_ne!(canvas.row(0)[under].attrs & ov_render::Face::UNDERLINE, 0);
+            assert_ne!(canvas.row(0)[under].attrs & pere_render::Face::UNDERLINE, 0);
             for (needle, face) in [
                 ("code", faces::ORG_VERBATIM),
                 ("_under", faces::ORG_EMPHASIS_MARKER),
@@ -148,13 +148,13 @@ fn document_headers_keep_inline_code_emphasis_and_links() {
         (
             "faces.org",
             "* TODO =code= _emphasis_ [[file:a.org][linked]]",
-            ov_render::Face::UNDERLINE,
+            pere_render::Face::UNDERLINE,
             faces::ORG_VERBATIM,
         ),
         (
             "faces.md",
             "# `code` *emphasis* [linked](a.org)",
-            ov_render::Face::ITALIC,
+            pere_render::Face::ITALIC,
             faces::ORG_CODE,
         ),
     ] {

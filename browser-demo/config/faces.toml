@@ -1,4 +1,4 @@
-# org-view faces. Nothing is active at start-up, so ov looks as it did.
+# peregrine faces. Nothing is active at start-up, so pere looks as it did.
 # Try the themes live:
 #   M-x load-theme    pick a base theme (arrows preview it, RET keeps it)
 #   M-x enable-theme  stack an overlay on top (quiet-markup, badge-keywords, soft-panels, show-markers)

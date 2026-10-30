@@ -88,10 +88,10 @@ def descendants(pid, kernel):
 
 
 def pool_jobs(pid, kernel):
-    """Each finite pool job changes ov-pool -> job -> ov-pool once.
+    """Each finite pool job changes pere-pool -> job -> pere-pool once.
 
     A LatestWorker drain may run several requests inside that one interval.
-    Dedicated services never return to ov-pool and are not counted as jobs.
+    Dedicated services never return to pere-pool and are not counted as jobs.
     """
     owned = descendants(pid, kernel)
     pending, jobs, members = {}, [], set()
@@ -102,13 +102,13 @@ def pool_jobs(pid, kernel):
         tid, old, new = int(match[1]), match[2], match[3]
         if tid not in owned:
             continue
-        if new == "ov-pool":
+        if new == "pere-pool":
             members.add(tid)
             if tid in pending:
                 job = pending.pop(tid)
                 job["end_ns"] = event["ns"]
                 jobs.append(job)
-        elif old == "ov-pool" and tid in members:
+        elif old == "pere-pool" and tid in members:
             if tid in pending:
                 raise ValueError("overlapping pool job names")
             pending[tid] = dict(tid=tid, name=new, start_ns=event["ns"], end_ns=None)
@@ -120,7 +120,7 @@ def os_name(label):
     # Worker labels are ASCII static strings; preserve unsupported names as unknown.
     if not label.isascii():
         return None
-    return ("ov-" + re.sub(r"[^a-z0-9]+", "-", label.lower()).lstrip("-"))[:15]
+    return ("pere-" + re.sub(r"[^a-z0-9]+", "-", label.lower()).lstrip("-"))[:15]
 
 
 def epoch_offset(reports, records):
@@ -178,7 +178,7 @@ def source_activity(pid, roots, kernel):
     threads = set()
     for event in kernel.renames:
         match = RENAME.fullmatch(event["detail"])
-        if match and int(match[1]) in owned and match[3] == "ov-highlight-so":
+        if match and int(match[1]) in owned and match[3] == "pere-highlight-so":
             threads.add(int(match[1]))
     first, last = min(root["start_ns"] for root in roots), max(root["end_ns"] for root in roots)
     cycles = []
@@ -225,7 +225,7 @@ def analyze_case(payload, kernel):
     ids = selected_ids(result)
     labels = {int(record["span_id"], 16): record["value"] for record in records
               if record["type"] == "attribute" and record["key"] in
-              ("ov.task.name", "ov.stage.name") and record["span_id"] is not None}
+              ("pere.task.name", "pere.stage.name") and record["span_id"] is not None}
     # Raw attribute span IDs are hexadecimal strings; span records carry integers.
     epoch = epoch_offset(reports, records)
     anchors = payload["anchors"]
@@ -319,7 +319,7 @@ def collect(args):
     environment = dict(os.environ)
     environment.pop("TMUX", None)
     environment.pop("TMUX_PANE", None)
-    environment.update(OV_UI_ACTIVE_WAIT="on", OV_UI_WAIT_HINT="kernel")
+    environment.update(PERE_UI_ACTIVE_WAIT="on", PERE_UI_WAIT_HINT="kernel")
     os.environ.update(environment)
     # No UI settings or production paths are changed. Observer configuration and
     # input/completion policies are the existing tools' own choices.
@@ -338,7 +338,7 @@ def collect(args):
         path.write_text(json.dumps(payload))
         manifest["cases"].append(path.name)
         (root / "manifest.json").write_text(json.dumps(manifest, indent=2))
-    motion_args = SimpleNamespace(aslr=False, cpu=17, timeout=10, motion_socket="ov-codex-3",
+    motion_args = SimpleNamespace(aslr=False, cpu=17, timeout=10, motion_socket="pere-codex-3",
         motion_unpinned=False, motion_counter="instructions", motion_instructions_only=False,
         motion_keys=16, motion_deadline=time.monotonic() + 780)
     original_mask = os.sched_getaffinity(0)
@@ -378,7 +378,7 @@ def collect(args):
 
 def cleanup_viewers(binary, root):
     """Retire only this run's viewers if a hard deadline bypassed their finally."""
-    subprocess.run(["tmux", "-L", "ov-codex-3", "-f", "/dev/null", "kill-server"],
+    subprocess.run(["tmux", "-L", "pere-codex-3", "-f", "/dev/null", "kill-server"],
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     prefix = str(root.resolve()) + "/"
     for process in Path("/proc").iterdir():
@@ -395,7 +395,7 @@ def cleanup_viewers(binary, root):
 
 
 def run(args):
-    check = subprocess.run(["tmux", "-L", "ov-codex-3", "-f", "/dev/null", "list-sessions"],
+    check = subprocess.run(["tmux", "-L", "pere-codex-3", "-f", "/dev/null", "list-sessions"],
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     if check.returncode == 0:
         raise RuntimeError("private tmux server already exists")

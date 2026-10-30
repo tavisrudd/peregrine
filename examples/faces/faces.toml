@@ -1,5 +1,5 @@
 # A sample faces file. Try it without touching your own:
-#   OV_FACES=examples/faces/faces.toml ov examples/faces/sample.org
+#   PERE_FACES=examples/faces/faces.toml pere examples/faces/sample.org
 # Turn a theme on or off with M-x enable-theme and M-x disable-theme.
 
 # Themes applied at start-up, in order; a later theme wins where two set the

@@ -19,7 +19,7 @@ struct Files {
 impl Files {
     fn new(name: &str) -> Self {
         let root =
-            std::env::temp_dir().join(format!("ov-buffer-list-{name}-{}", std::process::id()));
+            std::env::temp_dir().join(format!("pere-buffer-list-{name}-{}", std::process::id()));
         fs::create_dir_all(&root).unwrap();
         let root = root.canonicalize().unwrap();
         for (file, heading) in [("a.org", "Alpha"), ("b.org", "Beta"), ("c.org", "Gamma")] {

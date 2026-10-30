@@ -23,7 +23,7 @@ pub(crate) fn buffer_label(
     } else {
         display_path(path)
     };
-    ov_text::sanitize_label_owned(label)
+    pere_text::sanitize_label_owned(label)
 }
 
 /// Capture provider naming with the immutable resource, not a UI-time lookup.

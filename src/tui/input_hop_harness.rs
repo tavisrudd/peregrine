@@ -101,7 +101,7 @@ mod tests {
         let (go, requests) = mpsc::sync_channel::<()>(0);
         let (done, completed) = mpsc::sync_channel(0);
         let worker = thread::Builder::new()
-            .name("ov-hop-publisher".into())
+            .name("pere-hop-publisher".into())
             .spawn(move || -> io::Result<()> {
                 publisher.apply()?;
                 for _ in 0..samples {
@@ -345,7 +345,7 @@ mod tests {
         let (pending, observed) = mpsc::sync_channel(0);
         let (resume_setup, held_setup) = mpsc::sync_channel::<()>(0);
         let setup = thread::Builder::new()
-            .name("ov-hop-blocker-test".into())
+            .name("pere-hop-blocker-test".into())
             .spawn(move || {
                 let mut first = Some(pending);
                 install_blockers(|| {
@@ -553,10 +553,10 @@ mod tests {
     }
 
     fn profile_config(default_samples: usize, minimum: usize) -> ProfileConfig {
-        let samples =
-            std::env::var("OV_HOP_SAMPLES").map_or(default_samples, |value| value.parse().unwrap());
+        let samples = std::env::var("PERE_HOP_SAMPLES")
+            .map_or(default_samples, |value| value.parse().unwrap());
         assert!((minimum..=100_000).contains(&samples));
-        let gap = sample_gap(std::env::var("OV_HOP_GAP_US").ok().as_deref()).unwrap();
+        let gap = sample_gap(std::env::var("PERE_HOP_GAP_US").ok().as_deref()).unwrap();
         let original = pool::current_mask().unwrap();
         let mask = |key| {
             std::env::var(key).ok().map_or_else(
@@ -564,8 +564,8 @@ mod tests {
                 |cpu| pool::single_cpu(cpu.parse().unwrap()),
             )
         };
-        let caller = mask("OV_HOP_CALLER_CPU");
-        let destination = mask("OV_HOP_DEST_CPU");
+        let caller = mask("PERE_HOP_CALLER_CPU");
+        let destination = mask("PERE_HOP_DEST_CPU");
         let hz = tsc_hz().unwrap();
         ProfileConfig {
             samples,
@@ -592,7 +592,7 @@ mod tests {
         let caller_tid = tid();
         let observations = pool_observations(samples, gap).unwrap();
         println!(
-            "OV_POOL {}",
+            "PERE_POOL {}",
             serde_json::json!({
                 "samples": samples, "gap_us": gap.as_micros(), "tsc_hz": hz,
                 "caller": caller_tid, "observations": observations,
@@ -628,7 +628,7 @@ mod tests {
         ] {
             let q = quantiles(values.iter().map(|sample| sample.ticks).collect(), hz);
             println!(
-                "OV_HOP {}",
+                "PERE_HOP {}",
                 serde_json::json!({"path": name, "samples": samples, "gap_us": gap.as_micros(), "tsc_hz": hz,
                 "p50_ns": q[0], "p99_ns": q[1], "p999_ns": q[2], "observations": values})
             );

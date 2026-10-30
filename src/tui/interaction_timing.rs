@@ -80,7 +80,7 @@ impl PreviewEvent {
         if let Some(hit) = self.prefetch_hit {
             trace::emit(Record::Attribute {
                 context: self.context,
-                key: "ov.preview.prefetch_hit",
+                key: "pere.preview.prefetch_hit",
                 value: trace::AttributeValue::Bool(hit),
             });
         }
@@ -376,7 +376,7 @@ impl Tracker {
     ) -> Result<Option<String>, String> {
         // Resolve diagnostic policy once, before any interaction is admitted.
         self.full_usage =
-            std::env::var_os("OV_INTERACTION_USAGE").is_some_and(|setting| setting == "full");
+            std::env::var_os("PERE_INTERACTION_USAGE").is_some_and(|setting| setting == "full");
         let (collector, warning) = Collector::start(
             trace::start_session(
                 settings.capture_capacity,
@@ -748,7 +748,7 @@ impl Tracker {
         self.external_class(id, Kind::Timer, due, false, class);
         trace::emit(Record::Attribute {
             context: Context::root(id),
-            key: "ov.timer.reason",
+            key: "pere.timer.reason",
             value: trace::AttributeValue::Text(reason),
         });
     }
@@ -995,12 +995,12 @@ impl Tracker {
                 let context = Context::root(EventId(id));
                 trace::emit(Record::Attribute {
                     context,
-                    key: "ov.event.id",
+                    key: "pere.event.id",
                     value: trace::AttributeValue::U64(id),
                 });
                 trace::emit(Record::Attribute {
                     context,
-                    key: "ov.event.origin",
+                    key: "pere.event.origin",
                     value: trace::AttributeValue::Text(match value.kind {
                         Kind::AsyncPreview => "async_preview",
                         Kind::Startup => "startup",
@@ -1018,7 +1018,7 @@ impl Tracker {
                 });
                 trace::emit(Record::Attribute {
                     context,
-                    key: "ov.event.user_input",
+                    key: "pere.event.user_input",
                     value: trace::AttributeValue::Bool(matches!(
                         value.kind,
                         Kind::Key | Kind::Mouse | Kind::Wheel | Kind::Paste

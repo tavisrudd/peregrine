@@ -378,7 +378,7 @@ fn read_origin(
         let count = unsafe {
             libc::fgetxattr(
                 file.as_raw_fd(),
-                c"user.ov.origin".as_ptr(),
+                c"user.pere.origin".as_ptr(),
                 bytes.as_mut_ptr().cast(),
                 bytes.len(),
             )

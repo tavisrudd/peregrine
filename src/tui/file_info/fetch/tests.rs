@@ -96,7 +96,7 @@ fn missing_selection_metadata_reports_the_selected_path() {
 
 #[test]
 fn the_file_id_survives_a_character_split_at_the_read_limit() {
-    let path = std::env::temp_dir().join(format!("ov-file-id-{}.org", std::process::id()));
+    let path = std::env::temp_dir().join(format!("pere-file-id-{}.org", std::process::id()));
     let mut source = String::from(":PROPERTIES:\n:ID: file-level-id\n:END:\n");
     // Two-byte characters placed so one straddles byte 65536.
     source.push('#');

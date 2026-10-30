@@ -1,4 +1,4 @@
-; Original org-view locals query for tree-sitter-bash 0.25.1.
+; Original peregrine locals query for tree-sitter-bash 0.25.1.
 ; Capture semantics belong to the shared resolver in src/xref/locals.rs.
 
 [(program)

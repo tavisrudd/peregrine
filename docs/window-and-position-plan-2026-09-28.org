@@ -1,4 +1,4 @@
-#+TITLE: Source positions and multiple windows for ov — design spike and plan
+#+TITLE: Source positions and multiple windows for pere — design spike and plan
 #+DATE: 2026-09-28
 
 * Status and ownership
@@ -46,11 +46,11 @@ suggestion to keep one content window through the first refactor.
 - Header and modeline formats can differ per window even when the buffer is
   shared. See [[https://www.gnu.org/software/emacs/manual/html_node/elisp/Window-Parameters.html][Window Parameters]].
 
-The read-only, fast-start ov implementation need not copy Emacs's mutable
+The read-only, fast-start pere implementation need not copy Emacs's mutable
 buffer-point synchronization. The observable rule is independent point and
 viewport in each window.
 
-* Existing seams in ov
+* Existing seams in pere
 
 - =App= and =SourceView= each mix buffer data, point/selected row, scroll,
   fold/zoom, search, terminal width/height, header, and modeline. Copying an
@@ -126,7 +126,7 @@ Zoom is per window, including when two windows display the same buffer.
   the statistics dump is reached through =M-x interaction-stats-dump= only.
   [[file:../notes/C773/index.org][Org-only drawer key]] records the implementation.
 - <<decision-browser-wasm>> User direction, 2026-10-20: the browser demo compiles
-  org-view and its search tool directly to WebAssembly, without CPU emulation or
+  peregrine and its search tool directly to WebAssembly, without CPU emulation or
   a Linux virtual machine. Keep the shared viewer and renderer. The browser
   subset supports browsing and search, with explicit unavailable errors for
   host integrations that its runtime cannot supply. [[file:../notes/C728/index.org][The browser demo card]]
@@ -285,7 +285,7 @@ Zoom is per window, including when two windows display the same buffer.
 
 - <<decision-card-filesystem>> User direction, 2026-10-04: one c filesystem
   backend serves read-only cards through optional FUSE and a mount-free adapter
-  in ov. Controllers register extensible URI schemes; c uses lane-free
+  in pere. Controllers register extensible URI schemes; c uses lane-free
   =cards:C252= and =cards:active/=, resolving lanes inside its own provider.
   FUSE is optional and does not become the viewer's resource identity. Mutations
   remain c commands. [[file:../notes/C252/index.org][The frontend card]] owns the generic client;
@@ -359,9 +359,9 @@ Zoom is per window, including when two windows display the same buffer.
   by [[id:org:01a0f4d0-875c-7b7f-a4a3-617e5ae5cf44][the unified viewport previews card]]. Visible-first styling within an
   Org or Markdown code block remains
   [[id:org:01a0ee4a-ac11-7243-a8f4-8dad1119c75d][the Babel highlighting card]].
-- <<decision-controller-frontend>> User request, 2026-09-30: ov can act as a
+- <<decision-controller-frontend>> User request, 2026-09-30: pere can act as a
   frontend for a parent process over a duplex channel. The parent supplies
-  virtual resources and sends interaction commands; ov requests resources and
+  virtual resources and sends interaction commands; pere requests resources and
   reports interactions. Multiple buffers are required from the first slice.
   Design and card first; injected command namespaces and WASM come later.
   [[file:../notes/C252/index.org][C252]] owns the work and its
@@ -847,7 +847,7 @@ Zoom is per window, including when two windows display the same buffer.
   =core/set-frame-rate= chooses any policy from a menu (C654). Reason: the
   phone-width pacing made a cold deep open wait one frame slot after the
   startup placeholder (C652).
-- <<decision-survey-writes>> ov stays a viewer, with one exception: survey
+- <<decision-survey-writes>> pere stays a viewer, with one exception: survey
   mode writes answers back to the file being surveyed (user request
   2026-10-05, card C360). The user answers yes, no or other on Org list
   items that carry links to explore, and each answer is written to the file
@@ -936,7 +936,7 @@ Zoom is per window, including when two windows display the same buffer.
   File on the working-tree directory when it exists, and otherwise echoes
   that the directory exists only at that revision. There is no historical
   directory browser (user decision 2026-10-05, card C337).
-- <<decision-fix-org-links>> =ov fix-org-links= follows the contract on card
+- <<decision-fix-org-links>> =pere fix-org-links= follows the contract on card
   C336: tracked =.org= files by default, three unambiguous repair kinds
   (patch-ID successor, single rename, hash shortening), one output line per
   link, and exit codes 0, 1 and 2 (user decision 2026-10-05). The shared parser,
@@ -1064,17 +1064,17 @@ and colour follow the source-view wrap sigil under card C895).
   Keyboard collection of arbitrary preview points remains later work.
 
 - <<decision-zoxide-directory-menu>> User direction, 2026-10-08: =M-z= opens
-  an ov-controlled menu whose choices come only from zoxide, with directory
+  an pere-controlled menu whose choices come only from zoxide, with directory
   previews on the right. Acceptance changes cwd within =x d= or =x f=;
   from another buffer, select first and then open =x d= at that directory.
   [[file:../notes/C462/index.org][The zoxide menu card]] owns implementation.
-  User direction, 2026-10-09: the same menu is available during =ov pick=;
+  User direction, 2026-10-09: the same menu is available during =pere pick=;
   directory changes preserve its collection and result policy.
   [[file:../notes/C486/index.org][Standalone zoxide navigation]] owns this extension.
 
 - <<decision-zoxide-database-formats>> User decision, 2026-10-20: read both the
   binary and the new textual zoxide database formats directly. When the database
-  format has changed beyond ov's supported decoders, fall back to the installed
+  format has changed beyond pere's supported decoders, fall back to the installed
   zoxide process. Keep fallback bounded and cancellable on a worker; both
   readers and the process feed the same shared entry behavior. The compatibility
   policy uses the installed process when both known database files exist,
@@ -1218,10 +1218,10 @@ contributes its registration section; it does not introduce a second startup loa
 The existing 7 ms input and 16 ms first-frame targets still require measurement.
 This is a design contract; current startup still parses configuration and faces files.
 
-Place the image at =$XDG_STATE_HOME/org-view/startup/<target>/<build-id>/startup.ovc=,
-using =~/.local/state/org-view/= for the default state root. The path is computed
+Place the image at =$XDG_STATE_HOME/peregrine/startup/<target>/<build-id>/startup.ovc=,
+using =~/.local/state/peregrine/= for the default state root. The path is computed
 from startup settings and the binary's embedded target/build identity, without a
-file search. A proposed =OV_STARTUP_IMAGE= absolute-path override selects another
+file search. A proposed =PERE_STARTUP_IMAGE= absolute-path override selects another
 precompiled image. One open and one bounded bulk read load the image into retained
 immutable storage; read retries for interrupted or partial I/O do not imply another
 source file. If mmap is selected after measurement, count its page faults explicitly
@@ -1272,12 +1272,12 @@ The compiler reads authoring files and resolves the pack's current selection; vi
 does neither. Changing =current= alone does not change the viewer's selected pack:
 installation completes by publishing a new startup image containing the selection.
 A selected pack can be a retained Nix store path. Per-launch CLI settings override
-compiled values in memory. Changes to compile-time overrides such as OV_FACES or
-OV_GRAMMAR_PACK require recompilation of the selected image; do not make startup read
+compiled values in memory. Changes to compile-time overrides such as PERE_FACES or
+PERE_GRAMMAR_PACK require recompilation of the selected image; do not make startup read
 raw configuration or another pack index to honor them. Record such override values
 in the header/metadata and report mismatches without a synchronous rebuild.
 
-A proposed =ov config-compile= command produces the image; =ov config-check= validates
+A proposed =pere config-compile= command produces the image; =pere config-check= validates
 without publication. =core/config-reload= uses the same compiler asynchronously and
 publishes a complete image for future launches and admits live-safe configuration
 changes only through the existing typed effect and complete-frame contracts. The
@@ -1414,7 +1414,7 @@ Emacs distinguishes burying a buffer from killing it. Burying the selected
 buffer normally switches that window to a previous buffer while the buried
 buffer may remain visible in another window; killing it replaces the buffer
 in every window that displays it. See [[https://www.gnu.org/software/emacs/manual/html_node/elisp/Buffer-List.html][The Buffer List]] and
-[[https://www.gnu.org/software/emacs/manual/html_node/elisp/Killing-Buffers.html][Killing Buffers]]. ov should expose both operations without conflating them:
+[[https://www.gnu.org/software/emacs/manual/html_node/elisp/Killing-Buffers.html][Killing Buffers]]. pere should expose both operations without conflating them:
 
 - *Bury in this window*: replace only the selected window's buffer with its
   previous live view, or the launcher buffer if there is no previous view.
@@ -1497,7 +1497,7 @@ Emacs keeps the minibuffer outside the root window tree and can resize its
 window for input ([[https://www.gnu.org/software/emacs/manual/html_node/elisp/Minibuffer-Windows.html][Minibuffer Windows]]). Consult supplies completion candidates and live
 preview through =completing-read= rather than owning one candidate-list
 placement ([[https://github.com/minad/consult][Consult]]). Vertico is one completion UI that displays candidates in an
-expanded minibuffer and resizes it ([[https://github.com/minad/vertico/blob/main/vertico.el][vertico.el]]). ov should likewise separate
+expanded minibuffer and resizes it ([[https://github.com/minad/vertico/blob/main/vertico.el][vertico.el]]). pere should likewise separate
 search matching and preview from the panel's geometry and painting.
 
 For the current TTY UI, reserve one frame-bottom panel *before* laying out
@@ -1598,7 +1598,7 @@ operations. Cards determine execution order and acceptance.
    select another window or frame. Keep the global mark ring and selected
    frame/window context explicit in the command API.
 
-Each step keeps =ov --print= independent of interactive window state.
+Each step keeps =pere --print= independent of interactive window state.
 
 [[file:../notes/C380/index.org][Two live side-by-side windows]] implement steps 3 and 4 for one split
 axis: the frame's =WindowTree= lays out the leaves, each window places its own
@@ -1764,13 +1764,13 @@ where an overlay or another display property changes
 and merges their face attributes ([[https://github.com/emacs-mirror/emacs/blob/master/src/xfaces.c][xfaces.c]]). It caches current and desired glyph rows,
 but an overlay modification disables =try_window_id='s insert/delete reuse
 path. The semantic model is useful; per-boundary tree queries and a broad
-reuse bailout are not requirements for ov.
+reuse bailout are not requirements for pere.
 
 Helix is the closest TTY precedent. Its [[https://github.com/helix-editor/helix/blob/master/helix-term/src/ui/document.rs][document renderer]] advances syntax and
 overlay event cursors while it draws visible graphemes, patching overlay
 style over syntax style. [[https://github.com/helix-editor/helix/blob/master/helix-core/src/syntax.rs][OverlayHighlighter]] keeps one cursor per highlight
 stream and finds the next start/end event. This supports our single visible
-paint sweep. ov must additionally seek each stream to the first visible
+paint sweep. pere must additionally seek each stream to the first visible
 range, so a deep jump does not replay all earlier match events.
 
 Neovim's [[https://neovim.io/doc/user/api.html#nvim_set_decoration_provider()][decoration provider]] exposes callbacks for the window and range currently
@@ -1778,18 +1778,18 @@ being redrawn; ephemeral extmarks exist only for that redraw. This is a good
 extension API boundary: an extension can supply bounded, window-scoped spans
 for a requested range without populating the entire buffer. The provider
 must run under a budget or on prepared data, since arbitrary callbacks on
-the ov paint path would violate the input deadline.
+the pere paint path would violate the input deadline.
 
 Xi's [[https://github.com/xi-editor/xi-editor/blob/master/rust/core-lib/src/view.rs][view]] keeps a frontend line-cache shadow with separate text, style, and
 cursor validity. It copies valid lines, updates cursor-only lines, and
 re-encodes text/style only where invalid. Its [[https://github.com/xi-editor/xi-editor/blob/master/docs/docs/rope_science_11.md][syntax-cache design]] argues for
-visible-first work and background progress. ov can use the separate
+visible-first work and background progress. pere can use the separate
 validity/dirty bits and viewport-first scheduling without adopting Xi's
 editor or core/frontend protocol.
 
 Zed's [[https://github.com/zed-industries/zed/blob/main/crates/editor/src/element.rs][editor element]] gathers visible display rows and handles background
 highlight ranges in a paint stage separate from text. That suits a GPU
-renderer with quads. On a TTY, ov should resolve the same logical layers
+renderer with quads. On a TTY, pere should resolve the same logical layers
 into final cells during the one dirty-region sweep, then emit dirty runs.
 Benchmark span-cursor, boundary-event, and interval-query variants under
 many matches, nested ranges, deep jumps, and 1–5 windows before fixing the
@@ -1939,12 +1939,12 @@ by 16 reported warm p99 presenter costs of 19 us for arrows, 22 us for
 pages, and 19 us for the wheel. These are in-memory costs; SSH/tmux latency
 and end-to-end frame time remain unmeasured for multi-window UI.
 
-Reproduce the layout sample with =OV_LAYOUT_WINDOWS=256
-OV_LAYOUT_ITERS=500000 cargo test --release profile_window_layout --
+Reproduce the layout sample with =PERE_LAYOUT_WINDOWS=256
+PERE_LAYOUT_ITERS=500000 cargo test --release profile_window_layout --
 --ignored --nocapture=. Profile the compiled test binary directly to avoid
 counting Cargo startup; record the binary hash and CPU governor for a formal
 before/after comparison. The perf data for this exploratory run is local
-under =~/.cache/org-view/perf/window-layout-2026-09-28.data=.
+under =~/.cache/peregrine/perf/window-layout-2026-09-28.data=.
 
 * Spike evidence and limits
 
@@ -1978,7 +1978,7 @@ serve animation deadlines; it does not require a continuously running frame
 loop ([[https://github.com/ghostty-org/ghostty/blob/main/src/renderer/Thread.zig][renderer thread source]]).
 Its terminal render state tracks full and row-level dirtiness, using cached
 rows when possible ([[https://github.com/ghostty-org/ghostty/blob/main/src/terminal/render.zig][render source]]).
-These are concrete mechanisms, not evidence that ov should create a thread
+These are concrete mechanisms, not evidence that pere should create a thread
 for every one of its usually one-to-five panes.
 
 Ghostty's throughput work profiled the parser and Unicode width path before
@@ -1986,7 +1986,7 @@ optimizing them. Its author distinguishes microbenchmark gains from smaller
 end-to-end gains and explicitly names input latency, startup, and memory as
 different measurements ([[https://mitchellh.com/writing/ghostty-devlog-006][performance devlog]],
 [[https://mitchellh.com/writing/ghostty-and-useful-zig-patterns][architecture talk]]).
-The lesson for ov is to measure input-to-completed-frame, bytes written,
+The lesson for pere is to measure input-to-completed-frame, bytes written,
 idle CPU, cold start, and resident memory independently. SIMD and custom
 width tables are candidate tools only if perf profiles identify those loops
 as real costs without changing grapheme correctness.
@@ -1999,16 +1999,16 @@ uses libghostty as a shared component
 describes a custom binary protocol with replicated terminal state machines
 ([[https://x.com/mitchellh/status/2093451043661316217][founder demo post]]).
 The detailed protocol and performance claims are not yet public enough to
-treat as measured design evidence for ov. The useful boundary is a design
+treat as measured design evidence for pere. The useful boundary is a design
 inference: keep authoritative document/mark state separate from each
 window's viewport, selection, and presentation. A pane should consume one
 typed document representation without parsing ANSI output from another
-pane. ov is a local read-only viewer, so it should not gain a daemon or
+pane. pere is a local read-only viewer, so it should not gain a daemon or
 distributed protocol merely to imitate a multiplexer.
 
-** Decisions and gates for ov
+** Decisions and gates for pere
 
-| Priority | Apply to ov | Evidence gate |
+| Priority | Apply to pere | Evidence gate |
 |----------+-------------+---------------|
 | Now | Wake on input, completed jobs, and real timers; sleep otherwise. Keep the input owner free of render and terminal-drain waits. | Idle CPU near zero; input p99 with a saturated render worker and slow TTY. |
 | Now | Retain complete styled pane surfaces. Cursor, pulse, modeline, and echo publish logical invalidations; the compositor resolves them into one final cell image and diff. | No blank/uncolored intermediate frame; bytes and rows emitted per action. |
@@ -2017,7 +2017,7 @@ distributed protocol merely to imitate a multiplexer.
 | Measure first | Optimize text scanning, width lookup, and ANSI emission only where profiles show a cost. | CPU samples plus end-to-end runs over SSH/tmux on phone and desktop sizes. |
 
 The transfer limit matters: Ghostty draws pixels in a terminal emulator;
-ov emits TTY bytes *inside* a terminal. Dirty cells still need a correct ANSI
+pere emits TTY bytes *inside* a terminal. Dirty cells still need a correct ANSI
 diff, and output backpressure can dominate a 100 ns pane-layout pass. The
 only terminal writer must diff against its last *completed* image after
 coalescing or dropping queued frames.

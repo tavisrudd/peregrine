@@ -33,20 +33,20 @@ class Screen(pyte.Screen):
 class Client:
     def __init__(self, root, width, launcher, viewer):
         self.root, self.width = root, width
-        self.socket = "ov-popup-" + root.parent.name + "-" + root.name
+        self.socket = "pere-popup-" + root.parent.name + "-" + root.name
         self.tmux = ["tmux", "-L", self.socket, "-f", "/dev/null"]
         self.root.mkdir(parents=True, exist_ok=True)
         self.bin = root / "bin"
         self.bin.mkdir()
-        (self.bin / "ov").symlink_to(viewer)
+        (self.bin / "pere").symlink_to(viewer)
         for name in ("xdg-open", "emacsclient"):
             stub = self.bin / name
             stub.write_text("#!/bin/sh\nprintf '%s\\n' \"$*\" >> " + shlex.quote(str(root / "open.log")) + "\n")
             stub.chmod(0o700)
         env = {**os.environ, "PATH": str(self.bin) + ":" + os.environ["PATH"],
                "TERM": "xterm-256color", "PS1": "TARGET> ", "PROMPT_COMMAND": "",
-               "HISTFILE": "/dev/null", "OV_EDITOR": "", "EDITOR": "", "FZFX_EDITOR": ""}
-        env.pop("OV_PICK_COMMAND", None)
+               "HISTFILE": "/dev/null", "PERE_EDITOR": "", "EDITOR": "", "FZFX_EDITOR": ""}
+        env.pop("PERE_PICK_COMMAND", None)
         env.pop("BASH_ENV", None)
         # The server and its shell inherit this fixture environment.
         self.pane = subprocess.check_output([*self.tmux, "new-session", "-d", "-s", "pick",
@@ -56,7 +56,7 @@ class Client:
         self.run("set", "-g", "status", "off")
         self.run("set", "-s", "escape-time", "0")
         command = shlex.join([*launcher, "--pane", self.pane])
-        command += "; " + shlex.join([*self.tmux,"set","-g","@ov_done","1"])
+        command += "; " + shlex.join([*self.tmux,"set","-g","@pere_done","1"])
         self.run("bind-key", "-n", "F12", "run-shell", "-b", command)
         self.master, slave = pty.openpty()
         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 30, width, 0, 0))
@@ -112,14 +112,14 @@ class Client:
             self.send(pending)
             self.wait(lambda s: pending.decode() in s)
         self.drain()
-        self.run("set","-g","@ov_done","0")
+        self.run("set","-g","@pere_done","0")
         started = time.perf_counter_ns()
         self.send(b"\x1b[24~")  # The actual F12 tmux binding, through the attached client.
         self.wait(lambda s: "Search:" in s and "alpha one.org" in s)
         return (time.perf_counter_ns() - started) / 1e6
 
     def finished(self):
-        self.wait(lambda _: self.run("show","-gv","@ov_done").strip()=="1")
+        self.wait(lambda _: self.run("show","-gv","@pere_done").strip()=="1")
         self.drain()
 
     def clear(self):
@@ -245,7 +245,7 @@ def main():
     parser.add_argument("--screenshots",type=Path)
     parser.add_argument("--output",type=Path)
     args=parser.parse_args()
-    cache=Path.home()/".cache/org-view/scratch"
+    cache=Path.home()/".cache/peregrine/scratch"
     cache.mkdir(parents=True,exist_ok=True)
     if args.screenshots: args.screenshots.mkdir(parents=True,exist_ok=True)
     binary=args.binary.resolve()

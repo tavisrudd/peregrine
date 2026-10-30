@@ -29,7 +29,7 @@ A wide table whose columns need wrapping when the window is narrow:
 | Feature       | Description                                                                 | Notes                              |
 |---------------+-----------------------------------------------------------------------------+------------------------------------|
 | Startup       | Folds are set from the STARTUP keyword and the VISIBILITY property          | Applies when a buffer is first shown |
-| Faces         | Every colour is a named face that a faces file can change                   | Set OV_FACES to try a file         |
+| Faces         | Every colour is a named face that a faces file can change                   | Set PERE_FACES to try a file         |
 | Orderless     | Search terms match in any order, as regular expressions or word prefixes    | Affixes change the style           |
 | Wide chars    | 日本語のテキスト and emoji 🚀 keep the columns aligned                        | Width comes from unicode-width     |
 

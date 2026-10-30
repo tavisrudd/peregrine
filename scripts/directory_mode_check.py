@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check directory mode through completed PTY frames and report observed latency.
 
-Requires Python with pyte. Fixtures and output stay under the org-view cache.
+Requires Python with pyte. Fixtures and output stay under the peregrine cache.
 These wall observations include terminal replay and host scheduling; they are
 not CPU counters or a cold-cache claim. The shared-path comparison is bench_ab.py.
 """
@@ -73,7 +73,7 @@ def root_row_focused(rows: list[str], displayed_path_prefix: str) -> bool:
 
 
 class RootRowPredicateTests(unittest.TestCase):
-    prefix = "/home/tavis/.cache/org-view/directory-"
+    prefix = "/home/tavis/.cache/peregrine/directory-"
 
     def test_root_stays_identifiable_when_slash_is_clipped(self) -> None:
         rows = [f"› {self.prefix}check-fixture/wide", " ├─ branch-00/", "Search:"]
@@ -229,7 +229,7 @@ def main() -> None:
     args = parser.parse_args()
     if args.files < 30 or not 1 <= args.depth < 128 or args.rounds < 1:
         parser.error("need files >= 30, 1 <= depth < 128, rounds >= 1")
-    cache = Path.home() / ".cache/org-view"
+    cache = Path.home() / ".cache/peregrine"
     cache.mkdir(parents=True, exist_ok=True)
     report = {"binary": str(args.binary.resolve()), "files": args.files,
               "depth": args.depth, "observations": []}

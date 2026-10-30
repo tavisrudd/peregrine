@@ -178,10 +178,10 @@ def check(binary: Path, width: int, root: Path) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--binary", type=Path, default=Path("target/debug/org-view"))
+    parser.add_argument("--binary", type=Path, default=Path("target/debug/pere"))
     parser.add_argument("--width", type=int, action="append")
     args = parser.parse_args()
-    cache = Path.home() / ".cache/org-view"
+    cache = Path.home() / ".cache/peregrine"
     with tempfile.TemporaryDirectory(prefix="source-wrap-", dir=cache) as directory:
         root = Path(directory)
         for width in args.width or [100, 54]:

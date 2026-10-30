@@ -46,7 +46,7 @@ fn echo_row_has_no_background_but_the_landing_pulse_shows() {
     crate::tui::draw_echo_area(&mut frame, None, Some("Opened note.org"), Some(&pulse));
     let row = frame.row(2);
     assert_eq!(
-        ov_text::strip_ansi(&frame.row_text(2)).trim_end(),
+        pere_text::strip_ansi(&frame.row_text(2)).trim_end(),
         "Opened note.org"
     );
     assert!(row[..7].iter().all(|cell| cell.bg == canvas::DEFAULT_COLOR));
@@ -101,7 +101,7 @@ fn modeline_filename_hits_follow_the_painted_shared_row() {
         let expected = format!(
             "{}{}",
             " ".repeat(rect.x),
-            ov_text::strip_ansi(&crate::tui::modeline(buffer, rect.width))
+            pere_text::strip_ansi(&crate::tui::modeline(buffer, rect.width))
         );
         assert_eq!(frame.row_text(rect.y).trim_end(), expected.trim_end());
         let row = rect.y - layout.rects.total.y;
@@ -411,7 +411,7 @@ fn commands_clear_the_buffer_echo_but_motion_and_releases_keep_it() {
     }
 
     // A source view's message goes with the next command.
-    let path = std::env::temp_dir().join(format!("ov-echo-clear-{}.rs", std::process::id()));
+    let path = std::env::temp_dir().join(format!("pere-echo-clear-{}.rs", std::process::id()));
     std::fs::write(&path, "fn first() {}\nfn second() {}\n").unwrap();
     let link = crate::tui::FileLink {
         path: path.clone(),
@@ -571,7 +571,7 @@ fn point_information_fits_the_phone_echo_row_as_unicode_text() {
 
     echo.paint(&mut frame, rect, now, sources, empty_prompt());
 
-    let row = ov_text::strip_ansi(&frame.row_text(2));
+    let row = pere_text::strip_ansi(&frame.row_text(2));
     let visible = row.trim_end();
     assert!(visible.starts_with("let café: Result<λ, Error>"));
     assert!(
@@ -610,21 +610,21 @@ fn point_information_yields_to_query_prefix_and_exclusive_overlay() {
         suppressed_attrs: 0,
     });
     echo.paint(&mut frame, rect, now, sources, prompt);
-    let row = ov_text::strip_ansi(&frame.row_text(2));
+    let row = pere_text::strip_ansi(&frame.row_text(2));
     assert!(row.contains("Find: café"));
     assert!(!row.contains("let index: usize"));
 
     prompt.prompt = None;
     prompt.prefix_footer = Some("C-x (1 of 2) [C-h help]");
     echo.paint(&mut frame, rect, now, sources, prompt);
-    let row = ov_text::strip_ansi(&frame.row_text(2));
+    let row = pere_text::strip_ansi(&frame.row_text(2));
     assert!(row.contains("C-x (1 of 2)"));
     assert!(!row.contains("let index: usize"));
 
     prompt.prefix_footer = None;
     sources.overlay = OverlayEcho::Exclusive(Some("picker message"));
     echo.paint(&mut frame, rect, now, sources, prompt);
-    let row = ov_text::strip_ansi(&frame.row_text(2));
+    let row = pere_text::strip_ansi(&frame.row_text(2));
     assert!(row.contains("picker message"));
     assert!(!row.contains("let index: usize"));
 }

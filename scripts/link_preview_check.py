@@ -671,7 +671,7 @@ def main() -> None:
     args = parser.parse_args()
     if args.measure_only and not args.responsive:
         parser.error("--measure-only requires --responsive")
-    scratch = Path.home() / ".cache/org-view/scratch"
+    scratch = Path.home() / ".cache/peregrine/scratch"
     scratch.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="link-preview-", dir=scratch) as directory:
         if args.short:

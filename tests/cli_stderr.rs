@@ -18,12 +18,15 @@ fn command(root: &Path, sandbox: &Sandbox) -> Command {
 fn assert_safe_error(output: &Output, code: i32, message: &str) {
     assert_eq!(output.status.code(), Some(code));
     let stderr = String::from_utf8(output.stderr.clone()).unwrap();
-    assert!(ov_text::strip_ansi(&stderr).contains(message), "{stderr:?}");
+    assert!(
+        pere_text::strip_ansi(&stderr).contains(message),
+        "{stderr:?}"
+    );
     assert!(!output.stderr.contains(&0x1b), "raw ESC in {stderr:?}");
     assert!(!output.stderr.contains(&0x07), "raw BEL in {stderr:?}");
     for index in 0..output.stderr.len() {
         assert_eq!(
-            ov_text::unsafe_control(&output.stderr, index),
+            pere_text::unsafe_control(&output.stderr, index),
             0,
             "{stderr:?}"
         );

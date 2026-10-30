@@ -20,7 +20,7 @@ class PoolWakeTests(unittest.TestCase):
     def test_trace_join_preserves_parallel_submit_and_entry(self):
         text = """0 [003] 0.000000900: power:cpu_idle: state=2 cpu_id=3
 20 [002] 0.000001120: syscalls:sys_enter_futex: uaddr: 0x1234, op: 0x81
-20 [002] 0.000001150: sched:sched_waking: comm=ov-pool pid=21 prio=120 target_cpu=003
+20 [002] 0.000001150: sched:sched_waking: comm=pere-pool pid=21 prio=120 target_cpu=003
 0 [003] 0.000001300: power:cpu_idle: state=4294967295 cpu_id=3
 0 [003] 0.000001350: sched:sched_switch: prev_pid=0 next_pid=21
 """
@@ -40,9 +40,9 @@ class PoolWakeTests(unittest.TestCase):
     def test_saved_perf_compact_scheduler_and_symbolic_futex(self):
         text = """-1 [003] 0.000000900: power:cpu_idle: state=2 cpu_id=3
 20 [002] 0.000001120: syscalls:sys_enter_futex: op=FUTEX_WAKE|FUTEX_PRIVATE_FLAG uaddr=0x1234
-20 [002] 0.000001150: sched:sched_waking: comm=ov-pool pid=21 prio=120 target_cpu=003
+20 [002] 0.000001150: sched:sched_waking: comm=pere-pool pid=21 prio=120 target_cpu=003
 0 [003] 0.000001300: power:cpu_idle: state=4294967295 cpu_id=3
-0 [003] 0.000001350: sched:sched_switch: swapper/3:0 [120] R ==> ov-pool:21 [120]
+0 [003] 0.000001350: sched:sched_switch: swapper/3:0 [120] R ==> pere-pool:21 [120]
 """
         events = wake.parse_perf(text)
         self.assertEqual(events[0]["tid"], -1)
@@ -65,14 +65,14 @@ class PoolWakeTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             wake.parse_perf("unrecognised data")
         with self.assertRaises(ValueError):
-            wake.read_record("OV_POOL " + json.dumps(record()), 2)
+            wake.read_record("PERE_POOL " + json.dumps(record()), 2)
 
     def test_offline_resume_never_restarts_completed_arms(self):
         saved = {"warmup", "0-control", "0-null", "0-traced"}
         metadata = dict(sha256="digest", inherited_mask=list(range(24)))
         writes = {}
         events = """20 [002] 0.000001150: sched:sched_waking: pid=21 target_cpu=003
-0 [003] 0.000001350: sched:sched_switch: swapper/3:0 [120] S ==> ov-pool:21 [120]
+0 [003] 0.000001350: sched:sched_switch: swapper/3:0 [120] S ==> pere-pool:21 [120]
 """
 
         def exists(path):
@@ -90,7 +90,7 @@ class PoolWakeTests(unittest.TestCase):
             raw = record()
             count = 16 if path.stem == "warmup" else 500
             raw.update(samples=count, observations=raw["observations"] * count)
-            return "OV_POOL " + json.dumps(raw)
+            return "PERE_POOL " + json.dumps(raw)
 
         def write(path, text):
             writes[path.name] = text
@@ -120,7 +120,7 @@ class PoolWakeTests(unittest.TestCase):
             raw = record()
             raw.update(samples=500, observations=raw["observations"] * 500)
             run.return_value = wake.subprocess.CompletedProcess([], 0,
-                "OV_POOL " + json.dumps(raw), "")
+                "PERE_POOL " + json.dumps(raw), "")
             with patch.object(wake, "run_plan", return_value=[
                     ("0-control", False, None, 500), ("1-control", False, None, 500)]):
                 wake.main()

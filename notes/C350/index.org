@@ -40,7 +40,7 @@ Allowed paths: scripts/guarded-cargo, focused lightweight wrapper tests,
 standing build documentation only where inconsistent, and this card.
 
 Gate: An ordinary guarded invocation with no job override exports six Cargo
-jobs, matching retention. Explicit CARGO_BUILD_JOBS and OV_BUILD_JOBS keep their
+jobs, matching retention. Explicit CARGO_BUILD_JOBS and PERE_BUILD_JOBS keep their
 current precedence and the host-wide lock remains intact.
 
 * TODO Reconcile guarded build job limits
@@ -52,7 +52,7 @@ current precedence and the host-wide lock remains intact.
 Change the wrapper default and its comment to six. Check default invocations
 and both supported overrides with stub Cargo/choom commands under a private
 lock path, without launching a build. Preserve current precedence:
-CARGO_BUILD_JOBS wins over OV_BUILD_JOBS, which wins over the default.
+CARGO_BUILD_JOBS wins over PERE_BUILD_JOBS, which wins over the default.
 
 Search build documentation and retention for inconsistent policy descriptions,
 fix only those contradicted by this repair, and run repository checks. No runtime

@@ -5,7 +5,7 @@ Generate only (no third-party Python packages needed):
   python3 scripts/reproduce_stage_point.py --generate unique.md
 
 Compare an existing executable in two sequential pseudo-terminal runs:
-  python3 scripts/reproduce_stage_point.py --binary /path/to/org-view --out /path/to/new-run
+  python3 scripts/reproduce_stage_point.py --binary /path/to/pere --out /path/to/new-run
 
 The default recipe preserves the pre-C313 RET writes, which do not fold this
 link-free fixture. --recipe genuine-fold replaces those writes with Left.

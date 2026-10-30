@@ -14,7 +14,7 @@ example .rs fixtures read with include_str!).
 A code line is a line holding at least one token that is not a comment, the
 same rule tokei uses; lines inside multi-line string literals are code.
 
-Per-blob results are cached under ~/.cache/org-view/loc-split/, so long
+Per-blob results are cached under ~/.cache/peregrine/loc-split/, so long
 histories only tokenize changed files.
 
   scripts/loc_split.py                      # daily snapshots, last 14 days
@@ -33,7 +33,7 @@ import subprocess
 import sys
 
 CACHE_VERSION = 2
-CACHE_DIR = os.path.expanduser("~/.cache/org-view/loc-split")
+CACHE_DIR = os.path.expanduser("~/.cache/peregrine/loc-split")
 DEFAULT_PATHS = ["src", "crates", "tests"]
 FIXTURE_MIN_LINES = 15
 # Directories whose children are crates (<dir>/<name>/src/lib.rs, ...).

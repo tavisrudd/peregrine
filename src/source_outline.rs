@@ -459,7 +459,7 @@ fn sanitize_symbols(symbols: &mut [Symbol]) {
 }
 
 fn sanitize_symbol_text(text: &mut String) -> bool {
-    if let std::borrow::Cow::Owned(safe) = ov_text::sanitize_label(text) {
+    if let std::borrow::Cow::Owned(safe) = pere_text::sanitize_label(text) {
         *text = safe;
         return true;
     }

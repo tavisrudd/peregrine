@@ -1,5 +1,5 @@
 use super::*;
-use ov_text::sanitize_bytes;
+use pere_text::sanitize_bytes;
 
 #[test]
 fn late_invalid_utf8_and_raw_c1_bytes_are_replaced() {
@@ -12,7 +12,7 @@ fn late_invalid_utf8_and_raw_c1_bytes_are_replaced() {
     assert_eq!(&sanitized[tail..], b"// ?2J ?0;TITLE? ? end\n");
     assert!(std::str::from_utf8(&sanitized).is_ok());
 
-    let path = std::env::temp_dir().join(format!("ov-late-c1-{}.rs", std::process::id()));
+    let path = std::env::temp_dir().join(format!("pere-late-c1-{}.rs", std::process::id()));
     std::fs::write(&path, &bytes).unwrap();
     let read = read_text_bytes(&path).unwrap();
     std::fs::remove_file(path).unwrap();
@@ -25,7 +25,7 @@ fn late_invalid_utf8_and_raw_c1_bytes_are_replaced() {
 
 #[test]
 fn file_reader_shows_text_with_controls_sanitized() {
-    let path = std::env::temp_dir().join(format!("ov-ctl-text-{}.txt", std::process::id()));
+    let path = std::env::temp_dir().join(format!("pere-ctl-text-{}.txt", std::process::id()));
     std::fs::write(&path, b"a\x1bb\x1bc\x1bd\x1b plain text\n").unwrap();
     let mut bytes = read_text_bytes(&path).unwrap();
     std::fs::remove_file(path).unwrap();
@@ -35,7 +35,7 @@ fn file_reader_shows_text_with_controls_sanitized() {
 
 #[test]
 fn file_reader_rejects_binary_before_returning_bytes() {
-    let path = std::env::temp_dir().join(format!("ov-binary-input-{}.dat", std::process::id()));
+    let path = std::env::temp_dir().join(format!("pere-binary-input-{}.dat", std::process::id()));
     std::fs::write(&path, b"source-looking header\n\0binary payload").unwrap();
     let error = read_text_bytes(&path).unwrap_err();
     assert_eq!(error.kind(), io::ErrorKind::InvalidData);

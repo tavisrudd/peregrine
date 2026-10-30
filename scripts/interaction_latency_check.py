@@ -322,7 +322,7 @@ def analyze(reports: list[dict], watermark: int, accepted: set[str]) -> dict:
         phases = defaultdict(list)
         tasks = []
         task_names = {int(record["span_id"], 16): record["value"] for record in event_records
-                      if record["type"] == "attribute" and record["key"] == "ov.task.name"}
+                      if record["type"] == "attribute" and record["key"] == "pere.task.name"}
         for record in event_records:
             if record["type"] == "span":
                 left, right = record["start_ns"], record["end_ns"]
@@ -347,7 +347,7 @@ def analyze(reports: list[dict], watermark: int, accepted: set[str]) -> dict:
                             if (record["frame"], record["serial"]) in presentations
                             and presentations[(record["frame"], record["serial"])]["at_ns"] == record["at_ns"]]
         preparation = [record["value"] for record in event_records if record["type"] == "attribute"
-                       and record["key"] == "ov.entry.preparation"]
+                       and record["key"] == "pere.entry.preparation"]
         evidence.append({"event_id": event, "command": command,
                          "initial_publications": len(initial), "matching_initial_publications": len(matching_initial),
                          "entry_preparation": preparation,
@@ -656,7 +656,7 @@ def argument_parser() -> argparse.ArgumentParser:
     parser.add_argument("--group", choices=(*GROUPS, "source-fold", "directory-reroot"), action="append")
     parser.add_argument("--samples", type=int, default=200)
     parser.add_argument("--width", type=int, action="append")
-    parser.add_argument("--outputdir", type=Path, default=Path.home() / ".cache/org-view/latency" / datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ"))
+    parser.add_argument("--outputdir", type=Path, default=Path.home() / ".cache/peregrine/latency" / datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ"))
     parser.add_argument("--source", type=Path)
     parser.add_argument("--root", type=Path, help="Existing source/project root; selection requires --selection-case.")
     parser.add_argument("--pace-ms", type=float, default=50)

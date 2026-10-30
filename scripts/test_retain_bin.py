@@ -76,9 +76,9 @@ class RetainBinTests(unittest.TestCase):
         self._run_git("config", "user.email", "retention@example.invalid")
         self._write(
             self.repo / "Cargo.toml",
-            '[package]\nname = "org-view"\nversion = "0.1.0"\nedition = "2021"\n',
+            '[package]\nname = "peregrine"\nversion = "0.1.0"\nedition = "2021"\n',
         )
-        self._write(self.repo / ".retained-packages", "org-view\n")
+        self._write(self.repo / ".retained-packages", "peregrine\n")
         self._write(
             self.repo / ".cargo/bench-fast.toml",
             (SOURCE_SCRIPT.parent.parent / ".cargo/bench-fast.toml").read_text(),
@@ -100,14 +100,14 @@ class RetainBinTests(unittest.TestCase):
 
         self._write(
             self.repo / "Cargo.toml",
-            '[workspace]\nmembers = [".", "crates/ov-render"]\nresolver = "2"\n\n'
-            '[package]\nname = "org-view"\nversion = "0.1.0"\nedition = "2021"\n',
+            '[workspace]\nmembers = [".", "crates/pere-render"]\nresolver = "2"\n\n'
+            '[package]\nname = "peregrine"\nversion = "0.1.0"\nedition = "2021"\n',
         )
-        self._write(self.repo / ".retained-packages", "org-view\nov-render\n")
+        self._write(self.repo / ".retained-packages", "peregrine\nov-render\n")
         self._write(self.repo / "tree-marker", "with-render-crate\n")
         self._write(
-            self.repo / "crates/ov-render/Cargo.toml",
-            '[package]\nname = "ov-render"\nversion = "0.1.0"\nedition = "2021"\n',
+            self.repo / "crates/pere-render/Cargo.toml",
+            '[package]\nname = "pere-render"\nversion = "0.1.0"\nedition = "2021"\n',
         )
         self._run_git("add", ".")
         self._run_git("commit", "-m", "add renderer package")
@@ -120,7 +120,7 @@ class RetainBinTests(unittest.TestCase):
 set -euo pipefail
 command_name="$1"
 shift
-printf '%s\tfixture-root\t%s\n' "$TEST_ID" "${OV_CARGO_FIXTURE_ROOT:-unset}" >> "$TEST_CARGO_LOG"
+printf '%s\tfixture-root\t%s\n' "$TEST_ID" "${PERE_CARGO_FIXTURE_ROOT:-unset}" >> "$TEST_CARGO_LOG"
 profile=release
 previous=""
 for argument in "$@"; do
@@ -139,16 +139,16 @@ case "$command_name" in
     ;;
   build)
     mkdir -p "$CARGO_TARGET_DIR/$profile_dir"
-    git rev-parse HEAD > "$CARGO_TARGET_DIR/$profile_dir/org-view"
+    git rev-parse HEAD > "$CARGO_TARGET_DIR/$profile_dir/peregrine"
     printf '%s\\tbuild\\t%s\\n' "$TEST_ID" "$(git rev-parse HEAD)" >> "$TEST_CARGO_LOG"
     ;;
   test)
     mkdir -p "$CARGO_TARGET_DIR/$profile_dir"
-    test_binary="$CARGO_TARGET_DIR/$profile_dir/org-view-tests"
+    test_binary="$CARGO_TARGET_DIR/$profile_dir/peregrine-tests"
     git rev-parse HEAD > "$test_binary"
     chmod +x "$test_binary"
-    printf '%s\\ttest-corpus\\t%s\\n' "$TEST_ID" "${OV_EMBED_TEST_CORPUS:-unset}" >> "$TEST_CARGO_LOG"
-    printf '{"reason":"compiler-artifact","executable":"%s","target":{"name":"org-view"},"profile":{"test":true}}\\n' "$test_binary"
+    printf '%s\\ttest-corpus\\t%s\\n' "$TEST_ID" "${PERE_EMBED_TEST_CORPUS:-unset}" >> "$TEST_CARGO_LOG"
+    printf '{"reason":"compiler-artifact","executable":"%s","target":{"name":"peregrine"},"profile":{"test":true}}\\n' "$test_binary"
     ;;
   *) echo "unexpected Cargo command: $command_name" >&2; exit 2 ;;
 esac
@@ -178,7 +178,7 @@ exec "$TEST_REAL_CP" "$@"
 set -euo pipefail
 fd="${{!#}}"
 lock_path="$(readlink "/proc/$PPID/fd/$fd" 2>/dev/null || true)"
-if [[ -e "$OV_BUILD_LOCK" && "$lock_path" -ef "$OV_BUILD_LOCK" ]]; then
+if [[ -e "$PERE_BUILD_LOCK" && "$lock_path" -ef "$PERE_BUILD_LOCK" ]]; then
   printf '%s\\n' "$TEST_ID" >> "$TEST_LOCK_LOG"
 fi
 exec "{REAL_FLOCK}" "$@"
@@ -191,10 +191,10 @@ exec "{REAL_FLOCK}" "$@"
         env.update(
             {
                 "PATH": f"{self.tools}:{os.environ['PATH']}",
-                "OV_PERF_CACHE": str(self.cache),
-                "OV_BUILD_LOCK": str(self.root / "build.lock"),
-                "OV_MIN_AVAIL_GB": "0",
-                "OV_BUILD_JOBS": "1",
+                "PERE_PERF_CACHE": str(self.cache),
+                "PERE_BUILD_LOCK": str(self.root / "build.lock"),
+                "PERE_MIN_AVAIL_GB": "0",
+                "PERE_BUILD_JOBS": "1",
                 "TEST_CARGO_LOG": str(self.log),
                 "TEST_LOCK_LOG": str(self.lock_log),
                 "TEST_COPY_READY": str(self.copy_ready),
@@ -250,7 +250,7 @@ exec "{REAL_FLOCK}" "$@"
         self.fail(f"manifest lacks revision {revision[:12]}")
 
     def _assert_retained(self, revision: str) -> None:
-        name = f"org-view-{revision[:12]}-native"
+        name = f"peregrine-{revision[:12]}-native"
         binary = self.cache / "bin" / name
         expected = f"{revision}\n".encode()
         self.assertEqual(binary.read_bytes(), expected)
@@ -268,13 +268,13 @@ exec "{REAL_FLOCK}" "$@"
         self.assertEqual(process.returncode, 0, stdout + stderr)
         calls = self.log.read_text().splitlines()
         self.assertIn("legacy\tmetadata", calls)
-        self.assertIn("legacy\tclean\t--profile release -p org-view", calls)
-        self.assertFalse(any("ov-render" in line and "clean" in line for line in calls))
+        self.assertIn("legacy\tclean\t--profile release -p peregrine", calls)
+        self.assertFalse(any("pere-render" in line and "clean" in line for line in calls))
         self._assert_retained(self.legacy)
 
     def test_retained_tests_request_frozen_corpus_even_if_caller_disables_it(self) -> None:
         env = self._environment("embedded")
-        env["OV_EMBED_TEST_CORPUS"] = "0"
+        env["PERE_EMBED_TEST_CORPUS"] = "0"
         result = subprocess.run(
             [str(self.repo / "scripts/retain-bin.sh"), self.current, "--tests"],
             cwd=self.repo,
@@ -289,12 +289,12 @@ exec "{REAL_FLOCK}" "$@"
             f"embedded\tfixture-root\t{self.cache / 'worktrees' / ('retain-' + self.current[:12])}",
             self.log.read_text().splitlines(),
         )
-        retained = self.cache / "bin" / f"org-view-tests-{self.current[:12]}-native"
+        retained = self.cache / "bin" / f"peregrine-tests-{self.current[:12]}-native"
         self.assertEqual(retained.read_text(), f"{self.current}\n")
 
     def test_guard_derives_explicit_manifest_root(self) -> None:
         env = self._environment("manifest")
-        env["OV_CARGO_FIXTURE_ROOT"] = "forged"
+        env["PERE_CARGO_FIXTURE_ROOT"] = "forged"
         result = subprocess.run(
             [str(self.repo / "scripts/guarded-cargo"), "metadata",
              f"--manifest-path={self.repo / 'Cargo.toml'}"],
@@ -309,7 +309,7 @@ exec "{REAL_FLOCK}" "$@"
         first = self._retain(self.current, "first")
         stdout, stderr = first.communicate(timeout=30)
         self.assertEqual(first.returncode, 0, stdout + stderr)
-        binary = self.cache / "bin" / f"org-view-{self.current[:12]}-native"
+        binary = self.cache / "bin" / f"peregrine-{self.current[:12]}-native"
         digest = hashlib.sha256(binary.read_bytes()).hexdigest()
         result = subprocess.run(
             [str(self.repo / "scripts/retain-bin.sh"), self.current, "--tests"],
@@ -324,7 +324,7 @@ exec "{REAL_FLOCK}" "$@"
         self.assertFalse(any(line.startswith("upgrade\tbuild\t") for line in calls))
         self.assertIn("upgrade\ttest-corpus\t1", calls)
         self.assertIn(
-            "upgrade\tclean\t--profile release -p org-view -p ov-render", calls
+            "upgrade\tclean\t--profile release -p peregrine -p pere-render", calls
         )
         self.assertEqual(hashlib.sha256(binary.read_bytes()).hexdigest(), digest)
         self.assertEqual(len((self.cache / "bin/MANIFEST.tsv").read_text().splitlines()), 3)
@@ -344,7 +344,7 @@ exec "{REAL_FLOCK}" "$@"
                 self.assertEqual(paths[0], builds[arm])
             builds[arm] = paths[0]
             self.assertEqual(self._run_git("-C", str(paths[0]), "rev-parse", "HEAD"), revision)
-            artifacts = list((self.cache / "bin").glob(f"org-view-{revision[:12]}-bench-fast-*-{arm}-native"))
+            artifacts = list((self.cache / "bin").glob(f"peregrine-{revision[:12]}-bench-fast-*-{arm}-native"))
             self.assertEqual(len(artifacts), 1)
             self.assertEqual(artifacts[0].read_text(), revision + "\n")
         self.assertNotEqual(builds["control"], builds["candidate"])
@@ -392,7 +392,7 @@ exec "{REAL_FLOCK}" "$@"
                 profile.write_text(profile.read_text().replace("opt-level = 2", "opt-level = 1"))
             result = self.run_fast(self.current, "control", self.repo, "profile")
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        artifacts = list((self.cache / "bin").glob("org-view-*-bench-fast-*-control-native"))
+        artifacts = list((self.cache / "bin").glob("peregrine-*-bench-fast-*-control-native"))
         self.assertEqual(len(artifacts), 2)
         self.assertEqual(sum("\tbuild\t" in line for line in self.log.read_text().splitlines()), 2)
 
@@ -437,9 +437,9 @@ exec "{REAL_FLOCK}" "$@"
         self.assertEqual(direct_guard.returncode, 0, direct_out + direct_err)
 
         calls = self.log.read_text().splitlines()
-        self.assertIn("A\tclean\t--profile release -p org-view", calls)
+        self.assertIn("A\tclean\t--profile release -p peregrine", calls)
         self.assertIn(
-            "B\tclean\t--profile release -p org-view -p ov-render", calls
+            "B\tclean\t--profile release -p peregrine -p pere-render", calls
         )
         self._assert_retained(self.legacy)
         self._assert_retained(self.current)
@@ -447,7 +447,7 @@ exec "{REAL_FLOCK}" "$@"
     def test_guard_rejects_invalid_or_mismatched_inherited_descriptors(self) -> None:
         guard = self.repo / "scripts/guarded-cargo"
         invalid_env = self._environment("invalid")
-        invalid_env["OV_BUILD_LOCK_FD"] = "999"
+        invalid_env["PERE_BUILD_LOCK_FD"] = "999"
         invalid = subprocess.run(
             [str(guard), "metadata"],
             cwd=self.repo,
@@ -456,13 +456,13 @@ exec "{REAL_FLOCK}" "$@"
             capture_output=True,
         )
         self.assertEqual(invalid.returncode, 2)
-        self.assertIn("OV_BUILD_LOCK_FD must name the configured build lock", invalid.stderr)
+        self.assertIn("PERE_BUILD_LOCK_FD must name the configured build lock", invalid.stderr)
 
         other_lock = self.root / "unrelated.lock"
         fd = os.open(other_lock, os.O_CREAT | os.O_RDWR, 0o600)
         try:
             mismatched_env = self._environment("mismatched")
-            mismatched_env["OV_BUILD_LOCK_FD"] = str(fd)
+            mismatched_env["PERE_BUILD_LOCK_FD"] = str(fd)
             mismatched = subprocess.run(
                 [str(guard), "metadata"],
                 cwd=self.repo,
@@ -475,12 +475,12 @@ exec "{REAL_FLOCK}" "$@"
             os.close(fd)
         self.assertEqual(mismatched.returncode, 2)
         self.assertIn(
-            "OV_BUILD_LOCK_FD must name the configured build lock", mismatched.stderr
+            "PERE_BUILD_LOCK_FD must name the configured build lock", mismatched.stderr
         )
 
     def test_inherited_lock_keeps_guard_memory_refusal_active(self) -> None:
         env = self._environment("low-memory")
-        env["OV_MIN_AVAIL_GB"] = "999999"
+        env["PERE_MIN_AVAIL_GB"] = "999999"
         result = subprocess.run(
             [str(self.repo / "scripts/retain-bin.sh"), self.legacy],
             cwd=self.repo,

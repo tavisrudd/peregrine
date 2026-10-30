@@ -1,8 +1,8 @@
 //! Manual source scrolling benchmark: `cargo test --release source_scroll_harness -- --ignored --nocapture`.
-//! Set `OV_SCROLL_FILE` to profile another file, `OV_SCROLL_SWEEP=1` for
-//! bidirectional bursts, `OV_SCROLL_COLS`/`OV_SCROLL_ROWS` for viewport size, and
-//! `OV_SCROLL_TRUNCATE=1` to scroll with line wrapping off (truncated rows).
-//! A sweep asserts the frame budget (`FRAME_BUDGET`, 8 ms) unless `OV_SCROLL_BUDGET=report`, which
+//! Set `PERE_SCROLL_FILE` to profile another file, `PERE_SCROLL_SWEEP=1` for
+//! bidirectional bursts, `PERE_SCROLL_COLS`/`PERE_SCROLL_ROWS` for viewport size, and
+//! `PERE_SCROLL_TRUNCATE=1` to scroll with line wrapping off (truncated rows).
+//! A sweep asserts the frame budget (`FRAME_BUDGET`, 8 ms) unless `PERE_SCROLL_BUDGET=report`, which
 //! only counts the frames over budget (`over_8ms=`) so a comparison run can
 //! finish every case.
 
@@ -408,30 +408,30 @@ fn retained_scroll_harness_matches_full_paint() {
 #[test]
 #[ignore = "manual source scrolling benchmark"]
 fn source_scroll_harness() {
-    let path = std::env::var_os("OV_SCROLL_FILE")
+    let path = std::env::var_os("PERE_SCROLL_FILE")
         .map(PathBuf::from)
         .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("src/tui/source_view.rs"));
     assert!(path.is_file(), "missing source file: {}", path.display());
-    let sweep = std::env::var("OV_SCROLL_SWEEP").is_ok_and(|value| value == "1");
+    let sweep = std::env::var("PERE_SCROLL_SWEEP").is_ok_and(|value| value == "1");
     let sweep_mode = match (
         sweep,
-        std::env::var("OV_SCROLL_BUDGET").is_ok_and(|value| value == "report"),
+        std::env::var("PERE_SCROLL_BUDGET").is_ok_and(|value| value == "report"),
     ) {
         (false, _) => Sweep::Off,
         (true, false) => Sweep::AssertBudget,
         (true, true) => Sweep::ReportBudget,
     };
-    let width = std::env::var("OV_SCROLL_COLS")
+    let width = std::env::var("PERE_SCROLL_COLS")
         .ok()
         .and_then(|value| value.parse().ok())
         .unwrap_or(100);
-    let height = std::env::var("OV_SCROLL_ROWS")
+    let height = std::env::var("PERE_SCROLL_ROWS")
         .ok()
         .and_then(|value| value.parse().ok())
         .unwrap_or(30);
     assert!(width >= 40 && height >= 16);
-    let truncate = std::env::var("OV_SCROLL_TRUNCATE").is_ok_and(|value| value == "1");
-    let body_mode = if std::env::var("OV_SCROLL_FULL_PAINT").is_ok_and(|value| value == "1") {
+    let truncate = std::env::var("PERE_SCROLL_TRUNCATE").is_ok_and(|value| value == "1");
+    let body_mode = if std::env::var("PERE_SCROLL_FULL_PAINT").is_ok_and(|value| value == "1") {
         BodyMode::Full
     } else {
         BodyMode::Retained

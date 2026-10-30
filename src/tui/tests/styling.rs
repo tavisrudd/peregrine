@@ -46,7 +46,7 @@ fn a_theme_swap_restyles_the_shown_and_hidden_documents_on_the_next_frame() {
     assert!(shown.rows()[0].contains(swapped), "{:?}", shown.rows()[0]);
     assert!(!shown.rows()[0].contains(default_heading));
     assert_eq!(
-        ov_text::strip_ansi(&shown.rows()[0]),
+        pere_text::strip_ansi(&shown.rows()[0]),
         crate::render::with_bullets("{1} One")
     );
     // An unchanged theme costs the frame nothing more.
@@ -87,7 +87,7 @@ fn companion_keyword_markers_follow_contents_and_uncached_search_labels() {
             fit_active_view(screen, &mut nav.app, None, &mut stage);
             nav.app.draw(&mut frame).unwrap();
             let tree = nav.app.tree_cache.as_ref().unwrap();
-            let text = ov_text::strip_ansi(&tree.lines[0]);
+            let text = pere_text::strip_ansi(&tree.lines[0]);
             assert!(text.contains(&format!("{prefix} Item 0")), "{text}");
             if prefix == "☐" {
                 assert!(!text.contains("TODO"));
@@ -142,8 +142,8 @@ fn companion_markers_preserve_file_defined_keyword_states() {
         );
         nav.app.draw(&mut frame).unwrap();
         let tree = nav.app.tree_cache.as_ref().unwrap();
-        assert!(ov_text::strip_ansi(&tree.lines[1]).contains(pending));
-        assert!(ov_text::strip_ansi(&tree.lines[2]).contains(finished));
+        assert!(pere_text::strip_ansi(&tree.lines[1]).contains(pending));
+        assert!(pere_text::strip_ansi(&tree.lines[2]).contains(finished));
     }
 }
 
@@ -161,7 +161,7 @@ fn heading_display_commands_restyle_the_shown_and_hidden_documents() {
     let mut stage_rx = None;
     assert!(!fit_active_view(screen, &mut nav.app, None, &mut stage_rx));
     assert_eq!(
-        ov_text::strip_ansi(&nav.app.rows()[0]),
+        pere_text::strip_ansi(&nav.app.rows()[0]),
         crate::render::with_bullets("{1} TODO One")
     );
 
@@ -171,7 +171,7 @@ fn heading_display_commands_restyle_the_shown_and_hidden_documents() {
     assert!(fit_active_view(screen, &mut nav.app, None, &mut stage_rx));
     assert!(stage_rx.is_none(), "a same-size restyle renders in place");
     assert_eq!(
-        ov_text::strip_ansi(&nav.app.rows()[0]),
+        pere_text::strip_ansi(&nav.app.rows()[0]),
         crate::render::with_bullets("{1}₁ TODO One")
     );
     assert!(!fit_active_view(screen, &mut nav.app, None, &mut stage_rx));
@@ -185,25 +185,25 @@ fn heading_display_commands_restyle_the_shown_and_hidden_documents() {
         assert_eq!(nav.app.echo_message.as_deref(), Some(echo));
         assert!(fit_active_view(screen, &mut nav.app, None, &mut stage_rx));
         assert_eq!(
-            ov_text::strip_ansi(&nav.app.rows()[0]),
+            pere_text::strip_ansi(&nav.app.rows()[0]),
             crate::render::with_bullets(shown)
         );
     }
     // A buried buffer restyles when it is fitted to a window again.
     assert_eq!(
-        ov_text::strip_ansi(&hidden.rows()[0]),
+        pere_text::strip_ansi(&hidden.rows()[0]),
         crate::render::with_bullets("*{2} DONE Two")
     );
     crate::tui::buffer::Fit::fit(&mut hidden, 80, 24);
     assert_eq!(
-        ov_text::strip_ansi(&hidden.rows()[0]),
+        pere_text::strip_ansi(&hidden.rows()[0]),
         crate::render::with_bullets("*{2}₂ DONE Two")
     );
 
     run_heading_display_command(&mut nav, ViewCommand::OrgToggleLevelNumbers);
     assert!(fit_active_view(screen, &mut nav.app, None, &mut stage_rx));
     assert_eq!(
-        ov_text::strip_ansi(&nav.app.rows()[0]),
+        pere_text::strip_ansi(&nav.app.rows()[0]),
         crate::render::with_bullets("{1} TODO One")
     );
 }
@@ -225,7 +225,7 @@ fn tree_ids_are_hidden_until_toggled_and_the_search_matches_shown_text() {
             .unwrap()
             .lines
             .iter()
-            .map(|line| ov_text::strip_ansi(line))
+            .map(|line| pere_text::strip_ansi(line))
             .collect()
     };
     assert!(shown(&app)[0].ends_with("Root"), "{:?}", shown(&app));

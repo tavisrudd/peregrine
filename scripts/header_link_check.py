@@ -72,7 +72,7 @@ def check_provider(binary: Path, root: Path, scratch: Path, width: int) -> None:
     from provider_navigation_check import Terminal
     command = [shutil.which("c"), "--root", str(root), "--lane", "org-view", "list"]
     with Terminal(command, cwd=root / "src", width=width, scratch=scratch,
-                  ov_binary=binary) as viewer:
+                  pere_binary=binary) as viewer:
         viewer.wait_screen()
         viewer.send(b"\x13The main agent")
         viewer.wait_for(lambda screen: any("Isearch" in row and "The main agent" in row
@@ -95,7 +95,7 @@ def check_summary(binary: Path, root: Path, scratch: Path, width: int) -> None:
     from provider_navigation_check import Terminal
     command = [shutil.which("c"), "--root", str(root), "--lane", "org-view", "list"]
     with Terminal(command, cwd=root / "src", width=width, scratch=scratch,
-                  ov_binary=binary) as viewer:
+                  pere_binary=binary) as viewer:
         viewer.wait_screen()
         viewer.send(b"\x13The main agent")
         viewer.wait_for(lambda screen: "Isearch" in screen and "The main agent" in screen,
@@ -105,13 +105,13 @@ def check_summary(binary: Path, root: Path, scratch: Path, width: int) -> None:
                         "The main agent" in viewer.rows()[viewer.screen.cursor.y],
                         "summary search lands on body")
         viewer.send(b"\x1b[<65;20;8M" * 4)
-        viewer.wait_for(lambda _: "org-view :: cards:" in viewer.rows()[0], "sticky summary")
+        viewer.wait_for(lambda _: "peregrine :: cards:" in viewer.rows()[0], "sticky summary")
         deadline = time.monotonic() + 0.6
         while viewer.read_frame(deadline):
             pass
         labels = [label for label in ["started:", "todo:"] if label in viewer.rows()[0]]
         assert labels, viewer.text()
-        check_link_faces(viewer, labels, "org-view")
+        check_link_faces(viewer, labels, "peregrine")
         before = viewer.frames
         click_header(viewer, "started:")
         viewer.wait_for(lambda screen: viewer.frames > before and "C487" in screen,
@@ -125,7 +125,7 @@ def main() -> None:
     parser.add_argument("--binary", type=Path, required=True)
     parser.add_argument("--provider-root", type=Path, help="also test live c list header links")
     args = parser.parse_args()
-    scratch = Path.home() / ".cache/org-view/scratch"
+    scratch = Path.home() / ".cache/peregrine/scratch"
     scratch.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="c480-header-", dir=scratch) as temp:
         for width in [100, 54]:

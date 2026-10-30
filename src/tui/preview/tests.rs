@@ -1304,7 +1304,7 @@ fn prefetch_uses_shared_admission_and_preserves_prepared_rows() {
         .iter()
         .filter_map(|record| match record {
             Record::Attribute {
-                key: "ov.preview.prefetch_hit",
+                key: "pere.preview.prefetch_hit",
                 value: trace::AttributeValue::Bool(hit),
                 ..
             } => Some(*hit),

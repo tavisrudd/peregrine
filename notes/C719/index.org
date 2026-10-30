@@ -40,7 +40,7 @@ scroll horizontally so the end of point's line shows. Two cases fail, on main
 before C703 as well as after it:
 
 - Right after the first frame, =C-e= sometimes scrolls by one column instead of
-  to the line end. Repro: =ov --tui src/tui.rs= at 54 columns with a fresh state
+  to the line end. Repro: =pere --tui src/tui.rs= at 54 columns with a fresh state
   directory, then =C-e= as soon as the first screen shows. Each outcome appeared
   at least once in four runs, so it depends on timing, probably on whether the
   line's slice or syntax has arrived.

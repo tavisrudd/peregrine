@@ -163,7 +163,7 @@ impl DispatchEvidence {
                 D::Deferred => "Command unavailable: input deferred, completed dispatch evidence unavailable",
                 D::Ignored => "No named command: input ignored",
             };
-            ov_text::sanitize_label(&format!("{reason}{handler}.")).into_owned()
+            pere_text::sanitize_label(&format!("{reason}{handler}.")).into_owned()
         })
     }
 
@@ -327,12 +327,12 @@ impl DispatchEvidence {
 
     fn contributor(&self) -> ContributorContext {
         ContributorContext {
-            key: ov_text::sanitize_label(&self.complete_sequence().unwrap_or_else(|| {
+            key: pere_text::sanitize_label(&self.complete_sequence().unwrap_or_else(|| {
                 self.key
                     .map_or_else(|| "key unavailable".into(), super::keymap::key_label)
             }))
             .into_owned(),
-            mode: ov_text::sanitize_label(&self.mode_label()).into_owned(),
+            mode: pere_text::sanitize_label(&self.mode_label()).into_owned(),
             mode_present: self.mode.is_some(),
             mouse: self.mouse.map(super::keymap::mouse_label),
             target: self.target_region(),
@@ -355,7 +355,7 @@ fn summary_row(
     let mut row = empty();
     let mut width = 0;
     for (text, face) in parts {
-        for ch in ov_text::sanitize_label(&text).chars() {
+        for ch in pere_text::sanitize_label(&text).chars() {
             let cells = unicode_width::UnicodeWidthChar::width(ch).unwrap_or(0);
             if width + cells > 48 && !row.text.is_empty() {
                 rows.push(row);
@@ -476,7 +476,7 @@ fn dispatch_context(
         ] {
             section
                 .body
-                .push(OrgBlock::Paragraph(vec![ov_text::sanitize_label(&line)
+                .push(OrgBlock::Paragraph(vec![pere_text::sanitize_label(&line)
                     .into_owned()
                     .into()]));
         }
@@ -542,7 +542,7 @@ fn dispatch_context(
                     D::Deferred => "deferred",
                     D::Ignored => "ignored",
                 };
-                ov_text::sanitize_label(&format!("Input disposition: {status}{handler}."))
+                pere_text::sanitize_label(&format!("Input disposition: {status}{handler}."))
                     .into_owned()
             },
         );
@@ -729,9 +729,9 @@ pub(super) fn resource_label(original_len: u64, bytes: &[u8; 64], truncated: boo
         Ok(text) if !truncated => {
             let path = std::path::Path::new(text);
             let name = crate::mode::mode_for(path).buffer_name(path);
-            ov_text::sanitize_label(name.as_deref().unwrap_or(text)).into_owned()
+            pere_text::sanitize_label(name.as_deref().unwrap_or(text)).into_owned()
         }
-        Ok(text) => ov_text::sanitize_label(text).into_owned(),
+        Ok(text) => pere_text::sanitize_label(text).into_owned(),
         Err(_) => bytes
             .iter()
             .flat_map(|byte| std::ascii::escape_default(*byte))
@@ -1104,7 +1104,7 @@ fn stages(
         match **record {
             Record::Attribute {
                 context,
-                key: "ov.stage.name",
+                key: "pere.stage.name",
                 value: AttributeValue::Text(label),
             } => {
                 labels.insert(context.span_id, label);
@@ -1162,7 +1162,7 @@ fn tasks(
         }
         if let Record::Attribute {
             context,
-            key: "ov.task.name",
+            key: "pere.task.name",
             value: AttributeValue::Text(label),
         } = **record
         {
@@ -1426,7 +1426,10 @@ fn event_details(
         } = **record
         {
             if context.span_id == Context::root(id).span_id
-                && matches!(key, "ov.timer.reason" | "ov.event.reason" | "ov.task.name")
+                && matches!(
+                    key,
+                    "pere.timer.reason" | "pere.event.reason" | "pere.task.name"
+                )
                 && !causes.contains(&value)
                 && causes.len() < MAX_TASKS
             {
@@ -1534,7 +1537,7 @@ fn event_details(
                 super::interaction_event_context::OMITTED_PHASE_NS => omitted.1 = value,
                 // Emitted at event start into the raw ring only, never into the
                 // sample's own summary, so it shows whether raw records remain.
-                "ov.event.id" => raw_retained = true,
+                "pere.event.id" => raw_retained = true,
                 _ => {}
             }
         }
@@ -1886,8 +1889,8 @@ fn longest_phases(
         permit.check()?;
         let records = index.records(id);
         let name_key = match phase {
-            Phase::WorkerTask => Some("ov.task.name"),
-            Phase::Stage => Some("ov.stage.name"),
+            Phase::WorkerTask => Some("pere.task.name"),
+            Phase::Stage => Some("pere.stage.name"),
             _ => None,
         };
         let description = if let Some(name_key) = name_key {

@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Compare two massif detailed snapshots by the org-view frame that allocated.
+"""Compare two massif detailed snapshots by the peregrine frame that allocated.
 
   python3 scripts/massif_diff.py BEFORE.massif AFTER.massif [--top 25] [--chain 6]
 
 Each heap tree node is attributed once, to the first frame on its allocation
 path (from the allocator outward) whose function lives in this crate, so live
-bytes are grouped by the org-view code that asked for them. The report lists
+bytes are grouped by the peregrine code that asked for them. The report lists
 the sites whose live bytes grew most between the snapshots, each with its
 heaviest caller chain in AFTER. Snapshots come from memory_soak.py
 --massif-snapshots (vgdb detailed_snapshot) or from a massif output file, of
@@ -19,7 +19,7 @@ from pathlib import Path
 import re
 
 NODE = re.compile(r"^( *)n(\d+): (\d+) (.*)$")
-OWN = ("org_view::", "<org_view::", "ov_render::", "<ov_render::", "ov_text::", "<ov_text::")
+OWN = ("pere::", "<pere::", "pere_render::", "<pere_render::", "pere_text::", "<pere_text::")
 REPO = Path(__file__).resolve().parent.parent
 # Inlined frames carry only a file name; std reuses some of the same names.
 AMBIGUOUS = {"mod.rs", "lib.rs", "map.rs", "alloc.rs", "sync.rs", "boxed.rs", "slice.rs",
@@ -83,7 +83,7 @@ def attribute(root: Node) -> tuple[dict[str, int], dict[str, Node]]:
                 nodes[key] = node
             return
         if not node.children:
-            totals["(no org-view frame) " + node.desc[:100]] += node.bytes
+            totals["(no peregrine frame) " + node.desc[:100]] += node.bytes
             return
         for child in node.children:
             walk(child)

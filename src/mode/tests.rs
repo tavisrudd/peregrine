@@ -81,7 +81,7 @@ fn outline_presentation_inherits_a_mode_label() {
 
 #[test]
 fn binary_files_are_hidden_by_extension_or_content() {
-    let root = std::env::temp_dir().join(format!("ov-binary-rule-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("pere-binary-rule-{}", std::process::id()));
     std::fs::create_dir_all(&root).unwrap();
     let write = |name: &str, bytes: &[u8]| {
         let path = root.join(name);
@@ -140,7 +140,7 @@ fn loader_picks_modes_from_file_type_rules() {
         (HELP_PATH, &HELP_MODE),
         (INTERACTION_STATS_PATH, &INTERACTION_STATS_MODE),
         ("/tmp/dir/*files*.org", &FILES_MODE),
-        ("/repo/.git/org-view-commit/abc1234", &GIT_SHOW_MODE),
+        ("/repo/.git/peregrine-commit/abc1234", &GIT_SHOW_MODE),
     ] {
         assert_eq!(mode_for(Path::new(path)), mode, "{path}");
     }
@@ -160,7 +160,7 @@ fn borrowed_path_matching_preserves_ordered_rule_semantics() {
                 let sha = path.file_name()?.to_str()?;
                 if !(7..=40).contains(&sha.len())
                     || !sha.bytes().all(|byte| byte.is_ascii_hexdigit())
-                    || path.parent()?.file_name()? != "org-view-commit"
+                    || path.parent()?.file_name()? != "peregrine-commit"
                     || path.parent()?.parent()?.file_name()? != ".git"
                 {
                     return None;
@@ -193,15 +193,15 @@ fn borrowed_path_matching_preserves_ordered_rule_semantics() {
         "nested/*directory*.org",
         "nested/*directory*.ORG",
         "nested/*files*.org/",
-        "/repo/.git/org-view-commit/abcdef0",
-        "/repo/.git/org-view-commit/ABCDEF0",
-        "/repo/.git/org-view-commit/abcdef",
-        "/repo/.git/org-view-commit/abcdefg",
-        "/repo/.git/org-view-commit/abcdef0.rs",
-        "/repo/.GIT/org-view-commit/abcdef0",
-        "/repo/org-view-commit/abcdef0",
-        "/repo/.git/org-view-commit/0123456789012345678901234567890123456789",
-        "/repo/.git/org-view-commit/01234567890123456789012345678901234567890",
+        "/repo/.git/peregrine-commit/abcdef0",
+        "/repo/.git/peregrine-commit/ABCDEF0",
+        "/repo/.git/peregrine-commit/abcdef",
+        "/repo/.git/peregrine-commit/abcdefg",
+        "/repo/.git/peregrine-commit/abcdef0.rs",
+        "/repo/.GIT/peregrine-commit/abcdef0",
+        "/repo/peregrine-commit/abcdef0",
+        "/repo/.git/peregrine-commit/0123456789012345678901234567890123456789",
+        "/repo/.git/peregrine-commit/01234567890123456789012345678901234567890",
     ]
     .into_iter()
     .map(PathBuf::from)
@@ -226,7 +226,7 @@ fn borrowed_path_matching_preserves_ordered_rule_semantics() {
         for bytes in [
             b"nested/\xff.rs".as_slice(),
             b"nested/file.\xff",
-            b"\xff/.git/org-view-commit/abcdef0",
+            b"\xff/.git/peregrine-commit/abcdef0",
         ] {
             paths.push(PathBuf::from(OsStr::from_bytes(bytes)));
         }
@@ -255,7 +255,7 @@ fn borrowed_mode_lookup_allocates_nothing() {
         Path::new("nested/*directory*.org"),
         Path::new("nested/file.RS"),
         Path::new("nested/file.unknown"),
-        Path::new("/repo/.git/org-view-commit/abcdef0"),
+        Path::new("/repo/.git/peregrine-commit/abcdef0"),
     ];
     let (_, allocations) = crate::alloc_count::count_allocations(|| {
         for _ in 0..100 {
@@ -395,7 +395,7 @@ fn capabilities_are_inherited_along_the_parent_chain() {
     assert!(TALLY_MODE.is_generated());
     assert_eq!(
         GIT_SHOW_MODE
-            .buffer_name(Path::new("/repo/.git/org-view-commit/abc1234"))
+            .buffer_name(Path::new("/repo/.git/peregrine-commit/abc1234"))
             .as_deref(),
         Some("commit abc1234")
     );
@@ -506,7 +506,7 @@ fn only_the_loader_names_file_types_or_modes() {
     assert!(sources.len() > 10, "found {}", sources.len());
     assert!(sources
         .iter()
-        .any(|(path, _)| *path == "crates/ov-render/src/lib.rs"));
+        .any(|(path, _)| *path == "crates/pere-render/src/lib.rs"));
     for (path, text) in sources {
         // Test-only modules have no production code, and the loader is
         // the one place that may name file types.
@@ -524,7 +524,7 @@ fn only_the_loader_names_file_types_or_modes() {
 
 #[test]
 fn workspace_crate_sources_cannot_select_file_types_or_modes() {
-    let path = "crates/ov-render/src/lib.rs";
+    let path = "crates/pere-render/src/lib.rs";
     assert!(check_production_source(path, "let ext = path.extension();").is_err());
     assert!(check_production_source(path, "if mode == &ORG_MODE {").is_err());
 }

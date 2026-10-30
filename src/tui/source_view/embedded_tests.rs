@@ -157,7 +157,7 @@ impl Worker {
                 assert_eq!(syntax.theme, wanted_theme);
                 assert_eq!(chunk, 0);
                 assert_eq!(visible, Some(vec![0]));
-                assert_eq!(ov_text::strip_ansi(&rows.unwrap()[0]), "print(1)");
+                assert_eq!(pere_text::strip_ansi(&rows.unwrap()[0]), "print(1)");
                 assert!(typed.is_some());
             }
             HighlightResult::Chunk { .. } => panic!("the first chunk had approximate rows"),
