@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C861
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C849 perf sweep finding (2026-10-21)
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,49 @@
 :ID: org:01a1621c-9bcc-734a-9994-df5ddeb104cb
 :ADDED: [2026-10-21 Wed 22:36]
 :END:
+:CLOCK:
+CLOCK: [2026-10-29 Thu 17:08]--[2026-10-29 Thu 17:09] => 0:01
+CLOCK: [2026-10-29 Thu 17:09]--[2026-10-29 Thu 17:10] => 0:01
+CLOCK: [2026-10-29 Thu 17:10]--[2026-10-29 Thu 17:23] => 0:13
+CLOCK: [2026-10-29 Thu 17:23]--[2026-10-29 Thu 17:33] => 0:10
+CLOCK: [2026-10-29 Thu 17:33]--[2026-10-29 Thu 17:38] => 0:05
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-29 Thu 17:08]
+  Agent: opus-5.5-medium
+  Session-ID: 247d8ca2-7c8d-4f47-b1f9-8e789f939a22
+- Clock-in [2026-10-29 Thu 17:08]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18a22-bffa-7d82-9af2-c54d5a8efe9a
+- Clock-out [2026-10-29 Thu 17:09]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18a22-bffa-7d82-9af2-c54d5a8efe9a
+- Clock-in [2026-10-29 Thu 17:09]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Clock-out [2026-10-29 Thu 17:10]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Clock-in [2026-10-29 Thu 17:10]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18a22-bffa-7d82-9af2-c54d5a8efe9a
+- Clock-out [2026-10-29 Thu 17:23]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18a22-bffa-7d82-9af2-c54d5a8efe9a
+- Clock-in [2026-10-29 Thu 17:23]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Clock-out [2026-10-29 Thu 17:33]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Clock-in [2026-10-29 Thu 17:33]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18a22-bffa-7d82-9af2-c54d5a8efe9a
+- Clock-out [2026-10-29 Thu 17:38]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18a22-bffa-7d82-9af2-c54d5a8efe9a
+- Card state STARTED → DONE [2026-10-29 Thu 17:39]
+  Note: 47943206..54cf8c5b
   Agent: opus-5.5-medium
   Session-ID: 247d8ca2-7c8d-4f47-b1f9-8e789f939a22
 :END:
@@ -58,23 +99,172 @@ Out of scope: external handoff, authored-base links (already on the
 worker), pure same-document selectors that need no path test.
 
 Done when:
-- [ ] A regression that fails on main activates a =file:...::selector=
+- [X] A regression that fails on main activates a =file:...::selector=
   link through the real activation path and asserts no =canonicalize= runs
   on the UI thread (a test hook or held worker gate while input continues).
-- [ ] A =file:= link to the current file under another spelling (a
+- [X] A =file:= link to the current file under another spelling (a
   symlink or =./= path) still lands in place without reloading.
-- [ ] UI check at 100 and 54 columns following same-file and other-file
+- [X] UI check at 100 and 54 columns following same-file and other-file
   =file:= links with selectors.
 
 Stop and record if: the same-file shortcut cannot keep its retained bytes
 when the decision moves to the worker; record what it loses.
 
-* TODO Same-file test on the worker
+* DONE Same-file test on the worker
 :PROPERTIES:
 :ID: org:01a1621d-141d-703a-8b7a-7d74c6a0c5ce
 :ADDED: [2026-10-21 Wed 22:37]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-29 Thu 17:23] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18a22-bffa-7d82-9af2-c54d5a8efe9a
 :END:
 
 Decide same-file equivalence lexically on the UI where it is proved (empty
 filename, identical path), and send anything needing =canonicalize= through
 the existing permit-owned link transaction.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a18a23-5f57-76c4-ab96-21dd340ce4ae
+:ADDED: [2026-10-29 Thu 17:08]
+:END:
+The existing =document_facts= calls =internal_link= for ordinary document
+links. Its =file:= branch owns selector classification and currently checks
+filesystem equivalence. =link_resolution::local_target= already invokes that
+same classifier on the permit-owned transaction and retains the captured
+=PreparedContext=; =OriginGuard= rejects stale completions and
+=finish_prepared= lands in the retained document. Authored-base resolution has
+its own existing worker equivalence check and is outside this card. The
+transaction is the shared owner to extend; no new resolver or landing path is
+needed.
+
+- Limit UI classification of =file:= selectors to empty or identical paths;
+  defer unproved paths to the existing transaction. Make the existing
+  classifier short-circuit proved identity before filesystem calls.
+- Exercise actual activation with a thread-aware canonicalization test hook
+  or worker gate, and verify an alias lands in the retained snapshot after
+  disk content changes. Cover other-file routing and existing local cases.
+- Update the navigation context, run the scoped checks and the required
+  instruction guard pinned to core 17, then check both link destinations in
+  private tmux at 100 and 54 columns and inspect each screenshot.
+- Stop and record if the worker cannot preserve retained bytes; report the
+  reviewed result through the mailbox.
+
+** Plan review 2026-10-29
+:PROPERTIES:
+:ID: org:01a18a25-1e74-763e-930e-76722bd1ac46
+:ADDED: [2026-10-29 Thu 17:10]
+:END:
+Accept the plan at =d328026b=; no defects found. No builds or measurements.
+
+The plan extends the existing permit-owned link transaction and classifier,
+retaining PreparedContext, OriginGuard and finish_prepared. This is the shared
+resolution and landing path; no second resolver or same-file landing copy is
+needed. UI classification is restricted to proved lexical identity and pure
+selectors, with filesystem equivalence deferred to the existing worker.
+Keep filename parsing and the lexical identity rule shared with the existing
+file-link/classification owners rather than copying resolution into dispatch.
+Do not lexically collapse symlinks or parent components as proof of identity.
+
+The retained-byte check is essential: an alias must resolve to the captured
+document/member and land in place after the disk content changes, without
+reopening it. Preserve the existing stale-origin guard, placement and history
+behavior, including peer-window routing where existing fixtures cover it.
+Apply the stop rule if this context cannot survive worker resolution.
+
+Extend existing activation and snapshot fixtures. The no-canonicalize regression
+must call the real activation entry point and supply a physical origin, because
+originless nonempty file links already defer on main. Observe canonicalization
+by thread, or hold the actual offending operation; a gate in an unrelated
+worker alone could pass while UI canonicalization still runs before it. Require
+that negative control to fail on main, then prove aliases resolve on the worker
+and proved identity takes the filesystem-free shortcut. Retain empty-file,
+other-file and existing local-selector coverage.
+
+Authored-base links, external handoff and pure pathless selector behavior remain
+outside the change. The planned context update, code checks, core 17 instruction
+guard and same-file/other-file terminal checks at both widths are appropriate.
+
+** Results
+:PROPERTIES:
+:ID: org:01a18a2a-6d6c-7003-ae93-4a62bb81cae4
+:ADDED: [2026-10-29 Thu 17:16]
+:END:
+The UI no longer performs filesystem equivalence checks for unproved file
+identities. The existing worker retains the captured document and applies the
+local landing after owner validation. A physical symlink regression fails on
+the original UI-thread check and passes with the worker route, including
+a changed disk file.
+
+The expected performance effect is two fewer potentially blocking filesystem
+canonicalizations per unproved file-link activation on the UI thread; ordinary
+movement frames should have no material instruction change.
+
+Private terminal checks at 100 and 54 columns followed symlink and other-file
+selectors, returned to the origin, and showed the expected destinations and
+modelines in all four inspected screenshots.
+
+The fast instruction guard passed on core 17 against =d328026b9499=,
+with candidate =47943206959e= and an interleaved A/A control. It covers
+ordinary movement, not stalled filesystem latency. Formatting, clippy,
+link-focused tests and the full workspace tests passed on the branch tip.
+
+The review fix =54cf8c5b= shares the lexical selector and identity proof
+between activation and the worker classifier. The authored-base and alias
+snapshot cases share their fixture and bounded polling primitive. Formatting,
+clippy, focused link and identity tests, and full workspace tests pass on
+the rebased tip. The earlier fast guard measured =47943206=, before this
+fixture and classifier consolidation.
+
+** Review 2026-10-29
+:PROPERTIES:
+:ID: org:01a18a39-9620-707b-8f0d-ef44cbb47fe9
+:ADDED: [2026-10-29 Thu 17:33]
+:END:
+Fix first: =47943206=; two P2 duplication defects.
+
+1. P2: =needs_file_identity= at
+   [[file-rev:47943206:src/tui/link_activation.rs][link_activation.rs]], lines 211-216,
+   repeats the file-prefix/selector split, parent-relative candidate construction
+   and empty-or-equal identity decision in
+   [[file-rev:47943206:src/target_selection.rs][internal_link]], lines 352-357.
+   The accepted plan requires one owner for this lexical proof. Extract the
+   existing file-branch parsing/proof into a shared pure classifier/helper and
+   use it from UI admission and the worker classifier. Keep canonicalization
+   only on the existing worker route; do not add another resolver or grammar.
+2. P2: The physical-alias regression at
+   [[file-rev:47943206:src/tui/link_activation/base_directory_tests.rs][activation tests]], lines 185-254,
+   copies the resource/document/navigation setup, completion polling, admission
+   and prepared landing from =authored_same_file_follow_uses_captured_text_after_disk_change=,
+   lines 4-81. Extend that snapshot fixture with authored and physical-alias
+   cases, retaining the real activation entry point, UI-thread counter and
+   distinct landing assertions. Reuse the shared polling helper rather than
+   another copy of the deadline/sleep loop. Preserve the existing deterministic
+   capture-before-disk-change proof and authored-base coverage.
+
+The functional routing is correct on inspection. Unproved identities defer to
+link_transaction's existing worker resolution, retaining PreparedContext and
+OriginGuard before the same prepared landing. Proved lexical identity returns
+before canonicalization; ordinary dispatch adds no filesystem call. No new
+worker resolver or same-file landing path was added. Authored-base and external
+handoff behavior remains unchanged.
+
+Restoring main's activation file while retaining the canonicalization probe
+makes the physical-origin regression fail with one UI-thread probe instead of
+zero. The restored candidate passes activation, target-selection and link
+resolution checks, including the alias's retained-snapshot landing. Formatting
+and diff checks pass. All temporary source edits were removed.
+
+The recorded fast guard compares clean =d328026b= and =47943206= arms on core
+17 with kernel waits and an interleaved null. Every case passes and the recorded
+ratios support ordinary-motion non-regression. This does not measure stalled
+filesystem latency; no measurements were rerun.
+
+Private-terminal checks at 100 and 54 columns follow the symlink selector in
+place, confirm the origin buffer remains current and operate on the destination
+heading, then follow the other-file selector and return. Fresh sessions at both
+widths show the expected destinations, fold marks and readable modelines.
+All screenshots were opened; the private viewer and server are stopped.
+Reviewer scratch artifacts were removed.
