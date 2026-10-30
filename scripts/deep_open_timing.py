@@ -17,9 +17,14 @@ it is 0. A frame may show the target before it is styled; styled_ms is the
 acceptance number. Arms are interleaved round by round and each round uses a
 fresh state directory, so every launch is cold.
 
-Fixtures come from Git, written under --root: big.rs is src/tui/source_view.rs
-at FIXTURE_REV, huge.rs is four copies of it, and mode.rs is src/mode.rs at
-MODE_REV, a small file whose startup should be near the non-TTY peek time.
+Fixtures come from Git, written under --root (default: deep-open-timing in the
+fixture directory, ~/.cache/org-view-fixtures or OV_FIXTURE_CACHE): big.rs is
+src/tui/source_view.rs at FIXTURE_REV, huge.rs is four copies of it, and mode.rs
+is src/mode.rs at MODE_REV, a small file whose startup should be near the
+non-TTY peek time. They are written only when a file or the fixtures.json stamp
+is missing or names other revisions; a run that finds them writes nothing
+there. Per-run home directories go under OV_PERF_CACHE (default
+~/.cache/org-view) in tmp/ and are removed after each run.
 
 Needs pyte; run it through the repository's Nix Python, for example:
 
@@ -34,6 +39,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 from pathlib import Path
 import shutil
 import statistics
@@ -41,6 +47,7 @@ import subprocess
 import tempfile
 import time
 
+import fixture_cache
 from interaction_latency_check import TimingViewer
 from interaction_stats_check import wait_dump
 
@@ -60,15 +67,32 @@ CASES = (
 ACCEPTANCE = ("deep15k", "deep61k")
 
 
+FIXTURE_NAMES = ("big.rs", "huge.rs", "mode.rs")
+STAMP_NAME = "fixtures.json"
+
+
 def fixtures(root: Path) -> None:
+    """Write the fixture files under ROOT only when missing or stamped for other revisions."""
+    stamp = {"FIXTURE_REV": FIXTURE_REV, "FIXTURE_PATH": FIXTURE_PATH, "MODE_REV": MODE_REV}
+    stamp_path = root / STAMP_NAME
+    try:
+        found = json.loads(stamp_path.read_text()) == stamp
+    except (OSError, ValueError):
+        found = False
+    if found and all((root / name).is_file() for name in FIXTURE_NAMES):
+        return
     repo = Path(__file__).resolve().parent.parent
     text = subprocess.run(["git", "-C", str(repo), "show", f"{FIXTURE_REV}:{FIXTURE_PATH}"],
                           check=True, capture_output=True).stdout
-    (root / "big.rs").write_bytes(text)
-    (root / "huge.rs").write_bytes(text * 4)
     mode = subprocess.run(["git", "-C", str(repo), "show", f"{MODE_REV}:src/mode.rs"],
                           check=True, capture_output=True).stdout
-    (root / "mode.rs").write_bytes(mode)
+    root.mkdir(parents=True, exist_ok=True)
+    contents = {"big.rs": text, "huge.rs": text * 4, "mode.rs": mode,
+                STAMP_NAME: (json.dumps(stamp, indent=2) + "\n").encode()}
+    for name, data in contents.items():  # the stamp is last: it vouches for the files
+        temporary = root / f".{name}.{os.getpid()}.tmp"
+        temporary.write_bytes(data)
+        os.replace(temporary, root / name)
 
 
 def styled_row(view: TimingViewer, keyword: str, name: str) -> tuple[bool, bool]:
@@ -135,8 +159,18 @@ def stage_spans(report: dict) -> list[list]:
 
 def run_case(binary: Path, root: Path, case: tuple, timeout: float,
              stages: bool = False, settle_ms: float = 0) -> dict:
+    scratch = Path(os.environ.get("OV_PERF_CACHE", Path.home() / ".cache/org-view")) / "tmp"
+    scratch.mkdir(parents=True, exist_ok=True)
+    home = Path(tempfile.mkdtemp(prefix=f"{case[0]}-", dir=scratch))
+    try:
+        return run_case_in(binary, root, case, timeout, stages, settle_ms, home)
+    finally:
+        shutil.rmtree(home, ignore_errors=True)
+
+
+def run_case_in(binary: Path, root: Path, case: tuple, timeout: float, stages: bool,
+                settle_ms: float, home: Path) -> dict:
     name, width, arguments, keyword, target = case
-    home = Path(tempfile.mkdtemp(prefix=f"{name}-", dir=root))
     result = {"case": name, "target_ms": None, "styled_ms": None, "rss_kb": None,
               "frames_before_target": 0}
     with TimingViewer(binary, [], width, home, arguments=[a.replace("{}", str(root)) for a in arguments],
@@ -172,7 +206,6 @@ def run_case(binary: Path, root: Path, case: tuple, timeout: float,
             result["stages"] = stage_spans(report)
         if result["styled_ms"] is None:
             result["screen"] = view.text()
-    shutil.rmtree(home, ignore_errors=True)
     return result
 
 
@@ -184,7 +217,7 @@ def main() -> None:
     parser.add_argument("--cases", default=",".join(c[0] for c in CASES),
                         help="comma-separated case names")
     parser.add_argument("--root", type=Path,
-                        default=Path.home() / ".cache/org-view/deep-open-timing")
+                        default=fixture_cache.root() / "deep-open-timing")
     parser.add_argument("--timeout", type=float, default=20.0)
     parser.add_argument("--jsonl", type=Path, help="append every run as one JSON line")
     parser.add_argument("--stages", action="store_true",

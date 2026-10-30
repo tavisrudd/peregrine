@@ -62,8 +62,9 @@ arms, when an arm has no scroll results for a case, or when a scroll run
 fails, or a picker run misses its final selection/preview, unless
 ``--allow-diff`` is given. Receipts, raw rows and the generated
 synthetic document go to ``~/.cache/org-view/ab/<stamp>-<label>/``; the corpus
-copies that runs read go to ``~/.cache/org-view/ab-corpus/<digest>/``, shared
-by every receipt of the same corpus (see ``prepare_corpus``).
+copies that runs read go to ``ab-corpus/<digest>/`` in the fixture directory
+(``~/.cache/org-view-fixtures``, or ``OV_FIXTURE_CACHE``), written only when
+missing and shared by every receipt of the same corpus (see ``prepare_corpus``).
 """
 
 from __future__ import annotations
@@ -96,7 +97,9 @@ import unittest
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
+sys.path.insert(0, str(REPO / "scripts"))
 from bench import source_heavy_fixture  # noqa: E402
+import fixture_cache  # noqa: E402
 
 CACHE = Path(os.environ.get("OV_PERF_CACHE", Path.home() / ".cache/org-view"))
 EVENTS = "instructions:u,instructions:k,cycles,branches,branch-misses,page-faults,minor-faults"
@@ -177,7 +180,7 @@ def percentiles(values: list[float]) -> dict | None:
 def prepare_picker_corpus(files: int, lines: int) -> tuple[Path, str]:
     """Deterministic filenames and body markers distinguish a candidate from its preview."""
     digest = hashlib.sha256(f"picker-v3 files={files} lines={lines}".encode()).hexdigest()
-    layout = CACHE / "ab-corpus" / digest[:16]
+    layout = fixture_cache.root() / "ab-corpus" / digest[:16]
     root = layout / "f"
     if not root.exists():
         layout.parent.mkdir(parents=True, exist_ok=True)
@@ -609,7 +612,7 @@ class PickerTests(unittest.TestCase):
 
         CACHE.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=CACHE) as directory, \
-                patch(__name__ + ".CACHE", Path(directory)):
+                patch.dict(os.environ, {"OV_FIXTURE_CACHE": directory}):
             root, digest = prepare_picker_corpus(2, 1)
             self.assertEqual(root.name, "f")
             layout_key = hashlib.sha256(b"picker-v3 files=2 lines=1").hexdigest()
@@ -758,7 +761,8 @@ def layout_dir(layout: int) -> str:
 
 def prepare_corpus(docs: list[Path], blocks: int, out: Path, layouts: int) -> tuple[Path, list[dict]]:
     """Write each document at N (one copy) and 2N (two copies) under every
-    layout directory of ``CACHE/ab-corpus/<digest>``, named by the content.
+    layout directory of ``<fixture cache>/ab-corpus/<digest>``, named by the content.
+    Nothing is written when that directory exists.
 
     The input path, down to the length of each directory in it, moves the
     heap layout and with it the instruction count of one binary on one
@@ -776,7 +780,7 @@ def prepare_corpus(docs: list[Path], blocks: int, out: Path, layouts: int) -> tu
     for doc, content in zip(docs, contents):
         digest.update(f"{doc.name}\n{len(content)}\n".encode())
         digest.update(content)
-    root = CACHE / "ab-corpus" / digest.hexdigest()[:16]
+    root = fixture_cache.root() / "ab-corpus" / digest.hexdigest()[:16]
     staging = None
     if not root.exists():
         root.parent.mkdir(parents=True, exist_ok=True)

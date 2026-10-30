@@ -10,9 +10,13 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+import sys
 import unittest
 
-CACHE = Path.home() / ".cache/org-view/directory-trees"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import fixture_cache  # noqa: E402
+
+CACHE = fixture_cache.root() / "directory-trees"
 SCHEMA = 3
 WIDE_SIBLINGS = 64
 DEEP_DEPTH = 40
@@ -168,6 +172,7 @@ def prepare_cached(file_count: int, cache: Path = CACHE) -> dict:
     if root.is_dir() and manifest_path.is_file():
         manifest = json.loads(manifest_path.read_text())
         if manifest.get("digest") == digest and manifest.get("accepted_files") == file_count:
+            manifest = _located(manifest, root)
             _verify_cached(root, file_count, directories, files, manifest)
             return manifest
         raise RuntimeError(f"content-addressed fixture manifest mismatch: {manifest_path}")
@@ -184,15 +189,20 @@ def prepare_cached(file_count: int, cache: Path = CACHE) -> dict:
         if staging.exists():
             shutil.rmtree(staging)
     if manifest_path.is_file():
-        manifest = json.loads(manifest_path.read_text())
-        manifest["root"] = str(root.resolve())
-        manifest["invocation_dir"] = str((root / "wide" / "w00").resolve())
-        manifest["source"] = str((root / "source.org").resolve())
-        manifest["preview"] = str((root / "000-preview.org").resolve())
+        manifest = _located(json.loads(manifest_path.read_text()), root)
         manifest_path.write_text(json.dumps(manifest, indent=2) + "\n")
         _verify_cached(root, file_count, directories, files, manifest)
         return manifest
     raise RuntimeError(f"content-addressed fixture could not be prepared: {root}")
+
+
+def _located(manifest: dict, root: Path) -> dict:
+    """The manifest with its absolute paths set for where ROOT is now, so a
+    fixture directory that was moved or copied still verifies; nothing is written."""
+    return {**manifest, "root": str(root.resolve()),
+            "invocation_dir": str((root / "wide" / "w00").resolve()),
+            "source": str((root / "source.org").resolve()),
+            "preview": str((root / "000-preview.org").resolve())}
 
 
 def _verify_cached(root: Path, file_count: int, directories: list[str],
@@ -221,9 +231,7 @@ def _verify_cached(root: Path, file_count: int, directories: list[str],
 
 class FixtureTests(unittest.TestCase):
     def test_cached_fixture_has_exact_topology_and_content(self):
-        scratch = CACHE.parent / "scratch"
-        scratch.mkdir(parents=True, exist_ok=True)
-        with tempfile.TemporaryDirectory(dir=scratch) as temporary:
+        with tempfile.TemporaryDirectory(prefix="directory-tree-test-") as temporary:
             cache = Path(temporary)
             manifest = prepare_cached(1_000, cache)
             again = prepare_cached(1_000, cache)

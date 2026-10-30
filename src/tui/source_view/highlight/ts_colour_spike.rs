@@ -7,7 +7,7 @@
 //!
 //! ```sh
 //! # every measurement on one file, viewport at line 60,892 (1-based)
-//! OV_C631_FILE=~/.cache/org-view/deep-open-timing/huge.rs OV_C631_LINE=60892 \
+//! OV_C631_FILE=~/.cache/org-view-fixtures/deep-open-timing/huge.rs OV_C631_LINE=60892 \
 //!   scripts/guarded-cargo test --release c631_measure -- --ignored --nocapture
 //! # one cold first use in this process (run the test binary once per sample)
 //! OV_C631_COLD=ts-first ... c631_cold -- --ignored --nocapture
@@ -1265,8 +1265,7 @@ fn c635_approximate_chunks() {
 fn c636_one_parse() {
     let files: Vec<PathBuf> = std::env::var("OV_C636_FILES").map_or_else(
         |_| {
-            let dir = PathBuf::from(std::env::var("HOME").expect("HOME"))
-                .join(".cache/org-view/deep-open-timing");
+            let dir = crate::test_fixtures::deep_open_dir();
             let mut files: Vec<PathBuf> = ["mode.rs", "big.rs", "huge.rs"]
                 .iter()
                 .map(|name| dir.join(name))

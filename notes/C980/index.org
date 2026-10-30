@@ -112,3 +112,18 @@ card, or fold it into the rename commit if the rename starts first.
 3. Copy the existing stable fixtures across once, so no corpus is
    regenerated; leave the old copies for the user to delete.
 4. Update measurement.org.
+
+Result: the stable inputs now live in =~/.cache/org-view-fixtures= (override
+=OV_FIXTURE_CACHE=, read by the new =scripts/fixture_cache.py=): the
+=bench_ab.py= corpora, the directory trees and the deep-open source files.
+=deep_open_timing.py= writes its three files and a =fixtures.json= revision
+stamp atomically and only when one is missing or stale, and keeps its per-run
+homes under =tmp/= in the churn cache, removed after each run. The Rust
+harnesses share one test helper, =deep_open_dir= in =src/test_fixtures.rs=.
+The directory-tree manifest stored absolute paths, so a copied directory failed
+verification; the found path now computes them from the current location
+without writing. The existing corpora and trees were copied across once; the
+old copies are left for the user to delete. =scripts/test_fixture_cache.py=
+calls each preparer twice and compares a listing of paths, sizes and
+modification times, and it fails when a preparer rewrites a file. A real second
+run against the new directory produced an identical listing.

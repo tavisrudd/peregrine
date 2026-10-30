@@ -23,6 +23,23 @@ macro_rules! fixture {
 }
 pub(crate) use fixture;
 
+/// Directory of the pinned deep-open source fixtures (`big.rs`, `huge.rs`,
+/// `mode.rs`) that `scripts/deep_open_timing.py` writes when they are missing:
+/// `OV_ORACLE_DIR` if set, else `$OV_FIXTURE_CACHE/deep-open-timing`, else
+/// `$HOME/.cache/org-view-fixtures/deep-open-timing`.
+pub(crate) fn deep_open_dir() -> PathBuf {
+    if let Some(dir) = std::env::var_os("OV_ORACLE_DIR") {
+        return PathBuf::from(dir);
+    }
+    let cache = match std::env::var_os("OV_FIXTURE_CACHE").filter(|dir| !dir.is_empty()) {
+        Some(dir) => PathBuf::from(dir),
+        None => {
+            PathBuf::from(std::env::var_os("HOME").expect("HOME")).join(".cache/org-view-fixtures")
+        }
+    };
+    cache.join("deep-open-timing")
+}
+
 /// Cross-layer scanner, renderer and TAB drawer counterexample.
 pub(crate) const GENERIC_DRAWER_ITEMS: &str =
     "* H\n- outer\n  :PROPERTIES:\n  - inner\n    more\n    :END:\n    - after\n";

@@ -298,17 +298,12 @@ fn generated_rows_match_query() {
 }
 
 /// The oracle over the C631 and C633 files: the three deep-open fixtures
-/// (`OV_ORACLE_DIR`, default `~/.cache/org-view/deep-open-timing`) and five
+/// (`crate::test_fixtures::deep_open_dir`) and five
 /// repository sources, every 41 lines (`OV_ORACLE_STEP`).
 #[test]
 #[ignore = "oracle over large files; run in release"]
 fn generated_rows_match_query_sweep() {
-    let dir = std::env::var("OV_ORACLE_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(|_| {
-            PathBuf::from(std::env::var("HOME").expect("HOME"))
-                .join(".cache/org-view/deep-open-timing")
-        });
+    let dir = crate::test_fixtures::deep_open_dir();
     let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let mut files: Vec<PathBuf> = ["mode.rs", "big.rs", "huge.rs"]
         .iter()

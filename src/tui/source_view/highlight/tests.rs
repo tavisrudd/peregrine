@@ -1245,17 +1245,11 @@ fn the_shared_parse_outline_equals_the_outline_parse() {
     }
 }
 
-/// The same over the deep-open fixtures (`OV_ORACLE_DIR`, default
-/// `~/.cache/org-view/deep-open-timing`).
+/// The same over the deep-open fixtures (`crate::test_fixtures::deep_open_dir`).
 #[test]
 #[ignore = "large fixtures; run in release"]
 fn the_shared_parse_outline_equals_the_outline_parse_on_fixtures() {
-    let dir = std::env::var("OV_ORACLE_DIR")
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(|_| {
-            std::path::PathBuf::from(std::env::var("HOME").expect("HOME"))
-                .join(".cache/org-view/deep-open-timing")
-        });
+    let dir = crate::test_fixtures::deep_open_dir();
     for name in ["mode.rs", "big.rs", "huge.rs"] {
         let source = std::fs::read(dir.join(name)).unwrap();
         let (shared, parsed) = outlines(&source);

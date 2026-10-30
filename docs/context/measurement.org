@@ -107,8 +107,13 @@ syntax colours, and separately to the first frame showing the target text. Cases
 open line 15,103 of =src/tui/source_view.rs= at a pinned revision (desktop and
 phone widths), line 60,892 of four copies of it, a mid-file line, and a TTY
 =peek= of a small =src/mode.rs=. Fixtures are written from Git under
-=~/.cache/org-view/deep-open-timing=; several =--binary= arms interleave round by
-round, each launch with a fresh state directory. It prints per-run JSON and a
+=deep-open-timing/= in the fixture directory (=~/.cache/org-view-fixtures=, a
+real directory on the main disk; =OV_FIXTURE_CACHE= overrides it) and only when
+a file or the =fixtures.json= revision stamp is missing or stale; a run that
+finds them writes nothing there. The highlight oracle and spike tests read the
+same files by name (=OV_ORACLE_DIR= overrides the directory). Several =--binary=
+arms interleave round by round, each launch with a fresh state directory under
+=tmp/= in the churn cache (=OV_PERF_CACHE=), removed after the run. It prints per-run JSON and a
 median table. =--stages= asks each run for an interaction statistics dump after
 the styled frame and adds the startup's named stage spans and worker tasks, in
 milliseconds from launch, to its JSON. =--settle-ms N= then reads frames for N
@@ -721,10 +726,16 @@ core with the UI thread (=--scroll-cpus= widens it), so frames over budget in
 cold cases reflect that preemption on every arm. It writes =receipt.json=,
 =summary.txt=, raw rows and the generated synthetic document to
 =~/.cache/org-view/ab/<stamp>-<label>/=. The runs read corpus copies from
-=~/.cache/org-view/ab-corpus/<digest>/=, named by the content, so every
-receipt of the same corpus uses the same paths and receipts compare with
-each other. On the user's host the cache directory lives on an external SSD,
-so first reads of corpus copies, fixtures and retained binaries are slow
+=ab-corpus/<digest>/= in the fixture directory (=~/.cache/org-view-fixtures=,
+overridden by =OV_FIXTURE_CACHE=), named by the content, so every receipt of
+the same corpus uses the same paths and receipts compare with each other.
+The fixture directory holds the stable inputs (=ab-corpus/=,
+=directory-trees/=, =deep-open-timing/=) and a fixture is written only when
+it is not found; a run that finds its fixtures writes nothing there, which
+=scripts/test_fixture_cache.py= checks by comparing listings. Receipts,
+retained binaries and temporary homes stay in the churn cache
+(=OV_PERF_CACHE=, default =~/.cache/org-view=), which on the user's host
+lives on an external SSD, so first reads of retained binaries are slow
 until the page cache holds them; the discarded warm-up run covers this, and
 any other timing that reads from the cache warms it first; documents are keyed by their index and source path, so two
 documents with the same file name stay apart. The default corpus reads the frozen
@@ -1496,7 +1507,10 @@ selected route and shutdown. These are whole-command comparisons, not isolated
 directory-scan costs. The harness records viewer-process RSS/HWM at
 readiness milestones and after dismissing the picker overlay; that sample is
 diagnostic and does not prove that an allocator released memory. The fixture
-is reused with the host's normal filesystem cache; it does not flush caches.
+(=directory-trees/<digest>/= in the fixture directory, written only when
+missing, and verified against the directory's current location so it may be
+moved or copied) is reused with the host's normal filesystem cache; it does
+not flush caches.
 The receipt retains each arm's observations, paired control ratios, A/A-null
 ratios, load averages, fixture manifest and counter scope.
 
