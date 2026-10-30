@@ -73,7 +73,6 @@ Duplication found by the code volume audit of 2026-10-27 comes first,
 lowest risk to highest.
 
 
-- [[file:../C683/index.org][C683]] — Tree selection drifts to an earlier heading on a generated-buffer refresh.
 - [[file:../C771/index.org][C771]] — Focus gain skips the full repaint when the screen is intact.
 - [[file:../C684/index.org][C684]] — Tree show waits for an in-flight tree-width render.
 - [[file:../C694/index.org][C694]] — Stream the statistics dump straight into its file.

@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C683
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C680 follow-up: refresh_tree_cache maps the old byte offset, which moves when *interaction-stats* text regenerates
 :CREATED_BY: opus-5.5-medium
@@ -24,6 +24,9 @@ CLOCK: [2026-10-21 Wed 17:50]--[2026-10-21 Wed 17:51] => 0:01
 - Clock-out [2026-10-21 Wed 17:51]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Card state TODO → STARTED [2026-10-29 Thu 19:35]
+  Agent: opus-5.5-medium
+  Session-ID: 84be6448-81b9-4be4-a2f9-cd434ff66c9a
 :END:
 #+title: C683 — Tree selection drifts to an earlier heading on a generated-buffer refresh
 #+date: 2026-10-19
