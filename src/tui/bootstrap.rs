@@ -29,9 +29,10 @@ mod code_pages;
 // macOS and browser/WASI builds leave executable residency to their platform.
 
 /// Filesystem locations are captured in `cli::run` before dispatch.
-/// Runtime readers use these paths, never the environment.
+/// Application-owned path queries use these captures. The ignore dependency
+/// retains its documented live-environment exception for Git config discovery.
 pub(super) struct StartupPaths {
-    home: Option<PathBuf>,
+    shared: std::sync::Arc<crate::paths::StartupPaths>,
     pub(super) config_dir: Option<PathBuf>,
     pub(super) state_dir: Option<PathBuf>,
     pub(super) faces_file: Option<(PathBuf, bool)>,
@@ -40,15 +41,23 @@ pub(super) struct StartupPaths {
 impl StartupPaths {
     fn capture(mut var: impl FnMut(&str) -> Option<std::ffi::OsString>) -> Self {
         let home = var("HOME").map(PathBuf::from);
+        // Match ignore's home resolution, including the account fallback.
+        #[allow(deprecated)]
+        let git_home = std::env::home_dir();
+        let shared = std::sync::Arc::new(crate::paths::StartupPaths::new(
+            home,
+            git_home.as_deref(),
+            &mut var,
+        ));
         let config_dir = var("XDG_CONFIG_HOME")
             .filter(|value| !value.is_empty())
             .map(PathBuf::from)
-            .or_else(|| home.as_ref().map(|home| home.join(".config")))
+            .or_else(|| shared.home.as_ref().map(|home| home.join(".config")))
             .map(|dir| dir.join("org-view"));
         let state_dir = var("XDG_STATE_HOME")
             .filter(|value| !value.is_empty())
             .map(PathBuf::from)
-            .or_else(|| home.as_ref().map(|home| home.join(".local/state")))
+            .or_else(|| shared.home.as_ref().map(|home| home.join(".local/state")))
             .map(|dir| dir.join("org-view"));
         let faces_file = var("OV_FACES")
             .filter(|value| !value.is_empty())
@@ -59,7 +68,7 @@ impl StartupPaths {
                     .map(|dir| (dir.join("faces.toml"), false))
             });
         Self {
-            home,
+            shared,
             config_dir,
             state_dir,
             faces_file,
@@ -119,7 +128,7 @@ impl Environment {
         ENVIRONMENT.get_or_init(|| {
             let paths = StartupPaths::capture(|name| std::env::var_os(name));
             let mut environment = Self::from_environment(paths, |name| std::env::var_os(name));
-            crate::paths::capture_startup_home(environment.paths.home.clone());
+            crate::paths::capture_startup_paths(std::sync::Arc::clone(&environment.paths.shared));
             environment.pool_affinity_error =
                 crate::worker::capture_pool_affinity(environment.pool_affinity)
                     .err()
@@ -158,7 +167,11 @@ impl Environment {
         let zoxide = std::sync::Arc::new(super::zoxide::Settings::from_environment(
             |name| {
                 if name == "HOME" {
-                    paths.home.as_ref().map(|home| home.as_os_str().to_owned())
+                    paths
+                        .shared
+                        .home
+                        .as_ref()
+                        .map(|home| home.as_os_str().to_owned())
                 } else {
                     var(name)
                 }

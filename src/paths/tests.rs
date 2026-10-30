@@ -1,4 +1,4 @@
-use super::{capture_startup_home, home_dir, home_relative_path, DirectoryPathLabel};
+use super::{capture_startup_paths, home_dir, home_relative_path, DirectoryPathLabel};
 use std::{path::PathBuf, process::Command};
 
 #[test]
@@ -6,7 +6,11 @@ fn shared_home_capture_includes_absence_and_leaves_the_child_environment_real() 
     const MARKER: &str = "OV_STARTUP_HOME_TEST";
     if let Ok(case) = std::env::var(MARKER) {
         if case != "fallback" {
-            capture_startup_home((case == "captured").then(|| PathBuf::from("/captured-home")));
+            capture_startup_paths(std::sync::Arc::new(super::StartupPaths::new(
+                (case == "captured").then(|| PathBuf::from("/captured-home")),
+                None,
+                |_| None,
+            )));
         }
         let expected = match case.as_str() {
             "captured" => Some(Path::new("/captured-home")),
@@ -396,4 +400,25 @@ fn duplicate_ids_prefer_the_one_git_tracked_copy_silently() {
             Some("Duplicate ID in 2 files; opened first.org".into())
         )
     );
+}
+
+#[test]
+fn git_config_candidates_preserve_empty_variables_and_home_fallback() {
+    use super::StartupPaths;
+    let home = std::path::Path::new("/account");
+    for value in [None, Some(std::ffi::OsString::new())] {
+        assert_eq!(
+            StartupPaths::new(None, Some(home), |_| value.clone()).git_config,
+            [
+                None,
+                Some(home.join(".gitconfig")),
+                Some(home.join(".config/git/config")),
+                Some("/etc/gitconfig".into()),
+            ]
+        );
+        assert_eq!(
+            StartupPaths::new(None, None, |_| value.clone()).git_config,
+            [None, None, None, Some("/etc/gitconfig".into())]
+        );
+    }
 }

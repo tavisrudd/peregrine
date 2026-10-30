@@ -1300,6 +1300,13 @@ depth limit or not scanned yet; Enter still opens it. Below a partly listed
 directory, `N unlisted` counts its known omitted children, and `? unlisted` marks
 contents that a scan limit or read error left incomplete. Partial scans are
 marked separately.
+
+Global Git excludes discovery skips a scan's global rules if a candidate
+configuration file is not regular, exceeds 1 MiB, or has an inspection error
+other than absence. The listing remains usable and records incomplete discovery. Ordinary configuration
+lookup keeps the `ignore` dependency's behavior. This metadata gate cannot
+prevent replacement or growth between inspection and the dependency's read.
+
 When a search's results fit the window, they show as an ordinary tree with
 each directory on its own row. When they do not, a directory that does not
 match itself and holds a single match (or a single path to matches) shares

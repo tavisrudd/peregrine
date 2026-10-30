@@ -1,5 +1,51 @@
 use super::*;
 
+#[test]
+fn config_admission_checks_cancellation_between_probes() {
+    super::super::tests::assert_cancelled_when(|permit, cancel| {
+        let tree = super::super::tests::Tree::new();
+        tree.file("config");
+        let path = tree.0.join("config");
+        let mut cancel = Some(cancel);
+        let mut probes = 0;
+        let result = admit_git_config([path.as_path(); 4], permit, |path| {
+            probes += 1;
+            cancel.take().unwrap()();
+            std::fs::metadata(path)
+        });
+        assert_eq!(probes, 1);
+        result.unwrap_err().to_string() == "cancelled"
+    });
+}
+
+#[test]
+fn config_admission_preserves_typed_limits_and_missing_file_policy() {
+    let tree = super::super::tests::Tree::new();
+    let path = tree.0.join("config");
+    let permit = WorkerPermit::for_test();
+    let check = |path: &Path| admit_git_config([path], &permit, |path| std::fs::metadata(path));
+    assert!(check(&path).is_ok());
+    let file = std::fs::File::create(&path).unwrap();
+    file.set_len(SIDECAR_BYTES as u64).unwrap();
+    assert!(check(&path).is_ok());
+    file.set_len(SIDECAR_BYTES as u64 + 1).unwrap();
+    let error = check(&path).unwrap_err();
+    assert!(matches!(
+        crate::loading::snapshot_error(&error),
+        Some(crate::loading::SnapshotError::TooLarge)
+    ));
+    let error = check(&tree.0).unwrap_err();
+    assert!(matches!(
+        crate::loading::snapshot_error(&error),
+        Some(crate::loading::SnapshotError::NotRegular(_))
+    ));
+    let error = admit_git_config([path.as_path()], &permit, |_| {
+        Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied))
+    })
+    .unwrap_err();
+    assert_eq!(error.kind(), std::io::ErrorKind::PermissionDenied);
+}
+
 /// Matching the rest of a path after `relative_start` with rules rooted
 /// at `.` gives what the crate's own root stripping gave for rules rooted
 /// at the directory, also for spellings no scan produces.

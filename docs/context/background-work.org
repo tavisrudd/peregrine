@@ -85,7 +85,31 @@ Directory scans and project listings read ignore rules and listing sidecars
 through the shared bounded regular-file snapshot on their worker. Each sidecar
 is limited to 1 MiB; oversized files are rejected. Ignore compilation and
 include entry probes check the worker permit between entries. Git configuration
-path discovery remains owned by the ignore dependency.
+path discovery remains owned by the ignore dependency. Before discovery,
+[[file-rev:363e3c89:src/directory/ignore_rules.rs][Rules]] stats every potential
+Git config input under the scan permit using captured
+[[file-rev:363e3c89:src/paths.rs][startup paths]]. Environment and the neutral
+path owner share one immutable capture. A nonregular,
+oversized (over 1 MiB) or otherwise unadmittable input skips global excludes
+for that scan and enters the existing unreadable-discovery accounting, including
+when there is no ancestor frame. Missing inputs remain harmless. The selected
+excludes file still uses the shared bounded snapshot reader.
+
+The dependency's live environment reads are a recorded pre-existing exception:
+the gate uses startup-captured candidates while the crate reads the same
+variables live. The viewer never changes them after startup, so they agree.
+A future divergence could leave a candidate ungated. Configuration can also
+grow or be replaced between stat and open; the dependency's subsequent read
+has no hard byte bound or cooperative cancellation. Admission does not remove
+these environment and filesystem races. An isolated fixture compares captured
+and consulted input sets using distinct excludes-file markers in controlled
+HOME, global and XDG locations, including empty and unset overrides. The
+system override stays inside the fixture. Default system and account-home
+fallback retain only one-way checks because the fixture cannot isolate them.
+A future ignore crate adding inputs outside the controlled locations would
+not be caught by this observation. Re-check parity when the ignore version
+changes; the fixture pins the tested version to require that review. Parsing,
+precedence and include behavior remain with the dependency.
 
 * Modules
 Ordinary =Retired= values share one retirement drain. Enqueue and the drain's

@@ -122,6 +122,8 @@ pub(super) struct Rules {
     enabled: bool,
     frames: Vec<Frame>,
     global: Gitignore,
+    /// Retain the typed admission failure even when no ancestor frame exists.
+    global_rejection: Option<std::io::Error>,
     /// The canonical scan root, kept only when its spelling differs from the
     /// facts root and some rules above the root need it.
     canonical_root: Option<PathBuf>,
@@ -136,6 +138,7 @@ impl Rules {
             enabled: !no_ignore,
             frames: Vec::new(),
             global: Gitignore::empty(),
+            global_rejection: None,
             canonical_root: None,
             root_frame: FrameRef(None),
             probe: PathBuf::new(),
@@ -146,8 +149,15 @@ impl Rules {
         // The walker matched the global file relative to the process working
         // directory and ignored it when that is unknown.
         if let Ok(cwd) = std::env::current_dir() {
-            if let Some(path) = ignore::gitignore::gitconfig_excludes_path() {
-                rules.global = load_file(&path, &cwd, &mut false, permit);
+            match global_excludes_path(permit) {
+                Ok(Some(path)) => rules.global = load_file(&path, &cwd, &mut false, permit),
+                Ok(None) => {}
+                Err(error) => {
+                    if permit.check().is_err() {
+                        return rules;
+                    }
+                    rules.global_rejection = Some(error);
+                }
             }
         }
         // Without a canonical root the walker added no parent rules at all.
@@ -179,11 +189,12 @@ impl Rules {
         self.root_frame
     }
 
-    /// Whether an ancestor's ignore files reported an error.
+    /// Whether global config admission or an ancestor's ignore files failed.
     pub(super) fn inherited_error(&self, frame: FrameRef) -> bool {
-        frame
-            .0
-            .is_some_and(|index| self.frames[index as usize].error_below)
+        self.global_rejection.is_some()
+            || frame
+                .0
+                .is_some_and(|index| self.frames[index as usize].error_below)
     }
 
     /// Whether visits read ignore files at all; without, a directory's frame
@@ -291,8 +302,54 @@ impl Rules {
     }
 }
 
-/// Maximum bytes retained from one rule or repository sidecar.
+/// Byte budget for rule/sidecar snapshots and Git config metadata admission.
 const SIDECAR_BYTES: usize = 1024 * 1024;
+
+fn global_excludes_path(permit: &WorkerPermit) -> std::io::Result<Option<PathBuf>> {
+    // Startup capture authorizes configuration I/O. Pre-startup callers have
+    // no admitted global rules; normal CLI dispatch always captures first.
+    let Some(paths) = crate::paths::startup_paths() else {
+        return Ok(None);
+    };
+    admit_git_config(
+        paths.git_config.iter().flatten().map(PathBuf::as_path),
+        permit,
+        |path| std::fs::metadata(path),
+    )?;
+    // The dependency reads the environment live; the viewer never changes it
+    // after startup. Diverging variables or replacement/growth after admission
+    // can still bypass this gate. This is not a bounded snapshot transaction.
+    let path = ignore::gitignore::gitconfig_excludes_path();
+    permit.check().map_err(std::io::Error::other)?;
+    Ok(path)
+}
+
+/// Metadata admission only: all actual configuration parsing stays in ignore.
+fn admit_git_config<'a>(
+    paths: impl IntoIterator<Item = &'a Path>,
+    permit: &WorkerPermit,
+    mut metadata: impl FnMut(&Path) -> std::io::Result<std::fs::Metadata>,
+) -> std::io::Result<()> {
+    use crate::loading::SnapshotError;
+    use std::io::{Error, ErrorKind};
+    for path in paths {
+        permit.check().map_err(Error::other)?;
+        let info = match metadata(path) {
+            Ok(info) => info,
+            Err(error) if error.kind() == ErrorKind::NotFound => continue,
+            Err(error) => return Err(error),
+        };
+        if !info.is_file() {
+            return Err(Error::other(SnapshotError::NotRegular(
+                "Git configuration is not a regular file".to_owned(),
+            )));
+        }
+        if info.len() > SIDECAR_BYTES as u64 {
+            return Err(Error::other(SnapshotError::TooLarge));
+        }
+    }
+    permit.check().map_err(Error::other)
+}
 
 /// Compile a bounded rule file; the caller supplies the matcher root.
 fn load_file(path: &Path, root: &Path, error: &mut bool, permit: &WorkerPermit) -> Gitignore {

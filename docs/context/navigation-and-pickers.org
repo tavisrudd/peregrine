@@ -329,7 +329,11 @@ window owners.
   compiled once per scan (=src/directory/ignore_rules.rs=) and worker-prepared
   Orderless summaries. Policy excludes hidden, ignored and known junk entries;
   summaries retain ancestor context and distinguish omission from incomplete
-  discovery.
+  discovery. Git config inputs receive a worker-side regular-file and 1 MiB
+  metadata gate before the dependency discovers global excludes. Rejected
+  discovery uses the existing unreadable accounting; environment agreement and
+  stat/open race limits are recorded in the
+  [[file-rev:363e3c89:docs/context/background-work.org][worker context]].
 - [[file-rev:bc499f40:src/directory/query.rs][src/directory/query.rs]]: immutable file and content query facts, prepared
   independently of window geometry and selection.
 - [[file-rev:42da4454:src/directory/content.rs][src/directory/content.rs]]: bounded scoped ripgrep prefiltering, shared-predicate
@@ -753,6 +757,11 @@ retain kernel waiting; this fact does not change polling or adoption.
   (kind, file and revision or buffer name, mode, line, heading) that the
   planned kill ring (C391) keeps with each copy.
 - =src/paths.rs=: display paths and input resolution, including the =rg= Org ID lookup.
+  Its immutable =StartupPaths= holds captured home and Git config candidates.
+  Environment retains the same Arc that the neutral startup path owner exposes;
+  directory rules consume it without importing the TUI. Before startup capture,
+  callers have no admitted global rules. The home-display helper retains its
+  existing pre-startup HOME fallback, including captured absence afterward.
   =DirectoryPathLabel= prepares home-relative directory text with a proved project
   component span and basename correspondence; it performs no project discovery.
   =file_listing_command= supplies the shared file-picker/query discovery policy:

@@ -80,13 +80,24 @@ impl Drop for Tree {
 }
 
 fn assert_cancelled(operation: impl FnOnce(&WorkerPermit) -> bool + Send + 'static) {
+    assert_cancelled_when(move |permit, cancel| {
+        cancel();
+        operation(permit)
+    });
+}
+
+pub(super) fn assert_cancelled_when(
+    operation: impl FnOnce(&WorkerPermit, Box<dyn FnOnce()>) -> bool + Send + 'static,
+) {
     let (started_tx, started_rx) = std::sync::mpsc::channel();
     let (release_tx, release_rx) = std::sync::mpsc::channel();
     let (result_tx, result_rx) = std::sync::mpsc::channel();
     let job = crate::worker::WorkerJob::spawn("directory cancellation test", move |permit| {
-        started_tx.send(()).unwrap();
-        release_rx.recv().unwrap();
-        result_tx.send(operation(permit)).unwrap();
+        let cancel = Box::new(move || {
+            started_tx.send(()).unwrap();
+            release_rx.recv().unwrap();
+        });
+        result_tx.send(operation(permit, cancel)).unwrap();
         Ok(())
     });
     started_rx
@@ -1936,16 +1947,40 @@ fn content_excerpts_align_with_a_responsive_gap_and_unicode_match_offsets() {
 
 #[test]
 fn fifo_ignore_does_not_block_directory_scan() {
-    use std::os::unix::fs::OpenOptionsExt;
     let tree = Tree::new();
     tree.file("visible.rs");
     let fifo = tree.0.join(".gitignore");
     crate::loading::fifo(&fifo);
-    let root = tree.0.clone();
+    scan_with_fifo(&tree.0, &fifo);
+    #[cfg(not(target_os = "wasi"))]
+    with_global_configs(
+        "directory::tests::fifo_ignore_does_not_block_directory_scan",
+        |tree, candidates| {
+            for path in candidates {
+                fs::remove_file(path).unwrap();
+                crate::loading::fifo(path);
+                let facts = scan_with_fifo(&tree.0, path);
+                assert!(facts.unreadable_directories > 0);
+                assert!((1..facts.len()).any(|entry| facts.label(entry) == "visible.rs"));
+                fs::remove_file(path).unwrap();
+                fs::write(path, "").unwrap();
+            }
+        },
+    );
+}
+
+fn scan_with_fifo(root: &Path, fifo: &Path) -> Facts {
+    use std::os::unix::fs::OpenOptionsExt;
+    let root = root.to_owned();
     let (send, recv) = std::sync::mpsc::channel();
     let job = crate::worker::WorkerJob::spawn("fifo ignore scan", move |permit| {
-        send.send(Facts::scan(&root, Policy::default(), Limits::default(), permit).is_ok())
-            .unwrap();
+        send.send(Facts::scan(
+            &root,
+            Policy::default(),
+            Limits::default(),
+            permit,
+        ))
+        .unwrap();
         Ok(())
     });
     let result = recv.recv_timeout(std::time::Duration::from_secs(3));
@@ -1957,7 +1992,7 @@ fn fifo_ignore_does_not_block_directory_scan() {
             if let Ok(writer) = fs::OpenOptions::new()
                 .write(true)
                 .custom_flags(libc::O_NONBLOCK)
-                .open(&fifo)
+                .open(fifo)
             {
                 drop(writer);
                 break;
@@ -1976,7 +2011,7 @@ fn fifo_ignore_does_not_block_directory_scan() {
     } else {
         drop(job);
     }
-    assert!(result.expect("FIFO blocked the directory scan"));
+    result.expect("FIFO blocked the directory scan").unwrap()
 }
 
 #[test]
@@ -1991,4 +2026,193 @@ fn oversized_ignore_file_is_not_applied() {
     .unwrap();
     let facts = tree.facts();
     assert!((1..facts.len()).any(|entry| facts.label(entry) == "visible.rs"));
+    #[cfg(not(target_os = "wasi"))]
+    with_global_configs(
+        "directory::tests::oversized_ignore_file_is_not_applied",
+        |tree, candidates| {
+            let excludes = tree.0.join("rules");
+            fs::write(&excludes, "visible.rs\n").unwrap();
+            let config = format!("[core]\nexcludesFile = {}\n", excludes.display());
+            let check = |hidden, rejected| {
+                let rules = ignore_rules::Rules::load(&tree.0, false, &WorkerPermit::for_test());
+                assert_eq!(rules.inherited_error(Default::default()), rejected);
+                let facts = tree.facts();
+                assert_eq!(facts.unreadable_directories > 0, rejected);
+                assert_eq!(
+                    !(1..facts.len()).any(|entry| facts.label(entry) == "visible.rs"),
+                    hidden
+                );
+            };
+            // Each captured candidate must be a real dependency input: only it has
+            // a setting, so lookup must reach it through every earlier empty file.
+            for path in candidates {
+                fs::write(path, &config).unwrap();
+                assert_eq!(
+                    ignore::gitignore::gitconfig_excludes_path(),
+                    Some(excludes.clone())
+                );
+                check(true, false);
+                fs::OpenOptions::new()
+                    .write(true)
+                    .open(path)
+                    .unwrap()
+                    .set_len(1024 * 1024 + 1)
+                    .unwrap();
+                assert_eq!(
+                    ignore::gitignore::gitconfig_excludes_path(),
+                    Some(excludes.clone())
+                );
+                check(false, true);
+                fs::write(path, "").unwrap();
+            }
+            fs::write(&candidates[1], &config).unwrap();
+            fs::remove_file(&candidates[0]).unwrap();
+            symlink(&candidates[1], &candidates[0]).unwrap();
+            check(true, false);
+            fs::remove_file(&candidates[0]).unwrap();
+            for path in candidates {
+                fs::write(path, "").unwrap();
+            }
+            let fallback = candidates[2].parent().unwrap().join("ignore");
+            fs::write(&fallback, "visible.rs\n").unwrap();
+            assert_eq!(ignore::gitignore::gitconfig_excludes_path(), Some(fallback));
+            check(true, false);
+        },
+    );
+}
+
+/// Potential config locations inside the isolated fixture, independent of capture.
+#[cfg(not(target_os = "wasi"))]
+const CONFIG_LOCATIONS: &[&str] = &[
+    "global",
+    "home/.gitconfig",
+    "home/.config/git/config",
+    "xdg/git/config",
+    "system",
+];
+
+/// All Git configuration belongs to this process fixture, never the user's.
+#[cfg(not(target_os = "wasi"))]
+fn with_global_configs(test: &str, body: impl FnOnce(&Tree, &[PathBuf])) {
+    with_global_config_case(test, "set", body);
+}
+
+#[cfg(not(target_os = "wasi"))]
+fn with_global_config_case(test: &str, case: &str, body: impl FnOnce(&Tree, &[PathBuf])) {
+    let tree = Tree::new();
+    for name in CONFIG_LOCATIONS {
+        tree.file(name);
+        fs::write(tree.0.join(name), "").unwrap();
+    }
+    tree.file("scan/.git/keep");
+    tree.file("scan/visible.rs");
+    if !crate::test_fixtures::run_isolated(test, |command| {
+        command
+            .env("OV_CONFIG_FIXTURE", &tree.0)
+            .env("OV_CONFIG_CASE", case)
+            .env("HOME", tree.0.join("home"))
+            .env("GIT_CONFIG_SYSTEM", tree.0.join("system"))
+            .env("GIT_CONFIG_NOSYSTEM", "1");
+        match case {
+            "set" => {
+                command
+                    .env("GIT_CONFIG_GLOBAL", tree.0.join("global"))
+                    .env("XDG_CONFIG_HOME", tree.0.join("xdg"));
+            }
+            "empty" => {
+                command
+                    .env("GIT_CONFIG_GLOBAL", "")
+                    .env("XDG_CONFIG_HOME", "");
+            }
+            "unset" => {
+                command
+                    .env_remove("GIT_CONFIG_GLOBAL")
+                    .env_remove("XDG_CONFIG_HOME");
+            }
+            _ => unreachable!(),
+        }
+    }) {
+        return;
+    }
+    let root = PathBuf::from(std::env::var_os("OV_CONFIG_FIXTURE").unwrap());
+    crate::tui::capture_startup_environment();
+    let candidates: Vec<_> = crate::paths::startup_paths()
+        .unwrap()
+        .git_config
+        .iter()
+        .flatten()
+        .cloned()
+        .collect();
+    body(&Tree(root.join("scan")), &candidates);
+}
+
+#[cfg(not(target_os = "wasi"))]
+fn config_inputs_match(
+    captured: &std::collections::BTreeSet<PathBuf>,
+    consulted: &std::collections::BTreeSet<PathBuf>,
+) -> bool {
+    captured == consulted
+}
+
+#[cfg(not(target_os = "wasi"))]
+#[test]
+fn captured_config_inputs_match_dependency_in_both_directions() {
+    assert!(
+        include_str!("../../Cargo.lock").contains("name = \"ignore\"\nversion = \"0.4.33\"\n"),
+        "Recheck config-input parity when the ignore version changes"
+    );
+    let selected = std::env::var("OV_CONFIG_CASE").ok();
+    for case in ["set", "empty", "unset"] {
+        if selected.as_deref().is_some_and(|selected| selected != case) {
+            continue;
+        }
+        with_global_config_case(
+            "directory::tests::captured_config_inputs_match_dependency_in_both_directions",
+            case,
+            |tree, candidates| {
+                let root = tree.0.parent().unwrap();
+                let locations: Vec<_> = CONFIG_LOCATIONS
+                    .iter()
+                    .map(|name| root.join(name))
+                    .collect();
+                for path in &locations {
+                    fs::write(
+                        path,
+                        format!(
+                            "[core]\nexcludesFile = {}\n",
+                            path.with_extension("marker").display()
+                        ),
+                    )
+                    .unwrap();
+                }
+                let mut consulted = std::collections::BTreeSet::new();
+                while let Some(marker) = ignore::gitignore::gitconfig_excludes_path() {
+                    let Some(path) = locations
+                        .iter()
+                        .find(|path| path.with_extension("marker") == marker)
+                    else {
+                        break;
+                    };
+                    assert!(
+                        consulted.insert(path.clone()),
+                        "dependency returned a cleared marker"
+                    );
+                    fs::write(path, "").unwrap();
+                }
+                let captured = candidates.iter().cloned().collect();
+                assert!(
+                    config_inputs_match(&captured, &consulted),
+                    "{case}: captured {captured:?}, consulted {consulted:?}"
+                );
+                // A newly consulted input must invalidate a previous capture that
+                // lacks it. A one-way subset check incorrectly accepts this control.
+                let mut previous_capture = captured.clone();
+                previous_capture.remove(consulted.first().unwrap());
+                assert!(
+                    !config_inputs_match(&previous_capture, &consulted),
+                    "a consulted config input absent from capture was accepted"
+                );
+            },
+        );
+    }
 }

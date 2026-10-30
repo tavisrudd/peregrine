@@ -561,3 +561,34 @@ fn scroll_capability_rejects_unknown_transports_and_browser() {
         Some("WezTerm")
     ));
 }
+
+#[cfg(not(target_os = "wasi"))]
+#[test]
+fn git_config_capture_uses_account_home_when_home_is_absent() {
+    if !crate::test_fixtures::run_isolated(
+        "tui::bootstrap::tests::git_config_capture_uses_account_home_when_home_is_absent",
+        |command| {
+            command.env_remove("HOME").env_remove("XDG_CONFIG_HOME");
+        },
+    ) {
+        return;
+    }
+    // Match the dependency's account fallback, not StartupPaths' HOME field.
+    #[allow(deprecated)]
+    let home = std::env::home_dir();
+    let environment = super::Environment::capture();
+    let paths = &environment.paths;
+    assert!(std::ptr::eq(
+        paths.shared.as_ref(),
+        crate::paths::startup_paths().unwrap()
+    ));
+    assert!(paths.shared.home.is_none());
+    assert_eq!(
+        paths.shared.git_config[1],
+        home.as_ref().map(|home| home.join(".gitconfig"))
+    );
+    assert_eq!(
+        paths.shared.git_config[2],
+        home.map(|home| home.join(".config/git/config"))
+    );
+}

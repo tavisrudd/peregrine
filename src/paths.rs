@@ -12,16 +12,54 @@ use std::process::Command;
 use std::time::{Duration, Instant};
 use std::{env, fs};
 
-/// Includes captured absence; only pre-startup/isolated callers may consult HOME.
-static STARTUP_HOME: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
+/// One immutable startup path capture, shared with the environment owner.
+pub(crate) struct StartupPaths {
+    pub(crate) home: Option<PathBuf>,
+    pub(crate) git_config: [Option<PathBuf>; 4],
+}
 
-pub(crate) fn capture_startup_home(home: Option<PathBuf>) {
-    let _ = STARTUP_HOME.set(home);
+impl StartupPaths {
+    pub(crate) fn new(
+        home: Option<PathBuf>,
+        git_home: Option<&Path>,
+        mut var: impl FnMut(&str) -> Option<OsString>,
+    ) -> Self {
+        // Potential inputs in ignore's lookup order, including its fallbacks.
+        let global = var("GIT_CONFIG_GLOBAL").filter(|value| !value.is_empty());
+        let xdg = var("XDG_CONFIG_HOME")
+            .filter(|value| !value.is_empty())
+            .map(PathBuf::from)
+            .or_else(|| git_home.map(|home| home.join(".config")));
+        let system = var("GIT_CONFIG_SYSTEM")
+            .filter(|value| !value.is_empty())
+            .map_or_else(|| PathBuf::from("/etc/gitconfig"), PathBuf::from);
+        Self {
+            home,
+            git_config: [
+                global.map(PathBuf::from),
+                git_home.map(|home| home.join(".gitconfig")),
+                xdg.map(|xdg| xdg.join("git/config")),
+                Some(system),
+            ],
+        }
+    }
+}
+
+/// Includes captured absence; only pre-startup/isolated callers may consult HOME.
+static STARTUP_PATHS: std::sync::OnceLock<std::sync::Arc<StartupPaths>> =
+    std::sync::OnceLock::new();
+
+pub(crate) fn capture_startup_paths(paths: std::sync::Arc<StartupPaths>) {
+    let _ = STARTUP_PATHS.set(paths);
+}
+
+pub(crate) fn startup_paths() -> Option<&'static StartupPaths> {
+    STARTUP_PATHS.get().map(std::sync::Arc::as_ref)
 }
 
 pub(crate) fn home_dir() -> Option<std::borrow::Cow<'static, Path>> {
-    match STARTUP_HOME.get() {
-        Some(home) => home.as_deref().map(std::borrow::Cow::Borrowed),
+    match startup_paths() {
+        Some(paths) => paths.home.as_deref().map(std::borrow::Cow::Borrowed),
         None => env::var_os("HOME")
             .map(PathBuf::from)
             .map(std::borrow::Cow::Owned),
