@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C980
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-10-30, after the cache moved to the external SSD (C979)
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 0c099097-862c-47d5-8231-ea0c1ca4ded6
 :ID: org:01a18e1b-8238-7099-9772-228e148433d2
 :ADDED: [2026-10-30 Fri 11:38]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-30 Fri 11:46]
+  Agent: opus-5.5-medium
+  Session-ID: 0c099097-862c-47d5-8231-ea0c1ca4ded6
 :END:
 #+title: C980 — Keep stable benchmark fixtures on the main disk
 #+date: 2026-10-30
@@ -39,7 +44,6 @@ writers already follow it:
 | =ab-corpus/=        | corpus copies for =bench_ab.py=, named by a digest of their content | once per new corpus; about 280 MB built up over three weeks     |
 | =directory-trees/=  | generated trees for the directory picker profiles, content-named    | once per tree, with its manifest                                |
 | =deep-open-timing/= | =big.rs=, =huge.rs=, =mode.rs= source fixtures for the oracle       | rewritten on every run; each run also leaves a 23 MB temp home  |
-| =browser-fonts/=    | pinned fonts for the browser demo                                   | once                                                            |
 
 Everything else stays on the external disk: benchmark receipts (=ab/=),
 retained binaries (=bin/=, rewritten by every retain), build targets,
@@ -54,8 +58,16 @@ variable next to the existing =OV_PERF_CACHE=. Per-run output never goes
 there. The one writer that breaks the rule is =fixtures()= in
 [[file-rev:9f897194:scripts/deep_open_timing.py][deep_open_timing.py]]: it regenerates all three source files from Git on
 every run, and its temp homes land beside them. Its fixtures are pinned to
-fixed Git revisions, so they can be named by those revisions and written
-only when missing, the way =bench_ab.py= names its corpus by content.
+fixed Git revisions. They keep their fixed file names, because the
+highlight oracle, the highlight tests and the timing spike read
+=big.rs=, =huge.rs= and =mode.rs= by name; a small stamp file beside them
+records the revisions they came from, and the script writes them only when
+a file or the stamp is missing or names other revisions.
+
+Out of scope: =browser-fonts/= in the cache is not referenced by any
+committed code, and the browser demo's build cache is build output.
+The frozen corpus copy =tests/corpus/performance.org= quotes the old path
+and stays unchanged, since editing it would move benchmark baselines.
 
 The expected speed gain is small, because measured rounds already follow a
 discarded warm-up; the benefit is that ad-hoc and first runs read fixtures
@@ -70,9 +82,13 @@ Origin: user request, 2026-10-30, after the cache move recorded on
 :ADDED: [2026-10-30 Fri 11:38]
 :END:
 
-Allowed paths: the scripts and test harnesses that create or read the
-fixtures listed above, =docs/context/measurement.org=, =docs/context/browser-demo.org=
-if the font path appears there, and the rename card's cache task.
+Allowed paths: =scripts/bench_ab.py=, =scripts/directory_tree_fixture.py=,
+=scripts/deep_open_timing.py=, the Rust harnesses that read the deep-open
+fixtures (=src/tui/source_view/highlight/ts_colour/oracle.rs=,
+=src/tui/source_view/highlight/tests.rs=,
+=src/tui/source_view/highlight/ts_colour_spike.rs=),
+=docs/context/measurement.org=, =README.md= if it lists the new variable,
+and this card.
 
 Gate: a =bench_ab.py= run, a directory profile run and the highlight oracle
 each read their inputs from the fixture directory; a second run of each
@@ -88,10 +104,11 @@ card, or fold it into the rename commit if the rename starts first.
 :END:
 
 1. Add the fixture directory and its override variable, and point the
-   corpus, directory-tree, deep-open and font fixtures at it.
-2. Make =deep_open_timing.py= write its fixtures only when missing, under a
-   name derived from the pinned revisions, and move its temp homes to the
-   run output directory.
+   corpus, directory-tree and deep-open fixtures at it, in the scripts and in
+   the Rust test harnesses that read the deep-open files.
+2. Make =deep_open_timing.py= write its fixtures only when missing or when
+   the revision stamp differs, and create its per-run temp homes in a
+   temporary directory under the churn cache instead of beside the fixtures.
 3. Copy the existing stable fixtures across once, so no corpus is
    regenerated; leave the old copies for the user to delete.
 4. Update measurement.org.

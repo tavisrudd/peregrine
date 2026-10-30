@@ -45,7 +45,6 @@ The user requested C979 (2026-10-30), the rename to peregrine, which runs in
 a quiet window, and C980, which moves stable benchmark fixtures to the main
 disk and lands first.
 
-- [[file:../C980/index.org][C980 — Keep stable benchmark fixtures on the main disk]]
 - [[file:../C979/index.org][C979 — Rename org-view to peregrine]]
 
 
