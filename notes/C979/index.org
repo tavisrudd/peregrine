@@ -334,15 +334,27 @@ and docs (=ORG-CARDS.org=, =docs/context/cli.org=, =README.md=,
 =pere_survey= keywords are renamed. Run =python3 -m unittest discover -s tests=
 and the cards crate tests, then =nix profile upgrade c=.
 
-* TODO Update tavis-nix and sessions
+Done in agentic-workflow commit =5c1774b=; its cards crate tests pass. The
+=nix profile upgrade c= step is still open: it failed when the USB cache drive
+holding Nix's build directory went read-only, so the installed =c= still
+launches =ov= for its viewer commands until it is upgraded.
+
+* DONE Update tavis-nix and sessions
 :PROPERTIES:
 :ID: org:01a18df4-5e60-7660-911b-8f8d2fc4a676
 :ADDED: [2026-10-30 Fri 10:56]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-30 Fri 14:19] \\
+  Agent: opus-5.5-medium
+  Session-ID: 0c099097-862c-47d5-8231-ea0c1ca4ded6
 :END:
 
 The tmux popup launcher runs =pere-tmux-pick=, =tr-edit= answers
 =--pere-editor-describe=, and =AGENTS.md= names =pere=. The =.c.toml= roots
 change in the last task, with the directory move.
+
+Done in tavis-nix commit =0bb7def=.
 
 * TODO Move user directories and the profile
 :PROPERTIES:
@@ -358,6 +370,15 @@ After the code commits land, with no build or Codex worker running:
    worktree repair= for the worktrees that live in the cache.
 3. Replace the =org-view= profile entry with =peregrine= and run
    =make deploy=; remove any =org-view-preview= entry.
+
+Done except the entry name: the cache moved to =/cache/tavis/peregrine= with
+=~/.cache/peregrine= pointing at it (the old =~/.cache/org-view= link points
+there too until the worktrees are repaired), the fixtures to
+=~/.cache/peregrine-fixtures=, and the config and state directories to
+=peregrine=. The profile now installs =pere=, =p= and =pere-tmux-pick= from
+committed main, but Nix names a profile entry after the last part of its URL,
+so the entry is still called =org-view= until the repository directory is
+renamed; =make deploy= refuses until then because it looks for =peregrine=.
 
 * TODO Rename the lane
 :PROPERTIES:
