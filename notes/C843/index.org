@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C843
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C364 bug hunt finding (2026-10-21)
 :CREATED_BY: opus-5.5-medium
@@ -11,6 +11,16 @@
 :ADDED: [2026-10-21 Wed 22:02]
 :DEPENDS_ON: C831
 :END:
+:CLOCK:
+CLOCK: [2026-10-29 Thu 10:57]--[2026-10-29 Thu 10:58] => 0:01
+CLOCK: [2026-10-29 Thu 10:58]--[2026-10-29 Thu 11:00] => 0:02
+CLOCK: [2026-10-29 Thu 11:00]--[2026-10-29 Thu 11:15] => 0:15
+CLOCK: [2026-10-29 Thu 17:48]--[2026-10-29 Thu 17:48] => 0:00
+CLOCK: [2026-10-29 Thu 17:49]--[2026-10-29 Thu 18:47] => 0:58
+CLOCK: [2026-10-29 Thu 18:48]--[2026-10-29 Thu 18:51] => 0:03
+CLOCK: [2026-10-29 Thu 18:52]--[2026-10-29 Thu 19:09] => 0:17
+CLOCK: [2026-10-29 Thu 19:09]--[2026-10-29 Thu 19:10] => 0:01
+:END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C831 [2026-10-29 Thu 09:57]
   Agent: opus-5.5-medium
@@ -18,6 +28,58 @@
 - Card state TODO → STARTED [2026-10-29 Thu 10:57]
   Agent: opus-5.5-medium
   Session-ID: 247d8ca2-7c8d-4f47-b1f9-8e789f939a22
+- Clock-in [2026-10-29 Thu 10:57]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a188cf-5dbb-7b92-92c5-0b36daf2f862
+- Clock-out [2026-10-29 Thu 10:58]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a188cf-5dbb-7b92-92c5-0b36daf2f862
+- Clock-in [2026-10-29 Thu 10:58]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Clock-out [2026-10-29 Thu 11:00]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18525-cf4a-7143-a41a-09566341691d
+- Clock-in [2026-10-29 Thu 11:00]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a188cf-5dbb-7b92-92c5-0b36daf2f862
+- Clock-out [2026-10-29 Thu 11:15]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a188cf-5dbb-7b92-92c5-0b36daf2f862
+- Clock-in [2026-10-29 Thu 17:48]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a188cf-5dbb-7b92-92c5-0b36daf2f862
+- Clock-out [2026-10-29 Thu 17:48]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a188cf-5dbb-7b92-92c5-0b36daf2f862
+- Clock-in [2026-10-29 Thu 17:49]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a188cf-5dbb-7b92-92c5-0b36daf2f862
+- Clock-out [2026-10-29 Thu 18:47]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a188cf-5dbb-7b92-92c5-0b36daf2f862
+- Clock-in [2026-10-29 Thu 18:48]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18a43-449d-7523-ad67-6bb635288205
+- Clock-out [2026-10-29 Thu 18:51]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18a43-449d-7523-ad67-6bb635288205
+- Clock-in [2026-10-29 Thu 18:52]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18a7f-ed4e-7680-98ee-c40b695f2577
+- Clock-out [2026-10-29 Thu 19:09]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18a7f-ed4e-7680-98ee-c40b695f2577
+- Clock-in [2026-10-29 Thu 19:09]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18a43-449d-7523-ad67-6bb635288205
+- Clock-out [2026-10-29 Thu 19:10]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18a43-449d-7523-ad67-6bb635288205
+- Card state STARTED → DONE [2026-10-29 Thu 19:10]
+  Note: 0a7a712d e596cfcb
+  Agent: opus-5.5-medium
+  Session-ID: 84be6448-81b9-4be4-a2f9-cd434ff66c9a
 :END:
 #+title: C843 — Text presentation selector cell width
 #+date: 2026-10-21
@@ -25,28 +87,19 @@
 
 * Context
 :PROPERTIES:
-:ID: org:01a161fd-5b8a-7155-ad8a-3c749cd62fee
-:ADDED: [2026-10-21 Wed 22:02]
+:ID: org:01a18a71-8b58-75b6-b40a-b9e1a903975e
+:ADDED: [2026-10-29 Thu 18:34]
 :END:
+The global renderer and canvas must agree on terminal cell widths.  tmux
+keeps a wide emoji base at two cells when U+FE0E requests text presentation,
+while the pinned =unicode-width= string calculation narrows that pair to one.
+The disagreement shifts framed rows and their borders.  The shared renderer
+width and incremental canvas geometry use tmux's two-cell policy for the pair.
 
-A wide emoji base followed by the text presentation selector U+FE0E is one
-column wide under the pinned =unicode-width= 0.2.2: its
-=starts_non_ideographic_text_presentation_seq= table includes U+231A WATCH,
-so ="⌚\u{FE0E}x"= measures two columns. The renderer's =visible_width= and
-=glyph_len= follow that contract. The canvas does not: it gives the watch
-two cells, and its zero-width branch only handles U+FE0F (widening a narrow
-base), so the selector joins the cluster and the =x= lands in cell two. The
-painted row is one column wider than the renderer measured, which shifts
-borders, padding and cursor geometry on any row holding such a sequence.
-
-Code: [[file-rev:0a332020:src/tui/canvas.rs][Canvas::write_text_in and emoji_presentation]].
-Verified by reading at 0a332020; current main has not changed these paths.
-Distinct from [[file:../C347/index.org][C347]] (link hit intervals), but
-both should advance glyphs through one shared contract.
-Source: [[id:org:01a161f5-0978-7433-9aac-7cbda3b6b3bf][the bug-hunt finding]].
-
-Rebase over C781 (persistent canvas, branch =codex/codex-1/C781=) before
-starting: it rewrites =src/tui/canvas.rs=.
+[[file-rev:6a8c1a56:src/render.rs][GlyphColumns and visible_width]] own the
+shared advancement and text measurement.  Their consumers include the canvas,
+row indexing and block and table layout.  The finding originated in
+[[id:org:01a161f5-0978-7433-9aac-7cbda3b6b3bf][the bug-hunt report]].
 
 * Scope and gate
 :PROPERTIES:
@@ -57,28 +110,272 @@ starting: it rewrites =src/tui/canvas.rs=.
 Allowed paths: =src/tui/canvas.rs= and its tests, the glyph helpers in
 =src/render.rs= only where a shared width seam is extracted,
 =docs/context/drawing-and-input.org= and this card.
+Also =src/render/fused.rs=, =src/render/code.rs= and =src/render/table.rs= for shared-width calls (supervisor).
 
-Out of scope: link hit geometry (C347), new glyph parsers, terminal-specific
-width overrides.
+Out of scope: link hit geometry (C347), new glyph parsers and other
+terminal-specific width overrides.
 
 Done when:
-- [ ] A canvas regression that fails on main paints ="⌚\u{FE0E}x"= and
-  requires two returned columns, =x= in cell one, and no wide-cell pair.
-- [ ] Clipping at the limit stays atomic for both selectors, and the
+- [X] The renderer index and canvas place =x= at column 3 in
+  ="A⌚\u{FE0E}xZ"=, retaining the wide cell pair.
+- [X] Clipping at the limit stays atomic for both selectors, and the
   existing U+FE0F widening tests still pass.
-- [ ] A framed Org row with the sequence keeps its right border aligned at
+- [X] A framed Org row with the sequence keeps its right border aligned at
   100 and 54 columns (test plus UI check).
 
 Stop and record if: the fix needs the canvas to re-measure whole clusters
 through =unicode-width= on every glyph, or C781 has already reshaped this
 branch; record the cost or the new seam here first.
 
-* TODO Narrowing on U+FE0E
+* DONE Terminal width on U+FE0E
 :PROPERTIES:
 :ID: org:01a161fd-5b8a-7155-ad8a-3c724c772383
 :ADDED: [2026-10-21 Wed 22:02]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-29 Thu 18:36] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a188cf-5dbb-7b92-92c5-0b36daf2f862
+:END:
+:PROPERTIES:
+:ID: org:01a18a71-8b58-75b6-b40a-b9e006717b1f
+:ADDED: [2026-10-29 Thu 18:34]
+:END:
+Keep a wide base at two cells when followed by U+FE0E.  Route renderer width
+measurements through the shared contract and keep clipping atomic.
 
-Handle U+FE0E in the zero-width branch as the mirror of U+FE0F: when the
-pair measures one column, drop the continuation cell and step back a column,
-asking the same pair-width question the renderer uses.
+** Outcome
+:PROPERTIES:
+:ID: org:01a18a71-dafa-75a8-9ee6-2e4d8f908fce
+:ADDED: [2026-10-29 Thu 18:34]
+:END:
+Commit =a1694e6c= retains two columns for a wide base with
+U+FE0E, matching the existing canvas advance.  Block and table layout call
+that owner.  The canvas and row index place the following character in the
+same column, and clipping remains atomic.  The tmux frame border was aligned
+at 100 and 54 columns in both screen text and opened screenshots.
+
+Formatting, clippy, focused checks and the workspace suite passed.  The frame
+observer found no inconsistencies; at 54 columns its source reference skipped
+some wrapped-row offset, header and color checks.  The fast instruction guard
+on core 20 passed on a repeat with the same binaries.  Its initial run was
+inconclusive because one phone-width A/A spread exceeded the diagnostic
+limit.  The guard compared =f0e3bc58= with =9bc2d56e=; subsequent rebases
+left the C843 code unchanged.  It measures ordinary movement, not
+selector-heavy workloads.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a188cf-de55-75fb-805b-3d995308ee5a
+:ADDED: [2026-10-29 Thu 10:58]
+:END:
+Superseded by the terminal-width decision under the question below.
+
+The shared owner is [[file-rev:6a8c1a56:src/render.rs][GlyphColumns and GlyphAdvance]]: it
+advances scalar geometry, and its existing pair-width query handles emoji
+presentation.  Extend that query and advance result for text presentation;
+do not add a canvas glyph parser or measure whole clusters per glyph.
+
+The search found =visible_width= and =glyph_len= using string widths,
+=RenderOutput::index_rows= consuming the shared advance for link intervals,
+=Canvas::write_text_in= consuming it for cells and mapped columns, and
+=render::table= consuming it for cuts.  Existing glyph-prefix cuts measure
+complete glyphs.  Update the shared result and its consumers as needed,
+including a wide base narrowed at the clip boundary, style boundaries,
+continuation removal, mapping and link intervals.  Preserve region bounds,
+retained rows and scroll-region behavior; stop if the clean fix needs paths
+outside the card or whole-cluster measurement on every glyph.
+
+Extend the existing canvas selector, shared geometry and framed-row fixtures
+to cover both selectors, exact and insufficient limits, mapped positions,
+style changes and borders at 100 and 54 columns.  Check retained-row and
+scroll-region regressions, the real terminal at both widths with screenshots,
+and the frame checker.  Run the fast instruction guard on core 20 without
+wall-time runs, then the prescribed formatting, clippy, tests and docs checks.
+
+** Cost expectation
+:PROPERTIES:
+:ID: org:01a188d8-24ae-701f-82a4-180d52421b3e
+:ADDED: [2026-10-29 Thu 11:07]
+:END:
+Superseded by the terminal-width decision under the question below.
+
+The shared scalar step adds a selector comparison for non-ASCII text.  Only
+an eligible selector measures its two-scalar pair; only a wide lead at a
+clip boundary probes ahead.  Neither adds a per-row allocation.  Ordinary
+ASCII runs should retain their existing cost; the fast guard checks the
+measured workloads rather than establishing a selector-heavy cost ceiling.
+
+** Plan review 2026-10-29
+:PROPERTIES:
+:ID: org:01a188d1-db37-72e4-9f3a-5faa05b6d057
+:ADDED: [2026-10-29 Thu 11:00]
+:END:
+Verdict: proceed at base =6a8c1a56=; zero blocking plan defects. No builds,
+tests or measurements were run.
+
+Duplication first: the plan extends
+[[file-rev:6a8c1a56:src/render.rs][GlyphColumns::push, GlyphAdvance and their existing pair-width question]].
+Both RenderOutput::index_rows and
+[[file-rev:6a8c1a56:src/tui/canvas.rs][Canvas::write_text_in]] consume that shared width result. No second canvas
+glyph parser, private selector decision or whole-cluster measurement per
+glyph is proposed. C781 is already an ancestor; the plan records the current
+shared seam over its persistent canvas rather than using the stale local
+emoji-width implementation named in Context.
+
+The planned tests cover the required two returned columns, x in cell one,
+no wide pair, both selectors' clipping, and framed rows at both widths.
+Retain exact-boundary coverage: today the canvas rejects an initially wide
+base before seeing FE0E, so merely shrinking an already-admitted pair cannot
+fix that case. Handle it through the shared seam and existing cell writer,
+without writing outside the allocation or adding selector parsing locally.
+Across style boundaries, update continuation ownership and mapped column
+extents in the canvas; in row indexing retire obsolete wide-glyph entries
+and adjust affected intervals. These are consequences of the shared width
+change, not permission to implement the separate C347 link-hit work.
+
+Extend the existing selector, geometry and framed-row fixtures, preserving
+FE0F widening, insufficient-limit atomicity, neighboring region proofs and
+warm allocation coverage. Keep retained-row and scroll-region regressions,
+opened screenshots at 100 and 54 columns and the frame checker as stated.
+No loading or presentation-scheduling change is needed.
+
+The additional consumer in render::table is outside the listed paths.
+Preserve its interface compatibility or stop for a scope decision if the
+shared result change requires modifying it; do not silently extend this
+card into table clipping. The same stop applies if the solution needs
+whole-cluster measurement on every glyph. The fast instruction guard and
+required code/document checks remain implementation gates.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a188df-4918-7646-9a86-d7a73ac2eef0
+:ADDED: [2026-10-29 Thu 11:14]
+:END:
+The shared width change and canvas regressions pass, including framed-row
+cell geometry at both widths.  In the private tmux UI check at 100 and 54
+columns, the framed example's content row has no visible right border.
+Both screenshots were opened.  A separate tmux probe printing
+=A⌚\u{fe0e}xZ= without a newline leaves the cursor at column 5, while the
+pinned string-width contract expects column 4.  This indicates tmux counts
+the selected watch as two cells; the canvas now counts it as one.
+
+The UI border gate therefore does not hold in this terminal.  Terminal-width
+overrides are out of scope.  Should the card accept the canvas contract with
+this tmux limitation recorded, or should the scope and gate change?  The
+worktree changes are uncommitted; canvas tests and formatting pass.  Clippy,
+full tests, frame checking and the instruction guard remain pending.
+
+Decision: tmux's two-cell width wins for a wide base followed by U+FE0E.
+The shared renderer and canvas geometry must use that width (Tavis, via supervisor).
+
+** Scope question answered
+:PROPERTIES:
+:ID: org:01a18a47-d646-7462-82f7-6d7d5b0654e1
+:ADDED: [2026-10-29 Thu 17:48]
+:END:
+Approved by the supervisor; the allowed paths above include the consumers.
+
+The requested shared width contract also needs existing direct string-width
+measurements in [[file-rev:6a8c1a56:src/render/fused.rs][the fused renderer]],
+[[file-rev:6a8c1a56:src/render/code.rs][the code renderer]] and
+[[file-rev:6a8c1a56:src/render/table.rs][the table renderer]] to call the shared width owner.
+The fused and code paths use those measurements for framed-block padding;
+the fused and table paths also use them for joined-glyph layout.  Leaving
+them unchanged would retain one-column measurements and violate the agreed
+contract.  These files are outside the card's allowed paths.  May the scope
+include them and their tests so the existing implementations can be merged
+onto the shared width function?
+
+** Review 2026-10-29
+:PROPERTIES:
+:ID: org:01a18a80-fdab-7557-b4ac-650e7fbfe859
+:ADDED: [2026-10-29 Thu 18:51]
+:END:
+Verdict: =a1694e6c= fix first; one minor shared-owner defect.
+
+1. P3, [[file-rev:a1694e6c:src/render.rs][Words::next]], line 5275: non-ASCII word separators still add
+   their cell width through raw =UnicodeWidthStr::width=. For example,
+   the U+3000 separator in =a　b= bypasses the shared terminal-width owner.
+   This does not change the current selector result because a separator
+   cannot contain a selector, but it leaves the supervisor's explicit
+   no-raw-glyph-or-cell-width gate incomplete. Use =visible_width= for
+   that slice as well. The raw calls inside the terminal policy itself
+   and its presentation-pair query are policy implementation, not extra
+   consumer owners.
+
+The remaining changed consumers route complete glyph and row measurements
+through =visible_width= and its =terminal_text_width= policy. Canvas and
+row indexing retain their shared incremental geometry; neither gains a
+new glyph parser. Existing selector clipping remains atomic. The new
+width assertion and extended framed fixture expose main's narrowing;
+the added canvas/index assertions also retain useful positive coverage of
+behavior that was already correct on main.
+
+The extra =contains= and conditional character scan are linear, use stack
+storage and allocate nothing. Ordinary ASCII rows still exit through the
+existing fast path. This is compatible with the performance rules; no
+whole-cluster scan was added to the canvas scalar loop. The zero-allocation
+regression covers the corrected selector path. The recorded instruction
+guard only covers ordinary movement; no selector-heavy speed claim follows.
+The named guard revision =9bc2d56e= has identical C843 source and tests to
+this tip. No measurements were repeated.
+
+The debug UI build passed. On a private tmux server at 100 and 54 columns,
+a wrapped example containing both selectors retained aligned right borders;
+its neighboring table also remained aligned. Screen text and both opened
+screenshots were checked. The private server was stopped. No separate
+pre-existing bugs were found in this bounded review.
+
+Negative control: with the four production renderer files restored to
+=759d3984= and the new tests retained, the targeted width regression failed
+at its watch-selector assertion: four columns observed versus five
+required. The temporary source reversions were removed. This review did
+not repeat the worker's full workspace suite.
+
+** Review fixes
+:PROPERTIES:
+:ID: org:01a18a90-b2e7-727c-af54-1714869f6413
+:ADDED: [2026-10-29 Thu 19:08]
+:END:
+=Words::next= measures non-ASCII separators through the shared
+=visible_width= owner. The existing terminal-width fixture explicitly scans
+=a　b=, checks its two words and verifies the total four columns against
+that owner. The remaining raw string-width calls implement the terminal
+policy and its presentation-pair question.
+
+The fix is =e596cfcb=, with six net added lines. Focused width and word-scan
+tests pass. Formatting, clippy and the full workspace suite pass after
+rebasing; the full suite ran once on =e596cfcb=. The documentation search
+found no stale descriptions. This owner-routing correction preserves the
+separator's measured width, so it uses the prior terminal and performance
+evidence above without repeating those checks.
+
+** Review 2026-10-29 fix round
+:PROPERTIES:
+:ID: org:01a18a92-9cac-747a-9937-a39d09aac764
+:ADDED: [2026-10-29 Thu 19:10]
+:END:
+Verdict: =e596cfcb= land; the P3 owner-routing finding is resolved.
+Zero new code defects in the two-file diff.
+
+=Words::next= now calls =visible_width= for non-ASCII separators.
+The remaining raw string-width calls in the requested files implement
+the terminal policy and presentation-pair query; no consumer cell-width
+calculation bypasses that owner. The diff preserves the separator's width
+and extends the existing fixture without duplicating setup.
+
+Validation clarification: the new separator assertions do not fail when
+this one-line correction is reverted. Both the previous raw calculation
+and =visible_width= count U+3000 as two cells, so =a　b= measures four
+columns either way. This is positive behavior coverage, not a failing
+negative control for the P3 change. The original selector regression still
+distinguishes main's pre-C843 behavior, as established in the earlier
+review. The routing requirement itself is verified by the source audit;
+no different separator behavior should be introduced merely to make a
+behavioral test discriminate between equivalent owners.
+
+Diff whitespace checks passed. This narrow source review did not repeat
+builds, tests, terminal checks or measurements. The card records focused
+checks and the final-tip workspace gate. No additional pre-existing bugs
+were investigated.
