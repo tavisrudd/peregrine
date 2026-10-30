@@ -26,6 +26,22 @@ pub(crate) fn backlinks(
     path: &Path,
     permit: &WorkerPermit,
 ) -> Result<Vec<Range<usize>>, String> {
+    backlinks_classified(
+        document,
+        anchor,
+        path,
+        permit,
+        &mut super::InlineWorkspace::default(),
+    )
+}
+
+fn backlinks_classified(
+    document: &OutlineDocument,
+    anchor: Range<usize>,
+    path: &Path,
+    permit: &WorkerPermit,
+    classification: &mut super::InlineWorkspace,
+) -> Result<Vec<Range<usize>>, String> {
     permit.check()?;
     let whole = document.whole();
     let text = whole.text_view();
@@ -87,7 +103,13 @@ pub(crate) fn backlinks(
         let last = structure
             .inline
             .partition_point(|span| span.0 < line.offset + line.text.len());
-        let spans = classified_line_spans(line.text, line.offset, &structure.inline[first..last]);
+        let spans = classified_line_spans::<true>(
+            line.text,
+            line.offset,
+            &structure.inline[first..last],
+            classification,
+        )
+        .expect("reference math is recovered");
         for &(start, end, kind) in spans.iter() {
             if kind != SyntaxKind::LINK || end > line.offset + line.text.len() {
                 continue;

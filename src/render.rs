@@ -3629,32 +3629,24 @@ fn next_bracket_link(line: &str, from: usize) -> Option<Range> {
     Some((start, end))
 }
 
-/// Call `found` with the byte range within `line` of each bare URL that
-/// prose links. `offset` is the source offset of `line`; `spans` are the
-/// document's inline objects, sorted, of which those starting in the line
-/// count. This is the one rule for the renderer, which styles the URLs, and
-/// the mouse targets, which list them. A URL is not linked inside a bracket
-/// link, inside any inline object (code, verbatim, math, a Markdown literal
-/// span, an angle link) or across an object's edge; inside the text of
-/// emphasis it is.
-fn bare_urls(line: &str, offset: usize, spans: &[InlineSpan], mut found: impl FnMut(Range)) {
-    let mut spans_here: Option<&[InlineSpan]> = None;
+/// Visit bare URLs against ordered inline facts. Bracket ranges take precedence
+/// even when a code/literal blocker prevented bracket-link recovery.
+fn bare_urls(
+    line: &str,
+    offset: usize,
+    spans: &[InlineSpan],
+    emphasis: &mut Vec<usize>,
+    work: &mut InlineWork,
+    mut found: impl FnMut(Range),
+) {
+    emphasis.clear();
+    let mut cursor = 0;
+    let mut hard_end = 0;
     let mut from = 0;
-    let mut link = None;
-    let mut link_scanned = false;
+    let mut link = next_bracket_link(line, 0);
     while let Some(relative) = line[from..].find("http") {
         let at = from + relative;
         from = at + 4;
-        // Only a line with a candidate pays for the span and link lookups.
-        let spans = *spans_here.get_or_insert_with(|| {
-            let first = spans.partition_point(|span| span.0 < offset);
-            let last = first + spans[first..].partition_point(|span| span.0 < offset + line.len());
-            &spans[first..last]
-        });
-        if !link_scanned {
-            link = next_bracket_link(line, 0);
-            link_scanned = true;
-        }
         while link.is_some_and(|(_, end)| end <= at) {
             link = link.and_then(|(_, end)| next_bracket_link(line, end));
         }
@@ -3679,24 +3671,61 @@ fn bare_urls(line: &str, offset: usize, spans: &[InlineSpan], mut found: impl Fn
             continue;
         }
         let (abs_start, abs_end) = (offset + at, offset + end);
-        let blocked = spans.iter().any(|&(start, stop, kind)| {
-            kind != LITERAL_TEXT
-                && start < abs_end
-                && stop > abs_start
-                && !(matches!(
-                    kind,
-                    SyntaxKind::BOLD
-                        | SyntaxKind::ITALIC
-                        | SyntaxKind::UNDERLINE
-                        | SyntaxKind::STRIKE
-                ) && start < abs_start
-                    && stop > abs_end)
-        });
-        if !blocked {
+        // Only emphasis can enclose a URL without blocking it. Org emphasis
+        // ranges nest, so the last live endpoint is the shortest one. Literal
+        // overlays need not nest: their maximum end suffices for overlap.
+        while cursor < spans.len() && spans[cursor].0 < abs_start {
+            let (_, stop, kind) = spans[cursor];
+            work.visit();
+            cursor += 1;
+            if is_inline_emphasis(kind) {
+                while emphasis.last().is_some_and(|end| *end <= abs_start) {
+                    work.visit();
+                    emphasis.pop();
+                }
+                if stop > abs_start {
+                    emphasis.push(stop);
+                }
+            } else if kind != LITERAL_TEXT {
+                hard_end = hard_end.max(stop);
+            }
+        }
+        while emphasis.last().is_some_and(|end| *end <= abs_start) {
+            work.visit();
+            emphasis.pop();
+        }
+        // Ignore text-only proofs also in the lookahead. Each is skipped once.
+        while cursor < spans.len() && spans[cursor].2 == LITERAL_TEXT {
+            work.visit();
+            cursor += 1;
+        }
+        work.visit(); // Inspect the next object's start, without consuming it.
+        let future = spans.get(cursor).is_some_and(|span| span.0 < abs_end);
+        if hard_end <= abs_start && !future && emphasis.last().is_none_or(|stop| *stop > abs_end) {
             found((at, end));
             from = end;
         }
     }
+}
+
+fn is_inline_emphasis(kind: SyntaxKind) -> bool {
+    matches!(
+        kind,
+        SyntaxKind::BOLD | SyntaxKind::ITALIC | SyntaxKind::UNDERLINE | SyntaxKind::STRIKE
+    )
+}
+
+fn inline_blocks_link(kind: SyntaxKind) -> bool {
+    matches!(
+        kind,
+        SyntaxKind::CODE
+            | SyntaxKind::VERBATIM
+            | SyntaxKind::LATEX_FRAGMENT
+            | BACKTICK_CODE
+            | LITERAL_CODE
+            | LITERAL_ESCAPED
+            | LITERAL_TEXT
+    )
 }
 
 fn link_label<'a>(
@@ -4008,90 +4037,221 @@ fn inline_text(
     )
 }
 
-/// The one inline classification used by rendering and immutable link queries.
-/// Orgize spans, Markdown literal proofs and the renderer's bracket-link
-/// recovery meet here before any presentation-specific formatting.
-fn classified_line_spans<'a>(
+/// Test work is carried by the caller's workspace, never a global observer.
+#[derive(Default)]
+struct InlineWork {
+    #[cfg(test)]
+    visits: usize,
+}
+
+impl InlineWork {
+    #[inline]
+    fn visit(&mut self) {
+        self.add(1);
+    }
+
+    #[inline]
+    fn add(&mut self, count: usize) {
+        #[cfg(test)]
+        {
+            self.visits += count;
+        }
+        #[cfg(not(test))]
+        let _ = count;
+    }
+}
+
+#[derive(Default)]
+struct InlineWorkspace {
+    output: Vec<InlineSpan>,
+    merged: Vec<InlineSpan>,
+    brackets: Vec<InlineSpan>,
+    additions: Vec<InlineSpan>,
+    emphasis: Vec<usize>,
+    work: InlineWork,
+}
+
+/// Emit a merge lazily: identical parser facts never materialize an output
+/// slice, even when every link was encountered by recovery.
+struct InlineMerge<'a> {
+    input: &'a [InlineSpan],
+    output: &'a mut Vec<InlineSpan>,
+    position: usize,
+    changed: bool,
+}
+
+impl InlineMerge<'_> {
+    fn push(&mut self, span: InlineSpan, work: &mut InlineWork) {
+        work.visit();
+        if !self.changed && self.input.get(self.position) != Some(&span) {
+            work.add(self.position);
+            self.output.extend_from_slice(&self.input[..self.position]);
+            self.changed = true;
+        }
+        if self.changed {
+            self.output.push(span);
+        }
+        self.position += 1;
+    }
+
+    fn finish(self, work: &mut InlineWork) -> bool {
+        if !self.changed && self.position != self.input.len() {
+            work.add(self.position);
+            self.output.extend_from_slice(&self.input[..self.position]);
+            return true;
+        }
+        self.changed
+    }
+}
+
+/// Merge additions and, for recovered brackets, remove exactly the old
+/// overlapping objects except projected literals wholly inside the label.
+fn merge_inline_spans<const REPLACE: bool>(
+    line: &str,
+    offset: usize,
+    spans: &[InlineSpan],
+    additions: &[InlineSpan],
+    output: &mut Vec<InlineSpan>,
+    work: &mut InlineWork,
+) -> bool {
+    output.clear();
+    let mut merge = InlineMerge {
+        input: spans,
+        output,
+        position: 0,
+        changed: false,
+    };
+    let mut overlap = 0;
+    let mut next = 0;
+    let mut label_index = None;
+    let mut label = None;
+    for &span in spans {
+        work.visit();
+        if REPLACE {
+            while overlap < additions.len() && additions[overlap].1 <= span.0 {
+                work.visit();
+                overlap += 1;
+            }
+            if let Some(&(start, end, _)) = additions.get(overlap) {
+                if label_index != Some(overlap) {
+                    label = bracket_label_range(&line[start - offset..end - offset], start);
+                    label_index = Some(overlap);
+                }
+                if start < span.1 && end > span.0 && !projected_label_literal(span, label) {
+                    continue;
+                }
+            }
+        }
+        while next < additions.len()
+            && (additions[next].0, usize::MAX - additions[next].1) <= (span.0, usize::MAX - span.1)
+        {
+            merge.push(additions[next], work);
+            next += 1;
+        }
+        merge.push(span, work);
+    }
+    for &span in &additions[next..] {
+        merge.push(span, work);
+    }
+    merge.finish(work)
+}
+
+/// The one classification owner for reference rendering, link queries and
+/// fused rendering. RECOVER_MATH selects reference recovery or fused refusal
+/// outside the scan. A no-change line borrows the parser's input directly.
+fn classified_line_spans<'a, const RECOVER_MATH: bool>(
     line: &str,
     offset: usize,
     spans: &'a [InlineSpan],
-) -> Cow<'a, [InlineSpan]> {
-    let first = spans.partition_point(|(start, _, _)| *start < offset);
-    let last = spans.partition_point(|(start, _, _)| *start < offset + line.len());
-    // Borrowed until a rescanned link or math span is added, which most
-    // lines never need.
-    let mut line_spans: Cow<'_, [InlineSpan]> = Cow::Borrowed(&spans[first..last]);
-    let mut search_from = 0;
-    while let Some(relative) = line[search_from..].find("[[") {
-        let start = search_from + relative;
-        let Some(relative_end) = org_link_close(&line[start + 2..]) else {
-            break;
-        };
-        let end = start + 2 + relative_end + 2;
-        let label = bracket_label_range(&line[start..end], offset + start);
-        if !line_spans.iter().any(|&(span_start, span_end, kind)| {
-            matches!(
-                kind,
-                SyntaxKind::CODE
-                    | SyntaxKind::VERBATIM
-                    | SyntaxKind::LATEX_FRAGMENT
-                    | BACKTICK_CODE
-                    | LITERAL_CODE
-                    | LITERAL_ESCAPED
-                    | LITERAL_TEXT
-            ) && span_start < offset + end
-                && span_end > offset + start
-                && !projected_label_literal((span_start, span_end, kind), label)
-        }) {
-            line_spans.to_mut().retain(|&span| {
-                span.0 >= offset + end
-                    || span.1 <= offset + start
-                    || projected_label_literal(span, label)
-            });
-            line_spans
-                .to_mut()
-                .push((offset + start, offset + end, SyntaxKind::LINK));
+    scratch: &'a mut InlineWorkspace,
+) -> Result<&'a [InlineSpan], usize> {
+    let first = spans.partition_point(|span| span.0 < offset);
+    let last = first + spans[first..].partition_point(|span| span.0 < offset + line.len());
+    let original = &spans[first..last];
+    let InlineWorkspace {
+        output,
+        merged,
+        brackets,
+        additions,
+        emphasis,
+        work,
+    } = scratch;
+    brackets.clear();
+    let mut cursor = 0;
+    let mut blocker_end = 0;
+    let mut overlap_end = 0;
+    let mut search = 0;
+    while let Some((start, end)) = next_bracket_link(line, search) {
+        let (from, to) = (offset + start, offset + end);
+        let label = bracket_label_range(&line[start..end], from);
+        let mut blocked = blocker_end > from;
+        let mut recognized = false;
+        let mut replace = overlap_end > from;
+        while cursor < original.len() && original[cursor].0 < to {
+            let span = original[cursor];
+            cursor += 1;
+            work.visit();
+            overlap_end = overlap_end.max(span.1);
+            if span == (from, to, SyntaxKind::LINK) {
+                replace |= recognized;
+                recognized = true;
+            } else if span.1 > from && !projected_label_literal(span, label) {
+                replace = true;
+            }
+            if inline_blocks_link(span.2) {
+                blocker_end = blocker_end.max(span.1);
+                if span.1 > from && !projected_label_literal(span, label) {
+                    blocked = true;
+                }
+            }
         }
-        search_from = end;
+        if !blocked && (!recognized || replace) {
+            brackets.push((from, to, SyntaxKind::LINK));
+        }
+        search = end;
     }
-    // `contains` has a vectorised search that `find` lacks, so most lines
-    // stop here.
+    let mut changed = !brackets.is_empty()
+        && merge_inline_spans::<true>(line, offset, original, brackets, output, work);
+    let spans = if changed { output.as_slice() } else { original };
+    additions.clear();
     if line.contains("http") {
-        let mut urls = Vec::new();
-        bare_urls(line, offset, &line_spans, |(start, end)| {
-            urls.push((offset + start, offset + end, SyntaxKind::LINK));
+        bare_urls(line, offset, spans, emphasis, work, |(s, e)| {
+            additions.push((offset + s, offset + e, SyntaxKind::LINK));
         });
-        if !urls.is_empty() {
-            let owned = line_spans.to_mut();
-            owned.extend(urls);
-            owned.sort_unstable_by_key(|(start, end, _)| (*start, usize::MAX - *end));
-        }
     }
-    // orgize rejects `$x$` before punctuation, which Org accepts, so find
-    // single-dollar math again with Org's border rules. `$HOME/$USER` and
-    // `$5-$10` fail them: the closing `$` is followed by a letter or digit.
+    if !additions.is_empty() {
+        if changed {
+            merge_inline_spans::<false>(line, offset, spans, additions, merged, work);
+            std::mem::swap(output, merged);
+        } else {
+            merge_inline_spans::<false>(line, offset, original, additions, output, work);
+        }
+        changed = true;
+    }
+    let spans = if changed { output.as_slice() } else { original };
+    additions.clear();
     let bytes = line.as_bytes();
     let mut index = 0;
+    let mut cursor = 0;
+    let mut blocker_end = 0;
     while let Some(relative) = bytes[index..].iter().position(|byte| *byte == b'$') {
         let open = index + relative;
         index = open + 1;
         if (open > 0 && matches!(bytes[open - 1], b'$' | b'\\'))
             || bytes.get(open + 1) == Some(&b'$')
-            || line_spans.iter().any(|(span_start, span_end, kind)| {
-                matches!(
-                    *kind,
-                    SyntaxKind::CODE
-                        | SyntaxKind::VERBATIM
-                        | SyntaxKind::LATEX_FRAGMENT
-                        | SyntaxKind::LINK
-                        | BACKTICK_CODE
-                        | LITERAL_CODE
-                        | LITERAL_ESCAPED
-                        | LITERAL_TEXT
-                ) && *span_start <= offset + open
-                    && offset + open < *span_end
-            })
         {
+            continue;
+        }
+        while cursor < spans.len() && spans[cursor].0 <= offset + open {
+            let (start, end, kind) = spans[cursor];
+            work.visit();
+            cursor += 1;
+            if inline_blocks_link(kind) || kind == SyntaxKind::LINK {
+                blocker_end = blocker_end.max(end);
+            }
+            debug_assert!(start <= offset + open);
+        }
+        if blocker_end > offset + open {
             continue;
         }
         let Some(close) = bytes[open + 1..]
@@ -4109,7 +4269,10 @@ fn classified_line_spans<'a>(
             && !matches!(last, b' ' | b'\t' | b',' | b'.')
             && after.is_none_or(|ch| ch.is_whitespace() || ch.is_ascii_punctuation())
         {
-            line_spans.to_mut().push((
+            if !RECOVER_MATH {
+                return Err(offset + open);
+            }
+            additions.push((
                 offset + open,
                 offset + close + 1,
                 SyntaxKind::LATEX_FRAGMENT,
@@ -4117,10 +4280,16 @@ fn classified_line_spans<'a>(
             index = close + 1;
         }
     }
-    if let Cow::Owned(owned) = &mut line_spans {
-        owned.sort_unstable_by_key(|(start, end, _)| (*start, usize::MAX - *end));
+    if !additions.is_empty() {
+        if changed {
+            merge_inline_spans::<false>(line, offset, spans, additions, merged, work);
+            std::mem::swap(output, merged);
+        } else {
+            merge_inline_spans::<false>(line, offset, original, additions, output, work);
+        }
+        changed = true;
     }
-    line_spans
+    Ok(if changed { output } else { original })
 }
 
 fn inline_text_mapped<const RECORD: bool>(
@@ -4503,13 +4672,15 @@ fn inline_text_mapped<const RECORD: bool>(
         }
         out.push_str(&text);
     }
-    let line_spans = classified_line_spans(line, offset, markup.spans);
+    let mut classification = InlineWorkspace::default();
+    let line_spans = classified_line_spans::<true>(line, offset, markup.spans, &mut classification)
+        .expect("reference math is recovered");
     render_range::<RECORD>(
         line,
         offset,
         offset..offset + line.len(),
         Markup {
-            spans: &line_spans,
+            spans: line_spans,
             ..markup
         },
         color,

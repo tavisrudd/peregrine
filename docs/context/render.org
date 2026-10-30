@@ -858,6 +858,19 @@ bases or absolute/home-relative links retain their existing target behavior.
   trailing whitespace makes orgize classify the drawer as generic. Neighboring
   links and dates retain their own faces and source/link offsets. Other named
   drawers retain generic rendering; parser metadata extraction is unchanged.
+- Inline classification has one owner, =classified_line_spans= in
+  =src/render.rs=, for reference conversion, fused conversion and immutable
+  backlink queries. Fixed forward sweeps recover bracket links, then URLs,
+  then single-dollar math, preserving that precedence. Monotone span cursors
+  carry blocker endpoints; nested emphasis supplies the shortest live endpoint
+  for URL containment. Label literals keep their existing whole-label exception.
+  Ordered merges remove overlapping bracket facts and add recovered objects
+  without per-candidate retain scans or sorting. An unchanged line borrows its
+  parser slice and materializes no replacement or recovery list. Fused callers
+  retain the workspace and refuse recovered math before emission; reference
+  callers recover it. Counted span-work tests cover rendering classification,
+  accepted fused rendering and backlink queries, including nested emphasis and
+  literal labels; retained workspace and fused rerenders allocate nothing warm.
 - Bare URL suffix trimming counts delimiter balances once, only when a trailing
   bracket needs them, and updates the balances as closers are removed. Punctuation
   and closing =*/= retain their existing policy. Drawer date coloring validates

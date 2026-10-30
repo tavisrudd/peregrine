@@ -5306,3 +5306,5 @@ fn wrapping_budget_keeps_the_full_prefix_for_words_and_styles() {
         }
     }
 }
+
+pub(in crate::render) mod inline_classification;

@@ -162,3 +162,24 @@ fn invalid_anchor_spans_are_not_link_authority() {
     assert!(backlinks(&document, 0..1, Path::new("test.org"), &permit).is_err());
     assert!(backlinks(&document, 999..1000, Path::new("test.org"), &permit).is_err());
 }
+
+#[test]
+fn inline_classification_backlink_span_visits_scale_linearly() {
+    let path = Path::new("/repo/test.org");
+    let permit = WorkerPermit::for_test();
+    for kind in ["recognized", "recovered", "urls", "dollars"] {
+        let mut visits = Vec::new();
+        for count in [32, 64] {
+            let line = crate::render::tests::inline_classification::scaling_line(kind, count);
+            let source = format!("<<goal>>\n{line}\n");
+            let document = OutlineDocument::from_source(&ORG_MODE, &source, path);
+            let mut workspace = crate::render::InlineWorkspace::default();
+            let results =
+                backlinks_classified(&document, 2..6, path, &permit, &mut workspace).unwrap();
+            assert!(results.is_empty());
+            visits.push(workspace.work.visits);
+        }
+        assert!(visits[0] > 0, "{kind}: no work observed");
+        assert!(visits[1] <= visits[0] * 2 + 8, "{kind}: {visits:?}");
+    }
+}

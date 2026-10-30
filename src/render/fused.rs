@@ -15,9 +15,8 @@ use super::{
     bare_url_len, explicit_paragraph_break, heading_bullet, heading_style, inline_style,
     list_marker, looks_like_numbered_list, push_formatted, push_subscript_number, starts_ascii_ci,
     take_cell_drawn, visible_width, CodeBlockSpan, Drawn, HeadingRow, InlineSpan, ParagraphLayout,
-    RenderInput, RenderOutput, TodoKeyword, BACKTICK_CODE, FRAME_BG, FRAME_COLOR, LITERAL_CODE,
-    LITERAL_ESCAPED, LITERAL_TEXT, ORG_COMMENT_COLOR, ORG_MARKER_COLOR, ORG_PRIORITY_COLOR,
-    ORG_TAG_COLOR,
+    RenderInput, RenderOutput, TodoKeyword, BACKTICK_CODE, FRAME_BG, FRAME_COLOR, LITERAL_TEXT,
+    ORG_COMMENT_COLOR, ORG_MARKER_COLOR, ORG_PRIORITY_COLOR, ORG_TAG_COLOR,
 };
 use crate::folds::{Fold, Folds};
 use crate::tui::faces;
@@ -92,8 +91,7 @@ pub(crate) struct FusedImpl<const MAPPED: bool, const KEEP_CLASSIFIED: bool = fa
     /// or a heading title), in source order.
     spans: Vec<InlineSpan>,
     /// One line's objects after the renderer's own link, URL and math rules.
-    line_spans: Vec<InlineSpan>,
-    urls: Vec<InlineSpan>,
+    classification: super::InlineWorkspace,
     /// Top-level text gaps of the scope, and the backtick spans found in them.
     gaps: Vec<(usize, usize)>,
     ticks: Vec<InlineSpan>,
@@ -316,86 +314,6 @@ fn link_close(text: &str) -> Option<usize> {
         close += 1;
     }
     Some(close)
-}
-
-/// `text.find("http")` with a byte search.
-fn find_http(text: &str) -> Option<usize> {
-    let bytes = text.as_bytes();
-    let mut from = 0;
-    while let Some(relative) = memchr::memchr(b'h', &bytes[from..]) {
-        let at = from + relative;
-        if bytes[at..].starts_with(b"http") {
-            return Some(at);
-        }
-        from = at + 1;
-    }
-    None
-}
-
-/// `super::bare_urls` with byte searches for `http` and bracket links.
-fn bare_urls_in(
-    line: &str,
-    offset: usize,
-    spans: &[InlineSpan],
-    mut found: impl FnMut((usize, usize)),
-) {
-    let next_link = |from: usize| -> Option<(usize, usize)> {
-        let start = from + find_pair(&line[from..], *b"[[")?;
-        let end = start + 2 + link_close(&line[start + 2..])? + 2;
-        Some((start, end))
-    };
-    let mut from = 0;
-    let mut link = None;
-    let mut link_scanned = false;
-    while let Some(relative) = find_http(&line[from..]) {
-        let at = from + relative;
-        from = at + 4;
-        if !link_scanned {
-            link = next_link(0);
-            link_scanned = true;
-        }
-        while link.is_some_and(|(_, end)| end <= at) {
-            link = link.and_then(|(_, end)| next_link(end));
-        }
-        if let Some((start, end)) = link {
-            if start <= at {
-                from = end;
-                continue;
-            }
-        }
-        if line[..at]
-            .chars()
-            .next_back()
-            .is_some_and(char::is_alphanumeric)
-        {
-            continue;
-        }
-        let Some(len) = bare_url_len(&line[at..]) else {
-            continue;
-        };
-        let end = at + len;
-        if link.is_some_and(|(start, _)| start < end) {
-            continue;
-        }
-        let (abs_start, abs_end) = (offset + at, offset + end);
-        let blocked = spans.iter().any(|&(start, stop, kind)| {
-            kind != LITERAL_TEXT
-                && start < abs_end
-                && stop > abs_start
-                && !(matches!(
-                    kind,
-                    SyntaxKind::BOLD
-                        | SyntaxKind::ITALIC
-                        | SyntaxKind::UNDERLINE
-                        | SyntaxKind::STRIKE
-                ) && start < abs_start
-                    && stop > abs_end)
-        });
-        if !blocked {
-            found((at, end));
-            from = end;
-        }
-    }
 }
 
 fn heading_level(line: &str) -> Option<usize> {
@@ -1297,20 +1215,6 @@ fn link_labels<const RECORD: bool>(
     }
     super::provenance::copy_if::<RECORD>(out, runs, rest, rest_offset);
     Ok(())
-}
-
-/// The kinds a bracket link is not found inside, as `inline_text` has them.
-fn hides_links(kind: SyntaxKind) -> bool {
-    matches!(
-        kind,
-        SyntaxKind::CODE
-            | SyntaxKind::VERBATIM
-            | SyntaxKind::LATEX_FRAGMENT
-            | BACKTICK_CODE
-            | LITERAL_CODE
-            | LITERAL_ESCAPED
-            | LITERAL_TEXT
-    )
 }
 
 impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLASSIFIED> {
@@ -2434,83 +2338,20 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
         end: usize,
     ) -> Result<()> {
         let line = &ctx.source[start..end];
-        let first = self.spans.partition_point(|span| span.0 < start);
-        let last = self.spans.partition_point(|span| span.0 < end);
-        self.line_spans.clear();
-        self.line_spans.extend_from_slice(&self.spans[first..last]);
-        let mut changed = false;
-        let mut search_from = 0;
-        while let Some(relative) = find_pair(&line[search_from..], *b"[[") {
-            let link_start = search_from + relative;
-            let Some(relative_end) = link_close(&line[link_start + 2..]) else {
-                break;
-            };
-            let link_end = link_start + 2 + relative_end + 2;
-            let (from, to) = (start + link_start, start + link_end);
-            if !self
-                .line_spans
-                .iter()
-                .any(|&(s, e, kind)| hides_links(kind) && s < to && e > from)
-            {
-                self.line_spans.retain(|&(s, e, _)| s >= to || e <= from);
-                self.line_spans.push((from, to, SyntaxKind::LINK));
-                changed = true;
-            }
-            search_from = link_end;
-        }
-        if find_http(line).is_some() {
-            self.urls.clear();
-            let urls = &mut self.urls;
-            bare_urls_in(line, start, &self.line_spans, |(s, e)| {
-                urls.push((start + s, start + e, SyntaxKind::LINK));
-            });
-            if !self.urls.is_empty() {
-                self.line_spans.extend_from_slice(&self.urls);
-                self.line_spans
-                    .sort_unstable_by_key(|(s, e, _)| (*s, usize::MAX - *e));
-            }
-        }
-        // `inline_text`'s single-dollar math rule: not covered, so a line
-        // it would find math in stops the render.
-        let bytes = line.as_bytes();
-        let mut index = 0;
-        while let Some(relative) = memchr::memchr(b'$', &bytes[index..]) {
-            let open = index + relative;
-            index = open + 1;
-            if (open > 0 && matches!(bytes[open - 1], b'$' | b'\\'))
-                || bytes.get(open + 1) == Some(&b'$')
-                || self.line_spans.iter().any(|&(s, e, kind)| {
-                    (hides_links(kind) || kind == SyntaxKind::LINK)
-                        && s <= start + open
-                        && start + open < e
-                })
-            {
-                continue;
-            }
-            let Some(close) = bytes[open + 1..]
-                .iter()
-                .position(|byte| *byte == b'$')
-                .map(|relative| open + 1 + relative)
-            else {
-                break;
-            };
-            let after = line[close + 1..].chars().next();
-            if close > open + 1
-                && !matches!(bytes[open + 1], b' ' | b'\t' | b',' | b';' | b'.')
-                && !matches!(bytes[close - 1], b' ' | b'\t' | b',' | b'.')
-                && after.is_none_or(|ch| ch.is_whitespace() || ch.is_ascii_punctuation())
-            {
-                return unsupported(start + open, "dollar math");
-            }
-        }
-        if changed {
-            self.line_spans
-                .sort_unstable_by_key(|(s, e, _)| (*s, usize::MAX - *e));
-        }
+        let line_spans = super::classified_line_spans::<false>(
+            line,
+            start,
+            &self.spans,
+            &mut self.classification,
+        )
+        .map_err(|offset| Unsupported {
+            offset: Some(offset),
+            what: "dollar math",
+        })?;
         render_range::<MAPPED>(
             out,
             ctx,
-            &self.line_spans,
+            line_spans,
             &mut self.styles,
             &mut self.drawn,
             &mut self.line_provenance,

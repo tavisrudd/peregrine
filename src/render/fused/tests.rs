@@ -2844,3 +2844,73 @@ fn warm_bounded_render_and_index_allocate_nothing() {
     });
     assert_eq!(allocations, 0);
 }
+
+#[test]
+fn inline_classification_fused_span_visits_scale_linearly() {
+    for kind in ["recognized", "recovered", "urls", "dollars"] {
+        let mut visits = Vec::new();
+        for count in [32, 64] {
+            let source = crate::render::tests::inline_classification::scaling_line(kind, count);
+            let mut fused = Fused::default();
+            fused
+                .render(&input(&source, 100, true, &Folds::new()))
+                .expect("accepted fused control");
+            assert_eq!(
+                fused.text,
+                render_reference(&input(&source, 100, true, &Folds::new())).text
+            );
+            visits.push(fused.classification.work.visits);
+        }
+        assert!(visits[0] > 0, "{kind}: no span work observed");
+        assert!(visits[1] <= visits[0] * 2 + 8, "{kind}: {visits:?}");
+    }
+}
+
+#[test]
+fn inline_classification_fused_keeps_recognized_spans_borrowed() {
+    let source = crate::render::tests::inline_classification::scaling_line("recognized", 32);
+    let mut fused = Fused::default();
+    fused
+        .render(&input(&source, 100, true, &Folds::new()))
+        .unwrap();
+    assert_eq!(fused.classification.brackets.capacity(), 0);
+    assert_eq!(fused.classification.output.capacity(), 0);
+    assert_eq!(fused.classification.merged.capacity(), 0);
+}
+
+#[test]
+fn inline_classification_fused_parity_and_warm_allocations() {
+    let math = "@@html:$x$@@";
+    let folds = Folds::new();
+    let mut fused = Fused::default();
+    let refusal = fused.render(&input(math, 54, true, &folds)).unwrap_err();
+    assert_eq!(
+        refusal,
+        super::Unsupported {
+            offset: Some(7),
+            what: "dollar math"
+        }
+    );
+    assert_renderer_parity(input(math, 54, true, &folds), Some("dollar math"), None);
+    let source = "* Links
+*outside [[file:a][one]] and [[file:b][two]] end*
+=blocked [[file:c][code]]= https://open.test, *https://bold.test* and =https://blocked.test=.
+[[file:$HOME][dollar target]] =$blocked$=
+";
+    for width in [100, 54] {
+        for source in [source, "See https://open.test."] {
+            for color in [false, true] {
+                assert_full_parity(input(source, width, color, &folds));
+            }
+            let mut fused = Fused::default();
+            let request = input(source, width, true, &folds);
+            fused.render(&request).unwrap();
+            let (_, allocations) = crate::alloc_count::count_allocations(|| {
+                for _ in 0..16 {
+                    fused.render(&request).unwrap();
+                }
+            });
+            assert_eq!(allocations, 0);
+        }
+    }
+}
