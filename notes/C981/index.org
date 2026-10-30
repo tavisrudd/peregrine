@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C981
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-10-30: reduce build writes on the USB cache SSD
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-30 Fri 11:47]
+  Agent: opus-5.5-medium
+  Session-ID: 0c099097-862c-47d5-8231-ea0c1ca4ded6
+- Card state STARTED → DONE [2026-10-30 Fri 12:12]
+  Note: not adopted: no measurable gain; stale incremental output removed
   Agent: opus-5.5-medium
   Session-ID: 0c099097-862c-47d5-8231-ea0c1ca4ded6
 :END:
@@ -65,14 +69,38 @@ Gate: the edit-and-test loop (touch =src/main.rs=, then =cargo test
 rounds, shows fewer bytes written to the SSD and no slower build; a test
 panic under the new setting still prints file and line numbers.
 
-* TODO Measure and adopt unpacked debug info
+* DONE Measure and adopt unpacked debug info
 :PROPERTIES:
 :ID: org:01a18e21-3a98-7308-9a50-39c76c762db0
 :ADDED: [2026-10-30 Fri 11:45]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-30 Fri 12:12] \\
+  measured; no gain, not adopted
+  Agent: opus-5.5-medium
+  Session-ID: 0c099097-862c-47d5-8231-ea0c1ca4ded6
+:END:
 
 The unpacked arm builds in its own target directory, so switching the
 setting does not rebuild every dependency on each round.
+
+Result: not adopted. Over the clean alternated rounds of the edit-and-test
+loop, both settings took about 37 seconds and wrote between 580 MB and
+1 GB to the SSD, with the spread between rounds of one setting larger than
+any difference between the settings. The unpacked unit test binary is
+about 40 MB smaller (284 MB against 326 MB), but that saving is lost in how
+much the kernel happens to write back during each build. The configuration
+stays as it is.
+
+| Setting  | Build time (s)   | MB written     |
+|----------+------------------+----------------|
+| packed   | 37.1, 37.4, 36.6 | 900, 1024, 579 |
+| unpacked | 37.1, 37.8       | 930, 835       |
+
+During the trial the USB bridge of the cache SSD (Realtek RTL9210) reset
+under load and the kernel took the disk offline; the user is replacing it
+with an internal drive. The rounds measured after that event were
+discarded.
 
 * DONE Remove stale incremental build output
 :PROPERTIES:
