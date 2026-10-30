@@ -6,7 +6,7 @@ use super::{
     visible_width, Decorations, Drawn, Markup, OrgStructure, StableHashMap,
 };
 use crate::tui::faces;
-use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
+use unicode_width::UnicodeWidthChar;
 
 /// Whether a table row is an Org rule such as `|---+---|` or `|---|---|`.
 /// The Markdown projection rewrites GitHub delimiter rows into this form.
@@ -587,7 +587,7 @@ fn wrap_table_cell<const MAPPED: bool, R: TableRecipeSink>(
             let (previous, _, width) = glyphs.last_mut().unwrap();
             let start = previous.as_ptr() as usize - content.as_ptr() as usize;
             *previous = &content[start..end];
-            *width = UnicodeWidthStr::width(*previous);
+            *width = visible_width(previous);
         } else {
             glyphs.push((&content[at..end], style_index, ch.width().unwrap_or(0)));
         }

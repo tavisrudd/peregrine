@@ -1477,6 +1477,13 @@ fn visible_width_fast_path_matches_string_width() {
 fn terminal_width_counts_wide_and_combining_characters() {
     assert_eq!(visible_width("A界e\u{301}"), 4);
     assert_eq!(visible_width("\x1b[1m界\x1b[0m"), 2);
+    assert_eq!(visible_width("A⌚\u{fe0e}xZ"), 5);
+    let (_, allocations) = crate::alloc_count::count_allocations(|| {
+        for _ in 0..100 {
+            std::hint::black_box(visible_width("A⌚\u{fe0e}xZ"));
+        }
+    });
+    assert_eq!(allocations, 0);
     assert_eq!(visible_width("a\tb"), 9);
     assert_eq!(visible_width("a\r"), 1);
 }

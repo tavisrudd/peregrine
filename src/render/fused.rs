@@ -21,7 +21,7 @@ use super::{
 use crate::folds::{Fold, Folds};
 use crate::tui::faces;
 use orgize::SyntaxKind;
-use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
+use unicode_width::UnicodeWidthChar;
 
 /// What the render refused: Org it does not cover and where it starts, or
 /// (with no offset) a kind of render outside the pass.
@@ -4395,7 +4395,7 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
                             .and_then(UnicodeWidthChar::width)
                             .unwrap_or(0)
                     } else {
-                        UnicodeWidthStr::width(shown)
+                        visible_width(shown)
                     };
                     if columns + width > capacity && columns > 0 {
                         self.end_block_row(columns, block_width, color);
@@ -4753,7 +4753,7 @@ fn wrap_cell<const MAPPED: bool>(
         if super::continues_glyph(previous_char, ch) && previous_end == at && !glyphs.is_empty() {
             let last = glyphs.len() - 1;
             glyphs[last].1 = end;
-            glyphs[last].3 = UnicodeWidthStr::width(&content[glyphs[last].0..end]);
+            glyphs[last].3 = visible_width(&content[glyphs[last].0..end]);
         } else {
             glyphs.push((
                 at,

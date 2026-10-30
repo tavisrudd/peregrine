@@ -189,6 +189,24 @@ fn link_index_and_paint_share_geometry_across_style_changes() {
         assert!(canvas.row(0)[0].is_wide_lead() && canvas.row(0)[1].is_wide_continuation());
         assert_eq!(canvas.glyph(&canvas.row(0)[3], &mut [0; 4]), Some("B"));
     }
+    let row = format!("A⌚\u{fe0e}{link}x\x1b[0mZ");
+    let mut output = RenderOutput::default();
+    output.text = row.clone();
+    output.source_lines = vec![Some(1)];
+    output.source_first_lines = vec![Some(1)];
+    output.drawn = vec![Drawn::link(0, 1)];
+    output.index_rows();
+    assert_eq!(
+        output
+            .links()
+            .iter()
+            .map(|hit| (hit.start, hit.end))
+            .collect::<Vec<_>>(),
+        [(3, 4)]
+    );
+    let mut canvas = canvas(8);
+    assert_eq!(canvas.text(0, 0, &row, 8), 5);
+    assert_eq!(canvas.glyph(&canvas.row(0)[3], &mut [0; 4]), Some("x"));
 }
 
 #[test]
@@ -214,6 +232,15 @@ fn emoji_presentation_selector_makes_a_narrow_base_wide() {
     assert_eq!(canvas.row_text(1), "ab        ");
     // A selector that asks for text presentation keeps one column.
     assert_eq!(canvas.text(1, 0, "a\u{fe0f}b", 10), 2);
+
+    let text = "A⌚\u{fe0e}xZ";
+    assert_eq!(canvas.text_mapped(0, 0, text, 10), 5);
+    assert!(canvas.row(0)[1].is_wide_lead());
+    assert!(canvas.row(0)[2].is_wide_continuation());
+    assert_eq!(canvas.row(0)[3].glyph, u32::from(b'x'));
+    assert_eq!(canvas.char_columns(3, 4), Some((3, 4)));
+    assert_eq!(canvas.text(1, 0, "A⌚\u{fe0e}xZ", 2), 1);
+    assert_eq!(canvas.text(1, 0, "A⌚\u{fe0e}xZ", 3), 3);
 }
 
 #[test]
@@ -233,11 +260,11 @@ fn joined_emoji_sequences_take_the_two_columns_a_terminal_draws() {
 
 #[test]
 fn framed_block_rows_take_the_columns_the_renderer_measured() {
-    // Every framed block kind, with selector 16 emoji, a joined family,
+    // Every framed block kind, with both presentation selectors, a joined family,
     // CJK and a skin tone: the canvas draws each rendered row in exactly
     // the columns `visible_width` counted, so the right border lands in
     // the frame's last column.
-    let hearts = "\u{2764}\u{fe0f}".repeat(10);
+    let hearts = "\u{2764}\u{fe0f}⌚\u{fe0e}".repeat(10);
     let line = format!(
         "let x = \"{hearts}\"; \u{1f468}\u{200d}\u{1f469}\u{200d}\u{1f467} 漢字かな混じり文 \u{1f44d}\u{1f3fd} ok"
     );

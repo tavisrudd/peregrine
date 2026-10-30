@@ -14,7 +14,7 @@ use syntect::{
     highlighting::{Color, Theme, ThemeSet},
     parsing::SyntaxSet,
 };
-use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
+use unicode_width::UnicodeWidthChar;
 
 fn syntax_set() -> &'static SyntaxSet {
     static SYNTAXES: OnceLock<SyntaxSet> = OnceLock::new();
@@ -713,7 +713,7 @@ impl CodeBlock {
                             .and_then(|shown| shown.width())
                             .unwrap_or(0)
                     } else {
-                        UnicodeWidthStr::width(shown)
+                        visible_width(shown)
                     };
                     if columns + char_width > capacity && columns > 0 {
                         let row = self.content_row_mapped::<MAPPED, _>(

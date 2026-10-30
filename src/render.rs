@@ -2214,9 +2214,9 @@ impl RenderOutput {
                     let start = from + action.start.max(source_start) - source_start;
                     let end = from + action.end.min(source_end) - source_start;
                     if start < end {
-                        columns += UnicodeWidthStr::width(&self.index.plain[column_byte..start]);
+                        columns += visible_width(&self.index.plain[column_byte..start]);
                         let left = columns;
-                        let right = left + UnicodeWidthStr::width(&self.index.plain[start..end]);
+                        let right = left + visible_width(&self.index.plain[start..end]);
                         column_byte = end;
                         columns = right;
                         if left < right {
@@ -6240,10 +6240,31 @@ fn stretch_width(stretch: &str) -> usize {
                 break;
             }
         }
-        count += UnicodeWidthStr::width(&stretch[start..end]);
+        count += terminal_text_width(&stretch[start..end]);
         index = end;
     }
     count
+}
+
+/// Width of printable text under the terminal's presentation policy.
+/// A text selector does not narrow an emoji base that already occupies two cells.
+fn terminal_text_width(text: &str) -> usize {
+    let mut width = UnicodeWidthStr::width(text);
+    if text.contains('\u{fe0e}') {
+        let mut previous = ' ';
+        for ch in text.chars() {
+            if ch == '\u{fe0e}' && previous.width() == Some(2) {
+                let mut pair = [0; 8];
+                let len = previous.encode_utf8(&mut pair).len();
+                ch.encode_utf8(&mut pair[len..]);
+                if std::str::from_utf8(&pair[..len + 3]).is_ok_and(|pair| pair.width() == 1) {
+                    width += 1;
+                }
+            }
+            previous = ch;
+        }
+    }
+    width
 }
 
 /// Incremental geometry shared by row indexing and cell painting. Escape
@@ -6365,9 +6386,8 @@ pub(crate) fn continues_glyph(previous: char, ch: char) -> bool {
 
 /// Byte length of the glyph at the start of `text`: its first character and
 /// the characters that join it (`continues_glyph` and zero-width marks). Measure it with
-/// `UnicodeWidthStr::width`, which counts a selector 16 or a joined emoji
-/// sequence as the two columns a terminal draws; `visible_width` counts the
-/// same way for whole strings.
+/// `visible_width`, which applies the same terminal presentation policy to
+/// complete glyphs and whole strings.
 pub(crate) fn glyph_len(text: &str) -> usize {
     let mut chars = text.chars();
     let Some(first) = chars.next() else { return 0 };
