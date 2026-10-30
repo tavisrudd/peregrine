@@ -19,7 +19,9 @@ impl Fixture {
                 NEXT.fetch_add(1, Ordering::Relaxed)
             ));
         std::fs::create_dir_all(&path).unwrap();
-        Self(path)
+        // Origins carry resolved paths, so compare against the resolved root
+        // even when ~/.cache/org-view is a symlink.
+        Self(std::fs::canonicalize(&path).unwrap())
     }
     fn write(&self, name: &str, text: &str) -> PathBuf {
         let path = self.0.join(name);
