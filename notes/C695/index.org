@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C695
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: WAITING
 :MODE:     CONTRACT
 :ORIGIN:   C686 follow-up: known gap in release_unloaded_marks
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,13 @@
 :END:
 :CLOCK:
 CLOCK: [2026-10-21 Wed 17:56]--[2026-10-21 Wed 17:58] => 0:02
+CLOCK: [2026-10-29 Thu 21:39]--[2026-10-29 Thu 21:39] => 0:00
+CLOCK: [2026-10-29 Thu 21:39]--[2026-10-29 Thu 21:40] => 0:01
+CLOCK: [2026-10-29 Thu 21:41]--[2026-10-29 Thu 21:42] => 0:01
+CLOCK: [2026-10-29 Thu 21:42]--[2026-10-29 Thu 21:47] => 0:05
+CLOCK: [2026-10-29 Thu 21:47]--[2026-10-29 Thu 21:48] => 0:01
+CLOCK: [2026-10-29 Thu 21:48]--[2026-10-29 Thu 21:49] => 0:01
+CLOCK: [2026-10-29 Thu 21:49]--[2026-10-29 Thu 21:49] => 0:00
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -25,6 +32,52 @@ CLOCK: [2026-10-21 Wed 17:56]--[2026-10-21 Wed 17:58] => 0:02
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
 - Card state TODO → STARTED [2026-10-29 Thu 21:38]
+  Agent: opus-5.5-medium
+  Session-ID: 84be6448-81b9-4be4-a2f9-cd434ff66c9a
+- Clock-in [2026-10-29 Thu 21:39]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18b1a-84cc-7920-8a84-22257d94ec9e
+- Clock-out [2026-10-29 Thu 21:39]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18b1a-84cc-7920-8a84-22257d94ec9e
+- Clock-in [2026-10-29 Thu 21:39]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18a43-449d-7523-ad67-6bb635288205
+- Clock-out [2026-10-29 Thu 21:40]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18a43-449d-7523-ad67-6bb635288205
+- Clock-in [2026-10-29 Thu 21:41]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18b1a-84cc-7920-8a84-22257d94ec9e
+- Clock-out [2026-10-29 Thu 21:42]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18b1a-84cc-7920-8a84-22257d94ec9e
+- Clock-in [2026-10-29 Thu 21:42]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18b1a-84cc-7920-8a84-22257d94ec9e
+- Clock-out [2026-10-29 Thu 21:47]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18b1a-84cc-7920-8a84-22257d94ec9e
+- Clock-in [2026-10-29 Thu 21:47]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18b1a-84cc-7920-8a84-22257d94ec9e
+- Clock-out [2026-10-29 Thu 21:48]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18b1a-84cc-7920-8a84-22257d94ec9e
+- Clock-in [2026-10-29 Thu 21:48]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18b1a-84cc-7920-8a84-22257d94ec9e
+- Clock-out [2026-10-29 Thu 21:49]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18b1a-84cc-7920-8a84-22257d94ec9e
+- Clock-in [2026-10-29 Thu 21:49]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18b1a-84cc-7920-8a84-22257d94ec9e
+- Clock-out [2026-10-29 Thu 21:49]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18b1a-84cc-7920-8a84-22257d94ec9e
+- Card state STARTED → WAITING [2026-10-29 Thu 21:49]
+  Note: Stop rule: preview owners (frame overlay) need routing through eight sweep calls and lifecycle handling; partial work on archive/C695-exact-snapshot-sweep
   Agent: opus-5.5-medium
   Session-ID: 84be6448-81b9-4be4-a2f9-cd434ff66c9a
 :END:
@@ -118,11 +171,235 @@ Decision (supervisor, 2026-10-21): a small generic snapshot-identity capability 
 
 * TODO Snapshot ownership set
 :PROPERTIES:
+:ID: org:01a18b1b-3875-73bb-99cf-f585e56dcb12
+:ADDED: [2026-10-29 Thu 21:39]
+:END:
+** Plan
+The existing =Navigation::release_unloaded_marks= is the single owner of
+saved-location cleanup. It gathers keys from the shown buffer, buried lists,
+registry and attached windows, then visits the global ring and each window's
+history and buffer order. The same keys drive language-server liveness.
+=SnapshotPosition::same_snapshot= already compares prepared revision identity
+or literal resource identity. The registry's =live_buffers= exposes one
+interpretation per key, while actual views include attached and parked views;
+it alone cannot witness every prepared owner. Existing eviction and kill tests
+cover coordinate fallback and weak ownership, and reload tests cover accepted
+and rejected replacement.
+
+Extend the existing sweep with a separate set of snapshot witnesses from the
+shown, buried, attached and parked live interpretations, retaining the key set
+for language-server closure. Reuse =same_snapshot= for matching; if existing
+view APIs cannot provide a reliable witness independent of point, add the
+narrow generic identity capability allowed by the card to the buffer adapters,
+not mode branches in navigation. Verify multiple interpretations of one key,
+including equal raw bytes with distinct prepared revisions. Stop if an owner
+cannot be enumerated safely or a pending reload capture would be stripped.
+
+Later tasks will invoke this same sweep only after accepted installation and
+reload publication, exercise all saved-location holders and rejected reloads,
+await worker retirement explicitly, and check mark return and reload in a real
+terminal at both required widths. Run the required focused and workspace checks,
+fast instruction guard on core 20, and documentation checks before handoff.
+:PROPERTIES:
 :ID: org:01a1572f-3ff4-7531-a565-f95ca99b51b3
 :ADDED: [2026-10-19 Mon 19:41]
 :END:
 
 Enumerate live interpretation witnesses and keep the existing key set separately for language-server liveness.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a18b1d-7863-72da-8c11-3d62cdba80f7
+:ADDED: [2026-10-29 Thu 21:42]
+:END:
+The checked-out source return holds its exact literal resource in
+=SourceReceipt.resource= while its provider is on a worker. That field is
+private to =src/tui/async_open.rs=, outside the refined allowed paths, and
+=SourceReceipt= exposes no resource witness. The registry can return its
+current resource by runtime, but =BufferStore::resource_applicable= also
+accepts a runtime with no recorded resource epoch, so that API alone does not
+prove the receipt's resource identity. A key or the registry's current resource
+is not a safe substitute for the receipt's exact snapshot.
+
+May the scope include a read-only identity accessor on =SourceReceipt= in
+=src/tui/async_open.rs=, so the existing sweep can protect that worker-held
+source interpretation without taking its mutex or adding a weak owner?
+
+Supervisor answer: Yes. Add one read-only accessor borrowing the exact
+resource in =src/tui/async_open.rs=; make no other changes to that file.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a18b22-40e6-7684-b64e-da9af791c79c
+:ADDED: [2026-10-29 Thu 21:47]
+:END:
+A window preview moves the original displayed interpretation into
+=Preview.origin=, and can hold a borrowed buried provider in =pending= or
+=superseded= while it prepares. These owners are in =src/tui/preview.rs=,
+outside the allowed paths and outside Navigation's shown, attached, parked,
+buried and source-receipt lists. A sweep while the preview is active cannot
+observe their prepared snapshot identities. Matching only the registered key
+would also conflate distinct prepared revisions of the same resource.
+
+The card stops when multiple valid prepared owners cannot be enumerated
+safely. Is scope available for the preview owner and its lifecycle to expose
+these live witnesses to the shared sweep, including a safe treatment of a
+borrowed provider while preparation holds it? The unfinished implementation
+is uncommitted in the worker worktree; it does not yet protect these owners.
+
+Supervisor answer: Add =src/tui/preview.rs= for one read-only witness
+enumeration over the origin and pending/superseded entries. While an
+in-progress borrow cannot be inspected, keep every snapshot of its resource
+key. Do not change preview lifecycle, acquire a mutex, or use weak references.
+Add a preview-active regression; stop if these constraints are insufficient.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a18b22-e8e9-7082-bc46-2fa08aeaec4c
+:ADDED: [2026-10-29 Thu 21:48]
+:END:
+The authorized preview enumeration has no path to the existing sweep.
+=SessionRuntime= owns =navigation= separately from =frame.input.overlay=;
+the overlay owns the file, mark or xref picker, which owns its =Preview=.
+=Navigation::release_unloaded_marks= is called inside navigation switches,
+reload publication and parked-window deletion with no overlay argument.
+A read-only method on =Preview= alone therefore cannot supply its witnesses
+to that sweep. The active origin and borrowed candidates remain unobservable
+there, including when a second window is deleted.
+
+May the scope include the frame and overlay routing needed to pass the active
+preview witnesses into the shared sweep at each applicable call site? This also
+needs a defined route for the conservative in-progress-borrow key and a later
+sweep after the borrow retires; neither can be supplied by a read-only preview
+method alone. The current uncommitted sweep must not be landed without that
+owner routing.
+
+*** Routing audit
+:PROPERTIES:
+:ID: org:01a18b24-0fb2-7163-b720-721ac969e41b
+:ADDED: [2026-10-29 Thu 21:49]
+:END:
+The current uncommitted branch has eight production calls of the sweep. Three
+are on the original branch; five are replacement hooks added by this work.
+The locations and immediate callers are:
+
+- [[file-rev:9d163c7a:src/tui/navigation.rs][Navigation]]: =switch_buffer= (original). Its callers include
+  =visit_with=, =show_generated=, =finish_visit_document=, =finish_visit=,
+  =finish_open=, =finish_source_open_at=, =accept_picked= and
+  =finish_window_kill=. None receives the frame overlay; external entry and
+  link handlers also call it directly.
+- Navigation: =exchange_mode= (new), reached from
+  =toggle_fundamental_mode=, =finish_retained_mode=, =finish_visit_document=
+  and =finish_visit=. None receives the frame overlay.
+- Navigation: =replace_shown= (new), reached from =finish_visit_document=
+  and =finish_visit=. Neither receives the frame overlay.
+- Navigation: =finish_source_open_at= (new), reached by =finish_open= and,
+  in tests, =finish_source_open=. Neither receives the frame overlay. Its
+  other-key branch also calls =switch_buffer=, causing a nested sweep.
+- [[file-rev:9d163c7a:src/tui/navigation/reload.rs][Reload]]: =finish_reload= (new), reached by =poll_visit= in
+  [[file-rev:9d163c7a:src/tui/navigation/readiness.rs][navigation readiness]]. That caller receives Navigation and a pending
+  visit, not the frame overlay; the outer loop owns the frame.
+- [[file-rev:9d163c7a:src/tui/navigation/windows.rs][Windows]]: =delete_parked= (two original calls, in the bury and final
+  branches). Its production callers are =delete_selected_window= and the
+  delete-other-windows command in [[file-rev:9d163c7a:src/tui/frame_state.rs][frame state]]. Those callers own the
+  frame overlay and can obtain its preview when it is still in the overlay.
+- [[file-rev:9d163c7a:src/tui/navigation/kill.rs][Kill]]: =finish_window_kill= (original), reached by
+  =settle_window_kill= and =poll_visit=. Neither receives the overlay. It
+  also calls =switch_buffer= while peer windows are temporarily removed from
+  Navigation; a nested sweep must preserve those local peers as well.
+
+The direct propagation route needs these additional production files beyond
+the card's refined paths and the approved preview accessor:
+[[file-rev:9d163c7a:src/tui/navigation/readiness.rs][navigation readiness]],
+[[file-rev:9d163c7a:src/tui/navigation/kill.rs][kill]],
+[[file-rev:9d163c7a:src/tui/frame_state.rs][frame state]],
+[[file-rev:9d163c7a:src/tui/overlay.rs][overlay]],
+[[file-rev:9d163c7a:src/tui.rs][the TUI event loop]],
+[[file-rev:9d163c7a:src/tui/file_picker.rs][file picker]],
+[[file-rev:9d163c7a:src/tui/mark_picker.rs][mark picker]],
+[[file-rev:9d163c7a:src/tui/entry_view.rs][entry controller]],
+[[file-rev:9d163c7a:src/tui/link_activation.rs][link activation]], and
+[[file-rev:9d163c7a:src/tui/link_preview.rs][link preview]].
+The approved [[file-rev:9d163c7a:src/tui/preview.rs][preview controller]] also calls =accept_picked= directly. Its
+picker owners are temporarily taken out of the overlay by the event loop
+while handling input, so overlay-only enumeration does not cover those calls.
+Routing must carry the preview's witnesses through the active handler itself.
+
+Changing those signatures also reaches tests outside the current focused test
+paths: =src/tui/entry_view/tests.rs=, =src/tui/file_picker/tests.rs=,
+=src/tui/frame_state/tests.rs=, =src/tui/line_wrap/tests.rs=,
+=src/tui/link_preview/tests.rs=, =src/tui/point_information/tests.rs=,
+=src/tui/prepared_action/tests.rs=, =src/tui/preview/tests.rs=,
+=src/tui/source_view/tests.rs=, =src/tui/survey/tests.rs= and the cursor,
+frame, generated, link-activation and link-resolution files under
+=src/tui/tests/=. Existing navigation test files also need updated calls.
+Further transitive signature changes depend on how the caller interfaces are
+redesigned; this inventory establishes the direct propagation lower bound.
+
+This exceeds three extra files and requires lifecycle handling to preserve a
+borrowed provider's key through worker preparation and re-sweep on retirement.
+The unresolved holders are =Preview.origin= and the borrowed pending or
+superseded preview providers, as well as peers temporarily removed during
+=finish_window_kill=. The current uncommitted implementation is not safe to
+land. The safe portion and its intended boundary need supervisor direction.
+
+** Result
+:PROPERTIES:
+:ID: org:01a18b24-503f-7127-937c-70f70c2c43b1
+:ADDED: [2026-10-29 Thu 21:49]
+:END:
+The unlanded work extends the shared saved-location sweep with exact snapshot
+witnesses for the shown view, buried and mode views, attached and parked
+windows, and checked-out source receipts. It keeps language-server key
+liveness separate and adds accepted-replacement hooks and initial regression
+coverage. It has not passed the card's gate and must not be landed as-is.
+
+=Preview.origin=, pending and superseded candidates, and providers borrowed
+by in-progress preview preparation remain unresolved owners. The routing
+audit above identifies eight sweep call sites, including the nested kill
+sweep, and ten additional production files for direct propagation, plus test
+callers. Frame and overlay routing and preview borrow retirement exceed the
+card's stop boundary. Peer views temporarily removed by window kill also
+need protection during the nested sweep.
+
+** Plan review 2026-10-29
+:PROPERTIES:
+:ID: org:01a18b1c-6cf9-716a-86b2-414c633ace94
+:ADDED: [2026-10-29 Thu 21:40]
+:END:
+Verdict: accept the Plan at =9d163c7a=; zero defects. No builds or
+measurements were run.
+
+Extend release_unloaded_marks as the one sweep and keep its language-server
+key set separate from exact snapshot liveness. Match exact positions against
+all valid interpretation witnesses, not one registry interpretation or one
+resource per key. Enumerate the shown view, both buried lists, attached views
+and their parked payloads. Account explicitly for a source interpretation
+owned by BufferList's recovering receipts while a return worker holds it;
+if its witness is unavailable safely within scope, use the card's stop rule.
+Do not infer prepared identity from equal resource bytes or from point, which
+may lack a position. The authorized small generic adapter capability is the
+appropriate fallback; no navigation mode branches or production weak owners.
+
+Place replacement hooks after accepted installation, and reload cleanup after
+all accepted peer windows are installed. Rejected/cancelled publication must
+not run replacement cleanup. Limit mutation to saved histories, window buffer
+orders and the global ring; preserve live point/search state and pending rebase
+captures and their publication-validity checks. A capture is a temporary exact
+owner, not evidence that a stale saved mark must remain exact indefinitely.
+
+Extend the existing eviction/weak-ownership and reload fixtures. The negative
+control must evict through preview without an intervening switch sweep, reopen
+the same key with a distinct prepared snapshot, then reach the accepted
+installation hook. Main retains the old exact mark because the key is loaded;
+the candidate must release it after explicit retirement completion. Drop all
+fixture and worker copies before asserting weak expiration, and independently
+assert fallback coordinates, mark return and protection of multiple live
+interpretations. Exercise every saved-location holder, including a second
+window, and accepted versus rejected reloads.
+
+The refined paths and existing-adapter exception cover this plan. Stop before
+editing any additional owner needed to expose a witness or lifecycle hook.
 
 * TODO Accepted replacement cleanup
 :PROPERTIES:
