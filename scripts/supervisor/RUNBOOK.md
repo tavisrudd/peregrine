@@ -435,3 +435,19 @@ commit card notes only when no worker's fast-forward is pending.
   cards to `ready` and the supervisor lands them; it does not mean pause or
   WIP commits.
 
+- Fast guard needs no quiet host (2026-10-29): `scripts/bench_fast.py` gates
+  on pinned instruction counts; give GO at once and tell the worker to ignore
+  its latency side output. An inconclusive case whose A/A spread is the
+  cause (host load) is accepted with the limit recorded, when every other
+  case passes and the candidate ratio is near 1.
+- Reassigning a card (2026-10-29): `c worktree assign` refuses a branch name a
+  released record already used; rename the worker branch (for example
+  `codex/codex-2/C816-palette`) and assign again.
+- Supervisor diff check also covers a worker fix round that is test-only;
+  any production change in a fix round goes back to the review worker for a
+  narrow re-review of just the findings.
+- Restart the review worker's session when its context passes about 80
+  percent, between reviews.
+- Flaky tests: workers paste the full panic of a known flake into its card
+  (C816 prints producer state) and rerun the test alone; a recurring flake
+  that costs every full run gets a worker immediately.
