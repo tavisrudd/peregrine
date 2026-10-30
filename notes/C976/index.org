@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C976
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: TODO
 :MODE:     CONTRACT
 :ORIGIN:   C862 review 2026-10-29: pre-existing, rg subprocess opens a FIFO .gitignore and waits until the scan deadline
 :CREATED_BY: opus-5.5-medium
@@ -10,13 +10,34 @@
 :ID: org:01a18a71-305a-7379-b69d-ed2cdb8a7a33
 :ADDED: [2026-10-29 Thu 18:33]
 :END:
+:CLOCK:
+CLOCK: [2026-10-29 Thu 19:29]--[2026-10-29 Thu 19:30] => 0:01
+CLOCK: [2026-10-29 Thu 19:30]--[2026-10-29 Thu 19:33] => 0:03
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-29 Thu 19:28]
+  Agent: opus-5.5-medium
+  Session-ID: 84be6448-81b9-4be4-a2f9-cd434ff66c9a
+- Clock-in [2026-10-29 Thu 19:29]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18aa3-5820-7773-80c2-7b2f2689c2b9
+- Clock-out [2026-10-29 Thu 19:30]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18aa3-5820-7773-80c2-7b2f2689c2b9
+- Clock-in [2026-10-29 Thu 19:30]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18a43-449d-7523-ad67-6bb635288205
+- Clock-out [2026-10-29 Thu 19:33]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18a43-449d-7523-ad67-6bb635288205
+- Card state STARTED → TODO [2026-10-29 Thu 19:33]
+  Note: parked: rg opens ignore files blocking; no route without semantics change or a second walk (plan review)
   Agent: opus-5.5-medium
   Session-ID: 84be6448-81b9-4be4-a2f9-cd434ff66c9a
 :END:
 #+title: C976 — Project file picker rg waits on a FIFO ignore file
 #+date: 2026-10-29
+#+filetags: :parked:
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
 
 * Context
@@ -51,13 +72,26 @@ Origin: pre-existing limitation found by the C862 review (2026-10-29).
 
 * Scope and gate
 :PROPERTIES:
-:ID: org:01a18a71-305a-7379-b69d-ed2aeb3acf6a
-:ADDED: [2026-10-29 Thu 18:33]
+:ID: org:01a18aa4-8db3-7407-821f-e633fa3eb09c
+:ADDED: [2026-10-29 Thu 19:30]
 :END:
+Allowed paths: =src/paths.rs= and its tests, the shared bounded snapshot
+reader in =src/loading.rs= for reuse only, the affected context docs, and
+this card. Add no new dependency or separate listing implementation.
 
-Needs refinement into allowed paths, Done when and Stop rules before
-dispatch. Out of scope: the directory scanner (fixed by C862) and Git
-configuration discovery (C975).
+Out of scope: directory scanner changes, Git configuration discovery
+(C975), and changes to ordinary project ignore semantics.
+
+Done when:
+- [ ] A finite FIFO =.gitignore= regression through the shared =rg= listing
+  fails on main and completes with the expected files without a writer.
+- [ ] Ordinary ignore semantics remain unchanged, including nested rules;
+  the existing listing tests pass.
+- [ ] Required code, documentation and workspace checks pass.
+
+Stop and record if: the safe route requires a second ignore implementation,
+changes which files ordinary projects list, requires a merge outside allowed
+paths, or cannot prevent the blocking open without an unsafe race.
 
 * TODO Project file picker rg waits on a FIFO ignore file
 :PROPERTIES:
@@ -65,9 +99,86 @@ configuration discovery (C975).
 :ADDED: [2026-10-29 Thu 18:33]
 :END:
 
-Refine this headline into a short, concrete outcome or unit of work before
-dispatch. Put dependencies in Context and detailed steps and the stopping
-condition in this task body.
+** Plan
+:PROPERTIES:
+:ID: org:01a18aa4-8db3-7407-821f-e632e11e63ff
+:ADDED: [2026-10-29 Thu 19:30]
+:END:
+The shared owner is [[file-rev:365af9a9:src/paths.rs][file_listing_command]], used by the project picker,
+directory content search and dependency queries. It builds the =rg= command;
+the picker runs it under =WorkerPermit::run= with a deadline. The separate
+Org ID search also invokes =rg=, but is not this shared listing.
 
-Keep task notes under the relevant TODO heading. Add reports and pinned
-=file-rev:= links here as work proceeds.
+[[file-rev:365af9a9:src/directory/ignore_rules.rs][Rules]] owns the directory scanner's ignore precedence and uses
+[[file-rev:365af9a9:src/loading.rs][read_file_snapshot_bounded]] for bounded regular-file snapshots. It is
+not the =rg= listing owner. Existing listing and scanner fixtures cover
+ignore rules; =loading::fifo= is the shared FIFO test fixture.
+
+A controlled listing with a FIFO =.gitignore= blocked in =rg='s read-only
+open of that file; releasing a writer let it finish. =--no-ignore-vcs=
+avoids that open but discards ordinary Git ignore rules. Investigate a
+narrow =rg= option or a race-safe admission using the existing snapshot
+contract while preserving all regular ignore rules, including nested and
+ancestor rules. If neither is possible within the scope and stop conditions,
+record the API or ownership gap and ask rather than duplicate rule handling.
+
+Extend the shared listing fixture with a finite failing main control that
+kills and reaps its child on deadline, plus ordinary ignore parity cases.
+Run the focused listing tests, formatting, clippy and full workspace gate;
+apply the fast instruction guard on core 18 if the chosen change affects
+background work. Update affected context documentation. Each code commit
+records its net line change.
+
+** Plan review 2026-10-29
+:PROPERTIES:
+:ID: org:01a18aa7-a804-775a-bbc7-805b08a58029
+:ADDED: [2026-10-29 Thu 19:33]
+:END:
+Verdict: park the card with this limit recorded. One feasibility blocker;
+no code commits are under review. The scope's stop condition is met.
+
+1. P2, Scope and gate / Plan: no viable route was found through the shared
+   command builder that both preserves ordinary nested ignore semantics
+   and prevents unsafe blocking opens. The proposed option/admission
+   investigation has reached its boundary; do not proceed to a second
+   ignore walk or another listing implementation.
+
+The installed rg 15.2.0 at e89fff89ac opens ignore files without
+=O_NONBLOCK=. A controlled nested FIFO trace stopped at an open with
+=O_RDONLY|O_LARGEFILE|O_CLOEXEC=. The matching upstream
+[[https://github.com/BurntSushi/ripgrep/blob/e89fff89ac/crates/ignore/src/gitignore.rs][GitignoreBuilder::add source]]
+uses =File::open=, and
+[[https://github.com/BurntSushi/ripgrep/blob/e89fff89ac/crates/ignore/src/dir.rs][directory ignore discovery]]
+loads rules while visiting directories. The application does not own the
+opened descriptors and cannot supply its bounded snapshot to those opens.
+
+Finite controlled probes confirmed that a root FIFO still blocks with an
+ignore-file entry excluded by =-g=, an additional safe =--ignore-file=, or
+=--max-filesize=. These options affect entry filtering or add rules; they
+do not replace automatic ignore-file loading. =--no-ignore-vcs= avoids the
+Git ignore open but also lists a regular file excluded by an ordinary
+=*.tmp= rule. Disabling all ignores would similarly change the listing;
+disabling only VCS ignores leaves dot-ignore files unresolved. The current
+CLI exposes no per-discovered-file regular-only/nonblocking admission hook.
+
+Checking the root, ancestors and known global files is insufficient:
+=sub/.gitignore= can block the same listing with an ordinary root ignore
+file. Discovering every nested candidate requires another directory walk.
+Restricting that walk to exactly the directories rg would enter requires
+replaying its ignore and pruning decisions; blindly walking everything can
+reject files rg would never read. Either approach still leaves a pathname
+replacement race before rg reopens the file, even if admission used the
+shared snapshot reader. Copying admitted rules into explicit ignore files
+also cannot preserve automatic nested path bases and precedence merely by
+adding flags.
+
+A future route needs nonblocking open plus regular-file admission in rg's
+own ignore reader, or a supported API at that boundary. That is outside
+this card's allowed application paths. Until that capability or an explicit
+scope/semantics decision exists, keep the existing worker-managed child
+deadline and record the incomplete-list timeout limitation. Do not weaken
+the stated contract to approve a root-only preflight.
+
+No builds, benchmarks or UI changes were made. Probe children were killed
+and reaped on their watchdog, and scratch was removed. Card state is left
+for the supervisor to park.
