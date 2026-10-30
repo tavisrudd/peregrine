@@ -41,8 +41,8 @@ Today the project is called org-view. Its package and main binary are
 =ov-tmux-pick=, the leaf crates are =ov-render=, =ov-text= and =ov-input=,
 environment variables use the =OV_= prefix, and the configuration, state and
 cache directories are named =org-view=. The name also appears in file syntax
-that other repositories write: the =#+BEGIN: pere-query= dynamic block and the
-=#+pere_survey:= keyword. The =c= card tool in =~/src/agentic-workflow= launches
+that other repositories write: the =#+BEGIN: ov-query= dynamic block and the
+=#+ov_survey:= keyword. The =c= card tool in =~/src/agentic-workflow= launches
 =ov= to present Org views and speaks to it through JSON-RPC request IDs
 prefixed =ov:= and the =user.ov.origin= extended attribute. The tavis-nix
 repository launches =ov-tmux-pick= from its tmux popup and answers
@@ -112,8 +112,8 @@ Where the name appears, at revision =9f897194=:
   [[file-rev:9f897194:src/tui/bootstrap.rs][bootstrap]], =$XDG_STATE_HOME/org-view= with =org-view.jsonl= in
   [[file-rev:9f897194:src/tui/disk_log.rs][the disk log]], and =~/.cache/org-view=, which holds the build lock,
   retained binaries, measurement locks, the Codex worktrees and the logo art.
-- Org file syntax: =#+BEGIN: pere-query= in [[file-rev:9f897194:src/query/parse.rs][the query parser]] and
-  =#+pere_survey:= in the mode loader. Both are written in the agentic-workflow
+- Org file syntax: =#+BEGIN: ov-query= in [[file-rev:9f897194:src/query/parse.rs][the query parser]] and
+  =#+ov_survey:= in the mode loader. Both are written in the agentic-workflow
   notes and in this repository's notes.
 - Shell: bash function names =_ov_*= and =_OV_*= in =shell/=, and the
   installed =share/org-view/shell= path that users source.
@@ -155,7 +155,7 @@ The user confirmed these names on 2026-10-30.
 | =ov-tmux-pick= wrapper binary             | =pere-tmux-pick=                                   |
 | crates =ov-render=, =ov-text=, =ov-input= | =pere-render=, =pere-text=, =pere-input=           |
 | =OV_= environment prefix, every variable  | =PERE_=                                            |
-| =#+BEGIN: pere-query=, =#+pere_survey:=       | =#+BEGIN: pere-query=, =#+pere_survey:=            |
+| =#+BEGIN: ov-query=, =#+ov_survey:=       | =#+BEGIN: pere-query=, =#+pere_survey:=            |
 | =org-view:= diagnostic prefix             | =pere:=                                            |
 | config, state, cache directories          | =peregrine=                                        |
 | =user.ov.origin=, =ov:= request IDs       | =user.pere.origin=, =pere:=                        |
@@ -288,7 +288,7 @@ One commit on main, done in a quiet window:
    and install shell files under =share/peregrine=.
 5. Update =README.md=, =AGENTS.md=, =performance.org=, =docs/=,
    =browser-demo/= and open cards; leave closed cards and dated reports.
-6. Rename the =#+BEGIN: pere-query= blocks and =#+pere_survey:= keywords in this
+6. Rename the =#+BEGIN: ov-query= blocks and =#+ov_survey:= keywords in this
    repository's notes, so the views they drive keep working.
 7. Add the approved logo art from the cache into the repository and use it
    in =README.md=.
@@ -320,24 +320,29 @@ directory moves and the logo files, which were already staged; that
 intermediate commit does not build on its own, and the next commit
 completes it.
 
-* TODO Update agentic-workflow
+* DONE Update agentic-workflow
 :PROPERTIES:
 :ID: org:01a18df4-5e61-76a9-982b-194cc3219abc
 :ADDED: [2026-10-30 Fri 10:56]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-30 Fri 14:26] \\
+  Agent: opus-5.5-medium
+  Session-ID: 0c099097-862c-47d5-8231-ea0c1ca4ded6
 :END:
 
 One commit in =~/src/agentic-workflow=, landed right after the org-view
 commit: the viewer lookup and =--ov= option become =pere=, the
 =user.ov.origin= attribute and =ov:= request IDs follow the new names, tests
 and docs (=ORG-CARDS.org=, =docs/context/cli.org=, =README.md=,
-=cards/README.md=) are updated, and its notes' =pere-query= blocks and
-=pere_survey= keywords are renamed. Run =python3 -m unittest discover -s tests=
+=cards/README.md=) are updated, and its notes' =ov-query= blocks and
+=ov_survey= keywords are renamed. Run =python3 -m unittest discover -s tests=
 and the cards crate tests, then =nix profile upgrade c=.
 
-Done in agentic-workflow commit =5c1774b=; its cards crate tests pass. The
-=nix profile upgrade c= step is still open: it failed when the USB cache drive
-holding Nix's build directory went read-only, so the installed =c= still
-launches =ov= for its viewer commands until it is upgraded.
+Done in agentic-workflow commit =5c1774b=; its cards crate tests pass.  The
+installed =c= is upgraded and presents its views through =pere=, checked with
+=c 979 --pretty= in a private tmux server alongside =pere= and =p= on the
+README at desktop and phone width.
 
 * DONE Update tavis-nix and sessions
 :PROPERTIES:
