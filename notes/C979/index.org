@@ -315,11 +315,6 @@ Bugs the rename exposed, all fixed here:
 - A fold test read the live README at fixed line numbers; it now finds the
   Install heading itself.
 
-The repository commit that started the C983 card also carried the crate
-directory moves and the logo files, which were already staged; that
-intermediate commit does not build on its own, and the next commit
-completes it.
-
 * DONE Update agentic-workflow
 :PROPERTIES:
 :ID: org:01a18df4-5e61-76a9-982b-194cc3219abc
