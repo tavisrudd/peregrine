@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C979
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-10-30: rename org-view / ov to peregrine / p, with pere as the long command
 :CREATED_BY: opus-5.5-medium
@@ -22,6 +22,10 @@
 - Card state TODO → STARTED [2026-10-30 Fri 12:23]
   Agent: opus-5.5-medium
   Session-ID: 0c099097-862c-47d5-8231-ea0c1ca4ded6
+- Card state STARTED → DONE [2026-10-30 Fri 16:36]
+  Note: Remote renamed and main pushed by the user
+  Agent: opus-5.5-medium
+  Session-ID: 77824da0-b701-4fab-8117-98f12fec4f82
 :END:
 #+title: C979 — Rename org-view to peregrine
 #+date: 2026-10-30
@@ -356,10 +360,15 @@ change in the last task, with the directory move.
 
 Done in tavis-nix commit =0bb7def=.
 
-* TODO Move user directories and the profile
+* DONE Move user directories and the profile
 :PROPERTIES:
 :ID: org:01a18df4-5e60-7660-911b-8f8c250f7355
 :ADDED: [2026-10-30 Fri 10:56]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-30 Fri 16:36] \\
+  Agent: opus-5.5-medium
+  Session-ID: 77824da0-b701-4fab-8117-98f12fec4f82
 :END:
 
 After the code commits land, with no build or Codex worker running:
@@ -377,8 +386,8 @@ there too until the worktrees are repaired), the fixtures to
 =~/.cache/peregrine-fixtures=, and the config and state directories to
 =peregrine=. The profile now installs =pere=, =p= and =pere-tmux-pick= from
 committed main, but Nix names a profile entry after the last part of its URL,
-so the entry is still called =org-view= until the repository directory is
-renamed; =make deploy= refuses until then because it looks for =peregrine=.
+so the entry kept the name =org-view= until the repository directory was
+renamed. It was then reinstalled from the new URL and is named =peregrine=.
 
 * DONE Rename the lane
 :PROPERTIES:
@@ -410,10 +419,15 @@ the old one. C733 (waiting, on branch =c733=) still has the old lane on its
 branch: if it is rebased, its card's =:LANE:= line conflicts, and the fix is
 to keep =peregrine=.
 
-* TODO Rename the repository directory and remote
+* DONE Rename the repository directory and remote
 :PROPERTIES:
 :ID: org:01a18e18-5573-731d-a426-01fca890b7b2
 :ADDED: [2026-10-30 Fri 11:35]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-30 Fri 16:36] \\
+  Agent: opus-5.5-medium
+  Session-ID: 77824da0-b701-4fab-8117-98f12fec4f82
 :END:
 
 Last: move =~/src/org-view= to =~/src/peregrine= and leave a symlink at the
@@ -429,6 +443,6 @@ profile entry was reinstalled from the new URL, so it is named =peregrine=
 and =make deploy= passes its guard again. Live docs, the supervisor files,
 the examples and open cards use the new path; pinned =file-rev:= links keep
 the old one, which resolves through the link. Claude Code keys project memory
-by path, so the new path's memory directory links to the old one. =origin=
-still names =nano:git-repos-bare/org-view= until the bare repository there is
-renamed.
+by path, so the new path's memory directory links to the old one. The user
+renamed the bare repository on =nano=; =origin= is
+=nano:git-repos-bare/peregrine= and holds the rewritten main.
