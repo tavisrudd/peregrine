@@ -52,17 +52,32 @@ fn relative_start_matches_the_crate_root_stripping() {
 fn bounded_rule_lines_match_builder_for_bom_invalid_utf8_and_trailing_cr() {
     let tree = super::super::tests::Tree::new();
     let path = tree.0.join("rules");
-    for bytes in [
-        &b"\xef\xbb\xbf*.log\n[bad\n!keep.log\n"[..],
-        &b"*.log\n\xff\n!keep.log\n"[..],
-        &b"name\\ \r"[..],
-        &b"name\\ \r\n"[..],
+    for (bytes, expected_error) in [
+        (&b"\xef\xbb\xbf*.log\n[bad\n!keep.log\n"[..], false),
+        (&b"*.log\n\xff\n!keep.log\n"[..], false),
+        (&b"*.log\nx{y\n!keep.log\n"[..], false),
+        (&b"*.log\nx{y\n\xff\n!keep.log\n"[..], true),
+        (&b"name\\ \r"[..], false),
+        (&b"name\\ \r\n"[..], false),
     ] {
         std::fs::write(&path, bytes).unwrap();
         let mut expected = GitignoreBuilder::new(".");
-        let _ = expected.add(&path);
+        let failure = expected.add(&path);
+        // These fixtures have at most one malformed glob, so a partial error
+        // denotes the old builder's combined glob and decoding failure.
+        assert_eq!(
+            failure.as_ref().is_some_and(ignore::Error::is_partial),
+            expected_error
+        );
         let expected = expected.build().unwrap();
-        let actual = load_file(&path, Path::new("."), &mut false, &WorkerPermit::for_test());
+        let mut actual_error = false;
+        let actual = load_file(
+            &path,
+            Path::new("."),
+            &mut actual_error,
+            &WorkerPermit::for_test(),
+        );
+        assert_eq!(actual_error, expected_error, "{bytes:?}");
         for name in ["test.log", "keep.log", "name", "name "] {
             let left = expected.matched(name, false);
             let right = actual.matched(name, false);

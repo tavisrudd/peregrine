@@ -305,6 +305,7 @@ fn load_file(path: &Path, root: &Path, error: &mut bool, permit: &WorkerPermit) 
     };
     let mut builder = GitignoreBuilder::new(root);
     // Match the builder's line-by-line UTF-8 and first-line BOM handling.
+    let mut malformed = false;
     for (index, line) in std::io::Cursor::new(&snapshot.bytes[..])
         .lines()
         .enumerate()
@@ -313,6 +314,9 @@ fn load_file(path: &Path, root: &Path, error: &mut bool, permit: &WorkerPermit) 
             break;
         }
         let Ok(line) = line else {
+            // The old builder reported a mixed glob and I/O error as a
+            // discovery error, while either error alone was skipped.
+            *error |= malformed;
             break;
         };
         let line = if index == 0 {
@@ -321,7 +325,7 @@ fn load_file(path: &Path, root: &Path, error: &mut bool, permit: &WorkerPermit) 
             &line
         };
         // Malformed globs are skipped while valid lines remain in the builder.
-        let _ = builder.add_line(Some(path.to_owned()), line);
+        malformed |= builder.add_line(Some(path.to_owned()), line).is_err();
     }
     match builder.build() {
         Ok(rules) => rules,
