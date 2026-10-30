@@ -1,0 +1,91 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C980
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request 2026-10-30, after the cache moved to the external SSD (C979)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 0c099097-862c-47d5-8231-ea0c1ca4ded6
+:ID: org:01a18e1b-8238-7099-9772-228e148433d2
+:ADDED: [2026-10-30 Fri 11:38]
+:END:
+#+title: C980 — Keep stable benchmark fixtures on the main disk
+#+date: 2026-10-30
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a18e1b-8238-7099-9772-228d998a7607
+:ADDED: [2026-10-30 Fri 11:38]
+:END:
+
+Global, for the benchmark and profiling tooling (=scripts/bench_ab.py=,
+=scripts/directory_tree_fixture.py=, =scripts/deep_open_timing.py= and the
+highlight oracle and spike tests).
+
+Today every benchmark input and output lives under =~/.cache/org-view=. On
+2026-10-30 the user moved that directory to =/cache/tavis/org-view=, an
+external SSD kept for write-heavy cache churn, and linked it back. The
+benchmarks read their inputs from there, so a first read after the page
+cache drops comes from the slower external disk.
+
+Most inputs are written once and then only read, so they cost the main disk
+almost no write wear:
+
+| Directory           | What it is                                                          | Writes                                                          |
+|---------------------+---------------------------------------------------------------------+-----------------------------------------------------------------|
+| =ab-corpus/=        | corpus copies for =bench_ab.py=, named by a digest of their content | once per new corpus; about 280 MB built up over three weeks     |
+| =directory-trees/=  | generated trees for the directory picker profiles, content-named    | once per tree, but the manifest JSON is rewritten on every use  |
+| =deep-open-timing/= | =big.rs=, =huge.rs=, =mode.rs= source fixtures for the oracle       | the fixtures are stable; each run also leaves a 23 MB temp home |
+| =browser-fonts/=    | pinned fonts for the browser demo                                   | once                                                            |
+
+Everything else stays on the external disk: benchmark receipts (=ab/=),
+retained binaries (=bin/=, rewritten by every retain), build targets,
+worktrees, =tmp/= and =scratch/=. Retained binaries are also benchmark
+inputs, but they change with each comparison, and the discarded warm-up run
+in =bench_ab.py= already loads them into the page cache.
+
+Target: the stable inputs live in a separate fixture directory on the main
+disk, =~/.cache/org-view-fixtures= (renamed =peregrine-fixtures= by the
+rename card), a real directory rather than a link, with its own override
+variable next to the existing =OV_PERF_CACHE=. Per-run output never goes
+there: the deep-open temp homes move to the run output directory, and the
+directory-tree manifest is written only when its content changes.
+
+The expected speed gain is small, because measured rounds already follow a
+discarded warm-up; the benefit is that ad-hoc and first runs read fixtures
+from the faster disk without adding write churn to it.
+
+Origin: user request, 2026-10-30, after the cache move recorded on
+[[file:../C979/index.org][C979]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a18e1b-8238-7099-9772-228c433f874f
+:ADDED: [2026-10-30 Fri 11:38]
+:END:
+
+Allowed paths: the scripts and test harnesses that create or read the
+fixtures listed above, =docs/context/measurement.org=, =docs/context/browser-demo.org=
+if the font path appears there, and the rename card's cache task.
+
+Gate: a =bench_ab.py= run, a directory profile run and the highlight oracle
+each read their inputs from the fixture directory; a second run of each
+writes nothing there (checked by comparing modification times); and
+measurement.org names which directory holds what. Land it before the rename
+card, or fold it into the rename commit if the rename starts first.
+
+* TODO Split stable fixtures from cache churn
+:PROPERTIES:
+:ID: org:01a18e1b-8238-7099-9772-228be4be4f6a
+:ADDED: [2026-10-30 Fri 11:38]
+:END:
+
+1. Add the fixture directory and its override variable, and point the
+   corpus, directory-tree, deep-open and font fixtures at it.
+2. Move the deep-open temp homes to the run output directory, and write
+   the directory-tree manifest only when it changes.
+3. Copy the existing stable fixtures across once, so no corpus is
+   regenerated; leave the old copies for the user to delete.
+4. Update measurement.org.

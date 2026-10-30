@@ -180,6 +180,8 @@ move to =peregrine= renames the directory there and replaces the symlink
 Benchmarks that read fixtures, corpus copies or retained binaries from the
 cache see slower first reads until the data is in the kernel page cache;
 =scripts/bench_ab.py= already discards one warm-up run per arm and case.
+Stable benchmark fixtures move to a separate directory on the main disk
+on [[file:../C980/index.org][C980]]; the rename covers that directory too.
 
 * Scope and gate
 :PROPERTIES:
