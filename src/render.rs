@@ -5443,7 +5443,7 @@ impl<'a> Iterator for Words<'a> {
                     if len == 0 {
                         break;
                     }
-                    self.columns += UnicodeWidthStr::width(&self.line[self.at..self.at + len]);
+                    self.columns += visible_width(&self.line[self.at..self.at + len]);
                     self.at += len;
                     continue;
                 }
