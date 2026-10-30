@@ -38,31 +38,7 @@ pub(in crate::tui) struct RenderKey {
 }
 
 #[cfg(test)]
-pub(in crate::tui) struct RenderGate {
-    pub count: std::sync::atomic::AtomicUsize,
-    pub attempts: std::sync::atomic::AtomicUsize,
-    pub state: std::sync::Mutex<(bool, bool)>,
-    pub changed: std::sync::Condvar,
-}
-#[cfg(test)]
-impl RenderGate {
-    fn attempt(&self) {
-        let _state = self.state.lock().unwrap();
-        self.attempts
-            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-        self.changed.notify_all();
-    }
-    fn production(&self) {
-        if self.count.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0 {
-            let mut state = self.state.lock().unwrap();
-            state.0 = true;
-            self.changed.notify_all();
-            while !state.1 {
-                state = self.changed.wait(state).unwrap();
-            }
-        }
-    }
-}
+pub(in crate::tui) use tests::RenderGate;
 
 impl App {
     /// Source identity survives relayout; the displayed row tuple does not.

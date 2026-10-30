@@ -1,6 +1,60 @@
 use super::*;
 use crate::mode::SourceFace;
 
+use std::sync::{
+    atomic::{AtomicUsize, Ordering},
+    Condvar, Mutex,
+};
+
+pub(in crate::tui) struct RenderGate {
+    count: AtomicUsize,
+    attempts: AtomicUsize,
+    state: Mutex<(bool, bool)>,
+    changed: Condvar,
+}
+impl RenderGate {
+    fn new() -> Self {
+        Self {
+            count: AtomicUsize::new(0),
+            attempts: AtomicUsize::new(0),
+            state: Mutex::new((false, false)),
+            changed: Condvar::new(),
+        }
+    }
+    pub(super) fn attempt(&self) {
+        let _state = self.state.lock().unwrap();
+        self.attempts.fetch_add(1, Ordering::SeqCst);
+        self.changed.notify_all();
+    }
+    pub(super) fn production(&self) {
+        if self.count.fetch_add(1, Ordering::SeqCst) == 0 {
+            let mut state = self.state.lock().unwrap();
+            state.0 = true;
+            self.changed.notify_all();
+            while !state.1 {
+                state = self.changed.wait(state).unwrap();
+            }
+        }
+    }
+    fn wait_owner(&self) {
+        let mut state = self.state.lock().unwrap();
+        while !state.0 {
+            state = self.changed.wait(state).unwrap();
+        }
+    }
+    fn wait_attempts(&self, count: usize) {
+        let mut state = self.state.lock().unwrap();
+        while self.attempts.load(Ordering::SeqCst) < count {
+            state = self.changed.wait(state).unwrap();
+        }
+    }
+    fn release(&self) {
+        let mut state = self.state.lock().unwrap();
+        state.1 = true;
+        self.changed.notify_all();
+    }
+}
+
 #[test]
 fn final_row_appearance_stays_with_each_window_after_title_and_resize() {
     let source = "#+title: Chart\n* Plot\n#+begin_example\n⠿界e\u{301}⠇\n#+end_example\n";
@@ -70,7 +124,6 @@ fn fit(app: &mut App, width: usize) -> bool {
 }
 
 fn fit_size(app: &mut App, width: usize, height: usize) -> bool {
-    use crate::tui::preparation::{advance_stage, StageStep};
     use crate::tui::{fit_active_view, ScreenSize};
     let mut stage = None;
     assert!(fit_active_view(
@@ -80,12 +133,7 @@ fn fit_size(app: &mut App, width: usize, height: usize) -> bool {
         &mut stage
     ));
     let adopted = stage.is_none();
-    while stage.is_some() {
-        match advance_stage(&mut stage, app) {
-            StageStep::Installed { .. } | StageStep::Pending => std::thread::yield_now(),
-            step => panic!("current stage ended as {step:?}"),
-        }
-    }
+    finish_stage(&mut stage, app);
     assert!(!app.reflow_pending());
     adopted
 }
@@ -243,15 +291,10 @@ fn showing_and_hiding_the_tree_adopts_retained_rows_without_a_stage() {
         source.find("needle 7").unwrap(),
     );
     let hidden = app.view.clone();
-    let mut stage = None;
-    assert!(window::companion_command(&mut app, Command::ToggleTree));
+    let mut stage = begin_show(&mut app, screen);
     assert!(app.companion().unwrap().shown);
-    assert!(fit_active_view(screen, &mut app, None, &mut stage));
     assert!(stage.is_some(), "the first tree width renders on a worker");
-    while stage.is_some() {
-        crate::tui::preparation::advance_stage(&mut stage, &mut app);
-        std::thread::yield_now();
-    }
+    finish_stage(&mut stage, &mut app);
     let shown = app.view.clone();
     assert!(!Arc::ptr_eq(&hidden, &shown));
     // Each width keeps one placement of point and the top line across
@@ -284,18 +327,32 @@ fn showing_and_hiding_the_tree_adopts_retained_rows_without_a_stage() {
     }
 }
 
-/// Show the tree at `screen` as the event loop does; whether the fit
-/// adopted retained rows rather than waiting for a worker stage.
-fn show_tree(app: &mut App, screen: ScreenSize) -> bool {
-    use crate::tui::window;
+/// Begin the same tree fit used by the event loop without waiting for it.
+fn begin_show(app: &mut App, screen: ScreenSize) -> Option<crate::tui::preparation::StageSlot> {
     let mut stage = None;
-    assert!(window::companion_command(app, Command::ToggleTree));
+    assert!(crate::tui::window::companion_command(
+        app,
+        Command::ToggleTree
+    ));
     assert!(crate::tui::fit_active_view(screen, app, None, &mut stage));
-    let adopted = stage.is_none();
+    stage
+}
+
+fn finish_stage(stage: &mut Option<crate::tui::preparation::StageSlot>, app: &mut App) {
     while stage.is_some() {
-        crate::tui::preparation::advance_stage(&mut stage, app);
-        std::thread::yield_now();
+        match crate::tui::preparation::advance_stage(stage, app) {
+            crate::tui::preparation::StageStep::Installed { .. }
+            | crate::tui::preparation::StageStep::Pending => std::thread::yield_now(),
+            step => panic!("current stage ended as {step:?}"),
+        }
     }
+}
+
+/// Show the tree and report whether the fit adopted retained rows.
+fn show_tree(app: &mut App, screen: ScreenSize) -> bool {
+    let mut stage = begin_show(app, screen);
+    let adopted = stage.is_none();
+    finish_stage(&mut stage, app);
     adopted
 }
 
@@ -314,25 +371,15 @@ fn wait_tree_width(app: &mut App) -> bool {
 
 fn gated_tree() -> (App, Arc<RenderGate>) {
     let mut app = App::new(&retained_source(), Path::new("gated-tree.org"), 160, 40);
-    let gate = Arc::new(RenderGate {
-        count: std::sync::atomic::AtomicUsize::new(0),
-        attempts: std::sync::atomic::AtomicUsize::new(0),
-        state: std::sync::Mutex::new((false, false)),
-        changed: std::sync::Condvar::new(),
-    });
+    let gate = Arc::new(RenderGate::new());
     app.render_gate = Some(gate.clone());
     app.prepare_tree_width();
-    let mut state = gate.state.lock().unwrap();
-    while !state.0 {
-        state = gate.changed.wait(state).unwrap();
-    }
-    drop(state);
+    gate.wait_owner();
     (app, gate)
 }
 
 #[test]
 fn tree_show_joins_an_inflight_tree_width_render() {
-    use std::sync::atomic::Ordering;
     let screen = ScreenSize {
         width: 160,
         height: 40,
@@ -344,21 +391,10 @@ fn tree_show_joins_an_inflight_tree_width_render() {
         source.find("needle 7").unwrap(),
     );
     let old = app.view.clone();
-    assert!(crate::tui::window::companion_command(
-        &mut app,
-        Command::ToggleTree
-    ));
-    let mut stage = None;
-    assert!(crate::tui::fit_active_view(
-        screen, &mut app, None, &mut stage
-    ));
+    let mut stage = begin_show(&mut app, screen);
     assert!(stage.is_some());
     assert!(Arc::ptr_eq(&old, &app.view));
-    let mut state = gate.state.lock().unwrap();
-    while gate.attempts.load(Ordering::SeqCst) < 2 {
-        state = gate.changed.wait(state).unwrap();
-    }
-    drop(state);
+    gate.wait_attempts(2);
     // Cancelling the foreground stage leaves the prewarm owner alive.
     stage.as_ref().unwrap().cancel();
     loop {
@@ -372,17 +408,9 @@ fn tree_show_joins_an_inflight_tree_width_render() {
     }
     assert_eq!(gate.count.load(Ordering::SeqCst), 1);
     stage = Some(crate::tui::preparation::spawn_view_update(&app));
-    let mut state = gate.state.lock().unwrap();
-    while gate.attempts.load(Ordering::SeqCst) < 3 {
-        state = gate.changed.wait(state).unwrap();
-    }
-    state.1 = true;
-    gate.changed.notify_all();
-    drop(state);
-    while stage.is_some() {
-        crate::tui::preparation::advance_stage(&mut stage, &mut app);
-        std::thread::yield_now();
-    }
+    gate.wait_attempts(3);
+    gate.release();
+    finish_stage(&mut stage, &mut app);
     assert_eq!(gate.count.load(Ordering::SeqCst), 1);
     let key = app.render_key(window::render_width(app.frame_layout().rects.body.width));
     assert!(Arc::ptr_eq(
@@ -443,16 +471,12 @@ fn tree_show_joins_an_inflight_tree_width_render() {
 
 #[test]
 fn another_width_does_not_wait_for_the_inflight_tree_render() {
-    use std::sync::atomic::Ordering;
     let (mut app, gate) = gated_tree();
     // Change the requested width without dropping the test's gated owner.
     app.width = 200;
     let stage = crate::tui::preparation::spawn_view_update(&app);
     let result = stage.recv_timeout(std::time::Duration::from_secs(5));
-    let mut state = gate.state.lock().unwrap();
-    state.1 = true;
-    gate.changed.notify_all();
-    drop(state);
+    gate.release();
     let prepared = result.expect("different width waited for the prewarm");
     assert_eq!(prepared.rendered_width, 200);
     assert_eq!(gate.count.load(Ordering::SeqCst), 2);
@@ -461,7 +485,6 @@ fn another_width_does_not_wait_for_the_inflight_tree_render() {
 
 #[test]
 fn cancelled_tree_width_owner_releases_its_reservation() {
-    use std::sync::atomic::Ordering;
     let (mut app, gate) = gated_tree();
     if let super::super::TreeWidthRender::Settled { _job: Some(job) } = &app.tree_width {
         job.cancel();
@@ -472,27 +495,10 @@ fn cancelled_tree_width_owner_releases_its_reservation() {
         width: 160,
         height: 40,
     };
-    assert!(crate::tui::window::companion_command(
-        &mut app,
-        Command::ToggleTree
-    ));
-    let mut stage = None;
-    assert!(crate::tui::fit_active_view(
-        screen, &mut app, None, &mut stage
-    ));
-    let mut state = gate.state.lock().unwrap();
-    while gate.attempts.load(Ordering::SeqCst) < 2 {
-        state = gate.changed.wait(state).unwrap();
-    }
-    state.1 = true;
-    gate.changed.notify_all();
-    drop(state);
-    while stage.is_some() {
-        match crate::tui::preparation::advance_stage(&mut stage, &mut app) {
-            crate::tui::preparation::StageStep::Failed => panic!("foreground failed"),
-            _ => std::thread::yield_now(),
-        }
-    }
+    let mut stage = begin_show(&mut app, screen);
+    gate.wait_attempts(2);
+    gate.release();
+    finish_stage(&mut stage, &mut app);
     assert_eq!(gate.count.load(Ordering::SeqCst), 2);
     assert!(app.buffer.renders.len() <= 2);
 }
@@ -615,13 +621,8 @@ fn hide_after_show(stage: bool, wheel: bool) -> (usize, Option<usize>, Option<us
         width: 160,
         height: 40,
     };
-    let mut slot = None;
-    window::companion_command(&mut app, Command::ToggleTree);
-    fit_active_view(screen, &mut app, None, &mut slot);
-    while slot.is_some() {
-        crate::tui::preparation::advance_stage(&mut slot, &mut app);
-        std::thread::yield_now();
-    }
+    let mut slot = begin_show(&mut app, screen);
+    finish_stage(&mut slot, &mut app);
     if wheel {
         let body = app.frame_layout().rects.body;
         for _ in 0..3 {
@@ -636,10 +637,7 @@ fn hide_after_show(stage: bool, wheel: bool) -> (usize, Option<usize>, Option<us
     window::companion_command(&mut app, Command::HideTree);
     if stage {
         let mut slot = Some(crate::tui::preparation::spawn_view_update(&app));
-        while slot.is_some() {
-            crate::tui::preparation::advance_stage(&mut slot, &mut app);
-            std::thread::yield_now();
-        }
+        finish_stage(&mut slot, &mut app);
     } else {
         assert!(fit_active_view(screen, &mut app, None, &mut slot));
         assert!(slot.is_none(), "the hidden-tree width was retained");
@@ -690,10 +688,7 @@ fn worker_renders_use_the_buffer_fill_column_and_retained_hits_agree() {
         window::companion_command(&mut app, command);
         assert!(fit_active_view(screen, &mut app, None, &mut slot));
         assert_eq!(slot.is_some(), staged, "{command:?}");
-        while slot.is_some() {
-            crate::tui::preparation::advance_stage(&mut slot, &mut app);
-            std::thread::yield_now();
-        }
+        finish_stage(&mut slot, &mut app);
         assert!(widest(&app) <= 50, "{command:?}: {}", widest(&app));
         assert_eq!(app.paragraph_layout.fill_column(), 50);
     }
