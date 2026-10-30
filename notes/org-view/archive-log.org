@@ -803,6 +803,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-29 Thu 19:26] [[file:../C977/index.org][C977]] — 40b88ca3; supervisor diff check (test-only)
 - [2026-10-29 Thu 19:56] [[file:../C864/index.org][C864]] — ce46923b..76923d67
 - [2026-10-29 Thu 20:56] [[file:../C683/index.org][C683]] — 0b600adb
+- [2026-10-29 Thu 21:12] [[file:../C771/index.org][C771]] — d4956ebf 0c8e601a
 * meta
 :PROPERTIES:
 :LANE:     org-view

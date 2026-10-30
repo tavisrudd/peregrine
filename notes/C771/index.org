@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C771
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Discovery in the C728 browser demo review, 2026-10-21
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,12 @@
 :END:
 :CLOCK:
 CLOCK: [2026-10-21 Wed 17:51]--[2026-10-21 Wed 17:53] => 0:02
+CLOCK: [2026-10-29 Thu 20:01]--[2026-10-29 Thu 20:01] => 0:00
+CLOCK: [2026-10-29 Thu 20:01]--[2026-10-29 Thu 20:04] => 0:03
+CLOCK: [2026-10-29 Thu 20:04]--[2026-10-29 Thu 20:15] => 0:11
+CLOCK: [2026-10-29 Thu 20:15]--[2026-10-29 Thu 20:38] => 0:23
+CLOCK: [2026-10-29 Thu 20:39]--[2026-10-29 Thu 20:53] => 0:14
+CLOCK: [2026-10-29 Thu 20:56]--[2026-10-29 Thu 21:06] => 0:10
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -25,6 +31,46 @@ CLOCK: [2026-10-21 Wed 17:51]--[2026-10-21 Wed 17:53] => 0:02
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
 - Card state TODO → STARTED [2026-10-29 Thu 20:00]
+  Agent: opus-5.5-medium
+  Session-ID: 84be6448-81b9-4be4-a2f9-cd434ff66c9a
+- Clock-in [2026-10-29 Thu 20:01]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18ac0-95a1-7b82-93e5-8da9f438fc7e
+- Clock-out [2026-10-29 Thu 20:01]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18ac0-95a1-7b82-93e5-8da9f438fc7e
+- Clock-in [2026-10-29 Thu 20:01]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18a43-449d-7523-ad67-6bb635288205
+- Clock-out [2026-10-29 Thu 20:04]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18a43-449d-7523-ad67-6bb635288205
+- Clock-in [2026-10-29 Thu 20:04]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18ac0-95a1-7b82-93e5-8da9f438fc7e
+- Clock-out [2026-10-29 Thu 20:15]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18ac0-95a1-7b82-93e5-8da9f438fc7e
+- Clock-in [2026-10-29 Thu 20:15]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18ac0-95a1-7b82-93e5-8da9f438fc7e
+- Clock-out [2026-10-29 Thu 20:38]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18ac0-95a1-7b82-93e5-8da9f438fc7e
+- Clock-in [2026-10-29 Thu 20:39]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18ac0-95a1-7b82-93e5-8da9f438fc7e
+- Clock-out [2026-10-29 Thu 20:53]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18ac0-95a1-7b82-93e5-8da9f438fc7e
+- Clock-in [2026-10-29 Thu 20:56]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18a43-449d-7523-ad67-6bb635288205
+- Clock-out [2026-10-29 Thu 21:06]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18a43-449d-7523-ad67-6bb635288205
+- Card state STARTED → DONE [2026-10-29 Thu 21:12]
+  Note: d4956ebf 0c8e601a
   Agent: opus-5.5-medium
   Session-ID: 84be6448-81b9-4be4-a2f9-cd434ff66c9a
 :END:
@@ -86,7 +132,9 @@ tests; =docs/context/drawing-and-input.org=; this card. The browser
 backend's declaration of the capability is in scope (user, 2026-10-21):
 =src/platform.rs= and the browser adapter in =browser-demo/main.js=, plus
 =browser-demo/check.cjs= for the browser assertion and
-=docs/context/browser-demo.org=.
+=docs/context/browser-demo.org=. The supervisor also approved
+=src/tui/bootstrap.rs= and its tests to carry the capability, and
+=browser-demo/viewer.lock= for the offline lockfile synchronization.
 
 Out of scope: Skipping size checks or tmux-client refresh, changing explicit =C-l= recovery,
 terminal-release recovery, removing browser readiness frames, mode-specific
@@ -94,22 +142,21 @@ focus behavior, and assuming a successful past write proves the current physical
 screen.
 
 Done when:
-- [ ] The authority question is answered (user decision below). The skip
+- [X] The authority question is answered (user decision below). The skip
   condition requires an explicit trusted screen-preservation contract plus an
   accepted compatible image. Unknown damage retains conservative repainting.
-- [ ] A regression fails on main: under the explicitly trusted intact-screen
+- [X] A regression fails on main: under the explicitly trusted intact-screen
   policy, repeated focus retains accepted image authority and emits no full
   repaint. A separate damaged/unknown state, changed size, failed write or
   terminal release still forces recovery.
-- [ ] Trust is immutable backend/session input carried in types, not a mode
+- [X] Trust is immutable backend/session input carried in types, not a mode
   check, environment lookup on focus, global flag or browser-target conditional
   in the generic event loop. The one presenter owns accepted-image validity and
   invalidation.
-- [ ] Private-terminal checks at 100 and 54 columns, with opened screenshots,
-  exercise the trusted intact case and explicitly invalidated overwritten case.
-  Native terminals without a preservation guarantee keep recovery; record this
-  limitation.
-- [ ] One named measurement, =focus repaint traffic A/B=, compares retained
+- [X] Browser checks at 100 and 54 columns, with opened screenshots, exercise
+  trusted intact focus. Native private-terminal checks at both widths exercise
+  overwritten-screen recovery; native terminals keep conservative recovery.
+- [X] One named measurement, =focus repaint traffic A/B=, compares retained
   control/candidate/null terminal rows and bytes on the same unchanged-focus
   sequence, preserving completed-frame and cursor parity. No latency claims or
   extra wall-time run are needed.
@@ -126,29 +173,144 @@ terminal) declares it through a typed capability and skips it. Browser
 activation is in scope: the user wants the skip in browser demos now
 (2026-10-21); coordinate with C733. Native trust is to be revisited later.
 
-* TODO Screen authority decision
+* DONE Screen authority decision
 :PROPERTIES:
 :ID: org:01a15fd5-4c0c-76f9-8e97-1cf27b12339d
 :ADDED: [2026-10-21 Wed 11:59]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-29 Thu 20:53] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18ac0-95a1-7b82-93e5-8da9f438fc7e
+:END:
 
 Document which explicit backend guarantee permits intact focus and which damage events revoke it.
 
-* TODO Shared focus policy
+** Plan
+:PROPERTIES:
+:ID: org:01a18ac1-649b-7402-8c45-85a02a7681a1
+:ADDED: [2026-10-29 Thu 20:01]
+:END:
+- Extend the existing presenter, the sole owner of accepted terminal-image
+  authority. The focus handler currently invalidates it; =keeps_image= checks
+  accepted serial, size and canvas generation, while =invalidate= revokes the
+  composer image. Failed writes, region changes and =resume_screen= already
+  revoke authority; retain those paths and explicit =C-l= recovery.
+- Declare a typed preservation contract at the platform boundary, captured at
+  presenter construction from the browser adapter's startup declaration.
+  Native and undeclared backends remain unknown. Browser trust means its
+  in-page terminal retains guest cells across focus changes, not that a past
+  write alone proves the physical screen. Keep the existing startup capability
+  owner and avoid an event-loop platform or environment check.
+- On focus, ask the presenter to apply that policy; retain image authority
+  only with the guarantee and a compatible accepted image. Keep size checks,
+  tmux client refresh, redraw and browser's completed-frame readiness exchange.
+  Confirm that browser activation still completes; stop if it does not.
+- Extend the existing presenter and event-loop fixtures for repeated trusted
+  focus and unknown, invalidated, resized, failed-write and release recovery.
+  Check the browser assertion and inspect private terminals at both widths;
+  report native's conservative behavior. Run the card's pinned focus repaint
+  traffic A/B with completed-frame and cursor parity, then required checks.
+
+** Plan review
+:PROPERTIES:
+:ID: org:01a18ac4-ab8a-7187-a6c9-136a76bc81a6
+:ADDED: [2026-10-29 Thu 20:05]
+:END:
+The supervisor approved =src/tui/bootstrap.rs= and its tests solely to carry
+this backend capability through the existing startup snapshot. Keep the change
+limited to that field so concurrent configuration work can merge cleanly.
+
+* DONE Shared focus policy
 :PROPERTIES:
 :ID: org:01a16119-5160-7049-9726-f0b313108905
 :ADDED: [2026-10-21 Wed 17:53]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-29 Thu 20:53] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18ac0-95a1-7b82-93e5-8da9f438fc7e
+:END:
 
 preserve the accepted image only under that guarantee while keeping size/client/manual-recovery paths.
 
-* TODO Recovery and traffic coverage
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a18acd-ca6c-766d-aed0-1691ecbf7653
+:ADDED: [2026-10-29 Thu 20:15]
+:END:
+The browser build refuses the committed browser lockfile: the generated
+viewer manifest needs an update but the build passes =--locked=. The allowed
+paths do not include =browser-demo/viewer.lock=. May I refresh that lockfile
+within this card, or should another task repair it on main first? Browser
+activation and the required focus traffic comparison cannot be verified until
+the viewer builds. The focused presenter regression passes; the worktree has
+uncommitted implementation and no full gate has run.
+
+The supervisor approved a separate first commit for =browser-demo/viewer.lock=.
+Resolve offline from the existing lock where possible; only add or remove
+entries already required by the workspace manifest. Stop if existing package
+versions change or the refresh needs network access.
+
+* DONE Recovery and traffic coverage
 :PROPERTIES:
 :ID: org:01a16119-5160-7049-9726-f0b2d3eb1e36
 :ADDED: [2026-10-21 Wed 17:53]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-29 Thu 20:53] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18ac0-95a1-7b82-93e5-8da9f438fc7e
+:END:
 
 add trusted/unknown/damaged regressions, inspect both widths and run the one output-traffic comparison.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a18ae3-6e9d-72a0-84a8-06d09410509a
+:ADDED: [2026-10-29 Thu 20:38]
+:END:
+The shipped native backend intentionally cannot declare preservation, so the
+private tmux viewer can only exercise conservative recovery. Browser focus
+and activation pass, and native focus restores deliberately overwritten cells
+at both widths. The existing retained-native comparison has no focus workload
+and cannot exercise trusted browser policy. The gate asks for a trusted private
+terminal case and a retained control/candidate/null focus traffic comparison.
+
+May I add a test-only backend adapter and focused event-loop fixture, and use
+that same fixture in retained test executables for the comparison? The control
+would need the fixture added without changing its production behavior. This
+requires a controlled baseline build with test-only changes and potentially a
+measurement driver outside the currently allowed paths. Alternatively, should
+the gate use browser checks for trusted focus and native tmux for recovery?
+
+The supervisor chose browser checks for trusted focus and private native tmux
+checks at both widths for conservative recovery. The trusted private-terminal
+gate is narrowed to the browser. Measure the same browser focus sequence for
+main, the candidate and a candidate repeat, counting rows and bytes and
+checking completed-frame and cursor parity. No test-only adapter or new
+retained-binary fixture is needed.
+
+** Validation
+:PROPERTIES:
+:ID: org:01a18aec-e8b8-7256-b2f0-41bbbb6aede0
+:ADDED: [2026-10-29 Thu 20:49]
+:END:
+Browser activation completed with preserved focus at 100 and 54 columns; the
+opened screenshots showed intact document text and cursor. Native terminal
+checks at both widths restored the document after foreign text overwrote the
+pane, and explicit repaint retained its content. Native terminals remain
+conservative on focus.
+
+The =focus repaint traffic A/B= used the same browser focus sequence on core
+17. Main with the synchronized browser lockfile wrote 30 rows and 2,078 bytes;
+the candidate wrote zero rows and 30 bytes, and the candidate repeat wrote
+zero rows and 30 bytes. All three completed screens and cursor positions
+matched. Bytes include the synchronized-update envelope. The presenter
+regression also covers unknown authority, invalidation, size change, failed
+output and terminal release.
+Formatting, clippy and the full workspace suite passed on the branch tip.
+The WASIX release compiler reported existing target and dependency warnings.
 
 * COMMENT grooming
 :PROPERTIES:
@@ -161,3 +323,109 @@ add trusted/unknown/damaged regressions, inspect both widths and run the one out
 :ADDED: [2026-10-21 Wed 17:53]
 :END:
 Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.
+
+** Plan review 2026-10-29
+:PROPERTIES:
+:ID: org:01a18ac4-5ab1-72ae-941c-1196451ddf3b
+:ADDED: [2026-10-29 Thu 20:04]
+:END:
+Verdict: fix the startup-plumbing scope first; one plan defect. The
+presenter-owned focus policy otherwise follows the recorded user decision.
+No builds or measurements were run.
+
+1. P2, Plan startup capability step: the existing TerminalCapabilities value
+   is constructed in
+   [[file-rev:77fe2b0f:src/tui/bootstrap.rs][Environment::from_environment]]
+   and passed to the presenter there. The refined allowed paths omit that
+   file and its existing tests. The plan must name the concrete startup
+   declaration/capture route and obtain the narrow scope addition for
+   bootstrap.rs and its test module if extending this existing owner.
+   Do not duplicate startup capability capture in another owner or add a
+   focus-time platform/environment lookup to work around the path limit.
+
+Keep preservation as immutable typed backend/session input retained by the
+presenter. Native terminals remain conservative regardless of an internally
+accepted image. Only the browser adapter's explicit in-page preservation
+contract may enable the skip; an undeclared backend stays unknown. A target
+or mode check in the generic loop is not a capability declaration. If the
+startup transport uses an environment declaration, decode it once at the
+platform/startup boundary into the typed capability; do not consult it on
+focus or let an untrusted native declaration enable the browser policy.
+
+The focus handler should ask the existing presenter to apply the policy.
+The presenter alone combines the guarantee with accepted serial, size and
+canvas-generation compatibility. An invalidated/failed-write/released image
+cannot become valid merely because the backend promises preservation.
+Keep size checking and deferred resize replay, tmux-client refresh,
+manual C-l invalidation, terminal release/resume and redraw/proof publication
+on their existing paths. No foreign-write detection is proposed or needed;
+the trusted test's overwritten case must explicitly revoke its authority.
+
+The existing frame writer always emits the synchronized-update terminator,
+even for an unchanged frame with no row writes. Thus retaining redraw can
+preserve the browser's post-activation completed-frame exchange without a
+full repaint. Keep the current readiness condition that readyFrame exceeds
+activationFrame and test actual browser activation, including already-focused
+startup and an activation resize. Stop if the exchange stalls; do not
+weaken readiness to make the skip appear to work.
+
+The proposed trusted-focus regression distinguishes main's unconditional
+invalidation: preserve accepted authority and require no full row repaint
+across repeated unchanged focus, while the native/unknown and explicit
+damage, size, write-failure and release controls still recover. Use scoped
+typed backend inputs in tests, not a production native trust switch.
+Private terminal checks at 100 and 54 columns remain native recovery checks;
+exercise trusted preservation through the browser or a declared test backend
+without claiming that tmux itself supplies that guarantee.
+
+The named comparison is =focus repaint traffic A/B=: retained control,
+candidate and A/A null on the same unchanged-focus sequence, counting rows
+and bytes while preserving completed frames and cursor/image parity.
+Control's unconditional repaint should differ only in traffic for the
+trusted intact cohort; native/unknown recovery remains conservative on both
+arms. This is output-traffic evidence, not an instruction or latency result.
+No extra wall-time run is needed. Keep the existing presenter/event-loop
+fixtures, browser assertion and both context updates in the completion gate.
+
+** Review 2026-10-29
+:PROPERTIES:
+:ID: org:01a18afb-80aa-70de-abbc-2eb8349a71f0
+:ADDED: [2026-10-29 Thu 21:05]
+:END:
+Verdict: land =d4956ebf= and =0c8e601a=; zero defects.
+
+The lockfile-only commit changes no existing package version, source or
+checksum. Its added local input crate and Haskell grammar match the workspace
+manifest; the grammar entry matches the native lockfile exactly.
+
+The immutable typed capability is resolved at startup at the platform
+boundary, carried through bootstrap's existing capabilities and retained by
+the presenter. The generic loop has no backend, mode or environment branch.
+Native resolution ignores even the browser declaration token. The presenter
+alone decides whether its accepted image remains compatible. Unknown policy,
+missing authority, changed size, failed output and terminal release retain
+recovery; region invalidation, size checking, tmux-client refresh and C-l
+remain in their existing owners. No duplicate recovery implementation or test
+fixture was introduced.
+
+The browser driver checks a completed frame after activation and focus, with
+unchanged screen text and cursor. The named focus repaint traffic A/B records
+30 rows / 2078 bytes on main and zero rows / 30 bytes on candidate and null.
+Source inspection confirms those 30 bytes are exactly the synchronized-update
+and autowrap/reset envelope, without text, row moves or cursor output. The
+readiness parser still observes its closing frame marker. This supports the
+recorded traffic conclusion without a latency claim; no measurement was rerun.
+
+Reviewer validation: debug build and diff whitespace checks passed. Restoring
+main's unconditional invalidation in the new focus method makes the presenter
+regression fail at the trusted zero-row assertion. The temporary control was
+reverted, leaving the source clean at the reviewed tip. Private native tmux
+checks at 100 and 54 columns restored deliberately overwritten cells on focus
+and on C-l, including with the browser token present. Opened screenshots show
+intact text and layout after recovery; the private server and viewer were
+stopped. Browser UI evidence and the finished-tip full workspace gate are the
+worker's recorded checks; the reviewer did not rebuild or rerun the browser.
+
+The redundant restored focused-test run was cancelled while queued behind a
+deployment holding the host build lock. Candidate-positive test coverage is
+therefore the worker's exact-tip full suite, not a second reviewer run.
