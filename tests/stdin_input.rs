@@ -3,7 +3,7 @@
 mod common;
 
 use common::Sandbox;
-use std::io::Write;
+use std::io::{ErrorKind, Write};
 use std::process::Stdio;
 
 struct Output {
@@ -23,12 +23,10 @@ fn run(input: &str, args: &[&str]) -> Output {
         .stderr(Stdio::piped())
         .spawn()
         .unwrap();
-    child
-        .stdin
-        .take()
-        .unwrap()
-        .write_all(input.as_bytes())
-        .unwrap();
+    let write_result = child.stdin.take().unwrap().write_all(input.as_bytes());
+    if let Err(error) = write_result {
+        assert_eq!(error.kind(), ErrorKind::BrokenPipe, "writing viewer stdin");
+    }
     let output = child.wait_with_output().unwrap();
     Output {
         status: output.status.code(),
@@ -111,6 +109,15 @@ fn an_unknown_type_is_an_error_naming_the_known_ones() {
         "{}",
         out.stderr
     );
+    assert!(out.stdout.is_empty());
+}
+
+#[test]
+fn early_viewer_exit_does_not_fail_a_large_stdin_write() {
+    let input = "x".repeat(8 * 1024 * 1024);
+    let out = run(&input, &["-", "--mime", "image/png", "--plain"]);
+    assert_eq!(out.status, Some(2));
+    assert!(out.stderr.contains("image/png"), "{}", out.stderr);
     assert!(out.stdout.is_empty());
 }
 
