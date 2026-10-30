@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C976
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C862 review 2026-10-29: pre-existing, rg subprocess opens a FIFO .gitignore and waits until the scan deadline
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 84be6448-81b9-4be4-a2f9-cd434ff66c9a
 :ID: org:01a18a71-305a-7379-b69d-ed2cdb8a7a33
 :ADDED: [2026-10-29 Thu 18:33]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-29 Thu 19:28]
+  Agent: opus-5.5-medium
+  Session-ID: 84be6448-81b9-4be4-a2f9-cd434ff66c9a
 :END:
 #+title: C976 — Project file picker rg waits on a FIFO ignore file
 #+date: 2026-10-29
