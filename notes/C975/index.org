@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C975
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C862 plan review (codex-3, 2026-10-29)
 :CREATED_BY: opus-5.5-medium
@@ -11,11 +11,73 @@
 :ADDED: [2026-10-29 Thu 17:44]
 :DEPENDS_ON: C862
 :END:
+:CLOCK:
+CLOCK: [2026-10-29 Thu 18:50]--[2026-10-29 Thu 18:51] => 0:01
+CLOCK: [2026-10-29 Thu 19:09]--[2026-10-29 Thu 19:10] => 0:01
+CLOCK: [2026-10-29 Thu 19:10]--[2026-10-29 Thu 19:13] => 0:03
+CLOCK: [2026-10-29 Thu 19:13]--[2026-10-29 Thu 19:40] => 0:27
+CLOCK: [2026-10-29 Thu 19:41]--[2026-10-29 Thu 20:26] => 0:45
+CLOCK: [2026-10-29 Thu 20:26]--[2026-10-29 Thu 20:26] => 0:00
+CLOCK: [2026-10-29 Thu 20:37]--[2026-10-29 Thu 20:40] => 0:03
+CLOCK: [2026-10-29 Thu 20:40]--[2026-10-29 Thu 21:24] => 0:44
+:END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C862 [2026-10-29 Thu 17:44]
   Agent: opus-5.5-medium
   Session-ID: 247d8ca2-7c8d-4f47-b1f9-8e789f939a22
 - Card state TODO → STARTED [2026-10-29 Thu 18:49]
+  Agent: opus-5.5-medium
+  Session-ID: 84be6448-81b9-4be4-a2f9-cd434ff66c9a
+- Clock-in [2026-10-29 Thu 18:50]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18a7f-ed4e-7680-98ee-c40b695f2577
+- Clock-out [2026-10-29 Thu 18:51]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18a7f-ed4e-7680-98ee-c40b695f2577
+- Clock-in [2026-10-29 Thu 19:09]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18a7f-ed4e-7680-98ee-c40b695f2577
+- Clock-out [2026-10-29 Thu 19:10]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18a7f-ed4e-7680-98ee-c40b695f2577
+- Clock-in [2026-10-29 Thu 19:10]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18a43-449d-7523-ad67-6bb635288205
+- Clock-out [2026-10-29 Thu 19:13]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18a43-449d-7523-ad67-6bb635288205
+- Clock-in [2026-10-29 Thu 19:13]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18a7f-ed4e-7680-98ee-c40b695f2577
+- Clock-out [2026-10-29 Thu 19:40]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18a7f-ed4e-7680-98ee-c40b695f2577
+- Clock-in [2026-10-29 Thu 19:41]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18a7f-ed4e-7680-98ee-c40b695f2577
+- Clock-out [2026-10-29 Thu 20:26]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18a7f-ed4e-7680-98ee-c40b695f2577
+- Clock-in [2026-10-29 Thu 20:26]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18a7f-ed4e-7680-98ee-c40b695f2577
+- Clock-out [2026-10-29 Thu 20:26]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18a7f-ed4e-7680-98ee-c40b695f2577
+- Clock-in [2026-10-29 Thu 20:37]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18a7f-ed4e-7680-98ee-c40b695f2577
+- Clock-out [2026-10-29 Thu 20:40]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18a7f-ed4e-7680-98ee-c40b695f2577
+- Clock-in [2026-10-29 Thu 20:40]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18a7f-ed4e-7680-98ee-c40b695f2577
+- Clock-out [2026-10-29 Thu 21:24]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18a7f-ed4e-7680-98ee-c40b695f2577
+- Card state STARTED → DONE [2026-10-29 Thu 21:25]
+  Note: ff17af09
   Agent: opus-5.5-medium
   Session-ID: 84be6448-81b9-4be4-a2f9-cd434ff66c9a
 :END:
@@ -64,11 +126,406 @@ Stop and record if: correct discovery needs Git's full config grammar
 (includes, conditional includes); record what a minimal lookup would miss and
 ask before choosing.
 
-* TODO Bounded excludes-file discovery
+* DONE Bounded excludes-file discovery
 :PROPERTIES:
 :ID: org:01a18a43-96e9-703e-8673-e8fc51fd6cec
 :ADDED: [2026-10-29 Thu 17:44]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-29 Thu 21:23] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18a7f-ed4e-7680-98ee-c40b695f2577
+:END:
 
 Plan the bounded lookup and its precedence rules; report the parser choice
 for review before code.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a18a81-6097-734f-b038-bab759ae1352
+:ADDED: [2026-10-29 Thu 18:51]
+:END:
+
+Keep =ignore::gitignore::gitconfig_excludes_path= unchanged. Add no Git
+config parser and change no discovery precedence or include handling. The
+supervisor's input-gate decision supersedes the bounded-reader target in
+Context: this is metadata admission, not a cancellable configuration read.
+
+Search findings: =Rules= owns directory ignore policy; =load_file= already
+feeds selected excludes bytes from the shared bounded snapshot into
+=GitignoreBuilder::add_line=. The only configuration lookup is the ignore
+crate's private-parser path query. =loading= owns regular-file snapshot
+validation and typed =SnapshotError::TooLarge=; its prefix reader has a
+different contract. Existing scan errors flow through
+=Rules::inherited_error=. Extend these owners; add no reader, parser,
+ignore-rule loader or reporting path.
+
+Capture the exact candidate paths the dependency can open in one neutral
+=StartupPaths= capture shared with bootstrap's =Environment=: nonempty
+=GIT_CONFIG_GLOBAL=, home =.gitconfig=,
+XDG =git/config= (defaulting to home =.config=), and nonempty
+=GIT_CONFIG_SYSTEM= or =/etc/gitconfig=. Preserve the dependency's home
+resolution, empty-variable behavior and fallback candidates, including home
+and XDG when the override is set. Do not impose Git's different override
+or =GIT_CONFIG_NOSYSTEM= semantics. Supply typed captured paths through the
+existing startup-settings boundary; the gate reads no live environment.
+The dependency retains its existing environment reads and does not follow
+=include= or =includeIf=; this card changes neither behavior.
+
+Under the scan permit, stat every candidate before invoking the lookup.
+Follow symlinks as open does. Missing paths are harmless; any existing
+nonregular file or length above =SIDECAR_BYTES= (1 MiB) skips all global
+excludes discovery for that scan, including its default fallback. Reuse
+the existing typed size/nonregular rejection categories and unreadable
+rule-file accounting through =Rules::inherited_error=. Other stat failures
+also skip discovery when regular-file admission cannot be established.
+Check cancellation before each stat, before lookup and after it; propagate
+through the scanner's existing permit check, never as successful partial
+work. The selected excludes file still uses =load_file= unchanged.
+
+Residual limit: a config can change, grow or be replaced between stat and
+the dependency's open/read. That read still has no permit or hard byte
+bound. State this race explicitly; do not claim bounded configuration reads.
+
+Proposed allowed paths: =src/directory/ignore_rules.rs= and its tests,
+=src/directory/tests.rs=, =src/directory/scan.rs= and its tests only for
+settings/error plumbing, =src/tui/bootstrap.rs= and its tests, =src/tui.rs=
+only to remove the obsolete accessor, =src/paths.rs= and its tests,
+=README.md=,
+=docs/context/background-work.org=,
+=docs/context/navigation-and-pickers.org=, and this card. Reuse loading,
+worker and isolated-test APIs without changing them. Read additional routed
+context before editing an approved path.
+
+Extend Tree, the shared FIFO helper and isolated environment fixtures.
+Require FIFO and oversized-config regressions that fail finitely on main:
+unblock and drain a blocked FIFO worker before asserting its timeout;
+for oversize, prove the old lookup applies a rule the gate must skip.
+Cover every candidate, ordinary-config parity with the dependency,
+symlinks, default fallback, skipped-rule accounting and cancellation between
+probes. Run focused tests, fmt, clippy, docs checks and the full workspace
+suite on the final rebased tip. Run one fast instruction guard on core 20;
+check directory search/preview and rejection presentation at 100 and 54
+columns using the private-terminal recipe. Record net lines per commit.
+
+The supervisor accepts the dependency's live environment reads as a
+pre-existing exception. Our gate computes candidates from startup-captured
+Environment settings; the crate reads the same variables live. The viewer
+never changes them after startup, so both agree. If they ever diverged the
+gate could miss a candidate; retain this limit alongside the stat/open race
+in the background-work context. Test that captured candidates equal the
+files the crate opens with the same environment, including empty variables
+and home-directory account fallback, so candidate drift is detected.
+
+Cost expectation: at most four additional config metadata probes per
+ignore-enabled scan, none per row or frame. Path construction happens once
+at startup. The fast guard checks ordinary input work; it does not measure
+remote-filesystem metadata latency or establish a hard bound on the dependency's read.
+
+** Plan review 2026-10-29
+:PROPERTIES:
+:ID: org:01a18a94-feb7-750b-9d8c-c6bbbe8757c1
+:ADDED: [2026-10-29 Thu 19:13]
+:END:
+Verdict: fix the environment contract first; one plan defect. No code
+commits are under review. No builds or measurements were run.
+
+1. P2, Plan lines 117-126: startup-captured admission paths and an unchanged
+   worker call to =gitconfig_excludes_path= do not establish the requested
+   no-worker-environment-read contract. The dependency calls =var_os= and
+   =home_dir= internally on each lookup, including tilde expansion. If an
+   isolated fixture changes =GIT_CONFIG_GLOBAL= after startup capture,
+   the gate can admit one regular path while the dependency opens another
+   FIFO path. This is an environment-snapshot mismatch, beyond the stated
+   filesystem stat/open race. Resolve the contract explicitly before code:
+   either the supervisor accepts the dependency's existing environment
+   reads under a process-environment-unchanged precondition, with only
+   application-owned enumeration captured, or a different lookup boundary
+   must be authorized. The existing API cannot consume captured paths;
+   do not work around that by mutating process environment on a worker or
+   copying the private parser.
+
+The candidate enumeration otherwise matches ignore 0.4.33's actual code:
+nonempty =GIT_CONFIG_GLOBAL=; effective home =.gitconfig=; nonempty XDG
+=git/config= or effective home =.config/git/config=; nonempty
+=GIT_CONFIG_SYSTEM= or =/etc/gitconfig=. Home and XDG remain fallback
+candidates even with the global override set. Empty global override is
+skipped, while empty system override uses the default. No
+=GIT_CONFIG_NOSYSTEM= or include semantics should be invented. Capture
+home with the dependency's =std::env::home_dir= behavior, including the
+platform/account fallback when HOME is absent, rather than assuming the
+existing StartupPaths HOME field is equivalent.
+
+Checking every potential candidate conservatively before the dependency
+lookup, following symlinks and rejecting nonregular, oversized and other
+unadmittable paths, matches the supervisor's metadata-gate direction.
+The XDG/home =git/ignore= default is the selected excludes file, not another
+configuration file to parse; it stays under =load_file='s bounded reader.
+The declared stat/open replacement/growth race and uncancellable dependency
+read must remain explicit.
+
+Rejection must feed the existing unreadable-discovery accounting even
+when there are no ancestor frames: =inherited_error(None)= currently
+returns false, and global loading currently discards its error flag.
+Retain a typed Rules-owned global rejection fact and incorporate it in
+that existing accessor; merely skipping lookup or using a temporary error
+boolean would be silent. Cancellation must still propagate as cancellation.
+
+The proposed paths are appropriate for this design, subject to resolving
+the environment contract. Bootstrap's existing test module is
+=src/tui/tests/bootstrap.rs= and is included by the proposed tests scope.
+Keep scanner edits to settings/error plumbing and the tui.rs change to
+its accessor; reuse loading and worker APIs unchanged.
+
+For failing-main controls, make preceding config candidates harmless and
+without excludes settings so the old dependency actually reaches the FIFO
+being tested. Unblock and drain its worker on timeout. The oversized
+fixture must contain a valid excludes-file setting and a rule which main
+applies; the new gate must skip that discovery and report the rejection.
+Check the notice/accounting as well as scan completion and listed files.
+Use isolated environment fixtures without modifying actual home or system
+configuration. Ordinary parity, symlink/default/empty-variable cases and
+bounded cancellation between probes remain the planned completion gates.
+
+** Result
+:PROPERTIES:
+:ID: org:01a18aa9-1269-7608-9801-2b132e640c87
+:ADDED: [2026-10-29 Thu 19:34]
+:END:
+
+The neutral startup-path owner now shares one immutable capture with
+Environment. Rules consumes it without importing the TUI, and the frozen
+import guard passes. FIFO and oversize coverage extends the C862 scan
+fixtures, including ordinary candidate lookups, symlinks and default files.
+Focused tests, formatting, clippy and the full workspace suite pass. The
+consolidated branch is one commit at =ff17af09=, rebased onto current main;
+the finished-tip workspace suite ran once. Tavis accepts the fast guard's
+0.0542% Org instruction increase as an explained limit: this change does not
+touch Org drawing, and he judges the measured cost imperceptible to users.
+Landing the fix takes priority over further benchmark work. Review fix round
+1 compares controlled input sets in both directions and presents green
+commit history.
+
+Directory scans admit every potential Git config input by metadata before
+calling the unchanged dependency lookup. Nonregular files, files over 1 MiB
+and inspection errors other than absence skip global excludes for that scan.
+The typed rejection reaches unreadable-discovery accounting even without an
+ancestor frame. The selected excludes file keeps its bounded snapshot reader.
+
+Startup captures the dependency's candidate paths, including its account-home
+fallback and empty-variable behavior. Isolated lookup checks require the
+dependency to find each captured candidate with earlier settings empty.
+Cancellation stops before the next metadata probe. Parsing and discovery
+precedence remain owned by the dependency. The accepted live-environment
+exception and stat/open race are documented; this is not a bounded config-read
+transaction.
+
+With main's unguarded lookup call restored, the FIFO regression failed in
+three seconds after releasing and draining its blocked worker. The oversized
+config regression also failed: main applied its excludes setting without a
+rejection. Both pass with the gate. Ordinary config, symlink and default-file
+fixtures preserve discovery behavior; size boundaries and typed error cases
+retain the shared loading policy.
+
+At 100 and 54 columns, FIFO and oversized configs left directory search and
+source preview usable. The existing =? unlisted= row and =limited scan= notice
+reported incomplete discovery. All four screenshots were opened; the private
+servers and viewers were stopped.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a18aae-0d59-75a4-bc2c-5825d3d77e2e
+:ADDED: [2026-10-29 Thu 19:40]
+:END:
+The final workspace run rejects the new call from the directory ignore
+owner into =crate::tui::git_config_paths=. The import guard freezes allowed
+TUI dependencies and explicitly requires new shared items to live in a
+neutral module. This is an architecture failure, not a config-gate failure;
+the remaining application unit tests passed, including C816. Cargo stopped
+before running the integration suites. The fast guard has not run.
+
+May the allowed paths include the existing neutral startup-path owner in
+[[file-rev:363e3c89:src/paths.rs][src/paths.rs]] and its tests? Extend that owner
+with typed captured config candidates, share that capture with Environment,
+and have Rules consume the
+neutral owner. This removes the new reverse TUI dependency without a second
+candidate enumerator, a second settings snapshot, an allowlist exemption or
+a process-global side channel. It replaces the approved TUI accessor route;
+the metadata gate, dependency lookup and accepted environment/race contracts
+remain unchanged.
+
+The blocking guard is in
+[[file-rev:363e3c89:src/import_guard.rs][src/import_guard.rs]]. Do not change
+its frozen allowlist to admit the new edge. Both that workaround and hiding
+the import through an alias would
+bypass its architecture contract. The requested neutral-owner extension is
+outside the current paths, so work stops under the scope rule. Source and
+docs remain on =codex/codex-4/C975= at =3c2198a4=, with 423 net added lines.
+
+Answer: the supervisor approves adding =src/paths.rs= and its tests. The
+neutral owner holds typed captured config candidates; Environment retains
+the one capture and Rules consumes it through paths. Keep the import-guard
+allowlist unchanged. Consolidate FIFO and oversize coverage into the C862
+scan fixtures and shared setup, preserving useful ordinary-config and
+candidate-parity assertions while reducing the added test volume.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a18ad7-42ea-777e-9999-e9f2eef702f8
+:ADDED: [2026-10-29 Thu 20:25]
+:END:
+The core 20 fast guard reports =regress= for Org up/down movement at 54 by
+30: candidate/control geometric instruction ratio 1.00054246, a 0.0542%
+increase, with Holm-corrected regression p = 0.0188024. The same case passes
+corrected 1% equivalence, but the
+[[file-rev:77fe2b0f:docs/context/measurement.org][guard rule]]
+gives the directional regression precedence even below 1%. Its maximum A/A
+deviation is 0.0896%, and its current model-based MDE is 0.905%. The other
+five cases pass. No additional rounds or arms were run.
+
+The frozen comparison is =4b321064= against =949389bd=, built clean with
+Rust 1.99.0 (b940084d7), the native bench-fast profile and kernel waits.
+It uses 170 by 48 left/right and 54 by 30 up/down cohorts, with the
+interleaved A/A null. The final rebase to =7df0ba12= adds the independently
+landed statistics-cancellation changes; every C975-owned source file is
+identical to the measured candidate. The complete workspace suite passes on
+that final tip, including C816; formatting, clippy and the terminal checks
+also pass. The branch has no uncommitted source changes.
+
+Should this measured instruction cost be accepted for the shared startup
+capture, or should the task continue with a focused optimization and another
+guard? The neutral home lookup now dereferences a record behind an Arc
+instead of reading the former direct home slot. This could add instructions
+during path display, but the comparison does not establish attribution. The
+requested guard is complete; its failed verdict requires a decision before
+a =ready= report under the current measurement contract.
+
+Answer: Tavis accepts the +0.054% instruction change in 54-column Org
+movement. The change does not touch Org drawing, and he judges this cost
+below what a user can perceive; landed fixes take priority over further
+benchmark evidence here. This is an accepted limit of this comparison,
+not a general performance threshold. No optimization or rerun is requested.
+The branch proceeds to the review worker at =7df0ba12=.
+
+** Review 2026-10-29
+:PROPERTIES:
+:ID: org:01a18ae1-8f17-749d-b5f1-2818254c6401
+:ADDED: [2026-10-29 Thu 20:36]
+:END:
+Verdict: =518bcf85= fix first for its import-guard failure; =7df0ba12=
+fix first for incomplete candidate-parity coverage. Two defects.
+
+1. P2, [[file-rev:7df0ba12:src/directory/tests.rs::2046][candidate lookup loop]]:
+   the test proves only that every captured candidate is a dependency input.
+   It does not prove the reverse. A dependency change adding another config
+   candidate leaves this loop green when that file is absent or empty,
+   while a FIFO at the added path bypasses admission and blocks the scan.
+   The fixture's expected four-path array repeats our enumeration. Empty
+   variables and account-home fallback are checked against our own expected
+   paths, without comparing dependency discovery in those environments.
+   Complete the agreed drift guard: establish the dependency's whole input
+   set and compare it with the capture, covering empty/default variables
+   and account fallback. Require a control adding an unadmitted dependency
+   input to fail. Reuse the isolated fixture; do not add a parser or reader.
+2. P2, [[file-rev:518bcf85:src/directory/ignore_rules.rs::310][TUI accessor call]]:
+   this commit adds a lower-layer dependency forbidden by the frozen import
+   guard, so its workspace gate fails. The next commit correctly moves the
+   capture to the neutral owner, but the submitted series retains a red
+   intermediate commit. Fold that architecture repair into the initial
+   implementation, or otherwise present independently green commits. Keep
+   the import guard unchanged.
+
+The final production architecture is sound under the accepted unchanged
+process-environment precondition. Environment and the neutral paths owner
+share the same Arc capture; application workers do not reconstruct it or
+read environment variables. The dependency's live reads and stat/open race
+remain explicitly documented. Rejection feeds the existing unreadable-rule
+accounting even without an ancestor frame. The README addition explains
+observable incomplete listings and is warranted.
+
+The added tests extend Tree, the C862 FIFO release/drain helper and isolated
+process setup. No parallel fixture owner remains. The recorded FIFO and
+oversize main controls exercise the broken lookup and fail finitely; their
+fixtures and assertions support that conclusion. Cancellation checks stop
+between metadata probes. The final source preserves the import guard and
+keeps bootstrap edits in startup-path capture; C771's capability initializer
+is separate logic in the same file.
+
+Reviewer validation: debug build and diff whitespace checks passed. Private
+terminal checks at 100 and 54 columns exercised FIFO and oversized configs,
+search and source preview. All screenshots were opened: the existing
+=? unlisted= row and =limited scan= notice were visible, with usable
+content and preview. The private server and viewer were stopped. The
+worker's full-tip gate and accepted +0.054% guard are recorded above;
+neither benchmarks nor the main negative controls were rerun.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a18ae4-f2b8-77eb-8c13-688115bda976
+:ADDED: [2026-10-29 Thu 20:40]
+:END:
+The review requests two-way observation for set, empty and default variables
+and account-home fallback. The existing isolated fixture can redirect set
+variables and the HOME/XDG defaults beneath its own directory. Two required
+cases cannot be redirected using only the dependency's environment knobs:
+
+- Empty or absent =GIT_CONFIG_SYSTEM= selects the literal
+  =/etc/gitconfig=. Keeping the override pointed at a fixture would not test
+  that default behavior.
+- Empty or absent =HOME= makes Rust 1.99.0 use =getpwuid_r= for the current
+  UID. The dependency therefore consults the account home's =.gitconfig=
+  and, without an XDG override, its =.config/git/config=. Setting HOME to
+  the fixture would suppress the account fallback being tested.
+
+Verified in the pinned ignore 0.4.33 implementation and the installed Rust
+standard-library source. Distinct marker settings at those locations would
+require writing outside the fixture. Observing the actual open attempts
+without marker writes would instead require an additional mechanism, such
+as read-only syscall tracing; full filesystem/account isolation is another
+broader mechanism. The existing fixture has neither.
+
+May the account/default cases use read-only observation outside the fixture,
+or should their scope change? The supervisor's explicit stop rule applies
+when input observation needs anything beyond the fixture environment. No
+outside configuration was modified, and no tracing or isolation mechanism
+was introduced. Source and branch history remain unchanged at =7df0ba12=;
+the authorized green-history rewrite is pending this decision. No checks
+or guard reruns were started in this fix round.
+
+Answer: keep two-way observation within the fixture-controlled global,
+XDG and HOME paths, with a failing control for a consulted input absent
+from the capture. Default system and account-home fallback retain their
+existing one-way checks. A future ignore version adding inputs outside
+these controlled locations can escape this test; record that limit in the
+worker context and re-check parity when the dependency version changes.
+No additional open observation or broader isolation is authorized. Fold the
+architecture repair into green history, then run focused checks and one
+finished-tip workspace suite. The accepted guard is not rerun.
+
+** Review fixes
+:PROPERTIES:
+:ID: org:01a18af1-ba1a-706b-be29-36f8dff5fdb9
+:ADDED: [2026-10-29 Thu 20:54]
+:END:
+Controlled config inputs are discovered through the dependency's returned
+marker values, clearing each selected setting to expose the next one. The
+observed set must equal the actual captured set for set, empty and unset
+global/XDG variables with HOME confined to the shared isolated fixture.
+The control removes one actually consulted input from a simulated previous
+capture. A forward-only comparison accepted that unadmitted input and failed
+the regression; the two-way comparison rejects it. Both controls and ordinary
+cases reuse the existing config fixture.
+
+Default system and account-home fallback keep their existing one-way checks.
+Inputs outside the controlled marker locations remain outside this oracle;
+the limit is recorded in the background-work context. A dependency-version
+assertion requires a parity review when ignore changes. No additional reader,
+parser, open observer or filesystem isolation was added.
+
+The architecture repair is folded into =ff17af09=, the only commit above main,
+with 474 net added lines. It contains the neutral startup owner from the start
+and leaves the import guard unchanged. Focused directory, startup-path and
+import-guard checks, formatting, clippy and the final workspace suite pass.
+The final suite includes the controlled two-way comparison and its failing
+control; C816 passes. The accepted performance limit is unchanged; the guard
+was not rerun.
