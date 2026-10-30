@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C684
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C668 follow-up: a tree summoned before the background tree-width render finishes renders the same width again in its stage
 :CREATED_BY: opus-5.5-medium
@@ -24,6 +24,9 @@ CLOCK: [2026-10-21 Wed 17:54]--[2026-10-21 Wed 17:55] => 0:01
 - Clock-out [2026-10-21 Wed 17:55]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Card state TODO → STARTED [2026-10-29 Thu 21:38]
+  Agent: opus-5.5-medium
+  Session-ID: 84be6448-81b9-4be4-a2f9-cd434ff66c9a
 :END:
 #+title: C684 — Tree show waits for an in-flight tree-width render
 #+date: 2026-10-19

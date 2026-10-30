@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C694
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C688 follow-up: the dump is serialized into one buffer that interaction_dump::Controller then writes
 :CREATED_BY: opus-5.5-medium
@@ -24,6 +24,9 @@ CLOCK: [2026-10-21 Wed 17:55]--[2026-10-21 Wed 17:56] => 0:01
 - Clock-out [2026-10-21 Wed 17:56]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Card state TODO → STARTED [2026-10-29 Thu 21:38]
+  Agent: opus-5.5-medium
+  Session-ID: 84be6448-81b9-4be4-a2f9-cd434ff66c9a
 :END:
 #+title: C694 — Stream the statistics dump straight into its file
 #+date: 2026-10-19

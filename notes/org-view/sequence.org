@@ -73,9 +73,6 @@ Duplication found by the code volume audit of 2026-10-27 comes first,
 lowest risk to highest.
 
 
-- [[file:../C684/index.org][C684]] — Tree show waits for an in-flight tree-width render.
-- [[file:../C694/index.org][C694]] — Stream the statistics dump straight into its file.
-- [[file:../C695/index.org][C695]] — Marks keep a stale snapshot when their key is loaded again before a switch.
 - [[file:../C699/index.org][C699]] — Scroll harness cold-page row check differs between identical arms.
 - [[file:../C698/index.org][C698]] — Allocation and scaling tests fail in release test builds.
 - [[file:../C798/index.org][C798]] — Source-facts allocation test fails in release test builds.
