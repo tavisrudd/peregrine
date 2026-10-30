@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C977
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Full-run flake seen in C857 and C860 (2026-10-29)
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 84be6448-81b9-4be4-a2f9-cd434ff66c9a
 :ID: org:01a18a81-83dc-70fd-8b32-d74f4fa7de69
 :ADDED: [2026-10-29 Thu 18:51]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-29 Thu 19:00]
+  Agent: opus-5.5-medium
+  Session-ID: 84be6448-81b9-4be4-a2f9-cd434ff66c9a
 :END:
 #+title: C977 — Stdin test helper fails on broken pipe when the viewer exits early
 #+date: 2026-10-29
