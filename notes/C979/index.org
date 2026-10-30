@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C979
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-10-30: rename org-view / ov to peregrine / p, with pere as the long command
 :CREATED_BY: opus-5.5-medium
@@ -17,6 +17,9 @@
   Session-ID: 0c099097-862c-47d5-8231-ea0c1ca4ded6
 - Card state WAITING → TODO [2026-10-30 Fri 11:35]
   Note: naming decided; runs in a quiet window
+  Agent: opus-5.5-medium
+  Session-ID: 0c099097-862c-47d5-8231-ea0c1ca4ded6
+- Card state TODO → STARTED [2026-10-30 Fri 12:23]
   Agent: opus-5.5-medium
   Session-ID: 0c099097-862c-47d5-8231-ea0c1ca4ded6
 :END:
