@@ -462,3 +462,14 @@ commit card notes only when no worker's fast-forward is pending.
   non-incremental with line-table debug info.
 - Text-presentation width (2026-10-29, C843): what the terminal draws wins; an
   emoji-presentation base plus U+FE0E is two cells, as tmux draws it.
+- Fast-guard noise floor (2026-10-29): C975 and C683 each showed a "regress"
+  of about +0.05% instructions on cases their changes do not touch. Accept a
+  change that small on an untouched path as code layout, record it on the
+  card, and do not rerun or optimize.
+- Exit 143 from a worker's guard or build is its own shell tool timeout
+  killing a command that waited on the build lock, not a failure. Tell the
+  worker to run long jobs detached (`nohup setsid ... > LOG 2>&1 &`) and poll
+  the log.
+- A fix round whose production diff is identical to the reviewed one (only
+  tests, docs or commit shape changed) lands on the supervisor's diff check:
+  compare `git diff BASE OLD -- src ':!tests'` with the new tip's.
