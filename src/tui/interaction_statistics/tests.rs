@@ -1316,11 +1316,26 @@ fn ordinal_plot_clamps_outliers_and_gives_nonpresented_records_no_position() {
     assert_eq!(plot.cells.iter().map(|cell| cell.count).sum::<u32>(), 2);
     assert_eq!(plot.cells[(timeline_row(17) / 4) * 2].count, 1);
     assert_eq!(plot.cells[1].count, 1);
-    assert_eq!(plot.lines().last().unwrap(), "2 presented · #1 → #3");
+    assert_eq!(
+        plot.lines(&crate::worker::WorkerPermit::for_test(), None)
+            .unwrap()
+            .last()
+            .unwrap(),
+        "2 presented · #1 → #3"
+    );
     let reference = timeline_row(TIMELINE_FRAME_US) / 4;
-    assert!(plot.lines()[reference].contains("60fps"));
-    assert!(plot.lines()[reference].contains("┄┄"));
-    assert!(plot.lines()[TIMELINE_ROWS - 1].contains("10 µs"));
+    assert!(plot
+        .lines(&crate::worker::WorkerPermit::for_test(), None)
+        .unwrap()[reference]
+        .contains("60fps"));
+    assert!(plot
+        .lines(&crate::worker::WorkerPermit::for_test(), None)
+        .unwrap()[reference]
+        .contains("┄┄"));
+    assert!(plot
+        .lines(&crate::worker::WorkerPermit::for_test(), None)
+        .unwrap()[TIMELINE_ROWS - 1]
+        .contains("10 µs"));
     let exported: serde_json::Value = serde_json::from_str(&stats.dump_json()).unwrap();
     assert_eq!(exported["recent_plot"]["floor_us"], 10);
     assert_eq!(exported["recent_samples"][0]["completed_result_us"], 17);
@@ -1380,7 +1395,10 @@ fn timeline_columns_all_hold_drawn_events_among_timer_and_undrawn_records() {
         );
         let first = stats.version - stats.recent.len() as u64 + 1;
         assert_eq!(
-            plot.lines().last().unwrap(),
+            plot.lines(&crate::worker::WorkerPermit::for_test(), None)
+                .unwrap()
+                .last()
+                .unwrap(),
             &format!(
                 "{} presented · #{} → #{}",
                 drawn.len(),
@@ -1580,8 +1598,16 @@ fn memory_plot_shares_timeline_columns_and_timeline_has_no_memory_marks() {
     )
     .unwrap();
     assert!(plot.memory_range.is_none());
-    assert_eq!(plot.lines().len(), TIMELINE_ROWS + 2);
-    assert!(plot.lines()[TIMELINE_ROWS].starts_with("       └"));
+    assert_eq!(
+        plot.lines(&crate::worker::WorkerPermit::for_test(), None)
+            .unwrap()
+            .len(),
+        TIMELINE_ROWS + 2
+    );
+    assert!(plot
+        .lines(&crate::worker::WorkerPermit::for_test(), None)
+        .unwrap()[TIMELINE_ROWS]
+        .starts_with("       └"));
 }
 
 /// A memory cell selects through the shared chart selection exactly the
@@ -1710,7 +1736,13 @@ fn idle_memory_samples_leave_records_statistics_and_timeline_unchanged() {
             None,
         )
         .unwrap();
-        assert_eq!(left.lines(), right.lines());
+        assert_eq!(
+            left.lines(&crate::worker::WorkerPermit::for_test(), None)
+                .unwrap(),
+            right
+                .lines(&crate::worker::WorkerPermit::for_test(), None)
+                .unwrap()
+        );
         assert_eq!(left.members, right.members);
     }
     let dump = |stats: &Statistics| {
@@ -2034,4 +2066,35 @@ fn percentiles_are_background_bands_and_event_color_is_independent_of_latency() 
                 && span.face == Kind::Key.face()));
         }
     }
+}
+
+#[test]
+fn cancelled_permit_stops_before_timeline_row_text_is_built() {
+    let mut stats = Statistics::default();
+    stats.record(Kind::Key, Outcome::Presented, Duration::from_micros(100));
+    let plot = TimelinePlot::new(
+        &stats.recent,
+        stats.version,
+        24,
+        &crate::worker::WorkerPermit::for_test(),
+        None,
+    )
+    .unwrap();
+    let rows = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let observed = std::sync::Arc::clone(&rows);
+    let (started_tx, started_rx) = std::sync::mpsc::sync_channel(0);
+    let (resume_tx, resume_rx) = std::sync::mpsc::sync_channel(0);
+    let (done_tx, done_rx) = std::sync::mpsc::sync_channel(0);
+    let job = crate::worker::WorkerJob::spawn_service("cancel row text test", move |permit| {
+        started_tx.send(()).unwrap();
+        resume_rx.recv().unwrap();
+        let result = plot.lines(permit, Some(&observed));
+        done_tx.send(result.is_err()).unwrap();
+        Ok(())
+    });
+    started_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+    job.cancel();
+    resume_tx.send(()).unwrap();
+    assert!(done_rx.recv_timeout(Duration::from_secs(5)).unwrap());
+    assert_eq!(rows.load(std::sync::atomic::Ordering::SeqCst), 0);
 }

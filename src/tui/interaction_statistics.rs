@@ -1924,7 +1924,12 @@ impl TimelinePlot {
         &self.drawn[self.column_starts[column]..self.column_starts[column + 1]]
     }
 
-    pub(super) fn lines(&self) -> Vec<String> {
+    pub(super) fn lines(
+        &self,
+        permit: &crate::worker::WorkerPermit,
+        #[cfg(test)] rows_built: Option<&std::sync::atomic::AtomicUsize>,
+    ) -> Result<Vec<String>, String> {
+        permit.check()?;
         let mut labels = vec![String::new(); TIMELINE_ROWS];
         let mut scale_ticks = [false; TIMELINE_ROWS];
         for (us, label) in [
@@ -1950,6 +1955,7 @@ impl TimelinePlot {
         }
         let mut lines = Vec::with_capacity(TIMELINE_ROWS + MEMORY_ROWS + 3);
         for (row, cells) in self.cells.chunks(self.columns).enumerate() {
+            permit.check()?;
             let glyphs: String = cells
                 .iter()
                 .map(|cell| {
@@ -1964,12 +1970,18 @@ impl TimelinePlot {
                 .collect();
             let axis = if scale_ticks[row] { '┤' } else { '│' };
             lines.push(format!("{:>6} {axis}{glyphs}", labels[row]));
+            #[cfg(test)]
+            if let Some(rows) = rows_built {
+                rows.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            }
         }
         // The memory plot shares the timeline's gutter and columns, so its
         // scale labels sit left of the axis and never shift the x origin.
         if let Some((low, high)) = self.memory_range {
+            permit.check()?;
             lines.push(format!("       ├{}", "─".repeat(self.columns)));
             for (row, dots) in self.memory_dots.chunks(self.columns).enumerate() {
+                permit.check()?;
                 let label = if row == 0 {
                     compact_kib(high)
                 } else if row == MEMORY_ROWS - 1 {
@@ -1985,6 +1997,7 @@ impl TimelinePlot {
                 lines.push(format!("{label:>6} │{glyphs}"));
             }
         }
+        permit.check()?;
         lines.push(format!("       └{}", "─".repeat(self.columns)));
         lines.push(format!(
             "{} presented · #{} → #{}",
@@ -1992,7 +2005,7 @@ impl TimelinePlot {
             self.first,
             self.last
         ));
-        lines
+        Ok(lines)
     }
 }
 
@@ -2020,114 +2033,117 @@ impl TimelinePlot {
         mut builder: Option<&mut super::interaction_chart_selection::Builder>,
         permit: &crate::worker::WorkerPermit,
     ) -> Result<Vec<StyledLine>, String> {
-        self.lines()
-            .into_iter()
-            .enumerate()
-            .map(|(row, text)| {
-                permit.check()?;
-                let mut spans = Vec::new();
-                let mut actions = Vec::new();
-                let memory_row = row
-                    .checked_sub(TIMELINE_ROWS + 1)
-                    .filter(|row| self.memory_range.is_some() && *row < MEMORY_ROWS);
-                if let Some(memory_row) = memory_row {
-                    let prefix = text.find('│').unwrap();
-                    if prefix > 0 {
-                        spans.push(SourceFace {
-                            start: 0,
-                            end: prefix,
-                            face: faces::STATS_MEMORY,
-                            background: None,
-                        });
+        self.lines(
+            permit,
+            #[cfg(test)]
+            None,
+        )?
+        .into_iter()
+        .enumerate()
+        .map(|(row, text)| {
+            permit.check()?;
+            let mut spans = Vec::new();
+            let mut actions = Vec::new();
+            let memory_row = row
+                .checked_sub(TIMELINE_ROWS + 1)
+                .filter(|row| self.memory_range.is_some() && *row < MEMORY_ROWS);
+            if let Some(memory_row) = memory_row {
+                let prefix = text.find('│').unwrap();
+                if prefix > 0 {
+                    spans.push(SourceFace {
+                        start: 0,
+                        end: prefix,
+                        face: faces::STATS_MEMORY,
+                        background: None,
+                    });
+                }
+                let prefix = prefix + '│'.len_utf8();
+                for (column, (offset, character)) in text[prefix..].char_indices().enumerate() {
+                    if self.memory_dots[memory_row * self.columns + column] == 0 {
+                        continue;
                     }
-                    let prefix = prefix + '│'.len_utf8();
-                    for (column, (offset, character)) in text[prefix..].char_indices().enumerate() {
-                        if self.memory_dots[memory_row * self.columns + column] == 0 {
-                            continue;
+                    let (start, end) = (prefix + offset, prefix + offset + character.len_utf8());
+                    spans.push(SourceFace {
+                        start,
+                        end,
+                        face: faces::STATS_MEMORY,
+                        background: None,
+                    });
+                    if let Some(builder) = builder.as_mut() {
+                        if let Some(id) = builder.group(
+                            "Timeline column contributors".into(),
+                            self.column_members(column).iter().copied(),
+                        ) {
+                            actions.push(crate::document::actions::SourceAction {
+                                hover: false,
+                                start,
+                                end,
+                                id,
+                            });
                         }
-                        let (start, end) =
-                            (prefix + offset, prefix + offset + character.len_utf8());
-                        spans.push(SourceFace {
-                            start,
-                            end,
-                            face: faces::STATS_MEMORY,
-                            background: None,
-                        });
+                    }
+                }
+            }
+            if row < TIMELINE_ROWS {
+                let (axis, glyph) = timeline_axis(&text).expect("timeline row has an axis");
+                let prefix = axis + glyph.len_utf8();
+                let reference = FRAME_REFERENCES
+                    .iter()
+                    .find(|reference| reference.timeline && timeline_row(reference.us) / 4 == row);
+                if let Some(reference) = reference {
+                    spans.push(SourceFace {
+                        start: 0,
+                        end: prefix,
+                        face: reference.face,
+                        background: None,
+                    });
+                }
+                for (column, (offset, character)) in text[prefix..].char_indices().enumerate() {
+                    let cell_index = row * self.columns + column;
+                    let cell = &self.cells[cell_index];
+                    if cell.count != 0 {
                         if let Some(builder) = builder.as_mut() {
                             if let Some(id) = builder.group(
-                                "Timeline column contributors".into(),
-                                self.column_members(column).iter().copied(),
+                                "Timeline contributors".into(),
+                                self.members[self.member_ranges[cell_index].clone()]
+                                    .iter()
+                                    .copied(),
                             ) {
                                 actions.push(crate::document::actions::SourceAction {
                                     hover: false,
-                                    start,
-                                    end,
+                                    start: prefix + offset,
+                                    end: prefix + offset + character.len_utf8(),
                                     id,
                                 });
                             }
                         }
                     }
-                }
-                if row < TIMELINE_ROWS {
-                    let (axis, glyph) = timeline_axis(&text).expect("timeline row has an axis");
-                    let prefix = axis + glyph.len_utf8();
-                    let reference = FRAME_REFERENCES.iter().find(|reference| {
-                        reference.timeline && timeline_row(reference.us) / 4 == row
-                    });
-                    if let Some(reference) = reference {
+                    let face = if cell.count != 0 {
+                        Some(cell.face())
+                    } else if character == '┄' {
+                        reference.map(|reference| reference.face)
+                    } else if cell.band != TimelineBand::None {
+                        Some(faces::STATS_GUIDE)
+                    } else {
+                        None
+                    };
+                    if let Some(face) = face {
                         spans.push(SourceFace {
-                            start: 0,
-                            end: prefix,
-                            face: reference.face,
-                            background: None,
+                            start: prefix + offset,
+                            end: prefix + offset + character.len_utf8(),
+                            face,
+                            background: band_face(cell.band),
                         });
                     }
-                    for (column, (offset, character)) in text[prefix..].char_indices().enumerate() {
-                        let cell_index = row * self.columns + column;
-                        let cell = &self.cells[cell_index];
-                        if cell.count != 0 {
-                            if let Some(builder) = builder.as_mut() {
-                                if let Some(id) = builder.group(
-                                    "Timeline contributors".into(),
-                                    self.members[self.member_ranges[cell_index].clone()]
-                                        .iter()
-                                        .copied(),
-                                ) {
-                                    actions.push(crate::document::actions::SourceAction {
-                                        hover: false,
-                                        start: prefix + offset,
-                                        end: prefix + offset + character.len_utf8(),
-                                        id,
-                                    });
-                                }
-                            }
-                        }
-                        let face = if cell.count != 0 {
-                            Some(cell.face())
-                        } else if character == '┄' {
-                            reference.map(|reference| reference.face)
-                        } else if cell.band != TimelineBand::None {
-                            Some(faces::STATS_GUIDE)
-                        } else {
-                            None
-                        };
-                        if let Some(face) = face {
-                            spans.push(SourceFace {
-                                start: prefix + offset,
-                                end: prefix + offset + character.len_utf8(),
-                                face,
-                                background: band_face(cell.band),
-                            });
-                        }
-                    }
                 }
-                Ok(StyledLine {
-                    actions,
-                    text,
-                    faces: spans,
-                })
+            }
+            Ok(StyledLine {
+                actions,
+                text,
+                faces: spans,
             })
-            .collect()
+        })
+        .collect()
     }
 }
 
@@ -2398,7 +2414,8 @@ fn timeline(samples: &VecDeque<Sample>, version: u64, columns: usize) -> Vec<Str
         None,
     )
     .unwrap()
-    .lines()
+    .lines(&crate::worker::WorkerPermit::for_test(), None)
+    .unwrap()
 }
 
 #[cfg(test)]
