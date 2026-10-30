@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C864
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C849 perf sweep finding (2026-10-21)
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,63 @@
 :ID: org:01a16222-f179-75b2-a131-a2b3974169fe
 :ADDED: [2026-10-21 Wed 22:43]
 :END:
+:CLOCK:
+CLOCK: [2026-10-29 Thu 18:35]--[2026-10-29 Thu 18:35] => 0:00
+CLOCK: [2026-10-29 Thu 18:35]--[2026-10-29 Thu 18:36] => 0:01
+CLOCK: [2026-10-29 Thu 18:36]--[2026-10-29 Thu 18:37] => 0:01
+CLOCK: [2026-10-29 Thu 18:37]--[2026-10-29 Thu 19:37] => 1:00
+CLOCK: [2026-10-29 Thu 19:37]--[2026-10-29 Thu 19:40] => 0:03
+CLOCK: [2026-10-29 Thu 19:42]--[2026-10-29 Thu 19:55] => 0:13
+CLOCK: [2026-10-29 Thu 19:55]--[2026-10-29 Thu 19:56] => 0:01
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-29 Thu 18:34]
+  Agent: opus-5.5-medium
+  Session-ID: 84be6448-81b9-4be4-a2f9-cd434ff66c9a
+- Clock-in [2026-10-29 Thu 18:35]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18a72-1b7e-7f73-b198-3918e4f338c8
+- Clock-out [2026-10-29 Thu 18:35]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18a72-1b7e-7f73-b198-3918e4f338c8
+- Clock-in [2026-10-29 Thu 18:35]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18a43-449d-7523-ad67-6bb635288205
+- Clock-out [2026-10-29 Thu 18:36]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18a43-449d-7523-ad67-6bb635288205
+- Clock-in [2026-10-29 Thu 18:36]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18a72-1b7e-7f73-b198-3918e4f338c8
+- Clock-out [2026-10-29 Thu 18:37]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18a72-1b7e-7f73-b198-3918e4f338c8
+- Clock-in [2026-10-29 Thu 18:37]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18a72-1b7e-7f73-b198-3918e4f338c8
+- Clock-out [2026-10-29 Thu 19:37]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18a72-1b7e-7f73-b198-3918e4f338c8
+- Clock-in [2026-10-29 Thu 19:37]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18a72-1b7e-7f73-b198-3918e4f338c8
+- Clock-out [2026-10-29 Thu 19:40]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18a72-1b7e-7f73-b198-3918e4f338c8
+- Clock-in [2026-10-29 Thu 19:42]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18a72-1b7e-7f73-b198-3918e4f338c8
+- Clock-out [2026-10-29 Thu 19:55]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18a72-1b7e-7f73-b198-3918e4f338c8
+- Clock-in [2026-10-29 Thu 19:55]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18a43-449d-7523-ad67-6bb635288205
+- Clock-out [2026-10-29 Thu 19:56]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18a43-449d-7523-ad67-6bb635288205
+- Card state STARTED → DONE [2026-10-29 Thu 19:56]
+  Note: ce46923b..76923d67
   Agent: opus-5.5-medium
   Session-ID: 84be6448-81b9-4be4-a2f9-cd434ff66c9a
 :END:
@@ -59,20 +114,257 @@ Allowed paths: =src/tui/interaction_statistics.rs=, the snapshot branch in
 Out of scope: the dump (C694), chart previews (C789), report content.
 
 Done when:
-- [ ] A bounded-work test that fails on main cancels the collector after
+- [X] A bounded-work test that fails on main cancels the collector after
   the first chart column of a full-ring snapshot and requires no later
   column, row group or reply to be built.
-- [ ] Snapshot output is unchanged when not cancelled (existing statistics
+- [X] Snapshot output is unchanged when not cancelled (existing statistics
   tests pass).
 
 Stop and record if: a single sort over the sample ring is the dominant
 unit; state its bound here instead of splitting it.
 
-* TODO Permit through snapshot construction
+* DONE Permit through snapshot construction
 :PROPERTIES:
 :ID: org:01a16223-8915-7576-8ee7-0c4279d22317
 :ADDED: [2026-10-21 Wed 22:44]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-29 Thu 19:40] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18a72-1b7e-7f73-b198-3918e4f338c8
+:END:
 
 Pass the permit into =snapshot_details= and its group and plot builders,
 checking between sample batches, chart columns and row groups.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a18a72-a6d4-723a-8a6f-590eba2fb2b9
+:ADDED: [2026-10-29 Thu 18:35]
+:END:
+Existing cancellation belongs to =WorkerPermit::check=; the trace and
+details builders already call it every 256 samples and at group boundaries.
+=distribution_groups= and =chart_groups= own grouping and sorting, while
+=TimelinePlot::new= owns rolling columns; extend these existing owners and
+=snapshot_details= with the same permit, rather than adding a polling helper.
+The collector propagates cancellation before publishing a reply.
+
+Check sample batches, chart columns and row groups, including before the
+projection and publication. Preserve the existing cold snapshot entry point
+for callers and unchanged output. Each sort remains one unit; if a single
+ring-sized sort dominates, stop and record its bound as the card requires.
+Use a deterministic test checkpoint after the first timeline column to cancel
+the collector and assert no later column, row group or reply is built. Run
+the statistics and collector tests, the workspace gate and the pinned fast
+instruction guard; update the background-work context if needed.
+
+** Plan review 2026-10-29
+:PROPERTIES:
+:ID: org:01a18a73-a7f3-7367-86a7-52676bd64856
+:ADDED: [2026-10-29 Thu 18:36]
+:END:
+Verdict: accept the Plan at =759d3984=; zero defects. No code commits are
+under review. No builds or measurements were run.
+
+Extend =distribution_groups=, =chart_groups=, =TimelinePlot::new= and
+=snapshot_details= themselves with the existing =WorkerPermit::check=
+contract and propagated errors. Keep one implementation per builder; any
+convenience entry point delegates to it. Check sample batches and group
+boundaries, each rolling column, and before projection and reply
+publication. A cancelled snapshot must unwind through the collector rather
+than become a partial report or an error reply. Preserve the stated sort
+stop rule; a sort remains one uninterrupted unit.
+
+The deterministic checkpoint must be scoped data, with no process-global
+or thread-local hook and no production-visible instrumentation. There is
+no existing cancel-after-N-checks test permit: =WorkerPermit::for_test=
+only constructs an ordinary uncancelled permit. Do not widen this card to
+change the worker implementation. Use a test-only typed observer owned by
+the snapshot test and passed through the existing owners; after completed
+timeline column zero it can signal the harness to drop the actual worker
+job. Synchronize that drop before construction resumes. Keep cancellation
+polling in the permit checks, not in the observer or a new polling helper.
+
+For the full-ring regression, observe completed columns, subsequent row
+groups and actual reply publication through that scoped test state. Assert
+that column zero completes, no later column or row group completes, and
+no snapshot reply is published. The observer must only synchronize and
+count: it must not return the cancellation error or skip construction.
+Retain those observations in the main negative control while reverting
+the permit checks, so main continues building later columns and the test
+fails. A test which only sees the dropped job's unavailable result could
+pass on main and would not meet the bounded-work gate.
+
+Keep the grouping order, quantiles, column placement, text, appearance and
+action/source annotations unchanged without cancellation. Extend existing
+statistics and collector fixtures rather than rebuilding their setup.
+Existing output tests remain positive controls; the deterministic work
+assertions supply the failing-main regression. The named fast guard and
+context update remain completion requirements, with no latency claim.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a18a74-31f1-7400-a15c-ae64026ae9c2
+:ADDED: [2026-10-29 Thu 18:37]
+:END:
+The accepted test requires a scoped observer to reach the actual collector
+job and observe its reply publication. The existing request and collector
+startup interfaces carry no such test state. Passing it through those
+interfaces requires test-only changes outside the permitted snapshot branch
+of the collector; a process-global hook is prohibited, and a separate job
+harness would not exercise the actual collector. May the allowed collector
+scope include test-only request and startup plumbing for this observer?
+
+The supervisor approved test-only request and startup plumbing in the
+collector and its tests. It must compile out of production and add no
+production signature change or runtime cost. Further files require a new
+question.
+
+** Outcome
+:PROPERTIES:
+:ID: org:01a18a98-55cf-76c9-9b5a-ce0c643a1f4e
+:ADDED: [2026-10-29 Thu 19:16]
+:END:
+The collector abandons cancelled snapshot construction between sample
+batches, chart columns and row groups, before publishing a partial reply.
+Individual sorts remain uninterrupted, bounded by the retained ring of
+65,536 samples. Existing snapshot output tests pass.
+
+The full-ring collector regression cancels the worker after column zero.
+With permit checks disabled as a negative control, it observed 84 columns
+instead of one. The full workspace gate passed on =ce46923b=. The core 17 fast
+instruction guard passed all cases on the earlier rebased revision
+=27fad82ac8ea=. The comparison on =b8d62c612b78= was inconclusive:
+phone-width Org did not establish equivalence. Neither measures
+cancellation latency.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a18aab-10eb-77f8-9393-ec1ec692747f
+:ADDED: [2026-10-29 Thu 19:37]
+:END:
+The latest core 17 guard was inconclusive in the phone-width Org case,
+while the earlier base passed all cases. Main advanced again to =4b321064=
+while the guard ran, leaving this branch behind. Should the worker rebase
+and repeat the full tip checks and guard, or hand the current evidence to
+review with the guard limitation recorded?
+
+The supervisor directed no further guard run: the earlier rebased revision
+passed every case, the inconclusive phone-width Org case is outside this
+statistics change, and the intervening main changes are notes and a test-only
+change to =tests/stdin_input.rs=. Rebase and run the full workspace on the
+new tip before handing the work to review.
+
+** Review 2026-10-29
+:PROPERTIES:
+:ID: org:01a18aaf-66e3-720e-afc3-2e62ad3242b4
+:ADDED: [2026-10-29 Thu 19:41]
+:END:
+Verdict: =b8d62c61= / rebased =ce46923b= fix first; three defects.
+Range-diff confirms the rebased patch is identical.
+
+1. P2, [[file-rev:ce46923b:src/tui/interaction_statistics.rs][styled_lines_with_actions]], lines 2023-2027: its new row checks run
+   after =self.lines()= has eagerly formatted every timeline and memory
+   row. With an already-cancelled permit, this method still builds the
+   whole text plot before returning cancellation on its first styled row.
+   Cancellation after the caller's earlier check has the same gap. Thread
+   the permit through the existing row-text owner and check before/between
+   actual row construction. Observe work there in a cancelled-permit
+   regression; the current row-group counter is only incremented later at
+   Details construction and cannot detect this eager work.
+2. P2, [[file-rev:ce46923b:src/tui/interaction_statistics/tests.rs][plot fixtures]], lines 86-103 and analogous call sites: the new
+   uncancelled permit, absent observer and unwrap sequence is copied across
+   plot constructions, accounting for much of the test growth. Put that
+   default setup in one test fixture adapter, with explicit overrides only
+   where cancellation is exercised. Keep every existing behavior assertion.
+   Put the new SnapshotObserver fixture and its synchronization implementation
+   in the external test module too, exposing it through a test-only re-export
+   for the production-file instrumentation seams. Its current definition
+   at statistics.rs lines 184-203 adds inline test-support code despite the
+   repository's external-test-module rule.
+3. P2, [[file-rev:ce46923b:src/tui/interaction_statistics.rs][memory-range reduction]], lines 379-393 and 1815-1827: both modified
+   owners now repeat batch checks, zero filtering and min/max accumulation.
+   Their population/freshness policies differ, but the range operation does
+   not. Extract one checked range reducer and let each owner supply its
+   existing population and freshness policy. This is a shared behavior
+   owner, not a general polling helper; preserve the current population
+   distinctions and cancellation bounds.
+
+The main plan conditions otherwise hold. SnapshotObserver, the request field,
+checkpoint parameter, full-ring seeding and counters are all cfg(test)-only
+and instance/request-owned. No process-global or TLS hook was added. The
+production collector interface gains no observer parameter or runtime branch.
+The observer only counts and synchronizes; =job.cancel()= cancels the actual
+service job before the harness releases column zero. The next rolling-column
+check propagates failure out of the collector before reply publication.
+The unconditional completed-column counter distinguishes continued work
+from an unavailable cancelled-job receiver. The recorded no-checks control
+observed 84 columns rather than one, so that assertion detects the original
+bounded-work failure. The row-text gap above needs its own coverage.
+
+No output-content change was found in the rewritten grouping, quantile,
+memory and member-selection loops. Existing semantic/style/action tests
+remain intact. Each sort remains uninterrupted as declared. The total
+423-line increase includes a net 207 lines in statistics tests; consolidating
+the repeated default plot setup should reduce it without deleting cases.
+The production permit threading itself is not grounds to remove checks.
+
+This was source review plus diff whitespace checks; no builds, measurements
+or terminal checks were repeated. The card records the workspace and
+negative-control runs. The supervisor's accepted inconclusive latest guard
+remains the performance limitation; no extra guard run is requested.
+No additional pre-existing bugs were investigated. The existing worker's
+clock was left alone after review clock-in reported another session owner.
+
+** Review fixes
+:PROPERTIES:
+:ID: org:01a18abb-f0ad-77f9-b0c1-2965c8fded21
+:ADDED: [2026-10-29 Thu 19:55]
+:END:
+Timeline row text now checks the worker permit before formatting and
+between rows. A cancelled worker test observes that no timeline text row
+is built. The scoped observer and the common uncancelled fixture live in
+the external test module. One checked reducer handles memory bounds; the
+overview and timeline retain their different sample policies.
+
+The fixes are =2c78f997=, =13f831d5= and =76923d67=. Focused tests,
+formatting and clippy passed for each commit; the full workspace passed
+on =76923d67=. The branch adds a net 348 lines over its base, down from
+the reviewed 423. The fix formats a cold snapshot rather than drawing a
+frame, so the supervisor-directed guard was not repeated.
+
+** Review 2026-10-29 fix round
+:PROPERTIES:
+:ID: org:01a18abc-f817-72fa-bdd1-6542afa34105
+:ADDED: [2026-10-29 Thu 19:56]
+:END:
+Verdicts: =2c78f997= land; =13f831d5= land; =76923d67= land.
+All three findings are resolved; zero new defects in these diffs.
+
+The existing row-text owner now receives the permit, checks it before
+formatting and between timeline/memory rows, and propagates cancellation
+through styled-row construction. The new regression cancels a real job
+before entering that owner and observes actual completed text rows with
+a scoped test-only counter. It requires cancellation and zero rows; with
+the row checks removed, text is built and those assertions discriminate
+the previous eager behavior. Normal formatting and annotations are unchanged.
+
+One Fixture adapter supplies the default uncancelled permit and absent
+observer for existing tests. Their behavior assertions remain intact.
+SnapshotObserver and its synchronization implementation now live in the
+external test module, exposed only through the cfg(test) re-export. The
+counter parameter also compiles out of production. No new global hook or
+production observer branch was introduced. The fix round reduces the
+reviewed branch by 75 net lines overall.
+
+The checked memory-range reducer owns batching, zero filtering and min/max
+accumulation once. The overview still supplies all recent and idle-memory
+samples and retains its latest-value result. The timeline supplies only
+drawn samples and represents stale memory as None; absent/stale values
+still count toward cancellation batches, so filtering cannot hide a long
+unchecked scan. These preserve both owners' population/freshness policies.
+
+This was a narrow source re-review with diff whitespace checks. No builds,
+measurements or terminal checks were repeated. The card records per-commit
+focused checks and the full workspace pass on 76923d67. No additional
+pre-existing issues were investigated.
