@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C699
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: TODO
 :MODE:     CONTRACT
 :ORIGIN:   C687 discovery
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,9 @@
 :END:
 :CLOCK:
 CLOCK: [2026-10-21 Wed 17:58]--[2026-10-21 Wed 17:59] => 0:01
+CLOCK: [2026-10-29 Thu 21:54]--[2026-10-29 Thu 21:54] => 0:00
+CLOCK: [2026-10-29 Thu 21:55]--[2026-10-29 Thu 21:55] => 0:00
+CLOCK: [2026-10-29 Thu 21:56]--[2026-10-29 Thu 22:01] => 0:05
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -27,9 +30,32 @@ CLOCK: [2026-10-21 Wed 17:58]--[2026-10-21 Wed 17:59] => 0:01
 - Card state TODO → STARTED [2026-10-29 Thu 21:54]
   Agent: opus-5.5-medium
   Session-ID: 84be6448-81b9-4be4-a2f9-cd434ff66c9a
+- Clock-in [2026-10-29 Thu 21:54]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18b28-b683-7551-b614-3dda97918711
+- Clock-out [2026-10-29 Thu 21:54]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18b28-b683-7551-b614-3dda97918711
+- Clock-in [2026-10-29 Thu 21:55]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18a43-449d-7523-ad67-6bb635288205
+- Clock-out [2026-10-29 Thu 21:55]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a18a43-449d-7523-ad67-6bb635288205
+- Clock-in [2026-10-29 Thu 21:56]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18b28-b683-7551-b614-3dda97918711
+- Clock-out [2026-10-29 Thu 22:01]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a18b28-b683-7551-b614-3dda97918711
+- Card state STARTED → TODO [2026-10-29 Thu 22:01]
+  Note: parked: first-page ordering hypothesis did not reproduce; record ranges on next mismatch
+  Agent: opus-5.5-medium
+  Session-ID: 84be6448-81b9-4be4-a2f9-cd434ff66c9a
 :END:
 #+title: C699 — Scroll harness cold-page row check differs between identical arms
 #+date: 2026-10-19
+#+filetags: :parked:
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
 
 * Context
@@ -120,6 +146,103 @@ parity or adding sleeps.
 :END:
 
 Gate header/initial-projection arrival and isolate which change affects the first page distance.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a18b29-217f-7770-8332-27129385c8fa
+:ADDED: [2026-10-29 Thu 21:54]
+:END:
+The existing [[file-rev:577cfa3d:src/tui/source_view/scroll_harness.rs][scroll harness]] owns movement, range recording and
+setup; extend that owner. Its cold path currently moves before waiting, while
+its warm path uses the full frame fixture. The existing source-view test helpers
+provide outline waiting, worker-result waiting, a syntax publication gate and
+held reflow; the frame fixture also waits for syntax and is unsuitable for the
+cold contract. The existing header-arrival test establishes the layout change.
+The existing [[file-rev:577cfa3d:scripts/bench_ab.py][comparison parser]] owns scroll parity and checks cold lines
+and warm lines plus output size. No second movement or parity implementation is
+needed.
+
+First use the existing gates and harness movement to force each publication
+ordering, proving the original range mismatch and identifying the responsible
+layout boundary. Exercise both widths and verify the same ranges after layout
+readiness. Reuse existing result readiness where it can hold syntax cold; add a
+focused test-only readiness helper only if required, within the allowed paths.
+Stop on any card stop condition, including a need for production changes.
+
+Then move layout readiness before midpoint placement and timing, assert the
+cold syntax state, and retain post-run visible-syntax checks with separate setup
+timing. Extend the comparison's existing parity owner and tests to reject altered
+cold ranges and warm output with case, arm and values in diagnostics. Run the
+specified checks and pinned fast guard; request quiet-host authorization before
+the named identical-arm wall-time validation. Work each task in order and wait
+for review at its gate.
+
+** Plan review 2026-10-29
+:PROPERTIES:
+:ID: org:01a18b2a-20bd-768a-a0f5-b200f0e81286
+:ADDED: [2026-10-29 Thu 21:55]
+:END:
+Verdict: accept the Plan at =577cfa3d=; zero defects. No builds or
+measurements were run.
+
+The first task correctly establishes the counterexample before claiming a
+repair: force the actual outline/header or initial-projection publication on
+either side of the first page input, using the harness's movement/range owner.
+The unmodified setup must expose different visited physical-line ranges;
+otherwise record the unresolved cause rather than asserting this hypothesis
+fixed it. Repeat the controlled orderings at both widths after synchronization.
+Do not create a second paging or range-check implementation for the test.
+
+Settle layout outside the measured movement interval and before midpoint
+placement, then verify the layout used at the first timed input is stable.
+Keep syntax work cold with an explicit assertion of the relevant pending or
+uncached syntax state; merely avoiding a named warm helper is not proof.
+wait_for_frame_fixture waits for viewport syntax and fences the service, so
+it cannot supply this contract. The existing wait_until helper also sleeps
+when projection work is pending: do not reuse that branch as a sleep-free
+layout wait. Use actual outline/projection result readiness or an acknowledged
+publication gate. Any needed source_view.rs helper remains cfg(test)-only;
+no production scheduling or movement change is authorized.
+
+Keep setup timing separate, retain visible-syntax checks after movement, and
+release any syntax gate so the timed cold case still includes the intended
+syntax publication/work. If settling the required layout necessarily finishes
+that work, the card's stop rule applies. Keep existing input counts, sweep
+direction and wrap policy, including threshold-sized projection coverage.
+
+bench_ab.py remains the one parity owner: every cold range must agree, and
+warm range/output parity remains enforced. Add rejection tests with deliberately
+altered cold ranges and warm output and identify case, arm and actual values
+in diagnostics. No allow-diff bypass, widened deadline or guessed settling
+sleep is part of the repair. The named deterministic A/A run uses the frozen
+same input and ordinary rotations at 100 and 54 columns; obtain quiet-host
+authorization before its wall-frame timing run and claim determinism only,
+not a performance improvement.
+
+** Counterexample result
+:PROPERTIES:
+:ID: org:01a18b2f-08c3-723c-9f33-192215cc36da
+:ADDED: [2026-10-29 Thu 22:01]
+:END:
+The first-page hypothesis remains unresolved. At 100 columns and 30 rows,
+forcing outline adoption before or after the first page input on the existing
+small Rust fixture gave the same visited range, 86--100. The header changes
+body height, but the page key uses a rounded half-page step and both heights
+produce the same step here.
+
+A second controlled ordering used the threshold-sized source-view file. It
+adopted the outline, held the completed initial projection in its existing
+worker job, placed point at the midpoint, and polled that result before or
+after the first page input. Both orders visited 4552--4566 at 100 columns.
+Both experiments stopped at their first failed difference assertion, so neither
+establishes the 54-column result or the source of the intermittent full-sweep
+mismatch. No repair or parity change is retained. The accepted plan review
+requires stopping when this first-page counterexample is not established.
+
+Parked (supervisor, 2026-10-29): the first-page ordering hypothesis did not
+reproduce. Next time a page-cold A/A mismatch appears in =bench_ab.py=, record
+both arms' visited line ranges, terminal size and round index before rerunning,
+then pick the ordering to force from that evidence.
 
 * TODO Cold setup contract
 :PROPERTIES:
