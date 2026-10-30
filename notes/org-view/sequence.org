@@ -74,6 +74,7 @@ lowest risk to highest.
 
 
 - [[file:../C864/index.org][C864]] — Statistics snapshot cancellation.
+- [[file:../C975/index.org][C975]] — Global Git config discovery reads without a bound (after C862).
 - [[file:../C683/index.org][C683]] — Tree selection drifts to an earlier heading on a generated-buffer refresh.
 - [[file:../C771/index.org][C771]] — Focus gain skips the full repaint when the screen is intact.
 - [[file:../C684/index.org][C684]] — Tree show waits for an in-flight tree-width render.

@@ -1,0 +1,71 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C975
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C862 plan review (codex-3, 2026-10-29)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 247d8ca2-7c8d-4f47-b1f9-8e789f939a22
+:ID: org:01a18a43-96e9-703e-8673-e8ffd3638e03
+:ADDED: [2026-10-29 Thu 17:44]
+:DEPENDS_ON: C862
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C862 [2026-10-29 Thu 17:44]
+  Agent: opus-5.5-medium
+  Session-ID: 247d8ca2-7c8d-4f47-b1f9-8e789f939a22
+:END:
+#+title: C975 — Global Git config discovery reads without a bound
+#+date: 2026-10-29
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a18a43-96e9-703e-8673-e8fe0a0bca25
+:ADDED: [2026-10-29 Thu 17:44]
+:END:
+
+Global, in every directory scan that applies Git ignore rules (the =x d=
+directory picker, project file scans and listings). C862 bounds every ignore
+and sidecar file read through the shared snapshot reader, except one: finding
+the user's global excludes file. The =ignore= crate's
+=gitconfig_excludes_path= opens =GIT_CONFIG_GLOBAL=, the home and XDG Git
+configs and the system config, and reads them whole, without the scan's
+worker permit, a byte bound or cancellation. A FIFO or huge file at one of
+those paths can stall or bloat a scan. The crate's config parsing helpers are
+private, so the bound cannot be added from outside.
+
+Target: discovery of =core.excludesFile= reads each candidate config through
+=loading::read_file_snapshot_bounded= under the scan permit, with the same
+1 MiB budget and typed =SnapshotError::TooLarge= as C862, and behaves as today
+for ordinary configs. This needs a decision on the parser: a minimal,
+documented =core.excludesFile= lookup in this crate (with Git's precedence
+and include rules stated), or an upstream API in =ignore=. Do not copy the
+crate's private grammar wholesale.
+
+Origin: residual limitation recorded in the plan review of
+[[file:../C862/index.org][C862]] (2026-10-29).
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a18a43-96e9-703e-8673-e8fd157fdf2a
+:ADDED: [2026-10-29 Thu 17:44]
+:END:
+
+Allowed paths and gates are set at plan review. Expected gates: FIFO and
+oversize config regressions that fail on main; identical discovery results for
+ordinary global configs; cancellation honoured.
+
+Stop and record if: correct discovery needs Git's full config grammar
+(includes, conditional includes); record what a minimal lookup would miss and
+ask before choosing.
+
+* TODO Bounded excludes-file discovery
+:PROPERTIES:
+:ID: org:01a18a43-96e9-703e-8673-e8fc51fd6cec
+:ADDED: [2026-10-29 Thu 17:44]
+:END:
+
+Plan the bounded lookup and its precedence rules; report the parser choice
+for review before code.
