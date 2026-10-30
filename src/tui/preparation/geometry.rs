@@ -3,7 +3,8 @@ use super::*;
 use crate::worker::{WorkerJob, WorkerPermit};
 
 pub(in crate::tui) struct StageSlot {
-    receiver: crate::worker::UiReceiver<App>,
+    receiver: Option<crate::worker::UiReceiver<App>>,
+    producer: Option<WorkerJob<App>>,
     preparing: Option<WorkerJob<PreparedStage>>,
     disconnected: bool,
     invalidated: bool,
@@ -17,7 +18,8 @@ pub(in crate::tui) enum StagePoll {
 impl From<crate::worker::UiReceiver<App>> for StageSlot {
     fn from(receiver: crate::worker::UiReceiver<App>) -> Self {
         Self {
-            receiver,
+            receiver: Some(receiver),
+            producer: None,
             preparing: None,
             disconnected: false,
             invalidated: false,
@@ -142,8 +144,21 @@ impl PreparedStage {
     }
 }
 impl StageSlot {
+    pub(super) fn from_producer(producer: WorkerJob<App>) -> Self {
+        Self {
+            receiver: None,
+            producer: Some(producer),
+            preparing: None,
+            disconnected: false,
+            invalidated: false,
+        }
+    }
+
     /// Keep queued Apps owned until the detached slot is dropped on a worker.
     pub(in crate::tui) fn cancel(&self) {
+        if let Some(job) = &self.producer {
+            job.cancel();
+        }
         if let Some(job) = &self.preparing {
             job.cancel();
         }
@@ -180,17 +195,39 @@ impl StageSlot {
             return StagePoll::Superseded;
         }
         // A newer loading projection supersedes pending window preparation.
-        match self.receiver.try_recv() {
-            Ok(next) => {
-                self.start(next, app);
-                return if self.invalidated {
-                    StagePoll::Superseded
-                } else {
-                    StagePoll::Pending
-                };
+        let incoming = if let Some(job) = &self.producer {
+            match job.poll() {
+                Some(Ok(next)) => {
+                    self.producer = None;
+                    self.disconnected = true;
+                    Some(next)
+                }
+                Some(Err(_)) => {
+                    self.producer = None;
+                    self.disconnected = true;
+                    return StagePoll::Failed;
+                }
+                None => None,
             }
-            Err(mpsc::TryRecvError::Disconnected) => self.disconnected = true,
-            Err(mpsc::TryRecvError::Empty) => {}
+        } else if let Some(receiver) = &self.receiver {
+            match receiver.try_recv() {
+                Ok(next) => Some(next),
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    self.disconnected = true;
+                    None
+                }
+                Err(mpsc::TryRecvError::Empty) => None,
+            }
+        } else {
+            None
+        };
+        if let Some(next) = incoming {
+            self.start(next, app);
+            return if self.invalidated {
+                StagePoll::Superseded
+            } else {
+                StagePoll::Pending
+            };
         }
         let Some(job) = &self.preparing else {
             return if self.disconnected {
@@ -229,12 +266,14 @@ impl StageSlot {
         }
         if let Some(job) = self.preparing.as_mut() {
             job.wait_ready();
-        } else if let Ok(next) = self.receiver.recv() {
+        } else if let Some(job) = self.producer.as_mut() {
+            job.wait_ready();
+        } else if let Some(Ok(next)) = self.receiver.as_ref().map(|receiver| receiver.recv()) {
             // Resize producers publish one App and disconnect. Preserve that
             // result for poll, just as WorkerJob::wait_ready does for its owner.
             let (send, receive) = crate::worker::ui_channel(crate::wake::WORKER_RESULTS);
             send.send(next).unwrap();
-            self.receiver = receive;
+            self.receiver = Some(receive);
         }
     }
 
@@ -253,18 +292,41 @@ impl StageSlot {
     }
     #[cfg(test)]
     pub(in crate::tui) fn recv(self) -> Result<App, mpsc::RecvError> {
-        self.receiver.recv()
+        if let Some(job) = self.producer {
+            job.wait_result().map_err(|_| mpsc::RecvError)
+        } else {
+            self.receiver.unwrap().recv()
+        }
     }
     #[cfg(test)]
     pub(in crate::tui) fn recv_timeout(
         self,
         duration: Duration,
     ) -> Result<App, mpsc::RecvTimeoutError> {
-        self.receiver.recv_timeout(duration)
+        if let Some(job) = self.producer {
+            let until = std::time::Instant::now() + duration;
+            loop {
+                if let Some(result) = job.poll() {
+                    return result.map_err(|_| mpsc::RecvTimeoutError::Disconnected);
+                }
+                if std::time::Instant::now() >= until {
+                    return Err(mpsc::RecvTimeoutError::Timeout);
+                }
+                std::thread::yield_now();
+            }
+        } else {
+            self.receiver.unwrap().recv_timeout(duration)
+        }
     }
     #[cfg(test)]
     pub(in crate::tui) fn try_recv(&self) -> Result<App, mpsc::TryRecvError> {
-        self.receiver.try_recv()
+        if let Some(job) = &self.producer {
+            job.poll().map_or(Err(mpsc::TryRecvError::Empty), |r| {
+                r.map_err(|_| mpsc::TryRecvError::Disconnected)
+            })
+        } else {
+            self.receiver.as_ref().unwrap().try_recv()
+        }
     }
 }
 

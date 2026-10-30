@@ -37,6 +37,8 @@ impl ShellInputs {
                 renders: app.buffer.renders.clone(),
                 fill_column: app.buffer.shared_state().fill_column(),
                 title: app.buffer.title().map(str::to_owned),
+                #[cfg(test)]
+                render_gate: app.render_gate.clone(),
             },
         }
     }
@@ -52,8 +54,7 @@ pub(super) fn spawn_view_update(app: &App) -> StageSlot {
     let source_line_base = app.source_line_base;
     let total_source_lines = app.total_source_lines;
     let path_label = app.buffer.path_label().to_owned();
-    let (tx, rx) = crate::worker::ui_channel(crate::wake::WORKER_RESULTS);
-    spawn_named("ov-view-update", move || {
+    let job = crate::worker::WorkerJob::spawn_waking("Window render", move |permit| {
         let mut prepared = App::with_retained_literals(
             inputs.document,
             inputs.runtime,
@@ -61,7 +62,8 @@ pub(super) fn spawn_view_update(app: &App) -> StageSlot {
             (render_width, inputs.height),
             (inputs.show_drawers, inputs.folded),
             inputs.fit,
-        );
+            permit,
+        )?;
         prepared.width = width;
         prepared.companion_preview = companion_preview || tree_shown;
         // The section's canonical base already bound the render's positions.
@@ -69,9 +71,9 @@ pub(super) fn spawn_view_update(app: &App) -> StageSlot {
         prepared.source_line_base = source_line_base;
         prepared.total_source_lines = total_source_lines;
         prepared.buffer.set_path_label(path_label);
-        let _ = tx.publish(prepared);
+        Ok(prepared)
     });
-    rx.into()
+    StageSlot::from_producer(job)
 }
 
 /// Render `app`'s rows at `body_width`, the contents width beside its
@@ -87,18 +89,15 @@ pub(super) fn spawn_tree_width_render(
     let inputs = ShellInputs::capture(app);
     crate::worker::WorkerJob::spawn_low_priority("Tree width render", move |permit| {
         permit.check()?;
-        let mut shell = App::retained_shell(
+        App::with_retained_literals(
             inputs.document,
             inputs.runtime,
             &inputs.path,
             (body_width, inputs.height),
             (inputs.show_drawers, inputs.folded),
             inputs.fit,
-        );
-        shell.reflow(body_width, inputs.height);
-        permit.check()?;
-        shell.retain_render();
-        // The shell, and the rows the cache now shares, drop here.
+            permit,
+        )?;
         Ok(())
     })
 }

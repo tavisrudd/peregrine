@@ -516,14 +516,15 @@ do not make every scanner operation interruptible.
   compact native search restoration and guarded publication. Window changes retry
   one retained candidate; preparation replacement discards it.
 The window owns one =StageSlot= in =src/tui/preparation/geometry.rs=. It retains
-its existing loading receiver and one cancellable transfer job. Incoming producer
+a loading receiver or cancellable geometry producer and one cancellable transfer
+job. Incoming producer
 provenance is checked before capture; installation checks canonical preparation,
 section and window state again. Window-only changes retry the retained candidate;
 preparation replacement discards it. Worker candidates have provisional fold
 state and cannot publish shared edits before admission.
 
 #+begin_example
-projection receiver -> provenance check -> compact window capture
+projection receiver or geometry worker -> provenance check -> compact window capture
   -> WorkerJob: layout + native search restoration
   -> applicability check -> guarded window installation
        changed window: retry candidate; changed preparation: discard
@@ -544,9 +545,10 @@ projection receiver -> provenance check -> compact window capture
   for capacity, polling their permit. In-flight keys are never evicted, a failed
   preparation frees its slot, and retaining a held key makes it the most recent.
   Evicted values retire on a worker through their own =Retired= wrappers.
-- =src/tui/preparation.rs=: existing =spawn_view_update= snapshots App and sends
-  a prepared App from the =ov-view-update= thread, which adopts the buffer's
-  retained render of the same key or renders and retains one. =fit_document=,
+- =src/tui/preparation.rs=: =spawn_view_update= snapshots App and starts a
+  =WorkerJob= owned by =StageSlot=. Its permit cancels an equal-key cache wait
+  when the stage is cancelled or dropped. The worker and tree-width prewarm
+  share =RetainedCache::prepare= for immutable rows; only workers wait. =fit_document=,
   shared by document resize events, =fit_shown_document= and the document branch
   of =fit_active_view=, keeps a projection that fits exactly. Changed geometry
   first tries =adopt_retained_render= on the UI thread and starts no stage when

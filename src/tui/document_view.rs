@@ -35,6 +35,8 @@ pub(in crate::tui) struct RetainedFit {
     pub(in crate::tui) renders: Arc<super::entry_view::Retired<RenderCache>>,
     pub(in crate::tui) fill_column: Option<usize>,
     pub(in crate::tui) title: Option<String>,
+    #[cfg(test)]
+    pub(in crate::tui) render_gate: Option<Arc<projection::RenderGate>>,
 }
 /// Renders retained per interpretation: current and previous.
 const RETAINED_RENDERS: usize = 2;
@@ -223,6 +225,8 @@ pub(super) struct App {
     /// Whole-document layouts made on this thread, for tests.
     #[cfg(test)]
     pub(super) reflows: usize,
+    #[cfg(test)]
+    pub(super) render_gate: Option<Arc<projection::RenderGate>>,
     pub(super) tree_cache: Option<TreeOutline>,
     /// The tree companion's width as the window's divider drag left it.
     pub(super) tree_share: Option<window::TreeShare>,
@@ -422,7 +426,8 @@ impl App {
         (width, height): (usize, usize),
         (show_drawers, folded): (bool, Folds),
         buffer: RetainedFit,
-    ) -> Self {
+        permit: &crate::worker::WorkerPermit,
+    ) -> Result<Self, String> {
         let mut app = Self::retained_shell(
             document,
             runtime,
@@ -431,12 +436,9 @@ impl App {
             (show_drawers, folded),
             buffer,
         );
-        if !app.adopt_retained_render() {
-            app.reflow(width, height);
-            app.retain_render();
-        }
+        app.prepare_retained_render(width, height, permit)?;
         app.start_below_leading_rows();
-        app
+        Ok(app)
     }
 
     /// The unrendered window [`Self::with_retained_literals`] lays out.
@@ -463,6 +465,10 @@ impl App {
         app.fold_generation = u64::MAX;
         app.buffer.set_title(buffer.title);
         app.buffer.renders = buffer.renders;
+        #[cfg(test)]
+        {
+            app.render_gate = buffer.render_gate;
+        }
         app
     }
 
@@ -602,6 +608,8 @@ impl App {
             stage_drop: false,
             #[cfg(test)]
             reflows: 0,
+            #[cfg(test)]
+            render_gate: None,
             tree_cache: None,
             tree_share: None,
             picker_rows: None,

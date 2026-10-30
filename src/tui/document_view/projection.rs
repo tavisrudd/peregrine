@@ -37,6 +37,33 @@ pub(in crate::tui) struct RenderKey {
     title: u64,
 }
 
+#[cfg(test)]
+pub(in crate::tui) struct RenderGate {
+    pub count: std::sync::atomic::AtomicUsize,
+    pub attempts: std::sync::atomic::AtomicUsize,
+    pub state: std::sync::Mutex<(bool, bool)>,
+    pub changed: std::sync::Condvar,
+}
+#[cfg(test)]
+impl RenderGate {
+    fn attempt(&self) {
+        let _state = self.state.lock().unwrap();
+        self.attempts
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        self.changed.notify_all();
+    }
+    fn production(&self) {
+        if self.count.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0 {
+            let mut state = self.state.lock().unwrap();
+            state.0 = true;
+            self.changed.notify_all();
+            while !state.1 {
+                state = self.changed.wait(state).unwrap();
+            }
+        }
+    }
+}
+
 impl App {
     /// Source identity survives relayout; the displayed row tuple does not.
     pub(super) fn capture_link_hover(&self) -> Option<HoverWitness> {
@@ -979,6 +1006,10 @@ impl App {
     /// window's own rows and arenas when it alone holds them, otherwise into
     /// fresh rows, leaving the shared render untouched.
     fn render_rows(&mut self, render_width: usize, row_limit: Option<usize>) {
+        #[cfg(test)]
+        if let Some(gate) = &self.render_gate {
+            gate.production();
+        }
         let starts = self.source_byte_base == 0;
         let title = org_title_row(self, starts, render_width);
         let cards = org_card_link_rows(self, starts, render_width);
@@ -1020,6 +1051,35 @@ impl App {
         let view = Arc::get_mut(&mut self.view).expect("unshared rows");
         view.index_rows();
         view.prepare_source_appearance(self.buffer.prepared_document(), self.source_byte_base);
+    }
+
+    /// Prepare immutable rows once per key on workers, then fit this shell.
+    pub(super) fn prepare_retained_render(
+        &mut self,
+        width: usize,
+        height: usize,
+        permit: &crate::worker::WorkerPermit,
+    ) -> Result<(), String> {
+        self.synchronize_buffer_state();
+        let body = self
+            .layout_for_size(ScreenSize { width, height })
+            .rects
+            .body
+            .width;
+        let key = self.render_key(window::render_width(body));
+        let cache = self.buffer.renders.clone();
+        #[cfg(test)]
+        if let Some(gate) = &self.render_gate {
+            gate.attempt();
+        }
+        let ready = cache.prepare(key.clone(), permit, || {
+            self.reflow(width, height);
+            let rows = std::mem::replace(&mut self.view, super::empty_render());
+            Arc::try_unwrap(rows).map_err(|_| "render unexpectedly shared".to_owned())
+        })?;
+        self.reflow_with_projection(width, height, Some(ready));
+        self.view_key = Some(key);
+        Ok(())
     }
 
     /// Retain this window's rows in the buffer's renders, where a later

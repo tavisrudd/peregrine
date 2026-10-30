@@ -312,6 +312,191 @@ fn wait_tree_width(app: &mut App) -> bool {
     }
 }
 
+fn gated_tree() -> (App, Arc<RenderGate>) {
+    let mut app = App::new(&retained_source(), Path::new("gated-tree.org"), 160, 40);
+    let gate = Arc::new(RenderGate {
+        count: std::sync::atomic::AtomicUsize::new(0),
+        attempts: std::sync::atomic::AtomicUsize::new(0),
+        state: std::sync::Mutex::new((false, false)),
+        changed: std::sync::Condvar::new(),
+    });
+    app.render_gate = Some(gate.clone());
+    app.prepare_tree_width();
+    let mut state = gate.state.lock().unwrap();
+    while !state.0 {
+        state = gate.changed.wait(state).unwrap();
+    }
+    drop(state);
+    (app, gate)
+}
+
+#[test]
+fn tree_show_joins_an_inflight_tree_width_render() {
+    use std::sync::atomic::Ordering;
+    let screen = ScreenSize {
+        width: 160,
+        height: 40,
+    };
+    let source = retained_source();
+    let (mut app, gate) = gated_tree();
+    crate::tui::motion::CursorWindow::put_character_point(
+        &mut app,
+        source.find("needle 7").unwrap(),
+    );
+    let old = app.view.clone();
+    assert!(crate::tui::window::companion_command(
+        &mut app,
+        Command::ToggleTree
+    ));
+    let mut stage = None;
+    assert!(crate::tui::fit_active_view(
+        screen, &mut app, None, &mut stage
+    ));
+    assert!(stage.is_some());
+    assert!(Arc::ptr_eq(&old, &app.view));
+    let mut state = gate.state.lock().unwrap();
+    while gate.attempts.load(Ordering::SeqCst) < 2 {
+        state = gate.changed.wait(state).unwrap();
+    }
+    drop(state);
+    // Cancelling the foreground stage leaves the prewarm owner alive.
+    stage.as_ref().unwrap().cancel();
+    loop {
+        if matches!(
+            crate::tui::preparation::advance_stage(&mut stage, &mut app),
+            crate::tui::preparation::StageStep::Failed
+        ) {
+            break;
+        }
+        std::thread::yield_now();
+    }
+    assert_eq!(gate.count.load(Ordering::SeqCst), 1);
+    stage = Some(crate::tui::preparation::spawn_view_update(&app));
+    let mut state = gate.state.lock().unwrap();
+    while gate.attempts.load(Ordering::SeqCst) < 3 {
+        state = gate.changed.wait(state).unwrap();
+    }
+    state.1 = true;
+    gate.changed.notify_all();
+    drop(state);
+    while stage.is_some() {
+        crate::tui::preparation::advance_stage(&mut stage, &mut app);
+        std::thread::yield_now();
+    }
+    assert_eq!(gate.count.load(Ordering::SeqCst), 1);
+    let key = app.render_key(window::render_width(app.frame_layout().rects.body.width));
+    assert!(Arc::ptr_eq(
+        &app.view,
+        &app.buffer.renders.get(&key).unwrap()
+    ));
+    let mut fresh = App::new(&source, Path::new("gated-tree.org"), 160, 40);
+    crate::tui::motion::CursorWindow::put_character_point(
+        &mut fresh,
+        source.find("needle 7").unwrap(),
+    );
+    assert!(!show_tree(&mut fresh, screen));
+    assert_eq!(plain(&app), plain(&fresh));
+    assert_eq!(placement(&app), placement(&fresh));
+    assert_eq!(app.view.source_lines, fresh.view.source_lines);
+    let document = app.buffer.prepared_document();
+    let fresh_document = fresh.buffer.prepared_document();
+    for byte in 0..source.len() {
+        if !source.is_char_boundary(byte) {
+            continue;
+        }
+        for affinity in [
+            crate::document::Affinity::Before,
+            crate::document::Affinity::After,
+        ] {
+            let Some(point) = document.position(byte, affinity) else {
+                continue;
+            };
+            let other = fresh_document.position(byte, affinity).unwrap();
+            let row = app
+                .view
+                .row_for_position(document, app.source_byte_base, &point);
+            let fresh_row =
+                fresh
+                    .view
+                    .row_for_position(fresh_document, fresh.source_byte_base, &other);
+            assert_eq!(row, fresh_row, "byte {byte}");
+            if let Some(row) = row {
+                assert_eq!(
+                    app.view.plain_boundary_on_row_for_position(
+                        document,
+                        app.source_byte_base,
+                        &point,
+                        row
+                    ),
+                    fresh.view.plain_boundary_on_row_for_position(
+                        fresh_document,
+                        fresh.source_byte_base,
+                        &other,
+                        row
+                    ),
+                    "byte {byte}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn another_width_does_not_wait_for_the_inflight_tree_render() {
+    use std::sync::atomic::Ordering;
+    let (mut app, gate) = gated_tree();
+    // Change the requested width without dropping the test's gated owner.
+    app.width = 200;
+    let stage = crate::tui::preparation::spawn_view_update(&app);
+    let result = stage.recv_timeout(std::time::Duration::from_secs(5));
+    let mut state = gate.state.lock().unwrap();
+    state.1 = true;
+    gate.changed.notify_all();
+    drop(state);
+    let prepared = result.expect("different width waited for the prewarm");
+    assert_eq!(prepared.rendered_width, 200);
+    assert_eq!(gate.count.load(Ordering::SeqCst), 2);
+    assert!(app.buffer.renders.len() <= 2);
+}
+
+#[test]
+fn cancelled_tree_width_owner_releases_its_reservation() {
+    use std::sync::atomic::Ordering;
+    let (mut app, gate) = gated_tree();
+    if let super::super::TreeWidthRender::Settled { _job: Some(job) } = &app.tree_width {
+        job.cancel();
+    } else {
+        panic!("prewarm owner missing");
+    }
+    let screen = ScreenSize {
+        width: 160,
+        height: 40,
+    };
+    assert!(crate::tui::window::companion_command(
+        &mut app,
+        Command::ToggleTree
+    ));
+    let mut stage = None;
+    assert!(crate::tui::fit_active_view(
+        screen, &mut app, None, &mut stage
+    ));
+    let mut state = gate.state.lock().unwrap();
+    while gate.attempts.load(Ordering::SeqCst) < 2 {
+        state = gate.changed.wait(state).unwrap();
+    }
+    state.1 = true;
+    gate.changed.notify_all();
+    drop(state);
+    while stage.is_some() {
+        match crate::tui::preparation::advance_stage(&mut stage, &mut app) {
+            crate::tui::preparation::StageStep::Failed => panic!("foreground failed"),
+            _ => std::thread::yield_now(),
+        }
+    }
+    assert_eq!(gate.count.load(Ordering::SeqCst), 2);
+    assert!(app.buffer.renders.len() <= 2);
+}
+
 #[test]
 fn a_settled_window_prepares_its_tree_width_and_the_first_show_adopts_it() {
     let screen = ScreenSize {

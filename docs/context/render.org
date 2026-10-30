@@ -561,7 +561,9 @@ inputs count toward the query byte budget.
   prepared revision, section, render width, folds, drawer visibility, fill column,
   heading display, theme generation and a hash of the title. The key holds no
   point, viewport or window identity; the companion tree and link preview reach
-  the rows only through the body width. The buffer interpretation retains the
+  the rows only through the body width. Rendering still reads the process-wide
+  theme, so a theme change during a render can mix theme generations even when
+  its retained key matches the final theme. The buffer interpretation retains the
   two most recently fitted renders in a =RenderCache=, the shared width-keyed
   =RetainedCache= of =src/tui/preparation/retained.rs=; peer windows of the same
   preparation share it, a replacement preparation never does. Only a geometry
@@ -570,8 +572,9 @@ inputs count toward the query byte budget.
   Point and the viewport are captured before and placed on the new rows by
   =GeometryRows= in =reload.rs=, the same placement a worker geometry stage
   uses, so point keeps its screen row and a wheel-scrolled viewport its top line.
-  The =ov-view-update= producer adopts or retains the same way, rendering with
-  the buffer's fill column and title so its rows match their key; a geometry
+  The geometry producer and tree-width worker reserve the same key through
+  =RetainedCache::prepare=, so an in-flight render is shared on workers. They
+  render with the buffer's fill column and title so rows match their key; a geometry
   stage also renders again when the fill column differs. A window that has
   settled (loaded, no stage, search or picker in flight) renders, once per
   window size, the rows it shows once its tree is summoned beside it:
@@ -580,8 +583,8 @@ inputs count toward the query byte budget.
   with the tree summoned and starts =spawn_tree_width_render= unless the tree is
   shown, does not fit beside the contents (phone width), or the buffer already
   retains that key. The job renders from the load's prepared document into the
-  buffer's =RenderCache=, so the first tree show adopts it as a later show
-  does; it is the window's (=TreeWidthRender=), so closing or replacing the
+  buffer's =RenderCache=, so the first tree show adopts it or joins its
+  in-flight production on a worker; it is the window's (=TreeWidthRender=), so closing or replacing the
   view cancels it, and a cancelled job retains nothing. Ordinary
   relayouts (folds, drawers, restyle) never read the cache, so their warm render
   still allocates nothing. One README render holds about 6 MB and the window
