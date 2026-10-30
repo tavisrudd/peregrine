@@ -450,6 +450,7 @@ dependencies = [
  "filedescriptor",
  "libc",
  "mio",
+ "ov-input",
  "parking_lot",
  "rustix",
  "signal-hook",
@@ -1110,7 +1111,9 @@ dependencies = [
  "libc",
  "memchr",
  "mimalloc",
+ "num-traits",
  "orgize",
+ "ov-input",
  "ov-render",
  "ov-text",
  "proptest",
@@ -1119,6 +1122,7 @@ dependencies = [
  "regex",
  "regex-syntax",
  "roxmltree",
+ "rustc-hash",
  "serde",
  "serde_json",
  "signal-hook",
@@ -1130,6 +1134,7 @@ dependencies = [
  "tree-sitter-c",
  "tree-sitter-elisp",
  "tree-sitter-go",
+ "tree-sitter-haskell",
  "tree-sitter-javascript",
  "tree-sitter-json",
  "tree-sitter-lean4",
@@ -1156,6 +1161,10 @@ dependencies = [
  "nom",
  "rowan",
 ]
+
+[[package]]
+name = "ov-input"
+version = "0.1.0"
 
 [[package]]
 name = "ov-render"
@@ -1975,6 +1984,16 @@ name = "tree-sitter-go"
 version = "0.25.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c8560a4d2f835cc0d4d2c2e03cbd0dde2f6114b43bc491164238d333e28b16ea"
+dependencies = [
+ "cc",
+ "tree-sitter-language",
+]
+
+[[package]]
+name = "tree-sitter-haskell"
+version = "0.24.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "781de30e0d1ec8e6db4ed799d36ce1cedaf4684374dada45ebe2a8ea44c3f814"
 dependencies = [
  "cc",
  "tree-sitter-language",
