@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C816
 :LANE:     peregrine
-:TODO_STATE: WAITING
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Observed on C484, C769 and C800 workspace runs (2026-10-21)
 :CREATED_BY: opus-5.5-medium
@@ -111,6 +111,13 @@
   Note: Pulse palette growth fixed c4899fba (860aee68..c4899fba); close if no full-run failure by 2026-11-02
   Agent: opus-5.5-medium
   Session-ID: 247d8ca2-7c8d-4f47-b1f9-8e789f939a22
+- Card state WAITING → TODO [2026-10-31 Sat 10:16]
+  Note: Flake recurred twice in full runs 2026-10-31
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
+- Card state TODO → STARTED [2026-10-31 Sat 10:16]
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
 :END:
 :CLOCK:
 CLOCK: [2026-10-21 Wed 20:03]--[2026-10-21 Wed 20:05] => 0:02
@@ -659,3 +666,31 @@ Smallest next controlled check and candidate correction:
   belongs to the existing Canvas/Palette owner, with proof for background
   and foreground variants and its normal UI/performance gates. Replacing a
   nonexistent draw-time shared channel would address the wrong path.
+
+* Full-run panic 2026-10-31
+:PROPERTIES:
+:ID: org:01a192e4-aeda-7374-9b07-37c6e4892a00
+:ADDED: [2026-10-31 Sat 09:57]
+:END:
+#+begin_example
+---- tui::link_preview::tests::armed_owned_hover_retention_polls_without_allocating stdout ----
+
+thread 'tui::link_preview::tests::armed_owned_hover_retention_polls_without_allocating' (3694417) panicked at src/tui/link_preview/tests.rs:1678:9:
+assertion `left == right` failed: hover held: false
+  left: 1
+ right: 0
+#+end_example
+
+* Full-run panic 2026-10-31 retry
+:PROPERTIES:
+:ID: org:01a192eb-d460-7632-ba1a-82f9eee1cc4f
+:ADDED: [2026-10-31 Sat 10:04]
+:END:
+#+begin_example
+---- tui::link_preview::tests::unchanged_selection_and_companion_paint_allocate_nothing stdout ----
+unchanged selection producers at start: [("load_pending", false), ("load_result_ready", false), ("candidate_pending", false), ("superseded_pending", false), ("validation_pending", false), ("prefetch_pending", false), ("search_pending", false), ("search_result_ready", false), ("shown", true), ("shown_ready", true), ("shown_ready_proof", true), ("geometry_pending", false), ("background_waiting", false)]
+retained hover producers at start: [("load_pending", false), ("load_result_ready", false), ("candidate_pending", false), ("superseded_pending", false), ("validation_pending", false), ("prefetch_pending", false), ("search_pending", false), ("search_result_ready", false), ("shown", true), ("shown_ready", true), ("shown_ready_proof", true), ("geometry_pending", false), ("background_waiting", false)]
+
+thread 'tui::link_preview::tests::unchanged_selection_and_companion_paint_allocate_nothing' (3817811) panicked at src/tui/link_preview/tests.rs:1411:17:
+retained hover frame 19: changed=false draw=Ok(()) poll/draw/stage/commit allocations=[0, 1, 0, 0]; before poll=[("load_pending", false), ("load_result_ready", false), ("candidate_pending", false), ("superseded_pending", false), ("validation_pending", false), ("prefetch_pending", false), ("search_pending", false), ("search_result_ready", false), ("shown", true), ("shown_ready", true), ("shown_ready_proof", true), ("geometry_pending", false), ("background_waiting", false)]; before draw=[("load_pending", false), ("load_result_ready", false), ("candidate_pending", false), ("superseded_pending", false), ("validation_pending", false), ("prefetch_pending", false), ("search_pending", false), ("search_result_ready", false), ("shown", true), ("shown_ready", true), ("shown_ready_proof", true), ("geometry_pending", false), ("background_waiting", false)]; before stage=[("load_pending", false), ("load_result_ready", false), ("candidate_pending", false), ("superseded_pending", false), ("validation_pending", false), ("prefetch_pending", false), ("search_pending", false), ("search_result_ready", false), ("shown", true), ("shown_ready", true), ("shown_ready_proof", true), ("geometry_pending", false), ("background_waiting", false)]; before commit=[("load_pending", false), ("load_result_ready", false), ("candidate_pending", false), ("superseded_pending", false), ("validation_pending", false), ("prefetch_pending", false), ("search_pending", false), ("search_result_ready", false), ("shown", true), ("shown_ready", true), ("shown_ready_proof", true), ("geometry_pending", false), ("background_waiting", false)]; after=[("load_pending", false), ("load_result_ready", false), ("candidate_pending", false), ("superseded_pending", false), ("validation_pending", false), ("prefetch_pending", false), ("search_pending", false), ("search_result_ready", false), ("shown", true), ("shown_ready", true), ("shown_ready_proof", true), ("geometry_pending", false), ("background_waiting", false)]
+#+end_example
