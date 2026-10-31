@@ -2,7 +2,7 @@
 //! Fields, callers and control flow retain their existing owners.
 
 use crate::tui::motion::{OutlineMotion, PointMotion};
-use crate::tui::{half_page, STAGED_FOLD_BYTES};
+use crate::tui::{faces, half_page, STAGED_FOLD_BYTES};
 use crate::tui::{
     initial_search_selection, search_ui, App, Folds, HeadingRow, MatchedRows, Orderless, Search,
     SearchMode, SearchSelection, ViewMode,
@@ -85,12 +85,21 @@ impl App {
         query: &str,
         permit: &crate::worker::WorkerPermit,
     ) -> Vec<usize> {
+        self.reveal_line_matches_in(query, permit, faces::current())
+    }
+
+    pub(super) fn reveal_line_matches_in(
+        &mut self,
+        query: &str,
+        permit: &crate::worker::WorkerPermit,
+        theme: &'static faces::ResolvedTheme,
+    ) -> Vec<usize> {
         if query.is_empty() || self.folded.is_empty() {
             return Vec::new();
         }
         let before = self.folded.clone();
         if self.full_plain_lines.is_empty() {
-            self.full_view = crate::render::render_view_with_source_highlighting(
+            self.full_view = crate::render::render_view_with_source_highlighting_in(
                 &self.source,
                 crate::tui::window::render_width(self.rendered_width),
                 false,
@@ -100,6 +109,7 @@ impl App {
                 self.paragraph_layout,
                 self.literals.view(0..self.source.len()),
                 Some(self.buffer.prepared_document().todo_keywords()),
+                theme,
             );
             self.full_plain_lines = self.full_view.text.lines().map(str::to_owned).collect();
             self.full_matches = None;

@@ -763,7 +763,17 @@ impl App {
         height: usize,
         prepared: Option<SharedRender>,
     ) {
-        self.reflow_with_options(width, height, prepared, false, faces::current());
+        self.reflow_with_projection_in(width, height, prepared, faces::current());
+    }
+
+    pub(super) fn reflow_with_projection_in(
+        &mut self,
+        width: usize,
+        height: usize,
+        prepared: Option<SharedRender>,
+        theme: &'static faces::ResolvedTheme,
+    ) {
+        self.reflow_with_options(width, height, prepared, false, theme);
     }
 
     pub(super) fn reflow_preview(&mut self, width: usize, height: usize) {
@@ -1096,12 +1106,13 @@ impl App {
         self.synchronize_buffer_state();
         self.retain_render();
         let body = self.frame_layout().rects.body.width;
-        let key = self.render_key(window::render_width(body));
+        let theme = faces::current();
+        let key = self.render_key_in(window::render_width(body), theme);
         let Some(ready) = self.buffer.renders.get(&key) else {
             return false;
         };
         let rows = super::reload::GeometryRows::capture(self);
-        self.reflow_with_projection(self.width, self.height, Some(ready));
+        self.reflow_with_projection_in(self.width, self.height, Some(ready), theme);
         rows.restore(self);
         self.view_key = Some(key);
         true

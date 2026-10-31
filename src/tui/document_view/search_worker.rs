@@ -19,7 +19,7 @@ pub(in crate::tui) struct Source {
     show_drawers: bool,
     size: (usize, usize),
     render_width: usize,
-    theme: u64,
+    theme: &'static faces::ResolvedTheme,
     paragraph: crate::render::ParagraphLayout,
     section: (usize, usize, usize),
     window: (window::FrameId, window::WindowId),
@@ -126,7 +126,7 @@ impl Source {
             && self.point == app.current_mark()
             && self.size == (app.width, app.height)
             && self.render_width == app.frame_layout().rects.body.width
-            && self.theme == faces::generation()
+            && self.theme.generation() == faces::generation()
             && self.paragraph.fill_column() == app.paragraph_layout.fill_column()
             && self.paragraph.headings() == app.paragraph_layout.headings()
             && self.fold_generation == app.buffer.shared_state().layout_generation()
@@ -171,7 +171,7 @@ impl SearchSource for Source {
             self.effective_fill(),
             self.paragraph.headings(),
             self.effective_drawers(),
-            self.theme,
+            self.theme.generation(),
         )
     }
     fn prepare(&self, permit: &WorkerPermit) -> Result<Corpus, String> {
@@ -195,7 +195,7 @@ impl SearchSource for Source {
         app.full_plain_lines = std::mem::take(&mut corpus.full_plain_lines);
         app.full_matches = corpus.full_matches.take();
         app.undo_search_folds();
-        app.reveal_line_matches(&query.query, permit);
+        app.reveal_line_matches_in(&query.query, permit, self.theme);
         permit.check()?;
         let prepared = corpus
             .projection
@@ -205,7 +205,7 @@ impl SearchSource for Source {
         // The one shared projection installer handles both cold render and
         // immutable reuse. Native matching belongs only to SearchCache below.
         let search = app.take_search();
-        app.reflow_with_projection(self.size.0, self.size.1, prepared);
+        app.reflow_with_projection_in(self.size.0, self.size.1, prepared, self.theme);
         app.set_search(search);
         permit.check()?;
         if !corpus
@@ -366,7 +366,7 @@ impl App {
             show_drawers: self.show_drawers,
             size: (self.width, self.height),
             render_width: self.frame_layout().rects.body.width,
-            theme: faces::generation(),
+            theme: faces::current(),
             paragraph: self.paragraph_layout,
             section: (
                 self.source_byte_base,

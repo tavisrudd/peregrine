@@ -129,3 +129,42 @@ fn captured_query_rejects_geometry_and_peer_fold_changes() {
     app.cancel_search();
     assert!(!source.current(&app));
 }
+
+#[test]
+fn search_projection_uses_the_captured_theme_after_a_switch() {
+    faces::activate(&[]);
+    let text = "* Hidden\nneedle *bold* [[file:target.org][link]]\n";
+    let mut app = App::new(text, Path::new("search-theme.org"), 54, 24);
+    app.folded.insert(0);
+    app.reflow(54, 24);
+    app.start_search(1);
+    app.search_mut().unwrap().session.query = "needle".into();
+    let source = app.search_source().unwrap();
+    let permit = WorkerPermit::for_test();
+    let query = Query {
+        query: "needle".into(),
+        input_cursor: 6,
+        direction: 1,
+        origin: None,
+        anchor: (0, 0),
+        purpose: crate::tui::search_ui::RebuildPurpose::QueryEdit,
+    };
+    let mut expected = source.prepare(&permit).unwrap();
+    source
+        .prepare_query(&mut expected, &query, &permit)
+        .unwrap();
+    let expected = expected.app.as_ref().unwrap().view.clone();
+    assert!(!expected.text.contains("*bold*"));
+    assert!(!expected.links().is_empty());
+
+    faces::show_emphasis_markers();
+    let mut actual = source.prepare(&permit).unwrap();
+    source.prepare_query(&mut actual, &query, &permit).unwrap();
+    let retained = actual.app.as_ref().unwrap().view.clone();
+    source.prepare_query(&mut actual, &query, &permit).unwrap();
+    assert!(Arc::ptr_eq(&retained, &actual.app.as_ref().unwrap().view));
+    faces::activate(&[]);
+    assert!(source.current(&app));
+    assert_eq!(retained.text, expected.text);
+    assert_eq!(retained.links(), expected.links());
+}

@@ -1064,9 +1064,9 @@ bases or absolute/home-relative links retain their existing target behavior.
   are kept, so a warm index allocates nothing. The one read of the styled
   output remains until the render writes typed runs (the spike's card
   sequence).
-- Document line search prepares an unrendered App shell on its existing worker,
-  resolves the query's final folds, then uses the shared projection installer
-  once. The worker retains one immutable final projection beside its unfolded
+- Document line search captures the same immutable theme table used by its
+  corpus key. Its worker prepares an unrendered App shell, resolves the query's
+  final folds, then uses the shared projection installer once. The worker retains one immutable final projection beside its unfolded
   search corpus. Equal final folds under the prepared revision, section, width,
   paragraph, drawer and theme key reuse those rows and their existing position
   indexes. The corpus and published window share the same worker-retired
