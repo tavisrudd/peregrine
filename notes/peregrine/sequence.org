@@ -55,6 +55,7 @@ disk and lands first.
 :ADDED: [2026-10-05 Mon 19:36]
 :END:
 
+- [[file:../C1008/index.org][C1008]] — Header row names the previous section during arrow-key bursts (Tavis report).
 - [[file:../C1003/index.org][C1003]] — x d modeline shows folder icon for a selected file.
 - [[file:../C1007/index.org][C1007]] — Bounded process deadline test races a 30 ms deadline under load.
 

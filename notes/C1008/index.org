@@ -1,0 +1,95 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1008
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Tavis report 2026-10-31: in a c output document, holding arrow keys in the done section shows 'todo 6' as the header's last segment; single steps show it correctly
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
+:ID: org:01a19397-4255-76a7-9334-c8f072cfe945
+:ADDED: [2026-10-31 Sat 13:12]
+:END:
+#+title: C1008 — Header row names the previous section during arrow-key bursts
+#+date: 2026-10-31
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a19397-4255-76a7-9334-c8efe28bfc54
+:ADDED: [2026-10-31 Sat 13:12]
+:END:
+
+Where: a document view (seen on Org output of =c next= for another lane),
+in the header row at the top of the window, whose last segment names the
+outline section that holds the current position.
+
+Today: with point in the =done 362= section, moving one line at a time keeps
+the header correct, but holding an arrow key (a burst of key repeats) makes
+the header's last segment show =todo 6=, the preceding sibling section. The
+screenshot at =/home/tavis/screenshots/2026-10-31-13-09-55.grover.reg.png=
+shows the document and the point position in =done=. So the header is
+computed from a stale or different position while a burst is in flight:
+for example from the position before the burst's coalesced moves were
+applied, from the viewport top rather than point, or from a header cached
+for an earlier frame and not invalidated when point crosses a heading
+within one staged burst.
+
+Why it matters: the header is the user's "where am I" answer; it is wrong
+exactly while moving fast, which is when it is read.
+
+Target: the header's section always matches the section of the position it
+describes, during bursts too, and never shows a transient wrong section
+(no flash of a wrong value either; =decision-no-loading-states=).
+
+Reuse: the breadcrumb and header code in
+[[file-rev:e56b25ec:src/tui/document_view/chrome.rs][the document chrome]]
+and [[file-rev:e56b25ec:src/tui/header_line.rs][the header row]], the
+outline path helpers in
+[[file-rev:e56b25ec:src/tui/document_outline.rs][the document outline]];
+key burst staging in the event loop (=docs/context/drawing-and-input.org=).
+Related: C729 (stable shared header row across wrapped headings) and parked
+C311 (point through staged key bursts).
+
+Origin: Tavis report, 2026-10-31.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a19397-4255-76a7-9334-c8ee66714411
+:ADDED: [2026-10-31 Sat 13:12]
+:END:
+
+Reproduce first: a document with sibling sections, point in a later
+section, a burst of Up/Down key repeats delivered in one read (the tmux
+helpers in =docs/context/ui-testing.org= can send a burst); record which
+position the wrong header was computed from. Then fix at the one owner that
+computes the header's position, with a regression that fails on main by
+driving a burst through the keymap.
+
+Allowed paths: =src/tui/document_view/chrome.rs=, =src/tui/header_line.rs=,
+=src/tui/document_outline.rs=, the burst staging code the reproduction
+implicates, their tests, =docs/context/drawing-and-input.org=. Report
+=question= if the fix needs the event loop's staging design changed.
+
+Done when:
+- [ ] Recorded cause: which position or cache produced =todo= while point
+  was in =done=.
+- [ ] A burst regression fails on main and passes; single-step movement
+  unchanged.
+- [ ] No frame shows a wrong section during a burst (check the per-frame
+  header in the test, not only the final frame).
+- [ ] Fast guard passes; private-tmux burst checks at 100 and 54 columns
+  with opened screenshots.
+
+* TODO Header row names the previous section during arrow-key bursts
+:PROPERTIES:
+:ID: org:01a19397-4254-7565-8257-f10e37273706
+:ADDED: [2026-10-31 Sat 13:12]
+:END:
+
+Refine this headline into a short, concrete outcome or unit of work before
+dispatch. Put dependencies in Context and detailed steps and the stopping
+condition in this task body.
+
+Keep task notes under the relevant TODO heading. Add reports and pinned
+=file-rev:= links here as work proceeds.
