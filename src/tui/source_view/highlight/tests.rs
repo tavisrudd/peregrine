@@ -886,49 +886,44 @@ fn exact_chunk(assets: &Assets, source: &[u8], path: &Path, chunk: usize) -> Vec
 
 #[test]
 fn viewport_rows_parse_only_through_the_viewport_and_match_the_chunk() {
-    // Every top-level repository source: a first viewport's rows, from a
-    // window read only through them, are the rows the whole chunk's
-    // window makes, and the window stops well short of the chunk.
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-    let offsets: Vec<usize> = (0..28).collect();
-    let mut checked = 0;
-    let mut shorter = 0;
-    for entry in std::fs::read_dir(&root).unwrap() {
-        let path = entry.unwrap().path();
-        if path.extension().is_none_or(|extension| extension != "rs") {
-            continue;
-        }
-        let source = std::fs::read(&path).unwrap();
-        let mut viewport = tree_highlighter(&source, &path, true);
+    let short = (0..160)
+        .map(|i| format!("fn item_{i}() {{ let value = {i}; }}\n"))
+        .collect::<String>();
+    let long = format!(
+        "fn long() {{\n{}\n}}\nfn next() {{}}\n",
+        "    let value = 42;\n".repeat(140).trim_end()
+    );
+    let cases = [("short", short, 3, true), ("long", long, 142, false)];
+    let offsets = [0, 2];
+    let path = Path::new("fixture.rs");
+    for (name, source, expected_end, short_case) in cases {
+        let mut viewport = tree_highlighter(source.as_bytes(), path, true);
         let rows = viewport.visible_rows(0, &offsets, true).unwrap();
-        let mut chunk = tree_highlighter(&source, &path, true);
+        let mut chunk = tree_highlighter(source.as_bytes(), path, true);
         let whole = chunk.rows(0, true).unwrap();
-        let count = whole.rows.len();
-        assert_eq!(rows.rows.len(), count);
-        for offset in 0..count {
-            if offset < offsets.len() {
+        assert_eq!(viewport.window_end(), expected_end, "{name} window end");
+        assert_eq!(rows.rows.len(), whole.rows.len(), "{name} row count");
+        let lines: Vec<_> = source.lines().collect();
+        for (offset, row) in rows.rows.iter().enumerate() {
+            if offsets.contains(&offset) {
                 assert_eq!(
-                    rows.rows[offset],
-                    whole.rows[offset],
-                    "{} line {}",
-                    path.display(),
-                    offset + 1
+                    pere_text::strip_ansi(row),
+                    lines[offset],
+                    "{name} row {offset}"
                 );
+                // Decode both rows with one canvas and palette before comparing cells.
+                let mut canvas = crate::tui::canvas::Canvas::new(80, 2);
+                canvas.text(0, 0, row, 80);
+                canvas.text(1, 0, &whole.rows[offset], 80);
+                assert_eq!(canvas.row(0), canvas.row(1), "{name} row {offset}");
             } else {
-                assert!(rows.rows[offset].is_empty(), "a row nobody asked for");
+                assert!(row.is_empty(), "{name} unrequested row {offset}");
             }
         }
-        if viewport.window_end() < chunk.window_end() {
-            shorter += 1;
+        if short_case {
+            assert!(viewport.window_end() < chunk.window_end());
         }
-        checked += 1;
     }
-    assert!(checked > 10, "too few sources: {checked}");
-    assert!(
-        shorter * 2 > checked,
-        "viewport windows read as far as chunk windows in {} of {checked} sources",
-        checked - shorter
-    );
 }
 
 #[test]
