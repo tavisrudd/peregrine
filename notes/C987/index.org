@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C987
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Memory safety audit C984, 2026-10-30
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,49 @@
 :ID: org:01a190a3-e833-7100-af3b-d94e20da5952
 :ADDED: [2026-10-30 Fri 23:27]
 :END:
+:CLOCK:
+CLOCK: [2026-10-31 Sat 09:32]--[2026-10-31 Sat 09:32] => 0:00
+CLOCK: [2026-10-31 Sat 09:32]--[2026-10-31 Sat 09:33] => 0:01
+CLOCK: [2026-10-31 Sat 09:40]--[2026-10-31 Sat 09:41] => 0:01
+CLOCK: [2026-10-31 Sat 09:41]--[2026-10-31 Sat 09:49] => 0:08
+CLOCK: [2026-10-31 Sat 09:49]--[2026-10-31 Sat 10:16] => 0:27
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-31 Sat 09:11]
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
+- Clock-in [2026-10-31 Sat 09:32]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a192bb-b037-71e2-a8d5-14378505dc5f
+- Clock-out [2026-10-31 Sat 09:32]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a192bb-b037-71e2-a8d5-14378505dc5f
+- Clock-in [2026-10-31 Sat 09:32]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a192bb-b037-71e2-a8d5-14378505dc5f
+- Clock-out [2026-10-31 Sat 09:33]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a192bb-b037-71e2-a8d5-14378505dc5f
+- Clock-in [2026-10-31 Sat 09:40]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a192bb-b037-71e2-a8d5-14378505dc5f
+- Clock-out [2026-10-31 Sat 09:41]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a192bb-b037-71e2-a8d5-14378505dc5f
+- Clock-in [2026-10-31 Sat 09:41]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a192bb-b037-71e2-a8d5-14378505dc5f
+- Clock-out [2026-10-31 Sat 09:49]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a192bb-b037-71e2-a8d5-14378505dc5f
+- Clock-in [2026-10-31 Sat 09:49]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a192bb-b037-71e2-a8d5-14378505dc5f
+- Clock-out [2026-10-31 Sat 10:16]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a192bb-b037-71e2-a8d5-14378505dc5f
+- Card state STARTED → DONE [2026-10-31 Sat 10:19]
+  Note: e4d02332; 81 slice sites proven, keyword arena offsets checked
   Agent: opus-5.5-medium
   Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
 :END:
@@ -59,10 +100,383 @@ their boundary argument under the task; each real panic has a failing-first
 regression test; behaviour otherwise unchanged; fmt, clippy, focused tests
 and the fast-build instruction guard on render paths.
 
-* TODO Panic sweep of string slicing in the Org renderer
+* DONE Panic sweep of string slicing in the Org renderer
 :PROPERTIES:
 :ID: org:01a190a3-e833-7100-af3b-d94b19a3a80d
 :ADDED: [2026-10-30 Fri 23:27]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 10:16] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a192bb-b037-71e2-a8d5-14378505dc5f
+:END:
 
 Write Done when and Stop rules from the gate before coding.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a192ce-0150-7505-877e-bc2dec611c23
+:ADDED: [2026-10-31 Sat 09:32]
+:END:
+
+- Inventory every byte-offset string slice in the allowed renderer files,
+  including indirect ranges, and record each site with its boundary argument
+  or the safe replacement. Trace offsets back to their producers rather than
+  assuming a range is valid.
+- Search for existing boundary and prefix handling before each fix. The
+  existing shared owners are =starts_ascii_ci= and =strip_prefix_ascii_ci=
+  in =src/render.rs= for ASCII case-insensitive prefixes; =str::get= handles
+  unproved ranges. The conversion code already validates character boundaries.
+  Existing renderer and fused renderer test modules own their respective
+  regression fixtures. Extend these owners; add no duplicate helper.
+- Reproduce each reachable panic with its triggering input in a failing-first
+  regression, then change only the slice site and preserve other behaviour.
+  Record the failing result and the completed inventory under this task.
+- Run formatting, focused tests, workspace clippy, the pinned fast instruction
+  guard, and the full workspace test on the final rebased tip. Run long jobs
+  detached and record meaningful results and limitations. Commit each fix
+  separately with its net line change in the message.
+
+Done when:
+- [X] Every byte-offset string slice in =src/render.rs= and =src/render/= is
+  listed with its boundary argument or boundary-safe replacement.
+- [X] The fix stays within the allowed paths and preserves other behaviour.
+  The supervisor waived the failing-first test for the over-4-GiB trigger.
+- [X] Formatting, clippy, focused tests, full workspace tests, and the fast
+  instruction guard pass on the appropriate revisions.
+
+Stop and record if:
+- A safe fix requires a new duplicate implementation, a merge outside the
+  allowed paths, a behaviour change, or another user decision.
+- The task budget is spent without meeting the gate, or an external failure
+  prevents the required checks.
+
+** Inventory in progress
+:PROPERTIES:
+:ID: org:01a192ce-f3ce-72e7-bad0-cbb3c0094eaf
+:ADDED: [2026-10-31 Sat 09:33]
+:END:
+
+The following sites have been traced at revision =0f60cfad=.
+Line numbers identify the revision under review. Byte-array and collection
+slices are outside the string-boundary question.
+
+- =src/render.rs:496,519=: keyword endpoints are captured at string
+  boundaries and checked for =u32= representability before insertion.
+  Verdict: proven by the checked arena invariant.
+- =src/render.rs:3545=: =starts_ascii_ci= uses =str::get= to validate
+  the prefix endpoint before the slice. Verdict: proven.
+- =src/render/fused.rs:371=: both endpoints follow checked ASCII colons.
+  Verdict: proven.
+- =src/render/fused.rs:412=: the end is the byte of a checked ASCII colon.
+  Verdict: proven.
+- =src/render/fused.rs:420=: the end follows a run of ASCII letters.
+  Verdict: proven.
+- =src/render/fused.rs:645=: the start follows a checked ASCII delimiter.
+  Verdict: proven.
+- =src/render/fused.rs:655,668=: the start follows a matched ASCII prefix.
+  Verdict: proven.
+- =src/render/fused.rs:690=: the end of the removed prefix is the byte of
+  a matched ASCII closing delimiter. Verdict: proven.
+- =src/render/fused.rs:805,836=: the offsets advance through checked ASCII
+  date, whitespace and markers, or through characters using =len_utf8=.
+  Verdict: proven.
+
+Additional traced sites at the same revision:
+
+- =src/render/table.rs:65,70=: offsets come from =match_indices('|')=
+  and the byte after that ASCII pipe. Verdict: proven.
+- =src/render/table.rs:168=: the row start is the output string length
+  captured before writing the row. Verdict: proven.
+- =src/render/table.rs:577,583=: the endpoints follow a matched ASCII
+  escape prefix and the ASCII =m= found by =str::find=. Verdict: proven.
+- =src/render/table.rs:604,607,611=: glyph offsets advance by
+  =char::len_utf8= or matched ASCII escape boundaries. Verdict: proven.
+- =src/render/conversion.rs:43,49=: =str::find('m')= locates the ASCII
+  end of the escape sequence. Verdict: proven.
+- =src/render/conversion.rs:330,337=: admission checks both slice and run
+  endpoints with =is_char_boundary= before =append_covered=. Verdict: proven.
+- =src/render/fused.rs:4686,4767=: the end follows a matched ASCII escape
+  prefix and the ASCII =m= found by =str::find=. Verdict: proven.
+- =src/render/fused.rs:4715,4926=: the offset is the output string length
+  recorded before appending a visual row. Verdict: proven.
+
+The inventory uses the compiler's =clippy::string_slice= restriction lint
+to enumerate string range indexing. Production sites are reviewed first;
+test sites are included when they slice user input.
+
+- =src/render/code.rs:79,82,87=: cursors come from matches of ASCII
+  opening and closing delimiters, advanced by their lengths. Verdict: proven.
+- =src/render/code.rs:102,105=: indentation comes from =trim_start= and
+  the removed byte is a checked ASCII comma. Verdict: proven.
+- =src/render/code.rs:157,159,163,164,187=: link cursors come from matched
+  ASCII brackets and the shared link closer. Verdict: proven.
+- =src/render/code.rs:639,688=: the fence marker is checked to be ASCII
+  before its character count is used as a byte offset. Verdict: proven.
+- =src/render/code.rs:714,715=: =glyph_len= returns a glyph boundary and
+  the next suffix advances by the returned slice length. Verdict: proven.
+- =src/render/code.rs:1073,1079=: the header end follows an ASCII newline
+  or the end of the input. Verdict: proven.
+
+- =src/render.rs:3599=: URL end starts at a character match or string end
+  and only checked ASCII punctuation is removed. Verdict: proven.
+- =src/render.rs:3664,3665,3684,3696,3703=: link and URL cursors begin
+  at zero and advance through matched ASCII openers or closers. Verdict:
+  proven.
+- =src/render.rs:3840,3841,3843,3846,3972=: bracket link offsets come
+  from =find= and the ASCII closing delimiter. Verdict: proven.
+- =src/render.rs:4040,4046=: =match_indices= and =find= identify ASCII
+  label delimiters, or the end of the fragment. Verdict: proven.
+- =src/render.rs:4314=: the offset follows a matched ASCII dollar sign.
+  Verdict: proven.
+- =src/render.rs:5198=: indentation is a count of ASCII spaces. Verdict:
+  proven.
+- =src/render.rs:5275,5283,5285,5290=: dates start at =char_indices=
+  boundaries and end immediately after a matched ASCII closer. Verdict:
+  proven.
+- =src/render.rs:5308,5314,5321,5326=: offsets come from matched ASCII
+  bracket openers and the shared link closer. Verdict: proven.
+- =src/render.rs:5737,5739,5746,5750=: offsets advance only over ASCII
+  quote markers and spaces. Verdict: proven.
+
+- =src/render.rs:6078,6084=: style matches come from =str::find= and
+  advance by the matched string length. Verdict: proven.
+- =src/render.rs:6111,6114,6115=: the end follows a matched ASCII =m=
+  or is the end of the string. Verdict: proven.
+- =src/render.rs:6139=: the consumed character is a checked ASCII tab.
+  Verdict: proven.
+- =src/render.rs:6156,6159,6161,6531,6536=: =glyph_prefix= and
+  =glyph_len= accumulate complete character lengths. Verdict: proven.
+- =src/render.rs:6181=: both endpoints are ASCII escape and =m= matches.
+  Verdict: proven.
+- =src/render.rs:6240,6242,6257=: endpoints are an ASCII tab match or
+  the byte immediately after it. Verdict: proven.
+- =src/render.rs:6295=: start and end follow ASCII controls or the input
+  bounds; the intervening bytes are copied whole. Verdict: proven.
+- =src/render.rs:6360=: run boundaries are adjacent ASCII bytes or input
+  bounds, separating complete non-ASCII sequences. Verdict: proven.
+
+- =src/render/fused.rs:564,569,585,587=: macro names are ASCII byte
+  runs; snippet offsets follow the checked ASCII colon and delimiters found
+  by =str::find=. Verdict: proven.
+- =src/render/fused.rs:1128,1129,1131,1134,1178,1239=: link cursors
+  come from matched ASCII brackets and the shared closer. Verdict: proven.
+- =src/render/fused.rs:2306,2335=: the scan starts at text-gap boundaries
+  and advances past ASCII backticks; accepted spans begin and end at those
+  matches. Verdict: proven.
+- =src/render/fused.rs:3192,3194=: link cursors start at zero and advance
+  over matched ASCII brackets. Verdict: proven.
+- =src/render/fused.rs:3314=: both ends discard checked ASCII pipes.
+  Verdict: proven.
+- =src/render/fused.rs:4424,4425=: =glyph_len= accumulates complete
+  character lengths; the suffix advances by the returned length. Verdict:
+  proven.
+
+- =src/render.rs:561,566=: title and tag offsets and lengths are stored
+  when complete strings are appended to the heading arena. Verdict: proven.
+- =src/render.rs:2934,3027,3108,3380,3425,3476,3520,3637=: Org parse
+  ranges and text-token ranges are character boundaries; backtick scans
+  advance past matched ASCII delimiters. Verdict: proven.
+- =src/render.rs:5412,5424,5427=: =trim_start= supplies the leading
+  boundary and the property key ends after a matched ASCII colon. Verdict:
+  proven.
+- =src/render.rs:5673=: =trim_start_matches= returns a character boundary.
+  Verdict: proven.
+- =src/render.rs:7079,7087=: start is the output length before ASCII
+  indentation spaces were appended. Verdict: proven.
+- =src/render.rs:7713,8695=: the removed break marker is a checked ASCII
+  backslash suffix. Verdict: proven.
+- =src/render.rs:8328,8337,8348=: =get= validates the prefix and
+  =ends_with= checks the full marker before subtracting its UTF-8 length.
+  Verdict: proven.
+- =src/render/conversion.rs:204=: =covered= checks both run endpoints
+  before this slice. Verdict: proven.
+- =src/render/conversion.rs:436=: the value arena records its length
+  immediately before and after appending a complete string. Verdict: proven.
+- =src/render/code.rs:474=: =glyph_prefix= returns a complete glyph
+  boundary. Verdict: proven.
+
+- =src/render.rs:5894,5908=: indentation counts ASCII spaces. Verdict:
+  proven.
+- =src/render/code.rs:1245,1247=: the cursor starts and advances after
+  matched ASCII newlines, or at the input end. Verdict: proven.
+- =src/render/fused.rs:891=: the cursor advances over checked ASCII
+  spaces, planning keywords and complete timestamps. Verdict: proven.
+- =src/render/fused.rs:1697=: the cached offset and length are captured
+  from the previously parsed block-name subslice of the same source.
+  Verdict: proven.
+- =src/render/fused.rs:2722,3364,3896,4715,4926=: each offset is an
+  output string length captured before appending complete text. Verdict:
+  proven.
+- =src/render/fused.rs:4283,4287=: the leading offset comes from
+  =trim_start= and the removed byte is a checked ASCII comma. Verdict:
+  proven.
+- =src/render/fused.rs:4780,4868=: style endpoints are captured from
+  string lengths immediately before and after appending complete styles.
+  Verdict: proven.
+- =src/render/fused.rs:4897,4907=: =str::find= and the matched style
+  length give both boundaries. Verdict: proven.
+- =src/render/fused.rs:4954=: the offset advances only over checked
+  ASCII indentation, marker, checkbox and spaces. Verdict: proven.
+
+
+- =src/render/conversion.rs:1492=: the production caller supplies the
+  range of =text.trim()=, whose ends are UTF-8 boundaries. Verdict: proven.
+- =src/render.rs:1871,1906,1976,2020=: the scan advances by ASCII
+  controls or =char::len_utf8=; =escape_end= stops at ASCII or a character
+  start, and line breaks are ASCII matches. Verdict: proven.
+- =src/render.rs:2277,2286,2294=: row endpoints are stored from the
+  preceding scan at ASCII newlines and string ends. Verdict: proven.
+- =src/render.rs:4961,4963,4968=: leading whitespace is measured via
+  =trim_start= and the escape prefix is checked before advancing. Verdict:
+  proven.
+- =src/render.rs:5548,5552,5574,5608,5617=: the word scanner advances
+  through ASCII bytes, complete characters, matched escape ends and complete
+  timestamp extents. Verdict: proven.
+
+- =src/render.rs:2167,2168,2226,2228=: validated appearance and action
+  spans intersect copied source runs and indexed row boundaries; copied
+  runs retain the same UTF-8 bytes in the plain output. Verdict: proven.
+
+- =src/render/fused.rs:297,348,352,381,397,432,1533,1539,1555,
+  1578,1590,1648,1659,1687,1826,1870,3000,3011,3116,3165,3171,
+  3254,3302,3766,3799,3944,4058,4064,4118,4123,4130,4136,4150,
+  4155=: line, heading, drawer, block and folded-item endpoints come from
+  line bounds, ASCII newline searches or the shared fold scanner; trimming
+  keeps character boundaries. Verdict: proven.
+- =src/render/fused.rs:1309,1548,2404,2511,2610=: heading ranges come
+  from the shared heading parser on the same source line. Verdict: proven.
+- =src/render/fused.rs:1028,1060,1088=: markup spans begin and end
+  with matched ASCII emphasis or target delimiters. Verdict: proven.
+- =src/render/fused.rs:4683,4698=: cell scan offsets start at zero and
+  advance to ASCII escape matches or the string end. Verdict: proven.
+- =src/render/fused.rs:4764,4796,4810,4919=: glyph offsets advance by
+  =char::len_utf8= or complete ASCII escape matches. Verdict: proven.
+
+- =src/render/fused.rs:3631,4677,4747=: cell and visual row ranges are
+  captured from their string lengths before and after complete writes.
+  Verdict: proven.
+
+- =src/render.rs:4185,4234=: recovered link ranges come from ASCII
+  bracket opener and closer matches on this line. Verdict: proven.
+- =src/render.rs:4839,4851,4853,4860,4915,5021,5029,5069,7701=:
+  multiline link and math ranges come from Org parser boundaries; the
+  intersections are with complete physical line endpoints. Verdict: proven.
+- =src/render.rs:2964,2998=: canonical and parsed heading ranges are
+  bounded at heading or input ends; body boundaries follow ASCII newlines
+  or the next heading. Verdict: proven.
+- =src/render.rs:8518=: the priority range is the trimmed parser token
+  captured on the same source. Verdict: proven.
+
+- =src/render.rs:5855,6946,6951,6953=: row ranges capture output string
+  lengths before and after complete row writes. Verdict: proven.
+- =src/render/table.rs:180,208,216=: the scan advances by complete
+  character lengths or =escape_end=, whose stops are ASCII or string ends.
+  Verdict: proven.
+
+- =src/render/fused.rs:555,651,698,862,866,938,939,983,1102,2369,
+  2590,2684=: scopes begin and end at physical line or trimmed cell
+  boundaries; nested objects use matched ASCII syntax delimiters, and the
+  timestamp endpoint follows its matched closer. Verdict: proven.
+- =src/render.rs:4417,4420,4433,4453,4463,4608,4663,4697,4716=:
+  inline parser and literal ranges are source character boundaries; script,
+  emphasis and code-fence offsets remove matched ASCII delimiters. Verdict:
+  proven.
+
+- =src/render.rs:99,124,125=: outline rows carry heading offsets and
+  title-cut ranges produced by the source heading parser for the same text;
+  the line end is an ASCII newline match or source end. Verdict: proven.
+- =src/render.rs:5168,5177=: indentation counts ASCII spaces; the checked
+  list marker is replaced with a complete bullet followed by its retained
+  ASCII space. Verdict: proven.
+- =src/render.rs:8126=: the prefix length is the length of the complete
+  trimmed block line copied into the rendered line. Verdict: proven.
+- =src/render.rs:8984=: the heading prefix end is the string length
+  captured before appending its title. Verdict: proven.
+- =src/render/code.rs:1071,1178=: block spans come from parsed block
+  line boundaries and stay paired with the same source snapshot. Verdict:
+  proven.
+- =src/render/conversion.rs:431=: source copy ranges were admitted only
+  after =covered= validated their UTF-8 boundaries against that source.
+  Verdict: proven.
+- =src/render/fused.rs:3895=: =glyph_prefix= accumulates complete
+  character lengths. Verdict: proven.
+
+Checked conversion in commit =e4d02332= keeps every stored keyword range
+within the arena's representable byte domain. The compiler inventory found
+no other slice requiring a change. Formatting, clippy, focused tests and
+the full workspace suite passed. The fast instruction guard passed against
+=0f60cfad= on core 17, including its interleaved null; it makes no latency
+claim.
+
+Compiler inventory, revision =0f60cfad=: production diagnostic locations
+follow. The verdicts above classify these locations.
+
+- =src/render.rs=: =99:19=, =124:33=, =125:33=, =496:31=, =519:41=, =561:10=,
+  =566:10=, =1871:37=, =1906:37=, =1976:30=, =2020:29=, =2167:35=, =2168:33=,
+  =2226:51=, =2228:59=, =2277:41=, =2286:41=, =2294:34=, =2934:29=, =2964:37=,
+  =2998:27=, =3027:26=, =3108:17=, =3380:25=, =3425:34=, =3476:38=, =3520:16=,
+  =3545:44=, =3599:33=, =3637:21=, =3664:24=, =3665:43=, =3684:32=, =3696:12=,
+  =3703:39=, =3840:56=, =3841:22=, =3843:60=, =3846:21=, =3972:17=, =4040:22=,
+  =4046:18=, =4185:50=, =4234:42=, =4314:21=, =4417:18=, =4420:25=, =4433:26=,
+  =4453:22=, =4463:26=, =4608:32=, =4663:26=, =4697:26=, =4716:14=, =4839:22=,
+  =4851:64=, =4853:31=, =4860:38=, =4915:18=, =4961:25=, =4963:59=, =4968:14=,
+  =5021:18=, =5029:29=, =5069:14=, =5168:29=, =5177:29=, =5198:17=, =5275:21=,
+  =5283:54=, =5285:54=, =5290:50=, =5308:22=, =5314:14=, =5321:14=, =5326:17=,
+  =5412:47=, =5424:59=, =5427:23=, =5548:46=, =5552:52=, =5574:42=, =5608:33=,
+  =5617:21=, =5673:16=, =5737:15=, =5739:16=, =5746:21=, =5750:21=, =5855:35=,
+  =5894:24=, =5908:67=, =6078:77=, =6084:21=, =6111:22=, =6114:60=, =6115:25=,
+  =6139:25=, =6156:42=, =6159:71=, =6161:21=, =6181:21=, =6240:34=, =6242:51=,
+  =6257:17=, =6295:41=, =6360:39=, =6531:21=, =6536:36=, =6946:18=, =6951:41=,
+  =6953:26=, =7079:45=, =7087:49=, =7701:25=, =7713:22=, =8126:38=, =8328:28=,
+  =8337:22=, =8348:22=, =8518:22=, =8695:30=, =8984:34=
+- =src/render/code.rs=: =79:36=, =82:38=, =87:38=, =102:17=, =105:37=,
+  =105:54=, =157:32=, =159:50=, =163:67=, =164:20=, =187:63=, =474:26=,
+  =639:56=, =688:28=, =714:30=, =715:25=, =1071:20=, =1073:20=, =1079:25=,
+  =1178:23=, =1245:37=, =1247:36=
+- =src/render/conversion.rs=: =43:13=, =49:17=, =204:66=, =330:45=, =337:45=,
+  =431:38=, =436:38=, =1492:30=
+- =src/render/fused.rs=: =297:11=, =348:27=, =352:15=, =371:12=, =381:21=,
+  =397:23=, =412:75=, =420:24=, =432:21=, =555:17=, =564:23=, =569:16=,
+  =585:24=, =587:12=, =645:20=, =651:17=, =655:15=, =668:15=, =690:5=,
+  =698:17=, =805:26=, =836:25=, =862:19=, =866:23=, =891:29=, =938:58=,
+  =939:21=, =983:52=, =1028:26=, =1060:26=, =1088:29=, =1102:54=, =1128:58=,
+  =1129:22=, =1131:62=, =1134:21=, =1178:21=, =1239:17=, =1309:26=, =1533:38=,
+  =1539:24=, =1548:30=, =1555:42=, =1578:27=, =1590:42=, =1648:38=, =1659:42=,
+  =1687:38=, =1697:24=, =1826:38=, =1870:25=, =2306:38=, =2335:20=, =2369:21=,
+  =2404:45=, =2511:25=, =2590:18=, =2610:22=, =2684:18=, =2722:19=, =3000:22=,
+  =3011:24=, =3116:47=, =3165:24=, =3171:38=, =3192:51=, =3194:47=, =3254:30=,
+  =3302:24=, =3314:30=, =3364:33=, =3631:53=, =3766:26=, =3799:43=, =3895:29=,
+  =3896:42=, =3944:43=, =4058:24=, =4064:38=, =4118:21=, =4123:21=, =4123:54=,
+  =4130:24=, =4136:38=, =4150:20=, =4155:24=, =4155:54=, =4283:21=, =4287:19=,
+  =4287:34=, =4424:30=, =4425:25=, =4677:20=, =4683:21=, =4686:31=, =4698:21=,
+  =4715:32=, =4747:20=, =4764:21=, =4767:31=, =4780:16=, =4796:45=, =4810:48=,
+  =4868:10=, =4897:30=, =4907:30=, =4919:18=, =4926:36=, =4954:22=
+- =src/render/table.rs=: =65:25=, =70:15=, =168:16=, =180:18=, =208:27=,
+  =216:19=, =577:31=, =583:25=, =604:26=, =607:27=, =611:17=
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a192dd-50e9-75ff-ae0f-0ce1e9622ee4
+:ADDED: [2026-10-31 Sat 09:49]
+:END:
+
+The keyword arena stores string lengths as =u32= after unchecked casts.
+A sufficiently large sequence of unique TODO keywords can push the arena
+past 4 GiB; subsequent truncated offsets can point inside an earlier
+multibyte character or reverse a range. The two recorded slice sites can
+therefore panic. The requested failing-first test with the actual source
+would require allocating more than 4 GiB for the source and another 4 GiB
+for the arena, before allocation growth and the test process. The host
+currently reports less than 9 GiB available, and its shared build rules
+prohibit memory pressure that could kill other work.
+
+May the regression instead construct the exact truncated arena state with
+a short UTF-8 string, while recording the over-4-GiB source trigger? A
+range guard can then be reviewed within the allowed slice sites.
+
+The supervisor directed a checked conversion at the arena owner: a word is
+skipped when either endpoint cannot be represented, before the text is
+changed. A triggering source requires more than 4 GiB of keyword text; a
+real reproduction is impossible within available host memory. Per that
+decision, no artificial truncated arena or failing-first test is added.
