@@ -1,0 +1,105 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C999
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Tavis report 2026-10-31: yazi in the top tmux pane, pere below; pere's wheel events sometimes scroll yazi, never the reverse
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
+:ID: org:01a19329-c3a0-7345-b865-5529766bb74f
+:ADDED: [2026-10-31 Sat 11:12]
+:END:
+#+title: C999 — Wheel scrolls over pere sometimes reach the tmux pane above
+#+date: 2026-10-31
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a19329-c3a0-7345-b865-552896ac7a43
+:ADDED: [2026-10-31 Sat 11:12]
+:END:
+
+Where: global, the viewer inside tmux with the mouse on, in a window split
+top and bottom, with another mouse-aware program (yazi) in the top pane and
+pere in the bottom pane.
+
+Today: wheel scrolls made with the pointer over pere sometimes scroll yazi
+in the top pane instead of pere. The reverse (scrolling over yazi reaching
+pere) has never been seen. Tavis reported it without a reproduction recipe;
+when it happens and what pere was doing at the time are unknown.
+
+Why it matters: the wheel is the main way to move on a phone and a common one
+on the desktop; a lost or misrouted scroll moves another program's view.
+
+What is known: Tavis's tmux uses the stock wheel bindings, so a wheel event
+over a pane whose program reports mouse_any_flag is sent to that pane
+(=send-keys -M=, mouse target by coordinates); otherwise tmux enters copy
+mode in that pane. Neither route should reach the pane above, so the cause is
+likely in what pere writes to tmux, or in tmux's mouse state. Candidates to
+check, in order:
+- pere's terminal setup in
+  [[file-rev:29d7a2d9:src/tui/external.rs][the terminal feature guard]]
+  enables crossterm mouse capture plus =?1003h= any-motion tracking, focus
+  reporting and the kitty keyboard flags; editor handoff, suspend and resume
+  turn these off and on again.
+- the pointer-shape OSC 22 that
+  [[file-rev:29d7a2d9:src/tui/presenter.rs][the presenter]] wraps in tmux
+  DCS passthrough on link hover, written often while the pointer moves.
+- a tmux drag that starts in pere (divider drag, selection) and leaves tmux's
+  mouse capture on the other pane.
+- coordinates: pere and yazi sharing the outer terminal's mouse protocol
+  (SGR versus SGR-pixel) as tmux re-encodes it per pane.
+
+Second report (Tavis, same day): in Blink Shell over SSH, with only pere
+running in tmux, wheel scrolls over pere sometimes trigger tmux's status-line
+wheel binding (=WheelUpStatus=, previous window) instead. Together the two
+reports show tmux placing a wheel event made over pere outside pere's pane,
+both above it and below it. That points to tmux decoding the wrong
+coordinates, not to tmux routing a correctly placed event to the wrong pane.
+Leading hypothesis: pere's =?1003h= any-motion tracking (kept for link hover)
+makes the outer terminal report every pointer motion; over a slow or lossy
+link a flood of motion reports could split or garble a wheel report's
+coordinates before tmux parses them. Check whether misplacement needs
+any-motion tracking, whether yazi uses only button tracking (=?1000h= or
+=?1002h=), and whether limiting motion tracking to when pere needs hover
+removes it.
+
+Target: a wheel event over pere's pane always reaches pere.
+
+Origin: Tavis report, 2026-10-31.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a19329-c3a0-7345-b865-552717305456
+:ADDED: [2026-10-31 Sat 11:12]
+:END:
+
+Investigation first, no fix until the cause is recorded. Reproduce on a
+private tmux server (=tmux -L pere-<worker> -f /dev/null=, =set -g mouse on=,
+stock wheel bindings), split top and bottom, yazi on top and the debug pere
+below, driving wheel events with the tmux test helpers in
+=docs/context/ui-testing.org= and real pointer motion where possible.
+Bracket pere's mouse states (startup, link hover, picker open, editor handoff
+and resume through a stub, divider drag, resize). Record the exact sequence
+that misroutes, with tmux's own view (=#{mouse_any_flag}=, the pane under the
+event) and the bytes pere wrote around it.
+
+Allowed paths: none for production in the investigation; scratch scripts
+under the worker's cache directory. Stop and record if: no reproduction
+after the listed states and about two hours, with what to capture next time
+(Tavis can run a logging script when it recurs); or the cause is in tmux or
+yazi rather than pere.
+
+* TODO Wheel scrolls over pere sometimes reach the tmux pane above
+:PROPERTIES:
+:ID: org:01a19329-c39f-7089-9054-7d9001a97b85
+:ADDED: [2026-10-31 Sat 11:12]
+:END:
+
+Refine this headline into a short, concrete outcome or unit of work before
+dispatch. Put dependencies in Context and detailed steps and the stopping
+condition in this task body.
+
+Keep task notes under the relevant TODO heading. Add reports and pinned
+=file-rev:= links here as work proceeds.

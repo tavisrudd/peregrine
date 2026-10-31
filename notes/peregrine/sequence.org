@@ -53,6 +53,7 @@ disk and lands first.
 :ADDED: [2026-10-05 Mon 19:36]
 :END:
 
+- [[file:../C999/index.org][C999]] — Wheel scrolls over pere sometimes reach the tmux pane above or the status line (Tavis report).
 
 The added defects prioritize unbounded captured output and lost retained source
 state, then wrong link targets or maintenance paths, blocked survey input and
