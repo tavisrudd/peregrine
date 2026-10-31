@@ -3,7 +3,7 @@ use crate::worker::{WorkerJob, CHILD_POLL};
 use std::thread;
 use std::{
     io::{Read, Write},
-    os::fd::FromRawFd,
+    os::fd::{AsRawFd, FromRawFd},
 };
 
 fn released_terminal() -> (ReleasedTerminal, TerminalReclaim) {
@@ -22,17 +22,18 @@ fn sigttou_blocked() -> bool {
     }
 }
 
-fn assert_termios_eq(actual: &libc::termios, expected: &libc::termios) {
-    assert_eq!(actual.c_iflag, expected.c_iflag);
-    assert_eq!(actual.c_oflag, expected.c_oflag);
-    assert_eq!(actual.c_cflag, expected.c_cflag);
-    assert_eq!(actual.c_lflag, expected.c_lflag);
-    assert_eq!(actual.c_cc, expected.c_cc);
-    // SAFETY: both references are initialized tcgetattr results.
-    unsafe {
-        assert_eq!(libc::cfgetispeed(actual), libc::cfgetispeed(expected));
-        assert_eq!(libc::cfgetospeed(actual), libc::cfgetospeed(expected));
-    }
+fn assert_termios_eq(actual: &TerminalAttributes, expected: &TerminalAttributes) {
+    assert_eq!(actual.input_modes, expected.input_modes);
+    assert_eq!(actual.output_modes, expected.output_modes);
+    assert_eq!(actual.control_modes, expected.control_modes);
+    assert_eq!(actual.local_modes, expected.local_modes);
+    // Debug prints every index; rustix does not expose the underlying array.
+    assert_eq!(
+        format!("{:?}", actual.special_codes),
+        format!("{:?}", expected.special_codes)
+    );
+    assert_eq!(actual.input_speed(), expected.input_speed());
+    assert_eq!(actual.output_speed(), expected.output_speed());
 }
 
 /// Runs only in a fresh, single-test process with its own slave PTY.
@@ -48,7 +49,12 @@ fn terminal_fixture() {
         assert_eq!(libc::ioctl(libc::STDIN_FILENO, libc::TIOCSCTTY, 0), 0);
     }
     let tty = File::open("/dev/tty").unwrap();
+    let mut attributes = read_termios(&tty).unwrap();
+    attributes.set_speed(19_200).unwrap();
+    set_termios_unmasked(&tty, &attributes).unwrap();
     let original = read_termios(&tty).unwrap();
+    assert_eq!(original.input_speed(), 19_200);
+    assert_eq!(original.output_speed(), 19_200);
     let emergency = if scenario == "emergency" {
         use std::os::fd::AsFd;
         Some(TerminalSnapshot::capture(tty.as_fd()).unwrap())
@@ -104,7 +110,10 @@ fn terminal_fixture() {
         // SAFETY: observing this fixture's live terminal/process group.
         while unsafe { libc::tcgetpgrp(0) == libc::getpgrp() }
             || ((expected == "raw-cancel" || emergency_mode)
-                && read_termios(&tty).unwrap().c_lflag & libc::ICANON != 0)
+                && read_termios(&tty)
+                    .unwrap()
+                    .local_modes
+                    .contains(rustix::termios::LocalModes::ICANON))
         {
             assert!(
                 Instant::now() < until,
@@ -260,11 +269,16 @@ fn an_unstarted_grant_acknowledges_without_touching_terminal_state() {
 fn failed_restoration_stays_failed_after_the_session_is_dropped() {
     let (grant, reclaim) = released_terminal();
     let mut session = Session::new(grant);
+    let (_master, slave) = crate::test_fixtures::open_test_pty(libc::winsize {
+        ws_row: 24,
+        ws_col: 80,
+        ws_xpixel: 0,
+        ws_ypixel: 0,
+    });
     session.terminal = Some(TerminalSnapshot {
         tty: File::open("/dev/null").unwrap(),
-        foreground: 0,
-        // SAFETY: a zeroed termios is valid data for this failing ioctl fixture.
-        termios: unsafe { std::mem::zeroed() },
+        foreground: rustix::process::getpgrp(),
+        termios: read_termios(&slave).unwrap(),
     });
     assert!(session.restore().is_err());
     assert!(reclaim.restored().is_err());
@@ -272,4 +286,21 @@ fn failed_restoration_stays_failed_after_the_session_is_dropped() {
     assert!(reclaim.restored().is_err());
     drop(session);
     assert!(reclaim.restored().is_err());
+}
+
+#[test]
+fn terminal_operations_retry_interruptions_and_return_other_errors() {
+    let mut calls = 0;
+    retry_interrupted(|| {
+        calls += 1;
+        if calls < 3 {
+            Err(io::ErrorKind::Interrupted.into())
+        } else {
+            Ok(())
+        }
+    })
+    .unwrap();
+    assert_eq!(calls, 3);
+    let error = retry_interrupted(|| Err(io::ErrorKind::PermissionDenied.into())).unwrap_err();
+    assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
 }

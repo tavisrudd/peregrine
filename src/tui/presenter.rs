@@ -396,17 +396,7 @@ impl UiOutput {
             return terminal::size();
         };
         let tty = tty.borrow();
-        let mut size = libc::winsize {
-            ws_row: 0,
-            ws_col: 0,
-            ws_xpixel: 0,
-            ws_ypixel: 0,
-        };
-        // SAFETY: the terminal descriptor is open and size is a valid writable
-        // winsize for the duration of this ioctl.
-        if unsafe { libc::ioctl(tty.get_ref().as_raw_fd(), libc::TIOCGWINSZ, &mut size) } < 0 {
-            return Err(io::Error::last_os_error());
-        }
+        let size = rustix::termios::tcgetwinsize(tty.get_ref())?;
         if size.ws_col == 0 || size.ws_row == 0 {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,

@@ -5,7 +5,7 @@ use super::{Ended, OwnedChild, WorkerPermit};
 use std::{
     fs::File,
     io,
-    os::fd::{AsRawFd, BorrowedFd},
+    os::fd::BorrowedFd,
     process::Command,
     sync::{
         atomic::{AtomicI32, AtomicU8, Ordering},
@@ -16,6 +16,14 @@ use std::{
 
 #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
 use std::{fs::OpenOptions, os::unix::process::CommandExt, process::Stdio, time::Instant};
+
+#[cfg(all(target_os = "wasi", target_vendor = "wasmer"))]
+use std::os::fd::AsRawFd;
+
+#[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
+type TerminalAttributes = rustix::termios::Termios;
+#[cfg(all(target_os = "wasi", target_vendor = "wasmer"))]
+type TerminalAttributes = libc::termios;
 
 #[cfg(all(test, not(all(target_os = "wasi", target_vendor = "wasmer"))))]
 thread_local! {
@@ -79,8 +87,8 @@ impl TerminalReclaim {
 pub(crate) struct TerminalSnapshot {
     tty: File,
     #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
-    foreground: libc::pid_t,
-    termios: libc::termios,
+    foreground: rustix::process::Pid,
+    termios: TerminalAttributes,
 }
 
 impl TerminalSnapshot {
@@ -90,15 +98,7 @@ impl TerminalSnapshot {
 
     fn capture_owned(tty: File) -> io::Result<Self> {
         #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
-        let foreground = {
-            // SAFETY: this owned descriptor is live and both syscalls initialize
-            // local result storage. No terminal settings are changed by capture.
-            let foreground = unsafe { libc::tcgetpgrp(tty.as_raw_fd()) };
-            if foreground < 0 {
-                return Err(io::Error::last_os_error());
-            }
-            foreground
-        };
+        let foreground = rustix::termios::tcgetpgrp(&tty)?;
         let termios = read_termios(&tty)?;
         Ok(Self {
             tty,
@@ -124,7 +124,13 @@ impl TerminalSnapshot {
     }
 }
 
-fn read_termios(tty: &File) -> io::Result<libc::termios> {
+#[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
+fn read_termios(tty: &File) -> io::Result<TerminalAttributes> {
+    Ok(rustix::termios::tcgetattr(tty)?)
+}
+
+#[cfg(all(target_os = "wasi", target_vendor = "wasmer"))]
+fn read_termios(tty: &File) -> io::Result<TerminalAttributes> {
     // SAFETY: tcgetattr initializes local termios storage through a live fd.
     unsafe {
         let mut attributes: libc::termios = std::mem::zeroed();
@@ -221,7 +227,7 @@ fn execute(
     let terminal = TerminalSnapshot::capture_owned(tty)?;
     // The viewer must own its terminal before lending it; never seize a shell's
     // foreground group or silently treat an already-background viewer as owner.
-    if terminal.foreground != rustix::process::getpgrp().as_raw_nonzero().get() {
+    if terminal.foreground != rustix::process::getpgrp() {
         // A foreign foreground owner is not safe for the UI to resume into.
         // Do not seize its group and do not acknowledge ownership we lack.
         session.state.error.store(libc::EPERM, Ordering::Relaxed);
@@ -321,7 +327,10 @@ fn execute(
     #[cfg(test)]
     if PANIC_WHEN_RAW.replace(false) {
         let until = Instant::now() + Duration::from_secs(5);
-        while read_termios(tty)?.c_lflag & libc::ICANON != 0 {
+        while read_termios(tty)?
+            .local_modes
+            .contains(rustix::termios::LocalModes::ICANON)
+        {
             assert!(Instant::now() < until, "child never entered raw mode");
             std::thread::sleep(super::CHILD_POLL);
         }
@@ -404,31 +413,40 @@ fn with_sigttou_blocked<T>(operation: impl FnOnce() -> io::Result<T>) -> io::Res
 }
 #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
 fn set_foreground(tty: &File, group: libc::pid_t) -> io::Result<()> {
+    let group = rustix::process::Pid::from_raw(group)
+        .ok_or_else(|| io::Error::from_raw_os_error(libc::EINVAL))?;
     with_sigttou_blocked(|| set_foreground_unmasked(tty, group))
 }
 #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
-fn set_foreground_unmasked(tty: &File, group: libc::pid_t) -> io::Result<()> {
-    loop {
-        // SAFETY: live controlling-terminal descriptor and owned group ID.
-        if unsafe { libc::tcsetpgrp(tty.as_raw_fd(), group) } == 0 {
-            return Ok(());
-        }
-        let error = io::Error::last_os_error();
-        if error.kind() != io::ErrorKind::Interrupted {
-            return Err(error);
-        }
-    }
+fn set_foreground_unmasked(tty: &File, group: rustix::process::Pid) -> io::Result<()> {
+    retry_interrupted(|| rustix::termios::tcsetpgrp(tty, group).map_err(Into::into))
 }
-fn set_termios_unmasked(tty: &File, attributes: &libc::termios) -> io::Result<()> {
-    loop {
-        // SAFETY: initialized exact captured attributes, live terminal fd;
-        // TCSANOW makes no output-drain wait.
+
+#[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
+fn set_termios_unmasked(tty: &File, attributes: &TerminalAttributes) -> io::Result<()> {
+    retry_interrupted(|| {
+        rustix::termios::tcsetattr(tty, rustix::termios::OptionalActions::Now, attributes)
+            .map_err(Into::into)
+    })
+}
+
+#[cfg(all(target_os = "wasi", target_vendor = "wasmer"))]
+fn set_termios_unmasked(tty: &File, attributes: &TerminalAttributes) -> io::Result<()> {
+    retry_interrupted(|| {
+        // SAFETY: initialized exact captured attributes and a live terminal fd.
         if unsafe { libc::tcsetattr(tty.as_raw_fd(), libc::TCSANOW, attributes) } == 0 {
-            return Ok(());
+            Ok(())
+        } else {
+            Err(io::Error::last_os_error())
         }
-        let error = io::Error::last_os_error();
-        if error.kind() != io::ErrorKind::Interrupted {
-            return Err(error);
+    })
+}
+
+fn retry_interrupted(mut operation: impl FnMut() -> io::Result<()>) -> io::Result<()> {
+    loop {
+        match operation() {
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+            result => return result,
         }
     }
 }

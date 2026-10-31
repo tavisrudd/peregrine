@@ -333,6 +333,12 @@ It captures exact cooked termios before spawning, then kills and reaps the
 owned group before restoring both the original foreground group and termios.
 Reclaim blocks =SIGTTOU= only on that worker thread and uses =TCSANOW= without
 waiting for output drain, then restores its previous signal mask.
+Native snapshots retain rustix termios attributes and the foreground process
+ID; capture and restoration use borrowed terminal descriptors. WASIX retains
+libc termios because its rustix fork does not expose those operations. The
+child's post-fork =pre_exec= signal reset keeps its async-signal-safe libc
+calls; terminal capture and restoration run outside the callback and outside
+signal handlers, including during panic unwinding and fatal-signal cleanup.
 =TerminalReclaim= acknowledges successful restoration of both, independently of
 a synthesized job timeout; UI modes must not resume before that acknowledgement.
 Panic and cancellation use the same ownership guard. A handoff error can accept

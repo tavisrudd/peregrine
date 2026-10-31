@@ -81,12 +81,17 @@ impl TerminalControl for Tty<'_> {
 
     #[cfg(unix)]
     fn discard_input(&mut self) {
-        use std::os::fd::AsRawFd;
         // crossterm reads keys from /dev/tty when stdin is not a terminal,
         // so flush that device rather than stdin.
         if let Ok(tty) = std::fs::File::open("/dev/tty") {
-            // SAFETY: the descriptor is open for the duration of the call.
-            unsafe { libc::tcflush(tty.as_raw_fd(), libc::TCIFLUSH) };
+            #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
+            let _ = rustix::termios::tcflush(&tty, rustix::termios::QueueSelector::IFlush);
+            #[cfg(all(target_os = "wasi", target_vendor = "wasmer"))]
+            {
+                use std::os::fd::AsRawFd;
+                // SAFETY: the descriptor is open for the duration of the call.
+                unsafe { libc::tcflush(tty.as_raw_fd(), libc::TCIFLUSH) };
+            }
         }
     }
 

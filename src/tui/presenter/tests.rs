@@ -50,12 +50,24 @@ fn ui_transport_uses_its_terminal_for_size_and_cloned_writes() {
 }
 
 #[test]
+fn terminal_transport_rejects_zero_dimensions() {
+    for (width, height) in [(0, 24), (80, 0)] {
+        let (_master, output) = terminal_pair(width, height);
+        assert_eq!(
+            output.physical_size().unwrap_err().kind(),
+            io::ErrorKind::InvalidData
+        );
+    }
+}
+
+#[test]
 fn warm_ui_transport_writes_allocate_nothing() {
     use std::io::Read;
     let (mut master, mut output) = terminal_pair(54, 24);
     output.write_all(b"a").unwrap();
     let ((), allocations) = crate::alloc_count::count_allocations(|| {
         for _ in 0..256 {
+            assert_eq!(output.physical_size().unwrap(), (54, 24));
             output.write_all(b"x").unwrap();
         }
     });
