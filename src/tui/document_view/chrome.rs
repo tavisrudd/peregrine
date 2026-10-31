@@ -269,6 +269,30 @@ impl HeaderOutline for App {
     }
 
     fn entry_faces(&self, entry: usize, label: &str, faces: &mut Vec<header_line::HeaderFace>) {
+        self.entry_faces_in(entry, label, faces, faces::current());
+    }
+
+    fn entry_segment(&self, entry: usize, label: &mut String) -> (usize, usize) {
+        let item = &self.outline[entry];
+        // The outline's title is the display form, computed once per build.
+        let title = item.title();
+        if let Some(keyword) = &item.keyword {
+            label.push_str(keyword);
+            label.push(' ');
+        }
+        label.push_str(title);
+        (item.offset, item.level)
+    }
+}
+
+impl App {
+    fn entry_faces_in(
+        &self,
+        entry: usize,
+        label: &str,
+        faces: &mut Vec<header_line::HeaderFace>,
+        theme: &'static faces::ResolvedTheme,
+    ) {
         let item = &self.outline[entry];
         let document = self.buffer.prepared_document().whole();
         let start = self.source_byte_base + item.offset;
@@ -312,7 +336,6 @@ impl HeaderOutline for App {
         let width = source.len().saturating_add(80);
         // A cold, unwrapped heading uses the ordinary renderer and canonical
         // annotations. Its cache key excludes point, viewport and geometry.
-        let theme = faces::current();
         let mut renderer = crate::render::PositionRenderer::default();
         renderer.set_conversion_facts(document.conversion_facts(), start);
         let mut rows = RenderOutput::default();
@@ -364,8 +387,10 @@ impl HeaderOutline for App {
                 0,
                 &[(face.start, face.end)],
                 crate::tui::canvas::Patch {
-                    fg: face.face.fg,
-                    bg: face.background.and_then(|background| background.bg),
+                    fg: theme.face(face.face).fg,
+                    bg: face
+                        .background
+                        .and_then(|background| theme.face(background).bg),
                     ..Default::default()
                 },
             );
@@ -379,7 +404,10 @@ impl HeaderOutline for App {
         base.text(
             0,
             0,
-            &format!("{}x", crate::render::heading_style(item.level, done)),
+            &format!(
+                "{}x",
+                crate::render::heading_style_in(item.level, done, theme)
+            ),
             1,
         );
         let base_cell = base.row(0)[0];
@@ -427,18 +455,6 @@ impl HeaderOutline for App {
             }
         }
         append(prefix, &label[prefix..], title_start);
-    }
-
-    fn entry_segment(&self, entry: usize, label: &mut String) -> (usize, usize) {
-        let item = &self.outline[entry];
-        // The outline's title is the display form, computed once per build.
-        let title = item.title();
-        if let Some(keyword) = &item.keyword {
-            label.push_str(keyword);
-            label.push(' ');
-        }
-        label.push_str(title);
-        (item.offset, item.level)
     }
 }
 

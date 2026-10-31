@@ -52,8 +52,16 @@ fn plain_generated_headings_need_no_face_preparation_allocation() {
 fn prepared_units_keep_their_face_in_a_section_header() {
     use crate::document::{OutlineDocument, Projection};
     use crate::mode::SourceFace;
+    let (themes, problems) = faces::parse_faces_file(
+        r##"[themes.changed]
+org-level-2 = { fg = "#112233" }
+stats-summary = { fg = "#445566" }
+org-block = { bg = "#778899" }
+"##,
+    );
+    assert!(problems.is_empty(), "{problems:?}");
     let text = format!(
-        "* Before\nintro\n** Record 1 · 8.30 ms\n{}",
+        "* Before\nintro\n** Record =1= · 8.30 ms\n{}",
         "BODY\n".repeat(40)
     );
     let start = text.find("ms").unwrap();
@@ -75,6 +83,17 @@ fn prepared_units_keep_their_face_in_a_section_header() {
         );
         app.source_byte_base = base;
         app.reflow(width, 30);
+        let mut segment = String::new();
+        app.entry_segment(0, &mut segment);
+        let captured = faces::current();
+        let mut expected = Vec::new();
+        app.entry_faces_in(0, &segment, &mut expected, captured);
+        assert!(!expected.is_empty());
+        faces::activate(&[&themes.themes["changed"]]);
+        let mut switched = Vec::new();
+        app.entry_faces_in(0, &segment, &mut switched, captured);
+        faces::activate(&[]);
+        assert_eq!(switched, expected, "producer theme switch at width {width}");
         let canvas = draw_header(&mut app, width);
         let label = canvas.row_text(0);
         assert!(label.contains("Record 1 · 8.30 ms"), "{label}");

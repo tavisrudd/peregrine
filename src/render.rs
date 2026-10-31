@@ -2691,7 +2691,7 @@ pub(crate) fn heading_style(level: usize, done: bool) -> &'static str {
     heading_style_in(level, done, faces::current())
 }
 
-fn heading_style_in(
+pub(crate) fn heading_style_in(
     level: usize,
     done: bool,
     theme: &'static faces::ResolvedTheme,
