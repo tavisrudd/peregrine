@@ -1,0 +1,62 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C998
+:LANE:     peregrine
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   C989 full workspace run, 2026-10-31
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 51fc7eb2-4cdb-4279-9efc-dab7a939b919
+:ID: org:01a1910c-2831-7557-9251-a4e25630a32a
+:ADDED: [2026-10-31 Sat 01:20]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-31 Sat 01:21]
+  Agent: opus-5.5-medium
+  Session-ID: 51fc7eb2-4cdb-4279-9efc-dab7a939b919
+:END:
+#+title: C998 — Source view approximate-rows test flakes in full workspace runs
+#+date: 2026-10-31
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1910c-2831-7557-9251-a4e13dafbaa4
+:ADDED: [2026-10-31 Sat 01:20]
+:END:
+
+Source views: the unit test
+=tui::source_view::tests::approximate_rows_draw_but_stay_requested_until_exact_rows=
+in [[file-rev:4151fd34:src/tui/source_view/tests.rs][the source view tests]].
+
+Today the test passed alone but failed once in a full parallel workspace run
+(C989's gate, 2026-10-31) at its assertion =view.approximate.contains(&3)=:
+after sending an approximate result for chunk 3 and polling once, the view
+had not recorded chunk 3 as approximate. A flake that fails full runs costs
+every worker a rerun and hides real failures.
+
+Target: find what the single =poll= depends on beyond the sent result (a
+worker, a dirty flag consumed elsewhere, a timing-dependent drain) and make
+the test deterministic without longer sleeps or relaxed assertions, or fix
+the production race if the view can really miss a delivered result.
+
+Origin: C989 full workspace run, 2026-10-31.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1910c-2831-7557-9251-a4e087eb416e
+:ADDED: [2026-10-31 Sat 01:20]
+:END:
+
+Allowed paths: =src/tui/source_view.rs=, its tests. Gate: reproduce in about
+thirty full parallel runs or by forcing the suspected interleaving; if it does
+not reproduce, park the card with what to record next time (runbook rule for
+flaky tests). A fix keeps every assertion and passes the full workspace.
+
+* TODO Source view approximate-rows test flakes in full workspace runs
+:PROPERTIES:
+:ID: org:01a1910c-2831-7557-9251-a4df2c0aff79
+:ADDED: [2026-10-31 Sat 01:20]
+:END:
+
+Reproduce first; record the full panic under this task.
