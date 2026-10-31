@@ -198,7 +198,9 @@ pub(super) fn block_label_mapped<const MAPPED: bool>(
     text.clear();
     runs.clear();
     let fields = positions.and_then(|(opener, base)| {
-        let kind = opener.trim_start().get(8..)?.split_whitespace().next()?;
+        let kind = super::strip_prefix_ascii_ci(opener.trim_start(), crate::org_scan::BLOCK_BEGIN)?
+            .split_whitespace()
+            .next()?;
         let qualifier = opener.split_whitespace().nth(1);
         let fields = if kind.eq_ignore_ascii_case("src") || kind.eq_ignore_ascii_case("export") {
             [Some(qualifier.unwrap_or(kind)), None]
@@ -1013,7 +1015,7 @@ impl CodeHighlightCache {
         let kind = raw[..header_len]
             .split_whitespace()
             .next()
-            .and_then(|token| token.get(8..))
+            .and_then(|token| super::strip_prefix_ascii_ci(token, crate::org_scan::BLOCK_BEGIN))
             .unwrap_or("src")
             .to_ascii_lowercase();
         let qualifier = raw[..header_len]

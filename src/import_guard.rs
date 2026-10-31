@@ -169,8 +169,8 @@ fn parse_tree<'a>(text: &'a [u8], prefix: &str, edges: &mut BTreeSet<String>) ->
     }
     // An `as` rename names no further edge.
     let after = skip_space(text);
-    if ended_on_item && after.starts_with(b"as ") {
-        let renamed = skip_space(&after[3..]);
+    if let Some(rest) = after.strip_prefix(b"as ").filter(|_| ended_on_item) {
+        let renamed = skip_space(rest);
         return &renamed[identifier(renamed)..];
     }
     text

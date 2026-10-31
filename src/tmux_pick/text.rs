@@ -104,9 +104,12 @@ pub(super) fn expanded_seed(token: &str) -> String {
     while let Some(start) = rest.find('$') {
         expanded.push_str(&rest[..start]);
         rest = &rest[start..];
-        let (name, end) = if rest.starts_with("${") {
-            match rest.find('}') {
-                Some(end) => (&rest[2..end], end + 1),
+        let (name, end) = if let Some(after_prefix) = rest.strip_prefix("${") {
+            match after_prefix.find('}') {
+                Some(end) => (
+                    &after_prefix[..end],
+                    rest.len() - after_prefix.len() + end + 1,
+                ),
                 None => {
                     expanded.push_str(rest);
                     return expanded;

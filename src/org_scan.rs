@@ -20,8 +20,12 @@
 //!   its interior is drawer text, including list-looking lines.
 
 use crate::folds::{DepthText, Fold, Folds};
-use crate::render::{starts_ascii_ci, TodoKeywords};
+use crate::render::{starts_ascii_ci, strip_prefix_ascii_ci, TodoKeywords};
 use std::borrow::Cow;
+
+pub(crate) const BLOCK_BEGIN: &str = "#+begin_";
+pub(crate) const BLOCK_END: &str = "#+end_";
+pub(crate) const DYNAMIC_BLOCK_BEGIN: &str = "#+BEGIN:";
 
 /// Case-sensitive COMMENT marker on a parsed heading title.
 #[inline]
@@ -507,16 +511,16 @@ fn tag_item<const CHECKED: bool>(
 /// The kind of a `#+begin_KIND` line, trimmed, if it is one with a kind.
 fn block_begin(line: &str) -> Option<&str> {
     let trimmed = line.trim();
-    if !starts_ascii_ci(trimmed, "#+begin_") {
-        return None;
-    }
-    let kind = trimmed[8..].split_whitespace().next().unwrap_or("");
+    let kind = strip_prefix_ascii_ci(trimmed, BLOCK_BEGIN)?
+        .split_whitespace()
+        .next()
+        .unwrap_or("");
     (!kind.is_empty()).then_some(kind)
 }
 
 fn is_block_end(line: &str, kind: &str) -> bool {
     let trimmed = line.trim();
-    starts_ascii_ci(trimmed, "#+end_") && trimmed[6..].eq_ignore_ascii_case(kind)
+    strip_prefix_ascii_ci(trimmed, BLOCK_END).is_some_and(|rest| rest.eq_ignore_ascii_case(kind))
 }
 
 fn trimmed_is(line: &str, word: &str) -> bool {
@@ -1486,10 +1490,10 @@ fn line_shows_text(line: OrgLine<'_>, show_drawers: bool) -> bool {
             let text = line.text.trim();
             !text.is_empty()
                 && (show_drawers
-                    || !text.starts_with("#+")
-                    || !text[2..]
-                        .split_once(':')
-                        .is_some_and(|(key, _)| !key.contains(char::is_whitespace))
+                    || !text.strip_prefix("#+").is_some_and(|rest| {
+                        rest.split_once(':')
+                            .is_some_and(|(key, _)| !key.contains(char::is_whitespace))
+                    })
                     || starts_ascii_ci(text, "#+results:"))
         }
         _ => true,

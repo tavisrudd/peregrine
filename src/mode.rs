@@ -498,9 +498,11 @@ pub(crate) trait Document: Sync {
     /// line `opener`, so the fragment renders as that block. An Org block
     /// by default.
     fn close_block(&self, opener: &str, fragment: &mut String) {
-        if crate::render::starts_ascii_ci(opener, "#+begin_") {
-            let kind = opener[8..].split_whitespace().next().unwrap_or("");
-            fragment.push_str("#+end_");
+        if let Some(rest) =
+            crate::render::strip_prefix_ascii_ci(opener, crate::org_scan::BLOCK_BEGIN)
+        {
+            let kind = rest.split_whitespace().next().unwrap_or("");
+            fragment.push_str(crate::org_scan::BLOCK_END);
             fragment.push_str(kind);
             fragment.push('\n');
         }

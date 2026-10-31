@@ -403,10 +403,7 @@ fn keyword_key(line: &str) -> Option<&str> {
 /// A block's name, if the line opens one (`#+begin_NAME`).
 fn block_name(line: &str) -> Option<&str> {
     let trimmed = line.trim_start_matches([' ', '\t']);
-    if !starts_ascii_ci(trimmed, "#+begin_") {
-        return None;
-    }
-    let rest = &trimmed[8..];
+    let rest = super::strip_prefix_ascii_ci(trimmed, crate::org_scan::BLOCK_BEGIN)?;
     let len = rest.bytes().take_while(u8::is_ascii_alphabetic).count();
     (len > 0).then(|| &rest[..len])
 }
@@ -425,11 +422,9 @@ fn block_close(
             return Err(from);
         }
         let trimmed = line.trim_start_matches([' ', '\t']);
-        if starts_ascii_ci(trimmed, "#+end_")
-            && trimmed[6..]
-                .get(..name.len())
-                .is_some_and(|end| end.eq_ignore_ascii_case(name))
-            && trimmed[6 + name.len()..].trim().is_empty()
+        if super::strip_prefix_ascii_ci(trimmed, crate::org_scan::BLOCK_END)
+            .and_then(|rest| super::strip_prefix_ascii_ci(rest, name))
+            .is_some_and(|rest| rest.trim().is_empty())
         {
             return Ok((from, next));
         }
@@ -1448,7 +1443,7 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
             // The reference highlights blocks as it renders them: refuse at
             // the first block opener, without rendering up to it. A mixed
             // case opener is refused when the render reaches it.
-            let opener = ["#+begin_", "#+BEGIN_"]
+            let opener = [crate::org_scan::BLOCK_BEGIN, "#+BEGIN_"]
                 .iter()
                 .filter_map(|opener| memchr::memmem::find(source.as_bytes(), opener.as_bytes()))
                 .min();
@@ -3730,7 +3725,11 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
         let (begin_end, first_content) = line_bounds(source, begin);
         let begin_line = source[begin..begin_end].trim_end_matches('\r');
         let trimmed = begin_line.trim_start();
-        let kind = trimmed[8..].split_whitespace().next().unwrap_or("example");
+        let kind = super::strip_prefix_ascii_ci(trimmed, crate::org_scan::BLOCK_BEGIN)
+            .unwrap_or("")
+            .split_whitespace()
+            .next()
+            .unwrap_or("example");
         let qualifier = begin_line.split_whitespace().nth(1);
         let is = |name: &str| kind.eq_ignore_ascii_case(name);
         if !kind.is_ascii() {

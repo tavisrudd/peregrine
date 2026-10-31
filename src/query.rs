@@ -81,12 +81,8 @@ pub(crate) const QUERY_BLOCK: &str = "pere-query";
 fn has_queries(text: &str) -> bool {
     memchr::memchr_iter(b'#', text.as_bytes()).any(|byte| {
         let text = &text[byte..];
-        text.get(..8)
-            .is_some_and(|prefix| prefix.eq_ignore_ascii_case("#+BEGIN:"))
-            && text[8..]
-                .trim_start()
-                .get(..QUERY_BLOCK.len())
-                .is_some_and(|name| name.eq_ignore_ascii_case(QUERY_BLOCK))
+        crate::render::strip_prefix_ascii_ci(text, crate::org_scan::DYNAMIC_BLOCK_BEGIN)
+            .is_some_and(|rest| crate::render::starts_ascii_ci(rest.trim_start(), QUERY_BLOCK))
     })
 }
 
@@ -755,17 +751,18 @@ fn dynamic_blocks(text: &str, permit: &WorkerPermit) -> Result<Vec<Block>, Strin
     while let Some(line) = scanner.next() {
         permit.check()?;
         let trimmed = line.text.trim();
-        if !matches!(line.kind, crate::org_scan::LineKind::Text)
-            || !trimmed
-                .get(..8)
-                .is_some_and(|prefix| prefix.eq_ignore_ascii_case("#+BEGIN:"))
-        {
+        if !matches!(line.kind, crate::org_scan::LineKind::Text) {
             continue;
         }
+        let Some(header) =
+            crate::render::strip_prefix_ascii_ci(trimmed, crate::org_scan::DYNAMIC_BLOCK_BEGIN)
+        else {
+            continue;
+        };
         let start = base + line.offset;
         let mut block = Block {
             range: start..text.len(),
-            header: trimmed[8..].trim().to_owned(),
+            header: header.trim().to_owned(),
             line: line_base + line.number,
             error: None,
         };
@@ -780,10 +777,7 @@ fn dynamic_blocks(text: &str, permit: &WorkerPermit) -> Result<Vec<Block>, Strin
             permit.check()?;
             let line = raw.trim();
             offset += raw.len();
-            if line
-                .get(..8)
-                .is_some_and(|prefix| prefix.eq_ignore_ascii_case("#+BEGIN:"))
-            {
+            if crate::render::starts_ascii_ci(line, crate::org_scan::DYNAMIC_BLOCK_BEGIN) {
                 block.error = Some("nested dynamic block".into());
             }
             if line.eq_ignore_ascii_case("#+END:") {

@@ -5321,3 +5321,15 @@ fn wrapping_budget_keeps_the_full_prefix_for_words_and_styles() {
 }
 
 pub(in crate::render) mod inline_classification;
+
+#[test]
+fn ascii_prefix_remainder_handles_case_and_boundaries() {
+    use super::strip_prefix_ascii_ci;
+    assert_eq!(
+        strip_prefix_ascii_ci("#+BeGiN_src λ", "#+begin_"),
+        Some("src λ")
+    );
+    assert_eq!(strip_prefix_ascii_ci("#+beg", "#+begin_"), None);
+    assert_eq!(strip_prefix_ascii_ci("λtext", "x"), None);
+    assert_eq!(strip_prefix_ascii_ci("ABC", "abc"), Some(""));
+}

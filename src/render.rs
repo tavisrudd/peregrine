@@ -3506,6 +3506,10 @@ pub(crate) fn starts_ascii_ci(text: &str, prefix: &str) -> bool {
         .is_some_and(|head| head.eq_ignore_ascii_case(prefix))
 }
 
+pub(crate) fn strip_prefix_ascii_ci<'a>(text: &'a str, prefix: &str) -> Option<&'a str> {
+    starts_ascii_ci(text, prefix).then(|| &text[prefix.len()..])
+}
+
 pub(crate) fn org_link_close(text: &str) -> Option<usize> {
     let mut close = text.find("]]")?;
     while text.as_bytes().get(close + 2) == Some(&b']') {
@@ -3596,11 +3600,8 @@ fn custom_id_labels(source: &str, structure: &OrgStructure) -> StableHashMap<Str
         };
         for line in source[drawer.start..drawer.end].lines() {
             let line = line.trim();
-            if line
-                .get(..11)
-                .is_some_and(|prefix| prefix.eq_ignore_ascii_case(":custom_id:"))
-            {
-                let value = &line[11..];
+            const CUSTOM_ID: &str = ":custom_id:";
+            if let Some(value) = strip_prefix_ascii_ci(line, CUSTOM_ID) {
                 if !value.chars().next().is_some_and(char::is_whitespace) {
                     continue;
                 }
@@ -4456,8 +4457,9 @@ fn inline_text_mapped<const RECORD: bool>(
                 } else {
                     // The anchor's name as link following looks it up: the
                     // text after the first `<<`, up to the first `>>`.
-                    let name = span_start + 2;
-                    let close = text[2..].find(">>").map_or(*span_end, |at| name + at);
+                    let rest = text.strip_prefix("<<").unwrap_or(text);
+                    let name = span_start + (text.len() - rest.len());
+                    let close = rest.find(">>").map_or(*span_end, |at| name + at);
                     if color {
                         provenance::appearance_if::<RECORD>(&mut out, runs, ORG_ANCHOR_STYLE.ansi);
                         drawn.push(Drawn::anchor(name, close));
@@ -7906,7 +7908,8 @@ fn render_reference_with_budget<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
                     )
                 }
             } else {
-                let kind = trimmed[8..]
+                let kind = strip_prefix_ascii_ci(trimmed, crate::org_scan::BLOCK_BEGIN)
+                    .unwrap_or("")
                     .split_whitespace()
                     .next()
                     .unwrap_or("example")

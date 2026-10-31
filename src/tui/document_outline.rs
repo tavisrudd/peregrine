@@ -421,11 +421,9 @@ pub(super) fn outline_items(source: &str, show_drawers: bool) -> Vec<OutlineItem
     for drawer in drawers.into_iter().filter(|drawer| drawer.properties) {
         for line in source[drawer.start..drawer.end].lines() {
             let trimmed = line.trim_start();
-            if trimmed
-                .get(..4)
-                .is_some_and(|key| key.eq_ignore_ascii_case(":ID:"))
-            {
-                let id = trimmed[4..].trim();
+            const ID_PROPERTY: &str = ":ID:";
+            if let Some(value) = crate::render::strip_prefix_ascii_ci(trimmed, ID_PROPERTY) {
+                let id = value.trim();
                 if !id.is_empty() {
                     // The drawer belongs to the last heading before it, kept or
                     // hidden; a hidden owner leaves the ID unused.

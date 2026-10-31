@@ -91,9 +91,12 @@ pub(crate) fn parse_jump(input: &str) -> Result<JumpTarget, String> {
     if input.is_empty() {
         return Err("--jump needs a line, Org ID, or heading".to_owned());
     }
-    if input.starts_with("<<") && input.ends_with(">>") {
-        return (input.len() > 4)
-            .then(|| JumpTarget::Anchor(input[2..input.len() - 2].to_owned()))
+    if let Some(anchor) = input
+        .strip_prefix("<<")
+        .and_then(|rest| rest.strip_suffix(">>"))
+    {
+        return (!anchor.is_empty())
+            .then(|| JumpTarget::Anchor(anchor.to_owned()))
             .ok_or_else(|| "--jump <<anchor>> needs a name".to_owned());
     }
     if let Some(line) = input.strip_prefix("line:") {
