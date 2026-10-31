@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C992
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Unsafe reduction survey C985, 2026-10-30
 :CREATED_BY: opus-5.5-medium
@@ -11,11 +11,38 @@
 :ADDED: [2026-10-30 Fri 23:31]
 :DEPENDS_ON: C990
 :END:
+:CLOCK:
+CLOCK: [2026-10-31 Sat 14:15]--[2026-10-31 Sat 14:15] => 0:00
+CLOCK: [2026-10-31 Sat 14:15]--[2026-10-31 Sat 14:42] => 0:27
+CLOCK: [2026-10-31 Sat 14:42]--[2026-10-31 Sat 14:54] => 0:12
+:END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C990 [2026-10-30 Fri 23:38]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a19094-fd91-77c1-9fdd-f6af80a7e950
 - Card state TODO → STARTED [2026-10-31 Sat 14:14]
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
+- Clock-in [2026-10-31 Sat 14:15]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a193d0-ed0d-7891-b423-69f9c091d807
+- Clock-out [2026-10-31 Sat 14:15]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a193d0-ed0d-7891-b423-69f9c091d807
+- Clock-in [2026-10-31 Sat 14:15]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a193d0-ed0d-7891-b423-69f9c091d807
+- Clock-out [2026-10-31 Sat 14:42]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a193d0-ed0d-7891-b423-69f9c091d807
+- Clock-in [2026-10-31 Sat 14:42]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-10-31 Sat 14:54]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Card state STARTED → DONE [2026-10-31 Sat 14:55]
+  Note: bb1a169c; owned hangup pipe, safe stdin rebind
   Agent: opus-5.5-medium
   Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
 :END:
@@ -63,21 +90,21 @@ Poll belongs to C994 and isatty to C988. No new watcher, ring redesign or
 browser stdin behavior change.
 
 Done when:
-- [ ] Replace native key_input.rs:219,233,237,245,246,291,317,324 with owned
+- [X] Replace native key_input.rs:219,233,237,245,246,291,317,324 with owned
   std::io::pipe ends, ioctl_fionbio and dup2_stdin. Remove Darwin-only setup
   and manual closes. Keep the writer alive throughout the watcher so the
   replacement read end never reaches EOF. Keep WASIX use_terminal_input
   on its existing libc dup2 path.
-- [ ] Extend the pipe fixture for CLOEXEC, nonblocking reads, spawn-failure
+- [X] Extend the pipe fixture for CLOEXEC, nonblocking reads, spawn-failure
   cleanup and writer lifetime. Isolated PTYs retain hangup wake and stdin
   rebind behavior without changing shared open-file flags.
-- [ ] cargo fmt --check, guarded workspace clippy with -D warnings and
+- [X] cargo fmt --check, guarded workspace clippy with -D warnings and
   focused tests for each changed behavior pass. The finished branch tip
   passes guarded workspace tests; affected docs describe current behavior.
-- [ ] scripts/bench_fast.py passes the affected path with interleaved A/A
+- [X] scripts/bench_fast.py passes the affected path with interleaved A/A
   null and output/completion checks. Changed warm loops retain
   count_allocations coverage; record meaningful results and limitations.
-- [ ] Relevant terminal behavior and surrounding features pass private-tmux
+- [X] Relevant terminal behavior and surrounding features pass private-tmux
   checks at 100 and 54 columns, with screen text and opened screenshots,
   per docs/context/ui-testing.org.
 
@@ -86,27 +113,77 @@ std pipe differs on a supported target, the writer closes early or cfg
 changes remove a compiled browser helper. Preserve the documented WASIX
 exception instead of changing its input behavior.
 
-* TODO Hangup watcher pipe and standard input without libc
+* DONE Hangup watcher pipe and standard input without libc
 :PROPERTIES:
 :ID: org:01a190a7-f38c-77aa-9be1-b4a4b6bcfc4c
 :ADDED: [2026-10-30 Fri 23:31]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 14:42] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a193d0-ed0d-7891-b423-69f9c091d807
+:END:
 
-** TODO Owned pipe
+** Plan
+:PROPERTIES:
+:ID: org:01a193d1-4981-75a8-aad3-81084089ae21
+:ADDED: [2026-10-31 Sat 14:15]
+:END:
+The search found the native watcher pipe and stdin replacement in the shared
+=key_input= owner, its existing pipe flag fixture, and the separate resize
+signal pipe in =input_listener=. Worker child pipes serve process I/O, not
+terminal hangup. Extend =key_input= as the single owner of this behavior.
+
+- Replace the two native pipe setup paths with one owned standard pipe, set
+  nonblocking on both ends, and retain the writer for the replacement's
+  lifetime. Preserve cleanup on setup, spawn and poll failure.
+- Extend the existing fixture for flags, empty reads, writer lifetime and
+  spawn failure. Exercise native stdin rebinding and hangup in isolated PTYs;
+  keep the WASIX replacement branch and all poll calls unchanged.
+- Update the affected input context, run focused checks and the pinned fast
+  guard, then exercise the terminal at both widths. Complete the full gate
+  and record results before handoff.
+
+** DONE Owned pipe
 :PROPERTIES:
 :ID: org:01a190ae-385f-767f-9a01-13c5347d92f5
 :ADDED: [2026-10-30 Fri 23:38]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 14:42] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a193d0-ed0d-7891-b423-69f9c091d807
+:END:
 Replace both native setup paths with one owned pipe constructor and
 extend the existing flags/cleanup fixture.
 
-** TODO Stdin and hangup
+The owned standard pipe preserves close-on-exec and nonblocking flags on
+both ends. Failed thread creation drops its captured ends; the writer remains
+open after replacement. An isolated Linux PTY verifies rebind flags, terminal
+loss and repeated nonblocking replacement reads. WASIX retains its existing
+replacement path; Darwin and browser builds were not run.
+
+** DONE Stdin and hangup
 :PROPERTIES:
 :ID: org:01a190ae-385f-767f-9a01-13c47f16c40f
 :ADDED: [2026-10-30 Fri 23:38]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 14:42] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a193d0-ed0d-7891-b423-69f9c091d807
+:END:
 Convert native stdin replacement, retain WASIX fallback and exercise
 hangup/rebind behavior plus the affected-path guard.
+
+The focused hangup regressions, formatting, workspace clippy and full
+workspace suite pass at =cd7b952cd=. Private tmux checks at 100 and 54 columns
+showed normal text, wrapping and modeline; movement and search responded.
+Both screenshots were inspected. The first pinned instruction guard reported
+one wide document workload as a regression (about 0.02% more instructions,
+within its observed A/A variation). After main advanced, the guard passed
+against the rebased branch with output and completion checks. The comparison
+measures instructions, not terminal latency.
 
 ** Survey reconciliation
 :PROPERTIES:
@@ -118,3 +195,39 @@ target_os=wasi. The watcher is already excluded, but use_terminal_input and
 its controlling-terminal callers compile without a WASIX gate. Retain the
 libc branch there; gating away the helper alone would break those callers.
 The browser build was inspected but not run.
+
+** Review 2026-10-31
+:PROPERTIES:
+:ID: org:01a193f5-4073-73e9-9a86-a6a18b0abbce
+:ADDED: [2026-10-31 Sat 14:54]
+:END:
+
+Commit =cd7b952cd=: land. No findings.
+
+[[file-rev:bb1a169c:src/tui/key_input.rs][The input owner]] now creates one standard pipe and sets both ends nonblocking.
+Owned ends close on setup failure, failed thread creation and a fatal poll
+error. After replacement, only the intentionally retained writer survives
+until process exit; the original reader closes after duplication. The poll
+loop, hangup publication and wake ordering retain their previous semantics.
+Native stdin duplication preserves the supplied terminal's open-file flags;
+the WASIX libc branch and all poll calls remain unchanged. The context doc
+matches these ownership and platform boundaries.
+
+Reviewer mutations confirmed the regressions reject a no-op stdin rebind,
+a blocking writer and an early writer close. Restoring the tip passes all
+34 focused input tests, including real thread-spawn failure cleanup,
+isolated PTY hangup, later nonblocking reads and warm allocation checks.
+Formatting passes; the worker records full workspace tests and clippy on
+this exact tip. Darwin and WASIX runtime behavior was inspected rather than
+executed by this review.
+
+The final fast guard compares =3573604d0= with this exact tip and passes all
+cases with an interleaved A/A null on core 18. The earlier wide-document
+regression remains recorded; its approximately 0.02% instruction increase
+was inside the observed null spread. The final receipt supports the card's
+pass conclusion; neither comparison establishes terminal latency.
+
+Private tmux checks at 100 and 54 columns consumed a piped Org document,
+then accepted terminal movement and incremental search to a distant row.
+Both opened screenshots show correct wrapping and the stdin modeline.
+Temporary mutations, private viewers and scratch artifacts were removed.
