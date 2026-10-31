@@ -215,40 +215,26 @@ pub(super) fn use_controlling_terminal() -> io::Result<()> {
 
 /// Bind the event reader and hangup watcher to the UI transport's terminal.
 pub(super) fn use_terminal_input(tty: &std::fs::File) -> io::Result<()> {
-    // SAFETY: both descriptors are open; `dup2` replaces standard input.
-    if unsafe { libc::dup2(std::os::fd::AsRawFd::as_raw_fd(tty), 0) } < 0 {
-        return Err(io::Error::last_os_error());
+    #[cfg(not(target_os = "wasi"))]
+    {
+        rustix::stdio::dup2_stdin(tty).map_err(Into::into)
     }
-    Ok(())
+    #[cfg(target_os = "wasi")]
+    {
+        // SAFETY: both descriptors are open; `dup2` replaces standard input.
+        if unsafe { libc::dup2(std::os::fd::AsRawFd::as_raw_fd(tty), 0) } < 0 {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(())
+    }
 }
 
-/// Darwin has no `pipe2` binding: configure both ends before publishing them.
-/// Owned descriptors close automatically if any setup operation fails.
-#[cfg(any(target_vendor = "apple", test))]
-fn darwin_hangup_pipe() -> io::Result<[std::os::fd::RawFd; 2]> {
-    use std::os::fd::{AsRawFd, FromRawFd, IntoRawFd, OwnedFd};
-
-    let mut ends = [-1; 2];
-    // SAFETY: `ends` has room for the two descriptors `pipe` writes.
-    if unsafe { libc::pipe(ends.as_mut_ptr()) } != 0 {
-        return Err(io::Error::last_os_error());
-    }
-    // SAFETY: a successful `pipe` returns two new, uniquely owned descriptors.
-    let ends = ends.map(|fd| unsafe { OwnedFd::from_raw_fd(fd) });
-    for end in &ends {
-        let fd = end.as_raw_fd();
-        for (get, set, flag) in [
-            (libc::F_GETFD, libc::F_SETFD, libc::FD_CLOEXEC),
-            (libc::F_GETFL, libc::F_SETFL, libc::O_NONBLOCK),
-        ] {
-            // SAFETY: `fd` is open and these commands take integer arguments.
-            let flags = unsafe { libc::fcntl(fd, get) };
-            if flags < 0 || unsafe { libc::fcntl(fd, set, flags | flag) } < 0 {
-                return Err(io::Error::last_os_error());
-            }
-        }
-    }
-    Ok(ends.map(IntoRawFd::into_raw_fd))
+#[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
+fn hangup_pipe() -> io::Result<(std::io::PipeReader, std::io::PipeWriter)> {
+    let (reader, writer) = std::io::pipe()?;
+    rustix::io::ioctl_fionbio(&reader, true)?;
+    rustix::io::ioctl_fionbio(&writer, true)?;
+    Ok((reader, writer))
 }
 
 /// Watch the terminal on standard input for a hangup (tmux killed, an SSH
@@ -279,52 +265,41 @@ pub(super) fn watch_for_hangup() {
     }
     // An empty pipe whose write end stays open (and so is never read as
     // end of file). Made now, not in the watcher.
-    #[cfg(target_vendor = "apple")]
-    let ends = match darwin_hangup_pipe() {
+    let (failing, writer) = match hangup_pipe() {
         Ok(ends) => ends,
         Err(_) => return,
     };
-    #[cfg(not(target_vendor = "apple"))]
-    let ends = {
-        let mut ends = [-1; 2];
-        // SAFETY: `ends` has room for the two descriptors `pipe2` writes.
-        if unsafe { libc::pipe2(ends.as_mut_ptr(), libc::O_NONBLOCK | libc::O_CLOEXEC) } != 0 {
-            return;
-        }
-        ends
-    };
-    let [failing, writer] = ends;
-    let spawned = std::thread::Builder::new()
+    let _ = std::thread::Builder::new()
         .name("pere-terminal-watch".into())
-        .spawn(move || {
-            let mut fd = libc::pollfd {
-                fd: 0,
-                events: 0,
-                revents: 0,
-            };
-            loop {
-                // SAFETY: one valid `pollfd`; blocks until a hangup or error.
-                let ready = unsafe { libc::poll(&mut fd, 1, -1) };
-                if ready > 0 {
-                    break;
-                }
-                if ready < 0 && io::Error::last_os_error().kind() != io::ErrorKind::Interrupted {
-                    return;
-                }
+        .spawn(hangup_task(failing, writer));
+}
+
+#[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
+fn hangup_task(
+    failing: std::io::PipeReader,
+    writer: std::io::PipeWriter,
+) -> impl FnOnce() + Send + 'static {
+    move || {
+        let mut fd = libc::pollfd {
+            fd: 0,
+            events: 0,
+            revents: 0,
+        };
+        loop {
+            // SAFETY: one valid `pollfd`; blocks until a hangup or error.
+            let ready = unsafe { libc::poll(&mut fd, 1, -1) };
+            if ready > 0 {
+                break;
             }
-            HUNG_UP.store(true, Ordering::Release);
-            // SAFETY: both descriptors are open; `dup2` replaces standard input.
-            unsafe {
-                libc::dup2(failing, 0);
+            if ready < 0 && io::Error::last_os_error().kind() != io::ErrorKind::Interrupted {
+                return;
             }
-            super::wake::signal_only();
-        });
-    if spawned.is_err() {
-        // SAFETY: both ends are open and unused.
-        unsafe {
-            libc::close(failing);
-            libc::close(writer);
         }
+        HUNG_UP.store(true, Ordering::Release);
+        let _ = rustix::stdio::dup2_stdin(&failing);
+        // Keep the replacement pipe from reaching EOF until process exit.
+        std::mem::forget(writer);
+        super::wake::signal_only();
     }
 }
 

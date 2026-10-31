@@ -445,31 +445,133 @@ fn bare_escape_finalizes_but_recognized_partial_sequences_do_not() {
 }
 
 #[test]
-fn darwin_pipe_flags_and_empty_read() {
-    use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
-    let ends = darwin_hangup_pipe().unwrap();
-    // SAFETY: the helper transfers two uniquely owned descriptors.
-    let ends = ends.map(|fd| unsafe { OwnedFd::from_raw_fd(fd) });
-    for end in &ends {
+fn hangup_pipe_flags_and_empty_read() {
+    use std::os::fd::AsRawFd;
+    let (reader, writer) = hangup_pipe().unwrap();
+    for end in [reader.as_raw_fd(), writer.as_raw_fd()] {
         // SAFETY: the owned descriptor is open; these commands inspect flags.
         unsafe {
-            assert_ne!(
-                libc::fcntl(end.as_raw_fd(), libc::F_GETFD) & libc::FD_CLOEXEC,
-                0
-            );
-            assert_ne!(
-                libc::fcntl(end.as_raw_fd(), libc::F_GETFL) & libc::O_NONBLOCK,
-                0
-            );
+            assert_ne!(libc::fcntl(end, libc::F_GETFD) & libc::FD_CLOEXEC, 0);
+            assert_ne!(libc::fcntl(end, libc::F_GETFL) & libc::O_NONBLOCK, 0);
         }
     }
     let mut byte = 0u8;
     // SAFETY: the read end is open and `byte` is writable for one byte.
     assert_eq!(
-        unsafe { libc::read(ends[0].as_raw_fd(), (&mut byte as *mut u8).cast(), 1) },
+        unsafe { libc::read(reader.as_raw_fd(), (&mut byte as *mut u8).cast(), 1) },
         -1
     );
     assert_eq!(io::Error::last_os_error().kind(), io::ErrorKind::WouldBlock);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn hangup_task_closes_pipe_when_thread_spawn_fails() {
+    use std::io::Read;
+    let (reader, writer) = hangup_pipe().unwrap();
+    let mut observer = reader.try_clone().unwrap();
+    let task = hangup_task(reader, writer);
+    let mut byte = [0];
+    assert_eq!(
+        observer.read(&mut byte).unwrap_err().kind(),
+        io::ErrorKind::WouldBlock
+    );
+    let result = std::thread::Builder::new()
+        .stack_size(usize::MAX / 2)
+        .spawn(task);
+    assert!(result.is_err());
+    assert_eq!(observer.read(&mut byte).unwrap(), 0);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn hangup_and_stdin_rebind_in_isolated_pty() {
+    use std::io::{BufRead, BufReader, Read, Write};
+    use std::os::fd::AsRawFd;
+    use std::process::{Command, Stdio};
+
+    const PROBE: &str = "PERE_TEST_HANGUP_PIPE";
+    if std::env::var_os(PROBE).is_some() {
+        let tty = std::fs::File::open("/dev/stdin").unwrap();
+        // SAFETY: both descriptors refer to the live PTY in this child.
+        let before = unsafe { libc::fcntl(tty.as_raw_fd(), libc::F_GETFL) };
+        use_terminal_input(&tty).unwrap();
+        assert_eq!(unsafe { libc::fcntl(0, libc::F_GETFL) }, before);
+        assert_eq!(
+            unsafe { libc::fcntl(tty.as_raw_fd(), libc::F_GETFL) },
+            before
+        );
+        watch_for_hangup();
+        println!("HANGUP_PROBE_READY");
+        std::io::stdout().flush().unwrap();
+        let until = Instant::now() + Duration::from_secs(5);
+        loop {
+            let mut byte = [0];
+            let result = std::io::stdin().read(&mut byte);
+            if HUNG_UP.load(Ordering::Acquire)
+                && matches!(result, Err(ref error) if error.kind() == io::ErrorKind::WouldBlock)
+            {
+                break;
+            }
+            assert!(Instant::now() < until, "hangup did not replace stdin");
+            std::thread::yield_now();
+        }
+        // The writer must outlive the watcher, so later reads do not see EOF.
+        std::thread::sleep(Duration::from_millis(20));
+        assert_eq!(
+            std::io::stdin().read(&mut [0]).unwrap_err().kind(),
+            io::ErrorKind::WouldBlock
+        );
+        return;
+    }
+    let size = libc::winsize {
+        ws_row: 30,
+        ws_col: 100,
+        ws_xpixel: 0,
+        ws_ypixel: 0,
+    };
+    let (master, slave) = crate::test_fixtures::open_test_pty(size);
+    // SAFETY: master is open and must not survive the child exec.
+    assert_eq!(
+        unsafe { libc::fcntl(master.as_raw_fd(), libc::F_SETFD, libc::FD_CLOEXEC) },
+        0
+    );
+    let mut child = crate::test_fixtures::TestChild(
+        Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "tui::key_input::tests::hangup_and_stdin_rebind_in_isolated_pty",
+                "--nocapture",
+            ])
+            .env(PROBE, "1")
+            .stdin(Stdio::from(slave))
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    let mut output = BufReader::new(child.0.stdout.take().unwrap());
+    let mut line = String::new();
+    loop {
+        line.clear();
+        assert_ne!(
+            output.read_line(&mut line).unwrap(),
+            0,
+            "probe exited early"
+        );
+        if line.contains("HANGUP_PROBE_READY") {
+            break;
+        }
+    }
+    drop(master);
+    let until = Instant::now() + Duration::from_secs(5);
+    loop {
+        if let Some(status) = child.0.try_wait().unwrap() {
+            assert!(status.success());
+            break;
+        }
+        assert!(Instant::now() < until, "probe did not exit after hangup");
+        std::thread::sleep(Duration::from_millis(10));
+    }
 }
 
 /// Events that are all ready at once, as one terminal read delivers them.

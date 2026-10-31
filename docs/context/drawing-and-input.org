@@ -1313,12 +1313,11 @@ wake. Tree-only views and viewport previews always answer with point.
   is returned first; the former edge-triggered source could strand those bytes
   until another write. The backend retains fd 0, so the existing hangup watcher's
   descriptor replacement and fatal-signal wake path still interrupt reads.
-  The native hangup pipe uses =pipe2= outside Apple targets. On Darwin it uses =pipe=
-  and =fcntl= to preserve existing flags while setting =FD_CLOEXEC= and
-  =O_NONBLOCK= on both ends before starting the watcher. Owned descriptors
-  close on setup failure; the writer stays open to prevent EOF on the empty
-  replacement input. Darwin's separate flag-setting calls do not provide
-  =pipe2='s atomic close-on-exec guarantee.
+  The native hangup watcher uses an owned standard pipe with nonblocking ends.
+  Setup and thread-spawn failures close both ends; after terminal loss the
+  writer remains open until process exit, preventing EOF on replacement input.
+  Native standard-input replacement uses rustix; WASIX retains its existing
+  libc replacement path and does not start the native hangup watcher.
   The vendored crossterm 0.29 Unix source also checks buffered events and
   performs one readiness probe for a zero timeout. It reads once per readiness
   result, so fragmented escape or UTF-8 input cannot force a second blocking
