@@ -366,6 +366,7 @@ fn bare_url_len_stops_before_trailing_punctuation() {
     );
     assert_eq!(url("https://x.org/a*/"), Some("https://x.org/a"));
     assert_eq!(url("https://x.org/a\">"), Some("https://x.org/a"));
+    assert_eq!(url("https://é."), Some("https://é"));
     assert_eq!(url("https://"), None);
     assert_eq!(url("https://."), None);
     assert_eq!(url("ftp://x.org"), None);
@@ -1524,9 +1525,10 @@ fn hides_top_comment_meta_with_file_keywords() {
 
 #[test]
 fn comment_heading_and_lines_use_muted_org_color() {
-    let source = "* COMMENT buffer local variables\n# Local Variables:\n# org-babel-python-command: python3\n# End:\n";
+    let source = "* COMMENT λ buffer local variables\n# Local Variables:\n# org-babel-python-command: python3\n# End:\n";
     let preview = render_view(source, 80, true, &Folds::new(), true).text;
     assert!(preview.contains("\x1b[38;2;96;101;111mCOMMENT"));
+    assert!(preview.contains("λ buffer local variables"));
     assert!(preview.contains("\x1b[38;2;96;101;111m  # Local Variables:"));
     assert!(preview.contains("\x1b[38;2;96;101;111m  # End:"));
 }

@@ -23,6 +23,18 @@ use crate::tui::faces;
 use orgize::SyntaxKind;
 use unicode_width::UnicodeWidthChar;
 
+const fn uppercase_block_begin() -> [u8; crate::org_scan::BLOCK_BEGIN.len()] {
+    let input = crate::org_scan::BLOCK_BEGIN.as_bytes();
+    let mut output = [0; crate::org_scan::BLOCK_BEGIN.len()];
+    let mut index = 0;
+    while index < input.len() {
+        output[index] = input[index].to_ascii_uppercase();
+        index += 1;
+    }
+    output
+}
+const UPPER_BLOCK_BEGIN: [u8; crate::org_scan::BLOCK_BEGIN.len()] = uppercase_block_begin();
+
 /// What the render refused: Org it does not cover and where it starts, or
 /// (with no offset) a kind of render outside the pass.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1443,9 +1455,9 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
             // The reference highlights blocks as it renders them: refuse at
             // the first block opener, without rendering up to it. A mixed
             // case opener is refused when the render reaches it.
-            let opener = [crate::org_scan::BLOCK_BEGIN, "#+BEGIN_"]
+            let opener = [crate::org_scan::BLOCK_BEGIN.as_bytes(), &UPPER_BLOCK_BEGIN]
                 .iter()
-                .filter_map(|opener| memchr::memmem::find(source.as_bytes(), opener.as_bytes()))
+                .filter_map(|opener| memchr::memmem::find(source.as_bytes(), opener))
                 .min();
             if let Some(at) = opener {
                 return unsupported(at, "block highlighted in the render");
@@ -2573,9 +2585,9 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
         let title_offset = head.len();
         self.styles.clear();
         self.styles.push(style);
-        let rendered = if heading.keyword == TodoKeyword::None
-            && source[heading.title.0..heading.title.1].starts_with("COMMENT ")
-        {
+        let title = &source[heading.title.0..heading.title.1];
+        let comment_rest = super::comment_heading_rest(title, heading.keyword == TodoKeyword::None);
+        let rendered = if let Some(rest) = comment_rest {
             if color {
                 super::provenance::appearance_if::<MAPPED>(
                     &mut head,
@@ -2602,7 +2614,12 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
                 );
             }
             super::provenance::decoration_if::<MAPPED>(&mut head, &mut self.line_provenance, " ");
-            self.inline_append(ctx, &mut head, heading.title.0 + 8, heading.title.1)
+            self.inline_append(
+                ctx,
+                &mut head,
+                heading.title.0 + title.len() - rest.len(),
+                heading.title.1,
+            )
         } else {
             self.inline_append(ctx, &mut head, heading.title.0, heading.title.1)
         };
@@ -2611,14 +2628,8 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
             self.head = head;
             return Err(error);
         }
-        let mapped_title_start = heading.title.0
-            + if heading.keyword == TodoKeyword::None
-                && source[heading.title.0..heading.title.1].starts_with("COMMENT ")
-            {
-                8
-            } else {
-                0
-            };
+        let mapped_title_start =
+            heading.title.0 + comment_rest.map_or(0, |rest| title.len() - rest.len());
         super::provenance::prefix_if::<MAPPED>(
             &mut self.line_provenance,
             title_offset,

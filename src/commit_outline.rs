@@ -190,14 +190,24 @@ fn plain_files(lines: &[&str], from: usize) -> Vec<Symbol> {
 /// that holds spaces. A rename's header falls back to its new side, and its
 /// `rename to` line then replaces the label.
 fn same_path(rest: &str) -> &str {
-    if let Some(half) = rest.len().checked_sub(5).map(|length| length / 2) {
-        if let (Some(old), Some(new)) = (rest.get(2..2 + half), rest.get(half + 5..)) {
-            if rest.starts_with("a/") && rest[2 + half..].starts_with(" b/") && old == new {
+    const OLD_PREFIX: &str = "a/";
+    const NEW_PREFIX: &str = " b/";
+    let prefixes = OLD_PREFIX.len() + NEW_PREFIX.len();
+    if let Some(half) = rest.len().checked_sub(prefixes).map(|length| length / 2) {
+        if let (Some(old), Some(new)) = (
+            rest.get(OLD_PREFIX.len()..OLD_PREFIX.len() + half),
+            rest.get(half + prefixes..),
+        ) {
+            if rest.starts_with(OLD_PREFIX)
+                && rest[OLD_PREFIX.len() + half..].starts_with(NEW_PREFIX)
+                && old == new
+            {
                 return old;
             }
         }
     }
-    rest.rfind(" b/").map_or(rest, |at| &rest[at + 3..])
+    rest.rfind(NEW_PREFIX)
+        .map_or(rest, |at| &rest[at + NEW_PREFIX.len()..])
 }
 
 /// The new start line and context text of `@@ -a,b +c,d @@ context` (or a

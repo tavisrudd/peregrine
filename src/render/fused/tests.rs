@@ -1488,7 +1488,7 @@ fn drawer_rows_use_allocated_width_independent_of_fill_column() {
 
 #[test]
 fn visibility_and_heading_settings_keep_reference_semantics() {
-    let source = "#+TODO: OPEN(o) HOLD(h) | CLOSED(c)\n#+title: *typed*\n* OPEN [#A] 漢字 *bold* [fn:heading] :tag:\n:NOTES:\nCLOCK: [2026-10-03] literal\n[2026-10-03 nonsense] [[https://example.org][Link]] tail\n:END:\n** HOLD Child\nBody.\n* CLOSED Done\n* COMMENT Hidden *bold*\nSecret.\n* meta\nBookkeeping.\n";
+    let source = "#+TODO: OPEN(o) HOLD(h) | CLOSED(c)\n#+title: *typed*\n* OPEN [#A] 漢字 *bold* [fn:heading] :tag:\n:NOTES:\nCLOCK: [2026-10-03] literal\n[2026-10-03 nonsense] [[https://example.org][Link]] tail\n:END:\n** HOLD Child\nBody.\n* CLOSED Done\n* COMMENT λ Hidden *bold*\nSecret.\n* meta\nBookkeeping.\n";
     let folds = Folds::new();
     for shown in [false, true] {
         for numbers in [false, true] {

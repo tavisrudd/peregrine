@@ -356,7 +356,7 @@ impl CodeBlock {
             .map(|language| block_highlighter(language, theme));
         Self {
             label: label.to_owned(),
-            end_marker: format!("#+end_{kind}"),
+            end_marker: format!("{}{kind}", crate::org_scan::BLOCK_END),
             width: available_width.max(8),
             highlighter,
             markdown: syntax_language.is_some_and(|lang| matches!(lang, "md" | "markdown")),

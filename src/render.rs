@@ -3510,6 +3510,10 @@ pub(crate) fn strip_prefix_ascii_ci<'a>(text: &'a str, prefix: &str) -> Option<&
     starts_ascii_ci(text, prefix).then(|| &text[prefix.len()..])
 }
 
+fn comment_heading_rest(title: &str, no_keyword: bool) -> Option<&str> {
+    no_keyword.then(|| title.strip_prefix("COMMENT ")).flatten()
+}
+
 pub(crate) fn org_link_close(text: &str) -> Option<usize> {
     let mut close = text.find("]]")?;
     while text.as_bytes().get(close + 2) == Some(&b']') {
@@ -3528,14 +3532,11 @@ pub(crate) fn bare_url_len(text: &str) -> Option<usize> {
 
 // The observer measures scan work in regressions; normal rendering erases it.
 fn bare_url_len_with_work(text: &str, mut visited: impl FnMut(usize)) -> Option<usize> {
-    let scheme = if text.starts_with("https://") {
-        8
-    } else if text.starts_with("http://") {
-        7
-    } else {
-        return None;
-    };
-    let mut end = text[scheme..]
+    let rest = text
+        .strip_prefix("https://")
+        .or_else(|| text.strip_prefix("http://"))?;
+    let scheme = text.len() - rest.len();
+    let mut end = rest
         .find(|ch: char| {
             visited(ch.len_utf8());
             ch.is_whitespace() || matches!(ch, '<' | '>' | '"' | '|' | '`')
@@ -5329,7 +5330,8 @@ fn render_drawer_line_into<const MAPPED: bool, E>(
             }
         }
     }
-    if let Some(rest) = trimmed.strip_prefix("CLOCK:") {
+    const CLOCK: &str = "CLOCK:";
+    if let Some(rest) = trimmed.strip_prefix(CLOCK) {
         provenance::appearance_if::<MAPPED>(
             out,
             runs,
@@ -5339,10 +5341,10 @@ fn render_drawer_line_into<const MAPPED: bool, E>(
                 PROPERTY_KEY_COLOR.ansi
             },
         );
-        provenance::copy_if::<MAPPED>(out, runs, "CLOCK:", offset + leading);
+        provenance::copy_if::<MAPPED>(out, runs, CLOCK, offset + leading);
         provenance::appearance_if::<MAPPED>(out, runs, "\x1b[0m");
         return value(
-            (rest, offset + leading + 6),
+            (rest, offset + leading + CLOCK.len()),
             if drawer.logbook {
                 LOGBOOK_ENTRY_COLOR.ansi
             } else {
@@ -8377,8 +8379,9 @@ fn render_reference_with_budget<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
                 provenance::decoration_if::<MAPPED>(&mut headline, &mut line_provenance, " ");
             }
             title_offset = Some(headline.len());
+            let comment_rest = comment_heading_rest(title, keyword.is_none());
             if keyword.is_none() {
-                if let Some(rest) = title.strip_prefix("COMMENT ") {
+                if let Some(rest) = comment_rest {
                     if color {
                         provenance::appearance_if::<MAPPED>(
                             &mut headline,
@@ -8409,7 +8412,7 @@ fn render_reference_with_budget<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
                         &mut headline,
                         &mut line_provenance,
                         rest,
-                        title_start + 8,
+                        title_start + title.len() - rest.len(),
                         inline,
                         color,
                         &labels,
@@ -8442,12 +8445,8 @@ fn render_reference_with_budget<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
                     &mut drawn,
                 );
             }
-            let mapped_title_start = title_start
-                + if keyword.is_none() && title.starts_with("COMMENT ") {
-                    8
-                } else {
-                    0
-                };
+            let mapped_title_start =
+                title_start + comment_rest.map_or(0, |rest| title.len() - rest.len());
             provenance::prefix_if::<MAPPED>(
                 &mut line_provenance,
                 title_offset.unwrap(),
