@@ -74,6 +74,7 @@ fn precedence_and_registered_declarations_are_deterministic() {
             &super::super::FUNDAMENTAL_MODE,
         ),
         ("script", "---\nanswer: 42\n", &super::super::YAML_MODE),
+        ("config.lock", "---\nkey: value\n", &super::super::YAML_MODE),
         (
             "page.md",
             "---\ntitle: Page\n---\n",
@@ -171,4 +172,21 @@ fn byte_probes_do_not_decode_the_middle_and_keep_utf8_edges() {
         mode_for_bytes(Path::new("script"), text.as_bytes()),
         &super::super::RUST_MODE
     );
+}
+
+#[test]
+fn license_extensions_retain_text_capabilities() {
+    let markdown = "# License\n\n[terms](https://example.org)\n";
+    let mode = mode_for_content(Path::new("LICENSE.md"), markdown);
+    assert_eq!(mode, &super::super::MARKDOWN_MODE);
+    let document = mode.document().unwrap();
+    assert_eq!(document.anchor_line(markdown, "#license"), Some(1));
+    assert!(mode
+        .prepare(markdown, Some(Path::new("LICENSE.md")))
+        .contains("[[https://example.org][terms]]"));
+    assert_eq!(
+        mode_for_content(Path::new("LICENSE.txt"), "terms\n"),
+        &super::super::TEXT_MODE
+    );
+    assert!(super::super::TEXT_MODE.comment_links().is_some());
 }

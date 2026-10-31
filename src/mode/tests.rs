@@ -695,148 +695,39 @@ fn the_loader_guard_catches_each_kind_of_violation() {
 #[test]
 fn file_type_icons_are_shared_by_listings_and_modes() {
     let cases = [
-        (
-            "main.go",
-            "",
-            faces::MODELINE_ICON_GO,
-            faces::DIRECTORY_ENTRY_GO,
-        ),
-        (
-            "go.mod",
-            "",
-            faces::MODELINE_ICON_GO,
-            faces::DIRECTORY_ENTRY_GO,
-        ),
-        (
-            "go.sum",
-            "",
-            faces::MODELINE_ICON_GO,
-            faces::DIRECTORY_ENTRY_GO,
-        ),
-        (
-            "flake.nix",
-            "",
-            faces::MODELINE_ICON_NIX,
-            faces::DIRECTORY_ENTRY_NIX,
-        ),
-        (
-            "Makefile",
-            "",
-            faces::MODELINE_ICON_MAKEFILE,
-            faces::DIRECTORY_ENTRY_MAKEFILE,
-        ),
-        (
-            "guide.md",
-            "",
-            faces::MODELINE_ICON_MARKDOWN,
-            faces::DIRECTORY_ENTRY_MARKDOWN,
-        ),
-        (
-            "flake.lock",
-            "",
-            faces::MODELINE_ICON_LOCK,
-            faces::DIRECTORY_ENTRY_LOCK,
-        ),
-        (
-            ".lock",
-            "",
-            faces::MODELINE_ICON_LOCK,
-            faces::DIRECTORY_ENTRY_LOCK,
-        ),
-        (
-            "LICENSE.md",
-            "",
-            faces::MODELINE_ICON_LICENSE,
-            faces::DIRECTORY_ENTRY_LICENSE,
-        ),
-        (
-            "LICENSE",
-            "",
-            faces::MODELINE_ICON_LICENSE,
-            faces::DIRECTORY_ENTRY_LICENSE,
-        ),
-        (
-            "script.sh",
-            "",
-            faces::MODELINE_ICON_BASH,
-            faces::DIRECTORY_ENTRY_BASH,
-        ),
-        (
-            "file.c",
-            "",
-            faces::MODELINE_ICON_C,
-            faces::DIRECTORY_ENTRY_C,
-        ),
-        (
-            "file.cpp",
-            "",
-            faces::MODELINE_ICON_CPP,
-            faces::DIRECTORY_ENTRY_CPP,
-        ),
-        (
-            "config.toml",
-            "",
-            faces::MODELINE_ICON_TOML,
-            faces::DIRECTORY_ENTRY_TOML,
-        ),
-        (
-            "data.json",
-            "",
-            faces::MODELINE_ICON_JSON,
-            faces::DIRECTORY_ENTRY_JSON,
-        ),
-        (
-            "file.py",
-            "",
-            faces::MODELINE_ICON_PYTHON,
-            faces::DIRECTORY_ENTRY_PYTHON,
-        ),
-        (
-            "photo.png",
-            "",
-            faces::MODELINE_ICON_IMAGE,
-            faces::DIRECTORY_ENTRY_IMAGE,
-        ),
-        (
-            "bundle.zip",
-            "",
-            faces::MODELINE_ICON_ARCHIVE,
-            faces::DIRECTORY_ENTRY_ARCHIVE,
-        ),
-        (
-            "paper.pdf",
-            "",
-            faces::MODELINE_ICON_PDF,
-            faces::DIRECTORY_ENTRY_PDF,
-        ),
-        (
-            "Dockerfile",
-            "󰡨",
-            faces::MODELINE_ICON_DOCKERFILE,
-            faces::DIRECTORY_ENTRY_DOCKERFILE,
-        ),
-        (
-            "style.css",
-            "",
-            faces::MODELINE_ICON_CSS,
-            faces::DIRECTORY_ENTRY_CSS,
-        ),
-        (
-            "index.html",
-            "",
-            faces::MODELINE_ICON_HTML,
-            faces::DIRECTORY_ENTRY_HTML,
-        ),
+        ("main.go", &GO_MODE),
+        ("go.mod", &GO_MODULE_MODE),
+        ("go.sum", &GO_MODULE_MODE),
+        ("flake.nix", &NIX_MODE),
+        ("Makefile", &MAKEFILE_MODE),
+        ("guide.md", &MARKDOWN_MODE),
+        ("flake.lock", &LOCK_MODE),
+        (".lock", &LOCK_MODE),
+        ("LICENSE.md", &MARKDOWN_MODE),
+        ("LICENSE.txt", &TEXT_MODE),
+        ("LICENSE", &LICENSE_MODE),
+        ("script.sh", &BASH_MODE),
+        ("file.c", &C_MODE),
+        ("file.cpp", &CPP_MODE),
+        ("config.toml", &TOML_MODE),
+        ("data.json", &JSON_MODE),
+        ("file.py", &PYTHON_MODE),
+        ("photo.png", &IMAGE_MODE),
+        ("bundle.zip", &ARCHIVE_MODE),
+        ("paper.pdf", &PDF_MODE),
+        ("Dockerfile", &DOCKERFILE_MODE),
+        ("style.css", &CSS_MODE),
+        ("index.html", &HTML_MODE),
     ];
-    for (name, glyph, modeline_face, listing_face) in cases {
+    for (name, expected) in cases {
         let path = Path::new(name);
         let mode = mode_for_content(path, b"ordinary text\n");
-        let icon = mode.icon();
+        assert_eq!(mode, expected, "{name}");
+        let icon = expected.icon();
         let listing = listing_icon(path, false);
-        assert_eq!((icon.glyph, icon.face), (glyph, modeline_face), "{name}");
         assert_eq!(
             (listing.glyph, listing.face),
-            (glyph, listing_face),
+            (icon.glyph, icon.listing),
             "{name}"
         );
     }

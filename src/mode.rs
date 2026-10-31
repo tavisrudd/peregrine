@@ -61,6 +61,8 @@ pub(crate) struct MajorMode {
     /// shadows the same key in a parent's map.
     pub(crate) keys: &'static [KeyBinding],
     icon: Option<Icon>,
+    /// Permit weak content signatures to override an ambiguous filename.
+    weak_content_detection: bool,
     document: Option<&'static dyn Document>,
     actions: Option<&'static dyn PreparedActionFacts>,
     elements: Option<&'static dyn Elements>,
@@ -108,6 +110,7 @@ impl MajorMode {
         close_on_departure: false,
         keys: &[],
         icon: None,
+        weak_content_detection: false,
         document: None,
         actions: None,
         elements: None,
@@ -1274,6 +1277,7 @@ pub(crate) static FUNDAMENTAL_MODE: MajorMode = MajorMode {
     name: Name::core("fundamental-mode"),
     label: "Fundamental",
     doc: Some("Raw text, with optional project tags lookup"),
+    weak_content_detection: true,
     xref_backends: Some(&[&Ctags]),
     row_projection: Some(&WrappedRows),
     keys: WINDOW_KEYS,
@@ -1286,166 +1290,41 @@ pub(crate) static FUNDAMENTAL_MODE: MajorMode = MajorMode {
     ..MajorMode::BASE
 };
 
-static NIX_MODE: MajorMode = MajorMode {
-    name: Name::core("nix-mode"),
-    label: "Nix",
-    doc: Some("Nix file as raw text"),
-    parent: Some(&FUNDAMENTAL_MODE),
-    icon: Some(Icon {
-        glyph: "",
-        face: faces::MODELINE_ICON_NIX,
-        listing: faces::DIRECTORY_ENTRY_NIX,
-    }),
-    ..MajorMode::BASE
-};
+// Icon-only modes share the same raw-text behavior and content-detection policy.
+macro_rules! raw_icon_modes {
+    ($( $id:ident, $name:literal, $label:literal, $doc:literal, $glyph:literal, $face:ident, $listing:ident; )*) => {
+        $(static $id: MajorMode = MajorMode {
+            name: Name::core($name),
+            label: $label,
+            doc: Some($doc),
+            parent: Some(&FUNDAMENTAL_MODE),
+            weak_content_detection: true,
+            icon: Some(Icon { glyph: $glyph, face: faces::$face, listing: faces::$listing }),
+            ..MajorMode::BASE
+        };)*
+    };
+}
 
-static MAKEFILE_MODE: MajorMode = MajorMode {
-    name: Name::core("makefile-mode"),
-    label: "Makefile",
-    doc: Some("Makefile file as raw text"),
-    parent: Some(&FUNDAMENTAL_MODE),
-    icon: Some(Icon {
-        glyph: "",
-        face: faces::MODELINE_ICON_MAKEFILE,
-        listing: faces::DIRECTORY_ENTRY_MAKEFILE,
-    }),
-    ..MajorMode::BASE
-};
-
-static LOCK_MODE: MajorMode = MajorMode {
-    name: Name::core("lock-mode"),
-    label: "Lock",
-    doc: Some("Lock file as raw text"),
-    parent: Some(&FUNDAMENTAL_MODE),
-    icon: Some(Icon {
-        glyph: "",
-        face: faces::MODELINE_ICON_LOCK,
-        listing: faces::DIRECTORY_ENTRY_LOCK,
-    }),
-    ..MajorMode::BASE
-};
-
-static LICENSE_MODE: MajorMode = MajorMode {
-    name: Name::core("license-mode"),
-    label: "License",
-    doc: Some("License file as raw text"),
-    parent: Some(&FUNDAMENTAL_MODE),
-    icon: Some(Icon {
-        glyph: "",
-        face: faces::MODELINE_ICON_LICENSE,
-        listing: faces::DIRECTORY_ENTRY_LICENSE,
-    }),
-    ..MajorMode::BASE
-};
-
-static IMAGE_MODE: MajorMode = MajorMode {
-    name: Name::core("image-mode"),
-    label: "Image",
-    doc: Some("Image file as raw text"),
-    parent: Some(&FUNDAMENTAL_MODE),
-    icon: Some(Icon {
-        glyph: "",
-        face: faces::MODELINE_ICON_IMAGE,
-        listing: faces::DIRECTORY_ENTRY_IMAGE,
-    }),
-    ..MajorMode::BASE
-};
-
-static ARCHIVE_MODE: MajorMode = MajorMode {
-    name: Name::core("archive-mode"),
-    label: "Archive",
-    doc: Some("Archive file as raw text"),
-    parent: Some(&FUNDAMENTAL_MODE),
-    icon: Some(Icon {
-        glyph: "",
-        face: faces::MODELINE_ICON_ARCHIVE,
-        listing: faces::DIRECTORY_ENTRY_ARCHIVE,
-    }),
-    ..MajorMode::BASE
-};
-
-static PDF_MODE: MajorMode = MajorMode {
-    name: Name::core("pdf-mode"),
-    label: "PDF",
-    doc: Some("PDF file as raw text"),
-    parent: Some(&FUNDAMENTAL_MODE),
-    icon: Some(Icon {
-        glyph: "",
-        face: faces::MODELINE_ICON_PDF,
-        listing: faces::DIRECTORY_ENTRY_PDF,
-    }),
-    ..MajorMode::BASE
-};
-
-static DOCKERFILE_MODE: MajorMode = MajorMode {
-    name: Name::core("dockerfile-mode"),
-    label: "Dockerfile",
-    doc: Some("Dockerfile file as raw text"),
-    parent: Some(&FUNDAMENTAL_MODE),
-    icon: Some(Icon {
-        glyph: "󰡨",
-        face: faces::MODELINE_ICON_DOCKERFILE,
-        listing: faces::DIRECTORY_ENTRY_DOCKERFILE,
-    }),
-    ..MajorMode::BASE
-};
-
-static CSS_MODE: MajorMode = MajorMode {
-    name: Name::core("css-mode"),
-    label: "CSS",
-    doc: Some("CSS file as raw text"),
-    parent: Some(&FUNDAMENTAL_MODE),
-    icon: Some(Icon {
-        glyph: "",
-        face: faces::MODELINE_ICON_CSS,
-        listing: faces::DIRECTORY_ENTRY_CSS,
-    }),
-    ..MajorMode::BASE
-};
-
-static HTML_MODE: MajorMode = MajorMode {
-    name: Name::core("html-mode"),
-    label: "HTML",
-    doc: Some("HTML file as raw text"),
-    parent: Some(&FUNDAMENTAL_MODE),
-    icon: Some(Icon {
-        glyph: "",
-        face: faces::MODELINE_ICON_HTML,
-        listing: faces::DIRECTORY_ENTRY_HTML,
-    }),
-    ..MajorMode::BASE
-};
-
-static CPP_MODE: MajorMode = MajorMode {
-    name: Name::core("cpp-mode"),
-    label: "C++",
-    doc: Some("C++ file as raw text"),
-    parent: Some(&FUNDAMENTAL_MODE),
-    icon: Some(Icon {
-        glyph: "",
-        face: faces::MODELINE_ICON_CPP,
-        listing: faces::DIRECTORY_ENTRY_CPP,
-    }),
-    ..MajorMode::BASE
-};
-
-static GO_MODULE_MODE: MajorMode = MajorMode {
-    name: Name::core("go-module-mode"),
-    label: "Go module",
-    doc: Some("Go module file as raw text"),
-    parent: Some(&FUNDAMENTAL_MODE),
-    icon: Some(Icon {
-        glyph: "",
-        face: faces::MODELINE_ICON_GO,
-        listing: faces::DIRECTORY_ENTRY_GO,
-    }),
-    ..MajorMode::BASE
-};
+raw_icon_modes! {
+    NIX_MODE, "nix-mode", "Nix", "Nix file as raw text", "", MODELINE_ICON_NIX, DIRECTORY_ENTRY_NIX;
+    MAKEFILE_MODE, "makefile-mode", "Makefile", "Makefile file as raw text", "", MODELINE_ICON_MAKEFILE, DIRECTORY_ENTRY_MAKEFILE;
+    LOCK_MODE, "lock-mode", "Lock", "Lock file as raw text", "", MODELINE_ICON_LOCK, DIRECTORY_ENTRY_LOCK;
+    LICENSE_MODE, "license-mode", "License", "License file as raw text", "", MODELINE_ICON_LICENSE, DIRECTORY_ENTRY_LICENSE;
+    IMAGE_MODE, "image-mode", "Image", "Image file as raw text", "", MODELINE_ICON_IMAGE, DIRECTORY_ENTRY_IMAGE;
+    ARCHIVE_MODE, "archive-mode", "Archive", "Archive file as raw text", "", MODELINE_ICON_ARCHIVE, DIRECTORY_ENTRY_ARCHIVE;
+    PDF_MODE, "pdf-mode", "PDF", "PDF file as raw text", "", MODELINE_ICON_PDF, DIRECTORY_ENTRY_PDF;
+    DOCKERFILE_MODE, "dockerfile-mode", "Dockerfile", "Dockerfile file as raw text", "󰡨", MODELINE_ICON_DOCKERFILE, DIRECTORY_ENTRY_DOCKERFILE;
+    CSS_MODE, "css-mode", "CSS", "CSS file as raw text", "", MODELINE_ICON_CSS, DIRECTORY_ENTRY_CSS;
+    HTML_MODE, "html-mode", "HTML", "HTML file as raw text", "", MODELINE_ICON_HTML, DIRECTORY_ENTRY_HTML;
+    CPP_MODE, "cpp-mode", "C++", "C++ file as raw text", "", MODELINE_ICON_CPP, DIRECTORY_ENTRY_CPP;
+    GO_MODULE_MODE, "go-module-mode", "Go module", "Go module file as raw text", "", MODELINE_ICON_GO, DIRECTORY_ENTRY_GO;
+}
 
 pub(crate) static TEXT_MODE: MajorMode = MajorMode {
     name: Name::core("text-mode"),
     label: "Text",
     doc: Some("Raw text, as prose"),
+    weak_content_detection: true,
     parent: Some(&FUNDAMENTAL_MODE),
     comment_links: Some(&CommonCommentLinks),
     ..MajorMode::BASE
@@ -1465,6 +1344,7 @@ pub(crate) static CONF_MODE: MajorMode = MajorMode {
     name: Name::core("conf-mode"),
     label: "Config",
     doc: Some("Configuration text with format-specific or generic highlighting"),
+    weak_content_detection: true,
     parent: Some(&FUNDAMENTAL_MODE),
     highlight: Some(&ConfigHighlight),
     comment_links: Some(&CommonCommentLinks),
@@ -2174,8 +2054,6 @@ static RULES: &[(Pattern, &MajorMode)] = &[
     (Pattern::Name("makefile"), &MAKEFILE_MODE),
     (Pattern::Name("GNUmakefile"), &MAKEFILE_MODE),
     (Pattern::Name("LICENSE"), &LICENSE_MODE),
-    (Pattern::Name("LICENSE.txt"), &LICENSE_MODE),
-    (Pattern::Name("LICENSE.md"), &LICENSE_MODE),
     (Pattern::Name("Dockerfile"), &DOCKERFILE_MODE),
     (Pattern::Name("go.mod"), &GO_MODULE_MODE),
     (Pattern::Name("go.sum"), &GO_MODULE_MODE),

@@ -155,10 +155,7 @@ fn shebang(head: &str) -> Option<&'static MajorMode> {
 
 fn magic(head: &str, filename: &MajorMode) -> Option<&'static MajorMode> {
     let head = head.trim_start_matches('\u{feff}').trim_start();
-    let ambiguous = matches!(
-        filename.name.local,
-        "fundamental-mode" | "text-mode" | "conf-mode"
-    );
+    let ambiguous = filename.weak_content_detection;
     if head.starts_with("%YAML ")
         || ambiguous && (head.starts_with("---\n") || head.starts_with("---\r\n"))
     {

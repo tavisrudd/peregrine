@@ -2103,7 +2103,9 @@ empty, and now shows as it is. Connected
 branches and mode-loader icons are prepared with the summary on a worker; theme
 changes invalidate their styled projection. File rules select the same mode icon
 for listings and the modeline; lightweight raw-text modes carry icons for file
-types without a specialised text mode. The shared tree painter accepts
+types without a specialised text mode. These icon-only modes allow weak content
+signatures to select a specialised mode; Markdown and text extensions retain
+their ordinary capabilities on LICENSE files. The shared tree painter accepts
 selection presentation options and keeps its ordinary document/source defaults.
 
 An auxiliary host currently resolves cold targets through the loader rather than
