@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C697
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C687 discovery
 :CREATED_BY: opus-5.5-medium
@@ -24,6 +24,9 @@ CLOCK: [2026-10-21 Wed 18:00]--[2026-10-21 Wed 18:01] => 0:01
 - Clock-out [2026-10-21 Wed 18:01]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Card state TODO → STARTED [2026-10-30 Fri 23:10]
+  Agent: opus-5.5-medium
+  Session-ID: 51fc7eb2-4cdb-4279-9efc-dab7a939b919
 :END:
 #+title: C697 — Picker release trims only glibc's heap under mimalloc
 #+date: 2026-10-19

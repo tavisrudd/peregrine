@@ -45,7 +45,6 @@ The user requested C979 (2026-10-30), the rename to peregrine, which runs in
 a quiet window, and C980, which moves stable benchmark fixtures to the main
 disk and lands first.
 
-- [[file:../C983/index.org][C983 — Derive keyword slice lengths from named constants]]
 
 
 ** 1. Real bugs
@@ -78,10 +77,8 @@ Duplication found by the code volume audit of 2026-10-27 comes first,
 lowest risk to highest.
 
 
-- [[file:../C798/index.org][C798]] — Source-facts allocation test fails in release test builds.
 - [[file:../C799/index.org][C799]] — Frozen viewport-corpus parser test for release test builds.
 - [[file:../C978/index.org][C978]] — Rendering reads a theme snapshot instead of the global theme pointer.
-- [[file:../C697/index.org][C697]] — Picker release trims only glibc's heap under mimalloc.
 - [[file:../C717/index.org][C717]] — Directory projection walks: stop at marked ancestors, descend for the selected path.
 - [[file:../C714/index.org][C714]] — Directory query path rebuilding per keystroke.
 - [[file:../C718/index.org][C718]] — Small per-frame lookup costs in the matcher, palette and source rows.

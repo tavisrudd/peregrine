@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C983
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-10-30, after the C979 rename broke two hard-coded keyword lengths
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 0c099097-862c-47d5-8231-ea0c1ca4ded6
 :ID: org:01a18e7e-db86-7083-a031-75c745314fb6
 :ADDED: [2026-10-30 Fri 13:27]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-30 Fri 23:10]
+  Agent: opus-5.5-medium
+  Session-ID: 51fc7eb2-4cdb-4279-9efc-dab7a939b919
 :END:
 #+title: C983 — Derive keyword slice lengths from named constants
 #+date: 2026-10-30
