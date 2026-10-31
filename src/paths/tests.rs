@@ -422,3 +422,32 @@ fn git_config_candidates_preserve_empty_variables_and_home_fallback() {
         );
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn passwd_lookup_grows_and_rejects_null_results_and_directories() {
+    let mut attempts = 0;
+    let home = super::passwd_home(|entry, buffer, found| {
+        attempts += 1;
+        if attempts == 1 {
+            return libc::ERANGE;
+        }
+        let bytes = b"/account/home\0";
+        for (slot, byte) in buffer.iter_mut().zip(bytes) {
+            *slot = *byte as libc::c_char;
+        }
+        entry.pw_dir = buffer.as_mut_ptr();
+        *found = entry;
+        0
+    });
+    assert_eq!(attempts, 2);
+    assert_eq!(home, Some(PathBuf::from("/account/home")));
+    assert_eq!(super::passwd_home(|_, _, _| 0), None);
+    assert_eq!(
+        super::passwd_home(|entry, _, found| {
+            *found = entry;
+            0
+        }),
+        None
+    );
+}

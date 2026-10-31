@@ -66,6 +66,76 @@ pub(crate) fn home_dir() -> Option<std::borrow::Cow<'static, Path>> {
     }
 }
 
+/// Look up a named account without consulting the process environment.
+#[cfg(unix)]
+pub(crate) fn passwd_home_by_name(user: &str) -> Option<PathBuf> {
+    let name = std::ffi::CString::new(user).ok()?;
+    passwd_home(|entry, buffer, found| {
+        // SAFETY: all output pointers refer to live storage for this call.
+        unsafe {
+            libc::getpwnam_r(
+                name.as_ptr(),
+                entry,
+                buffer.as_mut_ptr(),
+                buffer.len(),
+                found,
+            )
+        }
+    })
+}
+
+/// Look up the current account without consulting the process environment.
+#[cfg(unix)]
+pub(crate) fn passwd_current_home() -> Option<PathBuf> {
+    passwd_home(|entry, buffer, found| {
+        // SAFETY: all output pointers refer to live storage for this call.
+        unsafe {
+            libc::getpwuid_r(
+                libc::getuid(),
+                entry,
+                buffer.as_mut_ptr(),
+                buffer.len(),
+                found,
+            )
+        }
+    })
+    .filter(|path| !path.as_os_str().is_empty())
+}
+
+#[cfg(not(unix))]
+pub(crate) fn passwd_current_home() -> Option<PathBuf> {
+    None
+}
+
+#[cfg(unix)]
+fn passwd_home(
+    mut lookup: impl FnMut(
+        &mut libc::passwd,
+        &mut [libc::c_char],
+        &mut *mut libc::passwd,
+    ) -> libc::c_int,
+) -> Option<PathBuf> {
+    use std::os::unix::ffi::OsStringExt;
+    let mut buffer = vec![0 as libc::c_char; 4096];
+    loop {
+        // SAFETY: passwd consists of pointers and integers and is an output parameter.
+        let mut entry: libc::passwd = unsafe { std::mem::zeroed() };
+        let mut found = std::ptr::null_mut();
+        let status = lookup(&mut entry, &mut buffer, &mut found);
+        if status == libc::ERANGE && buffer.len() < 1 << 20 {
+            buffer.resize(buffer.len() * 2, 0);
+            continue;
+        }
+        if status != 0 || found.is_null() || entry.pw_dir.is_null() {
+            return None;
+        }
+        // SAFETY: successful passwd lookups provide a NUL-terminated directory
+        // in the live buffer. Copy its bytes before dropping the buffer.
+        let directory = unsafe { std::ffi::CStr::from_ptr(entry.pw_dir) }.to_bytes();
+        return Some(PathBuf::from(OsString::from_vec(directory.to_vec())));
+    }
+}
+
 pub(crate) const JUNK_DIRECTORIES: &[&str] = &[
     ".git",
     "__pycache__",

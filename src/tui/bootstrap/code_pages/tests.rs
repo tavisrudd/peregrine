@@ -97,3 +97,22 @@ fn population_runs_off_the_caller_and_cancels_between_bounded_chunks() {
         Err("cancelled".to_owned())
     );
 }
+
+#[test]
+fn null_program_headers_are_rejected() {
+    // SAFETY: zeroed loader metadata is valid for this synthetic callback;
+    // its name points to a live empty C string and its headers are null.
+    let mut info: libc::dl_phdr_info = unsafe { std::mem::zeroed() };
+    let name = c"";
+    info.dlpi_name = name.as_ptr();
+    let mut walk = MappingWalk {
+        page: 4096,
+        ranges: Vec::new(),
+        found: false,
+        invalid: false,
+    };
+    // SAFETY: both pointers remain valid for the synchronous callback.
+    let result = unsafe { collect(&mut info, 0, (&mut walk as *mut MappingWalk).cast()) };
+    assert_eq!(result, 1);
+    assert!(walk.found && walk.invalid && walk.ranges.is_empty());
+}

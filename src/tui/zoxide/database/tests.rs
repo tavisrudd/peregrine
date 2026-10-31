@@ -444,7 +444,7 @@ fn startup_capture_defers_policy_to_the_loading_worker() {
 #[cfg(unix)]
 #[test]
 fn account_home_reads_the_password_database() {
-    let home = account_home().expect("the test account has a home directory");
+    let home = crate::paths::passwd_current_home().expect("the test account has a home directory");
     assert!(home.is_absolute(), "{}", home.display());
 }
 

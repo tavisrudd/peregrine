@@ -103,6 +103,10 @@ unsafe extern "C" fn collect(
         return 0;
     }
     walk.found = true;
+    if info.dlpi_phdr.is_null() {
+        walk.invalid = true;
+        return 1;
+    }
     // SAFETY: the loader provides exactly dlpi_phnum valid program headers.
     let headers = unsafe { std::slice::from_raw_parts(info.dlpi_phdr, info.dlpi_phnum as usize) };
     for header in headers {

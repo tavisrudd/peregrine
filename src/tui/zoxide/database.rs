@@ -72,7 +72,7 @@ impl Settings {
 
     fn policy(&self) -> &Policy {
         self.policy
-            .get_or_init(|| Policy::derive(&self.environment, account_home))
+            .get_or_init(|| Policy::derive(&self.environment, crate::paths::passwd_current_home))
     }
 
     /// Read from the raw capture, so acceptance on the UI thread derives nothing.
@@ -293,47 +293,6 @@ fn home(
         .or_else(|| cfg!(windows).then_some(environment[8].as_ref()).flatten())
         .map(PathBuf::from)
         .or_else(account_home)
-}
-
-/// The account's home directory from the password database, as zoxide's home
-/// lookup uses when HOME is unset or empty.
-#[cfg(unix)]
-fn account_home() -> Option<PathBuf> {
-    use std::os::unix::ffi::OsStringExt;
-    let mut buffer = vec![0 as libc::c_char; 4096];
-    loop {
-        // SAFETY: an all-zero passwd is a valid out-parameter of plain pointers
-        // and integers; getpwuid_r fills it with pointers into `buffer`.
-        let mut entry: libc::passwd = unsafe { std::mem::zeroed() };
-        let mut found = std::ptr::null_mut();
-        // SAFETY: every pointer is valid for the call and `buffer.len()` is its
-        // exact capacity. getpwuid_r is the reentrant form.
-        let status = unsafe {
-            libc::getpwuid_r(
-                libc::getuid(),
-                &mut entry,
-                buffer.as_mut_ptr(),
-                buffer.len(),
-                &mut found,
-            )
-        };
-        if status == libc::ERANGE && buffer.len() < 1 << 20 {
-            buffer.resize(buffer.len() * 2, 0);
-            continue;
-        }
-        if status != 0 || found.is_null() || entry.pw_dir.is_null() {
-            return None;
-        }
-        // SAFETY: on success pw_dir is a NUL-terminated string inside `buffer`,
-        // which outlives this borrow.
-        let directory = unsafe { std::ffi::CStr::from_ptr(entry.pw_dir) }.to_bytes();
-        return (!directory.is_empty())
-            .then(|| PathBuf::from(OsString::from_vec(directory.to_vec())));
-    }
-}
-#[cfg(not(unix))]
-fn account_home() -> Option<PathBuf> {
-    None
 }
 
 fn compile_excludes(

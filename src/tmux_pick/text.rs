@@ -60,31 +60,9 @@ fn user_home(user: &str) -> Option<String> {
     if user.is_empty() {
         return std::env::var("HOME").ok();
     }
-    let name = std::ffi::CString::new(user).ok()?;
-    let mut storage = vec![0u8; 64 * 1024];
-    let mut entry = std::mem::MaybeUninit::<libc::passwd>::uninit();
-    let mut found = std::ptr::null_mut();
-    // getpwnam_r writes only into the supplied entry and live scratch buffer.
-    // The returned directory is copied before either storage owner is dropped.
-    unsafe {
-        if libc::getpwnam_r(
-            name.as_ptr(),
-            entry.as_mut_ptr(),
-            storage.as_mut_ptr().cast(),
-            storage.len(),
-            &mut found,
-        ) != 0
-            || found.is_null()
-        {
-            return None;
-        }
-        Some(
-            std::ffi::CStr::from_ptr((*found).pw_dir)
-                .to_str()
-                .ok()?
-                .to_owned(),
-        )
-    }
+    crate::paths::passwd_home_by_name(user)?
+        .to_str()
+        .map(str::to_owned)
 }
 
 pub(super) fn expanded_seed(token: &str) -> String {
