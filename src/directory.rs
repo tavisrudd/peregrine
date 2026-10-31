@@ -411,6 +411,35 @@ impl Facts {
         self.nodes[entry].kind
     }
 
+    /// Resolve a raw path through the snapshot's contiguous child ranges.
+    fn find_path(&self, path: &Path, permit: &WorkerPermit) -> Result<Option<usize>, String> {
+        use std::{os::unix::ffi::OsStrExt, path::Component};
+        let Ok(relative) = path.strip_prefix(&self.root) else {
+            return Ok(None);
+        };
+        let mut entry = 0;
+        for component in relative.components() {
+            let name = match component {
+                Component::Normal(name) => name.as_bytes(),
+                Component::CurDir => continue,
+                _ => return Ok(None),
+            };
+            let mut found = None;
+            for child in self.nodes[entry].children() {
+                permit.check()?;
+                if self.names[self.nodes[child].name()] == *name {
+                    found = Some(child);
+                    break;
+                }
+            }
+            let Some(child) = found else {
+                return Ok(None);
+            };
+            entry = child;
+        }
+        Ok(Some(entry))
+    }
+
     /// Raw, unambiguous activation identity, reconstructed only when needed.
     pub(crate) fn path(&self, entry: usize) -> PathBuf {
         use std::os::unix::ffi::OsStrExt;

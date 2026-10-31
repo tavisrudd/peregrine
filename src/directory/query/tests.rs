@@ -565,6 +565,117 @@ fn empty_and_whitespace_file_queries_preserve_content_eligibility_and_ranges() {
 }
 
 #[test]
+fn content_hits_keep_nested_identity_and_byte_order() {
+    let tree = super::super::tests::Tree::new();
+    let dir = tree.0.join("nested-é");
+    std::fs::create_dir(&dir).unwrap();
+    let path = dir.join("odd-é.rs");
+    std::fs::write(&path, "needle first\nneedle second\n").unwrap();
+    let permit = WorkerPermit::for_test();
+    let facts = Facts::scan(
+        &tree.0,
+        super::super::Policy::default(),
+        super::super::Limits::default(),
+        &permit,
+    )
+    .unwrap();
+    let prepared = facts
+        .prepare_query_view(
+            &DirectoryQuery::parse("# needle"),
+            ContentScope::Line,
+            true,
+            &permit,
+        )
+        .unwrap();
+    assert!(!prepared.partial);
+    assert_eq!(prepared.content.len(), 2);
+    assert!(prepared.content.iter().all(|hit| hit.path == path));
+    assert!(prepared.content[0].byte < prepared.content[1].byte);
+    let entry = prepared
+        .matches
+        .iter()
+        .position(|matched| *matched)
+        .unwrap();
+    assert_eq!(facts.path(entry), path);
+    assert_eq!(prepared.content_ranges[entry], 0..2);
+}
+
+#[test]
+fn descent_compares_raw_filename_bytes() {
+    let mut facts = flat_facts(1);
+    let name = facts.nodes[1].name();
+    facts.names[name.start] = 0xff;
+    let path = facts.path(1);
+    assert_eq!(
+        facts.find_path(&path, &WorkerPermit::for_test()).unwrap(),
+        Some(1)
+    );
+}
+
+#[test]
+fn content_hit_without_snapshot_identity_marks_partial() {
+    let tree = super::super::tests::Tree::new();
+    tree.file("known.rs");
+    std::fs::write(tree.0.join("known.rs"), "needle\n").unwrap();
+    let permit = WorkerPermit::for_test();
+    let facts = Facts::scan(
+        &tree.0,
+        super::super::Policy::default(),
+        super::super::Limits::default(),
+        &permit,
+    )
+    .unwrap();
+    tree.file("later.rs");
+    std::fs::write(tree.0.join("later.rs"), "needle\n").unwrap();
+    let prepared = facts
+        .prepare_query_view(
+            &DirectoryQuery::parse("# needle"),
+            ContentScope::Line,
+            false,
+            &permit,
+        )
+        .unwrap();
+    assert!(prepared.partial);
+    assert_eq!(
+        prepared.matches.iter().filter(|matched| **matched).count(),
+        1
+    );
+    assert_eq!(prepared.content.len(), 1);
+}
+
+#[test]
+fn content_query_non_hits_do_not_allocate_per_entry() {
+    let tree = super::super::tests::Tree::new();
+    tree.file("entry-0000.rs");
+    std::fs::write(tree.0.join("entry-0000.rs"), "needle\n").unwrap();
+    let permit = WorkerPermit::for_test();
+    let query = DirectoryQuery::parse("# needle");
+    let measure = |entries| {
+        let mut facts = flat_facts(entries);
+        facts.root = tree.0.clone();
+        let mut prepared = facts
+            .prepare_query_view(&query, ContentScope::Line, false, &permit)
+            .unwrap();
+        assert_eq!(
+            prepared.matches.iter().filter(|matched| **matched).count(),
+            1
+        );
+        assert!(!prepared.partial);
+        let matcher = Orderless::from_query(&query.files, QueryOptions::PATH);
+        let mut scratch = Scratch::default();
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            facts
+                .match_entries(&matcher, true, true, &mut prepared, &mut scratch, &permit)
+                .unwrap();
+        });
+        allocations
+    };
+    for entries in [200, 400] {
+        assert_eq!(measure(entries), 0, "non-hit entries must not allocate");
+    }
+}
+
+#[test]
 fn raw_identity_survives_display_sanitization() {
     let path = PathBuf::from(OsString::from_vec(b"/base/odd:\xff\n\x1b.rs".to_vec()));
     let candidate = candidate_for(path.clone(), None, path.to_string_lossy().into_owned());

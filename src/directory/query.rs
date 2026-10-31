@@ -11,7 +11,6 @@ use crate::{
     worker::WorkerPermit,
 };
 use std::{
-    collections::HashMap,
     ops::Range,
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
@@ -376,7 +375,7 @@ impl Facts {
             return Err(matcher.errors().join("; "));
         }
         let mut partial = self.partial();
-        let mut content = match &query.content {
+        let content = match &query.content {
             ContentQuery::Active(predicate) => {
                 let search = if occurrences {
                     content::search_occurrences
@@ -392,11 +391,7 @@ impl Facts {
                     permit,
                 )?;
                 partial |= hits.partial;
-                let mut grouped = HashMap::<_, Vec<ContentMatch>>::new();
-                for hit in hits.matches {
-                    grouped.entry(hit.path.clone()).or_default().push(hit);
-                }
-                Some(grouped)
+                Some(hits.matches)
             }
             ContentQuery::Absent | ContentQuery::Pending => None,
         };
@@ -415,12 +410,36 @@ impl Facts {
             partial,
             scope: matches!(query.content, ContentQuery::Active(_)).then_some(scope),
         };
+        if let Some(hits) = content {
+            let mut resolved = Vec::with_capacity(hits.len());
+            for hit in hits {
+                let entry = self.find_path(&hit.path, permit)?;
+                match entry {
+                    Some(entry)
+                        if matches!(self.kind(entry), EntryKind::File | EntryKind::Symlink) =>
+                    {
+                        resolved.push((entry, hit));
+                    }
+                    _ => prepared.partial = true,
+                }
+            }
+            resolved.sort_unstable_by_key(|(entry, hit)| (*entry, hit.byte));
+            for (entry, hit) in resolved {
+                let start = prepared.content.len();
+                let range = &mut prepared.content_ranges[entry];
+                if range.start == range.end {
+                    range.start = start;
+                }
+                prepared.content.push(hit);
+                range.end = prepared.content.len();
+            }
+        }
         SCRATCH.with(|cell| {
             let mut scratch = cell.take();
             let result = self.match_entries(
                 &matcher,
                 query.files.groups.is_empty(),
-                &mut content,
+                matches!(query.content, ContentQuery::Active(_)),
                 &mut prepared,
                 &mut scratch,
                 permit,
@@ -433,9 +452,6 @@ impl Facts {
             cell.replace(scratch);
             result
         })?;
-        // Discovery and rg listing have independent bounds. A content hit that
-        // has no accepted tree identity must remain visibly incomplete.
-        prepared.partial |= content.as_ref().is_some_and(|hits| !hits.is_empty());
         Ok(prepared)
     }
 
@@ -445,7 +461,7 @@ impl Facts {
         &self,
         matcher: &Orderless,
         all_paths: bool,
-        content: &mut Option<HashMap<PathBuf, Vec<ContentMatch>>>,
+        has_content: bool,
         prepared: &mut QueryFacts,
         scratch: &mut Scratch,
         permit: &WorkerPermit,
@@ -472,17 +488,8 @@ impl Facts {
         }
         for entry in 1..self.len() {
             permit.check()?;
-            if let Some(hits) = content.as_mut() {
-                if !matches!(self.kind(entry), EntryKind::File | EntryKind::Symlink) {
-                    continue;
-                }
-                let Some(mut group) = hits.remove(&self.path(entry)) else {
-                    continue;
-                };
-                group.sort_unstable_by_key(|hit| hit.byte);
-                let start = prepared.content.len();
-                prepared.content.extend(group);
-                prepared.content_ranges[entry] = start..prepared.content.len();
+            if has_content && prepared.content_ranges[entry].is_empty() {
+                continue;
             }
             // With no file predicate there can be no path paint spans. Keep
             // content eligibility above, without constructing every path label
