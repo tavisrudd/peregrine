@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C990
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Unsafe reduction survey C985, 2026-10-30
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,35 @@
 :ID: org:01a190a7-f2d5-752c-afd6-cb929607993d
 :ADDED: [2026-10-30 Fri 23:31]
 :END:
+:CLOCK:
+CLOCK: [2026-10-31 Sat 09:32]--[2026-10-31 Sat 09:32] => 0:00
+CLOCK: [2026-10-31 Sat 09:32]--[2026-10-31 Sat 10:15] => 0:43
+CLOCK: [2026-10-31 Sat 10:24]--[2026-10-31 Sat 11:44] => 1:20
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-31 Sat 09:11]
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
+- Clock-in [2026-10-31 Sat 09:32]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a192bb-af80-7771-ba03-d51304f939c8
+- Clock-out [2026-10-31 Sat 09:32]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a192bb-af80-7771-ba03-d51304f939c8
+- Clock-in [2026-10-31 Sat 09:32]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a192bb-af80-7771-ba03-d51304f939c8
+- Clock-out [2026-10-31 Sat 10:15]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a192bb-af80-7771-ba03-d51304f939c8
+- Clock-in [2026-10-31 Sat 10:24]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a192fc-9422-7042-827d-ed44e0f526aa
+- Clock-out [2026-10-31 Sat 11:44]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a192fc-9422-7042-827d-ed44e0f526aa
+- Card state STARTED → DONE [2026-10-31 Sat 11:56]
+  Note: e9604051 371f60bf 273261e8; rustix process control, exit/stop race fixed
   Agent: opus-5.5-medium
   Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
 :END:
@@ -70,22 +97,22 @@ No new package, event/thread/time features, termios conversion, passwd
 lookup or removal of required pre_exec boundaries.
 
 Done when:
-- [ ] Replace native worker.rs:530,555,572,605,640; worker/pool.rs:425,439;
+- [X] Replace native worker.rs:530,555,572,605,640; worker/pool.rs:425,439;
   wake.rs:316; external.rs:271; terminal_session.rs:229,315; loading.rs:378.
   Use typed process kill/wait/priority and fs fgetxattr calls, preserving
   WNOWAIT and error policies. Retain the WASIX positive-PID libc kill branch.
-- [ ] Child fixtures cover unreaped group ownership, exit status, stopped-child
+- [X] Child fixtures cover unreaped group ownership, exit status, stopped-child
   resume, cancellation and cleanup. Priority tests distinguish valid -1 from
   errors; xattr tests cover absent/invalid origin data. Signal wake remains
   async-signal-safe and allocation-free.
-- [ ] cargo fmt --check, guarded workspace clippy with -D warnings and
+- [X] cargo fmt --check, guarded workspace clippy with -D warnings and
   focused tests for each changed behavior pass. The finished branch tip
   passes guarded workspace tests; affected docs describe current behavior.
-- [ ] scripts/bench_fast.py passes the affected path with interleaved A/A
+- [X] scripts/bench_fast.py passes the affected path with interleaved A/A
   null and output/completion checks. Changed warm loops retain
   count_allocations coverage; record meaningful results and limitations.
 
-- [ ] Relevant terminal input, handoff and presentation behavior passes
+- [X] Relevant terminal input, handoff and presentation behavior passes
   private-tmux checks at 100 and 54 columns with screen text and opened
   screenshots, per docs/context/ui-testing.org.
 
@@ -94,33 +121,100 @@ A wrapper changes wait/error semantics, the fork needs modification, a new
 package appears or signal safety cannot be justified for the chosen backend.
 Keep the documented WASIX libc exception.
 
-* TODO Process control through rustix instead of libc
+* DONE Process control through rustix instead of libc
 :PROPERTIES:
 :ID: org:01a190a7-f2d5-752c-afd6-cb8fbf9ae54c
 :ADDED: [2026-10-30 Fri 23:31]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 10:15] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a192bb-af80-7771-ba03-d51304f939c8
+:END:
+** Plan
+:PROPERTIES:
+:ID: org:01a192ce-0085-750b-a977-7eeba4823f04
+:ADDED: [2026-10-31 Sat 09:32]
+:END:
+Existing ownership search found =OwnedChild= and =LIVE_GROUPS= in
+[[file-rev:a8f13cf7:src/worker.rs][worker supervision]] for child wait, group registration and cleanup;
+[[file-rev:a8f13cf7:src/worker/pool.rs][the worker pool]] owns priority,
+[[file-rev:a8f13cf7:src/wake.rs][wake signaling]] owns signal-only wake,
+[[file-rev:a8f13cf7:src/worker/terminal_session.rs][terminal sessions]] own handoff and resume,
+[[file-rev:a8f13cf7:src/tui/external.rs][external actions]] own self-suspension, and
+[[file-rev:a8f13cf7:src/loading.rs][resource loading]] owns origin xattr reads.
+Extend those owners; do not introduce parallel process-control helpers.
+Existing child, terminal, wake and pool fixtures are the test owners.
 
-** TODO Direct dependency
+Add the specified rustix features and refresh both root lock entries without
+changing pins. Convert each native site with typed IDs and preserve unreaped
+ownership, =WNOWAIT=, interruption and missing-process policies. Keep the
+WASIX PID kill branch. Check the selected rustix backends for signal safety
+and priority error representation before conversion; stop if contracts differ.
+Extend existing fixtures for the card's child, priority and xattr cases.
+
+Run focused tests, browser build, formatting, clippy and full workspace tests;
+run the pinned fast guard and the required private terminal checks at both
+widths. Update affected context docs, record useful results, and report the
+reviewable commit and net line change.
+
+** DONE Direct dependency
 :PROPERTIES:
 :ID: org:01a190ae-3844-75be-8eac-8fbf2535cc37
 :ADDED: [2026-10-30 Fri 23:38]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 10:15] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a192bb-af80-7771-ba03-d51304f939c8
+:END:
 Add rustix 1 with default-features=false and std, fs, process, termios,
 stdio. Refresh native/browser root dependency lists without changing pins.
 
-** TODO Typed process operations
+** DONE Typed process operations
 :PROPERTIES:
 :ID: org:01a190ae-3844-75be-8eac-8fbe03ebea43
 :ADDED: [2026-10-30 Fri 23:38]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 10:15] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a192bb-af80-7771-ba03-d51304f939c8
+:END:
 Convert supported native operations while retaining registered unreaped
 IDs and existing error decisions. Keep WASIX PID signaling on libc.
 
-** TODO Platform validation
+** DONE Platform validation
 :PROPERTIES:
 :ID: org:01a190ae-3844-75be-8eac-8fbd0edd63d8
 :ADDED: [2026-10-30 Fri 23:38]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 10:15] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a192bb-af80-7771-ba03-d51304f939c8
+:END:
+Native rustix wait keeps exit status waitable with =NOWAIT=; the Linux raw
+backend checks the returned PID and the libc backend checks the documented
+=SIGCHLD= marker. Both priority backends return errors separately from values.
+The native signal wake reaches only =getpid= and =kill= through either backend.
+WASIX keeps libc's positive-PID kill because its rustix fork excludes kill.
+The existing =pre_exec= boundaries retain libc signal-mask/reset and affinity
+operations: they run between fork and exec under async-signal-safety rules.
+
+Commits =63560439= and =e0ff4c7e= contain the implementation and fixture.
+The browser release build and focused worker, origin, wake and external tests
+passed. Private terminal checks at 100 and 54 columns showed the editor receiving
+input and the viewer restoring its screen; opened screenshots showed aligned
+content and the completion message. A shell =C-z= and =fg= check also passed.
+A full run failed the left/right navigation allocation check with five
+allocations; that test passed alone. A second full run hit the link-preview
+allocation flake recorded on C816. A third run hit C816 again and exposed a
+race in the stopped-child fixture; its correction keeps the child alive through
+the stop probe. Both C816 tests passed alone; the final workspace run passed.
+The core-18 fast instruction guard passed its interleaved A/A and output checks
+on the implementation commit; it does not measure end-to-end latency.
+
 During implementation, run focused native coverage and the browser build
 through the guarded build workflow; record retained libc and guard results.
 
@@ -138,4 +232,120 @@ kill_process is unavailable. worker.rs:530 is shared: keep its positive-PID
 libc branch. Native OwnedChild wait paths are excluded there.
 [[file-rev:a8f13cf7:browser-demo/build.py][browser manifest]]
 derives the manifest from Cargo.toml and uses viewer.lock, whose root
-dependency entry must also change. No browser build was run for this batch.
+dependency entry must also change.
+
+** Review 2026-10-31
+:PROPERTIES:
+:ID: org:01a192fd-c576-75ba-8286-271ca218d9c1
+:ADDED: [2026-10-31 Sat 10:24]
+:END:
+
+Verdicts: =63560439= land for the syscall conversion; =e0ff4c7e= fix
+first. One test-coverage finding; the production race it hides predates
+this branch.
+
+1. P2: [[file-rev:371f60bf:src/worker/tests.rs][Stopped-child fixture]],
+   lines 117--133, replaces successful resume-and-exit with a child kept
+   alive until explicit cleanup. This avoids a real exit/stop interleaving,
+   not merely fixture observation noise. Production checks leader exit and
+   then separately probes STOPPED; an exit between those calls makes the
+   stop probe return ECHILD and the worker propagate an error instead of
+   the child's exit status. The new marker/sleep case can pass while that
+   behavior remains broken. Keep its cleanup coverage if useful, but retain
+   the successful short-lived-child case and deterministic exit-between-
+   checks coverage. Account for ECHILD only after positively proving the
+   owned leader has exited with NOWAIT; do not blindly ignore child errors.
+   The production correction needs explicit scope acknowledgement because
+   this conversion is required to preserve existing error policies.
+
+Pre-existing defect: the exit/stop race is present in the libc code at
+=0f60cfad= and remains at worker.rs:623 and :663--684. Reproduction on
+Linux: spawn a child that exits zero, observe its exit with WEXITED|WNOWAIT
+without reaping, then probe that PID with WSTOPPED|WNOHANG. The second wait
+returns ECHILD (10); a final ordinary wait still returns zero. This reproduces
+the kernel result that production can encounter between its two checks.
+The review's disposable child was reaped afterward.
+[[file-rev:0f60cfad:src/worker.rs][Original wait policy]]
+[[file-rev:371f60bf:src/worker.rs][Converted wait and ownership]]
+
+The conversion otherwise preserves EXITED|NOHANG|NOWAIT, Interrupted
+handling, missing-process SRCH tolerance on continuation, ignored emergency
+kill errors and registration of unreaped group leaders. The new shared
+leader-status function removes the previous duplicated wait implementation.
+Priority reads retain Some(-1) separately from None/error; the raw backend
+converts the kernel priority encoding, and the libc backend clears/checks
+errno. Origin xattr reads retain descriptor ownership and error policies.
+
+The selected native rustix 1.1.5 backend is linux_raw. Its signal wake path
+uses direct getpid and kill syscalls with scalar error results, no allocation
+or locks. The libc backend likewise calls only getpid and kill here. The
+WASIX positive-PID libc kill exception and pre_exec signal/affinity boundaries
+remain. Direct features are exactly std, fs, process, termios and stdio with
+default features disabled. Both lock diffs add only the root rustix dependency;
+no package or version changes.
+
+Removing NOWAIT makes the unreaped-leader regression fail at final reaping,
+exit 101. The mutation was restored and the worktree is clean. Other added
+coverage asserts origin and priority outcomes; it does not duplicate their
+production implementations. Formatting and diff checks pass. Worker-reported
+full workspace, focused, clippy and browser gates were not repeated.
+
+The exact core-18 fast receipt has clean same-compiler arms, an interleaved
+A/A null and six passing instruction/output checks. Its candidate is the
+implementation commit; the later commit changes only the fixture. No
+measurement was repeated. Private-terminal editor input, return, shell suspend
+and resume passed at 100 and 54 columns; opened screenshots show restored
+content and modelines. The private viewer/server and review scratch were
+cleaned up.
+
+** Exit race correction
+:PROPERTIES:
+:ID: org:01a19325-d612-75e1-abb3-e6ef5f661495
+:ADDED: [2026-10-31 Sat 11:08]
+:END:
+The stopped-child probe now treats =ECHILD= as an exit only when the existing
+owned-leader =WNOWAIT= check confirms it. The normal cleanup path returns the
+exit status; other child errors still propagate. A controlled exited child
+failed the old probe with =ECHILD= and now succeeds without being reaped early.
+The successful stop, resume and exit case is restored; the live-child cleanup
+case covers explicit cleanup after resume. An already-reaped child confirms
+that an unproved =ECHILD= remains an error.
+
+The focused worker tests passed. The core-18 fast instruction guard passed
+with an interleaved null and output checks at =32e50c17=; the subsequent rebase
+changed only card and lane bookkeeping. This guard covers warm motion, not
+child-exit latency. Formatting, clippy and the full workspace suite passed on
+=fcea3713= and again on the final rebased tip =11f039d1=.
+
+** Re-review 2026-10-31
+:PROPERTIES:
+:ID: org:01a1934d-9db2-7755-a5db-60d70fbcfb71
+:ADDED: [2026-10-31 Sat 11:51]
+:END:
+
+Verdict: =11f039d1= land. Finding 1 is resolved; no new defect or copy
+found in this narrow review.
+
+The STOPPED probe accepts ECHILD only when the existing =leader_status=
+positively returns an owned exit using EXITED|NOHANG|NOWAIT. A failed or
+empty recheck falls through to the original ECHILD error. Interrupted and
+continuation SRCH policies remain unchanged. The confirmed-exit result
+returns to the existing wait loop for ordinary exit-status cleanup without
+reaping early or adding another wait implementation.
+[[file-rev:273261e8:src/worker.rs][Owned-child wait and stop probe]]
+
+The deterministic exit-between-probes test fails with ECHILD, exit 101,
+when the new guarded exception is removed to restore the old error policy.
+The return-type adapter was retained so the new test could compile. The
+already-reaped-child case asserts that an unproved ECHILD propagates.
+The successful short-lived resume-and-exit case is restored alongside the
+live-child cleanup case. It passed with the old policy in this run: its
+scheduling does not force the race. Thus the new controlled test provides
+the deterministic red proof; a claim that both tests necessarily fail on
+=e0ff4c7e= is not supported.
+[[file-rev:273261e8:src/worker/tests.rs][Exit and resume coverage]]
+
+The review mutation was restored and the worktree is clean. Diff checks
+pass. Worker-reported focused/full gates on the rebased tip were inspected;
+the full suite, measurement and prior terminal checks were not repeated.
+The earlier finding-1 fix-first verdict is superseded by this re-review.

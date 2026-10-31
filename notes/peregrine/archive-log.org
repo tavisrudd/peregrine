@@ -826,6 +826,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-31 Sat 03:01] [[file:../C718/index.org][C718]] — 06b9e990 matcher facts (-2.5% directory query instructions); palette to C801, chunk lookups cancelled
 - [2026-10-31 Sat 10:19] [[file:../C987/index.org][C987]] — e4d02332; 81 slice sites proven, keyword arena offsets checked
 - [2026-10-31 Sat 11:47] [[file:../C993/index.org][C993]] — 8dc8761b 28ae031a; AVX-512 and portable comparator safe, instructions within null; harness flake C1002
+- [2026-10-31 Sat 11:56] [[file:../C990/index.org][C990]] — e9604051 371f60bf 273261e8; rustix process control, exit/stop race fixed
 * meta
 :PROPERTIES:
 :LANE:     peregrine
