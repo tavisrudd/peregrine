@@ -35,6 +35,12 @@ applied, from the viewport top rather than point, or from a header cached
 for an earlier frame and not invalidated when point crosses a heading
 within one staged burst.
 
+Fast mouse wheel scrolling shows the same wrong section (Tavis, same day),
+so the cause is shared by key bursts and wheel bursts: likely the header
+being derived from an intermediate or approximate viewport position during
+fast movement, not anything specific to arrow keys. The reproduction and
+regression cover both.
+
 Why it matters: the header is the user's "where am I" answer; it is wrong
 exactly while moving fast, which is when it is read.
 
@@ -74,8 +80,8 @@ implicates, their tests, =docs/context/drawing-and-input.org=. Report
 Done when:
 - [ ] Recorded cause: which position or cache produced =todo= while point
   was in =done=.
-- [ ] A burst regression fails on main and passes; single-step movement
-  unchanged.
+- [ ] Key-burst and wheel-burst regressions fail on main and pass;
+  single-step movement unchanged.
 - [ ] No frame shows a wrong section during a burst (check the per-frame
   header in the test, not only the final frame).
 - [ ] Fast guard passes; private-tmux burst checks at 100 and 54 columns
