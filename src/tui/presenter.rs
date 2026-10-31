@@ -85,20 +85,13 @@ mod row_compare {
         }
     }
 
-    fn bytes(cells: &[StyledCell]) -> &[u8] {
-        // SAFETY: cell.rs asserts every field's offset, size and alignment.
-        // StyledCell contains only integer fields, with no padding or uninitialized
-        // bytes. This shared byte view cannot mutate cells and has the same lifetime.
-        unsafe { std::slice::from_raw_parts(cells.as_ptr().cast(), std::mem::size_of_val(cells)) }
-    }
-
     /// Exact portable blocks; only the two boundary blocks inspect individual
     /// cells. A separate whole-row equality pass would repeat the prefix work.
     fn portable(front: &[StyledCell], back: &[StyledCell]) -> Option<Range<usize>> {
         let mut prefix = 0;
         while prefix < front.len() {
             let end = (prefix + 4).min(front.len());
-            if bytes(&front[prefix..end]) != bytes(&back[prefix..end]) {
+            if front[prefix..end] != back[prefix..end] {
                 break;
             }
             prefix = end;
@@ -115,7 +108,7 @@ mod row_compare {
         let mut end = front.len();
         loop {
             let start = end.saturating_sub(4).max(first);
-            if bytes(&front[start..end]) != bytes(&back[start..end]) {
+            if front[start..end] != back[start..end] {
                 let last = front[start..end]
                     .iter()
                     .zip(&back[start..end])
