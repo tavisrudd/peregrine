@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C798
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: TODO
 :MODE:     CONTRACT
 :ORIGIN:   Split from C698 refinement (2026-10-21)
 :CREATED_BY: opus-5.5-medium
@@ -20,11 +20,23 @@
 - Card state TODO → STARTED [2026-10-30 Fri 23:10]
   Agent: opus-5.5-medium
   Session-ID: 51fc7eb2-4cdb-4279-9efc-dab7a939b919
+- Clock-in [2026-10-30 Fri 23:11]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19094-fc18-7131-9b18-b3623ffd6d65
+- Clock-out [2026-10-30 Fri 23:19]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19094-fc18-7131-9b18-b3623ffd6d65
+- Card state STARTED → TODO [2026-10-30 Fri 23:19]
+  Note: parked: release test passed three isolated runs at 06d7c823; record the failing assertion if it recurs
+  Agent: opus-5.5-medium
+  Session-ID: 51fc7eb2-4cdb-4279-9efc-dab7a939b919
 :END:
 :CLOCK:
 CLOCK: [2026-10-21 Wed 18:24]--[2026-10-21 Wed 18:25] => 0:01
+CLOCK: [2026-10-30 Fri 23:11]--[2026-10-30 Fri 23:19] => 0:08
 :END:
 #+title: C798 — Source-facts allocation test fails in release test builds
+#+filetags: :parked:
 #+date: 2026-10-21
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
 
@@ -113,6 +125,10 @@ requires weakening admission or allocation assertions.
 
 Run the existing release test in isolation and record its actual assertion
 before editing.
+
+At main =06d7c823=, the release test passed in three isolated runs. Each
+run selected the test and reached its zero-allocation assertion. No failing
+assertion was available, so the fixture cause remains unconfirmed.
 
 * TODO Controlled fixture
 :PROPERTIES:

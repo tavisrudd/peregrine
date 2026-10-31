@@ -77,7 +77,6 @@ Duplication found by the code volume audit of 2026-10-27 comes first,
 lowest risk to highest.
 
 
-- [[file:../C799/index.org][C799]] — Frozen viewport-corpus parser test for release test builds.
 - [[file:../C978/index.org][C978]] — Rendering reads a theme snapshot instead of the global theme pointer.
 - [[file:../C717/index.org][C717]] — Directory projection walks: stop at marked ancestors, descend for the selected path.
 - [[file:../C714/index.org][C714]] — Directory query path rebuilding per keystroke.
