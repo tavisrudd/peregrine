@@ -2216,3 +2216,80 @@ fn captured_config_inputs_match_dependency_in_both_directions() {
         );
     }
 }
+
+#[test]
+fn retained_ancestor_visits_scale_with_matches_and_unique_nodes() {
+    for count in [32, 64] {
+        let tree = Tree::new();
+        for index in 0..count {
+            tree.file(&format!("a/b/c/d/needle-{index:03}.org"));
+        }
+        let facts = tree.facts();
+        let permit = WorkerPermit::for_test();
+        let query = facts
+            .prepare_query(
+                &crate::search_pattern::syntax::DirectoryQuery::parse("needle"),
+                ContentScope::default(),
+                &permit,
+            )
+            .unwrap();
+        let plan = summary::plan(&facts, &query, count + 10, None, &permit).unwrap();
+        assert!(
+            plan.parent_visits <= count * 2 + 4,
+            "{count} matches visited {} ancestors",
+            plan.parent_visits
+        );
+    }
+}
+
+#[test]
+fn matching_ancestor_already_retained_still_counts_as_match() {
+    let tree = Tree::new();
+    tree.file("needle-dir/middle/needle-leaf.org");
+    let mut facts = tree.facts();
+    // Reorder this single-child chain so the descendant is visited first.
+    // Rewrite both index links; each nonempty child range is a singleton.
+    let last = facts.nodes.len() - 1;
+    let remap = |index: usize| {
+        if index == 1 {
+            last
+        } else if index == last {
+            1
+        } else {
+            index
+        }
+    };
+    facts.nodes.swap(1, last);
+    for node in &mut facts.nodes {
+        if let Some(parent) = node.parent() {
+            node.parent = narrow(remap(parent));
+        }
+        let children = node.children();
+        if !children.is_empty() {
+            assert_eq!(children.len(), 1);
+            let child = remap(children.start);
+            node.children = narrow_range(child..child + 1);
+        }
+    }
+    let permit = WorkerPermit::for_test();
+    let mut query = facts
+        .prepare_query(
+            &crate::search_pattern::syntax::DirectoryQuery::parse("needle"),
+            ContentScope::default(),
+            &permit,
+        )
+        .unwrap();
+    query.matches.fill(false);
+    query.matches[1] = true;
+    query.matches[last] = true;
+    let selected = tree.0.join("needle-dir/middle/needle-leaf.org");
+    for columns in [54, 100] {
+        let result = facts
+            .project(&query, 10, columns, Some(&selected), &permit)
+            .unwrap();
+        assert_eq!(result.matched, 2);
+        assert_eq!(result.selected, Some(1));
+        assert!(result.rows.iter().any(|row| row.entry == Some(0)));
+        assert!(result.rows.iter().any(|row| row.entry == Some(last)));
+    }
+}

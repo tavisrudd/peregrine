@@ -61,6 +61,8 @@ pub(super) fn project(
 
 /// Width-independent decisions, tied to the facts and query that created them.
 pub(super) struct Plan {
+    #[cfg(test)]
+    pub(super) parent_visits: usize,
     visible: Vec<bool>,
     omitted: Vec<usize>,
     shown: Vec<usize>,
@@ -99,6 +101,8 @@ pub(super) fn plan(
     let mut retained = vec![false; count];
     retained[0] = true;
     let mut matched = 0;
+    #[cfg(test)]
+    let mut parent_visits = 0;
     for (entry, matching) in matches.iter().enumerate().skip(1) {
         permit.check()?;
         if !matching {
@@ -107,6 +111,13 @@ pub(super) fn plan(
         matched += 1;
         let mut node = entry;
         while let Some(parent) = facts.nodes[node].parent() {
+            #[cfg(test)]
+            {
+                parent_visits += 1;
+            }
+            if retained[node] {
+                break;
+            }
             retained[node] = true;
             node = parent;
         }
@@ -158,6 +169,8 @@ pub(super) fn plan(
     }
     drop(layout_stage);
     Ok(Plan {
+        #[cfg(test)]
+        parent_visits,
         visible,
         omitted,
         shown,
@@ -187,6 +200,7 @@ pub(super) fn format(
         sibling_after,
         matched,
         selected,
+        ..
     } = plan;
     let matches = &query.matches;
     let _rows_stage = crate::event_trace::stage("directory summary rows");
