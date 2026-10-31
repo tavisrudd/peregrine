@@ -78,7 +78,6 @@ lowest risk to highest.
 
 
 - [[file:../C987/index.org][C987]] — Panic sweep of string slicing in the Org renderer (after C983).
-- [[file:../C989/index.org][C989]] — Released-terminal token without unsafe.
 - [[file:../C990/index.org][C990]] — Process control through rustix instead of libc.
 - [[file:../C991/index.org][C991]] — Terminal modes through rustix termios.
 - [[file:../C992/index.org][C992]] — Hangup watcher pipe and standard input without libc.
