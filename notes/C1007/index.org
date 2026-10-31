@@ -1,0 +1,64 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1007
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C816 full run 2026-10-31: bounded_process_preserves_deadline_and_cancellation saw empty stdout instead of abc; passed alone and on rerun
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
+:ID: org:01a19387-0bb7-7122-b3c8-5552a75b8f54
+:ADDED: [2026-10-31 Sat 12:54]
+:END:
+#+title: C1007 — Bounded process deadline test races a 30 ms deadline under load
+#+date: 2026-10-31
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a19387-0bb7-7122-b3c8-5551264a5f3b
+:ADDED: [2026-10-31 Sat 12:54]
+:END:
+
+Where: global test suite, =bounded_process_preserves_deadline_and_cancellation=
+in [[file-rev:e6c3a8d8:src/worker/tests.rs][the worker tests]], which checks
+that =WorkerPermit::run_bounded= keeps output written before a deadline.
+
+Today: the test starts =sh -c "printf abc; exec sleep 30"= with a 30 ms
+deadline and expects =abc= in the captured output. In one full workspace run
+on a heavily loaded host (C816, 2026-10-31) it saw empty output: the shell
+had not printed before the deadline fired. It passed alone and in the next
+full run. A flake like this costs a full rerun on every card that hits it.
+
+Target: the test proves the same contract (output written before the
+deadline is kept, the child is killed at the deadline, cancellation works)
+without depending on the shell running within 30 ms, for example by having
+the child signal readiness after printing (a pipe or marker the test waits
+for) before the deadline window starts, rather than a longer sleep.
+
+Origin: C816 full-run failure, 2026-10-31.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a19387-0bb7-7122-b3c8-55505f123c4a
+:ADDED: [2026-10-31 Sat 12:54]
+:END:
+
+Allowed paths: =src/worker/tests.rs= and test-only helpers. Gate: the test
+fails if output written before the deadline is dropped (show it with a
+deliberate break), and passes in repeated full parallel runs under load. No
+longer fixed timeouts as the fix. Per the flaky-test rule, if no failure
+reproduces in about 30 full runs, park with what to record next time.
+
+* TODO Bounded process deadline test races a 30 ms deadline under load
+:PROPERTIES:
+:ID: org:01a19387-0bb6-7396-ab6f-83e449d0d7b2
+:ADDED: [2026-10-31 Sat 12:54]
+:END:
+
+Refine this headline into a short, concrete outcome or unit of work before
+dispatch. Put dependencies in Context and detailed steps and the stopping
+condition in this task body.
+
+Keep task notes under the relevant TODO heading. Add reports and pinned
+=file-rev:= links here as work proceeds.

@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C816
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Observed on C484, C769 and C800 workspace runs (2026-10-21)
 :CREATED_BY: opus-5.5-medium
@@ -118,6 +118,34 @@
 - Card state TODO → STARTED [2026-10-31 Sat 10:16]
   Agent: opus-5.5-medium
   Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
+- Clock-in [2026-10-31 Sat 10:23]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a192fc-9422-7042-827d-ed44e0f526aa
+- Clock-out [2026-10-31 Sat 10:23]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a192fc-9422-7042-827d-ed44e0f526aa
+- Clock-in [2026-10-31 Sat 10:24]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a192fc-9422-7042-827d-ed44e0f526aa
+- Clock-out [2026-10-31 Sat 10:24]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a192fc-9422-7042-827d-ed44e0f526aa
+- Clock-in [2026-10-31 Sat 11:44]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a192fc-9422-7042-827d-ed44e0f526aa
+- Clock-out [2026-10-31 Sat 11:55]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a192fc-9422-7042-827d-ed44e0f526aa
+- Clock-in [2026-10-31 Sat 12:03]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a192fc-9422-7042-827d-ed44e0f526aa
+- Clock-out [2026-10-31 Sat 12:53]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a192fc-9422-7042-827d-ed44e0f526aa
+- Card state STARTED → DONE [2026-10-31 Sat 12:54]
+  Note: 3020155e e6c3a8d8; pulse and hover fixtures settle before counting; broader producer proof open, capture recipe recorded
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
 :END:
 :CLOCK:
 CLOCK: [2026-10-21 Wed 20:03]--[2026-10-21 Wed 20:05] => 0:02
@@ -130,6 +158,10 @@ CLOCK: [2026-10-29 Thu 12:01]--[2026-10-29 Thu 12:07] => 0:06
 CLOCK: [2026-10-29 Thu 12:49]--[2026-10-29 Thu 12:58] => 0:09
 CLOCK: [2026-10-29 Thu 14:00]--[2026-10-29 Thu 14:42] => 0:42
 CLOCK: [2026-10-29 Thu 14:42]--[2026-10-29 Thu 14:50] => 0:08
+CLOCK: [2026-10-31 Sat 10:23]--[2026-10-31 Sat 10:23] => 0:00
+CLOCK: [2026-10-31 Sat 10:24]--[2026-10-31 Sat 10:24] => 0:00
+CLOCK: [2026-10-31 Sat 11:44]--[2026-10-31 Sat 11:55] => 0:11
+CLOCK: [2026-10-31 Sat 12:03]--[2026-10-31 Sat 12:53] => 0:50
 :END:
 #+title: C816 — Link preview zero-allocation test flakes in full workspace runs
 #+date: 2026-10-21
@@ -264,11 +296,38 @@ Later the same day a full workspace run on main =2f2dd443= failed again, with
 retained-hover =[0, 1, 0, 0]=, and C835's parallel run failed the same test;
 both passed alone. It now fails in most full parallel runs.
 
-* TODO Controlled fixture
+* DONE Controlled fixture
 :PROPERTIES:
 :ID: org:01a16196-7996-70e8-b12a-6149289ce7e1
 :ADDED: [2026-10-21 Wed 20:10]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 12:54] \\
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
+:END:
+
+** Plan
+:PROPERTIES:
+:ID: org:01a192fd-15bb-7434-99d2-1819d55ceb3f
+:ADDED: [2026-10-31 Sat 10:23]
+:END:
+The existing =count_allocations= owner counts per thread; the link preview
+tests split the complete transaction into phases and the shared preview owner
+provides readiness snapshots and gates. =WindowPaint= owns staging and commit;
+=Canvas::Palette= owns colour interning, and =LinkPulse= owns timed colours.
+Existing canvas tests cover pulse colour steps. Extend these shared owners only
+where attribution proves a need; do not add another painter or settle helper.
+
+1. Trace draw-time capacity growth and clocks, including palette and scratch
+   storage, and separately trace the failing hover poll. Use bounded,
+   allocation-free attribution in the existing tests to locate each allocation.
+2. Force the identified transition and demonstrate the old fixture fails.
+   Record a repeatable production allocation before any production correction;
+   stop and report if the cause cannot be forced or scope must widen.
+3. Preserve the zero-allocation contracts and positive control; use the shared
+   preview readiness owner for any required acknowledgement and warm the exact
+   transaction. Validate within the card's run budget and required gates.
 
 Force the responsible interleaving or first-use transition and establish a failing-main regression.
 
@@ -300,6 +359,61 @@ engine's test readiness or gate only if the identified transition needs it.
    budget, record the cause and results, and apply the normal gates for any
    proven production fix. Stop for scope or contract conflicts.
 
+
+** Controlled pulse draw
+:PROPERTIES:
+:ID: org:01a1934d-9f6a-71bc-89bd-7f9b312854db
+:ADDED: [2026-10-31 Sat 11:51]
+:END:
+A controlled age sequence on the shown Org provider, with the normal
+link-preview warm draw and stage/commit, reproduced one allocation in the
+measured companion draw at the 40 ms pulse sample in four focused runs. The
+shared pulse compositor
+separately reproduced one at 52 ms on a mapped nonempty row with an empty
+needle. The samples use the existing pulse start time and do not sleep.
+Allocation-free palette snapshots around that draw show its colour count
+rising from 13 to 16 while the hash-table capacity grows from 14 to 28;
+the colour vector stays at capacity 16. This attributes the counted allocation
+to the shared palette's table growth in this controlled draw. The unchanged
+measured loops are still present after the probe. A scheduled delay can move
+the age read by the real draw, so the control is repeatable in these runs but
+is not a fully controlled draw clock. The separate hover-poll investigation appears below. The deliberately failing
+probe was removed after review; the fixture now expires the pulse before its
+warm transaction. The existing shared compositor test warms a complete pulse
+and counts a second full cycle with an explicitly supplied clock.
+
+** Hover load transition
+:PROPERTIES:
+:ID: org:01a19367-ff5f-77a2-a354-77c41fbfa63e
+:ADDED: [2026-10-31 Sat 12:20]
+:END:
+The owned-hover retention fixture can count a provider installation as part
+of its first warm poll. Holding the existing preview loader gate until the
+retained selection was stable, then releasing it, forced two published
+results: the stale result cost zero, and the current result's poll allocated
+once while installing the shown, ready provider. This is a reproducible
+cold-transition candidate for the reported one-allocation poll; the original
+full-run panic did not capture producer state, so its exact cause is unproved.
+
+The fixture releases that same gate, settles the selected provider, and checks
+that loading and candidate admission are clear before its unchanged zero
+allocation loops. Existing preview loading tests retain cold-transition
+coverage. A future failure should capture the non-consuming producer snapshot
+before and after each individual counted poll, along with the poll index and
+retained-hover state, before attributing it to another transition.
+
+** Validation
+:PROPERTIES:
+:ID: org:01a1937a-c6b1-7629-a69a-10c01b1fe651
+:ADDED: [2026-10-31 Sat 12:40]
+:END:
+The focused pulse and hover tests pass with their existing zero thresholds.
+Two full workspace runs passed after both fixture corrections, including the
+final rebased tip =7c3b7e9ef=. An intervening run passed both link-preview
+tests but failed the unrelated worker deadline test: it received empty output
+instead of =abc=. That worker test passed alone and in the final full run.
+The preview draw fixture's broader producer acknowledgement contract remains
+open; idle snapshots and these runs do not prove every late result excluded.
 
 ** Plan review 2026-10-29
 :PROPERTIES:
@@ -451,18 +565,28 @@ thread 'tui::link_preview::tests::unchanged_selection_and_companion_paint_alloca
 retained hover frame 15: changed=false draw=Ok(()) poll/draw/stage/commit allocations=[0, 1, 0, 0]; before poll=[("load_pending", false), ("load_result_ready", false), ("candidate_pending", false), ("superseded_pending", false), ("validation_pending", false), ("prefetch_pending", false), ("search_pending", false), ("search_result_ready", false), ("shown", true), ("shown_ready", true), ("shown_ready_proof", true), ("geometry_pending", false), ("background_waiting", false)]; before draw=[("load_pending", false), ("load_result_ready", false), ("candidate_pending", false), ("superseded_pending", false), ("validation_pending", false), ("prefetch_pending", false), ("search_pending", false), ("search_result_ready", false), ("shown", true), ("shown_ready", true), ("shown_ready_proof", true), ("geometry_pending", false), ("background_waiting", false)]; before stage=[("load_pending", false), ("load_result_ready", false), ("candidate_pending", false), ("superseded_pending", false), ("validation_pending", false), ("prefetch_pending", false), ("search_pending", false), ("search_result_ready", false), ("shown", true), ("shown_ready", true), ("shown_ready_proof", true), ("geometry_pending", false), ("background_waiting", false)]; before commit=[("load_pending", false), ("load_result_ready", false), ("candidate_pending", false), ("superseded_pending", false), ("validation_pending", false), ("prefetch_pending", false), ("search_pending", false), ("search_result_ready", false), ("shown", true), ("shown_ready", true), ("shown_ready_proof", true), ("geometry_pending", false), ("background_waiting", false)]; after=[("load_pending", false), ("load_result_ready", false), ("candidate_pending", false), ("superseded_pending", false), ("validation_pending", false), ("prefetch_pending", false), ("search_pending", false), ("search_result_ready", false), ("shown", true), ("shown_ready", true), ("shown_ready_proof", true), ("geometry_pending", false), ("background_waiting", false)]
 #+end_example
 
-* TODO Exact warmup
+* DONE Exact warmup
 :PROPERTIES:
 :ID: org:01a16196-7996-70e8-b12a-61481d164f16
 :ADDED: [2026-10-21 Wed 20:10]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 12:54] \\
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
+:END:
 
 Settle explicit readiness and warm the complete transaction while preserving both zero-allocation assertions.
 
-* TODO Parallel validation
+* DONE Parallel validation
 :PROPERTIES:
 :ID: org:01a16196-7996-70e8-b12a-6147f4f14537
 :ADDED: [2026-10-21 Wed 20:10]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 12:54] \\
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
 :END:
 
 Repeat focused and workspace checks and record the demonstrated cause.

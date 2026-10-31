@@ -57,6 +57,7 @@ disk and lands first.
 :END:
 
 - [[file:../C1003/index.org][C1003]] — x d modeline shows folder icon for a selected file.
+- [[file:../C1007/index.org][C1007]] — Bounded process deadline test races a 30 ms deadline under load.
 
 The added defects prioritize unbounded captured output and lost retained source
 state, then wrong link targets or maintenance paths, blocked survey input and

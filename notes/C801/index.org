@@ -31,6 +31,8 @@ CLOCK: [2026-10-21 Wed 18:26]--[2026-10-21 Wed 18:26] => 0:00
 :ADDED: [2026-10-21 Wed 18:08]
 :END:
 
+Pulse colours can grow the shared palette during an animation.
+
 =Palette::id= in =src/tui/canvas.rs= is a =HashMap<u32, u16>= probed for
 every SGR colour in =apply_sgr= and twice per syntax run (foreground and
 background) in =paint_syntax_slice= in =src/tui/source_view.rs=. Warm frames
