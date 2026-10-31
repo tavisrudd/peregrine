@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C714
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: TODO
 :MODE:     CONTRACT
 :ORIGIN:   Memory locality review 2026-10-20
 :CREATED_BY: sonnet-5.5-medium
@@ -13,6 +13,11 @@
 :END:
 :CLOCK:
 CLOCK: [2026-10-21 Wed 18:04]--[2026-10-21 Wed 18:05] => 0:01
+CLOCK: [2026-10-31 Sat 10:24]--[2026-10-31 Sat 10:24] => 0:00
+CLOCK: [2026-10-31 Sat 10:24]--[2026-10-31 Sat 10:30] => 0:06
+CLOCK: [2026-10-31 Sat 10:30]--[2026-10-31 Sat 11:13] => 0:43
+CLOCK: [2026-10-31 Sat 11:19]--[2026-10-31 Sat 11:45] => 0:26
+CLOCK: [2026-10-31 Sat 12:02]--[2026-10-31 Sat 12:14] => 0:12
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -29,6 +34,40 @@ CLOCK: [2026-10-21 Wed 18:04]--[2026-10-21 Wed 18:05] => 0:01
   Agent: opus-5.5-medium
   Session-ID: 0294c6ad-1d92-4b9b-a5ac-a980672730f8
 - Card state TODO → STARTED [2026-10-31 Sat 10:23]
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
+- Clock-in [2026-10-31 Sat 10:24]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a192fd-17de-7d70-b664-3dbcea594919
+- Clock-out [2026-10-31 Sat 10:24]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a192fd-17de-7d70-b664-3dbcea594919
+- Clock-in [2026-10-31 Sat 10:24]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a192fd-17de-7d70-b664-3dbcea594919
+- Clock-out [2026-10-31 Sat 10:30]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a192fd-17de-7d70-b664-3dbcea594919
+- Clock-in [2026-10-31 Sat 10:30]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a192fd-17de-7d70-b664-3dbcea594919
+- Clock-out [2026-10-31 Sat 11:13]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a192fd-17de-7d70-b664-3dbcea594919
+- Clock-in [2026-10-31 Sat 11:19]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a192fd-17de-7d70-b664-3dbcea594919
+- Clock-out [2026-10-31 Sat 11:45]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a192fd-17de-7d70-b664-3dbcea594919
+- Clock-in [2026-10-31 Sat 12:02]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a192fd-17de-7d70-b664-3dbcea594919
+- Clock-out [2026-10-31 Sat 12:14]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a192fd-17de-7d70-b664-3dbcea594919
+- Card state STARTED → TODO [2026-10-31 Sat 12:19]
+  Note: First slice landed b1fec5ac 632621c3 (sibling prefix reuse, -28 to -30% query instructions); content hits and root descent remain
   Agent: opus-5.5-medium
   Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
 :END:
@@ -94,23 +133,23 @@ matcher changes, node packing, empty-query behavior and another character-count
 cache.
 
 Done when:
-- [ ] A regression fails on main: after the first sibling, additional siblings
+- [X] A regression fails on main: after the first sibling, additional siblings
   reuse the same parent text/ancestry prefix without repeated parent-chain
   walks. Test deterministic construction visits at N and 2N siblings and
   fixed/different depths.
-- [ ] Mixed parents and branches rebuild the correct prefix; a previous
+- [X] Mixed parents and branches rebuild the correct prefix; a previous
   directory's appended slash cannot leak into the next sibling. Unicode,
   sanitized labels, relative ancestry and highlight offsets remain identical to
   full construction.
-- [ ] Existing nested-ancestry and empty/whitespace content-eligibility
+- [X] Existing nested-ancestry and empty/whitespace content-eligibility
   regressions pass unchanged. Warm scratch stays bounded and no new per-entry
   allocation is introduced.
-- [ ] One named measurement, =directory sibling-prefix A/B=, uses the C713
+- [X] One named measurement, =directory sibling-prefix A/B=, uses the C713
   nonempty-query nested fixture with retained control/candidate/A/A null,
   isolating construction from matching and checking output parity. Matching must
   still inspect deeper path text; do not require its total instructions to be
   depth-independent.
-- [ ] At 100 and 54 columns, private-terminal checks with opened screenshots
+- [X] At 100 and 54 columns, private-terminal checks with opened screenshots
   cover broad/narrow path queries, directories, sibling selection and query
   clearing.
 
@@ -123,29 +162,248 @@ joining.
 Decision (supervisor, 2026-10-21): depends on
 [[file:../C717/index.org][C717]], which owns the shared selected-path descent helper; reuse it rather than writing a second descent.
 
-* TODO Prefix invariant
+* DONE Prefix invariant
 :PROPERTIES:
 :ID: org:01a15a1a-426c-7787-a2d6-0f5634d231f7
 :ADDED: [2026-10-20 Tue 09:17]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 11:32] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a192fd-17de-7d70-b664-3dbcea594919
+:END:
 
 Record parent identity, reusable byte length and ancestry length, with mixed-parent and directory-slash counterexamples.
 
-* TODO Sibling construction
+** Plan
+:PROPERTIES:
+:ID: org:01a192fd-9c23-76a1-b470-3c82c4e0b2da
+:ADDED: [2026-10-31 Sat 10:24]
+:END:
+The existing =Facts::write_relative_label= owns sanitized relative text and
+root-to-leaf ancestry; =match_entries= owns query scratch and already caches
+label character counts. The scanner stores each parent's children in a
+contiguous range, and the query traverses node order, though content filtering
+can skip entries. Highlight distribution already shares ancestor spans. These
+are the existing owners; no second path builder or character-count cache is
+needed.
+
+Extend the existing relative-label writer with reusable parent-prefix state:
+parent identity, text byte length before the leaf, and ancestry length before
+the leaf. For the same parent, truncate both buffers to those lengths and
+append the next label; otherwise use the full writer and record its prefix.
+The saved byte length excludes any directory slash appended for matching. Reset
+the state per query and preserve the existing matcher and highlight cache.
+
+Test construction visits at N and 2N siblings across depths, and compare text,
+ancestry and highlights against full construction for mixed parents, directory
+slashes, Unicode and sanitized labels. Check warm allocation and scratch bounds,
+then run the named pinned A/B, fast guard, required tests and terminal parity.
+Record the result and leave content joining and selected-path descent deferred.
+
+** Prefix invariant
+:PROPERTIES:
+:ID: org:01a19317-cd1a-747e-a286-2584a541bde8
+:ADDED: [2026-10-31 Sat 10:52]
+:END:
+The scratch prefix identifies the parent and stores the byte and ancestry
+lengths before the leaf. A matching parent permits truncation to those lengths;
+a different parent requires the existing full writer. The byte boundary excludes
+the slash added to a directory for matching. Content filtering can skip files,
+so reuse compares the parent of the next processed entry rather than assuming
+that the preceding node was processed.
+
+At both tested sibling counts, the number of full constructions stays fixed
+for a given topology. The tests also compare the resulting text and ancestry
+with full construction across parent changes and a preceding directory slash.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a19303-318e-7783-af2a-b016e3d4b27a
+:ADDED: [2026-10-31 Sat 10:30]
+:END:
+The requested =bench_ab.py= comparison runs print, picker, startup or source
+scroll workloads; it has no option to run the C713 directory phase fixture
+or isolate relative-label construction. The existing
+=directory_phase_profile.py= runs the nested nonempty-query fixture and
+interleaves retained control, candidate and A/A, but its query phase includes
+matching as well as construction. The deterministic regression can attribute
+full-writer calls separately, while the phase comparison measures their combined
+query cost.
+
+May I use the directory phase comparison plus the deterministic construction
+counts, and run =bench_ab.py= separately for its output parity and fast guard?
+Alternatively, an isolated instruction benchmark needs a harness change beyond
+the first slice's allowed paths. The implementation is uncommitted; the
+control and focused test jobs were still queued and have been stopped.
+
+* DONE Sibling construction
 :PROPERTIES:
 :ID: org:01a16127-07bf-76a6-a437-1f5536a384ce
 :ADDED: [2026-10-21 Wed 18:08]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 11:32] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a192fd-17de-7d70-b664-3dbcea594919
+:END:
 
 append only the sibling label when the parent matches and otherwise use the existing full writer.
 
-* TODO Parity and attribution
+* DONE Parity and attribution
 :PROPERTIES:
 :ID: org:01a16127-07bf-76a6-a437-1f54aef9781e
 :ADDED: [2026-10-21 Wed 18:08]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 11:32] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a192fd-17de-7d70-b664-3dbcea594919
+:END:
 
 run the named comparison and terminal checks; document content joining and shared descent as a separate follow-up.
+
+** Terminal checks
+:PROPERTIES:
+:ID: org:01a19311-a22d-7691-a203-2a7e350f3179
+:ADDED: [2026-10-31 Sat 10:46]
+:END:
+At 100 columns, the broad path query retained both sibling files and the
+selected directory preview; at 54 columns, the narrow query selected and
+highlighted the expected sibling and showed its preview. Clearing the query
+restored both siblings. Moving between siblings updated the preview at both
+widths. Screenshots were opened at both widths.
+
+The automated directory-mode checker timed out on root visibility at 100
+columns on both the candidate and the retained control: the tree column clips
+the path before the checker's required prefix ends. The content checker passed
+at 100 columns on both arms and timed out at 54 on both because the scope text
+is clipped. These checks therefore do not establish automated parity at every
+width; the manual screen checks above cover the assigned interactions.
+[[file:../C1000/index.org][C1000]] tracks the checker fixes. The supervisor accepted the manual checks
+and reference-output tests for this slice.
+
+** Directory sibling-prefix A/B
+:PROPERTIES:
+:ID: org:01a1931c-4cb5-70d5-9bd5-1bae5cf2a947
+:ADDED: [2026-10-31 Sat 10:57]
+:END:
+On core 17, retained release test executables from =6621c2f8= and
+=1d36e562= used the C713 nested fixture and a nonempty exclusion query. Six
+interleaved rounds included an A/A null. Candidate/control query instructions
+were 0.7222 at 5,000 files and 0.7047 at 10,000; both null ratios were 1.0000.
+The query phase includes matching as well as construction, so the ratios do
+not isolate the writer. The deterministic construction-visit regression
+provides that attribution. Matching and summary counts agreed across arms;
+the profiler does not hash the displayed rows. Rust was 1.99.0.
+
+#+begin_src sh
+# Retain both committed revisions with scripts/retain-bin.sh --tests.
+choom -n 1000 -- python3 scripts/directory_phase_profile.py CANDIDATE_TESTS \
+  --control CONTROL_TESTS --files 5000 10000 --widths 100 \
+  --query '!__pere_profile_absent__' --selected none --rounds 6 --cpu 17 \
+  --output RESULT.json
+#+end_src
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a19325-9a32-7207-a322-1820a95118b9
+:ADDED: [2026-10-31 Sat 11:07]
+:END:
+The fast instruction guard was inconclusive twice. The first run's A/A
+spread reached 3.84% in one phone-width case; a repeat on the same frozen
+arms reduced that spread to 0.55%, just above the 0.5% diagnostic limit.
+Neither run reported a regression. The named directory comparison above had
+stable instruction nulls.
+
+The automated directory-mode and content checks fail identically on the
+control and candidate for the clipping predicates recorded above. May the
+manual terminal checks and reference-output tests satisfy this slice's parity
+gate, and may the inconclusive fast guard be accepted with its stated limit?
+The first three tasks remain open pending that decision.
+
+The supervisor accepted the inconclusive fast guard with that limitation.
+The retained measurements used identical source before bookkeeping-only
+rebases.
+A full-suite run reported five allocations in the warmed right-arrow loop;
+the isolated retry and subsequent full workspace run passed on commit
+=9e10fd11=. Formatting and clippy also passed on that tip.
+
+** Review 2026-10-31
+:PROPERTIES:
+:ID: org:01a19353-f930-7709-b759-7e761456484b
+:ADDED: [2026-10-31 Sat 11:58]
+:END:
+
+Verdict: =9e10fd11= fix first, one test-gate finding. Review scope is the
+first three tasks only. No production prefix or matching defect was found.
+
+1. P2: [[file-rev:b1fec5ac:src/directory/query/tests.rs][Construction regression]],
+   lines 355--372, derives builds and visits from the helper's Boolean and
+   output chain length rather than observing construction work. This
+   restates the parent-match branch and can pass when every sibling walks
+   its ancestry again. Verified counterexample: replace the reuse branch's
+   leaf append with =facts.write_relative_label(entry, text, chain)= while
+   retaining its false return. The regression still passes, exit 0, with
+   full construction on every entry. Instrument actual ancestry visits in
+   the canonical writer during the query evaluation, then assert the N/2N
+   and depth bounds. Keep reference-output construction outside that counted
+   scope. The gate must fail when the full writer runs for every sibling,
+   independently of the helper's reported branch result.
+
+[[file-rev:b1fec5ac:src/directory/query.rs][The production reuse path]]
+otherwise preserves the full writer's output. Parent identity guards reuse;
+the saved byte boundary is before the sanitized leaf, and the ancestry
+boundary excludes that leaf. Truncation therefore removes any appended
+directory slash before the next sibling. Different parents use the canonical
+full writer; skipped content entries leave the last processed prefix intact.
+UTF-8 truncation stays at the proved leaf boundary. The unchanged ancestry
+and character-count distribution preserve highlight offsets. Existing nested,
+Unicode, sanitation and empty/whitespace regressions remain in place.
+
+Prefix state is part of the existing worker scratch and is cleared at the
+start of every matching pass. Scratch trimming and capacity reuse remain
+bounded; the new state has no heap storage and adds no per-entry allocation.
+No whole-path cache, alternate path builder or character-count cache was added.
+The review mutation was restored. Formatting and diff checks pass and the
+worktree is clean; worker full gates were not repeated.
+
+The raw named directory comparison matches its record: core 17, six rotating
+rounds, 5,000/10,000 files, width 100, the nonempty exclusion query and A/A.
+Receipt hashes match the retained clean release test executables at
+=6621c2f8= and =1d36e562= under Rust 1.99.0; the measured source matches
+this tip and the control source matches the assigned base. Query instruction
+ratios are 0.7221557 and 0.7047178, with nulls effectively 1.0. Every round
+has identical facts, query counts and projection summaries across arms;
+query allocation counts are also equal across arms and input sizes.
+The profile includes matching and does not hash displayed rows. The named
+measurement establishes the recorded query improvement, while finding 1
+concerns its claimed deterministic construction-work gate. No comparison
+was repeated. The accepted fast-guard noise and C1000 checker limits are
+not findings.
+
+Private-terminal checks passed at 100 and 54 columns for Unicode-parent
+broad queries, narrowing to one sibling, sibling preview changes, a directory
+query, clearing and returning to the origin. All four screenshots were
+opened and showed correct labels, highlights and previews. The private
+viewer/server and review scratch were cleaned up. No separate pre-existing
+defect was established.
+
+** Review fix
+:PROPERTIES:
+:ID: org:01a1935e-18ce-714a-8234-b028f6618a42
+:ADDED: [2026-10-31 Sat 12:09]
+:END:
+The query regression counts actual parent-chain visits in the canonical
+relative-label writer, using a test-only, allocation-free thread-local
+counter. Reference construction occurs outside the counted query. The
+existing text, ancestry and highlight parity checks remain in place.
+
+The reviewer's full-writer mutation and main's query implementation both
+failed the bound: 32 siblings at depth one produced 68 visits against five
+allowed. The candidate passed the same regression at both sibling counts and
+depths. The production query behavior is unchanged.
+Formatting, clippy and the full workspace suite passed on =c0a4fa23f=.
 
 * TODO Content hits without per-entry paths
 :PROPERTIES:
