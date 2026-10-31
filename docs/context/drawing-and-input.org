@@ -408,7 +408,9 @@ The interaction timer records wall-clock timestamps, =sched_getcpu= at
 admission and completion, and a typed usage capture status. Default events
 make no CPU-clock or getrusage calls. =PERE_INTERACTION_USAGE=full= is resolved
 once at startup into timing and collector state; it enables the thread CPU
-clock and =getrusage(RUSAGE_THREAD)= at both ends on Linux. Full deltas
+clock via the fallible rustix query and =getrusage(RUSAGE_THREAD)= at both
+ends on Linux. The core observation retains libc so the vDSO or rseq path
+avoids a per-event syscall on supported targets. Full deltas
 separate on-CPU work from descheduled or blocked wall time and retain switch
 counts. Records and details distinguish not captured, full and unavailable;
 uncaptured deltas export as null. Sample-owned semantic context preserves

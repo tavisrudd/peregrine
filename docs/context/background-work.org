@@ -164,6 +164,8 @@ On Linux, bootstrap also starts one session-owned =WorkerJob= after the first
 successful frame to populate the main executable's readable text pages.
 Its private =src/tui/bootstrap/code_pages.rs= module copies relocated ELF ranges from
 =dl_iterate_phdr=, then releases the loader callback before advising memory.
+It shares the rustix page-size query with the resident-memory collector, and
+each consumer validates the size for its own calculation.
 The worker uses =MADV_POPULATE_READ= in cancellation-bounded chunks; an older
 kernel rejecting that advice receives =MADV_WILLNEED= instead. The fallback
 is only readahead and cannot promise populated page-table entries. No pages
@@ -311,8 +313,8 @@ pool policy. Restoration is best-effort: a changed cpuset or offline CPU must
 not panic a pool thread or prevent its job. One shared warning ticket reports
 the first restoration failure through the existing background notice queue.
 Dedicated worker and service threads restore that original mask. The disk-log writer starts before UI narrowing.
-Opener and editor commands register a child-only pre-exec restoration using only
-the raw affinity syscall, leaving the parent UI mask unchanged. The child hook
+Opener and editor commands register a child-only pre-exec restoration using a
+stack rustix CPU set and the affinity syscall, leaving the parent UI mask unchanged. The child hook
 also tolerates restoration failure so external programs still launch. These
 startup sites preserve background and external placement independently of UI.
 =PERE_WORKER_AFFINITY=pool= selects the slower class on a heterogeneous host,

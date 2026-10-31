@@ -217,18 +217,10 @@ impl CpuMask {
 
     #[cfg(target_os = "linux")]
     pub(super) fn current() -> io::Result<Self> {
-        // SAFETY: zeroed cpu_set_t is valid, and the pointer is writable.
-        let mut set: libc::cpu_set_t = unsafe { std::mem::zeroed() };
-        // SAFETY: the buffer has the declared size; 0 names this thread.
-        if unsafe { libc::sched_getaffinity(0, std::mem::size_of_val(&set), &mut set) } != 0 {
-            return Err(io::Error::last_os_error());
-        }
+        let set = rustix::thread::sched_getaffinity(None)?;
         Ok(Self(
             (0..libc::CPU_SETSIZE as u32)
-                .filter(|cpu| {
-                    // SAFETY: the CPU index is within this initialized mask.
-                    unsafe { libc::CPU_ISSET(*cpu as usize, &set) }
-                })
+                .filter(|cpu| set.is_set(*cpu as usize))
                 .collect(),
         ))
     }
@@ -343,25 +335,17 @@ impl UiAffinity {
 
 #[cfg(target_os = "linux")]
 fn pin(mask: &[u32]) -> io::Result<()> {
+    const { assert!(rustix::thread::CpuSet::MAX_CPU == libc::CPU_SETSIZE as usize) };
     #[cfg(test)]
     crate::cli::startup_audit::check("CPU affinity change");
     if mask.iter().any(|cpu| *cpu >= libc::CPU_SETSIZE as u32) {
         return Err(io::Error::from_raw_os_error(libc::EINVAL));
     }
-    // SAFETY: the initialized C bitmask is filled with bounded CPU indices;
-    // sched_setaffinity reads it and 0 names the calling thread.
-    let result = unsafe {
-        let mut set: libc::cpu_set_t = std::mem::zeroed();
-        for cpu in mask {
-            libc::CPU_SET(*cpu as usize, &mut set);
-        }
-        libc::sched_setaffinity(0, std::mem::size_of_val(&set), &set)
-    };
-    if result == 0 {
-        Ok(())
-    } else {
-        Err(io::Error::last_os_error())
+    let mut set = rustix::thread::CpuSet::new();
+    for cpu in mask {
+        set.set(*cpu as usize);
     }
+    rustix::thread::sched_setaffinity(None, &set).map_err(Into::into)
 }
 
 #[cfg(not(target_os = "linux"))]

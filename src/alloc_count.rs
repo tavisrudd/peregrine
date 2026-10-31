@@ -71,13 +71,10 @@ pub(crate) fn count_allocations<R>(work: impl FnOnce() -> R) -> (R, u64) {
 /// CPU time the current thread has used. Unlike wall time it does not grow
 /// while the thread waits for a core on a loaded machine.
 pub(crate) fn thread_cpu_time() -> std::time::Duration {
-    let mut now = libc::timespec {
-        tv_sec: 0,
-        tv_nsec: 0,
-    };
-    // SAFETY: `now` is a valid, writable `timespec`.
-    let status = unsafe { libc::clock_gettime(libc::CLOCK_THREAD_CPUTIME_ID, &mut now) };
-    assert_eq!(status, 0, "no thread CPU clock");
+    let now = rustix::time::clock_gettime_dynamic(rustix::time::DynamicClockId::Known(
+        rustix::time::ClockId::ThreadCPUTime,
+    ))
+    .expect("no thread CPU clock");
     std::time::Duration::new(now.tv_sec as u64, now.tv_nsec as u32)
 }
 

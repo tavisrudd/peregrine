@@ -451,14 +451,17 @@ fn running_jobs_carry_their_names() {
     let job = WorkerJob::spawn("Pool name test", |_| {
         // The kernel's copy of the name, truncated to 15 bytes.
         let comm = std::fs::read_to_string("/proc/thread-self/comm").unwrap_or_default();
-        Ok((current_thread_name(), comm))
+        set_os_thread_name("short\0ignored");
+        let nul_comm = std::fs::read_to_string("/proc/thread-self/comm").unwrap_or_default();
+        Ok((current_thread_name(), comm, nul_comm))
     });
-    let (name, comm) = job.wait_result().unwrap();
+    let (name, comm, nul_comm) = job.wait_result().unwrap();
     let expected = "pere-pool-name-test";
     assert_eq!(name.as_deref(), Some(expected));
     if cfg!(target_os = "linux") {
         // Linux keeps 15 bytes of a thread name (TASK_COMM_LEN less the NUL).
         assert_eq!(comm.trim_end(), &expected[..15]);
+        assert_eq!(nul_comm.trim_end(), "short");
     }
 }
 

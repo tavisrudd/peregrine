@@ -401,9 +401,8 @@ fn set_os_thread_label(label: &str) {
 
 fn set_os_thread_name_bytes(buffer: &[u8; 16]) {
     #[cfg(target_os = "linux")]
-    // SAFETY: `buffer` is NUL-terminated and outlives the call, which copies it.
-    unsafe {
-        libc::prctl(libc::PR_SET_NAME, buffer.as_ptr() as libc::c_ulong, 0, 0, 0);
+    if let Ok(name) = std::ffi::CStr::from_bytes_until_nul(buffer) {
+        let _ = rustix::thread::set_name(name);
     }
     #[cfg(target_os = "macos")]
     // SAFETY: as above; macOS names only the calling thread.

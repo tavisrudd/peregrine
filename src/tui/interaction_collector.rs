@@ -307,6 +307,11 @@ fn wasm_pages_kib(pages: usize) -> u32 {
     u32::try_from(pages.saturating_mul(64)).unwrap_or(u32::MAX)
 }
 
+#[cfg(target_os = "linux")]
+pub(super) fn page_size() -> usize {
+    rustix::param::page_size()
+}
+
 impl ProcessMemory {
     #[cfg(all(target_os = "wasi", target_vendor = "wasmer"))]
     pub(super) fn open() -> Option<Self> {
@@ -371,10 +376,9 @@ impl ProcessMemory {
     #[cfg(target_os = "linux")]
     pub(super) fn open() -> Option<Self> {
         let file = std::fs::File::open("/proc/self/statm").ok()?;
-        // SAFETY: sysconf reads a process-constant configuration value and
-        // has no memory-safety preconditions.
-        let page = unsafe { libc::sysconf(libc::_SC_PAGESIZE) };
-        let page_kib = u64::try_from(page / 1024).ok().filter(|kib| *kib > 0)?;
+        let page_kib = u64::try_from(page_size() / 1024)
+            .ok()
+            .filter(|kib| *kib > 0)?;
         Some(Self { file, page_kib })
     }
 

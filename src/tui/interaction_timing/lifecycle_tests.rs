@@ -256,6 +256,12 @@ fn thread_usage_reports_the_delta_since_admission() {
         let first = ThreadUsage::read(true).unwrap();
         let second = ThreadUsage::read(true).unwrap();
         assert!(second.cpu_ns >= first.cpu_ns && second.at >= first.at);
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..128 {
+                std::hint::black_box(ThreadUsage::read(true).unwrap());
+            }
+        });
+        assert_eq!(allocations, 0);
     }
 }
 

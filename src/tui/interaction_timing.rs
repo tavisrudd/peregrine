@@ -195,8 +195,8 @@ impl ThreadUsage {
 
     #[cfg(target_os = "linux")]
     fn current_cpu() -> u32 {
-        // SAFETY: sched_getcpu takes no arguments and only reads. On this
-        // platform libc uses rseq or the vDSO; no CPU-time syscall is needed.
+        // SAFETY: sched_getcpu takes no arguments and only reads. libc uses
+        // rseq or the vDSO where available, avoiding per-event syscalls.
         u32::try_from(unsafe { libc::sched_getcpu() }).unwrap_or(u32::MAX)
     }
 
@@ -208,14 +208,10 @@ impl ThreadUsage {
     #[cfg(target_os = "linux")]
     fn read_full() -> Option<(u64, u64, u64)> {
         // getrusage's CPU estimates are too coarse for short interactions.
-        let mut clock = libc::timespec {
-            tv_sec: 0,
-            tv_nsec: 0,
-        };
-        // SAFETY: the pointer is valid for the duration of the call.
-        if unsafe { libc::clock_gettime(libc::CLOCK_THREAD_CPUTIME_ID, &mut clock) } != 0 {
-            return None;
-        }
+        let clock = rustix::time::clock_gettime_dynamic(rustix::time::DynamicClockId::Known(
+            rustix::time::ClockId::ThreadCPUTime,
+        ))
+        .ok()?;
         // SAFETY: rusage is plain data; getrusage fills it or fails.
         let mut usage: libc::rusage = unsafe { std::mem::zeroed() };
         // SAFETY: the pointer is valid for the duration of the call.

@@ -133,12 +133,10 @@ unsafe extern "C" fn collect(
 }
 
 fn executable_ranges() -> io::Result<Vec<Range<usize>>> {
-    // SAFETY: sysconf takes no pointer and has no memory-safety preconditions.
-    let page = unsafe { libc::sysconf(libc::_SC_PAGESIZE) };
-    let page = usize::try_from(page)
-        .ok()
-        .filter(|page| page.is_power_of_two())
-        .ok_or_else(|| io::Error::other("invalid page size"))?;
+    let page = crate::tui::interaction_collector::page_size();
+    if !page.is_power_of_two() {
+        return Err(io::Error::other("invalid page size"));
+    }
     let mut walk = MappingWalk {
         page,
         ranges: Vec::new(),

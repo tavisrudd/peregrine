@@ -189,6 +189,10 @@ fn failed_placement_retains_the_inherited_mask() {
         "worker::affinity::tests::failed_placement_retains_the_inherited_mask",
         || {
             let inherited = CpuMask::current().unwrap();
+            inherited.set().unwrap();
+            let (result, allocations) = crate::alloc_count::count_allocations(|| inherited.set());
+            result.unwrap();
+            assert_eq!(allocations, 0);
             let invalid = CpuMask(vec![libc::CPU_SETSIZE as u32]);
             assert!(invalid.apply_or_restore(&inherited).is_err());
             assert_eq!(CpuMask::current().unwrap(), inherited);
