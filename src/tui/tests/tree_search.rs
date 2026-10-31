@@ -288,46 +288,136 @@ fn per_heading_labels(app: &App) -> Vec<String> {
         .collect()
 }
 
+fn assert_tree_search_matches_reference(app: &mut App) {
+    let labels = per_heading_labels(app);
+    assert!(labels.iter().any(|label| label.ends_with(" ⤷")));
+    assert!(labels.iter().any(|label| label.ends_with(" …")));
+    assert!(labels.iter().any(|label| label.ends_with(" ↴")));
+    for query in [
+        "Heading",
+        "label 1",
+        "verbatim",
+        "bold italic",
+        "⤷",
+        "…",
+        "↴",
+        "TODO",
+        "DONE",
+        "tag",
+        "org:large",
+        "=",
+        "phone width",
+        "Task 7",
+        "!Heading",
+        "Front",
+        "zzz",
+    ] {
+        super::support::start_tree_search(app, query);
+        let matcher = crate::tui::Orderless::new(query);
+        let expected: Vec<usize> = labels
+            .iter()
+            .enumerate()
+            .filter(|(_, label)| matcher.matches(label.as_str()))
+            .map(|(entry, _)| entry)
+            .collect();
+        assert_eq!(app.tree_search().unwrap().matches, expected, "{query:?}");
+    }
+}
+
 #[test]
 fn tree_search_matches_equal_the_per_heading_labels() {
     for width in [100, 54] {
         let mut app = large_tree_app(400, width, "labels.org");
-        let labels = per_heading_labels(&app);
-        assert!(labels.iter().any(|label| label.ends_with(" ⤷")));
-        assert!(labels.iter().any(|label| label.ends_with(" …")));
-        assert!(labels.iter().any(|label| label.ends_with(" ↴")));
-        for query in [
-            "Heading",
-            "label 1",
-            "verbatim",
-            "bold italic",
-            "⤷",
-            "…",
-            "↴",
-            "TODO",
-            "DONE",
-            "tag",
-            "org:large",
-            "=",
-            "phone width",
-            "Task 7",
-            "!Heading",
-            "Front",
-            "zzz",
-        ] {
-            super::support::start_tree_search(&mut app, query);
-            let matcher = crate::tui::Orderless::new(query);
-            let expected: Vec<usize> = labels
-                .iter()
-                .enumerate()
-                .filter(|(_, label)| matcher.matches(label.as_str()))
-                .map(|(entry, _)| entry)
-                .collect();
-            assert_eq!(
-                app.tree_search().unwrap().matches,
-                expected,
-                "{query:?} at {width}"
-            );
+        assert_tree_search_matches_reference(&mut app);
+    }
+}
+
+#[test]
+fn tree_search_labels_survive_background_stage_adoption() {
+    for width in [100, 54] {
+        let mut app = large_tree_app(400, width, "label-stage.org");
+        super::support::start_tree_search(&mut app, "Heading");
+        let before = app.tree_cache.as_ref().unwrap();
+        let counts = (before.labels.builds, before.labels.batches);
+        assert!(counts.0 > 0);
+        let expected = app.tree_search().unwrap().matches.clone();
+        app.set_tree_search(None);
+        app.record_resize(width, 35);
+
+        let mut stage = crate::tui::preparation::spawn_view_update(&app);
+        loop {
+            stage.wait_ready();
+            match stage.poll(&mut app) {
+                crate::tui::preparation::StagePoll::Pending => {}
+                crate::tui::preparation::StagePoll::Ready(prepared) => {
+                    assert!(prepared.install(&mut app).is_ok());
+                    break;
+                }
+                _ => panic!("background stage failed"),
+            }
+        }
+        let labels = &app.tree_cache.as_ref().unwrap().labels;
+        assert_eq!((labels.builds, labels.batches), counts);
+        super::support::start_tree_search(&mut app, "Heading");
+        assert_eq!(app.tree_search().unwrap().matches, expected);
+        let labels = &app.tree_cache.as_ref().unwrap().labels;
+        assert_eq!((labels.builds, labels.batches), counts);
+        assert_tree_search_matches_reference(&mut app);
+        let offset = app
+            .outline
+            .iter()
+            .find(|item| item.level == 1 && app.folded.get(item.offset).is_none())
+            .unwrap()
+            .offset;
+        app.folded.set(offset, Some(crate::folds::Fold::Subtree));
+        app.refresh_tree_cache();
+        assert_tree_search_matches_reference(&mut app);
+        let labels = &app.tree_cache.as_ref().unwrap().labels;
+        assert_eq!((labels.builds, labels.batches), counts);
+    }
+}
+
+#[test]
+fn tree_search_labels_do_not_cross_incompatible_adoptions() {
+    for case in [
+        "content", "section", "drawers", "width", "theme", "headings",
+    ] {
+        let path = Path::new("label-invalidation.org");
+        let mut app = App::new("* Stale needle\nbody\n* Other\n", path, 100, 30);
+        app.enter_tree();
+        super::support::start_tree_search(&mut app, "needle");
+        assert_eq!(app.tree_search().unwrap().matches.len(), 1);
+        app.set_tree_search(None);
+        let mut next = if case == "content" {
+            App::new("* Fresh title\nbody\n* Other\n", path, 100, 30)
+        } else {
+            App::from_document_with_runtime(
+                app.buffer.prepared_document(),
+                path,
+                100,
+                30,
+                app.buffer.runtime().clone(),
+            )
+        };
+        next.enter_tree();
+        match case {
+            "section" => next.source_byte_base += 1,
+            "drawers" => next.show_drawers = !app.show_drawers,
+            "width" => next.reflow(54, 30),
+            "theme" => next.theme_generation = app.theme_generation.wrapping_add(1),
+            "headings" => {
+                let marker = app.paragraph_layout.headings().keyword_markers.next();
+                next.paragraph_layout = next.paragraph_layout.with_keyword_markers(marker);
+            }
+            _ => {}
+        }
+        let baseline = app.folded.clone();
+        next.install_prepared_stage(&mut app, baseline);
+        assert_eq!(app.tree_cache.as_ref().unwrap().labels.builds, 0, "{case}");
+        if case == "content" {
+            super::support::start_tree_search(&mut app, "needle");
+            assert!(app.tree_search().unwrap().matches.is_empty());
+            assert!(app.tree_cache.as_ref().unwrap().labels.builds > 0);
         }
     }
 }

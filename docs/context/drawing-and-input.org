@@ -1579,8 +1579,8 @@ wake. Tree-only views and viewport previews always answer with point.
   scratch buffer that =TreeSearch::refresh_checked= reuses across entries
   (=TreeEntries::search_matches=), so a warm keystroke's allocations do
   not grow with the heading count. Offscreen styled-row slots stay
-  empty. A background reflow does not yet carry the plain labels to the
-  adopted view, so the first search after it renders them again.
+  empty. A compatible background reflow carries the plain label cache with
+  the styled rows, retaining its original key; incompatible inputs rebuild it.
 - =src/tui/narrowing.rs=: the narrowing commands (=z= toggle, =w= widen,
   =M-x outline-narrow-to-subtree=) and their one rule (=narrowing::run=): a
   window answers whether it is narrowed, how to narrow to the subtree at point

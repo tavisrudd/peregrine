@@ -58,6 +58,8 @@ impl App {
             {
                 if old.folded.same_snapshot(&previous.folded) {
                     next.lines = std::mem::take(&mut old.lines);
+                    // Retire any worker-built labels with the displaced view.
+                    std::mem::swap(&mut next.labels, &mut old.labels);
                     self.outline_generation = previous.outline_generation;
                     next.generation = previous.outline_generation;
                 }
